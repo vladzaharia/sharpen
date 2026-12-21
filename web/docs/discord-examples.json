@@ -389,6 +389,10 @@
         {
           "label": "{{e:game_day}} Announcements & events",
           "style": 2
+        },
+        {
+          "label": "{{e:locker}} Rink & room",
+          "style": 2
         }
       ]
     ]
@@ -449,6 +453,10 @@
       [
         {
           "label": "{{e:game_day}} Announcements & events",
+          "style": 2
+        },
+        {
+          "label": "{{e:locker}} Rink & room",
           "style": 2
         }
       ]
@@ -647,6 +655,10 @@
       [
         {
           "label": "{{e:game}} My games",
+          "style": 2
+        },
+        {
+          "label": "{{e:locker}} Rink & room",
           "style": 2
         },
         {
@@ -1432,6 +1444,12 @@
           "label": "{{e:answer_in}} I’m going",
           "style": 3
         }
+      ],
+      [
+        {
+          "label": "{{e:venue}} Rink guide",
+          "style": 5
+        }
       ]
     ]
   },
@@ -1454,6 +1472,12 @@
         {
           "label": "{{e:answer_in}} I’m going",
           "style": 3
+        }
+      ],
+      [
+        {
+          "label": "{{e:venue}} Rink guide",
+          "style": 5
         }
       ]
     ]

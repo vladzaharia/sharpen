@@ -403,7 +403,7 @@ import {
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
-import { teamBroken, teamOn } from "./team/discord";
+import { teamBroken, teamOn } from "./team/discord-controls";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";
@@ -571,6 +571,7 @@ import {
   syncRinks,
   unlinkRinkTeam,
 } from "./team/rink/link";
+import { memberRoom } from "./team/rink/room";
 import { registerRosterStorage } from "./team/roster";
 import { applyRuleAction, isRuleAction } from "./team/rules/actions";
 import { rulesView } from "./team/rules/api";
@@ -2736,19 +2737,22 @@ export class Workshop extends DurableObject<Env> {
         const { mine, as, goalies } = saved.result;
         return { result: { going: mine, goalies: goalies.length, mine, as } };
       }
-      // The ledger never keeps a phone number: it keeps a digest of it.
-      const sent = JSON.stringify(
-        action.action === "phone-save"
-          ? {
-              ...action,
-              phone: await phoneDigest(
-                this.env.SESSION_SECRET,
-                requestId,
-                action.phone,
-              ),
-            }
-          : action,
-      );
+      // Keep private rooms and phone numbers out of the request ledger.
+      const sent =
+        action.action === "report-room"
+          ? sha256Hex(new TextEncoder().encode(JSON.stringify(action)))
+          : JSON.stringify(
+              action.action === "phone-save"
+                ? {
+                    ...action,
+                    phone: await phoneDigest(
+                      this.env.SESSION_SECRET,
+                      requestId,
+                      action.phone,
+                    ),
+                  }
+                : action,
+            );
       // The channels this member can see are asked of Discord before the transaction opens.
       const key = `player:${actor.id}:${requestId}`;
       // A replayed request does no fetch: its stored answer is returned as it was.
@@ -2790,7 +2794,10 @@ export class Workshop extends DurableObject<Env> {
                     : action.action === "offer-decline"
                       ? this.playerOfferDecline(actor, action)
                       : runPlayerAction(this.playerEnv(actor), action);
-          return { sent, result };
+          return {
+            sent,
+            result: action.action === "report-room" ? {} : result,
+          };
         },
         (previous) => {
           if (previous.sent === sent && action.action === "event-answer")
@@ -2802,8 +2809,26 @@ export class Workshop extends DurableObject<Env> {
         },
       );
       if (stored.sent !== sent) throw new InputError(REQUEST_OUT_OF_DATE);
+      // A retry after a correction, official posting or membership change
+      // must always recheck the current room and reader.
+      let result = stored.result;
+      if (action.action === "report-room") {
+        this.teamGamesWho(actor);
+        const sql = this.ctx.storage.sql;
+        const person = personOf(sql, actor.id);
+        if (!person) throw new InputError("Profile not found.");
+        result = {
+          room: memberRoom(
+            sql,
+            action.gameId,
+            person,
+            Math.floor(Date.now() / 1000),
+            actor.roles,
+          ),
+        };
+      }
       await this.schedule();
-      return { result: stored.result };
+      return { result };
     } catch (error) {
       if (error instanceof InputError)
         return {
@@ -5378,10 +5403,6 @@ export class Workshop extends DurableObject<Env> {
           );
           continue;
         }
-        const carried = notice.team
-          ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
-          : undefined;
-        if (carried) notice.message = carried.message;
         let channelId: string | undefined;
         if (notice.team) {
           const row = sql
@@ -5420,12 +5441,15 @@ export class Workshop extends DurableObject<Env> {
               offer ? offerGeneration(this.ctx.storage, notice.id) : 0,
             )
           : notice.id.slice(-25);
-        // A player can block a sender while Discord opens the DM channel.
-        // Authorize personal messages again after the last async operation.
+        // During channel creation a sender can be blocked, a player can leave
+        // the team or the rink can post an official locker room.
         if (
           notice.team &&
-          (notice.id.startsWith("sub:") || notice.id.includes(":nudge:"))
+          (notice.id.startsWith("sub:") ||
+            notice.id.includes(":nudge:") ||
+            notice.id.includes(":gameday:"))
         ) {
+          if (!notice.module.enabled({ storage: this.ctx.storage })) continue;
           if (
             notice.module.noticeReady?.(
               { storage: this.ctx.storage },
@@ -5445,6 +5469,10 @@ export class Workshop extends DurableObject<Env> {
           if (!pending) continue;
           notice.message = pending.message;
         }
+        const carried = notice.team
+          ? gameDayWithOffer(this.ctx.storage, notice.id, notice.message)
+          : undefined;
+        if (carried) notice.message = carried.message;
         const sent = await discordRequest<{ id?: string; channel_id?: string }>(
           "POST",
           `/channels/${channelId}/messages`,

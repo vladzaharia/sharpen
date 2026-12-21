@@ -97,8 +97,8 @@ export function Matchup({
       headingId={headingId}
       {...game}
       showEnd={showEnd}
-      rink={rink ?? rinkOf(row, lockerRoom)}
-      lockerRoom={lockerRoom}
+      rink={rink ?? row.rink ?? rinkOf(row, lockerRoom)}
+      lockerRoom={row.room ? row.room.label : lockerRoom}
       jersey={jersey}
       under={
         state === "scheduled" && row.previousStartsAt ? (

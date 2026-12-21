@@ -15,14 +15,15 @@ import type {
   TeamCandidate,
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { teamBroken, teamOn } from "../discord";
+import { teamBroken, teamOn } from "../discord-controls";
 import {
   answerAt,
   closeRow,
   type ReviewRow,
   settleDueReviews,
 } from "../league/sync";
-import { applyRinkGames } from "./apply";
+import { applyRinkGames, officialRoomChanged } from "./apply";
+import { currentPosting } from "./assignment";
 import { packCompanies } from "./company-names";
 import { applyRinkEvents } from "./events";
 
@@ -271,15 +272,19 @@ function drop(
     (row) => company === undefined || row.company === company,
   );
   const games: string[] = [];
+  const posted = new Set<string>();
   for (const row of rows) {
     for (const event of sql
-      .exec<{ game_id: string }>(
-        "SELECT DISTINCT game_id FROM game_rink_events WHERE team_id = ? AND company = ? AND game_id IS NOT NULL",
+      .exec<{ game_id: string; posted: number }>(
+        "SELECT game_id, MAX(gone_at IS NULL AND TRIM(locker_room) <> '') AS posted FROM game_rink_events WHERE team_id = ? AND company = ? AND game_id IS NOT NULL GROUP BY game_id",
         teamId,
         row.company,
       )
-      .toArray())
+      .toArray()) {
       games.push(event.game_id);
+      if (event.posted && currentPosting(sql, event.game_id))
+        posted.add(event.game_id);
+    }
     sql.exec(
       "DELETE FROM team_rink_teams WHERE team_id = ? AND company = ? AND rink_team_id = ?",
       teamId,
@@ -293,6 +298,7 @@ function drop(
     );
     core.storage.kv.delete(LOOKUP(teamId, row.company));
   }
+  for (const gameId of posted) officialRoomChanged(sql, gameId);
   if (closing) closeRinkQuestions(core, games);
   forget(
     core,
@@ -388,8 +394,8 @@ export function pickRinkGame(
   return core.storage.transactionSync(() => {
     const sql = core.storage.sql;
     const event = sql
-      .exec<{ game_id: string | null; matched: string | null }>(
-        "SELECT game_id, matched FROM game_rink_events WHERE team_id = ? AND event_id = ? AND gone_at IS NULL",
+      .exec<{ game_id: string | null }>(
+        "SELECT game_id FROM game_rink_events WHERE team_id = ? AND event_id = ? AND gone_at IS NULL",
         input.teamId,
         input.eventId,
       )
@@ -412,12 +418,16 @@ export function pickRinkGame(
       )
       .toArray();
     if (held.length) throw new InputError("That game already has a match.");
+    const previous = event.game_id && currentPosting(sql, event.game_id);
     sql.exec(
       "UPDATE game_rink_events SET game_id = ?, matched = 'person', tie = NULL WHERE team_id = ? AND event_id = ?",
       input.gameId,
       input.teamId,
       input.eventId,
     );
+    if (event.game_id && previous) officialRoomChanged(sql, event.game_id);
+    if (currentPosting(sql, input.gameId))
+      officialRoomChanged(sql, input.gameId);
     return true;
   });
 }

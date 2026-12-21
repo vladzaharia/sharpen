@@ -341,7 +341,7 @@ export function onChanged(
 }
 
 /** Posts of the game re-render after every change. */
-function rerender(sql: Sql, gameId: string) {
+export function rerender(sql: Sql, gameId: string) {
   sql.exec(
     "UPDATE posts SET revision = revision + 1 WHERE module = 'team' AND (substr(id, 1, length(?1)) = ?1 OR substr(id, 1, length(?2)) = ?2)",
     `game:${gameId}:`,

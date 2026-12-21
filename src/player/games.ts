@@ -30,6 +30,7 @@ import {
   resultSummary,
   scoreWords,
 } from "../team/result";
+import { scheduleRooms, type TeamRoom, teamRooms } from "../team/rink/room";
 import {
   type PublishedSlot,
   publishedSpots,
@@ -209,6 +210,8 @@ function myAnswer(row: AnswerRow): MyAnswer {
 
 /** What one list of games needs from the database for this viewer, read once per kind for all the games. */
 type RowFacts = {
+  rooms: ReturnType<typeof teamRooms>;
+  scheduled: ReturnType<typeof scheduleRooms>;
   answers: Map<string, AnswerRow>;
   duties: ReturnType<typeof dutiesHeldBy>;
   spots: Map<string, Spot>;
@@ -228,7 +231,20 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   const finalIds = rows
     .filter((row) => !row.guest && stateOf(row, now) === "final")
     .map((row) => row.id);
+  const members = new Set(
+    [...new Set(rows.map((row) => row.team_id))].filter(
+      (team) => personId && ctx.rank(team),
+    ),
+  );
+  const privateIds: string[] = [],
+    publicIds: string[] = [];
+  for (const row of rows) {
+    if (!row.guest && members.has(row.team_id)) privateIds.push(row.id);
+    else publicIds.push(row.id);
+  }
   const none = {
+    rooms: teamRooms(sql, privateIds, now),
+    scheduled: scheduleRooms(sql, publicIds),
     answers: new Map(),
     duties: new Map(),
     spots: new Map(),
@@ -275,6 +291,18 @@ export function rowFacts(ctx: PlayerCtx, rows: readonly Row[]): RowFacts {
   };
 }
 
+/** Device replies bind to the exact place the player saw, including any current room. */
+export function playerPlace(
+  game: CardGame,
+  room?: TeamRoom,
+  scheduled?: string | null,
+) {
+  return placeLine(
+    { rink: game.rink, locker_room: room ? room.label : scheduled },
+    "plain",
+  );
+}
+
 /** One game as a row for this viewer; the same words as Discord wherever Discord has them. */
 export function gameRow(
   ctx: PlayerCtx,
@@ -284,6 +312,7 @@ export function gameRow(
   const { sql, personId, now } = ctx;
   const mine = facts.answers.get(row.id);
   const guest = row.guest;
+  const room = facts.rooms.get(row.id);
   const reconfirm = mine?.reconfirm === 1 && !guest;
   // Only a player whose own answer holds a place on the waitlist is looked up further.
   const place =
@@ -318,7 +347,9 @@ export function gameRow(
         : null,
     ...(guest ? { guest } : {}),
     reconfirm,
-    place: placeLine(row, "plain"),
+    rink: row.rink,
+    ...(room && { room }),
+    place: playerPlace(row, room, facts.scheduled.get(row.id)),
     // The player still needs their own answer and version to confirm or change it.
     // Attendance and lineup reads independently exclude unconfirmed answers.
     mine: mine ? myAnswer(mine) : null,
@@ -503,17 +534,23 @@ export function myAsks(ctx: PlayerCtx): PlayerAsk[] {
 const countsOf = (ctx: PlayerCtx, row: Row, stage: HeroStage) =>
   stage === "far" || stage === "final" ? null : benchCount(ctx.sql, row.id);
 
+function detailRow(ctx: PlayerCtx, row: Row) {
+  const facts = rowFacts(ctx, [row]);
+  const game = gameRow(ctx, row, facts);
+  const label = game.room ? game.room.label : facts.scheduled.get(game.id);
+  return { game, lockerRoom: lockerRoomName(label ?? "") || null };
+}
+
 function heroOf(ctx: PlayerCtx, row: Row): Hero | null {
   const found = heroStage(row, ctx.now);
   if (!found) return null;
+  const { game, lockerRoom } = detailRow(ctx, row);
   return {
     stage: found.stage,
     ...playerGameExtras(ctx.sql, ctx, row.id),
-    game: gameRow(ctx, row),
+    game,
     counts: countsOf(ctx, row, found.stage),
-    lockerRoom: row.locker_room?.trim()
-      ? lockerRoomName(row.locker_room)
-      : null,
+    lockerRoom,
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     until: found.until,
     lineup:
@@ -909,7 +946,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
     id,
   )[0];
   if (!row) return null;
-  const gameRowView = gameRow(ctx, row);
+  const { game: gameRowView, lockerRoom } = detailRow(ctx, row);
   const stage = heroStage(row, ctx.now)?.stage ?? stageAfter(row, ctx.now);
   const asks = invitationFor(gameRowView);
   const names = people(ctx.sql);
@@ -953,9 +990,7 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       ...playerGameExtras(ctx.sql, ctx, row.id),
       game: gameRowView,
       counts: countsOf(ctx, row, stage),
-      lockerRoom: row.locker_room?.trim()
-        ? lockerRoomName(row.locker_room)
-        : null,
+      lockerRoom,
       jersey: (row.jersey as "dark" | "light" | null) ?? null,
       until: heroStage(row, ctx.now)?.until ?? null,
       lineup: lineupFor(ctx, row, published),
@@ -971,9 +1006,8 @@ export function gameView(ctx: PlayerCtx, id: string): PlayerGame | null {
       !gameRowView.reconfirm &&
       runningLateOpen(row, ctx.now) &&
       gameRowView.mine?.status === "in",
-    lockerRoom: row.locker_room?.trim()
-      ? lockerRoomName(row.locker_room)
-      : null,
+    lockerRoom,
+    ...(gameRowView.room && { room: gameRowView.room }),
     jersey: (row.jersey as "dark" | "light" | null) ?? null,
     played: stats
       ? {

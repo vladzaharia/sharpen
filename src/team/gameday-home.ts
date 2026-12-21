@@ -35,6 +35,7 @@ import {
 } from "./positions";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
+import { scheduleRooms, type TeamRoom, teamRooms } from "./rink/room";
 import {
   publishedFilled,
   readRoster,
@@ -86,6 +87,7 @@ export type GameStanding = {
 
 /** The few facts of a game Home draws a row from. */
 export type GameLine = {
+  room?: TeamRoom;
   id: string;
   startsAt: number;
   endsAt: number;
@@ -166,12 +168,20 @@ function peopleOf(sql: Sql, ids: string[]): Map<string, PersonRef> {
   return found;
 }
 
+function roomsFor(sql: Sql, ids: string[], now: number, member: boolean) {
+  return member
+    ? { private: teamRooms(sql, ids, now) }
+    : { schedule: scheduleRooms(sql, ids) };
+}
+
 function line(
   row: GameRow,
   zone: string,
   marks: ReturnType<typeof teamMarks>,
-  links?: GamedayLinks,
+  links: GamedayLinks | undefined,
+  rooms: ReturnType<typeof roomsFor>,
 ): GameLine {
+  const room = rooms.private?.get(row.id);
   return {
     id: row.id,
     startsAt: row.starts_at,
@@ -184,7 +194,8 @@ function line(
     opponent: row.opponent,
     ...opponentMark(row, marks, links?.opponentLogo),
     rink: row.rink,
-    lockerRoom: row.locker_room,
+    lockerRoom: room ? row.locker_room : (rooms.schedule?.get(row.id) ?? ""),
+    ...(room && { room }),
     jersey: row.jersey,
     home: fixtureHome(row),
   };
@@ -460,6 +471,12 @@ export function gamedayCalendar(
     kinds: teamPlayerKinds(sql, id),
   };
   const self = personOf(sql, caller.discordId);
+  const rooms = roomsFor(
+    sql,
+    rows.map((row) => row.id),
+    now,
+    !!caller.rank(id),
+  );
   return {
     team: teamRef(sql, id, caller),
     now,
@@ -470,7 +487,7 @@ export function gamedayCalendar(
       const off = row.status === "cancelled" || row.status === "postponed";
       const live = row.status === "scheduled" && row.ends_at > now;
       return {
-        ...line(row, zone, marks, links),
+        ...line(row, zone, marks, links, rooms),
         timeZone: row.time_zone,
         result: gameResultView(row),
         restorable:
@@ -588,6 +605,15 @@ export function gamedayHome(
     sql,
     [...upcoming, ...calledOff, ...played].map((row) => row.opponent_team_id),
   );
+  const rooms = roomsFor(
+    sql,
+    [
+      ...(todayId ? [todayId] : []),
+      ...[...upcoming, ...calledOff, ...played].map((row) => row.id),
+    ],
+    now,
+    !!caller.rank(id),
+  );
   return {
     now,
     leagueLinked: leagueLinked(sql, id),
@@ -609,16 +635,17 @@ export function gamedayHome(
             links,
             caller.discordId,
             coachingSeat(caller, id),
+            rooms.private?.get(todayId),
           ),
           standing: standing(sql, todayId, context),
         }
       : null,
     upcoming: upcoming.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms),
       standing: standing(sql, row.id, context),
     })),
     calledOff: calledOff.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms),
       restorable: restorable({
         status: row.status,
         source: row.source,
@@ -626,7 +653,7 @@ export function gamedayHome(
       }),
     })),
     played: played.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms),
       result: gameResultView(row),
       wrapUp: wrapUp.has(row.id),
     })),

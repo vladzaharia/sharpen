@@ -60,7 +60,7 @@ export function webUrl(path: string, guildId = web.guildId) {
   let full = path;
   if (isSnowflake(guildId)) {
     const signature = linkSignature(guildId);
-    full = `${path}?guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
+    full = `${path}${path.includes("?") ? "&" : "?"}guild=${guildId}${signature ? `&sig=${signature}` : ""}`;
   }
   let split = false;
   try {
@@ -253,6 +253,7 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ...anyOf("game_manage", ["manage", "game"]),
   ...anyOf("people", ["answers"]),
   ...anyOf("game_day", ["gameday"]),
+  ...anyOf("locker", ["rink-room", "share-room"]),
   ...anyOf("game", ["card", "my-games"]),
   ...anyOf("lineup_rebuild", ["rebuild", "rebuild-confirm"]),
   ...anyOf("roster_spare", ["add-spare"]),
@@ -341,6 +342,7 @@ const teamAction =
 // Link buttons carry no custom id. Rink footage and shift charts have
 // their own destinations even when the session has no league game.
 const LINK_DESTINATION: [RegExp, EmojiName][] = [
+  [/^\/rinks\/[^/]+$/, "venue"],
   [/^\/dashboard/, "dashboard"],
   [/^\/teams/, "team"],
   [/^\/league/, "league"],
@@ -357,6 +359,11 @@ export const linkEmoji = (url: string): EmojiName => {
   } catch {
     return "league";
   }
+  if (
+    /^\/apps\/player\/games\/[^/]+$/.test(internalPath(parsed)) &&
+    parsed.searchParams.get("tab") === "rink"
+  )
+    return "venue";
   if (parsed.hostname === "discord.com") return "servers";
   if (
     parsed.origin === "https://www.youtube.com" &&

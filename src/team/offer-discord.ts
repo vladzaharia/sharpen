@@ -1,7 +1,7 @@
 import { HOLLOW_CHANGE_ORDER, HOLLOW_CHANGE_RULE } from "../copy";
 import { runMutation } from "../core/ledger";
 import type { Core } from "../core/module";
-import { freeSlots } from "../core/offers";
+import { freeSlots, offersOn } from "../core/offers";
 import { DiscordError, discordRequest } from "../discord";
 import { COMPONENTS_V2, escapeMarkdown, richMessage } from "../discord-layout";
 import { privateMessage } from "../discord-ui";
@@ -379,6 +379,44 @@ export async function editEphemeralOffers(core: Core) {
   }
 }
 
+/** Preserve the current offer or booking on the same player's original DM. */
+export function keepDmOffer(
+  message: Message,
+  storage: DurableObjectStorage,
+  guildId: string,
+  userId: string,
+  messageId: string,
+) {
+  if (!offersOn(storage)) return message;
+  const prior = storage.sql
+    .exec<{ session_id: string; outcome: string | null }>(
+      `SELECT m.session_id, o.outcome FROM offer_messages m JOIN sharpen_offers o ON o.session_id = m.session_id AND o.user_id = m.user_id
+       WHERE m.message_id = ? AND m.user_id = ? AND (o.outcome IS NULL OR (o.outcome = 'reserved' AND EXISTS (
+         SELECT 1 FROM reservations r WHERE r.session_id=m.session_id AND r.user_id=m.user_id)))`,
+      messageId,
+      userId,
+    )
+    .toArray()[0];
+  if (!prior) return message;
+  const offer =
+    prior.outcome === "reserved"
+      ? reservedMessage(storage.sql, prior.session_id, userId, true)
+      : offerFor(storage.sql, guildId, prior.session_id, userId);
+  return appendOffer(message, offer);
+}
+
+function appendOffer(message: Message, offer: Message | null): Message {
+  return offer
+    ? {
+        ...message,
+        components: [
+          ...(message.components ?? []),
+          ...(offer.components ?? []),
+        ],
+      }
+    : message;
+}
+
 /**
  * A message with the member's sharpening offer as its second container. A new offer
  * from this answer shows; in a DM, an offer already shown in this message stays
@@ -393,7 +431,7 @@ export function withOffer(
   const { core, i, actor, dm } = context;
   const sql = core.storage.sql;
   const guildId = dm ? context.i.data?.custom_id?.split(":")[2] : undefined;
-  let sessionId = shown?.sessionId;
+  const sessionId = shown?.sessionId;
   if (dm && shown) {
     offerShownInDm(core.storage, shown.sessionId, actor.id, now);
     if (i.message?.id && i.channel_id)
@@ -404,15 +442,8 @@ export function withOffer(
         i.channel_id,
         i.message.id,
       );
-  } else if (dm && i.message?.id)
-    sessionId = sql
-      .exec<{ session_id: string }>(
-        `SELECT m.session_id FROM offer_messages m JOIN sharpen_offers o ON o.session_id = m.session_id AND o.user_id = m.user_id
-         WHERE m.message_id = ? AND m.user_id = ? AND o.outcome IS NULL`,
-        i.message.id,
-        actor.id,
-      )
-      .toArray()[0]?.session_id;
+  } else if (dm && i.message?.id && guildId)
+    return keepDmOffer(message, core.storage, guildId, actor.id, i.message.id);
   if (!dm && shown && i.application_id && i.token)
     recordOfferToken(
       sql,
@@ -423,15 +454,7 @@ export function withOffer(
       now,
     );
   const offer = sessionId ? offerFor(sql, guildId, sessionId, actor.id) : null;
-  return offer
-    ? {
-        ...message,
-        components: [
-          ...(message.components ?? []),
-          ...(offer.components ?? []),
-        ],
-      }
-    : message;
+  return appendOffer(message, offer);
 }
 
 /** The Reserved container as a whole message, for the card that confirmed it. */

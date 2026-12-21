@@ -14,7 +14,7 @@ import {
   RUNNING_LATE_GAME_DAY,
   SERVER_PAUSED,
 } from "../src/copy";
-import { fixtureKey } from "../src/mobile/model";
+import { fixtureKey, replyKey } from "../src/mobile/model";
 import { parsePlayerAction } from "../src/player/actions";
 import type {
   PlayerGame,
@@ -29,8 +29,12 @@ import { saveSpSettings } from "../src/stick-puck/settings";
 import { answer, answerOf } from "../src/team/availability";
 import { applyDisciplineAction } from "../src/team/discipline";
 import { dutyOptIns } from "../src/team/duties";
+import { moveDependents, settleDueReviews } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { cardPostId } from "../src/team/posts";
+import { applyRinkGames } from "../src/team/rink/apply";
+import { applyRinkEvents } from "../src/team/rink/events";
+import { reportRoom, scheduleRoom, teamRoom } from "../src/team/rink/room";
 import { saveGameSettings } from "../src/team/settings";
 import { waitingFor } from "../src/team/waitlist";
 import {
@@ -192,6 +196,684 @@ const publish = (id: string) =>
       JSON.stringify([{ slot: "L1C", personId: "player", rankUsed: 1 }]),
     );
   });
+
+describe("team room reports", () => {
+  beforeEach(seed);
+
+  const setup = async (schedule = "") => {
+    const gameId = await gameDay();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE games SET rink='Local Arena', locker_room=?, locker_by='person' WHERE id=?",
+        schedule,
+        gameId,
+      );
+    });
+    const { room } = await detail(gameId);
+    if (!room) throw new Error("Missing member room");
+    return {
+      action: "report-room",
+      gameId,
+      room: "Red Hawks",
+      revision: room.revision,
+    };
+  };
+
+  it("shares and corrects with teammates in Stride, Rally and Discord, never in the staff schedule", async () => {
+    const form = await setup("East");
+    const id = form.gameId;
+    const now = Math.floor(Date.now() / 1000);
+    const expected = {
+      label: "Red Hawks",
+      source: "team",
+      reportedBy: "Rookie",
+      canReport: true,
+      reportedAt: now,
+    };
+    expect((await detail(id)).room).toMatchObject({
+      label: "East",
+      source: "schedule",
+    });
+    const change = await act("player", {
+      ...form,
+      room: "  Red Hawks  ",
+      personId: "other",
+      reportedBy: "Fake",
+    });
+    expect(change).toMatchObject({ result: { room: expected } });
+    const view = await detail(id);
+    expect(view).toMatchObject({
+      room: expected,
+      lockerRoom: "Red Hawks",
+      game: {
+        room: expected,
+        place: "Local Arena · Red Hawks",
+        rink: "Local Arena",
+      },
+      hero: { lockerRoom: "Red Hawks" },
+    });
+    const cap = actor("captain");
+    expect((await workshop().gamedayHome(cap, "t1")).view?.today).toMatchObject(
+      { room: expected, lockerRoom: "East" },
+    );
+    expect(
+      (
+        await workshop().gamedayCalendar(cap, {
+          team: "t1",
+          from: "2030-01-01",
+          to: "2030-01-02",
+        })
+      ).view?.games[0],
+    ).toMatchObject({ room: expected, lockerRoom: "East" });
+    const snap = (await workshop().gamedayGame(cap, id, null)).game;
+    if (!snap || "unchanged" in snap || !snap.room)
+      throw new Error("Missing Rally room");
+    expect(snap).toMatchObject({ room: expected, lockerRoom: "East" });
+    const correction = await inServer((sql) =>
+      reportRoom(sql, id, "other", "LR17", snap.room?.revision ?? "", now, [
+        teamRole,
+      ]),
+    );
+    expect(correction).toMatchObject({ label: "LR17", reportedBy: "Other" });
+    expect(await detail(id)).toMatchObject({
+      room: correction,
+      lockerRoom: "Locker room 17",
+    });
+    expect(
+      (await workshop().gamedayGame(cap, id, snap.revision, snap.audience))
+        .game,
+    ).toMatchObject({ room: correction });
+    await inServer((sql) => {
+      expect(
+        sql
+          .exec(
+            "SELECT locker_room,locker_by,edited,revision FROM games WHERE id=?",
+            id,
+          )
+          .one(),
+      ).toEqual({
+        locker_room: "East",
+        locker_by: "person",
+        edited: "[]",
+        revision: 0,
+      });
+      expect(
+        sql
+          .exec("SELECT * FROM game_field_values WHERE game_id=?", id)
+          .toArray(),
+      ).toEqual([]);
+    });
+  });
+
+  it("accepts a single concurrent edit, replays against the current room after eviction and rechecks access", async () => {
+    const form = await setup();
+    const requestId = crypto.randomUUID();
+    const submitted = { ...form, requestId };
+    const [one, two] = await Promise.all([
+      act("player", submitted),
+      act("other", { ...submitted, room: "Green" }),
+    ]);
+    expect([one, two].filter((answer) => "result" in answer)).toHaveLength(1);
+    expect([one, two].filter((answer) => "error" in answer)).toMatchObject([
+      { field: "revision" },
+    ]);
+    const first = (await detail(form.gameId)).room;
+    if (!first) throw new Error("Missing first report");
+    const winner = "result" in one ? "player" : "other";
+    const winnerForm =
+      winner === "player" ? submitted : { ...form, room: "Green", requestId };
+    const current = await act("captain", {
+      ...form,
+      revision: first.revision,
+      room: "12",
+    });
+    expect(current).toMatchObject({
+      result: { room: { label: "12", reportedBy: "Cap" } },
+    });
+    await evictDurableObject(workshop());
+    expect(await act(winner, winnerForm)).toEqual(current);
+    expect(await act(winner, { ...winnerForm, room: "21" })).toMatchObject({
+      error: REQUEST_OUT_OF_DATE,
+    });
+    expect(
+      await workshop().playerAction(
+        { ...actor(winner), roles: [] },
+        winnerForm,
+      ),
+    ).toMatchObject({ error: "Game not found." });
+    expect((await detail(form.gameId)).room?.label).toBe("12");
+    await inServer((sql) => {
+      expect(
+        JSON.stringify(
+          sql
+            .exec(
+              "SELECT result FROM mutations WHERE id LIKE ?",
+              `%:${requestId}`,
+            )
+            .toArray(),
+        ),
+      ).not.toContain(winnerForm.room);
+    });
+  });
+
+  const acceptGuest = (id: string) =>
+    inServer((sql) => {
+      sql.exec(
+        "INSERT INTO sub_asks (id, game_id, kind, mode, state, started_by, started_at) VALUES ('room-seat', ?, 'goalie', 'all', 'filled', 'other', 0)",
+        id,
+      );
+      sql.exec(
+        "INSERT INTO sub_ask_people (ask_id,person_id,seq,state,asked_at) VALUES ('room-seat','stranger',0,'accepted',0)",
+      );
+    });
+
+  it("protects accepted guests, another team's members and a manager without a seat", async () => {
+    const form = await setup("East");
+    const id = form.gameId;
+    await act("player", form);
+    await acceptGuest(id);
+    const guest = await workshop().player(actor("stranger"), "game", { id });
+    expect(guest).toMatchObject({ game: { guest: { state: "accepted" } } });
+    expect(guest).not.toHaveProperty("room");
+    expect(JSON.stringify(guest)).not.toContain("Red Hawks");
+    const guestPlan = (
+      await workshop().mobileAgenda(actor("stranger"), "player")
+    )?.entries[0]?.plan;
+    expect(guestPlan).toMatchObject({ place: "Local Arena" });
+    expect(guestPlan).not.toHaveProperty("room");
+    expect(JSON.stringify(guestPlan)).not.toContain("Red Hawks");
+    expect(
+      await act("stranger", { ...form, roles: [teamRole], personId: "other" }),
+    ).toMatchObject({ error: "Game not found." });
+    const manager = actor("manager");
+    const snap = (await workshop().gamedayGame(manager, id, null)).game;
+    if (!snap || "unchanged" in snap)
+      throw new Error("Missing manager's member view");
+    expect(snap.room?.label).toBe("Red Hawks");
+    const outside = { ...manager, roles: [managerRole] };
+    expect(await workshop().mobileAgenda(outside, "gameday")).toBeNull();
+    expect((await workshop().mobileAgenda(outside, "player"))?.entries).toEqual(
+      [],
+    );
+    const redacted = (
+      await workshop().gamedayGame(outside, id, snap.revision, snap.audience)
+    ).game;
+    expect(redacted).toMatchObject({ id });
+    expect(redacted).not.toHaveProperty("room");
+    expect(
+      JSON.stringify((await workshop().gamedayHome(outside, "t1")).view),
+    ).not.toContain("Red Hawks");
+    expect(
+      await workshop().playerAction(outside, {
+        ...form,
+        requestId: crypto.randomUUID(),
+      }),
+    ).toMatchObject({ error: "Game not found." });
+    const another = await game();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO teams (id,name) VALUES ('room-opponent','Opponent')",
+      );
+      sql.exec(
+        "UPDATE games SET team_id='room-opponent',rink='Local Arena' WHERE id=?",
+        another,
+      );
+    });
+    expect(await act("player", { ...form, gameId: another })).toMatchObject({
+      error: "Game not found.",
+    });
+    expect(await act("player", { ...form, gameId: "unknown" })).toMatchObject({
+      error: "Game not found.",
+    });
+  });
+
+  it("refuses invalid room labels, a stale move or cancellation, an empty rink and an ended game", async () => {
+    const form = await setup();
+    const id = form.gameId;
+    for (const room of [
+      "",
+      " ",
+      "@everyone",
+      "<@12345>",
+      "https://example.org",
+      "1\n2",
+      "A\u202e1",
+      "1".repeat(33),
+      "0",
+      "TBD",
+      false,
+    ]) {
+      expect(await act("player", { ...form, room })).toMatchObject({
+        field: "room",
+      });
+    }
+    expect(await act("player", { ...form, revision: "forged" })).toMatchObject({
+      field: "revision",
+    });
+    await act("player", form);
+    const changed = {
+      ...form,
+      revision: (await detail(id)).room?.revision,
+      room: "10",
+    };
+    await move(id);
+    expect((await detail(id)).room).toMatchObject({
+      label: null,
+      reportedBy: null,
+    });
+    expect(await act("other", changed)).toMatchObject({ field: "revision" });
+    await inServer((sql) => {
+      const now = Math.floor(Date.now() / 1000);
+      const report = () =>
+        reportRoom(
+          sql,
+          id,
+          "other",
+          "10",
+          teamRoom(sql, id, now)?.revision ?? "",
+          now,
+        );
+      report();
+      sql.exec("UPDATE games SET status='cancelled' WHERE id=?", id);
+      expect(report).toThrow("closed");
+      sql.exec("UPDATE games SET status='scheduled' WHERE id=?", id);
+      expect(teamRoom(sql, id, now)?.label).toBeNull();
+      sql.exec("UPDATE games SET rink='' WHERE id=?", id);
+      expect(report).toThrow("closed");
+      sql.exec(
+        "UPDATE games SET rink='Local Arena',starts_at=?,ends_at=? WHERE id=?",
+        now - 100,
+        now + 20,
+        id,
+      );
+      expect(report().label).toBe("10");
+      expect(teamRoom(sql, id, now + 20)).toMatchObject({
+        canReport: false,
+        revision: "",
+        label: null,
+      });
+      expect(() =>
+        reportRoom(sql, id, "player", "11", "ignored", now + 20),
+      ).toThrow("closed");
+      sql.exec("UPDATE games SET archived_at=? WHERE id=?", now, id);
+      expect(teamRoom(sql, id, now)).toBeUndefined();
+      expect(report).toThrow("Game not found.");
+    });
+  });
+
+  const feed = (
+    id: string,
+    lockerRoom: string | null,
+    rink = "Local Arena",
+    sheet = "",
+  ) =>
+    inServer((sql) => {
+      const now = Math.floor(Date.now() / 1000);
+      const startsAt = sql
+        .exec<{ starts_at: number }>(
+          "SELECT starts_at FROM games WHERE id=?",
+          id,
+        )
+        .one().starts_at;
+      sql.exec(
+        "INSERT OR IGNORE INTO team_rink_teams (team_id,company,rink_team_id,name,season,confirmed_by,confirmed_at) VALUES ('t1','local',1,'Blue Team','winter','captain',0)",
+      );
+      applyRinkEvents(sql, {
+        now,
+        zone: "America/Los_Angeles",
+        fetched: { local: true },
+        events: [
+          {
+            id: "local:game",
+            startsAt,
+            endsAt: startsAt + 3600,
+            rink,
+            rinkId: null,
+            sheet,
+            home: { id: 2, name: "Wolves", lockerRoom: "Forbidden Room" },
+            away: { id: 1, name: "Blue Team", lockerRoom },
+            changedAt: now * 1000,
+            fetchedAt: now * 1000,
+          },
+        ],
+      });
+      applyRinkGames(sql, now);
+      return sql
+        .exec(
+          "SELECT locker_room,locker_by,gameday_revision FROM games WHERE id=?",
+          id,
+        )
+        .one();
+    });
+
+  it("shows guests and staff the current posting and drops it when withdrawn", async () => {
+    const { gameId: id } = await setup();
+    await acceptGuest(id);
+    const guest = () => workshop().player(actor("stranger"), "game", { id });
+    const staff = { ...actor("manager"), roles: [managerRole] };
+    const rally = async () =>
+      (await workshop().gamedayGame(staff, id, null)).game;
+    await feed(id, "LR17");
+    expect(await guest()).toMatchObject({
+      lockerRoom: "Locker room 17",
+      game: { place: "Local Arena · Locker room 17" },
+    });
+    expect(await rally()).toMatchObject({ scheduleRoom: "LR17" });
+    await feed(id, null);
+    expect(await guest()).toMatchObject({
+      lockerRoom: null,
+      game: { place: "Local Arena" },
+    });
+    expect(await rally()).toMatchObject({
+      scheduleRoom: null,
+      lockerRoom: "LR17",
+    });
+    const revision = (await detail(id)).room?.revision;
+    expect(
+      await act("player", {
+        action: "report-room",
+        gameId: id,
+        room: "Red Hawks",
+        revision,
+      }),
+    ).toHaveProperty("result");
+    for (const view of [await guest(), await rally()]) {
+      expect(view).not.toHaveProperty("room");
+      expect(JSON.stringify(view)).not.toContain("Red Hawks");
+    }
+  });
+
+  it("sends just the active room label to members' device plans and verifies a reply against the same place", async () => {
+    const form = await setup("East");
+    const before = (await detail(form.gameId)).game;
+    await act("other", form);
+    const game = (await detail(form.gameId)).game;
+    const read = (app: "player" | "gameday") =>
+      workshop().mobileAgenda(
+        actor(app === "player" ? "player" : "captain"),
+        app,
+      );
+    for (const app of ["player", "gameday"] as const) {
+      const agenda = await read(app);
+      const plan = agenda?.entries[0]?.plan;
+      expect(plan).toMatchObject({ place: "Local Arena", room: "Red Hawks" });
+      expect(JSON.stringify(plan)).not.toContain("Other");
+      expect(plan).not.toHaveProperty("reportedBy");
+      if (app === "player" && agenda)
+        expect(plan?.reply).toBe(replyKey(agenda.scope, game));
+    }
+    const answer = {
+      action: "answer",
+      gameId: form.gameId,
+      status: "in",
+      expectedVersion: null,
+    };
+    expect(
+      await act("player", { ...answer, expectedFixture: fixtureKey(before) }),
+    ).toMatchObject({ error: "Answers changed." });
+    expect(
+      await act("player", { ...answer, expectedFixture: fixtureKey(game) }),
+    ).toMatchObject({ result: { answer: { status: "in" } } });
+    await feed(form.gameId, "LR17");
+    expect((await read("player"))?.entries[0]?.plan.room).toBe("LR17");
+    expect((await read("gameday"))?.entries[0]?.plan.room).toBe("LR17");
+    vi.setSystemTime(new Date("2030-01-02T00:05:00Z"));
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET status='final' WHERE id=?", form.gameId);
+    });
+    for (const app of ["player", "gameday"] as const) {
+      const returning = (await read(app))?.entries[0];
+      expect(returning?.returnOnly).toBe(true);
+      expect(returning?.plan).not.toHaveProperty("room");
+    }
+  });
+
+  it("retires a report on a move and never revives it when a posting clears or returns", async () => {
+    const form = await setup();
+    const id = form.gameId;
+    await act("player", form);
+    await move(id, "2030-01-01", "15:15");
+    expect((await detail(id)).room?.label).toBeNull();
+    expect(await feed(id, "LR12")).toMatchObject({
+      locker_room: "LR12",
+      locker_by: "rink",
+    });
+    expect(await feed(id, null)).toMatchObject({
+      locker_room: "LR12",
+      locker_by: "rink",
+    });
+    const cleared = await detail(id);
+    for (const app of ["player", "gameday"] as const) {
+      const plan = (await workshop().mobileAgenda(actor("captain"), app))
+        ?.entries[0]?.plan;
+      expect(plan).toMatchObject({ place: "Local Arena" });
+      expect(plan).not.toHaveProperty("room");
+    }
+    expect(cleared).toMatchObject({
+      lockerRoom: null,
+      hero: { lockerRoom: null },
+      game: { place: "Local Arena" },
+      room: { label: null, source: null, canReport: true, reportedBy: null },
+    });
+    const updated = { ...form, room: "12", revision: cleared.room?.revision };
+    expect(await act("other", updated)).toMatchObject({
+      result: { room: { source: "team", reportedBy: "Other" } },
+    });
+    const shared = (await detail(id)).room;
+    await feed(id, "LR12");
+    expect((await detail(id)).room).toMatchObject({
+      label: "LR12",
+      source: "official",
+      reportedBy: null,
+      canReport: false,
+    });
+    await feed(id, null);
+    expect((await detail(id)).room).toMatchObject({
+      label: null,
+      reportedBy: null,
+      canReport: true,
+    });
+    expect(
+      await act("player", { ...updated, revision: shared?.revision }),
+    ).toMatchObject({ field: "revision" });
+  });
+
+  it("includes a hand-added teammate with an account and rejects an unlinked roster entry", async () => {
+    const form = await setup();
+    await inServer((sql) => {
+      sql.exec(
+        "INSERT INTO people(id,name,number) VALUES ('unlinked','New player','')",
+      );
+      sql.exec(
+        "INSERT INTO team_players (team_id,person_id,added_by,added_at) VALUES ('t1','stranger','captain',0), ('t1','unlinked','captain',0)",
+      );
+      expect(() =>
+        reportRoom(
+          sql,
+          form.gameId,
+          "unlinked",
+          "11",
+          form.revision,
+          Math.floor(Date.now() / 1000),
+        ),
+      ).toThrow("Game not found.");
+    });
+    expect(await act("stranger", form)).toMatchObject({
+      result: { room: { label: "Red Hawks", reportedBy: "Stranger" } },
+    });
+  });
+
+  it("gives the rink's own side priority over a report and an unreviewed staff edit, including stale retries", async () => {
+    const form = { ...(await setup("East")), requestId: crypto.randomUUID() };
+    const id = form.gameId;
+    // More than three hours before puck drop the staff edit stays open for review.
+    vi.setSystemTime(new Date("2030-01-01T19:00:00Z"));
+    await inServer((sql) => {
+      for (const post of [cardPostId(id), `ca:${id}:card`])
+        sql.exec(
+          "INSERT INTO posts(id,kind,channel_id,expires_at,publish_at,next_attempt,module,subject) VALUES (?,'game-card','c',0,0,0,'team',?)",
+          post,
+          id,
+        );
+    });
+    const revisions = () =>
+      inServer((sql) =>
+        sql
+          .exec<{ revision: number }>(
+            "SELECT revision FROM posts WHERE subject=? ORDER BY id",
+            id,
+          )
+          .toArray()
+          .map((row) => row.revision),
+      );
+    await act("player", form);
+    expect(await revisions()).toEqual([0, 0]);
+    const shared = (await detail(id)).room;
+    expect(shared?.source).toBe("team");
+    const staff = await feed(id, "LR17");
+    expect(staff).toMatchObject({ locker_room: "East", locker_by: "person" });
+    expect(await feed(id, "LR17")).toEqual(staff);
+    expect(await revisions()).toEqual([1, 1]);
+    const official = {
+      label: "LR17",
+      source: "official",
+      canReport: false,
+      reportedBy: null,
+      reportedAt: null,
+    };
+    expect(await detail(id)).toMatchObject({
+      room: official,
+      lockerRoom: "Locker room 17",
+    });
+    expect(await act("player", form)).toMatchObject({
+      result: { room: official },
+    });
+    expect(
+      await act("other", { ...form, room: "West", revision: shared?.revision }),
+    ).toMatchObject({ error: "The rink posted a room." });
+    expect(
+      (await workshop().gamedayGame(actor("captain"), id, null)).game,
+    ).toMatchObject({ lockerRoom: "East", room: official });
+    await feed(id, null);
+    expect((await detail(id)).room).toMatchObject({
+      source: "schedule",
+      label: "East",
+      reportedBy: null,
+      canReport: true,
+    });
+    expect(
+      await act("other", { ...form, room: "West", revision: shared?.revision }),
+    ).toMatchObject({ field: "revision" });
+    const fresh = (await detail(id)).room;
+    expect(
+      await act("other", {
+        action: "report-room",
+        gameId: id,
+        room: "12",
+        revision: fresh?.revision,
+      }),
+    ).toHaveProperty("result");
+    vi.setSystemTime(new Date("2030-01-01T20:00:00Z"));
+    await inServer((sql) => {
+      expect(settleDueReviews(sql, Math.floor(Date.now() / 1000))).toBe(0);
+      expect(
+        sql
+          .exec("SELECT locker_room,locker_by FROM games WHERE id=?", id)
+          .one(),
+      ).toEqual({ locker_room: "East", locker_by: "person" });
+      expect(
+        sql
+          .exec(
+            "SELECT decision FROM league_review WHERE game_id=? AND field='locker_room'",
+            id,
+          )
+          .one().decision,
+      ).toBe("closed");
+      expect(scheduleRoom(sql, id)).toBe("East");
+    });
+    expect((await detail(id)).room).toMatchObject({
+      source: "team",
+      label: "12",
+      reportedBy: "Other",
+    });
+    expect(await revisions()).toEqual([2, 2]);
+  });
+
+  it("retires the survivor's prior report and old forms when a merged game contributes a posting", async () => {
+    const form = await setup();
+    await act("player", form);
+    const old = (await detail(form.gameId)).room;
+    const absorbed = await game();
+    await feed(absorbed, "LR15");
+    await inServer((sql) => {
+      moveDependents(sql, absorbed, form.gameId);
+      sql.exec("DELETE FROM games WHERE id=?", absorbed);
+      expect(
+        sql
+          .exec(
+            "SELECT label FROM game_room_reports WHERE game_id=?",
+            form.gameId,
+          )
+          .one().label,
+      ).toBeNull();
+    });
+    expect((await detail(form.gameId)).room).toMatchObject({
+      label: "LR15",
+      source: "official",
+      reportedBy: null,
+    });
+    await feed(form.gameId, null);
+    expect((await detail(form.gameId)).room).toMatchObject({
+      label: null,
+      canReport: true,
+    });
+    expect(
+      await act("player", { ...form, room: "14", revision: old?.revision }),
+    ).toMatchObject({ field: "revision" });
+  });
+
+  it("ignores sticky assignments from a previous venue without rejecting aliases or clearing the new team's room", async () => {
+    const { gameId } = await setup();
+    const change = (rink: string) =>
+      workshop().submitGameday(actor("captain"), {
+        opId: crypto.randomUUID(),
+        action: "game-edit",
+        gameId,
+        rink,
+      });
+    const post = (label: string) =>
+      feed(gameId, label, "Kraken Community Iceplex", "Rink 2");
+    await post("LR17");
+    expect(await change("KCI, Smartsheet")).toHaveProperty("result");
+    expect((await detail(gameId)).room).toMatchObject({
+      source: "official",
+      label: "LR17",
+    });
+    expect(await change("Kent Valley Ice Centre")).toHaveProperty("result");
+    const moved = (await detail(gameId)).room;
+    expect(moved).toMatchObject({ label: null, canReport: true });
+    expect(
+      await act("player", {
+        action: "report-room",
+        gameId,
+        room: "11",
+        revision: moved?.revision,
+      }),
+    ).toHaveProperty("result");
+    await post("LR18");
+    expect(await detail(gameId)).toMatchObject({
+      game: { rink: "Kent Valley Ice Centre" },
+      room: { label: "11", source: "team" },
+    });
+    expect(await inServer((sql) => scheduleRoom(sql, gameId))).toBeNull();
+    await feed(gameId, "10", "Kent Valley");
+    expect((await detail(gameId)).room).toMatchObject({
+      source: "official",
+      label: "10",
+      reportedBy: null,
+    });
+  });
+});
 
 describe("player actions", () => {
   beforeEach(seed);
@@ -1788,21 +2470,24 @@ describe("player test DM", () => {
 });
 
 describe("player action route", () => {
-  it("refuses a signed-out request", async () => {
-    const { SELF } = await import("cloudflare:test");
-    const response = await SELF.fetch(
-      `https://sharpen.example/api/player/action?guild=${guildId}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          requestId: crypto.randomUUID(),
-          action: "answer",
-        }),
-      },
-    );
-    expect(response.status).toBe(401);
-  });
+  it.each(["answer", "report-room"])(
+    "refuses a signed-out %s request",
+    async (action) => {
+      const { SELF } = await import("cloudflare:test");
+      const response = await SELF.fetch(
+        `https://sharpen.example/api/player/action?guild=${guildId}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId: crypto.randomUUID(),
+            action,
+          }),
+        },
+      );
+      expect(response.status).toBe(401);
+    },
+  );
 });
 
 describe("player reserve", () => {

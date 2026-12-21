@@ -1,0 +1,54 @@
+@layer features {
+  .rg-details-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    min-inline-size: 0;
+    align-content: start;
+    overflow-wrap: anywhere;
+  }
+  .rg-facts {
+    min-inline-size: 0;
+    margin: 0;
+    font-size: var(--text-action);
+    overflow-wrap: anywhere;
+  }
+  .rg-facts > div + div {
+    border-block-start: 1px solid var(--line);
+    margin-block-start: var(--space);
+    padding-block-start: var(--space);
+  }
+  .rg-facts > div:has(.rg-fact-links) + div {
+    margin-block-start: var(--space-xs);
+  }
+  .rg-facts dt {
+    color: var(--ink);
+    font-size: var(--text-md);
+    font-weight: var(--weight-strong);
+  }
+  .rg-facts dd {
+    margin: var(--space-xs) 0 0;
+    color: var(--muted);
+  }
+  .rg-fact-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space);
+  }
+  .rg-fact-links a {
+    max-inline-size: 100%;
+    color: var(--accent-ink);
+    text-underline-offset: 0.2em;
+  }
+  .rg-packing .ui-choice {
+    padding-block: var(--space-sm);
+    font-size: var(--text-action);
+  }
+  .rg-packing .ui-choice + .ui-choice {
+    border-block-start: 1px solid var(--line);
+  }
+  .rg-time {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+}

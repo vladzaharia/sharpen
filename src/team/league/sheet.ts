@@ -7,7 +7,7 @@ import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { raiseAlert, resolveAlert } from "../alerts";
 import { recountGame } from "../discipline";
-import { teamBroken } from "../discord";
+import { teamBroken } from "../discord-controls";
 import { writeMark } from "../gameday";
 import { applyPenalties } from "../penalties";
 import { indexOf, livePool, match } from "../positions-import";

@@ -80,15 +80,22 @@ import {
   clashWith,
   myGamesId,
   myGamesMessage,
+  myGamesReceipt,
   outOtherLabel,
   skipGames,
   skipModal,
 } from "./my-games";
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
-import { answerWithOffer, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
+import {
+  answerWithOffer,
+  DROP_OUT_ASKED,
+  dropOutSpot,
+  type ShownOffer,
+} from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { effectiveRank, isOnTeam, type Rank } from "./ranks";
+import { teamRoom } from "./rink/room";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
@@ -299,7 +306,9 @@ export function captainSeat(context: TeamContext, teamId: string) {
   return rank === "captain" || rank === "alternate" ? seat : undefined;
 }
 
-type Checked = { game: CardGame; seat: Standing } | { error: object };
+type Checked =
+  | { game: CardGame; seat: Standing }
+  | { error: ReturnType<typeof refuse> };
 /** The game and the player, or the card that explains why they cannot answer. */
 function check(context: TeamContext, gameId: string, now: number): Checked {
   const sql = context.core.storage.sql;
@@ -375,17 +384,12 @@ function setter(
 const gameOf = (context: TeamContext) => dmSubject(context.target.subject).id;
 
 /** Records the answer and wakes the card; a repeat of the same answer writes nothing. */
-function record(
-  context: TeamContext,
-  gameId: string,
-  change: Change,
-  /** The message that replaces the one the press came from, when it is not the plain confirmation (My Games). */
-  view?: (seat: Standing, now: number) => object,
-) {
+function record(context: TeamContext, gameId: string, change: Change) {
   const { core, i } = context;
   const sql = core.storage.sql;
-  // A redelivered interaction replays its first reply and writes nothing more.
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+  // A receipt must never replay an old room or a former teammate's name.
+  let gameOffer: ShownOffer | null = null;
+  const recordOnce = () => {
     const now = Math.floor(Date.now() / 1000);
     const checked = check(context, gameId, now);
     if ("error" in checked) return checked.error;
@@ -437,56 +441,55 @@ function record(
       if (!(error instanceof InputError)) throw error;
       return refuse(error.message);
     }
-    if (view) return { type: 7, data: view(seat, now) };
+    if (onMyGames(context))
+      return myGamesReceipt(sql, seat.personId, [game.id]);
     // In a direct message the press edits the same DM in place: its game and controls stay, and it shows the answer.
     if (context.dm) {
       const mine = answerOf(sql, game.id, seat.personId);
       const guildId = guildOf(context);
       const dmGame = find(sql, gameId) as DmGame;
       const kind = dmSubject(context.target.subject).kind;
-      const data: Message =
-        kind === "mv" || kind === "mr"
-          ? movedMessage(
-              dmGame as DmGame & { previous_starts_at: number | null },
-              guildId,
-              kind === "mr",
-              cardUrl(core, guildId, game.id),
-              mine,
-            )
-          : kind === "lc" && dmGame.lineup_enabled !== 0
-            ? lineupChangedMessage(
-                dmGame,
-                guildId,
-                cardUrl(core, guildId, game.id),
-                publishedSpot(sql, game.id, seat.personId) ?? null,
-                isToday(dmGame as never, now),
-                lineupRowFor(
-                  core,
-                  game,
-                  publishedSpot(sql, game.id, seat.personId)?.slot,
-                ),
-                mine,
-              )
-            : kind === "gd" || kind === "lc"
-              ? gameDayMessage(
-                  dmGame,
-                  guildId,
-                  cardUrl(core, guildId, game.id),
-                  mine,
-                  publishedSpot(sql, game.id, seat.personId),
-                  now,
-                )
-              : kind === "af" && mine
-                ? answeredForMessage(
-                    dmGame,
-                    guildId,
-                    mine.status,
-                    setter(context, game, mine.set_by, seat.personId),
-                  )
-                : nudgeMessage(dmGame, guildId, mine);
-      return {
+      const edit = (message: Message) => ({
         type: 7,
-        data: withOffer(data, context, result?.offer ?? null, now),
+        data: withOffer(message, context, result?.offer ?? null, now),
+      });
+      if (kind === "mv" || kind === "mr")
+        return edit(
+          movedMessage(
+            dmGame as DmGame & { previous_starts_at: number | null },
+            guildId,
+            kind === "mr",
+            cardUrl(core, guildId, game.id),
+            mine,
+          ),
+        );
+      if (kind === "lc" && dmGame.lineup_enabled !== 0) {
+        const spot = publishedSpot(sql, game.id, seat.personId);
+        return edit(
+          lineupChangedMessage(
+            dmGame,
+            guildId,
+            cardUrl(core, guildId, game.id),
+            spot ?? null,
+            isToday(dmGame as never, now),
+            lineupRowFor(core, game, spot?.slot),
+            mine,
+          ),
+        );
+      }
+      if (kind === "af" && mine)
+        return edit(
+          answeredForMessage(
+            dmGame,
+            guildId,
+            mine.status,
+            setter(context, game, mine.set_by, seat.personId),
+          ),
+        );
+      gameOffer = result?.offer ?? null;
+      return {
+        gameDayFor: JSON.stringify([guildId, gameId, seat.personId]),
+        nudge: kind !== "gd" && kind !== "lc",
       };
     }
     const rank = seat.who.rank(game.team_id);
@@ -504,7 +507,44 @@ function record(
       ...shown,
       data: withOffer(shown.data, context, result?.offer ?? null, now),
     };
-  });
+  };
+  const receipt = runMutation(
+    core.storage,
+    "mutations",
+    `tm-int:${i.id}`,
+    recordOnce,
+  );
+  if ("myGamesFor" in receipt) return myGamesView(context, receipt);
+  if (!("gameDayFor" in receipt)) return receipt;
+  const seat = standing(context, context.actor);
+  const game = find(sql, gameId) as DmGame | undefined;
+  const guildId = guildOf(context);
+  const now = Math.floor(Date.now() / 1000);
+  if (
+    !context.dm ||
+    !seat ||
+    !game ||
+    game.status !== "scheduled" ||
+    game.ends_at <= now ||
+    !seat.who.rank(game.team_id) ||
+    receipt.gameDayFor !== JSON.stringify([guildId, gameId, seat.personId])
+  )
+    return refuse("Game unavailable", refusalRows(context.dm));
+  const room = teamRoom(sql, gameId, now);
+  if (!room) return refuse("Game unavailable", refusalRows(context.dm));
+  const mine = answerOf(sql, game.id, seat.personId);
+  const data = receipt.nudge
+    ? nudgeMessage(game, guildId, mine, room)
+    : gameDayMessage(
+        game,
+        guildId,
+        cardUrl(core, guildId, game.id),
+        mine,
+        publishedSpot(sql, game.id, seat.personId),
+        now,
+        room,
+      );
+  return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 
 /** The Note modal: the answer, when the player arrives and leaves, and a short note. */
@@ -566,15 +606,26 @@ function noteModal(
   };
 }
 
-/** What a press on a My Games message edits that message into: My Games again. */
-const myGamesView = (context: TeamContext) => (seat: Standing, now: number) =>
-  myGamesMessage(
+/** Always rebuild private room lines for the teams the presser can still see. */
+function myGamesView(
+  context: TeamContext,
+  receipt?: ReturnType<typeof myGamesReceipt>,
+) {
+  const seat = standing(context, context.actor);
+  if (!seat || (receipt && seat.personId !== receipt.myGamesFor))
+    return refuse("Profile not found", refusalRows(context.dm));
+  const view = myGamesMessage(
     context.core.storage.sql,
     seat.personId,
     seat.who.rank,
-    { dm: context.dm, guildId: guildOf(context) },
-    now,
+    { dm: context.dm, guildId: context.i.guild_id ?? guildOf(context) },
+    nowSeconds(),
+    receipt?.answers,
   );
+  return receipt && (context.dm || (context.i.message?.flags ?? 0) & 64)
+    ? { type: 7, data: view }
+    : privateMessage(view);
+}
 /** A press on a My Games message: the server's `tm:me:<gameId>:<answer>` or a DM's `tm:dm:<guildId>:mg:<gameId>:<answer>`. */
 const onMyGames = (context: TeamContext) =>
   context.target.scope === "me" ||
@@ -583,12 +634,7 @@ const onMyGames = (context: TeamContext) =>
 const answerHandler =
   (status: Answer): TeamHandler =>
   (context) =>
-    record(
-      context,
-      gameOf(context),
-      { status },
-      onMyGames(context) ? myGamesView(context) : undefined,
-    );
+    record(context, gameOf(context), { status });
 
 function openNote(context: TeamContext) {
   const { core, target } = context;
@@ -706,9 +752,7 @@ const needProfile = (context: TeamContext) => {
 
 /** My Games, from a button in a server or in a DM: a new private message, never an edit of the one pressed. */
 function openMyGames(context: TeamContext) {
-  const seat = needProfile(context);
-  if (!seat) return refuse("Profile not found", refusalRows(context.dm));
-  return privateMessage(myGamesView(context)(seat, nowSeconds()) as Message);
+  return myGamesView(context);
 }
 
 /** Skip Games: the modal of the next 25 games. */
@@ -729,30 +773,31 @@ function openSkip(context: TeamContext) {
 /** Marks the chosen games Out as away answers; the My Games message the modal came from shows the result in place. */
 function submitSkip(context: TeamContext) {
   const { core, i } = context;
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
-    const seat = needProfile(context);
-    if (!seat) return refuse("Profile not found", refusalRows(context.dm));
-    const now = nowSeconds();
-    let done: ReturnType<typeof skipGames>;
-    try {
-      done = skipGames(
-        core.storage.sql,
-        seat.who,
-        now,
-        modalValue(i, "games")?.values ?? [],
-      );
-    } catch (error) {
-      if (!(error instanceof InputError)) throw error;
-      return refuse(error.message, refusalRows(context.dm));
-    }
-    if (!done.skipped)
-      return refuse(
-        done.message || "Choose the games to skip",
-        refusalRows(context.dm),
-      );
-    const view = myGamesView(context)(seat, now) as Message;
-    return i.message ? { type: 7, data: view } : privateMessage(view);
-  });
+  const receipt = runMutation(
+    core.storage,
+    "mutations",
+    `tm-int:${i.id}`,
+    () => {
+      const seat = needProfile(context);
+      if (!seat) return refuse("Profile not found", refusalRows(context.dm));
+      const now = nowSeconds();
+      const selected = modalValue(i, "games")?.values ?? [];
+      let done: ReturnType<typeof skipGames>;
+      try {
+        done = skipGames(core.storage.sql, seat.who, now, selected);
+      } catch (error) {
+        if (!(error instanceof InputError)) throw error;
+        return refuse(error.message, refusalRows(context.dm));
+      }
+      if (!done.skipped)
+        return refuse(
+          done.message || "Choose the games to skip",
+          refusalRows(context.dm),
+        );
+      return myGamesReceipt(core.storage.sql, seat.personId, selected);
+    },
+  );
+  return "myGamesFor" in receipt ? myGamesView(context, receipt) : receipt;
 }
 
 /** Test DM: queues one DM to the person (a second press replaces it); the blocked mark clears only when Discord accepts it. */
@@ -839,15 +884,10 @@ export const GAME_HANDLERS: Partial<Record<string, TeamHandler>> = {
   "out-other": answerHandler("out"),
   // Drop Out of the Drop out? panel: the answer it was asked for rides in the id.
   drop: (context) =>
-    record(
-      context,
-      gameOf(context),
-      {
-        status: context.target.arg === "maybe" ? "maybe" : "out",
-        confirmed: true,
-      },
-      onMyGames(context) ? myGamesView(context) : undefined,
-    ),
+    record(context, gameOf(context), {
+      status: context.target.arg === "maybe" ? "maybe" : "out",
+      confirmed: true,
+    }),
   note: openNote,
   "note-submit": submitNote,
   sync: gameSync,

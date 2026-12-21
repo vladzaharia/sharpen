@@ -20,7 +20,18 @@ type HeroGame = Pick<
   | "timeZone"
   | "rink"
 > &
-  Partial<Pick<Game, "status" | "result" | "home" | "lockerRoom" | "jersey">>;
+  Partial<
+    Pick<
+      Game,
+      | "status"
+      | "result"
+      | "home"
+      | "lockerRoom"
+      | "jersey"
+      | "room"
+      | "scheduleRoom"
+    >
+  >;
 
 export const heroMatchup = (game: HeroGame) =>
   gameMatchup({
@@ -79,7 +90,13 @@ export function Hero({
       showEnd={showEnd}
       timeZone={game.timeZone}
       rink={game.rink}
-      lockerRoom={game.lockerRoom}
+      lockerRoom={
+        game.room
+          ? game.room.label
+          : game.scheduleRoom !== undefined
+            ? game.scheduleRoom
+            : game.lockerRoom
+      }
       jersey={typeof game.jersey === "string" ? game.jersey : null}
       under={
         short ? <strong className="gd-short">{startShort(short)}</strong> : null

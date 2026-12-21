@@ -2,10 +2,8 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { moduleOn, modulesOf } from "../core/module-registry";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
@@ -14,6 +12,7 @@ import {
   type CardGame,
   GAME_SQL,
   gameExtrasRows,
+  myGamesRow,
   rankRoles,
   versus,
 } from "./card";
@@ -25,6 +24,15 @@ import {
   dmAppeals,
   dmRules,
 } from "./discipline-alerts";
+import {
+  parseTeamId,
+  type TeamContext,
+  type TeamHandler,
+  type TeamScope,
+  teamBroken,
+  teamOn,
+  unknownControl,
+} from "./discord-controls";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
   addGameButton,
@@ -60,6 +68,9 @@ import {
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
+import { teamRoom } from "./rink/room";
+import { privatePlaceLine } from "./rink/room-controls";
+import { ROOM_HANDLERS } from "./rink/room-discord";
 import {
   rulesAutocomplete,
   rulesCommand,
@@ -69,31 +80,16 @@ import { scheduleAlert } from "./schedule-alerts";
 import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
-/**
- * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
- * The grammar is fixed from T06 on; later packages only register handlers.
- */
-export const TEAM_SCOPES = ["game", "alert", "rules", "offer", "me"] as const;
-export type TeamScope = (typeof TEAM_SCOPES)[number];
-export const TEAM_ID =
-  /^(?=.{1,100}$)tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
+export {
+  parseTeamId,
+  TEAM_ID,
+  TEAM_SCOPES,
+  type TeamContext,
+  type TeamHandler,
+  type TeamScope,
+  type TeamTarget,
+} from "./discord-controls";
 
-export type TeamTarget = {
-  scope: TeamScope | "dm";
-  subject: string;
-  action?: string;
-  arg?: string;
-};
-export type TeamContext = {
-  core: Core;
-  i: Interaction;
-  actor: Actor;
-  access: Access;
-  /** In a direct message: no Open Profile row, and the DM updates in place. */
-  dm: boolean;
-  target: TeamTarget;
-};
-export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
@@ -101,6 +97,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
+      ROOM_HANDLERS[action] ??
       GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
       SUB_HANDLERS[action];
@@ -184,6 +181,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
   "no-thanks": noThanks,
@@ -202,38 +200,6 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
 };
-
-export function parseTeamId(customId: string): TeamTarget | null {
-  const dm = DM_ID.exec(customId);
-  if (dm) return { scope: "dm", subject: dm[2] ?? "", action: dm[3] };
-  const match = TEAM_ID.exec(customId);
-  if (!match || !TEAM_SCOPES.includes(match[1] as TeamScope)) return null;
-  return {
-    scope: match[1] as TeamScope,
-    subject: match[2] ?? "",
-    action: match[3],
-    arg: match[4],
-  };
-}
-
-/** The Workshop's own reply for a control it does not know. */
-export const unknownControl = () =>
-  new InputError(
-    "This control is no longer available.",
-    undefined,
-    "This button expired",
-  );
-
-export const teamOwns = (i: Interaction) =>
-  ((i.type === 2 || i.type === 4) && i.data?.name === "rules") ||
-  (i.type === 2 && i.data?.name === "team") ||
-  ((i.type === 3 || i.type === 5) &&
-    (i.data?.custom_id ?? "").startsWith("tm:"));
-
-/** Whether this server has Teams on (kv `modules`; on unless a manager turned it off). */
-export const teamOn = (core: Core) => moduleOn(modulesOf(core.storage), "team");
-export const teamBroken = (core: Core) =>
-  core.storage.kv.get("module-broken:team") !== undefined;
 
 type MemberTeam = {
   id: string;
@@ -341,34 +307,55 @@ function teamCommand(
     ? effectiveRank(sql, rankRoles(core), personId, shown.id, actor.roles)
     : null;
   const writes = rank === "captain" || rank === "alternate";
-  const next = nextGame(sql, shown.id, actor, writes);
+  const now = Math.floor(Date.now() / 1000);
+  // Late arrivals need the current room even if next week's card is already up.
+  const current = sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.team_id=? AND games.archived_at IS NULL AND games.status='scheduled'
+      AND games.starts_at<=? AND games.ends_at>? AND games.rink<>''
+      ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+      shown.id,
+      now,
+      now,
+    )
+    .toArray()[0];
+  const next = current ? undefined : nextGame(sql, shown.id, actor, writes);
   // Keep the team’s latest game reachable after puck drop even without a posted card.
-  const recent = next
-    ? undefined
-    : sql
-        .exec<CardGame>(
-          `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
-          shown.id,
-        )
-        .toArray()[0];
+  const recent =
+    current ??
+    (next
+      ? undefined
+      : sql
+          .exec<CardGame>(
+            `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+            shown.id,
+          )
+          .toArray()[0]);
   const game = next?.game ?? recent;
   const rows = teamPicker(teams, shown, page);
+  if (current) rows.push(myGamesRow());
   if (next) rows.push(...next.rows);
   else if (writes)
     rows.push({ type: 1, components: [addGameButton(shown.id)] });
-  if (game) rows.push(...gameExtrasRows(core, game.id));
+  if (game)
+    rows.push(...gameExtrasRows(core, now < game.ends_at ? game : game.id));
   if (rank) rows.push({ type: 1, components: [trainingButton(shown.id)] });
   if (!rows.length) rows.push(teamsLinkRow(manager));
-  return privateMessage(
-    richMessage(
-      teamTitle(shown),
-      next?.lines ??
-        (recent
-          ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
-          : ["No games yet"]),
-      rows,
-    ),
-  );
+  const lines =
+    next?.lines ??
+    (recent
+      ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
+      : ["No games yet"]);
+  if (
+    rank &&
+    game?.status === "scheduled" &&
+    game.ends_at > now &&
+    game.rink.trim()
+  ) {
+    const room = teamRoom(sql, game.id, now);
+    if (room) lines.push(privatePlaceLine(game, room));
+  }
+  return privateMessage(richMessage(teamTitle(shown), lines, rows));
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */
@@ -417,11 +404,12 @@ export function routeTeam(
     DM_ID.exec(i.data?.custom_id ?? "")?.[1] === i.guild_id;
   if (!target || ((target.scope === "dm") !== dm && !phoneControl))
     throw unknownControl();
+  const action = target.action ?? "";
   const handler =
     target.scope === "dm"
-      ? target.action?.startsWith("rule-")
+      ? action.startsWith("rule-")
         ? rulesComponent
-        : DM_HANDLERS[target.action ?? ""]
+        : DM_HANDLERS[action]
       : SCOPE_HANDLERS[target.scope];
   if (!handler) throw unknownControl();
   return handler({ core, i, actor, access, dm, target });

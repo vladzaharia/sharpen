@@ -64,6 +64,7 @@ const SITE_ROUTES = new Set([
   "/",
   "/terms",
   "/privacy",
+  "/rinks",
   "/signin",
   DELETE_ACCOUNT,
   "/bot",

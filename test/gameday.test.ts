@@ -710,6 +710,27 @@ describe("the game", () => {
     expect(await rows("ca_alerts")).toEqual([]);
   });
 
+  it("closes room reporting on a Rally poll when the game ends without a schedule edit", async () => {
+    await seed();
+    const start = nowSeconds() + HOUR;
+    const id = await game(start, "t1", { rink: "KCI Smrt" });
+    const initial = (await workshop().gamedayGame(captain, id, null)).game;
+    if (!initial || "unchanged" in initial) throw new Error("Missing game");
+    expect(initial.room).toMatchObject({ label: null, canReport: true });
+    vi.setSystemTime((start + HOUR) * 1000);
+    const poll = await workshop().gamedayGame(
+      captain,
+      id,
+      initial.revision,
+      initial.audience,
+    );
+    expect(poll.game).toMatchObject({
+      id,
+      revision: initial.revision,
+      room: { canReport: false, revision: "" },
+    });
+  });
+
   it("samples the Workshop clock on each Rally read even when the game is unchanged", async () => {
     await seed();
     const start = nowSeconds() + 38 * 60;
@@ -778,9 +799,16 @@ describe("the game", () => {
       sql.exec("UPDATE games SET rink = 'Rink 2' WHERE id = ?", g),
     );
     expect(await revision(g)).toBeGreaterThan(mvp.revision);
-    // A replay does not move it.
+    // Adding a rink opens room sharing. Only a poll with the current
+    // audience and revision can reuse the snapshot.
     const now = await revision(g);
-    expect(await read(now)).toMatchObject({ game: { unchanged: true } });
+    const changed = (await read(now)).game;
+    if (!changed || "unchanged" in changed)
+      throw new Error("Missing room controls");
+    expect(changed).toMatchObject({ revision: now, room: { canReport: true } });
+    expect(
+      await workshop().gamedayGame(captain, g, now, changed.audience),
+    ).toMatchObject({ game: { unchanged: true, revision: now } });
     expect(await workshop().gamedayGame(player, g, null)).toEqual({
       error: "Captains and Alternates only.",
       code: "not-captain",
@@ -885,6 +913,11 @@ describe("/api/gameday", () => {
   const mockDiscord = (roles: string[]) =>
     outbound.mockImplementation(async (input) => {
       const url = String(input);
+      if (url.endsWith(`/members/${captain.id}`))
+        return Response.json({
+          roles: captain.roles,
+          user: { username: captain.name },
+        });
       if (url.endsWith(`/members/${userId}`))
         return Response.json({ roles, user: { username: "Skater" } });
       if (url.endsWith("/roles"))
@@ -913,6 +946,62 @@ describe("/api/gameday", () => {
       body: body && JSON.stringify(body),
     });
   };
+
+  it("shares a Stride room with another signed-in teammate on Rally and takes their correction back", async () => {
+    mockDiscord([teamRole]);
+    await seed();
+    const id = await game(nowSeconds() + HOUR, "t1", { rink: "KCI Smrt" });
+    const stride = originOf(CANONICAL_ORIGIN, "player");
+    const rally = originOf(CANONICAL_ORIGIN, "gameday");
+    const path = "/api/player/action";
+    type View = { csrf: string; room: { revision: string } };
+    const read = async () => {
+      const res = await call(`/api/player/games/${id}`, undefined, stride);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toContain("no-store");
+      return (await res.json()) as View;
+    };
+    const report = (room: string, revision: string) => ({
+      action: "report-room",
+      gameId: id,
+      requestId: crypto.randomUUID(),
+      room,
+      revision,
+    });
+    const body = report("8", (await read()).room.revision);
+    expect((await call(path, body, stride, "stale")).status).toBe(403);
+    expect(await (await call(path, body, stride)).json()).toMatchObject({
+      room: { label: "8", source: "team", reportedBy: "Skater" },
+    });
+
+    const peer = await signedIn({ id: captain.id, name: captain.name });
+    const headers = { Cookie: peer.cookie, Origin: rally };
+    const res = await SELF.fetch(
+      `${rally}/api/gameday/game?id=${id}&guild=${guildId}`,
+      { headers },
+    );
+    expect(res.status).toBe(200);
+    const other = (await res.json()) as View;
+    expect(other).toMatchObject({ room: { label: "8", reportedBy: "Skater" } });
+    const corrected = await SELF.fetch(`${rally}${path}?guild=${guildId}`, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "Content-Type": "application/json",
+        "X-CSRF-Token": other.csrf,
+      },
+      body: JSON.stringify(report("11", other.room.revision)),
+    });
+    expect(corrected.status).toBe(200);
+    const expected = {
+      room: { label: "11", source: "team", reportedBy: "Cap" },
+    };
+    expect(await corrected.json()).toMatchObject(expected);
+    expect(await read()).toMatchObject(expected);
+    expect(await (await call(path, body, stride)).json()).toMatchObject(
+      expected,
+    );
+  });
 
   it("dismisses only for the signed-in account on either host and rechecks live access on replay", async () => {
     mockDiscord([teamRole, captainRole]);

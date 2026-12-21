@@ -30,8 +30,10 @@ import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
-import { gameKitLine, placeLine } from "./place";
+import { gameKitLine } from "./place";
 import { reminderIds } from "./reminders";
+import type { TeamRoom } from "./rink/room";
+import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
 /** A game as the player DMs read it. */
@@ -197,6 +199,7 @@ export function nudgeMessage(
     AnswerRow,
     "status" | "timing" | "note" | "running_late_minutes"
   > | null,
+  room?: TeamRoom,
 ): Message {
   const [emoji, state] = mine
     ? STATES[mine.status]
@@ -217,7 +220,7 @@ export function nudgeMessage(
     ...(flags.length ? [flags.join(" · ")] : []),
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
-  const where = placeLine(game);
+  const where = privatePlaceLine(game, room);
   if (where) lines.push(where);
   return richMessage(
     title(game),
@@ -228,6 +231,7 @@ export function nudgeMessage(
         type: 1,
         components: [
           myGamesButton(guildId),
+          ...roomEntry(game, guildId, true),
           ...remindersButton(guildId).components,
         ],
       },
@@ -285,6 +289,7 @@ export function gameDayMessage(
   spot?: Spot,
   /** Set when the message is an edit: a game that is no longer on this day is not called "today". */
   editedAt?: number,
+  room?: TeamRoom,
 ): Message {
   const day = (at: number) =>
     Temporal.Instant.fromEpochMilliseconds(at * 1000)
@@ -295,7 +300,7 @@ export function gameDayMessage(
   const lines = [
     `${textEmoji("game_day")} ${today ? "Game today" : `Game <t:${game.starts_at}:D>`} <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
-  const place = placeLine(game);
+  const place = privatePlaceLine(game, room);
   if (place) lines.push(place);
   const detail = gameKitLine(game);
   if (detail) lines.push(detail);
@@ -336,6 +341,8 @@ export function gameDayMessage(
             { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
           ],
         };
+  if (editedAt !== undefined && editedAt >= game.starts_at) row.components = [];
+  if (room) row.components.push(...roomButtons(game, room, guildId, true));
   return richMessage(
     title(game),
     lines,
@@ -402,13 +409,14 @@ export function movedUpMessage(
   guildId: string,
   cardUrl: string | undefined,
   spot?: Spot,
+  room?: TeamRoom,
 ): Message {
   const lines = [
     `${textEmoji("answer_in")} You're in`,
     `${textEmoji("waitlist")} Moved up from the waitlist`,
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
-  const where = placeLine(game);
+  const where = privatePlaceLine(game, room);
   if (where) lines.push(where);
   if (spot !== undefined) lines.push(spotLine(spot));
   return richMessage(
@@ -424,6 +432,7 @@ export function movedUpMessage(
             label: "Can't make it",
             custom_id: dmId(guildId, game.id, "out"),
           },
+          ...(room ? roomEntry(game, guildId, true) : []),
         ],
       },
       ...cardLink(cardUrl),

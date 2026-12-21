@@ -155,6 +155,12 @@ const ROWS: Spec[] = [
     key: ["id"],
     remap: true,
   },
+  {
+    table: "game_room_reports",
+    column: "reported_by",
+    key: ["game_id", "version"],
+    remap: true,
+  },
   { table: "team_events", column: "created_by", key: ["id"], remap: true },
   { table: "team_events", column: "updated_by", key: ["id"], remap: true },
   {

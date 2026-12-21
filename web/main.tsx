@@ -82,6 +82,8 @@ function followDynamicType() {
   new ResizeObserver(update).observe(probe);
 }
 
+const RinkPage = lazy(() => import("./rinks/public"));
+const rinkPage = /^\/rinks(?:\/|$)/.test(location.pathname);
 const PlatformApp = lazy(async () => ({
   default: (await import("./platform")).PlatformApp,
 }));
@@ -117,7 +119,13 @@ if (root) {
               platform ? <AppPending app="dashboard" /> : <Pending page />
             }
           >
-            {platform ? <PlatformApp /> : <RouterProvider router={router} />}
+            {rinkPage ? (
+              <RinkPage />
+            ) : platform ? (
+              <PlatformApp />
+            ) : (
+              <RouterProvider router={router} />
+            )}
           </Suspense>
         </ErrorBoundary>
       </QueryClientProvider>

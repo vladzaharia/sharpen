@@ -9,6 +9,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { FULL, GOALIES_FULL, IM_GOING, SKATERS_FULL } from "../../../src/copy";
+import {
+  gameSheet,
+  publicRinkPath,
+  rinkGuideFor,
+  scheduleRinkGuide,
+} from "../../../src/core/rink-guides";
+import { publicUrl } from "../../../src/hosts";
 import { useChangeMotion } from "../../brand";
 import { type ServerClock, serverNowMs } from "../../server-clock";
 import { Button, Failure, Sheet, toast } from "../../ui";
@@ -87,6 +94,9 @@ function PickSheet({
   } | null>(null);
   const preferred = useRef<HTMLButtonElement>(null);
   const { kind, source, monday, key, rinkId, startsAt, mine } = session;
+  const facility =
+    rinkGuideFor(session.rinkName, session.surface) ??
+    scheduleRinkGuide(rinkId, session.surface);
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =
@@ -246,6 +256,22 @@ function PickSheet({
           >
             Remove pick
           </Button>
+        )}
+        {facility && (
+          <a
+            className="button button--secondary"
+            rel="noopener noreferrer"
+            target="_blank"
+            href={publicUrl(
+              publicRinkPath(
+                facility.id,
+                gameSheet(facility, session.rinkName, session.surface),
+              ),
+              location.origin,
+            )}
+          >
+            Rink guide
+          </a>
         )}
         {source && <RinkSite url={source.url} label={session.rinkName} />}
       </div>

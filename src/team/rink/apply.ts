@@ -1,15 +1,18 @@
 import { Temporal } from "@js-temporal/polyfill";
-import type { GameRow } from "../games";
+import { type GameRow, rerender } from "../games";
 import { normalizeName } from "../league/matching";
 import {
   closeRow,
+  closeStaleRoomReview,
   openRow,
   type Run,
   review,
   settleDueReviews,
   takeRinkFields,
 } from "../league/sync";
+import { postedRoom } from "./assignment";
 import { AT, BY, type Field, questionSubject, seen } from "./provenance";
+import { refreshRoom } from "./room";
 
 /**
  * What a team's rink schedule sets in its games: time, rink and locker room (league cadence design 4.2 and 4.3). It runs
@@ -18,6 +21,22 @@ import { AT, BY, type Field, questionSubject, seen } from "./provenance";
  * without an answer: the difference is raised as an `edited` review that names its source.
  */
 type Sql = Pick<SqlStorage, "exec">;
+
+/** The live match can change without changing the staff-editable game fields. */
+export function officialRoomChanged(
+  sql: Sql,
+  gameId: string,
+  now = Math.floor(Date.now() / 1000),
+) {
+  closeStaleRoomReview(sql, gameId, now);
+  sql.exec(
+    `INSERT INTO game_room_reports (game_id) SELECT id FROM games WHERE id=?
+     ON CONFLICT(game_id) DO UPDATE SET version=version+1, label=NULL, reported_by=NULL, reported_at=NULL`,
+    gameId,
+  );
+  rerender(sql, gameId);
+  refreshRoom(sql, gameId);
+}
 
 type EventRow = {
   team_id: string;
@@ -87,11 +106,22 @@ export function applyRinkGames(sql: Sql, now: number): RinkApplied {
     const wanted: [Field, string | number][] = [];
     if (event.starts_at > now) wanted.push(["time", event.starts_at]);
     if (event.rink) wanted.push(["rink", rinkText(event)]);
-    if (event.locker_room) wanted.push(["locker_room", event.locker_room]);
     const take: Partial<Record<Field, string | number>> = {};
     for (const [field, value] of wanted) {
       const result = one(run, game, event, field, value);
       if (result === "take") take[field] = value;
+      if (result === "held") out.held++;
+    }
+    // A review may leave the game at a different venue from this event.
+    const room = postedRoom(
+      String(take.rink ?? game.rink),
+      event.rink,
+      event.sheet,
+      event.locker_room,
+    );
+    if (room) {
+      const result = one(run, game, event, "locker_room", room);
+      if (result === "take") take.locker_room = room;
       if (result === "held") out.held++;
     }
     // One event is one change: one write, one told-about move.

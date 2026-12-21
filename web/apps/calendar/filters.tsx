@@ -1,6 +1,13 @@
 import { ArrowLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { ActionLink } from "../../../packages/ui/src";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
+import {
+  publicRinkPath,
+  rinkGuideFor,
+  scheduleRinkGuide,
+} from "../../../src/core/rink-guides";
+import { publicUrl } from "../../../src/hosts";
 import { Button, Empty, Field, IconButton, Sheet } from "../../ui";
 import { calendarDay, calendarWindow } from "./dates";
 import { periodLabel } from "./days";
@@ -169,6 +176,10 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
   const kinds = types.filter(isIce);
   const regions = listedRegions(ice, kinds);
   const list = visibleRinks(ice, region, query, kinds);
+  // Keep the directory reachable when a venue has games but no public ice.
+  const guides = visibleRinks(ice, region, "", kinds).some(
+    (arena) => scheduleRinkGuide(arena.rinkId) || rinkGuideFor(arena.name),
+  );
   const period = calendarWindow(range);
   const unavailable =
     typeof ice.unavailable === "function"
@@ -262,6 +273,15 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
         })}
         {!list.length && <Empty>No matching rinks.</Empty>}
       </fieldset>
+      {guides && (
+        <ActionLink
+          href={publicUrl(publicRinkPath(), location.origin)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Seattle rink guides
+        </ActionLink>
+      )}
     </>
   );
 }

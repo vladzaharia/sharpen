@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   DUTY_NAMES,
   NO_GOALIE,
@@ -17,6 +17,7 @@ import {
 } from "../../brand/published-lineup";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
+import { GuideLabel, RinkActions } from "../../rinks/report";
 import { playerPaths } from "../../routes";
 import { Badge, Button, Empty, Failure, toast } from "../../ui";
 import { usePageChange, usePageDetail } from "../../use-page-search";
@@ -27,7 +28,7 @@ import { AlertReply } from "../device/reply";
 import { PlayerCoach } from "../hone/entry";
 import { PageSheet } from "../page-actions";
 import { RulebookLink } from "../rulebook-link";
-import { gameQuery, type PlayerGame, type Read } from "./api";
+import { gameQuery, type PlayerGame, playerKey, type Read } from "./api";
 import { PlayerApp, usePlayerIdentity } from "./app";
 import { GameExtras } from "./game-extras";
 import { useGameBack } from "./game-link";
@@ -54,6 +55,20 @@ import {
   useGameStarted,
   WaitlistLine,
 } from "./shared";
+
+const GameGuide = lazy(() => import("../../rinks/game"));
+function roomContext(data: Read<PlayerGame>) {
+  return {
+    guild: data.guildId,
+    gameId: data.game.id,
+    team: data.game.teamName,
+    csrf: data.csrf,
+    room: data.room,
+    scheduleRoom:
+      data.game.guest?.state === "accepted" ? data.lockerRoom : undefined,
+    refresh: [playerKey(data.guildId)],
+  };
+}
 
 type WhosIn = PlayerGame["whoIsIn"];
 type WhosInRow = WhosIn["groups"][number]["rows"][number];
@@ -719,6 +734,26 @@ function GameBody({
         rink={data.rink}
         showEnd
       />
+      <RinkActions
+        context={roomContext(data)}
+        rink={data.rink}
+        link={
+          <Link
+            to={playerPaths.game}
+            className="button button--secondary"
+            params={{ gameId: row.id }}
+            search={(current) => ({
+              ...current,
+              tab: "rink",
+              section: undefined,
+              topic: undefined,
+              detail: undefined,
+            })}
+          >
+            <GuideLabel />
+          </Link>
+        }
+      />
       <CalendarTime
         className="pgame-visitor"
         startsAt={row.startsAt}
@@ -785,6 +820,8 @@ function GameBody({
 }
 
 export function GamePage() {
+  const current = useSearch({ strict: false });
+  const rink = current.tab === "rink";
   const { guild } = useWorkspace();
   const { gameId } = useParams({ strict: false }) as { gameId?: string };
   const back = useGameBack(gameId);
@@ -803,9 +840,25 @@ export function GamePage() {
       : undefined;
   return (
     <PlayerApp
-      title="Game details"
-      back={back}
-      fullBleed={!!read}
+      title={rink ? "Rink guide" : "Game details"}
+      back={
+        rink && gameId
+          ? {
+              label: "Game details",
+              to: playerPaths.game,
+              params: { gameId },
+              search: {
+                ...current,
+                tab: undefined,
+                section: undefined,
+                topic: undefined,
+              },
+              replace: true,
+            }
+          : back
+      }
+      fullBleed={!!read && !rink}
+      customHeading={!!read && rink}
       teamLoading={!read && game.isFetching}
       themeTeamId={read && !read.game.guest ? read.game.teamId : null}
       team={
@@ -847,6 +900,14 @@ export function GamePage() {
         />
       ) : !read ? (
         <PlayerLoading />
+      ) : rink ? (
+        <Suspense fallback={<PlayerLoading />}>
+          <GameGuide
+            rink={read.rink ?? ""}
+            title={read.game.teamName}
+            context={roomContext(read)}
+          />
+        </Suspense>
       ) : (
         <GameClock value={read.serverClock}>
           <GameBody key={read.game.id} data={read} back={back} />

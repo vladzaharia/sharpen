@@ -1,6 +1,7 @@
 /* Game Day: the foundation's styles. Every file in this folder loads with the app. */
 /* The layer order again, so these files rank the same whichever stylesheet the page reaches first. */
 @layer tokens, base, components, layout, features, print;
+@import "../../../rinks/report.css";
 @layer features {
   .game-line {
     margin: 0;
@@ -444,8 +445,10 @@
   .gd-aside:empty {
     display: none;
   }
-  /* Replays need the full app width to keep the picture beside the selected cue. */
-  .gd-home:not(:has(.rule-lookup, .personal-settings, .replay-room, .hr-film)),
+  /* Leave space beside a replay for cues or a rink plan for walking directions. */
+  .gd-home:not(
+    :has(.rule-lookup, .personal-settings, .replay-room, .hr-film, .rg)
+  ),
   .gd-work:not(:has(.gd-frame[data-aside], .gd-games-panel[data-empty])),
   .gd-work:has(.gd-aside:empty) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);

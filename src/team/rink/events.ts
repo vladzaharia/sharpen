@@ -1,10 +1,12 @@
 import type { RinkEvent } from "../../stick-puck/types";
+import { officialRoomChanged } from "./apply";
+import { postedRoom } from "./assignment";
 import { type MatchResult, matchEvents } from "./match";
 
 /**
  * The rink events of a team's linked rink teams, and which game each belongs to. `applyRinkEvents` is the one
  * writer of `game_rink_events` outside a link change and a person's pick; it runs in the Workshop's transaction.
- * It does not touch a game: what a match changes in a game (time, rink, locker room) is the rink apply's job.
+ * Room changes refresh private views immediately. Only rink apply writes the staff schedule.
  */
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -17,12 +19,16 @@ type EventRow = {
   company: string;
   event_id: string;
   game_id: string | null;
+  locker_room: string | null;
+  rink: string;
+  sheet: string;
   starts_at: number;
   matched: "auto" | "person" | null;
   gone_at: number | null;
 };
 type GameRow = {
   id: string;
+  rink: string;
   starts_at: number;
   status: string;
   time_zone: string;
@@ -100,7 +106,7 @@ function applyTeam(
   const stored = new Map(
     sql
       .exec<EventRow>(
-        "SELECT team_id, company, event_id, game_id, starts_at, matched, gone_at FROM game_rink_events WHERE team_id = ? ORDER BY gone_at IS NOT NULL, event_id",
+        "SELECT team_id, company, event_id, game_id, rink, sheet, locker_room, starts_at, matched, gone_at FROM game_rink_events WHERE team_id = ? ORDER BY gone_at IS NOT NULL, event_id",
         teamId,
       )
       .toArray()
@@ -108,11 +114,20 @@ function applyTeam(
   );
   const games = sql
     .exec<GameRow>(
-      "SELECT id, starts_at, status, time_zone FROM games WHERE team_id = ? AND archived_at IS NULL ORDER BY starts_at, id",
+      "SELECT id, rink, starts_at, status, time_zone FROM games WHERE team_id = ? AND archived_at IS NULL ORDER BY starts_at, id",
       teamId,
     )
     .toArray();
-  const exists = new Set(games.map((game) => game.id));
+  const venues = new Map(games.map((game) => [game.id, game.rink]));
+  const previousRoom = (row?: EventRow) =>
+    row?.gone_at === null && row.game_id
+      ? postedRoom(
+          venues.get(row.game_id) ?? "",
+          row.rink,
+          row.sheet,
+          row.locker_room,
+        )
+      : null;
   // An event that left the read while its company's games are known has gone; its game keeps its values and may take a new event.
   const leaving = [...stored.values()].filter(
     (row) =>
@@ -131,14 +146,14 @@ function applyTeam(
       !leavingIds.has(row.event_id) &&
       row.gone_at === null &&
       row.game_id &&
-      exists.has(row.game_id)
+      venues.has(row.game_id)
     )
       used.add(row.game_id);
   for (const event of mine) {
     const row = stored.get(event.id);
     if (
       row?.game_id &&
-      exists.has(row.game_id) &&
+      venues.has(row.game_id) &&
       !used.has(row.game_id) &&
       !(
         row.gone_at !== null &&
@@ -169,6 +184,9 @@ function applyTeam(
   });
   const gameOf = new Map(result.matched.map((m) => [m.eventId, m]));
   const tieOf = new Map(result.ties.map((t) => [t.eventId, t.gameIds]));
+  const changedRooms = new Set<string>();
+  for (const row of leaving)
+    if (row.game_id && previousRoom(row)) changedRooms.add(row.game_id);
   // Free every game an event gives up first, so no two live rows ever meet on one game.
   for (const event of mine) {
     const was = stored.get(event.id)?.game_id ?? null;
@@ -193,6 +211,19 @@ function applyTeam(
     const side = sideOf(event) as "home" | "away";
     const mine_ = event[side];
     const other = event[side === "home" ? "away" : "home"];
+    const old = previousRoom(before);
+    const next = match
+      ? postedRoom(
+          venues.get(match.gameId) ?? "",
+          event.rink,
+          event.sheet,
+          mine_.lockerRoom,
+        )
+      : null;
+    if (before?.game_id !== match?.gameId || old !== next) {
+      if (old && before?.game_id) changedRooms.add(before.game_id);
+      if (next && match) changedRooms.add(match.gameId);
+    }
     sql.exec(
       `INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, opponent, changed_at, fetched_at, matched, tie, gone_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
@@ -221,5 +252,7 @@ function applyTeam(
       tieOf.has(event.id) ? JSON.stringify(tieOf.get(event.id)) : null,
     );
   }
+  for (const gameId of changedRooms)
+    officialRoomChanged(sql, gameId, input.now);
   return { ...result, gone: leaving.length };
 }

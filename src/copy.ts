@@ -826,6 +826,7 @@ export const jerseyName = (value: string) =>
     ? `${jerseyColor(value)} jersey`
     : value;
 
+export const ROOM_MAX = 32;
 /** A locker room as people say it: "LR5", "Locker Room 6" and "5" read "Locker room N"; anything else stays as typed. */
 export const lockerRoomName = (raw: string) => {
   const value = raw.trim();

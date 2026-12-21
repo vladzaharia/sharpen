@@ -137,6 +137,17 @@ export function isOnTeam(
   return member.account ? member.onTeam : addedByHand(sql, personId, teamId);
 }
 
+/** Private player actions require a current account, including for a hand-added player. */
+export function teamAccount(
+  sql: Sql,
+  personId: string,
+  teamId: string,
+  roles?: string[],
+) {
+  const member = standing(sql, personId, teamId, roles);
+  return member.account && member.onTeam;
+}
+
 /**
  * The one rank a member holds on a team (design 4.4). `roles` are the live
  * roles of the acting member; omitted, the cached roles are used (background work).

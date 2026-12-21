@@ -30,6 +30,7 @@ import {
   syncRinks,
   unlinkRinkTeam,
 } from "../src/team/rink/link";
+import { scheduleRoom, teamRoom } from "../src/team/rink/room";
 import { guildId, namespace, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
@@ -202,6 +203,11 @@ const links = () =>
   );
 
 const ZONE = "America/Los_Angeles";
+const room = (id: string) =>
+  runInDurableObject(workshop(), (_, state) => ({
+    public: scheduleRoom(state.storage.sql, id),
+    member: teamRoom(state.storage.sql, id, Math.floor(Date.now() / 1000)),
+  }));
 const startOf = (date: string, time: string) =>
   zonedEpoch(date, time, ZONE) as number;
 async function addGame(teamId: string, date: string, time: string) {
@@ -401,11 +407,19 @@ describe("linking a team to its rink schedule", () => {
   it("unlinks with its events, tells the feed once, and a second unlink changes nothing", async () => {
     await server();
     await install();
-    await addGame("t1", "2030-01-15", "19:00");
+    const game = await addGame("t1", "2030-01-15", "19:00");
     current.state.events = [rinkEvent("2030-01-15", "19:00", BLUE_HOME)];
     await link("t1", BLUE);
     expect(await stored()).toHaveLength(1);
+    expect(await room(game)).toMatchObject({
+      public: "Room 4",
+      member: { source: "official", revision: "" },
+    });
     expect(await ok(manager, { op: "unlink" })).toEqual({ changed: true });
+    expect(await room(game)).toMatchObject({
+      public: null,
+      member: { label: null, canReport: true },
+    });
     expect(await ok(manager, { op: "unlink" })).toEqual({ changed: false });
     expect(await links()).toEqual([]);
     expect(await stored()).toEqual([]);
@@ -666,9 +680,21 @@ describe("matching stored rink events to games", () => {
       { event_id: tied.id, game_id: far, matched: "person", tie: null },
     ]);
     // A wrong match can be corrected by a pick of another game.
+    expect(await room(far)).toMatchObject({
+      public: "Room 4",
+      member: { source: "official" },
+    });
     expect(
       await ok(manager, { op: "pick", eventId: tied.id, gameId: near }),
     ).toEqual({ changed: true });
+    expect(await room(far)).toMatchObject({
+      public: null,
+      member: { label: null, canReport: true },
+    });
+    expect(await room(near)).toMatchObject({
+      public: "Room 4",
+      member: { label: "Room 4", source: "official" },
+    });
     await sync();
     expect(await stored()).toMatchObject([
       { event_id: tied.id, game_id: near, matched: "person" },
@@ -714,15 +740,23 @@ describe("matching stored rink events to games", () => {
   it("does not call an event gone while the company has never been fetched", async () => {
     await server();
     await install();
-    await addGame("t1", "2030-01-15", "19:00");
+    const game = await addGame("t1", "2030-01-15", "19:00");
     current.state.events = [rinkEvent("2030-01-15", "19:00", BLUE_HOME)];
     await link("t1", BLUE);
     current.state.events = [];
     current.state.fetchedAt = null;
     await sync();
     expect((await stored())[0]?.gone_at).toBeNull();
+    expect(await room(game)).toMatchObject({ public: "Room 4" });
     current.state.fetchedAt = 5;
     await sync();
+    expect(await room(game)).toMatchObject({
+      public: null,
+      member: { label: null, canReport: true },
+    });
+    expect(
+      await table("SELECT locker_room,locker_by FROM games WHERE id=?", game),
+    ).toEqual([{ locker_room: "Room 4", locker_by: "rink" }]);
     expect((await stored())[0]?.gone_at).not.toBeNull();
   });
 

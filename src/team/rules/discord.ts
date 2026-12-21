@@ -9,7 +9,7 @@ import { escapeMarkdown, richMessage, webUrl } from "../../discord-layout";
 import { privateMessage } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import type { Interaction, MessageRows } from "../../protocol";
-import { type TeamContext, unknownControl } from "../discord";
+import { type TeamContext, unknownControl } from "../discord-controls";
 import { groupRules } from "./catalogue";
 import { rankRules, ruleSource, typedWords } from "./search";
 import {

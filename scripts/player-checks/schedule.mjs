@@ -250,6 +250,9 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
   await dialog.getByText("No matching rinks.").waitFor();
+  const guides = dialog.getByRole("link", { name: "Seattle rink guides" });
+  assert.equal(await guides.getAttribute("href"), "/rinks");
+  assert.equal(await guides.getAttribute("target"), "_blank");
   await search.clear();
   await region.selectOption("");
   assert.ok(await dialog.getByLabel(/^Iceplex/).isChecked());
@@ -363,6 +366,9 @@ async function replies(browser, origin, output) {
   await action(drop).click();
   assert.ok(await button(dialog, "Skater").isDisabled());
   await assertTouchLink(dialog.getByRole("link", { name: /Rink site/ }));
+  const rinkGuide = dialog.getByRole("link", { name: "Rink guide" });
+  await assertTouchLink(rinkGuide);
+  assert.equal(await rinkGuide.getAttribute("href"), "/rinks/iceplex");
   await button(dialog, "Goalie").click();
   await dialog.waitFor({ state: "hidden" });
   await action(drop).filter({ hasText: "Goalie" }).waitFor();

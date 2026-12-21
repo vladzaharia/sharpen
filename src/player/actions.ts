@@ -31,7 +31,6 @@ import {
   dropOutSpot,
 } from "../team/offer-store";
 import { setPhone } from "../team/phone";
-import { placeLine } from "../team/place";
 import {
   type SubWindow,
   savePlayerPrefs,
@@ -43,8 +42,14 @@ import { askAccess } from "../team/players-discord";
 import { positionsPerson, savePositions } from "../team/positions";
 import type { RankRoles } from "../team/ranks";
 import { saveReminderLevel } from "../team/reminders";
+import { reportRoom, teamRoom } from "../team/rink/room";
 import { type Quiet, replyAsk } from "../team/sub-asks";
-import { playerTeams, runningLateOpen, skipChoices } from "./games";
+import {
+  playerPlace,
+  playerTeams,
+  runningLateOpen,
+  skipChoices,
+} from "./games";
 import type { SkipGame } from "./views";
 
 /**
@@ -77,6 +82,7 @@ export const PLAYER_ACTIONS = [
   "league-not-me",
   "access-ask",
   "event-answer",
+  "report-room",
 ] as const;
 export type PlayerActionName = (typeof PLAYER_ACTIONS)[number];
 
@@ -96,6 +102,7 @@ type ObservedAnswer = {
 };
 
 export type PlayerAction =
+  | { action: "report-room"; gameId: string; room: string; revision: string }
   | (ObservedAnswer & {
       action: "answer";
       gameId: string;
@@ -457,6 +464,13 @@ export function parsePlayerAction(body: Record<string, unknown>): PlayerAction {
       return { action: name, target: text(body.target, "target") };
     case "access-ask":
       return { action: name, teamId: text(body.teamId, "teamId") };
+    case "report-room":
+      return {
+        action: name,
+        gameId: text(body.gameId, "gameId"),
+        room: text(body.room, "room"),
+        revision: text(body.revision, "revision"),
+      };
     case "event-answer":
       if (!ANSWERS.includes(body.answer as Answer))
         throw new InputError("Choose In, Maybe or Out.", "answer");
@@ -603,7 +617,7 @@ function answerGame(
         opponent: game.opponent,
         startsAt: game.starts_at,
         endsAt: game.ends_at,
-        place: placeLine(game, "plain"),
+        place: playerPlace(game, teamRoom(sql, game.id, env.now)),
       })
   )
     throw new InputError("Answers changed.");
@@ -643,6 +657,19 @@ const localDate = (game: SkipGame) =>
 export function runPlayerAction(env: PlayerEnv, action: PlayerAction): object {
   const sql = env.storage.sql;
   switch (action.action) {
+    case "report-room":
+      if (env.teamOff) throw new InputError(env.teamOff);
+      return {
+        room: reportRoom(
+          sql,
+          action.gameId,
+          env.personId,
+          action.room,
+          action.revision,
+          env.now,
+          env.actorRoles,
+        ),
+      };
     case "test-dm":
       queueTestDm(env.storage, env.actorId, env.guildId);
       return { sent: true };

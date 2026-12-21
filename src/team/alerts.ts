@@ -58,7 +58,11 @@ import {
 } from "./card";
 import type { SuspensionChange } from "./discipline";
 import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
-import { parseTeamId, type TeamContext, type TeamHandler } from "./discord";
+import {
+  parseTeamId,
+  type TeamContext,
+  type TeamHandler,
+} from "./discord-controls";
 import { refusalRows } from "./dm";
 import {
   type IssueKind,
@@ -82,10 +86,10 @@ import {
   MANAGE_HANDLERS,
   publishFillLineup,
 } from "./manage-discord";
-import { placeLine } from "./place";
 import { noAccessTeams } from "./players-card";
 import { cardPostId, gameSeasonStarted, quietTimes } from "./posts";
 import { effectiveRank } from "./ranks";
+import { sharedPlaceLine } from "./rink/room-controls";
 import {
   changedBy,
   fillCandidates,
@@ -534,8 +538,8 @@ const vsShort = (game: CardGame) =>
     : versus(game);
 
 /** The rink and locker room as a line of its own, for the alerts that describe the game. */
-const placeLines = (game: CardGame) => {
-  const line = placeLine(game);
+const placeLines = (sql: Pick<SqlStorage, "exec">, game: CardGame) => {
+  const line = sharedPlaceLine(sql, game);
   return line ? [line] : [];
 };
 
@@ -1109,7 +1113,7 @@ export function detectAlerts(core: Core, now: number) {
           title: `Below ${need} players · ${vs}`,
           lines: [
             `${textEmoji("answer_in")} In ${inCount} · need ${need} · ${clock(game.starts_at)}`,
-            ...placeLines(game),
+            ...placeLines(sql, game),
           ],
         });
       }
@@ -1127,7 +1131,7 @@ export function detectAlerts(core: Core, now: number) {
           ...(game.previous_starts_at
             ? [`Was <t:${game.previous_starts_at}:f>`]
             : []),
-          ...placeLines(game),
+          ...placeLines(sql, game),
         ],
       }).id;
     }

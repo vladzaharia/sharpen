@@ -52,6 +52,7 @@ import { filmView } from "./film";
 import { leagueLinked } from "./league/active";
 import { isSkaterSlot } from "./lineup-slots";
 import type { Rank } from "./ranks";
+import { scheduleRoom, type TeamRoom, teamRoom } from "./rink/room";
 import {
   type LateChange,
   lateOccurrences,
@@ -340,8 +341,12 @@ function privateAudience(
   contact: string | undefined,
   seat: boolean,
   plus: boolean,
+  room?: TeamRoom,
 ) {
-  return plus && seat ? `film-${contact ?? "team"}` : contact;
+  const stamp = plus && seat ? `film-${contact ?? "team"}` : contact;
+  // A former member can still have manager access. Force a full snapshot
+  // when that change or the end of ice closes sharing, even for an empty room.
+  return room?.canReport ? `room-${stamp ?? "team"}` : stamp;
 }
 
 /** How the caller may open a team: through a seat, or as a manager acting without one. */
@@ -1252,6 +1257,7 @@ export function gamedaySnapshot(
   links?: GamedayLinks,
   actorId?: string,
   seat = false,
+  room = seat ? teamRoom(sql, gameId, now) : undefined,
 ) {
   const limited = contactLimits(sql, actorId);
   const game = sql
@@ -1319,7 +1325,12 @@ export function gamedaySnapshot(
     .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const roster = readRoster(sql, gameId);
   const settings = lineupSettings(sql, game.team_id);
-  const stamp = privateAudience(limited.stamp, seat, settings.honePlusEnabled);
+  const stamp = privateAudience(
+    limited.stamp,
+    seat,
+    settings.honePlusEnabled,
+    room,
+  );
   const options = wireOptions(settings.options);
   const playing = roster ? null : seated(sql, gameId);
   // A previous game's lineup retains its original format after a team changes settings.
@@ -1379,6 +1390,8 @@ export function gamedaySnapshot(
     rink: game.rink,
     note: game.note,
     lockerRoom: game.locker_room,
+    ...(room && { room }),
+    ...(!room && { scheduleRoom: scheduleRoom(sql, gameId) }),
     ...(game.dress_minutes != null && { dressMinutes: game.dress_minutes }),
     jersey: game.jersey,
     result: resultView(sql, gameId),
@@ -1571,6 +1584,9 @@ export function gamedayGame(
   if (!game) throw unseenGame();
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
+  const room = caller.rank(game.team_id)
+    ? teamRoom(sql, gameId, now)
+    : undefined;
   if (
     since !== null &&
     since === game.gameday_revision &&
@@ -1579,6 +1595,7 @@ export function gamedayGame(
         contactLimits(sql, caller.discordId).stamp,
         coachingSeat(caller, game.team_id),
         lineupSettings(sql, game.team_id).honePlusEnabled,
+        room,
       )
   ) {
     const dismissed = dismissedAnnouncements(
@@ -1602,6 +1619,7 @@ export function gamedayGame(
     links,
     caller.discordId,
     coachingSeat(caller, game.team_id),
+    room,
   );
   const information = gameInformation(sql, game);
   if (game.status !== "final" && game.status !== "forfeit")
