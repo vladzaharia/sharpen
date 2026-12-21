@@ -208,7 +208,11 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
     userId: null,
     amount: 11,
   });
-  expect(report?.costs.total).toBe(0);
+  expect(report?.costs).toMatchObject({
+    total: 0,
+    funding: null,
+    fundingIssue: "unavailable",
+  });
   // Module switches leave the platform ledger accessible, but a broken
   // schema must never receive grants or expose a partial report.
   await runInDurableObject(workshop(), (_, state) =>

@@ -166,7 +166,11 @@ function Grant({
   );
 }
 
-function Costs({ costs, summary }: Pick<Report, "costs" | "summary">) {
+function Costs({
+  costs,
+  summary,
+  balance,
+}: Pick<Report, "costs" | "summary" | "balance">) {
   return (
     <div className="credit-costs">
       <section>
@@ -191,6 +195,13 @@ function Costs({ costs, summary }: Pick<Report, "costs" | "summary">) {
           <KeyValue label="Uploads">{usd(costs.staging)}</KeyValue>
           <KeyValue label="Fixed fees">{usd(costs.fixed)}</KeyValue>
           <KeyValue label="On hold">{usd(costs.held)}</KeyValue>
+          {balance.plan === "regular" && costs.fundingIssue && (
+            <KeyValue label="Film funding">
+              {costs.fundingIssue === "changed"
+                ? "Allocation changed"
+                : "Unavailable"}
+            </KeyValue>
+          )}
           {costs.funding && (
             <>
               <KeyValue label="Monthly limit">

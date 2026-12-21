@@ -1,4 +1,8 @@
-import { type BudgetConfig, monthConfig } from "../team/coaching/budget";
+import {
+  type BudgetConfig,
+  matchesAllocation,
+  monthConfig,
+} from "../team/coaching/budget";
 import { limitMicros, reserveMicros } from "../team/coaching/budget-pricing";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
@@ -65,7 +69,16 @@ function costs(
 ) {
   // The first debit freezes a month. Never reprice receipts against a
   // later policy or expose provider credentials in this projection.
-  const rates = monthConfig(sql, teamId, month) ?? current?.(teamId);
+  const stored = monthConfig(sql, teamId, month);
+  const live = current?.(teamId);
+  const rates = stored ?? live;
+  const fundingIssue = !current
+    ? undefined
+    : !live
+      ? "unavailable"
+      : stored && !matchesAllocation(stored, live)
+        ? "changed"
+        : undefined;
   const fixed = rates ? rates.fixedMicros + rates.subscriptionMicros : 0;
   const { staging } = sql
     .exec<{ staging: number }>(
@@ -107,6 +120,7 @@ function costs(
     staging,
     ...jobs,
     total,
+    ...(fundingIssue && { fundingIssue }),
     funding: rates
       ? {
           limit,

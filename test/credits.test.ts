@@ -28,6 +28,7 @@ import { platformCredits } from "../src/credits/report";
 import {
   type BudgetConfig,
   holdBudget,
+  monthConfig,
   settleBudget,
 } from "../src/team/coaching/budget";
 import { filmPlans } from "../src/team/coaching/film-limits";
@@ -158,6 +159,23 @@ it("holds a fully funded month across personal and team jobs and reconciles each
       held: total,
       total: 0,
     });
+    const frozen = monthConfig(sql, teamId, rates.month);
+    if (!frozen) throw new Error("Expected a frozen allocation.");
+    const costs = (config?: BudgetConfig) =>
+      platformCredits(sql, now, { teamId }, () => config).report?.costs;
+    expect(costs(frozen)).not.toHaveProperty("fundingIssue");
+    expect(costs()).toMatchObject({
+      fundingIssue: "unavailable",
+      funding: { limit: rates.monthlyLimitMicros },
+      held: total,
+    });
+    expect(costs({ ...frozen, monthlyLimitMicros: 900_000_000 })).toMatchObject(
+      {
+        fundingIssue: "changed",
+        funding: { limit: rates.monthlyLimitMicros },
+        held: total,
+      },
+    );
     for (const jobId of jobs) {
       settleBudget(sql, { teamId, jobId, completed: true }, now);
       settleCredits(sql, teamId, filmReference(jobId), true, now);

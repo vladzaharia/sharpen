@@ -166,6 +166,7 @@ export async function checkGrants(page, origin, guild, path) {
   };
   const team = { id: "t1", name: "Blue Team", archived: 0 };
   const grants = [];
+  let unavailable = false;
   let refused = false;
   await page.route(`${url}**`, async (route) => {
     const request = route.request();
@@ -216,6 +217,7 @@ export async function checkGrants(page, origin, guild, path) {
             attempts: 0,
             recording: 0,
             held: 8100000,
+            ...(unavailable && { fundingIssue: "unavailable" }),
             funding: {
               limit: 450000000,
               reserve: 20000000,
@@ -298,6 +300,16 @@ export async function checkGrants(page, origin, guild, path) {
   assert.equal(grants[2].userId, account);
   assert.equal(grants[2].amount, 20);
   assert.notEqual(grants[0].requestId, grants[2].requestId);
+  const funding = page.getByText("Film funding", { exact: true });
+  assert.equal(await funding.count(), 0);
+  unavailable = true;
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  await funding.waitFor();
+  await page.getByText("Unavailable", { exact: true }).waitFor();
+  await page.getByText("$407.475999", { exact: true }).waitFor();
+  await page.screenshot({ path: `${path}-funding.png` });
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
