@@ -18,11 +18,56 @@ import { meView, personView } from "./people";
 import { rulesView } from "./rules";
 import { defaultAs, iceOrOff, iceSession, scheduleView } from "./schedule";
 import { openOffers, sharpeningView } from "./sharpening";
-import type { PlayerHome, PlayerReply, PlayerView, StreamItem } from "./views";
+import type {
+  HomeIce,
+  PlayerHome,
+  PlayerReply,
+  PlayerView,
+  StreamItem,
+} from "./views";
 
 const WEEK = 7 * DAY;
 
-/** Home: my next game, what needs me in the next seven days by deadline, then what is only news, then my last game. Mine only. */
+// Calendar is authoritative for availability. Keep the personal stream for
+// actual commitments and never send attendees with an unpicked session.
+function openings(
+  ice: HomeIce[],
+  hero: PlayerHome["hero"],
+  stream: StreamItem[],
+) {
+  const busy: { startsAt: number; endsAt: number }[] = [];
+  if (hero && hero.game.mine?.status !== "out") busy.push(hero.game);
+  for (const item of stream) {
+    if (item.kind === "ice") busy.push(item.session);
+    else if (item.kind === "event") {
+      if (item.event.myAnswer === "in" && !item.event.cancelled)
+        busy.push(item.event);
+    } else if (item.kind !== "ask" && item.game.mine?.status === "in") {
+      busy.push(item.game);
+    }
+  }
+  const next: HomeIce[] = [];
+  for (const item of ice.sort((a, b) => a.startsAt - b.startsAt)) {
+    if (busy.some((b) => item.startsAt < b.endsAt && item.endsAt > b.startsAt))
+      continue;
+    // Two surfaces with the same listing open the same calendar view.
+    if (
+      next.some(
+        (n) =>
+          n.startsAt === item.startsAt &&
+          n.rinkId === item.rinkId &&
+          n.kind === item.kind &&
+          n.group === item.group,
+      )
+    )
+      continue;
+    next.push(item);
+    if (next.length === 3) break;
+  }
+  return next;
+}
+
+/** My next game, replies by deadline, other commitments, my last game and separate ice listings. */
 export function homeView(ctx: PlayerCtx): PlayerHome {
   const { sql, now } = ctx;
   const teams = playerTeams(ctx);
@@ -60,32 +105,56 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
           {
             start: now - DAY,
             end: now + WEEK + 1,
-            mine: true,
             userId: ctx.actorId,
           },
           now * 1000,
         );
-  if (picks?.area)
+  const options: HomeIce[] = [];
+  if (picks?.area) {
+    const role = defaultAs(ctx);
     for (const arena of picks.arenas)
       for (const s of arena.sessions) {
+        if (s.endsAt <= now || s.startsAt > now + WEEK) continue;
+        // Only skater spots determine "full". Calendar may still offer a goalie place.
+        if (!s.mine && s.startsAt <= now) continue;
+        const session = iceSession(arena, s, role, picks.area);
+        if (!s.mine) {
+          const { kind, kindName, rinkId, rinkName, group, startsAt, endsAt } =
+            session;
+          if (
+            session.canGo &&
+            (kind !== "drop-in" || session.goingAs.includes(role))
+          ) {
+            options.push({
+              kind,
+              kindName,
+              rinkId,
+              rinkName,
+              group,
+              startsAt,
+              endsAt,
+            });
+          }
+          continue;
+        }
         const url = arena.urls[s.kind];
-        if (s.endsAt > now && s.startsAt <= now + WEEK)
-          stream.push({
-            kind: "ice",
-            actBy: null,
-            startsAt: s.startsAt,
-            session: {
-              ...iceSession(arena, s, defaultAs(ctx), picks.area),
-              source: url
-                ? {
-                    url,
-                    areaName: PACKS[picks.area].name,
-                    timeZone: PACKS[picks.area].timeZone,
-                  }
-                : undefined,
-            },
-          });
+        stream.push({
+          kind: "ice",
+          actBy: null,
+          startsAt: s.startsAt,
+          session: {
+            ...session,
+            source: url
+              ? {
+                  url,
+                  areaName: PACKS[picks.area].name,
+                  timeZone: PACKS[picks.area].timeZone,
+                }
+              : undefined,
+          },
+        });
       }
+  }
   for (const event of eventsFor(sql, teams, now, now + WEEK, ctx))
     stream.push({
       kind: "event",
@@ -105,10 +174,12 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
     "games.status IN ('final','forfeit') AND games.starts_at <= ? ORDER BY games.starts_at DESC, games.id LIMIT 2",
     now,
   ).find((row) => row.id !== hero?.game.id);
+  const availableIce = openings(options, hero, stream);
   return {
     ...gameDayFlag(ctx, teamIds),
     hero,
     stream,
+    ...(availableIce.length && { availableIce }),
     lastGame: last ? gameRow(ctx, last) : null,
     sharpening: ctx.sharpeningOn === false ? [] : openOffers(ctx),
     teams,

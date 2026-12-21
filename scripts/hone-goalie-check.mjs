@@ -1,8 +1,9 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { origin } from "./gameday-harness.mjs";
 import { visitHone } from "./hone-menu.mjs";
-import { person } from "./player-checks/fixture.mjs";
+import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
 /** @typedef {import("./hone-browser-fixture.mjs").Traffic} Traffic */
@@ -40,7 +41,19 @@ export function checkGoalie(capture) {
       assert.ok(choice);
       await skill.filter({ hasText: choice }).waitFor();
       await capture(t, "start-goalie");
-      await visitHone(page, "Findings");
+      const title = await page.locator(".hone-lead h2").textContent();
+      assert.ok(title);
+      await page.goto(playerUrl(origin));
+      await page
+        .getByRole("link", { name: "Goalie training", exact: true })
+        .waitFor();
+      assert.equal(
+        await page.locator(".player-board__drill b").textContent(),
+        title,
+      );
+      assert.equal(await page.getByText("Latest scrimmage").count(), 0);
+      await capture(t, "goalie-home");
+      await visitHone(page, "Reviews");
       await page.getByText("No goalie footage reviewed.").waitFor();
       await heading("What to watch for");
       await capture(t, "start-findings");
@@ -104,7 +117,7 @@ export function checkGoalie(capture) {
     await button("Refresh").click();
     await page.getByText("Reviewed", { exact: true }).waitFor();
     await capture(t, `${id}-reviewed`);
-    await button("Findings").click();
+    await button("Open review").click();
     await heading("Goalie review");
     await capture(t, `${id}-game`);
     await heading("Set at release");

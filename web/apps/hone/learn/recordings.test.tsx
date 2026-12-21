@@ -475,7 +475,7 @@ describe("Findings and coaching from team film", () => {
       ];
       const screen = html(p);
       expect(screen).toContain(
-        staff ? "<h1>Findings</h1>" : "<h1>Team film</h1>",
+        staff ? "<h1>Reviews</h1>" : "<h1>Team film</h1>",
       );
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));

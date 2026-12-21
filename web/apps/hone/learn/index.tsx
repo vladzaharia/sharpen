@@ -62,7 +62,7 @@ export function Learn({
       !props.filters.game &&
       !props.filters.topic
         ? "Team film"
-        : "Findings",
+        : "Reviews",
     coaching: "What to practice",
     watch: "Reviewed clips",
   }[page];

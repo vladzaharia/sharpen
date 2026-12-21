@@ -158,9 +158,9 @@ export function checkTeaching(capture) {
     );
     assert.deepEqual(traffic.writes, []);
     if (!staff) {
-      for (const screen of ["Findings", "Coaching"]) {
+      for (const screen of ["Reviews", "Coaching"]) {
         await visitHone(page, screen);
-        if (screen === "Findings") {
+        if (screen === "Reviews") {
           const summary = page.getByRole("region", { name: "Overall review" });
           await summary.getByText("10:21", { exact: true }).waitFor();
           assert.match((await summary.textContent()) ?? "", /all 3 scrimmages/);

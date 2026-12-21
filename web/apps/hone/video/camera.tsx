@@ -453,7 +453,7 @@ export function Camera({
                               });
                             }}
                           >
-                            Findings
+                            Open review
                           </Button>
                         )
                       }
