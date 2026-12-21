@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { stopPlayback } from "../lesson";
+import { reviewLink } from "../links";
+import { useHonePages } from "../pages";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
 import { Match, Matchups } from "./matchups";
@@ -27,6 +29,8 @@ function first({
   game,
   player,
   opponentRef,
+  prep,
+  move,
   data,
   example,
 }: ReviewProps): Page {
@@ -35,14 +39,14 @@ function first({
     return reportLink(data, start, opponentRef, game);
   switch (start) {
     case "prep":
-      return { name: "prep" };
+      return { name: "prep", ...(staff && prep) };
     case "review":
       if (staff && !player)
         return { name: "team", game: game ?? data.last?.id };
-      return { name: "review", player: staff ? player : undefined, game };
+      return { name: "review", player: staff ? player : undefined, game, move };
     case "players":
       return player
-        ? { name: "review", player, game }
+        ? { name: "review", player, game, move }
         : { name: "players", game };
     case "scouting":
       return game ? { name: "meeting", game } : { name: "scouting" };
@@ -135,10 +139,12 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const { data, staff, practice, onBack, clip, dispute, allowed, resume } =
     props;
   const root = useRef<HTMLDivElement>(null);
-  const stack = useRef<readonly ReviewVisit[]>(resume?.history ?? []);
-  const [view, show] = useState<ReviewVisit>(
-    () => resume?.current ?? { page: first(props), top: 0 },
+  const pages = useHonePages();
+  const [initial] = useState<ReviewVisit>(
+    () =>
+      resume?.current ?? { page: first(props), top: 0, choice: props.choice },
   );
+  const view = pages?.current?.review ?? initial;
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
   const { page } = view;
   const reports = allowed && page.name === "review" ? props.reports : undefined;
@@ -185,18 +191,18 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
 
   function open(next: Page) {
     stopPlayback();
-    stack.current = [...stack.current, capture()];
     const page =
       next.name === "opponent" && next.key ? { ...next, lead: next.key } : next;
-    show({ page, top: 0 });
+    pages?.open(
+      reviewLink(page),
+      { review: { page, top: 0 } },
+      { review: capture() },
+    );
   }
 
   function back() {
     stopPlayback();
-    const prior = stack.current.at(-1);
-    if (!prior) return onBack();
-    stack.current = stack.current.slice(0, -1);
-    show(prior);
+    onBack();
   }
 
   function report(game: string) {
@@ -215,7 +221,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     stopPlayback();
     return {
       scope: reviewScope(props),
-      history: stack.current,
+      history: [],
       current: capture(),
     };
   }
@@ -237,15 +243,13 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     reports,
     observations: {
       choice: view.choice,
-      choose: (change) =>
-        show({ ...view, choice: { ...view.choice, ...change }, top: -1 }),
+      choose: (change) => surface.select(page, { ...view.choice, ...change }),
     },
     skating:
       page.name === "review"
         ? {
             move: page.move,
-            choose: (move) =>
-              show({ ...view, page: { ...page, move }, top: -1 }),
+            choose: (move) => surface.select({ ...page, move }, view.choice),
           }
         : undefined,
     busy: props.busy,
@@ -255,18 +259,39 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
-    select(next) {
+    select(next, choice) {
       // The game picker can return to the overview that opened this row.
       // Keep focus on the picker and avoid a second copy of that visit.
-      const prior = stack.current.at(-1)?.page;
+      const prior = pages?.previous?.review?.page;
       if (
+        !choice &&
         next.name === "review" &&
+        !next.move &&
         prior?.name === "review" &&
         prior.player === next.player &&
         prior.game === next.game
       )
-        stack.current = stack.current.slice(0, -1);
-      show({ page: next, top: -1 });
+        return back();
+      const link =
+        reports && next.name === "review"
+          ? {
+              page: reports.goalies
+                ? ("goalies" as const)
+                : ("findings" as const),
+              detail: reports.goalies ? "findings" : undefined,
+              move: next.move,
+              filters: {
+                subject: next.player ? `player-${next.player}` : "personal",
+                game: next.game,
+              },
+            }
+          : reviewLink(next);
+      pages?.open(
+        choice ? { ...link, filters: { ...link.filters, ...choice } } : link,
+        { review: { page: next, top: -1, choice } },
+        { review: capture() },
+        "tab",
+      );
     },
   };
   return (

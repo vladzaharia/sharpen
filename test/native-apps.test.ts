@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { nativeUpdateHref } from "../src/core/native-client";
+import { devicePage, openInApp } from "../src/core/page-link";
 import { publicUrl } from "../src/hosts";
 import { nativeDestination } from "../src/native-apps";
 import certificates from "../src/native-certificates.json" with {
@@ -17,6 +18,75 @@ const order = [
 ] as const;
 
 describe("verified app domains", () => {
+  it.each([
+    ["/apps/sharpening/sessions", "session=s1"],
+    ["/games/g1", "part=lineup&line=2"],
+    ["/profile", "id=100000000000000041"],
+    ["/players", "team=t1&player=p1"],
+  ])(
+    "shares the selected record from an installed web app at %s",
+    (path, target) => {
+      const next = `${path}?guild=${guildId}&${target}`;
+      const href = publicUrl(next, CANONICAL_ORIGIN);
+      const here = new URL(`${href}&sig=ignored&action=save&code=local`);
+      expect(devicePage(here)).toMatchObject({ next, href });
+      expect(openInApp(here, "Android")).toBeUndefined();
+    },
+  );
+
+  it("does not share a label, handoff, or ambiguous team selection", () => {
+    for (const path of [
+      "/s/123456789012",
+      "/native/callback",
+      "/signin",
+      "/apps/gameday/team/players?team=a&team=b",
+    ])
+      expect(
+        devicePage(new URL(publicUrl(path, CANONICAL_ORIGIN))),
+      ).toBeUndefined();
+  });
+
+  it.each([
+    ["stride", "/apps/player/hone", "section=0&detail=2s"],
+    ["stride", "/apps/player/games/g1", "line=1&detail=lineup"],
+    ["stride", "/apps/player/schedule", "kit=bag&trip=game-g2"],
+    ["stride", "/apps/player/settings", "preference=trips.drive&trip=game-g1"],
+    ["rally", "/apps/gameday/team/players", "player=p1"],
+    ["rally", "/apps/gameday/team/players", "detail=add"],
+    ["rally", "/apps/gameday/team/subs", "detail=add&person=x1"],
+    [
+      "rally",
+      "/apps/gameday/512ac50d-ab20-451e-b6cb-773256cd4ff7",
+      "tab=lineup&place=player-p1",
+    ],
+  ] as const)(
+    "opens the exact %s subpage on a verified host after sign-in",
+    async (app, path, selectors) => {
+      const next = `${path}?guild=${guildId}&team=t1&${selectors}`;
+      const href = publicUrl(next, CANONICAL_ORIGIN);
+      const here = new URL(
+        `${href}&code=private&widget=device&legacyInstall=1#local`,
+      );
+      expect(devicePage(here)).toMatchObject({ href, next });
+      expect(nativeDestination(app, next)).toBe(next);
+      const android = openInApp(here, "Android");
+      expect(android?.app).toBe(app === "stride" ? "player" : "gameday");
+      expect(android?.href).toBe(
+        `intent://${href.slice(8)}#Intent;scheme=https;package=here.sharpen.${app};S.browser_fallback_url=${encodeURIComponent(href)};end`,
+      );
+      // The Safari banner opens the public HTTPS URL itself.
+      expect(openInApp(here, "iPhone")).toBeUndefined();
+      expect(devicePage(new URL(href))?.next).toBe(next);
+      const signIn = new URL(publicUrl("/signin", CANONICAL_ORIGIN));
+      signIn.searchParams.set("next", next);
+      const login = await SELF.fetch(signIn.href, {
+        headers: {
+          "User-Agent": `Mozilla/5.0 SharpenAuth/2 SharpenNative/1 iOS ${app === "stride" ? "Stride" : "Rally"}`,
+        },
+      });
+      expect(await login.text()).toContain(encodeURIComponent(next));
+    },
+  );
   it.each(order)(
     "returns Account and My apps to the installed %s app with the same server",
     async (id, _app, name) => {

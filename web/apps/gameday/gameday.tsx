@@ -39,6 +39,7 @@ import {
   Pending,
   toast,
 } from "../../ui";
+import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
 import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
@@ -120,13 +121,22 @@ export const gameTitle = (game: {
 };
 
 /** Snapshot a legacy entry once. A changing destination object would restart
- * the replace on every router render, before the Calendar route can open. */
-function LegacyCalendar() {
+ * the replace on every router render, before the destination can open. */
+function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const [destination] = useState(() =>
-    calendarLink(search, guild, search.team),
+    view === "games"
+      ? calendarLink(search, guild, search.team)
+      : {
+          to: "/apps/gameday/team/$view" as const,
+          params: { view: "players" },
+          search: scopedSearch(search, guild, {
+            team: search.team,
+            detail: "add",
+          }),
+        },
   );
   useEffect(() => {
     void navigate({ ...destination, replace: true });
@@ -149,8 +159,8 @@ export function GameDay() {
       {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
-      ) : view === "games" ? (
-        <LegacyCalendar />
+      ) : view === "games" || view === "add-player" ? (
+        <LegacyTeamView key={view} view={view} />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -166,8 +176,7 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  const detail =
-    view === "find-sub" || view === "discipline" || view === "add-player";
+  const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -176,6 +185,7 @@ function TeamView({ view }: { view: string }) {
     !list.isPaused;
   const today = list.error || waiting ? undefined : list.data;
   const { team, teams } = useTeam(today?.teams, guild, today?.timeZone);
+  usePageDefaults({ guild, team: team?.id });
   const rulesBack = useRulebookBack(view === "rules" && !!team, team?.id);
   const search = useSearch({ strict: false });
   const types = calendar ? rallySelection(search).types?.split(",") : undefined;
@@ -217,7 +227,12 @@ function TeamView({ view }: { view: string }) {
       </Page>
     </HomeFrame>
   );
-  if (!load || loaded.isError || (view === "hone" && team?.coaching === false))
+  if (
+    !load ||
+    loaded.isError ||
+    (loaded.isSuccess && !View) ||
+    (view === "hone" && team?.coaching === false)
+  )
     return frame(
       <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
         Page not found.
@@ -352,18 +367,15 @@ export function OpenGame({
   const [opened] = useState(() => serverNowMs(game.serverClock));
   const time = useGameTime(game);
   const step: GameStep = isGameStep(asked) ? asked : defaultStep(game, opened);
+  usePageDefaults(renderHome ? {} : { guild, team: game.teamId, tab: step });
   const setStep = useCallback(
     (next: GameStep) => {
+      if (!renderHome && next === asked) return;
       // A receipt from one step never covers the next step's dock.
       clearToasts();
-      void navigate({
-        to: ".",
-        search: (before: typeof search) =>
-          gameLink(before, guild, { id, teamId: game.teamId }, next).search,
-        replace: true,
-      } as never);
+      void navigate(gameLink(search, guild, { id, teamId: game.teamId }, next));
     },
-    [navigate, guild, id, game.teamId],
+    [navigate, guild, id, game.teamId, search, renderHome, asked],
   );
   const {
     game: {

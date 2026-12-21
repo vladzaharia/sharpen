@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, ConfirmDialog, Empty, Sheet } from "../../ui";
+import { usePageChange } from "../../use-page-search";
 import { scopedSearch } from "../../workspace";
 import { RallyActions } from "../device/phone";
 import { useAttendance } from "./attendance";
@@ -26,7 +27,8 @@ const FILTERS: [Filter, string][] = [
 export function After(props: ScreenProps) {
   const scope = useSearch({ strict: false });
   const { game, guild, ops, send, change, online } = props;
-  const [filter, setFilter] = useState<Filter | null>(null);
+  const update = usePageChange();
+  const filter = FILTERS.find(([id]) => id === scope.attendance)?.[0];
   const [picker, setPicker] = useState(false);
   const {
     lineup,
@@ -222,7 +224,9 @@ export function After(props: ScreenProps) {
               key={value}
               variant="secondary"
               aria-pressed={filter === value}
-              onClick={() => setFilter(filter === value ? null : value)}
+              onClick={() =>
+                update({ attendance: filter === value ? undefined : value })
+              }
             >
               {label} <b>{count(value)}</b>
             </Button>

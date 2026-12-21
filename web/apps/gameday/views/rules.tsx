@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   RULEBOOK,
   RULES_CLEAR,
@@ -11,12 +11,12 @@ import type { rulesView } from "../../../../src/team/rules/api";
 import { searchRules } from "../../../../src/team/rules/search";
 import { ApiError, get } from "../../../client";
 import { RuleLibrary, RuleLookup } from "../../../team/rule-library";
-import { Button, Empty, Pending } from "../../../ui";
 import {
   AllRules,
   useLinkedEntries,
   useRuleLink,
-} from "../../device/rule-link";
+} from "../../../team/rule-link";
+import { Button, Empty, Pending } from "../../../ui";
 import { retryRead } from "../data";
 import { todayKey } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
@@ -29,7 +29,7 @@ type Read = ReturnType<typeof rulesView>;
 /** The rules a team plays under: league rules first, then USA Hockey's; read from the last load when offline. */
 export default function Rules({ team, guild }: ViewProps) {
   const online = useOnline();
-  const { target, clear } = useRuleLink();
+  const { target, clear, select, text, topic } = useRuleLink();
   const read = useQuery({
     queryKey: [...todayKey(guild), "rules", team.id],
     queryFn: ({ signal }) =>
@@ -41,8 +41,6 @@ export default function Rules({ team, guild }: ViewProps) {
     retry: retryRead,
     ...(target && { refetchOnMount: "always" as const }),
   });
-  const [text, setText] = useState("");
-  const [topic, setTopic] = useState("");
   const search = useRef<HTMLInputElement>(null);
   // "/" jumps to the search field, unless a field already has the keys.
   useEffect(() => {
@@ -100,31 +98,14 @@ export default function Rules({ team, guild }: ViewProps) {
     <RuleLookup
       inputRef={search}
       search={target ? "" : text}
-      onSearch={(v) => {
-        clear();
-        setText(v);
-      }}
+      onSearch={(text) => select({ text })}
       topics={topics}
       topic={target ? "" : topic}
-      onTopic={(v) => {
-        clear();
-        setTopic(v);
-      }}
+      onTopic={(topic) => select({ topic })}
     >
       {target && <AllRules clear={clear} />}
       {found.length === 0 ? (
-        <Empty
-          action={
-            <Button
-              onClick={() => {
-                setText("");
-                setTopic("");
-              }}
-            >
-              {RULES_CLEAR}
-            </Button>
-          }
-        >
+        <Empty action={<Button onClick={clear}>{RULES_CLEAR}</Button>}>
           {RULES_NONE_FOUND}
         </Empty>
       ) : (

@@ -1,11 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
+import type { RouteKind } from "../../../src/team/coaching/study-skating";
 import type { HoneData, Recap } from "../../../src/team/coaching/view";
 import { filmClock as clock } from "../../../src/team/film-facts";
 import { get, workspaceKey } from "../../client";
-import type { Search } from "../../router";
-import { drillBookmark } from "./bookmark";
 import type { Filters } from "./learn/types";
 import type { FilmExample, ReviewReturn } from "./review/model";
+
+export { honeEntry } from "./links";
 
 export type LearnPage = "goalies" | "path" | "findings" | "coaching" | "watch";
 export type Screen =
@@ -61,11 +62,16 @@ export type Visit = {
   detail?: string;
   at?: number;
   example?: FilmExample;
+  film?: string;
+  phase?: number;
+  move?: RouteKind;
+  role?: "goalie" | "skater";
   resume?: ReviewReturn;
   filters?: Filters;
   bookmark?: ReplayReturn;
   playerView?: boolean;
   resource?: string;
+  lesson?: string;
   followMine?: boolean;
 };
 export type ScrimmageReturn = {
@@ -74,72 +80,6 @@ export type ScrimmageReturn = {
   resource?: string;
   followMine?: boolean;
 };
-
-export function honeEntry(
-  { section, game, player, detail, replay }: Search,
-  hash = "",
-): Visit {
-  switch (section) {
-    case "example":
-      return { page: section, game, detail };
-    case "focus": {
-      // Only a plain, dated example carries a recording. A team cue, recap,
-      // player page or playback cursor has its own independent game context.
-      const dated =
-        detail && detail !== "team" && detail !== "recap" && !player && !replay;
-      return { page: section, detail, ...(dated && game && { game }) };
-    }
-    case "scrimmages":
-    case "replays":
-      return {
-        page: section,
-        game,
-        detail,
-        ...(game &&
-        replay &&
-        /^\d{1,5}(?:\.\d{1,9})?$/.test(replay) &&
-        Number(replay) <= 14400
-          ? { at: Number(replay) }
-          : {}),
-      };
-    case "review":
-    case "players":
-      return { page: section, game, player };
-    case "team":
-      return { page: section, game };
-    case "scouting":
-    case "matchups":
-      // A saved report has its own club selector. Drop unrelated drill setups.
-      return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
-        ? { page: section, game, detail }
-        : { page: section, game };
-    case "onice":
-    case "goalies":
-    case "path":
-    case "findings":
-    case "coaching":
-    case "watch":
-    case "away":
-    case "sessions":
-      return { page: section, detail };
-    case "library":
-      return (
-        drillBookmark(hash) ??
-        (detail === "goalie" ? { page: section, detail } : { page: section })
-      );
-    case "prep":
-    case "plan":
-    case "basics":
-    case "log":
-    case "shared":
-    case "video":
-      return { page: section };
-    default:
-      return section && /^\d{1,3}$/.test(section)
-        ? { page: Number(section), detail }
-        : { page: "hub" };
-  }
-}
 
 // A link's filters belong to that visit. A drill can return to its review,
 // but a fresh choice from the hub starts with no game, player or setup.

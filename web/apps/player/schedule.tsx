@@ -222,11 +222,11 @@ function StrideCalendar({ home }: { home: boolean }) {
           busy={loading || (!!clock && serverDay !== today)}
           unavailable={failed}
           notice={notice}
-          onChange={(selection) =>
+          onChange={(selection, _, replace) =>
             void navigate({
               to: playerPaths.schedule,
               search: scopedSearch(search, guild, selection),
-              replace: true,
+              replace,
               resetScroll: false,
             })
           }

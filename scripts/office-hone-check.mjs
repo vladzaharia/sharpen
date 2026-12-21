@@ -223,10 +223,16 @@ export async function checkOfficeHone({
     await page.getByRole("menuitem", { name: "History" }).click();
     const history = page.getByRole("list", { name: "History" });
     await history.getByText("Roles changed").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("detail"), "history");
     await ordinaryOnly();
     await close(history);
     assert.equal(reads, 0);
     await ranking.click();
+    await sources.getByRole("heading", { name: "SmartMatch" }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("detail"), "sources");
+    await page.goBack();
+    await sources.waitFor({ state: "hidden" });
+    await page.goForward();
     await sources.getByRole("heading", { name: "SmartMatch" }).waitFor();
     assert.equal(await sources.getByRole("switch").count(), 4);
     await ordinaryOnly();

@@ -72,6 +72,9 @@ export type ReviewProps = {
   staff: boolean;
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
   opponentRef?: string;
+  prep?: { phase?: number; key?: Metric };
+  move?: RouteKind;
+  choice?: ObservationChoice;
   game?: string;
   player?: string;
   example?: FilmExample;
@@ -138,7 +141,7 @@ export type Page =
 
 export type FilmExample = Extract<Page, { name: "film" }>;
 
-export type ObservationChoice = { spacing?: string; team?: string };
+export type ObservationChoice = { spacing?: string; teamNote?: string };
 export type ReviewVisit = {
   page: Page;
   top: number;
@@ -164,7 +167,7 @@ export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   learn?: (detail: string) => void;
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
-  select: (page: Page) => void;
+  select: (page: Page, choice?: ObservationChoice) => void;
   report: (game: string) => (() => void) | undefined;
 };
 
@@ -177,6 +180,8 @@ export function reviewScope({
   player,
   example,
   reports,
+  prep,
+  move,
 }: ReviewProps) {
   return JSON.stringify([
     data.team,
@@ -188,6 +193,9 @@ export function reviewScope({
     player,
     data.hone && data.plus,
     example,
+    prep?.phase,
+    prep?.key,
+    move,
     reports?.goalies,
   ]);
 }

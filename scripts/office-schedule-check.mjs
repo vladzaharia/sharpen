@@ -369,6 +369,13 @@ export async function checkGameRights({
     };
     await page.goto(`${game("g-next")}&part=lineup`);
     await button("Full lineup").click();
+    await page.waitForURL((url) => url.searchParams.get("line") === "all");
+    await page.goBack();
+    await page.locator('.game-lineup [data-place="G"]').waitFor();
+    await page.goForward();
+    await button("Full lineup")
+      .and(page.locator('[aria-pressed="true"]'))
+      .waitFor();
     await button("Goalie").click();
     await page
       .locator('.game-lineup [data-place="G"]')

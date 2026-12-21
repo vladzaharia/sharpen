@@ -24,6 +24,7 @@ import {
 } from "../../src/copy";
 import type { Member, TeamPage as TeamData } from "../../src/team/page";
 import type { Rank } from "../../src/team/ranks";
+import { PageSheet } from "../apps/page-actions";
 import { Crest, JerseyDisc } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
@@ -37,12 +38,12 @@ import {
   Empty,
   PageHeading,
   SelectField,
-  Sheet,
   StatusBadge,
   Switch,
   toast,
   when,
 } from "../ui";
+import { usePageDetail } from "../use-page-search";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { DisciplinePanel, DisciplineSummary } from "./discipline";
@@ -139,7 +140,8 @@ function Team({ data }: { data: Page }) {
   };
   const denied = useRosterDenial(guild, "team");
   const write = useWrite(guild, data.csrf, "team");
-  const [open, setOpen] = useState<TeamEditorKind | "upload" | "history">();
+  const [open, setOpen] = useState<TeamEditorKind | "upload">();
+  const detail = usePageDetail("detail");
   const close = () => setOpen(undefined);
   const active = data.members.filter((member) => !member.inactive);
   const act = async (payload: { action: string; [key: string]: unknown }) => {
@@ -200,7 +202,7 @@ function Team({ data }: { data: Page }) {
             </RowMenuItem>
           )}
           {data.history.length > 0 && (
-            <RowMenuItem onClick={() => setOpen("history")}>
+            <RowMenuItem onClick={() => detail.open("history")}>
               History
             </RowMenuItem>
           )}
@@ -338,6 +340,7 @@ function Team({ data }: { data: Page }) {
                       {data.serverHoneEnabled && data.honeEnabled && (
                         <HoneSettings
                           key={String(data.honePlusEnabled)}
+                          detail={detail}
                           guild={guild}
                           team={data.team.id}
                           plus={data.honePlusEnabled === true}
@@ -436,8 +439,8 @@ function Team({ data }: { data: Page }) {
           onClose={close}
         />
       )}
-      {open === "history" && data.history.length > 0 && (
-        <Sheet title={`${data.team.name} history`} onClose={close}>
+      {detail.value === "history" && data.history.length > 0 && (
+        <PageSheet title={`${data.team.name} history`} onClose={detail.close}>
           <RowList label="History" cells={{}}>
             {data.history.map((row) => (
               <ListRow
@@ -447,9 +450,9 @@ function Team({ data }: { data: Page }) {
               />
             ))}
           </RowList>
-        </Sheet>
+        </PageSheet>
       )}
-      {manager && open && open !== "history" && open !== "upload" && (
+      {manager && open && open !== "upload" && (
         <TeamTools
           teamId={data.team.id}
           kind={open}

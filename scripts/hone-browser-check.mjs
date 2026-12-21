@@ -754,9 +754,21 @@ async function scrimmages(t, traffic, { staff }) {
   await checkScrimmageReplay(t, traffic, "Watch goal 1", 24);
   await jersey.selectOption("0");
   await heading(page, "Shifts");
+  const compared = new URL(page.url());
+  assert.equal(compared.searchParams.get("game"), goalDate);
+  assert.equal(compared.searchParams.get("detail"), "0");
+  await page.goBack();
+  await page
+    .getByRole("heading", { name: "Shifts", exact: true })
+    .waitFor({ state: "hidden" });
+  assert.equal(await jersey.inputValue(), "");
+  await page.goForward();
+  await heading(page, "Shifts");
+  assert.equal(page.url(), compared.href);
   const before = traffic.replays.length;
   await page.getByText("Compare dates", { exact: true }).click();
   await date.selectOption(shiftDate);
+  await page.waitForURL((url) => url.searchParams.get("game") === shiftDate);
   assert.equal(await jersey.inputValue(), "0");
   await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   assert.equal(
@@ -892,6 +904,108 @@ async function check(size, options, run) {
   } finally {
     await t.context.close();
   }
+}
+
+/** @param {Harness} t @param {Traffic} traffic */
+async function practiceDraft(t, traffic) {
+  const { page } = t;
+  const origin = page.url();
+  await visitHone(page, "OnIce Training");
+  await button(page, "My plan").click();
+  const minutes = page.getByRole("spinbutton", {
+    name: "Minutes",
+    exact: true,
+  });
+  await minutes.fill("42");
+  await page.goBack();
+  await button(page, "My plan").waitFor();
+  const training = page.url();
+  await page.goForward();
+  assert.equal(await minutes.inputValue(), "42");
+  await page.goBack();
+  await button(page, "My plan").waitFor();
+  // The first Back stays in the practice editor. Leaving it asks once.
+  await page.evaluate(() => history.back());
+  const discard = page.getByRole("dialog", {
+    name: "Discard unsaved changes?",
+  });
+  await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.waitForURL(training);
+  await page.goForward();
+  assert.equal(await minutes.inputValue(), "42");
+  await button(page, "Back").click();
+  await button(page, "My plan").waitFor();
+  await page.evaluate(() => history.back());
+  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.waitForURL(origin);
+  await discard.waitFor({ state: "detached" });
+  assert.deepEqual(traffic.writes, []);
+}
+
+/** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+async function trainingLinks(t, traffic, options) {
+  const { page, size } = t;
+  const title = options.staff ? "OnIce practice" : "OnIce Training";
+  await visitHone(page, title);
+  await heading(page, title);
+  const sessions = page.url();
+  await button(page, "Drills").click();
+  const search = page.getByRole("searchbox", {
+    name: "Search drills",
+    exact: true,
+  });
+  await search.fill("Staggered entry");
+  const drills = page.url();
+  assert.equal(new URL(drills).searchParams.get("section"), "library");
+  assert.notEqual(drills, sessions);
+  await button(page, "Staggered entry").click();
+  await heading(page, "Staggered entry");
+  assert.equal(new URL(page.url()).searchParams.get("detail"), "2s");
+  await button(page, "Solo").click();
+  await heading(page, "Carry over the blue line");
+  const link = new URL(page.url());
+  assert.equal(link.searchParams.get("team"), "t1");
+  assert.equal(link.searchParams.get("section"), "0");
+  assert.equal(link.searchParams.get("detail"), "1s");
+  assert.equal(link.searchParams.has("q"), false);
+  await page.goBack();
+  await search.waitFor();
+  assert.equal(page.url(), drills);
+  assert.equal(await search.inputValue(), "Staggered entry");
+  await page.goBack();
+  await button(page, "Sessions")
+    .and(page.locator('[aria-pressed="true"]'))
+    .waitFor();
+  assert.equal(page.url(), sessions);
+  await page.goForward();
+  await search.waitFor();
+  await page.goForward();
+  await heading(page, "Carry over the blue line");
+  assert.equal(page.url(), link.href);
+  await page.reload();
+  await heading(page, "Carry over the blue line");
+  await button(page, "Back").click();
+  await search.waitFor();
+  assert.equal(page.url(), drills);
+
+  // Pasting the address gives a teammate no access to the sender's history.
+  const other = await open(size, undefined, { timezoneId: zone });
+  try {
+    const fresh = await mockHone(other, origin, options);
+    await other.page.goto(link.href);
+    await heading(other.page, "Carry over the blue line");
+    assert.equal(
+      await button(other.page, "Solo").getAttribute("aria-pressed"),
+      "true",
+    );
+    await capture(other, "linked-drill");
+    assert.deepEqual(fresh.writes, []);
+    assert.deepEqual(other.errors, []);
+  } finally {
+    await other.context.close();
+  }
+  assert.deepEqual(traffic.writes, []);
+  assert.deepEqual(t.errors, []);
 }
 
 /** Enter from an installed Stride window with the offer still on Home, then
@@ -1412,6 +1526,7 @@ async function skatingReview(t, traffic) {
   const chooseExample = positioning.getByRole("combobox");
   await positioning.getByText("6 examples").waitFor();
   await positioning.getByText(/on 3 shifts across 3 scrimmages/).waitFor();
+  const overview = page.url();
   await capture(t, "skating-overall");
   const reads = button(page, "Choose a skating read");
   await reads.click();
@@ -1419,6 +1534,14 @@ async function skatingReview(t, traffic) {
     .getByRole("menuitem", { name: "Creating width · 3 shifts" })
     .click();
   await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  const wide = page.url();
+  assert.equal(new URL(wide).searchParams.get("move"), "wide");
+  await page.goBack();
+  await page.getByRole("img", { name: /#85 · Cut inside/ }).waitFor();
+  assert.equal(page.url(), overview);
+  await page.goForward();
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  assert.equal(page.url(), wide);
   await button(page, "Watch 0:05").waitFor();
   await page.getByText(/out toward the boards on 3 shifts across/).waitFor();
   const gallery = page.getByRole("list", { name: "Recent scrimmages" });
@@ -1436,6 +1559,15 @@ async function skatingReview(t, traffic) {
   await page
     .getByRole("menuitem", { name: "Creating width · 1 shift", exact: true })
     .click();
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  const selected = new URL(page.url());
+  assert.equal(selected.searchParams.get("game"), `scrimmage-${dates[0]}`);
+  assert.equal(selected.searchParams.get("move"), "wide");
+  assert.match(selected.searchParams.get("spacing") ?? "", /^[a-f0-9]{16}$/);
+  await page.reload();
+  await heading(page, "Shifts");
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  assert.equal(page.url(), selected.href);
   assert.deepEqual(traffic.replays, []);
   await button(page, "Watch 0:05").click();
   await checkAutoplay(page, 5.2);
@@ -1611,6 +1743,7 @@ async function runChecks() {
   if (replayOnly) return checkAccess();
   for (const [i, size] of sizes.entries()) {
     const staff = i === 1;
+    await check(size, { tier: "plus", staff }, trainingLinks);
     await check(
       size,
       { tier: "plus", staff: true, scouting: true },
@@ -1656,6 +1789,7 @@ async function runChecks() {
   );
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
+  await check(sizes[0], { tier: "plus" }, practiceDraft);
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
   await check(sizes[2], { tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);

@@ -45,9 +45,6 @@
   .gd-players .player-row[data-me] {
     border-inline-start: 4px solid var(--accent);
   }
-  .gd-players .player-row[data-me] strong {
-    font-weight: 700;
-  }
   .gd-marks {
     flex: none;
     display: flex;
@@ -61,12 +58,26 @@
   }
   .gd-sheet-who {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    gap: var(--space-xs) var(--space-sm);
     min-inline-size: 0;
     font-size: var(--text-lg, 1.125rem);
   }
+  .gd-sheet-who strong {
+    flex: 1 1 9ch;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .gd-players .player-row[data-me] strong {
+    font-weight: 700;
+  }
+  .gd-players .gd-marks,
   .gd-sheet-who .gd-marks {
+    max-inline-size: 100%;
+  }
+  .gd-sheet-who .gd-marks {
+    align-items: center;
     justify-content: flex-start;
   }
   .gd-facts {

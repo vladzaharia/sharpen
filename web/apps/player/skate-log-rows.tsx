@@ -25,7 +25,9 @@ import {
   TextField,
   toast,
 } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { PageSheet } from "../page-actions";
 import type { PlayerSharpening, Read } from "./api";
 import {
   clock,
@@ -88,7 +90,8 @@ function EntryList({
   const current = Math.min(page, pages);
   const entries = [...log.entries].sort((a, b) => b.at - a.at);
   return (
-    <Layer
+    <PageSheet
+      as={Layer}
       title="Skate log"
       onClose={onClose}
       footer={
@@ -122,7 +125,7 @@ function EntryList({
           ))}
         </ul>
       )}
-    </Layer>
+    </PageSheet>
   );
 }
 
@@ -398,12 +401,13 @@ function OwnedLog({
   requested?: string;
 }) {
   const navigate = useNavigate();
+  const detail = usePageDetail("skates");
   const snapshot = useSyncExternalStore(subscribeSkates, () =>
     skateSnapshot(storageKey),
   );
   const saved = useMemo(() => parseSkates(snapshot), [snapshot]);
   const log = useMemo(() => saved && reconcileCuts(saved, data), [data, saved]);
-  const [screen, setScreen] = useState<Editor | "list" | null>(() =>
+  const [screen, setScreen] = useState<Editor | null>(() =>
     !shortcut
       ? null
       : log?.pairs.length
@@ -425,6 +429,7 @@ function OwnedLog({
 
   function close() {
     setScreen(null);
+    if (detail.value === "history") detail.close();
     if (shortcut)
       void navigate({
         to: playerPaths.sharpening,
@@ -495,7 +500,7 @@ function OwnedLog({
           )}
           {log.entries.length > 0 && (
             <li className="player-sharp__skate">
-              <Button variant="quiet" onClick={() => setScreen("list")}>
+              <Button variant="quiet" onClick={() => detail.open("history")}>
                 View log
               </Button>
             </li>
@@ -507,7 +512,7 @@ function OwnedLog({
           )}
         </ul>
       )}
-      {screen === "list" ? (
+      {!screen && detail.value === "history" ? (
         <EntryList
           log={log}
           zone={data.timeZone}
@@ -533,7 +538,7 @@ function OwnedLog({
               screen.entry &&
               next.entries.length
             )
-              setScreen("list");
+              setScreen(null);
             else {
               close();
               if (shortcut && screen.kind === "outing") toast("Outing logged.");
@@ -561,7 +566,7 @@ export function SkateLogSection({ data }: { data: Data }) {
   const shortcut = search.skates === "log";
   return (
     <OwnedLog
-      key={JSON.stringify([key, shortcut, search.pair])}
+      key={JSON.stringify([key, search.skates, search.pair])}
       storageKey={key}
       data={data}
       shortcut={shortcut}

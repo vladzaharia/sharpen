@@ -11,6 +11,7 @@ import {
   teamObservations,
   teamPattern,
 } from "../../../src/team/coaching/position-review";
+import { keyOf } from "../../../src/team/coaching/report-key";
 import type { Scrimmage } from "../../../src/team/coaching/scrimmage-types";
 import { summaries } from "../../../src/training/summary";
 import { dayLabel, plural } from "../../team/format";
@@ -39,13 +40,7 @@ export function positionMoments(
   return (
     report?.patterns.flatMap(({ matches, summary }) =>
       matches.map(({ session, route }) => ({
-        id: [
-          session.date,
-          route.number,
-          route.color,
-          route.at,
-          route.kind,
-        ].join("/"),
+        id: keyOf([session.date, session.startsAt, route]),
         kind: route.kind,
         read: summary,
         at: route.at,
@@ -60,7 +55,7 @@ export function positionMoments(
 
 export function teamMoments(session: Scrimmage, number?: number): Moment[] {
   return teamObservations(session, number).map(({ note, shift }) => ({
-    id: [session.date, note.at, note.kind].join("/"),
+    id: keyOf([session.date, session.startsAt, note]),
     ...note,
     date: session.startsAt,
     shift,
@@ -282,8 +277,8 @@ export function TeamObservations({
   return (
     <Observation
       moments={teamMoments(session, number)}
-      current={picker?.choice?.team}
-      choose={picker && ((team) => picker.choose({ team }))}
+      current={picker?.choice?.teamNote}
+      choose={picker && ((teamNote) => picker.choose({ teamNote }))}
       title="Team observations"
       actions={surface}
       dated

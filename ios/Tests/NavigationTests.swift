@@ -117,6 +117,34 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testSharedSubpagesReachTheWebViewAndSurviveSignIn() throws {
+        let scope = "?guild=\(guild)&team=owls"
+        #if STRIDE
+            let paths = [
+                product.training + scope + "&section=0&detail=2s",
+                product.root + "/games/g1" + scope + "&line=1&detail=lineup",
+                product.root + "/settings" + scope + "&tab=trips&preference=trips.drive",
+            ]
+        #else
+            let paths = [
+                product.training + scope + "&section=scouting&game=g1",
+                product.root + "/team/players" + scope + "&player=p1",
+                product.root + "/512ac50d-ab20-451e-b6cb-773256cd4ff7" + scope + "&tab=lineup&place=player-p1",
+            ]
+        #endif
+        for next in paths {
+            #if RALLY
+                let path = next.contains("&tab=lineup") ? String(next.dropFirst(product.root.count)) : next
+            #else
+                let path = next
+            #endif
+            let url = try XCTUnwrap(URL(string: path, relativeTo: product.home)?.absoluteURL)
+            XCTAssertEqual(WidgetLink.destination(for: url, card: nil, at: 0), url)
+            XCTAssertEqual(product.navigation(to: url, method: "GET", tapped: false), .page)
+            XCTAssertEqual(product.destination(next), next)
+        }
+    }
+
     func testManualExternalLinksOnly() throws {
         for text in [
             "mailto:\(product.support)", "tel:+12065551234", "sms:+12065551234", "https://example.invalid/rink",

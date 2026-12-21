@@ -11,6 +11,7 @@ import type { HoneData, HoneGame } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { motion } from "../../../../src/training/motion";
 import { summaries } from "../../../../src/training/summary";
+import { filmLink, honeEntry, honeSearch, reviewLink } from "../links";
 import { Film } from "./findings";
 import { ReviewSurface } from "./index";
 import {
@@ -25,6 +26,7 @@ import {
   type ReviewProps,
   resolve,
 } from "./model";
+import { reportLink } from "./report-model";
 
 vi.mock("./review.css?url", () => ({ default: "/review.css" }));
 vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
@@ -149,6 +151,42 @@ const render = (extras: Partial<ReviewProps>) =>
   renderToStaticMarkup(<ReviewSurface {...props()} {...extras} />);
 
 describe("coaching review", () => {
+  it("re-resolves shared film and matchup links using only the recipient's grant", () => {
+    const d = data();
+    const subject = {
+      kind: "matchup",
+      id: side.id,
+      unit: unit.players,
+    } as const;
+    d.evidence?.matchups[0]?.units.push(unit);
+    const example = {
+      name: "film",
+      subject,
+      key: "press1",
+      game: game.id,
+    } as const;
+    const search = honeSearch(
+      reviewLink({ ...example, watch: "private-clip" }),
+    );
+    expect(search).toEqual({
+      section: "film",
+      subject: expect.stringMatching(/^match-[a-f0-9]{16}$/),
+      detail: "press1",
+      game: game.id,
+    });
+    const visit = honeEntry(search);
+    expect(filmLink(d, true, visit)).toEqual(example);
+    expect(filmLink(d, false, visit)).toBeUndefined();
+    expect(filmLink({ ...d, plus: false }, true, visit)).toBeUndefined();
+    expect(filmLink(data(), true, visit)).toBeUndefined();
+    const match = { name: "match", id: side.id, key: "press1" } as const;
+    const linked = honeEntry(honeSearch(reviewLink(match)));
+    expect(reportLink(d, "matchups", linked.detail ?? "")).toEqual(match);
+    expect(reportLink(d, "matchups", `${linked.detail}.extra`)).toEqual({
+      name: "match",
+      id: "",
+    });
+  });
   it("keeps two #0 sweaters separate in the staff list and each authorized review", () => {
     const d = data();
     if (!d.evidence) throw Error();

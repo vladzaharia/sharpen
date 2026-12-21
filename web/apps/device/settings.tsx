@@ -1,3 +1,4 @@
+import { useSearch } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
@@ -11,6 +12,8 @@ import {
   type Sheet,
   toast,
 } from "../../ui";
+import { usePageDefaults, usePageDetail } from "../../use-page-search";
+import { PageSheet } from "../page-actions";
 import { failureText } from "./bridge";
 import type { Phone } from "./context";
 import styles from "./device.css?url";
@@ -42,10 +45,19 @@ export default function PhoneSettings({
   close: () => void;
 }) {
   const { snapshot, agenda, settings, status } = phone;
-  const [selected, setSelected] = useState(chosen);
+  const { trip: selected = chosen } = useSearch({ strict: false });
   const [filter, refine] = useState(search ?? anyIce);
   const [period, choose] = useState<IcePeriod>();
-  const [page, setPage] = useState(initial);
+  const detail = usePageDetail("preference");
+  const subpage = detail.value?.split(".")[1];
+  const page =
+    (subpage === "times" && (initial === "trips" || initial === "ice")) ||
+    (subpage === "drive" && initial === "trips") ||
+    (subpage === "filters" &&
+      initial === "calendar" &&
+      phone.supports("calendar"))
+      ? subpage
+      : initial;
   const command = useCommand(phone);
   const { pending, problem, setProblem } = command;
   const optionPage =
@@ -66,7 +78,8 @@ export default function PhoneSettings({
 
   const move = (to: PreferencePage) => {
     setProblem("");
-    setPage(to);
+    if (to === initial) detail.back(initial);
+    else detail.open(`${initial}.${to}`);
   };
   const loaded = !!snapshot && !!agenda;
   const options = snapshot
@@ -77,6 +90,14 @@ export default function PhoneSettings({
   const plan = selected
     ? options.find((p) => p.id === selected)
     : firstTrip(options);
+  usePageDefaults({
+    trip:
+      loaded &&
+      !phone.failed &&
+      (initial === "trips" || initial === "schedule" || initial === "drive")
+        ? plan?.id
+        : undefined,
+  });
   const blocked =
     !!pending ||
     phone.failed ||
@@ -111,7 +132,8 @@ export default function PhoneSettings({
         ? "Save calendar choices"
         : undefined;
   return (
-    <Layer
+    <PageSheet
+      as={Layer}
       wide={page === "ice"}
       title={menu[page]}
       titleContent={
@@ -217,7 +239,7 @@ export default function PhoneSettings({
                       plan={plan}
                       disabled={!!pending}
                       select={(id) => {
-                        setSelected(id);
+                        detail.open(detail.value ?? initial, { trip: id });
                         setProblem("");
                       }}
                     />
@@ -253,14 +275,8 @@ export default function PhoneSettings({
                     snapshot={snapshot}
                     blocked={blocked}
                     command={command}
-                    travel={() => {
-                      setSelected(plan?.id);
-                      move("times");
-                    }}
-                    estimate={() => {
-                      setSelected(plan?.id);
-                      move("drive");
-                    }}
+                    travel={() => move("times")}
+                    estimate={() => move("drive")}
                   />
                 )}
               </>
@@ -282,6 +298,6 @@ export default function PhoneSettings({
           <Notice tone="error">{problem}</Notice>
         )}
       </div>
-    </Layer>
+    </PageSheet>
   );
 }

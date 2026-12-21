@@ -329,7 +329,7 @@ describe("Findings and coaching from team film", () => {
     expect.assert(s.links[0]);
     s.links[0].withheld = true;
     expect(spacingReview(captain, rows)).toBeUndefined();
-    s.links[0].withheld = false;
+    delete s.links[0].withheld;
     captain.data.plus = false;
     expect(spacingReview(captain, rows)).toBeUndefined();
   });

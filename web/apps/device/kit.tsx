@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { encode } from "uqr";
 import {
@@ -34,12 +34,18 @@ import {
   Pending,
   toast,
 } from "../../ui";
+import {
+  usePageChange,
+  usePageDefaults,
+  usePageDetail,
+} from "../../use-page-search";
 import { usePhone } from "./context";
 import styles from "./device.css?url";
 import { clock, PlanPicker } from "./timeline";
 
 export function Tags() {
-  const [kind, setKind] = useState<Tag>("bag");
+  const detail = usePageDetail("preference");
+  const kind = detail.value === "kit.rink" ? "rink" : "bag";
   const link = kitLink(kind, location.origin);
   return (
     <div className="trip-stack">
@@ -48,7 +54,7 @@ export function Tags() {
         label="Tag"
         hideLabel
         value={kind}
-        onValueChange={(v) => setKind(v === "bag" ? "bag" : "rink")}
+        onValueChange={(v) => detail.open(v === "rink" ? "kit.rink" : "kit")}
         options={Object.entries(labels).map(([value, label]) => ({
           value,
           label,
@@ -186,7 +192,14 @@ function Checklist({ plan, agenda }: { plan: Plan; agenda: Agenda }) {
 export function Kit({ kind }: { kind: Tag }) {
   const phone = usePhone();
   const { trip } = useSearch({ strict: false });
-  const navigate = useNavigate();
+  const change = usePageChange();
+  const next =
+    trip === undefined && phone?.snapshot && phone.agenda && !phone.failed
+      ? nextPlan(phone.snapshot, phone.snapshot.at)
+      : undefined;
+  // A printed tag stays reusable. Once opened, Back and Share refer to
+  // the game the reader actually saw.
+  usePageDefaults({ trip: next?.id });
   if (!phone) return <Empty>Open your team to see your next game.</Empty>;
   const { agenda, snapshot, failed } = phone;
   if (failed)
@@ -204,10 +217,7 @@ export function Kit({ kind }: { kind: Tag }) {
       p.end > snapshot.at,
   );
   // A game-specific shortcut must never open the kit for another game.
-  const game =
-    trip === undefined
-      ? nextPlan(snapshot, snapshot.at)
-      : games.find((p) => p.id === trip);
+  const game = trip === undefined ? next : games.find((p) => p.id === trip);
   const id = game && agenda.entries.find((e) => e.plan.id === game.id)?.gameId;
   if (!games.length)
     return (
@@ -232,13 +242,7 @@ export function Kit({ kind }: { kind: Tag }) {
         label="Game or practice"
         plan={game}
         options={games}
-        select={(id) =>
-          void navigate({
-            to: playerPaths.schedule,
-            search: { guild: agenda.guild, kit: kind, trip: id },
-            replace: true,
-          })
-        }
+        select={(id) => change({ trip: id })}
       />
       {game && id ? (
         <>

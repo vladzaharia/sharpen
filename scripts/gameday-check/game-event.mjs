@@ -257,6 +257,13 @@ export async function run(h, size) {
   assert.equal(await replies.getByText("0", { exact: true }).count(), 1);
   await h.noOverflow(t, "event replies");
   await h.shot(t, "game-event-replies");
+  const linkedReplies = page.url();
+  assert.equal(new URL(linkedReplies).searchParams.get("replies"), "dinner");
+  await page.goBack();
+  await replies.waitFor(closure);
+  await page.goForward();
+  await replies.getByText("1 in · 1 maybe · 1 out").waitFor();
+  assert.equal(page.url(), linkedReplies);
   await page.keyboard.press("Escape");
   await replies.waitFor(closure);
 

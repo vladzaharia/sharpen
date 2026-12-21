@@ -5,6 +5,7 @@ import type {
   Metric,
   ScoutProfile,
 } from "../../../../src/team/coaching/topics";
+import { isMetric } from "../../../../src/team/coaching/topics";
 import type { HoneData } from "../../../../src/team/coaching/view";
 import { directGames, type Page } from "./model";
 
@@ -39,10 +40,15 @@ export function reportLink(
   const [club, key, ...extra] = ref.split(".");
   const report = data.hone && data.plus ? data.evidence : undefined;
   if (start === "matchups") {
-    const matches = report?.matchups.filter((m) => keyOf(m.id) === ref);
+    const matches = report?.matchups.filter((m) => keyOf(m.id) === club);
     const match = matches?.length === 1 && matches[0];
-    if (match && (!game || directGames(match).some((d) => d.id === game)))
-      return { name: "match", id: match.id, game };
+    if (
+      match &&
+      !extra.length &&
+      (key === undefined || isMetric(key)) &&
+      (!game || directGames(match).some((d) => d.id === game))
+    )
+      return { name: "match", id: match.id, game, key };
     return { name: "match", id: "" };
   }
   const sides = report?.scouts.filter((s) => keyOf(s.id) === club);

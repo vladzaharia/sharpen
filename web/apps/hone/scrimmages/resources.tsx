@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
-import { useState } from "react";
 import {
   Button,
   Empty,
@@ -51,9 +50,7 @@ export function Resources({
   number: string;
   busy: boolean;
 }) {
-  const [selection, select] = useState(resource);
   function choose(id: string) {
-    select(id);
     onChoose?.(id);
   }
   if (!openResource) return null;
@@ -73,7 +70,7 @@ export function Resources({
   // Lead with the player's suggested rep, then browse in game-clock order.
   items.sort((a, b) => a.jump.at - b.jump.at);
   const i = items.findIndex(
-    (item) => item.card.id === (selection ?? recommended.card.id),
+    (item) => item.card.id === (resource ?? recommended.card.id),
   );
   const item = items[i];
   const actions: ActionProps | undefined = item && {

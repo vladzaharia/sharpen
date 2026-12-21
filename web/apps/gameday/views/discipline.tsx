@@ -18,7 +18,9 @@ import { AppealDeadline } from "../../../appeal-deadline";
 import { useRinkDay } from "../../../session-clock";
 import { dateLabel } from "../../../team/format";
 import { Segmented } from "../../../team/segmented";
-import { Button, ConfirmDialog, Empty, Pending, Sheet } from "../../../ui";
+import { Button, ConfirmDialog, Empty, Pending } from "../../../ui";
+import { usePageDetail } from "../../../use-page-search";
+import { PageSheet } from "../../page-actions";
 import { disciplineQuery, readFailure, type TeamDiscipline } from "../data";
 import { type DisciplinePayload, isDiscipline } from "../discipline-ops";
 import { useOnline, type ViewProps } from "../gameday";
@@ -56,7 +58,7 @@ export default function Discipline({ team, guild }: ViewProps) {
     game: { offline },
   } = useRallyQueues();
   const today = useRinkDay(read.data?.timeZone, read.data?.serverClock);
-  const [marking, setMarking] = useState<string | null>(null);
+  const marking = usePageDetail("suspension");
   const [recording, setRecording] = useState<string | null>(null);
 
   // What waits to be sent, so a tap shows at once and cannot be tapped twice.
@@ -88,7 +90,7 @@ export default function Discipline({ team, guild }: ViewProps) {
   if (!read.data) return <Pending />;
   const { open } = read.data;
   if (!open.length) return <Empty>{NO_SUSPENSIONS}</Empty>;
-  const sheet = open.find((row) => row.id === marking);
+  const sheet = open.find((row) => row.canMark && row.id === marking.value);
   const recorded = open.find((row) => row.id === recording);
   const send = (payload: DisciplinePayload) => {
     void offline.queue.enqueue(payload).then(() => offline.queue.replay());
@@ -129,7 +131,7 @@ export default function Discipline({ team, guild }: ViewProps) {
                 {(row.canMark || (row.canAppeal && !row.appealSentOn)) && (
                   <div className="gd-susp-actions">
                     {row.canMark && (
-                      <Button onClick={() => setMarking(row.id)}>
+                      <Button onClick={() => marking.open(row.id)}>
                         {MARK_GAMES}
                       </Button>
                     )}
@@ -167,7 +169,7 @@ export default function Discipline({ team, guild }: ViewProps) {
         </ConfirmDialog>
       )}
       {sheet && (
-        <Sheet title={sheet.name} onClose={() => setMarking(null)}>
+        <PageSheet title={sheet.name} onClose={marking.close}>
           {sheet.matches.length ? (
             <ul className="gd-susp-games">
               {sheet.matches.map((match) => (
@@ -193,7 +195,7 @@ export default function Discipline({ team, guild }: ViewProps) {
           ) : (
             <Empty>{NO_GAMES_TO_MARK}</Empty>
           )}
-        </Sheet>
+        </PageSheet>
       )}
     </>
   );

@@ -275,7 +275,18 @@ try {
   for (const [role, path, legacy, bookmark] of [
     ["gameday", "/"],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`],
+    [
+      "gameday",
+      `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}&team=t1&tab=lineup&place=player-p1`,
+    ],
+    ["gameday", `/apps/gameday/team/players?guild=${guild}&team=t1&player=p1`],
     ["player", `/apps/player/profile?guild=${guild}`],
+    [
+      "player",
+      `${playerPaths.hone}?guild=${guild}&team=t1&section=0&detail=2s`,
+    ],
+    ["player", `${playerPaths.schedule}?guild=${guild}&kit=bag&trip=game-g2`],
+    ["player", `${playerPaths.settings}?guild=${guild}&tab=account`],
     // Old bookmarks reach Stride via the docs host. Only a known drill and
     // setup can cross sign-in. Neither the old query nor arbitrary fragments do.
     [
@@ -292,6 +303,8 @@ try {
     ],
     ["admin", `/profile?guild=${guild}&id=100000000000000041`],
     ["admin", `/rules?guild=${guild}`],
+    ["admin", `/games/g1?guild=${guild}&part=lineup&line=2`],
+    ["sharpening", `/apps/sharpening/sessions?guild=${guild}&session=s1`],
     ["gameday", `/123e4567-e89b-42d3-a456-426614174000?guild=${guild}`, true],
   ]) {
     await context.clearCookies();
