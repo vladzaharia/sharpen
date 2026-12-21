@@ -439,6 +439,40 @@ it.each([0, 1])(
     }),
 );
 
+it.each([
+  [6000, false],
+  [19999, false],
+  [20000, true],
+])(
+  "does not count one short sighting split across files as two independent looks (%i ms)",
+  (gap, automatic) =>
+    inside(({ begin, update, list, change, link, report }) => {
+      const d = begin();
+      const first = 14785;
+      expect(
+        update({
+          action: "complete",
+          result: { ...receipt(d), clips: [] },
+          cache: false,
+          replay: { parts: 180, mapped: true },
+          ice: [
+            [first, 0, 14],
+            [first + Number(gap), 0, 14],
+          ],
+        }).state,
+      ).toBe("complete");
+      const wearer = () =>
+        list().events[0]?.prints?.find((p) => p.color === 14);
+      expect(wearer()).toMatchObject({ ...sky, at: first / 1000 });
+      expect(wearer()?.mine).toBe(automatic ? "auto" : undefined);
+      if (!automatic) {
+        change(player, link(player, sky));
+        expect(wearer()?.mine).toBe("manual");
+      }
+      expect(report().personal).toHaveLength(0);
+    }),
+);
+
 it("keeps measured jersey jumps across the session without inventing a midpoint or a continuous shift", () =>
   inside(({ begin, update, list, change, link }) => {
     const d = begin();

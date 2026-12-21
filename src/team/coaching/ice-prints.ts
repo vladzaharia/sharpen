@@ -171,7 +171,11 @@ export function settleIcePrints(
     const ink: IceInk = { number, color, at, goalie: false };
     const more = otherSightings(candidate);
     if (more) ink.more = more;
-    if (person && (reviewed || last - at >= 3)) {
+    // The map offers one jump per 20-second file. A short run crossing
+    // a file boundary can supply both jumps from the same look. For
+    // map-only matches require a full part of elapsed time between them.
+    const separated = Math.round(last * 1000) - Math.round(at * 1000) >= 20_000;
+    if (person && (reviewed || separated)) {
       sql.exec(
         "INSERT INTO hone_numbers(job,person_id,number,goalie,color) VALUES(?,?,?,0,?)",
         job,
