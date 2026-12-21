@@ -2,9 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { studyCards } from "../../../../src/team/coaching/learning-options";
 import {
+  comparePlays,
+  teamExamples,
+  teamStory,
+} from "../../../../src/team/coaching/scrimmage-review";
+import {
   type Scrimmage,
   scrimmageKey,
 } from "../../../../src/team/coaching/scrimmage-types";
+import { skatingReview } from "../../../../src/team/coaching/skating-review";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { ReviewSurface } from "../review";
@@ -157,6 +163,156 @@ function html(p: Props) {
 }
 
 describe("Findings and coaching from team film", () => {
+  it("relates a score change to the nearest team read while keeping the skater on their own shift", () => {
+    const session = scrimmage(13, 0);
+    session.goals = [
+      { at: 124, forTeam: true, onIce: [8, 0] },
+      { at: 72, forTeam: false },
+      { at: 15, forTeam: true },
+      { at: 190, forTeam: true },
+    ];
+    const p = props([session]);
+    const [card] = cards(session);
+    expect.assert(card);
+    const scene = {
+      focus: "Wall support",
+      read: "The defender takes the boards.",
+      limit: "The puck leaves the frame.",
+    };
+    const create = (at: number) => ({
+      ...card,
+      id: String(at),
+      scene,
+      samples: card.samples.map((s) => ({
+        ...s,
+        jump: {
+          kind: "replay" as const,
+          id: s.game,
+          at,
+          play: 0,
+          step: 1,
+          start: at - 6,
+        },
+      })),
+    });
+    const guide = {
+      cards: [create(119), create(125), create(12.95), create(35)],
+    };
+    const team = teamExamples(session, guide);
+    expect(team.story).toMatchObject({ score: "3–1", at: 124 });
+    expect(team.story.text).toContain("tied it 1–1 at 1:12");
+    expect(team.story.text).toContain("last 2 goals");
+    expect(team.story.text).not.toContain("#0");
+    expect(team.lead?.jump.at).toBe(125);
+    const mine = teamExamples(session, guide, 0);
+    expect(mine.during.map((i) => i.jump.at)).toEqual([12.95]);
+    expect(mine.lead?.shift).toBe(1);
+    expect(guide.cards[0]?.samples[0]?.shift).toBe(1);
+    expect(teamExamples(scrimmage(20), guide).items).toEqual([]);
+    expect(
+      teamExamples({ ...session, startsAt: session.startsAt + 1 }, guide).items,
+    ).toEqual([]);
+    p.data.learning = guide;
+    expect(html(p)).toContain("Watch 2:05");
+    session.goals = [];
+    expect(teamStory(session)).toEqual({
+      score: "0–0",
+      text: "No goals were recorded.",
+    });
+    session.goals.push({ at: 30, forTeam: false });
+    expect(teamStory(session).text).toBe(
+      "Visitors scored the only goal at 0:30.",
+    );
+    session.goals.push({ at: 690, forTeam: true });
+    expect(teamStory(session).text).toContain(
+      "tied it 1–1 at 11:30 with 0:30 left.",
+    );
+    session.goals.push({ at: 710, forTeam: false });
+    expect(teamStory(session).text).toContain(
+      "Visitors took the lead at 11:50",
+    );
+  });
+
+  it("compares authored plays once per date, only for the same focus and drill", () => {
+    const a = scrimmage(6),
+      b = scrimmage(13),
+      c = scrimmage(20);
+    const p = props([a, b, c]);
+    const guide = p.data.learning;
+    expect.assert(guide);
+    for (const card of guide.cards)
+      card.scene = {
+        focus: "Entry timing",
+        read: "The puck stays wide.",
+        limit: "No pass is visible.",
+      };
+    const [one, two, three] = guide.cards;
+    expect.assert(one && two && three);
+    three.lesson = { ...three.lesson, ice: { ...three.lesson.ice, i: 2 } };
+    guide.cards.push({ ...one, id: "duplicate" });
+    const review = comparePlays([a, b, c], guide);
+    expect(review?.matches.map((x) => x.session.date)).toEqual([
+      b.date,
+      a.date,
+    ]);
+    expect(html(p)).toContain("Compare Entry timing");
+    expect.assert(two.scene);
+    two.scene.focus = "First strides";
+    expect(comparePlays([a, b, c], guide)).toBeUndefined();
+  });
+
+  it("follows a confirmed change of jersey, counts a shift once and clears readings on a dispute", () => {
+    const a = scrimmage(6, 0),
+      b = scrimmage(13, 85);
+    const jersey = b.skaters[0];
+    expect.assert(jersey);
+    jersey.number = 85;
+    for (const s of [a, b]) {
+      s.myColor = 14;
+      const move = {
+        number: s.myNumber ?? 0,
+        color: 14,
+        shift: 1,
+        move: "inside" as const,
+        at: 7,
+        end: 10,
+        line: [
+          [100, 340],
+          [150, 110],
+        ] as [number, number][],
+      };
+      s.routes = [
+        move,
+        { ...move },
+        { ...move, color: 9 },
+        { ...move, end: 35, move: "through" },
+        { ...move, shift: 2, at: 402, end: 406 },
+      ];
+    }
+    const p = props([b, a]);
+    const rows = [recap(b), recap(a)];
+    p.data.reviews = rows;
+    const result = skatingReview(p, [...rows, recap(a)]);
+    expect(result?.matches.map((x) => x.route.number)).toEqual([85, 85, 0, 0]);
+    expect(result?.summary).toContain("4 shifts across 2 scrimmages");
+    expect(result?.summary).toContain("both shifts");
+    expect(html(p)).toContain("Compare shifts");
+    b.myNumber = undefined;
+    expect(skatingReview(p, rows)?.matches).toHaveLength(2);
+    a.myColor = 9;
+    expect(skatingReview(p, rows)?.matches).toHaveLength(1);
+    a.myColor = undefined;
+    expect(skatingReview(p, rows)).toBeUndefined();
+    const staff = props([b, a], true);
+    b.links = [
+      { number: 85, personId: self.id, sweater: { colors: [14], color: 14 } },
+    ];
+    expect(skatingReview(staff, rows)?.matches).toHaveLength(2);
+    expect.assert(b.links[0]);
+    b.links[0].withheld = true;
+    expect(skatingReview(staff, rows)).toBeUndefined();
+  });
+
   it.each([false, true])(
     "lists complete chapters, scores and available replays without a review (staff %s)",
     (staff) => {

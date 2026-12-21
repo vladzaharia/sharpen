@@ -8,6 +8,10 @@ import {
   scrimmageResources,
 } from "../../../../src/team/coaching/scrimmage-resources";
 import {
+  comparePlays,
+  teamExamples,
+} from "../../../../src/team/coaching/scrimmage-review";
+import {
   type Scrimmage,
   scrimmageKey,
   sessionJersey,
@@ -51,7 +55,7 @@ function sessionInfo(session: Scrimmage, staff: boolean) {
 
 function Dates({
   sessions,
-  props: { data, go, jump, busy, staff },
+  props: { data, go, jump, busy, staff, page },
   watch,
 }: {
   sessions: Scrimmage[];
@@ -68,7 +72,11 @@ function Dates({
         const name = `${dayLabel(s.startsAt)} · vs ${s.opponent}`;
         const score = scoring(s).score;
         const example =
-          watch && jump && scrimmageResources(s, data.learning)[0];
+          watch &&
+          jump &&
+          (page === "findings"
+            ? teamExamples(s, data.learning).lead
+            : scrimmageResources(s, data.learning)[0]);
         const label = example
           ? `Watch ${replayClock(example.jump.at)}`
           : "Replay";
@@ -83,7 +91,11 @@ function Dates({
                 type="button"
                 aria-label={`Scrimmage · ${name} · ${score}`}
                 disabled={busy}
-                onClick={() => go("scrimmages", s.date)}
+                onClick={() =>
+                  page === "findings"
+                    ? go("team", scrimmageKey(s.date))
+                    : go("scrimmages", s.date)
+                }
               />
             }
             menu={
@@ -228,6 +240,10 @@ export function Recordings({
       ? [selected.session]
       : sessions;
   const date = listing.length > 1 ? selected?.session?.startsAt : undefined;
+  const latest = !coaching && !session && listing[0];
+  const summary = latest && teamExamples(latest, data.learning);
+  const comparison =
+    latest && props.jump && comparePlays(listing, data.learning);
   const replays = [...(data.replays ?? [])].sort(
     (a, b) => b.startsAt - a.startsAt,
   );
@@ -264,6 +280,62 @@ export function Recordings({
         </div>
       ) : (
         <div className="hp-columns hl-recordings">
+          {summary && latest && (
+            <section className="hp-stack hp-sessions">
+              <h2>
+                {dayLabel(latest.startsAt)} · {summary.story.score} vs{" "}
+                {latest.opponent}
+              </h2>
+              <p>{summary.story.text}</p>
+              {summary.lead && (
+                <Example
+                  item={summary.lead}
+                  title="Play to watch"
+                  staff
+                  jump={props.jump}
+                  busy={props.busy}
+                  practice={(id) => props.go("focus", id)}
+                />
+              )}
+              <Button
+                disabled={props.busy}
+                onClick={() => props.go("team", scrimmageKey(latest.date))}
+              >
+                Team review
+              </Button>
+              {comparison && (
+                <section className="hp-stack hp-sessions">
+                  <div className="hl-heading">
+                    <h2>{comparison.focus}</h2>
+                    <span className="hp-meta">
+                      {plural(comparison.matches.length, "scrimmage")}
+                    </span>
+                  </div>
+                  <RowList
+                    label={`Compare ${comparison.focus}`}
+                    cells={{ last: true }}
+                  >
+                    {comparison.matches.map(
+                      ({ session, item: { jump, card } }) => (
+                        <ListRow
+                          key={card.id}
+                          name={`${dayLabel(session.startsAt)} · ${replayClock(jump.at)}`}
+                          meta={card.title}
+                          open={
+                            <button
+                              type="button"
+                              disabled={props.busy}
+                              onClick={() => props.jump?.(jump, card.id)}
+                            />
+                          }
+                        />
+                      ),
+                    )}
+                  </RowList>
+                </section>
+              )}
+            </section>
+          )}
           {dates}
           {selected ? (
             <Example

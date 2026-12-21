@@ -184,6 +184,9 @@
     }
   }
   @container hone-review (inline-size >= 43rem) {
+    .hs-team:not(:has(.hs-group)):has(.hs-date:not(:empty)) {
+      grid-template-rows: max-content 1fr;
+    }
     .hone-review .hs-team:not(:has(.hs-group)):has(.hs-related:empty) {
       grid-template-columns: minmax(0, 1fr);
     }

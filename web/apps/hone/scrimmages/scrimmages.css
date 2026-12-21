@@ -128,6 +128,12 @@
   .hsc-actions > .button--primary {
     flex: 1;
   }
+  .hsc-summary .hsc-actions {
+    flex-wrap: wrap;
+  }
+  :where(.hsc-summary) .hsc-actions > .button {
+    flex: 1 0 auto;
+  }
   .hsc-column:empty {
     display: none;
   }
