@@ -9,6 +9,7 @@ import { groupLabel, previewDrill } from "../../training/practice";
 import { filmClock } from "../film-facts";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { drillValue } from "./discord-library";
+import { observationButtons } from "./discord-observations";
 import { canShareFocus, currentFocus, gameFocus } from "./focus-cues";
 import { applyFocus } from "./learning";
 import type {
@@ -494,8 +495,15 @@ function panel(
     nav.push(gameButton(c, guide.team));
   if (!recap && guide?.recap) nav.push(recapButton(c));
   const date = dates.get(card);
-  if (date) nav.push(c.button("scrim-date", "Scrimmages", date));
-  else if (next && !recap)
+  if (date) {
+    nav.push(c.button("scrim-date", "Scrimmages", date));
+    if (mode === "coaching") {
+      const session = c.data.scrimmages?.sessions.find((s) => s.date === date);
+      const buttons = observationButtons(c, session);
+      if (nav.length < 4) nav.push(...buttons);
+      else if (buttons.length) rows.push(row(...buttons));
+    }
+  } else if (next && !recap)
     nav.push(c.button("prep", c.staff ? "Bench cues" : "Game prep"));
   rows.push(row(...nav, c.home));
   if (game && (!sample || sample.game === game.id))

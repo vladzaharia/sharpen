@@ -9,6 +9,8 @@ import { resultLineOf } from "../result";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import { gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
+import { observationButtons } from "./discord-observations";
+import { spacingCues, spacingReview } from "./position-review";
 import {
   comparisonGames,
   forGame,
@@ -177,10 +179,14 @@ function review(c: Training, action: string) {
       return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
     const { notes, next, goalie, topic, drill } = result.advice;
     const example = result.skating?.first;
+    const spacing = spacingReview(c, recaps)?.lead;
     return c.page(
       title,
       [
         ...notes.map((n) => `**${n.heading}**\n${n.text}`),
+        spacing
+          ? `**${spacingCues[spacing.kind].title}**\n${spacing.summary}`
+          : "",
         `**${goalie ? "Next shot" : "Next shift"}**\n${next}`,
       ],
       [
@@ -200,6 +206,7 @@ function review(c: Training, action: string) {
                 }),
               ]
             : []),
+          ...observationButtons(c, spacing?.matches[0]?.session),
           c.open("Full review", "review"),
           c.home,
           c.plan,
@@ -416,6 +423,7 @@ function review(c: Training, action: string) {
   if (film && c.staff) links.push(c.open("Full review", "team", date.id));
   else if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
     links.push(c.open("Full review", "review", date.id));
+  links.push(...observationButtons(c, session));
   if (links.length) rows.push(row(...links));
   const replay = c.data.replays?.find((r) => r.game === date.id);
   if (session) {

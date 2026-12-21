@@ -74,6 +74,7 @@ export type ReviewProps = {
   opponentRef?: string;
   prep?: { phase?: number; key?: Metric };
   move?: RouteKind;
+  choice?: ObservationChoice;
   game?: string;
   player?: string;
   example?: FilmExample;
@@ -140,7 +141,13 @@ export type Page =
 
 export type FilmExample = Extract<Page, { name: "film" }>;
 
-export type ReviewVisit = { page: Page; top: number; focus?: number };
+export type ObservationChoice = { spacing?: string; teamNote?: string };
+export type ReviewVisit = {
+  page: Page;
+  top: number;
+  focus?: number;
+  choice?: ObservationChoice;
+};
 export type ReviewReturn = {
   scope: string;
   history: readonly ReviewVisit[];
@@ -150,13 +157,17 @@ export type ReviewReturn = {
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
+  observations?: {
+    choice?: ObservationChoice;
+    choose: (change: ObservationChoice) => void;
+  };
   skating?: { move?: RouteKind; choose: (move: RouteKind) => void };
   visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;
   learn?: (detail: string) => void;
   practice: (drill: number, detail?: string) => void;
   open: (page: Page) => void;
-  select: (page: Page) => void;
+  select: (page: Page, choice?: ObservationChoice) => void;
   report: (game: string) => (() => void) | undefined;
 };
 

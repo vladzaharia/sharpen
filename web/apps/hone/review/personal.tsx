@@ -9,6 +9,7 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
+import { spacingReview } from "../../../../src/team/coaching/position-review";
 import {
   decisionExample,
   recordingDates,
@@ -44,6 +45,7 @@ import {
 } from "../../../brand/game-figures";
 import { dayLabel, plural, stamp } from "../../../team/format";
 import { opportunityFor } from "../learning";
+import { PlayerSpacing } from "../observations";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
@@ -614,6 +616,7 @@ export function PlayerReview({
     session && review && !focus
       ? skatingChoice(skatingReview(surface, [review]), surface)
       : undefined;
+  const spacing = session && review && spacingReview(surface, [review]);
   const chart =
     session &&
     review &&
@@ -670,14 +673,7 @@ export function PlayerReview({
             game={date.id}
           />
         )}
-        {session && (
-          <ScrimmageFilm
-            key={date.id}
-            session={session}
-            surface={surface}
-            linkedNumber={review?.number}
-          />
-        )}
+        {spacing && <PlayerSpacing dated report={spacing} surface={surface} />}
         {onReport && (
           <Button variant="quiet" onClick={onReport}>
             Report a wrong jersey
@@ -695,6 +691,14 @@ export function PlayerReview({
               surface={surface}
             />
           </>
+        )}
+        {session && (
+          <ScrimmageFilm
+            key={`film-${date.id}`}
+            session={session}
+            surface={surface}
+            linkedNumber={review?.number}
+          />
         )}
         {review && facts && (
           <IceDetails key={review.gameId} review={review} facts={facts} />

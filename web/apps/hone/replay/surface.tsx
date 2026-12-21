@@ -21,7 +21,6 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import type { ReplayPuckPath } from "../../../../src/team/coaching/replay-puck";
-import type { SkatingRead } from "../../../../src/team/coaching/study-skating";
 import { type PlayCamera, type PlayCrop, playCamera } from "./action-camera";
 import { sameExposure } from "./clock";
 import {
@@ -59,7 +58,7 @@ import {
   videoMesh,
 } from "./lens";
 import { measuredPuck, paintPuck, puckDots } from "./puck-layer";
-import { routeTarget } from "./route-open";
+import { type OpeningPath, routeTarget } from "./route-open";
 import { paintShirts } from "./shirts";
 import styles from "./surface.css?url";
 import { extendTrail, paintTrail, type SkateTrail } from "./trail";
@@ -97,7 +96,7 @@ type Settings = {
   pano?: boolean;
   overlay?: boolean;
   skateLine?: boolean;
-  opening?: SkatingRead;
+  opening?: OpeningPath;
   puckPaths?: ReplayPuckPath[];
   showPuck?: boolean;
   puckFocus?: number;

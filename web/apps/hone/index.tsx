@@ -221,13 +221,12 @@ function Workspace({ guild, team, staff, picker }: Props) {
     busy,
     send,
     origin,
+    visit: navigate,
     examples: (example: FilmExample) => {
       navigate({ page: "review", example });
     },
   };
-  const home = (
-    <Hub {...shared} picker={picker} visit={(target) => navigate(target)} />
-  );
+  const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
   const review = (
     target: Pick<
@@ -241,6 +240,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
       staff={staff}
       start={start}
       move={visit.move}
+      choice={{ spacing: filters?.spacing, teamNote: filters?.teamNote }}
       prep={
         page === "prep"
           ? { phase: visit.phase, key: isMetric(detail) ? detail : undefined }

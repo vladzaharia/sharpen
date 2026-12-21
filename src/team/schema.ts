@@ -1988,7 +1988,14 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   { name: "team-0063-scrimmage-reviews", run: refreshScrimmageReviews },
   {
-    name: "team-0064-room-reports",
+    name: "team-0064-scrimmage-observations",
+    run(sql) {
+      sql.exec(`UPDATE hone_studies SET check_at=1,lease=lease+1
+        WHERE status='ready' AND source LIKE 'scrimmage-%' AND inventory IS NOT NULL`);
+    },
+  },
+  {
+    name: "team-0065-room-reports",
     run(sql) {
       // A changed fixture or schedule assignment retires its report. Keep the
       // version so that an old form cannot write after a move and a restore.

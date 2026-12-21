@@ -93,6 +93,35 @@ function ready(storage: DurableObjectStorage, id: string) {
 }
 
 describe("Discord room sources", () => {
+  it("upgrades a scheduled game in place and keeps its first report across restarts", async () => {
+    await inServer((sql) => {
+      sql.exec("DROP TRIGGER retire_game_room");
+      sql.exec("DROP TABLE game_room_reports");
+      sql.exec("DELETE FROM _migrations WHERE name='team-0065-room-reports'");
+      sql.exec(
+        "UPDATE game_rink_events SET locker_room='5' WHERE game_id='g1'",
+      );
+    });
+    await evictDurableObject(workshop());
+    expect(await inServer((sql) => teamRoom(sql, "g1", now))).toMatchObject({
+      label: "5",
+      source: "official",
+      canReport: false,
+    });
+    await post(null);
+    await share("8");
+    await evictDurableObject(workshop());
+    await inServer((sql) => {
+      expect(teamRoom(sql, "g1", now)).toMatchObject({
+        source: "team",
+        label: "8",
+        reportedBy: "Lee",
+      });
+      sql.exec("UPDATE games SET rink='Kirkland' WHERE id='g1'");
+      expect(teamRoom(sql, "g1", now)?.label).toBeNull();
+    });
+  });
+
   it("keeps a private correction out of the card and rechecks room and team on repeated answers", async () => {
     await inServer((sql) => {
       sql.exec(

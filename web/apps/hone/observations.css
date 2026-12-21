@@ -1,0 +1,74 @@
+@layer tokens, base, components, layout, features, print;
+@layer features {
+  .hone-observed {
+    container: observation / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-observed :where(h2, h3, p) {
+    margin: 0;
+  }
+  .hone-observed .hone-skate-line {
+    border-radius: var(--radius);
+  }
+  .hone-observed .ho-facts p {
+    font-weight: var(--weight-regular);
+    line-height: var(--leading);
+  }
+  .hone-observed .ho-reading,
+  .hone-observed .ho-facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: calc(var(--space-xs) + var(--space-sm));
+  }
+  .hone-observed .ho-heading,
+  .hone-observed .ho-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--control-gap);
+    justify-content: space-between;
+  }
+  .hone-observed .ho-heading span,
+  .hone-observed .ho-facts > span {
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .hone-observed .ho-actions > .button {
+    flex: 1 1 auto;
+  }
+  .hone-observed .ho-actions:empty {
+    display: none;
+  }
+  .hone-observed .ho-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-block: var(--space-sm);
+  }
+  .hone-observed .ho-pair + .ho-pair {
+    border-block-start: 1px solid var(--line);
+  }
+  .hone-observed .ho-pair strong {
+    display: block;
+    margin-block-end: var(--space-xs);
+  }
+  .hone-observed .ho-pair .button {
+    min-inline-size: 5rem;
+  }
+  @container observation (inline-size < 19rem) {
+    .hone-observed .ho-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hone-observed .ho-actions > .button {
+      flex-basis: 100%;
+    }
+  }
+}

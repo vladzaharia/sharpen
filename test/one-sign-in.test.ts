@@ -421,8 +421,9 @@ describe("writes must be same-origin", () => {
       }
     }
   });
-  it("accepts a same-origin write, with or without the fetch metadata header", async () => {
-    for (const host of HOSTS) {
+  it.each(HOSTS)(
+    "accepts a same-origin write with and without fetch metadata on %s",
+    async (host) => {
       for (const site of [{}, { "Sec-Fetch-Site": "same-origin" }] as Record<
         string,
         string
@@ -434,8 +435,8 @@ describe("writes must be same-origin", () => {
         expect(response.status, host).toBe(200);
         expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
       }
-    }
-  });
+    },
+  );
   it("refuses a cross-origin form sign-out", async () => {
     const session = await signedIn({ id: USER, name: "Skater" });
     for (const headers of [
