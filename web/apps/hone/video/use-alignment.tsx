@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Button, InFlight } from "../../../../packages/ui/src";
 import { inSession } from "../../../../src/team/coaching/camera-clock";
-import { AngleContext, ReadContext } from "../replay/access";
+import { AngleContext, ReadContext } from "../replay/context";
 import { fixtureOf, rinkFor } from "../replay/paired";
 import { alignFootage } from "./align";
 import { captureTime } from "./capture-time";

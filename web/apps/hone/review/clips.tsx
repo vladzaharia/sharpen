@@ -32,8 +32,8 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { SpeedButton, stopPlayback } from "../lesson";
-import { AngleContext } from "../replay/access";
 import { decoderOffset } from "../replay/clock";
+import { AngleContext } from "../replay/context";
 import { JerseyFrames, jerseyFrames } from "../replay/jersey-frames";
 import { rinkFor } from "../replay/paired";
 import {

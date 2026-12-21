@@ -22,7 +22,7 @@ import {
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import type { Film } from "../../../../src/team/film-types";
 import type { ReplayReturn } from "../data";
-import { ReadContext } from "./access";
+import { ReadContext } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";

@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 import { Button, InFlight, Options } from "../../../../packages/ui/src";
-import { AngleContext } from "./access";
 import { decoderOffset } from "./clock";
+import { AngleContext } from "./context";
 import type { DeckState } from "./deck";
 import {
   activeCut,

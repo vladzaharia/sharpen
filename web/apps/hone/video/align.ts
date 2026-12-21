@@ -1,5 +1,5 @@
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
-import type { ReadReplay } from "../replay/access";
+import type { ReadReplay } from "../replay/context";
 import { readReplayFile } from "../replay/media";
 import { validIndex } from "../replay/timeline";
 import {
