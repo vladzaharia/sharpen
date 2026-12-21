@@ -1,0 +1,233 @@
+"""Synthetic job clocks for routing, stronger review and private replay delivery."""
+
+from __future__ import annotations
+
+from functools import partial
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock, patch
+
+from test_processor import FEED, START, answer, request
+from test_replay_encoder import clip
+from test_reviewer import jpeg
+
+import reviewer
+from processor import job
+from processor.contract import JobError
+from processor.replay_delivery import OwnArchive
+from processor.screening import Screening
+from reviewer.contract import Record, ReviewError
+from reviewer.providers import ANTHROPIC, OPENAI
+from vision.screen import Still, Window
+
+ORIGIN = 1_000
+DEADLINE = ORIGIN + 10_800
+SCOUTS = (("medium", 40), ("deep", 60))
+PAIR = [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+
+
+def screened(level: str, count: int, seconds: int = 5400) -> Record:
+    windows = (seconds + 7) // 8
+    screening = ((windows + 3) // 4) * 1500
+    return request(
+        level=level,
+        endsAt=START + seconds,
+        feeds=[{**FEED, "seconds": seconds}],
+        footageMinutes=(seconds + 59) // 60,
+        windowSeconds=10800,
+        maxClips=count,
+        screenWindows=windows,
+        openaiMicros=count * 18000 + screening,
+        anthropicMicros=count * 36000 + screening,
+    )
+
+
+def candidate(root: Path, start: int) -> Record:
+    times = [start + t for t in (1, 5, 9)]
+    key = f"cut-{start}"
+    (root / key).mkdir()
+    for i in range(3):
+        (root / key / f"{i}.jpg").write_bytes(jpeg(i))
+    (root / key / "clip.mp4").touch()
+    return {
+        **clip(start, start + 10),
+        "id": key,
+        "quality": 90,
+        "path": f"{key}/clip.mp4",
+        "frames": [{"at": t, "path": f"{key}/{i}.jpg"} for i, t in enumerate(times)],
+        "tracks": [
+            {"side": "home", "observations": [{"at": t} for t in times], "sideEvidence": times}
+        ],
+    }
+
+
+class ScreenClockTests(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(patch("socket.socket", side_effect=AssertionError("network")))
+        self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
+        self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.archive = OwnArchive(self.root / "replay")
+
+    def test_only_one_possible_scout_window_reserved_before_any_claim(self) -> None:
+        for level, count in SCOUTS:
+            with self.subTest(level=level):
+                order = screened(level, count)
+                self.assertEqual(
+                    job._review_until(order, DEADLINE, self.archive, count), DEADLINE - 510
+                )
+                self.assertIsNone(job._review_until(order, None, self.archive, count))
+                del order["screenWindows"]
+                # Unscreened orders still use their original fixed encoding allowance.
+                self.assertEqual(
+                    job._review_until(order, DEADLINE, self.archive, 2), DEADLINE - 150 - 720
+                )
+
+    def test_practice_cache_upgrade_and_finished_master_need_only_delivery(self) -> None:
+        practice = screened("own", 1) | {"kind": "practice"}
+        upgrade = request(level="deep", upgrade=True, feeds=[], footageMinutes=0)
+        for order in (practice, upgrade):
+            self.assertEqual(
+                job._review_until(order, DEADLINE, self.archive, 1), DEADLINE - 150
+            )
+        self.archive.index = {"parts": [{"start": 0, "seconds": 60}]}
+        self.assertEqual(
+            job._review_until(request(archiveFirst=True), DEADLINE, self.archive, 1),
+            DEADLINE - 150,
+        )
+
+    def test_short_window_declined_before_acquisition_but_exact_fit_admitted(self) -> None:
+        # One 135 s routing wave, one 195 s pair, delivery and any first scout context.
+        for order, minimum in (
+            (screened("medium", 40), 840),
+            (screened("deep", 60, 60), 600),
+            (screened("own", 1) | {"kind": "practice"}, 480),
+        ):
+            with (
+                self.subTest(level=order["level"]),
+                TemporaryDirectory() as folder,
+                patch("processor.job.acquire", side_effect=JobError("at_ingest")) as acquire,
+            ):
+                root = Path(folder)
+                short = job.execute(root, {**order, "windowSeconds": minimum - 1})
+                self.assertEqual(short["error"], "timeout")
+                self.assertFalse(short["committed"])
+                acquire.assert_not_called()
+                exact = job.execute(root, {**order, "windowSeconds": minimum})
+                self.assertEqual(exact["error"], "at_ingest")
+                acquire.assert_called_once()
+
+    def test_scout_budget_is_the_clipped_union_in_any_review_order(self) -> None:
+        # Two end windows, overlapping and nested middle windows, and a gap.
+        retained = [
+            clip(5390, 5400),
+            clip(320, 330),
+            clip(0, 10),
+            clip(200, 210),
+            clip(500, 510, "goalie"),
+            clip(5400, 5410),
+        ]
+        for level, count in SCOUTS:
+            until = partial(job._scout_until, screened(level, count), DEADLINE)
+            for rows in (retained, retained[::-1]):
+                # [0,70), [140,390), [5330,5400). Nested context adds nothing.
+                self.assertEqual(until(rows, clip(250, 255)), DEADLINE - 150 - 2 * 390)
+                # An additional [65,195.25) bridges the 70-second gap.
+                self.assertEqual(until(rows, clip(125, 135.25)), DEADLINE - 150 - 2 * 460)
+                self.assertEqual(until(rows, clip(450.25, 460.5)), DEADLINE - 150 - 2 * 520.25)
+
+    def test_first_pair_checks_current_context_before_token_preflight(self) -> None:
+        order = screened("deep", 60)
+        options = {**order, "scoutUntil": partial(job._scout_until, order, DEADLINE)}
+        # This ten-second clip at the buzzer can retain exactly 70 seconds.
+        last = DEADLINE - 150 - 2 * 70 - 195
+        proposal = candidate(self.root, 5390)
+        transport = Mock(side_effect=answer)
+        with (
+            patch("reviewer.monotonic", return_value=last + 0.000001),
+            self.assertRaisesRegex(ReviewError, "timeout"),
+        ):
+            reviewer.review([proposal], self.root, options, transport=transport)
+        transport.assert_not_called()
+        # A longer, ineligible context must not consume time or stop the eligible pair.
+        skipped = {**candidate(self.root, 400), "tracks": []}
+        with patch("reviewer.monotonic", return_value=last):
+            result = reviewer.review(
+                [skipped, proposal], self.root, options, transport=transport
+            )
+        self.assertEqual(result["reviewed"], 1)
+        self.assertEqual([c.args[0] for c in transport.call_args_list], PAIR)
+
+    def test_ninety_minute_scan_and_strong_pairs_share_one_deadline(self) -> None:
+        times = tuple(i * 1_000_000 + 500_000 for i in range(5400))
+        stills = [Still(t, 0, "rink", b"synthetic") for t in times]
+        windows = [Window(i, tuple(stills[i * 8 : i * 8 + 8]), False) for i in range(675)]
+        coverage = {
+            "mode": "full",
+            "seconds": 5400,
+            "sampledFrames": 27000,
+            "complete": False,
+            "intervals": [{"start": 0, "end": 5400}],
+        }
+
+        def scan(
+            inputs: list[Record], root: Path, options: Record, *, screening: Screening
+        ) -> Record:
+            with (
+                patch.object(screening.frames, "times", return_value=times),
+                patch.object(screening.frames, "windows", return_value=iter(windows)),
+            ):
+                self.assertEqual(len(screening.rank(coverage)), 675)
+            count = options["reviewClips"] if "reviewClips" in options else options["maxClips"]
+            starts = [10, 300, 130, 5390, *range(500, 500 + (count - 4) * 10, 10)]
+            return {"coverage": coverage, "clips": [candidate(root, t) for t in starts]}
+
+        calls: list[str] = []
+
+        def send(url: str, headers: dict[str, str], body: Record) -> Record:
+            calls.append(url)
+            reply = answer(url, headers, body)
+            if url == ANTHROPIC and calls.count(ANTHROPIC) == 2:
+                reply["stop_reason"] = "max_tokens"  # paid abstention at 300
+            return reply
+
+        # [0,80) and [70,200) share ten seconds. The third pair fits exactly
+        # only if neither overlap nor abstention adds time. Either claim alone
+        # would leave room for the last 70 seconds, but both together do not.
+        last = DEADLINE - 150 - 2 * 200 - 195
+        for level, count in SCOUTS:
+            calls.clear()
+            with (
+                self.subTest(level=level),
+                TemporaryDirectory() as folder,
+                patch("processor.job.monotonic", return_value=ORIGIN),
+                patch("processor.screening.monotonic", return_value=ORIGIN + 5400),
+                patch(
+                    "reviewer.monotonic",
+                    side_effect=[ORIGIN + 5400] * 3 + [ORIGIN + 6000] * 3 + [last] * 4,
+                ),
+                patch("processor.job.acquire", return_value=[]),
+                patch("vision.process", side_effect=scan),
+                patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)),
+                patch(
+                    "reviewer.review", wraps=partial(reviewer.review, transport=send)
+                ) as review,
+                patch("processor.report.check_clip"),
+                patch("processor.job.deliver", return_value=(None, [])),
+            ):
+                root = Path(folder).resolve()
+                (root / "raw").mkdir()
+                result = job.execute(root, screened(level, count))
+                self.assertEqual(result["state"], "complete", result)
+                offered, _, options = review.call_args.args
+                self.assertEqual(len(offered), count)
+                self.assertNotIn("reviewUntil", options)
+                self.assertTrue(callable(options["scoutUntil"]))
+                self.assertEqual(calls, PAIR * 3)
+                self.assertEqual(result["reviewed"], 3)
+                self.assertEqual([c["id"] for c in result["clips"]], ["cut-10", "cut-130"])
+                receipt = result["screening"]
+                self.assertEqual((receipt["frames"], receipt["windows"]), (5400, 675))
+                self.assertEqual(receipt["reviewedSeconds"], 30)
+                self.assertEqual(result["openaiMicros"], 169 + 3 * 1900)
+                self.assertEqual(result["anthropicMicros"], 169 + 3 * 3800)

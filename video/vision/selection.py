@@ -14,7 +14,10 @@ import numpy as np
 from .detail import Detail, review_detail
 from .media import US
 from .motion_cue import movement
+from .screen_priority import ScreenHint, View, audit_slots, views
 from .windows import Proposal
+
+__all__ = ["SCOUT_CONTEXT_SECONDS", "Exposure", "Pick", "ScreenHint", "select", "similar"]
 
 SCOUT_CONTEXT_SECONDS = 60
 
@@ -27,6 +30,7 @@ class Pick:
     score: float
     route: str
     detail: Detail | None = None
+    focus_us: int | None = None
 
 
 def similar(a: bytes, b: bytes) -> bool:
@@ -36,7 +40,9 @@ def similar(a: bytes, b: bytes) -> bool:
     return bool(diff.max() < 24 and diff.mean() < 2)
 
 
-def _duplicates(a: Proposal, b: Proposal) -> bool:
+def _duplicates(a: Proposal, b: Proposal, routing: dict[str, View] | None = None) -> bool:
+    if routing and routing[a.token].repeats(routing[b.token]):
+        return True
     intersection = min(a.end_ms, b.end_ms) - max(a.start_ms, b.start_ms)
     span = max(a.end_ms, b.end_ms) - min(a.start_ms, b.start_ms)
     # Adjacent overlapping windows can centre on the same continuous track.
@@ -126,10 +132,10 @@ def _prioritize(
     pool: list[Proposal],
     picks: list[Pick],
     bands: dict[str, int],
-    groups: dict[str, Exposure],
     focus: dict[str, float],
     tie: dict[str, bytes],
-    score: Callable[[Proposal, _Counts], float],
+    rescore: Callable[[list[Pick]], list[Pick] | None],
+    routing: dict[str, View],
 ) -> list[Pick]:
     """Swap single compatible windows, retaining the audit and general coverage."""
     ends = {p.token: e for p in pool if (e := _end_focus(p)) is not None}
@@ -156,18 +162,6 @@ def _prioritize(
                         return True
         return False
 
-    def rescore(trial: list[Pick]) -> list[Pick] | None:
-        counts = _Counts()
-        result = []
-        for row in trial:
-            p = row.item
-            grade = score(p, counts)
-            if (row.route != "audit" and grade < 40) or counts.visits[groups[p.token]] >= 12:
-                return None
-            counts.add(p, groups, bands)
-            result.append(Pick(p, grade, row.route, row.detail))
-        return result
-
     def swap(i: int, candidate: Proposal) -> bool:
         row = picks[i]
         old, new = row.item.token, candidate.token
@@ -175,6 +169,8 @@ def _prioritize(
             row.route == "audit"
             or row.detail
             or focus[old] > focus[new]
+            or (routing and row.item.source.angle != candidate.source.angle)
+            or (routing and routing[old].prefers_to(routing[new]))
             or (bands[old] != bands[new] and occupied[bands[old]] == 1)
         ):
             return False
@@ -183,7 +179,7 @@ def _prioritize(
             and (
                 c.item.token == new
                 or conflicts(candidate, c.item)
-                or _duplicates(candidate, c.item)
+                or _duplicates(candidate, c.item, routing)
             )
             for j, c in enumerate(picks)
         ):
@@ -255,6 +251,7 @@ def _prioritize_motion(
     focus: dict[str, float],
     kit: dict[str, bool],
     tie: dict[str, bytes],
+    routing: dict[str, View],
 ) -> None:
     """Only swap interchangeable review windows, preserving all score inputs."""
     paths = {p.token: c for p in pool if (c := movement(p)) and c.priority > 0}
@@ -282,6 +279,7 @@ def _prioritize_motion(
                 pick.route != "ranked"
                 or pick.detail
                 or old in paths
+                or (routing and routing[old].prefers_to(routing[new]))
                 or candidate.source is not p.source
                 or bands[old] != bands[new]
                 or groups[old] != groups[new]
@@ -294,7 +292,7 @@ def _prioritize_motion(
             if any(
                 i != j
                 and (
-                    _duplicates(other.item, candidate)
+                    _duplicates(other.item, candidate, routing)
                     or other.item.source.measured_us(other.item.frames[0].pts)
                     <= at
                     < other.item.source.end_us(other.item.end_pts)
@@ -321,6 +319,7 @@ def select(
     numbers: set[str] | None = None,
     *,
     review_limit: int | None = None,
+    screen: dict[int, ScreenHint] | None = None,
 ) -> list[Pick]:
     """Use observed time bands and views as strata. Periods and identities are unknown."""
     review = limit if review_limit is None else review_limit
@@ -369,6 +368,19 @@ def select(
         groups[p.token] = (side, group) if group else (p.source.index, bands[p.token])
     out: list[Pick] = []
     audit = math.ceil(0.15 * strata) if strata >= 5 else 0
+    audit_bands: dict[str, int] = {}
+    occupied: set[int] = set()
+    checked: set[int] = set()
+
+    routing = views(pool, screen) if screen else {}
+    if routing:
+        # Never offer a routed review against a missing kit or below the
+        # technical quality floor, even when the other windows run out.
+        pool = [p for p in ordered if kit[p.token] and 65 <= p.quality <= 100]
+        if not pool:
+            return []
+        audit, audit_bands = audit_slots(pool, routing, review)
+        occupied = {bands[p.token] for p in pool if routing[p.token].rank[0] >= 2}
 
     initial = pool
     counts = _Counts()
@@ -381,40 +393,137 @@ def select(
         )
         return round(0.30 * p.quality + 25 * focus[p.token] + coverage + variety, 2)
 
-    while pool and len(out) < limit:
-        if len(out) == review:
-            # Continue the same duplicate and exposure limits. Publication
-            # still checks the actual approved windows and retained frames.
-            pool = _nearby(pool, out, kit)
-            if not pool:
-                break
-        eligible = [p for p in pool if kit[p.token]] or pool
-        if len(out) < audit:
-            choice = min(eligible, key=lambda p: tie[p.token])
-            route = "audit"
-        else:
-            choice = min(eligible, key=lambda p: (-score(p, counts), -p.quality, tie[p.token]))
-            route = "ranked"
-            if score(choice, counts) < 40:
-                break
-        out.append(Pick(choice, score(choice, counts), route))
-        counts.add(choice, groups, bands)
-        pool = [
+    def rescore(trial: list[Pick]) -> list[Pick] | None:
+        state = _Counts()
+        result = []
+        for row in trial:
+            p = row.item
+            grade = score(p, state)
+            if (row.route != "audit" and grade < 40) or state.visits[groups[p.token]] >= 12:
+                return None
+            state.add(p, groups, bands)
+            result.append(Pick(p, grade, row.route, row.detail))
+        return result
+
+    # A quick action near the posts can fall entirely between the one-second
+    # pictures. Preserve the native-cadence end check on calibrated skater
+    # scrimmages. It is never a goal detector or an attribution.
+    ends = {
+        p.token: end_focus
+        for p in initial
+        if routing and expected is None and review >= 5 and (end_focus := _end_focus(p))
+    }
+    support_due = end_due = False
+
+    def rank(
+        p: Proposal,
+    ) -> tuple[bool, bool, bool, float, int, int, bool, bool, bool, float, float, bytes]:
+        grade = score(p, counts)
+        level, context, paired, direct, near = (
+            routing[p.token].rank if routing else (0, 0, False, False, False)
+        )
+        return (
+            grade < 40,
+            bool(routing) and bands[p.token] in counts.seen,
+            support_due and not routing[p.token].off_puck,
+            -ends[p.token][0] if end_due and p.token in ends else 0.0,
+            -level,
+            -context,
+            not paired,
+            not direct,
+            not near,
+            -grade,
+            -p.quality,
+            tie[p.token],
+        )
+
+    def remaining(candidates: list[Proposal], choice: Proposal) -> list[Proposal]:
+        return [
             p
-            for p in pool
+            for p in candidates
             if counts.visits[groups[p.token]] < 12
             and not (p.source.angle == "goalie" and counts.angles["goalie"] >= 12)
-            and not _duplicates(p, choice)
+            and not _duplicates(p, choice, routing)
         ]
+
+    # Reserve one eligible ranked view before drawing audits. Even an audit
+    # spends exposure capacity and can take the last view of a jersey.
+    first_audit = 1 if routing else 0
+
+    def draw(p: Proposal) -> tuple[int, bool, bool, int, bytes]:
+        if not routing:
+            return 0, False, False, 0, tie[p.token]
+        # Prefer uncovered parts of the game, then the nearest audit stratum.
+        # A stable hash breaks ties independently of the ranking score.
+        view = routing[p.token]
+        repeated = bool(view.resets) and checked.issuperset(view.resets)
+        return (
+            1 if repeated else view.rank[0],
+            repeated,
+            bands[p.token] in occupied,
+            abs(audit_bands[p.token] - (len(out) - first_audit)),
+            tie[p.token],
+        )
+
+    def take(cap: int) -> None:
+        nonlocal pool, support_due, end_due
+        ranked = sum(row.route == "ranked" for row in out)
+        end_reads = sum(row.item.token in ends for row in out)
+        support = (
+            sum(row.route == "ranked" and routing[row.item.token].off_puck for row in out)
+            if routing
+            else 0
+        )
+        while pool and len(out) < cap:
+            eligible = [p for p in pool if kit[p.token]] or pool
+            route = "audit" if first_audit <= len(out) < first_audit + audit else "ranked"
+            # Give at least every fourth ranked opportunity to play away
+            # from the puck when represented in an eligible time band.
+            support_due = bool(routing) and (ranked + 1) // 4 > support
+            end_due = bool(ends) and (ranked + 1) // 2 > end_reads
+            choice = min(eligible, key=draw if route == "audit" else rank)
+            grade = score(choice, counts)
+            if route == "ranked" and grade < 40:
+                break
+            out.append(Pick(choice, grade, route))
+            if routing:
+                end_reads += int(choice.token in ends)
+                checked.update(routing[choice.token].resets)
+                occupied.add(bands[choice.token])
+                if route == "ranked":
+                    ranked += 1
+                    support += int(routing[choice.token].off_puck)
+            counts.add(choice, groups, bands)
+            pool = remaining(pool, choice)
+
+    take(review)
+    if routing and audit:
+        # Offer audits first unless changing the order loses a ranked view.
+        out = rescore(sorted(out, key=lambda row: row.route)) or out
+    before = [row.item.token for row in out]
     # Measure the available sample after all ordinary exposure, quality and
     # duplicate checks. Never spend against the raw number of proposals.
-    if (
-        expected is None
-        and review == limit
-        and len(out) >= 5
-        and any(p.source.end_scan and p.source.end_scan.hints for p in initial)
-    ):
-        out = _prioritize(initial, out, bands, groups, focus, tie, score)
-    if review == limit and len(out) >= 4 and any(p.source.transits for p in initial):
-        _prioritize_motion(initial, out, bands, groups, focus, kit, tie)
+    if review == limit or routing:
+        if (
+            expected is None
+            and len(out) >= 5
+            and any(p.source.end_scan and p.source.end_scan.hints for p in initial)
+        ):
+            out = _prioritize(initial, out, bands, focus, tie, rescore, routing)
+        if len(out) >= 4 and any(p.source.transits for p in initial):
+            _prioritize_motion(initial, out, bands, groups, focus, kit, tie, routing)
+    if review < limit and len(out) == review:
+        # Derive cache eligibility from the final funded cuts after any swaps.
+        if before != [row.item.token for row in out]:
+            counts = _Counts()
+            pool = initial
+            for row in out:
+                counts.add(row.item, groups, bands)
+                pool = remaining(pool, row.item)
+        pool = _nearby(pool, out, kit)
+        take(limit)
+    if routing:
+        for pick in out:
+            if pick.route == "ranked":
+                pick.focus_us = routing[pick.item.token].focus_us
     return out

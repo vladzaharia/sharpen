@@ -9,12 +9,14 @@ from typing import Any
 from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
 from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, credentials
+from reviewer.screen_providers import PROVIDER_LIMIT
 from vision import MAX_INPUTS
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"}
 JOB_FIELDS = REVIEW_FIELDS | {
+    "screenWindows",
     "archiveFirst",
     "windowSeconds",
     "startsAt",
@@ -72,12 +74,6 @@ def validate(job: Record) -> Scope:
     topics()
     limit = job["maxClips"]
     require(
-        limit > 0
-        and job["openaiMicros"] >= OPENAI_LIMIT * limit
-        and job["anthropicMicros"] >= ANTHROPIC_LIMIT * limit,
-        "insufficient_budget",
-    )
-    require(
         integer(job.get("startsAt"), 2**53 - 1)
         and integer(job.get("endsAt"), 2**53 - 1)
         and 0 < job["endsAt"] - job["startsAt"] <= 14400
@@ -86,6 +82,21 @@ def validate(job: Record) -> Scope:
         and type(job.get("upgrade")) is bool
     )
     numbers = job.get("numbers")
+    screening = 0
+    if "screenWindows" in job:
+        count = job["screenWindows"]
+        require(
+            not job["upgrade"]
+            and integer(count, 1800)
+            and count == (job["endsAt"] - job["startsAt"] + 7) // 8
+        )
+        screening = ((count + 3) // 4) * PROVIDER_LIMIT
+    require(
+        limit > 0
+        and job["openaiMicros"] >= OPENAI_LIMIT * limit + screening
+        and job["anthropicMicros"] >= ANTHROPIC_LIMIT * limit + screening,
+        "insufficient_budget",
+    )
     require(
         isinstance(numbers, list)
         and len(numbers) == len(scope.links) <= 50

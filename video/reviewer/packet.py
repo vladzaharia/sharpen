@@ -307,13 +307,24 @@ def packet(
     # A motion cue may fill spare views as an intact three-picture sequence.
     # It cannot displace any mandatory camera, kit or jersey evidence.
     motion = _motion(scope, clip, frames)
-    if motion and not needed.issuperset(motion):
-        addition = [f for f in frames if f.at in motion and f.at not in needed]
+    priorities: list[tuple[float, ...]] = [motion] if motion else []
+    # Only the position in this queue changes. Neither reader sees a screen label.
+    screen = clip.get("screenAt")
+    if (
+        clip.get("route") == "ranked"
+        and numeric(screen, frames[0].at, frames[-1].at)
+        and screen in times
+    ):
+        priorities.append((screen,))
+    for group in priorities:
+        if needed.issuperset(group):
+            continue
+        addition = [f for f in frames if f.at in group and f.at not in needed]
         ordered = build([*views, *addition])
         if ordered.input_bound() <= INPUT_LIMIT:
             result = ordered
             views = result.frames.copy()
-            needed.update(motion)
+            needed.update(group)
     remaining = [f for f in frames if f.at not in needed]
     while remaining:
         extra = max(remaining, key=lambda f: min(abs(f.at - v.at) for v in views))

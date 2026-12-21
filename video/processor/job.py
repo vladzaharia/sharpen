@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 import shutil
-from contextlib import suppress
+from contextlib import closing, suppress
+from functools import partial
 from pathlib import Path
 from time import monotonic
 
@@ -22,7 +23,32 @@ from .media import RecordingGate, Usage, acquire
 from .moments import replay_moments
 from .puck_paths import PuckPath, puck_paths
 from .replay_delivery import OwnArchive, cameras, deliver
+from .replay_plan import context_seconds
 from .report import coverage, publish, timed_evidence, within
+from .screening import MINIMUM_SECONDS, Screening, measured, review_order
+
+_DELIVERY = 150
+
+
+def _review_until(
+    job: Record, deadline: float | None, archive: OwnArchive, clips: int
+) -> float | None:
+    if deadline is None:
+        return None
+    reserve = _DELIVERY
+    if "screenWindows" in job and job["level"] != "own":
+        # No footage has been selected yet. Allow for the first successful
+        # review. Reserve each additional interval only when it can be kept.
+        reserve += 2 * min(job["endsAt"] - job["startsAt"], 180)
+    elif not archive.index and not job["upgrade"] and job["kind"] != "practice":
+        reserve += min(2 * job["footageMinutes"] * 60, 2 * clips * 180)
+    return deadline - reserve
+
+
+def _scout_until(
+    job: Record, deadline: float, retained: list[Record], current: Record
+) -> float:
+    return deadline - _DELIVERY - 2 * context_seconds(job, [*retained, current])
 
 
 def _candidates(
@@ -36,10 +62,12 @@ def _candidates(
     pano: set[int],
     observations: list[Observation],
     archive: OwnArchive,
-) -> tuple[Record, list[Record]]:
+    deadline: float | None,
+) -> tuple[Record, list[Record], Record | None]:
     if job["upgrade"]:
         require(list(raw.iterdir()) == [raw / "cache"], "invalid_cache")
-        return cache.unpack(raw / "cache", work, job, scope)
+        report, clips = cache.unpack(raw / "cache", work, job, scope)
+        return report, clips, None
     inputs.extend(acquire(job, raw, usage, gate))
     pano.update(cameras(job, inputs))
     archive.prepare(inputs, job, gate, usage.downloads)
@@ -64,19 +92,27 @@ def _candidates(
         else:
             inputs = [{**raw, "panorama": i in pano} for i, raw in enumerate(inputs)]
 
-        def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
-            if index in pano and 0 <= at < options["gameSeconds"]:
-                observations.append((index, at, tracks, cut))
+    def observe(index: int, at: float, tracks: list[list[int]], cut: bool) -> None:
+        if index in pano and 0 <= at < options["gameSeconds"]:
+            observations.append((index, at, tracks, cut))
 
-        proposal = vision.process(inputs, work, options, observe=observe)
-        if scope.level == "own" and scope.kind in ("game", "playoff", "scrimmage"):
-            planes = proposal.get("icePlanes")
-            if isinstance(planes, list):
-                archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
-                archive.transits = proposal.get("transits")
+    hooks: Record = {"observe": observe} if pano else {}
+    receipt = None
+    if "screenWindows" in job:
+        until = _review_until(job, deadline, archive, job["maxClips"])
+        screening = Screening(work, job, usage, options.get("providerStart"), until)
+        with closing(screening.frames):
+            proposal = vision.process(inputs, work, options, screening=screening, **hooks)
+        require(screening.receipt is not None, "invalid_coverage")
+        receipt = screening.receipt
     else:
-        proposal = vision.process(inputs, work, options)
-    return coverage(proposal["coverage"], job), proposal["clips"]
+        proposal = vision.process(inputs, work, options, **hooks)
+    if pano and scope.level == "own" and scope.kind in ("game", "playoff", "scrimmage"):
+        planes = proposal.get("icePlanes")
+        if isinstance(planes, list):
+            archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
+            archive.transits = proposal.get("transits")
+    return coverage(proposal["coverage"], job), proposal["clips"], receipt
 
 
 def _run(
@@ -84,14 +120,21 @@ def _run(
 ) -> Record:
     scope = validate(job)
     deadline = monotonic() + job["windowSeconds"] if "windowSeconds" in job else None
+    if "screenWindows" in job and deadline is not None:
+        # Decline a window that cannot hold a single round before acquiring
+        # recordings. A full own-game master is staged before model calls.
+        needed = MINIMUM_SECONDS + _DELIVERY
+        if scope.level != "own":
+            needed += 2 * min(180, job["endsAt"] - job["startsAt"])
+        require(job["windowSeconds"] >= needed, "timeout")
     raw, work, out = root / "raw", root / "work", root / "out"
     work.mkdir()
     out.mkdir()
     inputs: list[Record] = []
     pano: set[int] = set()
     observations: list[Observation] = []
-    report, candidates = _candidates(
-        job, scope, raw, work, usage, gate, inputs, pano, observations, archive
+    report, candidates, receipt = _candidates(
+        job, scope, raw, work, usage, gate, inputs, pano, observations, archive, deadline
     )
     archive.direct(pano, observations)
     seen = set()
@@ -111,24 +154,30 @@ def _run(
     limit = job["maxClips"]
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
+    if receipt is not None:
+        offered = review_order(offered)
+        options["measureReview"] = True
+        options["openaiMicros"] -= usage.openai
+        options["anthropicMicros"] -= usage.anthropic
     # An unexpected adapter crash between dispatch and the final meter must
     # leave the reservation held, even if the process can still answer /status.
     if deadline is not None:
         # Reserve time to deliver retained media, including the entire scout
         # context. Never borrow from that time to start another model pair.
-        reserve = (
-            150
-            if archive.index
-            else 150 + min(2 * job["footageMinutes"] * 60, 2 * len(offered) * 180)
-        )
-        options["reviewUntil"] = deadline - reserve
+        if receipt is not None and scope.level != "own":
+            fixture = {k: job[k] for k in ("startsAt", "endsAt", "kind", "level")}
+            options["scoutUntil"] = partial(_scout_until, fixture, deadline)
+        else:
+            options["reviewUntil"] = _review_until(job, deadline, archive, len(offered))
     usage.uncertain = True
     try:
         result = reviewer.review(offered, work, options)
     except reviewer.ReviewError as exc:
-        usage.metered(job, exc.openaiMicros, exc.anthropicMicros, exc.uncertain)
+        usage.add_models(job, exc.openaiMicros, exc.anthropicMicros, exc.uncertain)
         raise
-    usage.metered(job, result["openaiMicros"], result["anthropicMicros"])
+    usage.add_models(job, result["openaiMicros"], result["anthropicMicros"])
+    if receipt is not None:
+        receipt.update(measured(result, offered))
     clips = publish(result, offered, work, out, scope)
     replay: Record | None
     if archive.index:
@@ -160,6 +209,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"screening": receipt} if receipt is not None else {}),
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),
         **({"replay": replay} if replay else {}),

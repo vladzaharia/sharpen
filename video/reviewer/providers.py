@@ -158,7 +158,7 @@ class Meters:
     anthropic: int = 0
 
     def ask(
-        self, packet: Packet, options: Record, send: Transport
+        self, packet: Packet, options: Record, send: Transport, remaining: Callable[[int], None]
     ) -> tuple[Record | None, Record | None]:
         if (
             self.openai + OPENAI_LIMIT > options["openaiMicros"]
@@ -185,15 +185,30 @@ class Meters:
             service_tier="default",
             prompt_cache_options={"mode": "explicit"},
         )
-        try:
-            a = send(OPENAI, first, request)
-            self.openai += _meter(a, TERRA)
-            b = send(ANTHROPIC, second, ant)
-            self.anthropic += _meter(b, SONNET)
-        except Exception as exc:
-            if isinstance(exc, ReviewError) and exc.code == "usage_exceeded" and exc.uncertain:
-                raise
-            raise ReviewError("unknown_debit", uncertain=True) from None
+
+        def paid(
+            url: str, headers: dict[str, str], body: Record, model: str
+        ) -> tuple[Record, int]:
+            try:
+                response = send(url, headers, body)
+                return response, _meter(response, model)
+            except Exception as exc:
+                if (
+                    isinstance(exc, ReviewError)
+                    and exc.code == "usage_exceeded"
+                    and exc.uncertain
+                ):
+                    raise
+                raise ReviewError("unknown_debit", uncertain=True) from None
+
+        # Check outside the transport exception guard. Expiring between
+        # requests is a known partial charge, never a missing receipt.
+        remaining(130)
+        a, charge = paid(OPENAI, first, request, TERRA)
+        self.openai += charge
+        remaining(65)
+        b, charge = paid(ANTHROPIC, second, ant, SONNET)
+        self.anthropic += charge
         try:
             return _answer(a, TERRA), _answer(b, SONNET)
         except (KeyError, IndexError, ValueError, TypeError, RecursionError):

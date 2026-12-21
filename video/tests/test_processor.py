@@ -177,6 +177,8 @@ class Offline(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(patch.dict(os.environ, {"HONE_YOLOX_PATH": ""}))
+        # HTTPServer.server_bind otherwise does a reverse DNS lookup even for loopback.
+        self.enterContext(patch("socket.getfqdn", return_value="localhost"))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
         self.login = self.enterContext(

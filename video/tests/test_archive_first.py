@@ -8,6 +8,11 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import DEFAULT, Mock, patch
 
+from test_panorama import _movie
+from test_processor import FEED, START, Local, Offline, answer, request
+from test_processor_charges import authorize, pending, quoted, recording
+from test_replay_encoder import decode, inspect, synthetic
+
 import vision
 from livebarn import Quote, Recording
 from processor.contract import JobError
@@ -18,10 +23,6 @@ from processor.report import publish
 from reviewer import review
 from reviewer.contract import Record, Scope
 from reviewer.providers import ANTHROPIC, OPENAI, Transport
-from test_panorama import _movie
-from test_processor import FEED, START, Local, Offline, answer, request
-from test_processor_charges import authorize, pending, quoted, recording
-from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
 
 PANO = {**FEED, "panorama": True}
@@ -225,7 +226,9 @@ class ArchiveFirstTests(Offline):
             self.client.return_value.download.assert_called_once()
             self.review.assert_not_called()
 
-    def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(self) -> None:
+    def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(
+        self,
+    ) -> None:
         job = request(
             archiveFirst=True,
             endsAt=START + 2,
@@ -350,14 +353,14 @@ class ArchiveFirstTests(Offline):
         with (
             self.service() as api,
             patch("processor.job.monotonic", return_value=1000),
-            patch("reviewer.monotonic", side_effect=[1055, 1056]) as clock,
+            patch("reviewer.monotonic", side_effect=[1055, 1055, 1055, 1056]) as clock,
         ):
             transport = self.use_transport()
             self.assertEqual(api.call("PUT", "/input/1", self.pano), (204, b""))
             result = self.upload(api, job, self.film)
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(len(self.review.call_args.args[0]), 2)
-            self.assertEqual(clock.call_count, 2)
+            self.assertEqual(clock.call_count, 4)
             self.assertEqual(transport.call_count, 3)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
             self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (1900, 3800))
@@ -388,7 +391,9 @@ class ArchiveFirstTests(Offline):
             self.assertEqual((result["reviewed"], result["clips"]), (0, []))
             self.assert_replay(api, result, mapped=False)
 
-    def test_archive_rejects_scouting_practice_or_malformed_options_before_analysis(self) -> None:
+    def test_archive_rejects_scouting_practice_or_malformed_options_before_analysis(
+        self,
+    ) -> None:
         jobs = [
             request(archiveFirst=True, kind="practice"),
             request(archiveFirst=True, level="medium"),

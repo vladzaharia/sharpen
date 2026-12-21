@@ -238,7 +238,7 @@ class SequenceTests(unittest.TestCase):
         report = {"intervals": [{"start": 0, "end": 4}]}
         job = request(kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=72000)
         with (
-            patch("processor.job._candidates", return_value=(report, [first, second])),
+            patch("processor.job._candidates", return_value=(report, [first, second], None)),
             patch("reviewer.review") as review,
         ):
             result = execute(batch, job)

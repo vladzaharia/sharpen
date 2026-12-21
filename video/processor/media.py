@@ -79,6 +79,14 @@ class Usage:
         self.committed |= bool(first or second)
         self.uncertain = uncertain
 
+    def add_models(self, job: Record, first: int, second: int, uncertain: bool = False) -> None:
+        # A failed later stage cannot erase any earlier provider receipts.
+        require(
+            integer(first, job["openaiMicros"]) and integer(second, job["anthropicMicros"]),
+            "usage_exceeded",
+        )
+        self.metered(job, self.openai + first, self.anthropic + second, uncertain)
+
 
 def _local(args: list[str], timeout: int) -> bytes:
     try:

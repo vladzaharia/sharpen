@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from functools import partial
 from pathlib import Path
 from time import monotonic
 
@@ -14,6 +15,11 @@ from .packet import packet
 from .providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, Meters, Transport, post
 
 __all__ = ["ReviewError", "review"]
+
+
+def _remaining(until: float | None, needed: int) -> None:
+    if until is not None and monotonic() + needed > until:
+        raise ReviewError("timeout")
 
 
 def review(
@@ -43,6 +49,7 @@ def review(
     result: list[Record] = []
     highlights: list[Record] = []
     reviewed = 0
+    measurements: list[tuple[str, int]] = []
     seen: set[str] = set()
     try:
         scope = batch_scope(scope, clips[:maximum])
@@ -71,12 +78,19 @@ def review(
             # One token preflight and two independently metered providers,
             # each with a 60-second transport timeout. Do not start a pair
             # that cannot fit, or retry an interrupted pair.
-            if "reviewUntil" in options and monotonic() + 195 > options["reviewUntil"]:
+            until = (
+                options["scoutUntil"](result, clip)
+                if "scoutUntil" in options
+                else options.get("reviewUntil")
+            )
+            if until is not None and monotonic() + 195 > until:
                 if reviewed:
                     break
                 raise ReviewError("timeout")
-            answers = meters.ask(question, options, transport)
+            answers = meters.ask(question, options, transport, partial(_remaining, until))
             reviewed += 1
+            if options.get("measureReview") is True:
+                measurements.append((clip["id"], len(question.frames)))
             event = highlight(scope, clip, question.frames, *answers)
             if event:
                 highlights.append(event)
@@ -96,6 +110,7 @@ def review(
         "clips": result,
         **({"highlights": highlights} if highlights else {}),
         "reviewed": reviewed,
+        **({"measurements": measurements} if options.get("measureReview") is True else {}),
         "openaiMicros": meters.openai,
         "anthropicMicros": meters.anthropic,
     }

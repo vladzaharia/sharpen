@@ -16,6 +16,7 @@ from .digits import Reader
 from .jersey import Palette
 from .media import Image, Source, decode
 from .replay_tracker import MODEL_SHA256, ReplayTracker
+from .screen import Capture
 from .uprights import Uprights
 
 Observer = Callable[[int, float, list[list[int]], bool], None]
@@ -87,6 +88,7 @@ class Tracker:
     def __init__(self) -> None:
         self.active: dict[int, _Link] = {}
         self.serial = 0
+        self.ambiguous = False
 
     def update(
         self, players: list[Player], camera: Point
@@ -104,6 +106,7 @@ class Tracker:
                     shifts[prior, i] = shift
         linked: dict[int, _Link] = {}
         movement: dict[int, float] = {}
+        self.ambiguous = False
         for i, player in enumerate(players):
             key = _clear(backward.get(i, []))
             if key is not None and _clear(forward[key]) == i:
@@ -122,6 +125,10 @@ class Tracker:
                     player.sweater or old.sweater,
                 )
             else:
+                # A plausible predecessor failed the mutual match. Preserve
+                # this fact even if most of the rink stayed easy to follow.
+                if i in backward:
+                    self.ambiguous = True
                 self.serial += 1
                 linked[self.serial] = _Link(
                     player, (0.0, 0.0), player.number, player.side, player.sweater
@@ -200,6 +207,8 @@ def scan(
     detector: Detector,
     colors: Palette | None,
     observe: Observer | None = None,
+    *,
+    screen: Capture | None = None,
 ) -> Generator[Sample, None, None]:
     previous = None
     last_ms = None
@@ -303,7 +312,10 @@ def scan(
             points = dark_points(gray, [p.box for p in players])
             pucks = puck.update(points, camera, w)
             signature = cv.resize(image, (24, 14), interpolation=cv.INTER_AREA).tobytes()
-            yield Sample(pts, ms, linked, movement, pucks, signature, cut)
+            sample = Sample(pts, ms, linked, movement, pucks, signature, cut)
+            if screen is not None:
+                screen.add(sample, image, camera, ambiguous=tracker.ambiguous)
+            yield sample
             previous, last_ms = small, ms
     if replay is not None:
         replay.finish()

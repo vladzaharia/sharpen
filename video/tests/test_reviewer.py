@@ -68,7 +68,9 @@ class ReviewerTests(unittest.TestCase):
             patch("socket.create_connection", side_effect=AssertionError("network"))
         )
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Match the processor's canonical directory even if TMPDIR itself
+        # is a symlink. Relative frame and clip paths still reject symlinks.
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.options: Record = {
             "openaiKey": "test-openai",
             "anthropicKey": "test-anthropic",

@@ -19,6 +19,7 @@ from .media import (
     VisionError,
     repeated_opening,
 )
+from .screen import Capture, Frames
 from .selection import similar
 from .tracking import Observer, Sample, scan
 from .windows import WINDOW_MS, Proposal, propose
@@ -31,6 +32,8 @@ def _index(
     proposals: list[Proposal],
     spans: list[tuple[int, int]],
     observe: Observer | None,
+    *,
+    screen: Capture | None = None,
 ) -> tuple[int, bytes]:
     window: list[Sample] = []
     begin = src.offset_ms * 1000
@@ -44,7 +47,8 @@ def _index(
         if candidate:
             proposals.append(candidate)
 
-    with closing(scan(src, detector, colors, observe)) as samples:
+    hook = {"screen": screen} if screen is not None else {}
+    with closing(scan(src, detector, colors, observe, **hook)) as samples:
         for sample in samples:
             if count == 0:
                 first = sample.ms
@@ -140,6 +144,7 @@ def collect(
     observe: Observer | None = None,
     *,
     provider_start: int | None = None,
+    screen: Frames | None = None,
 ) -> tuple[Record, list[Proposal]]:
     if sum(s.duration_ms for s in sources) > MAX_FEED_MS:
         raise VisionError("input_limit")
@@ -181,7 +186,11 @@ def collect(
         candidates: list[Proposal] = []
         ranges: list[tuple[int, int]] = []
         observer = record if observe and src.check_prints and src.replay_tracking else observe
-        scanned, marks = _index(src, detector, colors, candidates, ranges, observer)
+        hook = {}
+        if screen is not None and src.window is not None and src.angle in ("rink", "goalie"):
+            provider = screen.provider_start if provider_start is None else provider_start
+            hook["screen"] = Capture(screen, src, master_priority(src, provider))
+        scanned, marks = _index(src, detector, colors, candidates, ranges, observer, **hook)
         if not scanned:
             continue
         if len(sources) > 1:
@@ -191,8 +200,12 @@ def collect(
             abs(src.duration_ms - duration) <= 200 and similar(marks, prior)
             for duration, prior in sequences
         ):
+            if hook:
+                hook["screen"].discard()
             limits.append("A duplicate source was excluded.")
             continue
+        if hook:
+            hook["screen"].accept()
         sequences.append((src.duration_ms, marks))
         included.append(src)
         proposals.extend(candidates)

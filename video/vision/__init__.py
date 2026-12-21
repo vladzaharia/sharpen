@@ -9,6 +9,7 @@ import tempfile
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from typing import Protocol
 
 import cv2 as cv
 
@@ -18,7 +19,8 @@ from .index import collect, coverage
 from .jersey import palette
 from .media import MAX_FEED_MS, US, Record, VisionError, probe, render
 from .motion_cue import movement
-from .selection import Pick, select
+from .screen import Frames
+from .selection import Pick, ScreenHint, select
 from .sweater import Color
 from .tracking import Observer
 
@@ -28,6 +30,29 @@ MAX_CLIPS = 192
 MAX_INPUTS = 12
 MAX_OUTPUT_BYTES = 2 * 1024**3
 cv.setNumThreads(2)
+
+
+class Screening(Protocol):
+    """Optional preselection pass. The caller owns the pictures and settlement."""
+
+    frames: Frames
+
+    def rank(self, report: Record) -> dict[int, ScreenHint]: ...
+
+
+def _screen_at(pick: Pick, stills: list[int]) -> float | None:
+    """Map a ranked moment to an existing still on the final cut's camera clock."""
+    focus = pick.focus_us
+    p = pick.item
+    if type(focus) is not int or pick.route != "ranked" or not 65 <= p.quality <= 100:
+        return None
+    src = p.source
+    start, end = src.measured_us(stills[0]), src.end_us(p.end_pts)
+    if not max(0, start) <= focus < end:
+        return None
+    # Stills are chronological. An exact tie favors the earlier exposure.
+    pts = min(stills, key=lambda t: abs(src.measured_us(t) - focus))
+    return src.review_at(pts) if abs(src.measured_us(pts) - focus) <= US else None
 
 
 def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) -> Record:
@@ -43,6 +68,7 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
     stills = [s.pts for s in p.frames]
     if detail and detail.pts not in stills:
         stills = sorted([*stills, detail.pts])
+    screen_at = _screen_at(pick, stills)
     cue = movement(p) if pick.route == "ranked" else None
     enlarged = render(src, folder, p.frames[0].pts, p.end_pts, stills, layout=layouts(p))
     return {
@@ -62,6 +88,7 @@ def _evidence(pick: Pick, root: Path, expected: str | None, skaters_only: bool) 
             for i, pts in enumerate(stills, 1)
         ],
         **({"detailAt": src.review_at(detail.pts)} if detail else {}),
+        **({"screenAt": screen_at} if screen_at is not None else {}),
         **({"closeups": True} if enlarged else {}),
         **({"motionCue": cue.hint()} if cue else {}),
         **(
@@ -199,6 +226,7 @@ def process(
     options: Record,
     *,
     observe: Observer | None = None,
+    screening: Screening | None = None,
 ) -> Record:
     """Return private clip and image references plus unconfirmed visual hypotheses.
 
@@ -219,9 +247,14 @@ def process(
     or veto an unsafe join. Only independent readings can establish a wearer.
     On supported skater-only panoramas a second in-memory view of the ends
     can prioritize existing windows. It does not change the coverage clock.
+    An optional screening stage sees the deduplicated timeline before selection.
     """
     maximum, kind, expected = _validate(inputs, output_dir, options)
     if observe is not None and not callable(observe):
+        raise VisionError("invalid_options")
+    if screening is not None and (
+        not maximum or screening.frames.seconds != options.get("gameSeconds")
+    ):
         raise VisionError("invalid_options")
     if maximum == 0:
         return {
@@ -314,7 +347,9 @@ def process(
             limits,
             observe,
             provider_start=options.get("providerStart"),
+            **({"screen": screening.frames} if screening is not None else {}),
         )
+        hints = screening.rank(report) if screening is not None else None
         clips = _export(
             select(
                 proposals,
@@ -322,6 +357,7 @@ def process(
                 expected,
                 numbers,
                 review_limit=options.get("reviewClips"),
+                **({"screen": hints} if hints is not None else {}),
             ),
             Path(output_dir).absolute(),
             # When checking personal links, retain repeated contrasting kit
