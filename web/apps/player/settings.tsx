@@ -437,7 +437,7 @@ function Messages({ data }: { data: Read<PlayerMe> }) {
               held={prefs.subPositions}
               announce={announce}
             />
-            <SubAvailability data={data} announce={announce} />
+            <SubAvailability data={data} />
           </>
         )}
       </div>

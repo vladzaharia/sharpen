@@ -1,5 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { filmPlans } from "../src/team/coaching/film-limits.ts";
+import { keyOf } from "../src/team/coaching/report-key.ts";
 import {
   awayGame,
   games,
@@ -7,6 +9,7 @@ import {
   mockDesk,
   recordingLimit,
   sample,
+  stalePreview,
 } from "./hone-desk-fixture.mjs";
 import { person } from "./player-checks/fixture.mjs";
 
@@ -55,7 +58,9 @@ async function capture({ page, output }, name) {
   const width = page.viewportSize()?.width;
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page
-    .locator("html,.app-page,.hone-video,.hv-fixtures,.hv-kit,[role=dialog]")
+    .locator(
+      "html,.app-page,.hone-video,.hv-fixtures,.hv-kit,.hv-compare,.hv-games,[role=dialog]",
+    )
     .evaluateAll((nodes) =>
       nodes
         .filter((n) => n.scrollWidth > n.clientWidth + 1)
@@ -66,6 +71,92 @@ async function capture({ page, output }, name) {
     path: `${output}/hone-desk-${name}-${width}.png`,
     animations: "disabled",
   });
+}
+
+/** @param {Context} ctx @param {Desk} desk */
+async function depth(ctx, desk) {
+  const video = ctx.page.locator(".hone-video");
+  let calls = desk.calls;
+  await video.getByRole("radio", { name: "Scouting", exact: true }).check();
+  const levels = video.getByRole("group", { name: "Scouting depth" });
+  const quick = levels.getByRole("radio", { name: /^Quick\b/ });
+  const medium = levels.getByRole("radio", { name: /^Basic\b/ });
+  const deep = levels.getByRole("radio", { name: /^Deep\b/ });
+  await levels.waitFor();
+  assert.equal(await button(video, "Upload goalie clip").count(), 0);
+  assert.deepEqual(
+    await levels
+      .getByRole("radio")
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("value"))),
+    ["quick", "medium", "deep"],
+  );
+  assert.ok(await quick.isEnabled());
+  assert.equal(await medium.isEnabled(), desk.enabled);
+  assert.equal(await deep.isEnabled(), desk.enabled);
+  await levels.getByText("Saved reports · Free", { exact: true }).waitFor();
+  await levels
+    .getByText(`Up to ${filmPlans.medium.clips} clips · 3 credits per game`, {
+      exact: true,
+    })
+    .waitFor();
+  await levels
+    .getByText(`Up to ${filmPlans.deep.clips} clips · 7 credits per game`, {
+      exact: true,
+    })
+    .waitFor();
+  if (desk.enabled) {
+    assert.ok(await medium.isChecked());
+    await levels.scrollIntoViewIfNeeded();
+    await capture(ctx, "levels");
+    // The previous Team film run refreshes usage independently.
+    calls = desk.calls;
+    await medium.press("ArrowLeft");
+  }
+  assert.ok(await quick.isChecked());
+  const saved = video.getByRole("combobox", { name: "Saved opponent" });
+  await saved.getByText("Ice Hogs", { exact: true }).waitFor();
+  await video.getByText("2 games · 1 finding", { exact: true }).waitFor();
+  assert.equal(
+    await video
+      .getByRole("combobox", { name: "Opponent", exact: true })
+      .count(),
+    0,
+  );
+  assert.equal(await video.locator("form,input[type=file]").count(), 0);
+  const open = button(video, "Open scouting report");
+  assert.ok(await open.isEnabled());
+  if (!desk.enabled) {
+    await open.scrollIntoViewIfNeeded();
+    await capture(ctx, "quick");
+    await open.press("Enter");
+    const report = ctx.page.locator(".hone-review");
+    await report
+      .getByRole("heading", { name: "Scouting report", exact: true })
+      .waitFor();
+    await report
+      .getByRole("heading", { name: "Ice Hogs", exact: true })
+      .waitFor();
+    assert.equal(
+      new URL(ctx.page.url()).searchParams.get("detail"),
+      keyOf("hogs"),
+    );
+    await noPrices(ctx.page);
+    assert.equal(
+      desk.calls,
+      calls,
+      "Opening a saved report must not request film",
+    );
+    await button(report, "Back").click();
+    await video.getByText("Video analysis is unavailable.").waitFor();
+    return;
+  }
+  await noPrices(ctx.page);
+  await quick.press("ArrowRight");
+  assert.ok(await medium.isChecked());
+  assert.equal(desk.calls, calls, "Quick must not make video requests");
+  await medium.press("ArrowRight");
+  assert.ok(await deep.isChecked());
+  assert.equal(await open.count(), 0);
 }
 
 const cranes = { primary: "#de324f", secondary: "#18b9ee" };
@@ -115,7 +206,6 @@ async function openDesk(ctx, desk) {
   const video = page.locator(".hone-video");
   await video.getByText("Video analysis is unavailable.").waitFor();
   assert.equal(await video.locator("form,input[type=file]").count(), 0);
-  assert.equal(await video.getByRole("radio", { name: "Scouting" }).count(), 0);
   const href = await video
     .getByRole("link", { name: "Import reports" })
     .getAttribute("href");
@@ -132,7 +222,7 @@ async function openDesk(ctx, desk) {
   const screened = video
     .getByRole("listitem")
     .filter({ hasText: "West Coast" });
-  await screened.getByText("4,500 frames screened across 75:00").waitFor();
+  await screened.getByText("75 min screened").waitFor();
   await screened
     .getByText("60 clips reviewed (7:19) · 17 observations")
     .waitFor();
@@ -154,13 +244,17 @@ async function openDesk(ctx, desk) {
   );
   await video.getByText("Needs review", { exact: true }).waitFor();
   await noPrices(page);
+  await depth(ctx, desk);
   assert.equal(desk.previews.length, 0);
   desk.enabled = true;
   await button(video, "Refresh").click();
   await button(video, "Check video").waitFor();
   assert.ok(await video.getByRole("radio", { name: "Team film" }).isChecked());
-  await video.getByText("300 min", { exact: true }).waitFor();
-  await video.getByText("600 min", { exact: true }).waitFor();
+  assert.ok(await button(video, "Upload goalie clip").isVisible());
+  assert.doesNotMatch(
+    (await video.textContent()) ?? "",
+    /\b(?:left|remaining|allowance|quota)\b/i,
+  );
   // A missing SharpenUI files stylesheet exposes a second native picker.
   const inputs = video.locator('.ui-file-trigger > input[type="file"]');
   assert.deepEqual(
@@ -223,10 +317,55 @@ async function upload(ctx, desk) {
 }
 
 /** @param {Context} ctx @param {Desk} desk */
+async function practice(ctx, desk) {
+  const { page } = ctx;
+  await select(page, "Game", /^Practice/);
+  const kind = page.getByRole("group", { name: "Practice review" });
+  const session = kind.getByRole("radio", { name: "Team practice" });
+  const reps = kind.getByRole("radio", { name: "Skill reps" });
+  assert.ok(await session.isChecked());
+  await page.getByRole("switch", { name: "LiveBarn" }).check();
+  await page.getByLabel("Sheet", { exact: true }).fill("North");
+  const dialog = page.getByRole("dialog", { name: "Review analysis" });
+  for (const skills of [false, true]) {
+    if (skills) await session.press("ArrowRight");
+    assert.equal(await reps.isChecked(), skills);
+    const before = desk.previews.length;
+    await button(page, "Check video").click();
+    await dialog
+      .getByText(skills ? "3 team credits" : "6 team credits", { exact: true })
+      .waitFor();
+    await noPrices(page);
+    const order = desk.previews[before]?.[0];
+    assert.ok(order);
+    assert.deepEqual(desk.previews.slice(before), [
+      [
+        {
+          id: order.id,
+          level: "own",
+          gameId: "paper-practice",
+          ...(skills && { skills: true }),
+          feeds: [],
+          recording: { venue: awayGame.rink, surface: "North", view: "pano" },
+          assignment: { expectedSide: "home", numbers: [] },
+        },
+      ],
+    ]);
+    await button(dialog, "Cancel").click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  assert.equal(desk.runs.length, 0);
+}
+
+/** @param {Context} ctx @param {Desk} desk */
 async function session(ctx, desk) {
   const { page } = ctx;
   const before = desk.previews.length;
   await select(page, "Game", /^Scrimmage/);
+  assert.equal(
+    await page.getByRole("radio", { name: "Skill reps" }).count(),
+    0,
+  );
   await page.getByRole("switch", { name: "LiveBarn" }).check();
   await page.getByLabel("Sheet", { exact: true }).fill("North");
   await button(page, "Link player").click();
@@ -270,6 +409,8 @@ async function session(ctx, desk) {
   const order = desk.previews[before]?.[0];
   assert.ok(order);
   assert.equal(order.gameId, "paper-scrimmage");
+  await dialog.getByText("4 team credits", { exact: true }).waitFor();
+  assert.ok(!("skills" in order));
   assert.equal(order.assignment.numbers[0]?.number, 0);
   assert.equal(order.assignment.numbers[0]?.color, 14);
   assert.equal(order.assignment.numbers[1]?.number, 0);
@@ -362,22 +503,78 @@ async function own(ctx, desk) {
 }
 
 /** @param {Context} ctx @param {Desk} desk */
-async function scout(ctx, desk) {
+async function chooseGames(ctx, desk) {
   const { page } = ctx;
   const before = desk.previews.length;
-  await page.getByRole("radio", { name: "Scouting" }).check();
+  await depth(ctx, desk);
+  const video = page.locator(".hone-video");
+  assert.deepEqual(desk.counts, []);
   await select(page, "Opponent", "Cranes");
-  const all = button(page, "Select all");
-  await all.waitFor();
-  await select(page, "Recent games", "2");
-  await all.click();
-  assert.deepEqual(desk.counts, [3, 2]);
-  await button(page, "Review 2 games").click();
-  assert.ok(await page.getByRole("radio", { name: "Medium" }).isChecked());
-  await page.getByRole("radio", { name: "Deep" }).check();
+  const list = video.getByRole("group", { name: "Games", exact: true });
+  const boxes = list.getByRole("checkbox");
+  const selected = () =>
+    boxes.evaluateAll((nodes) =>
+      nodes
+        .filter((n) => n.matches(":checked"))
+        .map((n) => n.getAttribute("value")),
+    );
+  await list.waitFor();
+  assert.deepEqual(desk.counts, [10]);
+  assert.equal(await boxes.count(), 3);
+  assert.deepEqual(await selected(), []);
+  assert.ok(await button(video, "Review games").isDisabled());
+  await video.getByText("No games selected", { exact: true }).waitFor();
+  await button(video, "Select all").press("Enter");
+  await button(video, "Clear games").waitFor();
+  assert.deepEqual(
+    await selected(),
+    games.map((g) => g.key),
+  );
+  await video.getByText("3 games · 210 min", { exact: true }).waitFor();
+  const middle = list.getByRole("checkbox", {
+    name: /Cranes vs Kites, Sat Dec 5, .* PT, Paper Lake Arena · North, 90 min/,
+  });
+  await middle.press("Space");
+  const chosen = games.filter((_, i) => i !== 1);
+  assert.deepEqual(
+    await selected(),
+    chosen.map((g) => g.key),
+  );
+  await video.getByText("2 games · 120 min", { exact: true }).waitFor();
+  const review = button(video, "Review 2 games");
+  await video.getByRole("radio", { name: /^Quick\b/ }).check();
+  await button(video, "Open scouting report").waitFor();
+  assert.equal(await boxes.count(), 0);
+  await video.getByRole("radio", { name: /^Deep\b/ }).check();
+  assert.deepEqual(
+    await selected(),
+    chosen.map((g) => g.key),
+  );
+  await review.scrollIntoViewIfNeeded();
+  await capture(ctx, "games");
+  await review.press("Enter");
+  const change = button(video, "Change games");
+  await change.waitFor();
+  assert.ok(await change.evaluate((b) => b === document.activeElement));
+  await change.press("Enter");
+  await review.waitFor();
+  assert.ok(await review.evaluate((b) => b === document.activeElement));
+  await review.press("Enter");
+  await change.waitFor();
+  assert.ok(await video.getByRole("radio", { name: /^Deep\b/ }).isChecked());
+  assert.equal(desk.previews.length, before);
   assert.equal(await button(page, "Link player").count(), 0);
+  return chosen;
+}
+
+/** @param {Context} ctx @param {Desk} desk */
+async function scout(ctx, desk) {
+  const { page } = ctx;
+  const video = page.locator(".hone-video");
+  const before = desk.previews.length;
+  const chosen = await chooseGames(ctx, desk);
   const expected = [];
-  for (const [i, g] of games.entries()) {
+  for (const [i, g] of chosen.entries()) {
     const {
       home,
       away,
@@ -408,15 +605,49 @@ async function scout(ctx, desk) {
   }
   const dialog = page.getByRole("dialog", { name: "Review analysis" });
   const check = button(page, "Check video");
-  const run = button(dialog, "Update both teams");
+  const run = button(dialog, "Start scouting");
+  await video.getByRole("radio", { name: /^Basic\b/ }).check();
+  await video.getByRole("radio", { name: /^Deep\b/ }).check();
+  assert.equal(
+    await video
+      .getByRole("checkbox", { name: /Confirm sides/, checked: true })
+      .count(),
+    2,
+  );
+  assert.equal(desk.previews.length, before);
+  const titles = async () => {
+    await dialog.getByText("Deep scouting", { exact: true }).waitFor();
+    await dialog
+      .getByText("Each game updates the scouting reports for both teams.")
+      .waitFor();
+    assert.deepEqual(
+      (await dialog.locator(".hv-review-games dt").allTextContents()).map((s) =>
+        s.replaceAll("\u00a0", " "),
+      ),
+      [
+        "Cranes vs Kites · Sun Dec 6, 12:00 PM PT",
+        "Kites vs Cranes · Fri Dec 4, 12:00 PM PT",
+      ],
+    );
+  };
   await check.click();
-  await dialog.getByText("Deep scouting").waitFor();
+  await titles();
+  assert.deepEqual(
+    await dialog.locator(".hv-review-games dd").allTextContents(),
+    [
+      "Paper Lake Arena · West · Up to 4 clips · 7 credits",
+      "Paper Lake Arena · East · Up to 6 clips · 7 credits",
+    ],
+  );
   await dialog
-    .getByText("Up to 10 clips · 120 min of video", { exact: true })
+    .getByText("Up to 10 clips for this review · 120 min of video", {
+      exact: true,
+    })
     .waitFor();
   await dialog
     .getByText("4 LiveBarn blocks (120 min)", { exact: true })
     .waitFor();
+  await dialog.getByText("14 team credits", { exact: true }).waitFor();
   await capture(ctx, "scouting");
   const batch = desk.previews[before];
   assert.ok(batch);
@@ -427,15 +658,26 @@ async function scout(ctx, desk) {
   assert.equal(desk.previews.length, before + 1);
   assert.equal(desk.runs.length, 1);
 
+  // An expired preview cannot start either game or retry without confirmation.
+  desk.expirePreview();
+  desk.allowRun = true;
+  await run.press("Enter");
+  await video.getByText(stalePreview).waitFor();
+  await noPrices(page);
+  assert.deepEqual(desk.runs.slice(1), [batch]);
+  assert.equal(await video.getByText("Started", { exact: true }).count(), 0);
+  await check.click();
+  await titles();
+  await noPrices(page);
+
   // The server rechecks the entire set. Each game still fits individually.
-  const video = page.locator(".hone-video");
   desk.downloads = 3;
   desk.allowRun = true;
   await run.click();
   await video.getByText(recordingLimit).waitFor();
-  await video.getByText("90 min", { exact: true }).waitFor();
+  assert.equal(await video.getByText("90 min", { exact: true }).count(), 0);
   await noPrices(page);
-  assert.deepEqual(desk.runs.slice(1), [batch]);
+  assert.deepEqual(desk.runs.slice(1), [batch, batch]);
   assert.equal(await video.getByText("Started", { exact: true }).count(), 0);
 
   // A concurrent request has covered one of the games. Keep both IDs, in order.
@@ -443,12 +685,23 @@ async function scout(ctx, desk) {
   assert.ok(first);
   desk.requested.add(first);
   desk.downloads = 10;
-  await button(video, "Refresh").click();
-  await video.getByText("300 min", { exact: true }).waitFor();
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "GET" &&
+        new URL(r.url()).pathname === "/api/gameday/hone/video",
+    ),
+    button(video, "Refresh").click(),
+  ]);
+  await button(video, "Refresh").waitFor();
   await check.click();
+  await titles();
   await dialog.getByText("Already requested", { exact: true }).waitFor();
+  await dialog.getByText("7 team credits", { exact: true }).waitFor();
   await dialog
-    .getByText("Up to 6 clips · 60 min of video", { exact: true })
+    .getByText("Up to 6 clips for this review · 60 min of video", {
+      exact: true,
+    })
     .waitFor();
   await dialog
     .getByText("2 LiveBarn blocks (60 min)", { exact: true })
@@ -458,8 +711,9 @@ async function scout(ctx, desk) {
   await run.click();
   await video.getByText("Started", { exact: true }).waitFor();
   await video.getByText("Already requested", { exact: true }).waitFor();
-  assert.deepEqual(desk.previews.slice(before), [batch, batch]);
-  assert.deepEqual(desk.runs.slice(1), [batch, batch]);
+  assert.deepEqual(desk.previews.slice(before), [batch, batch, batch]);
+  assert.deepEqual(desk.runs.slice(1), [batch, batch, batch]);
+  assert.deepEqual(desk.counts, [10]);
   await noPrices(page);
 }
 
@@ -476,6 +730,7 @@ export async function checkDesk(ctx) {
   try {
     await openDesk(ctx, desk);
     await upload(ctx, desk);
+    await practice(ctx, desk);
     await session(ctx, desk);
     await own(ctx, desk);
     await scout(ctx, desk);

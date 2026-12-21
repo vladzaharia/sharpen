@@ -11,6 +11,12 @@ import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { playerReplay, type Surface } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
+import { Brief, Team } from "./team";
+
+vi.mock("../../../rinks/browse", () => ({
+  useRinkBrowser: () => ({ show: vi.fn() }),
+}));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const self = { id: "one", name: "Kim", number: "19" };
 const recent: EvidenceGame = {
@@ -99,7 +105,117 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
   };
 }
 
+describe("scheduled rinks in preparation and review", () => {
+  it("shows the upcoming venue before and on the bench, and the exact past game in reviews", () => {
+    const props = surface();
+    const { data } = props;
+    if (!data.next || !data.evidence) throw new Error("Missing schedule");
+    data.next.rink = "KCI, Rink 3";
+    data.last = {
+      ...data.next,
+      id: recent.id,
+      title: recent.title,
+      startsAt: recent.at,
+      rink: "Sno-King Renton",
+    };
+    data.evidence.team = [entry];
+    const staff = { ...props, staff: true };
+    for (const html of [
+      renderToStaticMarkup(<Preparation surface={props} />),
+      renderToStaticMarkup(<Brief surface={staff} phase={0} />),
+      renderToStaticMarkup(<Brief surface={staff} phase={1} />),
+    ]) {
+      expect(html).toContain('class="rink-place-link">KCI, Rink 3');
+      expect(html).not.toContain("Sno-King Renton");
+    }
+    for (const html of [
+      renderToStaticMarkup(<Brief surface={staff} phase={2} />),
+      renderToStaticMarkup(<PlayerReview surface={props} game={recent.id} />),
+      renderToStaticMarkup(<Team surface={staff} game={recent.id} />),
+    ]) {
+      expect(html).toContain('class="rink-place-link">Sno-King Renton');
+      expect(html).not.toContain("KCI, Rink 3");
+    }
+    data.last.startsAt = older.at;
+    for (const game of [undefined, older.id, data.next.id]) {
+      expect(
+        renderToStaticMarkup(<PlayerReview surface={props} game={game} />),
+      ).not.toContain("Rink guide");
+      expect(
+        renderToStaticMarkup(<Team surface={staff} game={game} />),
+      ).not.toContain("Rink guide");
+    }
+  });
+
+  it("keeps ambiguous venue text without opening a guide", () => {
+    const props = surface();
+    if (!props.data.next) throw new Error("Missing schedule");
+    props.data.next.rink = "Everett";
+    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    expect(html).toContain("Everett");
+    expect(html).not.toContain("Rink guide");
+  });
+});
+
 describe("game film from a review", () => {
+  it("opens a matched jersey without counting it as a reviewed game or a shift", () => {
+    const p = surface([]);
+    p.data.reviews = [];
+    p.visit = vi.fn();
+    const row = {
+      id: "game-job",
+      game: "ice-job",
+      sessionId: "a".repeat(32),
+      startsAt: recent.at,
+      seconds: 3600,
+      opponent: "Drop in · West",
+      myNumber: 0,
+      myColor: 9,
+    };
+    p.data.replays = [row];
+    const html = () => renderToStaticMarkup(<PlayerReview surface={p} />);
+    expect(html()).toContain("My open ice");
+    expect(html()).toContain("#0 · Blue");
+    expect(html()).not.toMatch(/No games|Shift|Game review|Total ice/);
+    const { myColor, myNumber, ...session } = row;
+    p.data.replays = [session];
+    expect(html()).not.toContain("My open ice");
+    p.data.replays = [{ ...session, going: true }];
+    expect(html()).toContain("My open ice");
+    expect(html()).toContain("Going");
+    expect(html()).not.toContain("#0 · Blue");
+    p.data.replays = [{ ...session, going: true, myColor, myNumber }];
+    expect(html()).toContain("#0 · Blue");
+    expect(html()).not.toContain(" · Going");
+    const combined = surface();
+    const total = () =>
+      renderToStaticMarkup(<PlayerReview surface={combined} />);
+    const baseline = total();
+    combined.visit = p.visit;
+    combined.data.replays = [row];
+    expect(total()).toContain("My open ice");
+    expect(total()).toContain("Overall");
+    expect(total().match(/\d+ shifts?/gi)).toEqual(
+      baseline.match(/\d+ shifts?/gi),
+    );
+    for (const entry of [
+      { myColor: 0 },
+      { myNumber: 100 },
+      { myNumber: -1 },
+      { sessionId: "" },
+    ]) {
+      p.data.replays = [{ ...row, ...entry }];
+      expect(html()).not.toContain("My open ice");
+    }
+    p.data.replays = [row];
+    p.data.plus = false;
+    expect(html()).not.toContain("My open ice");
+    p.data.plus = true;
+    p.staff = true;
+    expect(
+      renderToStaticMarkup(<PlayerReview surface={p} player={self.id} />),
+    ).not.toContain("My open ice");
+  });
   it("opens the single replay listed for that game only while access is enabled", () => {
     const props = surface();
     const data = props.data;

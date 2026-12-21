@@ -31,7 +31,7 @@ SWEATERS = (
     "gold",
     "lime",
 )
-LIMITS = {"own": 192, "medium": 40, "deep": 60}
+LIMITS = {"own": 384, "medium": 80, "deep": 120}
 PRESSURE = {"press1", "press2"}
 REGISTRY = Path(__file__).resolve().parents[2] / "src/team/coaching/topics.json"
 
@@ -44,7 +44,8 @@ class ReviewError(Exception):
         self.code = code
         self.uncertain = uncertain
         self.openaiMicros = 0
-        self.anthropicMicros = 0
+        self.verificationMicros = 0
+        self.wideMicros = 0
 
 
 def integer(value: object, maximum: int) -> TypeGuard[int]:
@@ -65,10 +66,15 @@ class Scope:
     # selection hint only, never a wildcard for another wearer's color.
     links: dict[Jersey, bool]
     disputed: frozenset[Jersey] = frozenset()
+    open_ice: bool = False
 
     @property
     def session(self) -> bool:
         return self.kind in ("practice", "scrimmage")
+
+    @property
+    def goalies(self) -> bool:
+        return self.level == "own" and self.kind != "scrimmage" and not self.open_ice
 
     def assigned(self, number: int, goalie: bool, sweater: int | None = None) -> bool:
         if self.level != "own" or not integer(number, 99):
@@ -86,7 +92,23 @@ class Scope:
             (number, sweater)
         ) is goalie
 
+    def permits_print(self, number: int, goalie: bool, sweater: int | None) -> bool:
+        # A visible print on open ice does not imply any roster assignment.
+        # paired() must still prove it on a single, unambiguous camera track.
+        if self.open_ice:
+            return (
+                self.level == "own"
+                and self.session
+                and not goalie
+                and integer(number, 99)
+                and shirt_color(sweater)
+                and (number, sweater) not in self.disputed
+            )
+        return self.assigned(number, goalie, sweater)
+
     def permits_unit(self, actor: int | None, members: set[int], sweater: int | None) -> bool:
+        if self.open_ice:
+            return False
         if not self.session:
             return actor is None or actor in members
         # A session read carries just one independently attested sweater color.
@@ -100,7 +122,7 @@ class Scope:
         if angle == "goalie" and group != "goalie":
             return False
         if group == "goalie":
-            return self.level == "own" and self.kind != "scrimmage" and side == self.side
+            return self.goalies and side == self.side
         if self.session:
             return side == self.side and group == "own"
         if metric in PRESSURE:
@@ -124,7 +146,20 @@ def settings(options: Record) -> Scope:
         or side not in SIDES
         or not integer(options.get("maxClips"), LIMITS[level])
         or not integer(options.get("openaiMicros"), 100_000_000)
-        or not integer(options.get("anthropicMicros"), 100_000_000)
+        or "anthropicMicros" in options
+        or "anthropicKey" in options
+        or "pairedReview" in options
+    ):
+        raise ReviewError("invalid_options")
+    open_ice = "openIce" in options
+    if open_ice and (
+        options["openIce"] is not True
+        or level != "own"
+        or kind not in ("practice", "scrimmage")
+        or side != "home"
+        or options.get("numbers") != []
+        or "jerseyColors" in options
+        or options.get("upgrade", False) is not False
     ):
         raise ReviewError("invalid_options")
     colors: dict[str, tuple[str, str]] = {}
@@ -164,7 +199,7 @@ def settings(options: Record) -> Scope:
     # any job where the validated count differs from the supplied link count.
     disputed.update(n for n, c in roles if c is not None and (n, None) in roles)
     roles = {key: role for key, role in roles.items() if key[0] not in disputed}
-    return Scope(level, kind, side, colors, roles)
+    return Scope(level, kind, side, colors, roles, open_ice=open_ice)
 
 
 def topics() -> dict[str, Record]:
@@ -178,6 +213,10 @@ def topics() -> dict[str, Record]:
                 and isinstance(row, dict)
                 and row.get("kind") in ("own", "goalie", "scout")
                 and all(isinstance(row.get(k), str) and row[k] for k in ("denom", "observed"))
+                and (
+                    "read" not in row
+                    or (isinstance(row["read"], str) and row["read"].count("|") == 1)
+                )
                 for key, row in data.items()
             )
         ):

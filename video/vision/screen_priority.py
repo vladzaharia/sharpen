@@ -20,6 +20,7 @@ class ScreenHint:
     angle: str | None = None
     off_puck: bool = False
     paired: bool = False
+    crease: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,9 +31,14 @@ class View:
     resets: tuple[int, ...]
     focus_us: int | None
     off_puck: bool
+    crease: bool
 
     def prefers_to(self, replacement: View) -> bool:
-        return self.rank > replacement.rank or (self.off_puck and not replacement.off_puck)
+        return (
+            self.rank > replacement.rank
+            or (self.off_puck and not replacement.off_puck)
+            or (self.crease and not replacement.crease)
+        )
 
     def repeats(self, other: View) -> bool:
         # Two adjacent bins can flag the same decision right at their boundary.
@@ -56,6 +62,7 @@ def views(pool: list[Proposal], screen: dict[int, ScreenHint]) -> dict[str, View
         and h.source >= 0
         and type(h.off_puck) is bool
         and type(h.paired) is bool
+        and type(h.crease) is bool
         and (h.angle if h.angle is not None else angles.get(h.source)) in ("rink", "goalie")
         and (h.angle is None or angles.get(h.source, h.angle) == h.angle)
     }
@@ -102,6 +109,7 @@ def views(pool: list[Proposal], screen: dict[int, ScreenHint]) -> dict[str, View
             tuple(resets) if rank[0] == 0 else (),
             at if rank[-1] else None,
             rank[0] >= 3 and hints[at].off_puck,
+            rank[-1] and (src.angle == "goalie" or hints[at].crease),
         )
     return result
 

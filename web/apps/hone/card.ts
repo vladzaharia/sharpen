@@ -9,6 +9,11 @@ const attempts: Record<Metric, string> = {
   touch: "wall pass",
   returning: "return",
   change: "line change",
+  postSeal: "near-post approach",
+  steer: "low rebound",
+  goaliePass: "goalie pass",
+  scout16: "rim",
+  scout17: "loose rebound",
   goalieSet: "release",
   hold: "shot in reach",
   reset: "second shot",
@@ -37,6 +42,8 @@ const attempts: Record<Metric, string> = {
   scout15: "entry",
 };
 const plural: Record<string, string> = {
+  "goalie pass": "goalie passes",
+  "near-post approach": "near-post approaches",
   entry: "entries",
   "wall pass": "wall passes",
   "shot in reach": "shots in reach",

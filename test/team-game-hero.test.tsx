@@ -1,10 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GameSummary } from "../web/team/game";
 
-vi.hoisted(() => {
-  vi.stubGlobal("location", { origin: "https://sharpen.example" });
+const stubOrigin = vi.hoisted(() => {
+  const install = () => {
+    vi.stubGlobal("location", { origin: "https://sharpen.example" });
+  };
+  install();
+  return install;
 });
+beforeEach(stubOrigin);
 
 // Sat Dec 12 2026, 7:15 PM Pacific.
 const STARTS = Date.UTC(2026, 11, 13, 3, 15) / 1000;
@@ -33,8 +38,36 @@ const game = (extra: object = {}) =>
   }) as never;
 const render = (data: never, now: number) =>
   renderToStaticMarkup(<GameSummary data={data} now={now} />);
+const textOf = (html: string) =>
+  html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
 
 describe("game summary", () => {
+  it.each([
+    ["game", "Kraken Community Iceplex, Rink 2", "/rinks/iceplex?sheet=2"],
+    ["practice", "Sno-King Renton, Small Ice", "/rinks/renton?sheet=2"],
+    ["game", "Everett Community Ice Rink, Main Rink", "/rinks/angel"],
+    ["game", "KCI", "/rinks/iceplex"],
+  ])("links the %s rink %s without room or team data", (kind, rink, path) => {
+    const html = render(game({ kind, rink }), STARTS - 1800);
+    expect(html).toContain(`aria-label="Rink guide, ${rink}"`);
+    expect(html).toContain(`href="${path}"`);
+    expect(html).toContain('rel="noreferrer"');
+    expect(html).toContain("Locker room 3");
+  });
+  it("keeps an ambiguous name as text", () => {
+    const html = render(game({ rink: "Everett" }), STARTS - 1800);
+    expect(html).toContain("Home · Everett");
+    expect(html).not.toContain("Rink guide");
+  });
+  it("opens the public guide on the apex from the manager host", () => {
+    vi.stubGlobal("location", {
+      origin: "https://frontoffice.sharpen.localhost",
+    });
+    const html = render(game({ rink: "KCI, Rink 3" }), STARTS - 1800);
+    expect(html).toContain(
+      'href="https://sharpen.localhost/rinks/iceplex?sheet=3"',
+    );
+  });
   it("shows both crests, the time and the facts before the game", () => {
     const html = render(game(), STARTS - 5 * 86400);
     expect(html).toContain("Ice Owls");
@@ -104,7 +137,8 @@ describe("game summary", () => {
     expect(html).toContain('aria-label="5 to 3"');
     expect(html).toContain("Final");
     expect(html).toContain("Won in overtime");
-    expect(html).toContain("Home · Kirkland");
+    expect(textOf(html)).toContain("Home · Kirkland");
+    expect(html).toContain('href="/rinks/kirkland"');
     expect(html).toContain("Locker room 3");
     expect(html).toContain("Dark jersey");
     expect(html).not.toContain('aria-label="7:15 PM"');
@@ -116,7 +150,7 @@ describe("game summary", () => {
     );
     expect(html).toContain('aria-label="4 to 2"');
     expect(html).toContain('aria-label="Northshore vs Ice Owls"');
-    expect(html).toContain("Away · Kirkland");
+    expect(textOf(html)).toContain("Away · Kirkland");
     expect(html).toContain("Lost");
   });
   it("says only the outcome and Unofficial under the digits", () => {

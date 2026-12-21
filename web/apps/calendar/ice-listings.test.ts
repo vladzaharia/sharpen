@@ -4,6 +4,7 @@ import {
   iceClock,
   iceCount,
   iceCoverage,
+  iceLabels,
   iceName,
   iceRole,
 } from "./ice-listings";
@@ -182,4 +183,40 @@ it("names each kind and keeps personal role and club intentions separate from ca
   expect(iceName("stick-puck")).toBe("Stick and Puck");
   expect(iceRole(null)).toBe("Going");
   expect(iceRole("goalie")).toBe("Goalie");
+});
+
+it("retains the class name and supplied restrictions without guessing the age or repeating a sheet", () => {
+  expect(
+    iceLabels({
+      ...session,
+      name: "Skills & gameplay",
+      group: "Skills classes",
+    }),
+  ).toEqual({
+    title: "Skills & gameplay",
+    subtitle: "Skills classes",
+    row: "Skills & gameplay · Skills classes",
+  });
+  expect(
+    iceLabels({ ...session, name: "40+ hockey", group: "45 and over" }).row,
+  ).toBe("Drop-In · 40+ hockey");
+  expect(
+    iceLabels({ ...session, name: "Drop in", group: "Invite only" }).row,
+  ).toBe("Drop-In · Invite only");
+  expect(iceLabels({ ...session, name: "Rink 2", surface: "Rink 2" }).row).toBe(
+    "Drop-In",
+  );
+  expect(iceLabels({ ...session, name: "Rink 2" })).toMatchObject({
+    title: "Drop-In",
+    subtitle: "Rink 2",
+  });
+  expect(
+    iceLabels({ ...session, name: "Rink 1", group: "Invite only" }).row,
+  ).toBe("Drop-In · Rink 1 · Invite only");
+  expect(
+    iceLabels({ ...session, name: "Pad B", group: "45 and over" }).subtitle,
+  ).toBe("Pad B · 45 and over");
+  expect(iceLabels({ ...session, name: "Adult drop-in" }).row).toBe(
+    "Adult drop-in",
+  );
 });

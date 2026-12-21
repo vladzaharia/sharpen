@@ -1,3 +1,4 @@
+import { filmLimits } from "./film-limits";
 import { validColor } from "./replay-print";
 
 /** An archive carries only the source frame and its reframing data.
@@ -47,7 +48,12 @@ export type ReplayManifest = Omit<ReplayIndex, "parts"> & {
 };
 export type ReplayListing = {
   id: string;
-  kind?: "game" | "playoff" | "scrimmage";
+  kind?: "game" | "playoff" | "scrimmage" | "practice";
+  sessionId?: string;
+  /** Only the signed-in player’s current Going choice, never a jersey claim. */
+  going?: true;
+  myNumber?: number;
+  myColor?: number;
   game: string;
   startsAt: number;
   opponent: string;
@@ -58,8 +64,8 @@ export const movieBytes = 64 * 1024 ** 2;
 export const mapBytes = 512 * 1024;
 export const manifestBytes = 128 * 1024;
 export const contextSeconds = 60;
-// The processor packs at most 20 additional cuts inside retained scout film.
-export const scoutCacheLimit = 20;
+// A Deep upgrade can only use additional cuts inside retained Medium film.
+export const scoutCacheLimit = filmLimits.deep - filmLimits.medium;
 export function cachedClipCount(receipt: {
   cache: boolean;
   cachedClips?: number;

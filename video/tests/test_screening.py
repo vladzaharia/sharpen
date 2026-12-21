@@ -10,34 +10,29 @@ from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Barrier
+from threading import Barrier, Lock
 from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
-
-from test_processor import Offline, answer, request
 
 from processor.contract import JobError, validate
 from processor.media import Usage
 from processor.screening import Screening, _schedule, measured, review_order
 from reviewer import review
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import ANTHROPIC, HAIKU, OPENAI
+from reviewer.providers import LUNA, OPENAI, SOL, TERRA
 from reviewer.routing import route
-from reviewer.screen_providers import LUNA, ScreenGate, screening_pair
+from reviewer.screen_providers import ScreenGate, screening_pair
+from test_processor import FEED, START, Offline, answer, request
 from vision.screen import Still, Window
 from vision.selection import ScreenHint
 
+COUNT = OPENAI + "/input_tokens"
+
 
 def order(**values: Any) -> Record:
-    return request(
-        **{
-            "screenWindows": 8,
-            "openaiMicros": 21000,
-            "anthropicMicros": 4800,
-            **values,
-        }
-    )
+    # The one-minute game reserves eight windows in two batches and one full review.
+    return request(**{"screenWindows": 8, "openaiMicros": 75_000, **values})
 
 
 def outcome(*votes: tuple[str, int]) -> Record:
@@ -95,7 +90,10 @@ class RoutingTests(TestCase):
             (21, 21),
             (40, 6),
             (60, 9),
+            (80, 12),
+            (120, 18),
             (192, 29),
+            (384, 58),
         ):
             sample: list[Record] = [
                 {"id": i, "route": "audit" if i < checks else "ranked"} for i in range(total)
@@ -137,7 +135,7 @@ class RoutingTests(TestCase):
                 screen._run(pool, group)
             self.assertEqual((attempts.call_count, sent.call_count), (2, 1))
             self.assertTrue(usage.uncertain)
-            self.assertEqual((usage.openai, usage.anthropic), (51, 91))
+            self.assertEqual(usage.openai, 51 + 91)
             self.assertIsNone(screen.receipt)
 
     def test_window_relative_evidence_and_blind_first_pass(self) -> None:
@@ -154,7 +152,7 @@ class RoutingTests(TestCase):
             {
                 0: ScreenHint(0, 450000, 0, "rink"),
                 1: ScreenHint(1, 8450000, 1, "rink"),
-                3: ScreenHint(4, 25450000, 1, "rink", paired=True),
+                3: ScreenHint(4, 25450000, 1, "rink", paired=True, crease=True),
                 8: ScreenHint(3, 70450000, 0, "rink", off_puck=True),
             },
         )
@@ -269,18 +267,87 @@ class RoutingTests(TestCase):
 
     def test_funding_required_before_any_acquisition(self) -> None:
         upgrade = request(level="deep", upgrade=True, feeds=[], footageMinutes=0)
-        for job in (order(), request(), upgrade):
-            validate(job)
-            for field in ("openaiMicros", "anthropicMicros"):
+        for job in (
+            order(),
+            order(profile="focused"),
+            order(profile="balanced", openaiMicros=102_000),
+            order(profile="detailed", openaiMicros=129_000),
+            request(),
+            upgrade,
+        ):
+            with self.subTest(profile=job.get("profile"), upgrade=job["upgrade"]):
+                validate(job)
                 with self.assertRaisesRegex(JobError, "insufficient_budget"):
-                    validate({**job, field: job[field] - 1})
-            # A dispatch under an older, larger hold remains valid.
-            validate({**job, "anthropicMicros": job["anthropicMicros"] + (36_000 - 1_800)})
+                    validate({**job, "openaiMicros": job["openaiMicros"] - 1})
+                for obsolete in (
+                    {"anthropicMicros": 0},
+                    {"anthropicKey": "obsolete"},
+                    {"pairedReview": False},
+                ):
+                    with self.assertRaises(JobError):
+                        validate({**job, **obsolete})
+        profile: object
+        for profile in ("unknown", "Detailed", False, None, 1, [], {}):
+            with self.subTest(profile=profile), self.assertRaises((JobError, ReviewError)):
+                validate(order(profile=profile, openaiMicros=129_000))
         for value in (0, -1, 7, True, 8.0, "8", 9, 1801, None):
             with self.assertRaises(JobError):
                 validate(order(screenWindows=value))
         with self.assertRaises(JobError):
             validate(order(upgrade=True, level="deep", feeds=[], footageMinutes=0))
+
+    def test_four_hour_orders_fund_the_full_profile_and_exact_clip_ceiling(self) -> None:
+        for level, clips in (("own", 384), ("medium", 80), ("deep", 120)):
+            for profile, per_pair in (
+                ("focused", 3000),
+                ("balanced", 16_500),
+                ("detailed", 30_000),
+            ):
+                with self.subTest(level=level, profile=profile):
+                    budget = clips * 69_000 + 450 * per_pair
+                    job = order(
+                        level=level,
+                        profile=profile,
+                        maxClips=clips,
+                        endsAt=START + 14400,
+                        footageMinutes=240,
+                        feeds=[{**FEED, "seconds": 14400}],
+                        screenWindows=1800,
+                        openaiMicros=budget,
+                    )
+                    validate(job)
+                    with self.assertRaisesRegex(JobError, "insufficient_budget"):
+                        validate({**job, "openaiMicros": budget - 1})
+                    with self.assertRaises(ReviewError):
+                        validate(
+                            {**job, "maxClips": clips + 1, "openaiMicros": budget + 69_000}
+                        )
+
+    def test_net_camera_funds_only_its_visible_game_clock(self) -> None:
+        feed = {"offset": 7, "angle": "goalie", "seconds": 10}
+        goalie = {"number": 35, "goalie": True}
+        job = order(screenWindows=3, feeds=[feed], numbers=[goalie])
+        validate(job)
+        for start in (-3, 54):
+            validate(
+                {
+                    **job,
+                    "feeds": [dict(feed, offset=start)],
+                    "screenWindows": 1 if start < 0 else 2,
+                }
+            )
+        bad: Record
+        for bad in (
+            {"screenWindows": 2},
+            {"screenWindows": 4},
+            {"numbers": []},
+            {"numbers": [dict(goalie, goalie=False)]},
+            {"archiveFirst": True},
+            {"feeds": [dict(feed, angle="rink")]},
+            {"feeds": [feed, dict(feed, offset=12)]},
+        ):
+            with self.assertRaises(JobError):
+                validate({**job, **bad})
 
     def test_overlaps_are_not_added_twice_and_abstentions_count(self) -> None:
         spans = [(1.2, 9.2), (2.24, 10.6), (10.6, 10.9), (17, 17.2), (30, 35)]
@@ -330,7 +397,7 @@ class RoutingTests(TestCase):
     def test_failure_drains_concurrent_batches_without_launching_the_next_wave(self) -> None:
         for uncertain in (False, True):
             usage = Usage()
-            barrier = Barrier(3)
+            barrier = Barrier(3, timeout=10)
 
             def execute(
                 batch: tuple[Window, ...],
@@ -341,15 +408,14 @@ class RoutingTests(TestCase):
                 uncertain: bool = uncertain,
             ) -> tuple[dict[int, ScreenHint], int, int]:
                 self.assertEqual(
-                    set(options),
-                    {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"},
+                    options,
+                    {"openaiMicros": 3000, "openaiKey": "mock-first", "profile": "focused"},
                 )
-                self.assertEqual(options["openaiMicros"], 1500)
-                self.assertEqual(options["anthropicMicros"], 1500)
                 barrier.wait()
                 if batch[0].index == 4:
                     error = ReviewError("failed", uncertain=uncertain)
                     error.openaiMicros = 13
+                    error.wideMicros = 11
                     raise error
                 return (
                     {
@@ -363,7 +429,7 @@ class RoutingTests(TestCase):
             with TemporaryDirectory() as d:
                 screen = Screening(
                     Path(d),
-                    order(screenWindows=13, endsAt=order()["startsAt"] + 104),
+                    order(screenWindows=13, endsAt=START + 104, openaiMicros=81_000),
                     usage,
                     None,
                     None,
@@ -382,22 +448,25 @@ class RoutingTests(TestCase):
                     patch.object(screen.frames, "times", return_value=times),
                     patch.object(screen.frames, "windows", return_value=iter(batch)),
                     patch("processor.screening.route", side_effect=execute) as call,
-                    self.assertRaises(ReviewError),
                 ):
-                    screen.rank(report)
-                self.assertIsNone(screen.receipt)
-                self.assertEqual(call.call_count, 3)
-                self.assertEqual(usage.uncertain, uncertain)
-                self.assertEqual((usage.openai, usage.anthropic), (213, 400))
-                self.assertTrue(usage.committed)
-                with self.assertRaises(JobError):
-                    screen.rank(report)
+                    with self.assertRaisesRegex(ReviewError, "^failed$"):
+                        screen.rank(report)
+                    self.assertIsNone(screen.receipt)
+                    self.assertEqual(call.call_count, 3)
+                    self.assertEqual(usage.uncertain, uncertain)
+                    self.assertEqual(usage.openai, 613)
+                    self.assertTrue(usage.committed)
+                    with self.assertRaises(JobError):
+                        screen.rank(report)
+                    self.assertEqual(usage.openai, 613)
+                    self.assertEqual(call.call_count, 3)
 
 
 class ScreenedHTTPTests(Offline):
     def setUp(self) -> None:
         super().setUp()
-        self.paths: Counter[str] = Counter()
+        self.paths: Counter[tuple[str, bool, str]] = Counter()
+        self.lock = Lock()
         self.ask = self.enterContext(
             patch(
                 "reviewer.routing.screening_pair",
@@ -406,59 +475,134 @@ class ScreenedHTTPTests(Offline):
         )
 
     def transport(self, url: str, headers: dict[str, str], body: Record) -> Record:
-        self.paths[url] += 1
-        self.assertNotIn("private-input", json.dumps(body))
-        self.assertIn(body["model"], [LUNA, HAIKU])
-        content = body["input" if "input" in body else "messages"][0]["content"]
+        self.assertEqual(headers["Authorization"], "Bearer mock-first")
+        self.assertNotRegex(json.dumps(body), "private-input|mock-|profile")
+        self.assertEqual(body["text"]["format"]["name"], "screen")
+        self.assertEqual(body["reasoning"], {"effort": "none"})
+        content = body["input"][0]["content"]
         self.assertEqual(len(content), 5)
-        self.assertIn("Window 1 images 1-4", content[0]["text"])
-        if url in (OPENAI + "/input_tokens", ANTHROPIC + "/count_tokens"):
-            return {"input_tokens": 1200}
+        prompt = content[0]["text"]
+        self.assertIn("Window 1 images 1-4", prompt)
+        wide = "AWAY" in prompt
+        if not wide:
+            self.assertIn("main play", prompt)
+        with self.lock:
+            self.paths[url, wide, body["model"]] += 1
+        # Different totals distinguish the wide subset even on two calls to the same model.
+        tokens = 1240 if wide else 1200
+        if url == COUNT:
+            return {"input_tokens": tokens}
+        self.assertEqual(url, OPENAI)
+        self.assertEqual(body["max_output_tokens"], 600)
         text = json.dumps(outcome(("rush_to_net", 2)))
-        usage = {"input_tokens": 1200, "output_tokens": 40}
-        if url == OPENAI:
-            return {
-                "usage": usage,
-                "model": LUNA,
-                "status": "completed",
-                "output": [
-                    {"type": "message", "content": [{"type": "output_text", "text": text}]}
-                ],
-            }
-        if url == ANTHROPIC:
-            return {
-                "usage": usage,
-                "model": HAIKU,
-                "stop_reason": "end_turn",
-                "content": [{"type": "text", "text": text}],
-            }
-        raise AssertionError("unexpected provider")
+        return {
+            "usage": {"input_tokens": tokens, "output_tokens": 41 if wide else 40},
+            "model": body["model"],
+            "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
+        }
 
     def run_job(self, **fields: Any) -> Record:
         with self.service() as api:
+            self.assertEqual(api.status(), {"state": "empty", "protocol": 3})
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
-            self.assertEqual(api.run(order(**fields)), 202)
-            return api.finish()
+            job = order(**fields)
+            self.assertEqual(api.run(job), 202)
+            result = api.finish()
+            self.assertEqual(api.run(job), 202)
+            self.assertEqual(api.status(), result)
+            self.assertNotRegex(
+                json.dumps(result), "anthropic|pairedReview|rush_to_net|mock-|profile"
+            )
+            if result["state"] == "failed":
+                self.assertEqual(
+                    set(result),
+                    {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"},
+                )
+            return result
+
+    def test_goalie_only_review_uses_the_game_clock_without_a_second_replay(self) -> None:
+        def goalie(url: str, headers: dict[str, str], body: Record) -> Record:
+            prompt = json.dumps(body)
+            self.assertIn("postSeal", prompt)
+            self.assertIn("goalieSet", prompt)
+            self.assertNotIn("scout16", prompt)
+            result = answer(url, headers, body)
+            if url == COUNT:
+                return result
+            self.assertEqual(url, OPENAI)
+            block = result["output"][0]["content"][0]
+            vote = json.loads(block["text"])
+            vote["reads"][0]["metric"] = "goalieSet"
+            block["text"] = json.dumps(vote)
+            return result
+
+        self.review.side_effect = partial(review, transport=goalie)
+        result = self.run_job(
+            feeds=[{"offset": 33, "angle": "goalie", "seconds": 4}],
+            numbers=[{"number": 35, "goalie": True}],
+            screenWindows=1,
+            profile="detailed",
+            openaiMicros=99_000,
+        )
+        self.assertEqual(result["state"], "complete", result)
+        self.assertEqual(result["reviewed"], 1)
+        self.assertEqual(result["screening"]["windows"], 1)
+        self.assertEqual(result["openaiMicros"], 2845 + 5700)
+        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["screening"]["wideMicros"], 1445)
+        self.assertNotIn("replay", result)
+        self.assertFalse(result["cache"])
+        (clip,) = result["clips"]
+        self.assertEqual(clip["angle"], "goalie")
+        self.assertLessEqual(33, clip["start"])
+        self.assertLessEqual(clip["end"], 37)
+        (read,) = clip["reads"]
+        self.assertEqual(read["metric"], "goalieSet")
+        # Neither the uploader nor a routing vote can prove the jersey.
+        self.assertNotIn("number", read)
 
     def test_two_screeners_precede_both_strong_reviews_in_a_real_decode(self) -> None:
-        detail: list[str] = []
+        for profile, models, reserve, action, wide in (
+            (None, (LUNA, LUNA), 3000, 140, 145),
+            ("focused", (LUNA, LUNA), 3000, 140, 145),
+            ("balanced", (TERRA, LUNA), 16_500, 1400, 145),
+            ("detailed", (TERRA, TERRA), 30_000, 1400, 1445),
+        ):
+            with self.subTest(profile=profile):
+                self.check_profile(profile, models, reserve, action, wide)
+
+    def check_profile(
+        self, profile: str | None, models: tuple[str, str], reserve: int, action: int, wide: int
+    ) -> None:
+        self.paths.clear()
+        self.ask.reset_mock()
+        self.review.reset_mock()
+        detail: list[tuple[str, str]] = []
+        expected = Counter(
+            (url, is_wide, model)
+            for is_wide, model in ((False, models[0]), (True, models[1]))
+            for url in (COUNT, OPENAI)
+        )
 
         def fresh(url: str, headers: dict[str, str], body: Record) -> Record:
-            # Haiku must read the clip again without its earlier routing vote.
-            self.assertEqual(self.paths[ANTHROPIC], 1)
+            # Even when Terra screens both views, its later check gets only the clip.
+            self.assertEqual(self.paths, expected)
             self.assertNotIn("rush_to_net", json.dumps(body))
-            if url.startswith(ANTHROPIC):
-                self.assertEqual(body["model"], HAIKU)
-                self.assertEqual([m["role"] for m in body["messages"]], ["user"])
-            detail.append(url)
+            self.assertEqual([m["role"] for m in body["input"]], ["user"])
+            self.assertEqual(body["text"]["format"]["name"], "hockey")
+            self.assertEqual(body["reasoning"], {"effort": "low"})
+            if url == OPENAI:
+                self.assertEqual(body["max_output_tokens"], 1600)
+            detail.append((url, body["model"]))
             return answer(url, headers, body)
 
         self.review.side_effect = partial(review, transport=fresh)
-        result = self.run_job()
-        self.assertEqual(
-            detail, [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC]
-        )
+        options = {} if profile is None else {"profile": profile}
+        budget = 69_000 + 2 * reserve
+        result = self.run_job(openaiMicros=budget, **options)
         self.assertEqual(result["state"], "complete", result)
+        self.assertEqual(detail, [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)])
         self.assertEqual(result["reviewed"], 1)
         self.assertNotIn("crossChecks", result)
         receipt = result["screening"]
@@ -468,30 +612,34 @@ class ScreenedHTTPTests(Offline):
             {
                 "windows": 1,
                 "frames": 4,
-                "openaiMicros": 140,
-                "anthropicMicros": 140,
+                "openaiMicros": action + wide,
+                "wideMicros": wide,
                 "reviewedSeconds": 4.0,
                 "audited": 0,
             },
         )
-        self.assertEqual(result["openaiMicros"], 2040)
-        self.assertEqual(result["anthropicMicros"], 330)
+        self.assertEqual(result["openaiMicros"], action + wide + 5700)
+        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertNotIn("wideMicros", result)
+        self.assertEqual(self.paths, expected)
+        self.assertEqual(self.ask.call_count, 1)
         self.assertEqual(
-            self.paths,
+            self.ask.call_args.args[3],
             {
-                OPENAI + "/input_tokens": 1,
-                ANTHROPIC + "/count_tokens": 1,
-                OPENAI: 1,
-                ANTHROPIC: 1,
+                "openaiKey": "mock-first",
+                "openaiMicros": reserve,
+                "profile": profile or "focused",
             },
         )
-        self.assertEqual(self.ask.call_count, 1)
         self.assertEqual(self.review.call_count, 1)
-        self.assertEqual(self.review.call_args.args[2]["openaiMicros"], 21000 - 140)
-        self.assertEqual(self.review.call_args.args[2]["anthropicMicros"], 4800 - 140)
+        review_options = self.review.call_args.args[2]
+        self.assertEqual(review_options["openaiMicros"], budget - action - wide)
+        self.assertFalse(
+            {"anthropicMicros", "anthropicKey", "pairedReview", "profile"}
+            & review_options.keys()
+        )
         self.assertEqual(result["clips"][0]["reads"][0]["metric"], "touch")
         self.assertFalse(result["coverage"]["complete"])
-        self.assertNotIn("rush_to_net", json.dumps(result))
 
     def test_screeners_never_justify_publication_or_scouting_retention(self) -> None:
         result = self.run_job(level="medium", jerseyColors=None)
@@ -502,29 +650,66 @@ class ScreenedHTTPTests(Offline):
         self.assertNotIn("replay", result)
         self.assertEqual(result["screening"]["reviewedSeconds"], 0)
         self.assertEqual(result["screening"]["reviewedFrames"], 0)
-        self.assertEqual(result["openaiMicros"], 140)
-        self.assertEqual(result["anthropicMicros"], 140)
+        self.assertEqual(result["screening"]["wideMicros"], 145)
+        self.assertEqual(result["openaiMicros"], 285)
+        self.assertEqual(result["verificationMicros"], 0)
 
     def test_failure_in_stronger_review_keeps_the_screening_meters(self) -> None:
         for uncertain in (False, True):
             error = ReviewError("preflight_failed", uncertain=uncertain)
-            error.anthropicMicros = 116
+            error.openaiMicros = 116
+            error.verificationMicros = 17
             self.review.side_effect = error
             result = self.run_job()
             self.assertEqual((result["state"], result["uncertain"]), ("failed", uncertain))
             self.assertTrue(result["committed"])
-            self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (140, 256))
-            self.assertNotIn("screening", result)
+            self.assertEqual(result["openaiMicros"], 285 + 116)
+
+    def test_two_terra_nominations_never_replace_a_sol_candidate(self) -> None:
+        calls: list[tuple[str, str]] = []
+
+        def abstain(url: str, headers: dict[str, str], body: Record) -> Record:
+            calls.append((url, body["model"]))
+            reply = answer(url, headers, body)
+            if url == OPENAI:
+                reply["status"] = "incomplete"
+            return reply
+
+        self.review.side_effect = partial(review, transport=abstain)
+        result = self.run_job(profile="detailed", openaiMicros=129_000)
+        self.assertEqual(result["state"], "complete", result)
+        self.assertEqual(calls, [(COUNT, SOL), (OPENAI, SOL)])
+        self.assertEqual((result["reviewed"], result["crossChecks"]), (1, 0))
+        self.assertEqual(result["clips"], [])
+        self.assertNotIn("highlights", result)
+        self.assertEqual(result["screening"]["wideMicros"], 1445)
+        self.assertEqual(result["verificationMicros"], 0)
+        self.assertEqual(result["openaiMicros"], 1400 + 1445 + 3800)
 
     def test_screening_failure_never_starts_strong_calls(self) -> None:
-        error = ReviewError("unknown_debit", uncertain=True)
-        error.openaiMicros = 112
-        self.ask.side_effect = error
-        result = self.run_job()
-        self.assertEqual(result["state"], "failed")
-        self.assertTrue(result["uncertain"])
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (112, 0))
-        self.review.assert_not_called()
+        def lose(url: str, headers: dict[str, str], body: Record, *, lost: str) -> Record:
+            reply = self.transport(url, headers, body)
+            if url == OPENAI and body["model"] == lost:
+                raise TimeoutError("private-provider-diagnostic")
+            return reply
+
+        for lost, confirmed in ((TERRA, 145), (LUNA, 1400)):
+            with self.subTest(lost=lost):
+                self.paths.clear()
+                self.ask.reset_mock()
+                self.ask.side_effect = partial(
+                    screening_pair, transport=partial(lose, lost=lost)
+                )
+                result = self.run_job(profile="balanced", openaiMicros=102_000)
+                self.assertEqual(
+                    (result["state"], result["error"]), ("failed", "unknown_debit")
+                )
+                self.assertTrue(result["uncertain"])
+                self.assertTrue(result["committed"])
+                self.assertEqual(result["openaiMicros"], confirmed)
+                self.assertEqual(self.paths.total(), 4)
+                self.ask.assert_called_once()
+                self.review.assert_not_called()
 
     def test_must_reserve_review_and_delivery_time_before_any_model_call(self) -> None:
         result = self.run_job(windowSeconds=320)
@@ -532,6 +717,6 @@ class ScreenedHTTPTests(Offline):
         self.assertEqual(result["error"], "timeout")
         self.assertFalse(result["uncertain"])
         self.assertFalse(result["committed"])  # rejected before any source acquisition
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (0, 0))
+        self.assertEqual(result["openaiMicros"], 0)
         self.ask.assert_not_called()
         self.review.assert_not_called()

@@ -1,6 +1,37 @@
 @import "./maps/canvas.css";
 @import "./details/details.css";
 @layer features {
+  .rg-browser.modal {
+    inline-size: min(100%, 74rem);
+  }
+  .rg-choose-venue {
+    display: flex;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    align-items: center;
+    gap: var(--space-sm);
+    font:
+      var(--display-weight) var(--text-xl) / var(--leading-tight) var(--heading);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+    text-align: start;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  .rg-choose-venue svg {
+    flex: none;
+    color: var(--accent-ink);
+  }
+  .rg-choose-venue:hover {
+    color: var(--accent-ink);
+  }
+  :where(.rg-browser) .rg-banner {
+    margin-block-start: var(--space);
+  }
   .rg-public {
     --rg-gutter: clamp(12px, 4vw, 60px);
     inline-size: min(100%, calc(1220px + 2 * var(--rg-gutter)));
@@ -70,6 +101,9 @@
     padding-block: var(--space-sm);
     min-block-size: calc(var(--control-height) + 16px);
     border-block-end: 1px solid var(--line);
+  }
+  .rg-browser .rg-top {
+    padding-block-start: 0;
   }
   .rg-brand {
     font-size: var(--text-xl);
@@ -397,7 +431,10 @@
     inline-size: 100%;
     block-size: auto;
   }
-  .rg-city-map a {
+  .rg-city-map :is(a, button) {
+    cursor: pointer;
+    padding: 0;
+    font-family: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -413,7 +450,7 @@
     border: max(1px, 0.35cqi) solid #b8cdd8;
     border-radius: 1.6cqi;
   }
-  .rg-city-map a:is(:hover, :focus-visible, [aria-current]) {
+  .rg-city-map :is(a, button):is(:hover, :focus-visible, [aria-current]) {
     background: #14d6ff;
     color: #102328;
     border-color: #14d6ff;

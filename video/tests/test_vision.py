@@ -13,7 +13,6 @@ from unittest.mock import patch
 
 import cv2 as cv
 import numpy as np
-
 from vision import VisionError, process
 from vision.media import Image, decode, media_env, probe, render
 
@@ -425,7 +424,7 @@ class VisionTests(unittest.TestCase):
             self.assertNotIn("private", str(raised.exception))
         changes: list[dict[str, object]] = [
             {"maxClips": True},
-            {"maxClips": 193},
+            {"maxClips": 385},
             {"maxClips": -1},
             {"reviewClips": 2},
             {"level": "medium", "reviewClips": 0},

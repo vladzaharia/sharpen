@@ -65,7 +65,7 @@ describe("Practice library", () => {
   it("searches the exact setup and keeps bookmarks separate from plans", () => {
     expect(search(allDrills, empty, [])).toHaveLength(drills.length);
     const basics = search({ ...allDrills, category: "Basics" }, empty, []);
-    expect(basics).toHaveLength(23);
+    expect(basics).toHaveLength(27);
     expect(basics[0]?.i).toBe(8);
     expect(basics.every(({ x }) => ratingFor(x).basic)).toBe(true);
     expect(

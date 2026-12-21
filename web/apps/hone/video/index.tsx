@@ -5,7 +5,6 @@ import { Empty, IconButton } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
-import { Activity } from "./analysis";
 import { failure, readOptions, videoKey } from "./api";
 import { Fixtures } from "./fixtures";
 import { History, inProgress } from "./history";
@@ -13,12 +12,17 @@ import { ReplayColors } from "./replay-colors";
 import styles from "./video.css?url";
 
 type Props = {
+  scouting?: boolean;
+  openReport?: (id: string) => void;
   guild: string;
   data: HubData;
   save: (body: KitChange) => Promise<boolean>;
   busy: boolean;
   onBack: () => void;
   refresh: () => void;
+  gameId?: string;
+  select: (id: string) => void;
+  camera: (id: string) => void;
 };
 export function VideoDesk(props: Props) {
   return (
@@ -30,10 +34,15 @@ export function VideoDesk(props: Props) {
 }
 
 function Workspace({
+  scouting,
+  openReport,
   guild,
   data,
   onBack,
   refresh,
+  camera,
+  gameId,
+  select,
   save,
   busy: writing,
 }: Props) {
@@ -81,12 +90,20 @@ function Workspace({
         />
       );
     if (!query.isFetchedAfterMount || !options) return <Pending />;
-    const desk = { guild, data, options, busy, lock, refresh: reload };
+    const desk = {
+      guild,
+      data,
+      options,
+      busy,
+      lock,
+      refresh: reload,
+      openReport,
+    };
     return (
       <div className="hv-grid">
-        {options.enabled && <Activity usage={options} />}
-        <div className="hv-fixtures">
+        <div className="hv-fixtures hv-stack">
           <Fixtures
+            scouting={scouting}
             key={JSON.stringify([
               options.month,
               options.enabled,
@@ -94,6 +111,9 @@ function Workspace({
               options.upload,
             ])}
             desk={desk}
+            gameId={gameId}
+            select={select}
+            camera={camera}
           />
         </div>
         <div className="hv-stack hv-history">

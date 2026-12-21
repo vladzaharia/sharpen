@@ -9,6 +9,8 @@ import {
   Progress,
   Segmented,
 } from "../../../../packages/ui/src";
+import { features } from "../../../../src/credits/catalog";
+import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
 import { ReviewAnalysis } from "./analysis";
@@ -51,17 +53,15 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
       >
         <fieldset className="hv-stack" disabled={busy}>
           <legend className="sr-only">Review settings</legend>
-          {!first.target.game && (
+          {first.target.game?.kind === "practice" && (
             <Segmented
-              label="Scouting depth"
-              value={first.draft.level}
+              label="Practice review"
+              value={first.draft.skills ? "skills" : "practice"}
               options={[
-                { value: "medium", label: "Medium" },
-                { value: "deep", label: "Deep" },
+                { value: "practice", label: features.practice.name },
+                { value: "skills", label: features.skills.name },
               ]}
-              onValueChange={(level) =>
-                edit({ level: level === "deep" ? "deep" : "medium" })
-              }
+              onValueChange={(level) => edit({ skills: level === "skills" })}
             />
           )}
           {reviews.map((r) => {
@@ -80,7 +80,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
                     </h2>
                     <p className="hv-meta">
                       {stamp(recent.startsAt)} PT · {recent.minutes} min ·{" "}
-                      {recent.rink}
+                      <RinkPlace rink={recent.rink} />
                     </p>
                   </div>
                 ) : (

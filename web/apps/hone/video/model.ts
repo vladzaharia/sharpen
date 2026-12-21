@@ -17,8 +17,31 @@ import type {
 } from "../../../../src/team/coaching/video-api";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 
-export type Target = { game?: Game; recent?: ScoutGame };
+export type Target = {
+  game?: Game;
+  recent?: ScoutGame;
+  depth?: "medium" | "deep";
+};
 export type Game = VideoOptions["games"][number];
+/** Only an unscoped visit may default to the latest game. Resolve the ID
+ * against the destination's current options on every refresh. */
+export function selectedGame(games: Game[], id?: string) {
+  if (id === undefined) return games[0];
+  const matches = games.filter((g) => g.id === id);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// A goalie camera has a narrower fixture window than team film. Player
+// eligibility still comes from the separate authorized camera read.
+export function cameraGame({ kind, startsAt, endsAt }: Game) {
+  const seconds = endsAt - startsAt;
+  return (
+    ["game", "playoff", "practice"].includes(kind) &&
+    seconds >= 1 &&
+    seconds <= 10800
+  );
+}
+
 export const gameTitle = (game: Game) =>
   game.opponent.trim() ||
   (game.kind === "scrimmage"
@@ -41,6 +64,7 @@ export type Source = {
 };
 export type Draft = {
   level: RunRequest["level"];
+  skills?: boolean;
   home: string;
   away: string;
   date: string;
@@ -125,22 +149,34 @@ function proposedPlayers(
   });
 }
 
-export function initial(
-  { game, recent }: Target,
-  options: VideoOptions,
-  roster: PracticePerson[] = [],
-): Draft {
+export function teamDraft(game: Game | undefined, ours?: JerseyColors): Draft {
   const side = internal(game) ? undefined : game?.side;
   return {
     level: game ? "own" : "medium",
-    home: recent?.homeName ?? "",
-    away: recent?.awayName ?? "",
+    home: "",
+    away: "",
     date: "",
     time: "",
     minutes: "",
     side,
-    colors: kits(side, options.colors),
+    colors: kits(side, ours),
     kitsConfirmed: false,
+    players: [],
+    playersConfirmed: false,
+    sources: [],
+  };
+}
+
+export function initial(
+  { game, recent, depth }: Target,
+  options: VideoOptions,
+  roster: PracticePerson[] = [],
+): Draft {
+  return {
+    ...teamDraft(game, options.colors),
+    level: game ? "own" : (depth ?? "medium"),
+    home: recent?.homeName ?? "",
+    away: recent?.awayName ?? "",
     players:
       game && !recent && available(options)
         ? proposedPlayers(game, options, roster)
@@ -150,7 +186,6 @@ export function initial(
       options.livebarn && (recent || !options.upload)
         ? liveBarn({ game, recent })
         : undefined,
-    sources: [],
   };
 }
 export function liveBarn({ game, recent }: Target): Recording {
@@ -300,6 +335,7 @@ export function prepare(
     throw new FilmError("source", "Choose a rink video for this session.");
   const request: Omit<RunRequest, "id" | "feeds"> = {
     level: d.level,
+    ...(game?.kind === "practice" && d.skills && { skills: true as const }),
     ...(game ? { gameId: game.id } : { fixture }),
     recording,
     assignment: assignment(d, game, roster),

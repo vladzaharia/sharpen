@@ -275,6 +275,46 @@ describe("personal ice in Calendar", () => {
     );
   });
 
+  it("keeps ended ice read-only and drops attendance at the rink's week boundary", async () => {
+    await configure();
+    expect(await workshop().playerAction(member, intent())).toMatchObject({
+      result: { mine: true, as: "goalie" },
+    });
+    const closed = {
+      kind: "drop-in",
+      surface: drop.surface,
+      startsAt,
+      endsAt: drop.endsAt,
+      state: "started",
+      spots: null,
+      canGo: false,
+      goingAs: [],
+    };
+    vi.setSystemTime(drop.endsAt * 1000);
+    expect((await read()).sessions[0]).toMatchObject({
+      ...closed,
+      mine: true,
+      as: "goalie",
+    });
+    expect(
+      await workshop().playerAction(member, { ...intent(), going: false }),
+    ).toHaveProperty("error");
+
+    // Even before the cleanup alarm, the previous week has no private picks.
+    vi.setSystemTime(Date.parse("2026-12-21T08:00:00Z"));
+    expect((await read()).sessions).toMatchObject([
+      { ...closed, mine: false, as: null, goingCount: 0, goingGoalies: 0 },
+      { kind: "stick-puck", canGo: false, spots: null },
+    ]);
+    expect(await workshop().playerAction(member, intent())).toHaveProperty(
+      "error",
+    );
+    vi.setSystemTime(Date.parse("2027-02-15T07:59:59Z"));
+    expect((await read()).sessions).toHaveLength(2);
+    vi.setSystemTime(Date.parse("2027-02-15T08:00:00Z"));
+    expect((await read()).sessions).toEqual([]);
+  });
+
   it("leaves the other kind usable when one rink source goes stale", async () => {
     await configure(true);
     expect(await read()).toMatchObject({

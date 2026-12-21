@@ -1,7 +1,7 @@
 import { sha256Hex } from "../../sha256";
 import { seated } from "../availability";
 import { playerFilm } from "../film";
-import { filmDrill, filmPlan } from "../film-plan";
+import { filmDrill, filmPlan, isGoaliePlan } from "../film-plan";
 import type { Plan, Review } from "../film-types";
 import type { GameRow } from "../games";
 import { gameDaySlotOrder, slotKind, slotLine } from "../lineup-slots";
@@ -11,23 +11,23 @@ import { lineupSettings } from "../smartmatch/method";
 import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
 import { type Evidence, reviewEvidence } from "./evidence";
+import { iceReviewSql } from "./ice-sql";
 import { linkedFixture, resolvedOpponent } from "./identity";
 import { learningState, practiceOrder } from "./learning";
 import type { Learning, StudyKits } from "./learning-types";
 import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
+import { trainingPosition } from "./practice-reads";
 import {
-  firstShift,
   forGame,
   gameDates,
   goalieCounters,
-  groupFindings,
   roleOf,
   sharedCounters,
-  teamReads,
+  staffReads,
 } from "./reads";
 import type { ReplayListing } from "./replay-format";
-import { gameReplays } from "./replays";
+import { type GoingSessions, gameReplays } from "./replays";
 import type { ScrimmageHistory } from "./scrimmage-types";
 import { scrimmageHistory } from "./scrimmages";
 import { kitChoices } from "./study-library";
@@ -38,6 +38,7 @@ type Sql = Pick<SqlStorage, "exec">;
 export type HoneGame = {
   id: string;
   title: string;
+  rink?: string;
   opponent: string;
   startsAt: number;
   endsAt: number;
@@ -55,6 +56,7 @@ export type Recap = Review & {
   official: GameLine | null;
 };
 export type HoneData = {
+  eventAction?: { game: string; section: "video" | "camera" };
   learning?: Learning;
   studyKits?: StudyKits[];
   team: string;
@@ -190,6 +192,7 @@ function gameView(
   return {
     id,
     title: gameTitle(game),
+    ...(game.rink?.trim() && { rink: game.rink }),
     kind: game.kind,
     opponent:
       game.kind === "game" || game.kind === "playoff"
@@ -242,8 +245,14 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
       );
       // Include every linked archive date in the player's current history.
       // Use the unfiltered index for the plan as of each recording.
+      const shown = { skater: 0, goalie: 0 };
       return list.flatMap((r, i) => {
-        if (a.staff && i >= 3 && !r.gameId.startsWith("scrimmage-")) return [];
+        if (
+          a.staff &&
+          ++shown[r.role] > 3 &&
+          !r.gameId.startsWith("scrimmage-")
+        )
+          return [];
         const game = games.find((g) => g.id === r.gameId);
         const known = a.staff
           ? report.players.find((p) => p.id === id)?.findings
@@ -253,9 +262,7 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
         )?.key;
         const plan = filmPlan(
           list.slice(i),
-          focus === "reset" || focus === "hold" || focus === "goalieSet"
-            ? focus
-            : undefined,
+          isGoaliePlan(focus) ? focus : undefined,
         );
         const line = lines.get(r.gameId);
         return {
@@ -284,7 +291,11 @@ export function recommendation(findings: Finding[]) {
     .map((f) => topics[f.key].drill);
 }
 
-export function honeView(sql: Sql, a: CoachingActor): HoneData {
+export function honeView(
+  sql: Sql,
+  a: CoachingActor,
+  going?: GoingSessions,
+): HoneData {
   const { options, honePlusEnabled: plus } = lineupSettings(sql, a.teamId);
   const { name } = sql
     .exec<{ name: string }>(
@@ -310,21 +321,39 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     : undefined;
   const report = review?.report;
   const reviews = report ? sessionHistory(sql, a, report) : undefined;
+  const practice = practiceState(sql, { ...a, priorities: [] }, numberFor);
+  const data: HoneData = {
+    team: a.teamId,
+    name,
+    now: a.now,
+    hone: options.honeEnabled,
+    plus,
+    practice,
+    next,
+    last,
+  };
   const eligible =
-    next && !a.staff && report
-      ? firstShift(next, report.personal, reviews ?? []).role
+    !a.staff && report
+      ? trainingPosition({ ...data, evidence: report, reviews }, false)
       : undefined;
-  const reviewed = reviews?.filter((r) => !eligible || r.role === eligible);
+  // Keep a dated skater recommendation available to a registered goalie
+  // until a specific view is chosen. A profile is not a historical assignment.
+  const reviewed = reviews?.filter(
+    (r) => !practice.position || r.role === practice.position,
+  );
   const personal =
     report?.personal.filter((f) => !eligible || roleOf(f) === eligible) ?? [];
   const priorities = report
     ? [
         ...new Set([
-          ...recommendation(
-            a.staff ? teamReads(groupFindings(report)) : personal,
-          ),
+          ...recommendation(a.staff ? staffReads(report) : personal),
           ...(a.staff ? [] : (reviewed ?? []))
-            .filter((r) => next?.kind !== "scrimmage" || r.role === "skater")
+            .filter(
+              (r) =>
+                practice.position ||
+                next?.kind !== "scrimmage" ||
+                r.role === "skater",
+            )
             .slice(0, a.staff ? 4 : 1)
             .map((r) => r.drill),
           ...sharedCounters(report.scouts.find((s) => s.id === next?.opponent))
@@ -340,24 +369,14 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
         ]),
       ]
     : [];
-  const practice = practiceState(sql, { ...a, priorities }, numberFor);
-  const data: HoneData = {
-    team: a.teamId,
-    name,
-    now: a.now,
-    hone: options.honeEnabled,
-    plus,
-    practice,
-    next,
-    last,
-  };
+  if (practice.self) practice.priorities = priorities;
   if (a.staff && options.honeEnabled && next)
     data.draft = draftInsights(sql, a.teamId, next.id, a.now, report);
   if (plus) {
     const snapshots = new Map<string, unknown[]>();
     const archive = scrimmageHistory(sql, a, snapshots);
     if (archive) data.scrimmages = archive;
-    const replays = gameReplays(sql, a);
+    const replays = gameReplays(sql, a, going);
     if (replays.length) data.replays = replays;
     data.evidence = report;
     data.reviews = reviews;
@@ -389,14 +408,23 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
       const kits = kitChoices(sql, a);
       if (kits.length) data.studyKits = kits;
     }
-    if (report && !a.staff && a.personId)
+    if (report && !a.staff && a.personId) {
+      // A released and later reclaimed jersey can produce identical findings.
+      // Never allow a stale confirmation to remove the newer match.
+      const dates = gameDates(report.personal, reviews).map((g) => g.id);
+      const sessions = dates.filter((id) => id.startsWith("ice-"));
+      if (sessions.length) {
+        for (const row of sql.exec<{ game: string; revision: number }>(
+          `SELECT ${iceReviewSql} game,j.revision FROM hone_jobs j
+           WHERE j.team_id=? AND j.level='own' AND j.game_id IS NULL
+             AND j.id IN (SELECT substr(value,5) FROM json_each(?))`,
+          a.teamId,
+          JSON.stringify(sessions),
+        ))
+          snapshots.set(row.game, [row.revision]);
+      }
       data.reviewVersions = Object.fromEntries(
-        [
-          ...new Set([
-            ...gameDates(report.personal, reviews).map((g) => g.id),
-            ...snapshots.keys(),
-          ]),
-        ].map((id) => [
+        [...new Set([...dates, ...snapshots.keys()])].map((id) => [
           id,
           sha256Hex(
             new TextEncoder().encode(
@@ -414,6 +442,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
           ).slice(0, 24),
         ]),
       );
+    }
     if (a.staff) {
       data.notes = sql
         .exec<{ game: string; title: string; at: number; note: string }>(

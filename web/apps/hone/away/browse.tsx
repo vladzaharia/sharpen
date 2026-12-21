@@ -1,5 +1,6 @@
 import { Button, Toggle } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
+import { exerciseLabel } from "../../../../src/training/away/positions";
 import { workouts } from "../../../../src/training/away/presets";
 import {
   equipmentLabel,
@@ -123,6 +124,7 @@ function row(x: Exercise, open: Open): RatedRow {
     id: x.id,
     title: x.title,
     role: x.role,
+    audience: exerciseLabel(x),
     rating: exerciseRating(x),
     preview: <Figure id={x.id} time={50} />,
     meta: `${workload(x)} · ${equipmentLabel(x.equipment)}`,

@@ -16,7 +16,7 @@ export const features = {
   goalie: { name: "Goalie video", credits: 1 },
   scrimmage: { name: "Scrimmage", credits: 4 },
   practice: { name: "Team practice", credits: 6 },
-  skills: { name: "Skills review", credits: 3 },
+  skills: { name: "Skill reps", credits: 3 },
   stickPuck: { name: KIND_NAMES["stick-puck"], credits: 6 },
   dropIn: { name: KIND_NAMES["drop-in"], credits: 15 },
   quick: { name: "Quick scouting", credits: 0 },

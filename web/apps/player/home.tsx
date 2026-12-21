@@ -23,7 +23,7 @@ import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
 import { GameReply } from "./game-reply";
 import { useGameTour } from "./game-tour";
-import { HomeFilm } from "./home-film";
+import { HomeBoard } from "./home-board";
 import { MatchContent, Matchup, PlayerPlace, useMatchup } from "./matchup";
 import { NoGames } from "./no-games";
 import {
@@ -296,6 +296,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
         ...data.stream.flatMap((item) =>
           item.kind === "ice" ? [item.session] : [],
         ),
+        ...(data.availableIce ?? []),
         ...data.sharpening.map(({ expiresAt }) => ({ startsAt: expiresAt })),
       ],
       data.timeZone,
@@ -381,8 +382,6 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
         timeZone={data.timeZone}
       />
     ));
-  const film = !row && <HomeFilm teams={data.teams} me={me.data} />;
-  if (!row && !hasStream) return <NoGames teams={data.teams}>{film}</NoGames>;
   const activity = coming && (
     <section className="player-home__stream">
       <div className="player-stream-heading">
@@ -410,24 +409,40 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
       </ul>
     </section>
   );
+  const recent = last && (
+    <ul className="player-rows player-home__recent">
+      <LastGameRow row={last} now={now} />
+    </ul>
+  );
   const side = (line || duties || hasStream) && (
     <div className="player-home__side">
       {line}
       {duties}
       {activity}
-      {last && (
-        <ul className="player-rows player-home__recent">
-          <LastGameRow row={last} now={now} />
-        </ul>
-      )}
-      {film}
+      {recent}
     </div>
   );
-  if (!row) return side;
+  const board = (
+    <HomeBoard
+      data={data}
+      me={me.data}
+      now={now}
+      featured={row?.id}
+      last={!row && !coming ? last : null}
+    >
+      {!row && coming && side}
+    </HomeBoard>
+  );
+  if (!row)
+    return coming ? board : <NoGames teams={data.teams}>{board}</NoGames>;
+  const busySide =
+    (line && duties) ||
+    (coming && (line || duties || last || acts.length + offers.length >= 3));
   return (
     <div className="player-home">
       <div className="player-hero">
         <Matchup
+          home
           row={row}
           stage={hero?.stage}
           lockerRoom={hero?.lockerRoom}
@@ -435,7 +450,11 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
         />
       </div>
       <MatchContent
-        className="player-home__decisions"
+        className={
+          busySide
+            ? "player-home__decisions player-home__decisions--busy"
+            : "player-home__decisions"
+        }
         personal={!!hero && !row.guest}
       >
         <div className="player-home__game" key={row.id}>
@@ -471,6 +490,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
           )}
         </div>
         {side}
+        {board}
       </MatchContent>
     </div>
   );

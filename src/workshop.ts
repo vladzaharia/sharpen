@@ -368,11 +368,14 @@ import {
 import { dismissAnnouncement } from "./team/announcements";
 import { blockList, changeBlock } from "./team/blocks";
 import { opponentLogoPath } from "./team/card";
+import { iceCatalog, iceChange } from "./team/coaching/ice-service";
+import { suggestSweater } from "./team/coaching/ice-source";
 import {
   commitReceipt,
   type Reply as HoneReply,
   type Ticket as HoneTicket,
   type Update as HoneUpdate,
+  runner as iceRunner,
   videoJobs,
 } from "./team/coaching/jobs";
 import {
@@ -393,6 +396,7 @@ import {
 import { drainStudies } from "./team/coaching/study-index";
 import { studyAlarm } from "./team/coaching/study-store";
 import {
+  eventAction,
   type MediaAction,
   mediaOperation,
   videoOperation,
@@ -2460,6 +2464,7 @@ export class Workshop extends DurableObject<Env> {
     surface: HoneSurface,
     team: unknown,
     body?: Record<string, unknown>,
+    game?: string,
   ) {
     let denied = true;
     try {
@@ -2467,6 +2472,10 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      if (!body && game && result.plus && "practice" in result) {
+        const action = eventAction(this.ctx.storage.sql, who, this.env, game);
+        if (action) result.eventAction = action;
+      }
       if (who.admin && result.plus && !who.review)
         return {
           result: {
@@ -2490,12 +2499,76 @@ export class Workshop extends DurableObject<Env> {
   ) {
     let denied = true;
     try {
+      const access = () => {
+        this.pauseRefusal();
+        const who = this.honeActor(actor, surface, team);
+        denied = false;
+        return who;
+      };
+      return {
+        result: await mediaOperation(
+          this.ctx.storage,
+          this.env,
+          access(),
+          task,
+          {
+            ctx: this.ctx,
+            schedule: () => this.schedule(),
+            access,
+          },
+        ),
+      } as const;
+    } catch (error) {
+      if (error instanceof InputError)
+        return { error: error.message, denied } as const;
+      throw error;
+    }
+  }
+  async honeIce(
+    actor: Actor,
+    surface: HoneSurface,
+    team: unknown,
+    body?: Record<string, unknown>,
+  ) {
+    let denied = true;
+    try {
       this.pauseRefusal();
       const who = this.honeActor(actor, surface, team);
+      if (who.admin || who.review)
+        throw new InputError("Open ice is unavailable.");
+      const core = this.leagueCore();
       denied = false;
-      return {
-        result: await mediaOperation(this.ctx.storage, this.env, who, task),
-      } as const;
+      if (!body) return { result: iceCatalog(core, who) } as const;
+      const result = this.ctx.storage.transactionSync(() =>
+        iceChange(core, who, body),
+      );
+      // A committed reservation survives a lost call to the runner. The
+      // existing reservedWake alarm also services native Discord requests.
+      if (body.action === "run") {
+        await this.schedule();
+        if (typeof body.id === "string") {
+          const ticket = {
+            guildId: who.guildId,
+            teamId: who.teamId,
+            id: body.id,
+          };
+          const reserved = core.storage.sql
+            .exec(
+              "SELECT 1 FROM hone_jobs WHERE id=? AND team_id=? AND owner=? AND state='reserved'",
+              ticket.id,
+              ticket.teamId,
+              who.userId,
+            )
+            .toArray().length;
+          if (reserved)
+            this.ctx.waitUntil(
+              iceRunner(this.env, ticket)
+                .start(ticket)
+                .catch(() => {}),
+            );
+        }
+      }
+      return { result } as const;
     } catch (error) {
       if (error instanceof InputError)
         return { error: error.message, denied } as const;
@@ -2809,7 +2882,24 @@ export class Workshop extends DurableObject<Env> {
         if ("error" in saved) return saved;
         // Discord needs the lists. Stride only needs my pick and the goalie count.
         const { mine, as, goalies } = saved.result;
-        return { result: { going: mine, goalies: goalies.length, mine, as } };
+        const jersey =
+          mine &&
+          as !== "goalie" &&
+          suggestSweater(
+            this.leagueCore(),
+            this.serverId(),
+            actor.id,
+            actor.roles,
+          );
+        return {
+          result: {
+            going: mine,
+            goalies: goalies.length,
+            mine,
+            as,
+            ...(jersey && { jersey: true as const }),
+          },
+        };
       }
       // Keep private rooms and phone numbers out of the request ledger.
       const sent =
@@ -6062,7 +6152,11 @@ export class Workshop extends DurableObject<Env> {
     const owner = this.moduleFor(i);
     if (owner)
       return owner.route(
-        { storage: this.ctx.storage, syncStatus: this.syncStatus },
+        {
+          storage: this.ctx.storage,
+          syncStatus: this.syncStatus,
+          env: this.env,
+        },
         i,
         actor,
         computeAccess(actor, this.settings(), this.sharpeningOn()),

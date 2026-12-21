@@ -2024,5 +2024,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
-  { name: "team-0066-usage-credits", run: initCredits },
+  {
+    name: "team-0066-goalie-camera",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(hone_uploads)")
+          .toArray()
+          .some((c) => c.name === "goalie_camera")
+      )
+        sql.exec(
+          "ALTER TABLE hone_uploads ADD COLUMN goalie_camera TEXT CHECK(goalie_camera IS NULL OR json_valid(goalie_camera))",
+        );
+    },
+  },
+  { name: "team-0067-usage-credits", run: initCredits },
 ];

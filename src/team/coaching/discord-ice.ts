@@ -1,0 +1,413 @@
+import { counted, GOING, KIND_NAMES } from "../../copy";
+import { clock, dayLabel } from "../../core/game-clock";
+import { creditWords } from "../../credits/catalog";
+import { escapeMarkdown } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
+import type { MessageRows } from "../../protocol";
+import { filmClock } from "../film-facts";
+import { check, keyOf, row, type Training } from "./discord-controls";
+import {
+  type IceCatalog,
+  type IcePreview,
+  type IcePrint,
+  type IceSession,
+  iceHighlights,
+  iceJumps,
+} from "./ice-api";
+import { printed } from "./ice-prints";
+import { iceCatalog, iceChange } from "./ice-service";
+import { printKey, printLabel, validColor } from "./replay-print";
+import { outcome } from "./video-status";
+
+const unavailable = "Open ice is unavailable.";
+const changed = "Session changed. Choose it again.";
+const expired = "Request expired. Check the session again.";
+const pageSize = 25;
+
+function details(s: IceSession) {
+  return [
+    `${textEmoji("rink")} ${escapeMarkdown(s.venue)} · ${escapeMarkdown(s.surface)}`,
+    `${KIND_NAMES[s.kind]} · <t:${s.startsAt}:f> to <t:${s.endsAt}:t>`,
+    s.going ? `${textEmoji("answer_in")} ${GOING}` : "",
+  ];
+}
+
+function picker(c: Training, events: IceSession[]) {
+  const index = c.arg ? events.findIndex((s) => s.id === c.arg) : 0;
+  check(index >= 0, changed);
+  const page = Math.floor(index / pageSize) * pageSize;
+  const options = events.slice(page, page + pageSize).map((s) => ({
+    label: `${KIND_NAMES[s.kind]} · ${dayLabel(s.startsAt)} · ${clock(s.startsAt)}–${clock(s.endsAt)} PT`,
+    description: [
+      s.going && GOING,
+      s.status && outcome(s.status),
+      s.venue,
+      s.surface,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    value: s.id,
+  }));
+  const newer = events[page - pageSize];
+  const older = events[page + pageSize];
+  return c.page("Open ice", options.length ? [] : ["No recent sessions"], [
+    ...(options.length
+      ? [c.select("ice-session", "Choose a session", options)]
+      : []),
+    row(
+      ...(newer ? [c.button("ice-page", "Newer sessions", newer.id)] : []),
+      ...(older ? [c.button("ice-page", "Older sessions", older.id)] : []),
+      c.button("ice-refresh", "Refresh"),
+      c.home,
+    ),
+  ]);
+}
+
+// The first digest only locates a session. Match the whole choice against
+// the current projection, including the exact jersey and recording edition.
+function choice(c: Training, s: IceSession, p: IcePrint, action: string) {
+  const { guildId, teamId, userId, personId, staff } = c.actor;
+  return `${keyOf(s.id)}.${keyOf([
+    guildId,
+    teamId,
+    userId,
+    personId,
+    staff,
+    s.id,
+    s.replay,
+    s.version,
+    p.number,
+    p.color,
+    p.at,
+    p.mine,
+    p.taken,
+    action,
+  ])}`;
+}
+
+const jersey = (p: IcePrint) => printLabel(printKey(p.number, p.color));
+function jerseys(s: IceSession) {
+  if (!s.replay) return [];
+  return (s.prints ?? [])
+    .filter(
+      (p) =>
+        validColor(p.color) &&
+        printed(p.number) &&
+        Number.isFinite(p.at) &&
+        p.at >= 0 &&
+        p.at < s.endsAt - s.startsAt,
+    )
+    .toSorted((a, b) => Number(!!b.mine) - Number(!!a.mine));
+}
+
+function canChange(s: IceSession, p: IcePrint) {
+  return (
+    !!s.version && !p.taken && (!!p.mine || !s.prints?.some((q) => q.mine))
+  );
+}
+
+function session(
+  c: Training,
+  s: IceSession,
+  anchor?: IcePrint,
+  selected = false,
+) {
+  const prints = jerseys(s);
+  const mine = prints.find((p) => p.mine);
+  const lines = details(s);
+  const rows: MessageRows = [];
+  const links = [c.open("Open session", { ice: s.id })];
+  if (s.replay)
+    links.push(c.open("Watch replay", { reel: s.replay, replay: 0 }));
+  if (s.status) lines.push(outcome(s.status));
+  const review = [
+    s.reviewed !== undefined && counted(s.reviewed, "clip"),
+    s.reviewedSeconds !== undefined &&
+      `${filmClock(s.reviewedSeconds)} reviewed`,
+    s.observations !== undefined && counted(s.observations, "observation"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (review) lines.push(`**Shared review** · ${review}`);
+  if (mine && !(selected && anchor === mine))
+    lines.push(`**Your jersey** · ${jersey(mine)}`);
+  if (mine && s.personal !== undefined)
+    lines.push(`**Personal coaching** · ${counted(s.personal, "observation")}`);
+  const highlights = iceHighlights(s);
+  for (const { name, total, example } of highlights.slice(0, 3)) {
+    lines.push(
+      [`**${name}**`, total, example?.total].filter(Boolean).join(" · "),
+    );
+  }
+  const example = highlights.find((h) => h.example)?.example;
+  if (!selected && example && s.replay)
+    links.push(
+      c.open("My example", {
+        reel: s.replay,
+        replay: example.start,
+        jersey: example.wearer,
+      }),
+    );
+
+  if (prints.length) {
+    const index = anchor ? prints.indexOf(anchor) : 0;
+    check(index >= 0, changed);
+    const start = Math.floor(index / pageSize) * pageSize;
+    const options = prints.slice(start, start + pageSize).map((p) => ({
+      label: jersey(p),
+      description: [
+        filmClock(Math.floor(p.at)),
+        p.mine ? "Your jersey" : p.taken ? "Already matched" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      value: choice(c, s, p, "pick"),
+      default: selected && p === anchor,
+    }));
+    rows.push(c.select("ice-jersey", "Choose a jersey", options, s.id));
+    const previous = prints[start - pageSize];
+    const more = prints[start + pageSize];
+    if (previous || more)
+      rows.push(
+        row(
+          ...(previous
+            ? [
+                c.button(
+                  "ice-more",
+                  "Previous jerseys",
+                  choice(c, s, previous, "page"),
+                ),
+              ]
+            : []),
+          ...(more
+            ? [c.button("ice-more", "More jerseys", choice(c, s, more, "page"))]
+            : []),
+        ),
+      );
+  }
+  const actions = [];
+  if (selected && anchor && s.replay) {
+    lines.push(
+      `**${anchor.mine ? "Your jersey · " : ""}${jersey(anchor)}** · ${filmClock(Math.floor(anchor.at))}`,
+    );
+    const times = iceJumps(anchor, s.endsAt - s.startsAt);
+    for (const at of times)
+      links.push(
+        c.open(
+          times.length === 1
+            ? "Jump to jersey"
+            : `Watch ${filmClock(Math.floor(at))}`,
+          {
+            reel: s.replay,
+            replay: at,
+            jersey: anchor,
+          },
+        ),
+      );
+    if (canChange(s, anchor)) {
+      const verb = anchor.mine ? "unmatch" : "match";
+      lines.push(
+        anchor.mine
+          ? "This removes your match for this recording."
+          : "Only you, Captains and Alternates can see your coaching for this jersey.",
+      );
+      actions.push(
+        c.button(
+          `ice-${verb}`,
+          anchor.mine ? "Remove my match" : "Match my jersey",
+          choice(c, s, anchor, verb),
+          anchor.mine ? 4 : 1,
+        ),
+      );
+    } else if (anchor.taken) lines.push("Already matched");
+    else if (mine && s.version)
+      lines.push("Remove your match before choosing another jersey.");
+    actions.push(c.button("ice-back", "Back to session", s.id));
+  } else {
+    if (s.requestable)
+      actions.push(c.button("ice-ask", "Review request", s.id, 1));
+    if (!s.status && !s.requestable && !s.replay)
+      lines.push("Review unavailable");
+    actions.push(c.button("ice-session", "Refresh", s.id));
+  }
+  rows.push(
+    row(...actions, c.button("ice-page", "Sessions", s.id)),
+    row(...links),
+  );
+  const panel = c.page("Open ice", lines, rows);
+  if (s.replay) panel.data.flags |= 1 << 2; // Suppress embeds.
+  return panel;
+}
+
+// Keep one short-lived preview per account and team in the Workshop's
+// pruned ledger. Neither the server confirmation nor any jersey data goes
+// into a component id. A replay of an older press cannot re-arm it.
+type Pending = {
+  request: IcePreview;
+  interaction: string;
+  scope: string;
+};
+function pendingKey(c: Training) {
+  const { guildId, teamId, userId } = c.actor;
+  return JSON.stringify(["ice-preview", guildId, teamId, userId]);
+}
+function pending(c: Training, s: IceSession) {
+  const saved = c.sql
+    .exec<{ result: string }>(
+      "SELECT result FROM gameday_ops WHERE id=? AND created_at>?",
+      pendingKey(c),
+      (c.actor.now - 15 * 60) * 1000,
+    )
+    .toArray()[0];
+  check(saved, expired);
+  const value = JSON.parse(saved.result) as Pending;
+  check(
+    value.scope === keyOf([c.actor.personId, c.staff]) &&
+      value.request.teamId === c.actor.teamId &&
+      value.request.sessionId === s.id,
+    expired,
+  );
+  return value;
+}
+
+function token(p: IcePreview) {
+  return `${keyOf(p.sessionId)}.${keyOf([p.id, p.confirmation])}`;
+}
+
+function preview(c: Training, s: IceSession) {
+  check(s.requestable, changed);
+  const { core, i } = c.context;
+  c.once(() => {
+    const id = crypto.randomUUID();
+    const request = iceChange(core, c.actor, {
+      action: "preview",
+      sessionId: s.id,
+      id,
+    });
+    check(
+      "confirmation" in request &&
+        request.id === id &&
+        request.teamId === c.actor.teamId &&
+        request.sessionId === s.id,
+      changed,
+    );
+    const value: Pending = {
+      request,
+      interaction: i.id,
+      scope: keyOf([c.actor.personId, c.staff]),
+    };
+    c.sql.exec(
+      "INSERT OR REPLACE INTO gameday_ops(id,result,created_at) VALUES(?,?,?)",
+      pendingKey(c),
+      JSON.stringify(value),
+      c.actor.now * 1000,
+    );
+  });
+  const { request, interaction } = pending(c, s);
+  check(interaction === i.id, expired);
+  if (request.duplicate)
+    return c.page("Already requested", details(s), [
+      row(c.button("ice-back", "Back to session", s.id)),
+    ]);
+  const arg = token(request);
+  return c.page(
+    "Request a review?",
+    [
+      ...details(s),
+      `${creditWords(request.credits)} from ${request.payer === "team" ? "the team" : "your balance"}`,
+      `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
+      "The whole team can watch the recording and see the shared review.",
+      "Only you, Captains and Alternates can see your personal coaching.",
+    ],
+    [
+      row(
+        c.button("ice-cancel", "Cancel", arg),
+        c.button("ice-run", "Request review", arg, 1),
+      ),
+    ],
+  );
+}
+
+function current(c: Training, catalog: IceCatalog, id: string) {
+  const s = catalog.events.find((event) => event.id === id);
+  check(catalog.teamId === c.actor.teamId && s, changed);
+  return s;
+}
+
+function finish(c: Training, s: IceSession, action: string) {
+  let updated: IceCatalog | undefined;
+  c.once(() => {
+    const { core } = c.context;
+    if (action === "ice-run" || action === "ice-cancel") {
+      const { request } = pending(c, s);
+      check(!request.duplicate && token(request) === c.arg, expired);
+      c.sql.exec("DELETE FROM gameday_ops WHERE id=?", pendingKey(c));
+      if (action === "ice-cancel") return;
+      const { id, sessionId, confirmation } = request;
+      const result = iceChange(core, c.actor, {
+        action: "run",
+        id,
+        sessionId,
+        confirmation,
+      });
+      check("events" in result, changed);
+      updated = result;
+      return;
+    }
+    const verb = action === "ice-match" ? "match" : "unmatch";
+    const p = jerseys(s).find((item) => choice(c, s, item, verb) === c.arg);
+    check(
+      p && s.version && canChange(s, p) && !!p.mine === (verb === "unmatch"),
+      "Jerseys changed. Choose again.",
+    );
+    const result = iceChange(core, c.actor, {
+      action: verb,
+      sessionId: s.id,
+      number: p.number,
+      color: p.color,
+      version: s.version,
+    });
+    check("events" in result, changed);
+    updated = result;
+  });
+  return session(c, updated ? current(c, updated, s.id) : s);
+}
+
+export function iceAction(c: Training, action: string) {
+  const { core, i } = c.context;
+  check(c.data.plus && !c.actor.review && i.type === 3, unavailable);
+  const select =
+    action === "ice-jersey" || (action === "ice-session" && !c.arg);
+  check(select ? i.data?.values?.length === 1 && c.value : !i.data?.values);
+  const catalog = iceCatalog(core, c.actor);
+  check(catalog.teamId === c.actor.teamId, unavailable);
+  switch (action) {
+    case "ice":
+    case "ice-page":
+    case "ice-refresh":
+      return picker(c, catalog.events);
+    case "ice-session":
+    case "ice-back":
+      return session(c, current(c, catalog, c.value ?? c.arg));
+    case "ice-jersey": {
+      const s = current(c, catalog, c.arg);
+      const p = jerseys(s).find(
+        (item) => choice(c, s, item, "pick") === c.value,
+      );
+      check(p, changed);
+      return session(c, s, p, true);
+    }
+  }
+  check((i.message?.flags ?? 0) & 64);
+  if (action === "ice-ask") return preview(c, current(c, catalog, c.arg));
+  const [locator] = c.arg.split(".");
+  const s = catalog.events.find((event) => keyOf(event.id) === locator);
+  check(s, changed);
+  if (action === "ice-more") {
+    const p = jerseys(s).find((item) => choice(c, s, item, "page") === c.arg);
+    check(p, changed);
+    return session(c, s, p);
+  }
+  check(["ice-run", "ice-cancel", "ice-match", "ice-unmatch"].includes(action));
+  return finish(c, s, action);
+}

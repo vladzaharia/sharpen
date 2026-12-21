@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RINK_GUIDES } from "../src/core/rink-guides";
 import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import { componentEmoji, textEmoji } from "../src/emojis";
 import { noMentions } from "../src/protocol";
@@ -77,12 +78,17 @@ describe("message rules", () => {
       ).join(),
     ).not.toContain("bare value");
   });
-  it("takes every rink's name, in any pack, as a proper name", () => {
+  it("takes official arena and sheet names as proper names", () => {
     const names = Object.values(PACKS).flatMap((pack) =>
       pack.rinks.map((rink) => rink.name),
     );
     expect(names.length).toBeGreaterThan(40);
     for (const name of names) expect(titleCase(`Open ${name}`)).toBe(false);
+    for (const guide of RINK_GUIDES) {
+      for (const name of [guide.name, ...guide.sheets])
+        expect(titleCase(`Open ${name}`)).toBe(false);
+    }
+    expect(titleCase("Open Main Rink Guide")).toBe(true);
     expect(titleCase("Open Another Name")).toBe(true);
   });
   it("rejects Title Case in labels and keeps defined terms", () => {

@@ -89,7 +89,7 @@ function mine(now, kind) {
       },
     ],
     lastGames: [
-      last(now),
+      last(now, { rink: "Sno-King Renton Large" }),
       last(now - 5 * DAY, { gameId: "g2", opponent: "Hawks", points: 0 }),
       last(now - 9 * DAY, { gameId: "g3", opponent: "Bears", points: 1 }),
     ],
@@ -520,6 +520,16 @@ export default async function ({ browser, origin, output }) {
   await page.getByRole("button", { name: "Edit positions" }).waitFor();
   await assertStyleOrder(page, "profile-form");
   await page.goBack();
+  const venue = page.locator(".profile-games .rink-place-link");
+  assert.equal(await venue.textContent(), "Sno-King Renton Large");
+  const destination = new URL(await venue.getAttribute("href"), origin);
+  assert.equal(destination.pathname, "/apps/player/games/g-final");
+  assert.deepEqual(Object.fromEntries(destination.searchParams), {
+    guild: guildId,
+    origin: "profile",
+    tab: "rink",
+    entry: "venue",
+  });
   await page
     .locator(".profile-last")
     .getByText("Wolves", { exact: true })

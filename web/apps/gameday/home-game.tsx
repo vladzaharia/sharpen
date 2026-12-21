@@ -13,7 +13,7 @@ import type { ScreenProps } from "./frame";
 import { ListNudge, useGameActions } from "./game-actions";
 import { GameChanges } from "./game-changes";
 import { GameExtras } from "./game-extras";
-import { GameLinks, gameLink } from "./game-links";
+import { GameLinks, gameLink, rallyPlaceLink } from "./game-links";
 import { OpenGame } from "./gameday";
 import { Hero } from "./hero";
 import { ListFailure, Page } from "./home";
@@ -258,6 +258,7 @@ function Day({
     <AppPage className="gd-page">
       <Hero
         game={game}
+        rinkAction={rallyPlaceLink(guild, game.teamId, game, "hero")}
         replies={online && !roll && game.people.length ? standing : undefined}
       />
       <div className="app-content gd-work">

@@ -12,7 +12,7 @@ from .evidence import batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames
 from .highlights import candidate_event, highlight
 from .packet import packet
-from .providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, Meters, Transport, post
+from .providers import OPENAI_LIMIT, VERIFICATION_LIMIT, Meters, Transport, post
 
 __all__ = ["ReviewError", "review"]
 
@@ -48,10 +48,7 @@ def review(
     if not isinstance(clips, list) or not isinstance(output_dir, (str, os.PathLike)):
         raise ReviewError("invalid_clip")
     maximum = options["maxClips"]
-    if (
-        maximum * OPENAI_LIMIT > options["openaiMicros"]
-        or maximum * ANTHROPIC_LIMIT > options["anthropicMicros"]
-    ):
+    if maximum * (OPENAI_LIMIT + VERIFICATION_LIMIT) > options["openaiMicros"]:
         raise ReviewError("insufficient_budget")
     registry = topics()
     meters = Meters()
@@ -67,9 +64,7 @@ def review(
             if not eligible(clip) or clip["id"] in seen:
                 continue
             seen.add(clip["id"])
-            if clip["angle"] == "goalie" and (
-                scope.kind == "scrimmage" or scope.level != "own"
-            ):
+            if clip["angle"] == "goalie" and not scope.goalies:
                 continue
             actors = tracks(clip, scope)
             if not scope.session and (
@@ -114,12 +109,12 @@ def review(
                 result.append(agreed)
     except ReviewError as failure:
         failure.openaiMicros = meters.openai
-        failure.anthropicMicros = meters.anthropic
+        failure.verificationMicros = meters.verification
         raise
     except (OSError, RuntimeError, ValueError, TypeError, OverflowError):
         error = ReviewError("invalid_clip")
         error.openaiMicros = meters.openai
-        error.anthropicMicros = meters.anthropic
+        error.verificationMicros = meters.verification
         raise error from None
     return {
         "clips": result,
@@ -128,5 +123,5 @@ def review(
         **({"crossChecks": meters.checks} if meters.checks != reviewed else {}),
         **({"measurements": measurements} if options.get("measureReview") is True else {}),
         "openaiMicros": meters.openai,
-        "anthropicMicros": meters.anthropic,
+        "verificationMicros": meters.verification,
     }

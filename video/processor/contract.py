@@ -8,15 +8,25 @@ from typing import Any
 
 from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
-from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, credentials
-from reviewer.screen_providers import PROVIDER_LIMIT
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, credentials
+from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
-VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
-REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"}
+EXTRA = 40
+VISION_FIELDS = {
+    "kind",
+    "level",
+    "expectedSide",
+    "numbers",
+    "jerseyColors",
+    "maxClips",
+    "openIce",
+}
+REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "openaiKey"}
 JOB_FIELDS = REVIEW_FIELDS | {
     "screenWindows",
+    "profile",
     "archiveFirst",
     "windowSeconds",
     "startsAt",
@@ -58,18 +68,30 @@ def decode(body: bytes) -> Record:
     return result
 
 
+def own_replay(job: Record) -> bool:
+    kind = job.get("kind")
+    return job.get("level") == "own" and (
+        kind in ("game", "playoff", "scrimmage")
+        or (kind == "practice" and job.get("openIce") is True)
+    )
+
+
 def validate(job: Record) -> Scope:
     require(job.keys() <= JOB_FIELDS)
     scope = settings(job)
+    recording = job.get("recording")
+    if scope.open_ice:
+        require(
+            job.get("archiveFirst") is True
+            and "screenWindows" in job
+            and job.get("feeds") == []
+            and isinstance(recording, dict)
+            and recording.get("view") == "pano"
+        )
     if "windowSeconds" in job:
         require(integer(job["windowSeconds"], 86400) and job["windowSeconds"] > 0)
     if "archiveFirst" in job:
-        require(
-            job["archiveFirst"] is True
-            and scope.level == "own"
-            and scope.kind in ("game", "playoff", "scrimmage")
-            and job.get("upgrade") is False
-        )
+        require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
     credentials(job)
     topics()
     limit = job["maxClips"]
@@ -82,19 +104,19 @@ def validate(job: Record) -> Scope:
         and type(job.get("upgrade")) is bool
     )
     numbers = job.get("numbers")
+    per_batch = sum(limits(job.get("profile", "focused")))
     screening = 0
     if "screenWindows" in job:
         count = job["screenWindows"]
         require(
             not job["upgrade"]
             and integer(count, 1800)
-            and count == (job["endsAt"] - job["startsAt"] + 7) // 8
+            and count > 0
         )
-        screening = ((count + 3) // 4) * PROVIDER_LIMIT
+        screening = ((count + 3) // 4) * per_batch
     require(
         limit > 0
-        and job["openaiMicros"] >= OPENAI_LIMIT * limit + screening
-        and job["anthropicMicros"] >= ANTHROPIC_LIMIT * limit + screening,
+        and job["openaiMicros"] >= (OPENAI_LIMIT + VERIFICATION_LIMIT) * limit + screening,
         "insufficient_budget",
     )
     require(
@@ -127,14 +149,7 @@ def validate(job: Record) -> Scope:
             and (
                 "panorama" not in feed or (feed["angle"] == "rink" and feed["panorama"] is True)
             )
-            and (
-                feed["angle"] == "rink"
-                or (
-                    feed["angle"] == "goalie"
-                    and scope.kind != "scrimmage"
-                    and scope.level == "own"
-                )
-            )
+            and (feed["angle"] == "rink" or (feed["angle"] == "goalie" and scope.goalies))
             and numeric(feed["offset"], -1800, seconds)
             and integer(feed["seconds"], 14400)
             and feed["seconds"] > 0
@@ -142,10 +157,14 @@ def validate(job: Record) -> Scope:
             "invalid_input",
         )
     if job["upgrade"]:
-        require(scope.level == "deep" and not job["downloads"] and not job["footageMinutes"])
+        require(
+            scope.level == "deep"
+            and limit <= EXTRA
+            and not job["downloads"]
+            and not job["footageMinutes"]
+        )
         return scope
 
-    recording = job.get("recording")
     if recording is not None:
         require(
             isinstance(recording, dict)
@@ -162,6 +181,23 @@ def validate(job: Record) -> Scope:
         )
     else:
         require(job["downloads"] == 0 and feeds, "invalid_input")
+    if "screenWindows" in job:
+        # A dedicated net camera can fund just its intersection with the
+        # eight-second game clock. Mixed sources must fund the whole clock.
+        full = (seconds + 7) // 8
+        if job["screenWindows"] != full:
+            require(
+                not recording
+                and len(feeds) == 1
+                and feeds[0]["angle"] == "goalie"
+                and not job.get("archiveFirst")
+                and len(scope.links) == 1
+                and all(scope.links.values())
+                and type(feeds[0]["offset"]) is int
+            )
+            offset = feeds[0]["offset"]
+            end = min(seconds, offset + feeds[0]["seconds"])
+            require(job["screenWindows"] == (end + 7) // 8 - max(0, offset) // 8)
     total = sum(f["seconds"] for f in feeds) + (seconds if recording else 0)
     require(total <= job["footageMinutes"] * 60, "input_limit")
     return scope

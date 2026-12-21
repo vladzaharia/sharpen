@@ -11,7 +11,7 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
-import { MANAGE_FILM } from "../../../../src/copy";
+import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import {
   exampleFor,
   lessons,
@@ -33,6 +33,7 @@ import { goaliePace } from "../../../../src/training/summary";
 import { dayLabel, plural } from "../../../team/format";
 import { sampleScope } from "../card";
 import { iceTime } from "../data";
+import { Development } from "../development";
 import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
@@ -419,7 +420,10 @@ function Coaching({ selection }: { selection: Selection }) {
 
 export function reportScope(props: Props) {
   const { data, staff, filters, change, page, detail, busy } = props;
-  const goalies = page === "goalies" || detail === "goalie";
+  const goalies =
+    page === "goalies" ||
+    detail === "goalie" ||
+    (!staff && data.practice.position === "goalie");
   const reviews = reviewHistory(data, staff);
   const all = profiles({ ...data, reviews }, staff, goalies);
   // Archive recaps create player profiles before there are any reviewed
@@ -542,8 +546,43 @@ export function Reports({
     );
   }
   if (!subject) {
-    if (goalies && page === "goalies" && !filters.subject) return heading;
     const stale = filters.subject || filters.game || filters.topic;
+    if (!stale && !staff)
+      return (
+        <>
+          {heading}
+          <div className="hp-columns">
+            <div className="hone-column">
+              <Development {...props} />
+            </div>
+            <section className="hone-stack">
+              <Empty
+                action={
+                  goalies ? (
+                    <Button onClick={() => go("camera")}>
+                      {UPLOAD_GOALIE_CLIP}
+                    </Button>
+                  ) : (
+                    <Button onClick={() => go("onice")}>OnIce sessions</Button>
+                  )
+                }
+              >
+                {goalies
+                  ? "No goalie footage reviewed."
+                  : "No observations yet."}
+              </Empty>
+              {coaching && (
+                <Button onClick={() => go("onice", "skills")}>
+                  All skills
+                </Button>
+              )}
+              {data.replays?.length ? (
+                <Button onClick={() => go("replays")}>Game replays</Button>
+              ) : null}
+            </section>
+          </div>
+        </>
+      );
     return (
       <>
         {heading}

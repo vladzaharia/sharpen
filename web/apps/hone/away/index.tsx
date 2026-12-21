@@ -149,7 +149,7 @@ export function TrainAway({
     show({ tab, top: 0 }, "tab");
   }
   function library() {
-    changeFilters((all) => ({ ...all, library: {} }));
+    changeFilters((all) => ({ ...all, library: { role } }));
     show({ tab: "library", top: 0 });
   }
   function back() {
@@ -252,6 +252,7 @@ export function TrainAway({
           </Heading>
           <Preview
             {...actions}
+            role={role}
             state={state}
             plan={plan}
             customize={tools.editRoutine}

@@ -18,7 +18,7 @@ import {
   serverZone,
   spSettings,
 } from "./settings";
-import { localDate, mondayOf } from "./time";
+import { localDate, mondayOf, oldestIceWeek } from "./time";
 import {
   kindOf,
   type Pack,
@@ -54,7 +54,13 @@ export async function stickPuckTick(core: Core): Promise<void> {
       const current = mondayOf(
         localDate(Math.floor(Date.now() / 1000), pack.timeZone),
       );
-      for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
+      // Only the public snapshot survives the week. The post and player
+      // choices still expire on the first tick after Monday starts.
+      core.storage.sql.exec(
+        "DELETE FROM sp_weeks WHERE week_start < ?",
+        oldestIceWeek(current),
+      );
+      for (const table of ["sp_arenas", "sp_going"])
         core.storage.sql.exec(
           `DELETE FROM ${table} WHERE week_start < ?`,
           current,

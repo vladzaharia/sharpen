@@ -13,6 +13,7 @@ import type { MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
 import { applyPractice } from "./practice";
 import type { PracticeChange } from "./practice-api";
+import { positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
 import { challenge } from "./service";
 import type { Metric } from "./topics";
@@ -64,7 +65,10 @@ export class Training {
     readonly actor: CoachingActor,
     readonly captain: boolean,
   ) {
-    this.data = honeView(context.core.storage.sql, actor);
+    this.data = positionView(
+      honeView(context.core.storage.sql, actor),
+      actor.staff,
+    );
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
   }
@@ -125,12 +129,18 @@ export class Training {
       | { scout: string; key: Metric }
       | { matchup: string }
       | { example: string; key: string }
-      | { reel: string; replay: number }
+      | { ice: string }
+      | {
+          reel: string;
+          replay: number;
+          jersey?: { number: number; color: number };
+        }
       | { session: number | string }
       | { scrimmage: string; number?: number; replay?: number }
       | "replays"
-      | { away: string }
+      | { away: string; role?: "goalie" | "skater" }
       | "goalies"
+      | "camera"
       | "watch"
       | "coaching"
       | "library"
@@ -176,10 +186,20 @@ export class Training {
       url.searchParams.set("section", "example");
       url.searchParams.set("game", section.example);
       url.searchParams.set("detail", section.key);
+    } else if ("ice" in section) {
+      check(this.data.plus && !this.actor.review);
+      url.searchParams.set("section", "ice");
+      url.searchParams.set("detail", section.ice);
     } else if ("reel" in section) {
       url.searchParams.set("section", "replays");
       url.searchParams.set("game", section.reel);
       url.searchParams.set("replay", String(section.replay));
+      if (section.jersey) {
+        check(this.data.plus && !this.actor.review);
+        const { number, color } = section.jersey;
+        url.searchParams.set("perspective", "player");
+        url.searchParams.set("detail", `${number}.${color}`);
+      }
     } else if ("focus" in section) {
       url.searchParams.set("section", "focus");
       url.searchParams.set("detail", section.focus);
@@ -187,6 +207,7 @@ export class Training {
     } else if ("away" in section) {
       url.searchParams.set("section", "away");
       url.searchParams.set("detail", section.away);
+      if (section.role) url.searchParams.set("role", section.role);
     } else if ("scrimmage" in section) {
       url.searchParams.set("section", "scrimmages");
       url.searchParams.set("game", section.scrimmage);
@@ -227,7 +248,7 @@ export class Training {
 
   // Workshop.handle wraps the entire press. The nested ledger protects a
   // duplicate delivery without caching a roster, plan, review or old grant.
-  private once(write: () => void) {
+  once(write: () => void) {
     const { teamId, userId, staff } = this.actor;
     const { core, i } = this.context;
     runMutation(
@@ -255,11 +276,13 @@ export class Training {
         change,
       );
     });
+    if (change.op === "position")
+      this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   update(write: () => void) {
     this.once(write);
-    this.data = honeView(this.sql, this.actor);
+    this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   dispute(game: string) {

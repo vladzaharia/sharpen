@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -15,6 +16,7 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
   clipSources,
+  positionView,
   profiles,
 } from "../../../src/team/coaching/practice-reads";
 import { keyOf } from "../../../src/team/coaching/report-key";
@@ -50,8 +52,14 @@ const Review = lazy(async () => ({
 const Scrimmages = lazy(async () => ({
   default: (await import("./scrimmages")).Scrimmages,
 }));
+const IceFilm = lazy(async () => ({
+  default: (await import("./ice")).IceFilm,
+}));
 const Replays = lazy(async () => ({
   default: (await import("./replay")).Replays,
+}));
+const Camera = lazy(async () => ({
+  default: (await import("./video/camera")).Camera,
 }));
 const Film = lazy(async () => ({
   default: (await import("./video")).VideoDesk,
@@ -110,7 +118,17 @@ function Workspace({ guild, team, staff, picker }: Props) {
           : { page, detail },
     );
   };
-  const data = query.data;
+  const requested =
+    visit.role ??
+    (page === "goalies" || detail === "goalie"
+      ? "goalie"
+      : detail === "skater"
+        ? "skater"
+        : undefined);
+  const data = useMemo(
+    () => query.data && positionView(query.data, staff, requested),
+    [query.data, staff, requested],
+  );
   useEffect(() => {
     if (
       !query.isFetchedAfterMount ||
@@ -158,7 +176,12 @@ function Workspace({ guild, team, staff, picker }: Props) {
   const surface = page === "scrimmages" && at !== undefined ? "replays" : page;
   useLayoutEffect(() => {
     // Practice and Review restore their own scroll positions.
-    if (surface === "focus" || surface === "video" || surface === "replays")
+    if (
+      surface === "focus" ||
+      surface === "video" ||
+      surface === "camera" ||
+      surface === "replays"
+    )
       pane.current?.closest(".app-page")?.scrollTo(0, 0);
   }, [surface, pane]);
   if (query.error)
@@ -265,7 +288,8 @@ function Workspace({ guild, team, staff, picker }: Props) {
       : undefined;
   const screen = () => {
     // Old bookmarks and widget links must follow the current app’s role.
-    if (staff && (page === "log" || page === "away")) return home;
+    if (staff && (page === "log" || page === "away" || page === "development"))
+      return home;
     if (page === "focus") {
       if (!plus || !data.learning) return home;
       return (
@@ -284,13 +308,15 @@ function Workspace({ guild, team, staff, picker }: Props) {
       );
     }
     const goalie =
+      data.practice.position === "goalie" ||
       visit.role === "goalie" ||
       page === "goalies" ||
       ((page === "library" || page === "onice") && detail === "goalie");
     const netReview = plus && profiles(data, staff, true).length > 0;
     if (page === "watch" && !clipSources(data, staff).length) return home;
     if (
-      (page === "goalies" && detail === "findings" && netReview) ||
+      (page === "goalies" && detail === "findings" && plus) ||
+      page === "development" ||
       page === "path" ||
       page === "findings" ||
       page === "coaching" ||
@@ -298,7 +324,10 @@ function Workspace({ guild, team, staff, picker }: Props) {
     ) {
       if (
         !plus &&
-        (page === "findings" || page === "coaching" || page === "watch")
+        (page === "findings" ||
+          page === "coaching" ||
+          page === "watch" ||
+          page === "development")
       )
         return home;
       return (
@@ -360,7 +389,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
           key={JSON.stringify([detail, visit.role])}
           data={data}
           receivedAt={query.dataUpdatedAt}
-          role={visit.role}
+          role={visit.role ?? data.practice.position}
           resume={filters?.away}
           ice={(id, away) => {
             navigate({ page: "path", detail: id }, { away });
@@ -370,6 +399,34 @@ function Workspace({ guild, team, staff, picker }: Props) {
           send={send}
           onBack={back}
         />
+      );
+    if (page === "ice")
+      return plus ? (
+        <IceFilm
+          guild={guild}
+          team={team}
+          staff={staff}
+          session={detail}
+          select={(detail) => select({ page: "ice", detail }, "replace")}
+          refresh={async () => {
+            await query.refetch({ throwOnError: true });
+          }}
+          watch={(game, at, number, color) =>
+            navigate({
+              page: "replays",
+              game,
+              at,
+              ...(number !== undefined &&
+                color !== undefined && {
+                  detail: `${number}.${color}`,
+                  playerView: true,
+                }),
+            })
+          }
+          onBack={back}
+        />
+      ) : (
+        home
       );
     if (
       plus &&
@@ -420,13 +477,34 @@ function Workspace({ guild, team, staff, picker }: Props) {
           onBack={back}
         />
       );
+    if (page === "camera")
+      return plus ? (
+        <Camera
+          guild={guild}
+          gameId={game}
+          select={(game) => select({ page: "camera", game })}
+          visit={navigate}
+          data={data}
+          staff={staff}
+          go={go}
+          onBack={back}
+          refresh={() => query.refetch()}
+        />
+      ) : (
+        home
+      );
     if (plus && staff && page === "video")
       return (
         <Film
+          scouting={detail === "scouting"}
+          openReport={(id) => go("scouting", keyOf(id))}
           guild={guild}
           data={data}
+          gameId={game}
+          select={(game) => select({ page: "video", game })}
           onBack={back}
           refresh={() => void query.refetch()}
+          camera={(game) => navigate({ page: "camera", game })}
           save={write}
           busy={busy}
         />

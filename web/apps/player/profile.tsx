@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { lazy, useState } from "react";
 import { MY_PROFILE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
@@ -16,23 +16,17 @@ import { Failure, RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
-import {
-  meQuery,
-  type PlayerMe,
-  type PlayerProfile,
-  personQuery,
-  type Read,
-} from "./api";
+import { meQuery, type PlayerMe, personQuery, type Read } from "./api";
 import { PlayerApp } from "./app";
 import { Claims, PlayerTeams } from "./claims";
-import { GameDetailsLink } from "./game-link";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   clubsOf,
   ProfileIdentity,
   type ProfileTarget,
-  played,
 } from "./profile-identity";
 import { RegisterDialog } from "./register";
+import { LastGames, played } from "./season";
 import {
   ANSWER_WORDS,
   clock,
@@ -43,73 +37,10 @@ import {
   PlayerEmpty,
   PlayerLoading,
   playerSearch,
-  plural,
   profileTeams,
   useProfileWrite,
   WaitlistLine,
 } from "./shared";
-
-type Person = PlayerMe | PlayerProfile;
-type Clubs = ReturnType<typeof clubsOf>;
-
-function LastGames({ person, clubs }: { person: Person; clubs: Clubs }) {
-  const zone = person.timeZone ?? DEFAULT_TIMEZONE;
-  if (!person.lastGames.length) return null;
-  return (
-    <section className="profile-games profile-panel">
-      <h2>Last games</h2>
-      <ol className="profile-list" aria-label="Last games">
-        {person.lastGames.map((game) => {
-          const club =
-            clubs.length > 1
-              ? clubs.find((team) => team.id === game.teamId)
-              : null;
-          return (
-            <li key={game.gameId}>
-              <GameDetailsLink
-                className="profile-last"
-                origin="profile"
-                gameId={game.gameId}
-              >
-                <Crest
-                  team={{
-                    name: game.opponent,
-                    logoUrl: game.opponentLogo,
-                    colour: game.opponentColor,
-                  }}
-                  size={32}
-                  decorative
-                />
-                <span className="profile-last__vs">
-                  <b>{game.opponent}</b>
-                  <span>
-                    {club && `${club.name} · `}
-                    <time
-                      dateTime={new Date(game.startsAt * 1000).toISOString()}
-                    >
-                      {dateShort(game.startsAt, zone)}
-                    </time>
-                  </span>
-                </span>
-                <span className="profile-last__score">
-                  {game.score && <b>{game.score}</b>}
-                  <span>
-                    {game.goalie
-                      ? plural(game.saves, "save")
-                      : game.points
-                        ? plural(game.points, "point")
-                        : "No points"}
-                  </span>
-                </span>
-                <ChevronRight aria-hidden size={18} />
-              </GameDetailsLink>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
-}
 
 function NextGame({
   person,
@@ -173,7 +104,9 @@ function NextGame({
               vs {theirTeam.name}
             </b>
           )}
-          {game.place && <span>{game.place}</span>}
+          {game.place && (
+            <span>{gamePlaceLink(game, "profile") ?? game.place}</span>
+          )}
         </div>
         <div className="profile-answer">
           <span>{mine ? "My answer" : person.name}</span>
@@ -375,7 +308,12 @@ function Body(props: ProfileTarget) {
                   </PlayerEmpty>
                 </section>
               )}
-              <LastGames person={person} clubs={clubs} />
+              <LastGames
+                games={person.lastGames}
+                clubs={clubs}
+                zone={person.timeZone}
+                origin="profile"
+              />
             </div>
             {self && (
               <aside className="profile-details" aria-label="Player details">

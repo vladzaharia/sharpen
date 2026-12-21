@@ -11,6 +11,7 @@ import {
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
+import { roomRefresh } from "../../rinks/room";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Empty, Failure, focusAfterDialog } from "../../ui";
@@ -39,6 +40,7 @@ function personalRows(
   zone: string,
   now: number,
   guild: string,
+  csrf: string,
 ) {
   const rows: CalendarItem[] = [];
   for (const item of items) {
@@ -64,7 +66,7 @@ function personalRows(
             : undefined,
         teamId: game.teamId,
         marker: gameMarker(game),
-        row: <CalendarGame row={game} now={now} />,
+        row: <CalendarGame row={game} now={now} csrf={csrf} />,
       });
     } else if (item.type === "event") {
       const { event } = item;
@@ -138,6 +140,16 @@ function StrideCalendar({ home }: { home: boolean }) {
     enabled: !!types,
     retry: false,
     refetchOnMount: "always",
+    refetchInterval: ({ state }) => {
+      const id = search.replyGame;
+      if (!id || state.error) return false;
+      const item = state.data?.items.find(
+        (row) => row.type === "game" && row.game.id === id,
+      );
+      return item?.type === "game" && !item.game.guest
+        ? roomRefresh(item.game.room)
+        : false;
+    },
   });
   const read =
     types &&
@@ -146,7 +158,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     query.data?.guildId === guild
       ? query.data
       : undefined;
-  const ice = useCalendarIce(guild, { from, to });
+  const ice = useCalendarIce(guild, { from, to }, !home);
   const zone = read?.timeZone ?? ice.timeZone ?? profileZone;
   const clock = read?.serverClock ?? ice.serverClock;
   const entries = read?.items ?? [];
@@ -165,7 +177,7 @@ function StrideCalendar({ home }: { home: boolean }) {
   useLayoutEffect(() => {
     if (clock && today !== serverDay) setToday(serverDay);
   }, [today, serverDay, clock]);
-  const items = personalRows(entries, zone, now, guild);
+  const items = personalRows(entries, zone, now, guild, read?.csrf ?? "");
   const teams = read?.teams ?? [];
   const filters = calendarFilters(search, { items, teams, ice, sharpening });
   const selected =

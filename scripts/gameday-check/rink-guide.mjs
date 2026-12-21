@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mockHone } from "../hone-browser-fixture.mjs";
+import { gameId } from "../hone-replay-fixture.mjs";
+import { hero, PINNED_NOW } from "../player-checks/fixture.mjs";
 
 /** Captain view, regular player report and a later official posting on the existing game poll. */
 export async function run(h, size) {
@@ -35,6 +38,9 @@ export async function run(h, size) {
       return route.fulfill({ json: { room: game.room } });
     });
     await page.goto(`${h.url(`/${game.id}`)}&tab=game`);
+    const preview = page.locator(".rg-game-venue .rg-preview-plan");
+    await preview.locator('[data-place="r2"][data-sheet]').waitFor();
+    assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide" }).click();
     await page.locator(".rg-map").waitFor();
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
@@ -110,6 +116,64 @@ export async function run(h, size) {
       .waitFor();
     await page.getByText("Locker room 11", { exact: true }).first().waitFor();
     assert.equal(reports.length, 1);
+    assert.deepEqual(t.errors, []);
+  } finally {
+    await t.context.close();
+  }
+  await completedScrimmage(h, size);
+}
+
+async function completedScrimmage(h, size) {
+  const t = await h.open(size);
+  const { page, server } = t;
+  try {
+    const traffic = await mockHone(t, h.origin, {
+      staff: true,
+      tier: "plus",
+      scenario: "final",
+    });
+    const { id, startsAt, endsAt, opponent } = hero("final", PINNED_NOW).game;
+    const team = server.teams[0];
+    const date = h.clubDate(startsAt);
+    server.games = [
+      h.game(id, {
+        team,
+        teamId: team.id,
+        now: PINNED_NOW,
+        kind: "scrimmage",
+        rink: "KCI Smrt",
+        status: "final",
+        method: "smart",
+        honeEnabled: true,
+        opponent,
+        startsAt,
+        endsAt,
+        date,
+      }),
+    ];
+    await page.goto(
+      `${h.url("/team/calendar")}&team=${team.id}&day=${date}&mode=all&view=agenda&types=team`,
+    );
+    await page
+      .locator(`[data-calendar-key="game-${id}"] .calendar-overview`)
+      .click();
+    const overview = page.locator(".calendar-details");
+    const replay = '[href*="section=replays"]';
+    const target = (a) => new URL(a, h.origin).searchParams.get("game");
+    assert.equal(
+      target(await overview.locator(replay).getAttribute("href")),
+      gameId,
+    );
+    await overview.getByRole("link", { name: "Game details" }).click();
+    await page.locator(".gd-information").waitFor();
+    await page
+      .locator('.rg-game-venue [data-place="r2"][data-sheet]')
+      .waitFor();
+    await page.locator(".gd-game-extras").locator(replay).waitFor();
+    const link = page.locator(replay);
+    assert.equal(await link.count(), 1);
+    assert.equal(target(await link.getAttribute("href")), gameId);
+    assert.deepEqual(traffic.replays, []);
     assert.deepEqual(t.errors, []);
   } finally {
     await t.context.close();

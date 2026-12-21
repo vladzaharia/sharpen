@@ -43,6 +43,7 @@ import {
   goalieLine,
   skaterLine,
 } from "../../../brand/game-figures";
+import { RinkPlace } from "../../../rinks/place";
 import { dayLabel, plural, stamp } from "../../../team/format";
 import { opportunityFor } from "../learning";
 import { PlayerSpacing } from "../observations";
@@ -66,7 +67,7 @@ import {
   type Surface,
   scout,
 } from "./model";
-import { Overall } from "./overall";
+import { myOpenIce, Overall } from "./overall";
 import styles from "./personal.css?url";
 import { opponentCues } from "./preparation";
 import { ScrimmageFilm } from "./scrimmage-film";
@@ -135,6 +136,21 @@ export function GamePicker({
       />
     </Field>
   );
+}
+
+export function GameRink({
+  data,
+  game,
+}: {
+  data: Surface["data"];
+  game: string;
+}) {
+  const rink = [data.next, data.last].find((g) => g?.id === game)?.rink;
+  return rink ? (
+    <span className="hr-meta hr-scope">
+      <RinkPlace rink={rink}>{rink}</RinkPlace>
+    </span>
+  ) : null;
 }
 
 function Identity({
@@ -391,13 +407,16 @@ export function Preparation({ surface }: { surface: Surface }) {
     <div className="hr-grid hr-personal">
       <PersonalStyles />
       <div className="hr-stack">
-        <Identity
-          self
-          name={mine?.name ?? me?.name ?? data.name}
-          number={mine?.number ?? me?.number}
-          spot={game.kind === "scrimmage" ? null : game.spot}
-          detail={`${game.title} · ${stamp(game.startsAt)}`}
-        />
+        <div className="hr-spread">
+          <Identity
+            self
+            name={mine?.name ?? me?.name ?? data.name}
+            number={mine?.number ?? me?.number}
+            spot={game.kind === "scrimmage" ? null : game.spot}
+            detail={`${game.title} · ${stamp(game.startsAt)}`}
+          />
+          <GameRink data={data} game={game.id} />
+        </div>
         <GameCues surface={surface} game={game.id} />
         {brief?.source === "scout" ? (
           opponent?.first
@@ -543,15 +562,19 @@ export function PlayerReview({
     const color =
       jersey?.color ??
       (jersey && validColor(sweater) ? shirtColors[sweater] : undefined);
+    const place = date && <GameRink data={data} game={date.id} />;
     return (
       <header className="hr-grid hr-bio">
         {reports?.picker || (
-          <Identity
-            number={jersey?.number}
-            name={name}
-            self={!staff}
-            detail={[color, detail].filter(Boolean).join(" · ")}
-          />
+          <div className="hr-spread">
+            <Identity
+              number={jersey?.number}
+              name={name}
+              self={!staff}
+              detail={[color, detail].filter(Boolean).join(" · ")}
+            />
+            {place}
+          </div>
         )}
         <GamePicker
           showLabel={!!reports?.picker}
@@ -568,6 +591,7 @@ export function PlayerReview({
               .join(" · ")}
           </span>
         )}
+        {reports?.picker && place}
       </header>
     );
   };
@@ -588,6 +612,15 @@ export function PlayerReview({
     );
   }
   const date = game ? dates.find((d) => d.id === game) : dates[0];
+  const openIce = !game && !reviewed.length ? myOpenIce(surface) : null;
+  if (!date && openIce)
+    return (
+      <div className="hr-grid hr-personal">
+        <PersonalStyles />
+        {reports?.picker}
+        {openIce}
+      </div>
+    );
   if (!date)
     return (
       <Empty>
@@ -681,6 +714,7 @@ export function PlayerReview({
         )}
       </div>
       <div className="hr-stack hr-skating">
+        {openIce}
         {chart && review && facts && session && (
           <>
             <Measured review={review} facts={facts} chart />

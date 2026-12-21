@@ -325,6 +325,23 @@ export default async function ({ browser, origin, output }) {
     );
   };
   await assertFilters();
+  const venue = page.locator('a.rink-place-link[href*="/games/r1?"]');
+  await venue.focus();
+  await page.keyboard.press("Enter");
+  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
+    ...Object.fromEntries(filtered.searchParams),
+    origin: "games",
+    tab: "rink",
+    entry: "venue",
+  });
+  assert.equal(
+    await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
+    0,
+  );
+  await page.getByRole("link", { name: "Back to Games" }).click();
+  await assertFilters();
+  await venue.and(page.locator(":focus")).waitFor();
   for (const back of ["browser", "header"]) {
     await rowLink.focus();
     await page.keyboard.press("Enter");

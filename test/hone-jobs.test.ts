@@ -19,8 +19,15 @@ import {
   getBudget,
   quoteBudget,
 } from "../src/team/coaching/budget";
-import { emptyUsage, totalCost } from "../src/team/coaching/budget-pricing";
+import {
+  emptyUsage,
+  openaiPacket,
+  screenRates,
+  totalCost,
+  verificationPacket,
+} from "../src/team/coaching/budget-pricing";
 import { clipLocation, evidence } from "../src/team/coaching/evidence";
+import { type FilmProfile, filmLimits } from "../src/team/coaching/film-limits";
 import {
   commitReceipt,
   jobs,
@@ -40,6 +47,7 @@ import {
   type Runtime,
   uploadPath,
 } from "../src/team/coaching/resources";
+import { envelope } from "../src/team/coaching/runner";
 import { challenge } from "../src/team/coaching/service";
 import { acceptPart, receivedPart } from "../src/team/coaching/uploads";
 import type {
@@ -83,7 +91,6 @@ const rates: BudgetConfig & { guildId: string } = {
   perIngestMicros: 5_000,
   perAttemptMicros: 75_000,
   openaiMicros: 100_000_000,
-  anthropicMicros: 100_000_000,
   footageMinutes: 240,
   downloads: 3,
   downloadMinutes: 90,
@@ -95,8 +102,15 @@ const runtime: Runtime = {
   HONE_LIVEBARN_EMAIL: "",
   HONE_LIVEBARN_PASSWORD: "",
   HONE_OPENAI_API_KEY: "test-only",
-  HONE_ANTHROPIC_API_KEY: "test-only",
 };
+const pair = openaiPacket + verificationPacket;
+// Independent expectations for 450 eight-second windows in 113 batches.
+const prices = {
+  balanced: { action: 15_000, wide: 1_500 },
+  detailed: { action: 15_000, wide: 15_000 },
+};
+const fullScreen = (profile: FilmProfile) =>
+  113 * (prices[profile].action + prices[profile].wide);
 const clubs = [
   { id: JSON.stringify(["club", "a"]), name: "North" },
   { id: JSON.stringify(["club", "b"]), name: "South" },
@@ -108,9 +122,12 @@ const colors = {
 };
 const skater = { personId: "t-a", number: 17, goalie: false };
 const recording = { venue: "Arena", surface: "East", view: "auto" } as const;
+let serial = 0;
+const requestId = () =>
+  `10000000-0000-4000-8000-${String(++serial).padStart(12, "0")}`;
 function own(): RunRequest {
   return {
-    id: crypto.randomUUID(),
+    id: requestId(),
     gameId: "game",
     level: "own",
     feeds: [],
@@ -120,7 +137,7 @@ function own(): RunRequest {
 }
 function scout(level: "medium" | "deep" = "medium"): RunRequest {
   return {
-    id: crypto.randomUUID(),
+    id: requestId(),
     level,
     fixture,
     feeds: [],
@@ -129,27 +146,44 @@ function scout(level: "medium" | "deep" = "medium"): RunRequest {
   };
 }
 
+const reviews = [
+  ["medium", "balanced", 48],
+  ["deep", "detailed", 120],
+  ["game", "detailed", 384],
+  ["playoff", "detailed", 384],
+  ["scrimmage", "detailed", 96],
+  ["practice", "balanced", 144],
+  ["skills", "detailed", 60],
+] as const;
+type Review = (typeof reviews)[number][0];
+function review(sql: SqlStorage, type: Review) {
+  if (type === "medium" || type === "deep") return scout(type);
+  const request = own();
+  const kind = type === "skills" ? "practice" : type;
+  sql.exec("UPDATE games SET kind=? WHERE id='game'", kind);
+  if (kind === "practice" || kind === "scrimmage")
+    request.assignment = {
+      expectedSide: "home",
+      numbers: [{ ...skater, color: 9 }],
+    };
+  if (type === "skills") request.skills = true;
+  return request;
+}
+
 // Each caller gets a separate transaction. A thrown refusal must roll back even
 // when the test goes on to inspect the ledger or submit a corrected request.
-function harness(storage: DurableObjectStorage) {
+function harness(storage: DurableObjectStorage, policy = runtime) {
   const { sql } = storage;
   const tx = <T>(fn: () => T) => storage.transactionSync(fn);
-  const estimate = (r: RunRequest, a = captain, env = runtime) =>
+  const estimate = (r: RunRequest, a = captain, env = policy) =>
     tx(() => admit(sql, a, env, r, clubs, false));
-  const commit = (r: RunRequest, ceiling: number, a = captain, env = runtime) =>
+  const commit = (r: RunRequest, ceiling: number, a = captain, env = policy) =>
     tx(() => admit(sql, a, env, r, clubs, true, ceiling));
   const reserve = (r: RunRequest, a = captain) =>
     commit(r, estimate(r, a).quote.totalMicros, a);
   const update = (id: string, action: Update, enabled = true, at = now) =>
     tx(() =>
-      lifecycle(
-        sql,
-        { id, guildId, teamId: "t" },
-        runtime,
-        at,
-        enabled,
-        action,
-      ),
+      lifecycle(sql, { id, guildId, teamId: "t" }, policy, at, enabled, action),
     );
   const begin = (id: string) => {
     const { dispatch } = update(id, { action: "begin" });
@@ -157,7 +191,7 @@ function harness(storage: DurableObjectStorage) {
     return dispatch;
   };
   const budget = (team = "t") =>
-    getBudget(sql, team, now, allocation(runtime, guildId, team, now));
+    getBudget(sql, team, now, allocation(policy, guildId, team, now));
   const view = (team = "t") => evidence(sql, team, now, "t-a", true);
   return {
     storage,
@@ -181,6 +215,7 @@ beforeAll(() => {
 });
 afterAll(() => restore());
 beforeEach(async () => {
+  serial = 0;
   await run(({ sql, tx }) =>
     tx(() => {
       seedTeam(sql, "t");
@@ -202,7 +237,7 @@ afterEach(() => {
 });
 
 function upload(sql: SqlStorage, completed = true): VideoFeed {
-  const id = crypto.randomUUID();
+  const id = requestId();
   sql.exec(
     `INSERT INTO hone_uploads(id,team_id,owner,created,bytes,upload,parts,completed)
     VALUES (?,'t',?,?,4096,?,'[]',?)`,
@@ -233,7 +268,7 @@ function report(
   const reads = ownGame
     ? [read]
     : [read, { ...read, side: "away" as const, metric: "scout2" as const }];
-  // One hour on a single game clock, 113 batches per provider. Detailed
+  // One hour on a single game clock, 113 batches per pass. Detailed
   // reviews include abstentions, so only one of them needs a retained clip.
   const screening: ScreenReceipt | undefined =
     q.screenWindows === undefined
@@ -244,8 +279,8 @@ function report(
           reviewedFrames: reviewed * 5,
           reviewedSeconds: reviewed * 11,
           audited: 0,
-          openaiMicros: 45_200,
-          anthropicMicros: 67_800,
+          openaiMicros: 113_000,
+          wideMicros: 67_800,
         };
   return {
     coverage: {
@@ -256,6 +291,7 @@ function report(
       intervals: [{ start: 0, end: 3600 }],
     },
     reviewed,
+    verificationMicros: reviewed * 1_200,
     ...(screening && { screening }),
     usage: {
       processingMicros: q.processingMicros,
@@ -264,8 +300,8 @@ function report(
       downloads: q.downloads,
       downloadMinutes: q.downloadMinutes,
       footageMinutes: q.footageMinutes,
-      openaiMicros: (screening?.openaiMicros ?? 0) + reviewed * 12_000,
-      anthropicMicros: (screening?.anthropicMicros ?? 0) + reviewed * 1_200,
+      openaiMicros: (screening?.openaiMicros ?? 0) + reviewed * 13_200,
+      anthropicMicros: 0,
     },
     clips: reviewed
       ? [
@@ -293,6 +329,23 @@ function complete(q: BudgetQuote, at?: number, reviewed?: number) {
 function screen(result: AnalysisResult) {
   if (!result.screening) throw new Error("Expected a screening receipt");
   return result.screening;
+}
+
+// Both detail passes are included in the one OpenAI meter. Keep the
+// other pass fixed when testing a boundary, even with spare room in a hold.
+function detail(
+  result: AnalysisResult,
+  primary: number,
+  verificationMicros: number,
+) {
+  return {
+    verificationMicros,
+    usage: {
+      ...result.usage,
+      openaiMicros:
+        (result.screening?.openaiMicros ?? 0) + primary + verificationMicros,
+    },
+  };
 }
 
 describe("Hone+ video admission", () => {
@@ -497,7 +550,6 @@ describe("Hone+ video admission", () => {
       const invalid: Runtime[] = [
         { ...runtime, HONE_PROCESSING: "off" },
         { ...runtime, HONE_OPENAI_API_KEY: "" },
-        { ...runtime, HONE_ANTHROPIC_API_KEY: "" },
         { ...runtime, HONE_VIDEO_POLICY: "" },
         { ...runtime, HONE_VIDEO_POLICY: "{" },
         policy(),
@@ -541,6 +593,12 @@ describe("Hone+ video admission", () => {
       expect(dispatch).toBeUndefined();
       expect(quote).toMatchObject({
         state: "quoted",
+        protocol: 3,
+        profile: "detailed",
+        clips: 384,
+        openaiMicros: fullScreen("detailed") + 384 * pair,
+        anthropicMicros: 0,
+        summary: false,
         downloads: 3,
         downloadMinutes: 90,
         footageMinutes: 60,
@@ -698,6 +756,14 @@ describe("Hone+ video admission", () => {
 });
 
 describe("Workshop timeline screening", () => {
+  it("keeps the profile-free rates and hard ceilings separate from admission defaults", () => {
+    expect(screenRates()).toEqual({ action: 1_500, wide: 1_500 });
+    expect(screenRates("balanced")).toEqual(prices.balanced);
+    expect(screenRates("detailed")).toEqual(prices.detailed);
+    expect(filmLimits.medium).toBe(80);
+    expect(filmLimits.deep - filmLimits.medium).toBe(40);
+  });
+
   it("requires a screening batch and one detailed pair before debiting an upload", () =>
     run(({ sql, tx }) => {
       const start = {
@@ -707,19 +773,20 @@ describe("Workshop timeline screening", () => {
         level: "own" as const,
         bytes: 4096,
       };
-      const minimum = {
-        ...rates,
-        openaiMicros: 19_500,
-        anthropicMicros: 3_300,
-      };
+      const { action, wide } = screenRates("balanced");
+      const batch = action + wide;
+      const minimum = { ...rates, openaiMicros: batch + pair };
       const stage = (config: BudgetConfig) =>
         tx(() => debitStaging(sql, start, now, config));
-      for (const key of ["openaiMicros", "anthropicMicros"] as const) {
-        expect(() => stage({ ...minimum, [key]: minimum[key] - 1 })).toThrow(
-          InputError,
-        );
-        expect(getBudget(sql, "t", now).spentMicros).toBe(0);
-      }
+      // An old provider balance cannot pay for a missing OpenAI micro.
+      expect(() =>
+        stage({
+          ...minimum,
+          openaiMicros: batch + pair - 1,
+          anthropicMicros: 100_000_000,
+        }),
+      ).toThrow(InputError);
+      expect(getBudget(sql, "t", now).spentMicros).toBe(0);
       expect(stage(minimum)).toBe(7500);
       const q = quoteBudget(
         sql,
@@ -732,17 +799,191 @@ describe("Workshop timeline screening", () => {
           feeds: 1,
           downloads: 0,
           screenWindows: 1,
+          profile: "balanced",
         },
         now,
         minimum,
       );
       expect(q).toMatchObject({
         clips: 1,
-        openaiMicros: 19_500,
-        anthropicMicros: 3_300,
+        protocol: 3,
+        openaiMicros: batch + pair,
+        anthropicMicros: 0,
       });
       expect(getBudget(sql, "t", now).spentMicros).toBe(7500);
     }));
+
+  it.each(reviews)(
+    "admits %s with %s screening and settles its full %i clips after eviction",
+    async (type, profile, maximum) => {
+      const last = now + 11 * 86400;
+      const q = await run(({ sql, estimate, reserve }) => {
+        const actor = { ...captain, now: last };
+        const request = review(sql, type);
+        const preview = estimate(request, actor).quote;
+        // An untrusted client cannot change either the plan or the ceiling.
+        const forged = {
+          ...request,
+          profile: profile === "balanced" ? "detailed" : "balanced",
+          rankedClips: 1,
+        };
+        const { quote, dispatch } = reserve(forged, actor);
+        expect(quote).toEqual({ ...preview, state: "held" });
+        expect(dispatch?.request).not.toHaveProperty("profile");
+        const stored = sql
+          .exec<{ request: string }>(
+            "SELECT request FROM hone_budget_jobs WHERE job_id=?",
+            quote.jobId,
+          )
+          .one();
+        expect(JSON.parse(stored.request)).toMatchObject({
+          screenWindows: 450,
+          profile,
+          rankedClips: maximum,
+          gamesRemaining: 1,
+        });
+        return quote;
+      });
+      expect(q).toMatchObject({
+        protocol: 3,
+        profile,
+        screenWindows: 450,
+        state: "held",
+        clips: maximum,
+        summary: false,
+        openaiMicros: fullScreen(profile) + maximum * pair,
+        anthropicMicros: 0,
+      });
+      await evictDurableObject(workshop());
+      await run(({ sql, update, budget }) => {
+        const { dispatch } = update(q.jobId, { action: "begin" }, true, last);
+        if (!dispatch) throw new Error("Expected a running review");
+        expect(dispatch.quote).toEqual(q);
+        if (type === "skills") expect(dispatch.request.skills).toBe(true);
+        else expect(dispatch.request).not.toHaveProperty("skills");
+        const payload = envelope(dispatch, runtime);
+        expect(payload).toMatchObject({
+          profile,
+          maxClips: maximum,
+          screenWindows: 450,
+          openaiMicros: q.openaiMicros,
+        });
+        expect(payload).not.toHaveProperty("anthropicMicros");
+        expect(payload).not.toHaveProperty("anthropicKey");
+        const submit = (count: number) => {
+          const done = complete(q, undefined, count);
+          const { result } = done;
+          if (dispatch.kind === "practice" || dispatch.kind === "scrimmage")
+            for (const read of result.clips[0]?.reads ?? []) read.sweater = 9;
+          const s = screen(result);
+          s.reviewedSeconds = 8 * count;
+          s.openaiMicros = fullScreen(profile);
+          s.wideMicros = 113 * prices[profile].wide;
+          // The extra review fits the money but exceeds the authorized count.
+          Object.assign(
+            result,
+            detail(
+              result,
+              count * (count === maximum ? openaiPacket : 1),
+              count * verificationPacket,
+            ),
+          );
+          expect(result.usage.openaiMicros).toBeLessThanOrEqual(q.openaiMicros);
+          return update(q.jobId, done, true, last);
+        };
+        expect(() => submit(maximum + 1)).toThrow(InputError);
+        expect(budget()).toMatchObject({
+          heldMicros: q.totalMicros,
+          spentMicros: 0,
+        });
+        expect(submit(maximum)).toEqual({ state: "complete" });
+        const history = videoJobs(sql, "t");
+        expect(history).toMatchObject([
+          {
+            clips: 1,
+            coverage: { screening: { reviewed: maximum } },
+          },
+        ]);
+        expect(JSON.stringify(history)).not.toMatch(
+          /Micros|protocol|profile|skills/,
+        );
+        expect(budget()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: q.totalMicros,
+          spent: { openaiMicros: q.openaiMicros, anthropicMicros: 0 },
+        });
+      });
+    },
+  );
+
+  it.each(["medium", "deep", "game", "playoff", "scrimmage"] as const)(
+    "rejects a skills request for %s before quoting or placing a hold",
+    (type) =>
+      run(({ sql, estimate, commit, budget }) => {
+        const request = review(sql, type);
+        const { quote } = estimate(request);
+        const invalid = { ...request, skills: true as const };
+        expect(() => estimate(invalid)).toThrow(InputError);
+        expect(() => commit(invalid, quote.totalMicros)).toThrow(InputError);
+        expect(budget().heldMicros).toBe(0);
+        expect(jobs(sql, "t")).toEqual([]);
+      }),
+  );
+
+  it("requires a literal true to select skills on a practice", () =>
+    run(({ sql, estimate, commit, budget }) => {
+      const request = review(sql, "practice");
+      for (const skills of [false, null, 0, 1, "true", {}]) {
+        const invalid = { ...request, skills: skills as true };
+        expect(() => estimate(invalid)).toThrow(InputError);
+        expect(() => commit(invalid, rates.openaiMicros)).toThrow(InputError);
+      }
+      expect(budget().heldMicros).toBe(0);
+      expect(jobs(sql, "t")).toEqual([]);
+    }));
+
+  it.each(["OpenAI", "service"])(
+    "funds as much of Deep as the %s balance covers",
+    (limit) =>
+      run(({ sql, estimate, commit }) => {
+        // No capacity is withheld for hypothetical future games.
+        const review = fullScreen("detailed") + pair;
+        const total = 751_000 + review;
+        const policy = (games: number, shortage = 0) => ({
+          ...runtime,
+          HONE_VIDEO_POLICY: JSON.stringify([
+            {
+              ...rates,
+              ...(limit === "OpenAI"
+                ? { openaiMicros: games * review - shortage }
+                : { fixedMicros: 80_000_000 - (games * total - shortage) }),
+            },
+          ]),
+        });
+        const request = scout("deep");
+        expect(() =>
+          commit(request, total, captain, policy(1, 1)),
+        ).toThrowError(expect.objectContaining({ code: "budget" }));
+        expect(jobs(sql, "t")).toEqual([]);
+        for (const games of [1, 2, 6]) {
+          const headroom = (games - 1) * (limit === "OpenAI" ? review : total);
+          const clips = Math.min(120, 1 + Math.floor(headroom / pair));
+          expect(estimate(request, captain, policy(games)).quote).toMatchObject(
+            {
+              profile: "detailed",
+              clips,
+              openaiMicros: review + (clips - 1) * pair,
+              totalMicros: total + (clips - 1) * pair,
+            },
+          );
+        }
+        expect(commit(request, total, captain, policy(1)).quote).toMatchObject({
+          state: "held",
+          clips: 1,
+          totalMicros: total,
+        });
+      }),
+  );
 
   it("counts only recorded seconds across gaps and publishes the exact review sample after eviction", async () => {
     const spans = [
@@ -775,11 +1016,10 @@ describe("Workshop timeline screening", () => {
         frames: 18,
         windows: 4,
         audited: 1,
-        openaiMicros: 400,
-        anthropicMicros: 600,
+        openaiMicros: 1_000,
+        wideMicros: 600,
       };
-      result.usage.openaiMicros = 12_400;
-      result.usage.anthropicMicros = 1_800;
+      result.usage.openaiMicros = 14_200;
       const reject = (change: Partial<AnalysisResult>) =>
         expect(
           () => update(q.jobId, { ...done, result: { ...result, ...change } }),
@@ -806,10 +1046,28 @@ describe("Workshop timeline screening", () => {
         { reviewedFrames: 9 },
         { reviewedSeconds: 18.000001 },
         { audited: 2 },
-        { openaiMicros: 1501 },
+        { wideMicros: 0 },
+        { wideMicros: 1_000 },
+        { anthropicMicros: 0 },
         { provider: "internal" },
       ])
         reject({ screening: { ...result.screening, ...change } });
+      // Only one batch was sampled, even though 113 were authorized.
+      // Keep the two detailed charges unchanged across each refusal.
+      for (const [action, wide] of [
+        [prices.detailed.action + 1, 600],
+        [400, prices.detailed.wide + 1],
+      ] as const) {
+        const screening = {
+          ...result.screening,
+          openaiMicros: action + wide,
+          wideMicros: wide,
+        };
+        reject({
+          screening,
+          ...detail({ ...result, screening }, 12_000, 1_200),
+        });
+      }
       reject({ coverage: { ...result.coverage, seconds: 41 } });
       reject({ coverage: { ...result.coverage, sampledFrames: 17 } });
       expect(budget()).toMatchObject({
@@ -879,8 +1137,8 @@ describe("Workshop timeline screening", () => {
           { start: 24.5, end: 24.9 },
         ],
       };
-      const amounts = { openaiMicros: 400, anthropicMicros: 600 };
-      Object.assign(result.usage, amounts);
+      const amounts = { openaiMicros: 1_000, wideMicros: 600 };
+      result.usage.openaiMicros = amounts.openaiMicros;
       const submit = (frames: number, windows: number) =>
         update(q.jobId, {
           ...done,
@@ -955,11 +1213,10 @@ describe("Workshop timeline screening", () => {
       Object.assign(s, {
         frames: 20,
         windows: 4,
-        openaiMicros: 100,
-        anthropicMicros: 100,
+        openaiMicros: 200,
+        wideMicros: 100,
       });
-      result.usage.openaiMicros = 12_100;
-      result.usage.anthropicMicros = 1_300;
+      result.usage.openaiMicros = 13_400;
       for (const seconds of [20, 10.000001]) {
         s.reviewedSeconds = seconds;
         expect(() => update(q.jobId, done)).toThrow(InputError);
@@ -1023,23 +1280,46 @@ describe("Workshop timeline screening", () => {
       }
     }));
 
-  it.each(["own", "medium", "deep"] as const)(
+  it.each([
+    ["own", "detailed", 384],
+    ["medium", "balanced", 48],
+    ["deep", "detailed", 120],
+  ] as const)(
     "settles a fresh %s timeline pass without granting any evidence for routing alone",
-    (level) =>
+    (level, profile, clips) =>
       run(({ sql, reserve, begin, update, budget, view }) => {
         const q = reserve(level === "own" ? own() : scout(level)).quote;
-        expect(q).toMatchObject({ screenWindows: 450, upgrade: false });
+        expect(q).toMatchObject({
+          protocol: 3,
+          profile,
+          clips,
+          screenWindows: 450,
+          upgrade: false,
+          summary: false,
+          openaiMicros: fullScreen(profile) + clips * pair,
+          anthropicMicros: 0,
+        });
         begin(q.jobId);
         const before = view();
         const done = { ...complete(q, undefined, 0), cache: false };
         const { result } = done;
         for (const key of ["openaiMicros", "anthropicMicros"] as const) {
-          expect(result.usage[key]).toBe(screen(result)[key]);
+          expect(result.usage[key]).toBe(
+            key === "openaiMicros" ? screen(result).openaiMicros : 0,
+          );
           const usage = { ...result.usage, [key]: result.usage[key] + 1 };
           expect(() =>
             update(q.jobId, { ...done, result: { ...result, usage } }),
           ).toThrow(InputError);
         }
+        expect(result.verificationMicros).toBe(0);
+        for (const verificationMicros of [undefined, 1])
+          expect(() =>
+            update(q.jobId, {
+              ...done,
+              result: { ...result, verificationMicros },
+            }),
+          ).toThrow(InputError);
         const fake = { ...result, clips: report(q).clips };
         expect(() => update(q.jobId, { ...done, result: fake })).toThrow(
           InputError,
@@ -1070,36 +1350,110 @@ describe("Workshop timeline screening", () => {
   );
 
   it.each([
-    ["openaiMicros", 18_000],
-    ["anthropicMicros", 1_800],
+    ["medium", "balanced", "minimum"],
+    ["medium", "balanced", "maximum"],
+    ["deep", "detailed", "minimum"],
+    ["deep", "detailed", "maximum"],
   ] as const)(
-    "requires a separate %s debit for every detailed pair",
-    (key, cap) =>
-      run(({ sql, reserve, begin, update, budget }) => {
-        const q = reserve(scout()).quote;
-        begin(q.jobId);
+    "checks %s %s screening and both detail passes at their %s after eviction",
+    async (level, profile, edge) => {
+      const q = await run(({ reserve }) => reserve(scout(level)).quote);
+      expect(q.profile).toBe(profile);
+      await evictDurableObject(workshop());
+      await run(({ begin, budget, update, sql }) => {
+        expect(begin(q.jobId).quote).toEqual(q);
+        const before = budget();
         const done = complete(q, undefined, 2);
         const { result } = done;
-        const routed = screen(result)[key];
-        const invalid = [0, 1, 2 * cap + 1];
-        // No issued reservation at the previous rate included screening.
-        if (key === "anthropicMicros") invalid.push(2 * 36_000);
-        for (const detailed of invalid) {
-          const usage = { ...result.usage, [key]: routed + detailed };
-          expect(usage[key]).toBeLessThan(q[key]);
-          expect(() =>
-            update(q.jobId, { ...done, result: { ...result, usage } }),
-          ).toThrow(InputError);
-        }
+        const batches = 113;
+        const wide = batches * (edge === "maximum" ? prices[profile].wide : 1);
+        const main =
+          batches * (edge === "maximum" ? prices[profile].action : 1);
+        const primary = 2 * (edge === "maximum" ? openaiPacket : 1);
+        const blind = 2 * (edge === "maximum" ? verificationPacket : 1);
+        const shift = edge === "maximum" ? 1 : -1;
+        const send = (a: number, b: number, c: number, d: number) => {
+          const screening = {
+            ...screen(result),
+            openaiMicros: a + b,
+            wideMicros: b,
+          };
+          const receipt = { ...result, screening };
+          const split = detail(receipt, c, d);
+          expect(split.usage.openaiMicros).toBeLessThan(q.openaiMicros);
+          return update(q.jobId, { ...done, result: { ...receipt, ...split } });
+        };
+        // Recompute the total each time so only one of the four pass
+        // allowances is out of bounds, by exactly one microdollar.
+        expect(() => send(main + shift, wide, primary, blind)).toThrow(
+          InputError,
+        );
+        expect(() => send(main, wide + shift, primary, blind)).toThrow(
+          InputError,
+        );
+        // The same combined screening meter cannot cover a transfer between passes.
+        expect(() => send(main + shift, wide - shift, primary, blind)).toThrow(
+          InputError,
+        );
+        expect(() => send(main - shift, wide + shift, primary, blind)).toThrow(
+          InputError,
+        );
+        expect(() => send(main, wide, primary + shift, blind)).toThrow(
+          InputError,
+        );
+        expect(() => send(main, wide, primary, blind + shift)).toThrow(
+          InputError,
+        );
         expect(jobs(sql, "t")).toMatchObject([
           { state: "running", clips: 0, seen: 0 },
         ]);
-        expect(budget().heldMicros).toBe(q.totalMicros);
-        result.usage[key] = routed + 2 * cap;
-        expect(update(q.jobId, done)).toEqual({ state: "complete" });
-        expect(budget().spent[key]).toBe(routed + 2 * cap);
-      }),
+        expect(budget()).toEqual(before);
+        expect(send(main, wide, primary, blind)).toEqual({ state: "complete" });
+        expect(budget()).toMatchObject({
+          heldMicros: 0,
+          spent: {
+            openaiMicros: main + wide + primary + blind,
+            anthropicMicros: 0,
+          },
+        });
+      });
+    },
   );
+
+  it("rejects missing, malformed and mixed-provider screening splits before publishing", () =>
+    run(({ reserve, begin, budget, update, view }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      const before = budget();
+      const done = complete(q);
+      const { result } = done;
+      const receipt = screen(result);
+      const reject = (screening: ScreenReceipt) =>
+        expect(() =>
+          update(q.jobId, { ...done, result: { ...result, screening } }),
+        ).toThrow(InputError);
+      const { wideMicros, ...missing } = receipt;
+      reject(missing);
+      reject({ ...missing, anthropicMicros: wideMicros });
+      reject({ ...receipt, anthropicMicros: 0 });
+      for (const key of ["openaiMicros", "wideMicros"] as const)
+        for (const invalid of [
+          undefined,
+          null,
+          false,
+          "67800",
+          -1,
+          0,
+          67_800.5,
+          Infinity,
+          NaN,
+        ])
+          reject({ ...receipt, [key]: invalid });
+      reject({ ...receipt, wideMicros: receipt.openaiMicros + 1 });
+      expect(view().personal).toEqual([]);
+      expect(budget()).toEqual(before);
+      expect(update(q.jobId, done)).toEqual({ state: "complete" });
+    }));
 });
 
 function finishMedium(h: ReturnType<typeof harness>) {
@@ -1129,9 +1483,11 @@ describe("Scouting one fixture", () => {
         clips: 6,
         downloads: 0,
         footageMinutes: 0,
-        openaiMicros: 6 * 18_000,
-        anthropicMicros: 6 * 1_800,
+        protocol: 3,
+        openaiMicros: 6 * pair,
+        anthropicMicros: 0,
       });
+      expect(q).not.toHaveProperty("profile");
       const paid = reserve(next).quote;
       expect(
         creditBalance(sql, { teamId: "t", userId: null }, now),
@@ -1148,33 +1504,91 @@ describe("Scouting one fixture", () => {
       );
     });
   });
-  function legacyMedium({ sql, tx, reserve }: ReturnType<typeof harness>) {
-    const fresh = reserve(scout()).quote;
-    // Restore an issued, unscreened Medium hold. Quoting again would
-    // silently replace the old 36,000 per review with today's rate.
-    expect(fresh.clips).toBe(40);
+  // The original provider allocation stays frozen while already-launched
+  // work settles. No historical API key is needed to validate the receipt.
+  const priorPolicy = {
+    ...runtime,
+    HONE_VIDEO_POLICY: JSON.stringify([
+      { ...rates, anthropicMicros: 100_000_000 },
+    ]),
+  };
+  const runIssued = <T>(fn: (h: ReturnType<typeof harness>) => T) =>
+    runInDurableObject(workshop(), (_, state) =>
+      fn(harness(state.storage, priorPolicy)),
+    );
+
+  function issuedHold(
+    h: ReturnType<typeof harness>,
+    fresh: BudgetQuote,
+    perCheck: 1_800 | 36_000,
+  ) {
+    // Start under the current policy to pin the original cache and fixture.
+    // Restore both records to the exact pre-migration, running state. Never
+    // request a new launch from the historical authorization.
+    h.begin(fresh.jobId);
+    const clips = fresh.upgrade ? fresh.clips : 40;
+    const summary = !fresh.upgrade && perCheck === 36_000;
+    const screening = !fresh.upgrade && !summary ? 113 * 1_500 : 0;
     const legacy = {
       ...fresh,
-      summary: true,
-      openaiMicros: 785_000,
-      anthropicMicros: 1_440_000,
-      totalMicros: 2_976_000,
+      clips,
+      summary,
+      openaiMicros: screening + clips * 18_000 + (summary ? 65_000 : 0),
+      anthropicMicros: screening + clips * perCheck,
     };
-    delete legacy.screenWindows;
-    tx(() => {
-      sql.exec(
-        "UPDATE hone_budget_jobs SET request=json_remove(request,'$.screenWindows'),held=? WHERE team_id=? AND job_id=?",
+    delete legacy.protocol;
+    delete legacy.profile;
+    if (!screening) delete legacy.screenWindows;
+    legacy.totalMicros = totalCost(legacy);
+    h.tx(() => {
+      h.sql.exec(
+        `UPDATE hone_budget_jobs SET held=?,request=json_set(
+          json_remove(CASE WHEN ? THEN request ELSE json_remove(request,'$.screenWindows') END,
+            '$.profile','$.protocol','$.skills'),
+          '$.rankedClips',?) WHERE team_id=? AND job_id=?`,
         JSON.stringify(legacy),
+        screening,
+        fresh.upgrade ? 40 + clips : clips,
         legacy.teamId,
         legacy.jobId,
       );
-      sql.exec(
-        "UPDATE hone_jobs SET quote=? WHERE id=?",
+      h.sql.exec(
+        `UPDATE hone_jobs SET quote=?,request=json_remove(request,'$.profile','$.protocol','$.skills')
+          WHERE id=? AND state='running'`,
         JSON.stringify(legacy),
         legacy.jobId,
       );
     });
+    return legacy;
+  }
+
+  function legacyMedium(h: ReturnType<typeof harness>) {
+    const fresh = h.reserve(scout()).quote;
+    const legacy = issuedHold(h, fresh, 36_000);
+    expect(legacy).toMatchObject({
+      clips: 40,
+      openaiMicros: 785_000,
+      anthropicMicros: 1_440_000,
+      totalMicros: 2_976_000,
+    });
     return { legacy, fresh };
+  }
+
+  function legacyComplete(legacy: BudgetQuote, at?: number, reviewed?: number) {
+    const done = complete(legacy, at, reviewed);
+    const { result } = done;
+    delete result.verificationMicros;
+    const s = result.screening;
+    if (s) {
+      delete s.wideMicros;
+      s.openaiMicros = 45_200;
+      s.anthropicMicros = 67_800;
+    }
+    result.usage.openaiMicros =
+      (s?.openaiMicros ?? 0) + result.reviewed * 12_000;
+    result.usage.anthropicMicros =
+      (s?.anthropicMicros ?? 0) + result.reviewed * 1_200;
+    return done;
   }
 
   const reviewModes = ["screened", "cached"] as const;
@@ -1190,41 +1604,45 @@ describe("Scouting one fixture", () => {
     expect(deep).toMatchObject({
       upgrade: true,
       clips: 4,
-      openaiMicros: 72_000,
-      anthropicMicros: 7_200,
+      protocol: 3,
+      openaiMicros: 4 * pair,
+      anthropicMicros: 0,
     });
     expect(deep).not.toHaveProperty("screenWindows");
+    expect(deep).not.toHaveProperty("profile");
     expect(h.begin(deep.jobId).previous).toBe(medium.jobId);
     return deep;
   }
 
   it.each(reviewModes)(
-    "bounds %s cross-checks independently from Terra reviews and retained clips",
+    "bounds %s blind checks independently from primary reviews and retained clips",
     (source) =>
       run((h) => {
         const q = startReview(h, source);
         const before = h.budget();
         const done = complete(q, 2112.5, 3);
-        const result = { ...done.result, crossChecks: 2 };
-        const routed = result.screening ?? emptyUsage();
+        const result = {
+          ...done.result,
+          ...detail(done.result, 36_000, 2_400),
+          crossChecks: 2,
+        };
         const send = (change: Partial<AnalysisResult>) =>
           h.update(q.jobId, { ...done, result: { ...result, ...change } });
         // These meters also fit three checks. Ignoring a malformed count
         // or falling back to reviewed must not make a bad receipt valid.
-        result.usage.anthropicMicros = routed.anthropicMicros + 2_400;
         for (const crossChecks of [-1, 1.5, 4, true, null, "2", NaN, Infinity])
           expect(() => send({ crossChecks: crossChecks as number })).toThrow(
             InputError,
           );
-        for (const [key, amount] of [
-          ["anthropicMicros", 1],
-          ["anthropicMicros", 3_601],
-          ["openaiMicros", 2],
-          ["openaiMicros", 54_001],
+        for (const [primary, verification] of [
+          [36_000, 1],
+          [36_000, 2 * verificationPacket + 1],
+          [2, 2_400],
+          [3 * openaiPacket + 1, 2_400],
         ] as const) {
-          const usage = { ...result.usage, [key]: routed[key] + amount };
-          expect(usage[key]).toBeLessThan(q[key]);
-          expect(() => send({ usage })).toThrow(InputError);
+          const split = detail(result, primary, verification);
+          expect(split.usage.openaiMicros).toBeLessThan(q.openaiMicros);
+          expect(() => send(split)).toThrow(InputError);
         }
         const clips = [2112.5, 2132.5, 2152.5].map((at, i) => {
           const clip = report(q, at, 1).clips[0];
@@ -1233,9 +1651,14 @@ describe("Scouting one fixture", () => {
         });
         expect(() => send({ clips })).toThrow(InputError);
         expect(h.budget()).toEqual(before);
-        result.usage.anthropicMicros =
-          routed.anthropicMicros + (q.upgrade ? 2 : 3_600);
-        result.usage.openaiMicros = routed.openaiMicros + 54_000;
+        Object.assign(
+          result,
+          detail(
+            result,
+            3 * openaiPacket,
+            q.upgrade ? 2 : 2 * verificationPacket,
+          ),
+        );
         expect(send({ clips: clips.slice(0, 2) })).toEqual({
           state: "complete",
         });
@@ -1244,8 +1667,12 @@ describe("Scouting one fixture", () => {
         expect(receipt).toMatchObject({
           jobId: q.jobId,
           duplicate: true,
+          protocol: 3,
           state: "settled",
           clips: 3,
+          crossChecks: 2,
+          openaiMicros: result.usage.openaiMicros,
+          anthropicMicros: 0,
         });
         expect(videoJobs(h.sql, "t").find((j) => j.id === q.jobId)?.clips).toBe(
           2,
@@ -1258,15 +1685,18 @@ describe("Scouting one fixture", () => {
   );
 
   it.each(reviewModes)(
-    "settles %s Terra abstentions without a detailed Haiku charge or new evidence",
+    "settles %s abstentions without a blind check or new evidence",
     (source) =>
       run((h) => {
         const q = startReview(h, source);
         const before = h.budget();
         const done = complete(q, 2112.5, 2);
-        const { usage, screening } = done.result;
-        usage.anthropicMicros = screening?.anthropicMicros ?? 0;
-        const result = { ...done.result, clips: [] };
+        const result = {
+          ...done.result,
+          ...detail(done.result, 24_000, 0),
+          clips: [],
+        };
+        const { usage } = result;
         const submit = (change: Partial<AnalysisResult> = {}) =>
           h.update(q.jobId, {
             ...done,
@@ -1276,10 +1706,12 @@ describe("Scouting one fixture", () => {
           InputError,
         );
         expect(() => submit({ clips: done.result.clips })).toThrow(InputError);
+        expect(() => submit({ verificationMicros: undefined })).toThrow(
+          InputError,
+        );
+        expect(() => submit(detail(result, 24_000, 1))).toThrow(InputError);
         expect(() =>
-          submit({
-            usage: { ...usage, anthropicMicros: usage.anthropicMicros + 1 },
-          }),
+          submit({ usage: { ...usage, anthropicMicros: 1 } }),
         ).toThrow(InputError);
         expect(h.budget()).toEqual(before);
         expect(submit()).toEqual({ state: "complete" });
@@ -1290,13 +1722,17 @@ describe("Scouting one fixture", () => {
           jobId: q.jobId,
           state: "settled",
           clips: 2,
+          crossChecks: 0,
+          protocol: 3,
+          openaiMicros: usage.openaiMicros,
+          anthropicMicros: 0,
         });
         expect(h.budget()).toMatchObject({
           heldMicros: 0,
           spentMicros: before.spentMicros + totalCost(usage),
           spent: {
-            anthropicMicros:
-              before.spent.anthropicMicros + usage.anthropicMicros,
+            openaiMicros: before.spent.openaiMicros + usage.openaiMicros,
+            anthropicMicros: 0,
           },
         });
         expect(
@@ -1318,16 +1754,19 @@ describe("Scouting one fixture", () => {
         const done = complete(q, 2112.5, reviewed);
         const { result } = done;
         expect(result).not.toHaveProperty("screening");
-        // One review may use its full packet. Two independently rounded
-        // calls cost at least two microdollars on each provider.
-        result.usage.anthropicMicros = reviewed === 1 ? 1_800 : 2;
-        result.usage.openaiMicros = reviewed === 1 ? 18_000 : 2;
-        for (const key of ["anthropicMicros", "openaiMicros"] as const) {
-          const invalid = result.usage[key] + (reviewed === 1 ? 1 : -1);
-          expect(invalid).toBeLessThan(q[key]);
-          const usage = { ...result.usage, [key]: invalid };
+        // One pair may use both full packets. Two pairs need at least two
+        // independently rounded charges in each part of the same meter.
+        const primary = reviewed === 1 ? openaiPacket : 2;
+        const blind = reviewed === 1 ? verificationPacket : 2;
+        const change = reviewed === 1 ? 1 : -1;
+        Object.assign(result, detail(result, primary, blind));
+        for (const split of [
+          detail(result, primary + change, blind),
+          detail(result, primary, blind + change),
+        ]) {
+          expect(split.usage.openaiMicros).toBeLessThan(q.openaiMicros);
           expect(() =>
-            update(q.jobId, { ...done, result: { ...result, usage } }),
+            update(q.jobId, { ...done, result: { ...result, ...split } }),
           ).toThrow(InputError);
           expect(budget()).toEqual(before);
         }
@@ -1339,47 +1778,157 @@ describe("Scouting one fixture", () => {
       }),
   );
 
+  it.each(reviewModes)(
+    "rejects a malformed %s verification share and a second provider after eviction",
+    async (source) => {
+      const q = await run((h) => startReview(h, source));
+      await evictDurableObject(workshop());
+      await run(({ update, budget, sql }) => {
+        const before = budget();
+        const done = complete(q, 2112.5, 2);
+        const { result } = done;
+        const send = (change: Partial<AnalysisResult>) =>
+          update(q.jobId, { ...done, result: { ...result, ...change } });
+        for (const invalid of [
+          undefined,
+          null,
+          true,
+          "2400",
+          0,
+          -1,
+          2_400.5,
+          NaN,
+          Infinity,
+          result.usage.openaiMicros + 1,
+        ])
+          expect(() => send({ verificationMicros: invalid as number })).toThrow(
+            InputError,
+          );
+        expect(() =>
+          send({ usage: { ...result.usage, anthropicMicros: 1 } }),
+        ).toThrowError(expect.objectContaining({ code: "exceeded" }));
+        expect(jobs(sql, "t").find((j) => j.id === q.jobId)).toMatchObject({
+          state: "running",
+          clips: 0,
+          coverage: null,
+        });
+        expect(budget()).toEqual(before);
+        expect(send({})).toEqual({ state: "complete" });
+        expect(send({})).toEqual({ state: "complete" });
+        expect(budget()).toMatchObject({
+          spentMicros: before.spentMicros + totalCost(result.usage),
+          heldMicros: 0,
+        });
+      });
+    },
+  );
+
+  it.each(reviewModes)(
+    "checks both original meters on a running %s job from before protocol 3",
+    async (source) => {
+      const legacy = await runIssued((h) => {
+        const medium = issuedHold(h, h.reserve(scout()).quote, 1_800);
+        if (source === "screened") return medium;
+        h.update(medium.jobId, { ...legacyComplete(medium), cachedClips: 4 });
+        return issuedHold(h, h.reserve(scout("deep")).quote, 1_800);
+      });
+      await evictDurableObject(workshop());
+      await runIssued((h) => {
+        const before = h.budget();
+        const done = legacyComplete(legacy, 2112.5, 3);
+        const { result } = done;
+        const send = (change: Partial<AnalysisResult> = {}) =>
+          h.update(legacy.jobId, { ...done, result: { ...result, ...change } });
+        result.crossChecks = 2;
+        const routed = result.screening ?? emptyUsage();
+        result.usage.openaiMicros = routed.openaiMicros + 3 * 18_000;
+        result.usage.anthropicMicros =
+          (routed.anthropicMicros ?? 0) + 2 * 1_800;
+        expect(() => send({ verificationMicros: 0 })).toThrow(InputError);
+        for (const [key, min] of [
+          ["openaiMicros", 3],
+          ["anthropicMicros", 2],
+        ] as const) {
+          for (const amount of [
+            (routed[key] ?? 0) + min - 1,
+            result.usage[key] + 1,
+          ]) {
+            expect(amount).toBeLessThan(legacy[key]);
+            expect(() =>
+              send({ usage: { ...result.usage, [key]: amount } }),
+            ).toThrow(InputError);
+          }
+        }
+        if (result.screening) {
+          const { anthropicMicros, ...screening } = result.screening;
+          expect(() =>
+            send({ screening: { ...screening, wideMicros: anthropicMicros } }),
+          ).toThrow(InputError);
+        }
+        expect(h.budget()).toEqual(before);
+        expect(send()).toEqual({ state: "complete" });
+        expect(send()).toEqual({ state: "complete" });
+        expect(h.budget()).toMatchObject({
+          heldMicros: 0,
+          spentMicros: before.spentMicros + totalCost(result.usage),
+          spent: {
+            openaiMicros: before.spent.openaiMicros + result.usage.openaiMicros,
+            anthropicMicros:
+              before.spent.anthropicMicros + result.usage.anthropicMicros,
+          },
+        });
+        const receipt = h.estimate(
+          scout(legacy.upgrade ? "deep" : "medium"),
+        ).quote;
+        expect(receipt).toMatchObject({
+          jobId: legacy.jobId,
+          state: "settled",
+          duplicate: true,
+          clips: 3,
+          crossChecks: 2,
+        });
+        expect(receipt).not.toHaveProperty("protocol");
+        expect(receipt).not.toHaveProperty("profile");
+      });
+    },
+  );
+
   function rejectLegacyCrossChecks(
     update: ReturnType<typeof harness>["update"],
     legacy: BudgetQuote,
   ) {
-    const done = complete(legacy, 2112.5, 2);
+    const done = legacyComplete(legacy, 2112.5, 2);
     done.result.usage.anthropicMicros = 1_200;
     const result = { ...done.result, crossChecks: 1 };
     expect(() => update(legacy.jobId, { ...done, result })).toThrow(InputError);
   }
 
   it("honors the previous per-review limit for an issued cached Deep upgrade", async () => {
-    const legacy = await run((h) => {
+    const legacy = await runIssued((h) => {
       const { legacy: medium } = legacyMedium(h);
-      h.begin(medium.jobId);
-      h.update(medium.jobId, { ...complete(medium), cachedClips: 4 });
+      h.update(medium.jobId, { ...legacyComplete(medium), cachedClips: 4 });
       const q = h.reserve(scout("deep")).quote;
-      expect(q).toMatchObject({ upgrade: true, clips: 4, summary: false });
+      expect(q).toMatchObject({
+        protocol: 3,
+        upgrade: true,
+        clips: 4,
+        summary: false,
+      });
       expect(q).not.toHaveProperty("screenWindows");
-      const held = { ...q, anthropicMicros: 144_000, totalMicros: 328_500 };
-      h.tx(() => {
-        h.sql.exec(
-          "UPDATE hone_budget_jobs SET held=? WHERE team_id=? AND job_id=?",
-          JSON.stringify(held),
-          held.teamId,
-          held.jobId,
-        );
-        h.sql.exec(
-          "UPDATE hone_jobs SET quote=? WHERE id=?",
-          JSON.stringify(held),
-          held.jobId,
-        );
+      const held = issuedHold(h, q, 36_000);
+      expect(held).toMatchObject({
+        openaiMicros: 72_000,
+        anthropicMicros: 144_000,
+        totalMicros: 328_500,
       });
       return held;
     });
     await evictDurableObject(workshop());
-    await run(({ begin, update, budget }) => {
-      expect(begin(legacy.jobId).quote).toEqual(legacy);
+    await runIssued(({ update, budget }) => {
       const before = budget();
       expect(before.heldMicros).toBe(legacy.totalMicros);
       rejectLegacyCrossChecks(update, legacy);
-      const done = complete(legacy, 2112.5, 1);
+      const done = legacyComplete(legacy, 2112.5, 1);
       done.result.usage.anthropicMicros = 36_001;
       expect(() => update(legacy.jobId, done)).toThrow(InputError);
       expect(budget()).toEqual(before);
@@ -1395,16 +1944,18 @@ describe("Scouting one fixture", () => {
   it.each(["legacy", "cached Deep"])(
     "keeps an overage uncertain despite a stale screening receipt on %s",
     (kind) =>
-      run((h) => {
+      runIssued((h) => {
         const { fresh, legacy } =
           kind === "legacy"
             ? legacyMedium(h)
             : { fresh: finishMedium(h), legacy: undefined };
         const q = legacy ?? h.reserve(scout("deep")).quote;
         expect(q.screenWindows).toBeUndefined();
-        h.begin(q.jobId);
+        if (!legacy) h.begin(q.jobId);
         const before = h.budget();
-        const done = complete(q, undefined, 1);
+        const done = legacy
+          ? legacyComplete(q, undefined, 1)
+          : complete(q, undefined, 1);
         done.result.screening = screen(report(fresh, undefined, 1));
         done.result.usage.openaiMicros = q.openaiMicros + 1;
         const ticket = { id: q.jobId, teamId: q.teamId, guildId };
@@ -1425,16 +1976,18 @@ describe("Scouting one fixture", () => {
   );
 
   it("settles an issued unscreened hold at its old rate after eviction and prices the cached clip at the new rate", async () => {
-    const { legacy, fresh } = await run(legacyMedium);
+    const { legacy, fresh } = await runIssued(legacyMedium);
     await evictDurableObject(workshop());
-    await run(({ sql, begin, update, budget, estimate }) => {
+    await runIssued(({ sql, update, budget, estimate }) => {
       expect(legacy).not.toHaveProperty("screenWindows");
       expect(legacy.summary).toBe(true);
-      expect(begin(legacy.jobId).quote).toEqual(legacy);
+      expect(legacy).not.toHaveProperty("protocol");
+      expect(legacy).not.toHaveProperty("profile");
+      expect(estimate(scout()).quote).toEqual({ ...legacy, duplicate: true });
       rejectLegacyCrossChecks(update, legacy);
       expect(() => update(legacy.jobId, complete(fresh))).toThrow(InputError);
       expect(budget().heldMicros).toBe(legacy.totalMicros);
-      const done = complete(legacy);
+      const done = legacyComplete(legacy);
       expect(done.result).not.toHaveProperty("screening");
       done.result.usage.anthropicMicros = legacy.clips * 36_000;
       expect(done.result.usage.anthropicMicros).toBe(legacy.anthropicMicros);
@@ -1466,14 +2019,16 @@ describe("Scouting one fixture", () => {
         upgrade: true,
         clips: 1,
         summary: false,
-        openaiMicros: 18_000,
-        anthropicMicros: 1_800,
-        totalMicros: 132_300,
+        protocol: 3,
+        openaiMicros: pair,
+        anthropicMicros: 0,
+        totalMicros: 112_500 + pair,
       });
       expect(deep).not.toHaveProperty("screenWindows");
+      expect(deep).not.toHaveProperty("profile");
     });
   });
-  it.each([0, -1, 21, 1.5, null, true, "5"])(
+  it.each([0, -1, 41, 1.5, null, true, "5"])(
     "does not fund an invalid retained count %j",
     (value) =>
       run((h) => {
@@ -1573,16 +2128,22 @@ describe("Scouting one fixture", () => {
     const medium = await run((h) => {
       const q = h.reserve(scout()).quote;
       h.begin(q.jobId);
-      h.update(q.jobId, { ...complete(q), cachedClips: 20 });
+      h.update(q.jobId, { ...complete(q), cachedClips: 40 });
       return q;
     });
     await evictDurableObject(workshop());
     const deep = await run(({ sql, tx, reserve }) => {
       const feed = upload(sql);
+      const invalid = { ...scout("deep"), skills: true as const };
+      expect(() => reserve(invalid)).toThrow(InputError);
       const { quote, dispatch } = reserve({ ...scout("deep"), feeds: [feed] });
       expect(quote).toMatchObject({
         upgrade: true,
-        clips: 60 - medium.clips,
+        protocol: 3,
+        clips: 40,
+        openaiMicros: 40 * pair,
+        anthropicMicros: 0,
+        summary: false,
         downloads: 0,
         downloadMinutes: 0,
         footageMinutes: 0,
@@ -1596,6 +2157,16 @@ describe("Scouting one fixture", () => {
         request: { feeds: [] },
       });
       expect(dispatch?.request.recording).toBeUndefined();
+      const stored = sql
+        .exec<{ request: string }>(
+          "SELECT request FROM hone_budget_jobs WHERE job_id=?",
+          quote.jobId,
+        )
+        .one();
+      const billing = JSON.parse(stored.request);
+      expect(billing.rankedClips).toBe(medium.clips + 40);
+      expect(billing).not.toHaveProperty("profile");
+      expect(billing).not.toHaveProperty("screenWindows");
       expect(
         sql.exec("SELECT job FROM hone_uploads WHERE id=?", feed.id).one().job,
       ).toBeNull();
@@ -1616,8 +2187,20 @@ describe("Scouting one fixture", () => {
       expect(restored.request.recording).toBeUndefined();
       expect(sources(restored)).toEqual([]);
       expect(restored.quote).not.toHaveProperty("screenWindows");
-      const done = complete(deep, 2112.5);
+      expect(restored.quote).not.toHaveProperty("profile");
+      const payload = envelope(restored, runtime);
+      expect(payload).toMatchObject({
+        upgrade: true,
+        maxClips: 40,
+        openaiMicros: 40 * pair,
+      });
+      expect(payload).not.toHaveProperty("profile");
+      expect(payload).not.toHaveProperty("screenWindows");
+      const done = complete(deep, 2112.5, 40);
       expect(done.result).not.toHaveProperty("screening");
+      expect(() => update(deep.jobId, complete(deep, 2112.5, 41))).toThrow(
+        InputError,
+      );
       const screening = screen(report(medium, 2112.5, 1));
       expect(() =>
         update(deep.jobId, { ...done, result: { ...done.result, screening } }),
@@ -1626,9 +2209,9 @@ describe("Scouting one fixture", () => {
       expect(update(deep.jobId, done)).toEqual({
         state: "complete",
       });
-      expect(
-        videoJobs(sql, "t").find((j) => j.id === deep.jobId)?.coverage,
-      ).toStrictEqual(done.result.coverage);
+      const displayed = videoJobs(sql, "t").find((j) => j.id === deep.jobId);
+      expect(displayed?.coverage).toStrictEqual(done.result.coverage);
+      expect(displayed?.additionalReviews).toBe(40);
       expect(
         videoJobs(sql, "t").find((j) => j.id === medium.jobId)?.coverage
           ?.screening,
@@ -1684,6 +2267,7 @@ describe("Scouting one fixture", () => {
         ...done.result,
         clips: [],
         reviewed: 0,
+        verificationMicros: 0,
         usage: { ...emptyUsage(), attemptMicros: deep.attemptMicros },
       };
       expect(h.update(deep.jobId, done)).toEqual({ state: "failed" });
@@ -2218,7 +2802,7 @@ describe("Team film lifecycle", () => {
           expect(update(q.jobId, { action: "meter", usage }).state).toBe(
             "running",
           );
-          done.result.usage.anthropicMicros--;
+          done.result.usage.openaiMicros--;
           // A malformed receipt must not mask the lower final meter.
           delete done.result.screening;
           expect(() => update(q.jobId, done)).toThrowError(

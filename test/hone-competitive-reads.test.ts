@@ -99,9 +99,36 @@ describe("competitive game cues", () => {
       read("ownClear"),
     ];
     expect(teamReads(entries)).toEqual([exit, read("ownClear")]);
-    expect(benchReads(entries).map((r) => r.finding)).toEqual(
-      teamReads(entries),
+    expect(
+      benchReads({ ...prep().evidence, team: entries }).map((r) => r.finding),
+    ).toEqual(teamReads(entries));
+  });
+
+  it("includes a team goalie cue only from a shared rink decision on the selected date", () => {
+    const d = prep("goalie");
+    const groups = [
+      read("press1"),
+      read("touch"),
+      read("postSeal", 0),
+      read("hold"),
+    ];
+    const report = { ...d.evidence, personal: [read("reset")], group: groups };
+    const keys = (date: string) =>
+      benchReads(report, undefined, date).map((r) => r.finding.key);
+    expect(keys("past")).toEqual(["press1", "postSeal", "touch"]);
+    expect(keys("next")).toEqual([]);
+    expect(briefing({ ...d, evidence: report }, false)?.focus?.key).toBe(
+      "reset",
     );
+    report.personal = [];
+    expect(briefing({ ...d, evidence: report }, false)?.focus?.key).toBe(
+      "postSeal",
+    );
+    for (const finding of groups) {
+      const clip = finding.games[0]?.clips[0];
+      if (clip) clip.angle = "goalie";
+    }
+    expect(keys("past")).toEqual([]);
   });
 
   it("recounts the competitive dates without discarding or changing the staff report", () => {
@@ -127,7 +154,7 @@ describe("competitive game cues", () => {
       read("scout3"),
     );
     d.evidence.scouts = [side];
-    const bench = benchReads(d.evidence.team, side);
+    const bench = benchReads(d.evidence, side);
     expect(bench.map((r) => r.finding.key)).toEqual([
       "scout4",
       "press2",

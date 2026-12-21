@@ -1,5 +1,10 @@
 import { ChevronLeft } from "lucide-react";
 import { Empty, Field, IconButton, Options } from "../../../../packages/ui/src";
+import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
+import {
+  printKey,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { dayLabel } from "../../../team/format";
 import type { HubData, ReplayReturn } from "../data";
@@ -22,6 +27,31 @@ type Props = {
   practice: (drill: number, setup: string, bookmark: ReplayReturn) => void;
   learn?: (detail: string, bookmark: ReplayReturn) => void;
 };
+
+function title(game: ReplayListing) {
+  return `${dayLabel(game.startsAt)} · ${!game.sessionId && game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`;
+}
+
+// A bookmark can point to any visible sweater. Only the signed-in catalog
+// identifies the viewer, including a confirmed zero jersey.
+export function iceSelection(game: ReplayListing | undefined, detail?: string) {
+  if (!game?.sessionId) return;
+  const { myNumber, myColor } = game;
+  const wearer =
+    myNumber !== undefined &&
+    Number.isInteger(myNumber) &&
+    myNumber >= 0 &&
+    myNumber < 100 &&
+    validColor(myColor)
+      ? { number: myNumber, color: myColor }
+      : undefined;
+  const pair = detail && /^(0|[1-9]\d?)\.([1-9]\d?)$/.exec(detail);
+  const selected =
+    pair && validColor(Number(pair[2]))
+      ? printKey(Number(pair[1]), Number(pair[2]))
+      : undefined;
+  return { wearer, selected };
+}
 
 export function Replays({
   data,
@@ -62,7 +92,7 @@ export function Replays({
   const label = session
     ? `${dayLabel(session.startsAt)} · ${session.opponent}`
     : game
-      ? `${dayLabel(game.startsAt)} · ${game.kind === "scrimmage" ? "Scrimmage" : game.opponent}`
+      ? title(game)
       : "";
   return (
     <div className="app-content replay-room">
@@ -82,7 +112,7 @@ export function Replays({
               onChange={(e) => select?.(e.currentTarget.value)}
               options={games.map((g) => ({
                 id: g.id,
-                name: `${dayLabel(g.startsAt)} · ${g.kind === "scrimmage" ? "Scrimmage" : g.opponent}`,
+                name: title(g),
               }))}
             />
           </Field>
@@ -96,6 +126,7 @@ export function Replays({
           id={id}
           at={at}
           session={session}
+          openIce={iceSelection(game, number)}
           number={number}
           recap={recap}
           playerView={playerView}

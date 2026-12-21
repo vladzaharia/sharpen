@@ -24,6 +24,9 @@ type Advice = {
 // Describe what the camera could establish. An outcome is not a call by
 // an official, a missed assignment or a verdict on the player's technique.
 const observation: Partial<Record<Metric, (n: string) => string>> = {
+  postSeal: (n) => `You closed the near post on ${n} tight approaches`,
+  steer: (n) => `The puck left the slot on ${n} visible low rebounds`,
+  goaliePass: (n) => `A teammate controlled ${n} of your visible outlets`,
   onTime: (n) =>
     `You waited for the puck to cross the blue line on ${n} entries`,
   offside: (n) => `You appeared to cross ahead of the puck on ${n} entries`,
@@ -51,6 +54,13 @@ const observation: Partial<Record<Metric, (n: string) => string>> = {
 
 // One question gives the player something concrete to look for on replay.
 const check: Partial<Record<Metric, string>> = {
+  postSeal:
+    "When the puck reaches the goal line, can you see daylight between pad and post?",
+  steer:
+    "Where is your stick at first contact, and does the rebound clear the slot?",
+  goaliePass: "Which blade was open when you started your pass?",
+  scout16: "Where is their goalie when the puck reaches the end boards?",
+  scout17: "Where is the second attacker when the rebound comes loose?",
   onTime:
     "When the carrier slows at the line, can you stay in stride without crossing early?",
   offside: "Where are your skates as the puck reaches the line?",

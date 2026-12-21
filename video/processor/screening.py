@@ -9,7 +9,7 @@ from time import monotonic
 
 from reviewer.contract import Record, ReviewError, integer
 from reviewer.routing import route
-from reviewer.screen_providers import PAIR_SECONDS, PROVIDER_LIMIT, ScreenGate
+from reviewer.screen_providers import PAIR_SECONDS, ScreenGate, limits
 from vision.media import US
 from vision.screen import Frames, Window
 from vision.selection import ScreenHint
@@ -18,7 +18,7 @@ from .contract import require
 from .media import Usage
 from .report import coverage
 
-# Preflight both providers together, then generate together. Keep enough time
+# Preflight both views together, then generate together. Keep enough time
 # for a strong review after screening, even at the end of a long recording.
 _STRONG_SECONDS = 195
 MINIMUM_SECONDS = PAIR_SECONDS + _STRONG_SECONDS
@@ -102,6 +102,7 @@ class Screening:
         self.frames = Frames(root, job["endsAt"] - job["startsAt"], provider)
         self.receipt: Record | None = None
         self.started = False
+        self.wide = 0
 
     def rank(self, report: Record) -> dict[int, ScreenHint]:
         require(not self.started)
@@ -128,7 +129,7 @@ class Screening:
             "windows": len(hints),
             "frames": len(times),
             "openaiMicros": self.usage.openai,
-            "anthropicMicros": self.usage.anthropic,
+            "wideMicros": self.wide,
         }
         return hints
 
@@ -138,11 +139,12 @@ class Screening:
         # Every future has a disjoint budget. Drain a partial wave on failure.
         # Never retry it, skip a failed interval, or keep a partial ranking.
         self.usage.uncertain = True
+        profile = self.job.get("profile", "focused")
+        action_limit, wide_limit = limits(profile)
         options = {
             "openaiKey": self.job["openaiKey"],
-            "anthropicKey": self.job["anthropicKey"],
-            "openaiMicros": PROVIDER_LIMIT,
-            "anthropicMicros": PROVIDER_LIMIT,
+            "profile": profile,
+            "openaiMicros": action_limit + wide_limit,
         }
         gate = ScreenGate(None if self.until is None else self.until - _STRONG_SECONDS)
 
@@ -167,12 +169,7 @@ class Screening:
         for batch, future in zip(group[: len(futures)], futures, strict=True):
             try:
                 answers, a, b = future.result()
-                if (
-                    not integer(a, PROVIDER_LIMIT)
-                    or not integer(b, PROVIDER_LIMIT)
-                    or not a
-                    or not b
-                ):
+                if not integer(a, action_limit) or not integer(b, wide_limit) or not a or not b:
                     raise ReviewError("usage_exceeded", uncertain=True)
                 first += a
                 second += b
@@ -182,11 +179,12 @@ class Screening:
             except ReviewError as exc:
                 if failure is None or failure.code == "cancelled" or exc.uncertain:
                     failure = exc
-                first += exc.openaiMicros
-                second += exc.anthropicMicros
+                first += exc.openaiMicros - exc.wideMicros
+                second += exc.wideMicros
             except Exception:  # noqa: BLE001 - never expose private provider diagnostics
                 failure = ReviewError("processing_failed", uncertain=True)
-        self.usage.add_models(self.job, first, second, bool(failure and failure.uncertain))
+        self.usage.add_models(self.job, first + second, bool(failure and failure.uncertain))
+        self.wide += second
         if failure:
             raise failure
         return chunks

@@ -397,7 +397,7 @@ const everettIce: Facilities = {
   visit: [
     [
       "Two entrances",
-      "Community ice faces Broadway. The Oakes public lobby serves the main arena. Don’t count on an indoor shortcut.",
+      "Community ice faces Broadway. The public lobby on Oakes serves Angel of the Winds Arena. Don’t count on an indoor shortcut.",
     ],
     pickup,
   ],
@@ -455,7 +455,7 @@ const angel: Facilities = {
   ],
   visit: [
     [
-      "Main arena",
+      "Oakes lobby",
       "The curved glass lobby at Oakes is for public events. The Broadway skate counter serves community ice. Don’t count on an indoor shortcut.",
     ],
     pickup,

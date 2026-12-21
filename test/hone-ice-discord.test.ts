@@ -1,0 +1,789 @@
+import { env, evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ICE_JERSEY, KIND_NAMES } from "../src/copy";
+import { COMPONENTS_V2, messageSize } from "../src/discord-layout";
+import { publicUrl } from "../src/hosts";
+import { CANONICAL_ORIGIN } from "../src/origin";
+import type { Interaction, Message } from "../src/protocol";
+import { sessionKey } from "../src/stick-puck/types";
+import type { IcePreview } from "../src/team/coaching/ice-api";
+import { reservedWake } from "../src/team/coaching/jobs";
+import { parseTeamId } from "../src/team/discord";
+import { guildId, interaction, nextId, userId, workshop } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
+import { partsOf } from "./message-aggregate";
+import { outbound } from "./setup";
+
+const team = "00000000-0000-4000-8000-000000000001";
+const train = `tm:me:${team}:train`,
+  group = `tm:me:${team}:group`;
+const role = "100000000000000038";
+const captainRoleId = "100000000000000039";
+const alternateRoleId = "100000000000000040";
+const member = (id = userId, roles = [role], permissions = "0") => ({
+  user: { id, username: "Skater" },
+  roles,
+  permissions,
+});
+const me = member();
+const peer = member("100000000000000005");
+const captain = member(userId, [role, captainRoleId]);
+const alternate = member(userId, [role, alternateRoleId]);
+const db = <T>(fn: (sql: SqlStorage) => T) =>
+  runInDurableObject(workshop(), (_, { storage }) => fn(storage.sql));
+const configure = (enabled = true) =>
+  runInDurableObject(workshop(), (instance) => {
+    Object.assign(instance, {
+      env: { ...env, ...(enabled ? icePolicy(guildId, team) : {}) },
+    });
+  });
+
+beforeEach(async () => {
+  vi.setSystemTime(iceNow * 1000);
+  await workshop().bootstrap(guildId);
+  await configure();
+  await runInDurableObject(workshop(), (_, { storage }) => {
+    const { sql, kv } = storage;
+    kv.put("settings", {
+      ...kv.get<Record<string, unknown>>("settings"),
+      captainRoleId,
+      alternateRoleId,
+    });
+    sql.exec("INSERT INTO teams(id,name) VALUES(?,'Blue Team')", team);
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+      team,
+    );
+    sql.exec(
+      "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES(?,?,'test',0)",
+      team,
+      role,
+    );
+    for (const [index, actor] of [me, peer].entries()) {
+      sql.exec(
+        "INSERT INTO people(id,name) VALUES(?,?)",
+        `p${index}`,
+        `Player ${index + 1}`,
+      );
+      sql.exec(
+        "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,?,?)",
+        actor.user.id,
+        `p${index}`,
+        JSON.stringify(actor.roles),
+      );
+    }
+    iceSchedule({ storage }, (sessions) => {
+      const drop = sessions.find((s) => s.kind === "drop-in");
+      if (!drop) throw Error("Missing drop-in");
+      sql.exec(
+        "INSERT INTO sp_going(pack_id,week_start,rink_id,session_key,user_id,joined_at) VALUES('seattle','2026-12-14','kraken',?,?,?)",
+        sessionKey(drop),
+        userId,
+        iceNow - 20000,
+      );
+      return sessions;
+    });
+  });
+});
+afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+type Option = { label: string; value: string; description?: string };
+type Control = {
+  label?: string;
+  placeholder?: string;
+  custom_id?: string;
+  options?: Option[];
+  url?: string;
+};
+function view(reply: object) {
+  const { type, data } = reply as { type: number; data: Message };
+  expect([4, 7]).toContain(type);
+  const { lines, controls } = partsOf(data);
+  const items = controls as Control[];
+  const has = (name: string) =>
+    items.some((n) => n.label === name || n.placeholder === name);
+  const get = (name: string) => {
+    const found = items.find((n) => n.label === name || n.placeholder === name);
+    if (!found)
+      throw Error(`Missing ${name} in ${JSON.stringify({ lines, items })}`);
+    return found;
+  };
+  expect(data.flags).toBe(COMPONENTS_V2 | 64 | (has("Watch replay") ? 4 : 0));
+  expect(data.allowed_mentions).toEqual({ parse: [] });
+  expect(messageSize(data).components).toBeLessThanOrEqual(40);
+  expect(messageSize(data).text).toBeLessThanOrEqual(4000);
+  expect(JSON.stringify(data)).not.toMatch(
+    /\$\d|micros|budget|confirmation|person_id|\.mp4|\/api\/|synthetic-recording/i,
+  );
+  const ids = items.flatMap((n) => (n.custom_id ? [n.custom_id] : []));
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const id of ids) {
+    expect(id.length).toBeLessThanOrEqual(100);
+    if (id.startsWith("tm:")) expect(parseTeamId(id), id).not.toBeNull();
+  }
+  for (const c of data.components ?? [])
+    if (c.type === 17)
+      for (const r of c.components)
+        if (r.type === 1) expect(r.components.length).toBeLessThanOrEqual(5);
+  for (const { options } of items) {
+    if (!options) continue;
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.length).toBeLessThanOrEqual(25);
+    expect(new Set(options.map((o) => o.value)).size).toBe(options.length);
+    for (const o of options) {
+      expect(o.label.length).toBeLessThanOrEqual(100);
+      expect(o.description?.length ?? 0).toBeLessThanOrEqual(100);
+      expect(o.value.length).toBeLessThanOrEqual(100);
+    }
+  }
+  return {
+    type,
+    text: lines.join("\n"),
+    data,
+    has,
+    id: (name: string) => String(get(name).custom_id),
+    options: (name: string) => get(name).options ?? [],
+    url: (name: string) => new URL(String(get(name).url)),
+  };
+}
+type Page = ReturnType<typeof view>;
+function press(custom_id: string, actor = me, value?: string, flags = 64) {
+  return interaction({
+    type: 3,
+    member: actor,
+    message: { id: nextId(), flags },
+    data: { custom_id, values: value === undefined ? undefined : [value] },
+  });
+}
+const handle = async (i: Interaction) => view(await workshop().handle(i));
+const click = (id: string, actor = me, value?: string, flags = 64) =>
+  handle(press(id, actor, value, flags));
+function pick(page: Page, menu: string, name: string, actor = me) {
+  const option = page.options(menu).find((o) => o.label.startsWith(name));
+  if (!option)
+    throw Error(`No ${name} in ${JSON.stringify(page.options(menu))}`);
+  return click(page.id(menu), actor, option.value);
+}
+function link(
+  page: Page,
+  label: string,
+  staff: boolean,
+  params: Record<string, string>,
+) {
+  const url = page.url(label);
+  expect(url.origin + url.pathname).toBe(
+    publicUrl(
+      staff ? "/apps/gameday/team/hone" : "/apps/player/hone",
+      CANONICAL_ORIGIN,
+    ),
+  );
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    guild: guildId,
+    sig: expect.any(String),
+    team,
+    ...params,
+  });
+}
+const list = async (actor = me, scope = train) =>
+  click((await click(scope, actor)).id("Open ice"), actor);
+const session = async (
+  actor = me,
+  scope = train,
+  kind: string = KIND_NAMES["stick-puck"],
+) => pick(await list(actor, scope), "Choose a session", kind, actor);
+const noHold = () =>
+  db((sql) => {
+    expect(sql.exec("SELECT id FROM hone_jobs").toArray()).toEqual([]);
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual(
+      [],
+    );
+  });
+
+it("keeps Going private and optional across both recent session kinds and both app links", async () => {
+  const initial = await click(`${train}-ice`, me, undefined, 0);
+  expect(initial.type).toBe(4);
+  const options = initial.options("Choose a session");
+  expect(options).toHaveLength(2);
+  expect(options.map((o) => o.label)).toEqual([
+    expect.stringContaining("Stick and Puck"),
+    expect.stringContaining("Drop in"),
+  ]);
+  for (const o of options) {
+    expect(o.label).toContain("Sun Dec 20");
+    expect(o.description).toContain("Kraken Community Iceplex");
+    expect(o.description).toContain("Rink 2");
+  }
+  expect(options[0]?.description).not.toContain("Going");
+  expect(options[1]?.description).toContain("Going");
+  const theirs = await list(peer);
+  expect(
+    theirs
+      .options("Choose a session")
+      .some((o) => o.description?.includes("Going")),
+  ).toBe(false);
+  for (const [actor, staff] of [
+    [peer, false],
+    [captain, true],
+    [alternate, true],
+  ] as const) {
+    const page = await session(
+      actor,
+      staff ? group : train,
+      KIND_NAMES["drop-in"],
+    );
+    expect(page.type).toBe(7);
+    expect(page.text).toContain(
+      `<t:${iceNow - 17100}:f> to <t:${iceNow - 12600}:t>`,
+    );
+    expect(page.text.includes("Going")).toBe(staff);
+    expect(page.has("Review request")).toBe(true);
+    link(page, "Open session", staff, {
+      section: "ice",
+      detail: options[1]?.value ?? "",
+    });
+    expect(page.has("Watch replay")).toBe(false);
+    expect(page.has("Request review")).toBe(false);
+  }
+  await noHold();
+});
+
+const ask = async (actor = me, scope = train) =>
+  click((await session(actor, scope)).id("Review request"), actor);
+
+it.each([
+  { actor: me, scope: train, kind: KIND_NAMES["stick-puck"], minutes: 60 },
+  { actor: alternate, scope: group, kind: KIND_NAMES["drop-in"], minutes: 75 },
+])(
+  "reserves $kind once after consent and eviction",
+  async ({ actor, scope, kind, minutes }) => {
+    const selected = await session(actor, scope, kind);
+    const sessionId = selected.url("Open session").searchParams.get("detail");
+    const preview = press(selected.id("Review request"), actor);
+    const first = await handle(preview);
+    expect(first.text).toContain(
+      "whole team can watch the recording and see the shared review",
+    );
+    expect(first.text).toContain("Captains and Alternates");
+    expect(first.text).toContain(`${minutes} min of video`);
+    expect(first.text).toContain(
+      minutes === 60
+        ? "6 credits from your balance"
+        : "15 credits from the team",
+    );
+    const order = await db((sql) => {
+      const row = sql
+        .exec<{ result: string }>(
+          "SELECT result FROM gameday_ops WHERE id LIKE '%ice-preview%'",
+        )
+        .one();
+      return (JSON.parse(row.result) as { request: IcePreview }).request;
+    });
+    expect(first.text).toContain(`Up to ${order.clips} clips`);
+    expect(order.sessionId).toBe(sessionId);
+    expect(JSON.stringify(first.data)).not.toContain(order.confirmation);
+    const accept = first.id("Request review");
+    expect((await handle(preview)).id("Request review")).toBe(accept);
+    await noHold();
+    await evictDurableObject(workshop());
+    await configure();
+    const confirm = press(accept, actor);
+    const replies = await Promise.all([handle(confirm), handle(confirm)]);
+    for (const page of replies) {
+      expect(page.text).toContain("Starting");
+      expect(page.has("Request review")).toBe(false);
+      expect(page.has("Review request")).toBe(false);
+    }
+    await db((sql) => {
+      expect(
+        sql
+          .exec(
+            "SELECT id,owner,state,json_extract(request,'$.sessionId') sessionId FROM hone_jobs",
+          )
+          .toArray(),
+      ).toEqual([
+        { id: order.id, owner: actor.user.id, state: "reserved", sessionId },
+      ]);
+      expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual(
+        [{ job_id: order.id }],
+      );
+      expect(
+        sql
+          .exec("SELECT account,amount,feature,state FROM credit_entries")
+          .toArray(),
+      ).toEqual([
+        {
+          account: minutes === 60 ? actor.user.id : "",
+          amount: minutes === 60 ? 6 : 15,
+          feature: minutes === 60 ? "stickPuck" : "dropIn",
+          state: "reserved",
+        },
+      ]);
+      expect(reservedWake(sql)).toEqual([(iceNow + 60) * 1000]);
+    });
+    expect((await click(accept, actor)).text).toContain("expired");
+    expect((await session(peer, train, kind)).text).toContain("Starting");
+  },
+);
+
+it("retires an old confirmation on replacement, cancellation and expiry", async () => {
+  const first = await ask();
+  const second = await ask();
+  expect((await click(first.id("Request review"))).text).toContain("expired");
+  expect((await click(first.id("Cancel"))).text).toContain("expired");
+  const back = await click(second.id("Cancel"));
+  expect(back.has("Review request")).toBe(true);
+  expect((await click(second.id("Request review"))).text).toContain("expired");
+  const last = await click(back.id("Review request"));
+  vi.setSystemTime((iceNow + 900) * 1000);
+  const expired = await click(last.id("Request review"));
+  expect(expired.type).toBe(7);
+  expect(expired.text).toContain("expired");
+  expect(expired.has("Request review")).toBe(false);
+  await noHold();
+});
+
+it("denies another account, another surface, public mutations, relinking and changed times", async () => {
+  const confirm = (await ask(captain, group)).id("Request review");
+  const another = member(peer.user.id, [role, captainRoleId]);
+  expect((await click(confirm, another)).text).toContain("expired");
+  expect((await click(confirm.replace(group, train), captain)).text).toContain(
+    "expired",
+  );
+  expect((await click(confirm, captain, undefined, 0)).type).toBe(4);
+  expect((await click(confirm, captain, "extra")).has("Request review")).toBe(
+    false,
+  );
+  await db((sql) => {
+    sql.exec("INSERT INTO people(id,name) VALUES('p2','New skater')");
+    sql.exec("UPDATE profiles SET person_id='p2' WHERE discord_id=?", userId);
+  });
+  expect((await click(confirm, captain)).text).toContain("expired");
+  await runInDurableObject(workshop(), (_, { storage }) => {
+    storage.sql.exec(
+      "UPDATE profiles SET person_id='p0' WHERE discord_id=?",
+      userId,
+    );
+    iceSchedule({ storage }, (items) =>
+      items.map((s) => ({ ...s, startsAt: s.startsAt + 60 })),
+    );
+    // spSnapshot reuses the parsed schedule until the version changes.
+    storage.sql.exec(
+      "UPDATE sp_weeks SET version='revised',snapshot=json_set(snapshot,'$.version','revised')",
+    );
+  });
+  expect((await click(confirm, captain)).text).toContain("Session changed");
+  await noHold();
+});
+
+it("refreshes team, role, grant and policy checks before revealing or confirming film", async () => {
+  const confirm = (await ask(captain, group)).id("Request review");
+  for (const actor of [me, member(userId, [role], "8"), member(userId, [])]) {
+    const denied = await click(confirm, actor);
+    expect(denied.type).toBe(7);
+    expect(denied.text).toContain("Training unavailable");
+    expect(denied.has("Open ice")).toBe(false);
+  }
+  await configure(false);
+  expect((await session()).has("Review request")).toBe(false);
+  expect((await click(confirm, captain)).has("Request review")).toBe(false);
+  await configure();
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET plus_granted=0");
+  });
+  expect((await click(train)).has("Open ice")).toBe(false);
+  const off = await click(confirm, captain);
+  expect(off.text).toContain("Open ice is unavailable");
+  expect(off.has("Open ice")).toBe(false);
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET plus_granted=1");
+    sql.exec("INSERT INTO server_hone(id,enabled) VALUES(1,0)");
+  });
+  expect((await click(`${train}-ice`)).has("Choose a session")).toBe(false);
+  await noHold();
+});
+
+it("refuses a superseded confirmation after a newer Stride preview", async () => {
+  const selected = await session();
+  const old = await click(selected.id("Review request"));
+  const fresh = await workshop().honeIce(
+    { id: userId, name: "Skater", roles: [role], permissions: "0" },
+    "player",
+    team,
+    {
+      action: "preview",
+      id: crypto.randomUUID(),
+      sessionId: selected.url("Open session").searchParams.get("detail"),
+    },
+  );
+  expect(fresh).toMatchObject({ result: { confirmation: expect.any(String) } });
+  const stale = await click(old.id("Request review"));
+  expect(stale.type).toBe(7);
+  expect(stale.text).toContain("changed");
+  expect(stale.has("Request review")).toBe(false);
+  await noHold();
+});
+
+it("pages the whole listing, rejects multi-select and offers refresh when no sessions remain", async () => {
+  await runInDurableObject(workshop(), (_, { storage }) => {
+    iceSchedule({ storage }, ([sample]) => {
+      if (!sample) throw Error("Missing session");
+      return Array.from({ length: 52 }, (_, i) => ({
+        ...sample,
+        ref: String(i),
+        startsAt: iceNow - (i + 1) * 3600,
+        endsAt: iceNow - i * 3600 - 60,
+      }));
+    });
+  });
+  const first = await list();
+  const second = await click(first.id("Older sessions"));
+  const last = await click(second.id("Older sessions"));
+  const choices = [first, second, last].map((p) =>
+    p.options("Choose a session"),
+  );
+  expect(choices.map((o) => o.length)).toEqual([25, 25, 2]);
+  expect(new Set(choices.flat().map((o) => o.value)).size).toBe(52);
+  expect(
+    (await click(last.id("Newer sessions"))).options("Choose a session"),
+  ).toEqual(choices[1]);
+  const bad = press(first.id("Choose a session"));
+  if (bad.data)
+    bad.data.values = choices
+      .flat()
+      .slice(0, 2)
+      .map((o) => o.value);
+  expect((await handle(bad)).has("Open session")).toBe(false);
+  await db((sql) => {
+    sql.exec("DELETE FROM sp_weeks");
+  });
+  const empty = await click(first.id("Refresh"));
+  expect(empty.text).toContain("No recent sessions");
+  expect(empty.has("Refresh")).toBe(true);
+  expect(empty.has("Choose a session")).toBe(false);
+  await noHold();
+});
+
+// Publish synthetic metadata on the actual request. Never dispatch a runner,
+// fetch a recording or rely on another player's account as the requester.
+async function recorded() {
+  const response = await click((await ask()).id("Request review"));
+  expect(response.text).toContain("Starting");
+  const prints = [
+    { number: 0, color: 4, at: 0 },
+    { number: 0, color: 9, at: 37.625 },
+    { number: 7, color: 9, at: 42, more: [392.25, 721.5], automatic: true },
+    ...Array.from({ length: 25 }, (_, i) => ({
+      number: i + 8,
+      color: 14,
+      at: 50 + i,
+    })),
+  ].map((p) => ({ ...p, goalie: false }));
+  return db((sql) => {
+    const { id } = sql.exec<{ id: string }>("SELECT id FROM hone_jobs").one();
+    sql.exec(
+      `UPDATE hone_jobs SET state='complete',active=1,
+      request=json_set(request,'$.assignment.numbers',json(?)),coverage=? WHERE id=?`,
+      JSON.stringify(prints),
+      JSON.stringify({
+        complete: false,
+        seconds: 3600,
+        sampledFrames: 18000,
+        mode: "full",
+        intervals: [{ start: 0, end: 3600 }],
+        replay: { parts: 180, mapped: true },
+        screening: { reviewed: 2, reviewedSeconds: 12.5 },
+      }),
+      id,
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,color,goalie) VALUES(?,'p1',7,9,0)",
+      id,
+    );
+    for (const [jersey, at] of [
+      [900, 37.625],
+      [907, 42],
+    ] as const) {
+      const key = `clip-${jersey}`;
+      sql.exec(
+        "INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires) VALUES(?,?,?,'rink',?,?,?,90,?)",
+        key,
+        id,
+        key,
+        at - 2,
+        at + 3,
+        at,
+        iceNow + 86400,
+      );
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,jersey,at) VALUES(?,'home','touch',1,0.99,?,?)",
+        key,
+        jersey,
+        at,
+      );
+    }
+    return `game-${id}`;
+  });
+}
+const wearer = () =>
+  db((sql) =>
+    sql
+      .exec(
+        "SELECT person_id,number,color FROM hone_numbers ORDER BY person_id",
+      )
+      .toArray(),
+  );
+const print = (page: Page, label: string, actor = me) =>
+  pick(page, "Choose a jersey", label, actor);
+
+it("opens exact replay seconds with no Going requirement and binds both colors of #0 independently", async () => {
+  const game = await recorded();
+  await configure(false);
+  for (const [actor, scope] of [
+    [me, train],
+    [captain, group],
+  ] as const) {
+    const entry = await session(actor, scope);
+    expect(entry.text).toContain("2 observations");
+    expect(entry.text).not.toMatch(/Personal coaching|Player 2/);
+    expect(entry.has("Review request")).toBe(false);
+    link(entry, "Watch replay", scope === group, {
+      section: "replays",
+      game,
+      replay: "0",
+    });
+    const blue = await print(entry, "#0 · Blue", actor);
+    link(blue, "Jump to jersey", scope === group, {
+      section: "replays",
+      game,
+      replay: "37.625",
+      perspective: "player",
+      detail: "0.9",
+    });
+    link(blue, "Watch replay", scope === group, {
+      section: "replays",
+      game,
+      replay: "0",
+    });
+    const red = await print(entry, "#0 · Red", actor);
+    link(red, "Jump to jersey", scope === group, {
+      section: "replays",
+      game,
+      replay: "0",
+      perspective: "player",
+      detail: "0.4",
+    });
+    expect(red.id("Match my jersey")).not.toBe(blue.id("Match my jersey"));
+    const taken = await print(entry, "#7 · Blue", actor);
+    link(taken, "Watch 6:32", scope === group, {
+      section: "replays",
+      game,
+      replay: "392.25",
+      perspective: "player",
+      detail: "7.9",
+    });
+    expect(taken.has("Match my jersey")).toBe(false);
+    expect(taken.has("Remove my match")).toBe(false);
+    expect(taken.text).not.toContain("Player 2");
+    const next = await click(entry.id("More jerseys"), actor);
+    expect(next.options("Choose a jersey")).toHaveLength(3);
+    const later = await print(next, "#32 · Light blue", actor);
+    link(later, "Jump to jersey", scope === group, {
+      section: "replays",
+      game,
+      replay: "74",
+      perspective: "player",
+      detail: "32.14",
+    });
+    expect(
+      (await click(later.id("Previous jerseys"), actor)).options(
+        "Choose a jersey",
+      ),
+    ).toEqual(entry.options("Choose a jersey"));
+  }
+});
+
+it.each([
+  { actor: me, scope: train },
+  { actor: alternate, scope: group },
+])(
+  "limits $scope matches to this wearer, jersey and edition through eviction",
+  async ({ actor, scope }) => {
+    await recorded();
+    const initial = await session(actor, scope);
+    const blue = await print(initial, "#0 · Blue", actor);
+    const id = blue.id("Match my jersey");
+    const other = await click(id, peer);
+    expect(other.has("Remove my match")).toBe(false);
+    const wrong =
+      scope === train ? id.replace(train, group) : id.replace(group, train);
+    expect((await click(wrong, captain)).text).toContain("Jerseys changed");
+    expect((await click(id, actor, undefined, 0)).type).toBe(4);
+    const teammate = { person_id: "p1", number: 7, color: 9 };
+    expect(await wearer()).toEqual([teammate]);
+    const match = press(id, actor);
+    const [after, again] = await Promise.all([handle(match), handle(match)]);
+    for (const result of [after, again]) {
+      expect(result.text).toContain("Personal coaching** · 1 observation");
+      expect(result.options("Choose a jersey")[0]?.label).toBe("#0 · Blue");
+      expect(result.text).not.toContain("Player 2");
+    }
+    expect(await wearer()).toEqual([
+      { person_id: "p0", number: 0, color: 9 },
+      teammate,
+    ]);
+    const red = await print(after, "#0 · Red", actor);
+    expect(red.has("Match my jersey")).toBe(false);
+    expect(red.has("Remove my match")).toBe(false);
+    expect(red.text).toContain("Remove your match");
+    const owned = await print(after, "#0 · Blue", actor);
+    expect(owned.has("Match my jersey")).toBe(false);
+    const remove = press(owned.id("Remove my match"), actor);
+    const result = await handle(remove);
+    expect(result.text).not.toContain("Personal coaching");
+    expect(await wearer()).toEqual([teammate]);
+    await evictDurableObject(workshop());
+    await configure();
+    expect((await handle(match)).text).not.toContain("Personal coaching");
+    expect((await click(id, actor)).text).toContain("Jerseys changed");
+    const next = await print(result, "#0 · Red", actor);
+    const fresh = await click(next.id("Match my jersey"), actor);
+    expect(fresh.text).toContain("Personal coaching** · 0 observations");
+    expect((await handle(remove)).text).toContain("Your jersey** · #0 · Red");
+    expect((await click(owned.id("Remove my match"), actor)).text).toContain(
+      "Jerseys changed",
+    );
+    expect(await wearer()).toEqual([
+      { person_id: "p0", number: 0, color: 4 },
+      teammate,
+    ]);
+  },
+);
+
+it("removes an automatic match and allows only one wearer to claim a print", async () => {
+  await recorded();
+  const stale = await print(await session(), "#0 · Blue");
+  const theirs = await session(peer);
+  expect(theirs.text).toContain("Personal coaching** · 1 observation");
+  const mine = await print(theirs, "#7 · Blue", peer);
+  const removed = await click(mine.id("Remove my match"), peer);
+  expect(removed.text).not.toContain("Personal coaching");
+  expect((await click(stale.id("Match my jersey"))).text).toContain(
+    "Jerseys changed",
+  );
+  expect(await wearer()).toEqual([]);
+  const a = await print(await session(), "#0 · Blue");
+  const b = await print(removed, "#0 · Blue", peer);
+  const results = await Promise.all([
+    click(a.id("Match my jersey")),
+    click(b.id("Match my jersey"), peer),
+  ]);
+  const winner = results.findIndex((p) =>
+    p.text.includes("Personal coaching** · 1 observation"),
+  );
+  expect(winner).toBeGreaterThanOrEqual(0);
+  expect(results[1 - winner]?.text).toContain("Jerseys changed");
+  expect(await wearer()).toEqual([
+    { person_id: `p${winner}`, number: 0, color: 9 },
+  ]);
+  const loser = winner ? me : peer;
+  const unavailable = await print(await session(loser), "#0 · Blue", loser);
+  expect(unavailable.text).not.toContain("Personal coaching");
+  expect(unavailable.has("Match my jersey")).toBe(false);
+  expect(unavailable.has("Remove my match")).toBe(false);
+});
+
+it("keeps versionless picks read-only and retires playback on withdrawal or loss of a grant", async () => {
+  const game = await recorded();
+  const initial = await session(peer);
+  const mine = await print(initial, "#7 · Blue", peer);
+  await db((sql) => {
+    sql.exec("UPDATE hone_numbers SET disputed=1");
+  });
+  const stale = await click(mine.id("Remove my match"), peer);
+  expect(stale.text).toContain("Jerseys changed");
+  const hints = await click(initial.id("Refresh"), peer);
+  expect(hints.text).not.toContain("Personal coaching");
+  const mark = await print(hints, "#0 · Red", peer);
+  link(mark, "Jump to jersey", false, {
+    section: "replays",
+    game,
+    replay: "0",
+    perspective: "player",
+    detail: "0.4",
+  });
+  expect(mark.has("Match my jersey")).toBe(false);
+  expect(mark.has("Remove my match")).toBe(false);
+  const editable = await print(await session(), "#0 · Red");
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET plus_enabled=0");
+  });
+  const revoked = await click(editable.id("Match my jersey"));
+  expect(revoked.type).toBe(7);
+  expect(revoked.has("Watch replay")).toBe(false);
+  expect(revoked.has("Open ice")).toBe(false);
+  expect(await wearer()).toEqual([{ person_id: "p1", number: 7, color: 9 }]);
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET plus_enabled=1");
+    sql.exec("UPDATE hone_jobs SET state='withdrawn',active=0");
+  });
+  const gone = await click(initial.id("Refresh"), peer);
+  expect(gone.type).toBe(7);
+  expect(gone.text).toContain("Session changed");
+  expect(gone.has("Watch replay")).toBe(false);
+  expect(gone.has("Choose a jersey")).toBe(false);
+});
+
+it("suggests a team jersey on my own Going confirmation only while I have a current grant", async () => {
+  const monday = "2026-12-14",
+    rinkId = "kraken";
+  const key = await runInDurableObject(workshop(), (_, { storage }) => {
+    let key = "";
+    iceSchedule({ storage }, (sessions) =>
+      sessions.map((item) => {
+        if (item.kind !== "stick-puck") return item;
+        const future = {
+          ...item,
+          startsAt: iceNow + 900,
+          endsAt: iceNow + 4500,
+        };
+        key = sessionKey(future);
+        return future;
+      }),
+    );
+    storage.sql.exec(
+      "UPDATE sp_weeks SET version='future',snapshot=json_set(snapshot,'$.version','future')",
+    );
+    return key;
+  });
+  const going = (roles = me.roles) =>
+    workshop().playerAction(
+      { id: userId, name: "Player", roles, permissions: "0" },
+      {
+        action: "ice-pick",
+        kind: "stick-puck",
+        monday,
+        rinkId,
+        key,
+        going: true,
+        requestId: crypto.randomUUID(),
+      },
+    );
+  const receipt = async (as = me) => {
+    const answer = await workshop().handle(
+      press(`sp:going:${monday}:${rinkId}`, as),
+    );
+    return JSON.stringify(answer);
+  };
+  expect(await receipt()).not.toContain(ICE_JERSEY);
+  expect(await going()).toMatchObject({ result: { mine: true, jersey: true } });
+  expect(await receipt()).toContain(ICE_JERSEY);
+  expect(await receipt(peer)).not.toContain(ICE_JERSEY);
+  expect(await receipt(member(userId, []))).not.toContain(ICE_JERSEY);
+  await db((sql) => {
+    sql.exec("UPDATE team_hone SET plus_granted=0");
+  });
+  expect(await receipt()).not.toContain(ICE_JERSEY);
+  const next = await going();
+  expect(next).toMatchObject({ result: { mine: true } });
+  expect(next).not.toHaveProperty("result.jersey");
+});

@@ -1,12 +1,14 @@
 import { checkFilmCredits } from "../../credits/film";
 import { sha256Hex } from "../../sha256";
+import type { IceEvent } from "../../stick-puck/film-calendar";
 import { admit } from "./admission";
 import { type BudgetQuote, budgetMonth } from "./budget";
 import { BudgetError } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameJerseys } from "./game-jerseys";
+import { iceAccess } from "./ice-source";
 import { allowances, mediaPermission, type Runtime } from "./resources";
-import type { ScoutTeam } from "./scout";
+import type { ScoutGame, ScoutTeam } from "./scout";
 import { chartAssignments } from "./scrimmage-conflicts";
 import type {
   RunRequest,
@@ -93,7 +95,6 @@ function capacity(
   budget: ReturnType<typeof allowances>["budget"],
 ) {
   const active = quotes.filter((q) => !q.duplicate);
-  const pool = active[0]?.level === "own" ? budget.own : budget.scout;
   const sum = (key: keyof typeof budget.remaining | "totalMicros") =>
     active.reduce((n, q) => n + q[key], 0);
   const remaining = budget.remaining;
@@ -104,10 +105,8 @@ function capacity(
   )
     throw new BudgetError("allowance");
   if (
-    sum("totalMicros") >
-      Math.min(pool.availableMicros, budget.availableMicros) ||
-    sum("openaiMicros") > remaining.openaiMicros ||
-    sum("anthropicMicros") > remaining.anthropicMicros
+    sum("totalMicros") > budget.availableMicros ||
+    sum("openaiMicros") > remaining.openaiMicros
   )
     throw new BudgetError("budget");
 }
@@ -122,12 +121,16 @@ export function reviewOrder(
   teams: ScoutTeam[],
   input: unknown,
   confirm?: unknown,
+  schedule: readonly (ScoutGame | undefined)[] = [],
+  ice?: IceEvent,
 ): { result: VideoReview; dispatch: VideoDispatch[] } {
   const { sql, kv } = storage;
   const { guildId, teamId, userId, now } = who;
-  mediaPermission(sql, who);
+  if (ice) iceAccess(sql, who);
+  else mediaPermission(sql, who);
   expectVideo(Array.isArray(input) && input.length > 0 && input.length <= 10);
   const requests = input as RunRequest[];
+  if (ice) expectVideo(requests.length === 1);
   expectVideo(new Set(requests.map((r) => r?.id)).size === requests.length);
   if (requests.length > 1)
     expectVideo(
@@ -140,9 +143,15 @@ export function reviewOrder(
       ),
       "Choose scouting games with recordings.",
     );
-  const key = `hone:review:${digest([guildId, teamId, userId])}`;
   const payer = who.staff ? "team" : "player";
-  const request = digest([budgetMonth(now), payer, requests]);
+  const owner = ice ? ["ice", who.staff, who.personId] : [];
+  const key = `hone:review:${digest([guildId, teamId, userId, ...owner])}`;
+  const request = digest([
+    budgetMonth(now),
+    payer,
+    requests,
+    ...(ice ? [ice.id, ice.kind, ice.startsAt, ice.endsAt] : []),
+  ]);
   const pending = confirm === undefined ? undefined : kv.get<Approval>(key);
   if (confirm !== undefined) {
     expectVideo(
@@ -167,16 +176,42 @@ export function reviewOrder(
         dispatch: [],
       };
   }
-  const decisions = requests.map((r) => admit(sql, who, env, r, teams, false));
+  const decisions = requests.map((r) =>
+    admit(sql, who, env, r, teams, false, undefined, ice),
+  );
   const quotes = decisions.map((d) => d.quote);
-  const checked = decisions.map(({ game, quote, charge }, i) =>
-    digest([
+  // LiveBarn debits a whole half hour. Two different games on the same
+  // sheet can share that block even when their playing times don't overlap.
+  // Refuse the batch before holding either game. Existing results and
+  // cached upgrades make no recording request.
+  const blocks = new Set<string>();
+  const checked = decisions.map(({ game, quote, charge }, i) => {
+    const r = requests[i] as RunRequest;
+    if (!quote.duplicate && quote.downloads && game && r.recording) {
+      const sheet = [r.recording.venue, r.recording.surface].map((s) =>
+        s.trim().replace(/\s+/g, " ").toLowerCase(),
+      );
+      for (
+        let block = Math.floor(game.startsAt / 1800);
+        block * 1800 < game.endsAt;
+        block++
+      ) {
+        const key = JSON.stringify([...sheet, block]);
+        expectVideo(
+          !blocks.has(key),
+          "Two games share a LiveBarn recording. Choose one of them.",
+        );
+        blocks.add(key);
+      }
+    }
+    return digest([
       game,
       quote,
       charge,
-      !quote.duplicate && assignmentState(sql, who, requests[i] as RunRequest),
-    ]),
-  );
+      !quote.duplicate && assignmentState(sql, who, r),
+      ...(schedule[i] ? [schedule[i]] : []),
+    ]);
+  });
   expectVideo(
     new Set(quotes.map((q) => q.fixtureId)).size === quotes.length,
     "Choose each game once.",
@@ -208,9 +243,12 @@ export function reviewOrder(
     // Re-evaluate the whole batch before any runner is woken. A concurrent
     // duplicate is harmless. Replacing an existing game with new work is not.
     expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
-    const held = admit(sql, who, env, r, teams, true, quote.totalMicros);
+    const held = admit(sql, who, env, r, teams, true, quote.totalMicros, ice);
     if (held.dispatch) {
-      expectVideo(!quote.duplicate && held.quote.clips <= quote.clips, changed);
+      expectVideo(
+        !quote.duplicate && held.quote.clips === quote.clips,
+        changed,
+      );
       dispatch.push(held.dispatch);
     }
     return check(r, held.quote, held.charge?.amount);

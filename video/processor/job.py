@@ -17,7 +17,15 @@ from reviewer.frames import eligible
 
 from . import cache
 from .citations import annotate
-from .contract import REVIEW_FIELDS, VISION_FIELDS, JobError, require, validate
+from .contract import (
+    EXTRA,
+    REVIEW_FIELDS,
+    VISION_FIELDS,
+    JobError,
+    own_replay,
+    require,
+    validate,
+)
 from .director import Observation
 from .media import RecordingGate, Usage, acquire
 from .moments import replay_moments
@@ -40,7 +48,11 @@ def _review_until(
         # No footage has been selected yet. Allow for the first successful
         # review. Reserve each additional interval only when it can be kept.
         reserve += 2 * min(job["endsAt"] - job["startsAt"], 180)
-    elif not archive.index and not job["upgrade"] and job["kind"] != "practice":
+    elif (
+        not archive.index
+        and not job["upgrade"]
+        and (job["kind"] != "practice" or own_replay(job))
+    ):
         reserve += min(2 * job["footageMinutes"] * 60, 2 * clips * 180)
     return deadline - reserve
 
@@ -79,7 +91,7 @@ def _candidates(
         # The optional upgrade packet must never change which clips are
         # offered to the current review or how many audit slots it gets.
         options["reviewClips"] = job["maxClips"]
-        options["maxClips"] += cache.EXTRA
+        options["maxClips"] += EXTRA
     if job.get("recording"):
         options["coverage"] = "full"
         if job["recording"]["view"] == "pano":
@@ -107,7 +119,7 @@ def _candidates(
         receipt = screening.receipt
     else:
         proposal = vision.process(inputs, work, options, **hooks)
-    if pano and scope.level == "own" and scope.kind in ("game", "playoff", "scrimmage"):
+    if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
@@ -144,9 +156,7 @@ def _run(
             clip["id"] not in seen
             and within(clip, report)
             and timed_evidence(clip)
-            and (
-                clip["angle"] == "rink" or (scope.level == "own" and scope.kind != "scrimmage")
-            ),
+            and (clip["angle"] == "rink" or scope.goalies),
             "invalid_clip",
         )
         seen.add(clip["id"])
@@ -154,15 +164,10 @@ def _run(
     limit = job["maxClips"]
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
-    # A previously issued job expects a pair on every clip and has no
-    # conditional-check receipt. Honor that contract with the cheaper checker.
-    if receipt is None and job["anthropicMicros"] == limit * 36_000:
-        options["pairedReview"] = True
     if receipt is not None:
         offered = review_order(offered)
         options["measureReview"] = True
         options["openaiMicros"] -= usage.openai
-        options["anthropicMicros"] -= usage.anthropic
     # An unexpected adapter crash between dispatch and the final meter must
     # leave the reservation held, even if the process can still answer /status.
     if deadline is not None:
@@ -177,9 +182,9 @@ def _run(
     try:
         result = reviewer.review(offered, work, options)
     except reviewer.ReviewError as exc:
-        usage.add_models(job, exc.openaiMicros, exc.anthropicMicros, exc.uncertain)
+        usage.add_models(job, exc.openaiMicros, exc.uncertain)
         raise
-    usage.add_models(job, result["openaiMicros"], result["anthropicMicros"])
+    usage.add_models(job, result["openaiMicros"])
     if receipt is not None:
         receipt.update(measured(result, offered))
     clips = publish(result, offered, work, out, scope)
@@ -213,6 +218,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        "verificationMicros": result["verificationMicros"],
         **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
         **({"screening": receipt} if receipt is not None else {}),
         "cache": cached > 0,

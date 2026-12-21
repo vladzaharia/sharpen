@@ -5,6 +5,7 @@ import type { MessageRows } from "../../protocol";
 import { exercise } from "../../training/away/session";
 import { previewDrill } from "../../training/practice";
 import { relatedSkill, skills, stages } from "../../training/skills";
+import { development } from "./development";
 import { check, keyOf, row, type Training } from "./discord-controls";
 import {
   focusButton,
@@ -23,9 +24,63 @@ import {
   profiles,
   recordingDates,
   sample,
+  trainingPosition,
 } from "./practice-reads";
 import { comparisonGames, count, sampleLabel } from "./reads";
 import { topics } from "./topics";
+
+function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
+  check(!c.staff && c.data.hone && c.data.plus);
+  const path = development(c.practice, role);
+  check(path);
+  const { skill, options, steps, step, count, watch, next } = path;
+  const drill = previewDrill(step.i, step);
+  check(drill);
+  return c.page(
+    skill.title,
+    [
+      empty
+        ? role === "goalie"
+          ? "No goalie footage reviewed"
+          : "No observations yet"
+        : "",
+      `**${drill.title}** · ${drill.minutes} min · ${drill.players}`,
+      skill.cue,
+      drill.target,
+      `**What to watch for** ${watch}`,
+      `${count} of ${steps.length} drills practiced`,
+    ],
+    [
+      c.select(
+        "goal",
+        "Skill to build",
+        options.map((o) => ({
+          label: o.skill.title,
+          value: o.skill.id,
+          default: skill.id === o.skill.id,
+        })),
+        c.stamp(role),
+      ),
+      row(
+        c.button("drill", "Open drill", `${step.i}.${step.detail}`, 1),
+        c.button("skill", "All drills", skill.id),
+        c.button("away-show", "TrainAway", skill.away),
+      ),
+      row(
+        ...(count === steps.length
+          ? [c.button("goal", "Next skill", c.stamp(`${role}.${next.id}`))]
+          : []),
+        ...(role === "goalie" && !c.actor.review
+          ? [c.open("Upload goalie clip", "camera")]
+          : []),
+        role === "goalie"
+          ? c.button("goalies", "All skills")
+          : c.button("skills", "OnIce"),
+        c.home,
+      ),
+    ],
+  );
+}
 
 function skillMenu(c: Training, goalie: boolean) {
   const rows: MessageRows = [];
@@ -56,7 +111,15 @@ function skillMenu(c: Training, goalie: boolean) {
           goalie ? "Goalie coaching" : "Coaching",
           goalie ? "g" : "",
         ),
-        ...(!c.staff ? [c.button("away", "TrainAway", group)] : []),
+        ...(!c.staff
+          ? [
+              c.button("away", "TrainAway", group),
+              c.button("develop", "Skill plan", group),
+            ]
+          : []),
+        ...(goalie && !c.actor.review
+          ? [c.open("Upload goalie clip", "camera")]
+          : []),
       ),
     );
   rows.push(
@@ -151,6 +214,12 @@ function reports(c: Training, action: string) {
         : undefined;
     if (reports && (!c.staff || !all.length))
       return scrimmageCoaching(c) ?? scrimmageAction(c, "scrimmages");
+    if (!c.staff && !reports && !all.length)
+      return skillPlan(
+        c,
+        goalie ? "goalie" : trainingPosition(c.data, false),
+        true,
+      );
     return c.page(
       goalie ? "Goalie coaching" : "Coaching",
       [
@@ -293,6 +362,21 @@ function reports(c: Training, action: string) {
 
 export function learnAction(c: Training, action: string) {
   switch (action) {
+    case "develop":
+      check(c.arg === "goalie" || c.arg === "skater");
+      return skillPlan(c, c.arg);
+    case "goal": {
+      const [, position, next] = c.arg.split(".");
+      const skill = next ?? c.value;
+      check(
+        !c.staff && skill && (position === "goalie" || position === "skater"),
+      );
+      c.change(
+        { op: "goal", position, skill },
+        c.stamp(next ? `${position}.${next}` : position),
+      );
+      return skillPlan(c, position);
+    }
     case "skills":
     case "goalies":
       return skillMenu(c, action === "goalies");

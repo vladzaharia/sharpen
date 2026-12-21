@@ -19,12 +19,22 @@ import { replayResponse } from "../src/replay-route";
 import { admit } from "../src/team/coaching/admission";
 import {
   type BudgetConfig,
+  type BudgetQuote,
   type BudgetRequest,
   getBudget,
   holdBudget,
+  monthConfig,
 } from "../src/team/coaching/budget";
-import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import {
+  emptyUsage,
+  openaiPacket,
+  screenRates,
+  verificationPacket,
+} from "../src/team/coaching/budget-pricing";
+import type { FilmProfile } from "../src/team/coaching/film-limits";
+import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
+import {
+  type Dispatch,
   jobs,
   runner,
   type Ticket,
@@ -34,6 +44,7 @@ import {
 } from "../src/team/coaching/jobs";
 import type {
   ReplayManifest,
+  ReplaySpot,
   ReplayTick,
 } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
@@ -51,13 +62,10 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { processingWindow } from "../src/team/coaching/runner";
-import type {
-  ReviewedClip,
-  RunRequest,
-  ScreenReceipt,
-} from "../src/team/coaching/video-api";
+import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -86,7 +94,6 @@ const rates: BudgetConfig = {
   perAttemptMicros: 75000,
   perFeedHourMicros: 400000,
   openaiMicros: 50000000,
-  anthropicMicros: 50000000,
   downloads: 12,
   downloadMinutes: 360,
   footageMinutes: 480,
@@ -98,8 +105,12 @@ const runtime: Runtime = {
   HONE_LIVEBARN_EMAIL: "test-only@example.invalid",
   HONE_LIVEBARN_PASSWORD: "test-only-password",
   HONE_OPENAI_API_KEY: "test-only-openai",
-  HONE_ANTHROPIC_API_KEY: "test-only-anthropic",
 };
+const pairCost = openaiPacket + verificationPacket;
+function routingCost(windows: number, profile: FilmProfile) {
+  const { action, wide } = screenRates(profile);
+  return Math.ceil(windows / 4) * (action + wide);
+}
 const colors = {
   home: { primary: "#112233", secondary: "#fffeee" },
   away: { primary: "#ddccbb", secondary: "#123456" },
@@ -138,7 +149,10 @@ const db = <T>(fn: (sql: SqlStorage) => T) =>
   runInDurableObject(workshop(), (_, state) =>
     state.storage.transactionSync(() => fn(state.storage.sql)),
   );
-const balance = () => db((sql) => getBudget(sql, teamId, now, rates));
+const balance = () =>
+  db((sql) =>
+    getBudget(sql, teamId, now, monthConfig(sql, teamId, rates.month) ?? rates),
+  );
 const disable = () =>
   db((sql) => {
     sql.exec("UPDATE team_hone SET plus_enabled=0");
@@ -202,13 +216,32 @@ async function setup(req = request(), policy = runtime) {
     const cap = admit(sql, requester, policy, req, [], false).quote.totalMicros;
     const held = admit(sql, requester, policy, req, [], true, cap);
     if (!held.dispatch) throw new Error("Expected a new reservation");
-    const { startsAt, endsAt, previous } = held.dispatch;
-    if (previous) expect(held.quote).not.toHaveProperty("screenWindows");
-    else
-      expect(held.quote.screenWindows).toBe(Math.ceil((endsAt - startsAt) / 8));
+    const { startsAt, endsAt, previous, kind } = held.dispatch;
+    const profile =
+      req.level === "medium" || (kind === "practice" && !req.skills)
+        ? "balanced"
+        : "detailed";
+    const windows = Math.ceil((endsAt - startsAt) / 8);
+    if (previous) {
+      expect(held.quote).not.toHaveProperty("screenWindows");
+      expect(held.quote).not.toHaveProperty("profile");
+    } else {
+      expect(held.quote).toMatchObject({ screenWindows: windows, profile });
+    }
+    expect(held.quote).toMatchObject({
+      protocol: 3,
+      summary: false,
+      anthropicMicros: 0,
+      openaiMicros:
+        (previous ? 0 : routingCost(windows, profile)) +
+        held.quote.clips * pairCost,
+    });
     return held.quote;
   });
-  const ticket = { guildId, teamId, id: req.id };
+  return runnerDriver({ guildId, teamId, id: req.id }, quote, policy);
+}
+
+function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   const stub = runner(env as Env, ticket);
   const updates: Update[] = [];
   const traffic: {
@@ -225,7 +258,7 @@ async function setup(req = request(), policy = runtime) {
     coordinator: (env as Env).HONE_COORDINATOR,
     responses: new Map<string, () => Response>(),
     checkpoint: undefined as unknown,
-    status: { state: "empty", protocol: 2 } as Record<string, unknown>,
+    status: { state: "empty", protocol: 3 } as Record<string, unknown>,
     loseAck: false,
     postStatus: 202,
     unavailable: false,
@@ -505,12 +538,11 @@ describe("Hone+ runner", () => {
         downloads: 0,
         footageMinutes: 2,
         screenWindows: 450,
+        profile: "detailed",
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        anthropicMicros: h.quote.anthropicMicros,
         openaiKey: runtime.HONE_OPENAI_API_KEY,
-        anthropicKey: runtime.HONE_ANTHROPIC_API_KEY,
       },
     ]);
     const { run } = await h.snapshot();
@@ -534,6 +566,17 @@ describe("Hone+ runner", () => {
     await closed(h);
   });
 });
+
+function reviewCost(
+  primary: number,
+  verificationMicros: number,
+  screening = 0,
+) {
+  return {
+    openaiMicros: screening + primary + verificationMicros,
+    verificationMicros,
+  };
+}
 
 function unscreened(count = 1, downloads = 2) {
   const clips: ReviewedClip[] = Array.from({ length: count }, (_, i) => {
@@ -563,8 +606,7 @@ function unscreened(count = 1, downloads = 2) {
     clips,
     cache: true,
     downloads,
-    openaiMicros: 1200 * count,
-    anthropicMicros: 1600 * count,
+    ...reviewCost(1200 * count, 1600 * count),
     coverage: {
       complete: false,
       mode: "clips",
@@ -576,14 +618,14 @@ function unscreened(count = 1, downloads = 2) {
 }
 
 // 180 covered seconds occupy 22 full eight-second bins and one partial bin.
-// The provider totals include both passes, even if the strong pair abstains.
+// Wide and verification costs are subsets of the screening and overall totals.
 function complete(count = 1, downloads = 2) {
   const strong = unscreened(count, downloads);
-  const screening: ScreenReceipt = {
+  const screening = {
     windows: 23,
     frames: 180,
-    openaiMicros: 100,
-    anthropicMicros: 100,
+    openaiMicros: 200,
+    wideMicros: 100,
     reviewedSeconds: count * 7,
     reviewedFrames: count * 4,
     audited: 0,
@@ -592,7 +634,6 @@ function complete(count = 1, downloads = 2) {
     ...strong,
     screening,
     openaiMicros: screening.openaiMicros + strong.openaiMicros,
-    anthropicMicros: screening.anthropicMicros + strong.anthropicMicros,
   };
 }
 
@@ -609,49 +650,122 @@ function twoAngleReport() {
   return result;
 }
 
-// Recreate a reservation held before screening existed. Keep the Workshop
-// and its ledger on the same original rates and authorization.
-async function legacyReservation(req = request()) {
-  const h = await setup(req);
-  const quote = await db((sql) => {
+// Before protocol 3, each provider had its own total. The earlier tariff also
+// funded a fixed summary and had no screening or conditional cross-checks.
+function legacyReport(count = 1, downloads = 2) {
+  const { verificationMicros, ...result } = unscreened(count, downloads);
+  return {
+    ...result,
+    openaiMicros: result.openaiMicros - verificationMicros,
+    anthropicMicros: verificationMicros,
+  };
+}
+
+function legacyScreening() {
+  const { wideMicros, ...screening } = complete().screening;
+  return {
+    ...screening,
+    openaiMicros: screening.openaiMicros - wideMicros,
+    anthropicMicros: wideMicros,
+  };
+}
+
+async function legacyReservation(
+  req = request(),
+  tariff: "original" | "screened" = "original",
+  launched = true,
+) {
+  const h = await setup(req, {
+    ...runtime,
+    HONE_VIDEO_POLICY: JSON.stringify([
+      { ...rates, guildId, anthropicMicros: 50_000_000 },
+    ]),
+  });
+  // Obtain a real lease and dispatch (including any pinned parent) before
+  // restoring the old snapshot. No PUT or POST is issued on this path.
+  if (launched) {
+    await h.start();
+    await h.step();
+    expect(h.traffic).toEqual([]);
+  }
+  const quote: BudgetQuote = { ...h.quote, clips: 2 };
+  delete quote.protocol;
+  delete quote.profile;
+  const original = tariff === "original";
+  if (original) delete quote.screenWindows;
+  const screen = Math.ceil((quote.screenWindows ?? 0) / 4) * 1_500;
+  quote.summary = original && !quote.upgrade;
+  quote.openaiMicros =
+    screen +
+    quote.clips * 18_000 +
+    (quote.summary ? (quote.level === "own" ? 350_000 : 65_000) : 0);
+  quote.anthropicMicros = screen + quote.clips * (original ? 36_000 : 1_800);
+  quote.totalMicros =
+    quote.processingMicros +
+    quote.attemptMicros +
+    quote.recordingMicros +
+    quote.openaiMicros +
+    quote.anthropicMicros;
+  await db((sql) => {
     const { request } = sql
       .exec<{ request: string }>(
-        "DELETE FROM hone_budget_jobs WHERE team_id=? AND job_id=? RETURNING request",
+        "SELECT request FROM hone_budget_jobs WHERE team_id=? AND job_id=?",
         teamId,
         h.ticket.id,
       )
       .one();
     const legacy = JSON.parse(request) as BudgetRequest;
-    delete legacy.screenWindows;
-    // One old review can exceed the entire new allowance for these two cuts.
-    if (!h.quote.upgrade) legacy.rankedClips = 2;
-    const fresh = holdBudget(sql, legacy, now, rates);
-    expect(fresh).toMatchObject({ clips: 2, anthropicMicros: 2 * 1_800 });
-    // Persist the old authorization in both places. A fresh unscreened
-    // quote costs less, but must not reprice an already-issued hold.
-    const anthropicMicros = fresh.clips * 36_000;
-    const held = {
-      ...fresh,
-      anthropicMicros,
-      totalMicros: fresh.totalMicros - fresh.anthropicMicros + anthropicMicros,
-    };
+    delete legacy.profile;
+    if (original) delete legacy.screenWindows;
+    if (!quote.upgrade) legacy.rankedClips = quote.clips;
     sql.exec(
-      "UPDATE hone_budget_jobs SET held=? WHERE team_id=? AND job_id=?",
-      JSON.stringify(held),
+      "UPDATE hone_budget_jobs SET held=?,request=? WHERE team_id=? AND job_id=?",
+      JSON.stringify(quote),
+      JSON.stringify(legacy),
       teamId,
       h.ticket.id,
     );
     sql.exec(
       "UPDATE hone_jobs SET quote=? WHERE id=?",
-      JSON.stringify(held),
+      JSON.stringify(quote),
       h.ticket.id,
     );
-    return held;
   });
+  if (launched) {
+    await runInDurableObject(h.stub, (_, { storage }) => {
+      const run = storage.kv.get<{ job: Dispatch }>("run");
+      if (!run?.job) throw new Error("Missing original dispatch");
+      run.job.quote = quote;
+      storage.kv.put("run", {
+        ...run,
+        launched: true,
+        staged: quote.upgrade ? 1 : req.feeds.length,
+      });
+    });
+    h.host.status = { state: "running" };
+    await restartBeforeDispatch(h);
+  }
   return { ...h, quote };
 }
 
 type Harness = Awaited<ReturnType<typeof setup>>;
+const billing = (h: Harness) =>
+  db((sql) => {
+    const row = sql
+      .exec<{ request: string; held: string; actual: string | null }>(
+        "SELECT request, held, actual FROM hone_budget_jobs WHERE team_id=? AND job_id=?",
+        teamId,
+        h.ticket.id,
+      )
+      .one();
+    return {
+      request: JSON.parse(row.request) as BudgetRequest,
+      held: JSON.parse(row.held) as BudgetQuote,
+      actual:
+        row.actual === null ? null : (JSON.parse(row.actual) as BudgetQuote),
+    };
+  });
+
 const storedExtras = (h: Harness) =>
   db(
     (sql) =>
@@ -685,7 +799,8 @@ async function cachedUpgrade(cachedClips: number) {
   expect(deep.quote).toMatchObject({
     upgrade: true,
     clips: cachedClips,
-    anthropicMicros: cachedClips * 1_800,
+    openaiMicros: cachedClips * pairCost,
+    anthropicMicros: 0,
   });
   return { medium, key, original, deep };
 }
@@ -705,9 +820,21 @@ async function closed(h: Harness) {
   expect(submissions.length).toBeLessThanOrEqual(1);
   for (const { body } of submissions) {
     const run = JSON.parse(body);
-    if (h.quote.screenWindows === undefined)
+    expect(h.quote.protocol).toBe(3);
+    expect(run).toMatchObject({
+      openaiKey: runtime.HONE_OPENAI_API_KEY,
+      openaiMicros: h.quote.openaiMicros,
+    });
+    expect(run).not.toHaveProperty("anthropicKey");
+    expect(run).not.toHaveProperty("anthropicMicros");
+    expect(run).not.toHaveProperty("skills");
+    if (h.quote.screenWindows === undefined) {
       expect(run).not.toHaveProperty("screenWindows");
-    else expect(run.screenWindows).toBe(h.quote.screenWindows);
+      expect(run).not.toHaveProperty("profile");
+    } else {
+      expect(run.screenWindows).toBe(h.quote.screenWindows);
+      expect(run.profile).toBe(h.quote.profile);
+    }
   }
   const before = h.traffic.length;
   await h.start();
@@ -794,13 +921,13 @@ describe("Hone+ receipts and private media", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: 2,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       });
       await closed(h);
     },
   );
 
-  it.each([0, 21, 1.5, "2", true, null])(
+  it.each([0, 41, 1.5, "2", true, null])(
     "keeps the Medium review but skips the packet for invalid cachedClips %j",
     async (cachedClips) => {
       const h = await setup(request("medium"));
@@ -830,7 +957,7 @@ describe("Hone+ receipts and private media", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: result.downloads,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       });
       await closed(h);
     },
@@ -841,7 +968,22 @@ describe("Hone+ receipts and private media", () => {
     [
       "screening charge",
       {},
-      { screening: { ...complete(10).screening, openaiMicros: 101 } },
+      { screening: { ...complete(10).screening, openaiMicros: 201 } },
+    ],
+    [
+      "wide share of an unchanged screening total",
+      {},
+      { screening: { ...complete(10).screening, wideMicros: 101 } },
+    ],
+    [
+      "verification share of an unchanged total",
+      {},
+      { verificationMicros: 16_001 },
+    ],
+    [
+      "swapped primary and verification shares",
+      {},
+      { verificationMicros: 12_000 },
     ],
     [
       "audit count",
@@ -890,13 +1032,13 @@ describe("Hone+ receipts and private media", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: result.downloads,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       });
       await closed(h);
     },
   );
 
-  it.each(["stable", "reordered"])(
+  it.each(["stable", "reordered", "verification changed"])(
     "binds a clip-only Deep upgrade to its first delivery order across eviction (%s)",
     async (order) => {
       const medium = await setup(request("medium"));
@@ -930,6 +1072,7 @@ describe("Hone+ receipts and private media", () => {
       ).not.toBeNull();
       await evictDurableObject(h.stub);
       if (order === "reordered") result.clips.reverse();
+      if (order === "verification changed") result.verificationMicros++;
       await h.step();
       const stable = order === "stable";
       expect(await h.job()).toMatchObject({
@@ -955,8 +1098,8 @@ describe("Hone+ receipts and private media", () => {
       ).not.toBeNull();
       expect((await balance()).spent).toMatchObject({
         downloads: 2,
-        openaiMicros: 12100,
-        anthropicMicros: 16100,
+        openaiMicros: 28200,
+        anthropicMicros: 0,
       });
       await closed(h);
     },
@@ -985,16 +1128,15 @@ describe("Hone+ receipts and private media", () => {
         downloads: 2,
         footageMinutes: 61,
         screenWindows: 450,
+        profile: "balanced",
         maxClips: h.quote.clips,
         upgrade: false,
         openaiMicros: h.quote.openaiMicros,
-        anthropicMicros: h.quote.anthropicMicros,
         openaiKey: runtime.HONE_OPENAI_API_KEY,
-        anthropicKey: runtime.HONE_ANTHROPIC_API_KEY,
         livebarnToken: "test-only-recording",
       },
     ]);
-    const result = { ...complete(9), cachedClips: 20 };
+    const result = { ...complete(9), cachedClips: 40 };
     h.host.status = result;
     await h.step();
     expect((await h.snapshot()).run).toMatchObject({ received: 8 });
@@ -1004,9 +1146,18 @@ describe("Hone+ receipts and private media", () => {
     await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
     const saved = await h.snapshot();
     expect(saved.run).toMatchObject({
-      receipt: { action: "complete", cache: true, cachedClips: 20 },
+      receipt: {
+        action: "complete",
+        cache: true,
+        cachedClips: 40,
+        result: {
+          verificationMicros: result.verificationMicros,
+          screening: result.screening,
+          usage: { openaiMicros: result.openaiMicros, anthropicMicros: 0 },
+        },
+      },
     });
-    expect(await storedExtras(h)).toBe(20);
+    expect(await storedExtras(h)).toBe(40);
     expect(JSON.stringify(saved.run)).not.toContain("test-only");
     expect(saved.alarm).not.toBeNull();
     expect(h.container.running).toBe(false);
@@ -1017,13 +1168,12 @@ describe("Hone+ receipts and private media", () => {
         h.quote.processingMicros +
         h.quote.attemptMicros +
         h.quote.recordingMicros +
-        result.openaiMicros +
-        result.anthropicMicros,
+        result.openaiMicros,
       spent: {
         downloads: 2,
         downloadMinutes: 60,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       },
     });
     expect(await h.job()).toMatchObject({
@@ -1042,7 +1192,7 @@ describe("Hone+ receipts and private media", () => {
       "complete",
     ]);
     expect(h.updates[3]).toEqual(h.updates[4]);
-    expect(await storedExtras(h)).toBe(20);
+    expect(await storedExtras(h)).toBe(40);
     expect(h.traffic).toHaveLength(before);
     expect(h.posts()).toHaveLength(1);
     expect(await balance()).toEqual(settled);
@@ -1113,19 +1263,20 @@ describe("Hone+ receipts and private media", () => {
         footageMinutes: 0,
         maxClips: deep.quote.clips,
         openaiMicros: deep.quote.openaiMicros,
-        anthropicMicros: deep.quote.anthropicMicros,
         upgrade: true,
         openaiKey: runtime.HONE_OPENAI_API_KEY,
-        anthropicKey: runtime.HONE_ANTHROPIC_API_KEY,
       },
     ]);
     expect(deep.quote).not.toHaveProperty("screenWindows");
     expect(deep.quote).toMatchObject({
       clips: 1,
-      openaiMicros: 18_000,
-      anthropicMicros: 1_800,
+      openaiMicros: pairCost,
+      anthropicMicros: 0,
     });
-    deep.host.status = { ...unscreened(1, 0), anthropicMicros: 1_800 };
+    deep.host.status = {
+      ...unscreened(1, 0),
+      ...reviewCost(openaiPacket, verificationPacket),
+    };
     await deep.step();
     expect(await deep.job()).toMatchObject({ state: "complete", clips: 1 });
     expect(await film.head(zip)).toBeNull();
@@ -1160,7 +1311,10 @@ function motion(seconds: number, i: number) {
 function offerReplay(
   h: Harness,
   replay: ReplayManifest,
-  report: ReturnType<typeof unscreened> | ReturnType<typeof failedReview>,
+  report:
+    | ReturnType<typeof unscreened>
+    | ReturnType<typeof legacyReport>
+    | ReturnType<typeof failedReview>,
 ) {
   h.host.status = { ...report, replay };
   if (replay.lens)
@@ -1197,7 +1351,6 @@ function failedReview(uncertain = false) {
     uncertain,
     downloads: 2,
     openaiMicros: 1200,
-    anthropicMicros: 0,
   };
 }
 
@@ -1273,9 +1426,310 @@ async function stageMaster(h: Harness, master = manifest(false)) {
   return master;
 }
 
+describe("Hone+ analysis allowances", () => {
+  it("keeps Quick read-only and refuses a paid launch one micro short of one full pair", async () => {
+    const before = await balance();
+    const quick = await db((sql) =>
+      holdBudget(
+        sql,
+        {
+          teamId,
+          jobId: "quick",
+          fixtureId: "quick",
+          level: "quick",
+          minutes: 60,
+          feeds: 1,
+          downloads: 2,
+          screenWindows: 450,
+        },
+        now,
+      ),
+    );
+    expect(quick).toMatchObject({
+      ...emptyUsage(),
+      state: "quick",
+      clips: 0,
+      totalMicros: 0,
+    });
+    expect(quick).not.toHaveProperty("protocol");
+    expect(quick).not.toHaveProperty("profile");
+    // The full remaining balance must cover screening and a blind check,
+    // even when the soft per-game allocation would fund no reviews.
+    const policy = (openaiMicros: number) => ({
+      ...runtime,
+      HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, guildId, openaiMicros }]),
+    });
+    const req = request();
+    const minimum = routingCost(450, "detailed") + pairCost;
+    await expect(
+      db((sql) =>
+        admit(sql, actor, policy(minimum - 1), req, [], true, minimum),
+      ),
+    ).rejects.toMatchObject({ code: "budget" });
+    expect(await db((sql) => jobs(sql, teamId))).toEqual([]);
+    expect(await balance()).toEqual(before);
+
+    const h = await setup(req, policy(minimum));
+    expect(h.quote.clips).toBe(1);
+    expect((await billing(h)).request).toMatchObject({
+      gamesRemaining: 1,
+      profile: "detailed",
+      rankedClips: 384,
+    });
+    await launch(h);
+    expect(h.posts()[0]).toMatchObject({
+      maxClips: 1,
+      openaiMicros: minimum,
+    });
+    h.host.status = complete();
+    await h.step();
+    expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
+    await closed(h);
+  });
+
+  it.each([
+    ["medium", "balanced", 48],
+    ["deep", "detailed", 120],
+    ["game", "detailed", 384],
+    ["playoff", "detailed", 384],
+    ["scrimmage", "detailed", 96],
+    ["practice", "balanced", 144],
+    ["skills", "detailed", 60],
+  ] as const)(
+    "delivers a fully funded %s run with %s screening at its %i clip ceiling",
+    async (plan, profile, clips) => {
+      // One game remains, so the pool can cover the entire per-game limit.
+      vi.setSystemTime(Date.UTC(2030, 0, 31, 20));
+      const level = plan === "medium" || plan === "deep" ? plan : "own";
+      const kind =
+        level !== "own" ? "game" : plan === "skills" ? "practice" : plan;
+      const session = kind === "practice" || kind === "scrimmage";
+      const req = request(level);
+      if (plan === "skills") req.skills = true;
+      if (session) {
+        req.assignment = {
+          expectedSide: "home",
+          numbers: [
+            { number: 18, color: 9, goalie: false, personId: skater.personId },
+          ],
+        };
+      }
+      if (level === "own")
+        await db((sql) => {
+          if (session)
+            sql.exec("UPDATE games SET kind=?,home=NULL,opponent=''", kind);
+          else sql.exec("UPDATE games SET kind=?", kind);
+        });
+      const h = await setup(req);
+      const wide = profile === "balanced" ? 1_500 : 15_000;
+      const screen = 113 * (15_000 + wide);
+      const openaiMicros = screen + clips * pairCost;
+      expect(h.quote).toMatchObject({
+        clips,
+        profile,
+        openaiMicros,
+        screenWindows: 450,
+      });
+      const ledger = await billing(h);
+      expect(ledger.request).toMatchObject({
+        profile,
+        rankedClips: clips,
+        screenWindows: 450,
+        gamesRemaining: 1,
+      });
+      expect(ledger.held).toEqual(h.quote);
+      expect(ledger.actual).toBeNull();
+      const totalMicros =
+        openaiMicros +
+        h.quote.recordingMicros +
+        h.quote.attemptMicros +
+        h.quote.processingMicros;
+      expect(await balance()).toMatchObject({
+        heldMicros: totalMicros,
+        held: { openaiMicros, anthropicMicros: 0 },
+      });
+      await h.start();
+      await h.step();
+      await restartBeforeDispatch(h);
+      await h.step();
+      expect(h.posts()).toMatchObject([
+        {
+          kind,
+          level,
+          profile,
+          screenWindows: 450,
+          maxClips: clips,
+          openaiMicros,
+          windowSeconds: processingWindow(h.quote) / 1000,
+        },
+      ]);
+      const result = complete(clips);
+      // Space seven-second cuts nine seconds apart, all on the same game clock.
+      for (const [i, clip] of result.clips.entries()) {
+        const at = 10 + i * 9;
+        Object.assign(clip, { at, start: at - 3, end: at + 4 });
+        for (const read of clip.reads) {
+          read.at = at;
+          if (session) {
+            read.metric = "touch";
+            read.sweater = 9;
+            read.number = 18;
+            read.numberConfidence = 0.99;
+          }
+        }
+      }
+      Object.assign(result.coverage, {
+        intervals: [{ start: 0, end: 3600 }],
+        seconds: 3600,
+        sampledFrames: 18_000,
+      });
+      Object.assign(result.screening, {
+        windows: 450,
+        frames: 3600,
+        openaiMicros: screen,
+        wideMicros: 113 * wide,
+      });
+      h.host.status = {
+        ...result,
+        openaiMicros,
+        verificationMicros: clips * verificationPacket,
+        cache: level === "medium",
+        ...(level === "medium" && { cachedClips: 40 }),
+      };
+      for (let i = 0; i < clips; i += 8) {
+        if (i === 8) await evictDurableObject(h.stub);
+        await h.step();
+      }
+      expect(
+        h.traffic.filter((t) => t.path.startsWith("/clip/")).map((t) => t.path),
+      ).toEqual(result.clips.map((c) => `/clip/${c.id}`));
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips,
+        seen: clips,
+        heldMicros: 0,
+        paidMicros: totalMicros,
+        coverage: { screening: { reviewed: clips } },
+      });
+      expect(await balance()).toMatchObject({
+        spentMicros: totalMicros,
+        heldMicros: 0,
+        spent: { openaiMicros, anthropicMicros: 0 },
+      });
+      expect((await billing(h)).actual).toMatchObject({
+        state: "settled",
+        profile,
+        protocol: 3,
+        clips,
+        openaiMicros,
+      });
+      await closed(h);
+      if (level !== "medium") return;
+      const deep = await setup(request("deep"));
+      expect(deep.quote).toMatchObject({
+        clips: 40,
+        upgrade: true,
+        openaiMicros: 40 * pairCost,
+      });
+      const upgrade = await billing(deep);
+      expect(upgrade.request.rankedClips).toBe(clips + 40);
+      expect(upgrade.request).not.toHaveProperty("profile");
+      expect(upgrade.request).not.toHaveProperty("screenWindows");
+      await deep.start();
+      await deep.step();
+      await deep.step();
+      await evictDurableObject(deep.stub);
+      await deep.step();
+      expect(deep.posts()[0]).toMatchObject({
+        maxClips: 40,
+        upgrade: true,
+        downloads: 0,
+        feeds: [],
+      });
+      deep.host.status = {
+        ...unscreened(40, 0),
+        ...reviewCost(40 * openaiPacket, 40 * verificationPacket),
+        clips: [],
+        cache: false,
+        coverage: result.coverage,
+      };
+      await deep.step();
+      expect(await deep.job()).toMatchObject({
+        state: "complete",
+        clips: 0,
+        paidMicros: deep.quote.attemptMicros + 40 * pairCost,
+      });
+      const { actual } = await billing(deep);
+      expect(actual).toMatchObject({
+        state: "settled",
+        clips: 40,
+        protocol: 3,
+      });
+      expect(actual).not.toHaveProperty("profile");
+      expect(actual).not.toHaveProperty("screenWindows");
+      expect(await storedExtras(h)).toBe(0);
+      expect(
+        await film.head(cachePath(guildId, teamId, h.ticket.id)),
+      ).toBeNull();
+      await closed(deep);
+    },
+  );
+});
+
 describe("Hone+ timeline screening", () => {
+  it("will not deliver a completed report before this run has matched protocol 3", async () => {
+    const req = request();
+    const key = await upload(req, "rink");
+    const h = await setup(req);
+    await h.start();
+    await h.step();
+    await evictDurableObject(h.stub);
+    offerReplay(h, manifest(true, 2), complete());
+    await h.step();
+    expect(h.traffic.map((r) => r.path)).toEqual(["/status"]);
+    expect(await replayKeys(ownPrefix(h))).toEqual([]);
+    expect(await film.head(key)).toBeNull();
+    expect(await h.job()).toMatchObject({
+      state: "failed",
+      clips: 0,
+      heldMicros: 0,
+      paidMicros: h.quote.processingMicros + h.quote.attemptMicros,
+    });
+    await closed(h);
+  });
+
+  it.each([1, 2])(
+    "rechecks the image after staging %i private angle(s) and before the next request",
+    async (staged) => {
+      const req = request();
+      delete req.recording;
+      const keys = [await upload(req, "rink"), await upload(req, "goalie")];
+      const h = await setup(req);
+      await h.start();
+      await h.step();
+      for (let i = 0; i < staged; i++) await h.step();
+      await evictDurableObject(h.stub);
+      h.host.status = { state: "empty", protocol: 2 };
+      await h.step();
+      expect(h.traffic.map((t) => t.path)).toEqual([
+        "/status",
+        "/input/0",
+        ...(staged === 2 ? ["/status", "/input/1"] : []),
+        "/status",
+      ]);
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "failed",
+        error: "incompatible",
+        uncertain: false,
+        usage: { downloads: 0, openaiMicros: 0, anthropicMicros: 0 },
+      });
+      for (const key of keys) expect(await film.head(key)).toBeNull();
+      await closed(h);
+    },
+  );
+
   for (const source of ["screened upload", "cached Deep upgrade"]) {
-    it.each([undefined, 1, "2"])(
+    it.each([undefined, 1, 2, "2", "3", 4])(
       `refuses a ${source} before staging with processor protocol %j`,
       async (protocol) => {
         const cached =
@@ -1346,12 +1800,14 @@ describe("Hone+ timeline screening", () => {
       if (mode === "overlap") req.feeds.reverse();
       const h =
         mode === "legacy" ? await legacyReservation(req) : await setup(req);
-      await h.start();
-      await h.step();
-      for (const _feed of req.feeds) await h.step();
-      await h.step();
-      expect(h.posts()).toHaveLength(1);
-      const result = mode === "legacy" ? unscreened(1, 0) : complete(1, 0);
+      if (mode !== "legacy") {
+        await h.start();
+        await h.step();
+        for (const _feed of req.feeds) await h.step();
+        await h.step();
+        expect(h.posts()).toHaveLength(1);
+      }
+      const result = mode === "legacy" ? legacyReport(1, 0) : complete(1, 0);
       if (mode === "overlap") result.coverage.sampledFrames += 10;
       h.host.status = result;
       const before = h.traffic.length;
@@ -1368,7 +1824,8 @@ describe("Hone+ timeline screening", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: 0,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros:
+          "anthropicMicros" in result ? result.anthropicMicros : 0,
       });
       await closed(h);
     },
@@ -1394,8 +1851,10 @@ describe("Hone+ timeline screening", () => {
         screenWindows: 23,
         summary: false,
         upgrade: false,
-        openaiMicros: 9_000 + h.quote.clips * 18_000,
-        anthropicMicros: 9_000 + h.quote.clips * 1_800,
+        openaiMicros:
+          routingCost(23, level === "medium" ? "balanced" : "detailed") +
+          h.quote.clips * pairCost,
+        anthropicMicros: 0,
       });
       await h.start();
       await h.step();
@@ -1410,14 +1869,13 @@ describe("Hone+ timeline screening", () => {
           screenWindows: 23,
           maxClips: h.quote.clips,
           openaiMicros: h.quote.openaiMicros,
-          anthropicMicros: h.quote.anthropicMicros,
         },
       ]);
       const result = complete(count, 1);
       // The minimum valid charge for the strong pass is one micro per
-      // provider and pair, including when the pair publishes no finding.
-      result.openaiMicros = 100 + count;
-      result.anthropicMicros = 100 + count;
+      // call, including when the pair publishes no finding.
+      result.openaiMicros = result.screening.openaiMicros + 2 * count;
+      result.verificationMicros = count;
       if (level === "deep") {
         result.clips = [];
         result.screening.audited = 1;
@@ -1437,9 +1895,11 @@ describe("Hone+ timeline screening", () => {
       expect(receipt.result.screening).toEqual(result.screening);
       expect(receipt.result.coverage).toEqual(result.coverage);
       expect(receipt.result.reviewed).toBe(count);
+      expect(receipt.result.verificationMicros).toBe(count);
+      expect(receipt.result).not.toHaveProperty("crossChecks");
       expect(receipt.result.usage).toMatchObject({
-        openaiMicros: 100 + count,
-        anthropicMicros: 100 + count,
+        openaiMicros: 2 * (100 + count),
+        anthropicMicros: 0,
       });
       const settled = await balance();
       expect(settled).toMatchObject({
@@ -1451,8 +1911,8 @@ describe("Hone+ timeline screening", () => {
           2 * (100 + count),
         spent: {
           downloads: 1,
-          openaiMicros: 100 + count,
-          anthropicMicros: 100 + count,
+          openaiMicros: 2 * (100 + count),
+          anthropicMicros: 0,
         },
       });
       const before = h.traffic.length;
@@ -1489,30 +1949,49 @@ describe("Hone+ timeline screening", () => {
         await checkHighlightAccess(await locateGame(h, skater), []);
       }
       expect(JSON.stringify(visible)).not.toMatch(
-        /micros|cost|test-only|screenWindows/i,
+        /micros|cost|test-only|screenWindows|profile/i,
       );
       await closed(h);
     },
   );
 
-  it("honors a legacy reservation without adding a screening pass after eviction", async () => {
+  it.each(["original", "screened"] as const)(
+    "rejects an unlaunched %s hold before starting a container or sending film",
+    async (tariff) => {
+      const req = request();
+      const key = await upload(req, "rink");
+      const h = await legacyReservation(req, tariff, false);
+      await h.start();
+      await restartBeforeDispatch(h);
+      await h.step();
+      expect(h.container.start).not.toHaveBeenCalled();
+      expect(h.traffic).toEqual([]);
+      expect(h.updates.at(-1)).toEqual({
+        action: "failed",
+        uncertain: false,
+        error: "incompatible",
+        usage: emptyUsage(),
+      });
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        paidMicros: 0,
+        heldMicros: 0,
+      });
+      expect(await balance()).toMatchObject({ spentMicros: 0, heldMicros: 0 });
+      expect(await film.head(key)).toBeNull();
+      await closed(h);
+    },
+  );
+
+  it("honors an already launched legacy reservation without adding screening after eviction", async () => {
     const h = await legacyReservation();
     expect(h.quote).not.toHaveProperty("screenWindows");
-    h.host.status = { state: "empty" };
-    await h.start();
-    await h.step();
-    await evictDurableObject(h.stub);
-    await h.step();
-    expect(h.posts()).toHaveLength(1);
-    expect(h.posts()[0]).not.toHaveProperty("screenWindows");
-    expect(h.posts()[0]).toMatchObject({
-      anthropicMicros: h.quote.clips * 36_000,
-    });
+    expect(h.quote.anthropicMicros).toBe(72_000);
     expect((await balance()).heldMicros).toBe(h.quote.totalMicros);
-    await evictDurableObject(h.stub);
     await h.step();
     expect((await h.snapshot()).run).toMatchObject({ launched: true });
-    h.host.status = { ...unscreened(), anthropicMicros: 36_000 };
+    await evictDurableObject(h.stub);
+    h.host.status = { ...legacyReport(), anthropicMicros: 36_000 };
     await h.step();
     expect(h.updates.at(-1)).not.toHaveProperty("result.screening");
     const job = await h.job();
@@ -1522,42 +2001,97 @@ describe("Hone+ timeline screening", () => {
       openaiMicros: 1200,
       anthropicMicros: 36_000,
     });
+    expect(h.traffic.map((r) => r.path)).toEqual([
+      "/status",
+      "/status",
+      "/clip/play-0",
+    ]);
     await closed(h);
   });
 
-  it("settles an already launched legacy Deep upgrade at its original rate after eviction", async () => {
-    const medium = await legacyReservation(request("medium"));
-    medium.host.status = { state: "empty" };
-    await launch(medium);
-    medium.host.status = { ...unscreened(), cachedClips: 2 };
-    await medium.step();
-    await closed(medium);
-    expect(await storedExtras(medium)).toBe(2);
+  it.each(["original", "screened"] as const)(
+    "settles an already launched %s Deep upgrade at its original rate after eviction",
+    async (tariff) => {
+      const medium = await legacyReservation(request("medium"), tariff);
+      medium.host.status = {
+        ...legacyReport(),
+        cachedClips: 2,
+        ...(tariff === "screened" && { screening: legacyScreening() }),
+      };
+      await medium.step();
+      await closed(medium);
+      expect(await storedExtras(medium)).toBe(2);
+      const packet = cachePath(guildId, teamId, medium.ticket.id);
+      expect(await film.head(packet)).not.toBeNull();
+      const deep = await legacyReservation(request("deep"), tariff);
+      const check = tariff === "screened" ? 1_800 : 36_000;
+      expect(deep.quote).toMatchObject({
+        upgrade: true,
+        clips: 2,
+        openaiMicros: 36_000,
+        anthropicMicros: 2 * check,
+      });
+      deep.host.status = {
+        ...legacyReport(1, 0),
+        openaiMicros: 18_000,
+        anthropicMicros: check,
+      };
+      await deep.step();
+      expect(await deep.job()).toMatchObject({
+        state: "complete",
+        clips: 1,
+        heldMicros: 0,
+        paidMicros: deep.quote.attemptMicros + 18_000 + check,
+      });
+      expect(deep.traffic.map((r) => r.path)).toEqual([
+        "/status",
+        "/clip/play-0",
+      ]);
+      expect(await storedExtras(medium)).toBe(0);
+      expect(await film.head(packet)).toBeNull();
+      await closed(deep);
+    },
+  );
 
-    const deep = await legacyReservation(request("deep"));
-    deep.host.status = { state: "empty" };
-    await deep.start();
-    await deep.step();
-    await deep.step();
-    await deep.step();
-    expect(deep.posts()).toMatchObject([
-      { upgrade: true, maxClips: 2, anthropicMicros: 72_000 },
-    ]);
-    await evictDurableObject(deep.stub);
-    deep.host.status = { ...unscreened(1, 0), anthropicMicros: 36_000 };
-    await deep.step();
-    expect(await deep.job()).toMatchObject({
-      state: "complete",
-      clips: 1,
-      heldMicros: 0,
-      paidMicros: deep.quote.attemptMicros + 1200 + 36_000,
-    });
-    expect(deep.traffic.filter((r) => r.method === "PUT")).toMatchObject([
-      { path: "/cache" },
-    ]);
-    expect(await storedExtras(medium)).toBe(0);
-    await closed(deep);
-  });
+  it.each([
+    ["both original limits", 18_100, 1_900, "complete"],
+    ["original primary exceeded", 18_101, 1_900, "failed"],
+    ["original verification exceeded", 18_100, 1_901, "failed"],
+    ["missing original primary", undefined, 1_900, "uncertain"],
+    ["missing original verification", 18_100, undefined, "uncertain"],
+  ] as const)(
+    "checks both provider meters on an already launched screened job (%s)",
+    async (_, openaiMicros, anthropicMicros, state) => {
+      const h = await legacyReservation(request(), "screened");
+      h.host.status = {
+        ...legacyReport(),
+        screening: legacyScreening(),
+        openaiMicros,
+        anthropicMicros,
+      };
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      const original = await balance();
+      expect(original).toMatchObject(
+        state === "uncertain"
+          ? { heldMicros: h.quote.totalMicros, spentMicros: 0 }
+          : { heldMicros: 0, spent: { openaiMicros, anthropicMicros } },
+      );
+      await evictDurableObject(h.stub);
+      await h.step();
+      expect(h.updates.at(-1)).toEqual(h.updates.at(-2));
+      expect(h.updates.at(-1)).not.toHaveProperty("result.verificationMicros");
+      expect(await balance()).toEqual(original);
+      expect(await h.job()).toMatchObject({
+        state,
+        clips: state === "complete" ? 1 : 0,
+      });
+      expect(h.traffic.map((r) => r.path)).toEqual(
+        state === "complete" ? ["/status", "/clip/play-0"] : ["/status"],
+      );
+      await closed(h);
+    },
+  );
 
   it.each([3, 2])(
     "counts covered seconds in absolute eight-second bins across gaps (%i windows reported)",
@@ -1585,8 +2119,8 @@ describe("Hone+ timeline screening", () => {
         heldMicros: 0,
       });
       expect((await balance()).spent).toMatchObject({
-        openaiMicros: 100,
-        anthropicMicros: 100,
+        openaiMicros: 200,
+        anthropicMicros: 0,
       });
       expect(h.traffic.map((r) => r.path)).toEqual([
         "/status",
@@ -1632,17 +2166,14 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
-  async function rejected(
-    h: Harness,
-    totals: Pick<ScreenReceipt, "openaiMicros" | "anthropicMicros">,
-  ) {
-    const { openaiMicros, anthropicMicros } = totals;
+  async function rejected(h: Harness, totals: { openaiMicros: number }) {
+    const { openaiMicros } = totals;
+    const anthropicMicros = 0;
     const paidMicros =
       h.quote.processingMicros +
       h.quote.attemptMicros +
       h.quote.recordingMicros +
-      openaiMicros +
-      anthropicMicros;
+      openaiMicros;
     expect(h.updates.at(-1)).toMatchObject({
       action: "failed",
       error: "delivery",
@@ -1684,11 +2215,22 @@ describe("Hone+ timeline screening", () => {
     ["missing review time", { reviewedSeconds: 0 }],
     ["insufficient review frames", { reviewedFrames: 2 }],
     ["more audits than reviews", { audited: 2 }],
-    ["unpaid first screen", { openaiMicros: 0 }],
-    ["unpaid second screen", { anthropicMicros: 0 }],
-    ["unpaid last OpenAI batch", { openaiMicros: 5 }],
-    ["unpaid last Anthropic batch", { anthropicMicros: 5 }],
-    ["fractional charge", { openaiMicros: 0.5 }],
+    ["missing combined charge", { openaiMicros: undefined }],
+    ["missing wide share", { wideMicros: undefined }],
+    [
+      "legacy meter in place of wide",
+      { wideMicros: undefined, anthropicMicros: 100 },
+    ],
+    ["additional legacy meter", { anthropicMicros: 0 }],
+    ["unpaid main pass", { openaiMicros: 100 }],
+    ["unpaid wide pass", { wideMicros: 0 }],
+    ["unpaid last main batch", { openaiMicros: 105 }],
+    ["unpaid last wide batch", { wideMicros: 5 }],
+    ["wide exceeds combined", { wideMicros: 201 }],
+    ["fractional charge", { openaiMicros: 200.5 }],
+    ["fractional wide share", { wideMicros: 100.5 }],
+    ["text wide share", { wideMicros: "100" }],
+    ["null wide share", { wideMicros: null }],
   ] as const)(
     "rejects a malformed screening receipt before copying any scouting media (%s)",
     async (_, change) => {
@@ -1805,18 +2347,20 @@ describe("Hone+ timeline screening", () => {
   it.each([
     [0, 2, 0],
     [1, 2, 1],
-    [1, 36_000, 1_800],
-    [2, 36_000, 3_600],
+    [1, 2 * openaiPacket, verificationPacket],
+    [2, 2 * openaiPacket, 2 * verificationPacket],
   ] as const)(
     "settles two screened reviews with %i crossChecks and detailed charges %i and %i",
     async (crossChecks, primary, secondary) => {
       const h = await setup();
       await launch(h);
       const result = complete(2);
-      const totals = {
-        openaiMicros: result.screening.openaiMicros + primary,
-        anthropicMicros: result.screening.anthropicMicros + secondary,
-      };
+      const totals = reviewCost(
+        primary,
+        secondary,
+        result.screening.openaiMicros,
+      );
+      const usage = { openaiMicros: totals.openaiMicros, anthropicMicros: 0 };
       h.host.status = {
         ...result,
         ...totals,
@@ -1826,7 +2370,12 @@ describe("Hone+ timeline screening", () => {
       await h.step();
       expect(h.updates.at(-1)).toMatchObject({
         action: "complete",
-        result: { reviewed: 2, crossChecks, usage: totals },
+        result: {
+          reviewed: 2,
+          crossChecks,
+          verificationMicros: totals.verificationMicros,
+          usage,
+        },
       });
       expect(await h.job()).toMatchObject({
         state: "complete",
@@ -1838,7 +2387,7 @@ describe("Hone+ timeline screening", () => {
       expect(h.traffic.filter((r) => r.path.startsWith("/clip/"))).toHaveLength(
         crossChecks,
       );
-      expect(await balance()).toMatchObject({ heldMicros: 0, spent: totals });
+      expect(await balance()).toMatchObject({ heldMicros: 0, spent: usage });
       await closed(h);
     },
   );
@@ -1853,27 +2402,40 @@ describe("Hone+ timeline screening", () => {
     ["unconfirmed cut", { clips: complete(2).clips }],
     [
       "unconfirmed cut at zero",
-      { crossChecks: 0, anthropicMicros: 100, clips: complete().clips },
+      { crossChecks: 0, verificationMicros: 0, clips: complete().clips },
     ],
-    ["primary under minimum", { openaiMicros: 101 }],
-    ["primary over maximum", { openaiMicros: 36_101 }],
-    ["secondary under minimum", { anthropicMicros: 100 }],
-    ["secondary over maximum", { anthropicMicros: 1_901 }],
-    ["secondary charge at zero", { crossChecks: 0, anthropicMicros: 101 }],
+    ["missing verification share", { verificationMicros: undefined }],
+    ["legacy meter on a new report", { anthropicMicros: 0 }],
+    ["null verification share", { verificationMicros: null }],
+    ["fractional verification share", { verificationMicros: 0.5 }],
+    ["text verification share", { verificationMicros: "1" }],
+    ["negative verification share", { verificationMicros: -1 }],
+    [
+      "checks exceed detailed total",
+      { openaiMicros: 2_200, verificationMicros: 2_001 },
+    ],
+    ["primary under minimum", reviewCost(1, 1, 200)],
+    ["primary over maximum", reviewCost(2 * openaiPacket + 1, 1, 200)],
+    ["verification under minimum", reviewCost(2, 0, 200)],
+    ["verification over maximum", reviewCost(2, verificationPacket + 1, 200)],
+    ["verification charge at zero", { crossChecks: 0, verificationMicros: 1 }],
+    [
+      "missing zero verification share",
+      { crossChecks: 0, verificationMicros: undefined },
+    ],
   ] as const)(
     "rejects inconsistent screened crossChecks before any delivery (%s)",
     async (_, change) => {
       const h = await setup();
       await launch(h);
-      // The routing charges are 100 each. Both remaining meters fit the
-      // full reservation, but they must also fit the actual call counts.
+      // A sufficient total does not prove either detailed pass was paid.
       const report = {
         ...complete(2),
         clips: [],
         crossChecks: 1,
-        anthropicMicros: 1_000,
-        ...change,
+        verificationMicros: 1_000,
       };
+      Object.assign(report, change);
       offerReplay(h, manifest(true, 2), report);
       h.host.status.highlights = [shot];
       const start = h.traffic.length;
@@ -1887,30 +2449,36 @@ describe("Hone+ timeline screening", () => {
   it("accepts both detailed review limits on top of the actual screening charges", async () => {
     const h = await setup();
     await launch(h);
-    const totals = { openaiMicros: 18_100, anthropicMicros: 1_900 };
+    const totals = reviewCost(openaiPacket, verificationPacket, 200);
     h.host.status = { ...complete(), ...totals };
     await h.step();
     expect(await h.job()).toMatchObject({ state: "complete", clips: 1 });
-    expect(await balance()).toMatchObject({ heldMicros: 0, spent: totals });
+    expect(await balance()).toMatchObject({
+      heldMicros: 0,
+      spent: { openaiMicros: totals.openaiMicros, anthropicMicros: 0 },
+    });
     await closed(h);
   });
 
   it.each([
-    ["openaiMicros", 2, 101],
-    ["anthropicMicros", 2, 101],
-    ["openaiMicros", 1, 18_101],
-    ["anthropicMicros", 1, 1_901],
-    ["openaiMicros", 0, 99],
-    ["anthropicMicros", 0, 99],
-    ["openaiMicros", 0, 101],
-    ["anthropicMicros", 0, 101],
+    [2, 1, 2],
+    [2, 2, 1],
+    [1, openaiPacket + 1, 1],
+    [1, 1, verificationPacket + 1],
+    [0, -1, 0],
+    [0, 0, -1],
+    [0, 1, 0],
+    [0, 0, 1],
   ] as const)(
-    "refuses inconsistent %s for %i paid pairs and a known total of %i",
-    async (provider, count, total) => {
+    "refuses inconsistent charges for %i pairs at primary %i and verification %i",
+    async (count, primary, verification) => {
       const h = await setup();
       await launch(h);
       const result = complete(count);
-      result[provider] = total;
+      Object.assign(
+        result,
+        reviewCost(primary, verification, result.screening.openaiMicros),
+      );
       offerReplay(h, manifest(true, 2), result);
       h.host.status.highlights = [shot];
       await h.step();
@@ -1925,30 +2493,97 @@ describe("Hone+ timeline screening", () => {
     },
   );
 
-  it.each([6, 9_000, 9_001])(
-    "enforces the six actual screening batches at %i per provider within a larger reservation",
-    async (micros) => {
-      const h = await setup();
-      await launch(h);
-      const result = complete(0);
-      const charges = { openaiMicros: micros, anthropicMicros: micros };
-      Object.assign(result.screening, charges);
-      Object.assign(result, charges);
-      h.host.status = result;
-      await h.step();
-      if (micros > 9_000) return rejected(h, result);
-      expect(await h.job()).toMatchObject({
-        state: "complete",
-        clips: 0,
-        seen: 0,
-      });
-      expect((await balance()).spent).toMatchObject({
-        openaiMicros: micros,
-        anthropicMicros: micros,
-      });
-      await closed(h);
-    },
-  );
+  for (const [level, profile, wideLimit] of [
+    ["own", "detailed", 90_000],
+    ["medium", "balanced", 9_000],
+  ] as const) {
+    // Only six batches ran. Moving one micro between passes keeps the
+    // total identical, but neither pass may borrow from the other.
+    it.each([
+      [6, 6, true],
+      [90_000, wideLimit, true],
+      [90_001, wideLimit - 1, false],
+      [89_999, wideLimit + 1, false],
+      [5, wideLimit, false],
+      [90_000, 5, false],
+      [6, 90_000, profile === "detailed"],
+    ] as const)(
+      `checks six actual batches independently for ${profile} at %i main and %i wide micros`,
+      async (main, wideMicros, valid) => {
+        const h = await setup(request(level));
+        await launch(h);
+        await restartBeforeDispatch(h);
+        const result = complete(0);
+        const openaiMicros = main + wideMicros;
+        Object.assign(result.screening, { openaiMicros, wideMicros });
+        result.openaiMicros = openaiMicros;
+        h.host.status = result;
+        await h.step();
+        if (!valid) {
+          expect(h.traffic.map((t) => t.path)).toEqual([
+            "/status",
+            "/run",
+            "/status",
+          ]);
+          return rejected(h, result);
+        }
+        expect(await h.job()).toMatchObject({
+          state: "complete",
+          clips: 0,
+          seen: 0,
+        });
+        expect((await balance()).spent).toMatchObject({
+          openaiMicros,
+          anthropicMicros: 0,
+        });
+        await closed(h);
+      },
+    );
+  }
+
+  it("blocks a detailed wide charge on a balanced scouting run before copying clips, maps or cache", async () => {
+    const h = await setup(request("medium"));
+    await launch(h);
+    expect(h.posts()[0]).toMatchObject({ profile: "balanced" });
+    await restartBeforeDispatch(h);
+
+    // This split fits six balanced batches in total and would be valid
+    // for detailed screening. The saved authorization decides the rate.
+    const report = complete();
+    const wideMicros = 6 * 15_000;
+    const screening = wideMicros + 6;
+    Object.assign(report.screening, { wideMicros, openaiMicros: screening });
+    Object.assign(
+      report,
+      reviewCost(openaiPacket, verificationPacket, screening),
+    );
+    offerReplay(h, manifest(true, 2), report);
+    h.host.status.profile = "detailed";
+    h.host.loseAck = true;
+    await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+    const paid = await balance();
+    await restartBeforeDispatch(h);
+    await h.step();
+    expect(await balance()).toEqual(paid);
+    expect(h.updates.at(-1)).toEqual(h.updates.at(-2));
+    expect(h.traffic.map((t) => t.path)).toEqual([
+      "/status",
+      "/run",
+      "/status",
+    ]);
+    expect(
+      await replayKeys(archivePrefix(guildId, teamId, h.ticket.id, false)),
+    ).toEqual([]);
+    expect(
+      await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
+    ).toBeNull();
+    expect((await billing(h)).actual).toMatchObject({
+      profile: "balanced",
+      clips: 0,
+      openaiMicros: report.openaiMicros,
+    });
+    await rejected(h, report);
+  });
 
   it.each([0, 1])(
     "settles two cached Deep reviews with %i crossChecks after a lost receipt",
@@ -1960,10 +2595,11 @@ describe("Hone+ timeline screening", () => {
       await deep.step();
       await deep.step();
       const result = unscreened(2, 0);
-      const totals = {
-        openaiMicros: 36_000,
-        anthropicMicros: crossChecks * 1_800,
-      };
+      const totals = reviewCost(
+        2 * openaiPacket,
+        crossChecks * verificationPacket,
+      );
+      const usage = { openaiMicros: totals.openaiMicros, anthropicMicros: 0 };
       deep.host.status = {
         ...result,
         ...totals,
@@ -1975,10 +2611,14 @@ describe("Hone+ timeline screening", () => {
       const receipt = deep.updates.at(-1);
       expect(receipt).toMatchObject({
         action: "complete",
-        result: { reviewed: 2, crossChecks, usage: totals },
+        result: {
+          reviewed: 2,
+          crossChecks,
+          verificationMicros: totals.verificationMicros,
+          usage,
+        },
       });
-      const paidMicros =
-        deep.quote.attemptMicros + totals.openaiMicros + totals.anthropicMicros;
+      const paidMicros = deep.quote.attemptMicros + totals.openaiMicros;
       expect(await deep.job()).toMatchObject({
         state: "complete",
         clips: crossChecks,
@@ -1991,8 +2631,7 @@ describe("Hone+ timeline screening", () => {
         heldMicros: 0,
         spent: {
           openaiMicros: before.spent.openaiMicros + totals.openaiMicros,
-          anthropicMicros:
-            before.spent.anthropicMicros + totals.anthropicMicros,
+          anthropicMicros: 0,
         },
       });
       const traffic = deep.traffic.length;
@@ -2010,24 +2649,43 @@ describe("Hone+ timeline screening", () => {
   it.each([
     ["a screening charge", 1, complete(1, 0)],
     [
+      "no verification split",
+      1,
+      { ...unscreened(1, 0), verificationMicros: undefined },
+    ],
+    [
       "one review over its limit",
       2,
-      { ...unscreened(1, 0), anthropicMicros: 1_801 },
+      { ...unscreened(1, 0), ...reviewCost(1, verificationPacket + 1) },
     ],
     [
-      "two reviews for one micro",
+      "two verifications for one micro",
       2,
-      { ...unscreened(2, 0), anthropicMicros: 1 },
+      { ...unscreened(2, 0), ...reviewCost(2, 1) },
     ],
     [
-      "a secondary charge without crossChecks",
+      "a verification charge without crossChecks",
       2,
-      { ...unscreened(2, 0), crossChecks: 0, clips: [], anthropicMicros: 1 },
+      { ...unscreened(2, 0), crossChecks: 0, clips: [], verificationMicros: 1 },
+    ],
+    [
+      "missing verification even with zero checks",
+      2,
+      {
+        ...unscreened(2, 0),
+        crossChecks: 0,
+        clips: [],
+        verificationMicros: undefined,
+      },
     ],
     [
       "two cuts for one cross-check",
       2,
-      { ...unscreened(2, 0), crossChecks: 1, anthropicMicros: 1_800 },
+      {
+        ...unscreened(2, 0),
+        crossChecks: 1,
+        ...reviewCost(2, verificationPacket),
+      },
     ],
     [
       "one cross-check over its limit",
@@ -2036,24 +2694,18 @@ describe("Hone+ timeline screening", () => {
         ...unscreened(2, 0),
         crossChecks: 1,
         clips: [],
-        anthropicMicros: 1_801,
+        ...reviewCost(2, verificationPacket + 1),
       },
     ],
     [
       "one cross-check without its debit",
       2,
-      { ...unscreened(2, 0), crossChecks: 1, clips: [], anthropicMicros: 0 },
+      { ...unscreened(2, 0), crossChecks: 1, clips: [], verificationMicros: 0 },
     ],
     [
       "two primary reviews for one micro",
       2,
-      {
-        ...unscreened(2, 0),
-        crossChecks: 1,
-        clips: [],
-        openaiMicros: 1,
-        anthropicMicros: 1,
-      },
+      { ...unscreened(2, 0), crossChecks: 1, clips: [], ...reviewCost(1, 1) },
     ],
     [
       "one primary review over its limit",
@@ -2062,8 +2714,7 @@ describe("Hone+ timeline screening", () => {
         ...unscreened(1, 0),
         crossChecks: 0,
         clips: [],
-        openaiMicros: 18_001,
-        anthropicMicros: 0,
+        ...reviewCost(openaiPacket + 1, 0),
       },
     ],
   ] as const)(
@@ -2089,15 +2740,14 @@ describe("Hone+ timeline screening", () => {
         "/run",
         "/status",
       ]);
-      const { openaiMicros, anthropicMicros } = report;
+      const { openaiMicros } = report;
       expect(deep.updates.at(-1)).toMatchObject({
         action: "failed",
         error: "delivery",
         uncertain: false,
-        usage: { downloads: 0, openaiMicros, anthropicMicros },
+        usage: { downloads: 0, openaiMicros, anthropicMicros: 0 },
       });
-      const paidMicros =
-        deep.quote.attemptMicros + openaiMicros + anthropicMicros;
+      const paidMicros = deep.quote.attemptMicros + openaiMicros;
       expect(await deep.job()).toMatchObject({
         state: "failed",
         clips: 0,
@@ -2110,7 +2760,7 @@ describe("Hone+ timeline screening", () => {
         spentMicros: before.spentMicros + paidMicros,
         spent: {
           openaiMicros: before.spent.openaiMicros + openaiMicros,
-          anthropicMicros: before.spent.anthropicMicros + anthropicMicros,
+          anthropicMicros: 0,
         },
       });
       for (const clip of report.clips)
@@ -2181,9 +2831,9 @@ describe("Early team recording", () => {
       // Workshop. Screened jobs must be refused before copying any new media.
       const uncertain = reason === "missing provider debit";
       const h = uncertain ? await legacyReservation() : await setup();
-      await launch(h);
+      if (!uncertain) await launch(h);
       await stageMaster(h, manifest(false, 2));
-      const result = uncertain ? unscreened(2) : complete(2);
+      const result = uncertain ? legacyReport(2) : complete(2);
       const last = result.clips[1]?.reads[0];
       if (!last) throw new Error("Missing review");
       if (uncertain) result.openaiMicros = 0;
@@ -2225,7 +2875,7 @@ describe("Early team recording", () => {
       expect(await locateGame(h, skater)).toMatchObject({
         expected: { parts: 2, mapped: true },
       });
-      expect(h.posts()).toHaveLength(1);
+      expect(h.posts()).toHaveLength(uncertain ? 0 : 1);
       await closed(h);
     },
   );
@@ -2235,9 +2885,11 @@ describe("Early team recording", () => {
       `keeps the higher ${legacy ? "legacy" : "screened"} checkpoint on a decrease after eviction (%s)`,
       async (scenario) => {
         const h = legacy ? await legacyReservation() : await setup();
-        await launch(h);
+        if (!legacy) await launch(h);
         const replay = manifest(true, 5);
-        const maximum = { openaiMicros: 2000, anthropicMicros: 1800 };
+        const maximum = legacy
+          ? { openaiMicros: 2000, anthropicMicros: 1800 }
+          : { openaiMicros: 3800 };
         offerReplay(h, replay, {
           ...failedReview(scenario !== "confirmed failure"),
           ...maximum,
@@ -2248,9 +2900,13 @@ describe("Early team recording", () => {
         const lower =
           scenario === "completion"
             ? legacy
-              ? unscreened()
+              ? legacyReport()
               : complete()
-            : { ...failedReview(), ...maximum, openaiMicros: 1999 };
+            : {
+                ...failedReview(),
+                ...maximum,
+                openaiMicros: maximum.openaiMicros - 1,
+              };
         offerReplay(h, replay, lower);
         await h.step();
         const row = await db((sql) =>
@@ -2262,7 +2918,10 @@ describe("Early team recording", () => {
             )
             .one(),
         );
-        expect(JSON.parse(row.metered)).toMatchObject(maximum);
+        expect(JSON.parse(row.metered)).toMatchObject({
+          anthropicMicros: 0,
+          ...maximum,
+        });
         expect(row.actual).toBeNull();
         expect(await h.job()).toMatchObject({
           state: "uncertain",
@@ -2272,7 +2931,7 @@ describe("Early team recording", () => {
         });
         expect(await replayKeys(ownPrefix(h))).toEqual([]);
         expect(await locateGame(h, skater)).toBeUndefined();
-        expect(h.posts()).toHaveLength(1);
+        expect(h.posts()).toHaveLength(legacy ? 0 : 1);
         await closed(h);
       },
     );
@@ -2528,7 +3187,7 @@ describe("Early team recording", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: 2,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       });
       expect(h.posts()).toHaveLength(1);
       await closed(h);
@@ -2607,7 +3266,7 @@ describe("Early team recording", () => {
     expect(await balance()).toEqual(paid);
     expect(paid).toMatchObject({
       heldMicros: 0,
-      spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 1700 },
+      spent: { downloads: 2, openaiMicros: 3000, anthropicMicros: 0 },
     });
     expect(await versions()).toEqual(first);
     expect(replayRequests(h)).toEqual([
@@ -2868,8 +3527,8 @@ describe("Replay delivery failures", () => {
     ]);
     expect((await balance()).spent).toMatchObject({
       downloads: 2,
-      openaiMicros: 1300,
-      anthropicMicros: 1700,
+      openaiMicros: 3000,
+      anthropicMicros: 0,
     });
     await closed(h);
   });
@@ -2915,7 +3574,7 @@ describe("Replay delivery failures", () => {
       ).toBeNull();
       expect(await balance()).toMatchObject({
         heldMicros: 0,
-        spent: { downloads: 2, openaiMicros: 1300, anthropicMicros: 1700 },
+        spent: { downloads: 2, openaiMicros: 3000, anthropicMicros: 0 },
       });
       await closed(h);
     },
@@ -2958,7 +3617,7 @@ describe("Hone+ replay highlights", () => {
         ...report,
         clips: [],
         crossChecks,
-        anthropicMicros: report.screening.anthropicMicros + crossChecks,
+        ...reviewCost(2400, crossChecks, report.screening.openaiMicros),
         replay: manifest(false, 2),
         highlights: proposed,
       };
@@ -3032,7 +3691,7 @@ describe("Hone+ replay highlights", () => {
       });
       expect((await balance()).spent).toMatchObject({
         openaiMicros: report.openaiMicros,
-        anthropicMicros: report.anthropicMicros,
+        anthropicMicros: 0,
       });
       if (state === "complete") {
         const item = await film.get(key);
@@ -3151,15 +3810,20 @@ describe("Hone+ replay highlights", () => {
     ["unfunded count", { reviewed: 2, highlights: [pass, save] }],
     ["missing count", { reviewed: undefined }],
     ["missing OpenAI debit", { openaiMicros: 0 }],
-    ["missing Anthropic debit", { anthropicMicros: 0 }],
+    ["missing verification debit", { verificationMicros: 0 }],
+    ["missing verification field", { verificationMicros: undefined }],
   ] as const)(
     "keeps unverified highlights off the team recording (%s)",
     async (_, changes) => {
-      // Each of two games can fund 113 screening batches and one strong pair.
+      // Fund exactly 113 screening batches and one strong pair.
       const h = await setup(request(), {
         ...runtime,
         HONE_VIDEO_POLICY: JSON.stringify([
-          { ...rates, guildId, anthropicMicros: 2 * (113 * 1500 + 1_800) },
+          {
+            ...rates,
+            guildId,
+            openaiMicros: routingCost(450, "detailed") + pairCost,
+          },
         ]),
       });
       expect(h.quote.clips).toBe(1);
@@ -3237,11 +3901,11 @@ describe("Hone+ replay transfer", () => {
       const outside = start < 0 || end > 3600;
       const req = request(level);
       const h = outside ? await legacyReservation(req) : await setup(req);
-      await launch(h);
+      if (!outside) await launch(h);
       // The cut [3598, 3600) is wholly inside [3590, 3600).
       const screened = outside ? undefined : complete(2);
       if (screened) screened.screening.reviewedSeconds = 10;
-      const result = screened ?? unscreened(2);
+      const result = screened ?? legacyReport(2);
       const [off, live] = result.clips;
       if (!off || !live) throw new Error("Missing reviews");
       const late = start > 0;
@@ -3606,7 +4270,7 @@ describe("Hone+ replay transfer", () => {
         downloadMinutes: 30,
         recordingMicros: rates.perGameMicros + rates.perDownloadMicros,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       };
       expect((await h.snapshot()).run).toMatchObject({
         known: usage,
@@ -3766,7 +4430,7 @@ describe("Hone+ replay transfer", () => {
       expect((await balance()).spent).toMatchObject({
         downloads: 2,
         openaiMicros: result.openaiMicros,
-        anthropicMicros: result.anthropicMicros,
+        anthropicMicros: 0,
       });
       expect(
         await replayKeys(archivePrefix(guildId, teamId, h.ticket.id, false)),
@@ -4107,7 +4771,6 @@ describe("Hone+ interrupted submissions", () => {
       uncertain: false,
       downloads: 1,
       openaiMicros: 125,
-      anthropicMicros: 0,
     };
     await h.step();
     expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
@@ -4132,7 +4795,9 @@ describe("Hone+ interrupted submissions", () => {
     "rejected",
     "unknown debit",
     "over OpenAI ceiling",
-    "over Anthropic ceiling",
+    "unexpected second provider debit",
+    "missing combined debit",
+    "fractional debit",
   ])(
     "keeps the full hold and never repeats POST /run after %s",
     async (reason) => {
@@ -4156,14 +4821,17 @@ describe("Hone+ interrupted submissions", () => {
             error: "no_recording",
             downloads: 1,
             openaiMicros: 0,
-            anthropicMicros: 0,
           };
         if (reason === "over OpenAI ceiling")
           h.host.status = {
             ...complete(),
             openaiMicros: h.quote.openaiMicros + 1,
           };
-        if (reason === "over Anthropic ceiling")
+        if (reason === "missing combined debit")
+          h.host.status = { ...complete(), openaiMicros: undefined };
+        if (reason === "fractional debit")
+          h.host.status = { ...failedReview(), openaiMicros: 1.5 };
+        if (reason === "unexpected second provider debit")
           h.host.status = {
             ...complete(),
             anthropicMicros: h.quote.anthropicMicros + 1,
@@ -4271,8 +4939,8 @@ describe("Hone+ delivery boundaries", () => {
     });
     expect((await balance()).spent).toMatchObject({
       downloads: 2,
-      openaiMicros: 1300,
-      anthropicMicros: 1700,
+      openaiMicros: 3000,
+      anthropicMicros: 0,
     });
     expect(
       await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
@@ -4490,8 +5158,8 @@ describe("Recording balance and media delivery", () => {
         heldMicros: 0,
         spent: {
           downloads: delivered ? 2 : 0,
-          openaiMicros: phase === "failed" ? 1200 : delivered ? 100 : 0,
-          anthropicMicros: delivered && phase !== "failed" ? 100 : 0,
+          openaiMicros: phase === "failed" ? 1200 : delivered ? 200 : 0,
+          anthropicMicros: 0,
           processingMicros: h.quote.processingMicros,
         },
       });
@@ -4573,7 +5241,6 @@ describe("Recording balance and media delivery", () => {
       uncertain: false,
       downloads: 0,
       openaiMicros: 0,
-      anthropicMicros: 0,
     };
     await h.step();
     expect((await balance()).spent.downloads).toBe(0);
@@ -4609,7 +5276,7 @@ describe("Recording balance and media delivery", () => {
     expect(charged.spent).toMatchObject({
       downloads: 2,
       openaiMicros: result.openaiMicros,
-      anthropicMicros: result.anthropicMicros,
+      anthropicMicros: 0,
     });
     expect(await h.job()).toMatchObject({ state: "failed", clips: 0 });
     expect(h.updates.map((x) => x.action)).toEqual([
@@ -4619,5 +5286,671 @@ describe("Recording balance and media delivery", () => {
       "failed",
     ]);
     await closed(h);
+  });
+});
+
+describe("Open ice runner", () => {
+  const role = "100000000000000038";
+  const captainRoleId = "100000000000000039";
+  const player = { id: userId, name: "A", roles: [role], permissions: "0" };
+  const peer = { ...player, id: "100000000000000005", name: "B" };
+  const captain = {
+    ...player,
+    id: "100000000000000006",
+    name: "C",
+    roles: [role, captainRoleId],
+  };
+  const policy = { ...env, ...icePolicy(guildId, teamId) };
+  const surface = (who: typeof player) =>
+    who === captain ? "gameday" : "player";
+  const budget = () => db((sql) => getBudget(sql, teamId, iceNow));
+
+  beforeEach(async () => {
+    vi.setSystemTime(iceNow * 1000);
+    await runInDurableObject(workshop(), (instance, { storage }) => {
+      Object.assign(instance, { env: policy });
+      const { sql, kv } = storage;
+      kv.put("settings", {
+        ...kv.get<Record<string, unknown>>("settings"),
+        captainRoleId,
+      });
+      iceSchedule({ storage });
+      sql.exec(
+        "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES(?,?,'test',0)",
+        teamId,
+        role,
+      );
+      sql.exec(
+        "UPDATE teams SET jerseys=? WHERE id=?",
+        JSON.stringify({
+          jerseyColors: {
+            home: { primary: "#74c3e9", secondary: "#ce0e2d" },
+            away: { primary: "#ececee", secondary: "#1258cf" },
+          },
+          loginJersey: "app",
+        }),
+        teamId,
+      );
+      for (const [who, number] of [
+        [player, "00"],
+        [peer, "8"],
+        [captain, "22"],
+      ] as const) {
+        const person = `${teamId}-${who.name.toLowerCase()}`;
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,?,?)",
+          who.id,
+          person,
+          JSON.stringify(who.roles),
+        );
+        sql.exec(
+          `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
+           VALUES('p','l','s',?,?,?,1,1)`,
+          `mine-${teamId}`,
+          `ref-${person}`,
+          number,
+        );
+      }
+    });
+  });
+
+  async function reserve(kind: IceSession["kind"]) {
+    const practice = kind === "stick-puck";
+    const requester = practice ? player : captain;
+    const session = async (who = requester, body?: Record<string, unknown>) => {
+      const reply = await workshop().honeIce(who, surface(who), teamId, body);
+      if ("error" in reply) throw new Error(reply.error);
+      if (!("events" in reply.result)) throw new Error("Expected session list");
+      const item = reply.result.events.find((event) => event.kind === kind);
+      if (!item) throw new Error("Missing open ice session");
+      return item;
+    };
+    const event = await session();
+    expect(event).toMatchObject({
+      going: false,
+      requestable: true,
+      venue: "Kraken Community Iceplex",
+      surface: "Rink 2",
+      startsAt: iceNow - (practice ? 6300 : 17100),
+      endsAt: iceNow - (practice ? 2700 : 12600),
+    });
+    const id = crypto.randomUUID();
+    const order = { id, sessionId: event.id };
+    const preview = await workshop().honeIce(
+      requester,
+      surface(requester),
+      teamId,
+      { action: "preview", ...order },
+    );
+    if ("error" in preview) throw new Error(preview.error);
+    if (!("confirmation" in preview.result))
+      throw new Error("Expected preview");
+    const { confirmation } = preview.result;
+    const confirmed = { action: "run", ...order, confirmation };
+    expect(await session(requester, confirmed)).toMatchObject({
+      status: "reserved",
+    });
+    const quote = await db(
+      (sql) =>
+        JSON.parse(
+          sql
+            .exec<{ held: string }>(
+              "SELECT held FROM hone_budget_jobs WHERE job_id=? AND team_id=?",
+              id,
+              teamId,
+            )
+            .one().held,
+        ) as BudgetQuote,
+    );
+    const seconds = event.endsAt - event.startsAt;
+    const h = runnerDriver({ id, teamId, guildId }, quote, policy);
+    return { h, event, seconds, session, confirmed, requester };
+  }
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "sends the scheduled %s Pano without roster hints and keeps its private master on analysis failure",
+    async (kind) => {
+      const { h, event, seconds, session } = await reserve(kind);
+      const practice = kind === "stick-puck";
+      const profile = practice ? "balanced" : "detailed";
+      const maxClips = practice ? 144 : 384;
+      const screenWindows = Math.ceil(seconds / 8);
+      const downloads = practice ? 2 : 3;
+      const openaiMicros =
+        routingCost(screenWindows, profile) + maxClips * pairCost;
+      await launch(h);
+      expect(h.posts()).toStrictEqual([
+        {
+          kind: practice ? "practice" : "scrimmage",
+          level: "own",
+          openIce: true,
+          archiveFirst: true,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+          windowSeconds: processingWindow(h.quote) / 1000,
+          expectedSide: "home",
+          numbers: [],
+          feeds: [],
+          recording: {
+            venue: event.venue,
+            surface: event.surface,
+            view: "pano",
+          },
+          maxClips,
+          screenWindows,
+          profile,
+          openaiMicros,
+          downloads,
+          footageMinutes: seconds / 60,
+          upgrade: false,
+          openaiKey: policy.HONE_OPENAI_API_KEY,
+          livebarnToken: policy.HONE_LIVEBARN_TOKEN,
+        },
+      ]);
+      const key = "x".repeat(43);
+      h.host.status = {
+        state: "recording",
+        key,
+        venue: "7",
+        surface: "2",
+        view: "pano",
+        blocks: Array.from(
+          { length: downloads },
+          (_, i) => event.startsAt + 1800 * i,
+        ),
+      };
+      await h.step();
+      expect(h.posts().at(-1)).toEqual({ key, allow: true });
+      await stageMaster(h, { ...manifest(false, 2), seconds });
+      expect(await session(peer)).not.toHaveProperty("replay");
+      await evictDurableObject(h.stub);
+      h.host.status = { ...failedReview(), downloads };
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        replayOnly: true,
+        heldMicros: 0,
+      });
+      expect(await locateGame(h, { ...skater, now: iceNow })).toMatchObject({
+        master: true,
+        replayOnly: true,
+        seconds,
+      });
+      expect(await replayKeys(ownPrefix(h))).toEqual([
+        "0.mp4",
+        "1.mp4",
+        "master.json",
+      ]);
+      expect((await playback(h, peer, "sightings=1")).status).toBe(404);
+      const movie = await playback(h, peer, "part=1");
+      expect(movie.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(new TextDecoder().decode(await movie.arrayBuffer())).toBe(
+        "/replay/1.mp4",
+      );
+      expect(await session(peer)).toMatchObject({
+        going: false,
+        replay: `game-${h.ticket.id}`,
+        status: "failed",
+        requestable: false,
+      });
+      expect((await budget()).spent).toMatchObject({
+        downloads,
+        downloadMinutes: downloads * 30,
+        footageMinutes: seconds / 60,
+        openaiMicros: 1200,
+      });
+    },
+  );
+
+  const links = () =>
+    db((sql) =>
+      sql
+        .exec(
+          "SELECT person_id,number,color FROM hone_numbers ORDER BY person_id",
+        )
+        .toArray(),
+    );
+
+  async function playback(h: Harness, who: typeof player, query = "") {
+    const { result } = await workshop().honeMedia(who, surface(who), teamId, {
+      kind: "replay",
+      id: `game-${h.ticket.id}`,
+    });
+    const loc = result && "replay" in result ? result.replay : undefined;
+    return replayResponse(film, loc, new URLSearchParams(query));
+  }
+
+  // One predecessor plus three reciprocal links produces a jump 285 ms
+  // after the chosen tick in a 15-second part.
+  // An unknown color remains a jump only, never an identity.
+  type Print = [number: number, color: number];
+  function tracks(h: Harness, part: number, ...prints: Print[]) {
+    return tracksAt(h, part, 0, ...prints);
+  }
+  function tracksAt(
+    h: Harness,
+    part: number,
+    first: number,
+    ...prints: Print[]
+  ) {
+    const map = motion(15, part);
+    for (let tick = 0; tick < 4; tick++) {
+      const prev = Number(tick > 0);
+      const spots = prints.map(
+        ([number, color], i): ReplaySpot => [
+          part * 10 + i + 1,
+          1100 + i * 300,
+          960,
+          45,
+          96,
+          null,
+          null,
+          2,
+          color,
+          prev,
+          0,
+          0,
+          prev,
+          Number(tick < 3),
+          number,
+        ],
+      );
+      map[first + tick] = [part, 18, 56, 90, spots];
+    }
+    h.host.responses.set(`/replay/${part}.json`, () =>
+      mediaResponse(JSON.stringify(map)),
+    );
+    return map;
+  }
+
+  async function review(kind: IceSession["kind"], cuts = 0) {
+    const run = await reserve(kind);
+    const { h, seconds } = run;
+    await launch(h);
+    const master = await stageMaster(h, {
+      version: 1,
+      seconds,
+      parts: [0, 15].map((start) => ({ start, seconds: 15 })),
+    });
+    const report = complete(cuts, h.quote.downloads);
+    Object.assign(report.coverage, {
+      seconds: 30,
+      sampledFrames: 150,
+      intervals: [{ start: 0, end: 30 }],
+    });
+    Object.assign(report.screening, { windows: 4, frames: 30 });
+    report.cache = false;
+    for (const [i, c] of report.clips.entries())
+      c.reads = [
+        {
+          side: "home",
+          metric: "touch",
+          at: c.at,
+          observed: i === 0,
+          confidence: 0.95,
+          sideConfidence: 0.99,
+          number: 0,
+          sweater: i === 0 ? 14 : 4,
+          numberConfidence: 0.99,
+          seenAt: [c.at - 0.2, c.at + 0.2],
+        },
+      ];
+    offerReplay(h, { ...master, lens: [-1, 20, 0.7] }, report);
+    return { ...run, report };
+  }
+
+  it("keeps sightings 15 seconds apart on either side of the cut available only for self matching", async () => {
+    const { h, session, event } = await review("stick-puck");
+    tracks(h, 0, [0, 14]);
+    tracks(h, 1, [0, 14]);
+    await h.step();
+    expect(await links()).toEqual([]);
+    const catalog = await session(player);
+    expect(catalog.prints).toStrictEqual([{ number: 0, color: 14, at: 0.285 }]);
+    const claimed = await session(player, {
+      action: "match",
+      version: catalog.version,
+      sessionId: event.id,
+      number: 0,
+      color: 14,
+    });
+    expect(claimed.prints).toStrictEqual([
+      { number: 0, color: 14, at: 0.285, mine: "manual" },
+    ]);
+  });
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "publishes only validated %s prints once through lost acknowledgement and cold retry",
+    async (kind) => {
+      const { h, session, confirmed, requester, report, event } =
+        await review(kind);
+      const first = tracks(h, 0, [0, 14], [0, 4], [8, 14], [22, 0]);
+      // Only the final map is retried. Neither a provisional jump nor
+      // the payable recording becomes available during this interruption.
+      h.host.responses.set(
+        "/replay/1.json",
+        () => new Response(null, { status: 503 }),
+      );
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        deliveryRetries: 1,
+        replay: { next: 1 },
+      });
+      expect((await budget()).heldMicros).toBe(h.quote.totalMicros);
+      expect(await links()).toEqual([]);
+      expect((await playback(h, peer)).status).toBe(404);
+      await evictDurableObject(h.stub);
+      // At 5 Hz, tick 25 in part two is exactly 20 s after the first jump.
+      tracksAt(h, 1, 25, [0, 14]);
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      const paid = await budget();
+      const total =
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        report.openaiMicros;
+      expect(paid).toMatchObject({
+        heldMicros: 0,
+        spentMicros: total,
+        own: { spentMicros: total },
+        scout: { spentMicros: 0, heldMicros: 0 },
+        spent: {
+          downloads: h.quote.downloads,
+          downloadMinutes: 30 * h.quote.downloads,
+          openaiMicros: report.openaiMicros,
+        },
+      });
+      const jumps = [
+        [285, 0, 4],
+        [285, 0, 14],
+        [285, 8, 14],
+        [285, 22],
+        [20285, 0, 14],
+      ];
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "complete",
+        ice: jumps,
+      });
+      const attempts = h.traffic.length;
+      await restartBeforeDispatch(h);
+      await h.step();
+      expect(h.updates.at(-1)).toEqual(h.updates.at(-2));
+      expect((await session(requester, confirmed)).status).toBe("complete");
+      await h.start();
+      expect(await h.snapshot()).toEqual({
+        alarm: null,
+        run: undefined,
+        closed: true,
+      });
+      expect(h.traffic).toHaveLength(attempts);
+      expect(await budget()).toEqual(paid);
+      expect(await links()).toEqual([
+        { person_id: `${teamId}-a`, number: 0, color: 14 },
+      ]);
+      const replay = `game-${h.ticket.id}`;
+      const prints: IcePrint[] = [
+        { number: 0, color: 14, at: 0.285, mine: "auto" },
+        { number: 0, color: 4, at: 0.285 },
+        { number: 8, color: 14, at: 0.285 },
+      ];
+      expect((await session(player)).prints).toStrictEqual(prints);
+      const other = await session(peer);
+      expect(other).toMatchObject({
+        replay,
+        going: false,
+        reviewed: 0,
+        observations: 0,
+      });
+      expect(other.prints).toStrictEqual(
+        prints.with(0, { number: 0, color: 14, at: 0.285, taken: true }),
+      );
+      expect(await session(captain)).toMatchObject({ replay });
+      expect(await replayKeys(ownPrefix(h))).toEqual([
+        "0.json",
+        "0.mp4",
+        "1.json",
+        "1.mp4",
+        "index.json",
+        "sightings.json",
+      ]);
+      expect(replayRequests(h)).toEqual([
+        "/replay/0.mp4",
+        "/replay/1.mp4",
+        "/replay/0.json",
+        "/replay/1.json",
+        "/replay/1.json",
+      ]);
+      const index = await playback(h, peer);
+      expect(index.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await index.json()).toMatchObject({
+        seconds: event.endsAt - event.startsAt,
+        lens: [-1, 20, 0.7],
+      });
+      expect(await (await playback(h, captain, "sightings=1")).json()).toEqual(
+        jumps,
+      );
+      expect(
+        await (await playback(h, peer, "part=0&map=1&tracks=1")).json(),
+      ).toEqual(first);
+      const claimed = await session(peer, {
+        action: "match",
+        version: other.version,
+        sessionId: event.id,
+        number: 8,
+        color: 14,
+      });
+      expect(claimed.prints?.find((p) => p.number === 8)?.mine).toBe("manual");
+      expect(await links()).toEqual([
+        { person_id: `${teamId}-a`, number: 0, color: 14 },
+        { person_id: `${teamId}-b`, number: 8, color: 14 },
+      ]);
+    },
+  );
+
+  it.each([0, 1])(
+    "keeps a duplicate same-color jersey unassigned across the entire session (collision in part %i)",
+    async (part) => {
+      const { h, event, session } = await review("drop-in", 2);
+      tracks(h, 0, [0, 14], ...(part === 0 ? [[0, 14] as Print] : []));
+      h.host.responses.set(
+        "/replay/1.json",
+        () => new Response(null, { status: 503 }),
+      );
+      await h.step();
+      await evictDurableObject(h.stub);
+      tracks(h, 1, [0, 14], [0, 4], ...(part === 1 ? [[0, 14] as Print] : []));
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 1,
+        seen: 1,
+      });
+      expect(await links()).toEqual([]);
+      const fresh = await session(player);
+      expect(fresh.prints?.map((p) => [p.number, p.color])).toEqual([[0, 4]]);
+      expect(fresh.personal).toBeUndefined();
+      expect((await playback(h, peer)).status).toBe(200);
+      expect(
+        await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
+      ).toBeNull();
+      const red = await session(peer, {
+        action: "match",
+        version: (await session(peer)).version,
+        sessionId: event.id,
+        number: 0,
+        color: 4,
+      });
+      expect(red.personal).toBe(1);
+    },
+  );
+
+  const clip = (who: typeof player, id: string) =>
+    workshop().honeMedia(who, surface(who), teamId, { kind: "clip", id });
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "separates two reviewed #0 sweaters on %s without opening either private clip to teammates",
+    async (kind) => {
+      const { h, event, session } = await review(kind, 2);
+      tracks(h, 0, [0, 14]);
+      tracks(h, 1, [0, 4]);
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 2,
+        seen: 2,
+      });
+      const [sky, red] = await db((sql) =>
+        sql
+          .exec<{ id: string }>(
+            "SELECT id FROM hone_clips WHERE job=? ORDER BY at",
+            h.ticket.id,
+          )
+          .toArray(),
+      );
+      if (!sky || !red) throw Error("Missing observed clips");
+      expect(await session(player)).toMatchObject({
+        personal: 1,
+        observations: 2,
+        reviewed: 2,
+      });
+      const before = await session(peer);
+      expect(before).not.toHaveProperty("personal");
+      const path = (i: number) =>
+        clipPath(guildId, teamId, h.ticket.id, `play-${i}`);
+      expect(await clip(player, sky.id)).toEqual({ result: { key: path(0) } });
+      expect(await clip(captain, sky.id)).toEqual({ result: { key: path(0) } });
+      expect(await clip(peer, sky.id)).toHaveProperty("error");
+      expect(await clip(player, red.id)).toHaveProperty("error");
+      expect(await clip(peer, red.id)).toHaveProperty("error");
+      const claim = { sessionId: event.id, number: 0, color: 4 };
+      const claimed = await session(peer, {
+        ...claim,
+        action: "match",
+        version: before.version,
+      });
+      expect(claimed.personal).toBe(1);
+      expect(await clip(peer, red.id)).toEqual({ result: { key: path(1) } });
+      expect(await clip(captain, red.id)).toEqual({ result: { key: path(1) } });
+      expect(await clip(peer, sky.id)).toHaveProperty("error");
+      expect(await clip(player, red.id)).toHaveProperty("error");
+      expect((await film.head(path(1)))?.httpMetadata?.cacheControl).toBe(
+        "private, no-store",
+      );
+      const listing = (personId: string) =>
+        db((sql) => gameReplays(sql, { ...skater, now: iceNow, personId }));
+      expect(await listing(`${teamId}-a`)).toMatchObject([
+        { sessionId: event.id, myNumber: 0, myColor: 14 },
+      ]);
+      expect(await listing(`${teamId}-b`)).toMatchObject([
+        { sessionId: event.id, myNumber: 0, myColor: 4 },
+      ]);
+      const removed = await session(peer, {
+        ...claim,
+        action: "unmatch",
+        version: claimed.version,
+      });
+      expect(removed).not.toHaveProperty("personal");
+      expect(await clip(peer, red.id)).toHaveProperty("error");
+      expect((await playback(h, peer)).status).toBe(200);
+      expect(await clip(player, sky.id)).toEqual({ result: { key: path(0) } });
+      await disable();
+      expect((await playback(h, peer, "part=0")).status).toBe(404);
+      expect((await playback(h, captain, "sightings=1")).status).toBe(404);
+      expect(await clip(player, sky.id)).toHaveProperty("error");
+    },
+  );
+
+  it.each(["revoked", "invalid map", "rejected receipt"])(
+    "withholds all links and coaching after storing the open ice master (%s)",
+    async (reason) => {
+      const { h, session, report } = await review("stick-puck", 2);
+      tracks(h, 0, [0, 14]);
+      tracks(h, 1, [0, 14]);
+      if (reason === "revoked") await disable();
+      if (reason === "invalid map") tracks(h, 1, [100, 14]);
+      if (reason === "rejected receipt") {
+        const cut = report.clips[1];
+        if (!cut) throw Error("Missing second cut");
+        cut.id = "play-0";
+      }
+      await h.step();
+      // Duplicate clip IDs fail inside Workshop after it has tried the
+      // automatic assignment. The whole transaction must roll back.
+      expect(h.updates.at(-1)?.action).toBe(
+        reason === "rejected receipt" ? "complete" : "failed",
+      );
+      expect(await links()).toEqual([]);
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        clips: 0,
+        seen: 0,
+        heldMicros: 0,
+      });
+      expect((await billing(h)).actual).toMatchObject({
+        state: "settled",
+        clips: 0,
+        downloads: 2,
+        openaiMicros: report.openaiMicros,
+      });
+      for (const id of ["play-0", "play-1"])
+        expect(
+          await film.head(clipPath(guildId, teamId, h.ticket.id, id)),
+        ).toBeNull();
+      if (reason === "revoked") {
+        expect(await replayKeys(ownPrefix(h))).toEqual([]);
+        await db((sql) => {
+          sql.exec("UPDATE team_hone SET plus_enabled=1");
+        });
+        expect((await playback(h, player)).status).toBe(404);
+      } else {
+        expect((await playback(h, peer)).status).toBe(200);
+        if (reason === "invalid map") {
+          expect(await replayKeys(ownPrefix(h))).toEqual([
+            "0.mp4",
+            "1.mp4",
+            "master.json",
+          ]);
+          expect((await playback(h, peer, "sightings=1")).status).toBe(404);
+        }
+      }
+      const failed = await session(player);
+      expect(failed).not.toHaveProperty("version");
+      expect(failed).not.toHaveProperty("prints");
+      expect(failed).not.toHaveProperty("personal");
+    },
+  );
+
+  it("keeps ambiguous colors and a single jump with an unverified read manual", async () => {
+    const { h, session, report } = await review("drop-in", 1);
+    const read = report.clips[0]?.reads[0];
+    if (!read) throw new Error("Missing observation");
+    read.number = 8;
+    read.numberConfidence = 0.919;
+    // Both #0s are team colors with two clear jumps. #8 has one jump
+    // and a weak review. None has enough evidence to name a teammate.
+    tracks(h, 0, [0, 14], [0, 1], [8, 14]);
+    tracks(h, 1, [0, 14], [0, 1]);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "complete",
+      clips: 0,
+      seen: 0,
+    });
+    expect(
+      await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
+    ).toBeNull();
+    expect(await links()).toEqual([]);
+    const choices = [
+      { number: 0, color: 1, at: 0.285 },
+      { number: 0, color: 14, at: 0.285 },
+      { number: 8, color: 14, at: 0.285 },
+    ];
+    expect((await session(player)).prints).toStrictEqual(choices);
+    expect((await session(peer)).prints).toStrictEqual(choices);
+    expect((await billing(h)).actual).toMatchObject({
+      clips: 1,
+      openaiMicros: report.openaiMicros,
+    });
   });
 });

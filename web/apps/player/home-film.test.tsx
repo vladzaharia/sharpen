@@ -5,8 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { scrimmageFixture } from "../../../test/scrimmage-fixture";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
-import { honeEntry } from "../hone/data";
+import { type HubData, honeEntry } from "../hone/data";
 import { HomePage } from "./home";
+import Practice from "./home-practice";
 
 const { query, links } = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
@@ -53,7 +54,16 @@ const other = { ...team, id: "other" };
 const date = "2030-01-13";
 const latest = { ...scrimmageFixture(date), myNumber: 0 };
 const earlier = { ...scrimmageFixture("2030-01-06"), myNumber: 8 };
-const game = { id: "game", teamId: "other", state: "final", duties: [] };
+const game = {
+  id: "game",
+  teamId: "other",
+  teamName: "Team",
+  opponent: "Visitors",
+  startsAt: latest.startsAt,
+  timeZone: "America/Los_Angeles",
+  state: "final",
+  duties: [],
+};
 const current = { isSuccess: true, isFetchedAfterMount: true };
 
 function home({
@@ -126,10 +136,21 @@ describe("Stride Home scrimmage report", () => {
     const { html, reads } = home({ page });
     expect(html).toContain(label);
     if (label === "View calendar") expect(html).toContain("Open my profile");
-    expect(html).toContain("Scrimmage · Jan 13 · #0 · 3:27 on ice");
+    expect(html).toContain("Jan 13 · #0");
+    expect(html).toContain("3:27");
+    expect(html).toContain("1:59");
+    expect(html).toContain("Avg shift");
+    expect(html).toContain("Watch replay");
     expect(reads).toEqual([["workshop", "server", "player", "hone", "ours"]]);
     expect(links).toEqual([
       { guild: "server", team: team.id, section: "scrimmages", game: date },
+      {
+        guild: "server",
+        team: team.id,
+        section: "scrimmages",
+        game: date,
+        replay: "0",
+      },
     ]);
     expect(honeEntry(links[0] ?? {})).toStrictEqual({
       page: "scrimmages",
@@ -149,7 +170,8 @@ describe("Stride Home scrimmage report", () => {
         },
       },
     });
-    expect(html).toContain("#0 · Light blue · 3:27 on ice");
+    expect(html).toContain("#0 · Light blue");
+    expect(html).toContain("3:27");
     expect(html).not.toContain("Purple");
   });
 
@@ -159,9 +181,10 @@ describe("Stride Home scrimmage report", () => {
       identity: { teams: [{ ...other, hone: "training" }, team] },
       film: { scrimmages: { sessions: [scrimmageFixture(date), earlier] } },
     });
-    expect(html).toContain("Scrimmage · Jan 13</span>");
-    expect(html).not.toContain("on ice");
-    expect(links).toHaveLength(1);
+    expect(html).toContain("Jan 13 · Practice ice");
+    expect(html).not.toContain("Ice time");
+    expect(html).not.toContain("My review");
+    expect(links.map((link) => link.game)).toEqual([date, date]);
   });
 
   it.each([
@@ -170,7 +193,6 @@ describe("Stride Home scrimmage report", () => {
     { identity: { guildId: "elsewhere" } },
     { identity: { teams: [] } },
     { identity: { teams: [{ ...team, hone: undefined }] } },
-    { identity: { teams: [{ ...team, hone: "training" }] } },
     { page: { teams: [other] } },
     { page: { teams: [team, other] }, identity: { teams: [team, other] } },
     { page: { hero: { stage: "final", game, announcements: [] } } },
@@ -180,9 +202,178 @@ describe("Stride Home scrimmage report", () => {
     expect(links).toEqual([]);
   });
 
+  it("links only to training without a private read for a training-only team", () => {
+    const { html, reads } = home({
+      identity: { teams: [{ ...team, hone: "training" }] },
+    });
+    expect(reads).toEqual([]);
+    expect(html).toContain("Goalie training");
+    expect(links.map(({ team, section }) => [team, section])).toEqual([
+      [team.id, "onice"],
+      [team.id, "goalies"],
+    ]);
+  });
+
+  it("honors the coaching view on Home for players who also play in net", () => {
+    const identity = { kind: "goalie" };
+    const film = (position: string) => ({
+      practice: {
+        position,
+        usual: "goalie",
+        self: { id: "self" },
+        priorities: [],
+      },
+    });
+    expect(home({ identity, film: film("skater") }).html).toContain(
+      "Latest scrimmage",
+    );
+    expect(
+      home({ identity: { kind: "skater" }, film: film("goalie") }).html,
+    ).not.toContain("Latest scrimmage");
+  });
+
+  it("offers a personal review only for the matching date, player and jersey", () => {
+    const game = `scrimmage-${date}`;
+    const recap = {
+      gameId: game,
+      personId: "self",
+      number: 0,
+      role: "skater",
+      startsAt: latest.startsAt,
+    };
+    for (const patch of [
+      { personId: "not-me" },
+      { number: 8 },
+      { startsAt: earlier.startsAt },
+      {},
+    ]) {
+      const { html } = home({
+        film: {
+          practice: { self: { id: "self" } },
+          reviews: [{ ...recap, ...patch }],
+        },
+      });
+      if (Object.keys(patch).length) {
+        expect(html).not.toContain("My review");
+        expect(links.some((link) => link.section === "findings")).toBe(false);
+      } else {
+        expect(html).toContain("My review");
+        expect(links).toContainEqual({
+          guild: "server",
+          team: team.id,
+          section: "findings",
+          game,
+        });
+      }
+    }
+  });
+
+  it("previews the actual drill setup, with goalie routes and saved plans taking precedence", () => {
+    const data: HubData = {
+      csrf: "test",
+      guildId: "server",
+      team: team.id,
+      name: team.name,
+      hone: true,
+      plus: true,
+      now: latest.startsAt,
+      next: null,
+      last: null,
+      practice: {
+        plan: null,
+        self: { id: "self", name: "Kim", number: "0" },
+        revision: 0,
+        log: [],
+        roster: [],
+        shared: [],
+        favorites: [],
+        priorities: [],
+      },
+    };
+    const render = (goalie: boolean) => {
+      links.length = 0;
+      return renderToStaticMarkup(<Practice data={data} goalie={goalie} />);
+    };
+    expect(render(false)).toContain("OnIce Training");
+    expect(links.map((l) => l.section)).toEqual(["16", "onice", "away"]);
+    expect(render(true)).toContain("Find center from either post");
+    expect(links.map((l) => [l.section, l.detail])).toEqual([
+      ["52", "1g"],
+      ["goalies", undefined],
+      ["away", "goalie"],
+    ]);
+    data.practice.goals = { goalie: "g-depth" };
+    expect(render(true)).toContain("Goalie training");
+    expect(links[0]).toMatchObject({ section: "53", detail: "1g" });
+    data.practice.plan = {
+      people: 1,
+      minutes: 24,
+      goalie: false,
+      drills: [0, 14],
+      basics: false,
+      small: false,
+      participants: [],
+    };
+    expect(render(true)).toContain("My plan");
+    expect(links[0]).toMatchObject({ section: "0", detail: "1s" });
+    expect(links[1]?.section).toBe("plan");
+  });
+
+  it("filters former teams, already featured games and empty lines out of Home", () => {
+    const line = {
+      games: 0,
+      goalieGames: 2,
+      goals: 0,
+      assists: 0,
+      points: 0,
+      saves: 22,
+      shotsAgainst: 25,
+      goalsAgainst: 3,
+      savePct: ".880",
+      shutouts: 1,
+    };
+    const identity = {
+      kind: "goalie",
+      teams: [team, other],
+      stats: [
+        { teamId: team.id, line },
+        { teamId: other.id, line: { ...line, goalieGames: 19 } },
+      ],
+      lastGames: [
+        { gameId: "old", teamId: other.id, opponent: "Outside" },
+        { gameId: "previous", teamId: team.id, opponent: "Already shown" },
+      ],
+    };
+    const { html } = home({
+      identity,
+      page: { lastGame: { ...game, id: "previous", teamId: team.id } },
+    });
+    expect(html).toContain("Games in goal");
+    expect(html).toContain(".880");
+    expect(html).not.toMatch(/Outside|Already shown|Recent games/);
+    expect(
+      home({
+        identity: {
+          stats: [{ teamId: team.id, line: { ...line, goalieGames: 0 } }],
+        },
+      }).html,
+    ).not.toContain("My stats");
+  });
+
   it("does not mount a film read in a hidden tab", () => {
     focusManager.setFocused(false);
     expect(home().reads).toEqual([]);
+    expect(links).toEqual([]);
+  });
+
+  it("keeps calendar and profile available while rechecking cached film", () => {
+    const { html } = home({
+      status: { isFetchedAfterMount: false, isFetching: true },
+    });
+    expect(html).toContain("View calendar");
+    expect(html).toContain("Open my profile");
+    expect(html).toContain("Loading");
+    expect(html).not.toContain("Latest scrimmage");
     expect(links).toEqual([]);
   });
 
@@ -190,6 +381,7 @@ describe("Stride Home scrimmage report", () => {
     { status: { isFetchedAfterMount: false } },
     { status: { error: new Error("unavailable") } },
     { film: { team: other.id } },
+    { film: { practice: { self: { id: "other" } } } },
     { film: { guildId: "elsewhere" } },
     { film: { hone: false } },
     { film: { plus: false } },

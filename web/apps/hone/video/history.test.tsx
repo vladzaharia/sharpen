@@ -7,12 +7,17 @@ import type {
 import type { Desk } from "./api";
 import { History } from "./history";
 
-vi.hoisted(() => {
+const link = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
+  return vi.fn();
 });
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useSearch: () => ({}),
+  Link: ({ search }: { search: object }) => {
+    link(search);
+    return null;
+  },
 }));
 
 const coverage: Coverage = {
@@ -54,15 +59,26 @@ function history(...jobs: VideoJob[]) {
 }
 
 describe("Rally analysis history", () => {
+  it("opens a reviewed goalie clip's game and never links to the latest game by accident", () => {
+    link.mockClear();
+    history({ ...job, goalieCamera: true, gameId: "older" });
+    expect(link).toHaveBeenCalledWith({
+      guild: "server",
+      team: "team",
+      section: "camera",
+      game: "older",
+    });
+    link.mockClear();
+    history({ ...job, goalieCamera: true, gameId: null });
+    expect(link).not.toHaveBeenCalled();
+  });
   it("separates footage samples from reviewed clips, including reviews with no retained clip", () => {
     const html = history({ ...job, coverage: { ...coverage, screening } });
-    expect(html).toContain("83 frames screened across 1:23");
+    expect(html).toContain("1:23 screened");
     expect(html).toContain("3 clips reviewed (18.5 s) · 3 observations");
     expect(html.match(/reviewed/gi)).toHaveLength(1);
     expect(html).toContain("Withdraw");
-    expect(html).not.toMatch(
-      /415 frames|2 clips|sampled|windows|audited|\$|USD/,
-    );
+    expect(html).not.toMatch(/frames|2 clips|sampled|windows|audited|\$|USD/);
   });
 
   it("uses singulars and keeps a short review distinct from zero", () => {
@@ -85,7 +101,7 @@ describe("Rally analysis history", () => {
         },
       },
     });
-    expect(html).toContain("1 frame screened across 1 s");
+    expect(html).toContain("1 s screened");
     expect(html).toContain("1 clip reviewed (0.4 s) · 1 observation<");
   });
 
@@ -104,7 +120,7 @@ describe("Rally analysis history", () => {
         },
       },
     });
-    expect(html).toContain("83 frames screened across 1:23");
+    expect(html).toContain("1:23 screened");
     expect(html).toContain("0 clips reviewed · 0 observations");
     expect(html).not.toContain(">Reviewed<");
     expect(
@@ -138,7 +154,24 @@ describe("Rally analysis history", () => {
     expect(html).toContain("1:23 sampled · 2 clips · 3 observations");
     expect(html).toContain("1:23 sampled · 1 clip · 1 observation<");
     expect(html.match(/>Reviewed</g)).toHaveLength(2);
-    expect(html.match(/frames screened/g)).toHaveLength(1);
+    expect(html.match(/1:23 screened/g)).toHaveLength(1);
+  });
+
+  it("shows whole screened minutes and never credits a missing pass", () => {
+    const full = {
+      ...coverage,
+      seconds: 4500,
+      sampledFrames: 22500,
+      intervals: [{ start: 0, end: 4500 }],
+      screening: { ...screening, frames: 4500, windows: 563 },
+    };
+    expect(history({ ...job, coverage: full })).toContain("75 min screened");
+    expect(
+      history({
+        ...job,
+        coverage: { ...full, screening: { ...screening, frames: 0 } },
+      }),
+    ).not.toContain("75 min screened");
   });
 
   it("does not invent counts for an absent result or an empty history", () => {

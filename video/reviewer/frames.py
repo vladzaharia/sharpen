@@ -19,7 +19,7 @@ class Frame:
 
     @property
     def patches(self) -> int:
-        # Claude visual tokens, 28x28 patches rounded up independently per axis.
+        # Conservative packing estimate. Both requests also get an exact count.
         return ((self.width + 27) // 28) * ((self.height + 27) // 28)
 
 
@@ -82,7 +82,9 @@ def _load(root: Path, name: object, at: float) -> Frame:
 
 
 def numeric(value: object, low: float, high: float) -> bool:
-    return isinstance(value, (float, int)) and not isinstance(value, bool) and low <= value <= high
+    return (
+        isinstance(value, (float, int)) and not isinstance(value, bool) and low <= value <= high
+    )
 
 
 def eligible(clip: Record) -> bool:

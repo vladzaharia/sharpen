@@ -624,6 +624,7 @@ export const GOING = "Going";
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";
+export const ICE_JERSEY = "Wear your team jersey to make matching easier.";
 export const FULL = "Full";
 export const spotsLeftShort = (count: number) => `${count} left`;
 export const CONTINUED = "continued";
@@ -1289,6 +1290,8 @@ export const TEAM_LINEUPS = "Team lineups";
 export const ALLOW_HONE = "Allow Hone";
 export const HONE_PLUS = "Hone+";
 export const MANAGE_FILM = "Manage film";
+export const UPLOAD_GOALIE_CLIP = "Upload goalie clip";
+export const GOALIE_TRAINING = "Goalie training";
 export const TRAINING_TITLES = {
   onice: "OnIce Training",
   away: "TrainAway Training",

@@ -50,7 +50,8 @@ Else look for pressure, a change of direction, contact, a retrieval, a turnover 
 _SHAPE = """Scout movement AWAY from the main group. In each window first find a wide skater,
 a trailing defender or the goalie. Compare their spacing with teammates and opponents over
 successive pictures. Look for a new outlet, recovery to the middle, a coverage switch,
-a screen, a back-door opening or a goalie moving across. Include missed opportunities."""
+a screen, a back-door opening or a goalie setting, moving post to post, playing a rim
+or recovering to a rebound. Include missed opportunities."""
 _TASK = """Choose one visible change worth a closer look per window of silent ice hockey.
 Use player spacing, direction and sticks. The puck may be tiny. No puck sighting required.
 Return one row per window in order. Count from 1 WITHIN each window. For a visible change,
@@ -68,6 +69,7 @@ class _Vote:
     route: int
     frame: int
     support: bool = False
+    crease: bool = False
 
 
 def _vote(row: Record, window: Window) -> _Vote | None:
@@ -88,7 +90,12 @@ def _vote(row: Record, window: Window) -> _Vote | None:
         for a, b in pairwise(views)
     ):
         return None
-    return _Vote(ordinary.get(cue, 4 if cue in _DANGER else 3), frame - 1, cue in _SUPPORT)
+    return _Vote(
+        ordinary.get(cue, 4 if cue in _DANGER else 3),
+        frame - 1,
+        cue in _SUPPORT,
+        cue in ("goalie_adjusts", "crease_action", "shot_or_save"),
+    )
 
 
 def _votes(data: Record | None, batch: tuple[Window, ...]) -> list[_Vote | None]:
@@ -131,8 +138,17 @@ def _hint(window: Window, a: _Vote | None, b: _Vote | None) -> ScreenHint:
         and window.stills[a.frame].source == window.stills[b.frame].source
         and abs(window.stills[a.frame].at_us - window.stills[b.frame].at_us) <= 1_500_000
     )
+    # Any nomination in this same measured sequence can reserve a goalie look.
+    # Neither vote is evidence of a save or an individual identity.
+    crease = any(v and v.crease and (v is focus or paired) for v in (a, b))
     return ScreenHint(
-        priority, still.at_us, still.source, still.angle, bool(focus and focus.support), paired
+        priority,
+        still.at_us,
+        still.source,
+        still.angle,
+        bool(focus and focus.support),
+        paired,
+        crease,
     )
 
 

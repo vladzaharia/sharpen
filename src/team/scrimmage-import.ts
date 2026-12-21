@@ -4,13 +4,9 @@ import type {
   ScrimmageSkater,
 } from "./coaching/scrimmage-types.ts";
 import { downloadReport, parseFilm } from "./film-import.ts";
+import { scrimmageSource } from "./scrimmage-source.ts";
 
-// These are the public report headings. A date alone cannot select a class.
-export const scrimmageSource = Object.freeze({
-  team: "Sky Blue",
-  venue: "Kraken Community Iceplex",
-  rink: "Virginia Mason Franciscan Health Rink",
-});
+export { scrimmageSource };
 
 function check(ok: unknown, field: string): asserts ok {
   if (!ok) throw new Error(`Invalid scrimmage ${field}`);

@@ -1,4 +1,6 @@
 import { clock, dayLabel, monthDay } from "../../core/game-clock";
+import type { Position } from "../../training/platform";
+import { validSetup } from "../../training/summary";
 import { viewerFirst } from "../viewer-first";
 import {
   comparisonGames,
@@ -13,12 +15,14 @@ import {
 import { type Finding, isRisk, topics } from "./topics";
 import type { HoneData, Recap } from "./view";
 
-// This only selects a starting tab. Unassigned players can still train,
-// and a team view never inherits the role of the last person reviewed.
+// An explicit preference controls personal coaching. It never assigns
+// a lineup spot or changes a C/A’s team view.
 export function trainingPosition(data: HoneData, staff: boolean) {
   if (staff) return "skater";
   const { next, practice, reviews = [], evidence } = data;
   const film = data.plus && data.hone;
+  if (film && practice.position) return practice.position;
+  if (film && practice.usual) return practice.usual;
   const own = film
     ? reviews.filter((r) => r.personId === practice.self?.id)
     : [];
@@ -35,6 +39,58 @@ export function trainingPosition(data: HoneData, staff: boolean) {
   return reads.length && reads.every((f) => roleOf(f) === "goalie")
     ? "goalie"
     : "skater";
+}
+
+// Work on a fresh projection of the authorized data. Leave the cache,
+// schedule and original observations intact when switching or following
+// a link to a particular position.
+export function positionView<T extends HoneData>(
+  data: T,
+  staff: boolean,
+  override?: Position,
+): T {
+  if (staff || !data.hone || !data.plus) return data;
+  const position = override ?? data.practice.position ?? data.practice.usual;
+  // Accounts with neither a preference nor a registered position retain
+  // their full history until they choose a view.
+  if (!position) return data;
+  const goalie = position === "goalie";
+  const { practice, learning, evidence } = data;
+  const match = (f: Finding) => roleOf(f) === position;
+  const cards = learning?.cards.filter((c) => c.role === position);
+  return {
+    ...data,
+    practice: {
+      ...practice,
+      position,
+      priorities: practice.priorities.filter((i) => validSetup(i, 3, goalie)),
+    },
+    evidence: evidence && {
+      ...evidence,
+      personal: evidence.personal.filter(match),
+      team: evidence.team.filter(match),
+      group: groupFindings(evidence).filter(match),
+      ...(goalie && { times: undefined, matchups: [] }),
+    },
+    reviews: data.reviews?.filter((r) => r.role === position),
+    ...(goalie && {
+      scrimmages: undefined,
+      replays: data.replays?.filter((r) => r.kind !== "scrimmage"),
+    }),
+    learning: learning &&
+      cards && {
+        ...learning,
+        cards,
+        personal: cards.some((c) => c.id === learning.personal?.id)
+          ? learning.personal
+          : undefined,
+        team: cards.some((c) => c.id === learning.team?.id)
+          ? learning.team
+          : undefined,
+        recap:
+          learning.recap?.card.role === position ? learning.recap : undefined,
+      },
+  };
 }
 
 export type PracticeSubject =
@@ -81,7 +137,14 @@ export function profiles(
       history.filter((r) => r.personId === practice.self?.id),
     );
   }
-  if (!goalies) add({ kind: "team" }, data.name, teamReads(groupFindings(e)));
+  const group = groupFindings(e);
+  add(
+    { kind: "team" },
+    data.name,
+    goalies || (!staff && practice.position === "goalie")
+      ? teamReads(group, "goalie")
+      : teamReads(group),
+  );
   if (!staff) return result;
   const known = new Set([
     ...(e?.players ?? []).map((p) => p.id),

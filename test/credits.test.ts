@@ -25,6 +25,12 @@ import {
   settleCredits,
 } from "../src/credits/ledger";
 import { platformCredits } from "../src/credits/report";
+import {
+  type BudgetConfig,
+  holdBudget,
+  settleBudget,
+} from "../src/team/coaching/budget";
+import { filmPlans } from "../src/team/coaching/film-limits";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -73,6 +79,98 @@ beforeEach(async () => {
   });
 });
 afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+it("holds a fully funded month across personal and team jobs and reconciles each receipt", () =>
+  run((sql) => {
+    const { teamId } = team;
+    const rates: BudgetConfig = {
+      teamId,
+      month: creditMonth(now),
+      verified: true,
+      monthlyLimitMicros: 600_000_000,
+      openaiMicros: 560_000_000,
+      fixedMicros: 0,
+      subscriptionMicros: 0,
+      perGameMicros: 10_000,
+      perDownloadMicros: 2_000,
+      perFeedHourMicros: 413_390,
+      perIngestMicros: 4_901,
+      perAttemptMicros: 75_000,
+      footageMinutes: 3000,
+      downloads: 100,
+      downloadMinutes: 3000,
+    };
+    const staff = { teamId, userId, now, staff: true };
+    const player = { ...staff, staff: false };
+    const jobs = [];
+    let total = 0;
+    for (const [name, count] of [
+      ["game", 8],
+      ["medium", 4],
+      ["deep", 4],
+      ["goalie", 4],
+      ["drop-in", 2],
+    ] as const) {
+      const camera = name === "goalie",
+        personal = name === "drop-in";
+      const level = name === "medium" || name === "deep" ? name : "own";
+      const plan = filmPlans[level === "own" ? "game" : level];
+      for (let i = 0; i < count; i++) {
+        const jobId = `${name}-${i}`;
+        const quote = holdBudget(
+          sql,
+          {
+            teamId,
+            jobId,
+            fixtureId: jobId,
+            level,
+            minutes: 75,
+            feeds: 1,
+            downloads: camera ? 0 : 4,
+            screenWindows: Math.ceil(4500 / 8),
+            profile: plan.profile,
+            rankedClips: camera ? 12 : plan.clips,
+          },
+          now,
+          rates,
+        );
+        expect(quote.clips).toBe(camera ? 12 : plan.clips);
+        const who = personal || camera ? player : staff;
+        const charge = filmCharge(who, quote, {
+          kind: "game",
+          ...(camera && { goalieSeconds: 4500 }),
+          ...(personal && { sessionKind: "drop-in" }),
+        });
+        checkFilmCredits(sql, who, charge, true);
+        total += quote.totalMicros;
+        jobs.push(jobId);
+      }
+    }
+    expect(creditBalance(sql, team, now)).toMatchObject({
+      reserved: 220,
+      available: 80,
+    });
+    expect(creditBalance(sql, me, now)).toMatchObject({
+      reserved: 30,
+      available: 0,
+    });
+    expect(platformCredits(sql, now, { teamId }).report?.costs).toMatchObject({
+      held: total,
+      total: 0,
+    });
+    for (const jobId of jobs) {
+      settleBudget(sql, { teamId, jobId, completed: true }, now);
+      settleCredits(sql, teamId, filmReference(jobId), true, now);
+    }
+    const report = platformCredits(sql, now, { teamId }).report;
+    expect(report?.costs).toMatchObject({ total, held: 0 });
+    expect(report?.summary).toEqual({ used: 250, reserved: 0, granted: 0 });
+    expect(report?.balance).toMatchObject({ used: 220, available: 80 });
+    expect(creditBalance(sql, me, now)).toMatchObject({
+      used: 30,
+      available: 0,
+    });
+  }));
 
 it("fits the monthly schedule and two full player sessions, pricing a cached upgrade once", () => {
   const who = { teamId: "t", userId, staff: true, now };
@@ -318,6 +416,50 @@ it("rolls back a batch if the final reservation does not fit", async () => {
     }),
   ).rejects.toThrow(/16 credits/);
   expect(await run((sql) => creditStatement(sql, me, now).entries)).toEqual([]);
+});
+
+it("upgrades an existing goalie upload without charging it or losing its receipt", async () => {
+  const stub = () => namespace().getByName("pre-credits");
+  const at = teamModule.migrations.findIndex((m) => m.run === initCredits);
+  expect(at).toBeGreaterThan(0);
+  const undo = useTeamModule({
+    ...teamModule,
+    migrations: teamModule.migrations.slice(0, at),
+  });
+  const camera = JSON.stringify({ seconds: 4500, gameId: "game" });
+  try {
+    await runInDurableObject(stub(), (_, state) => {
+      const { sql } = state.storage;
+      seedTeam(sql, "t");
+      expect(
+        sql
+          .exec("SELECT name FROM sqlite_schema WHERE name='credit_entries'")
+          .toArray(),
+      ).toEqual([]);
+      sql.exec(
+        "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,goalie_camera,job,completed) VALUES('net','t',?,?,4096,?,'net',1)",
+        userId,
+        now,
+        camera,
+      );
+      sql.exec(`INSERT INTO hone_budget_months VALUES('t','2030-06','{"fixedMicros":0,"subscriptionMicros":0}');
+        INSERT INTO hone_budget_staging VALUES('net','t','2030-06','request','own',9100,'complete');`);
+    });
+  } finally {
+    undo();
+  }
+  await evictDurableObject(stub());
+  await runInDurableObject(stub(), (_, state) => {
+    const { sql } = state.storage;
+    expect(
+      sql.exec("SELECT goalie_camera FROM hone_uploads WHERE id='net'").one()
+        .goalie_camera,
+    ).toBe(camera);
+    settleCredits(sql, "t", filmReference("net"), true, now);
+    const report = platformCredits(sql, now, { teamId: "t" }).report;
+    expect(report?.costs.staging).toBe(9100);
+    expect(report?.entries).toEqual([]);
+  });
 });
 
 it("uses a durable, audited grant key and limits recipients to current accounts on that team", async () => {

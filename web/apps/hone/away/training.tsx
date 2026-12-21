@@ -14,6 +14,11 @@ import {
 } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
 import {
+  exerciseLabel,
+  forPosition,
+  otherPosition,
+} from "../../../../src/training/away/positions";
+import {
   equipmentLabel,
   exercise,
   exerciseRating,
@@ -57,14 +62,21 @@ export function Save({
   );
 }
 export function Guide({ x }: { x: Exercise }) {
+  const other = otherPosition(x);
   return (
     <div className="hp-stack">
       <section className="hp-instructions">
         <div className="hp-line">
           <h2>{x.focus}</h2>
+          <span>{exerciseLabel(x)}</span>
         </div>
         <TrainingStats rating={exerciseRating(x)} detail />
         <p>{x.why}</p>
+        {other && (
+          <p>
+            <strong>{other.focus}</strong> · {other.why}
+          </p>
+        )}
         <strong>{x.muscles}</strong>
       </section>
       <section className="hp-instructions">
@@ -107,7 +119,9 @@ export function Preview({
   state,
   edit,
   library,
+  role,
 }: Actions & {
+  role?: Exercise["role"];
   plan: Routine;
   customize: (sheet: Workout) => void;
   state: StrengthState;
@@ -116,7 +130,8 @@ export function Preview({
 }) {
   const [replace, ask] = useState(false);
   const active = state.active;
-  const x = exercise(plan.key);
+  const original = exercise(plan.key);
+  const x = original && (forPosition(original, role) ?? original);
   const planned = state.plan ?? [];
   const added = x && planned.includes(x.id);
   const Add = added ? ListMinus : ListPlus;

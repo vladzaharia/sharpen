@@ -84,6 +84,7 @@ function withScores(
     const ga = row?.goals_against ?? 0;
     return {
       ...g,
+      rink: row?.rink.trim() || undefined,
       score: words?.text ?? null,
       result: words ? (gf === ga ? "tied" : gf > ga ? "won" : "lost") : null,
       opponentLogo:

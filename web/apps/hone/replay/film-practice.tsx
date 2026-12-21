@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { Button } from "../../../../packages/ui/src";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import {
+  goalieContext,
   highlightLesson,
   playLesson,
 } from "../../../../src/team/coaching/lessons";
@@ -168,6 +169,8 @@ export function filmPractice(
     ice.detail === setup.detail
       ? card
       : undefined;
+  if (!exact && setup.net && "kind" in target && goalieContext(target.kind))
+    return;
   const chosen = exact?.lesson.ice ?? setup;
   const drill = previewDrill(chosen.i, chosen);
   if (!drill) return;

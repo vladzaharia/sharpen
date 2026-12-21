@@ -38,6 +38,8 @@ export type ScoutFixture = {
 export type RunRequest = {
   id: string;
   level: Exclude<BudgetLevel, "quick">;
+  /** A focused skill session on a scheduled practice date. */
+  skills?: true;
   gameId?: string;
   fixture?: ScoutFixture;
   feeds: VideoFeed[];
@@ -111,6 +113,8 @@ export type AnalysisResult = {
   reviewed: number;
   /** Independent checks, omitted when every primary review was checked. */
   crossChecks?: number;
+  /** Part of openaiMicros used for the blind detailed checks (protocol 3). */
+  verificationMicros?: number;
   usage: BudgetUsage;
   screening?: ScreenReceipt;
 };
@@ -119,8 +123,14 @@ export type ScreenReceipt = Omit<
   NonNullable<Coverage["screening"]>,
   "reviewed"
 > &
-  Pick<BudgetUsage, "openaiMicros" | "anthropicMicros">;
+  Pick<BudgetUsage, "openaiMicros"> & {
+    /** Wide-angle share of combined screening spend. */
+    wideMicros?: number;
+    /** Issued before protocol 3. */
+    anthropicMicros?: number;
+  };
 export type VideoJob = {
+  goalieCamera?: true;
   replayOnly?: true;
   additionalReviews?: number;
   id: string;
@@ -184,6 +194,32 @@ export type VideoOptions = VideoUsage & {
   teams: { id: string; name: string }[];
   jobs: VideoJob[];
 };
+export type GoalieInput = {
+  gameId: string;
+  offset: number;
+  seconds: number;
+  expectedSide: Side;
+  colors?: JerseyColors;
+  personId: string;
+  number: number;
+  color?: number;
+};
+export type GoalieOptions = {
+  teamId: string;
+  upload: boolean;
+  self?: string;
+  games: VideoOptions["games"];
+  colors?: JerseyColors;
+  clips: {
+    id: string;
+    gameId: string;
+    personId: string;
+    offset: number;
+    seconds: number;
+    state: RunStatus;
+    reviewed: boolean;
+  }[];
+};
 export type VideoDispatch = {
   teamId: string;
   guildId: string;
@@ -193,6 +229,15 @@ export type VideoDispatch = {
   endsAt: number;
   level: RunRequest["level"];
   request: Omit<RunRequest, "assignment"> & {
+    // Supplied by Workshop only after resolving a listed ice time. These
+    // fields never leave the Worker in the processor envelope.
+    sessionId?: string;
+    sessionKind?: "stick-puck" | "drop-in";
+    personal?: true;
+    sessionStart?: number;
+    sessionEnd?: number;
+    /** Surface authenticated at upload and again before reservation. */
+    goalieCamera?: "player" | "gameday";
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

@@ -2,7 +2,13 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
 import type { BudgetQuote, BudgetUsage } from "./budget";
-import { emptyUsage, legacyFilmHold } from "./budget-pricing";
+import {
+  computeMicrosPerSecond,
+  emptyUsage,
+  filmProtocol,
+  minimumRunSeconds,
+  shutdownSeconds,
+} from "./budget-pricing";
 import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
 import {
@@ -36,7 +42,7 @@ import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 
 type Debits = {
   openaiMicros: number;
-  anthropicMicros: number;
+  anthropicMicros?: number;
   downloads: number;
 };
 type Complete = Debits & {
@@ -44,6 +50,7 @@ type Complete = Debits & {
   screening?: ScreenReceipt;
   reviewed: number;
   crossChecks?: number;
+  verificationMicros?: number;
   clips: ReviewedClip[];
   highlights?: ReplayHighlight[];
   puckPaths?: ReplayPuckPath[];
@@ -86,19 +93,30 @@ type Run = {
 };
 const SECOND = 1000;
 const IDLE = 45 * SECOND;
-// The standard-3 ceiling includes both cores, allocated memory and disk.
-// Keep 1/3 of the hold for staging, R2, Workers and the shutdown margin.
+// A complete receipt must fit atomically alongside the job and transfer
+// cursors after eviction. Real full-size reviews use well under 1 MiB.
+const maxReceiptBytes = 2 * 1024 ** 2;
 export function processingWindow(q: BudgetQuote) {
   const seconds = Math.floor(
-    ((q.processingMicros + q.attemptMicros) * 2) / (3 * 62),
+    (q.processingMicros + q.attemptMicros) / computeMicrosPerSecond,
   );
-  return Math.max(0, Math.min(6 * 3600, seconds - 60)) * SECOND;
+  return Math.max(0, Math.min(6 * 3600, seconds - shutdownSeconds)) * SECOND;
 }
 export function meter(
   { quote: q, perDownloadMicros }: Dispatch,
   result: Debits,
 ): BudgetUsage {
-  for (const key of ["openaiMicros", "anthropicMicros", "downloads"] as const)
+  const anthropicMicros =
+    q.protocol === filmProtocol && result.anthropicMicros === undefined
+      ? 0
+      : result.anthropicMicros;
+  expectVideo(
+    typeof anthropicMicros === "number" &&
+      Number.isSafeInteger(anthropicMicros) &&
+      anthropicMicros >= 0 &&
+      anthropicMicros <= q.anthropicMicros,
+  );
+  for (const key of ["openaiMicros", "downloads"] as const)
     expectVideo(
       Number.isSafeInteger(result[key]) &&
         result[key] >= 0 &&
@@ -109,7 +127,7 @@ export function meter(
     attemptMicros: q.attemptMicros,
     footageMinutes: q.footageMinutes,
     openaiMicros: result.openaiMicros,
-    anthropicMicros: result.anthropicMicros,
+    anthropicMicros,
     downloads: result.downloads,
     downloadMinutes: 30 * result.downloads,
     recordingMicros: result.downloads
@@ -125,7 +143,6 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
   const session = privateSession(j.kind);
   const {
     openaiMicros,
-    anthropicMicros,
     footageMinutes,
     downloads,
     clips: maxClips,
@@ -143,12 +160,15 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     kind: j.kind,
     level: j.level,
     ...(windowSeconds !== undefined && { windowSeconds }),
-    ...(j.level === "own" && j.kind !== "practice" && { archiveFirst: true }),
+    ...(j.level === "own" &&
+      !j.request.goalieCamera &&
+      (j.kind !== "practice" || j.request.sessionId) && { archiveFirst: true }),
+    ...(j.request.sessionId && { openIce: true }),
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
     numbers:
-      j.level === "own"
+      j.level === "own" && !j.request.sessionId
         ? assignment.numbers.flatMap(({ number, goalie, color }) => {
             if (!session) return [{ number, goalie }];
             return validColor(color) ? [{ number, goalie, color }] : [];
@@ -167,14 +187,13 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     maxClips,
     ...(j.quote.screenWindows !== undefined && {
       screenWindows: j.quote.screenWindows,
+      ...(j.quote.profile && { profile: j.quote.profile }),
     }),
     openaiMicros,
-    anthropicMicros,
     footageMinutes,
     downloads,
     upgrade,
     openaiKey: env.HONE_OPENAI_API_KEY,
-    anthropicKey: env.HONE_ANTHROPIC_API_KEY,
     ...provider,
   };
 }
@@ -336,11 +355,16 @@ export class HoneRunner extends DurableObject<Env> {
       return this.finish(run, preflight(run, "timeout"));
     }
     const result = await status.json<Status>();
+    if (!run.launched && result.state !== "empty")
+      return this.finish(run, preflight(run, "incompatible"));
     if (result.state === "empty") {
       if (run.launched) return this.finish(run, unconfirmed);
       // A rolling release can briefly serve the previous image. Never stage
       // private film or a cache for a job that image cannot process.
-      if (result.protocol !== 2 && !legacyFilmHold(job.quote))
+      if (
+        result.protocol !== filmProtocol ||
+        job.quote.protocol !== filmProtocol
+      )
         return this.finish(run, preflight(run, "incompatible"));
       const paths = job.previous
         ? [cachePath(job.guildId, job.teamId, job.previous)]
@@ -388,7 +412,8 @@ export class HoneRunner extends DurableObject<Env> {
         );
       }
       const remaining = Math.floor(((run.deadline ?? 0) - Date.now()) / SECOND);
-      if (remaining < 1) return this.finish(run, preflight(run, "timeout"));
+      if (remaining < minimumRunSeconds(job.quote))
+        return this.finish(run, preflight(run, "timeout"));
       run.launched = true;
       await this.next(run, 15000);
       const accepted = await fetch("/run", {
@@ -437,6 +462,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (result.master) {
         expectVideo(
           job.level === "own" &&
+            !job.request.goalieCamera &&
             result.downloads === job.quote.downloads &&
             !result.master.lens,
         );
@@ -473,12 +499,19 @@ export class HoneRunner extends DurableObject<Env> {
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
     expectVideo(result.state === "complete" || result.state === "failed");
+    // The persisted ledger retains the second-provider column for older
+    // jobs. Protocol 3 sends only a single provider total.
+    const other =
+      job.quote.protocol === filmProtocol &&
+      result.anthropicMicros === undefined
+        ? 0
+        : result.anthropicMicros;
     const prior = run.known;
     if (
       prior &&
       (prior.downloads !== result.downloads ||
         prior.openaiMicros !== result.openaiMicros ||
-        prior.anthropicMicros !== result.anthropicMicros ||
+        prior.anthropicMicros !== other ||
         (result.state === "failed" && result.uncertain !== false))
     ) {
       // Conflicting terminal replies invalidate the final debit. Workshop
@@ -492,7 +525,8 @@ export class HoneRunner extends DurableObject<Env> {
       expectVideo(
         result.downloads >= run.partial.downloads &&
           result.openaiMicros >= run.partial.openaiMicros &&
-          result.anthropicMicros >= run.partial.anthropicMicros,
+          typeof other === "number" &&
+          other >= (run.partial.anthropicMicros ?? 0),
       );
     if (result.state === "failed") {
       if (result.uncertain === true) {
@@ -502,7 +536,9 @@ export class HoneRunner extends DurableObject<Env> {
       }
       if (result.replay) {
         expectVideo(
-          job.level === "own" && result.downloads === job.quote.downloads,
+          job.level === "own" &&
+            !job.request.goalieCamera &&
+            result.downloads === job.quote.downloads,
         );
         const usage = meter(job, result);
         if (result.uncertain === false && !run.known)
@@ -546,8 +582,19 @@ export class HoneRunner extends DurableObject<Env> {
     const usage = meter(job, result);
     if (!run.known) await this.confirm(run, usage);
     expectVideo(
+      job.quote.protocol !== filmProtocol ||
+        result.anthropicMicros === undefined,
+    );
+    expectVideo(
+      new TextEncoder().encode(JSON.stringify(result)).byteLength <=
+        maxReceiptBytes,
+    );
+    expectVideo(
       Array.isArray(result.clips) &&
         result.clips.length <= job.quote.clips &&
+        (!job.request.goalieCamera ||
+          (!result.replay &&
+            result.clips.every((c) => c?.angle === "goalie"))) &&
         (job.quote.screenWindows === undefined ||
           result.clips.length <= result.reviewed),
     );
@@ -569,6 +616,9 @@ export class HoneRunner extends DurableObject<Env> {
           ...(result.crossChecks === undefined
             ? []
             : [{ crossChecks: result.crossChecks }]),
+          ...(result.verificationMicros === undefined
+            ? []
+            : [{ verificationMicros: result.verificationMicros }]),
           result.cache,
           ...(result.screening === undefined
             ? []
@@ -673,7 +723,9 @@ export class HoneRunner extends DurableObject<Env> {
             result.reviewed <= job.quote.clips &&
             result.clips.length <= result.reviewed &&
             usage.openaiMicros > 0 &&
-            usage.anthropicMicros > 0 &&
+            (job.quote.protocol === filmProtocol
+              ? (result.verificationMicros ?? 0) > 0
+              : usage.anthropicMicros > 0) &&
             validHighlights(
               result.highlights,
               keep.replay,
@@ -704,10 +756,15 @@ export class HoneRunner extends DurableObject<Env> {
       cache: cachedClips > 0,
       ...(cachedClips && { cachedClips }),
       ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
+      ...(replay?.ice && { ice: replay.ice }),
+      ...(replay?.iceConflicts && { iceConflicts: replay.iceConflicts }),
       result: {
         coverage: result.coverage,
         clips: result.clips,
         reviewed: result.reviewed,
+        ...(result.verificationMicros !== undefined && {
+          verificationMicros: result.verificationMicros,
+        }),
         ...(result.crossChecks !== undefined && {
           crossChecks: result.crossChecks,
         }),
@@ -736,6 +793,10 @@ export class HoneRunner extends DurableObject<Env> {
       run.job = dispatch;
       run.expires = Date.now() + 10 * 3600000;
     }
+    // A pre-migration job already sent may still settle. An unlaunched
+    // reservation cannot authorize the new rates or a call to an old model.
+    if (!run.launched && run.job.quote.protocol !== filmProtocol)
+      return this.finish(run, preflight(run, "incompatible"));
     if (!run.admitted) {
       if (run.expires && Date.now() >= run.expires)
         return this.finish(run, preflight(run, "timeout"));

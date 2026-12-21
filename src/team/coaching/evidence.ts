@@ -2,6 +2,8 @@ import { InputError } from "../../errors";
 import { lineupSettings } from "../smartmatch/method";
 import { admittedSamples, type ClipTimes, measuredGames } from "./control";
 import { ControlWindows, controlLimit } from "./control-windows";
+import { iceRead } from "./ice-prints";
+import { iceReviewSql } from "./ice-sql";
 import { assignedNumbers, linkedFixture } from "./identity";
 import {
   comparisonGames,
@@ -43,6 +45,8 @@ type Bounds = {
   side: Side | null;
   skatersOnly: boolean;
   practice?: boolean;
+  icePrints?: Map<number, boolean>;
+  goalieCamera?: boolean;
 };
 type ClipRow = {
   game: string;
@@ -75,6 +79,7 @@ type ClipRow = {
   individual: number;
   unit: string | null;
   person: string | null;
+  open_ice: number;
   kind: string;
   jersey: number | null;
   jersey_first: number | null;
@@ -197,7 +202,7 @@ function rankDecision(a: Decision, b: Decision) {
  * Workshop. A lower-ranked duplicate cannot create a new retention window. */
 function* admittedClips(
   candidates: ReviewedClip[],
-  b: Pick<Bounds, "side" | "seconds" | "skatersOnly">,
+  b: Pick<Bounds, "side" | "seconds" | "skatersOnly" | "goalieCamera">,
   numbers: Map<number, boolean>,
 ) {
   const decisions: Decision[] = [];
@@ -265,6 +270,13 @@ function* admittedClips(
         inside(read.numberConfidence ?? 0, 0.92, 1)
           ? read.number
           : null;
+      // Behind-net uploads are private to their confirmed subject and staff.
+      // The upload itself is never proof of identity.
+      if (
+        b.goalieCamera &&
+        (!goalie || subject === null || c.angle !== "goalie")
+      )
+        continue;
       decisions.push({
         clip: c,
         read,
@@ -348,6 +360,7 @@ function sessionClip(
   const reads: ReviewedClip["reads"] = [];
   for (const r of c.reads) {
     expectVideo(r && isMetric(r.metric));
+    if (b.icePrints && !iceRead(c, r)) continue;
     if (r.number == null && r.unit == null) {
       reads.push(r);
       continue;
@@ -408,15 +421,17 @@ export function saveEvidence(
       result.clips.length <= result.reviewed,
   );
   const coverage = limitCoverage(result.coverage, b.seconds);
-  const numbers = new Map(
-    sql
-      .exec<{ number: number; goalie: number }>(
-        `${assignedNumbers()} AND n.job=?`,
-        b.job,
-      )
-      .toArray()
-      .map((r) => [r.number, Boolean(r.goalie)]),
-  );
+  const numbers =
+    b.icePrints ??
+    new Map(
+      sql
+        .exec<{ number: number; goalie: number }>(
+          `${assignedNumbers()} AND n.job=?`,
+          b.job,
+        )
+        .toArray()
+        .map((r) => [r.number, Boolean(r.goalie)]),
+    );
   const session = b.skatersOnly || b.practice === true;
   const clips = session
     ? result.clips.map((c) => sessionClip(c, b, numbers))
@@ -491,7 +506,7 @@ export function saveEvidence(
         views &&
           c.angle === "rink" &&
           !c.sourceOnly &&
-          !b.practice &&
+          (!b.practice || b.icePrints) &&
           validJerseyPoints(read.jerseyPoints)
           ? JSON.stringify(
               !session && !goalie && validColor(read.mapColor)
@@ -534,12 +549,13 @@ function facts(
         AND ${linkedFixture}
       ORDER BY j.starts_at DESC,j.id DESC LIMIT 60
     ), valid AS MATERIALIZED (${assignedNumbers("recent")}), private AS MATERIALIZED (
-      SELECT c.job,r.clip,c.start,c.end,(?=0 AND (n.person_id IS NULL OR n.person_id IS NOT ?)) restricted
+      SELECT coalesce(j.game_id,j.id) scope,r.clip,c.start,c.end,(?=0 AND (n.person_id IS NULL OR n.person_id IS NOT ?)) restricted
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON n.job=j.id AND n.number=r.jersey
       WHERE j.our_side=r.side AND r.jersey IS NOT NULL
-    ) SELECT coalesce(j.game_id,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
+    ) SELECT coalesce(j.game_id,CASE WHEN j.level='own' THEN ${iceReviewSql} END,(SELECT s.id FROM recent s WHERE s.fixture=j.fixture
       ORDER BY (s.level='deep') DESC,s.created DESC LIMIT 1)) game,j.direct_game,j.id job,j.fixture,j.starts_at,j.home_ref,j.away_ref,j.home_name,j.away_name,j.our_side,j.kind,
+        (j.game_id IS NULL AND j.level='own') open_ice,
         c.id clip,c.start,c.end,j.ends_at-j.starts_at seconds,CASE WHEN c.source_only=0 THEN j.replay ELSE 0 END replay,
         CASE WHEN c.source_only=0 THEN j.inherited ELSE 0 END inherited,
         c.samples,c.angle,c.score,c.expires,r.side,r.metric,r.observed,r.confidence,r.at,r.before_at,r.after_at,
@@ -547,11 +563,16 @@ function facts(
         CASE WHEN j.replay=1 AND c.source_only=0 AND c.start>=0 AND c.end<=j.ends_at-j.starts_at THEN
           CASE WHEN json_type(j.coverage,'$.replay.mapped')='true' THEN r.jersey_points END
         END jersey_points,
-        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) individual,
-        EXISTS(SELECT 1 FROM private p WHERE p.job=j.id AND p.restricted AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) restricted
+        EXISTS(SELECT 1 FROM private p WHERE p.scope=coalesce(j.game_id,j.id) AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) individual,
+        EXISTS(SELECT 1 FROM private p WHERE p.scope=coalesce(j.game_id,j.id) AND p.restricted AND (p.clip=c.id OR (p.start<c.end AND c.start<p.end))) restricted
       FROM recent j JOIN hone_clips c ON c.job=j.id JOIN hone_reads r ON r.clip=c.id
       LEFT JOIN valid n ON j.id=n.job AND n.number=r.jersey AND j.our_side=r.side
-      WHERE NOT EXISTS (
+      -- Open ice is a shared recording. Only return a linked skater's own
+      -- decisions, even when a second skater in the same play is unclaimed.
+      -- Other recordings retain the existing whole-clip dispute rule.
+      WHERE CASE WHEN j.game_id IS NULL AND j.level='own' THEN
+        n.person_id IS NOT NULL AND r.unit IS NULL
+      ELSE NOT EXISTS (
         SELECT 1 FROM hone_reads x WHERE x.clip=c.id AND (
           (x.jersey IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM valid q WHERE q.job=j.id AND q.number=x.jersey
@@ -561,7 +582,7 @@ function facts(
             WHERE q.person_id IS NULL
           ))
         )
-      )
+      ) END
       ORDER BY j.starts_at DESC,j.id DESC,r.at DESC LIMIT 16000`,
       team,
       now - 180 * 86400,
@@ -633,7 +654,7 @@ function jerseyPoints(r: ClipRow) {
   if (
     !r.jersey_points ||
     r.replay !== 1 ||
-    r.kind === "practice" ||
+    (r.kind === "practice" && !r.open_ice) ||
     r.angle !== "rink"
   )
     return;
@@ -699,7 +720,7 @@ function marker(
     }),
     ...(r.replay > 0 &&
       r.angle === "rink" &&
-      r.kind !== "practice" && {
+      (r.kind !== "practice" || r.open_ice) && {
         replay: { start: r.start, end: r.end },
         ...(r.our_side !== null && { reel: `game-${r.job}` }),
         ...(control && { control }),
@@ -710,6 +731,34 @@ function marker(
     matched: !!r.observed,
     score: r.score,
   };
+}
+
+// A separately submitted net camera uses the same game clock. Resolve
+// matching reads after checking current viewer grants, so a duplicate can
+// never restore disputed or private footage. Keep one decision per wearer.
+function uniqueAngles(items: ClipRow[]) {
+  if (items.every((r) => r.job === items[0]?.job)) return items;
+  const ranked = [...items].sort(
+    (a, b) =>
+      Number(a.person === null) - Number(b.person === null) ||
+      Number(a.observed === null) - Number(b.observed === null) ||
+      b.score - a.score ||
+      b.confidence - a.confidence ||
+      a.at - b.at ||
+      a.clip.localeCompare(b.clip),
+  );
+  const keep = new Set<ClipRow>();
+  for (const r of ranked) {
+    if (
+      ![...keep].some(
+        (other) =>
+          (r.person === null || r.person === other.person) &&
+          nearby(decisionTime(r.at), decisionTime(other.at)),
+      )
+    )
+      keep.add(r);
+  }
+  return items.filter((r) => keep.has(r));
 }
 
 function summarizeRows(
@@ -725,7 +774,9 @@ function summarizeRows(
     let seen = 0,
       hits = 0,
       unclear = 0;
-    for (const [id, items] of group(reads, (r) => r.game)) {
+    for (const [id, candidates] of group(reads, (r) => r.game)) {
+      const items =
+        topics[key].kind === "goalie" ? uniqueAngles(candidates) : candidates;
       const first = items[0];
       if (!first || games.length >= limit) continue;
       const known = items.filter((r) => r.observed !== null);
@@ -883,7 +934,14 @@ function project(
         true,
       )
     : [];
-  const teamRows = own.filter((r) => topics[r.metric].kind !== "goalie");
+  // Unattributed goalie decisions on the ordinary rink camera can teach
+  // the whole team. Keep every personal goalie read and every net camera
+  // cut in the authorized player and C/A review only.
+  const teamRows = own.filter(
+    (r) =>
+      topics[r.metric].kind !== "goalie" ||
+      (r.angle === "rink" && !r.individual),
+  );
   // A player's private practice and corrections must never reopen through
   // the team or scouting tabs. Keep team counts for competitive decisions,
   // but a clip attributed to a teammate requires a coaching seat.
@@ -908,7 +966,17 @@ function project(
     if (!id || !first) continue;
     const limit = staff ? 10 : 3;
     const ranked = summarize(plays.map(shareable));
-    const findings = ranked.slice(0, limit);
+    // Reserve the last spot in the opponent preview for a supported
+    // goalie tendency. Keep the original order for playback grants below.
+    const keeper = ranked.find(
+      (f) => (f.key === "scout16" || f.key === "scout17") && f.hits > 0,
+    );
+    const preview = [...ranked];
+    if (keeper && ranked.indexOf(keeper) > 2) {
+      preview.splice(ranked.indexOf(keeper), 1);
+      preview.splice(2, 0, keeper);
+    }
+    const findings = preview.slice(0, limit);
     if (findings.length) {
       // The scouting report can contain additional footage in its owner's
       // own view. A lesson must be identical for everyone on the team.
@@ -955,7 +1023,8 @@ function project(
     ...empty,
     personal,
     team: teamReport,
-    ...(teamRows.length !== groupRows.length && {
+    ...((teamRows.length !== groupRows.length ||
+      teamReport.some((f) => topics[f.key].kind === "goalie")) && {
       group: summarize(groupRows),
     }),
     scouts,

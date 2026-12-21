@@ -129,6 +129,12 @@ def _read(row: Record, clip: Record, scope: Scope, registry: dict[str, Record]) 
         result["sequence"] = {"before": before, "after": after}
     number, unit = row.get("number"), row.get("unit")
     sweater = row.get("sweater") if scope.session else None
+    if scope.open_ice:
+        require(
+            "unit" not in row
+            and (row["observed"] is None or (number is not None and "seenAt" in row)),
+            "invalid_result",
+        )
     if scope.session:
         if number is None and unit is None:
             require("sweater" not in row, "invalid_result")

@@ -1,0 +1,823 @@
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { creditBalance, reserveCredits } from "../src/credits/ledger";
+import type { Env } from "../src/env";
+import { InputError } from "../src/errors";
+import { icePick } from "../src/stick-puck/going";
+import { sessionKey } from "../src/stick-puck/types";
+import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import { evidence } from "../src/team/coaching/evidence";
+import type { IceCatalog, IcePreview } from "../src/team/coaching/ice-api";
+import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
+import {
+  commitReceipt,
+  type Dispatch,
+  type Update,
+} from "../src/team/coaching/jobs";
+import { gameReplays } from "../src/team/coaching/replays";
+import { challenge, coachingPanel } from "../src/team/coaching/service";
+import type { AnalysisResult } from "../src/team/coaching/video-api";
+import { type CoachingActor, honeView } from "../src/team/coaching/view";
+import { linkAccount, unlinkAccount } from "../src/team/merge";
+import { teamModule } from "../src/team/module";
+import { guildId, workshop } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
+import { outbound } from "./setup";
+import { seedTeam } from "./smartmatch-golden";
+import { useTeamModule } from "./team-stub";
+
+const id = "20000000-0000-4000-8000-000000000001";
+const other = "20000000-0000-4000-8000-000000000002";
+const teamId = "t";
+const member = (who: string): CoachingActor => ({
+  guildId,
+  teamId,
+  userId: "account-t-" + who,
+  personId: "t-" + who,
+  now: iceNow,
+  admin: false,
+  review: false,
+  staff: false,
+});
+const player = member("a");
+const guest = member("b");
+const staff = { ...member("c"), staff: true };
+const red = { number: 0, color: 4 };
+const sky = { number: 0, color: 14 };
+const blue = { number: 8, color: 9 };
+
+function driver(storage: DurableObjectStorage) {
+  const { sql } = storage;
+  const policy = { ...(env as Env), ...icePolicy(guildId, teamId) };
+  const core = { storage, env: policy };
+  const list = (actor = player) => iceCatalog(core, actor);
+  const change = (actor: CoachingActor, action: unknown) =>
+    storage.transactionSync(() => iceChange(core, actor, action));
+  const preview = (actor = player, i = 0, key = id) =>
+    change(actor, {
+      action: "preview",
+      id: key,
+      sessionId: list(actor).events[i]?.id,
+    }) as IcePreview;
+  const run = (actor: CoachingActor, p: IcePreview) =>
+    change(actor, {
+      action: "run",
+      id: p.id,
+      confirmation: p.confirmation,
+      sessionId: p.sessionId,
+    }) as IceCatalog;
+  const update = (action: Update, key = id, enabled = true) =>
+    commitReceipt(
+      storage,
+      { id: key, guildId, teamId },
+      policy,
+      iceNow,
+      enabled,
+      action,
+    );
+  const begin = (actor = player, i = 0, key = id) => {
+    const p = preview(actor, i, key);
+    run(actor, p);
+    const { dispatch } = update({ action: "begin" }, key);
+    if (!dispatch) throw new Error("missing dispatch");
+    return dispatch;
+  };
+  const finish = (d: Dispatch, options: Partial<AnalysisResult> = {}) => {
+    const result = { ...receipt(d), ...options };
+    return update(
+      {
+        action: "complete",
+        cache: false,
+        result,
+        replay: { parts: 5, mapped: true },
+        ice: [
+          [0, 0, 14],
+          [3000, 0, 14],
+          [15000, 0, 4],
+          [31000, 8, 9],
+        ],
+      },
+      d.id,
+    );
+  };
+  const link = (actor: CoachingActor, print = red, action = "match", i = 0) => {
+    const event = list(actor).events[i];
+    return { action, sessionId: event?.id, version: event?.version, ...print };
+  };
+  const report = (actor = player) =>
+    evidence(sql, actor.teamId, iceNow, actor.personId, actor.staff);
+  return {
+    core,
+    sql,
+    list,
+    change,
+    preview,
+    run,
+    begin,
+    finish,
+    update,
+    link,
+    report,
+  };
+}
+function receipt(d: Dispatch): AnalysisResult {
+  const q = d.quote;
+  const seconds = d.endsAt - d.startsAt;
+  const windows = Math.ceil(seconds / 8);
+  const cuts = [
+    { ...sky, at: 10 },
+    { ...red, at: 25 },
+  ];
+  return {
+    coverage: {
+      complete: false,
+      mode: "full",
+      seconds,
+      sampledFrames: seconds * 5,
+      intervals: [{ start: 0, end: seconds }],
+    },
+    screening: {
+      windows,
+      frames: seconds,
+      reviewedFrames: 10,
+      reviewedSeconds: 22,
+      audited: 0,
+      openaiMicros: 113000,
+      wideMicros: 67800,
+    },
+    reviewed: 2,
+    verificationMicros: 2400,
+    usage: {
+      processingMicros: q.processingMicros,
+      recordingMicros: q.recordingMicros,
+      attemptMicros: q.attemptMicros,
+      downloads: q.downloads,
+      downloadMinutes: q.downloadMinutes,
+      footageMinutes: q.footageMinutes,
+      openaiMicros: 139400,
+      anthropicMicros: 0,
+    },
+    clips: cuts.map(({ at, number, color }, i) => ({
+      id: "move-" + i,
+      angle: "rink",
+      start: at - 6,
+      end: at + 5,
+      at,
+      score: 92,
+      reads: [
+        {
+          side: "home",
+          metric: "touch",
+          observed: i === 0,
+          at,
+          number,
+          sweater: color,
+          confidence: 0.98,
+          sideConfidence: 0.99,
+          numberConfidence: 0.99,
+          seenAt: [at - 0.5, at + 0.5],
+        },
+      ],
+    })),
+  };
+}
+const inside = <T>(fn: (d: ReturnType<typeof driver>) => T) =>
+  runInDurableObject(workshop(), (_, state) => fn(driver(state.storage)));
+let restore = () => {};
+beforeAll(() => {
+  restore = useTeamModule(teamModule);
+});
+afterAll(() => restore());
+beforeEach(() =>
+  inside(({ core, sql }) => {
+    seedTeam(sql, "t");
+    seedTeam(sql, "u");
+    sql.exec(
+      "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES ('t',1,1),('u',1,1)",
+    );
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id) SELECT 'account-'||person_id,person_id FROM team_players WHERE team_id='t'",
+    );
+    sql.exec(
+      "INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen) VALUES('p','l','s','mine-t','ref-t-a','00',1,1)",
+    );
+    sql.exec(
+      "UPDATE teams SET jerseys=? WHERE id='t'",
+      JSON.stringify({
+        jerseyColors: {
+          home: { primary: "#74c3e9", secondary: "#ce0e2d" },
+          away: { primary: "#ececee", secondary: "#1258cf" },
+        },
+        loginJersey: "app",
+      }),
+    );
+    iceSchedule(core);
+  }),
+);
+afterEach(() => expect(outbound).not.toHaveBeenCalled());
+
+it("never borrows team credits for a player or requires a balance to join an existing review", () =>
+  inside(({ preview, run, sql }) => {
+    const account = { teamId, userId: player.userId };
+    reserveCredits(
+      sql,
+      { ...account, reference: "prior", amount: 30, feature: "dropIn" },
+      iceNow,
+    );
+    expect(() => preview(player)).toThrow(/6 credits.*You have 0 credits/);
+    expect(creditBalance(sql, { teamId, userId: null }, iceNow).available).toBe(
+      300,
+    );
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual(
+      [],
+    );
+    const sponsored = preview(staff, 0, other);
+    run(staff, sponsored);
+    expect(preview(player)).toMatchObject({
+      payer: "player",
+      credits: 0,
+      duplicate: true,
+    });
+    expect(creditBalance(sql, account, iceNow).available).toBe(0);
+    expect(creditBalance(sql, { teamId, userId: null }, iceNow).reserved).toBe(
+      6,
+    );
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([
+      { job_id: other },
+    ]);
+  }));
+
+it("links a completed session privately to each Going player without assigning an unverified jersey", () =>
+  inside(({ core, list, begin, finish, report, change, link }) => {
+    const alsoGoing = member("c");
+    iceSchedule(core, (sessions) => {
+      const practice = sessions[0];
+      if (!practice) throw new Error("Missing practice");
+      for (const who of [guest, alsoGoing]) {
+        core.storage.transactionSync(() =>
+          icePick(
+            core,
+            who.userId,
+            {
+              kind: practice.kind,
+              monday: "2026-12-14",
+              rinkId: practice.rinkId,
+              key: sessionKey(practice),
+              going: true,
+            },
+            (practice.startsAt - 10) * 1000,
+          ),
+        );
+      }
+      return sessions;
+    });
+    expect(list(guest).events[0]?.going).toBe(true);
+    const replays = (who: CoachingActor) => {
+      const panel = coachingPanel(core.storage, who);
+      return "replays" in panel ? panel.replays : undefined;
+    };
+    const first = begin();
+    expect(replays(guest)).toBeUndefined();
+    expect(finish(first).state).toBe("complete");
+    for (const who of [guest, alsoGoing]) {
+      const mine = replays(who);
+      expect(mine).toMatchObject([
+        { sessionId: list(who).events[0]?.id, going: true },
+      ]);
+      expect(mine?.[0]).not.toHaveProperty("myNumber");
+      expect(report(who).personal).toHaveLength(0);
+    }
+    expect(replays(staff)?.[0]).not.toHaveProperty("going");
+    expect(replays(player)?.[0]).not.toHaveProperty("going");
+    change(guest, link(guest, red));
+    expect(replays(guest)?.[0]).toMatchObject({
+      myNumber: red.number,
+      myColor: red.color,
+    });
+    expect(replays(guest)?.[0]).not.toHaveProperty("going");
+    expect(
+      replays({ ...alsoGoing, now: iceNow + 15 * 86400 })?.[0],
+    ).not.toHaveProperty("going");
+    expect(replays({ ...guest, now: iceNow + 15 * 86400 })?.[0]).toMatchObject({
+      myNumber: red.number,
+    });
+  }));
+
+it("offers a single shared review to any member with no RSVP or staff approval", async () => {
+  const order = await inside(({ list, preview, run, sql }) => {
+    expect(list().events.map((e) => [e.kind, e.requestable, e.going])).toEqual([
+      ["stick-puck", true, false],
+      ["drop-in", true, false],
+    ]);
+    const a = preview();
+    const b = preview(staff, 0, other);
+    expect(a).toMatchObject({
+      teamId,
+      clips: 144,
+      credits: 6,
+      payer: "player",
+      minutes: 60,
+      duplicate: false,
+    });
+    expect(b).toMatchObject({ payer: "team", credits: 6 });
+    expect(sql.exec("SELECT * FROM credit_entries").toArray()).toEqual([]);
+    expect(sql.exec("SELECT id FROM hone_jobs").toArray()).toEqual([]);
+    expect(() => run(staff, a)).toThrow(InputError);
+    expect(() => run(guest, a)).toThrow(InputError);
+    expect(run(player, a).events[0]?.status).toBe("reserved");
+    expect(run(staff, b).events[0]?.status).toBe("reserved");
+    expect(
+      sql.exec("SELECT id,owner,level,game_id FROM hone_jobs").toArray(),
+    ).toEqual([{ id, owner: player.userId, level: "own", game_id: null }]);
+    return a;
+  });
+  await evictDurableObject(workshop());
+  await inside(({ run, sql }) => {
+    expect(run(player, order).events[0]?.status).toBe("reserved");
+    expect(sql.exec("SELECT COUNT(*) n FROM hone_budget_jobs").one().n).toBe(1);
+    expect(
+      sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+    ).toEqual([{ account: player.userId, amount: 6, state: "reserved" }]);
+  });
+});
+
+it("links a replay only to its current unambiguous pick without binding the order to the key", () =>
+  inside(({ core, sql, list, preview, run, update, finish }) => {
+    const original = list().events[0];
+    if (!original?.calendarKey) throw new Error("Missing calendar session");
+    const order = preview();
+    expect(order).not.toHaveProperty("calendarKey");
+    let key = "";
+    iceSchedule(core, (entries) =>
+      entries.map((entry) => {
+        if (entry.kind !== "stick-puck") return entry;
+        const alias = { ...entry, surface: "Smartsheet Rink 2" };
+        key = sessionKey(alias);
+        return alias;
+      }),
+    );
+    sql.exec(
+      "UPDATE sp_weeks SET version='alias',snapshot=json_set(snapshot,'$.version','alias')",
+    );
+    expect(key).not.toBe(original.calendarKey);
+    expect(run(player, order).events[0]).toMatchObject({
+      id: original.id,
+      calendarKey: key,
+      status: "reserved",
+    });
+    const { dispatch } = update({ action: "begin" });
+    if (!dispatch) throw new Error("Missing dispatch");
+    expect(JSON.stringify(dispatch.request)).not.toContain(key);
+    expect(dispatch.request).not.toHaveProperty("calendarKey");
+    expect(finish(dispatch).state).toBe("complete");
+    const replay = list().events[0];
+    expect(replay).toMatchObject({
+      id: original.id,
+      calendarKey: key,
+      replay: `game-${id}`,
+    });
+    const { request } = sql
+      .exec<{ request: string }>("SELECT request FROM hone_jobs WHERE id=?", id)
+      .one();
+    expect(request).not.toContain(key);
+    expect(request).not.toContain("calendarKey");
+    iceSchedule(core, (entries) =>
+      entries.flatMap((entry) =>
+        entry.kind === "stick-puck"
+          ? [entry, { ...entry, surface: "Smartsheet Rink 2" }]
+          : [entry],
+      ),
+    );
+    sql.exec(
+      "UPDATE sp_weeks SET version='both',snapshot=json_set(snapshot,'$.version','both')",
+    );
+    const { calendarKey: _, ...withoutLink } = replay ?? {};
+    expect(list().events[0]).toEqual(withoutLink);
+    sql.exec("DELETE FROM sp_weeks");
+    expect(list().events).toEqual([withoutLink]);
+  }));
+
+it.each([false, true])(
+  "rechecks the scheduled sheet before dispatch and recording consent (started %s)",
+  (started) =>
+    inside(({ sql, core, begin, run, preview, update, list }) => {
+      const original = list().events[0];
+      if (!original) throw new Error("Missing test session");
+      if (started) begin();
+      else run(player, preview());
+      iceSchedule(core, (entries) =>
+        entries.map((x) => ({ ...x, surface: "Rink 3" })),
+      );
+      sql.exec(
+        "UPDATE sp_weeks SET version='changed',snapshot=json_set(snapshot,'$.version','changed')",
+      );
+      expect(
+        list().events.some(
+          (e) =>
+            e.id !== original.id &&
+            e.surface === "Rink 3" &&
+            e.startsAt === original.startsAt,
+        ),
+      ).toBe(true);
+      if (started) {
+        expect(update({ action: "check" })).toEqual({
+          state: "running",
+          allowed: false,
+        });
+        expect(
+          update({ action: "failed", uncertain: false, usage: emptyUsage() }),
+        ).toMatchObject({ state: "failed" });
+      } else {
+        expect(update({ action: "begin" })).toEqual({ state: "cancelled" });
+        expect(
+          sql.exec("SELECT state FROM hone_jobs WHERE id=?", id).one().state,
+        ).toBe("cancelled");
+      }
+    }),
+);
+
+it.each([0, 1])(
+  "attaches only matching sweaters and exposes the same replay to non-attendees, kind %i",
+  async (i) => {
+    await inside(({ begin, finish, sql, report, list, change, link }) => {
+      const d = begin(i ? staff : player, i);
+      expect(d.request.personal).toBe(i ? undefined : true);
+      expect(JSON.stringify(d)).not.toMatch(
+        /"credits"|"payer"|"charge"|"account"/,
+      );
+      expect(d.request).toMatchObject({
+        sessionKind: i ? "drop-in" : "stick-puck",
+        assignment: { numbers: [], expectedSide: "home" },
+        recording: { view: "pano", surface: "Rink 2" },
+        feeds: [],
+      });
+      expect(d.quote.clips).toBe(i ? 384 : 144);
+      expect(finish(d).state).toBe("complete");
+      const mine = list().events[i];
+      expect(mine).toMatchObject({
+        personal: 1,
+        observations: 2,
+        reviewed: 2,
+        reviewedSeconds: 22,
+        replay: "game-" + id,
+      });
+      expect(mine?.prints).toContainEqual({ ...sky, mine: "auto", at: 0 });
+      expect(mine?.patterns).toEqual([
+        {
+          key: "touch",
+          hits: 1,
+          seen: 2,
+          mine: { hits: 1, seen: 1, start: 4 },
+        },
+      ]);
+      const others = list(guest).events[i];
+      expect(others?.patterns).toEqual([{ key: "touch", hits: 1, seen: 2 }]);
+      expect(others?.prints).toContainEqual({ ...sky, taken: true, at: 0 });
+      expect(JSON.stringify(others)).not.toMatch(
+        /account-t-|t-a|Micros|credits/i,
+      );
+      expect(gameReplays(sql, guest)[0]).toMatchObject({
+        id: "game-" + id,
+        game: "ice-" + id,
+        sessionId: mine?.id,
+      });
+      expect(gameReplays(sql, player)[0]).toMatchObject({
+        myNumber: 0,
+        myColor: 14,
+      });
+      expect(gameReplays(sql, guest)[0]).not.toHaveProperty("myColor");
+      expect(report().personal).toHaveLength(1);
+      expect(report().personal[0]?.games[0]?.clips[0]).toMatchObject({
+        at: 10,
+        print: sky,
+        reel: "game-" + id,
+        replay: { start: 4, end: 15 },
+      });
+      expect(report().personal[0]?.games[0]?.id).toBe(`ice-${id}`);
+      expect(report(guest).personal).toHaveLength(0);
+      expect(report(guest).team).toHaveLength(0);
+      expect(honeView(sql, staff).replays).toHaveLength(1);
+      const request = link(guest, red, "match", i);
+      const competitor = link(staff, red, "match", i);
+      expect(() => change(staff, request)).toThrow(InputError);
+      const saved = change(guest, request) as IceCatalog;
+      expect(saved.events[i]?.prints).toContainEqual({
+        ...red,
+        mine: "manual",
+        at: 15,
+      });
+      expect(saved.events[i]?.patterns?.[0]?.mine).toEqual({
+        hits: 0,
+        seen: 1,
+        start: 19,
+      });
+      expect(() => change(staff, competitor)).toThrow(InputError);
+      expect(report(guest).personal).toHaveLength(1);
+      expect(
+        sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+      ).toEqual([
+        { account: i ? "" : player.userId, amount: i ? 15 : 6, state: "used" },
+      ]);
+      expect(
+        report(staff)
+          .players.map((x) => x.id)
+          .sort(),
+      ).toEqual(["t-a", "t-b"]);
+      expect(list({ ...guest, teamId: "u" }).events[i]).not.toHaveProperty(
+        "replay",
+      );
+    });
+    await evictDurableObject(workshop());
+    await inside(({ sql, change, link, report, list }) => {
+      expect(gameReplays(sql, guest)[0]).toMatchObject({
+        myNumber: 0,
+        myColor: 4,
+      });
+      expect(() => change(staff, link(staff, red, "unmatch", i))).toThrow(
+        InputError,
+      );
+      expect(() => change(guest, link(guest, blue, "match", i))).toThrow(
+        InputError,
+      );
+      change(guest, link(guest, red, "unmatch", i));
+      expect(report(guest).personal).toHaveLength(0);
+      change(player, link(player, sky, "unmatch", i));
+      expect(report().personal).toHaveLength(0);
+      expect(list().events[i]?.prints).toContainEqual({ ...sky, at: 0 });
+      change(guest, link(guest, sky, "match", i));
+      expect(list(guest).events[i]?.prints).toContainEqual({
+        ...sky,
+        mine: "manual",
+        at: 0,
+      });
+      expect(report(guest).personal).toHaveLength(1);
+    });
+  },
+);
+
+it.each([0, 1])(
+  "releases a wrong jersey without blocking a new match or accepting stale corrections, kind %i",
+  (i) =>
+    inside(({ begin, finish, core, sql, list, change, link, report }) => {
+      finish(begin(player, i));
+      const game = "ice-" + id;
+      const version = honeView(sql, player).reviewVersions?.[game];
+      expect(version).toBeTruthy();
+      const dispute = {
+        action: "dispute",
+        requestId: crypto.randomUUID(),
+        game,
+        version,
+      };
+      const old = link(player, sky, "unmatch", i);
+      expect(() => challenge(sql, player, id)).toThrow(/unavailable/);
+      expect(() => challenge(sql, guest, game)).toThrow(/unavailable/);
+      expect(report().personal).toHaveLength(1);
+      coachingPanel(core.storage, player, dispute);
+      expect(report().personal).toHaveLength(0);
+      expect(list(guest).events[i]?.prints).toContainEqual({ ...sky, at: 0 });
+      expect(() => change(player, old)).toThrow(/changed/);
+      change(player, link(player, red, "match", i));
+      expect(report().personal[0]?.games[0]?.clips[0]?.print).toMatchObject(
+        red,
+      );
+      change(player, link(player, red, "unmatch", i));
+      change(player, link(player, sky, "match", i));
+      expect(honeView(sql, player).reviewVersions?.[game]).not.toBe(version);
+      expect(() =>
+        coachingPanel(core.storage, player, {
+          ...dispute,
+          requestId: crypto.randomUUID(),
+        }),
+      ).toThrow(/changed/);
+      coachingPanel(core.storage, player, dispute);
+      expect(list().events[i]?.prints).toContainEqual({
+        ...sky,
+        at: 0,
+        mine: "manual",
+      });
+    }),
+);
+
+it.each([
+  [6000, false],
+  [19999, false],
+  [20000, true],
+])(
+  "does not count one short sighting split across files as two independent looks (%i ms)",
+  (gap, automatic) =>
+    inside(({ begin, update, list, change, link, report }) => {
+      const d = begin();
+      const first = 14785;
+      expect(
+        update({
+          action: "complete",
+          result: { ...receipt(d), clips: [] },
+          cache: false,
+          replay: { parts: 180, mapped: true },
+          ice: [
+            [first, 0, 14],
+            [first + Number(gap), 0, 14],
+          ],
+        }).state,
+      ).toBe("complete");
+      const wearer = () =>
+        list().events[0]?.prints?.find((p) => p.color === 14);
+      expect(wearer()).toMatchObject({ ...sky, at: first / 1000 });
+      expect(wearer()?.mine).toBe(automatic ? "auto" : undefined);
+      if (!automatic) {
+        change(player, link(player, sky));
+        expect(wearer()?.mine).toBe("manual");
+      }
+      expect(report().personal).toHaveLength(0);
+    }),
+);
+
+it("keeps measured jersey jumps across the session without inventing a midpoint or a continuous shift", () =>
+  inside(({ begin, update, list, change, link }) => {
+    const d = begin();
+    update({
+      action: "complete",
+      result: receipt(d),
+      cache: false,
+      replay: { parts: 180, mapped: true },
+      ice: [
+        [0, 0, 14],
+        [0, 8, 9],
+        [1000, 0, 14],
+        [29999, 8, 9],
+        [30000, 8, 9],
+        [38000, 0, 14],
+        [82000, 0, 14],
+        [93000, 0, 14],
+        [180000, 0, 14],
+      ],
+    });
+    const own = list().events[0]?.prints?.find((p) => p.mine);
+    expect(own).toEqual({ ...sky, at: 0, more: [93, 180], mine: "auto" });
+    change(guest, link(guest, blue));
+    expect(list(guest).events[0]?.prints?.find((p) => p.mine)).toEqual({
+      ...blue,
+      at: 0,
+      more: [30],
+      mine: "manual",
+    });
+  }));
+
+it("does not let an unclaimed jersey in the same sequence hide a matched read", () =>
+  inside(({ begin, finish, report, change, link }) => {
+    const d = begin();
+    const r = receipt(d);
+    const [first, second] = r.clips;
+    if (!first || !second?.reads[0]) throw new Error("expected cuts");
+    first.reads.push({
+      ...second.reads[0],
+      at: first.at,
+      metric: "support",
+      seenAt: [first.at, first.at + 0.5],
+    });
+    expect(finish(d, { clips: [first] }).state).toBe("complete");
+    expect(report().personal.map((f) => f.key)).toEqual(["touch"]);
+    expect(report(guest).personal).toHaveLength(0);
+    change(guest, link(guest));
+    expect(report(guest).personal.map((f) => f.key)).toEqual(["support"]);
+    change(player, link(player, sky, "unmatch"));
+    expect(report(guest).personal.map((f) => f.key)).toEqual(["support"]);
+    expect(report().personal).toHaveLength(0);
+  }));
+
+it("rechecks the team grant, session and signed-in profile at each decision", () =>
+  inside(({ change, run, list, preview, begin, finish, link, sql }) => {
+    const order = preview();
+    for (const wrong of [
+      { ...order, sessionId: list().events[1]?.id ?? "" },
+      { ...order, id: other },
+    ]) {
+      expect(() => run(player, wrong)).toThrow(InputError);
+    }
+    for (const edits of [
+      { review: true },
+      { admin: true },
+      { readOnly: true },
+      { teamId: "u" },
+      { personId: "t-b" },
+      { now: iceNow + 900 },
+    ]) {
+      expect(() => run({ ...player, ...edits }, order)).toThrow(InputError);
+    }
+    for (const added of [
+      { calendarKey: list().events[0]?.calendarKey },
+      { level: "own" },
+      { assignment: {} },
+      { startsAt: 0 },
+      { venue: "Stadium" },
+      { team: "u" },
+      { personId: "t-b" },
+      { personal: false },
+      { recording: {} },
+    ]) {
+      expect(() =>
+        change(player, {
+          action: "preview",
+          sessionId: order.sessionId,
+          id,
+          ...added,
+        }),
+      ).toThrow(InputError);
+    }
+    expect(sql.exec("SELECT count(*) n FROM hone_jobs").one().n).toBe(0);
+    finish(begin());
+    const claim = link(guest);
+    const before = link(player, sky, "unmatch");
+    change(guest, claim);
+    expect(() => change(player, before)).toThrow(InputError);
+    const fresh = link(guest, red, "unmatch");
+    sql.exec("DELETE FROM profiles WHERE person_id='t-b'");
+    expect(() => change(guest, fresh)).toThrow(InputError);
+    sql.exec("UPDATE team_hone SET plus_granted=0");
+    expect(() => list()).toThrow(InputError);
+    expect(() => list(staff)).toThrow(InputError);
+    expect(() => change(guest, fresh)).toThrow(InputError);
+  }));
+
+it("releases only the session claimed under a temporary roster identity on unlink", () =>
+  inside(({ sql, begin, finish, link, change, list, report }) => {
+    sql.exec("DELETE FROM profiles WHERE person_id='t-d'");
+    finish(begin());
+    finish(begin(staff, 1, other));
+    change(guest, link(guest));
+    const now = iceNow * 1000;
+    linkAccount(
+      sql,
+      guest.userId,
+      "t-d",
+      { name: "account", number: "account", team: "account" },
+      staff.userId,
+      now,
+    );
+    const linked = { ...guest, personId: "t-d" };
+    expect(list(linked).events[0]?.personal).toBe(1);
+    change(linked, link(linked, red, "match", 1));
+    expect(list(linked).events[1]?.personal).toBe(1);
+    const stale = link(linked, red, "unmatch", 1);
+    unlinkAccount(sql, guest.userId, staff.userId, now + 1);
+    expect(() => change(linked, stale)).toThrow(InputError);
+    expect(list(guest).events[0]?.personal).toBe(1);
+    expect(
+      list(guest).events[1]?.prints?.find((p) => p.color === red.color),
+    ).toEqual({ ...red, at: 15 });
+    expect(report(linked).personal).toHaveLength(0);
+    change(guest, link(guest, red, "match", 1));
+    expect(list(guest).events[1]?.personal).toBe(1);
+  }));
+
+it("separates print identity by session and never infers a different color from a bare number", () =>
+  inside(({ begin, finish, link, change, list }) => {
+    finish(begin());
+    finish(begin(staff, 1, other));
+    change(guest, link(guest));
+    expect(list(guest).events[0]?.personal).toBe(1);
+    expect(list(guest).events[1]?.prints?.find((p) => p.mine)).toBeUndefined();
+    for (const changeSet of [
+      { number: 100 },
+      { number: "0" },
+      { color: 0 },
+      { color: 17 },
+      { color: 1 },
+      { color: 4.1 },
+      { color: undefined },
+      { sessionId: list().events[0]?.id },
+    ]) {
+      expect(() =>
+        change(guest, { ...link(guest, red, "match", 1), ...changeSet }),
+      ).toThrow(InputError);
+    }
+    change(guest, link(guest, blue, "match", 1));
+    expect(
+      list(guest).events.map((e) => e.prints?.find((p) => p.mine)?.color),
+    ).toEqual([4, 9]);
+  }));
+
+it("withholds ambiguous automatic matches if the session includes both team kits", () =>
+  inside(({ begin, update, list, report, change, link }) => {
+    const d = begin();
+    expect(
+      update({
+        action: "complete",
+        cache: false,
+        result: receipt(d),
+        replay: { parts: 1, mapped: true },
+        ice: [
+          [2000, 0, 1],
+          [9000, 0, 1],
+        ],
+      }).state,
+    ).toBe("complete");
+    const first = list().events[0];
+    expect(first?.prints).toHaveLength(3);
+    expect(first?.prints?.some((p) => p.mine || p.taken)).toBe(false);
+    expect(report().personal).toHaveLength(0);
+    change(player, link(player, sky));
+    expect(report().personal.map((f) => f.key)).toEqual(["touch"]);
+  }));

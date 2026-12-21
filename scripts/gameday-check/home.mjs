@@ -148,7 +148,7 @@ export async function run(h, size) {
         // Keep this an off-day list after Restore. A restored game today
         // would correctly replace the list with the game itself.
         game("g1", { status: "cancelled", startsAt: now + 86400 }),
-        game("g2", { startsAt: now + 2 * 86400 }),
+        game("g2", { startsAt: now + 2 * 86400, rink: "KCI Smrt" }),
         game("g3", { startsAt: now + 5 * 86400 }),
         game("g4", {
           status: "cancelled",
@@ -157,11 +157,48 @@ export async function run(h, size) {
           startsAt: now + 6 * 86400,
         }),
       ];
+      s.played = [
+        game("past", {
+          kind: "scrimmage",
+          status: "final",
+          startsAt: now - 86400,
+          rink: "Sno-King Renton Large",
+        }),
+      ];
     });
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "Games" }).waitFor();
     await noOverflow(t, "games");
     await shot(t, "home-games");
+    const hero = t.page.locator(".game-hero .rink-place-link");
+    const venues = t.page.locator(".gd-game-body .rink-place-link");
+    assert.deepEqual(await venues.allTextContents(), [
+      "KCI Smrt",
+      "Sno-King Renton Large",
+    ]);
+    const venue = venues.first();
+    assert.equal(
+      await hero.getAttribute("href"),
+      await venue.getAttribute("href"),
+    );
+    assert.match(
+      await venues.last().getAttribute("href"),
+      /\/past\?.*tab=rink/,
+    );
+    if (size[0] === "phone") {
+      await venue.click();
+      await t.page
+        .locator('.rg-map-pin[data-place="r2"][data-sheet]')
+        .waitFor();
+      assert.deepEqual(Object.fromEntries(new URL(t.page.url()).searchParams), {
+        guild: guildId,
+        team: "t1",
+        tab: "rink",
+        entry: "venue",
+      });
+      await t.page.goBack();
+      await venue.and(t.page.locator(":focus")).waitFor();
+    }
     assert.equal(
       await t.page
         .getByRole("button", { name: "Restore", exact: true })

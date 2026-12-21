@@ -1,5 +1,6 @@
 import type { GameRow } from "../games";
 import { attendanceAgrees } from "../smartmatch/evidence";
+import { iceFixtureSql } from "./ice-sql";
 
 import { chartAgrees, filmAgrees, sessionSweater } from "./scrimmage-conflicts";
 
@@ -92,6 +93,7 @@ export function resolvedOpponent(
 /** Predicate for hone_jobs j LEFT JOIN games g ON g.id=j.game_id. The caller
  * selects the job lifecycle states and may additionally require a final. */
 export const linkedFixture = `(
+  ${iceFixtureSql} OR
   (j.game_id IS NULL AND j.level IN ('medium','deep') AND j.our_side IS NULL
     AND j.kind IN ('game','playoff') AND j.home_ref<>j.away_ref
     AND trim(j.home_ref)<>'' AND trim(j.away_ref)<>'' AND trim(j.home_name)<>'' AND trim(j.away_name)<>''

@@ -56,14 +56,31 @@ export function sessionMenu(
     : current === undefined
       ? "Practice sessions"
       : "Other sessions";
-  return options.length ? [c.select("session", label, options)] : [];
+  // A Discord select takes at most 25 choices. Keep the original session
+  // values, including when the current preset is missing from the list.
+  const rows: MessageRows = [];
+  for (let i = 0; i < options.length; i += 25)
+    rows.push(
+      c.select(
+        "session",
+        i ? "More sessions" : label,
+        options.slice(i, i + 25),
+        i ? `more${i}` : "",
+      ),
+    );
+  return rows;
 }
 
 function preset(c: Training, action: string) {
   const stamped = action === "use" || action === "replace";
   const selecting =
-    action === "session-drill" || (action === "session" && !c.arg);
-  const raw = stamped ? c.arg.split(".")[1] : c.arg || c.value;
+    action === "session-drill" ||
+    (action === "session" && c.value !== undefined);
+  const raw = stamped
+    ? c.arg.split(".")[1]
+    : action === "session"
+      ? (c.value ?? c.arg)
+      : c.arg;
   const index = raw?.startsWith("f") ? raw : Number(raw);
   const session =
     typeof index === "number"

@@ -127,6 +127,8 @@ export function honeEntry(
       ? ({ move } as const)
       : {};
   switch (section) {
+    case "camera":
+      return { page: section, game };
     case "example":
       return { page: section, game, detail };
     case "film":
@@ -138,6 +140,8 @@ export function honeEntry(
         detail && detail !== "team" && detail !== "recap" && !player && !replay;
       return { page: section, detail, ...(dated && game && { game }) };
     }
+    case "ice":
+      return { page: section, detail };
     case "scrimmages":
     case "replays":
       return {
@@ -213,8 +217,12 @@ export function honeEntry(
     case "basics":
     case "log":
     case "shared":
-    case "video":
+    case "development":
       return { page: section };
+    case "video":
+      return detail === "scouting"
+        ? { page: section, detail }
+        : { page: section, game };
     default:
       return section && /^\d{1,3}$/.test(section)
         ? { page: Number(section), detail }

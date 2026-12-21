@@ -38,7 +38,7 @@ def skaters(read: Record, scope: Scope) -> set[Jersey]:
     if "number" in read:
         numbers.add(read["number"])
     sweater = read.get("sweater") if scope.session else None
-    return {(n, sweater) for n in numbers if scope.assigned(n, False, sweater)}
+    return {(n, sweater) for n in numbers if scope.permits_print(n, False, sweater)}
 
 
 @dataclass(slots=True)

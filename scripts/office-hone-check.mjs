@@ -333,13 +333,13 @@ export async function checkOfficeHone({
       );
     assert.deepEqual(rows, [
       ["Video sources", "Uploads and LiveBarn"],
-      ["Video time", "120 min used · 480 min left"],
-      ["Recording blocks", "4 used · 6 left"],
-      ["Recording time", "120 min used · 180 min left"],
+      ["Video time", "120 min used"],
+      ["Recording blocks", "4 used"],
+      ["Recording time", "120 min used"],
     ]);
     const recent = sheet.getByRole("list", { name: "Recent analysis" });
     const entry = (await recent.textContent()) ?? "";
-    assert.match(entry, /Medium scouting/);
+    assert.match(entry, /Basic scouting/);
     assert.match(entry, /Needs review/);
     assert.doesNotMatch((await sheet.textContent()) ?? "", /Private/);
     assert.equal(

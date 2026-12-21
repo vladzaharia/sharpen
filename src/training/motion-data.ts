@@ -1,4 +1,5 @@
 import { goalieMotion } from "./goalie-motion";
+import { goalieReads } from "./goalie-reads";
 import type { Keyframe, Pair, Track } from "./motion";
 
 // Same retrieval and closing checker on both sides. Only the pass timing changes.
@@ -50,6 +51,7 @@ const pickup: Keyframe[] = [
 
 export const motion: Record<string, Pair> = {
   ...goalieMotion,
+  ...goalieReads,
   scout0: {
     show: {
       title: "Stay inside the far wing",

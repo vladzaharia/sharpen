@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { recordStrength } from "../src/team/coaching/strength";
 import { exercises } from "../src/training/away/catalog";
 import {
+  another,
   defaultRequest,
   focuses,
   plannedMinutes,
   suggest,
   timeOptions,
 } from "../src/training/away/generate";
+import { forPosition } from "../src/training/away/positions";
 import {
   activeSheet,
   currentSet,
@@ -285,11 +287,14 @@ describe("On-demand workouts", () => {
               );
               if (focus)
                 expect(
-                  sheet.lines.some((l) => movementFor(l.id).focus === focus),
+                  sheet.lines.some(
+                    (l) =>
+                      forPosition(movementFor(l.id), role)?.focus === focus,
+                  ),
                 ).toBe(true);
               for (const line of sheet.lines) {
                 const x = movementFor(line.id);
-                expect(x.role).toBe(role);
+                expect(forPosition(x, role)?.role).toBe(role);
                 expect(x.intensity).toBeLessThanOrEqual(request.intensity);
                 expect(exerciseRating(x).difficulty).toBeLessThanOrEqual(
                   request.level,
@@ -305,7 +310,9 @@ describe("On-demand workouts", () => {
               }
             }
           }
-    expect(suggest(defaultRequest)).not.toEqual(suggest(defaultRequest, 1));
+    expect(suggest(defaultRequest)).not.toEqual(
+      suggest(defaultRequest, required(another(defaultRequest, 0))),
+    );
     expect(suggest({ ...defaultRequest, focus: "missing" })).toBeUndefined();
   });
 });

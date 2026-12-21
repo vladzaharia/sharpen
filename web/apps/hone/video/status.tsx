@@ -1,35 +1,37 @@
 import type { ReactNode } from "react";
 import { Badge, InFlight } from "../../../../packages/ui/src";
+import { features } from "../../../../src/credits/catalog";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
+import { outcome as resultLabel } from "../../../../src/team/coaching/video-status";
 
 export const levels = {
   own: "Team film",
-  medium: "Medium scouting",
-  deep: "Deep scouting",
-  quick: "Quick scouting",
+  medium: features.basic.name,
+  deep: features.deep.name,
+  quick: features.quick.name,
 };
 export function outcome(state: VideoJob["state"], mark?: ReactNode) {
+  const label = resultLabel(state);
   switch (state) {
     case "reserved":
-      return <InFlight>Starting</InFlight>;
+      return <InFlight>{label}</InFlight>;
     case "running":
       return mark ? (
         <span className="hv-running">
           {mark}
-          Analyzing
+          {label}
         </span>
       ) : (
-        <InFlight>Analyzing</InFlight>
+        <InFlight>{label}</InFlight>
       );
     case "complete":
-      return <Badge tone="success">Reviewed</Badge>;
+      return <Badge tone="success">{label}</Badge>;
     case "failed":
-      return <Badge tone="error">Failed</Badge>;
+      return <Badge tone="error">{label}</Badge>;
     case "uncertain":
-      return <Badge tone="warning">Needs review</Badge>;
+      return <Badge tone="warning">{label}</Badge>;
     case "cancelled":
-      return <Badge>Cancelled</Badge>;
     case "withdrawn":
-      return <Badge>Withdrawn</Badge>;
+      return <Badge>{label}</Badge>;
   }
 }

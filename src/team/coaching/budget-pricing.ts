@@ -6,6 +6,7 @@ import type {
   BudgetSnapshot,
   BudgetUsage,
 } from "./budget";
+import { filmLimits as ceilings, type FilmProfile } from "./film-limits";
 
 export const limitMicros = 100_000_000;
 export const reserveMicros = 20_000_000;
@@ -69,7 +70,7 @@ export function checkedConfig(
     perIngestMicros: c.perIngestMicros,
     perAttemptMicros: c.perAttemptMicros,
     openaiMicros: c.openaiMicros,
-    anthropicMicros: c.anthropicMicros,
+    anthropicMicros: c.anthropicMicros === undefined ? 0 : c.anthropicMicros,
     footageMinutes: c.footageMinutes,
     downloads: c.downloads,
     downloadMinutes: c.downloadMinutes,
@@ -101,15 +102,45 @@ export function checkedConfig(
   };
 }
 
-const ceilings = { quick: 0, medium: 40, deep: 60, own: 192 } as const;
 const blockMinutes = 30;
-// Reserve 15,000 input and 600 output tokens for Terra and a possible
-// independent Haiku check. Issued holds keep their original totals.
-export const openaiPacket = 18_000;
+// Protocol 3. Both passes share a single allocation. Include reasoning
+// in the output limits and reserve a blind check for every selected cut.
+export const openaiPacket = 46_000;
+export const verificationPacket = 23_000;
+export const screeningBatch = 1_500;
+export const wideBatch = 1_500;
+export const filmProtocol = 3;
+
+// The standard-3 estimate includes two cores, allocated memory and disk.
+// Reserve one third for Workers and transfer, plus a shutdown margin.
+export const computeMicrosPerSecond = (3 * 62) / 2;
+export const shutdownSeconds = 60;
+
+// Keep in sync with processor/job.py and processor/screening.py. Even a
+// short recording needs time for one screening batch, a close review and
+// delivery. A cached upgrade has already screened and retained the film.
+export function minimumRunSeconds(
+  q: Pick<BudgetQuote, "screenWindows" | "level" | "upgrade">,
+) {
+  if (q.upgrade) return 195 + 150;
+  if (q.screenWindows === undefined) return 1;
+  const context =
+    q.level === "own" ? 0 : 2 * Math.min(180, q.screenWindows * 8);
+  return 135 + 195 + 150 + context;
+}
+
+export function screenRates(profile?: FilmProfile) {
+  if (profile === "balanced") return { action: 15_000, wide: wideBatch };
+  if (profile === "detailed") return { action: 15_000, wide: 15_000 };
+  if (profile !== undefined) throw new BudgetError("invalid");
+  return { action: screeningBatch, wide: wideBatch };
+}
+
+// Validate older, already dispatched receipts at their original rates.
+export const originalPacket = 18_000;
 export const anthropicPacket = 1_800;
 export const previousPacket = 36_000;
-// Each provider gets up to 12,000 input and 600 output tokens per four windows.
-export const screeningBatch = 1_500;
+export const originalBatch = 1_500;
 
 // Only an already issued, unscreened reservation can use the former tariff.
 // Determine this from the original server-side hold, never the processor.
@@ -132,7 +163,12 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
     rankedClips = ceilings[level],
     gamesRemaining = 1,
     screenWindows,
+    profile,
   } = r;
+  if (profile !== undefined) {
+    if (screenWindows === undefined) throw new BudgetError("invalid");
+    screenRates(profile);
+  }
   for (const count of [minutes, feeds, downloads, rankedClips, gamesRemaining])
     checkNumber(count, 1_000_000);
   if (!gamesRemaining || minutes * feeds > 1_000_000)
@@ -153,6 +189,7 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
     rankedClips,
     gamesRemaining,
     ...(screenWindows !== undefined && { screenWindows }),
+    ...(profile !== undefined && { profile }),
   };
 }
 
@@ -219,8 +256,7 @@ export function priceBudget(
   config: BudgetConfig,
   reuse?: BudgetQuote,
 ): BudgetQuote {
-  const { teamId, jobId, fixtureId, level, gamesRemaining = 1 } = request;
-  const own = level === "own";
+  const { teamId, jobId, fixtureId, level } = request;
   const upgrade = !!reuse;
   if (!upgrade && (!request.feeds || !request.minutes))
     throw new BudgetError("invalid");
@@ -237,59 +273,51 @@ export function priceBudget(
   const analysis = Math.ceil((footageMinutes * config.perFeedHourMicros) / 60);
   const ingest = downloads * config.perIngestMicros;
   const processingMicros = Math.ceil(((analysis + ingest) * 3) / 2);
-  const attemptMicros = Math.ceil((config.perAttemptMicros * 3) / 2);
   const recordingMicros = recordingCost(config, downloads);
-  const pool = own ? budget.own : budget.scout;
-  const perGame = Math.floor(pool.availableMicros / gamesRemaining);
   // Reserve the full game for both screeners before sizing detailed reviews.
   const screenWindows = upgrade ? undefined : request.screenWindows;
+  const profile = upgrade ? undefined : request.profile;
+  // A low feed rate must not authorize a job that would time out before
+  // the first review. Allow a minute for startup and staging.
+  const minimum = minimumRunSeconds({ level, screenWindows, upgrade });
+  const attemptMicros = Math.max(
+    Math.ceil((config.perAttemptMicros * 3) / 2),
+    upgrade || screenWindows !== undefined
+      ? (minimum + shutdownSeconds + 60) * computeMicrosPerSecond -
+          processingMicros
+      : 0,
+  );
+  const rates = screenRates(profile);
   const screening =
     screenWindows === undefined
       ? 0
-      : Math.ceil(screenWindows / 4) * screeningBatch;
-  const room =
-    perGame -
-    processingMicros -
-    attemptMicros -
-    recordingMicros -
-    2 * screening;
-  const openai = Math.floor(left.openaiMicros / gamesRemaining) - screening;
-  const anthropic =
-    Math.floor(left.anthropicMicros / gamesRemaining) - screening;
-  if (room < 0 || openai < 0 || anthropic < 0) throw new BudgetError("budget");
+      : Math.ceil(screenWindows / 4) * (rates.action + rates.wide);
+  const base = processingMicros + attemptMicros + recordingMicros + screening;
+  // Price the requested film against actual service capacity. Never ration
+  // its detail by calendar date, use by other players or a forecast of games.
+  const pair = openaiPacket + verificationPacket;
+  const room = budget.availableMicros - base;
+  const openai = left.openaiMicros - screening;
+  if (room < 0 || openai < 0) throw new BudgetError("budget");
 
-  // Only legacy fixtures reserve synthesis. A screened Medium already routed
-  // every candidate in its cache, even when it reviewed no strong clips.
-  const fixed =
-    screening || reuse?.screenWindows || reuse?.summary
-      ? 0
-      : own
-        ? 350_000
-        : 65_000;
-  const eligible = Math.max(
-    0,
-    Math.min(ceilings[level], request.rankedClips ?? ceilings[level]) -
-      (reuse?.clips ?? 0),
+  const eligible = Math.min(
+    upgrade ? ceilings.deep - ceilings.medium : ceilings[level],
+    Math.max(
+      0,
+      Math.min(ceilings[level], request.rankedClips ?? ceilings[level]) -
+        (reuse?.clips ?? 0),
+    ),
   );
   if ((upgrade || screening) && !eligible) throw new BudgetError("evidence");
-  const funded = eligible > 0 && room >= fixed && openai >= fixed;
-  const clips = funded
-    ? Math.min(
-        eligible,
-        Math.floor((room - fixed) / (openaiPacket + anthropicPacket)),
-        Math.floor((openai - fixed) / openaiPacket),
-        Math.floor(anthropic / anthropicPacket),
-      )
-    : 0;
+  const clips = Math.min(eligible, Math.floor(Math.min(room, openai) / pair));
   // A routing pass alone cannot produce a review.
   if ((upgrade || screening) && !clips) throw new BudgetError("budget");
-  const summary = funded && fixed > 0;
   const usage = {
     processingMicros,
     recordingMicros,
     attemptMicros,
-    openaiMicros: screening + (summary ? fixed : 0) + clips * openaiPacket,
-    anthropicMicros: screening + clips * anthropicPacket,
+    openaiMicros: screening + clips * (openaiPacket + verificationPacket),
+    anthropicMicros: 0,
     footageMinutes,
     downloads,
     downloadMinutes,
@@ -304,7 +332,9 @@ export function priceBudget(
     totalMicros: totalCost(usage),
     clips,
     ...(screenWindows !== undefined && { screenWindows }),
-    summary,
+    ...(profile !== undefined && { profile }),
+    protocol: filmProtocol,
+    summary: false,
     upgrade,
     duplicate: false,
     state: "quoted",

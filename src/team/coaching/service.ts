@@ -1,11 +1,13 @@
 import { isMutationId, runMutation } from "../../core/ledger";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { iceEvents } from "../../stick-puck/film-calendar";
 import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
 import { premiumFactor } from "./factors";
+import { disputeIce } from "./ice-service";
 import { linkedFixture } from "./identity";
 import { applyFocus } from "./learning";
 import {
@@ -67,29 +69,33 @@ export function challenge(sql: Sql, a: CoachingActor, game: unknown) {
   )
     throw new InputError("That review is unavailable.");
   if (game.startsWith("scrimmage-")) return disputeScrimmage(sql, a, game);
-  const rows = sql
-    .exec(
-      `UPDATE hone_numbers SET disputed=1 WHERE person_id=? AND job IN
-    (SELECT j.id FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND coalesce(j.game_id,j.id)=? AND ((j.active=1 AND j.state='complete') OR j.state IN ('reserved','running')) AND ${linkedFixture}) RETURNING number`,
-      a.personId,
-      a.teamId,
-      game,
-    )
-    .toArray();
-  // An imported aggregate has no track to relabel. Withdraw its contribution
-  // immediately. A replacement must pass the usual reviewed-import validation.
-  supersedeScrimmageLinks(sql, a.teamId, game, a.personId);
-  const removed = sql
-    .exec(
-      `DELETE FROM game_film WHERE person_id=? AND game_id=? AND EXISTS
+  if (game.startsWith("ice-")) {
+    disputeIce(sql, a, game);
+  } else {
+    const rows = sql
+      .exec(
+        `UPDATE hone_numbers SET disputed=1 WHERE person_id=? AND job IN
+    (SELECT j.id FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id WHERE j.team_id=? AND j.game_id=? AND ((j.active=1 AND j.state='complete') OR j.state IN ('reserved','running')) AND ${linkedFixture}) RETURNING number`,
+        a.personId,
+        a.teamId,
+        game,
+      )
+      .toArray();
+    // An imported aggregate has no track to relabel. Withdraw its contribution
+    // immediately. A replacement must pass the usual reviewed-import validation.
+    supersedeScrimmageLinks(sql, a.teamId, game, a.personId);
+    const removed = sql
+      .exec(
+        `DELETE FROM game_film WHERE person_id=? AND game_id=? AND EXISTS
     (SELECT 1 FROM games WHERE game_id=games.id AND team_id=? AND archived_at IS NULL) RETURNING game_id`,
-      a.personId,
-      game,
-      a.teamId,
-    )
-    .toArray();
-  if (!rows.length && !removed.length)
-    throw new InputError("That review is unavailable.");
+        a.personId,
+        game,
+        a.teamId,
+      )
+      .toArray();
+    if (!rows.length && !removed.length)
+      throw new InputError("That review is unavailable.");
+  }
   sql.exec(
     "INSERT INTO team_audit(team_id,person_id,subject,actor_id,at,after) VALUES (?,?,?,?,?,?)",
     a.teamId,
@@ -207,7 +213,18 @@ export function coachingPanel(
   }
   // Never replay another device's cached grant, roster or clip list.
   if (a.admin) return settings(sql, a.teamId);
-  const data = honeView(sql, a);
+  // Look up only this player's live picks, never copy RSVPs into footage or
+  // evidence. Confirmed jerseys still work when the weekly picks expire.
+  const data = honeView(
+    sql,
+    a,
+    () =>
+      new Set(
+        iceEvents({ storage }, a.userId, a.now)
+          .filter((e) => e.going)
+          .map((e) => e.id),
+      ),
+  );
   // Attach history only to the signed-in Stride response, after calculating
   // coaching feedback from current sessions.
   const history = rallyHistory(sql, a);
