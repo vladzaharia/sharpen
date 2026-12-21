@@ -1,6 +1,6 @@
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { offer } from "../tours/harness.mjs";
-import { guildId, origin } from "./common.mjs";
+import { agendaShot, guildId, origin, wanted } from "./common.mjs";
 import { button, dialog, focus, notice, scene } from "./player-club.mjs";
 
 const sheet = { selector: "[role=dialog]", pad: 0 };
@@ -113,19 +113,28 @@ export async function run(browser, kinds) {
       },
     );
     await open(
-      ["calendar", ...(kind === "phone" ? ["calendar-filter", "ice"] : [])],
+      [
+        "calendar",
+        ...(kind === "phone" ? ["calendar-filter", "ice", "game-map"] : []),
+      ],
       "/schedule",
       {},
       async (page, shot) => {
         await page.locator(".calendar-events[aria-busy=false]").waitFor();
         await page.getByText("Post-game drinks", { exact: true }).waitFor();
-        await shot(
-          "calendar",
-          kind === "desktop"
-            ? await through(page, '.calendar-row:has-text("Practice")')
-            : {},
-        );
+        await agendaShot(page, kind, shot);
         if (kind !== "phone") return;
+        if (wanted("player-game-map-phone")) {
+          await page
+            .locator('[data-calendar-key="game-o3"] .calendar-action > button')
+            .click();
+          await dialog(page)
+            .locator('[data-place="l7"][aria-pressed=true]')
+            .waitFor();
+          await shot("game-map", sheet);
+          await page.keyboard.press("Escape");
+          await dialog(page).waitFor({ state: "hidden" });
+        }
         await button(page, "All events").click();
         await page.locator(".calendar-filter").click();
         const filter = dialog(page);
@@ -141,7 +150,9 @@ export async function run(browser, kinds) {
           .filter({ hasText: "Drop-In" })
           .first();
         await drop.getByRole("button", { name: /^Choose/ }).click();
-        await button(dialog(page), "Goalie").waitFor();
+        const picker = dialog(page);
+        await button(picker, "Goalie").waitFor();
+        await picker.locator('[data-place="r2"][data-sheet]').waitFor();
         await shot("ice", sheet);
       },
     );

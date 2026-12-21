@@ -312,8 +312,8 @@ function subGame(accepted) {
 
 const iceDay = "2026-12-19";
 const dropIn = {
-  rinkId: "kirkland",
-  rinkName: "Kirkland",
+  rinkId: "kraken",
+  rinkName: "Kraken Community Iceplex",
   key: "drop-in-19",
   kind: "drop-in",
   kindName: "Drop-In",
@@ -382,12 +382,12 @@ const ice = {
   status: "available",
   types: publicTypes,
   sessions: [stick, dropIn],
-  regions: [{ id: "east", name: "Eastside" }],
+  regions: [],
   arenas: [
     {
       rinkId: dropIn.rinkId,
       name: dropIn.rinkName,
-      region: "east",
+      region: null,
       listings: publicTypes.map((kind) => ({
         kind,
         url: `https://rink.example/${kind}`,
@@ -403,7 +403,25 @@ const schedule = {
   arenas: [],
   regions: [],
   items: [
-    { type: "game", startsAt: gameNight.startsAt, game: gameNight },
+    {
+      type: "game",
+      startsAt: gameNight.startsAt,
+      game: {
+        ...gameNight,
+        teamLogo: "/team-logos/ice-owls.png",
+        rink: "Iceplex Rink 2",
+        place: "Iceplex Rink 2 · Locker room 7",
+        jersey,
+        room: {
+          label: "7",
+          source: "team",
+          canReport: true,
+          reportedBy: "Nik",
+          reportedAt: pinned - 120,
+          revision: "first",
+        },
+      },
+    },
     { type: "event", startsAt: drinks.startsAt, event: drinks },
     {
       type: "sharpening",

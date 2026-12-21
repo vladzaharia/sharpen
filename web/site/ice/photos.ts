@@ -24,7 +24,7 @@ export const photos = {
       "Drop-In",
       "player-ice-phone",
       null,
-      "Kirkland Rink 2 offers four skater spots and a choice of Skater or Goalie.",
+      "The Iceplex map highlights Rink 2. Four skater spots remain for Drop-In.",
     ],
   ],
   gameday: [

@@ -90,6 +90,22 @@ export const contextOptions = (kind) => ({
   locale: "en-US",
 });
 
+/** End both desktop agendas on Sunday’s practice, before the next game. */
+export async function agendaShot(page, kind, shot) {
+  if (kind === "phone") return shot("calendar");
+  const viewport = page.viewportSize();
+  const last = page.locator('.calendar-row:has-text("Practice")').first();
+  await last.waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const { y, height } = await last.boundingBox();
+  await page.setViewportSize({
+    ...viewport,
+    height: Math.ceil(y + height) + 8,
+  });
+  await shot("calendar");
+  await page.setViewportSize(viewport);
+}
+
 /** Let fonts load and every animation and transition finish before a capture. */
 export async function settle(page) {
   await page.evaluate(async () => {
