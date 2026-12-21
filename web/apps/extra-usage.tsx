@@ -8,6 +8,7 @@ import {
   creditRate,
   EXTRA_USAGE,
   features,
+  monthlyActivity,
 } from "../../src/credits/catalog";
 import { Crest, clubCrest } from "../brand";
 import { get, workspaceKey } from "../client";
@@ -119,7 +120,12 @@ function Statement({ scope }: { scope: Scope }) {
           {status ||
             (current && (
               <>
-                <CreditMonth {...current} change={selectMonth} />
+                <div className="credit-line">
+                  <CreditMonth {...current} change={selectMonth} />
+                  {current.entries.length > 0 && (
+                    <span>{monthlyActivity(current.summary)}</span>
+                  )}
+                </div>
                 <CreditActivity
                   entries={
                     query.data?.pages.flatMap((page) => page.entries) ?? []

@@ -101,6 +101,7 @@ it("rechecks the live team seat and never accepts another payer from either app"
     expect(data.balance.available).toBe(available);
     expect(data.entries).toHaveLength(1);
     expect(data.entries[0]).toMatchObject({ id: 1, amount });
+    expect(data.summary).toEqual({ used: 0, reserved: 0, granted: amount });
     expect(JSON.stringify(data)).not.toMatch(
       /Teammate|Skater|userId|operator|cost|Micros|csrf|reference/,
     );

@@ -7,6 +7,7 @@ import {
   type CreditPage,
   type CreditSql,
   creditMonth,
+  creditTotals,
   pageSize,
 } from "./ledger";
 
@@ -146,16 +147,7 @@ export function platformCredits(
   const players = team.archived
     ? []
     : roster(sql, teamId).map((p) => ({ ...p, balance: balance(p.userId) }));
-  const summary = sql
-    .exec<{ used: number; reserved: number; granted: number }>(
-      `SELECT coalesce(sum(amount) FILTER (WHERE state='used'),0) used,
-       coalesce(sum(amount) FILTER (WHERE state='reserved'),0) reserved,
-       coalesce(sum(amount) FILTER (WHERE state='granted'),0) granted
-     FROM credit_entries WHERE team_id=? AND month=?`,
-      teamId,
-      month,
-    )
-    .one();
+  const summary = creditTotals(sql, teamId, month);
   const entries = sql
     .exec<
       CreditEntry & {

@@ -8,6 +8,7 @@ import {
   type CreditFeature,
   type CreditPlan,
   type CreditStatement,
+  type CreditTotals,
   creditWords,
   plans,
 } from "./catalog";
@@ -209,6 +210,25 @@ export function settleCredits(
 export type CreditPage = { month?: string; before?: number };
 export const pageSize = 50;
 
+export function creditTotals(
+  sql: CreditSql,
+  teamId: string,
+  month: string,
+  account?: string,
+) {
+  return sql
+    .exec<CreditTotals>(
+      `SELECT coalesce(sum(amount) FILTER (WHERE state='used'),0) used,
+       coalesce(sum(amount) FILTER (WHERE state='reserved'),0) reserved,
+       coalesce(sum(amount) FILTER (WHERE state='granted'),0) granted
+     FROM credit_entries WHERE team_id=? AND month=? ${account === undefined ? "" : "AND account=?"}`,
+      teamId,
+      month,
+      ...(account === undefined ? [] : [account]),
+    )
+    .one();
+}
+
 export function creditStatement(
   sql: CreditSql,
   account: CreditAccount,
@@ -251,6 +271,7 @@ export function creditStatement(
     balance,
     month,
     months,
+    summary: creditTotals(sql, account.teamId, month, account.userId ?? ""),
     entries: entries.slice(0, pageSize),
     more: entries.length > pageSize,
   };

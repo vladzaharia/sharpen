@@ -288,12 +288,18 @@ it("charges the original Pacific month and restores grant balances after out-of-
       grantBalance: 20,
       available: 50,
     });
-    expect(creditStatement(sql, me, now + 2).entries).toEqual([]);
-    expect(
-      creditStatement(sql, me, now + 2, { month: "2030-06" }).entries.map(
-        (e) => e.state,
-      ),
-    ).toEqual(["used", "used", "released", "granted"]);
+    expect(creditStatement(sql, me, now + 2)).toMatchObject({
+      entries: [],
+      summary: { used: 0, reserved: 0, granted: 0 },
+    });
+    const june = creditStatement(sql, me, now + 2, { month: "2030-06" });
+    expect(june.summary).toEqual({ used: 30, reserved: 0, granted: 20 });
+    expect(june.entries.map((e) => e.state)).toEqual([
+      "used",
+      "used",
+      "released",
+      "granted",
+    ]);
     reserveCredits(sql, order("july", 40), now + 2);
     settleCredits(sql, "t", "july", true, now + 2);
     expect(creditBalance(sql, me, now + 2)).toMatchObject({
@@ -366,6 +372,9 @@ it("paginates one payer's activity without giving team staff personal transactio
     expect(next.entries).toHaveLength(1);
     expect(next.more).toBe(false);
     const group = creditStatement(sql, team, now);
+    expect(group.summary).toEqual({ used: 0, reserved: 0, granted: 12 });
+    expect(first.summary.granted).toBe(pageSize + 1);
+    expect(next.summary.granted).toBe(pageSize + 3);
     expect(group.entries).toHaveLength(1);
     expect(group.entries[0]).toMatchObject({ id: 1, amount: 12 });
     expect(next.entries[0]?.id).toBe(1);

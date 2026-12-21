@@ -56,7 +56,20 @@ export function entryAmount(entry: CreditEntry) {
   return `${entryStates[entry.state]} ${creditWords(entry.amount)}`;
 }
 
+export type CreditTotals = { used: number; reserved: number; granted: number };
+
+export function monthlyActivity({ used, reserved, granted }: CreditTotals) {
+  return [
+    `${creditWords(used)} used`,
+    reserved && `${reserved.toLocaleString("en-US")} reserved`,
+    granted && `${granted.toLocaleString("en-US")} granted`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export type CreditStatement = {
+  summary: CreditTotals;
   balance: CreditBalance;
   months: string[];
   month: string;

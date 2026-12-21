@@ -24,6 +24,11 @@ export function creditFixture(url, player) {
   return {
     month: prior ? old : month,
     months: allowed ? [month, old] : [month],
+    summary: {
+      used: !allowed || prior ? 0 : balance(player).used,
+      reserved: !allowed || prior ? 0 : 6,
+      granted: prior ? 10 : 0,
+    },
     balance: allowed
       ? balance(player, 10)
       : {
@@ -100,6 +105,9 @@ export async function checkUsage(page, player, path) {
     .getByText(player ? "Drop-in" : "Goalie video", { exact: true })
     .waitFor();
   await dialog.getByText("Reserved 6 credits").waitFor();
+  await dialog
+    .getByText(`${player ? 15 : 220} credits used · 6 reserved`)
+    .waitFor();
   assert.doesNotMatch(
     await dialog.textContent(),
     /\$|USD|OpenAI|Grant credits/,
@@ -114,6 +122,7 @@ export async function checkUsage(page, player, path) {
   await dialog.getByRole("combobox", { name: "Usage month" }).click();
   await page.getByRole("option", { name: "November 2026" }).click();
   await dialog.getByText("Granted 10 credits").waitFor();
+  await dialog.getByText("0 credits used · 10 granted").waitFor();
   await close.click();
   await dialog.waitFor({ state: "hidden" });
   await block.getByRole("button", { name: "Credit rates" }).click();

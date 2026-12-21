@@ -4,6 +4,7 @@ import {
   creditWords,
   entryAmount,
   entryName,
+  monthlyActivity,
   plans,
 } from "../../credits/catalog";
 import { creditStatement } from "../../credits/ledger";
@@ -26,6 +27,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
   const {
     balance: b,
     entries,
+    summary,
     months,
     month,
   } = creditStatement(c.sql, { teamId, userId: c.staff ? null : userId }, now, {
@@ -38,6 +40,7 @@ export function usagePage(c: Training, monthPicker: boolean) {
     `${b.used} used · ${b.reserved} reserved`,
     `${textEmoji("history")} **${creditMonthName(month)} activity**`,
   ];
+  if (month !== b.month) lines.push(monthlyActivity(summary));
   const shown = entries.slice(0, 8);
   if (!shown.length) lines.push("No credit activity.");
   for (const entry of shown)
