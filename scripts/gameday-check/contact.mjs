@@ -300,6 +300,25 @@ export async function run(h, size) {
     await t.page.goto(url("/team/players"));
     await t.page.getByRole("button", { name: "Add player" }).click();
     const sheet = t.page.getByRole("dialog", { name: "Add player" });
+    await sheet.waitFor();
+    const form = new URL(t.page.url());
+    assert.equal(form.searchParams.get("detail"), "add");
+    assert.equal(form.searchParams.get("team"), "t1");
+    await sheet.getByLabel("Name").fill("Unsent");
+    await sheet.getByLabel("Phone").fill("(206) 555-0199");
+    assert.equal(t.page.url(), form.href);
+    await t.page.goBack();
+    await sheet.waitFor({ state: "detached" });
+    assert.equal(new URL(t.page.url()).searchParams.has("detail"), false);
+    await t.page.goForward();
+    await sheet.waitFor();
+    assert.equal(await sheet.getByLabel("Name").inputValue(), "");
+    assert.equal(await sheet.getByLabel("Phone").inputValue(), "");
+    // Older direct links land on the same form, with no prior roster entry.
+    await t.page.goto(`${url("/team/add-player")}&team=t1`);
+    await sheet.waitFor();
+    assert.equal(t.page.url(), form.href);
+    assert.equal(seen.writes.length, 0);
     await sheet
       .getByText("Their Captains, Alternates and managers see it.")
       .waitFor();
@@ -340,6 +359,7 @@ export async function run(h, size) {
     taken = false;
     await sheet.getByRole("button", { name: "Add anyway" }).click();
     await sheet.waitFor({ state: "detached" });
+    assert.equal(new URL(t.page.url()).searchParams.has("detail"), false);
     const last = seen.writes.at(-1);
     assert.deepEqual(
       [

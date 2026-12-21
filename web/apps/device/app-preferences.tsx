@@ -9,11 +9,12 @@ import {
   Smartphone,
   Timer,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { embedded } from "../../client";
 import { Failure, Pending } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { AccountSettings } from "../shell";
 import { widgetChoices } from "./bridge";
@@ -54,7 +55,7 @@ export function AppPreferences(
 }
 
 function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
-  const [page, open] = useState<PreferencePage>();
+  const detail = usePageDetail("preference", ["trip"]);
   const workspace = useWorkspace();
   const kit = player && moduleOn(workspace, "team");
   const { supports, native, settings, status, snapshot } = phone;
@@ -67,8 +68,10 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     snapshot &&
     supports("drive") &&
     firstTrip(options.filter((p) => canEstimate(p, snapshot.at)));
-  const row = (key: PreferencePage, Icon: LucideIcon, summary?: string) => (
+  type Row = [PreferencePage, LucideIcon, string?];
+  const row = ([key, Icon, summary]: Row) => (
     <ListRow
+      key={key}
       name={menu[key]}
       lead={<Icon size={21} aria-hidden />}
       meta={summary}
@@ -78,7 +81,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
           aria-haspopup="dialog"
           onClick={() => {
             if (key !== "kit" && key !== "times") phone.refresh();
-            open(key);
+            detail.open(key);
           }}
         />
       }
@@ -105,11 +108,51 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
     supports("background") &&
       (status?.background ? "Background refresh on" : "Background refresh off"),
   );
+  const trips: Row[] = [];
+  if (player) {
+    trips.push([
+      "trips",
+      CalendarClock,
+      next && snapshot
+        ? nextTime(next, snapshot.at)
+        : snapshot && !phone.failed
+          ? "No upcoming plans"
+          : "Departure and return times",
+    ]);
+    if (destination) trips.push(["drive", Navigation, destination.place]);
+    trips.push([
+      "times",
+      Timer,
+      drive === returning
+        ? `${drive} min each way`
+        : `${drive} min to the rink · ${returning} min home`,
+    ]);
+    if (moduleOn(workspace, "stick-puck"))
+      trips.push(["ice", Search, "Sessions that fit your free time"]);
+  }
+  const local: Row[] = [];
+  if (native && (calendar || notifications || device || kit)) {
+    if (!player)
+      local.push([
+        "schedule",
+        CalendarClock,
+        next && snapshot ? nextTime(next, snapshot.at) : undefined,
+      ]);
+    if (calendar) local.push(["calendar", CalendarSync, calendar]);
+    if (notifications) local.push(["alerts", Bell, notifications]);
+    if (device) local.push(["device", Smartphone, device]);
+    if (kit) local.push(["kit", QrCode, "QR codes and NFC links"]);
+  }
+  // Only open a link when this role and device actually offer the row.
+  const requested = detail.value?.split(".")[0];
+  const page =
+    !phone.unavailable &&
+    [...trips, ...local].find(([key]) => key === requested)?.[0];
   return (
     <>
       {!phone.unavailable && (
         <>
-          {player && (
+          {trips.length > 0 && (
             <section className="trip-stack trip-settings">
               <h2>Trips</h2>
               <RowList
@@ -117,29 +160,11 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
                 label="Trips"
                 cells={{ lead: true, last: true }}
               >
-                {row(
-                  "trips",
-                  CalendarClock,
-                  next && snapshot
-                    ? nextTime(next, snapshot.at)
-                    : snapshot && !phone.failed
-                      ? "No upcoming plans"
-                      : "Departure and return times",
-                )}
-                {destination && row("drive", Navigation, destination.place)}
-                {row(
-                  "times",
-                  Timer,
-                  drive === returning
-                    ? `${drive} min each way`
-                    : `${drive} min to the rink · ${returning} min home`,
-                )}
-                {moduleOn(workspace, "stick-puck") &&
-                  row("ice", Search, "Sessions that fit your free time")}
+                {trips.map(row)}
               </RowList>
             </section>
           )}
-          {native && (calendar || notifications || device || kit) && (
+          {local.length > 0 && (
             <section className="trip-stack">
               <h2>On this device</h2>
               <RowList
@@ -147,16 +172,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
                 label="On this device"
                 cells={{ lead: true, last: true }}
               >
-                {!player &&
-                  row(
-                    "schedule",
-                    CalendarClock,
-                    next && snapshot ? nextTime(next, snapshot.at) : undefined,
-                  )}
-                {calendar && row("calendar", CalendarSync, calendar)}
-                {notifications && row("alerts", Bell, notifications)}
-                {device && row("device", Smartphone, device)}
-                {kit && row("kit", QrCode, "QR codes and NFC links")}
+                {local.map(row)}
               </RowList>
             </section>
           )}
@@ -179,11 +195,7 @@ function PlanPreferences({ phone, player }: { phone: Phone; player: boolean }) {
         </>
       )}
       {page && (
-        <PreferenceSheet
-          page={page}
-          phone={phone}
-          close={() => open(undefined)}
-        />
+        <PreferenceSheet page={page} phone={phone} close={detail.close} />
       )}
     </>
   );

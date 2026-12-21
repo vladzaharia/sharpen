@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   APP_PLAYER,
   GOALIE_WAITLIST,
@@ -244,17 +243,19 @@ export function lineupGroups(lineup: Lineup): LineupGroup[] {
 export function LineupSheet({
   lineup,
   roster,
+  selection,
 }: {
   lineup: Lineup;
   roster: readonly RosterRow[];
+  selection?: { line?: string; choose: (line?: string) => void };
 }) {
-  const [choice, setChoice] = useState<number | "all">();
+  const choice = selection?.line;
   const people = new Map(roster.map((row) => [row.personId, row]));
   const groups = lineupGroups(lineup);
   const places = groups.flatMap((group) => group.places);
   const { line, options, positions } = rinkLines(
     places.map((place) => place.slot),
-    choice === "all" ? undefined : choice,
+    choice && choice !== "all" ? Number(choice) : undefined,
   );
   // Players who have left the team are still in the published lineup.
   const personAt = (id: string | null) =>
@@ -279,17 +280,20 @@ export function LineupSheet({
               <Button
                 key={number}
                 aria-pressed={!full && line === number}
-                onClick={() => setChoice(number)}
+                onClick={() => {
+                  if (full || line !== number)
+                    selection?.choose(String(number));
+                }}
               >
                 {label}
               </Button>
             ))
           ) : (
-            <Button aria-pressed={!full} onClick={() => setChoice(undefined)}>
+            <Button aria-pressed={!full} onClick={() => selection?.choose()}>
               Goalie
             </Button>
           )}
-          <Button aria-pressed={full} onClick={() => setChoice("all")}>
+          <Button aria-pressed={full} onClick={() => selection?.choose("all")}>
             Full lineup
           </Button>
         </Segmented>

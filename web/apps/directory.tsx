@@ -4,6 +4,7 @@ import { Check, IdCard, LayoutGrid } from "lucide-react";
 import { type MouseEvent, type ReactNode, useCallback, useRef } from "react";
 import { MY_APPS, MY_PROFILE } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
+import { mobileBrowser } from "../../src/core/page-link";
 import { type AppList, appHref, appsQuery, embedded } from "../client";
 import { ownProfilePath } from "../own-profile";
 import { ProductIcon } from "../product-icon";
@@ -99,7 +100,11 @@ function replaceChooser(event: MouseEvent<HTMLAnchorElement>) {
     return;
   // Keep the initiating tap for universal links and Android App Links.
   // Both web views reject automatic navigation away from their own app.
-  if (document.documentElement.dataset.native) return;
+  if (
+    document.documentElement.dataset.native ||
+    mobileBrowser(navigator.userAgent)
+  )
+    return;
   event.preventDefault();
   location.replace(event.currentTarget.href);
 }

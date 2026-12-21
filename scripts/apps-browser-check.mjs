@@ -766,8 +766,8 @@ async function checkChooser(size, viewport) {
     dashboard(owls),
   ];
   await mockPlayer(page, origin, { apps });
-  const task = `${origin}/apps/player/rules?guild=${first}&team=p07`;
-  await page.goto(task);
+  const rules = `${origin}/apps/player/rules?guild=${first}&team=p07`;
+  await page.goto(rules);
   const query = page.getByRole("searchbox", { name: "Search rules" });
   const results = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -777,6 +777,8 @@ async function checkChooser(size, viewport) {
   });
   await query.fill("a");
   await results;
+  const task = `${rules}&q=a`;
+  await page.waitForURL(task);
   await page
     .locator(".rule-layout [aria-busy=true]")
     .waitFor({ state: "hidden" });

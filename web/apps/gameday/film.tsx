@@ -1,8 +1,10 @@
+import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { filmClock, filmFacts } from "../../../src/team/film-facts";
 import { GameFigures, goalieLine, skaterLine } from "../../brand/game-figures";
 import { dayLabel, plural } from "../../team/format";
 import { Button, SelectField, Sheet } from "../../ui";
+import { usePageChange } from "../../use-page-search";
 import { FilmEditor } from "./film-editor";
 import type { ScreenProps } from "./frame";
 import { stepStarts } from "./steps";
@@ -19,7 +21,12 @@ export function GameFilm({
   const { game, time } = props;
   const [edit, setEdit] = useState(false);
   const [limit, setLimit] = useState(3);
-  const [selected, setPhase] = useState<keyof typeof phases>();
+  const { phase: selection } = useSearch({ strict: false });
+  const selected =
+    selection === "before" || selection === "during" || selection === "after"
+      ? selection
+      : undefined;
+  const update = usePageChange();
   const now = time.nowMs / 1000;
   const phase =
     selected ??
@@ -80,7 +87,9 @@ export function GameFilm({
                 key={key}
                 aria-pressed={phase === key}
                 variant={phase === key ? "primary" : "quiet"}
-                onClick={() => setPhase(key as keyof typeof phases)}
+                onClick={() => {
+                  if (phase !== key) update({ phase: key });
+                }}
               >
                 {label}
               </Button>

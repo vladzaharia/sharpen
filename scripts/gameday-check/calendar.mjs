@@ -235,7 +235,13 @@ export async function run(h, size) {
     rinks: "r2",
     view: "month",
   };
+  const prior = page.url();
   await button(page, "Month").click();
+  await page.waitForURL((u) => u.searchParams.get("view") === "month");
+  assert.deepEqual(params(page), selection);
+  await page.goBack();
+  await page.waitForURL(prior);
+  await page.goForward();
   await page.waitForURL((u) => u.searchParams.get("view") === "month");
   assert.deepEqual(params(page), selection);
   assert.equal(await gathering.count(), 0);

@@ -32,7 +32,7 @@ type CalendarProps = Choices & {
   busy?: boolean;
   unavailable?: boolean;
   notice?: ReactNode;
-  onChange: (selection: Search, teamId?: string) => void;
+  onChange: (selection: Search, teamId?: string, replace?: boolean) => void;
 };
 
 export function Calendar({
@@ -80,7 +80,7 @@ export function Calendar({
     if (pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
-      onChange({ ...selection, day: range.today }, teamId);
+      onChange({ ...selection, day: range.today }, teamId, true);
       return;
     }
     const current = JSON.stringify(requested);
@@ -90,7 +90,7 @@ export function Calendar({
     if (current === target) replacing.current = null;
     else if (!incomplete && replacing.current !== target) {
       replacing.current = target;
-      onChange(selection, teamId);
+      onChange(selection, teamId, true);
     }
   }, [
     pending,
@@ -104,7 +104,7 @@ export function Calendar({
   ]);
 
   function choose(next: string) {
-    if (!calendarDate(next)) return;
+    if (!calendarDate(next) || next === day) return;
     followingToday.current = next === range.today;
     onChange({ ...selection, day: next }, teamId);
   }
@@ -169,7 +169,10 @@ export function Calendar({
             <Button
               key={option}
               aria-pressed={view === option}
-              onClick={() => onChange({ ...selection, view: option }, teamId)}
+              onClick={() => {
+                if (view !== option)
+                  onChange({ ...selection, view: option }, teamId);
+              }}
             >
               {option === "agenda" ? "Agenda" : "Month"}
             </Button>
@@ -186,7 +189,10 @@ export function Calendar({
                 nextIce && mode === "all" ? "player-ice-all" : undefined
               }
               aria-pressed={filters.mode === mode}
-              onClick={() => onChange({ ...selection, mode }, teamId)}
+              onClick={() => {
+                if (filters.mode !== mode)
+                  onChange({ ...selection, mode }, teamId);
+              }}
             >
               {mode === "mine" ? "My plans" : "All events"}
             </Button>

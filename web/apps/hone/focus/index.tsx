@@ -64,7 +64,8 @@ function Workspace({
 }: Props) {
   const root = useOrigin();
   const [browse, open] = useState(false);
-  const [filters, filter] = useState<Filters>(recording ? { recording } : {});
+  const [selectedFilters, filter] = useState<Filters>({});
+  const filters = { ...selectedFilters, recording };
   const [pending, ask] = useState<FocusChange>();
   const [saving, setSaving] = useState(false);
   const locked = useRef(false);

@@ -293,6 +293,12 @@ export default async function ({ browser, origin, output }) {
   filtered.searchParams.set("team", "t1");
   filtered.searchParams.set("season", "s1");
   await page.waitForURL(filtered.toString());
+  await page.goBack();
+  await page.waitForURL((u) => !u.searchParams.has("season"));
+  assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
+  assert.equal(new URL(page.url()).searchParams.get("segment"), "results");
+  await page.goForward();
+  await page.waitForURL(filtered.toString());
   const rowLink = page.locator('a.player-tv[href*="/games/r1?"]');
   await page.route(`${origin}/api/player/games/r1*`, (route) => {
     const result = payload("final", state.now);

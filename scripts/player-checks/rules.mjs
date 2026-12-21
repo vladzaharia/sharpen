@@ -81,6 +81,18 @@ export default async function ({ browser, origin, output }) {
       path: `${output}/rules-search-${width}.png`,
       fullPage: true,
     });
+    const query = page.url();
+    assert.equal(new URL(query).searchParams.get("q"), "three");
+    await page.getByRole("link", { name: "Three penalties in a game" }).click();
+    const all = page.getByRole("button", { name: "All rules" });
+    await all.waitFor();
+    const linked = new URL(page.url());
+    assert.match(linked.searchParams.get("rule"), /^[a-f0-9]{32}$/);
+    assert.equal(linked.searchParams.has("q"), false);
+    await page.goBack();
+    await all.waitFor({ state: "hidden" });
+    assert.equal(page.url(), query);
+    assert.equal(await page.getByRole("searchbox").inputValue(), "three");
     // A search with no match says so.
     await page
       .getByRole("searchbox", { name: "Search rules", exact: true })

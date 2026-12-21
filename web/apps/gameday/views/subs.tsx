@@ -1,3 +1,4 @@
+import { useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -16,7 +17,9 @@ import {
   subRemove,
 } from "../../../../src/copy";
 import { Segmented } from "../../../team/segmented";
-import { Button, Empty, Failure, InFlight, Pending, Sheet } from "../../../ui";
+import { Button, Empty, Failure, InFlight, Pending } from "../../../ui";
+import { usePageDetail } from "../../../use-page-search";
+import { PageSheet } from "../../page-actions";
 import { readFailure } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
 import { Jersey } from "../parts";
@@ -42,9 +45,10 @@ export default function Subs({ team, guild }: ViewProps) {
   const read = useSubsRead(guild, team.id, null);
   const { subs: queue } = useRallyQueues();
   const [moved, setMoved] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const selected = usePageDetail("player");
   const [heard, setHeard] = useState("");
-  const [adding, setAdding] = useState(false);
+  const form = usePageDetail("detail", ["person"]);
+  const { person } = useSearch({ strict: false });
   const mine = useMemo(
     () => queue.ops.filter((op) => isListPayload(op.payload)),
     [queue.ops],
@@ -79,7 +83,7 @@ export default function Subs({ team, guild }: ViewProps) {
     });
   };
   const remove = (sub: ListedSub) => {
-    setSelected(null);
+    selected.close();
     void queue.run({
       action: "remove",
       personId: sub.personId,
@@ -106,7 +110,9 @@ export default function Subs({ team, guild }: ViewProps) {
         <h1>{title}</h1>
         <Button
           variant="primary"
-          onClick={() => setAdding(true)}
+          onClick={() =>
+            form.open("add", { player: undefined, person: undefined })
+          }
           aria-haspopup="dialog"
         >
           <Plus size={16} aria-hidden /> {SUB_ADD}
@@ -142,20 +148,22 @@ export default function Subs({ team, guild }: ViewProps) {
               position={group.position}
               subs={group.subs}
               moved={moved}
-              selected={selected}
-              onSelect={setSelected}
+              selected={selected.value ?? null}
+              onSelect={(id) => (id ? selected.open(id) : selected.close())}
               onMove={move}
               onRemove={remove}
             />
           ))}
         </section>
       )}
-      {adding && (
+      {form.value === "add" && (
         <AddSheet
           people={read.data.addable}
-          onClose={() => setAdding(false)}
+          picked={read.data.addable.find((item) => item.personId === person)}
+          onPick={(person) => form.open("add", { person })}
+          onClose={form.close}
           onAdd={(who, position) => {
-            setAdding(false);
+            form.close();
             setMoved(who.personId);
             void queue.run({
               action: "add",
@@ -170,18 +178,53 @@ export default function Subs({ team, guild }: ViewProps) {
   );
 }
 
+function AddAs({
+  picked,
+  onAdd,
+}: {
+  picked: Mate;
+  onAdd: (who: Mate, position: string) => void;
+}) {
+  const [position, setPosition] = useState<string>(picked.positions[0] ?? "W");
+  return (
+    <>
+      <Segmented label={SUB_ADD} hideLabel fill>
+        {POSITIONS.map((value) => (
+          <Button
+            key={value}
+            variant={position === value ? "primary" : "secondary"}
+            aria-pressed={position === value}
+            onClick={() => setPosition(value)}
+          >
+            {POSITION_NAMES[value]}
+          </Button>
+        ))}
+      </Segmented>
+      <Button
+        variant="primary"
+        aria-label={subAddAs(picked.name, POSITION_NAMES[position as "C"])}
+        onClick={() => onAdd(picked, position)}
+      >
+        {SUB_ADD}
+      </Button>
+    </>
+  );
+}
+
 function AddSheet({
   people,
+  picked,
+  onPick,
   onClose,
   onAdd,
 }: {
   people: Mate[];
+  picked?: Mate;
+  onPick: (person: string) => void;
   onClose: () => void;
   onAdd: (who: Mate, position: string) => void;
 }) {
   const [text, setText] = useState("");
-  const [picked, setPicked] = useState<Mate | null>(null);
-  const [position, setPosition] = useState<string>("W");
   const query = text.trim().toLowerCase();
   const found = people.filter(
     (who) =>
@@ -190,29 +233,9 @@ function AddSheet({
       who.numeral === query.replace("#", ""),
   );
   return (
-    <Sheet title={picked ? picked.name : SUB_ADD} onClose={onClose}>
+    <PageSheet title={picked ? picked.name : SUB_ADD} onClose={onClose}>
       {picked ? (
-        <>
-          <Segmented label={SUB_ADD} hideLabel fill>
-            {POSITIONS.map((value) => (
-              <Button
-                key={value}
-                variant={position === value ? "primary" : "secondary"}
-                aria-pressed={position === value}
-                onClick={() => setPosition(value)}
-              >
-                {POSITION_NAMES[value]}
-              </Button>
-            ))}
-          </Segmented>
-          <Button
-            variant="primary"
-            aria-label={subAddAs(picked.name, POSITION_NAMES[position as "C"])}
-            onClick={() => onAdd(picked, position)}
-          >
-            {SUB_ADD}
-          </Button>
-        </>
+        <AddAs key={picked.personId} picked={picked} onAdd={onAdd} />
       ) : (
         <>
           <input
@@ -234,10 +257,7 @@ function AddSheet({
                     <button
                       type="button"
                       className="player-row-label"
-                      onClick={() => {
-                        setPicked(who);
-                        setPosition(who.positions[0] ?? "W");
-                      }}
+                      onClick={() => onPick(who.personId)}
                     >
                       <Jersey number={who.numeral} />
                       <span className="player-name">
@@ -256,7 +276,7 @@ function AddSheet({
           )}
         </>
       )}
-    </Sheet>
+    </PageSheet>
   );
 }
 

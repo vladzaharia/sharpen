@@ -4,12 +4,13 @@ import { RotateCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { officeAccess } from "../src/core/office";
 import type { SyncSource } from "../src/sync-history";
+import { PageSheet } from "./apps/page-actions";
 import { profileQuery, syncHistoryQuery } from "./client";
 import { QueryFailure } from "./dashboard";
 import { FilterBar, ListRow, RowList } from "./list";
 import { syncOverview } from "./office-home";
 import { OverviewStyles, priority, SyncList, SyncOutcome } from "./office-sync";
-import { Button, Empty, PageHeading, Pending, Sheet, when } from "./ui";
+import { Button, Empty, PageHeading, Pending, when } from "./ui";
 import { scopedSearch, useWorkspace } from "./workspace";
 
 function Attempts({ source, zone }: { source: SyncSource; zone?: string }) {
@@ -147,14 +148,14 @@ function History({ history }: { history: SyncSource[] }) {
             <Attempts source={selected} zone={zone} />
           </section>
         ) : (
-          <Sheet
+          <PageSheet
             title={title}
             onClose={close}
             className="office-attempts"
             footer={members}
           >
             <Attempts source={selected} zone={zone} />
-          </Sheet>
+          </PageSheet>
         ))}
     </div>
   );
