@@ -75,17 +75,16 @@ export function checkedConfig(
     downloadMinutes: c.downloadMinutes,
   };
   if (
-    // Provider balances may cover several teams. They constrain the available
-    // clips but never add to this team's all-in monthly limit.
-    Object.entries(rates).some(
-      ([key, value]) =>
-        !whole(
-          value,
-          key === "openaiMicros" || key === "anthropicMicros"
-            ? Number.MAX_SAFE_INTEGER
-            : limitMicros,
-        ),
-    ) ||
+    // Keep individual rates and recording quantities bounded. The monthly
+    // fees share the verified ceiling below. Provider balances may span teams.
+    Object.entries(rates).some(([key, value]) => {
+      const monthly =
+        key === "openaiMicros" ||
+        key === "anthropicMicros" ||
+        key === "fixedMicros" ||
+        key === "subscriptionMicros";
+      return !whole(value, monthly ? Number.MAX_SAFE_INTEGER : limitMicros);
+    }) ||
     !rates.perFeedHourMicros ||
     !rates.perIngestMicros ||
     !rates.perAttemptMicros ||

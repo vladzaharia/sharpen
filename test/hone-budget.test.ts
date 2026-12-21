@@ -127,6 +127,20 @@ describe("Hone+ monthly commitments", () => {
           () => getBudget(sql, teamId, now, { ...funded, monthlyLimitMicros }),
           "configuration",
         );
+      const monthlyFees = {
+        ...funded,
+        fixedMicros: 210_000_000,
+        subscriptionMicros: 220_000_000,
+      };
+      expect(getBudget(sql, teamId, now, monthlyFees).availableMicros).toBe(0);
+      refuses(
+        () =>
+          getBudget(sql, teamId, now, {
+            ...monthlyFees,
+            fixedMicros: monthlyFees.fixedMicros + 1,
+          }),
+        "configuration",
+      );
       const snapshot = getBudget(sql, teamId, now, funded);
       expect(snapshot).toMatchObject({
         limitMicros: 450_000_000,
