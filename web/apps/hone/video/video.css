@@ -259,6 +259,9 @@
   .hone-video .hv-history .list-row__end {
     justify-content: space-between;
   }
+  .hone-video .hv-history .list-row__action {
+    margin-inline-start: auto;
+  }
   .hone-video .hv-running {
     display: inline-flex;
     flex-wrap: wrap;

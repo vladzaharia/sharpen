@@ -1,0 +1,150 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  Coverage,
+  VideoJob,
+} from "../../../../src/team/coaching/video-api";
+import type { Desk } from "./api";
+import { History } from "./history";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", new URL("https://sharpen.example/"));
+});
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useSearch: () => ({}),
+}));
+
+const coverage: Coverage = {
+  complete: false,
+  mode: "full",
+  seconds: 83,
+  sampledFrames: 415,
+  intervals: [{ start: 0, end: 83 }],
+};
+const screening = {
+  windows: 11,
+  frames: 83,
+  reviewed: 3,
+  reviewedFrames: 15,
+  reviewedSeconds: 18.5,
+  audited: 1,
+};
+const job: VideoJob = {
+  id: "job",
+  gameId: "game",
+  title: "Bears",
+  state: "complete",
+  level: "own",
+  startsAt: 10,
+  created: 100,
+  clips: 2,
+  seen: 3,
+  coverage,
+  error: null,
+};
+
+function history(...jobs: VideoJob[]) {
+  const desk = {
+    guild: "server",
+    data: { team: "team", guildId: "server" },
+    options: { jobs },
+  } as Desk;
+  return renderToStaticMarkup(<History desk={desk} />);
+}
+
+describe("Rally analysis history", () => {
+  it("separates footage samples from reviewed clips, including reviews with no retained clip", () => {
+    const html = history({ ...job, coverage: { ...coverage, screening } });
+    expect(html).toContain("83 frames screened across 1:23");
+    expect(html).toContain("3 clips reviewed (18.5 s) · 3 observations");
+    expect(html.match(/reviewed/gi)).toHaveLength(1);
+    expect(html).toContain("Withdraw");
+    expect(html).not.toMatch(
+      /415 frames|2 clips|sampled|windows|audited|\$|USD/,
+    );
+  });
+
+  it("uses singulars and keeps a short review distinct from zero", () => {
+    const html = history({
+      ...job,
+      clips: 1,
+      seen: 1,
+      coverage: {
+        ...coverage,
+        seconds: 1,
+        sampledFrames: 5,
+        intervals: [{ start: 0, end: 1 }],
+        screening: {
+          windows: 1,
+          frames: 1,
+          reviewed: 1,
+          reviewedFrames: 3,
+          reviewedSeconds: 0.4,
+          audited: 0,
+        },
+      },
+    });
+    expect(html).toContain("1 frame screened across 1 s");
+    expect(html).toContain("1 clip reviewed (0.4 s) · 1 observation<");
+  });
+
+  it("distinguishes screening alone from clips reviewed without observations", () => {
+    const empty = { ...job, clips: 0, seen: 0 };
+    const html = history({
+      ...empty,
+      coverage: {
+        ...coverage,
+        screening: {
+          ...screening,
+          reviewed: 0,
+          reviewedFrames: 0,
+          reviewedSeconds: 0,
+          audited: 0,
+        },
+      },
+    });
+    expect(html).toContain("83 frames screened across 1:23");
+    expect(html).toContain("0 clips reviewed · 0 observations");
+    expect(html).not.toContain(">Reviewed<");
+    expect(
+      history({ ...empty, coverage: { ...coverage, screening } }),
+    ).toContain("3 clips reviewed (18.5 s) · 0 observations");
+  });
+
+  it("shows only newly reviewed clips when upgrading existing scouting footage", () => {
+    const deep = { ...job, level: "deep", gameId: null } as const;
+    const html = history(
+      { ...deep, id: "first", clips: 0, seen: 0, additionalReviews: 1 },
+      { ...deep, id: "second", additionalReviews: 3 },
+    );
+    expect(html).toContain("1 additional clip reviewed · 0 observations");
+    expect(html).toContain("3 additional clips reviewed · 3 observations");
+    expect(html).not.toMatch(/screened|sampled|1:23|\$|USD/);
+  });
+
+  it("preserves the original labels for older jobs in the same list", () => {
+    const html = history(
+      job,
+      {
+        ...job,
+        id: "old",
+        clips: 1,
+        seen: 1,
+        coverage: { ...coverage, mode: "clips" },
+      },
+      { ...job, id: "new", coverage: { ...coverage, screening } },
+    );
+    expect(html).toContain("1:23 sampled · 2 clips · 3 observations");
+    expect(html).toContain("1:23 sampled · 1 clip · 1 observation<");
+    expect(html.match(/>Reviewed</g)).toHaveLength(2);
+    expect(html.match(/frames screened/g)).toHaveLength(1);
+  });
+
+  it("does not invent counts for an absent result or an empty history", () => {
+    const html = history({ ...job, state: "reserved", coverage: null });
+    expect(html).toContain("Starting");
+    expect(html).not.toMatch(/screened|sampled|clips reviewed|observations/);
+    expect(history()).toContain("No reviews yet.");
+  });
+});

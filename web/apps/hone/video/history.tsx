@@ -11,6 +11,7 @@ import {
   printKey,
   printLabel,
 } from "../../../../src/team/coaching/replay-print";
+import { sampleTime } from "../../../../src/team/coaching/time";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { post } from "../../../client";
 import { plural, stamp } from "../../../team/format";
@@ -24,6 +25,44 @@ import { levels, outcome } from "./status";
 export const inProgress = (job: VideoJob) =>
   job.state === "running" || job.state === "reserved";
 
+function coverageSummary({
+  coverage,
+  clips,
+  seen,
+  additionalReviews,
+}: VideoJob) {
+  if (!coverage) return null;
+  const observations = plural(seen, "observation");
+  if (additionalReviews !== undefined)
+    return (
+      <span>
+        {plural(additionalReviews, "additional clip")} reviewed · {observations}
+      </span>
+    );
+  if (!coverage.screening)
+    return (
+      <span>
+        {clock(coverage.seconds)} sampled · {plural(clips, "clip")} ·{" "}
+        {observations}
+      </span>
+    );
+  const { frames, reviewed, reviewedSeconds } = coverage.screening;
+  return (
+    <>
+      <span>
+        {frames.toLocaleString("en-US")} {frames === 1 ? "frame" : "frames"}{" "}
+        screened
+        {frames > 0 && ` across ${sampleTime(coverage.seconds * 1000)}`}
+      </span>
+      <span>
+        {plural(reviewed, "clip")} reviewed
+        {reviewed > 0 && ` (${sampleTime(reviewedSeconds * 1000)})`} ·{" "}
+        {observations}
+      </span>
+    </>
+  );
+}
+
 function Summary({ job }: { job: VideoJob }) {
   return (
     <>
@@ -32,12 +71,7 @@ function Summary({ job }: { job: VideoJob }) {
         <span>{levels[job.level]}</span>
       </span>
       {job.replayOnly && <span>Replay only</span>}
-      {job.coverage && (
-        <span>
-          {clock(job.coverage.seconds)} sampled · {plural(job.clips, "clip")} ·{" "}
-          {plural(job.seen, "observation")}
-        </span>
-      )}
+      {coverageSummary(job)}
       {job.error && job.state !== "uncertain" && (
         <span className="hv-issue">{job.error}</span>
       )}
@@ -165,7 +199,11 @@ export function History({ desk }: { desk: Desk }) {
                 open={open(j)}
                 className="hv-job"
                 meta={<Summary job={j} />}
-                badge={outcome(j.state, <Relay />)}
+                badge={
+                  j.state === "complete" && j.coverage?.screening
+                    ? undefined
+                    : outcome(j.state, <Relay />)
+                }
                 action={
                   j.state === "complete" || j.replayOnly
                     ? button(

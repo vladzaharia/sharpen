@@ -126,6 +126,24 @@ async function openDesk(ctx, desk) {
   assert.equal(target.searchParams.get("tab"), "game");
   assert.equal(target.searchParams.get("team"), "t1");
   await video.getByText("1:23 sampled · 2 clips · 3 observations").waitFor();
+  await video
+    .getByText("7 additional clips reviewed · 4 observations")
+    .waitFor();
+  const screened = video
+    .getByRole("listitem")
+    .filter({ hasText: "West Coast" });
+  await screened.getByText("4,500 frames screened across 75:00").waitFor();
+  await screened
+    .getByText("60 clips reviewed (7:19) · 17 observations")
+    .waitFor();
+  await screened.scrollIntoViewIfNeeded();
+  const withdraw = await button(screened, "Withdraw").boundingBox();
+  const legacy = await button(
+    video.getByRole("listitem").filter({ hasText: "Last meeting" }),
+    "Withdraw",
+  ).boundingBox();
+  assert.ok(withdraw && legacy && Math.abs(withdraw.x - legacy.x) < 1);
+  await capture(ctx, "coverage");
   const cancelled = video
     .getByRole("listitem")
     .filter({ hasText: "Earlier request" });
