@@ -136,8 +136,6 @@ async function running() {
           perFeedHourMicros: 400000,
           perIngestMicros: 5000,
           perAttemptMicros: 75000,
-          openaiMicros: 100000000,
-          anthropicMicros: 100000000,
           footageMinutes: 600,
           downloads: 20,
           downloadMinutes: 600,

@@ -40,8 +40,8 @@ export function eventAction(
 ): HoneData["eventAction"] {
   if (who.admin || who.review || who.readOnly || !game) return;
   try {
-    const { billed, upload, livebarn } = allowances(sql, who, env);
-    if (!billed || !(upload || (who.staff && livebarn))) return;
+    const { enabled, upload, livebarn } = allowances(sql, who, env);
+    if (!enabled || !(upload || (who.staff && livebarn))) return;
     const row = who.staff
       ? videoGames(sql, who).find((g) => g.id === game)
       : playerCameraGame(sql, who, game);

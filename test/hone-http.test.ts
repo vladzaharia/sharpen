@@ -141,14 +141,14 @@ describe("Open ice on the authenticated team routes", () => {
     staff = `${rally}/ice`,
     captain = "100000000000000014";
 
-  async function openIce(funded = true) {
+  async function openIce(processing = true) {
     vi.setSystemTime(iceNow * 1000);
     const auth = await setup();
     await enable();
     await runInDurableObject(workshop(), (instance, { storage }) => {
-      if (funded)
+      if (processing)
         Object.assign(instance, {
-          env: { ...env, ...icePolicy(guildId, "t") },
+          env: { ...env, ...icePolicy(guildId, "t"), HONE_VIDEO_POLICY: "" },
         });
       const { kv } = storage;
       kv.put("settings", {
@@ -294,7 +294,7 @@ describe("Open ice on the authenticated team routes", () => {
     await denied(stride, body);
   });
 
-  it("keeps both listings read-only without an allocation", async () => {
+  it("keeps both listings read-only without processing access", async () => {
     const { list, call, as, first } = await openIce(false);
     const body = await first();
     as(member, alternate);
@@ -359,26 +359,7 @@ describe("Coaching on the authenticated team routes", () => {
         ...target.env,
         HONE_PROCESSING: "on",
         HONE_OPENAI_API_KEY: "test-only",
-        HONE_VIDEO_POLICY: JSON.stringify([
-          {
-            guildId,
-            teamId: "t",
-            month: "2030-01",
-            verified: true,
-            fixedMicros: 0,
-            subscriptionMicros: 0,
-            perGameMicros: 0,
-            perDownloadMicros: 0,
-            perFeedHourMicros: 400000,
-            perIngestMicros: 5000,
-            perAttemptMicros: 75000,
-            openaiMicros: 50000000,
-            anthropicMicros: 50000000,
-            footageMinutes: 240,
-            downloads: 3,
-            downloadMinutes: 90,
-          },
-        ]),
+        HONE_VIDEO_POLICY: "",
       };
       const end = Date.now() / 1000 - 3600;
       sql.exec(
@@ -1630,7 +1611,7 @@ describe("Coaching on the authenticated team routes", () => {
         enabled: false,
         upload: false,
         livebarn: false,
-        remaining: { downloads: 0, footageMinutes: 0, downloadMinutes: 0 },
+        remaining: null,
       },
     });
     expect(

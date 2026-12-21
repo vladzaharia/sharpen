@@ -184,34 +184,29 @@ function Costs({
       <section>
         <h3>Costs in USD</h3>
         <DescriptionList>
-          <KeyValue label="Total">{usd(costs.total)}</KeyValue>
+          <KeyValue label={costs.priced ? "Total" : "Recorded total"}>
+            {usd(costs.total)}
+          </KeyValue>
           <KeyValue label="OpenAI">{usd(costs.openai)}</KeyValue>
           {!!costs.anthropic && (
             <KeyValue label="Anthropic">{usd(costs.anthropic)}</KeyValue>
           )}
-          <KeyValue label="Recordings">{usd(costs.recording)}</KeyValue>
-          <KeyValue label="Processing">{usd(costs.processing)}</KeyValue>
-          <KeyValue label="Attempts">{usd(costs.attempts)}</KeyValue>
-          <KeyValue label="Uploads">{usd(costs.staging)}</KeyValue>
-          <KeyValue label="Fixed fees">{usd(costs.fixed)}</KeyValue>
-          <KeyValue label="On hold">{usd(costs.held)}</KeyValue>
-          {balance.plan === "regular" && costs.fundingIssue && (
-            <KeyValue label="Film funding">
-              {costs.fundingIssue === "changed"
-                ? "Allocation changed"
-                : "Unavailable"}
-            </KeyValue>
+          {(costs.priced || !!costs.recording) && (
+            <KeyValue label="Recordings">{usd(costs.recording)}</KeyValue>
           )}
-          {costs.funding && (
-            <>
-              <KeyValue label="Monthly limit">
-                {usd(costs.funding.limit)}
-              </KeyValue>
-              <KeyValue label="Reserve">{usd(costs.funding.reserve)}</KeyValue>
-              <KeyValue label="Uncommitted">
-                {usd(costs.funding.uncommitted)}
-              </KeyValue>
-            </>
+          {(costs.priced || !!costs.processing) && (
+            <KeyValue label="Processing">{usd(costs.processing)}</KeyValue>
+          )}
+          {(costs.priced || !!costs.attempts) && (
+            <KeyValue label="Attempts">{usd(costs.attempts)}</KeyValue>
+          )}
+          <KeyValue label="Upload estimate">{usd(costs.staging)}</KeyValue>
+          {(costs.priced || !!costs.fixed) && (
+            <KeyValue label="Fixed fees">{usd(costs.fixed)}</KeyValue>
+          )}
+          <KeyValue label="On hold">{usd(costs.held)}</KeyValue>
+          {balance.plan === "regular" && costs.analysisUnavailable && (
+            <KeyValue label="Video analysis">Unavailable</KeyValue>
           )}
         </DescriptionList>
       </section>

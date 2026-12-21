@@ -35,9 +35,9 @@ import type { Sighting } from "./replay-sightings";
 import { keysForReplay, type ReplayStored } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import {
-  allocation,
   cachePath,
   clipPath,
+  filmRates,
   keyOf,
   mediaPermission,
   type Runtime,
@@ -522,14 +522,14 @@ export function lifecycle(
   const active =
     allowed &&
     quote.month === budgetMonth(now) &&
-    !!allocation(env, t.guildId, t.teamId, now) &&
+    !!filmRates(env, t.guildId, t.teamId, now) &&
     (!(
       update.action === "begin" ||
       (update.action === "check" && !update.delivery)
     ) ||
       scheduledIce(j, storage, now));
   const key = { teamId: t.teamId, jobId: j.id };
-  // Check the original month's allocation before any new work. Already
+  // Recheck the credit month and provider access before new work. Already
   // produced media may finish uploading under the original reservation.
   if (update.action === "check")
     return {

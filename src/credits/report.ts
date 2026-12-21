@@ -1,9 +1,4 @@
-import {
-  type BudgetConfig,
-  matchesAllocation,
-  monthConfig,
-} from "../team/coaching/budget";
-import { limitMicros, reserveMicros } from "../team/coaching/budget-pricing";
+import { type BudgetConfig, monthConfig } from "../team/coaching/budget";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
 import {
@@ -42,7 +37,7 @@ function roster(sql: CreditSql, teamId: string) {
     .toArray();
 }
 
-type Funding = (teamId: string) => BudgetConfig | undefined;
+type FilmRates = (teamId: string) => BudgetConfig | undefined;
 
 // A checkpoint is cumulative confirmed spending within the original hold.
 // Show it immediately, leaving just the unused part on hold. A final receipt
@@ -65,20 +60,13 @@ function costs(
   sql: CreditSql,
   teamId: string,
   month: string,
-  current?: Funding,
+  current?: FilmRates,
 ) {
   // The first debit freezes a month. Never reprice receipts against a
   // later policy or expose provider credentials in this projection.
   const stored = monthConfig(sql, teamId, month);
   const live = current?.(teamId);
   const rates = stored ?? live;
-  const fundingIssue = !current
-    ? undefined
-    : !live
-      ? "unavailable"
-      : stored && !matchesAllocation(stored, live)
-        ? "changed"
-        : undefined;
   const fixed = rates ? rates.fixedMicros + rates.subscriptionMicros : 0;
   const { staging } = sql
     .exec<{ staging: number }>(
@@ -114,20 +102,13 @@ function costs(
     jobs.recording +
     jobs.processing +
     jobs.attempts;
-  const limit = rates?.monthlyLimitMicros ?? limitMicros;
   return {
     fixed,
     staging,
     ...jobs,
     total,
-    ...(fundingIssue && { fundingIssue }),
-    funding: rates
-      ? {
-          limit,
-          reserve: reserveMicros,
-          uncommitted: limit - reserveMicros - total - jobs.held,
-        }
-      : null,
+    priced: !!rates?.verified,
+    ...(current && !live && { analysisUnavailable: true as const }),
   };
 }
 
@@ -136,7 +117,7 @@ export function platformCredits(
   sql: CreditSql,
   now: number,
   page: ReportPage = {},
-  funding?: Funding,
+  filmRates?: FilmRates,
 ) {
   const teams = teamsForReport(sql);
   const teamId = page.teamId ?? teams[0]?.id;
@@ -191,7 +172,12 @@ export function platformCredits(
       balance: balance(null),
       players,
       summary,
-      costs: costs(sql, teamId, month, month === current ? funding : undefined),
+      costs: costs(
+        sql,
+        teamId,
+        month,
+        month === current ? filmRates : undefined,
+      ),
       entries: entries.slice(0, pageSize),
       more: entries.length > pageSize,
     },

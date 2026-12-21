@@ -1,5 +1,10 @@
 import type { JerseyColors } from "../../core/jerseys";
-import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
+import type {
+  BudgetLevel,
+  BudgetQuote,
+  BudgetUsage,
+  RecordingUse,
+} from "./budget";
 import type {
   Angle,
   JerseyPoints,
@@ -146,18 +151,16 @@ export type VideoJob = {
   error: string | null;
 };
 // The browser only receives film and recording quantities. All monetary
-// allocations, provider meters and prices stay in the Workshop.
-export type VideoMeters = Pick<
-  BudgetUsage,
-  "footageMinutes" | "downloadMinutes" | "downloads"
->;
+// estimates, provider meters and prices stay in the Workshop.
+export type VideoMeters = RecordingUse;
 export type VideoUsage = {
   teamId: string;
   month: string;
   enabled: boolean;
   livebarn: boolean;
   upload: boolean;
-  remaining: VideoMeters;
+  /** Null when recording availability is checked directly with the provider. */
+  remaining: VideoMeters | null;
   used: VideoMeters;
 };
 export type VideoCheck = VideoMeters & {

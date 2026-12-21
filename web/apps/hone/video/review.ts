@@ -100,9 +100,10 @@ function check(
     throw new FilmError("review", "Check the credits for this review.");
   if (!count(sum("clips")) || active.some((g) => !g.clips))
     throw new FilmError("review", "No new clips qualify for review.");
+  const { remaining } = options;
   if (
-    !validMeters(options.remaining) ||
-    meters.some((key) => sum(key) > options.remaining[key])
+    remaining !== null &&
+    (!validMeters(remaining) || meters.some((key) => sum(key) > remaining[key]))
   )
     throw new FilmError(
       "review",
