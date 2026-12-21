@@ -12,10 +12,14 @@ function sectionId(heading: HTMLHeadingElement) {
     : name.toLowerCase().replace(/\s+/g, "-");
 }
 
+function revealSection(heading: HTMLHeadingElement) {
+  heading.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
 function focusSettingsSection(heading: HTMLHeadingElement) {
   if (!heading.isConnected) return;
   heading.tabIndex = -1;
-  heading.scrollIntoView({ block: "start", behavior: "instant" });
+  revealSection(heading);
   heading.focus({ preventScroll: true });
 }
 
@@ -87,22 +91,23 @@ export function SettingsLayout({
     const page = body?.closest<HTMLElement>(".app-page");
     const menu = trigger.current;
     if (!body || !page || !nav || !menu) return;
-    let jump: { heading: HTMLHeadingElement; top: number } | undefined;
+    const position = (heading: HTMLHeadingElement) => ({
+      heading,
+      top: heading.getBoundingClientRect().top,
+      scroll: page.scrollTop,
+    });
+    let jump: ReturnType<typeof position> | undefined;
     let lastFocus = document.activeElement;
     // Include invitation links, which focus their heading directly.
     const focused = () => {
       lastFocus = document.activeElement;
       if (lastFocus instanceof HTMLHeadingElement && body.contains(lastFocus)) {
-        jump = {
-          heading: lastFocus,
-          top: lastFocus.getBoundingClientRect().top,
-        };
+        jump = position(lastFocus);
         setCurrent(lastFocus);
       }
     };
     let headings: HTMLHeadingElement[] = [];
     const track = () => {
-      if (!nav.offsetWidth) return;
       const top = page.scrollTop;
       // The last few sections can share the same scroll position. Keep the
       // requested one selected until it moves. Browser scroll anchoring can
@@ -111,10 +116,12 @@ export function SettingsLayout({
         jump?.heading.isConnected &&
         Math.abs(jump.heading.getBoundingClientRect().top - jump.top) <= 1
       ) {
+        jump.scroll = top;
         setCurrent(jump.heading);
         return;
       }
       jump = undefined;
+      if (!nav.offsetWidth) return;
       const edge = page.getBoundingClientRect().top + 64;
       const atEnd = top > 1 && top + page.clientHeight >= page.scrollHeight - 1;
       setCurrent(
@@ -124,6 +131,19 @@ export function SettingsLayout({
               (heading) => heading.getBoundingClientRect().top <= edge,
             ) ?? headings[0]),
       );
+    };
+    // A late section (e.g. team credits) can push the focused heading down
+    // without scrolling the page. Keep the jump until the person moves away.
+    const reflow = () => {
+      if (
+        jump &&
+        jump.heading === document.activeElement &&
+        Math.abs(page.scrollTop - jump.scroll) <= 1
+      ) {
+        revealSection(jump.heading);
+        jump = position(jump.heading);
+      }
+      track();
     };
     const read = () => {
       const next = Array.from(
@@ -137,7 +157,7 @@ export function SettingsLayout({
       headings = next;
       setSections(headings);
       if (!headings.length) setOpen(false);
-      track();
+      reflow();
     };
     read();
     const changes = new MutationObserver(read);
@@ -166,7 +186,7 @@ export function SettingsLayout({
             else menu.focus();
           }
         }
-        track();
+        reflow();
         revealCurrent(nav);
       });
     };

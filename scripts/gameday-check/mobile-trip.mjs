@@ -16,6 +16,54 @@ const now = Date.parse("2026-12-11T01:15:00Z") / 1000;
 const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
+async function accountDuringLoad(page, url) {
+  await page.setViewportSize({ width: 856, height: 570 });
+  const heading = page.getByRole("heading", { name: "Account", exact: true });
+  const active = page.locator('.personal-index [aria-current="location"]');
+  const scroll = page.locator(".app-page");
+  for (const scrollAway of [false, true]) {
+    const credits = Promise.withResolvers();
+    await page.route(
+      "**/api/gameday/credits**",
+      async (route) => {
+        await credits.promise;
+        await route.fallback();
+      },
+      { times: 1 },
+    );
+    let top;
+    try {
+      await page.goto(`${url}&tab=account`);
+      await heading.and(page.locator(":focus")).waitFor();
+      await active.and(button(page, "Jump to Account")).waitFor();
+      await button(page, "Add email").waitFor();
+      top = await heading.evaluate((el) => el.getBoundingClientRect().top);
+      if (scrollAway) {
+        await scroll.evaluate((el) =>
+          el.scrollTo({ top: 0, behavior: "instant" }),
+        );
+        await active.and(button(page, "Jump to Extra Usage")).waitFor();
+      }
+    } finally {
+      credits.resolve();
+    }
+    await button(page, "Credit rates").waitFor();
+    if (scrollAway) {
+      assert.equal(await scroll.evaluate((el) => el.scrollTop), 0);
+      await active.and(button(page, "Jump to Extra Usage")).waitFor();
+    } else {
+      await page.waitForFunction(
+        (before) =>
+          document.querySelector(".account-settings h2").getBoundingClientRect()
+            .top <=
+          before + 1,
+        top,
+      );
+      await active.and(button(page, "Jump to Account")).waitFor();
+    }
+  }
+}
+
 async function captain(h, size, platform, gameDay = "team") {
   const game = h.lineupGame({
     now,
@@ -468,6 +516,7 @@ export async function run(h, size) {
       assert.equal(tripReads, 0);
       assert.deepEqual(account.writes, []);
       await h.shot(web, "web-manager-settings");
+      await accountDuringLoad(web.page, settings);
     } finally {
       await web.context.close();
     }
