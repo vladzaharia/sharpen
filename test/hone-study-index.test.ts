@@ -1177,6 +1177,7 @@ describe("Replay study rechecks", () => {
     });
     await evictDurableObject(workshop());
     expect(await next()).toBe(1);
+    const report = vi.spyOn(console, "log").mockImplementation(() => {});
     const updated = await step(now + 500);
     expect(updated).toMatchObject({
       id: first.id,
@@ -1198,6 +1199,17 @@ describe("Replay study rechecks", () => {
     expect(withdrawn.id).toBe(first.id);
     expect(JSON.parse(withdrawn.lessons ?? "null")).toEqual(
       JSON.parse(first.lessons ?? "null"),
+    );
+    const messages = report.mock.calls.map(([message]) => message);
+    report.mockRestore();
+    expect(messages).toEqual(
+      [1, 0].map((teamReads) =>
+        JSON.stringify({
+          event: "scrimmage_observations_updated",
+          teamReads,
+          positions: 0,
+        }),
+      ),
     );
   });
 

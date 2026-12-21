@@ -353,6 +353,9 @@ describe("Findings and coaching from team film", () => {
     };
     const screen = html(p);
     expect(screen).toContain("The wingers turn");
+    expect(screen).not.toContain(" · Visitors</option>");
+    b.opponent = "Wings";
+    expect(html(p)).toContain(" · Wings</option>");
     expect(screen).toContain("Watch 0:05");
     expect(screen).toContain("Three-stride launch");
     expect(screen).not.toMatch(

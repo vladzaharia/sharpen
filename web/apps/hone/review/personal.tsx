@@ -694,7 +694,7 @@ export function PlayerReview({
         )}
         {session && (
           <ScrimmageFilm
-            key={date.id}
+            key={`film-${date.id}`}
             session={session}
             surface={surface}
             linkedNumber={review?.number}

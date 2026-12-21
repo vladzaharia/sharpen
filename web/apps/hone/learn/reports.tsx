@@ -475,6 +475,17 @@ export function reportScope(props: Props) {
   return { key, archive, subject, goalies, picker, team };
 }
 
+// Don't truncate the date picker with the same opponent on every row.
+function footageOptions(dates: { id: string; at: number; title: string }[]) {
+  const when = recordingDates(dates.map((d) => d.at));
+  const compact =
+    dates.length > 1 && dates.every((d) => d.title === dates[0]?.title);
+  return dates.map((d) => ({
+    id: d.id,
+    name: compact ? when(d.at) : `${when(d.at)} · ${d.title}`,
+  }));
+}
+
 export function Reports({
   heading,
   scope,
@@ -496,7 +507,6 @@ export function Reports({
     (!filters.game || dated) &&
     !filters.topic
   ) {
-    const label = recordingDates(sessions.map((s) => s.startsAt));
     return (
       <>
         <div className="hl-report-head">
@@ -509,10 +519,13 @@ export function Reports({
                   disabled={busy}
                   value={filters.game ?? ""}
                   empty="Suggested"
-                  options={sessions.map((s) => ({
-                    id: scrimmageKey(s.date),
-                    name: `${label(s.startsAt)} · ${s.opponent}`,
-                  }))}
+                  options={footageOptions(
+                    sessions.map((s) => ({
+                      id: scrimmageKey(s.date),
+                      at: s.startsAt,
+                      title: s.opponent,
+                    })),
+                  )}
                   onChange={(e) =>
                     change({
                       subject: key,
@@ -563,7 +576,6 @@ export function Reports({
   }
   const result = sample(subject, filters.game);
   const { dates, date, findings, recap } = result;
-  const dateLabel = recordingDates(dates.map((d) => d.at));
   const selection = {
     ...result,
     subject:
@@ -593,10 +605,7 @@ export function Reports({
             <Field label="Footage">
               <Options
                 disabled={busy}
-                options={dates.map((d) => ({
-                  id: d.id,
-                  name: `${dateLabel(d.at)} · ${d.title}`,
-                }))}
+                options={footageOptions(dates)}
                 value={date?.id ?? ""}
                 empty="All dates"
                 onChange={(e) =>

@@ -1514,6 +1514,12 @@ async function savedInRally(t, traffic) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function skatingReview(t, traffic) {
   const { page } = t;
+  /** @type {string[]} */
+  const duplicateKeys = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && msg.text().includes("same key"))
+      duplicateKeys.push(msg.text());
+  });
   const back = button(page, "Back");
   await page
     .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
@@ -1642,6 +1648,7 @@ async function skatingReview(t, traffic) {
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });
   assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");
+  assert.deepEqual(duplicateKeys, []);
   assert.deepEqual(t.errors, []);
 }
 

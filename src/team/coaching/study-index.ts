@@ -68,6 +68,17 @@ export type StudyLessons = {
 };
 const batch = 8;
 
+// Confirm a private import or withdrawal without logging film, dates or jerseys.
+function reportObservations(data: Observations | undefined) {
+  console.log(
+    JSON.stringify({
+      event: "scrimmage_observations_updated",
+      teamReads: data?.team.length ?? 0,
+      positions: data?.positions.length ?? 0,
+    }),
+  );
+}
+
 function location(
   sql: Sql,
   guildId: string,
@@ -253,6 +264,7 @@ async function examine(
     progress: null,
     end,
     lessons: JSON.stringify(guide),
+    observations: guide.observations,
     motion: JSON.stringify(totals),
     eligible: totals.pairs.some((p) => p.seconds >= MIN_CONNECTED_SECONDS),
   };
@@ -342,6 +354,7 @@ export async function drainStudies(
             check.id,
             check.lease,
           );
+          if (result.observations) reportObservations(result.observations);
           return;
         }
         if (
@@ -369,6 +382,7 @@ export async function drainStudies(
             check.id,
             check.lease,
           );
+          reportObservations(observations);
           return;
         }
       }
@@ -502,6 +516,7 @@ export async function drainStudies(
       )
         refreshHone(sql, now(), work.team_id);
     });
+    if (result.observations) reportObservations(result.observations);
   } catch (error) {
     if (!active()) return;
     // Five attempts for incomplete recordings. A storage outage may retry
