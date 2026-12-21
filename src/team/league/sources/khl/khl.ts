@@ -273,6 +273,16 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
   }
 }
 
+// The two Kent venues are on the same road. Everett's two sheets share an
+// address but have different entrances. Expand only whole arena codes, so a
+// published name, sheet qualifier or free-form instruction survives intact.
+const arenaNames = new Map([
+  ["KVIC", "Kent Valley Ice Centre"],
+  ["SHOW", "accesso ShoWare Center"],
+  ["EVT COMM", "Everett Community Ice Rink"],
+  ["ANGEL", "Angel of the Winds Arena"],
+]);
+
 const REQUIRED = ["date", "time", "arena", "away team", "home team"];
 const FORFEIT = /^forfeit loss$/i;
 const GAME_REF = /\/scoresheet(?:-complete)?\/(\d+)|\/game\/(\d+)(?:\/|$)/;
@@ -323,6 +333,7 @@ export function parseScheduleCsv(text: string, ctx: ParseContext): SyncBatch {
       continue;
     }
     seen.add(gameRef);
+    const arena = at(row, "arena");
     const awayScore = at(row, "away score");
     const homeScore = at(row, "home score");
     const scored = isCount(awayScore) && isCount(homeScore);
@@ -335,7 +346,7 @@ export function parseScheduleCsv(text: string, ctx: ParseContext): SyncBatch {
       seasonRef: season,
       localDate,
       localTime,
-      rink: at(row, "arena"),
+      rink: arenaNames.get(arena) ?? arena,
       home: { name: home },
       away: { name: away },
       status:

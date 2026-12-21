@@ -28,13 +28,17 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
+import {
+  arenaWeek,
+  dropInWeek,
+  fakeRinks,
+  seattleStatuses,
+} from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
 const SP_CHANNEL = "100000000000000777";
 const DI_CHANNEL = "100000000000000778";
-const RINKS = SEATTLE.rinks.map((r) => r.id);
 /** Sunday evening in Seattle: the week is posted and nothing has started. */
 const SUNDAY = "2026-12-14T02:00:00Z";
 const MAYA = "100000000000000501";
@@ -45,14 +49,7 @@ const snapshot = (from: string): WeekSnapshot => ({
   from,
   sessions: from === WEEK ? feed.sessions : [],
   version: `${from}:${JSON.stringify(feed.sessions.map((s) => s.spots?.left))}`,
-  rinks: RINKS.flatMap((id) =>
-    (["stick-puck", "drop-in"] as const).map((kind) => ({
-      id,
-      kind,
-      fetchedAt: 1_700_000_000_000,
-      stale: false,
-    })),
-  ),
+  rinks: seattleStatuses(),
 });
 const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });
 

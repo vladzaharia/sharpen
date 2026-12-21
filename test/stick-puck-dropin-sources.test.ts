@@ -454,7 +454,7 @@ describe("classify", () => {
 
 describe("planning", () => {
   const range = { from: "2026-12-01", to: "2026-12-15" };
-  it("plans six requests with their kinds", () => {
+  it("plans each request with the supported kinds", () => {
     const requests = planPack(SEATTLE, range);
     const sno = ["snoking-kirkland", "snoking-renton", "snoking-snoqualmie"];
     expect(requests.map((r) => [r.key, r.kinds, r.rinkIds])).toEqual([
@@ -464,6 +464,7 @@ describe("planning", () => {
       ["daysmart:drop-in:snoking:9:", ["drop-in"], sno],
       ["rectimes:ova", BOTH, ["olympicview", "lynnwood"]],
       ["bond:everett-community-ice-rink", BOTH, ["everett"]],
+      ["woocommerce:kent-valley", ["stick-puck"], ["kent-valley"]],
     ]);
     const params = (key: string) =>
       new URL(requests.find((r) => r.key === key)?.url ?? "").searchParams;
@@ -527,13 +528,17 @@ describe("keys", () => {
 });
 
 describe("Seattle pack", () => {
-  it("every rink lists drop-ins; Sno-King's link ends event_type=9", () => {
+  it("only Kent Valley lists Stick and Puck alone", () => {
     for (const rink of SEATTLE.rinks) {
-      expect(rink.dropIn).toBeDefined();
-      expect(rinkKinds(rink)).toEqual(["stick-puck", "drop-in"]);
+      expect(rinkKinds(rink)).toEqual(
+        rink.id === "kent-valley" ? ["stick-puck"] : BOTH,
+      );
       expect(rinkSource(rink, "drop-in")).toBe(rink.dropIn);
       expect(rinkSource(rink, "stick-puck")).toBe(rink.source);
     }
+  });
+
+  it("links to Sno-King drop-ins with event_type=9", () => {
     for (const rink of SEATTLE.rinks.filter((r) => r.id.startsWith("snoking")))
       expect(rink.dropInUrl?.endsWith("event_type=9")).toBe(true);
   });

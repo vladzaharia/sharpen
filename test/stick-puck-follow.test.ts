@@ -42,7 +42,12 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
+import {
+  arenaWeek,
+  dropInWeek,
+  fakeRinks,
+  seattleStatuses,
+} from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -84,14 +89,7 @@ const snapshotOf = (from: string, sessions: Session[]): WeekSnapshot => ({
   from,
   sessions,
   version: `v${sessions.length}:${from}`,
-  rinks: RINKS.flatMap((id) =>
-    (["stick-puck", "drop-in"] as const).map((kind) => ({
-      id,
-      kind,
-      fetchedAt: 1_700_000_000_000,
-      stale: false,
-    })),
-  ),
+  rinks: seattleStatuses(),
 });
 const everySession = () => RINKS.flatMap((id) => arenaWeek(id, 0).sessions);
 const everyDropIn = () => RINKS.flatMap((id) => dropInWeek(id, 0).sessions);
@@ -189,7 +187,7 @@ describe("following and posting", () => {
     vi.setSystemTime(at("2026-12-14T15:00:00Z"));
   });
 
-  it("existing Seattle servers keep all seven arenas after the migration", async () => {
+  it("existing Seattle servers follow the entire pack after the migration", async () => {
     await configure();
     await inCore((core) => {
       const sql = core.storage.sql;
@@ -209,13 +207,41 @@ describe("following and posting", () => {
       );
     });
     await pass();
-    expect(sent("POST")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(RINKS.length);
+  });
+
+  it("adds only the Stick and Puck post when following Kent Valley beside a two-kind rink", async () => {
+    feed.sessions = [...everySession(), ...everyDropIn()];
+    await follows({ rinks: ["everett"] }, { dropInChannelId: OTHER });
+    await pass();
+    const everett = await messagesOf("everett");
+    expect(everett).toHaveLength(2);
+    calls.length = 0;
+    await follows(
+      { rinks: ["everett", "kent-valley"] },
+      { dropInChannelId: OTHER },
+    );
+    await pass();
+    expect(sent("POST").map((call) => call.url)).toEqual([
+      expect.stringContaining(`/channels/${CHANNEL}/messages`),
+    ]);
+    expect(
+      (await posts())
+        .filter((p) => p.active)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([
+      `di:${WEEK}:everett`,
+      `sp:${WEEK}:everett`,
+      `sp:${WEEK}:kent-valley`,
+    ]);
+    expect(await messagesOf("everett")).toEqual(everett);
   });
 
   it("unfollowing an arena deletes its messages and no other; following posts it in the next pass", async () => {
     await configure();
     await pass();
-    expect(sent("POST")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(RINKS.length);
     const kraken = await messagesOf("kraken");
     expect(kraken.length).toBeGreaterThan(0);
     calls.length = 0;
@@ -223,7 +249,7 @@ describe("following and posting", () => {
     await pass();
     expect(deleted()).toEqual(kraken);
     expect(sent("POST")).toHaveLength(0);
-    expect((await messagesOf()).length).toBe(6);
+    expect(await messagesOf()).toHaveLength(RINKS.length - 1);
     calls.length = 0;
     await follows({ all: true });
     await pass();
@@ -277,7 +303,7 @@ describe("following and posting", () => {
     await configure();
     await pass();
     const all = await messagesOf();
-    expect(all).toHaveLength(7);
+    expect(all).toHaveLength(RINKS.length);
     calls.length = 0;
     await follows({});
     await pass();
@@ -701,9 +727,11 @@ describe("a rink that lists one kind", () => {
       [DROP_ONLY]: ["drop-in"],
       [STICK_ONLY]: ["stick-puck"],
     });
-    expect(await kindsOf(["stick-puck"])).toMatchObject({
-      [DROP_ONLY]: [],
+    expect(await kindsOf(["stick-puck"])).toEqual({
       [STICK_ONLY]: ["stick-puck"],
+    });
+    expect(await kindsOf(["drop-in"])).toEqual({
+      [DROP_ONLY]: ["drop-in"],
     });
   });
 

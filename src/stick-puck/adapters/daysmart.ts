@@ -558,7 +558,7 @@ export function parseGames(
     }
     if (changed === null) skip(game.id, "no change time");
     // A pack rink only when the game is on one of its surfaces or in its facility.
-    const rink = mine.find((r) => {
+    const localRink = mine.find((r) => {
       const source = sourceOf(r, "stick-puck");
       return (
         (facilityOf(source) !== undefined &&
@@ -566,12 +566,17 @@ export function parseGames(
         (r.surfaces !== undefined && Object.hasOwn(r.surfaces, sheet.name))
       );
     });
+    // Away games can be at a pack rink served by a different booking system.
+    // Only an unambiguous facility name can identify it across systems.
+    const venue = facilities.get(String(sheet.facilityId));
+    const named =
+      !localRink && venue ? pack.rinks.filter((r) => r.name === venue) : [];
+    const rink = localRink ?? (named.length === 1 ? named[0] : undefined);
     events.push({
       id: `${company}:${game.id}`,
       startsAt,
       endsAt,
-      rink:
-        rink?.name ?? facilities.get(String(sheet.facilityId)) ?? sheet.name,
+      rink: rink?.name ?? venue ?? sheet.name,
       rinkId: rink?.id ?? null,
       sheet: rink?.surfaces?.[sheet.name] ?? sheet.name,
       home,

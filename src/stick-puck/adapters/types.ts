@@ -76,7 +76,13 @@ type AdapterBase<Id extends string, C extends { adapter: Id }> = {
   /** Days ahead the system lists, counted from today (1 = today only). Absent: it lists the whole range. */
   listsDays?: number;
   /** The last date (pack-local ISO) this response lists, when the source says it. Null: no statement. */
-  listedThrough?(body: string, request: SourceRequest): string | null;
+  listedThrough?(
+    body: string,
+    request: SourceRequest,
+    headers?: Headers,
+  ): string | null;
+  /** An exhaustive catalog also withdraws old rows after its last published date. */
+  replacesRange?: boolean;
   /** Each request carries `adapter: id`. */
   plan(rinks: Rink[], range: DateRange): SourceRequest[];
   /** Throws on an unreadable payload. */

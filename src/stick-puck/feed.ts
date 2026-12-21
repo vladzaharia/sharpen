@@ -1230,7 +1230,16 @@ export class RinkFeed extends DurableObject<Env> {
         pack,
         cursor.request.kinds ?? ["stick-puck"],
       );
-      this.store(pack, cursor, pairs, sessions, adapter, body, now);
+      this.store(
+        pack,
+        cursor,
+        pairs,
+        sessions,
+        adapter,
+        body,
+        result.headers,
+        now,
+      );
     } catch {
       this.dropCursor(key);
       this.failRequest(pack, cursor.request, "unreadable", undefined, now);
@@ -1261,6 +1270,7 @@ export class RinkFeed extends DurableObject<Env> {
     sessions: Session[],
     adapter: ReturnType<typeof adapterFor>,
     body: string,
+    headers: Headers,
     now: number,
   ) {
     const lo = dayStart(cursor.from, pack.timeZone);
@@ -1269,10 +1279,11 @@ export class RinkFeed extends DurableObject<Env> {
     const declared =
       adapter.listsDays !== undefined || adapter.listedThrough !== undefined;
     const through =
-      adapter.listedThrough?.(body, cursor.first ?? cursor.request) ?? null;
+      adapter.listedThrough?.(body, cursor.first ?? cursor.request, headers) ??
+      null;
     this.ctx.storage.transactionSync(() => {
       for (const { rinkId, kind } of pairs) {
-        // The last day the source lists: a day after it is not listed yet, and its rows from an earlier, longer listing stay.
+        // A rolling window can shrink without withdrawing rows beyond its new horizon.
         const reach = [
           cursor.to,
           adapter.listsDays === undefined
@@ -1288,9 +1299,10 @@ export class RinkFeed extends DurableObject<Env> {
           .at(-1);
         // A session it returned is listed.
         const listedTo = returned && returned > reach ? returned : reach;
-        const listedHi = declared
-          ? dayStart(addDays(listedTo, 1), pack.timeZone)
-          : hi;
+        const listedHi =
+          declared && !adapter.replacesRange
+            ? dayStart(addDays(listedTo, 1), pack.timeZone)
+            : hi;
         this.sql.exec(
           "DELETE FROM sessions WHERE rink_id=? AND kind=? AND starts_at>=? AND starts_at<?",
           rinkId,

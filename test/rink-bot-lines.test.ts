@@ -19,7 +19,7 @@ const SPOTS = "for the spots left in each session";
 it("names the systems of the registered packs and says what it asks of each", () => {
   expect(botLines()).toEqual({
     rinkSites:
-      "DaySmart Recreation, RecTimes, Bond Sports, UBC Recreation, Showpass, PerfectMind and ActiveNet",
+      "DaySmart Recreation, RecTimes, Bond Sports, UBC Recreation, Showpass, PerfectMind, ActiveNet and WooCommerce",
     rinkHourly: `, except DaySmart Recreation, which it asks every hour in Seattle ${SPOTS}, and every hour for the league games of teams that use Sharpen and, when a manager adds a team, for that team by name`,
     rinkWaits:
       "After an error from DaySmart Recreation it waits at least an hour before asking for that schedule, those games or that team again. After an error from UBC Recreation, PerfectMind or ActiveNet it waits at least an hour before asking for that schedule again.",

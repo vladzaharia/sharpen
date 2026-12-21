@@ -60,6 +60,19 @@ describe("sha256", () => {
 });
 
 describe("schedule CSV", () => {
+  it.each([
+    ["KVIC", "Kent Valley Ice Centre"],
+    ["SHOW", "accesso ShoWare Center"],
+    ["EVT COMM", "Everett Community Ice Rink"],
+    ["ANGEL", "Angel of the Winds Arena"],
+    ["SHOW - team entrance", "SHOW - team entrance"],
+    ["Kent Valley Ice Centre", "Kent Valley Ice Centre"],
+    ["OTHER", "OTHER"],
+  ])("keeps a distinct venue for %s", (code, name) => {
+    const schedule = csvSample.replace("KCI VMFH Rink", code);
+    expect(parseScheduleCsv(schedule, {}).games?.[0]?.rink).toBe(name);
+  });
+
   it("parses the sample", () => {
     const batch = parseScheduleCsv(csvSample, { seasonRef: "2143" });
     expect(batch.coverage).toEqual({ season: "2143", complete: true });

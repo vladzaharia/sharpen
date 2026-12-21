@@ -19,7 +19,6 @@ import { localDate, zonedEpoch } from "../src/stick-puck/time";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
 import {
-  ARENA_SESSIONS,
   arenaWeek,
   dropInWeek,
   goerIds,
@@ -425,15 +424,7 @@ describe("continuation split", () => {
   };
 
   it("every arena with no goers is one message", () => {
-    for (const id of [
-      "snoking-renton",
-      "snoking-kirkland",
-      "snoking-snoqualmie",
-      "kraken",
-      "lynnwood",
-      "everett",
-      "olympicview",
-    ]) {
+    for (const { id } of SEATTLE.rinks) {
       const week = arenaWeek(id, 0);
       expect(partsFor(week, 1)).toBe(1);
       within(all(week));
@@ -777,7 +768,7 @@ describe("drop-in lines", () => {
   });
 
   it("a full drop-in week fits, split on whole days with each spots and going line kept to its session", () => {
-    for (const rinkId of Object.keys(ARENA_SESSIONS))
+    for (const { id: rinkId } of SEATTLE.rinks.filter((r) => r.dropIn))
       for (const goers of [
         [0, 0],
         [3, 0],

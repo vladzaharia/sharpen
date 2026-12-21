@@ -345,7 +345,6 @@ export function schedulePayload({
       through: iceplex,
       urls: {
         "stick-puck": "https://glacier.example/stick",
-        "drop-in": "https://glacier.example/drop",
       },
     });
   }
@@ -596,15 +595,17 @@ export function calendarIcePayload({
       rinkId,
       name,
       region,
-      listings: types.map((kind) => ({
-        kind,
-        url: urls[kind],
-        weeks: weeks.map((date) => ({
-          monday: date.toString(),
-          through: [knownThrough, date.add({ days: 6 }).toString()].sort()[0],
-          stale: false,
+      listings: types
+        .filter((kind) => urls[kind])
+        .map((kind) => ({
+          kind,
+          url: urls[kind],
+          weeks: weeks.map((date) => ({
+            monday: date.toString(),
+            through: [knownThrough, date.add({ days: 6 }).toString()].sort()[0],
+            stale: false,
+          })),
         })),
-      })),
     })),
   };
 }

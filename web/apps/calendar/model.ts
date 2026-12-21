@@ -45,7 +45,12 @@ export type CalendarIceFilter = {
 export type CalendarIce = {
   items: CalendarItem[];
   types: IceKind[];
-  arenas: { rinkId: string; name: string; region?: string }[];
+  arenas: {
+    rinkId: string;
+    name: string;
+    region?: string;
+    listings: { kind: IceKind }[];
+  }[];
   regions: { id: string; name: string }[];
   busy?: boolean;
   unavailable?: boolean | ((filter: CalendarIceFilter) => boolean);

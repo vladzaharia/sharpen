@@ -23,7 +23,12 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
+import {
+  arenaWeek,
+  dropInWeek,
+  fakeRinks,
+  seattleStatuses,
+} from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -41,14 +46,7 @@ const snapshot = (from: string): WeekSnapshot => ({
   from,
   sessions: from === WEEK ? feed.sessions : [],
   version: `${from}:${feed.sessions.length}`,
-  rinks: RINKS.flatMap((id) =>
-    (["stick-puck", "drop-in"] as const).map((kind) => ({
-      id,
-      kind,
-      fetchedAt: 1_700_000_000_000,
-      stale: false,
-    })),
-  ),
+  rinks: seattleStatuses(),
 });
 const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });
 
