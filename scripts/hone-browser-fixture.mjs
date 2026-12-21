@@ -28,7 +28,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, scouting?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -421,6 +421,7 @@ export async function mockHone(
     staff = false,
     tier,
     archive,
+    scouting,
     legacyLogs,
     learning,
     goalie,
@@ -439,6 +440,39 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff, jerseyFrames);
+  if (scouting) {
+    const side = data.evidence?.scouts[0];
+    const [recent, earlier] = side?.findings[0]?.games ?? [];
+    assert.ok(staff && data.evidence && side && recent && earlier);
+    // Only Inside pressure has film. Wide entries happened only against the Falcons.
+    const extra = /** @type {const} */ ([
+      ["scout0", 2, 1],
+      ["scout1", 0, 3],
+      ["scout11", 1, 2],
+      ["scout7", 2, 1],
+      ["scout3", 1, 1],
+    ]);
+    for (const [key, hits, prior] of extra) {
+      const unclear = hits ? 0 : 2;
+      side.findings.push({
+        key,
+        hits: hits + prior,
+        seen: 6,
+        unclear,
+        games: [
+          { ...recent, hits, seen: 3, unclear, clips: [] },
+          { ...earlier, hits: prior },
+        ],
+      });
+    }
+    data.evidence.matchups.push({
+      id: side.id,
+      name: side.name,
+      meetings: [{ id: recent.id, at: recent.at, title: side.name }],
+      findings: [],
+      units: [],
+    });
+  }
   if (legacyLogs) {
     assert.ok(!staff && data.plus);
     const at = now - 86400;

@@ -98,7 +98,14 @@ async function openDesk(ctx, desk) {
   await noPrices(page);
   await button(scouting, "Ice Hogs vs Blue Team").click();
   await scouting.getByRole("heading", { name: "Game review" }).waitFor();
-  await scouting.getByText(/^1 of 2 /).waitFor();
+  const sample = scouting.getByRole("button", {
+    name: /^Inside pressure/,
+    expanded: true,
+  });
+  await sample.getByText("1 of 2", { exact: true }).waitFor();
+  await sample
+    .getByText(/retrievals with a second forechecker in view/)
+    .waitFor();
   await noPrices(page);
   await button(scouting, "Back").click();
   await scouting.getByRole("heading", { name: "Scouting" }).waitFor();

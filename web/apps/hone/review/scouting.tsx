@@ -1,205 +1,130 @@
-import {
-  Button,
-  Empty,
-  ListRow,
-  Panel,
-  RowList,
-} from "../../../../packages/ui/src";
-import {
-  comparisonGames,
-  goalieCounters,
-} from "../../../../src/team/coaching/reads";
+import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
+import { recordingDates } from "../../../../src/team/coaching/practice-reads";
+import { benchCall } from "../../../../src/team/coaching/reads";
 import {
   type Finding,
   type Metric,
   type ScoutProfile,
   topics,
 } from "../../../../src/team/coaching/topics";
-import { motion } from "../../../../src/training/motion";
-import { dayLabel, plural } from "../../../team/format";
+import { GameFigures } from "../../../brand/game-figures";
+import { dayLabel, plural, stamp } from "../../../team/format";
 import { sampleScope } from "../card";
-import { DrillPreview } from "../lesson/preview";
-import { drillFor } from "../training-choice";
 import { Control } from "./control";
 import {
   count,
   directGames,
   forGame,
+  gameDates,
   matchup,
   meetings,
-  type Subject,
   type Surface,
   scout,
 } from "./model";
-import styles from "./scouting.css?url";
+import { GamePicker } from "./personal";
+import { retained, tendencies } from "./report-model";
+import { Plays, role, ScoutStyles } from "./tactics";
 
-export function ScoutStyles() {
-  return styles ? (
-    <link rel="stylesheet" href={styles} precedence="hone-scouting" />
-  ) : null;
-}
-
-export type Read = { finding: Finding; subject: Subject; game?: string };
-
-export function role(key: Metric) {
-  return motion[topics[key].scheme]?.show.role.replace(/^[A-Z0-9]+ · /, "");
-}
-
-export function DrillLink({
-  surface,
-  metric,
-  goalie = false,
-  target = false,
-}: {
-  surface: Surface;
-  metric: Metric;
-  goalie?: boolean;
-  target?: boolean;
-}) {
-  const drill = drillFor(metric, goalie);
-  if (!drill) return null;
-  const { i, x, detail } = drill;
-  return (
-    <>
-      <Button
-        variant="quiet"
-        className="hs-drill"
-        onClick={() => surface.practice(i, detail)}
-      >
-        <DrillPreview x={x} />
-        <span>
-          {x.title}
-          <span className="hr-meta">
-            {x.players} · {x.minutes} min
-          </span>
-        </span>
-      </Button>
-      {target && (
-        <p>
-          <strong>Target</strong> · {x.target}
-        </p>
-      )}
-    </>
-  );
-}
-
-export function Sample({ finding, game }: Pick<Read, "finding" | "game">) {
-  const scope = sampleScope(finding, !game);
-  return (
-    <p className="hr-meta">
-      <strong className="hr-count">{count(finding)}</strong> ·{" "}
-      {topics[finding.key].denom}
-      {scope && <span className="hr-meta">{scope}</span>}
-    </p>
-  );
-}
-
-export function Plays({
-  surface,
-  label,
-  items,
-}: {
-  surface: Surface;
-  label: string;
-  items: Read[];
-}) {
-  if (!items.length) return null;
-  return (
-    <>
-      <ScoutStyles />
-      <RowList label={label} className="hs-plays">
-        {items.map(({ finding, subject, game }) => {
-          const { key } = finding;
-          const topic = topics[key];
-          const scouting = subject.kind === "scout";
-          const keeper = scouting && goalieCounters[key];
-          const games = game
-            ? finding.games.filter((g) => g.id === game)
-            : comparisonGames(finding);
-          const watch = game
-            ? games[0]?.clips.find((c) => !scouting || c.matched)?.id
-            : undefined;
-          const clips = games.reduce((n, g) => n + g.clips.length, 0);
-          const link = watch
-            ? "Watch clip"
-            : clips
-              ? plural(clips, "clip")
-              : "Examples";
-          return (
-            <li key={`${subject.kind}-${key}`}>
-              <div className="hs-observation">
-                <h3>
-                  <Button
-                    variant="quiet"
-                    className="hs-open"
-                    aria-label={`${topic.name} · ${link} · ${label}`}
-                    onClick={() =>
-                      surface.open({ name: "film", key, subject, game, watch })
-                    }
-                  >
-                    <span>{topic.name}</span>
-                    <span>{link}</span>
-                  </Button>
-                </h3>
-                <Sample finding={finding} game={game} />
-                {finding.hits > 0 && <p>{topic.observed}</p>}
-              </div>
-              <div className="hs-replies">
-                <div className="hs-answer">
-                  <strong>{role(key)}</strong>
-                  <p>{topic.action}</p>
-                  {scouting && topic.more && (
-                    <p className="hr-meta">{topic.more}</p>
-                  )}
-                </div>
-                <DrillLink surface={surface} metric={key} />
-                {keeper && (
-                  <>
-                    <div className="hs-answer">
-                      <strong>Goalie</strong>
-                      <p>{keeper.action}</p>
-                    </div>
-                    <DrillLink surface={surface} metric={key} goalie />
-                  </>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </RowList>
-    </>
-  );
-}
-
-function RecentGames({
-  surface,
-  side,
-}: {
-  surface: Surface;
-  side?: ScoutProfile;
-}) {
-  const { data, open } = surface;
-  const games = meetings(data.evidence?.scouts ?? []).filter(
-    (g) => !side || g.sides.some((s) => s.id === side.id),
-  );
+function RecentGames({ surface }: { surface: Surface }) {
+  const games = meetings(surface.data.evidence?.scouts ?? []);
   if (!games.length) return null;
+  const when = recordingDates(games.map((g) => g.at));
   return (
     <section className="hr-tight">
       <h2>Recent games</h2>
       <RowList label="Recent games" cells={{ last: true }}>
-        {games.map((g) => (
-          <ListRow
-            key={g.id}
-            name={`${g.sides[0]?.name} vs ${g.title}`}
-            meta={dayLabel(g.at)}
-            open={
-              <button
-                type="button"
-                onClick={() => open({ name: "meeting", game: g.id })}
-              />
-            }
-          />
-        ))}
+        {games.map((g) => {
+          const clips = retained(g.sides.flatMap((s) => tendencies(s, g.id)));
+          return (
+            <ListRow
+              key={g.id}
+              name={`${g.sides[0]?.name} vs ${g.title}`}
+              meta={[when(g.at), clips ? plural(clips, "clip") : undefined]
+                .filter(Boolean)
+                .join(" · ")}
+              open={
+                <button
+                  type="button"
+                  onClick={() => surface.open({ name: "meeting", game: g.id })}
+                />
+              }
+            />
+          );
+        })}
+      </RowList>
+    </section>
+  );
+}
+
+function Figures({ games, findings }: { games: number; findings: Finding[] }) {
+  const looks = findings.filter((f) => f.hits > 0).length;
+  const clips = retained(findings);
+  return (
+    <GameFigures
+      items={[
+        { label: games === 1 ? "Game" : "Games", value: games },
+        { label: looks === 1 ? "Finding" : "Findings", value: looks },
+        { label: clips === 1 ? "Clip" : "Clips", value: clips },
+      ]}
+    />
+  );
+}
+
+function NextOpponent({
+  surface,
+  side,
+  at,
+}: {
+  surface: Surface;
+  side: ScoutProfile;
+  at: number;
+}) {
+  const { open } = surface;
+  const report = { name: "opponent", id: side.id } as const;
+  return (
+    <section className="hr-tight">
+      <h2>Upcoming opponent</h2>
+      <div className="hr-spread">
+        <h3>{side.name}</h3>
+        <span className="hr-meta">{dayLabel(at)}</span>
+      </div>
+      <Figures games={side.played} findings={side.findings} />
+      <Button variant="primary" onClick={() => open(report)}>
+        Scouting report
+      </Button>
+      <RowList label={side.name} cells={{ last: true }}>
+        {side.findings.slice(0, 3).map((f) => {
+          const topic = topics[f.key];
+          return (
+            <ListRow
+              key={f.key}
+              name={
+                <span className="hr-spread">
+                  {topic.name}
+                  <strong className="hr-count">{count(f)}</strong>
+                </span>
+              }
+              meta={
+                <>
+                  <span className="hr-meta">
+                    {topic.denom} · {sampleScope(f)}
+                  </span>
+                  <span className="hr-body">{topic.observed}</span>
+                  <span className="hr-body">
+                    <strong>{role(f.key)} · </strong>
+                    {benchCall(f.key)}
+                  </span>
+                </>
+              }
+              open={
+                <button
+                  type="button"
+                  onClick={() => open({ ...report, key: f.key })}
+                />
+              }
+            />
+          );
+        })}
       </RowList>
     </section>
   );
@@ -209,43 +134,19 @@ export function Scouting({ surface }: { surface: Surface }) {
   const { data, open } = surface;
   const scouts = data.evidence?.scouts ?? [];
   const next = data.next;
-  const opponent =
+  const upcoming =
     next && (next.kind === "game" || next.kind === "playoff")
       ? scout(data, next.opponent)
       : undefined;
-  const first = opponent?.findings[0];
-  const others = first ? scouts.filter((side) => side !== opponent) : scouts;
+  const others = scouts.filter((s) => s !== upcoming);
   if (!scouts.length) return <Empty>No scouting reports yet.</Empty>;
   return (
     <div className="hr-grid">
+      <ScoutStyles />
+      {next && upcoming && (
+        <NextOpponent surface={surface} side={upcoming} at={next.startsAt} />
+      )}
       <div className="hr-stack">
-        {next && opponent && first && (
-          <section className="hr-tight">
-            <h2>Upcoming opponent</h2>
-            <Panel>
-              <div className="hr-spread">
-                <h3>{opponent.name}</h3>
-                <span className="hr-meta">{dayLabel(next.startsAt)}</span>
-              </div>
-              <Plays
-                surface={surface}
-                label={opponent.name}
-                items={[
-                  {
-                    finding: first,
-                    subject: { kind: "scout", id: opponent.id },
-                  },
-                ]}
-              />
-              <Button
-                variant="primary"
-                onClick={() => open({ name: "opponent", id: opponent.id })}
-              >
-                Opponent brief
-              </Button>
-            </Panel>
-          </section>
-        )}
         {others.length > 0 && (
           <section className="hr-tight">
             <h2>Opponents</h2>
@@ -254,7 +155,7 @@ export function Scouting({ surface }: { surface: Surface }) {
                 <ListRow
                   key={s.id}
                   name={s.name}
-                  meta={`${plural(s.played, "game")} · Through ${dayLabel(s.last)}`}
+                  meta={`${plural(s.played, "game")} · ${plural(s.findings.length, "finding")} · ${dayLabel(s.last)}`}
                   open={
                     <button
                       type="button"
@@ -266,61 +167,229 @@ export function Scouting({ surface }: { surface: Surface }) {
             </RowList>
           </section>
         )}
+        {upcoming && <RecentGames surface={surface} />}
       </div>
-      <RecentGames surface={surface} />
+      {!upcoming && <RecentGames surface={surface} />}
     </div>
   );
 }
 
-export function Opponent({ surface, id }: { surface: Surface; id: string }) {
-  const { data, open } = surface;
-  const side = scout(data, id);
-  if (!side) return <Empty>Scouting report unavailable</Empty>;
-  const direct = matchup(data, id);
-  const subject = { kind: "scout", id } as const;
+function ByGame({
+  surface,
+  side,
+  focus,
+}: {
+  surface: Surface;
+  side: ScoutProfile;
+  focus?: Finding;
+}) {
+  const dates = gameDates(side.findings);
+  const when = recordingDates(dates.map((d) => d.at));
   return (
-    <>
-      <div className="hr-spread">
-        <div className="hr-tight">
-          <h2>{side.name}</h2>
-          <p className="hr-meta">
-            {plural(side.played, "game")} · Through {dayLabel(side.last)}
-          </p>
-        </div>
-        {direct && directGames(direct).length > 0 && (
-          <Button onClick={() => open({ name: "match", id })}>
-            Head to head · {data.name}
-          </Button>
-        )}
-      </div>
-      <section className="hr-tight">
-        <h2>How to counter</h2>
-        <Plays
-          surface={surface}
-          label="Scouting"
-          items={side.findings.map((finding) => ({ finding, subject }))}
-        />
-      </section>
-      <RecentGames surface={surface} side={side} />
-    </>
+    <section className="hr-tight">
+      <h2>By game</h2>
+      {focus && <h3>{topics[focus.key].name}</h3>}
+      <RowList label="By game" cells={{ last: true }}>
+        {dates.map((date) => {
+          const row = focus?.games.find((g) => g.id === date.id);
+          const others = tendencies(side, date.id);
+          const clips = focus ? (row?.clips.length ?? 0) : retained(others);
+          return (
+            <ListRow
+              key={date.id}
+              name={
+                <span className="hr-spread">
+                  <span>
+                    {when(date.at)} · vs {date.title}
+                  </span>
+                  {row && row.seen > 0 && (
+                    <strong className="hr-count">{count(row)}</strong>
+                  )}
+                </span>
+              }
+              meta={
+                <>
+                  {row?.seen ? (
+                    <meter
+                      aria-hidden="true"
+                      min={0}
+                      max={row.seen}
+                      value={row.hits}
+                    />
+                  ) : null}
+                  <span className="hr-meta">
+                    {[
+                      focus &&
+                        (!row
+                          ? "No observations"
+                          : row.unclear
+                            ? `${row.unclear} unclear${row.seen ? ", excluded" : ""}`
+                            : ""),
+                      !focus &&
+                        plural(
+                          others.filter((f) => f.hits > 0).length,
+                          "finding",
+                        ),
+                      clips ? plural(clips, "clip") : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </>
+              }
+              open={
+                <button
+                  type="button"
+                  onClick={() =>
+                    surface.open({
+                      name: "opponent",
+                      id: side.id,
+                      game: date.id,
+                      key: row?.seen ? focus?.key : undefined,
+                    })
+                  }
+                />
+              }
+            />
+          );
+        })}
+      </RowList>
+    </section>
   );
 }
 
-export function Meeting({ surface, game }: { surface: Surface; game: string }) {
-  const { data, open } = surface;
+export function Opponent({
+  surface,
+  id,
+  game,
+  selected,
+  lead,
+}: {
+  surface: Surface;
+  id: string;
+  game?: string;
+  selected?: Metric | null;
+  lead?: Metric;
+}) {
+  const { data, open, select } = surface;
+  const side = scout(data, id);
+  if (!side) return <Empty>Scouting report unavailable</Empty>;
+  const dates = gameDates(side.findings);
+  const subject = { kind: "scout", id } as const;
+  const direct = matchup(data, id);
+  const headToHead =
+    direct && directGames(direct).some((g) => !game || g.id === game);
+  const rows = tendencies(side, game, lead);
+  const focus =
+    selected === undefined ? rows[0] : rows.find((f) => f.key === selected);
+  const bench =
+    !game &&
+    data.next?.opponent === id &&
+    (data.next.kind === "game" || data.next.kind === "playoff");
+  const change = (game?: string) => {
+    const carry =
+      focus && tendencies(side, game).some((f) => f.key === focus.key);
+    const key = carry ? focus?.key : undefined;
+    select({ name: "opponent", id, game, key, lead: key });
+  };
+  if (game && !dates.some((d) => d.id === game))
+    return (
+      <>
+        <Empty>Game unavailable</Empty>
+        <Button onClick={() => change()}>All games</Button>
+      </>
+    );
+  return (
+    <>
+      <ScoutStyles />
+      <div className="hs-heading">
+        <div className="hr-spread">
+          <div className="hr-tight">
+            <h2>{side.name}</h2>
+            {!game && (
+              <span className="hr-meta">Through {dayLabel(side.last)}</span>
+            )}
+          </div>
+          {bench && (
+            <Button onClick={() => open({ name: "prep", phase: 1 })}>
+              Bench cues
+            </Button>
+          )}
+        </div>
+        <GamePicker games={dates} all="All games" game={game} change={change} />
+      </div>
+      <div className="hr-grid hs-report">
+        <div className="hr-stack">
+          <section className="hr-tight">
+            <h2>How to counter</h2>
+            {selected && !focus && <Empty>Finding unavailable</Empty>}
+            {rows.length ? (
+              <Plays
+                key={game}
+                surface={surface}
+                label={side.name}
+                items={rows.map((finding) => ({ finding, subject, game }))}
+                selected={focus?.key ?? null}
+                choose={(key) =>
+                  select({ name: "opponent", id, game, key, lead })
+                }
+              />
+            ) : (
+              <Empty>No clear observations in this game.</Empty>
+            )}
+          </section>
+        </div>
+        <div className="hr-stack">
+          <Figures games={game ? 1 : side.played} findings={rows} />
+          <div className="hs-links">
+            {game && (
+              <Button onClick={() => open({ name: "meeting", game })}>
+                Game review
+              </Button>
+            )}
+            {headToHead && (
+              <Button onClick={() => open({ name: "match", id, game })}>
+                Head to head · {data.name}
+              </Button>
+            )}
+          </div>
+          {!game && <ByGame surface={surface} side={side} focus={focus} />}
+        </div>
+      </div>
+    </>
+  );
+}
+export function Meeting({
+  surface,
+  game,
+  reads,
+}: {
+  surface: Surface;
+  game: string;
+  reads?: Record<string, Metric | null>;
+}) {
+  const { data, open, select } = surface;
   const meeting = meetings(data.evidence?.scouts ?? []).find(
     (g) => g.id === game,
   );
   if (!meeting) return <Empty>Game unavailable</Empty>;
-  const direct = data.evidence?.matchups.find((m) =>
-    directGames(m).some((g) => g.id === game),
+  const direct = data.evidence?.matchups.find(
+    (m) =>
+      meeting.sides.some((side) => side.id === m.id) &&
+      directGames(m).some((g) => g.id === game),
   );
+  const ours = forGame(direct?.findings ?? [], game);
+  const selectFor = (id: string) => (key: Metric | null) =>
+    select({ name: "meeting", game, reads: { ...reads, [id]: key } });
+  const two = meeting.sides.length > 1 || ours.length > 0;
   return (
     <>
+      <ScoutStyles />
       <div className="hr-spread">
-        <p className="hr-meta">
-          {dayLabel(meeting.at)} · {meeting.sides[0]?.name} vs {meeting.title}
-        </p>
+        <span className="hr-meta">
+          {stamp(meeting.at)}
+          {!two && ` · vs ${meeting.title}`}
+        </span>
         {direct && (
           <Button onClick={() => open({ name: "match", id: direct.id, game })}>
             Head to head
@@ -328,46 +397,63 @@ export function Meeting({ surface, game }: { surface: Surface; game: string }) {
         )}
       </div>
       <Control times={data.evidence?.times} game={game} />
-      {meeting.sides.map((side) => {
-        const findings = forGame(side.findings, game).filter((f) => f.hits > 0);
-        const subject = { kind: "scout", id: side.id } as const;
-        return (
-          <section key={side.id} className="hr-stack">
-            <div className="hr-spread">
-              <h2>{side.name}</h2>
-              <Button
-                aria-label={`Opponent brief · ${side.name}`}
-                onClick={() => open({ name: "opponent", id: side.id })}
-              >
-                Opponent brief
-              </Button>
-            </div>
-            {findings.length ? (
-              <Plays
-                surface={surface}
-                label={side.name}
-                items={findings.map((finding) => ({ finding, subject, game }))}
-              />
-            ) : (
-              <Empty>No comparable plays.</Empty>
-            )}
+      <div className={two ? "hr-grid hs-sides" : "hr-stack"}>
+        {meeting.sides.map((side) => {
+          const findings = tendencies(side, game);
+          const subject = { kind: "scout", id: side.id } as const;
+          return (
+            <section key={side.id} className="hr-tight">
+              <div className="hr-spread hs-side">
+                <h2>{side.name}</h2>
+                <Button
+                  aria-label={`Scouting report · ${side.name}`}
+                  onClick={() =>
+                    open({
+                      name: "opponent",
+                      id: side.id,
+                      game,
+                      key: reads?.[side.id] ?? undefined,
+                    })
+                  }
+                >
+                  Scouting report
+                </Button>
+              </div>
+              {findings.length ? (
+                <Plays
+                  surface={surface}
+                  label={side.name}
+                  selected={reads?.[side.id]}
+                  choose={selectFor(side.id)}
+                  items={findings.map((finding) => ({
+                    finding,
+                    subject,
+                    game,
+                  }))}
+                />
+              ) : (
+                <Empty>No clear observations in this game.</Empty>
+              )}
+            </section>
+          );
+        })}
+        {direct && ours.length > 0 && (
+          <section className="hr-tight">
+            <h2 className="hs-side">{data.name}</h2>
+            <Plays
+              surface={surface}
+              label={data.name}
+              selected={reads?.ours}
+              choose={selectFor("ours")}
+              items={ours.map((finding) => ({
+                finding,
+                subject: { kind: "matchup", id: direct.id },
+                game,
+              }))}
+            />
           </section>
-        );
-      })}
-      {direct && (
-        <section className="hr-stack">
-          <h2>{data.name}</h2>
-          <Plays
-            surface={surface}
-            label={data.name}
-            items={forGame(direct.findings, game).map((finding) => ({
-              finding,
-              subject: { kind: "matchup", id: direct.id },
-              game,
-            }))}
-          />
-        </section>
-      )}
+        )}
+      </div>
     </>
   );
 }

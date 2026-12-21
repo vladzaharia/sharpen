@@ -1,6 +1,7 @@
 import type { PracticePerson } from "../../../../src/team/coaching/practice-api";
 import {
   type DateRow,
+  directGames,
   gameDates,
   goalieCounters,
   groupFindings,
@@ -13,7 +14,6 @@ import {
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import type {
   Finding,
-  Matchup,
   Metric,
   ScoutProfile,
 } from "../../../../src/team/coaching/topics";
@@ -23,6 +23,7 @@ export {
   benchReads,
   count,
   type DateRow,
+  directGames,
   firstShift,
   forGame,
   gameDates,
@@ -79,6 +80,7 @@ export type ReviewProps = {
   data: HoneData;
   staff: boolean;
   start: "prep" | "review" | "scouting" | "matchups" | "team" | "players";
+  opponentRef?: string;
   game?: string;
   player?: string;
   example?: FilmExample;
@@ -109,12 +111,25 @@ export type Subject =
   | { kind: "matchup"; id: string; unit?: string[] };
 
 export type Page =
-  | { name: "prep"; phase?: number }
+  | { name: "prep"; phase?: number; key?: Metric | null }
   | { name: "review"; player?: string; game?: string }
   | { name: "team" | "players" | "scouting" | "matchups"; game?: string }
-  | { name: "opponent"; id: string }
-  | { name: "meeting"; game: string }
-  | { name: "match"; id: string; game?: string; key?: Metric }
+  | {
+      name: "opponent";
+      id: string;
+      game?: string;
+      key?: Metric | null;
+      lead?: Metric;
+    }
+  | { name: "meeting"; game: string; reads?: Record<string, Metric | null> }
+  | {
+      name: "match";
+      id: string;
+      game?: string;
+      key?: Metric;
+      counter?: Metric | null;
+      other?: Metric | null;
+    }
   | {
       name: "film";
       subject: Subject;
@@ -145,6 +160,7 @@ export function reviewScope({
   data,
   staff,
   start,
+  opponentRef,
   game,
   player,
   example,
@@ -154,6 +170,7 @@ export function reviewScope({
     data.practice.self?.id,
     staff,
     start,
+    opponentRef,
     game,
     player,
     data.hone && data.plus,
@@ -321,13 +338,6 @@ export function meetings(scouts: ScoutProfile[]) {
   return [...list.values()].sort((a, b) => b.at - a.at);
 }
 
-export function directGames(match: Matchup) {
-  return gameDates([
-    ...match.findings,
-    ...match.units.flatMap((u) => u.findings),
-  ]);
-}
-
 // Restrict both the counter and its film room to head-to-head meetings.
 export function counterFindings(data: HoneData, id: string) {
   const match = matchup(data, id);
@@ -336,7 +346,7 @@ export function counterFindings(data: HoneData, id: string) {
   const direct = new Set(directGames(match).map((d) => d.id));
   return opponent.findings.flatMap((f) => {
     const games = f.games.filter((g) => direct.has(g.id));
-    if (!games.some((g) => g.hits > 0)) return [];
+    if (!games.some((g) => g.seen > 0)) return [];
     const total = games.reduce(
       (sum, g) => ({
         hits: sum.hits + g.hits,

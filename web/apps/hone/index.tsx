@@ -428,6 +428,9 @@ function Workspace({
           staff={staff}
           start={page === "example" ? "review" : page}
           example={selected}
+          opponentRef={
+            page === "scouting" || page === "matchups" ? detail : undefined
+          }
           game={page === "example" ? selected?.game : game}
           player={player}
           clip={clip}

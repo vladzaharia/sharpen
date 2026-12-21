@@ -15,6 +15,7 @@ import {
   type Surface,
 } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
+import { reportLink } from "./report-model";
 import styles from "./review.css?url";
 import { Meeting, Opponent, Scouting } from "./scouting";
 import { Brief, Team } from "./team";
@@ -24,10 +25,13 @@ function first({
   staff,
   game,
   player,
+  opponentRef,
   data,
   example,
 }: ReviewProps): Page {
   if (example) return example;
+  if (staff && opponentRef && (start === "scouting" || start === "matchups"))
+    return reportLink(data, start, opponentRef, game);
   switch (start) {
     case "prep":
       return { name: "prep" };
@@ -61,7 +65,7 @@ function title(page: Page, staff: boolean) {
     case "scouting":
       return "Scouting";
     case "opponent":
-      return "Opponent brief";
+      return "Scouting report";
     case "meeting":
       return "Game review";
     case "matchups":
@@ -74,7 +78,7 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
   switch (page.name) {
     case "prep":
       return surface.staff ? (
-        <Brief surface={surface} phase={page.phase} />
+        <Brief surface={surface} phase={page.phase} selected={page.key} />
       ) : (
         <Preparation surface={surface} />
       );
@@ -91,9 +95,17 @@ function screen(page: Page, surface: Surface, clip: ReviewProps["clip"]) {
     case "scouting":
       return <Scouting surface={surface} />;
     case "opponent":
-      return <Opponent surface={surface} id={page.id} />;
+      return (
+        <Opponent
+          surface={surface}
+          id={page.id}
+          game={page.game}
+          selected={page.key}
+          lead={page.lead}
+        />
+      );
     case "meeting":
-      return <Meeting surface={surface} game={page.game} />;
+      return <Meeting surface={surface} game={page.game} reads={page.reads} />;
     case "matchups":
       return <Matchups surface={surface} game={page.game} />;
     case "match":
@@ -171,7 +183,9 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   function open(next: Page) {
     stopPlayback();
     stack.current = [...stack.current, capture()];
-    show({ page: next, top: 0 });
+    const page =
+      next.name === "opponent" && next.key ? { ...next, lead: next.key } : next;
+    show({ page, top: 0 });
   }
 
   function back() {

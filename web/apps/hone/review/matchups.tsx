@@ -23,7 +23,7 @@ import {
   unitName,
 } from "./model";
 import { GamePicker } from "./personal";
-import { DrillLink, Plays, role, Sample, ScoutStyles } from "./scouting";
+import { DrillLink, Plays, role, Sample, ScoutStyles } from "./tactics";
 
 export function Matchups({
   surface,
@@ -96,8 +96,8 @@ export function Match({
     const f = u.findings.find((f) => f.key === key);
     return f ? [{ name: u.name, players: u.players, f }] : [];
   });
-  const counters = forGame(counterFindings(data, id), game).filter(
-    (f) => f.hits > 0,
+  const counters = forGame(counterFindings(data, id), game).sort(
+    (a, b) => Number(b.hits > 0) - Number(a.hits > 0),
   );
   const others = findings.filter((f) => f !== active && !keys.includes(f.key));
   return (
@@ -205,19 +205,30 @@ export function Match({
           </div>
         </Panel>
       ) : (
-        <Empty>No comparable plays.</Empty>
+        <Empty>No team observations for this matchup.</Empty>
       )}
       {opponent && (
         <div className="hr-spread">
-          {counters.length > 0 && <h2>How to counter</h2>}
-          <Button onClick={() => open({ name: "opponent", id })}>
-            Opponent brief · {opponent.name}
+          {counters.length > 0 && <h2>Against {opponent.name}</h2>}
+          <Button
+            onClick={() =>
+              open({
+                name: "opponent",
+                id,
+                game,
+                key: page.counter ?? undefined,
+              })
+            }
+          >
+            Scouting report · {opponent.name}
           </Button>
         </div>
       )}
       <Plays
         surface={surface}
         label="How to counter"
+        selected={page.counter}
+        choose={(counter) => select({ ...page, counter })}
         items={counters.map((finding) => ({
           finding,
           subject: { kind: "scout", id, direct: true },
@@ -228,6 +239,8 @@ export function Match({
       <Plays
         surface={surface}
         label="Other plays"
+        selected={page.other}
+        choose={(other) => select({ ...page, other })}
         items={others.map((finding) => ({ finding, subject, game }))}
       />
     </>

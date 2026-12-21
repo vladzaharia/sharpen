@@ -105,9 +105,13 @@ export function honeEntry(
     case "players":
       return { page: section, game, player };
     case "team":
+      return { page: section, game };
     case "scouting":
     case "matchups":
-      return { page: section, game };
+      // A saved report has its own club selector. Drop unrelated drill setups.
+      return detail && /^[a-f0-9]{16}(?:\.|$)/.test(detail)
+        ? { page: section, game, detail }
+        : { page: section, game };
     case "onice":
     case "goalies":
     case "path":

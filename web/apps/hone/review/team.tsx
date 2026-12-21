@@ -1,11 +1,12 @@
 import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
 import {
+  benchCall,
   goalieCounters,
   groupFindings,
   sharedCounters,
   teamReads,
 } from "../../../../src/team/coaching/reads";
-import { topics } from "../../../../src/team/coaching/topics";
+import { type Metric, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
 import { Control } from "./control";
@@ -21,7 +22,7 @@ import {
   scout,
 } from "./model";
 import { GamePicker } from "./personal";
-import { DrillLink, Plays, type Read, role, ScoutStyles } from "./scouting";
+import { DrillLink, Plays, type Read, role, ScoutStyles } from "./tactics";
 
 function Bench({ surface, items }: { surface: Surface; items: Read[] }) {
   return (
@@ -36,12 +37,15 @@ function Bench({ surface, items }: { surface: Surface; items: Read[] }) {
           <ListRow
             key={key}
             name={
-              <span className="hr-spread">
-                {topics[key].name}
-                <span>{role(key)}</span>
+              <span className="hs-position">
+                <strong>{role(key)}</strong>
+                <span className="hr-meta">
+                  {subject.kind === "scout" ? "Their" : "Our"}{" "}
+                  {topics[key].name.toLowerCase()}
+                </span>
               </span>
             }
-            meta={<span className="hs-call">{topics[key].action}</span>}
+            meta={<span className="hs-call">{benchCall(key)}</span>}
             action={
               keeper &&
               subject.kind === "scout" && (
@@ -80,9 +84,11 @@ const phases = ["Before", "Bench", "After"];
 export function Brief({
   surface,
   phase,
+  selected,
 }: {
   surface: Surface;
   phase?: number;
+  selected?: Metric | null;
 }) {
   const { data, open, select } = surface;
   const { next, last, evidence } = data;
@@ -161,6 +167,8 @@ export function Brief({
                 surface={surface}
                 label={after ? "After the game" : "Before the game"}
                 items={cues}
+                selected={selected}
+                choose={(key) => select({ name: "prep", phase: active, key })}
               />
             )
           ) : (
