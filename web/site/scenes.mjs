@@ -118,15 +118,15 @@ export const scenes = [
       title: "Game day",
       copy: "At noon, players who are In get the rink, room and jersey by DM. Once the lineup is published, they get their spot too.",
       description:
-        "The latch turns on room 3. The door swings open under the rink 2 sign, revealing Sam’s teal number 7 sweater.",
+        "The illustration shows a Rink 2 sign. The door marked Room 3 swings open to reveal Sam’s teal number 7 sweater.",
     },
     sheet: {
       title: "Give Sam the room number",
       copy: "Rink, room, sweater. Sam gets the details at noon. His line assignment follows when the Captains publish it.",
       description:
-        "Sam’s game-day ticket unfolds to show Kirkland rink 2, locker room 3 and his dark number 7 jersey.",
+        "Sam’s game-day ticket unfolds to show Iceplex, Rink 2, locker room 3 and his dark number 7 jersey.",
       art: `<div class="paper-head"><b>Game-day pass</b><span>Thu, Dec 17</span></div>
-        <div class="admit"><div><span>Kirkland</span><b>Rink 2</b><small>Sam · Dark jersey 7</small></div>
+        <div class="admit"><div><span>Iceplex</span><b>Rink 2</b><small>Sam · Dark jersey 7</small></div>
         <div class="ticket-stub"><span>Room</span><b>3</b></div></div>`,
     },
   },

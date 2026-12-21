@@ -123,7 +123,7 @@ function games(h) {
     endsAt: end,
     date: "2026-12-17",
     time: "21:30",
-    rink: "Kirkland, Rink 2",
+    rink: "Iceplex, Rink 2",
     lockerRoom: "3",
     jersey: "dark",
     roster: {

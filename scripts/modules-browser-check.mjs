@@ -999,7 +999,7 @@ try {
                 kind: "game",
                 status: score ? "final" : "scheduled",
                 home: 1,
-                rink: "Kirkland Rink 2",
+                rink: "Sno-King Kirkland",
                 locker_room: "3",
                 jersey: "dark",
                 season: null,
@@ -1057,7 +1057,7 @@ try {
           const hero = page.locator(".game-hero");
           await hero.getByText("Home ·", { exact: true }).waitFor();
           const guide = hero.getByRole("link", {
-            name: "Rink guide, Kirkland Rink 2",
+            name: "Rink guide, Sno-King Kirkland",
           });
           await guide.waitFor();
           const href = new URL(await guide.getAttribute("href"), origin);

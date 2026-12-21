@@ -229,6 +229,41 @@ const screens = [
   },
   {
     ...promotion,
+    name: "widget-video",
+    file: "admin-widget-video",
+    act: async (p) => {
+      await p.setViewportSize({ width: 1440, height: 960 });
+      await choose(p, "Material", "Widget video");
+      await choose(p, "Phone", "Android");
+      const film = p.getByLabel("Next game widgets · Android", { exact: true });
+      await film.waitFor();
+      await p.waitForFunction(() => {
+        const video = document.querySelector(".promotion-video");
+        return video?.src.startsWith("blob:") && video.readyState >= 1;
+      });
+      await film.evaluate((video) => {
+        video.pause();
+        video.currentTime = 10;
+      });
+      await p.waitForFunction(() => {
+        const video = document.querySelector(".promotion-video");
+        return !video.seeking && video.readyState === video.HAVE_ENOUGH_DATA;
+      });
+    },
+    photo: async (p) => {
+      const film = await p.locator(".promotion-video").boundingBox();
+      return {
+        clip: {
+          x: 0,
+          y: 0,
+          width: 1440,
+          height: Math.ceil(film.y + film.height + 6),
+        },
+      };
+    },
+  },
+  {
+    ...promotion,
     name: "promotion-post",
     act: async (p) => {
       await choose(p, "Material", "Discord posts");

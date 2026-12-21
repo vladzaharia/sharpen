@@ -57,7 +57,7 @@ const game: DmGame = {
   status: "scheduled",
   kind: "game",
   opponent: "Northshore",
-  rink: "Kirkland, Rink 2",
+  rink: "Iceplex, Rink 2",
   locker_room: "3",
   home: 1,
   jersey: "dark",
@@ -194,7 +194,7 @@ function captainPosts(core: Core, at: number, names: Record<string, string>) {
     JSON.stringify({
       source: "league",
       yours: game.rink,
-      league: "Kirkland, Rink 1",
+      league: "Iceplex, Rink 1",
       seenAt: at,
     }),
   );

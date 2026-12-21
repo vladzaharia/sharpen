@@ -32,20 +32,24 @@ export const openMenu = async (page, name, choice) => {
 export async function capturePages(kinds, screens) {
   const selected = screens.flatMap((screen) =>
     kinds
+      .map((kind) => ({
+        ...screen,
+        kind,
+        file: screen.file ?? `admin-${screen.name}-${kind}`,
+      }))
       .filter(
-        (kind) =>
+        ({ kind, file }) =>
           (!screen.only || screen.only === kind) &&
           (!process.env.DOCS_ADMIN_ONLY ||
             process.env.DOCS_ADMIN_ONLY === screen.name) &&
-          wanted(`admin-${screen.name}-${kind}`),
-      )
-      .map((kind) => ({ ...screen, kind })),
+          wanted(file),
+      ),
   );
   if (!selected.length) return;
   const browser = await chromium.launch({ headless: true });
   try {
     for (const {
-      name,
+      file,
       path,
       kind,
       role,
@@ -54,7 +58,6 @@ export async function capturePages(kinds, screens) {
       act,
       photo,
     } of selected) {
-      const file = `admin-${name}-${kind}`;
       const context = await browser.newContext(contextOptions(kind));
       try {
         await context.clock.install({ time: pinnedMs });

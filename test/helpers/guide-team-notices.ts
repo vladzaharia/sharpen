@@ -104,7 +104,7 @@ function seed(core: Core, guildId: string) {
     const starts = local(`${date}T21:30`);
     sql.exec(
       `INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,rink,locker_room,home,jersey,status,source,created_at,updated_at)
-       VALUES (?,?,?,?,'America/Los_Angeles',?,'21:30',?,'Kirkland, Rink 2','3',1,'dark',?,'manual',0,0)`,
+       VALUES (?,?,?,?,'America/Los_Angeles',?,'21:30',?,'Iceplex, Rink 2','3',1,'dark',?,'manual',0,0)`,
       opponent.toLowerCase(),
       team,
       starts,

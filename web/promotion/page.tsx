@@ -376,11 +376,12 @@ function WidgetVideo({
         />
       )}
       <span className="sr-only" id="widget-sequence">
-        For a 9:30 PM game, Stride shows leave by 8:30, arrive by 9 and be
-        dressed by 9:20. Rally goes from one missing reply to four players
-        marked here out of twelve. At 9:18 the team is one short to start and
-        the goalie is unmarked. During play Stride shows the scheduled end at
-        10:45 and Rally opens the team.
+        For a 9:30 PM game{phone === "Android" && " on Rink 2 at the Iceplex"},
+        Stride shows leave by 8:30, arrive by 9 and be dressed by 9:20. Rally
+        goes from one missing reply to four players marked here out of twelve.
+        At 9:18 the team is one short to start and the goalie is unmarked.
+        During play Stride shows the scheduled end at 10:45 and Rally opens the
+        team.
       </span>
       <TextArea
         label="Social caption"

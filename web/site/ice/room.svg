@@ -1,6 +1,6 @@
 <svg class="scene-svg" viewBox="0 0 640 426" fill="#f3f7f8" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <g class="find-room">
-    <!-- Follow the glass to the dressing rooms. -->
+    <!-- A game-day illustration of Sam’s rink and locker room assignment. -->
     <path d="M0 0H640V426H0Z" fill="#b1c4cc"/>
     <path d="M0 0H183V255H0Z" fill="#7492a1"/>
     <path d="M0 0H158L0 173ZM0 214 183 13V63L0 264Z" fill="#9cb4bf"/>
@@ -73,10 +73,9 @@
       <path d="M188 0H560V77H188Z" fill="#101315"/>
       <text x="373" y="58" font-size="63">Room <tspan fill="var(--clock)">3</tspan></text>
       <path d="M-10 60H206V184L186 204H-10Z" fill="#101315"/>
-      <text x="101" y="108" font-size="44">Kirkland</text>
+      <text x="101" y="108" font-size="44">Iceplex</text>
       <path d="M-10 127H194V179L182 191H-10Z" fill="var(--clock)"/>
-      <text x="77" y="175" font-size="48" fill="#101315">Rink 2</text>
-      <path d="M147 154H164L155 144H167L181 159 167 175H155L164 165H147Z" fill="#101315"/>
+      <text x="96" y="175" font-size="48" fill="#101315">Rink 2</text>
     </g>
   </g>
 </svg>
