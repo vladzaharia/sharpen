@@ -114,6 +114,25 @@ it("rechecks the live team seat and never accepts another payer from either app"
   await read("player", 41, 11);
   roles = [member, alternate];
   await read("gameday", 353, 53);
+  // Being a C/A on both teams doesn't carry a plan or grants across them.
+  const second = "100000000000000026";
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.sql.exec(
+      "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES('u',?,'staff',0)",
+      second,
+    );
+  });
+  roles = [member, second, alternate];
+  for (const app of ["player", "gameday"]) {
+    const reply = await get(app, "u");
+    expect(reply.status).toBe(200);
+    expect(await reply.json<CreditStatement>()).toMatchObject({
+      balance: { plan: "none", included: 0, grantBalance: 0, available: 0 },
+      entries: [],
+    });
+  }
+  await read("player", 41, 11);
+  await read("gameday", 353, 53);
   roles = [admin, member];
   expect((await get("gameday")).status).toBe(403);
   roles = [];
