@@ -52,7 +52,6 @@ class RecordingGate(Protocol):
 class Usage:
     downloads: int = 0
     openai: int = 0
-    anthropic: int = 0
     committed: bool = False
     uncertain: bool = False
 
@@ -60,7 +59,6 @@ class Usage:
         return {
             "downloads": self.downloads,
             "openaiMicros": self.openai,
-            "anthropicMicros": self.anthropic,
         }
 
     def debited(self, minutes: int, limit: int, uncertain: bool = False) -> None:
@@ -70,22 +68,12 @@ class Usage:
         self.downloads = minutes // 30
         self.uncertain = uncertain
 
-    def metered(self, job: Record, first: int, second: int, uncertain: bool = False) -> None:
-        require(
-            integer(first, job["openaiMicros"]) and integer(second, job["anthropicMicros"]),
-            "usage_exceeded",
-        )
-        self.openai, self.anthropic = first, second
-        self.committed |= bool(first or second)
-        self.uncertain = uncertain
-
-    def add_models(self, job: Record, first: int, second: int, uncertain: bool = False) -> None:
+    def add_models(self, job: Record, amount: int, uncertain: bool = False) -> None:
         # A failed later stage cannot erase any earlier provider receipts.
-        require(
-            integer(first, job["openaiMicros"]) and integer(second, job["anthropicMicros"]),
-            "usage_exceeded",
-        )
-        self.metered(job, self.openai + first, self.anthropic + second, uncertain)
+        require(integer(amount, job["openaiMicros"] - self.openai), "usage_exceeded")
+        self.openai += amount
+        self.committed |= bool(amount)
+        self.uncertain = uncertain
 
 
 def _local(args: list[str], timeout: int) -> bytes:

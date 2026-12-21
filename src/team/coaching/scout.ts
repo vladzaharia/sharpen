@@ -134,22 +134,28 @@ export function scheduledScout(
     typeof f.away !== "string"
   )
     return false;
+  let game: ScoutGame | undefined;
   for (const opponent of [f.home, f.away]) {
     const selected = selection(core, teamId, opponent);
+    if (!selected) continue;
+    const g = cached(core, selected, now, 10)?.games.find(
+      (x) => x.key === f.key,
+    );
+    if (!g) continue;
     if (
-      selected &&
-      cached(core, selected, now, 10)?.games.some(
-        (g) =>
-          g.key === f.key &&
-          g.home === f.home &&
-          g.away === f.away &&
-          g.startsAt === f.startsAt &&
-          g.minutes === f.minutes,
-      )
+      g.home !== f.home ||
+      g.away !== f.away ||
+      g.startsAt !== f.startsAt ||
+      g.minutes !== f.minutes ||
+      (game &&
+        (game.rink !== g.rink ||
+          game.venue !== g.venue ||
+          game.surface !== g.surface))
     )
-      return true;
+      return false;
+    game = g;
   }
-  return false;
+  return game ?? false;
 }
 
 /** Staff authorization belongs to the caller. A poll reuses the outstanding

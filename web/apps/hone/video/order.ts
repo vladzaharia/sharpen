@@ -35,6 +35,21 @@ export function useOrder(desk: Desk, targets: Target[]) {
   );
   const cache = useRef(new WeakMap<File, { id: string; seconds: number }>());
   const pending = useRef<AbortController | null>(null);
+  const depth = targets[0]?.depth;
+  // A different depth needs a new approval, but it's still the same game,
+  // recording and uniforms. Uploaded scouting files belong to either depth.
+  if (depth && reviews.length && reviews[0]?.draft.level !== depth) {
+    set(
+      reviews.map((r) => ({
+        id: crypto.randomUUID(),
+        target: { ...r.target, depth },
+        draft: { ...r.draft, level: depth },
+      })),
+    );
+    show(undefined);
+    results([]);
+    fail(undefined);
+  }
   const transfer = reviews
     .flatMap((r) => r.draft.sources)
     .filter((s) => !cache.current.has(s.file));

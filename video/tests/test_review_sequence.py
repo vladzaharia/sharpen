@@ -10,11 +10,6 @@ from copy import deepcopy
 from functools import partial
 from unittest.mock import patch
 
-from test_clock_scope import _film, _jpeg, _movie
-from test_control import fixture
-from test_processor import FEED, START, request
-from test_reviewer import read, vote
-
 import reviewer
 from processor.contract import JobError
 from processor.job import execute
@@ -22,7 +17,11 @@ from processor.report import publish, timed_evidence
 from reviewer.contract import Record, settings, topics
 from reviewer.frames import frames
 from reviewer.packet import packet
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import SOL, TERRA
+from test_clock_scope import _film, _jpeg, _movie
+from test_control import fixture
+from test_processor import FEED, START, request
+from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS, read, vote
 
 TIMES = [0, 1, 1.250001, 1.333333, 2]
 
@@ -48,10 +47,14 @@ class SequenceDeliveryTests(unittest.TestCase):
         (clip,) = result["clips"]
         (row,) = clip["reads"]
         stops = [row["sequence"]["before"], row["at"], row["sequence"]["after"]]
+        video.assert_passes(SOL, TERRA)
+        self.assertEqual(
+            (result["openaiMicros"], result["verificationMicros"]), (PAIR_MICROS, CHECK_MICROS)
+        )
         _, first, _, second = [call[2] for call in video.calls]
         a = first["input"][0]["content"][1:4]
-        b = second["messages"][0]["content"][1:4]
-        ordinals = [_jpeg(base64.b64decode(f["source"]["data"])) for f in b]
+        b = second["input"][0]["content"][1:4]
+        ordinals = [_jpeg(base64.b64decode(f["image_url"].split(",")[1])) for f in b]
         self.assertEqual(
             ordinals, [_jpeg(base64.b64decode(f["image_url"].split(",")[1])) for f in a]
         )
@@ -100,11 +103,10 @@ class SequenceTests(unittest.TestCase):
             vote(read(side="session", before=decision - 1, decision=decision, after=len(sent)))
         )
         result = video.run_review()
+        video.assert_passes(SOL, TERRA)
         self.assertEqual(
-            [c[0] for c in video.calls],
-            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+            (result["openaiMicros"], result["verificationMicros"]), (PAIR_MICROS, CHECK_MICROS)
         )
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (3931, 354))
         (row,) = self.published(result)
         self.assertEqual(row["at"], source[5])
         self.assertEqual(row["sequence"], {"before": source[4], "after": source[-1]})
@@ -247,7 +249,7 @@ class SequenceTests(unittest.TestCase):
         first = self.video.clip
         second = dict(first, id="next", detailAt=math.nextafter(TIMES[2], 0))
         report = {"intervals": [{"start": 0, "end": 4}]}
-        job = request(kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=3600)
+        job = request(kind="scrimmage", maxClips=2, openaiMicros=2 * PAIR_LIMIT)
         with (
             patch("processor.job._candidates", return_value=(report, [first, second], None)),
             patch("reviewer.review") as review,
@@ -256,5 +258,7 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(result["error"], "invalid_clip")
         self.assertFalse(result["committed"])
         self.assertFalse(result["uncertain"])
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (0, 0))
+        self.assertEqual(result["openaiMicros"], 0)
+        self.assertNotIn("verificationMicros", result)
+        self.assertNotIn("anthropicMicros", result)
         review.assert_not_called()

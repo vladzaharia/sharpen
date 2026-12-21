@@ -85,7 +85,7 @@ def _split(path: Path, *, initial: bool = False) -> list[Path]:
                 splits.append(lo + int(np.argmax(effort[lo:hi])) + 1)
     if not splits:
         return [path]
-    return [Path(obs[l:r]) for l, r in pairwise([0, *sorted(splits), len(obs)])]
+    return [Path(obs[start:end]) for start, end in pairwise([0, *sorted(splits), len(obs)])]
 
 
 def _pairs(paths: list[Path]) -> Iterator[tuple[Path, Path, int, int]]:
@@ -310,7 +310,7 @@ def _separate(path: Path, contrast: dict[ContactPoint, int]) -> list[Path]:
             cuts.append(edge + 1)
     if not cuts:
         return [path]
-    return [Path(obs[l:r]) for l, r in pairwise([0, *cuts, len(obs)])]
+    return [Path(obs[start:end]) for start, end in pairwise([0, *cuts, len(obs)])]
 
 
 def separate_colors(path: Path) -> list[Path]:
@@ -336,7 +336,7 @@ def separate_colors(path: Path) -> list[Path]:
         previous = (i, color)
     if not cuts:
         return [path]
-    return [Path(obs[l:r]) for l, r in pairwise([0, *cuts, len(obs)])]
+    return [Path(obs[start:end]) for start, end in pairwise([0, *cuts, len(obs)])]
 
 
 def link(

@@ -96,16 +96,15 @@ describe("Front Office team analysis", () => {
     );
   });
 
-  it("shows the Pacific month and the server's used and remaining activity", () => {
+  it("shows the Pacific month and the server's usage without a quota", () => {
     const html = renderUsage(usage, []);
     expect(html).toContain("January 2030 · PT");
     expect(html).toContain("Uploads and LiveBarn");
-    expect(html).toContain("Video time</dt><dd>240 min used · 360 min left");
-    expect(html).toContain("Recording blocks</dt><dd>4 used · 6 left");
-    expect(html).toContain(
-      "Recording time</dt><dd>120 min used · 180 min left",
-    );
+    expect(html).toContain("Video time</dt><dd>240 min used");
+    expect(html).toContain("Recording blocks</dt><dd>4 used");
+    expect(html).toContain("Recording time</dt><dd>120 min used");
     expect(html).toContain("No analysis yet.");
+    expect(html).not.toMatch(/left|allowance|quota/i);
     expect(html).not.toMatch(privateTerms);
   });
 
@@ -114,7 +113,7 @@ describe("Front Office team analysis", () => {
     const html = renderUsage({ ...usage, enabled: false });
     expect(html).toContain("Video analysis is off.");
     expect(html).not.toMatch(/Video sources|Uploads|LiveBarn/);
-    expect(html).toContain("240 min used · 360 min left");
+    expect(html).toContain("240 min used");
     expect(html).not.toMatch(privateTerms);
     const exhausted = renderUsage({
       ...usage,
@@ -123,8 +122,8 @@ describe("Front Office team analysis", () => {
       remaining: { footageMinutes: 0, downloads: 0, downloadMinutes: 0 },
     });
     expect(exhausted).toContain("No video sources available.");
-    expect(exhausted).toContain("4 used · 0 left");
-    expect(exhausted).toContain("120 min used · 0 min left");
+    expect(exhausted).toContain("4 used");
+    expect(exhausted).toContain("120 min used");
   });
 
   it("shows only levels, outcomes and Pacific timestamps for the eight newest requests", () => {
@@ -146,12 +145,12 @@ describe("Front Office team analysis", () => {
     );
     const html = renderUsage(usage, jobs);
     expect(html.match(/role="listitem"/g)).toHaveLength(8);
-    expect(html).toContain("Medium scouting");
+    expect(html).toContain("Basic scouting");
     expect(html).toMatch(/Tue Jan 1, 12:08\sAM PT/);
     expect(html).not.toMatch(/12:00\sAM PT/);
     expect(html).toContain("Needs review");
     expect(html).toContain("Reviewed");
-    expect(html.indexOf("Medium scouting")).toBeLessThan(
+    expect(html.indexOf("Basic scouting")).toBeLessThan(
       html.indexOf("Team film"),
     );
     expect(html).not.toMatch(/Hidden|<video|<form/);

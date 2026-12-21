@@ -26,7 +26,7 @@ from .tracking import Observer
 
 __all__ = ["VisionError", "process"]
 
-MAX_CLIPS = 192
+MAX_CLIPS = 384
 MAX_INPUTS = 12
 MAX_OUTPUT_BYTES = 2 * 1024**3
 cv.setNumThreads(2)
@@ -118,15 +118,22 @@ def _export(
     # An isolated directory per invocation prevents stale files from a previous
     # job becoming evidence. Remove only this invocation's files on failure.
     root = Path(tempfile.mkdtemp(dir=output, prefix="vision-"))
-    clips = []
+    clips: list[Record] = []
     size = 0
     try:
         for pick in picks:
             clip = _evidence(pick, root, expected, skaters_only)
-            clips.append(clip)
-            size += sum(f.stat().st_size for f in (root / clip["id"]).iterdir())
+            folder = root / clip["id"]
+            size += sum(f.stat().st_size for f in folder.iterdir())
             if size > MAX_OUTPUT_BYTES:
-                raise VisionError("output_limit")
+                if not clips:
+                    raise VisionError("output_limit")
+                # Never replace a funded pick with a later cut or a cache candidate.
+                shutil.rmtree(folder)
+                break
+            clips.append(clip)
+            if size == MAX_OUTPUT_BYTES:
+                break
         return clips
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
@@ -238,6 +245,7 @@ def process(
     gameSeconds restricts every source to [0, gameSeconds) before sampling.
     For Medium, reviewClips restricts selection for the current review.
     Only nearby candidates for a later review can fill the remaining slots.
+    The export size limit can shorten this list without changing scan coverage.
     Per-input panorama flags override the global default for exact 2:1 rink
     inputs. providerStart is the first appended provider master, if any.
     observe(index, at, tracks, cut) receives every sampled rink frame before
@@ -350,16 +358,18 @@ def process(
             **({"screen": screening.frames} if screening is not None else {}),
         )
         hints = screening.rank(report) if screening is not None else None
+        review_limit = options.get("reviewClips")
+        picks = select(
+            proposals,
+            maximum,
+            expected,
+            numbers,
+            review_limit=review_limit,
+            include_goalies=not skaters_only,
+            **({"screen": hints} if hints is not None else {}),
+        )
         clips = _export(
-            select(
-                proposals,
-                maximum,
-                expected,
-                numbers,
-                review_limit=options.get("reviewClips"),
-                screen=hints,
-                include_goalies=not skaters_only,
-            ),
+            picks,
             Path(output_dir).absolute(),
             # When checking personal links, retain repeated contrasting kit
             # observations to distinguish an opponent reusing the same digits.
@@ -370,7 +380,13 @@ def process(
         raise VisionError("vision_failed") from None
     except OSError:
         raise VisionError("media_io") from None
-    _abstentions(report, clips, limits, colors is not None)
+    if len(clips) < len(picks):
+        limits.append(
+            "The export size limit excluded only candidates for later review."
+            if review_limit is not None and len(clips) >= review_limit
+            else "The export size limit excluded some clips from this review."
+        )
+    _abstentions(report, clips[:review_limit], limits, colors is not None)
     planes = [s.index for s in sources if s.replay_tracking and s.measured_plane]
     # Internal measurements only. Publication checks the chosen camera on
     # every retained frame and strips ranking, inputs and native metadata.

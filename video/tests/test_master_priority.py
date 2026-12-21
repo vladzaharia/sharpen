@@ -46,7 +46,12 @@ class MasterPriorityTests(unittest.TestCase):
         self.review = self.enterContext(
             patch(
                 "reviewer.review",
-                return_value={"clips": [], "reviewed": 0, "openaiMicros": 0, "anthropicMicros": 0},
+                return_value={
+                    "clips": [],
+                    "reviewed": 0,
+                    "openaiMicros": 0,
+                    "verificationMicros": 0,
+                },
             )
         )
 
@@ -59,6 +64,8 @@ class MasterPriorityTests(unittest.TestCase):
         with patch("vision.index.scan", wraps=scan) as scanned:
             result = execute(self.root, work)
         self.assertEqual(result["state"], "complete", result)
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (0, 0))
+        self.assertNotIn("anthropicMicros", result)
         return result, [call.args[0] for call in scanned.call_args_list]
 
     def test_marked_duplicate_has_its_own_observations_and_review_in_either_order(self) -> None:

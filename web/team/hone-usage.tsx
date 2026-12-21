@@ -36,7 +36,7 @@ function RecentUsage({ jobs }: { jobs: VideoJob[] }) {
 }
 
 function MonthlyUsage({ usage }: { usage: VideoUsage }) {
-  const { enabled, upload, livebarn, used, remaining } = usage;
+  const { enabled, upload, livebarn, used } = usage;
   const sources = [upload && "Uploads", livebarn && "LiveBarn"]
     .filter(Boolean)
     .join(" and ");
@@ -44,7 +44,7 @@ function MonthlyUsage({ usage }: { usage: VideoUsage }) {
   function activity(key: keyof VideoMeters) {
     const unit = key === "downloads" ? "" : " min";
     const format = (value: number) => value.toLocaleString("en-US") + unit;
-    return `${format(used[key])} used · ${format(remaining[key])} left`;
+    return `${format(used[key])} used`;
   }
 
   return (

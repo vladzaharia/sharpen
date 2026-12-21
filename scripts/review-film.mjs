@@ -1,6 +1,6 @@
 // Explicit local command only. No credentials or footage travel through Rally.
 // node scripts/review-film.mjs openai MODEL skater 85 120 game.mp4 [second-angle.mp4]
-// node scripts/review-film.mjs anthropic MODEL opponent dark 60 game1.mp4 game2.mp4
+// node scripts/review-film.mjs openai MODEL opponent dark 60 game1.mp4 game2.mp4
 // Optionally add --jerseys jerseys.json from the game's Edit reports sheet.
 import { jerseyColors } from "../src/core/jerseys.ts";
 
@@ -45,63 +45,44 @@ export async function analyze(
   frames,
   request = fetch,
 ) {
-  const open = provider === "openai";
-  if ((!open && provider !== "anthropic") || !model || !key)
-    throw new Error(
-      "Choose openai or anthropic and configure its model and API key.",
-    );
-  const headers = { "content-type": "application/json" };
-  if (open) headers.authorization = `Bearer ${key}`;
-  else
-    Object.assign(headers, {
-      "x-api-key": key,
-      "anthropic-version": "2023-06-01",
-    });
+  if (provider !== "openai" || !model || !key)
+    throw new Error("Choose OpenAI and configure its model and API key.");
   const content = [
-    { type: open ? "input_text" : "text", text: prompt },
-    ...frames.map((data) =>
-      open
-        ? { type: "input_image", image_url: `data:image/jpeg;base64,${data}` }
-        : {
-            type: "image",
-            source: { type: "base64", media_type: "image/jpeg", data },
-          },
-    ),
+    { type: "input_text", text: prompt },
+    ...frames.map((data) => ({
+      type: "input_image",
+      image_url: `data:image/jpeg;base64,${data}`,
+    })),
   ];
-  const messages = [{ role: "user", content }];
-  const response = await request(
-    open
-      ? "https://api.openai.com/v1/responses"
-      : "https://api.anthropic.com/v1/messages",
-    {
-      method: "POST",
-      headers,
-      redirect: "error",
-      signal: AbortSignal.timeout(90000),
-      body: JSON.stringify(
-        open
-          ? { model, input: messages, store: false, max_output_tokens: 1000 }
-          : { model, messages, max_tokens: 500 },
-      ),
+  const response = await request("https://api.openai.com/v1/responses", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${key}`,
     },
-  );
+    redirect: "error",
+    signal: AbortSignal.timeout(90000),
+    body: JSON.stringify({
+      model,
+      input: [{ role: "user", content }],
+      store: false,
+      max_output_tokens: 1000,
+    }),
+  });
   if (!response.ok)
     throw new Error(`Clip review failed (HTTP ${response.status})`);
   const body = await response.json();
-  const blocks = open
-    ? body.output?.flatMap((item) =>
-        item.type === "message" ? item.content : [],
-      )
-    : body.content;
+  const blocks = body.output?.flatMap((item) =>
+    item.type === "message" ? item.content : [],
+  );
   const result = blocks
-    ?.filter((b) => b.type === (open ? "output_text" : "text"))
+    ?.filter((b) => b.type === "output_text")
     .map((b) => b.text)
     .join(" ")
     .trim();
   if (
     !result ||
-    body.status === "incomplete" ||
-    body.stop_reason === "max_tokens" ||
+    body.status !== "completed" ||
     /[\p{Cc}\p{Cf}]/u.test(result.replaceAll("\n", ""))
   )
     throw new Error("No complete review returned.");
@@ -164,10 +145,9 @@ if (import.meta.main) {
       hint = JSON.parse(readFileSync(file, "utf8"));
     }
     const prompt = promptFor(role, subject, offset, files.length, hint);
-    const key =
-      provider === "openai"
-        ? process.env.OPENAI_API_KEY
-        : process.env.ANTHROPIC_API_KEY;
+    if (provider !== "openai")
+      throw new Error("Choose OpenAI for clip review.");
+    const key = process.env.OPENAI_API_KEY;
     if (!key) throw new Error("Missing API key for clip review.");
     const frames = [];
     for (const file of files) frames.push(...(await sample(file, offset)));

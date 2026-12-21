@@ -10,15 +10,14 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from test_processor import answer
-from test_reviewer import jpeg
-from test_screen_clock import candidate, screened
-from test_screen_providers import COUNT_A, COUNT_B, PROMPT, SCHEMA
-
 import reviewer
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import OPENAI
 from reviewer.screen_providers import INPUT_LIMIT, ScreenGate, screening_pair
+from test_processor import answer
+from test_reviewer import jpeg
+from test_screen_clock import PAIR, candidate, screened
+from test_screen_providers import COUNT_A, COUNT_B, PROMPT, SCHEMA, request_key
 
 
 class ScreenDeadlineTests(TestCase):
@@ -38,14 +37,14 @@ class ScreenDeadlineTests(TestCase):
         args = ([jpeg(0)], PROMPT, SCHEMA, screened("own", 1))
 
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
-            if url in (OPENAI, ANTHROPIC):
+            if url == OPENAI:
                 paid.append(url)
             return {"input_tokens": 100}
 
         def failing(url: str, headers: dict[str, str], body: Record) -> Record:
-            if url == COUNT_A:
+            if request_key(url, body) == COUNT_A:
                 release.wait(timeout=10)  # Deadlock guard if the counts become serial.
-            if url == COUNT_B:
+            if request_key(url, body) == COUNT_B:
                 if failure == "preflight_failed":
                     raise OSError
                 return {"input_tokens": INPUT_LIMIT + 1}
@@ -72,21 +71,22 @@ class ScreenDeadlineTests(TestCase):
                 pending.result()
         self.assertEqual(paid, [])
         self.assertEqual(original.exception.code, failure)
+        self.assertEqual(sibling.exception.code, "cancelled")
         for exc in (original.exception, sibling.exception):
             self.assertFalse(exc.uncertain)
-            self.assertEqual((exc.openaiMicros, exc.anthropicMicros), (0, 0))
+            self.assertEqual((exc.openaiMicros, exc.wideMicros), (0, 0))
 
     def test_expired_before_preflight_costs_nothing(self) -> None:
         self.check_strong([], 0, 195)
 
     def test_deadline_after_preflight_stops_first_paid_call(self) -> None:
-        self.check_strong([COUNT_A], 0, 162)
+        self.check_strong(PAIR[:1], 0, 162)
 
     def test_deadline_after_first_reply_preserves_its_charge(self) -> None:
-        self.check_strong([COUNT_A, OPENAI], 1900, 98)
-        self.check_strong([COUNT_A, OPENAI, COUNT_B], 1900, 65)
+        self.check_strong(PAIR[:2], 3800, 98)
+        self.check_strong(PAIR[:3], 3800, 65)
 
-    def check_strong(self, expected: list[str], cost: int, required: int) -> None:
+    def check_strong(self, expected: list[tuple[str, str]], cost: int, required: int) -> None:
         root = Path(self.enterContext(TemporaryDirectory()))
         clip = candidate(root, 10)
         send = Mock(wraps=answer)
@@ -105,8 +105,10 @@ class ScreenDeadlineTests(TestCase):
             with self.subTest(level=level, required=required), patch("reviewer.monotonic", now):
                 with self.assertRaises(ReviewError) as caught:
                     reviewer.review([clip], root, options, transport=send)
-                self.assertEqual([c.args[0] for c in send.call_args_list], expected)
+                self.assertEqual(
+                    [(c.args[0], c.args[2]["model"]) for c in send.call_args_list], expected
+                )
                 error = caught.exception
                 self.assertEqual(error.code, "timeout")
                 self.assertFalse(error.uncertain)
-                self.assertEqual((error.openaiMicros, error.anthropicMicros), (cost, 0))
+                self.assertEqual((error.openaiMicros, error.verificationMicros), (cost, 0))

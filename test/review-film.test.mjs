@@ -37,42 +37,64 @@ it("uses just validated jersey hints, abstains on ambiguity and keeps a schedule
   ])
     expect(() => promptFor("skater", "85", 0, 1, bad)).toThrow("jersey colors");
 });
-it.each(["openai", "anthropic"])(
-  "sends ordered JPEGs to %s and extracts only text",
+it("sends ordered JPEGs to OpenAI without storage and extracts only text", async () => {
+  const result = await analyze(
+    "openai",
+    "model",
+    "test",
+    "cue",
+    ["abc", "def"],
+    async (url, opts) => {
+      expect(url).toBe("https://api.openai.com/v1/responses");
+      expect(opts.headers.authorization).toBe("Bearer test");
+      expect(opts.redirect).toBe("error");
+      const body = JSON.parse(opts.body);
+      expect(body.input[0].content).toEqual([
+        { type: "input_text", text: "cue" },
+        { type: "input_image", image_url: "data:image/jpeg;base64,abc" },
+        { type: "input_image", image_url: "data:image/jpeg;base64,def" },
+      ]);
+      expect(body.store).toBe(false);
+      return Response.json({
+        status: "completed",
+        output: [
+          { type: "message", content: [{ type: "output_text", text: "cue" }] },
+        ],
+      });
+    },
+  );
+  expect(result).toBe("cue");
+});
+
+it.each(["anthropic", "", "other"])(
+  "refuses a non-OpenAI destination (%s) before sending any images",
   async (provider) => {
-    const open = provider === "openai";
-    const result = await analyze(
-      provider,
-      "model",
-      "test",
-      "cue",
-      ["abc", "def"],
-      async (url, opts) => {
-        expect(url).toBe(
-          open
-            ? "https://api.openai.com/v1/responses"
-            : "https://api.anthropic.com/v1/messages",
-        );
-        const body = JSON.parse(opts.body);
-        const content = (body.input ?? body.messages)[0].content;
-        expect(content).toHaveLength(3);
-        expect(JSON.stringify(content[1])).toContain("abc");
-        expect(JSON.stringify(content[2])).toContain("def");
-        if (open) expect(body.store).toBe(false);
-        return Response.json(
-          open
-            ? {
-                output: [
-                  {
-                    type: "message",
-                    content: [{ type: "output_text", text: "cue" }],
-                  },
-                ],
-              }
-            : { content: [{ type: "text", text: "cue" }] },
-        );
-      },
-    );
-    expect(result).toBe("cue");
+    let sent = false;
+    await expect(
+      analyze(provider, "model", "test", "cue", ["abc"], async () => {
+        sent = true;
+        return Response.json({ content: [{ type: "text", text: "cue" }] });
+      }),
+    ).rejects.toThrow(/OpenAI/);
+    expect(sent).toBe(false);
+  },
+);
+
+it.each(["incomplete", "failed", "cancelled"])(
+  "withholds text on a %s response",
+  async (status) => {
+    await expect(
+      analyze("openai", "model", "test", "cue", ["abc"], async () =>
+        Response.json({
+          status,
+          output: [
+            {
+              type: "message",
+              content: [{ type: "output_text", text: "partial" }],
+            },
+          ],
+        }),
+      ),
+    ).rejects.toThrow("No complete review returned.");
   },
 );

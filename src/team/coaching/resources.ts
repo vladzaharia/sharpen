@@ -16,7 +16,6 @@ export type Runtime = Pick<
   | "HONE_LIVEBARN_EMAIL"
   | "HONE_LIVEBARN_PASSWORD"
   | "HONE_OPENAI_API_KEY"
-  | "HONE_ANTHROPIC_API_KEY"
 >;
 
 export function mediaPermission(sql: Sql, a: CoachingActor) {
@@ -40,7 +39,6 @@ export function allocation(
   if (
     env.HONE_PROCESSING !== "on" ||
     !env.HONE_OPENAI_API_KEY?.trim() ||
-    !env.HONE_ANTHROPIC_API_KEY?.trim() ||
     !env.HONE_VIDEO_POLICY
   )
     return;

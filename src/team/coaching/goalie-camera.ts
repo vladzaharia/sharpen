@@ -1,7 +1,5 @@
-import { gameDateTime } from "../../core/game-clock";
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { playerKind } from "../positions";
@@ -10,6 +8,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { teamMarks } from "../team-marks";
 import type { BudgetRequest } from "./budget";
 import { expectVideo } from "./evidence";
+import { filmPlans } from "./film-limits";
 import { gameJerseys, jerseyRecords, visiblePlayers } from "./game-jerseys";
 import { assignedNumbers, linkedFixture, resolvedOpponent } from "./identity";
 import { validColor } from "./replay-print";
@@ -277,14 +276,6 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
   return camera;
 }
 
-export function remainingGames(now: number, own: boolean) {
-  const date = gameDateTime(now, DEFAULT_TIMEZONE);
-  return Math.max(
-    1,
-    Math.ceil(((date.daysInMonth - date.day + 1) / 7) * (own ? 1 : 3.5)),
-  );
-}
-
 export function cameraBudget(
   a: CoachingActor,
   id: string,
@@ -299,7 +290,7 @@ export function cameraBudget(
     minutes: Math.ceil(camera.seconds / 60),
     downloads: 0,
     feeds: 1,
-    gamesRemaining: remainingGames(a.now, true),
+    profile: filmPlans.skills.profile,
     screenWindows: windows,
     rankedClips: Math.min(12, windows),
   };

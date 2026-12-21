@@ -16,21 +16,23 @@ from functools import partial
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Event, Thread
-from unittest.mock import patch
-
-from test_panorama import _movie
+from unittest.mock import Mock, patch
 
 import reviewer
 import vision
 from processor.server import Server
 from reviewer import review
 from reviewer.contract import Record
-from reviewer.providers import ANTHROPIC, HAIKU, OPENAI, TERRA
+from reviewer.providers import OPENAI
+from test_panorama import _movie
 
 START = 1_800_000_000
-EMPTY = {"state": "empty", "protocol": 2}
+EMPTY = {"state": "empty", "protocol": 3}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
+SOL = "gpt-6.2-sol"
+TERRA = "gpt-6.1-terra"
+COUNT = OPENAI + "/input_tokens"
 
 
 def request(**fields: object) -> Record:
@@ -50,10 +52,8 @@ def request(**fields: object) -> Record:
         "footageMinutes": 1,
         "downloads": 0,
         "upgrade": False,
-        "openaiMicros": 18000,
-        "anthropicMicros": 1800,
+        "openaiMicros": 69_000,
         "openaiKey": "mock-first",
-        "anthropicKey": "mock-second",
         **fields,
     }
 
@@ -94,7 +94,9 @@ def synthetic(path: Path, rate: str = "10") -> bytes:
 
 
 def answer(url: str, headers: dict[str, str], body: Record) -> Record:
-    if url in (OPENAI + "/input_tokens", ANTHROPIC + "/count_tokens"):
+    if body["model"] not in (SOL, TERRA) or url not in (COUNT, OPENAI):
+        raise AssertionError("unexpected detail request")
+    if url == COUNT:
         return {"input_tokens": 1400}
     metric = "scout0" if "Own side is none" in json.dumps(body) else "touch"
     text = json.dumps(
@@ -117,22 +119,12 @@ def answer(url: str, headers: dict[str, str], body: Record) -> Record:
             ],
         }
     )
-    usage = {"input_tokens": 1400, "output_tokens": 100}
-    if url == OPENAI:
-        return {
-            "usage": usage,
-            "status": "completed",
-            "model": TERRA,
-            "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
-        }
-    if url == ANTHROPIC:
-        return {
-            "usage": usage,
-            "stop_reason": "end_turn",
-            "model": HAIKU,
-            "content": [{"type": "text", "text": text}],
-        }
-    raise AssertionError("unexpected transport")
+    return {
+        "usage": {"input_tokens": 1400, "output_tokens": 100},
+        "status": "completed",
+        "model": body["model"],
+        "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}],
+    }
 
 
 class Local:
@@ -168,7 +160,15 @@ class Local:
         self.server.worker.join()
         assert not (self.server.root / "raw").exists()
         assert not (self.server.root / "work").exists()
-        return self.status()
+        result = self.status()
+        assert "anthropicMicros" not in result
+        assert type(result["openaiMicros"]) is int and result["openaiMicros"] >= 0
+        if result["state"] == "complete":
+            assert type(result["verificationMicros"]) is int
+            assert 0 <= result["verificationMicros"] <= result["openaiMicros"]
+        else:
+            assert not {"verificationMicros", "screening", "crossChecks"} & result.keys()
+        return result
 
 
 class Offline(unittest.TestCase):
@@ -221,7 +221,80 @@ class Offline(unittest.TestCase):
 
 
 class HTTPTests(Offline):
+    def test_fresh_job_limits_bound_the_review_and_leave_cache_slots_unfunded(self) -> None:
+        for level, limit in (("own", 384), ("medium", 80), ("deep", 120)):
+            for count, short in ((limit + 1, 0), (limit, 1), (limit, 0)):
+                with (
+                    self.subTest(level=level, count=count, short=short),
+                    self.service() as api,
+                    patch("vision.process", wraps=vision.process) as scan,
+                ):
+                    self.review.reset_mock()
+                    job = request(
+                        level=level, maxClips=count, openaiMicros=69_000 * count - short
+                    )
+                    self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+                    self.assertEqual(api.run(job), 202)
+                    state = api.finish()
+                    if count > limit or short:
+                        self.assertEqual(state["state"], "failed", state)
+                        self.assertFalse(state["committed"])
+                        self.assertFalse(state["uncertain"])
+                        self.assertEqual(state["openaiMicros"], 0)
+                        scan.assert_not_called()
+                        self.review.assert_not_called()
+                        continue
+                    self.assertEqual(state["state"], "complete", state)
+                    scan.assert_called_once()
+                    self.review.assert_called_once()
+                    options = scan.call_args.args[2]
+                    self.assertEqual(
+                        options["maxClips"], limit + (40 if level == "medium" else 0)
+                    )
+                    self.assertFalse({"openaiKey", "openaiMicros"} & options.keys())
+                    detail = self.review.call_args.args[2]
+                    self.assertEqual(detail["maxClips"], limit)
+                    self.assertEqual(detail["openaiMicros"], 69_000 * limit)
+                    self.assertFalse(
+                        {"anthropicKey", "anthropicMicros", "pairedReview"} & detail.keys()
+                    )
+                    self.assertEqual(state["reviewed"], 1)
+                    self.assertEqual(
+                        (state["openaiMicros"], state["verificationMicros"]), (5700, 1900)
+                    )
+
+    def test_full_token_receipts_include_verification_once_even_on_refusal(self) -> None:
+        def maximum(url: str, headers: dict[str, str], body: Record) -> Record:
+            response = answer(url, headers, body)
+            if url == COUNT:
+                return {"input_tokens": 15_000}
+            response["usage"] = {
+                "input_tokens": 15_000,
+                "output_tokens": 1600,
+                "output_tokens_details": {"reasoning_tokens": 1000},
+            }
+            if body["model"] == TERRA:
+                response["output"][0]["content"] = [{"type": "refusal"}]
+            return response
+
+        send = Mock(side_effect=maximum)
+        self.review.side_effect = partial(review, transport=send)
+        with self.service() as api:
+            self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
+            self.assertEqual(api.run(request()), 202)
+            state = api.finish()
+            self.assertEqual(state["state"], "complete", state)
+            self.assertEqual((state["reviewed"], state["clips"]), (1, []))
+            self.assertNotIn("crossChecks", state)
+            self.assertEqual(state["openaiMicros"], 69_000)
+            self.assertEqual(state["verificationMicros"], 23_000)
+            self.assertEqual(api.run(request()), 202)
+            self.assertEqual(api.status(), state)
+            self.assertEqual(send.call_count, 4)
+
     def test_real_vision_and_reviewer_mute_the_clip_and_strip_private_fields(self) -> None:
+        send = Mock(wraps=answer)
+        self.review.side_effect = partial(review, transport=send)
         with self.service() as api:
             self.assertEqual(api.status(), EMPTY)
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
@@ -230,8 +303,29 @@ class HTTPTests(Offline):
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(result["reviewed"], 1, result)
             self.assertNotIn("crossChecks", result)
-            self.assertEqual(result["openaiMicros"], 1900)
-            self.assertEqual(result["anthropicMicros"], 190)
+            self.assertEqual(result["openaiMicros"], 5700)
+            self.assertEqual(result["verificationMicros"], 1900)
+            self.assertNotIn("screening", result)
+            calls = [c.args for c in send.call_args_list]
+            self.assertEqual(
+                [(url, body["model"]) for url, _, body in calls],
+                [(COUNT, SOL), (OPENAI, SOL), (COUNT, TERRA), (OPENAI, TERRA)],
+            )
+            for url, headers, body in calls:
+                self.assertEqual(headers["Authorization"], "Bearer mock-first")
+                self.assertEqual(body["text"]["format"]["name"], "hockey")
+                self.assertEqual(body["reasoning"], {"effort": "low"})
+                if url == OPENAI:
+                    self.assertEqual(body["max_output_tokens"], 1600)
+                    self.assertIs(body["store"], False)
+                    self.assertEqual(body["service_tier"], "default")
+                    self.assertEqual(body["prompt_cache_options"], {"mode": "explicit"})
+            primary, check = calls[1][2], calls[3][2]
+            self.assertEqual(primary["text"], check["text"])
+            self.assertEqual(len(check["input"]), 1)
+            self.assertEqual(
+                primary["input"][0]["content"][1:], check["input"][0]["content"][1:]
+            )
             self.assertFalse(result["cache"])
             self.assertEqual(result["coverage"]["seconds"], 4)
             self.assertFalse(result["coverage"]["complete"])
@@ -260,12 +354,12 @@ class HTTPTests(Offline):
             self.assertEqual(api.call("GET", "/cache")[0], 404)
 
     def test_only_candidates_get_a_second_count_and_paid_review(self) -> None:
-        calls: list[str] = []
+        calls: list[tuple[str, str]] = []
 
         def send(url: str, headers: dict[str, str], body: Record, *, outcome: str) -> Record:
-            calls.append(url)
+            calls.append((url, body["model"]))
             reply = answer(url, headers, body)
-            if url == OPENAI and calls.count(OPENAI) == 1:
+            if url == OPENAI and len(calls) == 2:
                 block = reply["output"][0]["content"][0]
                 if outcome == "refusal":
                     block["type"] = "refusal"
@@ -289,19 +383,20 @@ class HTTPTests(Offline):
                 job = request(
                     feeds=[{**FEED, "offset": 15 * i} for i in range(count)],
                     maxClips=count,
-                    openaiMicros=18000 * count,
-                    anthropicMicros=1800 * count,
+                    openaiMicros=69_000 * count,
                 )
                 for i in range(count):
                     self.assertEqual(api.call("PUT", f"/input/{i}", films[i])[0], 204)
                 self.assertEqual(api.run(job), 202)
                 result = api.finish()
-                expected = [OPENAI + "/input_tokens", OPENAI] * count
+                expected = [(COUNT, SOL), (OPENAI, SOL)] * count
                 if count == 2:
-                    expected.extend([ANTHROPIC + "/count_tokens", ANTHROPIC])
+                    expected.extend([(COUNT, TERRA), (OPENAI, TERRA)])
                 self.assertEqual(calls, expected)
-                self.assertEqual(result["openaiMicros"], 1900 * count)
-                self.assertEqual(result["anthropicMicros"], 190 * (count - 1))
+                self.assertEqual(result["openaiMicros"], 3800 * count + 1900 * (count - 1))
+                self.assertEqual(api.run(job), 202)
+                self.assertEqual(api.status(), result)
+                self.assertEqual(calls, expected)
                 if outcome == "malformed":
                     self.assertEqual(
                         (result["state"], result["error"]), ("failed", "invalid_response")
@@ -309,6 +404,7 @@ class HTTPTests(Offline):
                     self.assertFalse(result["uncertain"])
                     continue
                 self.assertEqual(result["state"], "complete", result)
+                self.assertEqual(result["verificationMicros"], 1900 * (count - 1))
                 self.assertEqual(result["reviewed"], count)
                 self.assertEqual(result["crossChecks"], count - 1)
                 self.assertNotIn("highlights", result)
@@ -317,9 +413,6 @@ class HTTPTests(Offline):
                 self.assertEqual(
                     [c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]]
                 )
-                self.assertEqual(api.run(job), 202)
-                self.assertEqual(api.status(), result)
-                self.assertEqual(calls, expected)
 
     def test_authentication_and_no_request_logs(self) -> None:
         output = io.StringIO()

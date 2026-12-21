@@ -7,13 +7,12 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
-from test_processor import FEED, START, Local, Offline, request, synthetic
-
 import reviewer
 import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
 from processor.job import execute
 from reviewer.contract import Record
+from test_processor import FEED, START, Local, Offline, request, synthetic
 from vision.media import probe
 
 
@@ -61,8 +60,9 @@ class ChargeTests(Offline):
             recording(downloads=True),
             recording(downloads=0),
             recording(startsAt=START - 1),
-            recording(openaiMicros=17999),
-            recording(anthropicMicros=1799),
+            recording(openaiMicros=68_999),
+            recording(openaiMicros=True),
+            recording(screenWindows=1, profile="other", openaiMicros=99_000),
             recording(openaiKey="bad key"),
             recording(upgrade=True),
             recording(kind="scrimmage", numbers=[{"number": 1, "goalie": True}]),
@@ -80,6 +80,37 @@ class ChargeTests(Offline):
                 self.assertEqual(state["state"], "failed", state)
                 self.assertFalse(state["uncertain"])
                 self.assertFalse(state["committed"])
+                self.assertEqual(state["openaiMicros"], 0)
+        self.client.assert_not_called()
+        self.review.assert_not_called()
+
+    def test_legacy_fields_fail_before_recording_even_with_sufficient_funding(self) -> None:
+        for field, value in (
+            ("anthropicKey", "mock-second"),
+            ("anthropicMicros", 0),
+            ("anthropicMicros", 36_000),
+            ("pairedReview", True),
+            ("pairedReview", False),
+            ("verificationMicros", 23_000),
+        ):
+            with self.subTest(field=field, value=value), self.service() as api:
+                job = recording(**{field: value})
+                self.assertEqual(api.run(job), 202)
+                result = api.finish()
+                self.assertEqual(
+                    result,
+                    {
+                        "state": "failed",
+                        "error": "invalid_job",
+                        "uncertain": False,
+                        "committed": False,
+                        "downloads": 0,
+                        "openaiMicros": 0,
+                    },
+                )
+                self.assertEqual(api.run(job), 202)
+                self.assertEqual(api.status(), result)
+        self.login.assert_not_called()
         self.client.assert_not_called()
         self.review.assert_not_called()
 
@@ -261,22 +292,26 @@ class ChargeTests(Offline):
 
     def test_provider_floor_survives_abstention_error_or_unexpected_exception(self) -> None:
         failed = reviewer.ReviewError("unknown_debit", uncertain=True)
-        failed.openaiMicros = 1900
+        failed.openaiMicros = 3800
         known = reviewer.ReviewError("invalid_response")
-        known.openaiMicros, known.anthropicMicros = 1200, 100
-        for error, first, second, uncertain in (
-            (failed, 1900, 0, True),
-            (known, 1200, 100, False),
-            (RuntimeError("private input"), 0, 0, True),
+        known.openaiMicros, known.verificationMicros = 5700, 1900
+        for error, total, uncertain in (
+            (failed, 3800, True),
+            (known, 5700, False),
+            (RuntimeError("private input"), 0, True),
         ):
+            self.review.reset_mock()
             self.review.side_effect = error
             with self.service() as api:
                 self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
                 self.assertEqual(api.run(request()), 202)
                 result = api.finish()
                 self.assertEqual(result["state"], "failed")
-                self.assertEqual(result["openaiMicros"], first)
-                self.assertEqual(result["anthropicMicros"], second)
+                self.assertEqual(result["openaiMicros"], total)
+                self.assertNotIn("verificationMicros", result)
                 self.assertEqual(result["uncertain"], uncertain)
                 self.assertTrue(result["committed"])
                 self.assertEqual(list(api.server.root.iterdir()), [])
+                self.assertEqual(api.run(request()), 202)
+                self.assertEqual(api.status(), result)
+                self.review.assert_called_once()

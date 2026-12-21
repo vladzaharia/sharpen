@@ -1,6 +1,5 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { guildId, PINNED_NOW as now } from "./player-checks/fixture.mjs";
 
@@ -30,24 +29,30 @@ export const awayGame = {
 const ref = (id) => JSON.stringify(["fixture", "pond", "winter", id]);
 const cranes = { id: ref("a"), name: "Cranes" };
 const kites = { id: ref("b"), name: "Kites" };
+// The middle date repeats the first matchup on another sheet.
 /** @type {Game[]} */
-export const games = [cranes, kites].map((home, i) => {
-  const away = i ? cranes : kites;
+export const games = [
+  { id: 1, home: cranes, surface: "West", minutes: 60 },
+  { id: 3, home: cranes, surface: "North", minutes: 90 },
+  { id: 2, home: kites, surface: "East", minutes: 60 },
+].map(({ id, home, surface, minutes }, i) => {
+  const away = home === cranes ? kites : cranes;
   return {
-    key: ref(`meeting-${i + 1}`),
+    key: ref(`meeting-${id}`),
     home: home.id,
     away: away.id,
     homeName: home.name,
     awayName: away.name,
     startsAt: now - (i + 4) * 86400,
-    minutes: 60,
+    minutes,
     rink,
     venue: rink,
-    surface: i ? "East" : "West",
+    surface,
   };
 });
 
 export const recordingLimit = "Not enough recording time or downloads remain.";
+export const stalePreview = "Availability changed. Check the video again.";
 export const sample = {
   name: "breakout.mp4",
   mimeType: "video/mp4",
@@ -88,6 +93,14 @@ function options(enabled, downloads) {
         kind: "scrimmage",
         startsAt: now - 259200,
         endsAt: now - 259200 + 3600,
+        rink,
+      },
+      {
+        id: "paper-practice",
+        opponent: "",
+        kind: "practice",
+        startsAt: now - 7 * 86400,
+        endsAt: now - 7 * 86400 + 3600,
         rink,
       },
     ],
@@ -202,6 +215,7 @@ export async function mockDesk(page, origin) {
   const state = {
     enabled: false,
     downloads: 10,
+    calls: 0,
     reads: 0,
     counts: /** @type {number[]} */ ([]),
     previews: /** @type {Order[][]} */ ([]),
@@ -209,11 +223,13 @@ export async function mockDesk(page, origin) {
     requested: /** @type {Set<string>} */ (new Set()),
     allowRun: false,
     allowUpload: false,
-    uploadId: randomUUID(),
+    uploadId: "10000000-0000-4000-8000-000000000001",
     upload: "idle",
   };
   /** @type {Review | undefined} */
   let preview;
+  /** @type {Review | undefined} */
+  let expired;
   /** @param {import("playwright").Request} req @param {URLSearchParams} params */
   function upload(req, params) {
     const id = state.uploadId;
@@ -252,6 +268,7 @@ export async function mockDesk(page, origin) {
   const path = "/api/gameday/hone/video";
   /** @param {import("playwright").Request} req */
   function respond(req) {
+    state.calls++;
     const url = new URL(req.url());
     assert.equal(url.origin, origin);
     assert.equal(url.searchParams.get("guild"), guildId);
@@ -272,7 +289,7 @@ export async function mockDesk(page, origin) {
       assert.ok(state.enabled);
       assert.equal(url.searchParams.get("opponent"), cranes.id);
       const count = Number(url.searchParams.get("count"));
-      assert.ok(Number.isInteger(count) && count >= 1 && count <= 10);
+      assert.equal(count, 10, "Fetch the latest ten games together");
       state.counts.push(count);
       return { pending: false, games: games.slice(0, count) };
     }
@@ -291,7 +308,7 @@ export async function mockDesk(page, origin) {
       assert.equal(new Set(requests.map(key)).size, requests.length);
       preview = {
         teamId: team,
-        confirmation: randomUUID(),
+        confirmation: `20000000-0000-4000-8000-${String(state.previews.length + 1).padStart(12, "0")}`,
         games: requests.map((r) => {
           assert.match(r.id, uuid);
           if (requests.length > 1)
@@ -329,6 +346,7 @@ export async function mockDesk(page, origin) {
     const result = preview;
     preview = undefined;
     state.runs.push(requests);
+    if (result === expired) return { error: stalePreview };
     if (result.games.reduce((n, g) => n + g.downloads, 0) > state.downloads)
       return { error: recordingLimit };
     for (const r of requests) state.requested.add(key(r));
@@ -349,6 +367,10 @@ export async function mockDesk(page, origin) {
   }
   await page.route(match, handle);
   return Object.assign(state, {
+    expirePreview() {
+      assert.ok(preview);
+      expired = preview;
+    },
     async close() {
       await page.unroute(match, handle);
       if (errors.length) throw errors[0];

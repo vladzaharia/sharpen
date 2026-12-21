@@ -38,6 +38,8 @@ export type ScoutFixture = {
 export type RunRequest = {
   id: string;
   level: Exclude<BudgetLevel, "quick">;
+  /** A focused skill session on a scheduled practice date. */
+  skills?: true;
   gameId?: string;
   fixture?: ScoutFixture;
   feeds: VideoFeed[];
@@ -111,6 +113,8 @@ export type AnalysisResult = {
   reviewed: number;
   /** Independent checks, omitted when every primary review was checked. */
   crossChecks?: number;
+  /** Part of openaiMicros used for the blind detailed checks (protocol 3). */
+  verificationMicros?: number;
   usage: BudgetUsage;
   screening?: ScreenReceipt;
 };
@@ -119,7 +123,12 @@ export type ScreenReceipt = Omit<
   NonNullable<Coverage["screening"]>,
   "reviewed"
 > &
-  Pick<BudgetUsage, "openaiMicros" | "anthropicMicros">;
+  Pick<BudgetUsage, "openaiMicros"> & {
+    /** Wide-angle share of combined screening spend. */
+    wideMicros?: number;
+    /** Issued before protocol 3. */
+    anthropicMicros?: number;
+  };
 export type VideoJob = {
   goalieCamera?: true;
   replayOnly?: true;

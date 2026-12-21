@@ -16,6 +16,7 @@ from processor.citations import annotate
 from processor.contract import JobError
 from processor.report import CLIP_FIELDS, publish
 from reviewer.contract import Record, Scope
+from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS
 
 TIMES = [0.2, 0.4, 0.6]
 
@@ -64,8 +65,8 @@ class JerseyTargets(unittest.TestCase):
         }
         self.result: Record = {
             "reviewed": 1,
-            "openaiMicros": 0,
-            "anthropicMicros": 0,
+            "openaiMicros": PAIR_MICROS,
+            "verificationMicros": CHECK_MICROS,
             "clips": [
                 {
                     **{k: self.original[k] for k in CLIP_FIELDS},
@@ -121,11 +122,14 @@ class JerseyTargets(unittest.TestCase):
                     "endsAt": 1,
                     "maxClips": 1,
                     "upgrade": False,
-                    "openaiMicros": 0,
-                    "anthropicMicros": 0,
+                    "openaiMicros": PAIR_LIMIT,
                 },
             )
         self.assertEqual(output["state"], "complete", output)
+        self.assertEqual(
+            (output["openaiMicros"], output["verificationMicros"]), (PAIR_MICROS, CHECK_MICROS)
+        )
+        self.assertNotIn("anthropicMicros", output)
         self.last_clip = output["clips"][0]
         row: Record = self.last_clip["reads"][0]
         return row

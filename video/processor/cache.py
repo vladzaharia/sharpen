@@ -20,12 +20,11 @@ from reviewer.frames import eligible, frames, numeric
 from vision import MAX_INPUTS
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .contract import NAME, JobError, decode, require
+from .contract import EXTRA, NAME, JobError, decode, require
 from .media import _LOCAL, CLIP_BYTES, _local, check_clip, source_path
 from .replay_plan import MAX_PART, MAX_PARTS, US
 from .report import CLIP_FIELDS, coverage, within
 
-EXTRA = 20
 CACHE_BYTES = 256 * 1024**2
 _MANIFEST_BYTES = 1024**2
 _FRAME_BYTES = 2 * 1024**2

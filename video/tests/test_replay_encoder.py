@@ -285,7 +285,9 @@ class ReplayEncoder(unittest.TestCase):
         with patch("processor.replay._BATCH", 1):
             parts = self.archive([feed(movie)], job(45))
         self.assertEqual(parts, [{"start": 0, "seconds": 20.1}, {"start": 20.1, "seconds": 20}])
-        self.assertEqual(decode(self.out / "0.mp4") + decode(self.out / "1.mp4"), list(range(401)))
+        self.assertEqual(
+            decode(self.out / "0.mp4") + decode(self.out / "1.mp4"), list(range(401))
+        )
 
     def test_scrimmage_prefers_pano_over_overlap_and_never_opens_goalie(self) -> None:
         upload = synthetic(self.root / "upload.mp4", 16, first=100)
@@ -404,7 +406,8 @@ class ReplayEncoder(unittest.TestCase):
             (sample, job(14401), [], "invalid_job"),
             (sample * 13, job(10), [], "input_limit"),
             ([feed(path, float("nan"))], job(10), [], "invalid_input"),
-            (sample, job(10, "medium"), [clip(0, 1)] * 41, "invalid_clip"),
+            (sample, job(10, "medium"), [clip(0, 1)] * 81, "invalid_clip"),
+            (sample, job(10, "deep"), [clip(0, 1)] * 121, "invalid_clip"),
             (sample, job(10, "deep"), [clip(1, 62)], "invalid_clip"),
             (sample, job(10, "medium"), [clip(4, 3)], "invalid_clip"),
             (sample, job(10, "medium"), [clip(0, float("inf"))], "invalid_clip"),

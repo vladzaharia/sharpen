@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   CheckboxGroup,
@@ -21,16 +21,20 @@ import { gameLink } from "../../gameday/game-links";
 import { type Desk, failure, path, videoKey } from "./api";
 import { Editor } from "./editor";
 import { available, gameTitle } from "./model";
+import { type Depth, SavedReports, ScoutDepth } from "./scout-depth";
 
 const polls = 8;
+const count = 10;
 function Recent({
   desk,
   opponent,
-  count,
+  depth,
+  active,
 }: {
   desk: Desk;
   opponent: string;
-  count: number;
+  depth: Exclude<Depth, "quick">;
+  active: boolean;
 }) {
   const {
     guild,
@@ -40,6 +44,14 @@ function Recent({
   } = desk;
   const [picked, pick] = useState<string[]>([]);
   const [selected, review] = useState<ScoutGame[]>([]);
+  const action = useRef<HTMLButtonElement>(null);
+  const previous = useRef(selected);
+  useLayoutEffect(() => {
+    if (previous.current === selected) return;
+    previous.current = selected;
+    action.current?.focus({ preventScroll: true });
+    action.current?.scrollIntoView({ block: "center" });
+  }, [selected]);
   const attempts = useRef(0);
   const query = useQuery({
     queryKey: [...videoKey(guild, team), "opponent", opponent, count],
@@ -60,7 +72,8 @@ function Recent({
     refetchOnReconnect: false,
     retry: false,
     gcTime: 0,
-    enabled: !selected.length,
+    staleTime: 60_000,
+    enabled: active && !selected.length,
   });
   const again = () => {
     attempts.current = 0;
@@ -69,10 +82,18 @@ function Recent({
   if (selected.length)
     return (
       <>
-        <Button variant="quiet" disabled={busy} onClick={() => review([])}>
+        <Button
+          ref={action}
+          variant="quiet"
+          disabled={busy}
+          onClick={() => review([])}
+        >
           Change games
         </Button>
-        <Editor desk={desk} targets={selected.map((recent) => ({ recent }))} />
+        <Editor
+          desk={desk}
+          targets={selected.map((recent) => ({ recent, depth }))}
+        />
       </>
     );
   if (query.error)
@@ -94,100 +115,167 @@ function Recent({
   const games = query.data.games;
   if (!games.length) return <Empty>No recent games.</Empty>;
   const chosen = games.filter((g) => picked.includes(g.key));
-  const choices = games.map((g) => ({
-    value: g.key,
-    label: `${g.homeName} vs ${g.awayName} · ${stamp(g.startsAt)} PT`,
-  }));
+  const total = chosen.reduce((sum, game) => sum + game.minutes, 0);
+  const choices = games.map((g) => {
+    const match = `${g.homeName} vs ${g.awayName}`;
+    const when = `${stamp(g.startsAt)} PT`;
+    const where = [g.rink, g.surface].filter(Boolean).join(" · ");
+    return {
+      value: g.key,
+      label: [match, when, where, `${g.minutes} min`]
+        .filter(Boolean)
+        .join(", "),
+      content: (
+        <span className="hv-game">
+          <strong>{match}</strong>
+          <span>
+            {when} · {g.minutes} min
+          </span>
+          {where && <span>{where}</span>}
+        </span>
+      ),
+    };
+  });
+  const all = chosen.length === games.length;
   return (
-    <>
-      {options.livebarn && games.length > 1 && (
-        <Button
-          variant="quiet"
-          onClick={() =>
-            pick(chosen.length === games.length ? [] : games.map((g) => g.key))
-          }
-        >
-          {chosen.length === games.length ? "Clear games" : "Select all"}
-        </Button>
-      )}
+    <section className="hv-stack">
+      <div className="hv-line">
+        <h2>Recent games</h2>
+        {options.livebarn && games.length > 1 && (
+          <Button
+            variant="quiet"
+            disabled={busy}
+            onClick={() => pick(all ? [] : games.map((g) => g.key))}
+          >
+            {all ? "Clear games" : "Select all"}
+          </Button>
+        )}
+      </div>
       {options.livebarn ? (
         <CheckboxGroup
+          className="hv-games"
           label="Games"
           hideLabel
+          disabled={busy}
           options={choices}
           value={picked}
           onValueChange={pick}
         />
       ) : (
         <RadioGroup
+          className="hv-games"
           label="Games"
           hideLabel
+          disabled={busy}
           options={choices}
           value={picked[0] ?? ""}
           onValueChange={(key) => pick([key])}
         />
       )}
-      <Button disabled={!chosen.length} onClick={() => review(chosen)}>
-        Review {chosen.length ? plural(chosen.length, "game") : "games"}
-      </Button>
-    </>
+      <div className="hv-line">
+        <span className="hv-meta" role="status">
+          {chosen.length
+            ? `${plural(chosen.length, "game")} · ${total} min`
+            : "No games selected"}
+        </span>
+        <Button
+          ref={action}
+          variant="primary"
+          disabled={busy || !chosen.length}
+          onClick={() => review(chosen)}
+        >
+          Review {chosen.length ? plural(chosen.length, "game") : "games"}
+        </Button>
+      </div>
+    </section>
   );
 }
 
 function Scout({ desk }: { desk: Desk }) {
-  const [opponent, choose] = useState("");
-  const [count, setCount] = useState(3);
   const { options, busy } = desk;
+  const [depth, setDepth] = useState<Exclude<Depth, "quick">>("medium");
+  const [quick, saved] = useState(!available(options));
+  const chooseDepth = (level: Depth) => {
+    if (level !== "quick") setDepth(level);
+    saved(level === "quick");
+  };
+  const [opponent, choose] = useState("");
+  const [manual, enter] = useState(false);
   return (
     <>
-      {!!options.teams.length && (
-        <div className="hv-pair">
-          <SelectField
-            label="Opponent"
-            value={opponent}
-            empty="Enter teams"
-            disabled={busy}
-            onValueChange={choose}
-            options={options.teams.map((t) => ({ value: t.id, label: t.name }))}
-          />
-          {opponent && (
-            <SelectField
-              label="Recent games"
-              value={String(count)}
-              disabled={busy}
-              onValueChange={(s) => setCount(Number(s))}
-              options={Array.from({ length: 10 }, (_, i) => ({
-                value: String(i + 1),
-                label: String(i + 1),
-              }))}
-            />
-          )}
-        </div>
+      <ScoutDepth
+        desk={desk}
+        value={quick ? "quick" : depth}
+        change={chooseDepth}
+      />
+      {!available(options) && (
+        <p className="hv-meta">New video analysis is unavailable.</p>
       )}
-      {opponent ? (
-        <Recent
-          key={JSON.stringify([opponent, count])}
-          opponent={opponent}
-          count={count}
-          desk={desk}
-        />
-      ) : (
-        <Editor desk={desk} targets={[{}]} />
+      {quick && <SavedReports desk={desk} choose={chooseDepth} />}
+      {available(options) && (
+        <div hidden={quick}>
+          <div className="hv-stack">
+            {!!options.teams.length && (
+              <div className="hv-opponent">
+                {!manual && (
+                  <SelectField
+                    label="Opponent"
+                    value={opponent}
+                    empty="Choose an opponent"
+                    disabled={busy}
+                    onValueChange={choose}
+                    options={options.teams.map((t) => ({
+                      value: t.id,
+                      label: t.name,
+                    }))}
+                  />
+                )}
+                <Button
+                  disabled={busy}
+                  variant="quiet"
+                  onClick={() => enter(!manual)}
+                >
+                  {manual ? "Use recent games" : "Enter a game"}
+                </Button>
+              </div>
+            )}
+            {manual || !options.teams.length ? (
+              <Editor desk={desk} targets={[{ depth }]} />
+            ) : (
+              opponent && (
+                <Recent
+                  key={opponent}
+                  depth={depth}
+                  active={!quick}
+                  opponent={opponent}
+                  desk={desk}
+                />
+              )
+            )}
+          </div>
+        </div>
       )}
     </>
   );
 }
 
-export function Fixtures({ desk }: { desk: Desk }) {
+export function Fixtures({
+  desk,
+  scouting: initialScout,
+}: {
+  desk: Desk;
+  scouting?: boolean;
+}) {
   const { options, data, guild, busy } = desk;
   const search = useSearch({ strict: false });
   const ready = available(options);
-  const [scouting, scout] = useState(!options.games.length);
+  const canScout = ready || !!data.evidence?.scouts.length;
+  const [scouting, scout] = useState(initialScout || !options.games.length);
   const [id, choose] = useState(options.games[0]?.id);
   const game = options.games.find((g) => g.id === id);
   return (
     <section className="hv-stack">
-      {ready && (
+      {canScout && (
         <Segmented
           label="Analysis"
           hideLabel
@@ -200,7 +288,7 @@ export function Fixtures({ desk }: { desk: Desk }) {
           onValueChange={(v) => scout(v === "scout")}
         />
       )}
-      {ready && scouting ? (
+      {canScout && scouting ? (
         <Scout desk={desk} />
       ) : (
         <>

@@ -519,7 +519,9 @@ function ReviewLinks({
             open={
               <button
                 type="button"
-                onClick={() => go(scouts.length ? "scouting" : "video")}
+                onClick={() =>
+                  scouts.length ? go("scouting") : go("video", "scouting")
+                }
               />
             }
           />

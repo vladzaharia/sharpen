@@ -18,6 +18,7 @@ from processor.puck_paths import PuckPath, puck_paths
 from processor.server import Handler, Server
 from reviewer import review
 from reviewer.contract import Record, settings
+from test_reviewer import PAIR_LIMIT
 from vision.iceplane import plane
 from vision.tracking import Observer
 
@@ -268,8 +269,7 @@ class Publication(unittest.TestCase):
             "endsAt": 1,
             "upgrade": False,
             "maxClips": 1,
-            "openaiMicros": 18_000,
-            "anthropicMicros": 1_800,
+            "openaiMicros": PAIR_LIMIT,
         }
         if early:
             job["archiveFirst"] = True
@@ -350,6 +350,12 @@ class Publication(unittest.TestCase):
                 running.update(master=master, downloads=0)
             self.assertEqual(snapshots, [running, running], final)
             self.assertEqual(final["state"], "failed" if fail else "complete", final)
+            self.assertNotIn("anthropicMicros", final)
+            self.assertEqual(final["openaiMicros"], 0)
+            if fail:
+                self.assertNotIn("verificationMicros", final)
+            else:
+                self.assertEqual(final["verificationMicros"], 0)
             self.assertEqual("lens" in final["replay"], not flat)
             self.assertNotIn("puckPaths", final["replay"])
             if "puckPaths" in final:
@@ -370,7 +376,6 @@ class Publication(unittest.TestCase):
             with self.subTest(kind=kind):
                 result = self.process(kind=kind, early=early)
                 self.assertEqual((result["reviewed"], result["clips"]), (0, []))
-                self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (0, 0))
                 self.assertIs(result["coverage"]["complete"], False)
                 self.assertNotIn("highlights", result)
                 (path,) = result["puckPaths"]

@@ -5,7 +5,6 @@ import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
-import { Activity } from "./analysis";
 import { failure, readOptions, videoKey } from "./api";
 import { Fixtures } from "./fixtures";
 import { History, inProgress } from "./history";
@@ -13,6 +12,8 @@ import { ReplayColors } from "./replay-colors";
 import styles from "./video.css?url";
 
 type Props = {
+  scouting?: boolean;
+  openReport?: (id: string) => void;
   guild: string;
   data: HubData;
   save: (body: KitChange) => Promise<boolean>;
@@ -31,6 +32,8 @@ export function VideoDesk(props: Props) {
 }
 
 function Workspace({
+  scouting,
+  openReport,
   guild,
   data,
   onBack,
@@ -83,17 +86,25 @@ function Workspace({
         />
       );
     if (!query.isFetchedAfterMount || !options) return <Pending />;
-    const desk = { guild, data, options, busy, lock, refresh: reload };
+    const desk = {
+      guild,
+      data,
+      options,
+      busy,
+      lock,
+      refresh: reload,
+      openReport,
+    };
     return (
       <div className="hv-grid">
-        {options.enabled && <Activity usage={options} />}
         <div className="hv-fixtures hv-stack">
-          {options.upload && camera && (
+          {!scouting && options.upload && camera && (
             <Button disabled={busy} onClick={camera}>
               Upload goalie clip
             </Button>
           )}
           <Fixtures
+            scouting={scouting}
             key={JSON.stringify([
               options.month,
               options.enabled,

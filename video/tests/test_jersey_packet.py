@@ -6,14 +6,13 @@ import base64
 import unittest
 from itertools import combinations
 
-from test_control import calls, fixture
-from test_reviewer import read, vote
-
 from reviewer.contract import Record, settings, topics
 from reviewer.evidence import tracks
 from reviewer.frames import frames
 from reviewer.packet import packet
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import OPENAI
+from test_control import calls, fixture
+from test_reviewer import read, vote
 
 TIMES = [0, 1.2, 2, 3.6, 4, 4.6, 6, 7.8]
 
@@ -78,13 +77,13 @@ class JerseyPacketTests(unittest.TestCase):
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(
             [c[0] for c in video.calls],
-            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+            [OPENAI + "/input_tokens", OPENAI, OPENAI + "/input_tokens", OPENAI],
         )
         preflight, first, second_count, second_body = [c[2] for c in video.calls]
-        self.assertEqual(second_count["messages"], second_body["messages"])
+        self.assertEqual(second_count["input"], second_body["input"])
         self.assertEqual(preflight["input"], first["input"])
         left = first["input"][0]["content"]
-        right = second_body["messages"][0]["content"]
+        right = second_body["input"][0]["content"]
         self.assertEqual(left[0]["text"], right[0]["text"])
         offsets = [round((t - 4) * 1000) for t in times]
         self.assertIn(f"Frame offsets in ms {offsets}", left[0]["text"])
@@ -92,7 +91,9 @@ class JerseyPacketTests(unittest.TestCase):
         self.assertEqual(
             [base64.b64decode(i["image_url"].split(",")[1]) for i in left[1:]], expected
         )
-        self.assertEqual([base64.b64decode(i["source"]["data"]) for i in right[1:]], expected)
+        self.assertEqual(
+            [base64.b64decode(i["image_url"].split(",")[1]) for i in right[1:]], expected
+        )
         (clip,) = result["clips"]
         findings: list[Record] = clip["reads"]
         (finding,) = findings
