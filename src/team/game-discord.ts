@@ -86,9 +86,15 @@ import {
 } from "./my-games";
 import { cardUrl, isToday } from "./nudges";
 import { withOffer } from "./offer-discord";
-import { answerWithOffer, DROP_OUT_ASKED, dropOutSpot } from "./offer-store";
+import {
+  answerWithOffer,
+  DROP_OUT_ASKED,
+  dropOutSpot,
+  type ShownOffer,
+} from "./offer-store";
 import { personOf, playerKind, skaterPositions } from "./positions";
 import { effectiveRank, isOnTeam, type Rank } from "./ranks";
+import { teamRoom } from "./rink/room";
 import { publishedSpot, readRoster, slotKind } from "./roster";
 import { usesPositions } from "./smartmatch/method";
 import { gameStatsHandler } from "./stats-discord";
@@ -384,8 +390,9 @@ function record(
 ) {
   const { core, i } = context;
   const sql = core.storage.sql;
-  // A redelivered interaction replays its first reply and writes nothing more.
-  return runMutation(core.storage, "mutations", `tm-int:${i.id}`, () => {
+  // A receipt for a game-day DM must never replay an old room or a former teammate's name.
+  let gameOffer: ShownOffer | null = null;
+  const recordOnce = () => {
     const now = Math.floor(Date.now() / 1000);
     const checked = check(context, gameId, now);
     if ("error" in checked) return checked.error;
@@ -444,6 +451,10 @@ function record(
       const guildId = guildOf(context);
       const dmGame = find(sql, gameId) as DmGame;
       const kind = dmSubject(context.target.subject).kind;
+      if (kind === "gd" || (kind === "lc" && dmGame.lineup_enabled === 0)) {
+        gameOffer = result?.offer ?? null;
+        return { gameDayFor: JSON.stringify([guildId, gameId, seat.personId]) };
+      }
       const data: Message =
         kind === "mv" || kind === "mr"
           ? movedMessage(
@@ -453,7 +464,7 @@ function record(
               cardUrl(core, guildId, game.id),
               mine,
             )
-          : kind === "lc" && dmGame.lineup_enabled !== 0
+          : kind === "lc"
             ? lineupChangedMessage(
                 dmGame,
                 guildId,
@@ -467,23 +478,14 @@ function record(
                 ),
                 mine,
               )
-            : kind === "gd" || kind === "lc"
-              ? gameDayMessage(
+            : kind === "af" && mine
+              ? answeredForMessage(
                   dmGame,
                   guildId,
-                  cardUrl(core, guildId, game.id),
-                  mine,
-                  publishedSpot(sql, game.id, seat.personId),
-                  now,
+                  mine.status,
+                  setter(context, game, mine.set_by, seat.personId),
                 )
-              : kind === "af" && mine
-                ? answeredForMessage(
-                    dmGame,
-                    guildId,
-                    mine.status,
-                    setter(context, game, mine.set_by, seat.personId),
-                  )
-                : nudgeMessage(dmGame, guildId, mine);
+              : nudgeMessage(dmGame, guildId, mine);
       return {
         type: 7,
         data: withOffer(data, context, result?.offer ?? null, now),
@@ -504,7 +506,40 @@ function record(
       ...shown,
       data: withOffer(shown.data, context, result?.offer ?? null, now),
     };
-  });
+  };
+  const receipt = runMutation(
+    core.storage,
+    "mutations",
+    `tm-int:${i.id}`,
+    recordOnce,
+  );
+  if (!("gameDayFor" in receipt)) return receipt;
+  const seat = standing(context, context.actor);
+  const game = find(sql, gameId) as DmGame | undefined;
+  const guildId = guildOf(context);
+  const now = Math.floor(Date.now() / 1000);
+  if (
+    !context.dm ||
+    !seat ||
+    !game ||
+    game.status !== "scheduled" ||
+    game.ends_at <= now ||
+    !seat.who.rank(game.team_id) ||
+    receipt.gameDayFor !== JSON.stringify([guildId, gameId, seat.personId])
+  )
+    return refuse("Game unavailable", refusalRows(context.dm));
+  const room = teamRoom(sql, gameId, now);
+  if (!room) return refuse("Game unavailable", refusalRows(context.dm));
+  const data = gameDayMessage(
+    game,
+    guildId,
+    cardUrl(core, guildId, game.id),
+    answerOf(sql, game.id, seat.personId),
+    publishedSpot(sql, game.id, seat.personId),
+    now,
+    room,
+  );
+  return { type: 7, data: withOffer(data, context, gameOffer, now) };
 }
 
 /** The Note modal: the answer, when the player arrives and leaves, and a short note. */
@@ -572,7 +607,7 @@ const myGamesView = (context: TeamContext) => (seat: Standing, now: number) =>
     context.core.storage.sql,
     seat.personId,
     seat.who.rank,
-    { dm: context.dm, guildId: guildOf(context) },
+    { dm: context.dm, guildId: context.i.guild_id ?? guildOf(context) },
     now,
   );
 /** A press on a My Games message: the server's `tm:me:<gameId>:<answer>` or a DM's `tm:dm:<guildId>:mg:<gameId>:<answer>`. */

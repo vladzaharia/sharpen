@@ -1987,4 +1987,33 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   { name: "team-0063-scrimmage-reviews", run: refreshScrimmageReviews },
+  {
+    name: "team-0064-room-reports",
+    run(sql) {
+      // A changed fixture or schedule assignment retires its report. Keep the
+      // version so that an old form cannot write after a move and a restore.
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS game_room_reports (
+          game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL DEFAULT 1,
+          label TEXT, reported_at INTEGER,
+          reported_by TEXT REFERENCES people(id) ON DELETE SET NULL
+        );
+        CREATE TRIGGER IF NOT EXISTS retire_game_room AFTER UPDATE OF
+          team_id, starts_at, ends_at, rink, home, opponent, opponent_team_id, kind, status,
+          archived_at, locker_room, locker_by ON games
+        WHEN NEW.team_id IS NOT OLD.team_id OR NEW.starts_at IS NOT OLD.starts_at
+          OR NEW.ends_at IS NOT OLD.ends_at OR NEW.rink IS NOT OLD.rink OR NEW.home IS NOT OLD.home
+          OR NEW.opponent IS NOT OLD.opponent OR NEW.opponent_team_id IS NOT OLD.opponent_team_id
+          OR NEW.kind IS NOT OLD.kind OR NEW.status IS NOT OLD.status
+          OR NEW.archived_at IS NOT OLD.archived_at OR NEW.locker_room IS NOT OLD.locker_room
+          OR NEW.locker_by IS NOT OLD.locker_by
+        BEGIN
+          INSERT INTO game_room_reports (game_id) VALUES (NEW.id)
+          ON CONFLICT(game_id) DO UPDATE SET version = version + 1,
+            label = NULL, reported_at = NULL, reported_by = NULL;
+        END;
+      `);
+    },
+  },
 ];

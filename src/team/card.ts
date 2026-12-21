@@ -27,6 +27,7 @@ import { buildLineup, type LineupPlayer } from "./lineup";
 import { gameKitLine, placeLine } from "./place";
 import { lineupRanks, POSITIONS, type Position } from "./positions";
 import { effectiveRank } from "./ranks";
+import { roomEntry } from "./rink/room-controls";
 import {
   openSlots,
   type Roster,
@@ -371,14 +372,26 @@ export const myGamesRow = (): MessageRows[number] => ({
 });
 
 /** The same entry on every game. Its presence never reveals whether the team made plans. */
-export function gameExtrasRows(core: Core, gameId: string): MessageRows {
+export function gameExtrasRows(
+  core: Core,
+  game: string | CardGame,
+): MessageRows {
   const guildId = core.storage.kv.get<string>("guild-id");
   if (!isSnowflake(guildId)) return [];
+  const gameId = typeof game === "string" ? game : game.id;
   const open = new ButtonBuilder()
     .setStyle(2)
     .setLabel("Announcements & events")
     .setCustomId(`tm:game:${gameId}:gameday:${guildId}`);
-  return [{ type: 1, components: [open.toJSON()] }];
+  return [
+    {
+      type: 1,
+      components: [
+        open.toJSON(),
+        ...(typeof game === "string" ? [] : roomEntry(game, guildId)),
+      ],
+    },
+  ];
 }
 
 /** Positions and My games share one row. */
@@ -481,7 +494,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
   const message = richMessage(
     gameName(game),
     lines,
-    [...rows, ...gameExtrasRows(core, game.id)],
+    [...rows, ...gameExtrasRows(core, now < game.ends_at ? game : game.id)],
     opponentImage(core, game),
     color,
   );

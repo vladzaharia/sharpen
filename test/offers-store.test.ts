@@ -22,6 +22,7 @@ import { DEFAULT_SETTINGS, validateSettings } from "../src/settings";
 import { type Answerer, answer } from "../src/team/availability";
 import { addGame, cancelGame, editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { noticeReady, queueGameDayEdits } from "../src/team/nudges";
 import {
   editEndedOffers,
   editEphemeralOffers,
@@ -1815,6 +1816,24 @@ describe("offer messages", () => {
       ),
     ).toHaveLength(1);
     expect((await offers())[0]?.outcome).toBeNull();
+    const edited = await inside((storage) => {
+      storage.sql.exec(
+        "UPDATE games SET locker_room='LR7', locker_by='rink' WHERE id=?",
+        s.gameId,
+      );
+      queueGameDayEdits(storage.sql, s.gameId);
+      const editId = `game:${s.gameId}:gdedit:${player}`;
+      expect(noticeReady({ storage }, editId)).toBe("send");
+      return storage.sql
+        .exec<{ message: string }>(
+          "SELECT message FROM notices WHERE id=?",
+          editId,
+        )
+        .one().message;
+    });
+    expect(edited).toContain("Locker room 7");
+    expect(edited).toContain("Sharpen before the game?");
+    expect(edited).toContain(`tm:dm:${guildId}:${s.sessionId}:reserve`);
   });
 });
 

@@ -1,0 +1,597 @@
+@import "./maps/canvas.css";
+@import "./details/details.css";
+@layer features {
+  .rg-public {
+    --rg-gutter: clamp(12px, 4vw, 60px);
+    inline-size: min(100%, calc(1220px + 2 * var(--rg-gutter)));
+    margin-inline: auto;
+    padding: env(safe-area-inset-top) var(--rg-gutter)
+      max(var(--space), env(safe-area-inset-bottom));
+  }
+  .rg {
+    min-inline-size: 0;
+    container: guide / inline-size;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    font-size: var(--text-md);
+    line-height: var(--leading);
+  }
+  .rg :where(h1, h2, h3, p, ul, ol, figure) {
+    margin: 0;
+  }
+  .rg :where(h1, h2, h3) {
+    line-height: var(--leading-tight);
+  }
+  .rg :where(button:not(:disabled), a),
+  .rg-list :where(button, a) {
+    cursor: pointer;
+  }
+  .rg :where(button:disabled) {
+    cursor: default;
+  }
+  :where(.rg .rg-tabs, .rg-route h2, .rg-caption, .rg-foot) > button,
+  .rg :where(.rg-entrance, .rg-game-stop),
+  .rg-list button {
+    font: inherit;
+    background: none;
+    color: inherit;
+    border: 0;
+    padding: 0;
+    text-align: start;
+  }
+  .rg :where(a:not(.button, .rg-brand)) {
+    color: var(--accent-ink);
+  }
+  .rg :where(a:focus-visible, button:focus-visible),
+  .rg-list :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .rg :where(svg),
+  .rg-list svg {
+    flex: none;
+  }
+  .rg-top,
+  .rg-brand,
+  .rg-right,
+  .rg-actions,
+  .rg-tabs,
+  .rg-tabs button,
+  .rg-name p,
+  .rg-entrance span,
+  .rg-caption,
+  .rg-foot,
+  .rg-game-status {
+    display: flex;
+    align-items: center;
+  }
+  .rg-top {
+    flex-wrap: wrap;
+    padding-block: var(--space-sm);
+    min-block-size: calc(var(--control-height) + 16px);
+    border-block-end: 1px solid var(--line);
+  }
+  .rg-brand {
+    font-size: var(--text-xl);
+    font-weight: var(--display-weight);
+    text-decoration: none;
+    color: var(--ink);
+    padding-inline-end: var(--space);
+    gap: var(--space-sm);
+  }
+  .rg-right {
+    margin-inline-start: auto;
+    flex-wrap: nowrap;
+    flex: none;
+  }
+  .rg-banner {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.26fr) minmax(0, 1fr);
+    background: var(--surface);
+    isolation: isolate;
+  }
+  .rg-name {
+    padding: clamp(16px, 2.4cqi, 32px) 0 clamp(16px, 2.4cqi, 32px)
+      clamp(12px, 2cqi, 24px);
+    align-self: center;
+  }
+  .rg-name h1,
+  .rg-index h1 {
+    color: var(--ink);
+    font-size: var(--text-display);
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+  .rg-name p {
+    margin-block: var(--space-sm) var(--space);
+    gap: var(--space-xs);
+    font-size: var(--text-action);
+    color: var(--muted);
+  }
+  .rg-actions {
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+  .rg-entrance {
+    position: relative;
+    align-self: stretch;
+    clip-path: polygon(15% 0, 100% 0, 100% 100%, 0 100%);
+    overflow: hidden;
+  }
+  .rg-entrance img {
+    position: absolute;
+    inset: 0;
+    object-fit: cover;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .rg-entrance span {
+    position: absolute;
+    inset-inline-end: var(--space);
+    inset-block-end: var(--space);
+    border-radius: var(--radius-control);
+    background: #101214e6;
+    color: #f3f7f8;
+    padding: var(--space-sm) var(--space);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    gap: var(--space-sm);
+  }
+  .rg-entrance:where(:focus-visible, :hover) span {
+    outline: 2px solid var(--accent);
+  }
+  .rg-tabs {
+    gap: clamp(14px, 2.3cqi, 32px);
+    flex-wrap: wrap;
+    margin-block-end: clamp(12px, 1.8cqi, 24px);
+    border-block: 1px solid var(--line);
+    background: var(--surface);
+    padding-inline: clamp(12px, 2cqi, 24px);
+  }
+  .rg-tabs button {
+    gap: var(--space-sm);
+    font-size: var(--text-action);
+    min-block-size: calc(var(--control-height) + 5px);
+    font-weight: var(--weight-strong);
+    border-block: 3px solid transparent;
+    color: var(--muted);
+  }
+  .rg-tabs button:where(:hover) {
+    color: var(--ink);
+  }
+  .rg-tabs button:where([aria-current]) {
+    color: var(--accent-ink);
+    border-block-end-color: currentColor;
+  }
+  .rg-layout {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1.95fr) minmax(315px, 1fr);
+    grid-template-areas: "map route";
+    grid-template-rows: auto;
+    gap: var(--space) clamp(20px, 3cqi, 48px);
+  }
+  .rg-layout[data-has-game] {
+    grid-template-areas: "map game" "map route";
+    grid-template-rows: auto 1fr;
+  }
+  .rg-chart {
+    grid-area: map;
+    min-inline-size: 0;
+  }
+  .rg-game {
+    grid-area: game;
+    min-inline-size: 0;
+    display: grid;
+    gap: var(--space-sm);
+    padding-block-end: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  .rg-route {
+    grid-area: route;
+    display: grid;
+    align-content: start;
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .rg-route-top {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .rg-route h2,
+  .rg-game h2 {
+    font-size: var(--text-xl);
+  }
+  .rg-route-top :where(h2) button {
+    display: flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    gap: var(--space-sm);
+    font: inherit;
+    font-stretch: inherit;
+  }
+  .rg-route-top :where(h2) button:where(:hover) {
+    color: var(--accent-ink);
+  }
+  .rg-route .field {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+  }
+  .rg-route .field > label {
+    flex: none;
+  }
+  .rg-route .field > .select-trigger {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .rg-game-stop {
+    display: flex;
+    gap: var(--space-sm);
+    border-radius: var(--radius-control);
+    align-items: center;
+    background: var(--surface);
+    padding: var(--control-padding);
+    min-block-size: var(--control-height);
+    font-weight: var(--weight-strong);
+  }
+  .rg-game-stop[aria-pressed="true"],
+  .rg-game-stop:hover {
+    color: var(--accent-ink);
+    background: var(--selected);
+  }
+  .rg-game-status {
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+  }
+  .rg-game p {
+    color: var(--muted);
+    font-size: var(--text-action);
+  }
+  .rg-steps,
+  .rg-tips {
+    list-style: none;
+    padding: 0;
+    font-size: var(--text-action);
+    color: var(--muted);
+    line-height: 1.48;
+  }
+  .rg-steps li {
+    position: relative;
+    padding-inline-start: calc(var(--space) + 10px);
+  }
+  .rg-steps li:where(:not(:last-child)) {
+    padding-block-end: var(--space);
+  }
+  .rg-steps li::before,
+  .rg-steps li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 7px;
+  }
+  .rg-steps li::before {
+    inline-size: 12px;
+    block-size: 12px;
+    border: 2px solid var(--muted);
+    border-radius: 50%;
+    margin-block-start: 0.35em;
+    translate: -50% 0;
+    background: var(--ground);
+    z-index: 1;
+  }
+  .rg-steps li:not(:last-child)::after {
+    inset-block-start: 0.75em;
+    inset-block-end: -0.75em;
+    border-inline-start: 2px solid var(--muted);
+    translate: -50% 0;
+  }
+  .rg-steps li:last-child::before {
+    border-color: var(--accent);
+    background: var(--accent);
+    outline: 2px solid var(--ground);
+    outline-offset: -4px;
+  }
+  .rg-steps strong {
+    display: block;
+    color: var(--ink);
+    margin-block-end: var(--space-xs);
+  }
+  .rg-tips {
+    border-block-start: 1px solid var(--line);
+    padding-block-start: var(--space);
+  }
+  .rg-tips li + li {
+    margin-block-start: var(--space-sm);
+  }
+  .rg-caption,
+  .rg-foot {
+    justify-content: space-between;
+    gap: var(--space-sm);
+    font-size: var(--text-sm);
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+  .rg-caption {
+    min-block-size: var(--control-height);
+    padding: var(--space-sm) var(--space);
+  }
+  .rg-caption button,
+  .rg-foot button {
+    color: var(--accent-ink);
+    min-block-size: 30px;
+  }
+  .rg-foot {
+    margin-block-start: calc(2 * var(--space));
+    padding-block: var(--space);
+    border-block-start: 1px solid var(--line);
+    font-weight: var(--weight-strong);
+  }
+  .rg-credit,
+  .rg-credit a {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-underline-offset: 0.16em;
+  }
+  .rg-credit a:where(:hover),
+  .rg-credit:hover {
+    color: var(--ink);
+  }
+  .rg-shortcuts {
+    gap: 0;
+    margin-block-start: var(--space-xs);
+  }
+  .rg-shortcuts .button {
+    font-size: var(--text-sm);
+    padding-inline: var(--space-sm);
+  }
+  .rg-photo {
+    inline-size: 100%;
+    max-block-size: 62dvh;
+    object-fit: contain;
+    display: block;
+  }
+  .rg-address {
+    user-select: text;
+  }
+  .rg-index h1 {
+    margin-block: clamp(16px, 2cqi, 28px);
+  }
+  .rg-directory {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+    gap: clamp(16px, 3cqi, 44px);
+    align-items: start;
+  }
+  .rg-directory-list {
+    display: grid;
+    gap: var(--space);
+  }
+  .rg-switch {
+    display: none;
+  }
+  .rg-region {
+    display: grid;
+    gap: var(--space-sm);
+  }
+  .rg-city-map {
+    position: relative;
+    container-type: inline-size;
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    background: #18242b;
+  }
+  .rg-city-map img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+  .rg-city-map a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    translate: 0 -50%;
+    min-block-size: 8.8cqi;
+    text-decoration: none;
+    font-size: 3.7cqi;
+    font-weight: 740;
+    line-height: 1.08;
+    color: #eefaff;
+    background: #101b22;
+    border: max(1px, 0.35cqi) solid #b8cdd8;
+    border-radius: 1.6cqi;
+  }
+  .rg-city-map a:is(:hover, :focus-visible, [aria-current]) {
+    background: #14d6ff;
+    color: #102328;
+    border-color: #14d6ff;
+  }
+  .rg-list {
+    display: grid;
+    overflow: hidden;
+    background: var(--surface);
+    border-radius: var(--radius-panel);
+  }
+  .rg-list :is(button, a) {
+    display: flex;
+    gap: var(--space-sm);
+    justify-content: space-between;
+    align-items: center;
+    inline-size: 100%;
+    color: var(--ink);
+    text-decoration: none;
+    padding: var(--space-sm) var(--space);
+    min-block-size: var(--control-height);
+    font-weight: var(--weight-strong);
+  }
+  .rg-list > :is(button, a) + :is(button, a) {
+    border-block-start: 1px solid var(--line);
+  }
+  .rg-list :is(a, button):is([aria-current], :hover, :focus-visible) {
+    background: var(--selected);
+    color: var(--accent-ink);
+    outline-offset: -2px;
+  }
+  .rg-list strong {
+    display: block;
+    font-weight: var(--weight-strong);
+  }
+  .rg-list span span {
+    font-weight: var(--body-weight);
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .rg-directory[data-picker] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+  }
+  .rg-directory[data-picker] .rg-switch {
+    display: block;
+  }
+  .rg-directory[data-picker][data-view="list"] .rg-region,
+  .rg-directory[data-picker][data-view="map"] .rg-directory-list {
+    display: none;
+  }
+  @container guide (max-width: 910px) {
+    .rg-layout,
+    .rg-layout[data-has-game] {
+      grid-template-areas: "game" "map" "route";
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto auto;
+    }
+    .rg-layout:not([data-has-game]) {
+      grid-template-areas: "map" "route";
+      grid-template-rows: auto auto;
+    }
+    .rg-game {
+      padding: 0;
+      border: 0;
+    }
+    .rg-game h2 {
+      font-size: var(--text-lg);
+    }
+    .rg-name h1 {
+      font-size: clamp(1.75rem, 5cqi, 2.5rem);
+    }
+  }
+  @container guide (max-width: 730px) {
+    .rg-directory {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space);
+    }
+    .rg-switch {
+      display: block;
+    }
+    .rg-directory[data-view="list"] .rg-region,
+    .rg-directory[data-view="map"] .rg-directory-list {
+      display: none;
+    }
+    .rg-right button {
+      min-inline-size: 44px;
+      inline-size: 44px;
+    }
+    .rg-right span {
+      display: none;
+    }
+    .rg-banner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rg-name {
+      z-index: 1;
+      padding: var(--space-sm) 0 0;
+    }
+    .rg-name h1,
+    .rg-name p {
+      padding-inline-end: 26%;
+    }
+    .rg-entrance {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      inline-size: 28%;
+      block-size: calc(100% - var(--control-height) - var(--space));
+      z-index: 2;
+    }
+    .rg-entrance span {
+      font-size: 0;
+      gap: 0;
+      padding: 6px;
+      inset-inline-end: 5px;
+      inset-block-end: 5px;
+    }
+    .rg-banner,
+    .rg-tabs {
+      background: transparent;
+    }
+    .rg-contact {
+      margin-block-end: var(--space-sm);
+    }
+    .rg-tabs {
+      padding: 0;
+      gap: var(--space-sm);
+      justify-content: space-between;
+    }
+    .rg-tabs button {
+      font-size: var(--text-sm);
+      min-block-size: var(--control-height);
+    }
+  }
+  @container guide (max-width: 480px) {
+    .rg-brand {
+      font-size: var(--text-lg);
+      padding-inline-end: var(--space-xs);
+    }
+    .rg-top .button,
+    .rg-contact .button {
+      padding-inline: var(--space-sm);
+      font-size: var(--text-sm);
+    }
+    .rg-top {
+      padding-block: 0;
+      min-block-size: var(--control-height);
+    }
+    .rg-name h1 {
+      font-size: clamp(1.5rem, 7.2cqi, 2.1rem);
+    }
+    .rg-name p {
+      font-size: var(--text-sm);
+    }
+    .rg-tabs svg,
+    .rg-name p svg {
+      display: none;
+    }
+    .rg-tabs {
+      gap: var(--space-xs);
+    }
+    .rg-contact {
+      gap: var(--space-xs);
+    }
+    .rg-contact .button {
+      flex: 1 0 auto;
+    }
+    .rg-caption {
+      font-size: var(--text-xs);
+      padding: var(--space-sm);
+    }
+  }
+  @container guide (max-width: 345px) {
+    .rg-contact svg,
+    .rg-brand img {
+      display: none;
+    }
+    .rg-tabs button {
+      font-size: var(--text-xs);
+    }
+    .rg-right .button {
+      padding-inline: var(--space-sm);
+    }
+  }
+}

@@ -1,0 +1,33 @@
+@layer features {
+  .rg-game-actions,
+  .rg-report-form > div:last-child {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm) var(--space);
+  }
+  .rg-game-actions {
+    color: var(--muted);
+    font-size: var(--text-action);
+    margin-block: var(--space-sm);
+    padding-inline: var(--space);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .rg-game-actions span:empty {
+    display: none;
+  }
+  .rg-report-form {
+    display: grid;
+    gap: var(--space);
+  }
+  .rg-report-form > div:last-child {
+    justify-content: flex-end;
+  }
+  .rg-report-form p {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--text-action);
+  }
+}

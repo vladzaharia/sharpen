@@ -35,6 +35,7 @@ import {
 } from "./positions";
 import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { restorable } from "./restorable";
+import { type TeamRoom, teamRooms } from "./rink/room";
 import {
   publishedFilled,
   readRoster,
@@ -86,6 +87,7 @@ export type GameStanding = {
 
 /** The few facts of a game Home draws a row from. */
 export type GameLine = {
+  room?: TeamRoom;
   id: string;
   startsAt: number;
   endsAt: number;
@@ -171,6 +173,7 @@ function line(
   zone: string,
   marks: ReturnType<typeof teamMarks>,
   links?: GamedayLinks,
+  room?: TeamRoom,
 ): GameLine {
   return {
     id: row.id,
@@ -185,6 +188,7 @@ function line(
     ...opponentMark(row, marks, links?.opponentLogo),
     rink: row.rink,
     lockerRoom: row.locker_room,
+    ...(room && { room }),
     jersey: row.jersey,
     home: fixtureHome(row),
   };
@@ -460,6 +464,13 @@ export function gamedayCalendar(
     kinds: teamPlayerKinds(sql, id),
   };
   const self = personOf(sql, caller.discordId);
+  const rooms = caller.rank(id)
+    ? teamRooms(
+        sql,
+        rows.map((row) => row.id),
+        now,
+      )
+    : undefined;
   return {
     team: teamRef(sql, id, caller),
     now,
@@ -470,7 +481,7 @@ export function gamedayCalendar(
       const off = row.status === "cancelled" || row.status === "postponed";
       const live = row.status === "scheduled" && row.ends_at > now;
       return {
-        ...line(row, zone, marks, links),
+        ...line(row, zone, marks, links, rooms?.get(row.id)),
         timeZone: row.time_zone,
         result: gameResultView(row),
         restorable:
@@ -588,6 +599,16 @@ export function gamedayHome(
     sql,
     [...upcoming, ...calledOff, ...played].map((row) => row.opponent_team_id),
   );
+  const rooms = caller.rank(id)
+    ? teamRooms(
+        sql,
+        [
+          ...(todayId ? [todayId] : []),
+          ...[...upcoming, ...calledOff, ...played].map((row) => row.id),
+        ],
+        now,
+      )
+    : undefined;
   return {
     now,
     leagueLinked: leagueLinked(sql, id),
@@ -609,16 +630,17 @@ export function gamedayHome(
             links,
             caller.discordId,
             coachingSeat(caller, id),
+            rooms?.get(todayId),
           ),
           standing: standing(sql, todayId, context),
         }
       : null,
     upcoming: upcoming.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms?.get(row.id)),
       standing: standing(sql, row.id, context),
     })),
     calledOff: calledOff.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms?.get(row.id)),
       restorable: restorable({
         status: row.status,
         source: row.source,
@@ -626,7 +648,7 @@ export function gamedayHome(
       }),
     })),
     played: played.map((row) => ({
-      ...line(row, zone, marks, links),
+      ...line(row, zone, marks, links, rooms?.get(row.id)),
       result: gameResultView(row),
       wrapUp: wrapUp.has(row.id),
     })),

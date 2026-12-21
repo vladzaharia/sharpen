@@ -286,6 +286,23 @@ const merge = (fields?: Record<string, string>) => ({
 const unlink = { action: "player-account-unlink", discordId: userId };
 
 describe("merging an account into a player", () => {
+  it("moves the current room attribution without claiming a later correction on unlink", () =>
+    inServer((sql) => {
+      seed(sql);
+      sql.exec(
+        "INSERT INTO game_room_reports (game_id, label, reported_by, reported_at) VALUES ('g1','12','pa',1), ('g2','14','pa',1)",
+      );
+      const authors = () =>
+        rows(sql, "SELECT reported_by FROM game_room_reports ORDER BY game_id");
+      act(sql, manager, merge());
+      expect(authors()).toEqual([{ reported_by: "px" }, { reported_by: "px" }]);
+      sql.exec(
+        "UPDATE game_room_reports SET version=version+1, label='15' WHERE game_id='g2'",
+      );
+      act(sql, manager, unlink);
+      expect(authors()).toEqual([{ reported_by: "pa" }, { reported_by: "px" }]);
+    }));
+
   it("keeps the account holder's fields by default and falls back to the player's when empty", () =>
     inServer((sql) => {
       seed(sql);

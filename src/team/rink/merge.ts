@@ -25,12 +25,14 @@ onGameMerged(
   { tables: ["game_rink_events"] },
 );
 
-// What each source last said of the absorbed game's fields is not the survivor's; the survivor keeps its own.
+// Keep only the survivor's own source values and private reports.
 onGameMerged(
   "game_field_values",
   (sql, from) => {
-    if (!tableExists(sql, "game_field_values")) return;
-    sql.exec("DELETE FROM game_field_values WHERE game_id = ?", from);
+    if (tableExists(sql, "game_field_values"))
+      sql.exec("DELETE FROM game_field_values WHERE game_id = ?", from);
+    if (tableExists(sql, "game_room_reports"))
+      sql.exec("DELETE FROM game_room_reports WHERE game_id = ?", from);
   },
-  { tables: ["game_field_values"] },
+  { tables: ["game_field_values", "game_room_reports"] },
 );

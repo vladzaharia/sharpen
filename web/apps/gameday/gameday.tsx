@@ -19,7 +19,9 @@ import {
 } from "@tanstack/react-router";
 import {
   type ComponentType,
+  lazy,
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -49,7 +51,7 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GameShell, type ScreenProps } from "./frame";
+import { GameShell, rallyRoom, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
 import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
@@ -256,6 +258,7 @@ export type { Held } from "./game-queue";
 /** Said once per page when the browser keeps no queue on disk. */
 const warnVolatile = volatileWarning((message) => toast_error(message));
 
+const GameGuide = lazy(() => import("../../rinks/game"));
 function GameScreen({ id }: { id: string }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -263,8 +266,9 @@ function GameScreen({ id }: { id: string }) {
   const query = useGameRead(guild, id, online);
   // A cached fixture alone is not a current captain grant. Keep the
   // existing offline path, but await an online Calendar entry's first read.
+  const rink = search.tab === "rink";
   const checking =
-    search.origin === "schedule" &&
+    (search.origin === "schedule" || rink) &&
     !query.isFetchedAfterMount &&
     query.isFetching;
   const game =
@@ -278,9 +282,18 @@ function GameScreen({ id }: { id: string }) {
   return (
     <GameShell
       game={game}
-      back={exit}
+      back={
+        rink && game
+          ? {
+              ...gameLink(search, guild, game, "game"),
+              replace: true,
+              label: "Game details",
+            }
+          : exit
+      }
       loading={query.isLoading || checking}
-      information={search.tab === "game"}
+      rink={rink}
+      information={search.tab === "game" || rink}
     >
       {game ? (
         <RallyQueues
@@ -540,7 +553,21 @@ export function OpenGame({
           : After;
   return (
     <>
-      {renderHome ? renderHome(props) : <Screen {...props} />}
+      {renderHome ? (
+        renderHome(props)
+      ) : asked === "rink" ? (
+        <Page>
+          <Suspense fallback={<Pending page />}>
+            <GameGuide
+              rink={game.rink}
+              context={rallyRoom(game, guild)}
+              title={gameTitle(game)}
+            />
+          </Suspense>
+        </Page>
+      ) : (
+        <Screen {...props} />
+      )}
       {anyway && (
         <AnywayDialog
           ask={anyway}

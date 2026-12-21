@@ -26,6 +26,7 @@ import { placeLine } from "./place";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
 import { reminderLevel } from "./reminders";
+import { roomEntry } from "./rink/room-controls";
 import { publishedSpot } from "./roster";
 
 /** Two games this close are a clash (design 8.6). */
@@ -228,11 +229,14 @@ export function myGamesMessage(
       {
         type: 1,
         // The answer is said once, in the row's text; the buttons are the other answers.
-        components: (["in", "maybe", "out"] as const)
-          .filter((status) => row?.status !== status)
-          .map((status) =>
-            button(meId(where, game.id, status), STATE[status][1]),
-          ),
+        components: [
+          ...(["in", "maybe", "out"] as const)
+            .filter((status) => row?.status !== status)
+            .map((status) =>
+              button(meId(where, game.id, status), STATE[status][1]),
+            ),
+          ...roomEntry(game, where.guildId, where.dm),
+        ],
       },
     ];
     for (const rowOut of messageRows(keepOrder(buttons)))

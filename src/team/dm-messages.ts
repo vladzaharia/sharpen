@@ -32,6 +32,8 @@ import { myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
 import { gameKitLine, placeLine } from "./place";
 import { reminderIds } from "./reminders";
+import type { TeamRoom } from "./rink/room";
+import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
 import { type Spot, slotKind, slotLine, slotPosition } from "./roster";
 
 /** A game as the player DMs read it. */
@@ -228,6 +230,7 @@ export function nudgeMessage(
         type: 1,
         components: [
           myGamesButton(guildId),
+          ...roomEntry(game, guildId, true),
           ...remindersButton(guildId).components,
         ],
       },
@@ -285,6 +288,7 @@ export function gameDayMessage(
   spot?: Spot,
   /** Set when the message is an edit: a game that is no longer on this day is not called "today". */
   editedAt?: number,
+  room?: TeamRoom,
 ): Message {
   const day = (at: number) =>
     Temporal.Instant.fromEpochMilliseconds(at * 1000)
@@ -295,7 +299,7 @@ export function gameDayMessage(
   const lines = [
     `${textEmoji("game_day")} ${today ? "Game today" : `Game <t:${game.starts_at}:D>`} <t:${game.starts_at}:t> · <t:${game.starts_at}:R>`,
   ];
-  const place = placeLine(game);
+  const place = privatePlaceLine(game, room);
   if (place) lines.push(place);
   const detail = gameKitLine(game);
   if (detail) lines.push(detail);
@@ -336,6 +340,8 @@ export function gameDayMessage(
             { type: 2, style: 2, label: "Can't make it", custom_id: id("out") },
           ],
         };
+  if (editedAt !== undefined && editedAt >= game.starts_at) row.components = [];
+  if (room) row.components.push(...roomButtons(game, room, guildId, true));
   return richMessage(
     title(game),
     lines,

@@ -1,0 +1,84 @@
+import { ButtonBuilder } from "@discordjs/builders";
+import { lockerRoomName } from "../../copy";
+import { gameRinkPath, rinkGuideFor } from "../../core/rink-guides";
+import { escapeMarkdown, webUrl } from "../../discord-layout";
+import { textEmoji } from "../../emojis";
+import { isSnowflake, type MessageRows } from "../../protocol";
+import type { CardGame } from "../card";
+import { placeLine } from "../place";
+import type { TeamRoom } from "./room";
+
+type Game = Pick<CardGame, "id" | "rink" | "locker_room" | "status">;
+
+export const roomControl = (
+  gameId: string,
+  guild: string,
+  dm: boolean,
+  action: string,
+) =>
+  dm
+    ? `tm:dm:${guild}:${gameId}:${action}`
+    : `tm:game:${gameId}:${action}:${guild}`;
+
+/** The shared entry never encodes a report, a reporter or whether the team has a room. */
+export function roomEntry(game: Game, guild: string, dm = false) {
+  if (!isSnowflake(guild) || game.status !== "scheduled" || !game.rink.trim())
+    return [];
+  return [
+    new ButtonBuilder()
+      .setStyle(2)
+      .setLabel("Rink & room")
+      .setCustomId(roomControl(game.id, guild, dm, "rink-room"))
+      .toJSON(),
+  ];
+}
+
+export const checkIn = (game: Game) =>
+  rinkGuideFor(game.rink)?.checkIn ?? "Check the screens or ask at the desk.";
+
+/** The line saved with an editable DM includes the source. A posting can confirm the same number. */
+export function privatePlaceLine(game: Game, room?: TeamRoom) {
+  if (!room) return placeLine(game);
+  const rink = placeLine({ rink: game.rink });
+  if (!room.label)
+    return room.canReport
+      ? `${rink}\n${textEmoji("locker")} ${escapeMarkdown(checkIn(game))}`
+      : rink;
+  const source =
+    room.source === "official"
+      ? "Official"
+      : room.source === "team"
+        ? `Shared by ${escapeMarkdown(room.reportedBy || "a teammate")}`
+        : "Team schedule";
+  const label = escapeMarkdown(lockerRoomName(room.label));
+  return [rink, `${textEmoji("locker")} **${label}** · ${source}`]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** For a player authorized on this team. A private link carries only the game and signed server. */
+export function roomButtons(
+  game: Game,
+  room: TeamRoom,
+  guild: string,
+  dm: boolean,
+): MessageRows[number]["components"] {
+  const buttons: MessageRows[number]["components"] = [];
+  if (room.canReport)
+    buttons.push(
+      new ButtonBuilder()
+        .setStyle(2)
+        .setCustomId(roomControl(game.id, guild, dm, "share-room"))
+        .setLabel(room.label ? "Update room" : "Share room")
+        .toJSON(),
+    );
+  if (rinkGuideFor(game.rink))
+    buttons.push(
+      new ButtonBuilder()
+        .setStyle(5)
+        .setLabel("Rink guide")
+        .setURL(webUrl(gameRinkPath(game.id), guild))
+        .toJSON(),
+    );
+  return buttons;
+}

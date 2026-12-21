@@ -12,6 +12,7 @@ import { Portal } from "../../../packages/ui/src";
 import { SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { appWindow } from "../../hosts";
+import { GuideLabel, RinkActions } from "../../rinks/report";
 import { useTourTeam } from "../../tour/context";
 import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -29,7 +30,7 @@ import {
 } from "../shell";
 import { useGameAlerts } from "./alerts";
 import { calendarLink } from "./calendar-search";
-import { type Home, useToday } from "./data";
+import { gameKey, type Home, todayKey, useToday } from "./data";
 import { Dock, type DockLine, DockStatus } from "./dock";
 import { useGameActions } from "./game-actions";
 import { GameLinks, gameLink, type RallyBack } from "./game-links";
@@ -219,6 +220,7 @@ const GameControls = createContext<{
 /** Keep the same header through the first read, including an open app picker.
  * Only the authorized step supplies the alert and dock controls. */
 export function GameShell({
+  rink,
   game,
   back,
   loading,
@@ -226,6 +228,7 @@ export function GameShell({
   children,
 }: {
   game?: Game;
+  rink?: boolean;
   back: RallyBack;
   loading: boolean;
   information: boolean;
@@ -236,7 +239,9 @@ export function GameShell({
   return (
     <AppShell
       app="gameday"
-      title={information ? "Game details" : APP_NAMES.gameday}
+      title={
+        rink ? "Rink guide" : information ? "Game details" : APP_NAMES.gameday
+      }
       label={APP_NAMES.gameday}
       header={
         <GameHeader team={gameTeam(game)} teamLoading={loading} back={back}>
@@ -251,6 +256,17 @@ export function GameShell({
       <GameControls value={{ bell, dock }}>{children}</GameControls>
     </AppShell>
   );
+}
+
+export function rallyRoom(game: ScreenProps["game"], guild: string) {
+  return {
+    guild,
+    gameId: game.id,
+    team: game.team?.name ?? "",
+    csrf: game.csrf,
+    room: game.room,
+    refresh: [gameKey(guild, game.id), todayKey(guild)],
+  };
 }
 
 /** Every step owns its page, sync and Options. Its controls keep the same
@@ -309,6 +325,20 @@ export function GameFrame({
       )}
       <AppPage className="gd-page">
         <Hero game={game} showEnd={information} />
+        {information && (
+          <RinkActions
+            rink={game.rink}
+            context={rallyRoom(game, props.guild)}
+            link={
+              <Link
+                {...gameLink(search, props.guild, game, "rink")}
+                className="button button--secondary"
+              >
+                <GuideLabel />
+              </Link>
+            }
+          />
+        )}
         <div className="app-content gd-work">
           {information ? (
             <>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { messageSize } from "../src/discord-layout";
+import { publicRinkPath } from "../src/core/rink-guides";
+import { messageSize, webUrl, withWebOrigin } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import type { ArenaWeek } from "../src/stick-puck/arena-week";
@@ -18,6 +19,7 @@ import {
 import { localDate, zonedEpoch } from "../src/stick-puck/time";
 import { type Session, sessionKey } from "../src/stick-puck/types";
 import { expectRich } from "./discord-expect";
+import { partsOf } from "./message-aggregate";
 import {
   arenaWeek,
   dropInWeek,
@@ -103,6 +105,21 @@ describe("one arena's message", () => {
     const week = arenaWeek("snoking-kirkland", 0);
     expect(week.sessions.every((s) => s.surface === "Kirkland Ice")).toBe(true);
     expect(texts(all(week)).join("\n")).not.toContain("Kirkland Ice");
+  });
+
+  it("links public ice to its guide without a game or guild, even from a server post", () => {
+    const url = webUrl(publicRinkPath("iceplex"), "");
+    const message = withWebOrigin(undefined, "100000000000000002", () =>
+      all(kraken()),
+    );
+    expect(partsOf(message).controls).toContainEqual(
+      expect.objectContaining({ label: "Rink guide", url }),
+    );
+    expect(new URL(url).search).toBe("");
+    const week = kraken();
+    expect(
+      json(all({ ...week, rink: { ...week.rink, id: "unmapped" } })),
+    ).not.toContain("Rink guide");
   });
 
   it("Renton shows Small Ice on a day it also runs Large Ice", () => {

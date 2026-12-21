@@ -14,6 +14,7 @@ import {
   type CardGame,
   GAME_SQL,
   gameExtrasRows,
+  myGamesRow,
   rankRoles,
   versus,
 } from "./card";
@@ -60,6 +61,9 @@ import {
 import { PREFS_HANDLERS } from "./prefs-discord";
 import { effectiveRank } from "./ranks";
 import { dmReminders, dmRemindersSubmit } from "./reminders";
+import { teamRoom } from "./rink/room";
+import { privatePlaceLine } from "./rink/room-controls";
+import { ROOM_HANDLERS } from "./rink/room-discord";
 import {
   rulesAutocomplete,
   rulesCommand,
@@ -101,6 +105,7 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
     const handler =
       (arg ? ANSWER_FOR[action] : undefined) ??
       GAME_HANDLERS[action] ??
+      ROOM_HANDLERS[action] ??
       GAME_EXTRAS_HANDLERS[action] ??
       MANAGE_HANDLERS[action] ??
       SUB_HANDLERS[action];
@@ -184,6 +189,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   ...DM_GAME_HANDLERS,
+  ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
   "no-thanks": noThanks,
@@ -341,34 +347,55 @@ function teamCommand(
     ? effectiveRank(sql, rankRoles(core), personId, shown.id, actor.roles)
     : null;
   const writes = rank === "captain" || rank === "alternate";
-  const next = nextGame(sql, shown.id, actor, writes);
+  const now = Math.floor(Date.now() / 1000);
+  // Late arrivals need the current room even if next week's card is already up.
+  const current = sql
+    .exec<CardGame>(
+      `${GAME_SQL} WHERE games.team_id=? AND games.archived_at IS NULL AND games.status='scheduled'
+      AND games.starts_at<=? AND games.ends_at>? AND games.rink<>''
+      ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+      shown.id,
+      now,
+      now,
+    )
+    .toArray()[0];
+  const next = current ? undefined : nextGame(sql, shown.id, actor, writes);
   // Keep the team’s latest game reachable after puck drop even without a posted card.
-  const recent = next
-    ? undefined
-    : sql
-        .exec<CardGame>(
-          `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
-          shown.id,
-        )
-        .toArray()[0];
+  const recent =
+    current ??
+    (next
+      ? undefined
+      : sql
+          .exec<CardGame>(
+            `${GAME_SQL} WHERE games.team_id = ? AND games.archived_at IS NULL ORDER BY games.starts_at DESC, games.id LIMIT 1`,
+            shown.id,
+          )
+          .toArray()[0]);
   const game = next?.game ?? recent;
   const rows = teamPicker(teams, shown, page);
+  if (current) rows.push(myGamesRow());
   if (next) rows.push(...next.rows);
   else if (writes)
     rows.push({ type: 1, components: [addGameButton(shown.id)] });
-  if (game) rows.push(...gameExtrasRows(core, game.id));
+  if (game)
+    rows.push(...gameExtrasRows(core, now < game.ends_at ? game : game.id));
   if (rank) rows.push({ type: 1, components: [trainingButton(shown.id)] });
   if (!rows.length) rows.push(teamsLinkRow(manager));
-  return privateMessage(
-    richMessage(
-      teamTitle(shown),
-      next?.lines ??
-        (recent
-          ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
-          : ["No games yet"]),
-      rows,
-    ),
-  );
+  const lines =
+    next?.lines ??
+    (recent
+      ? [`${escapeMarkdown(versus(recent))} · <t:${recent.starts_at}:f>`]
+      : ["No games yet"]);
+  if (
+    rank &&
+    game?.status === "scheduled" &&
+    game.ends_at > now &&
+    game.rink.trim()
+  ) {
+    const room = teamRoom(sql, game.id, now);
+    if (room) lines.push(privatePlaceLine(game, room));
+  }
+  return privateMessage(richMessage(teamTitle(shown), lines, rows));
 }
 
 /** The team select of `/team`: the same message for the team picked, in place. */

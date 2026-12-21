@@ -4,6 +4,8 @@ import type { BookId } from "../rules/books/books";
 import type { Capability } from "./provider";
 import { KHL_LEAGUE_REF, KHL_LEGACY_LEAGUE_REF } from "./sources/khl/refs";
 
+export { rinkLinks as seattleRinkLinks } from "./sources/khl/rink-links";
+
 /** The zone league times are read in when a link or source names none. */
 export const DEFAULT_ZONE = DEFAULT_TIMEZONE;
 

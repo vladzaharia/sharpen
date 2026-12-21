@@ -254,6 +254,9 @@ function games(
     const returnOnly =
       game.state === "final" || (startsAt < start && endsAt <= now);
     if (returnOnly && !rally && (!mine || game.guest || game.mark)) continue;
+    // Only a member's game row carries a room. Device plans need the label
+    // alone and must never fall back to an older locker in the staff schedule.
+    const room = upcoming && !returnOnly && !game.guest && game.room?.label;
     const reply =
       !rally &&
       personId &&
@@ -301,8 +304,7 @@ function games(
         ...(task && { teamTask: task }),
         ...(game.state === "final" && { final: true }),
         ...(!returnOnly && row.jersey && { jersey: shortText(row.jersey) }),
-        ...(!returnOnly &&
-          row.locker_room && { room: shortText(row.locker_room) }),
+        ...(room && { room: shortText(room) }),
         ...(!rally &&
           !returnOnly &&
           game.spot && { spot: shortText(game.spot) }),

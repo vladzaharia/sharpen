@@ -109,6 +109,7 @@ import { playerRoute } from "./player-routes";
 import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
+import { rinkPage } from "./rink-page";
 import { signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
@@ -332,7 +333,10 @@ export function hostRedirect(request: Request, url: URL): Response | null {
   }
   if (url.pathname === "/signin")
     return role === "auth" ? null : there("auth", "/", 301);
-  if (["/terms", "/privacy", "/bot"].includes(url.pathname))
+  if (
+    ["/terms", "/privacy", "/bot"].includes(url.pathname) ||
+    /^\/rinks(?:\/|$)/.test(url.pathname)
+  )
     return role === "apex" ? null : there("apex", url.pathname, 301);
   // A host's own long form goes to its root.
   if (
@@ -440,6 +444,7 @@ async function route(
     }
   }
   if (request.method === "GET" && role === "apex") {
+    if (/^\/rinks(?:\/|$)/.test(url.pathname)) return rinkPage(url, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {

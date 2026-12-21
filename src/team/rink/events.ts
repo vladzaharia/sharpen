@@ -1,10 +1,11 @@
 import type { RinkEvent } from "../../stick-puck/types";
 import { type MatchResult, matchEvents } from "./match";
+import { officialRoomChanged } from "./room";
 
 /**
  * The rink events of a team's linked rink teams, and which game each belongs to. `applyRinkEvents` is the one
  * writer of `game_rink_events` outside a link change and a person's pick; it runs in the Workshop's transaction.
- * It does not touch a game: what a match changes in a game (time, rink, locker room) is the rink apply's job.
+ * Room changes refresh private views immediately. Only rink apply writes the staff schedule.
  */
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -17,6 +18,7 @@ type EventRow = {
   company: string;
   event_id: string;
   game_id: string | null;
+  locker_room: string | null;
   starts_at: number;
   matched: "auto" | "person" | null;
   gone_at: number | null;
@@ -100,7 +102,7 @@ function applyTeam(
   const stored = new Map(
     sql
       .exec<EventRow>(
-        "SELECT team_id, company, event_id, game_id, starts_at, matched, gone_at FROM game_rink_events WHERE team_id = ? ORDER BY gone_at IS NOT NULL, event_id",
+        "SELECT team_id, company, event_id, game_id, locker_room, starts_at, matched, gone_at FROM game_rink_events WHERE team_id = ? ORDER BY gone_at IS NOT NULL, event_id",
         teamId,
       )
       .toArray()
@@ -169,6 +171,9 @@ function applyTeam(
   });
   const gameOf = new Map(result.matched.map((m) => [m.eventId, m]));
   const tieOf = new Map(result.ties.map((t) => [t.eventId, t.gameIds]));
+  const changedRooms = new Set<string>();
+  for (const row of leaving)
+    if (row.game_id && row.locker_room?.trim()) changedRooms.add(row.game_id);
   // Free every game an event gives up first, so no two live rows ever meet on one game.
   for (const event of mine) {
     const was = stored.get(event.id)?.game_id ?? null;
@@ -193,6 +198,15 @@ function applyTeam(
     const side = sideOf(event) as "home" | "away";
     const mine_ = event[side];
     const other = event[side === "home" ? "away" : "home"];
+    const old =
+      before?.gone_at === null && before.game_id
+        ? before.locker_room?.trim()
+        : "";
+    const next = match ? mine_.lockerRoom?.trim() : "";
+    if (before?.game_id !== match?.gameId || old !== next) {
+      if (old && before?.game_id) changedRooms.add(before.game_id);
+      if (next && match) changedRooms.add(match.gameId);
+    }
     sql.exec(
       `INSERT INTO game_rink_events (team_id, company, event_id, game_id, side, starts_at, ends_at, rink, sheet, locker_room, opponent, changed_at, fetched_at, matched, tie, gone_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
@@ -221,5 +235,6 @@ function applyTeam(
       tieOf.has(event.id) ? JSON.stringify(tieOf.get(event.id)) : null,
     );
   }
+  for (const gameId of changedRooms) officialRoomChanged(sql, gameId);
   return { ...result, gone: leaving.length };
 }

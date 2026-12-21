@@ -1,3 +1,4 @@
+import { ButtonBuilder } from "@discordjs/builders";
 import {
   ARENA_SITE,
   CONTINUED,
@@ -17,7 +18,8 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
-import { escapeMarkdown, linkedMessage } from "../discord-layout";
+import { publicRinkPath, rinkGuideFor } from "../core/rink-guides";
+import { escapeMarkdown, linkedMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
 import {
@@ -223,14 +225,30 @@ export function arenaMessage(
         : week.rink.url,
   };
   const lowest = part === 1;
+  // Arena schedules are public. A guide here never names a game or server.
+  const guide = rinkGuideFor(week.rink.id);
+  const rows = guide
+    ? [
+        {
+          type: 1 as const,
+          components: [
+            new ButtonBuilder()
+              .setStyle(5)
+              .setLabel("Rink guide")
+              .setURL(webUrl(publicRinkPath(guide.id), ""))
+              .toJSON(),
+          ],
+        },
+      ]
+    : [];
   if (!loaded(week))
     return lowest
-      ? linkedMessage(name, link, [SCHEDULE_NOT_AVAILABLE], [], AMBER)
+      ? linkedMessage(name, link, [SCHEDULE_NOT_AVAILABLE], rows, AMBER)
       : null;
   const horizon = horizonOf(week.status, week.monday, week.today);
   if (horizon.state === "not-listed")
     return lowest
-      ? linkedMessage(name, link, [NOT_LISTED_YET], [], GREY)
+      ? linkedMessage(name, link, [NOT_LISTED_YET], rows, GREY)
       : null;
   if (!blocks.length)
     return lowest
@@ -246,7 +264,7 @@ export function arenaMessage(
               ),
             ),
           ],
-          [],
+          rows,
           GREY,
         )
       : null;
@@ -266,8 +284,9 @@ export function arenaMessage(
         : []),
     ],
     later
-      ? []
+      ? rows
       : [
+          ...rows,
           {
             type: 1,
             components: [

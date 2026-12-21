@@ -1,0 +1,178 @@
+import {
+  createExecutionContext,
+  env,
+  waitOnExecutionContext,
+} from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import {
+  gameRinkPath,
+  gameSheet,
+  guideId,
+  publicRinkPath,
+  RINK_GUIDES,
+  rinkGuide,
+  rinkGuideFor,
+} from "../src/core/rink-guides";
+import type { Env } from "../src/env";
+import { publicUrl } from "../src/hosts";
+import worker from "../src/index";
+import { SEATTLE } from "../src/stick-puck/packs";
+
+describe("Seattle guide selection", () => {
+  it("matches every supported public schedule, including the surface names from the rink", () => {
+    for (const rink of SEATTLE.rinks) {
+      const guide = rinkGuideFor(rink.id);
+      expect(guide?.name, rink.id).toEqual(rink.name);
+      expect(rinkGuideFor(rink.name)).toBe(guide);
+      if (!guide) throw new Error(rink.name);
+      for (const [surface, alias] of Object.entries(rink.surfaces ?? {})) {
+        const sheet = gameSheet(guide, rink.name, surface);
+        expect(sheet, surface).toBeDefined();
+        expect(gameSheet(guide, rink.name, alias)).toBe(sheet);
+      }
+    }
+    for (const guide of RINK_GUIDES) {
+      expect(rinkGuideFor(guide.name), guide.id).toBe(guide);
+      for (const [index, surface] of guide.sheets.entries())
+        expect(gameSheet(guide, guide.name, surface), surface).toBe(index + 1);
+    }
+  });
+
+  it.each([
+    ["KCI Star", "iceplex", 1],
+    ["KCI Smrt", "iceplex", 2],
+    ["KCI VMFH", "iceplex", 3],
+    ["Kraken Community Iceplex · Rink 3", "iceplex", 3],
+    ["KCI", "iceplex", undefined],
+    ["Sno-King Kirkland", "kirkland", 1],
+    ["Sno-King Renton Large", "renton", 1],
+    ["Renton Small Ice", "renton", 2],
+    ["Sno-King Renton", "renton", undefined],
+    ["Snoqualmie · Rink B", "snoqualmie", 2],
+    ["Sno-King Snoqualmie A", "snoqualmie", 1],
+    ["LIC", "lynnwood", 1],
+    ["OVA", "olympicview", 1],
+    ["EVT COMM", "everett", 1],
+    ["ANGEL", "angel", 1],
+    ["Everett Community Ice Rink, Main Rink", "angel", 1],
+    ["Angel of the Winds Arena · Community Rink", "everett", 1],
+    ["SHOW", "showare", 1],
+    ["KVIC", "kent-valley", 1],
+  ] as const)(
+    "resolves %s without guessing an unspecified sheet",
+    (name, id, number) => {
+      expect(rinkGuideFor(name)?.id).toBe(id);
+      expect(gameSheet(rinkGuide(id), name)).toBe(number);
+    },
+  );
+  it("takes a named Everett sheet over the enclosing venue and keeps Kent's two buildings separate", () => {
+    expect(rinkGuideFor("everett", "Main Rink")?.id).toBe("angel");
+    expect(
+      rinkGuideFor("Angel of the Winds Arena", "Community Ice Rink")?.id,
+    ).toBe("everett");
+    expect(gameSheet(rinkGuide("snoqualmie"), "Snoqualmie", "B")).toBe(2);
+    expect(gameSheet(rinkGuide("iceplex"), "KCI", "2")).toBe(2);
+    for (const name of [
+      "Everett",
+      "Kent",
+      "Rink B",
+      "SHOW UP EARLY",
+      "Away at KCI",
+      "Sprinker",
+      "Main Rink",
+      null,
+    ])
+      expect(rinkGuideFor(name), name ?? "missing").toBeUndefined();
+    expect(guideId("constructor")).toBeUndefined();
+    expect(guideId("iceplex/rooms")).toBeUndefined();
+  });
+  it("keeps room values out of public links and uses the signed game route for team guides", () => {
+    expect(publicRinkPath("iceplex", 2)).toBe("/rinks/iceplex?sheet=2");
+    for (const n of [-1, 0, 1.2, 4, Number.NaN])
+      expect(publicRinkPath("iceplex", n)).toBe("/rinks/iceplex");
+    expect(publicRinkPath("everett", 1)).toBe("/rinks/everett");
+    expect(publicUrl(gameRinkPath("a/b"), "https://sharpen.here")).toBe(
+      "https://stride.sharpen.here/apps/player/games/a%2Fb?tab=rink",
+    );
+  });
+});
+
+const origin = "https://sharpen.here";
+async function visit(path: string, method = "GET", host = origin) {
+  const assets: Request[] = [];
+  const ctx = createExecutionContext();
+  const response = await worker.fetch(
+    new Request(host + path, {
+      method,
+      headers: { Cookie: "private=private-cookie" },
+      redirect: "manual",
+    }),
+    {
+      ...env,
+      ASSETS: {
+        fetch: async (request: Request) => {
+          assets.push(request);
+          return new Response(
+            "<html><head><title>Default</title></head><body><noscript>Old</noscript></body></html>",
+            { headers: { "Content-Type": "text/html;charset=utf-8" } },
+          );
+        },
+      },
+    } as unknown as Env,
+    ctx,
+  );
+  const html = await response.text();
+  await waitOnExecutionContext(ctx);
+  return { response, html, assets };
+}
+describe("public rink pages", () => {
+  it("provides all entrances without an account or JavaScript", async () => {
+    const { response, html } = await visit("/rinks/");
+    expect(response.status).toBe(200);
+    for (const guide of RINK_GUIDES) {
+      expect(html).toContain(guide.name);
+      expect(html).toContain(origin + publicRinkPath(guide.id));
+    }
+    const head = await visit("/rinks/iceplex", "HEAD");
+    expect(head.response.status).toBe(200);
+    expect(head.html).toBe("");
+  });
+  it("sends only the clean shell to Assets and no game data or query parameters to link previews", async () => {
+    const { response, html, assets } = await visit(
+      "/rinks/iceplex?guild=private-club&room=private-room&sheet=3",
+    );
+    expect(assets.map((r) => r.url)).toEqual([`${origin}/index.html`]);
+    expect(assets[0]?.headers.has("cookie")).toBe(false);
+    expect(response.status).toBe(200);
+    expect(html).toContain(
+      "<title>Kraken Community Iceplex · Rink guide</title>",
+    );
+    expect(html).toContain(`rel="canonical" href="${origin}/rinks/iceplex"`);
+    expect(html).toContain(rinkGuide("iceplex").address);
+    expect(html).toContain(rinkGuide("iceplex").checkIn);
+    expect(html).toContain(`tel:${rinkGuide("iceplex").phone}`);
+    expect(html).not.toMatch(/private-|[?&]sheet|Old/);
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+  });
+  it("redirects a misplaced guide and rejects unknown or nested slugs", async () => {
+    const { response, assets } = await visit(
+      "/rinks/renton?sheet=2",
+      "GET",
+      "https://stride.sharpen.here",
+    );
+    expect(response.status).toBe(301);
+    expect(response.headers.get("location")).toBe(
+      `${origin}/rinks/renton?sheet=2`,
+    );
+    expect(assets).toHaveLength(0);
+    for (const path of [
+      "/rinks/unknown",
+      "/rinks/iceplex/private",
+      "/rinks/constructor",
+    ]) {
+      const missing = await visit(path);
+      expect(missing.response.status, path).toBe(404);
+      expect(missing.assets).toHaveLength(0);
+    }
+  });
+});

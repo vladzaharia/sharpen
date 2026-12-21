@@ -11,10 +11,10 @@ import type { ScreenProps } from "./frame";
 import type { Game } from "./ops";
 import type { GameStep } from "./steps";
 
-type GameTab = GameStep | "game";
+type GameTab = GameStep | "game" | "rink";
 type Selection = Pick<Game, "id" | "teamId">;
 export type RallyBack = GameBack & {
-  to: "/apps/gameday" | "/apps/gameday/team/$view";
+  to: "/apps/gameday" | "/apps/gameday/team/$view" | "/apps/gameday/$gameId";
 };
 
 export function gameBack(

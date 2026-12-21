@@ -3,6 +3,7 @@ import { enqueueNotice } from "../core/delivery";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
 import type { Message } from "../protocol";
+import { sha256Hex } from "../sha256";
 import {
   type Answer,
   answerOf,
@@ -27,9 +28,11 @@ import {
 } from "./dm-messages";
 import type { Duty } from "./duties";
 import { onGameMerged } from "./league/game-merged";
-import { placeLine } from "./place";
+import { keepDmOffer } from "./offer-discord";
 import { candidates, gameSeasonStarted, quietTimes } from "./posts";
 import { levelSends, reminderLevel } from "./reminders";
+import { type TeamRoom, teamRoom } from "./rink/room";
+import { privatePlaceLine } from "./rink/room-controls";
 import {
   ensureRoster,
   type PublishedSlot,
@@ -114,6 +117,10 @@ const live = (game: Game, now: number) =>
 
 const findGame = (sql: Sql, gameId: string) =>
   sql.exec<Game>(`${GAME_SQL} WHERE games.id = ?`, gameId).toArray()[0];
+
+// Only the comparison belongs in delivery history, not a copy of a teammate's name or room.
+const placeKey = (game: Game, room: TeamRoom) =>
+  sha256Hex(new TextEncoder().encode(privatePlaceLine(game, room)));
 
 type Recipient = { discordId: string; personId: string };
 /** The team's people with an account, by Discord id. */
@@ -230,6 +237,8 @@ function queue(
   const sql = core.storage.sql;
   const guildId = guildOf(core);
   if (!guildId) return 0;
+  const room = kind === "gameday" ? teamRoom(sql, game.id, now) : undefined;
+  if (kind === "gameday" && !room) return 0;
   let queued = 0;
   for (const { who, mine } of recipients(sql, game, kind, only)) {
     if (kind === "nudge" && by !== AUTO && cannotContact(sql, by, who.personId))
@@ -251,6 +260,8 @@ function queue(
               cardUrl(core, guildId, game.id),
               null,
               publishedSpot(sql, game.id, who.personId),
+              undefined,
+              room,
             ),
     });
     sql.exec(
@@ -752,8 +763,9 @@ export function noticeReady(
     return "drop";
   if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
   if (kind === "gameday" && settings.gameday === "off") return "drop";
-  if (kind === "gameday")
-    core.storage.kv.put(`gdplace:${noticeId}`, placeLine(game));
+  const room = kind === "gameday" ? teamRoom(sql, game.id, now) : undefined;
+  if (kind === "gameday" && !room) return "drop";
+  if (room) core.storage.kv.put(`gdplace:${noticeId}`, placeKey(game, room));
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
@@ -765,6 +777,8 @@ export function noticeReady(
             cardUrl(core, guildId, game.id),
             null,
             publishedSpot(sql, game.id, who.personId),
+            undefined,
+            room,
           ),
     ),
     noticeId,
@@ -1080,7 +1094,8 @@ const gameDayEditId = (gameId: string, discordId: string) =>
 /** Wait this long after a change before editing, so a burst of changes is one edit. */
 const EDIT_DEBOUNCE_MS = 20_000;
 
-/** A game-day DM reached a person (or was edited): its message is kept with the place line it shows, so a later change of the place edits it. */
+/** A game-day DM reached a person or was edited. Recheck this delivery after
+ * Discord acknowledges it, since the assignment can change during a send. */
 export function recordGameDayDm(
   core: Core,
   noticeId: string,
@@ -1088,9 +1103,12 @@ export function recordGameDayDm(
   sent: { channelId: string; messageId: string },
 ) {
   const sql = core.storage.sql;
+  const edit = GAME_DAY_EDIT.exec(noticeId);
+  const day = edit ?? GAME_DAY_ID.exec(noticeId);
+  const gameId = day?.[1];
+  if (!gameId) return;
   const place = core.storage.kv.get<string>(`gdplace:${noticeId}`) ?? "";
   core.storage.kv.delete(`gdplace:${noticeId}`);
-  const edit = GAME_DAY_EDIT.exec(noticeId);
   if (edit) {
     // The start the edit was built with, so a later move queues another edit.
     const at = core.storage.kv.get<number>(`gdat:${noticeId}`);
@@ -1099,25 +1117,24 @@ export function recordGameDayDm(
       "UPDATE gameday_dms SET place = ?, starts_at = COALESCE(?, starts_at) WHERE game_id = ? AND user_id = ?",
       place,
       at ?? null,
-      edit[1],
+      gameId,
       userId,
     );
-    return;
-  }
-  const sentDay = GAME_DAY_ID.exec(noticeId);
-  if (!sentDay) return;
-  const game = findGame(sql, sentDay[1] ?? "");
-  if (!game) return;
-  sql.exec(
-    `INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, ?, ?, ?, ?)
+  } else {
+    const game = findGame(sql, gameId);
+    if (!game) return;
+    sql.exec(
+      `INSERT INTO gameday_dms (game_id, user_id, channel_id, message_id, place, starts_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(game_id, user_id) DO UPDATE SET channel_id = excluded.channel_id, message_id = excluded.message_id, place = excluded.place, starts_at = excluded.starts_at`,
-    game.id,
-    userId,
-    sent.channelId,
-    sent.messageId,
-    place,
-    game.starts_at,
-  );
+      game.id,
+      userId,
+      sent.channelId,
+      sent.messageId,
+      place,
+      Number(day?.[2]) || game.starts_at,
+    );
+  }
+  queueGameDayEdits(sql, gameId, userId);
 }
 
 /** Where an edit of a sent game-day DM goes; undefined for any other notice. */
@@ -1140,16 +1157,19 @@ export function gameDayEditTarget(core: Core, noticeId: string) {
  * The time, rink or locker room of a game changed: each person whose game-day DM shows another time or place gets one edit
  * queued. The same id again rewrites the one waiting edit, so a burst of changes is a single edit with the last value.
  */
-export function queueGameDayEdits(sql: Sql, gameId: string) {
+export function queueGameDayEdits(sql: Sql, gameId: string, onlyUser?: string) {
   const game = findGame(sql, gameId);
   if (game?.status !== "scheduled") return;
-  const place = placeLine(game);
+  const room = teamRoom(sql, gameId, Math.floor(Date.now() / 1000));
+  if (!room) return;
+  const place = placeKey(game, room);
   for (const row of sql
     .exec<{ user_id: string }>(
-      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND (place != ? OR starts_at != ?)",
+      "SELECT user_id FROM gameday_dms WHERE game_id = ? AND (place != ? OR starts_at != ?) AND (?4 IS NULL OR user_id = ?4)",
       gameId,
       place,
       game.starts_at,
+      onlyUser ?? null,
     )
     .toArray())
     enqueueNotice(
@@ -1175,15 +1195,18 @@ function gameDayEditReady(
   const now = Math.floor(nowMs / 1000);
   const game = findGame(sql, gameId);
   const guildId = guildOf(core);
-  if (!game || !guildId || !live(game, now)) return "drop";
+  if (!game || !guildId || game.status !== "scheduled" || now >= game.ends_at)
+    return "drop";
   const sent = sql
-    .exec<{ place: string; starts_at: number }>(
-      "SELECT place, starts_at FROM gameday_dms WHERE game_id = ? AND user_id = ?",
+    .exec<{ place: string; starts_at: number; message_id: string }>(
+      "SELECT place, starts_at, message_id FROM gameday_dms WHERE game_id = ? AND user_id = ?",
       gameId,
       discordId,
     )
     .toArray()[0];
-  const place = placeLine(game);
+  const room = teamRoom(sql, gameId, now);
+  if (!room) return "drop";
+  const place = placeKey(game, room);
   if (!sent || (sent.starts_at === game.starts_at && sent.place === place))
     return "drop";
   const who = members(sql, game.team_id).find((m) => m.discordId === discordId);
@@ -1201,13 +1224,20 @@ function gameDayEditReady(
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
-      gameDayMessage(
-        game,
+      keepDmOffer(
+        gameDayMessage(
+          game,
+          guildId,
+          cardUrl(core, guildId, game.id),
+          mine,
+          publishedSpot(sql, game.id, who.personId),
+          now,
+          room,
+        ),
+        core.storage,
         guildId,
-        cardUrl(core, guildId, game.id),
-        mine,
-        publishedSpot(sql, game.id, who.personId),
-        now,
+        discordId,
+        sent.message_id,
       ),
     ),
     noticeId,

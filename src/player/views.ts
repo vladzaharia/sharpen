@@ -3,6 +3,7 @@ import type { GameAnnouncement } from "../team/announcements";
 import type { OwnDiscipline } from "../team/discipline-own";
 import type { EventGame } from "../team/events";
 import type { PlayerKind, Ranking, SkaterPosition } from "../team/positions";
+import type { TeamRoom } from "../team/rink/room";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
 import type { GoalRow } from "../team/scoring";
@@ -60,6 +61,8 @@ export type GameResultView = {
 /** One game as a row: the same shape in Home, Games, Schedule and the game screen's head. */
 export type PlayerGameRow = {
   id: string;
+  rink?: string;
+  room?: TeamRoom;
   teamId: string;
   teamName: string;
   opponent: string;
@@ -331,6 +334,7 @@ export type PlayerGames = GameDayFlag & {
 };
 
 export type PlayerGame = GameDayFlag & {
+  room?: TeamRoom;
   /** The server's instant, epoch seconds. */
   now?: number;
   game: PlayerGameRow;
