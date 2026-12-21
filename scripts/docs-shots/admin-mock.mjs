@@ -595,6 +595,7 @@ const seattleRinks = [
   ["olympicview", "Olympicview Arena"],
   ["lynnwood", "Lynnwood Ice Center"],
   ["everett", "Everett Community Ice Rink"],
+  ["kent-valley", "Kent Valley Ice Centre"],
 ];
 const settingsOwn = {
   teams: {

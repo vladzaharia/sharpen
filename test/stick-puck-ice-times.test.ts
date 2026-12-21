@@ -11,7 +11,8 @@ import {
 import type { Core } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
 import { InputError } from "../src/errors";
-import { arenaOptions, offeredKeys } from "../src/stick-puck/going";
+import { woocommerce } from "../src/stick-puck/adapters";
+import { arenaOptions, icePick, offeredKeys } from "../src/stick-puck/going";
 import { iceTimes } from "../src/stick-puck/ice-times";
 import { stickPuckModule } from "../src/stick-puck/module";
 import { SEATTLE } from "../src/stick-puck/packs/index";
@@ -23,8 +24,9 @@ import {
   type SessionKind,
   sessionKey,
 } from "../src/stick-puck/types";
+import catalog from "./fixtures/stick-puck/woocommerce/contract";
 import { admin, verifyStored, workshop } from "./helpers";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, seattleStatuses } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
@@ -61,20 +63,22 @@ const store = (
 ) =>
   inCore((core) => {
     stamp += 1;
-    const list = rest.sessions ?? rinks.flatMap(sessions);
     const snapshot = {
       from: monday,
-      sessions: monday === WEEK ? list : [],
+      sessions:
+        rest.sessions ?? (monday === WEEK ? rinks.flatMap(sessions) : []),
       version: `${monday}:${stamp}`,
-      rinks: rinks.flatMap((id) =>
-        (rest.kinds ?? ["stick-puck", "drop-in"]).map((kind) => ({
-          id,
-          kind,
+      rinks: seattleStatuses()
+        .filter(
+          ({ id, kind }) =>
+            rinks.includes(id) && (!rest.kinds || rest.kinds.includes(kind)),
+        )
+        .map((status) => ({
+          ...status,
           fetchedAt,
           stale,
           ...(rest.listedTo ? { listedTo: rest.listedTo } : {}),
         })),
-      ),
     };
     core.storage.sql.exec(
       "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
@@ -188,6 +192,61 @@ describe("iceTimes", () => {
     await expect(read({ kinds: ["x" as SessionKind] })).rejects.toThrow(
       "Choose Stick and Puck or Drop in.",
     );
+  });
+
+  it("lists Kent Valley only for Stick and Puck and links only the requested kinds", async () => {
+    const rinkIds = ["everett", "kent-valley"];
+    const mixed = await read({ rinkIds });
+    expect(mixed.arenas.map((a) => a.rinkId)).toEqual(rinkIds);
+    const kent = mixed.arenas.find((a) => a.rinkId === "kent-valley");
+    expect(kent?.listings.map((s) => s.kind)).toEqual(["stick-puck"]);
+    expect(kent?.urls).toEqual({
+      "stick-puck": SEATTLE.rinks.find((r) => r.id === "kent-valley")?.url,
+    });
+    const drop = await read({ rinkIds, kinds: ["drop-in"] });
+    expect(drop.arenas.map((a) => a.rinkId)).toEqual(["everett"]);
+    expect(drop.arenas[0]?.urls).toEqual({
+      "drop-in": SEATTLE.rinks.find((r) => r.id === "everett")?.url,
+    });
+    expect(drop.arenas[0]?.listings.map((s) => s.kind)).toEqual(["drop-in"]);
+  });
+
+  it("lets a player select the open Kent Valley ticket and find it in their picks", async () => {
+    const rinkId = "kent-valley";
+    const now = Date.parse("2026-12-20T16:00:00Z");
+    const rinks = SEATTLE.rinks.filter((rink) => rink.id === rinkId);
+    const tickets = woocommerce.parse(rinks, catalog.body(), SEATTLE, [
+      "stick-puck",
+    ]);
+    await store(
+      { monday: NEXT, sessions: tickets, fetchedAt: now, listedTo: NEXT },
+      [rinkId],
+    );
+    const query = { from: NEXT, to: NEXT, rinkIds: [rinkId] };
+    const offered = (await read(query, now)).arenas[0]?.sessions;
+    expect(offered).toMatchObject([
+      {
+        state: "open",
+        kind: "stick-puck",
+        startsAt: Date.parse("2026-12-21T17:45:00Z") / 1000,
+        mine: false,
+      },
+    ]);
+    const key = offered?.[0]?.key;
+    if (!key) throw new Error("No Kent Valley session to pick");
+    const pick = {
+      kind: "stick-puck",
+      monday: NEXT,
+      rinkId,
+      key,
+      going: true,
+    } as const;
+    await inCore((core) =>
+      core.storage.transactionSync(() => icePick(core, MAYA, pick, now)),
+    );
+    expect(
+      (await read({ ...query, mine: true }, now)).arenas[0]?.sessions,
+    ).toMatchObject([{ key, mine: true, going: [MAYA] }]);
   });
 
   it("never returns a session outside the range, and spans two stored weeks", async () => {

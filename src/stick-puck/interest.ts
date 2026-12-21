@@ -35,6 +35,16 @@ export function registerInterest(
   core.storage.transactionSync(() => {
     kv.put(SEQUENCE, revision);
     kv.put(key, { revision, rinks });
+    // A new rink in a followed area or region widens an existing registration
+    // without a settings save. Give it the usual first-fetch grace period.
+    // A pending save already has its own deadline.
+    const previous = prior?.rinks;
+    if (previous && rinks?.some((id) => !previous.includes(id)))
+      core.storage.sql.exec(
+        "UPDATE sp_settings SET follow_changed_at = ? WHERE id = 1 AND area = ? AND (follow_changed_at IS NULL OR follow_changed_at <= follow_synced_at)",
+        Date.now(),
+        pack,
+      );
     if (kv.get(LEGACY) === pack) kv.delete(LEGACY);
   });
   return revision;

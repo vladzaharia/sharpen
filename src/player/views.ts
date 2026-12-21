@@ -606,7 +606,7 @@ export type PlayerSchedule = GameDayFlag & {
     count: number;
     /** Pack-local date the schedule is known through, or null. */
     knownThrough: string | null;
-    urls: Record<"stick-puck" | "drop-in", string>;
+    urls: Partial<Record<"stick-puck" | "drop-in", string>>;
   }[];
   /** The regions that have an arena above, in display order; empty when the area has none. */
   regions: { id: string; name: string }[];

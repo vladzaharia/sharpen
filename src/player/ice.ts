@@ -32,16 +32,13 @@ export function iceView(
     { start, end, userId: ctx.actorId },
     ctx.now * 1000,
   );
-  const arenas = ice.arenas
-    .filter((arena) => arena.listings.length)
-    .map(({ rinkId, name, region, listings }) => ({
-      rinkId,
-      name,
-      region,
-      listings,
-    }));
+  const arenas = ice.arenas.map(({ rinkId, name, region, listings }) => ({
+    rinkId,
+    name,
+    region,
+    listings,
+  }));
   if (!ice.area || !arenas.length) return empty("unconfigured");
-  const present = new Set(arenas.map((arena) => arena.region));
   const types = SESSION_KINDS.filter((kind) =>
     arenas.some((arena) =>
       arena.listings.some((source) => source.kind === kind),
@@ -55,7 +52,7 @@ export function iceView(
     areaName: PACKS[ice.area].name,
     iceTimeZone: ice.timeZone,
     arenas,
-    regions: ice.regions.filter(({ id }) => present.has(id)),
+    regions: ice.regions,
     sessions: ice.arenas.flatMap((arena) =>
       arena.sessions.map((session) => iceSession(arena, session, as, ice.area)),
     ),

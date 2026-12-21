@@ -12,6 +12,7 @@ import {
   zonedEpoch,
 } from "../src/stick-puck/time";
 import { sessionKey } from "../src/stick-puck/types";
+import catalog from "./fixtures/stick-puck/woocommerce/contract";
 import { expectLogs } from "./setup";
 import {
   bondPage,
@@ -58,7 +59,7 @@ describe("time", () => {
 });
 
 describe("Seattle pack", () => {
-  it("lists 7 rinks in order with unique ids, https urls and short names", () => {
+  it("lists 8 rinks in order with unique ids, https urls and short names", () => {
     expect(SEATTLE.rinks.map((r) => r.id)).toEqual([
       "kraken",
       "snoking-kirkland",
@@ -67,8 +68,9 @@ describe("Seattle pack", () => {
       "olympicview",
       "lynnwood",
       "everett",
+      "kent-valley",
     ]);
-    expect(new Set(SEATTLE.rinks.map((r) => r.id)).size).toBe(7);
+    expect(new Set(SEATTLE.rinks.map((r) => r.id)).size).toBe(8);
     for (const rink of SEATTLE.rinks) {
       expect(rink.url.startsWith("https://")).toBe(true);
       expect(rink.name.length).toBeLessThan(40);
@@ -705,6 +707,12 @@ describe("parsed fixtures", () => {
         SP,
       ),
       bond.parse(everett, bondPage(bondSlots()), SEATTLE, SP),
+      ADAPTERS.woocommerce.parse(
+        SEATTLE.rinks.filter((r) => r.id === "kent-valley"),
+        catalog.body(),
+        SEATTLE,
+        SP,
+      ),
     ];
     for (const sessions of all) {
       expect(sessions.length).toBeGreaterThan(0);
@@ -717,12 +725,12 @@ describe("parsed fixtures", () => {
 });
 
 describe("planPack", () => {
-  it("gives 6 requests covering all 7 rinks", () => {
+  it("gives 7 requests covering all 8 rinks", () => {
     const requests = planPack(SEATTLE, {
       from: "2026-12-01",
       to: "2026-12-15",
     });
-    expect(requests).toHaveLength(6);
+    expect(requests).toHaveLength(7);
     expect([...new Set(requests.flatMap((r) => r.rinkIds))].sort()).toEqual(
       SEATTLE.rinks.map((r) => r.id).sort(),
     );
@@ -734,6 +742,7 @@ describe("planPack", () => {
       "rectimes",
       "showpass",
       "ubc",
+      "woocommerce",
     ]);
   });
 });

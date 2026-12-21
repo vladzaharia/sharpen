@@ -101,6 +101,8 @@ export type SourceRequest = {
   body?: string;
   headers?: Record<string, string>;
   maxBytes: number;
+  /** Earliest day a bounded listing must cover to replace this request's sessions. */
+  since?: string;
   /** The plan's last date (`range.to`), which `next` compares against; set by the adapter in `plan`. Not part of `key`; the feed ignores it. */
   until?: string;
   /** One calendar lookup for recurring activities found across a paged search. */

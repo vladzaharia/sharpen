@@ -89,6 +89,12 @@ const rinks: Rink[] = [
     source: { adapter: "bond", slug: "everett-community-ice-rink" },
     dropIn: { adapter: "bond", slug: "everett-community-ice-rink" },
   },
+  {
+    id: "kent-valley",
+    name: "Kent Valley Ice Centre",
+    url: "https://kentvalleyicecentre.net/hockey/",
+    source: { adapter: "woocommerce", category: "sub-stick-and-puck-sessions" },
+  },
 ];
 
 const INVITE_ONLY = /invite[- ]only/i;

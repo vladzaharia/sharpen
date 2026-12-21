@@ -3,7 +3,7 @@ import { readRetryAfter, retryAfter, USER_AGENT } from "../team/league/feed";
 import type { SourceRequest } from "./types";
 
 export type Fetched =
-  | { ok: true; body: string; setCookie?: string[] }
+  | { ok: true; body: string; headers: Headers; setCookie?: string[] }
   | {
       ok: false;
       reason: string;
@@ -109,6 +109,7 @@ export async function fetchSource(
     return {
       ok: true,
       body: new TextDecoder().decode(bytes),
+      headers: response.headers,
       ...(setCookie.length > 0 ? { setCookie } : {}),
     };
   } catch {

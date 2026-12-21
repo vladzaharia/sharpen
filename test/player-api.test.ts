@@ -19,6 +19,7 @@ import type {
   PlayerGame,
   PlayerGames,
   PlayerHome,
+  PlayerIce,
   PlayerMe,
   PlayerProfile,
   PlayerSchedule,
@@ -39,7 +40,7 @@ import { whoIsIn } from "../src/team/whos-in";
 import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, seattleStatuses } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
 
 const ZONE = "America/Los_Angeles";
@@ -497,14 +498,7 @@ describe("Player API reads", () => {
         from: week,
         sessions,
         version: `${week}:1`,
-        rinks: rinks.flatMap((id) =>
-          (["stick-puck", "drop-in"] as const).map((kind) => ({
-            id,
-            kind,
-            fetchedAt: Date.parse("2026-12-14T12:00:00Z"),
-            stale: false,
-          })),
-        ),
+        rinks: seattleStatuses(Date.parse("2026-12-14T12:00:00Z")),
       };
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",
@@ -527,6 +521,20 @@ describe("Player API reads", () => {
       expect(on.arenas.length).toBeGreaterThan(0);
       expect(on.regions).toEqual([]);
       expect(on.arenas.every((a) => !("region" in a))).toBe(true);
+      const ice = (await read("ice", now, undefined, {
+        from: week,
+        to: "2026-12-20",
+      })) as PlayerIce;
+      expect(
+        ice.arenas
+          .find((a) => a.rinkId === "kent-valley")
+          ?.listings.map((source) => source.kind),
+      ).toEqual(["stick-puck"]);
+      expect(
+        ice.sessions
+          .filter((s) => s.rinkId === "kent-valley")
+          .map((s) => s.kind),
+      ).toEqual(["stick-puck"]);
       const gamesOnly = (await read("schedule", now, undefined, {
         from: week,
         to: "2026-12-20",
@@ -534,6 +542,39 @@ describe("Player API reads", () => {
       })) as PlayerSchedule;
       expect(gamesOnly.items.every((i) => i.type === "game")).toBe(true);
     }
+  });
+
+  it("omits Kent Valley from Find Ice and the schedule when the club posts only drop-ins", async () => {
+    await seed();
+    await inServer((sql) => {
+      saveSpSettings(
+        sql,
+        {
+          area: "seattle",
+          follow: {
+            all: false,
+            regions: [],
+            rinks: ["everett", "kent-valley"],
+          },
+          dropInChannelId: "100000000000000778",
+        },
+        admin.id,
+        Date.now(),
+      );
+    });
+    await verifyStored();
+    const now = la("2026-12-14", "07:00");
+    const range = { from: "2026-12-14", to: "2026-12-20" };
+    const ice = (await read("ice", now, undefined, range)) as PlayerIce;
+    expect(ice.types).toEqual(["drop-in"]);
+    expect(ice.arenas.map((arena) => arena.rinkId)).toEqual(["everett"]);
+    const schedule = (await read(
+      "schedule",
+      now,
+      undefined,
+      range,
+    )) as PlayerSchedule;
+    expect(schedule.arenas.map((arena) => arena.rinkId)).toEqual(["everett"]);
   });
 
   it("schedule returns the area's regions in order with each arena's region", async () => {
@@ -552,6 +593,7 @@ describe("Player API reads", () => {
         Date.now(),
       );
     });
+    await verifyStored();
     const got = (await read("schedule", now, undefined, {
       from: "2026-12-14",
       to: "2026-12-20",
@@ -646,14 +688,7 @@ describe("Player API reads", () => {
         from: week,
         sessions,
         version: `${week}:1`,
-        rinks: rinks.flatMap((id) =>
-          (["stick-puck", "drop-in"] as const).map((kind) => ({
-            id,
-            kind,
-            fetchedAt: Date.parse("2026-12-14T12:00:00Z"),
-            stale: false,
-          })),
-        ),
+        rinks: seattleStatuses(Date.parse("2026-12-14T12:00:00Z")),
       };
       core.storage.sql.exec(
         "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",

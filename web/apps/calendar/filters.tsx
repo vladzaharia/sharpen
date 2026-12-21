@@ -15,6 +15,8 @@ import {
   categoriesFor,
   cleared,
   isIce,
+  listedRegions,
+  listedRinks,
   visibleRinks,
 } from "./selection";
 
@@ -106,12 +108,17 @@ function Events({ filters, choices, update }: Edit) {
   const { types, include } = filters;
   const changeType = (type: Category) => {
     const next = toggle(types, type);
+    const kinds = next.filter(isIce);
+    const rinks = listedRinks(choices.ice, kinds);
+    const regions = listedRegions(choices.ice, kinds);
     update({
       ...filters,
       mode: isIce(type) && next.includes(type) ? "all" : filters.mode,
       types: next,
       include: next.includes("team") ? include : undefined,
-      ...(next.length && !next.some(isIce) && { rinks: [], region: undefined }),
+      rinks: filters.rinks.filter((id) => rinks.some((r) => r.rinkId === id)),
+      region: regions.find((area) => area.id === filters.region)?.id,
+      ...(next.length && !kinds.length && { rinks: [], region: undefined }),
     });
   };
   return (
@@ -159,14 +166,16 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
   const { ice } = choices;
   const { rinks, region, types } = filters;
   const [query, setQuery] = useState("");
-  const list = visibleRinks(ice, region, query);
+  const kinds = types.filter(isIce);
+  const regions = listedRegions(ice, kinds);
+  const list = visibleRinks(ice, region, query, kinds);
   const period = calendarWindow(range);
   const unavailable =
     typeof ice.unavailable === "function"
       ? ice.unavailable({
           ...period,
           mode: "all",
-          types: ice.types,
+          types: kinds.length ? kinds : ice.types,
           rinks: [],
           region,
         })
@@ -202,13 +211,13 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
           onChange={(event) => setQuery(event.target.value)}
         />
       </Field>
-      {ice.regions.length > 0 && (
+      {regions.length > 0 && (
         <Field label="Region">
           <select
             value={region ?? ""}
             onChange={(event) => {
               const area = event.target.value || undefined;
-              const allowed = visibleRinks(ice, area);
+              const allowed = visibleRinks(ice, area, "", kinds);
               change(
                 rinks.filter((id) =>
                   allowed.some((rink) => rink.rinkId === id),
@@ -218,7 +227,7 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
             }}
           >
             <option value="">All regions</option>
-            {ice.regions.map((area) => (
+            {regions.map((area) => (
               <option key={area.id} value={area.id}>
                 {area.name}
               </option>

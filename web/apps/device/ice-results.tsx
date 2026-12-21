@@ -20,10 +20,12 @@ import { iceQuery, type PlayerIce } from "../player/api";
 import type { Phone } from "./context";
 import {
   anyIce,
+  changeIceChoice,
   fittingRoles,
   type IceChoice,
   type IceSearch,
   iceTrips,
+  searchRinks,
 } from "./ice-trips";
 import type { Interval } from "./ice-window";
 import { clock } from "./timeline";
@@ -47,7 +49,10 @@ function IceFilters({
       });
   }
   const multiple = filter.rinks.length > 1;
-  const rinks = ice.arenas.map((a) => ({ value: a.rinkId, label: a.name }));
+  const rinks = searchRinks(ice, filter.choice).map((a) => ({
+    value: a.rinkId,
+    label: a.name,
+  }));
   if (multiple)
     rinks.unshift({
       label: `${filter.rinks.length} rinks`,
@@ -63,7 +68,7 @@ function IceFilters({
           options={sessions}
           onValueChange={(value) => {
             const match = sessions.find((s) => s.value === value);
-            if (match) refine({ ...filter, choice: match.value });
+            if (match) refine(changeIceChoice(filter, ice, match.value));
           }}
         />
       )}
