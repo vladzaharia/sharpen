@@ -1,8 +1,6 @@
-import { gameDateTime } from "../../core/game-clock";
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
 import { InputError } from "../../errors";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { filmDateAgrees } from "../smartmatch/evidence";
@@ -15,6 +13,7 @@ import {
   quoteBudget,
 } from "./budget";
 import { expectVideo } from "./evidence";
+import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
@@ -330,6 +329,22 @@ export function admit(
   const config = allocation(env, a.guildId, a.teamId, a.now);
   expectVideo(config, "Video processing is unavailable.");
   const game = event(sql, a, input, teams);
+  expectVideo(
+    input.skills === undefined ||
+      (input.skills === true &&
+        input.level === "own" &&
+        game.kind === "practice"),
+  );
+  const plan =
+    filmPlans[
+      input.level !== "own"
+        ? input.level
+        : input.skills
+          ? "skills"
+          : game.kind === "scrimmage" || game.kind === "practice"
+            ? game.kind
+            : "game"
+    ];
   const seconds = game.endsAt - game.startsAt;
   expectVideo(
     int(seconds, 1, 180 * 60) &&
@@ -439,18 +454,12 @@ export function admit(
     "Choose up to four hours of footage.",
   );
   const level = input.level;
-  const date = gameDateTime(a.now, DEFAULT_TIMEZONE);
-  const remaining = Math.max(
-    1,
-    Math.ceil(
-      ((date.daysInMonth - date.day + 1) / 7) * (level === "own" ? 1 : 3.5),
-    ),
-  );
   // The Workshop keeps the account mapping solely in hone_numbers. Private
   // sessions need an independent record of the color confirmed for each role.
   const request: VideoDispatch["request"] = {
     id: input.id,
     level,
+    ...(input.skills && { skills: true }),
     feeds,
     recording,
     assignment: {
@@ -483,10 +492,13 @@ export function admit(
     downloads,
     minutes: Math.max(1, Math.ceil(duration / 60)),
     feeds: 1,
-    gamesRemaining: remaining,
     // One shared clock, even when camera feeds overlap. A cached upgrade
     // can examine only the retained cuts from the previous pass.
-    ...(!old && { screenWindows: Math.ceil(seconds / 8) }),
+    ...(!old && {
+      screenWindows: Math.ceil(seconds / 8),
+      profile: plan.profile,
+      rankedClips: plan.clips,
+    }),
     // The ledger subtracts already reviewed clips from this fixture total.
     // Only count extras the processor actually saved in the private packet.
     ...(old && {

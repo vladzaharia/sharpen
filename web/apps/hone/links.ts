@@ -213,8 +213,9 @@ export function honeEntry(
     case "basics":
     case "log":
     case "shared":
-    case "video":
       return { page: section };
+    case "video":
+      return { page: section, ...(detail === "scouting" && { detail }) };
     default:
       return section && /^\d{1,3}$/.test(section)
         ? { page: Number(section), detail }

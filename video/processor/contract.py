@@ -8,15 +8,17 @@ from typing import Any
 
 from reviewer.contract import Record, Scope, integer, settings, topics
 from reviewer.frames import numeric
-from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, credentials
-from reviewer.screen_providers import PROVIDER_LIMIT
+from reviewer.providers import OPENAI_LIMIT, VERIFICATION_LIMIT, credentials
+from reviewer.screen_providers import limits
 from vision import MAX_INPUTS
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
+EXTRA = 40
 VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
-REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"}
+REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "openaiKey"}
 JOB_FIELDS = REVIEW_FIELDS | {
     "screenWindows",
+    "profile",
     "archiveFirst",
     "windowSeconds",
     "startsAt",
@@ -82,6 +84,7 @@ def validate(job: Record) -> Scope:
         and type(job.get("upgrade")) is bool
     )
     numbers = job.get("numbers")
+    per_batch = sum(limits(job.get("profile", "focused")))
     screening = 0
     if "screenWindows" in job:
         count = job["screenWindows"]
@@ -90,11 +93,10 @@ def validate(job: Record) -> Scope:
             and integer(count, 1800)
             and count == (job["endsAt"] - job["startsAt"] + 7) // 8
         )
-        screening = ((count + 3) // 4) * PROVIDER_LIMIT
+        screening = ((count + 3) // 4) * per_batch
     require(
         limit > 0
-        and job["openaiMicros"] >= OPENAI_LIMIT * limit + screening
-        and job["anthropicMicros"] >= ANTHROPIC_LIMIT * limit + screening,
+        and job["openaiMicros"] >= (OPENAI_LIMIT + VERIFICATION_LIMIT) * limit + screening,
         "insufficient_budget",
     )
     require(
@@ -142,7 +144,12 @@ def validate(job: Record) -> Scope:
             "invalid_input",
         )
     if job["upgrade"]:
-        require(scope.level == "deep" and not job["downloads"] and not job["footageMinutes"])
+        require(
+            scope.level == "deep"
+            and limit <= EXTRA
+            and not job["downloads"]
+            and not job["footageMinutes"]
+        )
         return scope
 
     recording = job.get("recording")

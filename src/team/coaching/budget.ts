@@ -12,11 +12,14 @@ import {
   legacyFilmHold,
   limitMicros,
   openaiPacket,
+  originalPacket,
   priceBudget,
   reserveMicros,
-  screeningBatch,
+  screenRates,
   totalCost,
+  verificationPacket,
 } from "./budget-pricing";
+import type { FilmProfile } from "./film-limits";
 import { stagingMicros } from "./staging";
 
 export { BudgetError };
@@ -52,7 +55,8 @@ export type BudgetConfig = {
   perIngestMicros: number;
   perAttemptMicros: number;
   openaiMicros: number;
-  anthropicMicros: number;
+  /** Historic allocation only. New jobs never draw from this balance. */
+  anthropicMicros?: number;
   footageMinutes: number;
   downloads: number;
   downloadMinutes: number;
@@ -71,14 +75,18 @@ export type BudgetRequest = JobKey & {
   downloads: number;
   /** Eligible total for the fixture, including any already reviewed. */
   rankedClips?: number;
-  /** Including this game, in the same pool. */
+  /** Preserved when comparing a request against an earlier hold. */
   gamesRemaining?: number;
   /** Started eight-second windows on the game clock for a fresh screening. */
   screenWindows?: number;
+  profile?: FilmProfile;
 };
 
 export type BudgetQuote = JobKey &
   BudgetUsage & {
+    /** Absent on reservations issued before all film processing moved to OpenAI. */
+    protocol?: 3;
+    profile?: FilmProfile;
     fixtureId: string;
     month: string;
     level: BudgetLevel;
@@ -103,14 +111,14 @@ export type BudgetSettlement = JobKey & {
   crossChecks?: number;
 };
 
-export type BudgetPool = {
-  limitMicros: number;
+type Attribution = {
   spentMicros: number;
   heldMicros: number;
-  availableMicros: number;
 };
 
-export type BudgetSnapshot = BudgetPool & {
+export type BudgetSnapshot = Attribution & {
+  limitMicros: number;
+  availableMicros: number;
   month: string;
   teamId: string;
   configured: boolean;
@@ -118,8 +126,8 @@ export type BudgetSnapshot = BudgetPool & {
   reserveMicros: number;
   fixedMicros: number;
   subscriptionMicros: number;
-  own: BudgetPool;
-  scout: BudgetPool;
+  own: Attribution;
+  scout: Attribution;
   spent: BudgetUsage;
   held: BudgetUsage;
   remaining: Pick<
@@ -195,15 +203,6 @@ export function monthConfig(sql: Sql, teamId: string, month: string) {
   return row ? (JSON.parse(row.config) as BudgetConfig) : undefined;
 }
 
-function pool(limitMicros: number): BudgetPool {
-  return {
-    limitMicros,
-    spentMicros: 0,
-    heldMicros: 0,
-    availableMicros: limitMicros,
-  };
-}
-
 /** Fixed services and subscription share are included exactly once in total spent. */
 export function getBudget(
   sql: Sql,
@@ -216,6 +215,10 @@ export function getBudget(
   const stored = monthConfig(sql, teamId, month);
   const current = config && checkedConfig(config, teamId, month);
   // A settings edit cannot reset this month's provider or recording limits.
+  // Preserve the old allocation for outstanding pre-migration receipts even
+  // after that field is retired from the current settings.
+  if (stored && current && current.anthropicMicros === 0)
+    current.anthropicMicros = stored.anthropicMicros;
   if (stored && current && JSON.stringify(stored) !== JSON.stringify(current))
     throw new BudgetError("configuration");
   const rates = stored ?? current;
@@ -223,8 +226,9 @@ export function getBudget(
   const subscriptionMicros = rates?.subscriptionMicros ?? 0;
   const fixed = fixedMicros + subscriptionMicros;
   const regular = rates ? limitMicros - reserveMicros - fixed : 0;
-  const own = pool(Math.floor(regular / 2));
-  const scout = pool(regular - own.limitMicros);
+  // Attribute usage by source while protecting a single service balance.
+  const own = { spentMicros: 0, heldMicros: 0 };
+  const scout = { spentMicros: 0, heldMicros: 0 };
   const held = emptyUsage(),
     spent = emptyUsage();
   const rows = sql.exec<BudgetUsage & { own: number; pending: number }>(
@@ -251,7 +255,6 @@ export function getBudget(
     const side = row.own ? own : scout;
     const total = totalCost(row);
     side[row.pending ? "heldMicros" : "spentMicros"] += total;
-    side.availableMicros -= total;
     for (const key of Object.keys(usage) as (keyof BudgetUsage)[])
       usage[key] += row[key];
   }
@@ -265,7 +268,6 @@ export function getBudget(
   )) {
     const side = row.own ? own : scout;
     side.spentMicros += row.micros;
-    side.availableMicros -= row.micros;
     spent.processingMicros += row.micros;
   }
   function left(key: keyof BudgetSnapshot["remaining"]) {
@@ -282,7 +284,7 @@ export function getBudget(
     subscriptionMicros,
     spentMicros: fixed + totalCost(spent),
     heldMicros: totalCost(held),
-    availableMicros: own.availableMicros + scout.availableMicros,
+    availableMicros: regular - totalCost(spent) - totalCost(held),
     own,
     scout,
     spent,
@@ -324,18 +326,18 @@ export function debitStaging(
   const rates = checkedConfig(config, teamId, budgetMonth(now));
   const budget = getBudget(sql, teamId, now, rates);
   const left = budget.remaining;
+  // Either source can fund a Balanced review. Do not charge for an
+  // upload if even one batch plus a single reviewed clip would be impossible.
+  const { action, wide } = screenRates("balanced");
   if (
     !left.footageMinutes ||
-    left.openaiMicros < openaiPacket + screeningBatch ||
-    left.anthropicMicros < anthropicPacket + screeningBatch
+    left.openaiMicros < openaiPacket + verificationPacket + action + wide
   )
     throw new BudgetError("allowance");
   const micros = stagingMicros(bytes, rates.perIngestMicros);
   if (input.ceiling !== undefined && micros > input.ceiling)
     throw new BudgetError("exceeded");
-  const side = level === "own" ? budget.own : budget.scout;
-  if (micros > side.availableMicros || micros > budget.availableMicros)
-    throw new BudgetError("budget");
+  if (micros > budget.availableMicros) throw new BudgetError("budget");
   freezeMonth(sql, rates);
   sql.exec(
     `INSERT INTO hone_budget_staging(id,team_id,month,request_id,level,micros,state)
@@ -456,9 +458,18 @@ export function quoteBudget(
       )
       .toArray()[0];
   if (job) {
+    const prior = receipt(job);
+    // Older requests stored the numeric default. Replaying one after a
+    // ceiling change must not change the job or its original receipt.
+    if (
+      job.request !== JSON.stringify(request) &&
+      !prior.protocol &&
+      input.rankedClips === undefined
+    )
+      request.rankedClips = { medium: 40, deep: 60, own: 192 }[level];
     if (job.request !== JSON.stringify(request))
       throw new BudgetError("conflict");
-    return { ...receipt(job), duplicate: true };
+    return { ...prior, duplicate: true };
   }
   // An ongoing Deep upgrade does not hide a previously completed Medium run.
   const prior = sql
@@ -611,20 +622,29 @@ export function settleBudget(
     )
       throw new BudgetError("invalid");
     if (
+      !hold.protocol &&
       hold.upgrade &&
       (usage.openaiMicros < clips ||
-        usage.openaiMicros > openaiPacket * clips ||
+        usage.openaiMicros > originalPacket * clips ||
         usage.anthropicMicros < crossChecks ||
         usage.anthropicMicros > anthropicPacket * crossChecks)
     )
       throw new BudgetError("invalid");
   }
   const primaryOnly = hold.upgrade && crossChecks === 0;
+  if (hold.protocol && completed && hold.upgrade) {
+    const checked = crossChecks ?? clips;
+    if (
+      usage.openaiMicros < clips + checked ||
+      usage.openaiMicros > clips * openaiPacket + checked * verificationPacket
+    )
+      throw new BudgetError("invalid");
+  }
   if (
     clips &&
     (!completed ||
       !usage.openaiMicros ||
-      (!usage.anthropicMicros && !primaryOnly))
+      (!hold.protocol && !usage.anthropicMicros && !primaryOnly))
   )
     throw new BudgetError("invalid");
   const settled: BudgetQuote = {

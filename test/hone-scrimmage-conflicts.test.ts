@@ -205,7 +205,6 @@ const runtime: Runtime = {
   HONE_LIVEBARN_EMAIL: "",
   HONE_LIVEBARN_PASSWORD: "",
   HONE_OPENAI_API_KEY: "test-only",
-  HONE_ANTHROPIC_API_KEY: "test-only",
 };
 
 function order(id: string, numbers: NumberLink[], confirmation?: string) {

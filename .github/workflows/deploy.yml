@@ -176,7 +176,6 @@ jobs:
           PLATFORM_OPERATORS: ${{ secrets.PLATFORM_OPERATORS }}
           HONE_VIDEO_POLICY: ${{ secrets.HONE_VIDEO_POLICY }}
           HONE_OPENAI_API_KEY: ${{ secrets.HONE_OPENAI_API_KEY }}
-          HONE_ANTHROPIC_API_KEY: ${{ secrets.HONE_ANTHROPIC_API_KEY }}
           HONE_LIVEBARN_EMAIL: ${{ secrets.HONE_LIVEBARN_EMAIL }}
           HONE_LIVEBARN_PASSWORD: ${{ secrets.HONE_LIVEBARN_PASSWORD }}
           HONE_LIVEBARN_TOKEN: ${{ secrets.HONE_LIVEBARN_TOKEN }}
@@ -196,7 +195,6 @@ jobs:
           [ -n "$PLATFORM_OPERATORS" ] || unset PLATFORM_OPERATORS
           [ -n "$HONE_VIDEO_POLICY" ] || unset HONE_VIDEO_POLICY
           [ -n "$HONE_OPENAI_API_KEY" ] || unset HONE_OPENAI_API_KEY
-          [ -n "$HONE_ANTHROPIC_API_KEY" ] || unset HONE_ANTHROPIC_API_KEY
           [ -n "$HONE_LIVEBARN_EMAIL" ] || unset HONE_LIVEBARN_EMAIL
           [ -n "$HONE_LIVEBARN_PASSWORD" ] || unset HONE_LIVEBARN_PASSWORD
           [ -n "$HONE_LIVEBARN_TOKEN" ] || unset HONE_LIVEBARN_TOKEN

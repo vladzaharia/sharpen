@@ -6,14 +6,13 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
-from test_control import calls
-from test_reviewer import read, vote
-
 from reviewer.contract import Record, ReviewError, Scope, topics
 from reviewer.evidence import batch_scope, consensus, paired, tracks
 from reviewer.frames import Frame
 from reviewer.packet import INPUT_LIMIT, Packet, packet
 from reviewer.providers import _requests
+from test_control import calls
+from test_reviewer import read, vote
 
 COLORS = {"home": ("#000000", "#112233"), "away": ("#ffffff", "#eeeeee")}
 
@@ -62,13 +61,13 @@ class AnonymousAnchors(unittest.TestCase):
         self.assertLessEqual({0, 2, 3, 4, 6, 7}, set(sent))
         blind, second = _requests(q)
         first = blind["input"][0]["content"]
-        other = second["messages"][0]["content"]
+        other = second["input"][0]["content"]
         self.assertNotIn("#0", first[0]["text"])
         self.assertIn("crop blue #0", other[0]["text"])
         self.assertNotIn("private", str((blind, second)))
         self.assertEqual(
             [item["image_url"].split(",")[1] for item in first[1:]],
-            [item["source"]["data"] for item in other[1:]],
+            [item["image_url"].split(",")[1] for item in other[1:]],
         )
         refs = [sent.index(t) + 1 for t in (3, 6)]
         answer = vote(

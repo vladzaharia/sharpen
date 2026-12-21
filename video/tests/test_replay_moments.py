@@ -10,16 +10,15 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from test_control import fixture
-from test_processor import request, synthetic
-from test_retained_cache import manifest
-from test_reviewer import jpeg, read, vote
-
 from processor.job import execute
 from processor.moments import replay_moments
 from reviewer import review
 from reviewer.contract import Record, settings
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import SOL, TERRA
+from test_control import fixture
+from test_processor import request, synthetic
+from test_retained_cache import manifest
+from test_reviewer import CHECK_MICROS, PAIR_LIMIT, PAIR_MICROS, jpeg, read, vote
 
 
 def proposal(key: str, at_us: int = 3_000_002) -> Record:
@@ -106,10 +105,7 @@ class ReplayMoments(unittest.TestCase):
         saved = deepcopy(result)
         self.assertEqual(self.export(result, v.clip), [self.expected])
         self.assertEqual((result, v.clip), (saved, original))
-        self.assertEqual(
-            [c[0] for c in v.calls],
-            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
-        )
+        v.assert_passes(SOL, TERRA)
 
         # Agreeing on the coaching decision cannot resolve a disputed exposure.
         v.answers(vote(cue, event=event), vote(cue, event=dict(event, frames=[2, 4, 5])))
@@ -122,9 +118,7 @@ class ReplayMoments(unittest.TestCase):
         v = fixture(self)
         pictures(v.root, self.clip)
         skipped = dict(proposal("dark"), quality=64, inputIndex=0)
-        options = request(
-            kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=3600
-        )
+        options = request(kind="scrimmage", maxClips=2, openaiMicros=2 * PAIR_LIMIT)
         self.scope = settings(options)
         offered = [skipped, self.clip]
         for kind in (
@@ -151,10 +145,7 @@ class ReplayMoments(unittest.TestCase):
                 self.assertEqual(
                     replay_moments(paid, offered, self.scope, self.replay, [0, 0, 0]), []
                 )
-                self.assertEqual(
-                    [c[0] for c in v.calls],
-                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
-                )
+                v.assert_passes(SOL, TERRA)
 
     def test_game_playoff_and_scrimmage_landmarks_need_no_actor_or_read(self) -> None:
         for kind in ("game", "playoff", "scrimmage"):
@@ -307,15 +298,17 @@ class GeneratedLandmarks(unittest.TestCase):
                 self.assertEqual(done["state"], "complete", done)
                 self.assertEqual((done["reviewed"], done["clips"]), (1, []))
                 self.assertNotIn("crossChecks", done)
-                self.assertEqual(
-                    [c[0] for c in v.calls],
-                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
-                )
+                v.assert_passes(SOL, TERRA)
                 export.assert_called_once()
                 reviewed, (clip,), _, replay, sources = export.call_args.args
                 self.assertEqual((replay, sources), (done["replay"], [0]))
-                for meter in ("openaiMicros", "anthropicMicros"):
+                self.assertEqual(
+                    (done["openaiMicros"], done["verificationMicros"]),
+                    (PAIR_MICROS, CHECK_MICROS),
+                )
+                for meter in ("openaiMicros", "verificationMicros"):
                     self.assertEqual(done[meter], reviewed[meter])
+                self.assertNotIn("anthropicMicros", done)
                 if not agree:
                     self.assertNotIn("highlights", reviewed)
                     self.assertNotIn("highlights", done)

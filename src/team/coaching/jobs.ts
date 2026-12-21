@@ -16,6 +16,7 @@ import {
 } from "./budget";
 import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
+import { filmLimits } from "./film-limits";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { assignedNumbers, linked } from "./identity";
 import {
@@ -206,7 +207,7 @@ export function jobs(sql: Sql, teamId: string) {
     seen: r.seen,
     ...(r.additional !== null &&
       r.additional >= 1 &&
-      r.additional <= 60 && { additionalReviews: r.additional }),
+      r.additional <= filmLimits.deep && { additionalReviews: r.additional }),
   }));
 }
 /** Whitelist client fields, including for old jobs with accounting messages. */

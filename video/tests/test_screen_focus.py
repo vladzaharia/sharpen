@@ -10,18 +10,17 @@ from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
-from test_anonymous_anchors import COLORS, shirt
-from test_control import fixture
-from test_end_detail import eight
-from test_end_selection import _window
-from test_reviewer import jpeg, vote
-
 from processor.report import timed_evidence
 from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import Track, tracks
 from reviewer.frames import _jpeg
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, Packet, packet
-from reviewer.providers import ANTHROPIC_LIMIT, OPENAI, OPENAI_LIMIT, _requests
+from reviewer.providers import OPENAI, OPENAI_LIMIT, SOL, TERRA, VERIFICATION_LIMIT, _requests
+from test_anonymous_anchors import COLORS, shirt
+from test_control import fixture
+from test_end_detail import eight
+from test_end_selection import _window
+from test_reviewer import jpeg, vote
 from vision import _evidence
 from vision.detail import review_detail
 from vision.media import US
@@ -136,8 +135,8 @@ class ScreenFocusTests(unittest.TestCase):
                 self.assertEqual("screenAt" in self.export(pick), 65 <= quality <= 100)
 
     def test_all_levels_prioritize_only_existing_views_without_marking_requests(self) -> None:
-        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 1_800))
+        self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 1600))
+        self.assertEqual((OPENAI_LIMIT, VERIFICATION_LIMIT), (46_000, 23_000))
         actors = [Track({0, 7}, {0, 7}, None, set())]
         for level, kind, legacy_times in (
             ("own", "game", [0, 1, 2, 4, 7]),
@@ -157,7 +156,15 @@ class ScreenFocusTests(unittest.TestCase):
                 self.assertLessEqual({0, 4, 6, 7}, {f.at for f in result.frames})
                 self.assertEqual(result.frames, [f for f in self.frames if f in result.frames])
                 plain = packet(scope, self.clip, result.frames, self.registry, actors)
-                self.assertEqual(_requests(result), _requests(plain))
+                first, check = _requests(result)
+                self.assertEqual((first, check), _requests(plain))
+                self.assertEqual((first["model"], check["model"]), (SOL, TERRA))
+                first_views = first["input"][0]["content"]
+                check_views = check["input"][0]["content"]
+                self.assertEqual(first_views[1:], check_views[1:])
+                self.assertEqual(first_views[0]["text"], result.prompt)
+                self.assertEqual(check_views[0]["text"], result.prompt + result.checks)
+                self.assertEqual(first["text"], check["text"])
 
     def test_invalid_duplicate_and_audit_hints_leave_the_packet_unchanged(self) -> None:
         def question(**updates: object) -> Packet:
@@ -263,5 +270,8 @@ class ScreenFocusTests(unittest.TestCase):
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
         self.assertEqual(result["crossChecks"], 0)
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (3931, 0))
-        self.assertEqual([c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI])
+        self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (7862, 0))
+        self.assertEqual(
+            [(c[0], c[2]["model"]) for c in v.calls],
+            [(OPENAI + "/input_tokens", SOL), (OPENAI, SOL)],
+        )

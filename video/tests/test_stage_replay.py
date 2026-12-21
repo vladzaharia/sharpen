@@ -9,9 +9,9 @@ from http.client import HTTPConnection, RemoteDisconnected
 from threading import Event
 from unittest.mock import patch
 
-from test_processor import AUTH, EMPTY, Local, Offline, request
-
+from processor.job import execute
 from processor.server import Handler
+from test_processor import AUTH, EMPTY, Local, Offline, request
 
 TOKEN = "0123456789abcdef" * 4
 OBJECT = {"X-Hone-Object": TOKEN}
@@ -176,10 +176,11 @@ class StageReplayTests(Offline):
 
     def test_run_permanently_seals_slots_and_delivers_only_once(self) -> None:
         release = Event()
-        with self.service() as api, patch("processor.server.execute") as execute:
-            execute.side_effect = lambda *_: release.wait() and {"state": "complete"}
+        with self.service() as api, patch("processor.server.execute") as run:
+            run.side_effect = lambda *args: release.wait() and execute(*args)
             for _ in range(2):
                 self.assertEqual(api.call("PUT", INPUT, self.film, **OBJECT)[0], 204)
+                self.assertEqual(api.status(), EMPTY)
             try:
                 self.assertEqual(api.run(request()), 202)
                 self.assertEqual(api.status(), {"state": "running"})
@@ -187,10 +188,13 @@ class StageReplayTests(Offline):
                 self.assertEqual(api.call("PUT", "/input/1", self.film, **OTHER)[0], 409)
             finally:
                 release.set()
-            worker = api.server.worker
-            assert worker
-            worker.join()
-            self.assertEqual(api.status(), {"state": "complete"})
+            receipt = api.finish()
+            self.assertEqual(receipt["state"], "complete", receipt)
+            self.assertEqual(
+                (receipt["openaiMicros"], receipt["verificationMicros"]), (5700, 1900)
+            )
             self.assertEqual(api.call("PUT", INPUT, self.film, **OBJECT)[0], 409)
             self.assertEqual(api.run(request()), 202)
-            execute.assert_called_once()
+            self.assertEqual(api.status(), receipt)
+            run.assert_called_once()
+            self.review.assert_called_once()

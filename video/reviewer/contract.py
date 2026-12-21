@@ -31,7 +31,7 @@ SWEATERS = (
     "gold",
     "lime",
 )
-LIMITS = {"own": 192, "medium": 40, "deep": 60}
+LIMITS = {"own": 384, "medium": 80, "deep": 120}
 PRESSURE = {"press1", "press2"}
 REGISTRY = Path(__file__).resolve().parents[2] / "src/team/coaching/topics.json"
 
@@ -44,7 +44,8 @@ class ReviewError(Exception):
         self.code = code
         self.uncertain = uncertain
         self.openaiMicros = 0
-        self.anthropicMicros = 0
+        self.verificationMicros = 0
+        self.wideMicros = 0
 
 
 def integer(value: object, maximum: int) -> TypeGuard[int]:
@@ -124,7 +125,9 @@ def settings(options: Record) -> Scope:
         or side not in SIDES
         or not integer(options.get("maxClips"), LIMITS[level])
         or not integer(options.get("openaiMicros"), 100_000_000)
-        or not integer(options.get("anthropicMicros"), 100_000_000)
+        or "anthropicMicros" in options
+        or "anthropicKey" in options
+        or "pairedReview" in options
     ):
         raise ReviewError("invalid_options")
     colors: dict[str, tuple[str, str]] = {}

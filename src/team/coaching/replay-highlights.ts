@@ -1,3 +1,4 @@
+import { filmLimits } from "./film-limits";
 import type { ReplayManifest } from "./replay-format";
 
 export const highlightId = (h: Pick<ReplayHighlight, "kind" | "at">) =>
@@ -23,19 +24,19 @@ export type ReplayHighlight = {
   at: number;
   after: number;
 };
-export const highlightBytes = 32 * 1024;
+export const highlightBytes = 64 * 1024;
 
 export function validHighlights(
   data: unknown,
   index: ReplayManifest,
-  reviewed = 192,
+  crossChecks: number = filmLimits.own,
 ): data is ReplayHighlight[] {
   if (
-    !Number.isInteger(reviewed) ||
-    reviewed < 0 ||
-    reviewed > 192 ||
+    !Number.isInteger(crossChecks) ||
+    crossChecks < 0 ||
+    crossChecks > filmLimits.own ||
     !Array.isArray(data) ||
-    data.length > reviewed
+    data.length > crossChecks
   )
     return false;
   let previous = -1;

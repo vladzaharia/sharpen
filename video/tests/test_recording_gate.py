@@ -27,7 +27,6 @@ class RecordingGateTests(Offline):
                 "uncertain": False,
                 "downloads": 0,
                 "openaiMicros": 0,
-                "anthropicMicros": 0,
             },
         )
         self.client.return_value.download.assert_not_called()
@@ -81,7 +80,7 @@ class RecordingGateTests(Offline):
 
         def review(clips: list[Record], root: Path, options: Record) -> Record:
             statuses.append(api.status())
-            return {"reviewed": 0, "clips": [], "openaiMicros": 0, "anthropicMicros": 0}
+            return {"reviewed": 0, "clips": [], "openaiMicros": 0, "verificationMicros": 0}
 
         adapter.download.side_effect = download
         self.review.side_effect = review
@@ -114,6 +113,7 @@ class RecordingGateTests(Offline):
             result = api.finish()
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(result["downloads"], 2)
+            self.assertEqual((result["openaiMicros"], result["verificationMicros"]), (0, 0))
             confirmed = {"state": "running", "downloads": 2}
             self.assertEqual(statuses, [{"state": "running"}] + [confirmed] * 4)
             self.assertEqual(authorize(api, key, True), 204)
@@ -169,7 +169,9 @@ class RecordingGateTests(Offline):
             self.assertEqual(api.run(job), 202)
             key = pending(api)["key"]
             with ThreadPoolExecutor(max_workers=2) as pool:
-                replies = list(pool.map(lambda allow: authorize(api, key, allow), [False, True]))
+                replies = list(
+                    pool.map(lambda allow: authorize(api, key, allow), [False, True])
+                )
             self.assertCountEqual(replies, [204, 409])
             result = api.finish()
             self.assertEqual([authorize(api, key, choice) for choice in (False, True)], replies)
@@ -195,7 +197,10 @@ class RecordingGateTests(Offline):
     def test_deadline_applies_even_before_worker_wakes(self) -> None:
         job = recording()
         self.client.return_value.quote.return_value = quoted(job)
-        with self.service() as api, patch("processor.server.monotonic", return_value=1) as clock:
+        with (
+            self.service() as api,
+            patch("processor.server.monotonic", return_value=1) as clock,
+        ):
             self.assertEqual(api.run(job), 202)
             key = pending(api)["key"]
             clock.return_value += RECORDING_TIMEOUT

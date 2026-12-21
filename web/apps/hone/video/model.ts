@@ -17,7 +17,11 @@ import type {
 } from "../../../../src/team/coaching/video-api";
 import { DEFAULT_TIMEZONE } from "../../../../src/zones";
 
-export type Target = { game?: Game; recent?: ScoutGame };
+export type Target = {
+  game?: Game;
+  recent?: ScoutGame;
+  depth?: "medium" | "deep";
+};
 export type Game = VideoOptions["games"][number];
 export const gameTitle = (game: Game) =>
   game.opponent.trim() ||
@@ -41,6 +45,7 @@ export type Source = {
 };
 export type Draft = {
   level: RunRequest["level"];
+  skills?: boolean;
   home: string;
   away: string;
   date: string;
@@ -126,13 +131,13 @@ function proposedPlayers(
 }
 
 export function initial(
-  { game, recent }: Target,
+  { game, recent, depth }: Target,
   options: VideoOptions,
   roster: PracticePerson[] = [],
 ): Draft {
   const side = internal(game) ? undefined : game?.side;
   return {
-    level: game ? "own" : "medium",
+    level: game ? "own" : (depth ?? "medium"),
     home: recent?.homeName ?? "",
     away: recent?.awayName ?? "",
     date: "",
@@ -300,6 +305,7 @@ export function prepare(
     throw new FilmError("source", "Choose a rink video for this session.");
   const request: Omit<RunRequest, "id" | "feeds"> = {
     level: d.level,
+    ...(game?.kind === "practice" && d.skills && { skills: true as const }),
     ...(game ? { gameId: game.id } : { fixture }),
     recording,
     assignment: assignment(d, game, roster),
