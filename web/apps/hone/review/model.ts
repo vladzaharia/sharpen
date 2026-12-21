@@ -138,7 +138,13 @@ export type Page =
 
 export type FilmExample = Extract<Page, { name: "film" }>;
 
-export type ReviewVisit = { page: Page; top: number; focus?: number };
+export type ObservationChoice = { spacing?: string; team?: string };
+export type ReviewVisit = {
+  page: Page;
+  top: number;
+  focus?: number;
+  choice?: ObservationChoice;
+};
 export type ReviewReturn = {
   scope: string;
   history: readonly ReviewVisit[];
@@ -148,6 +154,10 @@ export type ReviewReturn = {
 export type Surface = Pick<ReviewProps, "data" | "staff"> & {
   busy?: boolean;
   reports?: ReviewProps["reports"];
+  observations?: {
+    choice?: ObservationChoice;
+    choose: (change: ObservationChoice) => void;
+  };
   skating?: { move?: RouteKind; choose: (move: RouteKind) => void };
   visit?: (target: Visit) => void;
   replay?: (visit: PlayerReplay) => void;

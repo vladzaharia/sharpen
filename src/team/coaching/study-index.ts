@@ -2,6 +2,11 @@ import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { assignedNumbers } from "./identity";
 import {
+  type Observations,
+  observationSource,
+  parseObservations,
+} from "./observations";
+import {
   manifestBytes,
   mapBytes,
   type ReplayIndex,
@@ -32,6 +37,7 @@ import {
   InterruptedRead,
   inventory,
   restartStudy,
+  type StudyInventory,
 } from "./study-version";
 
 type Sql = Pick<SqlStorage, "exec">;
@@ -58,6 +64,7 @@ export type StudyPlay = Pick<
 export type StudyLessons = {
   plays: StudyPlay[];
   highlights: ReplayHighlight[];
+  observations?: Observations & { tag: string };
 };
 const batch = 8;
 
@@ -106,6 +113,25 @@ async function read(
     if (error instanceof SyntaxError) return;
     throw new InterruptedRead();
   }
+}
+
+async function observe(
+  bucket: Bucket,
+  loc: ReplayLocation,
+  edition?: StudyInventory,
+) {
+  if (!loc.history || !edition?.observations) return;
+  const raw = await read(
+    bucket,
+    `${loc.prefix}observations.json`,
+    manifestBytes,
+  );
+  const data = parseObservations(
+    raw,
+    observationSource(loc.prefix, edition.fingerprint),
+    loc.seconds,
+  );
+  return data && { ...data, tag: edition.observations };
 }
 
 function covered(index: ReplayIndex, at: number) {
@@ -159,6 +185,7 @@ async function examine(
   loc: ReplayLocation,
   live: () => boolean,
   yieldBatch: () => boolean,
+  edition: StudyInventory | undefined,
   coverage?: ReturnType<typeof chartCoverage>,
 ) {
   const raw = await read(bucket, `${loc.prefix}index.json`, manifestBytes);
@@ -219,6 +246,7 @@ async function examine(
   if (end < index.parts.length)
     return { manifest, progress: JSON.stringify(motion), end };
   const guide = await lessons(bucket, loc, index);
+  if (live()) guide.observations = await observe(bucket, loc, edition);
   const totals = finishMotion(motion, coverage?.pairs);
   return {
     manifest,
@@ -259,7 +287,8 @@ export async function drainStudies(
     let delay = checkAfter;
     try {
       if (loc) {
-        const current = await inventory(bucket, loc.prefix, live);
+        const snapshot = await inventory(bucket, loc.prefix, live);
+        const current = snapshot?.fingerprint;
         if (current && current !== check.inventory && live()) {
           restartStudy(storage, check, clock(), current);
           return;
@@ -277,6 +306,7 @@ export async function drainStudies(
             loc,
             live,
             () => clock() >= nowMs + 5000,
+            snapshot,
             chartCoverage(sql, check.team_id, check.source),
           );
           if (!result || !live()) return;
@@ -293,10 +323,12 @@ export async function drainStudies(
           }
           const final = await inventory(bucket, loc.prefix, live);
           if (!final || !live()) return;
-          if (final !== current) {
-            restartStudy(storage, check, clock(), final);
+          if (final.fingerprint !== current) {
+            restartStudy(storage, check, clock(), final.fingerprint);
             return;
           }
+          if (final.observations !== snapshot?.observations)
+            throw new InterruptedRead();
           // The extra route examples are for review only. Never recalculate
           // draft weights or replace confirmed pairs during a review upgrade.
           sql.exec(
@@ -306,6 +338,33 @@ export async function drainStudies(
             result.end,
             result.lessons,
             result.motion,
+            clock() + checkAfter,
+            check.id,
+            check.lease,
+          );
+          return;
+        }
+        if (
+          snapshot &&
+          loc.history &&
+          check.status === "ready" &&
+          live() &&
+          snapshot.observations !== (check.observationTag ?? undefined)
+        ) {
+          const observations = await observe(bucket, loc, snapshot);
+          if (!live()) return;
+          const final = await inventory(bucket, loc.prefix, live);
+          if (!final || !live()) return;
+          if (final.fingerprint !== snapshot.fingerprint) {
+            restartStudy(storage, check, clock(), final.fingerprint);
+            return;
+          }
+          if (final.observations !== snapshot.observations)
+            throw new InterruptedRead();
+          sql.exec(
+            `UPDATE hone_studies SET lessons=json_patch(lessons,json_object('observations',json(?))),check_at=?
+            WHERE id=? AND lease=?`,
+            JSON.stringify(observations ?? null),
             clock() + checkAfter,
             check.id,
             check.lease,
@@ -354,7 +413,8 @@ export async function drainStudies(
     if (!loc) throw new Error("Recording unavailable");
     // Historical sidecars may be corrected in place. Own game jobs already
     // get an immutable release path from the processor.
-    const revision = loc.history && (await inventory(bucket, loc.prefix, live));
+    const snapshot = loc.history && (await inventory(bucket, loc.prefix, live));
+    const revision = snapshot?.fingerprint;
     if (!live()) return;
     if (revision && work.inventory !== null && work.inventory !== revision) {
       restartStudy(storage, work, clock(), revision);
@@ -375,16 +435,19 @@ export async function drainStudies(
       loc,
       live,
       () => clock() >= nowMs + 5000,
+      snapshot,
       chartCoverage(sql, work.team_id, work.source),
     );
     if (!result || !live()) return;
     if (revision && result.progress === null) {
       const final = await inventory(bucket, loc.prefix, live);
       if (!final || !live()) return;
-      if (final !== revision) {
-        restartStudy(storage, work, clock(), final);
+      if (final.fingerprint !== revision) {
+        restartStudy(storage, work, clock(), final.fingerprint);
         return;
       }
+      if (final.observations !== snapshot?.observations)
+        throw new InterruptedRead();
     }
     storage.transactionSync(() => {
       if (result.progress !== null) {

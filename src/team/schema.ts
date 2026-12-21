@@ -1987,4 +1987,11 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   { name: "team-0063-scrimmage-reviews", run: refreshScrimmageReviews },
+  {
+    name: "team-0064-scrimmage-observations",
+    run(sql) {
+      sql.exec(`UPDATE hone_studies SET check_at=1,lease=lease+1
+        WHERE status='ready' AND source LIKE 'scrimmage-%' AND inventory IS NOT NULL`);
+    },
+  },
 ];

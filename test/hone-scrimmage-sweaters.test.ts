@@ -157,6 +157,66 @@ describe("Per-recording sweater confirmations", () => {
     await expect(write(await sweater())).rejects.toThrow();
   });
 
+  it("projects anonymous observations for the team and only the confirmed skater’s measured examples", async () => {
+    const at = 10;
+    const line = Array.from({ length: 7 }, (_, i) => [i * 28, 180]);
+    const example = {
+      kind: "wide",
+      at,
+      color: 9,
+      number: 0,
+      line,
+      peer: line.map(([x]) => [x, -180]),
+    };
+    const team = [
+      { kind: "wide", at, read: "Two skaters enter in separate lanes." },
+    ];
+    await run((sql) =>
+      sql.exec(
+        "UPDATE hone_studies SET lessons=? WHERE source=?",
+        JSON.stringify({
+          plays: [],
+          highlights: [],
+          observations: {
+            team,
+            positions: [
+              example,
+              { ...example, number: 8 },
+              { ...example, at: 118.8 },
+              { ...example, color: 4, at: 218 },
+            ],
+          },
+        }),
+        scrimmageKey(date),
+      ),
+    );
+    const actor = async (a: CoachingActor = member) =>
+      (await read(a))?.sessions[0];
+    expect(await actor()).toMatchObject({ observations: team });
+    expect(await actor()).not.toHaveProperty("positions");
+    await write(await sweater());
+    const mine = [{ ...example, shift: 1, end: 11.2 }];
+    expect((await actor())?.positions).toEqual(mine);
+    expect((await actor(captain))?.positions).toEqual(mine);
+    expect(await actor({ ...member, personId: "t-b" })).not.toHaveProperty(
+      "positions",
+    );
+    expect((await read(member))?.sessions[1]).not.toHaveProperty("positions");
+    await write(await sweater(4));
+    expect((await actor())?.positions).toEqual([
+      { ...example, color: 4, at: 218, shift: 2, end: 219.2 },
+    ]);
+    await write(await sweater(null));
+    expect(await actor()).not.toHaveProperty("positions");
+    await write(await sweater());
+    await run((sql) =>
+      sql.exec("DELETE FROM hone_scrimmage_links WHERE local_date=?", date),
+    );
+    expect(await actor()).not.toHaveProperty("positions");
+    expect(await actor()).toMatchObject({ observations: team });
+    await run((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    expect(await read(member)).toBeUndefined();
+  });
   it("returns the current viewer’s confirmed number and color only on its recording", async () => {
     expect((await read(member))?.sessions[0]).not.toHaveProperty("myColor");
     await write(await sweater(9));

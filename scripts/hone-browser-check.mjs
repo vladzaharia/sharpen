@@ -1408,6 +1408,10 @@ async function skatingReview(t, traffic) {
   await capture(t, "skating-home");
   await button(page, "My review").click();
   await heading(page, "Compare shifts");
+  const positioning = page.getByRole("region", { name: "Your positioning" });
+  const chooseExample = positioning.getByRole("combobox");
+  await positioning.getByText("6 examples").waitFor();
+  await positioning.getByText(/on 3 shifts across 3 scrimmages/).waitFor();
   await capture(t, "skating-overall");
   const reads = button(page, "Choose a skating read");
   await reads.click();
@@ -1421,6 +1425,12 @@ async function skatingReview(t, traffic) {
   await gallery.getByRole("button", { name: /Jan 12/ }).click();
   await heading(page, "Shifts");
   await page.getByText("The defender closes on the wall.").waitFor();
+  const teamNotes = page.getByRole("region", { name: "Team observations" });
+  await teamNotes.getByText("2 examples").waitFor();
+  await positioning.getByText("2 examples").waitFor();
+  await chooseExample.click();
+  await page.getByRole("option", { name: /0:15 · Inside support/ }).click();
+  await positioning.getByText(/lined up diagonally/).waitFor();
   await capture(t, "skating-date");
   await reads.click();
   await page
@@ -1433,9 +1443,27 @@ async function skatingReview(t, traffic) {
   await back.click();
   await heading(page, "Shifts");
   await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  const watch = positioning.getByRole("button", {
+    name: /Watch 0:15 · Inside support/,
+  });
+  await watch.click();
+  await checkAutoplay(page, 15.2);
+  await back.click();
+  await watch.waitFor();
+  await button(page, "Low outlet").click();
+  await heading(page, "Low outlet");
+  await back.click();
+  await watch.waitFor();
   await button(page, "Team review").click();
   await heading(page, "Team findings");
   await page.getByText("The defender closes on the wall.").waitFor();
+  await teamNotes.getByText("3 examples").waitFor();
+  await teamNotes.getByRole("combobox").click();
+  await page
+    .getByRole("option", { name: /2:30 · Pressure at the boards/ })
+    .click();
+  await teamNotes.getByText(/beside the bench/).waitFor();
+  assert.equal(await positioning.count(), 0);
   await capture(t, "skating-team");
   await button(page, "Skaters and goals").click();
   await heading(page, "Scrimmages");
@@ -1449,14 +1477,38 @@ async function skatingReview(t, traffic) {
   await heading(page, "Compare shifts");
   await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
   await back.click();
+  await visitHone(page, "Coaching");
+  await positioning.getByText("6 examples").waitFor();
+  await positioning.getByRole("img", { name: /#85 and teammate/ }).waitFor();
+  await chooseExample.click();
+  await page.getByRole("option", { name: /Jan 12.*Inside support/ }).click();
+  await page.getByText("OnIce · Low outlet").waitFor();
   await page
-    .getByRole("list", { name: "My scrimmages" })
+    .getByText(/^TrainAway · /)
+    .first()
+    .waitFor();
+  await capture(t, "coaching-positioning");
+  await watch.click();
+  await checkAutoplay(page, 15.2);
+  await back.click();
+  await watch.waitFor();
+  await page
+    .getByRole("combobox", { name: "Review", exact: true })
+    .selectOption("recordings");
+  const footage = page.getByRole("combobox", { name: "Footage", exact: true });
+  await footage.selectOption(`scrimmage-${dates[2]}`);
+  await teamNotes.getByText("3 examples").waitFor();
+  assert.equal(await positioning.count(), 0);
+  await visitHone(page, "Findings");
+  await page
+    .getByRole("list", { name: "Recent scrimmages" })
     .getByRole("button", { name: /Jan 12/ })
     .click();
   await heading(page, "My review");
   await button(page, "Report a wrong jersey").click();
   await button(page, "Hide observations").click();
   await page.locator(".hone-skate-line").waitFor({ state: "detached" });
+  assert.equal(await positioning.count(), 0);
   assert.equal(traffic.writes[0]?.action, "dispute");
   assert.deepEqual(t.errors, []);
 }

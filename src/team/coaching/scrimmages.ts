@@ -5,6 +5,7 @@ import { teamMembership } from "../league/matching";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import { chartColors } from "./chart-colors";
+import { type Observations, positionEnd } from "./observations";
 import { onSheet } from "./replay-motion";
 import { validColor } from "./replay-print";
 import {
@@ -78,12 +79,14 @@ export function scrimmageHistory(
       revision: number;
       jerseys: string | null;
       routes: string | null;
+      observations: string | null;
       plays: number | null;
       highlights: number | null;
     }>(
       `SELECT s.local_date date, s.report, s.revision,
         CASE WHEN json_valid(d.motion) THEN d.motion->'$.jerseys' END jerseys,
         CASE WHEN json_valid(d.motion) THEN d.motion->'$.routes' END routes,
+        CASE WHEN json_valid(d.lessons) THEN d.lessons->'$.observations' END observations,
         CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.plays') END plays,
         CASE WHEN json_valid(d.lessons) THEN json_array_length(d.lessons,'$.highlights') END highlights
       FROM hone_scrimmages s
@@ -159,8 +162,12 @@ export function scrimmageHistory(
     const readings: SkatingRead[] | null = row.routes
       ? JSON.parse(row.routes)
       : null;
+    const observed: Observations | undefined = row.observations
+      ? JSON.parse(row.observations)
+      : undefined;
+    if (observed?.team.length) session.observations = observed.team;
     const window =
-      Array.isArray(readings) && readings.length
+      (Array.isArray(readings) && readings.length) || observed?.positions.length
         ? shiftWindow(session.skaters)
         : undefined;
     const measured =
@@ -220,12 +227,25 @@ export function scrimmageHistory(
           ready &&
           !hidden &&
           validColor(selected) &&
-          readings &&
           window &&
           options.includes(selected) &&
           (a.staff ? eligible.has(personId) : personId === a.personId)
         ) {
-          for (const r of readings)
+          // Never hand the client a teammate’s private observations to filter.
+          // A corrected shift or jersey immediately changes the projection.
+          for (const p of observed?.positions ?? []) {
+            if (p.number !== number || p.color !== selected) continue;
+            const end = positionEnd(p);
+            const shift = window(
+              number,
+              Math.round(p.at * 1e6),
+              Math.round(end * 1e6),
+            );
+            if (!shift || end >= endsAt - startsAt) continue;
+            session.positions ??= [];
+            session.positions.push({ ...p, end, shift });
+          }
+          for (const r of readings ?? [])
             if (
               r?.number === number &&
               r.color === selected &&

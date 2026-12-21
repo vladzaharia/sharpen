@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { studyCards } from "../../../../src/team/coaching/learning-options";
+import { spacingReview } from "../../../../src/team/coaching/position-review";
 import {
   comparePlays,
   teamExamples,
@@ -13,6 +14,7 @@ import {
 import { skatingReview } from "../../../../src/team/coaching/skating-review";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
+import { positionMoments, teamMoments } from "../observations";
 import { reviewedRoute } from "../replay/route-open";
 import { ReviewSurface } from "../review";
 import { skatingVisit } from "../skating";
@@ -233,6 +235,131 @@ describe("Findings and coaching from team film", () => {
     expect(teamStory(session).text).toContain(
       "Visitors took the lead at 11:50",
     );
+  });
+
+  it("keeps an on-shift team note separate from a dated pair of paths, even without lesson cards", () => {
+    const s = scrimmage(13, 0),
+      older = scrimmage(6, 0);
+    for (const day of [s, older]) {
+      day.myColor = 14;
+      day.observations = [
+        { kind: "slot", at: 7, read: "An opponent stays near the crease." },
+        {
+          kind: "draw",
+          at: 35,
+          read: "Two skaters turn away from the circle.",
+        },
+      ];
+      day.positions = [
+        {
+          kind: "wall",
+          number: 0,
+          color: 14,
+          shift: 1,
+          at: 12,
+          end: 13.2,
+          line: Array.from({ length: 7 }, (_, i) => [200 + 12 * i, 310]),
+          peer: Array.from({ length: 7 }, (_, i) => [240 + 10 * i, 260]),
+        },
+      ];
+    }
+    const p = props([s, older]);
+    p.visit = vi.fn();
+    p.data.learning = { cards: [] };
+    const rows = [recap(s), recap(older)];
+    p.data.reviews = rows;
+    const report = spacingReview(p, [...rows, recap(s)]);
+    expect(report?.patterns).toHaveLength(1);
+    expect(report?.lead.summary).toContain("2 shifts across 2 scrimmages");
+    const moments = positionMoments(report);
+    expect(moments).toHaveLength(2);
+    const example = moments[1];
+    expect.assert(example);
+    const { detail, at, bookmark } = example.visit;
+    expect(example.visit).toMatchObject({
+      game: older.date,
+      detail: "0",
+      at: 12,
+      playerView: true,
+    });
+    expect(
+      reviewedRoute(older, detail, bookmark, at ?? -1, 0, {
+        start: 5,
+        end: 35,
+      }),
+    ).toBe(older.positions?.[0]);
+    expect(
+      reviewedRoute(s, detail, bookmark, at ?? -1, 0, { start: 5, end: 35 }),
+    ).toBeUndefined();
+    expect(teamMoments(s, 0)).toHaveLength(1);
+    expect(teamMoments(s)[0]?.visit).toEqual({
+      page: "scrimmages",
+      game: s.date,
+      at: 7,
+    });
+    expect(html(p)).toContain("Your positioning");
+    p.filters = { subject: "personal", game: scrimmageKey(older.date) };
+    const dated = html(p);
+    expect(dated).toContain("Pressure at the boards");
+    expect(dated).toContain("An opponent stays near the crease.");
+    expect(dated).not.toMatch(/turn away from the circle|across 2 scrimmages/);
+    p.page = "coaching";
+    const practice = html(p);
+    expect(practice).toContain("#0 and opponent");
+    expect(practice).toContain("Watch 0:12");
+    expect(practice).toContain("OnIce · ");
+    expect(practice).toContain("TrainAway · ");
+    s.myColor = 11;
+    older.myNumber = undefined;
+    expect(spacingReview(p, rows)).toBeUndefined();
+    expect(html(p)).not.toMatch(/Pressure at the boards|#0 and opponent/);
+    const captain = props([s], true);
+    captain.data.reviews = [recap(s)];
+    expect(spacingReview(captain, rows)).toBeUndefined();
+    s.links = [
+      { personId: self.id, number: 0, sweater: { colors: [14], color: 14 } },
+    ];
+    expect(spacingReview(captain, rows)?.lead.summary).toContain(
+      "The skater met",
+    );
+    expect.assert(s.skaters[0]);
+    s.skaters[0].shiftSeconds = [8, 50];
+    expect(spacingReview(captain, rows)).toBeUndefined();
+    s.skaters[0].shiftSeconds = [30, 50];
+    expect.assert(s.links[0]);
+    s.links[0].withheld = true;
+    expect(spacingReview(captain, rows)).toBeUndefined();
+    s.links[0].withheld = false;
+    captain.data.plus = false;
+    expect(spacingReview(captain, rows)).toBeUndefined();
+  });
+
+  it("switches the team coaching date without carrying the previous observation, colors, or practice choice", () => {
+    const a = scrimmage(6),
+      b = scrimmage(13);
+    a.observations = [
+      { kind: "draw", at: 5, read: "The wingers turn toward the centre." },
+    ];
+    b.observations = [
+      { kind: "race", at: 10, read: "Opponents skate through the middle." },
+    ];
+    const p = props([b, a], true);
+    p.visit = vi.fn();
+    p.page = "coaching";
+    p.filters = {
+      subject: "recordings",
+      game: scrimmageKey(a.date),
+      spacing: teamMoments(b)[0]?.id,
+    };
+    const screen = html(p);
+    expect(screen).toContain("The wingers turn");
+    expect(screen).toContain("Watch 0:05");
+    expect(screen).toContain("Three-stride launch");
+    expect(screen).not.toMatch(
+      /Opponents skate|TrainAway|Matching speed|Your positioning/,
+    );
+    p.filters.game = "missing";
+    expect(html(p)).toContain("Recording unavailable.");
   });
 
   it("compares authored plays once per date, only for the same focus and drill", () => {

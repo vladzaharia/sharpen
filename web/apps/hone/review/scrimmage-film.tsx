@@ -11,6 +11,7 @@ import { GameFigures } from "../../../brand/game-figures";
 import { dayLabel, plural } from "../../../team/format";
 import { Example } from "../learn/team-film";
 import { learningVisit } from "../learning";
+import { TeamObservations } from "../observations";
 import { replayClock } from "../replay/clock";
 import type { Surface } from "./model";
 
@@ -42,6 +43,7 @@ export function ReviewedPlays({
           },
         ]}
       />
+      <TeamObservations session={session} surface={surface} />
       {rest.length > 0 && (
         <section className="hr-tight">
           <h2>Reviewed plays</h2>
@@ -142,6 +144,13 @@ export function ScrimmageFilm({
               ? (source, study) => visit(learningVisit(source, study))
               : undefined
           }
+        />
+      )}
+      {individual && (
+        <TeamObservations
+          session={session}
+          surface={surface}
+          number={linkedNumber}
         />
       )}
       {list &&

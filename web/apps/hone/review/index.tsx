@@ -177,6 +177,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         : undefined;
     return {
       page: returnPage(page),
+      choice: view.choice,
       top: element?.closest(".app-page")?.scrollTop ?? 0,
       focus,
     };
@@ -234,11 +235,17 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     data,
     staff,
     reports,
+    observations: {
+      choice: view.choice,
+      choose: (change) =>
+        show({ ...view, choice: { ...view.choice, ...change }, top: -1 }),
+    },
     skating:
       page.name === "review"
         ? {
             move: page.move,
-            choose: (move) => show({ page: { ...page, move }, top: -1 }),
+            choose: (move) =>
+              show({ ...view, page: { ...page, move }, top: -1 }),
           }
         : undefined,
     busy: props.busy,

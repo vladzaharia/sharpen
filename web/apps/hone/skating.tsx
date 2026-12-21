@@ -11,7 +11,13 @@ import { Ice } from "./lesson/ice";
 import { Skater } from "./lesson/jersey";
 import { replayClock } from "./replay/clock";
 
-export function skatingVisit({ session, route }: SkatingExample): Visit {
+export function skatingVisit({
+  session,
+  route,
+}: {
+  session: SkatingExample["session"];
+  route: Pick<SkatingExample["route"], "at" | "number" | "color" | "shift">;
+}): Visit {
   const game = session.date;
   const { at, number, color, shift } = route;
   return {

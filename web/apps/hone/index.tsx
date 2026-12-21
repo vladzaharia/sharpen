@@ -26,6 +26,7 @@ import {
   honeHistory,
   honeQuery,
   type Screen,
+  type Visit,
 } from "./data";
 import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
@@ -231,21 +232,16 @@ function Workspace({
     busy,
     send,
     origin: origins[stack.length],
+    visit(target: Visit) {
+      leave();
+      navigate(target);
+    },
     examples: (example: FilmExample) => {
       leave();
       navigate({ page: "review", example });
     },
   };
-  const home = (
-    <Hub
-      {...shared}
-      picker={picker}
-      visit={(target) => {
-        leave();
-        navigate(target);
-      }}
-    />
-  );
+  const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
   const review = (
     target: Pick<

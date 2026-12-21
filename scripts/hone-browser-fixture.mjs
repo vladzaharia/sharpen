@@ -799,6 +799,45 @@ export async function mockHone(
         s.myNumber = 85;
         for (const session of data.scrimmages?.sessions ?? []) {
           if (session.myNumber === undefined) continue;
+          session.observations = [
+            {
+              at: 4,
+              kind: "wide",
+              read: "Two skaters head up the ice on opposite sides.",
+            },
+            {
+              at: 18.4,
+              kind: "draw",
+              read: "The near winger turns as the centres leave the circle.",
+            },
+            {
+              at: 150,
+              kind: "wall",
+              read: "Two skaters meet by the boards beside the bench.",
+            },
+          ];
+          session.positions = [
+            {
+              number: session.myNumber,
+              color: 14,
+              shift: 1,
+              at: 8.2,
+              end: 9.4,
+              kind: "close",
+              line: Array.from({ length: 7 }, (_, i) => [-110 + 15 * i, 80]),
+              peer: Array.from({ length: 7 }, (_, i) => [-90 + 13 * i, 30]),
+            },
+            {
+              number: session.myNumber,
+              color: 14,
+              shift: 1,
+              at: 15.2,
+              end: 16.4,
+              kind: "outlet",
+              line: Array.from({ length: 7 }, (_, i) => [110 + 15 * i, 110]),
+              peer: Array.from({ length: 7 }, (_, i) => [230 + 13 * i, 310]),
+            },
+          ];
           session.routes = [
             {
               number: session.myNumber,

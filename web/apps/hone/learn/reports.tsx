@@ -22,10 +22,9 @@ import {
   sample,
 } from "../../../../src/team/coaching/practice-reads";
 import { count, roleOf } from "../../../../src/team/coaching/reads";
-import {
-  personalSession,
-  reviewHistory,
-} from "../../../../src/team/coaching/review-summary";
+import { reviewHistory } from "../../../../src/team/coaching/review-summary";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { linkedSession } from "../../../../src/team/coaching/skating-review";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { previewDrill } from "../../../../src/training/practice";
@@ -436,7 +435,10 @@ export function reportScope(props: Props) {
   const options = all.map((p) => ({ id: profileKey(p), name: p.label }));
   const archive =
     onlyFilm ||
-    (!goalies && page === "findings" && !!data.scrimmages?.sessions.length);
+    (!goalies &&
+      !!data.scrimmages?.sessions.some(
+        (s) => page === "findings" || s.observations?.length,
+      ));
   if (archive)
     options.push({
       id: "recordings",
@@ -484,16 +486,48 @@ export function Reports({
   const { data, staff, go, filters, change, page, busy } = props;
   const { key, archive, subject, goalies, picker } = scope;
   if (!data.hone || !data.plus) return heading;
-  if (archive && key === "recordings" && !filters.game && !filters.topic)
+  const sessions = data.scrimmages?.sessions ?? [];
+  const coaching = page === "coaching";
+  const dated =
+    coaching && sessions.find((s) => scrimmageKey(s.date) === filters.game);
+  if (
+    archive &&
+    key === "recordings" &&
+    (!filters.game || dated) &&
+    !filters.topic
+  ) {
+    const label = recordingDates(sessions.map((s) => s.startsAt));
     return (
       <>
         <div className="hl-report-head">
           {heading}
-          <div className="hp-fields hl-filters">{picker}</div>
+          <div className="hp-fields hl-filters">
+            {picker}
+            {coaching && sessions.length > 1 && (
+              <Field label="Footage">
+                <Options
+                  disabled={busy}
+                  value={filters.game ?? ""}
+                  empty="Suggested"
+                  options={sessions.map((s) => ({
+                    id: scrimmageKey(s.date),
+                    name: `${label(s.startsAt)} · ${s.opponent}`,
+                  }))}
+                  onChange={(e) =>
+                    change({
+                      subject: key,
+                      game: e.currentTarget.value || undefined,
+                    })
+                  }
+                />
+              </Field>
+            )}
+          </div>
         </div>
-        <Recordings props={props} />
+        <Recordings props={props} session={dated || undefined} />
       </>
     );
+  }
   if (!subject) {
     if (goalies && page === "goalies" && !filters.subject) return heading;
     const stale = filters.subject || filters.game || filters.topic;
@@ -540,7 +574,7 @@ export function Reports({
   };
   const session =
     !findings.length && !goalies && recap
-      ? personalSession(props, recap)
+      ? linkedSession(props, recap)
       : undefined;
   return (
     <>
@@ -593,19 +627,15 @@ export function Reports({
         <Recordings
           props={props}
           session={session}
+          reviews={date ? [recap] : subject.reviews}
           history={
-            !date && archive
+            !date && (archive || page === "coaching")
               ? subject.reviews
-                  .flatMap((r) => personalSession(props, r) ?? [])
+                  .flatMap((r) => linkedSession(props, r) ?? [])
                   .sort((a, b) => b.startsAt - a.startsAt)
               : undefined
           }
-          review={
-            <ReviewLink
-              {...selection}
-              date={dates.find((d) => d.id === recap.gameId)}
-            />
-          }
+          review={<ReviewLink {...selection} date={date} />}
           fallback={<RecapFocus recap={recap} selection={selection} />}
         />
       ) : !findings.length && !recap ? (

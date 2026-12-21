@@ -11,6 +11,7 @@ import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { type Metric, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
+import { CompareObservations } from "../observations";
 import { Control } from "./control";
 import { Findings } from "./findings";
 import { GameCues } from "./focus";
@@ -266,6 +267,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
         {game && session && (
           <ReviewedPlays session={session} surface={surface} />
         )}
+        {!game && <CompareObservations sessions={sessions} actions={surface} />}
         {!game && sessions.length > 0 && (
           <section className="hr-tight">
             <h2>Scrimmage reviews</h2>

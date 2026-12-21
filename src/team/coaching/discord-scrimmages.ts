@@ -16,6 +16,7 @@ import {
 } from "./discord-controls";
 import { recordingFocus } from "./discord-focus";
 import { lesson } from "./discord-library";
+import { observationAction, observationButtons } from "./discord-observations";
 import { discordFilmFacts } from "./discord-review";
 import { shirtColors } from "./replay-print";
 import { reviewHistory } from "./review-summary";
@@ -286,7 +287,13 @@ function scrimmage(
     ),
   ];
   if (replay)
-    rows.push(row(replay, c.open("Team review", "team", scrimmageKey(s.date))));
+    rows.push(
+      row(
+        replay,
+        c.open("Team review", "team", scrimmageKey(s.date)),
+        ...observationButtons(c, s, true),
+      ),
+    );
   const page = c.page(`Scrimmage · ${day(s)}`, lines, rows);
   if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
@@ -390,6 +397,7 @@ function skater(
         scrimmage: s.date,
         number: p.number,
       }),
+      ...observationButtons(c, s, !mine),
       ...(review
         ? [c.button("review", "My review", keyOf(review.gameId))]
         : []),
@@ -402,6 +410,8 @@ function skater(
 
 export function scrimmageAction(c: Training, action: string) {
   if (action !== "scrimmages" && !action.startsWith("scrim-")) return;
+  const observations = observationAction(c, action);
+  if (observations) return observations;
   const sessions = c.data.scrimmages?.sessions;
   check(c.data.plus && sessions?.length, unavailable);
   const path = c.arg ? c.arg.split(".") : [];

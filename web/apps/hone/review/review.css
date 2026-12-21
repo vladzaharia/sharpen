@@ -44,6 +44,14 @@
     padding: var(--review-inset);
     gap: var(--review-gap);
   }
+  .hone-review .hr-lesson-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hone-review .hr-lesson-actions > .button {
+    flex: 1 1 auto;
+  }
   .hone-review .hr-transfer:empty {
     display: none;
   }

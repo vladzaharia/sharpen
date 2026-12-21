@@ -15,6 +15,7 @@ import {
   vi,
 } from "vitest";
 import type { Env } from "../src/env";
+import { observationSource } from "../src/team/coaching/observations";
 import {
   manifestBytes,
   mapBytes,
@@ -37,6 +38,7 @@ import {
   studyAlarm,
   studyWake,
 } from "../src/team/coaching/study-store";
+import { inventory } from "../src/team/coaching/study-version";
 import { honeView } from "../src/team/coaching/view";
 import { editGame } from "../src/team/games";
 import { teamModule } from "../src/team/module";
@@ -1143,6 +1145,111 @@ describe("Replay study rechecks", () => {
     expect.assert(at !== undefined);
     return at;
   }
+
+  const teamNote = {
+    kind: "wide",
+    at: 0.6,
+    read: "Skaters split into separate lanes.",
+  };
+  const observations = `${history}observations.json`;
+  async function notes() {
+    const snapshot = await inventory(film(), history, allowed);
+    expect.assert(snapshot);
+    return {
+      version: 1,
+      source: observationSource(history, snapshot.fingerprint),
+      team: [teamNote],
+      positions: [],
+    };
+  }
+  it("binds a coaching update to this recording without retiring saved lessons or pairs", async () => {
+    await db(({ sql }) => insertHistory(sql));
+    await store(history, manifest(1, seconds));
+    await put(`${history}plays.json`, [teachingPlay(1)]);
+    const first = await step(now);
+    const data = await notes();
+    await put(observations, data);
+    await db(async (storage) => {
+      storage.sql.exec(
+        "DELETE FROM _migrations WHERE name='team-0064-scrimmage-observations'",
+      );
+      await storage.deleteAlarm();
+    });
+    await evictDurableObject(workshop());
+    expect(await next()).toBe(1);
+    const updated = await step(now + 500);
+    expect(updated).toMatchObject({
+      id: first.id,
+      motion: first.motion,
+      status: "ready",
+    });
+    expect(JSON.parse(updated.lessons ?? "null")).toMatchObject({
+      ...JSON.parse(first.lessons ?? "null"),
+      observations: { team: [teamNote] },
+    });
+    const due = await daily(now + 500);
+    const get = vi.spyOn(film(), "get");
+    expect((await step(due)).lessons).toEqual(updated.lessons);
+    expect(get).not.toHaveBeenCalled();
+    get.mockRestore();
+    const at = await daily(due);
+    await film().delete(observations);
+    const withdrawn = await step(at);
+    expect(withdrawn.id).toBe(first.id);
+    expect(JSON.parse(withdrawn.lessons ?? "null")).toEqual(
+      JSON.parse(first.lessons ?? "null"),
+    );
+  });
+
+  it("publishes notes on first use and ignores a copy left on replacement footage", async () => {
+    await db(({ sql }) => insertHistory(sql));
+    await store(history, manifest(1, seconds));
+    await put(observations, await notes());
+    const published = await step(now);
+    expect(JSON.parse(published.lessons ?? "null").observations.team).toEqual([
+      teamNote,
+    ]);
+    await put(`${history}highlights.json`, [highlight]);
+    const queued = await step(await daily(now));
+    const rebuilt = await step(queued.due);
+    expect(rebuilt.status).toBe("ready");
+    expect(JSON.parse(rebuilt.lessons ?? "null")).not.toHaveProperty(
+      "observations",
+    );
+  });
+
+  it.each(["role", "replacement", "lease"] as const)(
+    "drops an in-flight coaching file after a %s change",
+    async (change) => {
+      await db(({ sql }) => insertHistory(sql));
+      await store(history, manifest(1, seconds));
+      const first = await step(now);
+      const data = await notes();
+      await put(observations, data);
+      const at = await daily(now);
+      const bucket = film();
+      await db(async (storage) => {
+        const files = observe(async (key) => {
+          if (key !== observations) return;
+          if (change === "role")
+            storage.sql.exec("UPDATE team_hone SET plus_granted=0");
+          if (change === "lease")
+            storage.sql.exec("UPDATE hone_studies SET lease=lease+1");
+          if (change === "replacement")
+            await put(observations, { ...data, team: [] });
+        });
+        await drainStudies(
+          storage,
+          { ...files, list: bucket.list.bind(bucket) },
+          guildId,
+          allowed,
+          at,
+        );
+        expect(files.keys).toContain(observations);
+      });
+      expect((await current()).lessons).toBe(first.lessons);
+    },
+  );
 
   it("upgrades existing scrimmage film in place across leases, without losing a pinned example or changing shared ice", async () => {
     await db(({ sql }) => insertHistory(sql));

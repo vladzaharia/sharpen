@@ -1,4 +1,5 @@
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
+import { spacingReview } from "../../../../src/team/coaching/position-review";
 import {
   exampleFor,
   recordingDates,
@@ -27,6 +28,7 @@ import { filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
+import { PlayerSpacing } from "../observations";
 import { scoring } from "../scrimmages/score";
 import { drillFor } from "../training-choice";
 import { Drill } from "./findings";
@@ -177,6 +179,7 @@ export function Overall(props: Props) {
     skating: review,
   } = overallReview(findings, reviews, surface);
   const skating = skatingChoice(review, surface);
+  const spacing = spacingReview(surface, reviews);
   return (
     <section className="hr-grid hr-overall" aria-label="Overall review">
       <div className="hr-stack">
@@ -258,6 +261,7 @@ export function Overall(props: Props) {
             />
           ))}
         <ByGame {...props} topic={advice?.topic} />
+        {spacing && <PlayerSpacing report={spacing} surface={surface} />}
         {skating && <CompareShifts skating={skating} surface={surface} />}
       </div>
     </section>
