@@ -8,6 +8,7 @@ import {
   goalieList,
   goalieSpotsLeft,
   IM_GOING,
+  iceRoomHeading,
   KIND_NAMES,
   listedThrough,
   NOT_LISTED_YET,
@@ -122,6 +123,9 @@ export const arenaHeading = (week: ArenaWeek, name = week.rink.name) =>
 export const showSurface = (rinkId: string, count: number) =>
   rinkId === "everett" || count > 1;
 
+export const roomLabel = ({ lockerRooms }: Session) =>
+  lockerRooms ? `${iceRoomHeading(lockerRooms)} ${lockerRooms}` : null;
+
 /** Resolve only the sessions on this part of the post or page of the picker.
  * Several sheets at one entrance share a guide, with no sheet preselected. */
 export function arenaVenues(week: ArenaWeek, surfaces: (string | undefined)[]) {
@@ -214,7 +218,8 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
           ? ` · ${escapeMarkdown(session.surface)}`
           : "";
       const started = session.startsAt * 1000 <= week.now;
-      const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}`;
+      const room = roomLabel(session);
+      const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}${room ? ` · ${room}` : ""}`;
       const group = session.group
         ? (groupWords(week.pack, week.kind, session.group) ?? null)
         : null;

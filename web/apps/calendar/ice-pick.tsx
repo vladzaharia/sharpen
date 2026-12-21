@@ -14,8 +14,11 @@ import {
   GOALIES_FULL,
   ICE_JERSEY,
   IM_GOING,
+  iceRoomHeading,
+  POSTED_BY_RINK,
   SKATERS_FULL,
 } from "../../../src/copy";
+import { scheduleRinkName } from "../../../src/core/rink-guides";
 import { useChangeMotion } from "../../brand";
 import { UnderRinkGuide } from "../../rinks/browse";
 import { EventRink, eventVenue, RinkPlace } from "../../rinks/event";
@@ -72,11 +75,9 @@ function RinkSpots({ spots }: { spots: string }) {
   ));
 }
 
-const place = ({ rinkName, surface }: IceSession) =>
-  surface ? `${rinkName} · ${surface}` : rinkName;
-
 const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
-  rink: rinkName,
+  // Cached listings may still carry the shared calendar's name.
+  rink: scheduleRinkName(rinkId, rinkName, surface),
   rinkId,
   surface,
 });
@@ -108,7 +109,9 @@ function PickSheet({
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const { title, subtitle } = iceLabels(session);
   const venue = iceVenue(session);
-  const checkIn = expired !== "Ended" && eventVenue(venue)?.checkIn;
+  const checkIn = session.lockerRooms
+    ? `${session.lockerRooms} · ${POSTED_BY_RINK}`
+    : expired !== "Ended" && eventVenue(venue)?.checkIn;
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =
     kind === "drop-in"
@@ -274,7 +277,7 @@ function PickSheet({
         )}
         {checkIn && (
           <>
-            <dt>Locker room</dt>
+            <dt>{iceRoomHeading(session.lockerRooms)}</dt>
             <dd>{checkIn}</dd>
           </>
         )}
@@ -282,7 +285,7 @@ function PickSheet({
       <EventRink
         compact
         {...venue}
-        site={source && <RinkSite url={source.url} label={session.rinkName} />}
+        site={source && <RinkSite url={source.url} label={venue.rink} />}
       />
       {tripTimes ??
         (!expired && !offline && <CalendarTrip session={session} />)}
@@ -315,6 +318,7 @@ export function IceRow({
   });
   const open = pick.value === session.key && finding === !!tripTimes;
   const venue = iceVenue(session);
+  const place = [venue.rink, venue.surface].filter(Boolean).join(" · ");
   const connected = useIceOnline();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
   const { startsAt, endsAt, mine, spots, as } = session;
@@ -340,9 +344,9 @@ export function IceRow({
       startsAt={startsAt}
       endsAt={endsAt}
       now={now}
-      place={place(session)}
+      place={place}
       placeAction={
-        eventVenue(venue) && <RinkPlace {...venue}>{place(session)}</RinkPlace>
+        eventVenue(venue) && <RinkPlace {...venue}>{place}</RinkPlace>
       }
       footer={tripTimes}
       link={(contents) => (
@@ -359,7 +363,7 @@ export function IceRow({
                 ? "player-ice-time"
                 : undefined
             }
-            aria-label={`${label} · ${title} · ${place(session)} · ${date} · ${local}`}
+            aria-label={`${label} · ${title} · ${place} · ${date} · ${local}`}
             onClick={show}
           >
             <span ref={motion}>{label}</span>

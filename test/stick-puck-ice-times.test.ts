@@ -11,6 +11,7 @@ import {
 import type { Core } from "../src/core/module";
 import { setModule } from "../src/core/module-registry";
 import { InputError } from "../src/errors";
+import { iceSession } from "../src/player/schedule";
 import { woocommerce } from "../src/stick-puck/adapters";
 import { arenaOptions, icePick, offeredKeys } from "../src/stick-puck/going";
 import { iceTimes } from "../src/stick-puck/ice-times";
@@ -140,6 +141,53 @@ beforeEach(async () => {
 });
 
 describe("iceTimes", () => {
+  it("keeps one Everett subscription but uses the posted sheet for each visit", async () => {
+    const main: Session = {
+      rinkId: "everett",
+      ref: "morning",
+      kind: "stick-puck",
+      startsAt: Date.parse("2026-12-22T14:00:00Z") / 1000,
+      endsAt: Date.parse("2026-12-22T16:45:00Z") / 1000,
+      surface: "Main Rink",
+      lockerRooms: "1 & 3",
+    };
+    const community: Session = {
+      ...main,
+      kind: "drop-in",
+      ref: "drop",
+      surface: "Community Rink",
+      lockerRooms: "2 & 4",
+    };
+    await store({ monday: NEXT, sessions: [main, community] });
+    for (const now of [main.startsAt - 3600, main.endsAt + 1]) {
+      const result = await read(
+        { from: NEXT, to: "2026-12-27", rinkIds: ["everett"] },
+        now * 1000,
+      );
+      expect(result.arenas).toHaveLength(1);
+      expect(result.arenas[0]?.name).toContain("Angel of the Winds Arena");
+      expect(result.arenas[0]?.name).toContain("Everett Community Ice Rink");
+      const visits = result.arenas.flatMap((arena) =>
+        arena.sessions.map((s) => iceSession(arena, s, "skater", result.area)),
+      );
+      expect(visits).toHaveLength(2);
+      for (const [session, name] of [
+        [main, "Angel of the Winds Arena"],
+        [community, "Everett Community Ice Rink"],
+      ] as const) {
+        const visit = visits.find((v) => v.key === sessionKey(session));
+        expect(visit).toMatchObject({
+          rinkId: "everett",
+          rinkName: name,
+          surface: session.surface,
+          lockerRooms: session.lockerRooms,
+          state: now < main.startsAt ? "open" : "started",
+        });
+        expect(visit?.title).toBe(`${visit?.kindName} · ${name}`);
+      }
+    }
+  });
+
   it("returns both kinds by arena with going and mine", async () => {
     const stick = sessions("kraken")[0] as Session;
     const drop = dropInWeek("kraken", 0).sessions[0] as Session;

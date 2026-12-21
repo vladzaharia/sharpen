@@ -10,7 +10,7 @@ import { ADAPTERS } from "../src/stick-puck/adapters";
 import { RINK_DEFAULT_BUDGET, type RinkFeed } from "../src/stick-puck/feed";
 import { fetchSource } from "../src/stick-puck/fetch";
 import { SEATTLE } from "../src/stick-puck/packs/index";
-import type { WeekSnapshot } from "../src/stick-puck/types";
+import { sessionKey, type WeekSnapshot } from "../src/stick-puck/types";
 import { USER_AGENT } from "../src/team/league/feed";
 import catalog, { ticket } from "./fixtures/stick-puck/woocommerce/contract";
 import { expectLogs, outbound } from "./setup";
@@ -313,6 +313,37 @@ describe("refresh", () => {
     expect(stored.filter((r) => r.startsWith("lynnwood:"))).toHaveLength(3);
     expect(stored.filter((r) => r.startsWith("snoking-"))).toHaveLength(3);
     expect(stored).toContain("everett:5670503");
+  });
+
+  it("retains, corrects and withdraws posted Everett rooms without replacing the pick", async () => {
+    const slots = bondSlots();
+    const first = slots[0];
+    if (!first) throw new Error("Missing Everett fixture");
+    site.bond = () => new Response(bondPage(slots));
+    const interest = { serverId: "s1", rinks: ["everett"] };
+    await setEnv({ RINK_FETCH: "on" });
+    await feed().week(MONDAY_2, interest);
+    const read = async (hour: number) => {
+      await drain(START + hour * HOUR);
+      await evictDurableObject(feed());
+      await setEnv({ RINK_FETCH: "on" });
+      const { sessions, version } = await feed().week(MONDAY_2, interest);
+      const slot = sessions.find((s) => s.ref === String(first.id));
+      if (!slot) throw new Error("Missing session");
+      return { version, key: sessionKey(slot), rooms: slot.lockerRooms };
+    };
+    const original = await read(1);
+    expect(original.rooms).toBe("1 & 3");
+    first.title = "Stick & Puck (LR 2 & 4)";
+    const changed = await read(7);
+    expect(changed.rooms).toBe("2 & 4");
+    expect(changed.key).toBe(original.key);
+    expect(changed.version).not.toBe(original.version);
+    first.title = "Stick & Puck";
+    const withdrawn = await read(13);
+    expect(withdrawn.rooms).toBeUndefined();
+    expect(withdrawn.key).toBe(original.key);
+    expect(withdrawn.version).not.toBe(changed.version);
   });
 
   it("excluded groups are kept and tagged", async () => {

@@ -205,6 +205,7 @@ export type IceSession = {
   startsAt: number;
   endsAt: number;
   surface: string | null;
+  lockerRooms?: string;
   name: string | null;
   group: string | null;
   /** The spots in words, from the one function the Discord post uses. */

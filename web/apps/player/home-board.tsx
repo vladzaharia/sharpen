@@ -25,7 +25,7 @@ function OpenIce({ data, now }: { data: PlayerHome; now: number }) {
       <ul className="player-rows calendar-list" aria-label="Find ice">
         {openings.map((s) => (
           <CalendarRow
-            key={`${s.rinkId}-${s.kind}-${s.startsAt}-${s.group}`}
+            key={`${s.rinkId}-${s.rinkName}-${s.kind}-${s.startsAt}-${s.group}`}
             now={now}
             startsAt={s.startsAt}
             endsAt={s.endsAt}

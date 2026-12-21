@@ -240,6 +240,7 @@ describe("Bond drop-ins", () => {
         rinkId: "everett",
         kind: "drop-in",
         surface: "Community Rink",
+        lockerRooms: "1 & 3",
       });
       expect(s).not.toHaveProperty("name");
       expect(s).not.toHaveProperty("group");
