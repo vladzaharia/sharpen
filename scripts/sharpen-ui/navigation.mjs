@@ -504,9 +504,12 @@ async function checkLandscapeDialog(page, tab) {
   }
 }
 
-async function checkWizard(page) {
+async function checkWizard(page, tab) {
   const form = page.getByRole("form", { name: "Practice jersey" });
   const next = button(form, "Next");
+  const back = button(form, "Back");
+  const first = form.getByRole("heading", { name: /1 of 2/ });
+  const second = form.getByRole("heading", { name: /2 of 2/ });
   const name = form.getByRole("textbox", { name: "Name on jersey" });
   const jersey = form.getByRole("textbox", { name: "Jersey number" });
   const finish = button(form, "Preview jersey");
@@ -517,14 +520,23 @@ async function checkWizard(page) {
   assert.equal(await name.getAttribute("aria-invalid"), "true");
   await name.fill("Kim");
   await name.press("Enter");
-  await focused(page, form.getByRole("heading", { name: /2 of 2/ }));
+  await focused(page, second);
   await jersey.fill("72");
-  await button(form, "Back").click();
-  await focused(page, form.getByRole("heading", { name: /1 of 2/ }));
+  // Finish the keyboard path from the input before exercising pointer navigation.
+  await jersey.press(tab);
+  await focused(page, back);
+  await page.keyboard.press("Enter");
+  await focused(page, first);
   assert.equal(await name.inputValue(), "Kim");
   await name.fill("Lee");
   await next.click();
+  await focused(page, second);
   assert.equal(await jersey.inputValue(), "72");
+  await back.click();
+  await focused(page, first);
+  assert.equal(await name.inputValue(), "Lee");
+  await next.click();
+  await focused(page, second);
   await jersey.fill("X");
   await finish.click();
   await focused(page, jersey);
@@ -585,7 +597,7 @@ async function checkGuidedTour(page) {
   await page.getByText("Tour complete", { exact: true }).waitFor();
 }
 export async function check({ page, tab, scale }) {
-  await checkWizard(page);
+  await checkWizard(page, tab);
   await checkGuidedTour(page);
   await checkDialogs(page);
   await checkFieldReveal(page);
