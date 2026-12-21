@@ -113,7 +113,7 @@ function view(reply: object) {
   expect(messageSize(data).components).toBeLessThanOrEqual(40);
   expect(messageSize(data).text).toBeLessThanOrEqual(4000);
   expect(JSON.stringify(data)).not.toMatch(
-    /\$\d|credits?|micros|budget|confirmation|person_id|\.mp4|\/api\/|synthetic-recording/i,
+    /\$\d|micros|budget|confirmation|person_id|\.mp4|\/api\/|synthetic-recording/i,
   );
   const ids = items.flatMap((n) => (n.custom_id ? [n.custom_id] : []));
   expect(new Set(ids).size).toBe(ids.length);
@@ -265,6 +265,11 @@ it.each([
     );
     expect(first.text).toContain("Captains and Alternates");
     expect(first.text).toContain(`${minutes} min of video`);
+    expect(first.text).toContain(
+      minutes === 60
+        ? "6 credits from your balance"
+        : "15 credits from the team",
+    );
     const order = await db((sql) => {
       const row = sql
         .exec<{ result: string }>(
@@ -301,6 +306,18 @@ it.each([
       expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual(
         [{ job_id: order.id }],
       );
+      expect(
+        sql
+          .exec("SELECT account,amount,feature,state FROM credit_entries")
+          .toArray(),
+      ).toEqual([
+        {
+          account: minutes === 60 ? actor.user.id : "",
+          amount: minutes === 60 ? 6 : 15,
+          feature: minutes === 60 ? "stickPuck" : "dropIn",
+          state: "reserved",
+        },
+      ]);
       expect(reservedWake(sql)).toEqual([(iceNow + 60) * 1000]);
     });
     expect((await click(accept, actor)).text).toContain("expired");

@@ -9,6 +9,7 @@ import {
   Progress,
   Segmented,
 } from "../../../../packages/ui/src";
+import { features } from "../../../../src/credits/catalog";
 import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
@@ -57,8 +58,8 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
               label="Practice review"
               value={first.draft.skills ? "skills" : "practice"}
               options={[
-                { value: "practice", label: "Team practice" },
-                { value: "skills", label: "Skill reps" },
+                { value: "practice", label: features.practice.name },
+                { value: "skills", label: features.skills.name },
               ]}
               onValueChange={(level) => edit({ skills: level === "skills" })}
             />

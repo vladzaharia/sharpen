@@ -60,6 +60,8 @@ export type IcePreview = {
   id: string;
   sessionId: string;
   confirmation: string;
+  credits: number;
+  payer: "team" | "player";
   clips: number;
   minutes: number;
   duplicate: boolean;

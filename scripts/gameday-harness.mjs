@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
+import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 
@@ -158,6 +159,8 @@ export async function open(
           hollows: [],
         },
       });
+    if (path === "/api/gameday/credits")
+      return route.fulfill({ json: creditFixture(url, false) });
     if (path === "/api/gameday/today") {
       if (server.today) return server.today(route);
       return route.fulfill({

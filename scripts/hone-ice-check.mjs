@@ -32,6 +32,8 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
   const quote = {
     teamId: team,
     sessionId,
+    credits: 15,
+    payer: staff ? "team" : "player",
     clips: 12,
     minutes: 60,
     duplicate: false,
@@ -68,7 +70,22 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     going: false,
     requestable: true,
   };
-  const catalog = { teamId: team, events: [going, drop] };
+  /** @type {Session} */
+  const attending = {
+    id: "f".repeat(32),
+    kind: "drop-in",
+    venue: "Blue Lake Arena",
+    surface: "North",
+    startsAt: now - 144000,
+    endsAt: now - 139500,
+    going: true,
+    status: "complete",
+    requestable: false,
+    replay: "game-10000000-0000-4000-8000-000000000007",
+    version: "f".repeat(32),
+    prints: [{ number: 21, color: 4, at: 37 }],
+  };
+  const catalog = { teamId: team, events: [going, drop, attending] };
   /** @type {string[]} */
   const posts = [];
   /** @type {Action | undefined} */
@@ -168,8 +185,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.ok(copy.trim());
     assert.doesNotMatch(
       copy,
-      /[$€£¢]|\b(?:usd|dollars?|fees?|prices?|pricing|paid|costs?|credits?|charges?|billing|budgets?)\b/i,
+      /[$€£¢]|\b(?:usd|dollars?|fees?|prices?|pricing|paid|costs?|charges?|billing|budgets?)\b/i,
     );
+    if (name !== "review") assert.doesNotMatch(copy, /\bcredits?\b/i);
     assert.deepEqual(wide, [], name);
     await page.screenshot({
       path: `${output}/hone-ice-${staff ? "rally" : "stride"}-${name}-${size[0]}.png`,
@@ -207,6 +225,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     await button("Analyze session").click();
     await page.getByRole("dialog", { name: "Review analysis" }).waitFor();
     await dialog.getByText("LiveBarn Pano · 60 min · Up to 12 clips").waitFor();
+    await dialog
+      .getByText(staff ? "15 team credits" : "15 personal credits")
+      .waitFor();
     await dialog.getByText("Paper Lake Arena · West").waitFor();
     await dialog.getByText("Drop in", { exact: true }).waitFor();
     await dialog.getByText(/Everyone on your team can watch/).waitFor();
@@ -362,6 +383,28 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await details.getByText("My jersey · #85 · Light blue").waitFor();
       await button("Back").click();
       await overall.waitFor();
+      const attendingRow = overall
+        .getByRole("listitem")
+        .filter({ hasText: "Drop in · Blue Lake Arena" });
+      await attendingRow.getByText(/· Going$/).waitFor();
+      await attendingRow.getByRole("button").click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("detail") === attending.id,
+      );
+      await match.waitFor();
+      assert.equal(
+        await details.getByText(/My jersey|personal observation/).count(),
+        0,
+      );
+      await button("Back").click();
+      await overall.waitFor();
+      assert.deepEqual(posts, [
+        "preview",
+        "preview",
+        "run",
+        "match",
+        "unmatch",
+      ]);
       assert.equal(traffic.replays.length, reads);
     }
     assert.deepEqual(traffic.writes, []);

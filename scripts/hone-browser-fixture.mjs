@@ -677,6 +677,16 @@ export async function mockHone(
       startsAt: now - 10800,
       seconds: 3600,
     });
+    data.replays?.push({
+      id: "game-10000000-0000-4000-8000-000000000007",
+      game: "ice-10000000-0000-4000-8000-000000000007",
+      kind: "scrimmage",
+      opponent: "Drop in · Blue Lake Arena",
+      sessionId: "f".repeat(32),
+      going: true,
+      startsAt: now - 144000,
+      seconds: 4500,
+    });
   }
   if (learning && archive) {
     const s = data.scrimmages?.sessions[0];

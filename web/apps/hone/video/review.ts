@@ -22,7 +22,7 @@ export function validMeters(value: VideoMeters) {
 
 export function totals(games: VideoCheck[]) {
   const active = games.filter((g) => !g.duplicate);
-  const sum = (key: keyof VideoMeters | "clips") =>
+  const sum = (key: keyof VideoMeters | "clips" | "credits") =>
     active.reduce((n, g) => n + g[key], 0);
   return { sum, active };
 }
@@ -64,6 +64,7 @@ function approvalScope(options: VideoOptions, requests: RunRequest[]) {
 function matches(team: string, requests: RunRequest[], reply: VideoReview) {
   return (
     reply?.teamId === team &&
+    reply.payer === "team" &&
     typeof reply.confirmation === "string" &&
     /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(reply.confirmation) &&
     Array.isArray(reply.games) &&
@@ -75,6 +76,8 @@ function matches(team: string, requests: RunRequest[], reply: VideoReview) {
         game.level === r.level &&
         typeof game.duplicate === "boolean" &&
         typeof game.upgrade === "boolean" &&
+        count(game.credits) &&
+        (game.duplicate ? game.credits === 0 : game.credits > 0) &&
         count(game.clips) &&
         validMeters(game)
       );
@@ -93,6 +96,8 @@ function check(
       "Couldn’t verify the selected games. Check video again.",
     );
   const { sum, active } = totals(review.games);
+  if (!count(sum("credits")))
+    throw new FilmError("review", "Check the credits for this review.");
   if (!count(sum("clips")) || active.some((g) => !g.clips))
     throw new FilmError("review", "No new clips qualify for review.");
   if (
@@ -149,6 +154,7 @@ export async function runApproved(
         !checked ||
         checked.duplicate ||
         result.upgrade !== checked.upgrade ||
+        result.credits !== checked.credits ||
         !result.clips ||
         result.clips > checked.clips ||
         meters.some((key) => result[key] > checked[key])

@@ -14,6 +14,11 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
+import {
+  creditRate,
+  creditWords,
+  goalieVideoCredits,
+} from "../../../../src/credits/catalog";
 import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
 import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
@@ -25,7 +30,7 @@ import { clock, type HubData, type Screen, type Visit } from "../data";
 import { cameraPath, uploadVideo } from "../upload";
 import { failure } from "./api";
 import { inProgress } from "./history";
-import { inspectSources } from "./media";
+import { duration, inspectSources } from "./media";
 import {
   assignment,
   cameraGame,
@@ -111,9 +116,32 @@ function Upload({
     role: "goalie",
   }));
   const [progress, report] = useState<number>();
-  const [error, fail] = useState<Error>();
+  const [submitError, fail] = useState<Error>();
   const pending = useRef<AbortController | null>(null);
   const busy = progress !== undefined;
+  const file = draft.sources[0]?.file;
+  const [measured, measure] = useState<{
+    file: File;
+    seconds?: number;
+    error?: Error;
+  }>();
+  const current = measured?.file === file ? measured : undefined;
+  const seconds = current?.seconds;
+  const error = submitError ?? current?.error;
+  useEffect(() => {
+    if (!file) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void duration(file, signal).then(
+      (seconds) => {
+        if (!signal.aborted) measure({ file, seconds });
+      },
+      (error) => {
+        if (!signal.aborted) measure({ file, error });
+      },
+    );
+    return () => controller.abort();
+  }, [file]);
   useEffect(
     () => () => {
       pending.current?.abort();
@@ -124,6 +152,7 @@ function Upload({
   const edit: Edit = (patch) => {
     if (pending.current) return;
     fail(undefined);
+    if (patch.sources && patch.sources[0]?.file !== file) measure(undefined);
     set((d) => ({ ...d, ...patch }));
   };
   function update(patch: Partial<Player>) {
@@ -132,7 +161,7 @@ function Upload({
     edit({ playersConfirmed: false });
   }
   async function submit() {
-    if (pending.current) return;
+    if (pending.current || !seconds || draft.sources.length !== 1) return;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
@@ -155,11 +184,12 @@ function Upload({
         0,
         undefined,
         signal,
+        async () => seconds,
       );
       signal.throwIfAborted();
       if (source?.angle !== "goalie" || draft.sources.length !== 1)
         throw new FilmError("source", "Choose one MP4 or MOV.");
-      const { offset, seconds, file } = source;
+      const { offset, file } = source;
       if (offset >= length || offset + seconds <= 0)
         throw new FilmError(
           "duration",
@@ -199,6 +229,7 @@ function Upload({
     }
   }
   function editAfterUpload() {
+    measure(undefined);
     set((d) => ({ ...d, sources: [], playersConfirmed: false }));
   }
   return (
@@ -273,11 +304,12 @@ function Upload({
           checked={draft.playersConfirmed}
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
         />
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={busy || !draft.sources.length}
-        >
+        <strong role="status">
+          {seconds
+            ? creditWords(goalieVideoCredits(seconds), "team")
+            : creditRate("goalie", "team")}
+        </strong>
+        <Button type="submit" variant="primary" disabled={busy || !seconds}>
           Upload and analyze
         </Button>
       </fieldset>

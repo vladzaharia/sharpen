@@ -61,6 +61,7 @@ function game({ request }: Item, extra: Partial<VideoCheck> = {}): VideoCheck {
     level: request.level,
     upgrade: false,
     duplicate: false,
+    credits: extra.duplicate ? 0 : request.level === "own" ? 15 : 7,
     clips: 5,
     downloads: request.recording ? 2 : 0,
     downloadMinutes: request.recording ? 60 : 0,
@@ -70,6 +71,7 @@ function game({ request }: Item, extra: Partial<VideoCheck> = {}): VideoCheck {
 }
 const response = (...games: VideoCheck[]): VideoReview => ({
   teamId: options.teamId,
+  payer: "team",
   confirmation,
   games,
 });
@@ -172,6 +174,11 @@ describe("Video review", () => {
     for (const result of [
       { ...valid, teamId: "other" },
       { ...valid, confirmation: "bad" },
+      { ...valid, payer: "player" as const },
+      response(a, { ...b, credits: -1 }),
+      response(a, { ...b, credits: 0 }),
+      response(a, { ...b, credits: 1.5 }),
+      response(a, { ...b, duplicate: true, credits: 7 }),
       response(a),
       response(b, a),
       response(a, { ...b, id: a.id, duplicate: true }),
@@ -214,6 +221,7 @@ describe("Video review", () => {
       { ...checked.review, confirmation: crypto.randomUUID() },
       response(game(second), game(first)),
       response(game(first), game(second, { clips: 6 })),
+      response(game(first), game(second, { credits: 8 })),
     ]) {
       const run = vi.fn(async () => {
         if (!result) throw new Error("Disconnected");

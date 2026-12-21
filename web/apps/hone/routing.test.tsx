@@ -169,6 +169,76 @@ describe("Hone navigation", () => {
     expect(camera).toEqual({ page: "camera", game: "chosen" });
     expect(honeHistory(honeHistory([film], camera), "back")).toEqual([film]);
   });
+  it.each([false, true])(
+    "shows all scouting levels on a direct visit before the first report with no video sources (team game: %s)",
+    (hasGame) => {
+      const zero = { footageMinutes: 0, downloadMinutes: 0, downloads: 0 };
+      const desk: Desk = {
+        guild: "server",
+        data: {
+          team: "team",
+          guildId: "server",
+          csrf: "test",
+          name: "Club",
+          now: 3600,
+          hone: true,
+          plus: true,
+          practice: state,
+          next: null,
+          last: null,
+        },
+        busy: false,
+        lock: vi.fn(),
+        refresh: vi.fn(),
+        options: {
+          teamId: "team",
+          month: "2026-12",
+          jobs: [],
+          remaining: zero,
+          used: zero,
+          enabled: false,
+          upload: false,
+          livebarn: false,
+          teams: [{ id: "other", name: "Other club" }],
+          games: hasGame
+            ? [
+                {
+                  id: "latest",
+                  opponent: "Other club",
+                  kind: "game",
+                  rink: "",
+                  startsAt: 0,
+                  endsAt: 3600,
+                },
+              ]
+            : [],
+        },
+      };
+      const html = renderToStaticMarkup(
+        <Fixtures scouting desk={desk} select={vi.fn()} camera={vi.fn()} />,
+      );
+      expect(html).toContain("Scouting depth");
+      const radios = [...html.matchAll(/<input\b[^>]*type="radio"[^>]*>/g)].map(
+        ([input]) => input,
+      );
+      expect(radios.find((x) => x.includes('value="quick"'))).toContain(
+        "checked",
+      );
+      for (const value of ["medium", "deep"]) {
+        expect(radios.find((x) => x.includes(`value="${value}"`))).toContain(
+          "disabled",
+        );
+      }
+      expect(html).toContain("New video analysis is unavailable.");
+      expect(html).toContain("No scouting reports yet.");
+      expect(html).not.toContain("Other club");
+      expect(html).not.toContain("Import reports");
+      expect(html).not.toContain("Choose games");
+      expect(html).not.toContain("Enter a game");
+      expect(html).not.toContain("Check video");
+      expect(html).not.toContain('type="file"');
+    },
+  );
   it("opens the selected game's information for imports even when video analysis is off", () => {
     const desk = {
       guild: "server",

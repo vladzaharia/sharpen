@@ -50,6 +50,8 @@ export type ReplayListing = {
   id: string;
   kind?: "game" | "playoff" | "scrimmage" | "practice";
   sessionId?: string;
+  /** Only the signed-in player’s current Going choice, never a jersey claim. */
+  going?: true;
   myNumber?: number;
   myColor?: number;
   game: string;

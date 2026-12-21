@@ -79,6 +79,7 @@ import {
   valueAt,
 } from "./core/sections";
 import { isTheme, readAppearance, readTheme, themeCookie } from "./core/theme";
+import { creditRoute } from "./credits/routes";
 import { verifyDiscordRequest } from "./discord";
 import { webUrl, withWebOrigin } from "./discord-layout";
 import { privateReply } from "./discord-ui";
@@ -599,6 +600,8 @@ async function route(
   if (peopleAccount) return peopleAccount;
   const selfAccount = await selfAccountRoute(request, env, ctx);
   if (selfAccount) return selfAccount;
+  const creditResponse = await creditRoute(request, env);
+  if (creditResponse) return creditResponse;
   const honeResponse = await coachingRoute(request, env);
   if (honeResponse) return honeResponse;
   const profileResponse = await profileRoute(request, env);

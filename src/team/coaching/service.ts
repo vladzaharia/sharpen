@@ -1,6 +1,7 @@
 import { isMutationId, runMutation } from "../../core/ledger";
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
+import { iceEvents } from "../../stick-puck/film-calendar";
 import { coachingSeat } from "../gameday";
 import type { Who } from "../games";
 import { refreshHone } from "../hone";
@@ -212,7 +213,18 @@ export function coachingPanel(
   }
   // Never replay another device's cached grant, roster or clip list.
   if (a.admin) return settings(sql, a.teamId);
-  const data = honeView(sql, a);
+  // Look up only this player's live picks, never copy RSVPs into footage or
+  // evidence. Confirmed jerseys still work when the weekly picks expire.
+  const data = honeView(
+    sql,
+    a,
+    () =>
+      new Set(
+        iceEvents({ storage }, a.userId, a.now)
+          .filter((e) => e.going)
+          .map((e) => e.id),
+      ),
+  );
   // Attach history only to the signed-in Stride response, after calculating
   // coaching feedback from current sessions.
   const history = rallyHistory(sql, a);

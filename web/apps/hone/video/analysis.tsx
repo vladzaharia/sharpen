@@ -5,6 +5,7 @@ import {
   KeyValue,
   Modal,
 } from "../../../../packages/ui/src";
+import { creditWords } from "../../../../src/credits/catalog";
 import type {
   RunRequest,
   VideoCheck,
@@ -82,12 +83,16 @@ export function ReviewAnalysis({
                   ? "Already requested"
                   : levels[game.level]
                 : detail(request, game, items.length > 1)}
+              {items.length > 1 &&
+                !game.duplicate &&
+                ` · ${creditWords(game.credits)}`}
             </KeyValue>
           );
         })}
       </DescriptionList>
       {level && (
         <p className="hv-review-total">
+          <strong>{creditWords(sum("credits"), review.payer)}</strong>
           <span>
             Up to {plural(sum("clips"), "clip")}
             {level !== "own" && " for this review"}

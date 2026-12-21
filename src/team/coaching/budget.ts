@@ -47,6 +47,8 @@ export type BudgetConfig = {
   teamId: string;
   month: string;
   verified: true;
+  /** Explicit operator funding. Never derive this from plan or grant credits. */
+  monthlyLimitMicros?: number;
   fixedMicros: number;
   subscriptionMicros: number;
   perGameMicros: number;
@@ -203,6 +205,17 @@ export function monthConfig(sql: Sql, teamId: string, month: string) {
   return row ? (JSON.parse(row.config) as BudgetConfig) : undefined;
 }
 
+// Reports and admission must agree on whether today's verified allocation
+// still matches the one frozen on this month's first debit. Retiring the
+// old provider must preserve its allocation for outstanding receipts.
+export function matchesAllocation(stored: BudgetConfig, current: BudgetConfig) {
+  const comparable =
+    current.anthropicMicros === 0
+      ? { ...current, anthropicMicros: stored.anthropicMicros }
+      : current;
+  return JSON.stringify(stored) === JSON.stringify(comparable);
+}
+
 /** Fixed services and subscription share are included exactly once in total spent. */
 export function getBudget(
   sql: Sql,
@@ -215,17 +228,14 @@ export function getBudget(
   const stored = monthConfig(sql, teamId, month);
   const current = config && checkedConfig(config, teamId, month);
   // A settings edit cannot reset this month's provider or recording limits.
-  // Preserve the old allocation for outstanding pre-migration receipts even
-  // after that field is retired from the current settings.
-  if (stored && current && current.anthropicMicros === 0)
-    current.anthropicMicros = stored.anthropicMicros;
-  if (stored && current && JSON.stringify(stored) !== JSON.stringify(current))
+  if (stored && current && !matchesAllocation(stored, current))
     throw new BudgetError("configuration");
   const rates = stored ?? current;
   const fixedMicros = rates?.fixedMicros ?? 0;
   const subscriptionMicros = rates?.subscriptionMicros ?? 0;
   const fixed = fixedMicros + subscriptionMicros;
-  const regular = rates ? limitMicros - reserveMicros - fixed : 0;
+  const ceiling = rates?.monthlyLimitMicros ?? limitMicros;
+  const regular = rates ? ceiling - reserveMicros - fixed : 0;
   // Attribute usage by source while protecting a single service balance.
   const own = { spentMicros: 0, heldMicros: 0 };
   const scout = { spentMicros: 0, heldMicros: 0 };
@@ -278,7 +288,7 @@ export function getBudget(
     month,
     configured: !!current,
     ...(current && { perIngestMicros: current.perIngestMicros }),
-    limitMicros,
+    limitMicros: ceiling,
     reserveMicros,
     fixedMicros,
     subscriptionMicros,

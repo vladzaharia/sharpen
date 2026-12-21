@@ -40,6 +40,8 @@ import type {
   PlatformServer,
   PlatformSummary,
 } from "../src/core/platform";
+import { isReviewGuild } from "../src/core/review-scope";
+import { EXTRA_USAGE } from "../src/credits/catalog";
 import { AppMark, AppNav } from "./apps/shell";
 import { Crest, useChangeMotion } from "./brand";
 import { ApiError, appHref, get, post } from "./client";
@@ -73,6 +75,7 @@ const Promotions = lazy(() => import("./promotion/page"));
 
 const moduleName = (id: string) =>
   (MODULE_NAMES as Record<string, string>)[id] ?? "Unknown module";
+const PlatformUsage = lazy(() => import("./platform-credits"));
 const serverHref = (id: string) => appHref(`/platform/servers/${id}`);
 
 type Servers = {
@@ -544,6 +547,15 @@ function ServerHeader({
             {!paused && (
               <RowMenuItem onClick={() => choose("suspend")}>Pause</RowMenuItem>
             )}
+            {!isReviewGuild(server.id) && (
+              <RowMenuItem
+                render={
+                  <a href={appHref(`/platform/servers/${server.id}/credits`)} />
+                }
+              >
+                {EXTRA_USAGE}
+              </RowMenuItem>
+            )}
             <RowMenuItem onClick={() => choose("film")}>
               Analysis review
             </RowMenuItem>
@@ -787,6 +799,7 @@ function DetailView({ detail }: { detail: Detail }) {
 const ACTIONS: Record<string, string> = {
   "hone-on": "Turned on Hone",
   "hone-off": "Turned off Hone",
+  "credit-grant": "Granted credits",
   "film-reconcile": "Counted an analysis reservation in full",
   suspend: "Paused",
   forget: "Cleared lineup data",
@@ -1029,6 +1042,7 @@ function AccountDetail({ id }: { id: string }) {
 export function PlatformApp() {
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
+  const credits = /^\/platform\/servers\/(\d{17,20})\/credits$/.exec(path)?.[1];
   const promotion = path === "/platform/promotion";
   const audit = path === "/platform/audit";
   const account = /^\/platform\/accounts\/(\d{17,20})$/.exec(path)?.[1];
@@ -1098,6 +1112,10 @@ export function PlatformApp() {
       <main id="main" className="app-content" tabIndex={-1}>
         {detail ? (
           <ServerDetail id={detail} />
+        ) : credits ? (
+          <Suspense fallback={<Pending page />}>
+            <PlatformUsage guild={credits} />
+          </Suspense>
         ) : account ? (
           <AccountDetail id={account} />
         ) : path === "/platform/accounts" ? (

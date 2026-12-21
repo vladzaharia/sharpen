@@ -27,7 +27,7 @@ import {
   staffReads,
 } from "./reads";
 import type { ReplayListing } from "./replay-format";
-import { gameReplays } from "./replays";
+import { type GoingSessions, gameReplays } from "./replays";
 import type { ScrimmageHistory } from "./scrimmage-types";
 import { scrimmageHistory } from "./scrimmages";
 import { kitChoices } from "./study-library";
@@ -291,7 +291,11 @@ export function recommendation(findings: Finding[]) {
     .map((f) => topics[f.key].drill);
 }
 
-export function honeView(sql: Sql, a: CoachingActor): HoneData {
+export function honeView(
+  sql: Sql,
+  a: CoachingActor,
+  going?: GoingSessions,
+): HoneData {
   const { options, honePlusEnabled: plus } = lineupSettings(sql, a.teamId);
   const { name } = sql
     .exec<{ name: string }>(
@@ -372,7 +376,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     const snapshots = new Map<string, unknown[]>();
     const archive = scrimmageHistory(sql, a, snapshots);
     if (archive) data.scrimmages = archive;
-    const replays = gameReplays(sql, a);
+    const replays = gameReplays(sql, a, going);
     if (replays.length) data.replays = replays;
     data.evidence = report;
     data.reviews = reviews;

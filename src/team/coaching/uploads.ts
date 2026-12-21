@@ -1,4 +1,5 @@
 import { isMutationId } from "../../core/ledger";
+import { checkFilmCredits, filmCharge } from "../../credits/film";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { BudgetError, debitStaging, quoteBudget } from "./budget";
@@ -235,13 +236,20 @@ function prepare(
   );
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
-  if (source)
-    quoteBudget(
+  if (source) {
+    const quote = quoteBudget(
       sql,
       cameraBudget(a, id, source),
       now,
       allocation(env, guildId, teamId, now),
     );
+    checkFilmCredits(
+      sql,
+      a,
+      filmCharge(a, quote, { kind: "goalie", goalieSeconds: source.seconds }),
+      false,
+    );
+  }
   sql.exec(
     "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,goalie_camera) VALUES(?,?,?,?,?,'[]',?)",
     id,

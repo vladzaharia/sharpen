@@ -112,6 +112,57 @@ describe("Hone+ monthly commitments", () => {
       ).toBe(0);
     }));
 
+  it("allows a separately funded month, protects its reserve and freezes it at the first debit", () =>
+    run((sql) => {
+      const funded = {
+        ...config,
+        monthlyLimitMicros: 450_000_000,
+        subscriptionMicros: 25_000_000,
+      };
+      for (const monthlyLimitMicros of [
+        19_999_999,
+        44_999_999,
+        0,
+        -1,
+        100.5,
+        Infinity,
+        Number.MAX_SAFE_INTEGER + 1,
+      ])
+        refuses(
+          () => getBudget(sql, teamId, now, { ...funded, monthlyLimitMicros }),
+          "configuration",
+        );
+      const monthlyFees = {
+        ...funded,
+        fixedMicros: 210_000_000,
+        subscriptionMicros: 220_000_000,
+      };
+      expect(getBudget(sql, teamId, now, monthlyFees).availableMicros).toBe(0);
+      refuses(
+        () =>
+          getBudget(sql, teamId, now, {
+            ...monthlyFees,
+            fixedMicros: monthlyFees.fixedMicros + 1,
+          }),
+        "configuration",
+      );
+      const snapshot = getBudget(sql, teamId, now, funded);
+      expect(snapshot).toMatchObject({
+        limitMicros: 450_000_000,
+        reserveMicros: 20_000_000,
+        availableMicros: 405_000_000,
+        remaining: { openaiMicros: config.openaiMicros },
+      });
+      const first = holdBudget(sql, job, now, funded);
+      expect(getBudget(sql, teamId, now).availableMicros).toBe(
+        snapshot.availableMicros - first.totalMicros,
+      );
+      for (const changed of [
+        config,
+        { ...funded, monthlyLimitMicros: 500_000_000 },
+      ])
+        refuses(() => getBudget(sql, teamId, now, changed), "configuration");
+    }));
   it.each([200_000_000, 300_000_000])(
     "accepts a larger provider balance without raising the team ceiling (%i)",
     (openaiMicros) =>

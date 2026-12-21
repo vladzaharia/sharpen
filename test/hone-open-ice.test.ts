@@ -1,8 +1,10 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { creditBalance, reserveCredits } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
+import { icePick } from "../src/stick-puck/going";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { sessionKey } from "../src/stick-puck/types";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
@@ -32,8 +34,8 @@ const teamId = "t";
 const member = (who: string): CoachingActor => ({
   guildId,
   teamId,
-  userId: "account-t-" + who,
-  personId: "t-" + who,
+  userId: `account-t-${who}`,
+  personId: `t-${who}`,
   now: iceNow,
   admin: false,
   review: false,
@@ -158,7 +160,7 @@ function receipt(d: Dispatch): AnalysisResult {
       anthropicMicros: 0,
     },
     clips: cuts.map(({ at, number, color }, i) => ({
-      id: "move-" + i,
+      id: `move-${i}`,
       angle: "rink",
       start: at - 6,
       end: at + 5,
@@ -216,6 +218,93 @@ beforeEach(() =>
 );
 afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
+it("never borrows team credits for a player or requires a balance to join an existing review", () =>
+  inside(({ preview, run, sql }) => {
+    const account = { teamId, userId: player.userId };
+    reserveCredits(
+      sql,
+      { ...account, reference: "prior", amount: 30, feature: "dropIn" },
+      iceNow,
+    );
+    expect(() => preview(player)).toThrow(/6 credits.*You have 0 credits/);
+    expect(creditBalance(sql, { teamId, userId: null }, iceNow).available).toBe(
+      300,
+    );
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual(
+      [],
+    );
+    const sponsored = preview(staff, 0, other);
+    run(staff, sponsored);
+    expect(preview(player)).toMatchObject({
+      payer: "player",
+      credits: 0,
+      duplicate: true,
+    });
+    expect(creditBalance(sql, account, iceNow).available).toBe(0);
+    expect(creditBalance(sql, { teamId, userId: null }, iceNow).reserved).toBe(
+      6,
+    );
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([
+      { job_id: other },
+    ]);
+  }));
+
+it("links a completed session privately to each Going player without assigning an unverified jersey", () =>
+  inside(({ core, list, begin, finish, report, change, link }) => {
+    const alsoGoing = member("c");
+    iceSchedule(core, (sessions) => {
+      const practice = sessions[0];
+      if (!practice) throw new Error("Missing practice");
+      for (const who of [guest, alsoGoing]) {
+        core.storage.transactionSync(() =>
+          icePick(
+            core,
+            who.userId,
+            {
+              kind: practice.kind,
+              monday: "2026-12-14",
+              rinkId: practice.rinkId,
+              key: sessionKey(practice),
+              going: true,
+            },
+            (practice.startsAt - 10) * 1000,
+          ),
+        );
+      }
+      return sessions;
+    });
+    expect(list(guest).events[0]?.going).toBe(true);
+    const replays = (who: CoachingActor) => {
+      const panel = coachingPanel(core.storage, who);
+      return "replays" in panel ? panel.replays : undefined;
+    };
+    const first = begin();
+    expect(replays(guest)).toBeUndefined();
+    expect(finish(first).state).toBe("complete");
+    for (const who of [guest, alsoGoing]) {
+      const mine = replays(who);
+      expect(mine).toMatchObject([
+        { sessionId: list(who).events[0]?.id, going: true },
+      ]);
+      expect(mine?.[0]).not.toHaveProperty("myNumber");
+      expect(report(who).personal).toHaveLength(0);
+    }
+    expect(replays(staff)?.[0]).not.toHaveProperty("going");
+    expect(replays(player)?.[0]).not.toHaveProperty("going");
+    change(guest, link(guest, red));
+    expect(replays(guest)?.[0]).toMatchObject({
+      myNumber: red.number,
+      myColor: red.color,
+    });
+    expect(replays(guest)?.[0]).not.toHaveProperty("going");
+    expect(
+      replays({ ...alsoGoing, now: iceNow + 15 * 86400 })?.[0],
+    ).not.toHaveProperty("going");
+    expect(replays({ ...guest, now: iceNow + 15 * 86400 })?.[0]).toMatchObject({
+      myNumber: red.number,
+    });
+  }));
+
 it("keeps a listed sheet without a recording match unavailable even on a direct request", async () => {
   await inside(({ sql, list, preview }) => {
     saveSpSettings(sql, { area: "vancouver" }, "test", iceNow * 1000);
@@ -266,6 +355,7 @@ it("keeps a listed sheet without a recording match unavailable even on a direct 
       );
     }
     expect(sql.exec("SELECT 1 FROM hone_budget_jobs").toArray()).toEqual([]);
+    expect(sql.exec("SELECT 1 FROM credit_entries").toArray()).toEqual([]);
   });
 });
 
@@ -280,9 +370,13 @@ it("offers a single shared review to any member with no RSVP or staff approval",
     expect(a).toMatchObject({
       teamId,
       clips: 144,
+      credits: 6,
+      payer: "player",
       minutes: 60,
       duplicate: false,
     });
+    expect(b).toMatchObject({ payer: "team", credits: 6 });
+    expect(sql.exec("SELECT * FROM credit_entries").toArray()).toEqual([]);
     expect(sql.exec("SELECT id FROM hone_jobs").toArray()).toEqual([]);
     expect(() => run(staff, a)).toThrow(InputError);
     expect(() => run(guest, a)).toThrow(InputError);
@@ -297,6 +391,9 @@ it("offers a single shared review to any member with no RSVP or staff approval",
   await inside(({ run, sql }) => {
     expect(run(player, order).events[0]?.status).toBe("reserved");
     expect(sql.exec("SELECT COUNT(*) n FROM hone_budget_jobs").one().n).toBe(1);
+    expect(
+      sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+    ).toEqual([{ account: player.userId, amount: 6, state: "reserved" }]);
   });
 });
 
@@ -352,6 +449,21 @@ it("links a replay only to its current unambiguous pick without binding the orde
     );
     const { calendarKey: _, ...withoutLink } = replay ?? {};
     expect(list().events[0]).toEqual(withoutLink);
+    // A teammate using the alternate sheet name reuses the completed
+    // session. No team hold and no second personal charge.
+    const repeat = preview(staff, 0, other);
+    expect(repeat).toMatchObject({
+      sessionId: original.id,
+      duplicate: true,
+      credits: 0,
+    });
+    run(staff, repeat);
+    expect(
+      sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+    ).toEqual([{ account: player.userId, amount: 6, state: "used" }]);
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([
+      { job_id: id },
+    ]);
     sql.exec("DELETE FROM sp_weeks");
     expect(list().events).toEqual([withoutLink]);
   }));
@@ -401,6 +513,9 @@ it.each([0, 1])(
     await inside(({ begin, finish, sql, report, list, change, link }) => {
       const d = begin(i ? staff : player, i);
       expect(d.request.personal).toBe(i ? undefined : true);
+      expect(JSON.stringify(d)).not.toMatch(
+        /"credits"|"payer"|"charge"|"account"/,
+      );
       expect(d.request).toMatchObject({
         sessionKind: i ? "drop-in" : "stick-puck",
         assignment: { numbers: [], expectedSide: "home" },
@@ -415,7 +530,7 @@ it.each([0, 1])(
         observations: 2,
         reviewed: 2,
         reviewedSeconds: 22,
-        replay: "game-" + id,
+        replay: `game-${id}`,
       });
       expect(mine?.prints).toContainEqual({ ...sky, mine: "auto", at: 0 });
       expect(mine?.patterns).toEqual([
@@ -433,8 +548,8 @@ it.each([0, 1])(
         /account-t-|t-a|Micros|credits/i,
       );
       expect(gameReplays(sql, guest)[0]).toMatchObject({
-        id: "game-" + id,
-        game: "ice-" + id,
+        id: `game-${id}`,
+        game: `ice-${id}`,
         sessionId: mine?.id,
       });
       expect(gameReplays(sql, player)[0]).toMatchObject({
@@ -446,7 +561,7 @@ it.each([0, 1])(
       expect(report().personal[0]?.games[0]?.clips[0]).toMatchObject({
         at: 10,
         print: sky,
-        reel: "game-" + id,
+        reel: `game-${id}`,
         replay: { start: 4, end: 15 },
       });
       expect(report().personal[0]?.games[0]?.id).toBe(`ice-${id}`);
@@ -469,6 +584,11 @@ it.each([0, 1])(
       });
       expect(() => change(staff, competitor)).toThrow(InputError);
       expect(report(guest).personal).toHaveLength(1);
+      expect(
+        sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+      ).toEqual([
+        { account: i ? "" : player.userId, amount: i ? 15 : 6, state: "used" },
+      ]);
       expect(
         report(staff)
           .players.map((x) => x.id)
@@ -511,7 +631,7 @@ it.each([0, 1])(
   (i) =>
     inside(({ begin, finish, core, sql, list, change, link, report }) => {
       finish(begin(player, i));
-      const game = "ice-" + id;
+      const game = `ice-${id}`;
       const version = honeView(sql, player).reviewVersions?.[game];
       expect(version).toBeTruthy();
       const dispute = {

@@ -199,10 +199,12 @@ describe("Game jersey proposals", () => {
 
 const receipt: VideoReview = {
   teamId: options.teamId,
+  payer: "team",
   confirmation: "80000000-0000-4000-8000-000000000001",
   games: [
     {
       id: "job",
+      credits: 15,
       level: "own",
       duplicate: false,
       upgrade: false,

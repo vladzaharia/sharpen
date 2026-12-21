@@ -469,6 +469,8 @@ const CALLS: Record<string, Owner> = {
     // Platform controls work independently of the server's module switches.
     "platformSuspend",
     "platformHone",
+    "platformCredits",
+    "platformGrant",
     "platformFilmCharges",
     "platformReconcileFilm",
     "platformRetry",
@@ -505,6 +507,7 @@ const CALLS: Record<string, Owner> = {
     "teamDiscipline",
     "submitTeam",
     "playerAction",
+    "extraUsage",
     "honePanel",
     "honeMedia",
     "honeVideo",

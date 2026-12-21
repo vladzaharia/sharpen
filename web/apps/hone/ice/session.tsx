@@ -11,6 +11,7 @@ import {
   SearchField,
 } from "../../../../packages/ui/src";
 import { GOING } from "../../../../src/copy";
+import { creditWords } from "../../../../src/credits/catalog";
 import {
   type IcePrint,
   type IceSession,
@@ -374,6 +375,7 @@ export function Confirm({
         <Notice tone="warning">Session changed. Open it again.</Notice>
       ) : preview && !duplicate ? (
         <>
+          <strong>{creditWords(preview.credits, preview.payer)}</strong>
           <p>
             LiveBarn Pano · {preview.minutes} min · Up to{" "}
             {plural(preview.clips, "clip")}

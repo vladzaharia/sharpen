@@ -48,7 +48,7 @@ async function noPrices(page) {
   assert.ok(copy.trim());
   assert.doesNotMatch(
     copy,
-    /[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|charged|charging|credits?|prices?|pricing|paid|payments?|billing|billed|spend|spending|spent|fees?|openai|anthropic)\b/i,
+    /[$€£¢]|\b(?:usd|dollars?|costs?|budgets?|charges?|charged|charging|prices?|pricing|paid|payments?|billing|billed|spend|spending|spent|fees?|openai|anthropic)\b/i,
   );
 }
 
@@ -93,10 +93,17 @@ async function depth(ctx, desk) {
   assert.ok(await quick.isEnabled());
   assert.equal(await medium.isEnabled(), desk.enabled);
   assert.equal(await deep.isEnabled(), desk.enabled);
-  for (const plan of [filmPlans.medium, filmPlans.deep])
-    await levels
-      .getByText(`Up to ${plan.clips} clips per game`, { exact: true })
-      .waitFor();
+  await levels.getByText("Saved reports · Free", { exact: true }).waitFor();
+  await levels
+    .getByText(`Up to ${filmPlans.medium.clips} clips · 3 credits per game`, {
+      exact: true,
+    })
+    .waitFor();
+  await levels
+    .getByText(`Up to ${filmPlans.deep.clips} clips · 7 credits per game`, {
+      exact: true,
+    })
+    .waitFor();
   if (desk.enabled) {
     assert.ok(await medium.isChecked());
     await levels.scrollIntoViewIfNeeded();
@@ -325,7 +332,9 @@ async function practice(ctx, desk) {
     assert.equal(await reps.isChecked(), skills);
     const before = desk.previews.length;
     await button(page, "Check video").click();
-    await dialog.waitFor();
+    await dialog
+      .getByText(skills ? "3 team credits" : "6 team credits", { exact: true })
+      .waitFor();
     await noPrices(page);
     const order = desk.previews[before]?.[0];
     assert.ok(order);
@@ -400,6 +409,7 @@ async function session(ctx, desk) {
   const order = desk.previews[before]?.[0];
   assert.ok(order);
   assert.equal(order.gameId, "paper-scrimmage");
+  await dialog.getByText("4 team credits", { exact: true }).waitFor();
   assert.ok(!("skills" in order));
   assert.equal(order.assignment.numbers[0]?.number, 0);
   assert.equal(order.assignment.numbers[0]?.color, 14);
@@ -474,6 +484,7 @@ async function own(ctx, desk) {
       ],
     },
   });
+  await dialog.getByText("15 team credits", { exact: true }).waitFor();
   await capture(ctx, "review");
   await button(dialog, "Cancel").click();
   await dialog.waitFor({ state: "hidden" });
@@ -624,8 +635,8 @@ async function scout(ctx, desk) {
   assert.deepEqual(
     await dialog.locator(".hv-review-games dd").allTextContents(),
     [
-      "Paper Lake Arena · West · Up to 4 clips",
-      "Paper Lake Arena · East · Up to 6 clips",
+      "Paper Lake Arena · West · Up to 4 clips · 7 credits",
+      "Paper Lake Arena · East · Up to 6 clips · 7 credits",
     ],
   );
   await dialog
@@ -636,6 +647,7 @@ async function scout(ctx, desk) {
   await dialog
     .getByText("4 LiveBarn blocks (120 min)", { exact: true })
     .waitFor();
+  await dialog.getByText("14 team credits", { exact: true }).waitFor();
   await capture(ctx, "scouting");
   const batch = desk.previews[before];
   assert.ok(batch);
@@ -685,6 +697,7 @@ async function scout(ctx, desk) {
   await check.click();
   await titles();
   await dialog.getByText("Already requested", { exact: true }).waitFor();
+  await dialog.getByText("7 team credits", { exact: true }).waitFor();
   await dialog
     .getByText("Up to 6 clips for this review · 60 min of video", {
       exact: true,

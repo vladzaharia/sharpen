@@ -72,6 +72,8 @@ const preview: IcePreview = {
   sessionId: action.sessionId,
   confirmation: "20000000-0000-4000-8000-000000000002",
   clips: 3,
+  credits: 6,
+  payer: "player",
   minutes: 60,
   duplicate: false,
 };
@@ -214,10 +216,9 @@ describe("Open ice film", () => {
       }
       expect(post).not.toHaveBeenCalled();
       client.setQueryData(key, hub);
-      vi.mocked(post)
-        .mockResolvedValueOnce(preview)
-        .mockResolvedValueOnce(data);
-      expect(await req.mutate(action)).toEqual({ preview });
+      const priced = { ...preview, payer: staff ? "team" : "player" };
+      vi.mocked(post).mockResolvedValueOnce(priced).mockResolvedValueOnce(data);
+      expect(await req.mutate(action)).toEqual({ preview: priced });
       expect(post).toHaveBeenCalledExactlyOnceWith(path, guild, "fixture", {
         team,
         ...action,
@@ -354,7 +355,8 @@ describe("Open ice film", () => {
     expect(html).toMatch(/Everyone on your team.*shared review/);
     expect(html).toMatch(/matched player.*captain and alternates/);
     expect(html).toMatch(/Cancel.*Start analysis/);
-    expect(html).not.toMatch(/price|credit|USD|\$|fixture|confirmation/i);
+    expect(html).toContain("6 personal credits");
+    expect(html).not.toMatch(/price|USD|\$|fixture|confirmation/i);
     expect(approval(review, { ...ice, going: true })).toEqual({
       ...action,
       action: "run",
@@ -392,11 +394,20 @@ describe("Open ice film", () => {
       { confirmation: "" },
       { clips: -1 },
       { minutes: 0 },
+      { credits: 1.2 },
+      { credits: 0 },
+      { payer: "team" },
+      { duplicate: true },
       { clips: 1.1 },
       { duplicate: undefined },
     ])
       expect(() =>
-        verifyPreview(team, action, { ...preview, ...change } as IcePreview),
+        verifyPreview(
+          team,
+          action,
+          { ...preview, ...change } as IcePreview,
+          false,
+        ),
       ).toThrow();
   });
 

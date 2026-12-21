@@ -14,6 +14,8 @@ import { ACCESS_ERRORS, CANNOT_REMOVE } from "./copy";
 import { readCursor } from "./core/platform";
 import { platformOperators } from "./core/platform-operators";
 import { isReviewGuild } from "./core/review-scope";
+import { validGrant } from "./credits/grants";
+import { creditJson, creditPage } from "./credits/routes";
 import { DiscordError, discordRequest } from "./discord";
 import type { Env } from "./env";
 import { InputError } from "./model";
@@ -28,7 +30,7 @@ import { jsonObject } from "./request-body";
 import { LEAGUE_SOURCE_IDS, LEAGUE_SOURCES } from "./team/league/sources";
 
 const PAGE =
-  /^\/platform(?:\/promotion|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20})?$/;
+  /^\/platform(?:\/promotion|\/audit|\/accounts(?:\/\d{17,20})?|\/servers\/\d{17,20}(?:\/credits)?)?$/;
 const ACCOUNT =
   /^\/api\/platform\/accounts\/(\d{17,20})(\/sign-out|\/remove)?$/;
 const SEARCH_LIMIT = 100;
@@ -36,6 +38,7 @@ const SERVER =
   /^\/api\/platform\/servers\/(\d{17,20})(?:\/([a-z]+(?:\/[a-z]+)?))?$/;
 const WRITES = [
   "film",
+  "credits",
   "hone",
   "suspend",
   "resume",
@@ -218,9 +221,23 @@ export async function platformRoute(
         : notFound();
     }
     const read = target(url.pathname);
-    if (!read || (read.action && read.action !== "film")) return notFound();
+    if (!read || !["", "film", "credits"].includes(read.action))
+      return notFound();
     const server = await directory.platformServer(read.guildId);
     if (!server) return notFound();
+    if (read.action === "credits") {
+      if (server.removedAt !== null || isReviewGuild(server.id))
+        return notFound();
+      const page = creditPage(url);
+      if (!page) return refused("Choose a month.");
+      const teamId = url.searchParams.get("team") ?? undefined;
+      const data = await env.WORKSHOPS.getByName(server.id).platformCredits({
+        ...page,
+        teamId,
+      });
+      if (!data || ((teamId || page.month) && !data.report)) return notFound();
+      return creditJson({ csrf: session.csrf, ...data });
+    }
     if (read.action === "film") {
       if (server.removedAt !== null || isReviewGuild(server.id))
         return notFound();
@@ -361,6 +378,22 @@ export async function platformRoute(
     );
   }
   const body = await jsonObject(request, 8192).catch(() => null);
+  if (action === "credits") {
+    if (found.removedAt !== null || isReviewGuild(guildId)) return notFound();
+    if (!validGrant(body))
+      return refused(
+        "Choose a recipient and a positive whole number of credits.",
+      );
+    const status = await workshop.platformGrant(body, session.id);
+    if (status === "unavailable")
+      return creditJson({ error: "Choose a current team or player." }, 409);
+    if (status === "invalid" || status === "conflict")
+      return creditJson(
+        { error: "Review the credit grant and try again." },
+        409,
+      );
+    return creditJson({ status });
+  }
   if (action === "film") {
     if (found.removedAt !== null || isReviewGuild(guildId)) return notFound();
     if (!isFilmApproval(body))

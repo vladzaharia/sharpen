@@ -1,3 +1,4 @@
+import { checkFilmCredits } from "../../credits/film";
 import { sha256Hex } from "../../sha256";
 import type { IceEvent } from "../../stick-puck/film-calendar";
 import { admit } from "./admission";
@@ -67,7 +68,7 @@ function assignmentState(sql: SqlStorage, who: CoachingActor, r: RunRequest) {
   ];
 }
 
-function check(request: RunRequest, q: BudgetQuote): VideoCheck {
+function check(request: RunRequest, q: BudgetQuote, credits = 0): VideoCheck {
   const {
     duplicate,
     upgrade,
@@ -78,6 +79,7 @@ function check(request: RunRequest, q: BudgetQuote): VideoCheck {
   } = q;
   return {
     id: request.id,
+    credits,
     level: request.level,
     duplicate,
     upgrade,
@@ -141,10 +143,12 @@ export function reviewOrder(
       ),
       "Choose scouting games with recordings.",
     );
+  const payer = who.staff ? "team" : "player";
   const owner = ice ? ["ice", who.staff, who.personId] : [];
   const key = `hone:review:${digest([guildId, teamId, userId, ...owner])}`;
   const request = digest([
     budgetMonth(now),
+    payer,
     requests,
     ...(ice ? [ice.id, ice.kind, ice.startsAt, ice.endsAt] : []),
   ]);
@@ -162,7 +166,12 @@ export function reviewOrder(
         result: {
           teamId,
           confirmation: pending.confirmation,
-          games: pending.completed.map((g) => ({ ...g, duplicate: true })),
+          payer,
+          games: pending.completed.map((g) => ({
+            ...g,
+            duplicate: true,
+            credits: 0,
+          })),
         },
         dispatch: [],
       };
@@ -176,7 +185,7 @@ export function reviewOrder(
   // Refuse the batch before holding either game. Existing results and
   // cached upgrades make no recording request.
   const blocks = new Set<string>();
-  const checked = decisions.map(({ game, quote }, i) => {
+  const checked = decisions.map(({ game, quote, charge }, i) => {
     const r = requests[i] as RunRequest;
     if (!quote.duplicate && quote.downloads && game && r.recording) {
       const sheet = [r.recording.venue, r.recording.surface].map((s) =>
@@ -198,6 +207,7 @@ export function reviewOrder(
     return digest([
       game,
       quote,
+      charge,
       !quote.duplicate && assignmentState(sql, who, r),
       ...(schedule[i] ? [schedule[i]] : []),
     ]);
@@ -207,11 +217,29 @@ export function reviewOrder(
     "Choose each game once.",
   );
   capacity(quotes, allowances(sql, who, env).budget);
+  // One approval covers one account. Preflight the entire order again at
+  // confirmation, before any of its games can reserve credits or start.
+  const charges = decisions.flatMap(({ charge }) => (charge ? [charge] : []));
+  const first = charges[0];
+  if (first) {
+    expectVideo(
+      charges.every(
+        (c) => c.teamId === teamId && c.userId === (who.staff ? null : userId),
+      ),
+      changed,
+    );
+    checkFilmCredits(
+      sql,
+      who,
+      { ...first, amount: charges.reduce((n, c) => n + c.amount, 0) },
+      false,
+    );
+  }
   const confirmation = pending?.confirmation ?? crypto.randomUUID();
   const dispatch: VideoDispatch[] = [];
   const games = quotes.map((quote, i) => {
     const r = requests[i] as RunRequest;
-    if (!pending) return check(r, quote);
+    if (!pending) return check(r, quote, decisions[i]?.charge?.amount);
     // Re-evaluate the whole batch before any runner is woken. A concurrent
     // duplicate is harmless. Replacing an existing game with new work is not.
     expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
@@ -223,11 +251,11 @@ export function reviewOrder(
       );
       dispatch.push(held.dispatch);
     }
-    return check(r, held.quote);
+    return check(r, held.quote, held.charge?.amount);
   });
   const approval: Approval = pending
     ? { ...pending, checked: [], completed: games }
     : { confirmation, request, expires: now + 15 * 60, checked };
   kv.put(key, approval);
-  return { result: { teamId, confirmation, games }, dispatch };
+  return { result: { teamId, payer, confirmation, games }, dispatch };
 }

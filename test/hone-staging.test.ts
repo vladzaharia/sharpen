@@ -10,6 +10,11 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  creditBalance,
+  reserveCredits,
+  settleCredits,
+} from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import { admit } from "../src/team/coaching/admission";
@@ -729,6 +734,48 @@ describe("Behind-net reviews", () => {
     }
     return { submit, staged, mock, dispatch, schedule, service };
   }
+
+  it("prices a full 75-minute upload against the team even from Stride", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { staged, submit } = setup(storage);
+      sql.exec("UPDATE games SET ends_at=starts_at+4500 WHERE id='game'");
+      const id = await staged(goalie, { ...camera, offset: 0, seconds: 4500 });
+      expect(creditBalance(sql, { teamId, userId: null }, now).reserved).toBe(
+        0,
+      );
+      await submit(goalie, finish(id));
+      expect(creditBalance(sql, { teamId, userId: null }, now)).toMatchObject({
+        reserved: 15,
+        available: 285,
+      });
+      expect(
+        creditBalance(sql, { teamId, userId: goalie.userId }, now).available,
+      ).toBe(30);
+    }));
+
+  it("declines an unfunded team camera before staging without exposing the balance", () =>
+    run(async (storage) => {
+      const { submit, mock } = setup(storage);
+      const { sql } = storage;
+      reserveCredits(
+        sql,
+        {
+          teamId,
+          userId: null,
+          feature: "game",
+          reference: "prior",
+          amount: 300,
+        },
+        now,
+      );
+      await expect(submit(goalie, { ...start(), camera })).rejects.toThrow(
+        /^There aren’t enough team credits for this video\.$/,
+      );
+      expect(mock.createMultipartUpload).not.toHaveBeenCalled();
+      expect(sql.exec("SELECT id FROM hone_uploads").toArray()).toEqual([]);
+      expect(monthConfig(sql, teamId, rates.month)).toBeUndefined();
+    }));
   it("limits calendar shortcuts to eligible finished games and the viewer’s current access", () =>
     run(async (storage) => {
       const { sql } = storage;
@@ -830,6 +877,15 @@ describe("Behind-net reviews", () => {
         });
         expect(schedule).toHaveBeenCalledTimes(1);
         expect(mock.complete).toHaveBeenCalledTimes(1);
+        expect(creditBalance(sql, { teamId, userId: null }, now)).toMatchObject(
+          { reserved: 1, available: 299 },
+        );
+        expect(
+          creditBalance(sql, { teamId, userId: who.userId }, now),
+        ).toMatchObject({ reserved: 0, available: 30 });
+        expect(
+          sql.exec("SELECT feature,reference FROM credit_entries").toArray(),
+        ).toEqual([{ feature: "goalie", reference: `hone:${id}` }]);
         await expect(
           submit(who, { ...start(), camera: { ...camera, offset: 21 } }),
         ).rejects.toThrow("already covers");
@@ -942,6 +998,9 @@ describe("Behind-net reviews", () => {
         expect(await submit(goalie)).toMatchObject({
           clips: [{ reviewed: true, state: "complete" }],
         });
+        expect(creditBalance(sql, { teamId, userId: null }, now)).toMatchObject(
+          { used: 1, reserved: 0, available: 299 },
+        );
         expect(
           sql.exec("SELECT metric,jersey FROM hone_reads").toArray(),
         ).toEqual([{ metric: "postSeal", jersey: 35 }]);
@@ -1052,6 +1111,39 @@ describe("Behind-net reviews", () => {
       expect(await submit(actor)).toMatchObject({ games: [] });
       expect(mock.createMultipartUpload).not.toHaveBeenCalled();
     }));
+  it("rechecks team credits after transfer and never spends the goalie’s personal credits", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, mock, dispatch } = setup(storage);
+      const id = await staged(goalie);
+      reserveCredits(
+        sql,
+        {
+          teamId,
+          userId: null,
+          feature: "game",
+          reference: "other-game",
+          amount: 300,
+        },
+        now,
+      );
+      await expect(submit(goalie, finish(id))).rejects.toThrow(
+        /^There aren’t enough team credits for this video\.$/,
+      );
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
+      expect(
+        creditBalance(sql, { teamId, userId: goalie.userId }, now).available,
+      ).toBe(30);
+      settleCredits(sql, teamId, "other-game", false, now);
+      await submit(goalie, finish(id));
+      expect(mock.complete).toHaveBeenCalledTimes(1);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(creditBalance(sql, { teamId, userId: null }, now).reserved).toBe(
+        1,
+      );
+    }));
+
   it("rechecks practice eligibility across a delayed write and cancels disputed dispatches", () =>
     run(async (storage) => {
       const { sql } = storage;
