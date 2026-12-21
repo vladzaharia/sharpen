@@ -11,7 +11,12 @@ import {
 } from "../../src/credits/catalog";
 import { Crest, clubCrest } from "../brand";
 import { get, workspaceKey } from "../client";
-import { CreditActivity, CreditMonth, CreditSummary } from "../credit-activity";
+import {
+  CreditActivity,
+  CreditMonth,
+  CreditSummary,
+  nextCreditPage,
+} from "../credit-activity";
 import styles from "../credits.css?url";
 import { Button, Failure, Pending, SelectField, Sheet } from "../ui";
 
@@ -73,15 +78,14 @@ function Statement({ scope }: { scope: Scope }) {
       personal ? scope.personId : null,
       month,
     ],
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as ReturnType<typeof nextCreditPage>,
     queryFn: ({ signal, pageParam }) =>
       get<CreditStatement>(`/api/${surface}/credits`, {
         guild,
-        values: { team, month, before: pageParam },
+        values: pageParam ?? { team, month },
         signal,
       }),
-    getNextPageParam: (last) =>
-      last.more ? last.entries.at(-1)?.id : undefined,
+    getNextPageParam: (last) => nextCreditPage(team, last),
     gcTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",

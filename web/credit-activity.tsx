@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   type CreditBalance,
   type CreditEntry,
+  type CreditStatement,
   creditMonthName,
   creditWords,
   entryAmount,
@@ -10,6 +11,16 @@ import {
 } from "../src/credits/catalog";
 import { ListRow, RowList } from "./list";
 import { Button, Empty, SelectField, when } from "./ui";
+
+// Keep paging the month and team actually shown, even if the Pacific
+// month or the first team in the operator directory changes mid-read.
+export function nextCreditPage(
+  team: string,
+  { month, more, entries }: Pick<CreditStatement, "month" | "more" | "entries">,
+) {
+  const before = entries.at(-1)?.id;
+  return more && before ? { team, month, before } : undefined;
+}
 
 export function CreditSummary({
   balance,

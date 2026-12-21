@@ -16,6 +16,11 @@ const balance = (player, bonus = 0) => ({
 export function creditFixture(url, player) {
   const allowed = url.searchParams.get("team") !== "t2";
   const prior = url.searchParams.get("month") === old;
+  const extra = url.searchParams.has("before");
+  if (extra) {
+    assert.equal(url.searchParams.get("month"), month);
+    assert.equal(url.searchParams.get("before"), "2");
+  }
   return {
     month: prior ? old : month,
     months: allowed ? [month, old] : [month],
@@ -32,33 +37,43 @@ export function creditFixture(url, player) {
         },
     entries: !allowed
       ? []
-      : prior
+      : extra
         ? [
             {
               id: 1,
-              at: now - 30 * 86400,
-              feature: null,
-              state: "granted",
-              amount: 10,
+              at: now - 2 * 86400,
+              feature: "dropIn",
+              amount: 15,
+              state: "released",
             },
           ]
-        : [
-            {
-              id: 3,
-              at: now,
-              feature: "stickPuck",
-              amount: 6,
-              state: "reserved",
-            },
-            {
-              id: 2,
-              at: now - 86400,
-              feature: player ? "dropIn" : "goalie",
-              amount: 15,
-              state: "used",
-            },
-          ],
-    more: false,
+        : prior
+          ? [
+              {
+                id: 1,
+                at: now - 30 * 86400,
+                feature: null,
+                state: "granted",
+                amount: 10,
+              },
+            ]
+          : [
+              {
+                id: 3,
+                at: now,
+                feature: "stickPuck",
+                amount: 6,
+                state: "reserved",
+              },
+              {
+                id: 2,
+                at: now - 86400,
+                feature: player ? "dropIn" : "goalie",
+                amount: 15,
+                state: "used",
+              },
+            ],
+    more: allowed && !prior && !extra,
   };
 }
 export async function checkUsage(page, player, path) {
@@ -88,6 +103,12 @@ export async function checkUsage(page, player, path) {
   assert.doesNotMatch(
     await dialog.textContent(),
     /\$|USD|OpenAI|Grant credits/,
+  );
+  await dialog.getByRole("button", { name: "Show more" }).click();
+  await dialog.getByText("Returned 15 credits").waitFor();
+  assert.equal(
+    await dialog.getByRole("button", { name: "Show more" }).count(),
+    0,
   );
   await page.screenshot({ path: `${path}-activity.png` });
   await dialog.getByRole("combobox", { name: "Usage month" }).click();
@@ -152,6 +173,13 @@ export async function checkGrants(page, origin, guild, path) {
         json: { status: grants.length === 2 ? "duplicate" : "granted" },
       });
     }
+    const params = new URL(request.url()).searchParams;
+    const extra = params.has("before");
+    if (extra) {
+      assert.equal(params.get("team"), team.id);
+      assert.equal(params.get("month"), month);
+      assert.equal(params.get("before"), "2");
+    }
     return route.fulfill({
       json: {
         csrf: "fresh",
@@ -181,30 +209,31 @@ export async function checkGrants(page, origin, guild, path) {
             held: 8100000,
           },
           entries: [
-            {
-              id: 2,
-              at: now,
-              userId: null,
-              feature: "goalie",
-              state: "used",
-              amount: 15,
-              cost: 14120001,
-              held: null,
-              operatorId: null,
-            },
-            {
-              id: 1,
-              at: now - 86400,
-              userId: account,
-              feature: "stickPuck",
-              state: "reserved",
-              amount: 6,
-              cost: null,
-              held: 8100000,
-              operatorId: null,
-            },
+            !extra
+              ? {
+                  id: 2,
+                  at: now,
+                  userId: null,
+                  feature: "goalie",
+                  state: "used",
+                  amount: 15,
+                  cost: 14120001,
+                  held: null,
+                  operatorId: null,
+                }
+              : {
+                  id: 1,
+                  at: now - 86400,
+                  userId: account,
+                  feature: "stickPuck",
+                  state: "reserved",
+                  amount: 6,
+                  cost: null,
+                  held: 8100000,
+                  operatorId: null,
+                },
           ],
-          more: false,
+          more: !extra,
         },
       },
     });
@@ -215,6 +244,7 @@ export async function checkGrants(page, origin, guild, path) {
     .getByRole("menuitem", { name: "Extra Usage", exact: true })
     .click();
   await page.getByText("$14.424001", { exact: true }).waitFor();
+  await button("Show more").click();
   await page.getByText("$8.10 on hold", { exact: false }).waitFor();
   await page.screenshot({ path: `${path}.png` });
   const input = page.getByRole("spinbutton", { name: "Credits" });

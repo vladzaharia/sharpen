@@ -19,6 +19,7 @@ import {
   CreditMonth,
   CreditSummary,
   creditBalanceLine,
+  nextCreditPage,
 } from "./credit-activity";
 import styles from "./credits.css?url";
 import { ListRow, RowList } from "./list";
@@ -210,11 +211,11 @@ export default function PlatformUsage({ guild }: { guild: string }) {
     queryFn: ({ signal, pageParam }) =>
       get<Read>(endpoint(guild), {
         signal,
-        values: { team, month, before: pageParam },
+        values: pageParam ?? { team, month },
       }),
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as ReturnType<typeof nextCreditPage>,
     getNextPageParam: ({ report }) =>
-      report?.more ? report.entries.at(-1)?.id : undefined,
+      report ? nextCreditPage(report.teamId, report) : undefined,
     gcTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
