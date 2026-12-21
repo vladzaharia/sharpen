@@ -465,8 +465,11 @@ it("pages the whole listing, rejects multi-select and offers refresh when no ses
 
 // Publish synthetic metadata on the actual request. Never dispatch a runner,
 // fetch a recording or rely on another player's account as the requester.
-async function recorded() {
-  const response = await click((await ask()).id("Request review"));
+async function recorded(kind: string = KIND_NAMES["stick-puck"]) {
+  const preview = await click(
+    (await session(me, train, kind)).id("Review request"),
+  );
+  const response = await click(preview.id("Request review"));
   expect(response.text).toContain("Starting");
   const prints = [
     { number: 0, color: 4, at: 0 },
@@ -534,6 +537,67 @@ const wearer = () =>
   );
 const print = (page: Page, label: string, actor = me) =>
   pick(page, "Choose a jersey", label, actor);
+
+it("keeps a goalie's matched drop-in reachable with or without a personal read", async () => {
+  const game = await recorded(KIND_NAMES["drop-in"]);
+  await configure(false);
+  await db((sql) => {
+    sql.exec(
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      team,
+    );
+    sql.exec(
+      "INSERT INTO hone_numbers(job,person_id,number,color,goalie) SELECT id,'p0',0,9,0 FROM hone_jobs",
+    );
+  });
+  const before = await wearer();
+  const home = await click(train);
+  expect(home.has("My review")).toBe(false);
+  const control = home.id("Skater reviews");
+  const report = await click(control);
+  expect(report.text).toContain("Wall receptions");
+  expect(report.text).not.toMatch(/Goalie|Player 2/);
+  const choices = report.options("My open ice");
+  expect(choices).toHaveLength(1);
+  const entry = choices[0];
+  expect.assert(entry);
+  expect(entry.label).toContain("Drop in");
+  expect(entry.description).toContain("#0 · Blue");
+  link(report, "Open session", false, { section: "ice", detail: entry.value });
+  link(report, "Watch replay", false, {
+    section: "replays",
+    game,
+    replay: "0",
+    role: "skater",
+  });
+  const opened = await click(report.id("My open ice"), me, entry.value);
+  expect(opened.text).toContain("Your jersey** · #0 · Blue");
+  expect(opened.has("Review request")).toBe(false);
+  const confirm = await click(report.id("Wrong player?"));
+  await db((sql) => sql.exec("DELETE FROM hone_reads WHERE jersey=900"));
+  expect((await click(confirm.id("Report mismatch"))).text).toContain(
+    "Review unavailable",
+  );
+  const film = await click(control);
+  expect(film.has("Wrong player?")).toBe(false);
+  expect(film.options("My open ice")).toEqual(choices);
+  expect(film.has("Choose a game")).toBe(false);
+  expect(film.has("Practice a drill")).toBe(false);
+  expect(film.text).not.toContain("Wall receptions");
+  expect(await wearer()).toEqual(before);
+  await db((sql) => sql.exec("DELETE FROM hone_numbers WHERE person_id='p0'"));
+  expect((await click(control)).has("My open ice")).toBe(false);
+  expect(
+    (await click(report.id("My open ice"), me, entry.value)).text,
+  ).not.toContain("Your jersey");
+  await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+  expect((await click(control)).has("Game replays")).toBe(false);
+  expect(
+    (await click(report.id("My open ice"), me, entry.value)).has(
+      "Watch replay",
+    ),
+  ).toBe(false);
+});
 
 it("opens exact replay seconds with no Going requirement and binds both colors of #0 independently", async () => {
   const game = await recorded();

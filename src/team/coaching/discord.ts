@@ -164,6 +164,7 @@ function hub(c: Training, picker: MessageRows) {
     game.push(c.button("prep", c.staff && plus ? "Bench cues" : "Game prep"));
   const review = reviewButton(c);
   if (review) game.push(review);
+  game.push(...c.switchReviews());
   if (c.staff && plus) game.push(c.button("scout", "Scouting"));
   if (plus && c.data.replays?.length)
     game.push(c.open("Game replays", "replays"));
