@@ -1,3 +1,5 @@
+import { type BudgetConfig, monthConfig } from "../team/coaching/budget";
+import { limitMicros, reserveMicros } from "../team/coaching/budget-pricing";
 import { teamMemberIds } from "../team/whos-in";
 import type { CreditEntry } from "./catalog";
 import {
@@ -35,12 +37,21 @@ function roster(sql: CreditSql, teamId: string) {
     .toArray();
 }
 
-function costs(sql: CreditSql, teamId: string, month: string) {
-  const base = sql
-    .exec<{ fixed: number; staging: number }>(
-      `SELECT coalesce((SELECT (config->>'$.fixedMicros')+(config->>'$.subscriptionMicros') FROM hone_budget_months
-       WHERE team_id=?1 AND month=?2),0) fixed,
-       coalesce((SELECT sum(micros) FROM hone_budget_staging WHERE team_id=?1 AND month=?2),0) staging`,
+type Funding = (teamId: string) => BudgetConfig | undefined;
+
+function costs(
+  sql: CreditSql,
+  teamId: string,
+  month: string,
+  current?: Funding,
+) {
+  // The first debit freezes a month. Never reprice receipts against a
+  // later policy or expose provider credentials in this projection.
+  const rates = monthConfig(sql, teamId, month) ?? current?.(teamId);
+  const fixed = rates ? rates.fixedMicros + rates.subscriptionMicros : 0;
+  const { staging } = sql
+    .exec<{ staging: number }>(
+      "SELECT coalesce(sum(micros),0) staging FROM hone_budget_staging WHERE team_id=? AND month=?",
       teamId,
       month,
     )
@@ -65,17 +76,27 @@ function costs(sql: CreditSql, teamId: string, month: string) {
       month,
     )
     .one();
+  const total =
+    fixed +
+    staging +
+    jobs.openai +
+    jobs.anthropic +
+    jobs.recording +
+    jobs.processing +
+    jobs.attempts;
+  const limit = rates?.monthlyLimitMicros ?? limitMicros;
   return {
-    ...base,
+    fixed,
+    staging,
     ...jobs,
-    total:
-      base.fixed +
-      base.staging +
-      jobs.openai +
-      jobs.anthropic +
-      jobs.recording +
-      jobs.processing +
-      jobs.attempts,
+    total,
+    funding: rates
+      ? {
+          limit,
+          reserve: reserveMicros,
+          uncommitted: limit - reserveMicros - total - jobs.held,
+        }
+      : null,
   };
 }
 
@@ -84,6 +105,7 @@ export function platformCredits(
   sql: CreditSql,
   now: number,
   page: ReportPage = {},
+  funding?: Funding,
 ) {
   const teams = teamsForReport(sql);
   const teamId = page.teamId ?? teams[0]?.id;
@@ -146,7 +168,7 @@ export function platformCredits(
       balance: balance(null),
       players,
       summary,
-      costs: costs(sql, teamId, month),
+      costs: costs(sql, teamId, month, month === current ? funding : undefined),
       entries: entries.slice(0, pageSize),
       more: entries.length > pageSize,
     },

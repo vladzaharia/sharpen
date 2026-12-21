@@ -405,6 +405,11 @@ it("reports costs independently of credits, including uploads, failed runs, outs
       openai: 2_002_468,
       held: row.totalMicros,
       total: 2 * row.totalMicros + 1233,
+      funding: {
+        limit: 100_000_000,
+        reserve: 20_000_000,
+        uncommitted: 80_000_000 - 3 * row.totalMicros - 1233,
+      },
     });
     expect(report?.entries[0]).toMatchObject({
       state: "released",
@@ -415,6 +420,18 @@ it("reports costs independently of credits, including uploads, failed runs, outs
     expect(platformCredits(sql, now, { teamId: "u" }).report?.costs.total).toBe(
       0,
     );
+    expect(
+      platformCredits(sql, now, { teamId: "u" }).report?.costs.funding,
+    ).toBeNull();
+    const historic = platformCredits(
+      sql,
+      now + 1,
+      { teamId: "t", month: "2030-06" },
+      () => {
+        throw new Error("Historical costs must use the original rates.");
+      },
+    );
+    expect(historic.report?.costs).toEqual(report?.costs);
     const player = { ...me, staff: false, now };
     const goalie = { ...job, ...team, reference: "new", amount: 301 };
     expect(() => checkFilmCredits(sql, player, goalie, false)).toThrow(

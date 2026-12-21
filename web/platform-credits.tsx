@@ -191,6 +191,17 @@ function Costs({ costs, summary }: Pick<Report, "costs" | "summary">) {
           <KeyValue label="Uploads">{usd(costs.staging)}</KeyValue>
           <KeyValue label="Fixed fees">{usd(costs.fixed)}</KeyValue>
           <KeyValue label="On hold">{usd(costs.held)}</KeyValue>
+          {costs.funding && (
+            <>
+              <KeyValue label="Monthly limit">
+                {usd(costs.funding.limit)}
+              </KeyValue>
+              <KeyValue label="Reserve">{usd(costs.funding.reserve)}</KeyValue>
+              <KeyValue label="Uncommitted">
+                {usd(costs.funding.uncommitted)}
+              </KeyValue>
+            </>
+          )}
         </DescriptionList>
       </section>
     </div>

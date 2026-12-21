@@ -207,6 +207,11 @@ export async function checkGrants(page, origin, guild, path) {
             attempts: 0,
             recording: 0,
             held: 8100000,
+            funding: {
+              limit: 450000000,
+              reserve: 20000000,
+              uncommitted: 407475999,
+            },
           },
           entries: [
             !extra
@@ -244,6 +249,7 @@ export async function checkGrants(page, origin, guild, path) {
     .getByRole("menuitem", { name: "Extra Usage", exact: true })
     .click();
   await page.getByText("$14.424001", { exact: true }).waitFor();
+  await page.getByText("$407.475999", { exact: true }).waitFor();
   await button("Show more").click();
   await page.getByText("$8.10 on hold", { exact: false }).waitFor();
   await page.screenshot({ path: `${path}.png` });

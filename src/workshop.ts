@@ -384,7 +384,7 @@ import {
   drainReplayCleanup,
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
-import { videoUsage } from "./team/coaching/resources";
+import { allocation, videoUsage } from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -1257,7 +1257,10 @@ export class Workshop extends DurableObject<Env> {
   platformCredits(page: ReportPage) {
     const { storage } = this.ctx;
     if (this.review || teamBroken({ storage })) return null;
-    return platformCredits(storage.sql, Math.floor(Date.now() / 1000), page);
+    const now = Math.floor(Date.now() / 1000);
+    return platformCredits(storage.sql, now, page, (teamId) =>
+      allocation(this.env, this.serverId(), teamId, now),
+    );
   }
   async platformGrant(
     grant: CreditGrant,
