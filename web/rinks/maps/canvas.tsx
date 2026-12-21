@@ -105,7 +105,7 @@ function Streets({ drawing }: { drawing: Drawing }) {
   );
 }
 
-function Route({
+export function Route({
   drawing,
   trace,
   active,

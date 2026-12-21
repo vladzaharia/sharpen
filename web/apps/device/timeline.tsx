@@ -3,7 +3,9 @@ import { dutyHeading, jerseyName, lockerRoomName } from "../../../src/copy";
 import { localDate } from "../../../src/local-time";
 import type { Plan } from "../../../src/mobile/model";
 import { minutes, type Trip } from "../../../src/mobile/planner";
+import { RinkPlace } from "../../rinks/place";
 import { Badge, SelectField } from "../../ui";
+import { planGuide } from "./plans";
 
 export function dateLabel(plan: Plan, at = plan.start) {
   return new Intl.DateTimeFormat("en-US", {
@@ -87,7 +89,7 @@ export function PlanPicker({
                 <strong>{p.title}</strong>
                 <span>
                   {dateLabel(p)} · {clock(p, p.start)}
-                  {p.place && ` · ${p.place}`}
+                  {p.kind !== "busy" && p.place && ` · ${p.place}`}
                 </span>
               </span>
             ),
@@ -96,7 +98,15 @@ export function PlanPicker({
           onValueChange={select}
         />
       )}
-      {plan?.place && <strong>{plan.place}</strong>}
+      {plan?.place && plan.kind !== "busy" && (
+        <strong>
+          {planGuide(plan) ? (
+            <RinkPlace rink={plan.place}>{plan.place}</RinkPlace>
+          ) : (
+            plan.place
+          )}
+        </strong>
+      )}
     </div>
   );
 }

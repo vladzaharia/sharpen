@@ -12,6 +12,7 @@ type MatchupProps = {
   /** Practices have a team and a clock, without an opponent. */
   right: CrestTeam | null;
   rink?: string | null;
+  rinkAction?: ReactNode;
   lockerRoom?: string | null;
   jersey?: string | null;
   /** Administrative records retain the original room and jersey after play. */
@@ -128,7 +129,7 @@ export function GameHero(props: GameHeroProps) {
       : null;
   const venue = [side, rink?.trim()].filter(Boolean).join(" · ");
   const facts: Fact[] = [];
-  if (venue) facts.push({ icon: MapPin, text: venue });
+  if (venue && !props.rinkAction) facts.push({ icon: MapPin, text: venue });
   if (timing?.resultTime) facts.push({ icon: Clock3, text: timing.resultTime });
   if (
     props.keepGear ||
@@ -146,6 +147,9 @@ export function GameHero(props: GameHeroProps) {
     }
   }
   if (props.facts) facts.push(...props.facts);
+  const badge = timing?.unofficial && (
+    <span className="badge badge--warning">Unofficial</span>
+  );
   const Icon = "top" in props ? props.top.icon : null;
   return (
     <Matchup
@@ -157,8 +161,15 @@ export function GameHero(props: GameHeroProps) {
       compact={compact}
       facts={facts}
       leading={
-        timing?.unofficial && (
-          <span className="badge badge--warning">Unofficial</span>
+        props.rinkAction ? (
+          <>
+            {badge}
+            <MapPin aria-hidden />
+            {side && <span>{side} · </span>}
+            {props.rinkAction}
+          </>
+        ) : (
+          badge
         )
       }
       under={under}

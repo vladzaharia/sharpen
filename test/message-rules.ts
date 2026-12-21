@@ -1,3 +1,4 @@
+import { RINK_GUIDES } from "../src/core/rink-guides";
 import registered from "../src/discord-emoji-ids.json" with { type: "json" };
 import { actionEmoji, COMPONENTS_V2, linkEmoji } from "../src/discord-layout";
 import {
@@ -55,6 +56,7 @@ const PROPER = new Set([
   "G",
   "S",
   "Pacific",
+  "Everett",
   // Module names, as MODULE_NAMES in src/copy.ts.
   "Sharpening",
   "Team",
@@ -66,10 +68,11 @@ const DATA = [
   // Training surface names use the spelling in TRAINING_TITLES.
   /\b(?:TrainAway|OnIce) Training\b/g,
   /#\d+/g,
-  // Every rink of every pack, by its name.
+  // The schedule and guide can use different official venue and sheet names.
   new RegExp(
     Object.values(PACKS)
       .flatMap((pack) => pack.rinks.map((rink) => rink.name))
+      .concat(RINK_GUIDES.flatMap(({ name, sheets }) => [name, ...sheets]))
       .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
       .join("|"),
     "g",

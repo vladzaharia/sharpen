@@ -1,4 +1,5 @@
 import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Check, ChevronDown, UserRoundPlus } from "lucide-react";
 import {
   Fragment,
@@ -9,20 +10,18 @@ import {
   useSyncExternalStore,
 } from "react";
 import { FULL, GOALIES_FULL, IM_GOING, SKATERS_FULL } from "../../../src/copy";
-import {
-  gameSheet,
-  publicRinkPath,
-  rinkGuideFor,
-  scheduleRinkGuide,
-} from "../../../src/core/rink-guides";
-import { publicUrl } from "../../../src/hosts";
 import { useChangeMotion } from "../../brand";
+import { UnderRinkGuide } from "../../rinks/browse";
+import { EventRink, eventVenue, RinkPlace } from "../../rinks/event";
 import { type ServerClock, serverNowMs } from "../../server-clock";
 import { Button, Failure, Sheet, toast } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { CalendarTrip } from "../device/calendar-trip";
 import { type IceSession, playerKey, useAct } from "../player/api";
-import { iceClock, iceCount, iceName, iceRole } from "./ice-listings";
+import { iceClock, iceCount, iceLabels, iceRole } from "./ice-listings";
 import { CalendarEntry, CalendarRow } from "./row";
+import { TrainingLink } from "./training";
 
 type Props = {
   session: IceSession;
@@ -43,7 +42,7 @@ export function useIceOnline() {
 function RinkSite({ url, label }: { url: string; label: string }) {
   return (
     <a
-      className="button button--quiet"
+      className="button button--quiet ice-site"
       href={url}
       target="_blank"
       rel="noreferrer"
@@ -70,6 +69,12 @@ function RinkSpots({ spots }: { spots: string }) {
 const place = ({ rinkName, surface }: IceSession) =>
   surface ? `${rinkName} · ${surface}` : rinkName;
 
+const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
+  rink: rinkName,
+  rinkId,
+  surface,
+});
+
 function PickSheet({
   session,
   timeZone,
@@ -83,7 +88,7 @@ function PickSheet({
   offline: boolean;
   onClose: () => void;
 }) {
-  const { guild, server } = useWorkspace();
+  const { guild } = useWorkspace();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
   const act = useAct(guild);
   const client = useQueryClient();
@@ -94,10 +99,10 @@ function PickSheet({
   } | null>(null);
   const preferred = useRef<HTMLButtonElement>(null);
   const { kind, source, monday, key, rinkId, startsAt, mine } = session;
-  const facility =
-    rinkGuideFor(session.rinkName, session.surface) ??
-    scheduleRinkGuide(rinkId, session.surface);
   const { date, local, visitor, rink } = iceClock(session, timeZone);
+  const { title, subtitle } = iceLabels(session);
+  const venue = iceVenue(session);
+  const checkIn = expired !== "Ended" && eventVenue(venue)?.checkIn;
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =
     kind === "drop-in"
@@ -173,20 +178,75 @@ function PickSheet({
       : null;
   return (
     <Sheet
-      title={iceName(kind)}
+      title={title}
       onClose={onClose}
       busy={pending}
       initialFocus={
         !expired && !offline && session.canGo ? preferred : undefined
       }
       className="ice-sheet"
+      footer={
+        !expired &&
+        !offline && (
+          <div className="ice-choices">
+            {error && (
+              <Failure
+                error={new Error(error.message)}
+                retry={() => void save(error.choice)}
+              />
+            )}
+            <fieldset
+              className="ice-pick"
+              aria-label="Attendance"
+              disabled={pending}
+              aria-busy={pending}
+            >
+              <div data-tour={guide ? "player-ice-going" : undefined}>
+                {choices.map((choice) => (
+                  <Button
+                    key={choice}
+                    ref={initial === choice ? preferred : undefined}
+                    aria-pressed={current === choice}
+                    disabled={!available(choice)}
+                    variant={
+                      current === choice || choice === "going"
+                        ? "primary"
+                        : "secondary"
+                    }
+                    onClick={() => void save(choice)}
+                  >
+                    {current === choice ? (
+                      <Check size={16} aria-hidden />
+                    ) : (
+                      choice === "going" && (
+                        <UserRoundPlus size={18} aria-hidden />
+                      )
+                    )}
+                    {choice === "going" ? IM_GOING : iceRole(choice)}
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+            {mine && (
+              <Button
+                disabled={pending}
+                variant="quiet"
+                className="ice-remove"
+                onClick={() => void save("remove")}
+              >
+                Remove pick
+              </Button>
+            )}
+          </div>
+        )
+      }
     >
       <div className="ice-summary">
-        <strong>{place(session)}</strong>
-        <span>
+        <strong>
           {date} · {local}
-        </span>
+        </strong>
         {visitor && <span>{visitor}</span>}
+        {subtitle && <span>{subtitle}</span>}
         {(expired || offline) && <span>{expired ?? "Offline"}</span>}
       </div>
       <dl className="ice-facts">
@@ -198,83 +258,35 @@ function PickSheet({
         )}
         {!offline && !expired && session.spots && (
           <>
-            <dt>Rink</dt>
+            <dt>{kind === "stick-puck" ? "Spots" : "Availability"}</dt>
             <dd>
               <RinkSpots spots={session.spots} />
             </dd>
           </>
         )}
-        {session.goingCount > 0 && (
+        {checkIn && (
           <>
-            <dt>Going</dt>
-            <dd>{iceCount(session)}</dd>
+            <dt>Locker room</dt>
+            <dd>{checkIn}</dd>
           </>
         )}
       </dl>
-      {tripTimes}
-      {!expired && !offline && (
-        <fieldset className="ice-pick" disabled={pending} aria-busy={pending}>
-          <legend>Visible to {server?.name ?? "your club"}</legend>
-          <div data-tour={guide ? "player-ice-going" : undefined}>
-            {choices.map((choice) => (
-              <Button
-                key={choice}
-                ref={initial === choice ? preferred : undefined}
-                aria-pressed={current === choice}
-                disabled={!available(choice)}
-                variant={
-                  current === choice || choice === "going"
-                    ? "primary"
-                    : "secondary"
-                }
-                onClick={() => void save(choice)}
-              >
-                {current === choice ? (
-                  <Check size={16} aria-hidden />
-                ) : (
-                  choice === "going" && <UserRoundPlus size={18} aria-hidden />
-                )}
-                {choice === "going" ? IM_GOING : iceRole(choice)}
-              </Button>
-            ))}
-          </div>
-        </fieldset>
+      <EventRink
+        compact
+        {...venue}
+        site={source && <RinkSite url={source.url} label={session.rinkName} />}
+      />
+      {tripTimes ??
+        (!expired && !offline && <CalendarTrip session={session} />)}
+      {session.goingCount > 0 && (
+        <dl className="ice-facts">
+          <dt>Going</dt>
+          <dd>{iceCount(session)}</dd>
+        </dl>
       )}
-      {!expired && !offline && error && (
-        <Failure
-          error={new Error(error.message)}
-          retry={() => void save(error.choice)}
-        />
+      {!offline && (
+        <TrainingLink session={session} ended={expired === "Ended"} />
       )}
-      <div className="ice-actions">
-        {mine && !expired && !offline && (
-          <Button
-            disabled={pending}
-            variant="quiet"
-            className="ice-remove"
-            onClick={() => void save("remove")}
-          >
-            Remove pick
-          </Button>
-        )}
-        {facility && (
-          <a
-            className="button button--secondary"
-            rel="noopener noreferrer"
-            target="_blank"
-            href={publicUrl(
-              publicRinkPath(
-                facility.id,
-                gameSheet(facility, session.rinkName, session.surface),
-              ),
-              location.origin,
-            )}
-          >
-            Rink guide
-          </a>
-        )}
-        {source && <RinkSite url={source.url} label={session.rinkName} />}
-      </div>
     </Sheet>
   );
 }
@@ -286,10 +298,18 @@ export function IceRow({
   serverClock,
   tripTimes,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const pick = usePageDetail("iceTime");
+  // Find ice may list the same session as the calendar underneath. Only
+  // its own picker has the roles that fit the selected travel window.
+  const finding = useSearch({
+    strict: false,
+    select: ({ preference }) => preference === "ice",
+  });
+  const open = pick.value === session.key && finding === !!tripTimes;
+  const venue = iceVenue(session);
   const connected = useIceOnline();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
-  const { startsAt, endsAt, kind, mine, spots, as } = session;
+  const { startsAt, endsAt, mine, spots, as } = session;
   const expired =
     session.state === "started" || now >= startsAt
       ? now >= endsAt
@@ -303,10 +323,8 @@ export function IceRow({
       : "Choose";
   const motion = useChangeMotion<HTMLSpanElement>(label, "receipt");
   const { date, local } = iceClock(session, timeZone);
-  const title = [iceName(kind), session.name, session.group]
-    .filter((word, index, all) => word && all.indexOf(word) === index)
-    .join(" · ");
-  const show = () => setOpen(true);
+  const { row: title } = iceLabels(session);
+  const show = () => pick.open(session.key);
   return (
     <CalendarRow
       title={title}
@@ -315,6 +333,9 @@ export function IceRow({
       endsAt={endsAt}
       now={now}
       place={place(session)}
+      placeAction={
+        eventVenue(venue) && <RinkPlace {...venue}>{place(session)}</RinkPlace>
+      }
       footer={tripTimes}
       link={(contents) => (
         <button type="button" aria-haspopup="dialog" onClick={show}>
@@ -337,15 +358,17 @@ export function IceRow({
             {mine && <ChevronDown size={14} aria-hidden />}
           </Button>
           {open && (
-            <PickSheet
-              session={session}
-              timeZone={timeZone}
-              serverClock={serverClock}
-              tripTimes={tripTimes}
-              expired={expired}
-              offline={!connected}
-              onClose={() => setOpen(false)}
-            />
+            <UnderRinkGuide>
+              <PickSheet
+                session={session}
+                timeZone={timeZone}
+                serverClock={serverClock}
+                tripTimes={tripTimes}
+                expired={expired}
+                offline={!connected}
+                onClose={pick.close}
+              />
+            </UnderRinkGuide>
           )}
         </>
       }

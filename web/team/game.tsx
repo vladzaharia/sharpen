@@ -24,10 +24,15 @@ import {
   resultAction,
 } from "../../src/copy";
 import { APP_NAMES } from "../../src/core/app-names";
+import {
+  gameSheet,
+  publicRinkPath,
+  rinkGuideFor,
+} from "../../src/core/rink-guides";
 import type { readGame } from "../../src/team/games";
 import { restorable } from "../../src/team/restorable";
 import { type Fact, GameHero, gameMatchup } from "../brand";
-import { ApiError, get, workspaceKey } from "../client";
+import { ApiError, appHref, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
 import { ListRow, PageActions, RowList } from "../list";
 import { useOwnProfilePath } from "../own-profile";
@@ -577,6 +582,7 @@ export function GameSummary({
   const calledOff =
     calledOffKey(data.status) ?? (cancelled ? "cancelled" : null);
   const facts: Fact[] = [];
+  const guide = rinkGuideFor(data.rink);
   if (data.resultInfo.mvp && !calledOff && !practice)
     facts.push({ icon: Star, text: `MVP ${data.resultInfo.mvp}` });
   const matchup = gameMatchup({
@@ -599,6 +605,20 @@ export function GameSummary({
       now={now}
       timeZone={data.timeZone}
       rink={data.rink}
+      rinkAction={
+        guide && (
+          <a
+            className="game-rink-guide"
+            href={appHref(
+              publicRinkPath(guide.id, gameSheet(guide, data.rink)),
+            )}
+            rel="noreferrer"
+            aria-label={`Rink guide, ${data.rink.trim()}`}
+          >
+            {data.rink.trim()}
+          </a>
+        )
+      }
       lockerRoom={data.locker_room}
       jersey={data.jersey}
       keepGear

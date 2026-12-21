@@ -1,8 +1,12 @@
 import { nativeClient } from "../../../src/core/native-client";
+import { eventRinkGuide, rinkGuideFor } from "../../../src/core/rink-guides";
 import {
   type Agenda,
+  deviceKey,
+  gameKey,
   type Plan,
   type Snapshot,
+  shortText,
   TEAM_WRAP_MS,
 } from "../../../src/mobile/model";
 import {
@@ -11,7 +15,99 @@ import {
   type Preferences,
   planned,
 } from "../../../src/mobile/planner";
+import type { IceSession } from "../../../src/player/views";
 import type { Phone } from "./context";
+
+export function planGuide(plan: Pick<Plan, "place" | "kind">) {
+  if (plan.kind === "busy") return;
+  return plan.kind === "event"
+    ? eventRinkGuide(plan.place)
+    : rinkGuideFor(plan.place);
+}
+
+export type CalendarTarget =
+  | { gameId: string; startsAt: number; endsAt: number }
+  | { session: IceSession };
+
+/** Calendar reads and device syncs finish independently. Only show an
+ * accepted Stride trip for the same club, viewer, selection and time. */
+export function calendarPlan(
+  phone: Pick<
+    Phone,
+    "native" | "agenda" | "snapshot" | "checkedAt" | "failed" | "unavailable"
+  >,
+  guild: string,
+  target: CalendarTarget,
+) {
+  const { agenda, snapshot } = phone;
+  if (
+    !phone.native ||
+    phone.failed ||
+    phone.unavailable ||
+    !agenda ||
+    agenda.app !== "player" ||
+    !snapshot ||
+    !guild ||
+    agenda.guild !== guild ||
+    snapshot.guild !== guild ||
+    !agenda.scope ||
+    snapshot.scope !== agenda.scope ||
+    snapshot.at !== agenda.at ||
+    phone.checkedAt !== snapshot.at ||
+    snapshot.expires <= snapshot.at
+  )
+    return;
+
+  const id =
+    "gameId" in target
+      ? gameKey(target.gameId)
+      : `ice-${deviceKey(target.session.rinkId, target.session.key)}`;
+  const { startsAt, endsAt } = "session" in target ? target.session : target;
+  const plan = snapshot.plans.find((p) => p.id === id);
+  if (
+    !plan ||
+    plan.final ||
+    plan.cancelled ||
+    plan.captain ||
+    plan.start !== startsAt * 1000 ||
+    plan.end !== endsAt * 1000 ||
+    plan.start <= snapshot.at ||
+    plan.leave === undefined ||
+    plan.arrive === undefined
+  )
+    return;
+  const entry = agenda.entries.find((e) => e.plan.id === id);
+  if (
+    !entry ||
+    entry.returnOnly ||
+    entry.declined ||
+    entry.plan.kind !== plan.kind ||
+    entry.plan.start !== plan.start ||
+    entry.plan.end !== plan.end ||
+    entry.plan.place !== plan.place
+  )
+    return;
+  if ("session" in target) {
+    const s = target.session;
+    if (
+      plan.kind !== "ice" ||
+      !plan.confirmed ||
+      !s.mine ||
+      s.state === "started" ||
+      entry.role !== (s.as ?? s.defaultAs) ||
+      plan.place !==
+        shortText([s.rinkName, s.surface].filter(Boolean).join(" · "), 500)
+    )
+      return;
+  } else if (
+    (plan.kind !== "game" && plan.kind !== "practice") ||
+    entry.gameId !== target.gameId ||
+    !entry.teamId ||
+    plan.teamId !== deviceKey(guild, entry.teamId)
+  )
+    return;
+  return plan;
+}
 
 const confirmedGame = (plan: Plan) =>
   plan.confirmed && (plan.kind === "game" || plan.kind === "practice");

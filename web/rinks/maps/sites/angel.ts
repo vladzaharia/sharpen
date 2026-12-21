@@ -4,7 +4,7 @@ import { everett } from "./everett";
 export const angel: Survey = {
   doors: ["arena"],
   photo: "angel.svg",
-  alt: "The curved glass lobby of the main arena facing Hewitt and Oakes",
+  alt: "The curved glass lobby of Angel of the Winds Arena at Hewitt and Oakes",
   landmark:
     "Find the glass lobby at Hewitt and Oakes. Confirm the player entrance with your organizer.",
   evidence:

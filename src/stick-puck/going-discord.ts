@@ -33,7 +33,7 @@ import {
 } from "./going";
 import { PACKS } from "./packs/index";
 import { arenaWeekOf } from "./posts";
-import { dayLabel } from "./render";
+import { arenaVenues, dayLabel } from "./render";
 import { spSettings } from "./settings";
 import { localDate } from "./time";
 import { type PackId, type SessionKind, sessionKey } from "./types";
@@ -117,8 +117,8 @@ export function goingMessage(
       );
     rows.push(rowOf(menu));
   }
+  const shown = chosen ? optionsOf(week, options, chosen) : options;
   if (!byDay || chosen) {
-    const shown = chosen ? optionsOf(week, options, chosen) : options;
     const suffix = `${monday}:${rinkId}${chosen ? `:${chosen}` : ""}`;
     const sessionSelect = (
       action: string,
@@ -157,7 +157,12 @@ export function goingMessage(
       sessionSelect("goalie", GOALIE, (k) => goalies.has(k));
     } else sessionSelect("pick", CHOOSE_SESSIONS, (k) => mine.has(k));
   }
-  const arena = escapeMarkdown(week.rink.name);
+  const arena = escapeMarkdown(
+    arenaVenues(
+      week,
+      shown.map((o) => o.surface),
+    ).name,
+  );
   const name = kind === "drop-in" ? `${KIND_NAMES[kind]} · ${arena}` : arena;
   if (notice)
     return unprivate(

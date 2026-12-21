@@ -3,12 +3,13 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { matchupName } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { RinkPlace } from "../../rinks/place";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay } from "../calendar/dates";
 import { CalendarRow } from "../calendar/row";
 import type { PlayerHome, PlayerMe, Read } from "./api";
-import { GameDetailsLink } from "./game-link";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { HomeFilm } from "./home-film";
 import { LastGames, Stats, statsFor } from "./season";
 import { dateShort, GameResult, GameStatusBadge, myLineWords } from "./shared";
@@ -32,6 +33,11 @@ function OpenIce({ data, now }: { data: PlayerHome; now: number }) {
             title={s.kindName}
             team={s.group}
             place={s.rinkName}
+            placeAction={
+              <RinkPlace rink={s.rinkName} rinkId={s.rinkId}>
+                {s.rinkName}
+              </RinkPlace>
+            }
             link={(body) => (
               <Link
                 to={playerPaths.schedule}
@@ -80,6 +86,7 @@ function LastResult({ row }: { row: NonNullable<PlayerHome["lastGame"]> }) {
         </span>
         <ChevronRight size={18} aria-hidden />
       </GameDetailsLink>
+      {gamePlaceLink(row, "home", row.rink)}
     </section>
   );
 }

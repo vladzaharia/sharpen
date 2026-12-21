@@ -65,7 +65,12 @@ function roomContext(data: Read<PlayerGame>) {
     csrf: data.csrf,
     room: data.room,
     scheduleRoom:
-      data.game.guest?.state === "accepted" ? data.lockerRoom : undefined,
+      data.game.guest?.state === "accepted" &&
+      (data.lockerRoom ||
+        data.game.state === "scheduled" ||
+        data.game.state === "started")
+        ? data.lockerRoom
+        : undefined,
     refresh: [playerKey(data.guildId)],
   };
 }
@@ -715,6 +720,8 @@ function GameBody({
   const main =
     active || extras || report?.highlights || (lineupFirst && published);
   const side = active || (!lineupFirst && published) || report?.skaters;
+  // A recording can arrive without a published lineup or a box score.
+  const coaching = team && !cancelled && <PlayerCoach row={row} />;
   const trip = !data.ask &&
     (active || state === "ended" || state === "final") && (
       <PhoneButton
@@ -745,6 +752,7 @@ function GameBody({
             search={(current) => ({
               ...current,
               tab: "rink",
+              entry: undefined,
               section: undefined,
               topic: undefined,
               detail: undefined,
@@ -778,7 +786,7 @@ function GameBody({
               {lineupFirst && published}
               {repliesFirst && replies}
               {report?.highlights}
-              {team && <PlayerCoach row={row} />}
+              {coaching}
             </div>
           )}
           {side && (
@@ -798,6 +806,7 @@ function GameBody({
       {(team || !active) && (
         <div className="app-content pgame-return">
           {!main && trip}
+          {!main && coaching}
           <div className="actions">
             {team && <RulebookLink game />}
             {!active && (
@@ -842,7 +851,7 @@ export function GamePage() {
     <PlayerApp
       title={rink ? "Rink guide" : "Game details"}
       back={
-        rink && gameId
+        rink && gameId && current.entry !== "venue"
           ? {
               label: "Game details",
               to: playerPaths.game,

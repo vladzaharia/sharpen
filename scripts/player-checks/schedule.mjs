@@ -4,6 +4,7 @@ import {
   game,
   guildId,
   iceSession,
+  mePayload,
   mockPlayer,
   PINNED_NOW,
   playerUrl,
@@ -159,7 +160,7 @@ async function agenda(browser, origin, output, width) {
   const slot = row(page, "Slot 2");
   await slot.getByText(/1\/2 inch/).waitFor();
   await assertTouchLink(slot.getByRole("link", { name: "Details" }));
-  await assertTouchLink(row(page, "Owls").getByRole("link"));
+  await assertTouchLink(row(page, "Owls").locator(".calendar-link a"));
 
   const before = await action(open).boundingBox();
   await action(open).click();
@@ -250,9 +251,15 @@ async function agenda(browser, origin, output, width) {
   await dialog.getByLabel(/^Iceplex/).check();
   await search.fill("Kraken");
   await dialog.getByText("No matching rinks.").waitFor();
-  const guides = dialog.getByRole("link", { name: "Seattle rink guides" });
-  assert.equal(await guides.getAttribute("href"), "/rinks");
-  assert.equal(await guides.getAttribute("target"), "_blank");
+  const guides = button(dialog, "Seattle rink guides");
+  await assertTouchLink(guides);
+  await guides.click();
+  const directory = page.locator(".rg-browser");
+  await directory.getByRole("navigation", { name: "Seattle rinks" }).waitFor();
+  assert.equal(query(page).get("venue"), "seattle");
+  await page.goBack();
+  await directory.waitFor({ state: "hidden" });
+  assert.equal(await search.inputValue(), "Kraken");
   await search.clear();
   await region.selectOption("");
   assert.ok(await dialog.getByLabel(/^Iceplex/).isChecked());
@@ -366,9 +373,15 @@ async function replies(browser, origin, output) {
   await action(drop).click();
   assert.ok(await button(dialog, "Skater").isDisabled());
   await assertTouchLink(dialog.getByRole("link", { name: /Rink site/ }));
-  const rinkGuide = dialog.getByRole("link", { name: "Rink guide" });
+  const rinkGuide = button(dialog, "Rink guide");
   await assertTouchLink(rinkGuide);
-  assert.equal(await rinkGuide.getAttribute("href"), "/rinks/iceplex");
+  await dialog.locator(".rg-preview-plan").waitFor();
+  await rinkGuide.click();
+  await page.locator(".rg-browser .rg-map").waitFor();
+  assert.equal(query(page).get("venue"), "iceplex");
+  await page.goBack();
+  await page.locator(".rg-browser").waitFor({ state: "hidden" });
+  assert.ok(await button(dialog, "Skater").isDisabled());
   await button(dialog, "Goalie").click();
   await dialog.waitFor({ state: "hidden" });
   await action(drop).filter({ hasText: "Goalie" }).waitFor();
@@ -409,7 +422,9 @@ async function publicIce(browser, origin, output) {
     iceSessions: [
       slot("Finished", -3600, closed),
       slot("Main rink", -1800, closed),
-      slot("Small ice", 3600, {
+      slot("Small Ice", 3600, {
+        rinkName: "Sno-King Renton",
+        spots: "20 left",
         kind: "stick-puck",
         goingCount: 0,
         goingSkaters: 0,
@@ -419,6 +434,14 @@ async function publicIce(browser, origin, output) {
       slot("Rink 2", 7200, {
         spots: "1 skater spot left · Goalies full",
         goingAs: ["skater"],
+      }),
+      slot("Rink A", 9300, {
+        name: "Skills & gameplay",
+        group: "Skills classes",
+        rinkName: "Sno-King Snoqualmie",
+        goingAs: ["goalie"],
+        defaultAs: "goalie",
+        spots: "Skaters full · 1 goalie spot left",
       }),
       slot("Rink 3", 10800, {
         spots: "Full",
@@ -435,13 +458,77 @@ async function publicIce(browser, origin, output) {
   const dialog = sheet(page);
   await action(row(page, "Main rink")).click();
   await dialog.getByText("In progress", { exact: true }).waitFor();
-  assert.equal(await row(page, "Finished").count(), 0);
+  assert.equal(await row(page, "Finished").count(), 1);
   assert.equal(await dialog.locator("fieldset").count(), 0);
   await page.keyboard.press("Escape");
-  await action(row(page, "Small ice")).click();
+  await action(row(page, "Finished")).click();
+  await dialog.getByText("Ended", { exact: true }).waitFor();
+  await dialog.locator(".rg-preview-plan").waitFor();
+  assert.equal(await dialog.locator("fieldset, .ice-choices").count(), 0);
+  assert.equal(await dialog.getByText(/Check the screens/).count(), 0);
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  await action(row(page, "Small Ice")).click();
   await button(dialog, "I’m going").waitFor();
+  assert.equal(await dialog.getByText(/Visible to/).count(), 0);
+  await dialog
+    .getByText("Check the screens or ask at the information window.")
+    .waitFor();
+  assert.equal(await button(dialog, "Share room").count(), 0);
   assert.equal(await dialog.getByText("0 players").count(), 0);
+  const floor = dialog.locator(".rg-preview-plan");
+  await floor
+    .locator('[data-place="r2"][data-sheet][aria-pressed="true"]')
+    .waitFor();
   await shot(page, output, "going");
+  await floor.locator('[data-place="r1"]').click();
+  await floor.locator('[data-place="r1"][aria-pressed="true"]').waitFor();
+  await button(dialog, "Directions").click();
+  const directions = page.getByRole("dialog", { name: "Directions" });
+  await directions.getByRole("radio", { name: "Transit" }).check();
+  assert.match(
+    await directions
+      .getByRole("link", { name: "Google Maps" })
+      .getAttribute("href"),
+    /12620.*Renton.*travelmode=transit/,
+  );
+  await page.keyboard.press("Escape");
+  await directions.waitFor({ state: "hidden" });
+  await button(dialog, "Rink guide").click();
+  const browserGuide = page.locator(".rg-browser");
+  await browserGuide
+    .locator('.rg-map-pin[data-place="r2"][data-sheet]')
+    .waitFor();
+  assert.equal(new URL(page.url()).pathname, "/apps/player/schedule");
+  assert.equal(query(page).get("venue"), "renton");
+  assert.equal(query(page).get("pad"), "2");
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector(".rg-browser");
+    const pin = dialog?.querySelector(".rg-map-pin[data-sheet]");
+    if (!pin) return false;
+    const bounds = pin.getBoundingClientRect();
+    const view = dialog.getBoundingClientRect();
+    return bounds.top >= view.top && bounds.bottom <= view.bottom;
+  });
+  await button(browserGuide, "Getting here").click();
+  await browserGuide.locator(".rg-route").waitFor();
+  assert.equal(query(page).get("venuePage"), "arrival");
+  await page.goBack();
+  await browserGuide
+    .locator('.rg-map-pin[data-place="r2"][data-sheet]')
+    .waitFor();
+  await page.goBack();
+  await browserGuide.waitFor({ state: "hidden" });
+  await floor.locator('[data-place="r1"][aria-pressed="true"]').waitFor();
+  await button(dialog, "I’m going").waitFor();
+  await page.keyboard.press("Escape");
+  await action(row(page, "Skills & gameplay")).click();
+  await dialog.getByRole("heading", { name: "Skills & gameplay" }).waitFor();
+  await dialog.getByText("Skills classes", { exact: true }).waitFor();
+  await dialog.locator('[data-place="r1"][aria-pressed=true]').waitFor();
+  assert.ok(await button(dialog, "Skater").isDisabled());
+  assert.ok(await button(dialog, "Goalie").isEnabled());
+  await shot(page, output, "skills");
   await page.keyboard.press("Escape");
   await action(row(page, "Rink 2").filter({ hasText: "Drop-In" })).click();
   assert.ok(await button(dialog, "Goalie").isDisabled());
@@ -453,6 +540,176 @@ async function publicIce(browser, origin, output) {
     assert.ok(await button(dialog, choice).isDisabled());
   assert.ok(await button(dialog, "Remove pick").isEnabled());
   await end();
+}
+
+// A missing lineup and a missing scorebook must not hide published film.
+// Session controls are personal. The room belongs to this game and team.
+async function gameOverview(browser, origin, output) {
+  const { page, visit, end } = await openCalendar(
+    browser,
+    origin,
+    390,
+    {},
+    { timezoneId: "America/Los_Angeles" },
+  );
+  const base = { guildId, csrf: "csrf", timeZone: "America/Los_Angeles" };
+  const me = mePayload();
+  const team = { ...me.teams[0], id: "t1", hone: "plus" };
+  const rink = "KCI Smrt";
+  const now = Date.parse("2026-12-11T18:00Z") / 1000;
+  const room = {
+    label: "7",
+    source: "team",
+    reportedBy: "Kim Lee",
+    canReport: true,
+    revision: "r1",
+  };
+  const fixture = (id, offset, overrides) =>
+    game(id, now, {
+      rink,
+      place: rink,
+      teamId: team.id,
+      teamName: team.name,
+      jersey: "dark",
+      startsAt: now + offset,
+      endsAt: now + offset + 3600,
+      waitlist: null,
+      spot: null,
+      mine: null,
+      ...overrides,
+    });
+  const future = fixture("next", 3600, { opponent: "Northshore", room });
+  const past = fixture("earlier", -7200, {
+    opponent: "Wolves",
+    state: "ended",
+    kind: "scrimmage",
+  });
+  const rows = [past, future];
+  const requested = [];
+  await page.route(`${origin}/api/player/me**`, (r) =>
+    r.fulfill({ json: { ...base, ...me, teams: [team] } }),
+  );
+  await page.route(`${origin}/api/player/schedule**`, (r) => {
+    const search = new URL(r.request().url()).searchParams;
+    return r.fulfill({
+      json: {
+        ...base,
+        now,
+        teams: [team],
+        from: search.get("from"),
+        to: search.get("to"),
+        items: rows.map((game) => ({
+          type: "game",
+          game,
+          startsAt: game.startsAt,
+        })),
+        arenas: [],
+      },
+    });
+  });
+  await page.route(`${origin}/api/player/hone**`, (r) => {
+    requested.push(new URL(r.request().url()).searchParams.get("team"));
+    return r.fulfill({
+      json: {
+        ...base,
+        team: team.id,
+        plus: true,
+        hone: true,
+        practice: { self: null },
+        next: null,
+        last: null,
+        replays: [
+          { id: "other-film", game: "another", seconds: 60 },
+          { id: "right-film", game: past.id, seconds: 75 },
+        ],
+      },
+    });
+  });
+  await page.route(`${origin}/api/player/games/**`, (r) => {
+    const detail = payload("upcoming", PINNED_NOW);
+    const pick = rows.find((x) => r.request().url().includes(`/games/${x.id}`));
+    assert.ok(pick);
+    return r.fulfill({
+      json: {
+        ...detail,
+        ...base,
+        now,
+        rink,
+        game: pick,
+        room: pick.room,
+        lockerRoom: pick.room?.label,
+        lineup: null,
+        played: null,
+        ask: null,
+        hero: { ...detail.hero, game: pick, announcements: [], events: [] },
+      },
+    });
+  });
+  try {
+    await visit("&day=2026-12-11&mode=all&view=agenda&types=team");
+    const dialog = page.locator(".calendar-details");
+    await action(row(page, "Northshore")).click();
+    await dialog.locator('[data-place="l7"][aria-pressed="true"]').waitFor();
+    await dialog.getByText("Shared by Kim Lee").waitFor();
+    await button(dialog, "Update room").waitFor();
+    await shot(page, output, "reply-game");
+    await dialog.getByRole("link", { name: "Rink guide" }).click();
+    await page
+      .locator('.rg-map-pin[data-place="l7"][aria-pressed="true"]')
+      .waitFor();
+    await page.getByRole("link", { name: "Back to Calendar" }).click();
+    await dialog.waitFor();
+    assert.equal(await dialog.getByText("Watch replay").count(), 0);
+    // A second player enters the room, then the rink posts an assignment
+    // while the first player is still editing the previous report.
+    Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
+    await page.clock.fastForward(21_000);
+    await dialog.locator('[data-place="l9"][aria-pressed="true"]').waitFor();
+    await dialog.getByText("Shared by Alex Kim").waitFor();
+    await button(dialog, "Update room").click();
+    const form = page.getByRole("dialog", { name: "Update room" });
+    await form.waitFor();
+    Object.assign(room, {
+      label: "11",
+      source: "official",
+      reportedBy: null,
+      revision: "r3",
+      canReport: false,
+    });
+    await page.clock.fastForward(21_000);
+    await form.getByText("Posted by the rink · Locker room 11").waitFor();
+    assert.ok(await button(form, "Update room").isDisabled());
+    await page.keyboard.press("Escape");
+    await dialog.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    assert.equal(await button(dialog, "Update room").count(), 0);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await action(row(page, "Wolves")).click();
+    const replay = (target) =>
+      target.getByRole("link", { name: /Watch replay/ });
+    await replay(dialog).waitFor();
+    const href = new URL(await replay(dialog).getAttribute("href"), origin);
+    assert.equal(href.searchParams.get("game"), "right-film");
+    assert.equal(href.searchParams.get("team"), team.id);
+    assert.equal(href.searchParams.get("section"), "replays");
+    assert.equal(
+      await dialog.locator(".player-pair, .rg-game-actions").count(),
+      0,
+    );
+    await shot(page, output, "scrimmage");
+    await dialog.getByRole("link", { name: "Game details" }).click();
+    await replay(page).waitFor();
+    assert.ok(requested.length && requested.every((t) => t === team.id));
+    // A revoked tier removes the entry point even when the game remains.
+    const before = requested.length;
+    team.hone = "training";
+    await page.reload();
+    await page.locator(".pgame .rg-preview").waitFor();
+    assert.equal(await replay(page).count(), 0);
+    assert.equal(requested.length, before);
+  } finally {
+    await end();
+  }
 }
 
 async function back(browser, origin) {
@@ -482,11 +739,21 @@ async function back(browser, origin) {
   const search =
     "&day=2026-12-11&mode=all&view=agenda&types=team,drop-in,sharpening&teams=t1&rinks=r2";
   await visit(search);
-  const match = row(page, "Owls").getByRole("link");
+  const match = row(page, "Owls").locator(".calendar-link a");
   const current = page.locator(".app-nav [aria-current=page]");
   const list = page.locator(".app-page");
   const back = page.getByRole("link", { name: "Back to Calendar" });
   await match.waitFor();
+  const venue = row(page, "Owls").locator(".rink-place-link");
+  await assertTouchLink(venue);
+  const selection = Object.fromEntries(query(page));
+  await venue.click();
+  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  assert.equal(query(page).get("entry"), "venue");
+  await back.click();
+  await venue.waitFor();
+  assert.deepEqual(Object.fromEntries(query(page)), selection);
+  await row(page, "Owls").locator(".rink-place-link:focus").waitFor();
   await action(row(page, "Team dinner")).focus();
   await page.reload({ waitUntil: "domcontentloaded" });
   await row(page, "Team dinner")
@@ -855,6 +1122,7 @@ async function feeds(browser, origin, output) {
 }
 
 export default async function calendar({ browser, origin, output }) {
+  await gameOverview(browser, origin, output);
   await publicIce(browser, origin, output);
   await access(browser, origin, output);
   await feeds(browser, origin, output);

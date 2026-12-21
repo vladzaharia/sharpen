@@ -25,6 +25,7 @@ import {
   skaterChoices,
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { Recap } from "../../../../src/team/coaching/view";
+import { EventRink } from "../../../rinks/event";
 import { dateLabel } from "../../../team/format";
 import { useHonePages } from "../pages";
 import { type Origin, useOrigin } from "../return";
@@ -383,6 +384,13 @@ function Workspace({
                   : "Team review"}
               </Button>
             </SessionSummary>
+            {session.venue && (
+              <EventRink
+                key={`venue-${session.date}`}
+                rink={session.venue}
+                surface={session.rink}
+              />
+            )}
             {skater && (
               <div
                 className="hsc-columns hsc-personal"

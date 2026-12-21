@@ -23,7 +23,7 @@ import {
   type Surface,
   scout,
 } from "./model";
-import { GamePicker } from "./personal";
+import { GamePicker, GameRink } from "./personal";
 import { ReviewedPlays, ScrimmageFilm } from "./scrimmage-film";
 import { DrillLink, Plays, type Read, role, ScoutStyles } from "./tactics";
 
@@ -140,6 +140,7 @@ export function Brief({
             <Bench surface={surface} items={cues} />
           )}
           <div className="hs-links">
+            <GameRink data={data} game={game.id} />
             {after && (
               <Button onClick={() => open({ name: "team", game: game.id })}>
                 Team findings
@@ -230,6 +231,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
             change={(id) => select({ name: "team", game: id })}
           />
         )}
+        {game && available && <GameRink data={data} game={game} />}
         {game && <GameCues surface={surface} game={game} />}
         <Control times={data.evidence?.times} game={game} />
       </div>

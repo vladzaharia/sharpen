@@ -16,6 +16,7 @@ import { useSessionClock } from "../../session-clock";
 import { Pending } from "../../ui";
 import type { Hero, PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
+import { gamePlaceLink } from "./game-link";
 import {
   countdown,
   GameClock,
@@ -69,6 +70,7 @@ export function useMatchup(
 /** The same puck drop, travel details and moved time on Home and detail. */
 export function Matchup({
   row,
+  home,
   headingId,
   stage,
   rink,
@@ -77,6 +79,7 @@ export function Matchup({
   showEnd,
 }: {
   row: PlayerGameRow;
+  home?: boolean;
   headingId?: string;
   stage?: Hero["stage"];
   rink?: string;
@@ -86,6 +89,7 @@ export function Matchup({
 }) {
   const game = useMatchup(row, stage, { tick: stage === "day" ? 1 : 30 });
   const { state, now } = game;
+  const venue = rink ?? row.rink ?? rinkOf(row, lockerRoom);
   // Preserve the longer game-day countdown before the last three hours.
   const early =
     stage === "day" &&
@@ -97,7 +101,8 @@ export function Matchup({
       headingId={headingId}
       {...game}
       showEnd={showEnd}
-      rink={rink ?? row.rink ?? rinkOf(row, lockerRoom)}
+      rink={venue}
+      rinkAction={home && gamePlaceLink(row, "home", venue)}
       lockerRoom={row.room ? row.room.label : lockerRoom}
       jersey={jersey}
       under={

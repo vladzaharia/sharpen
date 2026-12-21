@@ -129,9 +129,17 @@ export function HoneFooter({
       : film?.plan.after;
   // A game can have a recording before there is a coaching report.
   const replay = data.replays?.find((r) => r.game === game);
-  const hasReport = cue || film || review;
+  const hasReport =
+    cue || film || review || (!staff && (next?.unit?.length ?? 0) > 1);
+  // A skater without a matched shift may still have team findings. Never
+  // use them as a personal finding, an individual cue or a jersey match.
+  const teamOnly =
+    !next &&
+    !staff &&
+    !hasReport &&
+    forGame(report?.team ?? [], game).length > 0;
   const focus = gameFocus(data, staff, game)[0];
-  if (!hasReport && !replay && !focus) return null;
+  if (!hasReport && !teamOnly && !replay && !focus) return null;
   const times = report?.times?.find((t) => t.id === game);
   const mine =
     !staff && times?.players.find((p) => p.id === data.practice.self?.id);
@@ -196,6 +204,22 @@ export function HoneFooter({
           )}
         </HoneLink>
       )}
+      {teamOnly && (
+        <HoneLink
+          className="hone-footer-report"
+          team={team}
+          game={game}
+          section="team"
+        >
+          <span className="hone-footer-title">
+            <span className="hone-footer-label">
+              <HoneMark plus size={26} />
+              Team findings
+            </span>
+            <ArrowUpRight size={18} aria-hidden />
+          </span>
+        </HoneLink>
+      )}
       {focus && (
         <HoneLink
           className="hone-footer-report"
@@ -207,7 +231,7 @@ export function HoneFooter({
           <span className="hone-footer-title">
             <span>
               <span className="hone-footer-label">
-                {!hasReport && <HoneMark plus size={26} />}
+                {!hasReport && !teamOnly && <HoneMark plus size={26} />}
                 {focus.name}
               </span>
               <span className="hone-footer-context">{focus.title}</span>

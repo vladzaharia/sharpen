@@ -13,6 +13,7 @@ import { SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { appWindow } from "../../hosts";
 import { GuideLabel, RinkActions } from "../../rinks/report";
+import { serverNowMs } from "../../server-clock";
 import { useTourTeam } from "../../tour/context";
 import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -265,7 +266,12 @@ export function rallyRoom(game: ScreenProps["game"], guild: string) {
     team: game.team?.name ?? "",
     csrf: game.csrf,
     room: game.room,
-    scheduleRoom: game.scheduleRoom,
+    scheduleRoom:
+      game.scheduleRoom ||
+      (game.status === "scheduled" &&
+        game.endsAt * 1000 > serverNowMs(game.serverClock))
+        ? game.scheduleRoom
+        : undefined,
     refresh: [gameKey(guild, game.id), todayKey(guild)],
   };
 }

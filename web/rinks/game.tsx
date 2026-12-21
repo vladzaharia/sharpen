@@ -2,8 +2,9 @@ import { useSearch } from "@tanstack/react-router";
 import { gameSheet, rinkGuideFor } from "../../src/core/rink-guides";
 import { Empty } from "../ui";
 import { usePageChange } from "../use-page-search";
+import { useRinkBrowser } from "./browse";
 import { Guide } from "./guide";
-import { type RoomContext, RoomReport } from "./report";
+import { displayRoom, type RoomContext, RoomReport } from "./report";
 
 export default function GameGuide({
   rink,
@@ -17,11 +18,13 @@ export default function GameGuide({
   const guide = rinkGuideFor(rink);
   const { section, topic } = useSearch({ strict: false });
   const change = usePageChange();
+  const browser = useRinkBrowser();
   if (!guide) return <Empty>This rink has no guide.</Empty>;
   return (
     <Guide
       key={`${context.guild}:${context.gameId}:${guide.id}`}
       guide={guide}
+      browse={browser.show}
       navigation={{
         section,
         topic,
@@ -31,11 +34,7 @@ export default function GameGuide({
       game={{
         title,
         sheet: gameSheet(guide, rink),
-        room:
-          context.room ??
-          (context.scheduleRoom !== undefined
-            ? { label: context.scheduleRoom }
-            : undefined),
+        room: displayRoom(context),
         report: context.room && <RoomReport context={context} />,
       }}
     />

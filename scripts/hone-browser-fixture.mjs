@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { recordStrength } from "../src/team/coaching/strength.ts";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
+import { scrimmageSource } from "../src/team/scrimmage-source.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
@@ -641,7 +642,11 @@ export async function mockHone(
     data.practice.priorities = [];
     delete data.evidence;
     data.scrimmages = {
-      sessions: sessions(staff),
+      sessions: sessions(staff).map((s, i) =>
+        i === 0 && !learning
+          ? { ...s, venue: scrimmageSource.venue, rink: scrimmageSource.rink }
+          : s,
+      ),
       ...(!staff && !learning && { reviewRoster: true }),
       ...(staff && {
         version: "a".repeat(24),

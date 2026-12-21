@@ -5,7 +5,8 @@ import { publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
 import { Directory } from "./directory";
-import { Guide, GuideStyles } from "./guide";
+import { Guide } from "./guide";
+import { GuideStyles } from "./styles";
 
 export default function RinkPage() {
   useProductTheme("player");

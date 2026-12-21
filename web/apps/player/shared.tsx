@@ -49,6 +49,7 @@ import {
   TIME_CHANGED,
   UNOFFICIAL,
 } from "../../../src/copy";
+import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
 import {
@@ -61,6 +62,7 @@ import {
   useChangeMotion,
 } from "../../brand";
 import { type Hollow, profileQuery } from "../../client";
+import { RinkPlace } from "../../rinks/event";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -83,6 +85,11 @@ import { useCurrentPage } from "../../use-current-page";
 import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
+import {
+  EventOverview,
+  eventCountsWords,
+  useEventOverview,
+} from "../calendar/event-overview";
 import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
@@ -104,7 +111,7 @@ import {
   type TeamEvent,
   useAct,
 } from "./api";
-import { GameDetailsLink, useGameBack } from "./game-link";
+import { GameDetailsLink, gamePlaceLink, useGameBack } from "./game-link";
 
 /** Retain only the embedded activity context and this club, never another game's filters. */
 export const playerSearch = (guild: string) => (current: Search) =>
@@ -1082,8 +1089,12 @@ export function TeamEventRow({
   now?: number;
   origin?: "home" | "schedule";
 }) {
-  const [open, setOpen] = useState(false);
-  const dismiss = () => setOpen(false);
+  const detail = useEventOverview(event.id);
+  // The game's own list already belongs to that game. Do not claim an
+  // event URL for a repeated row on the game page.
+  const [local, setLocal] = useState(false);
+  const show = origin ? detail.open : () => setLocal(true);
+  const dismiss = origin ? detail.close : () => setLocal(false);
   const { value, busy, answer, counts } = useEventAnswerer(event, dismiss);
   const words = eventCountsWords(counts);
   const motion = useChangeMotion<HTMLSpanElement>(words || undefined, "count");
@@ -1092,11 +1103,12 @@ export function TeamEventRow({
   const date = dateShort(event.startsAt, zone);
   const team = event.teamName;
   const subject = [event.title, team, date].filter(Boolean).join(", ");
-  const game = event.game;
+  const game = event.game?.id === event.gameId ? event.game : null;
   const canReply = event.canAnswer && !event.cancelled && tick < event.endsAt;
+  const open = origin ? detail.selected : local && canReply;
   // Extending an event after it closed must not bring back a dismissed sheet.
   useEffect(() => {
-    if (!canReply) setOpen(false);
+    if (!canReply) setLocal(false);
   }, [canReply]);
   const clock = {
     startsAt: event.startsAt,
@@ -1109,13 +1121,20 @@ export function TeamEventRow({
       now={now}
       title={event.title}
       team={team}
+      link={origin ? detail.title : undefined}
       place={event.place}
+      placeAction={
+        event.place &&
+        eventRinkGuide(event.place) && (
+          <RinkPlace rink={event.place}>{event.place}</RinkPlace>
+        )
+      }
       action={
         canReply ? (
           <ReplyButton
             text={value ? ANSWER_WORDS[value] : "Reply"}
             label={subject}
-            open={() => setOpen(true)}
+            open={show}
           />
         ) : null
       }
@@ -1147,26 +1166,37 @@ export function TeamEventRow({
         </GameDetailsLink>
       )}
       {words && <span ref={motion}>{words}</span>}
-      {open && canReply && (
-        <Sheet title={event.title} onClose={dismiss} busy={busy}>
-          <div>
-            <strong>{[team, date].filter(Boolean).join(" · ")}</strong>
-            <CalendarTime {...clock} />
-            {event.place && <p>{event.place}</p>}
-          </div>
-          <ReplyChoices value={value} busy={busy} answer={answer} />
-        </Sheet>
+      {open && (
+        <EventOverview
+          event={{ ...event, counts }}
+          team={team}
+          zone={zone}
+          now={tick}
+          busy={busy}
+          close={dismiss}
+          answer={!canReply && value ? ANSWER_WORDS[value] : undefined}
+          footer={
+            canReply && (
+              <ReplyChoices value={value} busy={busy} answer={answer} />
+            )
+          }
+          link={
+            game && origin
+              ? (contents) => (
+                  <GameDetailsLink
+                    origin={origin}
+                    gameId={game.id}
+                    className="calendar-next"
+                  >
+                    {contents}
+                  </GameDetailsLink>
+                )
+              : undefined
+          }
+        />
       )}
     </CalendarRow>
   );
-}
-
-/** "6 in, 2 maybe": who has answered, in words; nothing before the first answer. */
-export function eventCountsWords(counts: TeamEvent["counts"]) {
-  const parts = (["in", "maybe", "out"] as const)
-    .filter((status) => counts[status] > 0)
-    .map((status) => `${counts[status]} ${ANSWER_WORDS[status].toLowerCase()}`);
-  return parts.length ? parts.join(", ") : null;
 }
 
 /* Badges: exceptions and outcomes only. */
@@ -1315,7 +1345,9 @@ export function GameFacts({
           <s className="player-was">was {previousTime(row)}</s>
         ) : null}
       </Fact>
-      {place && row.place ? <Fact>{row.place}</Fact> : null}
+      {place && row.place ? (
+        <Fact>{gamePlaceLink(row, "home") ?? row.place}</Fact>
+      ) : null}
     </p>
   );
 }
@@ -1426,8 +1458,8 @@ function GameStreamRow({ row }: { row: PlayerGameRow }) {
       <WaitlistLine row={row} />
       <GameDetailsLink className="player-fixture" origin="home" gameId={row.id}>
         <b>{matchupName(row.teamName, row)}</b>
-        <GameFacts row={row} />
       </GameDetailsLink>
+      <GameFacts row={row} />
       {row.duties.map((duty) => (
         <DutyLine className="player-row__note" duty={duty} key={duty} />
       ))}
@@ -1622,6 +1654,7 @@ export function SubReply({
   const game =
     showGame &&
     calendarTime({ startsAt: row.startsAt, timeZone: row.timeZone });
+  const venue = game && gamePlaceLink(row, "home");
   return (
     <div className="player-ask">
       <div className="player-ask__heading">
@@ -1641,22 +1674,25 @@ export function SubReply({
         </span>
       </div>
       {game ? (
-        <GameDetailsLink
-          className="player-ask__game"
-          origin="home"
-          gameId={row.id}
-        >
-          <Crest team={ownTeam(row)} size={32} decorative />
-          <span>
-            <b>{matchupName(row.teamName, row)}</b>
+        <div className="player-ask__details">
+          <GameDetailsLink
+            className="player-ask__game"
+            origin="home"
+            gameId={row.id}
+          >
+            <Crest team={ownTeam(row)} size={32} decorative />
             <span>
-              {dateShort(row.startsAt, row.timeZone)} · {game.local} ·{" "}
-              {subSeat(ask)}
+              <b>{matchupName(row.teamName, row)}</b>
+              <span>
+                {dateShort(row.startsAt, row.timeZone)} · {game.local} ·{" "}
+                {subSeat(ask)}
+              </span>
+              {game.visitor && <span>{game.visitor}</span>}
+              {!venue && row.place && <span>{row.place}</span>}
             </span>
-            {game.visitor && <span>{game.visitor}</span>}
-            {row.place && <span>{row.place}</span>}
-          </span>
-        </GameDetailsLink>
+          </GameDetailsLink>
+          {venue && <div className="player-ask__venue">{venue}</div>}
+        </div>
       ) : (
         <div className="player-ask__position" data-tour="player-position">
           <LineDiagram position={position} />
@@ -2053,6 +2089,7 @@ export function GameResult({ row }: { row: PlayerGameRow }) {
 /** Last game: the final and its score line. */
 export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
   const line = myLineWords(row.myLine);
+  const venue = gamePlaceLink(row, "home");
   return (
     <Row day={{ ...row, now }}>
       <p className="player-row__note">Last game</p>
@@ -2062,6 +2099,7 @@ export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
           <GameResult row={row} />
         </Fact>
         {line ? <Fact>{line}</Fact> : null}
+        {venue && <Fact>{venue}</Fact>}
         <GameStatusBadge row={row} />
       </p>
     </Row>

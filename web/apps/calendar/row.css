@@ -96,6 +96,29 @@
     color: var(--accent);
     text-decoration: none;
   }
+  .rink-place-link {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-block-size: max(44px, 2.25rem);
+    min-inline-size: min(44px, 100%);
+    max-inline-size: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent-ink);
+    font: inherit;
+    text-align: inherit;
+    text-wrap: balance;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .rink-place-link:hover {
+    text-decoration-thickness: 2px;
+  }
   .calendar-action .button[data-reply] {
     background: var(--selected);
     color: var(--ink);
@@ -115,6 +138,18 @@
   }
   .calendar-visitor {
     color: var(--muted);
+  }
+  .calendar-event-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs) var(--space);
+    justify-content: space-between;
+    align-items: center;
+    font-size: var(--text-sm);
+  }
+  .calendar-event-note {
+    white-space: pre-wrap;
+    user-select: text;
   }
   .calendar-action {
     min-inline-size: 0;

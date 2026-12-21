@@ -1,0 +1,314 @@
+@layer features {
+  .rg-event {
+    min-inline-size: 0;
+    inline-size: 100%;
+    container: venue / inline-size;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .rg-event-layout {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm) var(--space);
+  }
+  .rg-event-info {
+    display: grid;
+    gap: var(--space-xs);
+    font-size: var(--text-md);
+    align-content: center;
+  }
+  .rg-event-title,
+  .rg-event-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+  }
+  .rg-event-title strong {
+    flex: 1 1 10rem;
+    font-weight: var(--weight-strong);
+  }
+  .rg-event-address {
+    color: var(--muted);
+    user-select: text;
+    font-size: var(--text-sm);
+  }
+  .rg-event-tools > .button {
+    flex: 1 1 auto;
+  }
+  .rg-preview {
+    min-inline-size: 0;
+    margin: 0;
+    --map-route: #14d6ff;
+    border-radius: var(--radius-panel);
+    overflow: hidden;
+    background: #181e22;
+    color: #d7e4ed;
+    isolation: isolate;
+  }
+  :where(:root[data-product="gameday"]) .rg-preview {
+    --map-route: #ff8490;
+  }
+  .rg-preview:empty {
+    aspect-ratio: 908 / 604;
+  }
+  .rg-preview-plan {
+    container: plan / inline-size;
+    position: relative;
+  }
+  .rg-preview-plan > :is(img, svg) {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .rg-preview-plan button {
+    --edge: 0px;
+    position: absolute;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    align-items: center;
+    translate: -50% -50%;
+    color: #eefaff;
+    background: #101b22;
+    border: 0;
+    font: inherit;
+    padding: 0;
+    font-size: clamp(11px, 4.25cqi, 16px);
+    line-height: 1.05;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  .rg-preview-plan button[data-ice] {
+    background: transparent;
+    color: #102631;
+    border-radius: 5cqi;
+  }
+  /* Widen the touch target without changing the surveyed outlines. */
+  .rg-preview-plan button[data-ice]::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    inline-size: max(100%, 24px);
+    block-size: max(100%, 24px);
+  }
+  @container plan (max-width: 215px) {
+    .rg-preview-prefix {
+      display: none;
+    }
+  }
+  @container plan (width < 14rem) {
+    .rg-preview-plan button[data-near-room] {
+      display: none;
+    }
+  }
+  @container plan (width < 9rem) {
+    .rg-preview-plan button[data-other-screen] {
+      display: none;
+    }
+  }
+  .rg-preview-plan button:not([data-ice]) {
+    --edge: clamp(12px, 4.5cqi, 19px);
+    grid-template: 100% / 100%;
+    inline-size: calc(2 * var(--edge));
+    block-size: calc(2 * var(--edge));
+    border-radius: 50%;
+    border: 2px solid #eaf7fd;
+    z-index: 1;
+  }
+  .rg-preview-plan button svg {
+    inline-size: 72%;
+    block-size: 72%;
+  }
+  .rg-preview-plan button[aria-pressed="true"] {
+    color: #102631;
+    background: var(--map-route);
+    border-color: #102631;
+  }
+  .rg-preview-plan button[data-ice]:is([aria-pressed="true"], [data-sheet]) {
+    outline: max(2px, 0.8cqi) solid var(--map-route);
+    outline-offset: max(1px, 0.25cqi);
+    background: color-mix(in srgb, var(--map-route) 20%, transparent);
+  }
+  .rg-preview-plan button[data-ice][aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+  .rg-preview-plan button:is(:hover, :focus-visible) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+  .rg-preview-caption {
+    display: block;
+    font-size: var(--text-sm);
+    padding: var(--space-sm) var(--space);
+    line-height: var(--leading-tight);
+  }
+  .rg-preview-caption strong {
+    color: #f5fcff;
+  }
+  .rg-event[data-game] .rg-event-layout {
+    grid-template-columns: minmax(134px, 41%) minmax(0, 1fr);
+    column-gap: var(--space-sm);
+  }
+  .rg-event[data-game] .rg-preview {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .rg-event[data-game] .rg-event-tools {
+    grid-column: 1 / -1;
+  }
+  @container venue (max-width: 31.99rem) {
+    .rg-event[data-game] .rg-preview-caption {
+      text-align: center;
+      padding-inline: var(--space-xs);
+    }
+    .rg-event[data-game] .rg-preview-caption span {
+      display: none;
+    }
+    .rg-event[data-game] .rg-event-info {
+      font-size: var(--text-sm);
+    }
+    .rg-event[data-game] .rg-game-actions .button {
+      flex: 1 1 auto;
+    }
+  }
+  @container venue (max-width: 17rem) {
+    .rg-event[data-game] .rg-event-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rg-event[data-game] .rg-preview {
+      grid-row: 2;
+    }
+  }
+  @container venue (min-width: 32rem) {
+    .rg-event-layout,
+    .rg-event[data-game] .rg-event-layout {
+      grid-template-columns: minmax(13rem, 34%) minmax(0, 1fr);
+      grid-template-rows: 1fr 1fr;
+      align-items: end;
+    }
+    .rg-event-tools {
+      align-self: start;
+    }
+    .rg-event[data-game] .rg-event-tools {
+      grid-column: 2;
+    }
+    .rg-preview,
+    .rg-event[data-game] .rg-preview {
+      grid-row: 1 / 3;
+      grid-column: 1;
+      align-self: center;
+    }
+  }
+}
+
+@layer features {
+  .rg-event[data-compact] {
+    padding-block: var(--space);
+    border-block: 1px solid var(--line);
+  }
+  .rg-event[data-compact] .rg-event-layout {
+    grid-template-columns: minmax(134px, 41%) minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+    gap: var(--space-sm) var(--space);
+  }
+  .rg-event[data-compact] .rg-event-info {
+    grid-area: 1 / 2;
+    font-size: var(--text-md);
+  }
+  .rg-event[data-compact] .rg-event-title strong {
+    font-family: var(--heading);
+    font-stretch: var(--display-width);
+    font-weight: var(--display-weight);
+    font-size: 1.32rem;
+    line-height: var(--leading-tight);
+    letter-spacing: var(--display-tracking);
+    word-spacing: var(--display-word-space);
+  }
+  .rg-event-sheet {
+    display: block;
+    margin-block-start: var(--space-xs);
+    font: var(--weight-strong) var(--text-action) / 1.25 var(--body);
+    color: var(--accent);
+  }
+  .rg-event[data-compact] .rg-preview {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  .rg-event[data-compact] .rg-preview-caption {
+    padding: var(--space-xs);
+    text-align: center;
+    font-size: var(--text-xs);
+  }
+  .rg-event[data-compact] .rg-preview-caption > span {
+    display: none;
+  }
+  .rg-event[data-compact] :is(.rg-event-tools, .rg-game-actions) {
+    grid-column: 1 / -1;
+    align-self: auto;
+  }
+  .rg-event[data-compact] .rg-event-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rg-event[data-compact] .rg-event-tools .button {
+    padding-inline: var(--space-sm);
+  }
+  .rg-event[data-compact] .rg-game-actions {
+    padding: 0;
+    margin: 0;
+    justify-content: start;
+    gap: var(--space-sm);
+    font-size: var(--text-sm);
+    text-align: start;
+    min-block-size: var(--target);
+  }
+  .rg-event[data-compact] .rg-game-actions > span {
+    display: grid;
+    flex: 1 1 6rem;
+  }
+  .rg-event[data-compact] .rg-game-actions strong {
+    color: var(--ink);
+    font-size: var(--text-action);
+  }
+  .rg-event[data-compact] .rg-game-actions .button {
+    padding-inline: var(--space-sm);
+    font-size: var(--text-sm);
+    color: var(--accent);
+    background: transparent;
+  }
+  .rg-event[data-compact] .rg-game-actions .button:hover {
+    background: var(--steel);
+  }
+  @container venue (width < 21rem) {
+    .rg-event[data-compact] .rg-event-layout {
+      column-gap: var(--space-sm);
+    }
+    .rg-event[data-compact] .rg-event-title strong {
+      font-size: var(--text-lg);
+    }
+    .rg-event[data-compact] .rg-event-tools .button {
+      font-size: var(--text-sm);
+      padding-inline: var(--space-xs);
+    }
+  }
+  @container venue (width < 17rem) {
+    .rg-event[data-compact] .rg-event-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rg-event[data-compact] .rg-event-info,
+    .rg-event[data-compact] .rg-preview {
+      grid-area: auto / 1;
+    }
+    .rg-event[data-compact] .rg-event-tools {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

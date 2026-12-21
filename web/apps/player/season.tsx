@@ -3,7 +3,7 @@ import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { Crest } from "../../brand";
 import { GameFigures, skaterLine } from "../../brand/game-figures";
 import type { PlayerMe, PlayerProfile, PlayerTeam, StatsLine } from "./api";
-import { GameDetailsLink } from "./game-link";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { dateShort, plural } from "./shared";
 
 type Person = PlayerMe | PlayerProfile;
@@ -145,6 +145,7 @@ export function LastGames({
                 </span>
                 <ChevronRight aria-hidden size={18} />
               </GameDetailsLink>
+              {gamePlaceLink({ id: game.gameId, rink: game.rink }, origin)}
             </li>
           );
         })}

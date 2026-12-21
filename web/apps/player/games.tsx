@@ -36,7 +36,7 @@ import {
   type SkipGame,
 } from "./api";
 import { PlayerApp } from "./app";
-import { GameDetailsLink } from "./game-link";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { gamesParams, gamesSearch } from "./game-search";
 import { NoGames } from "./no-games";
 import {
@@ -256,45 +256,48 @@ function GameItem({
   const cancelled = row.state === "cancelled" || row.state === "postponed";
   const rail = !compact && needsAnswer(row);
   const date = dateShort(row.startsAt, row.timeZone);
+  const place = gamePlaceLink(row, "games");
   return (
     <li
       className={`player-game${rail ? " player-game--rail" : ""}${cancelled || compact ? " player-game--quiet" : ""}`}
     >
-      <GameDetailsLink
-        className="player-teams player-tv"
-        origin="games"
-        gameId={row.id}
-      >
-        <time
-          className="player-tv__day"
-          dateTime={dayKey(row.startsAt, row.timeZone)}
-          title={date}
+      <div className="player-tv-row">
+        <GameDetailsLink
+          className="player-teams player-tv"
+          origin="games"
+          gameId={row.id}
         >
-          <DayBlock
-            weekday={weekday(row.startsAt, row.timeZone)}
-            date={dayNumber(row.startsAt, row.timeZone)}
-          />
-          {monthName(row.startsAt, row.timeZone)}
-        </time>
-        <span className="player-tv__match">
-          <span className="player-tv__side">
-            <Crest team={ownTeam(row)} size={22} decorative />
-            <b>
-              {row.kind === "practice"
-                ? matchupName(row.teamName, row)
-                : row.teamName}
-            </b>
+          <time
+            className="player-tv__day"
+            dateTime={dayKey(row.startsAt, row.timeZone)}
+            title={date}
+          >
+            <DayBlock
+              weekday={weekday(row.startsAt, row.timeZone)}
+              date={dayNumber(row.startsAt, row.timeZone)}
+            />
+            {monthName(row.startsAt, row.timeZone)}
+          </time>
+          <span className="player-tv__match">
+            <span className="player-tv__side">
+              <Crest team={ownTeam(row)} size={22} decorative />
+              <b>
+                {row.kind === "practice"
+                  ? matchupName(row.teamName, row)
+                  : row.teamName}
+              </b>
+            </span>
+            {row.kind !== "practice" && (
+              <>
+                <span className="player-tv__vs">vs</span>
+                <span className="player-tv__side">
+                  <Crest team={opponentTeam(row)} size={22} decorative />
+                  <b>{row.opponent || OPPONENT_FALLBACK}</b>
+                </span>
+              </>
+            )}
           </span>
-          {row.kind !== "practice" && (
-            <>
-              <span className="player-tv__vs">vs</span>
-              <span className="player-tv__side">
-                <Crest team={opponentTeam(row)} size={22} decorative />
-                <b>{row.opponent || OPPONENT_FALLBACK}</b>
-              </span>
-            </>
-          )}
-        </span>
+        </GameDetailsLink>
         <span className="player-tv__when">
           {score ??
             (cancelled ? (
@@ -302,9 +305,12 @@ function GameItem({
             ) : (
               <CalendarTime startsAt={row.startsAt} timeZone={row.timeZone} />
             ))}
-          {row.place && <span className="player-tv__place">{row.place}</span>}
+          {!place && row.place && (
+            <span className="player-tv__place">{row.place}</span>
+          )}
         </span>
-      </GameDetailsLink>
+        {place && <span className="player-tv__place">{place}</span>}
+      </div>
       {cancelled ? (
         <Badge>{row.state === "cancelled" ? "Cancelled" : "Postponed"}</Badge>
       ) : (

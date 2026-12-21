@@ -16,6 +16,7 @@ import {
 } from "../copy";
 import { clock, dayLabel, gameDateTime } from "../core/game-clock";
 import { runMutation } from "../core/ledger";
+import { eventRinkGuide, gameSheet, publicRinkPath } from "../core/rink-guides";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
@@ -179,6 +180,20 @@ function rally(s: View) {
     .setURL(url.toString())
     .toJSON();
 }
+
+/** The gathering may meet away from the game. Its public link carries only
+ * the venue and sheet, even when opened from a private team panel. */
+function eventGuide(place: string) {
+  const guide = eventRinkGuide(place);
+  if (!guide) return [];
+  return [
+    new ButtonBuilder()
+      .setStyle(5)
+      .setLabel("Rink guide")
+      .setURL(webUrl(publicRinkPath(guide.id, gameSheet(guide, place)), ""))
+      .toJSON(),
+  ];
+}
 const position = (at: number, count: number) =>
   count > 1 ? ` ${at + 1} of ${count}` : "";
 const noteText = (note: GameAnnouncement) =>
@@ -293,7 +308,10 @@ function panel(s: View, page: Page = {}) {
     ...(another ? [button(s.control("other-games"), "Other games")] : []),
     button(`tm:me:${game.team_id}:team`, "Back to team"),
   );
-  if (writer) buttons(rally(s));
+  buttons(
+    ...(event ? eventGuide(event.place) : []),
+    ...(writer ? [rally(s)] : []),
+  );
   return show(s.context, {
     flags: COMPONENTS_V2,
     components: [container.toJSON()],

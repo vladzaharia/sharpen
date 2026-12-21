@@ -92,15 +92,29 @@
   .player-game--quiet {
     color: var(--muted);
   }
-  .player-teams.player-tv {
+  .player-tv-row {
+    position: relative;
     display: grid;
-    gap: 8px 12px;
-    grid-template-columns: auto minmax(0, 1fr) fit-content(
-        var(--when-width, 32%)
-      );
+    min-inline-size: 0;
+    column-gap: 12px;
+    grid-template-columns: minmax(0, 1fr) fit-content(var(--when-width, 32%));
     align-items: center;
   }
-  .player-tv:has(.calendar-visitor) {
+  .player-teams.player-tv {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  /* Keep the date, score and time on the same game target. */
+  .player-tv::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .player-tv-row .rink-place-link {
+    position: relative;
+  }
+  .player-tv-row:has(.calendar-visitor) {
     --when-width: 40%;
   }
   .player-tv__day,
@@ -189,15 +203,40 @@
       padding-inline-end: 12px;
     }
   }
-  @container player-rows (width < 17rem) {
-    .player-teams.player-tv {
-      grid-template-columns: auto minmax(0, 1fr);
+  @container player-rows (width >= 26rem) {
+    .player-tv-row:has(> .player-tv__place) .player-tv {
+      grid-row: span 2;
     }
-    .player-tv__match {
+    .player-tv__when:has(+ .player-tv__place) {
+      align-self: end;
+    }
+    .player-tv-row > .player-tv__place {
+      grid-column: 2;
+      text-align: end;
+      align-self: start;
+    }
+    .player-tv-row > .player-tv__place .player-game-place {
+      justify-content: end;
+    }
+  }
+  @container player-rows (width < 26rem) {
+    .player-tv-row > .player-tv__place {
       grid-column: 1 / -1;
+      padding-inline-start: calc(2rem + 12px);
+    }
+  }
+  @container player-rows (21rem <= width < 26rem) {
+    .player-tv-row > .player-tv__place {
+      padding-inline-start: calc(2rem + 25px);
+    }
+  }
+  @container player-rows (width < 17rem) {
+    .player-tv-row {
+      grid-template-columns: minmax(0, 1fr);
     }
     .player-tv__when {
-      grid-area: 1 / 2;
+      text-align: start;
+      padding-inline-start: calc(2rem + 12px);
     }
   }
   @container player-rows (min-width: 42rem) {
@@ -232,8 +271,11 @@
     }
   }
   @container player-rows (min-width: 58rem) {
+    .player-tv-row {
+      grid-template-columns: minmax(0, 1fr) minmax(8rem, 22%);
+      column-gap: 22px;
+    }
     .player-teams.player-tv {
-      grid-template-columns: auto minmax(0, 1fr) minmax(8rem, 22%);
       column-gap: 22px;
     }
     .player-tv__match {

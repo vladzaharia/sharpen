@@ -46,6 +46,34 @@ async function publicPages({ browser, origin, output }) {
     assert.equal(await links.count(), 10);
     await capture(page, output, "directory", 1366);
     const urls = await links.evaluateAll((els) => els.map((a) => a.href));
+    const search = page.getByRole("searchbox");
+    await search.fill("KCI");
+    assert.equal(await links.count(), 1);
+    assert.equal(
+      new URL(await links.first().evaluate((a) => a.href)).pathname,
+      "/rinks/iceplex",
+    );
+    await search.clear();
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.getByRole("radio", { name: "Map", exact: true }).check();
+    await capture(page, output, "region", 768);
+    const region = page.locator(".rg-city-map");
+    for (const [slug, label] of [
+      ["angel", "Angel of the Winds"],
+      ["everett", "Everett Community"],
+      ["iceplex", "Kraken Iceplex"],
+    ]) {
+      const pin = region.getByText(label, { exact: true });
+      const details = await pin.evaluate((a) => {
+        const text = document.createRange();
+        text.selectNodeContents(a);
+        return {
+          path: new URL(a.href).pathname,
+          lines: text.getClientRects().length,
+        };
+      });
+      assert.deepEqual(details, { path: `/rinks/${slug}`, lines: 1 }, label);
+    }
     for (const href of urls) {
       await page.goto(href);
       const slug = new URL(href).pathname.split("/").at(-1);
@@ -217,7 +245,10 @@ async function gamePage({ browser, origin, output }) {
       .getByText(/Check the screens/)
       .first()
       .waitFor();
-    await page.getByRole("link", { name: "Rink guide" }).click();
+    const preview = page.locator(".rg-game-venue .rg-preview-plan");
+    await preview.locator('[data-place="r2"][data-sheet]').waitFor();
+    assert.ok((await preview.boundingBox()).width >= 120);
+    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
     await page
       .locator('.rg-map-pin[data-place="roomArea"][aria-pressed="true"]')
       .first()
@@ -276,11 +307,21 @@ async function gamePage({ browser, origin, output }) {
     await page.getByRole("radio", { name: "Drive", checked: true }).waitFor();
     await page.goBack();
     await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
-    await page.getByRole("link", { name: "Public rink guide" }).click();
-    await page.locator(".rg-map").waitFor();
-    assert.equal(new URL(page.url()).pathname, "/rinks/iceplex");
-    assert.equal(new URL(page.url()).search, "");
-    assert.equal(await page.locator(".rg-game").count(), 0);
+    await click(page, "All Seattle rinks");
+    const browse = page.locator(".rg-browser");
+    await browse
+      .locator(".rg-directory-list")
+      .getByRole("button", { name: /Sno-King Renton/ })
+      .click();
+    await browse.locator(".rg-map").waitFor();
+    const selected = new URL(page.url());
+    assert.equal(selected.pathname, "/apps/player/games/g1");
+    assert.equal(selected.searchParams.get("venue"), "renton");
+    assert.doesNotMatch(selected.search, /LR11|Kim|room|revision/i);
+    assert.equal(await browse.locator(".rg-game").count(), 0);
+    await page.keyboard.press("Escape");
+    await browse.waitFor({ state: "hidden" });
+    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
   } finally {
     await context.close();
   }
@@ -295,7 +336,7 @@ async function guestPage({ browser, origin, output }) {
       route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
     );
     await page.goto(playerUrl(origin, "/games/g1"));
-    await page.getByRole("link", { name: "Rink guide" }).click();
+    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
     await page.locator('[data-place="l3"][aria-pressed=true]').waitFor();
     await page.locator(".rg-game").getByText("Locker room 3").waitFor();
     assert.equal(

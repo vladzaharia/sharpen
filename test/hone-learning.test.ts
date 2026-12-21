@@ -697,6 +697,29 @@ describe("Two-position players", () => {
 });
 
 describe("Game cues", () => {
+  it("projects each scheduled rink without a locker room for players and staff", async () => {
+    await db((sql) => {
+      schedule(sql);
+      schedule(sql, "last", -1);
+      sql.exec(
+        "UPDATE games SET rink='KCI, Rink 3',kind='practice',locker_room='private west' WHERE id='next'",
+      );
+      sql.exec(
+        "UPDATE games SET rink='Everett',locker_room='private east' WHERE id='last'",
+      );
+    });
+    for (const viewer of [player, captain]) {
+      const { next, last } = await read(viewer);
+      expect(next).toMatchObject({ id: "next", rink: "KCI, Rink 3" });
+      expect(last).toMatchObject({ id: "last", rink: "Everett" });
+      expect(JSON.stringify([next, last])).not.toContain("private");
+    }
+    await db((sql) => {
+      sql.exec("UPDATE games SET rink=' ' WHERE id='next'");
+    });
+    expect((await read()).next).not.toHaveProperty("rink");
+  });
+
   it("keeps goalie lessons private for a scheduled scrimmage while allowing a skater decision", async () => {
     await db((sql) => {
       schedule(sql);

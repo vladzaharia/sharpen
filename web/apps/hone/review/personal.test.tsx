@@ -11,6 +11,12 @@ import type { Recap } from "../../../../src/team/coaching/view";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
 import { playerReplay, type Surface } from "./model";
 import { PlayerReview, Players, Preparation } from "./personal";
+import { Brief, Team } from "./team";
+
+vi.mock("../../../rinks/browse", () => ({
+  useRinkBrowser: () => ({ show: vi.fn() }),
+}));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 const self = { id: "one", name: "Kim", number: "19" };
 const recent: EvidenceGame = {
@@ -98,6 +104,58 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
     },
   };
 }
+
+describe("scheduled rinks in preparation and review", () => {
+  it("shows the upcoming venue before and on the bench, and the exact past game in reviews", () => {
+    const props = surface();
+    const { data } = props;
+    if (!data.next || !data.evidence) throw new Error("Missing schedule");
+    data.next.rink = "KCI, Rink 3";
+    data.last = {
+      ...data.next,
+      id: recent.id,
+      title: recent.title,
+      startsAt: recent.at,
+      rink: "Sno-King Renton",
+    };
+    data.evidence.team = [entry];
+    const staff = { ...props, staff: true };
+    for (const html of [
+      renderToStaticMarkup(<Preparation surface={props} />),
+      renderToStaticMarkup(<Brief surface={staff} phase={0} />),
+      renderToStaticMarkup(<Brief surface={staff} phase={1} />),
+    ]) {
+      expect(html).toContain('class="rink-place-link">KCI, Rink 3');
+      expect(html).not.toContain("Sno-King Renton");
+    }
+    for (const html of [
+      renderToStaticMarkup(<Brief surface={staff} phase={2} />),
+      renderToStaticMarkup(<PlayerReview surface={props} game={recent.id} />),
+      renderToStaticMarkup(<Team surface={staff} game={recent.id} />),
+    ]) {
+      expect(html).toContain('class="rink-place-link">Sno-King Renton');
+      expect(html).not.toContain("KCI, Rink 3");
+    }
+    data.last.startsAt = older.at;
+    for (const game of [undefined, older.id, data.next.id]) {
+      expect(
+        renderToStaticMarkup(<PlayerReview surface={props} game={game} />),
+      ).not.toContain("Rink guide");
+      expect(
+        renderToStaticMarkup(<Team surface={staff} game={game} />),
+      ).not.toContain("Rink guide");
+    }
+  });
+
+  it("keeps ambiguous venue text without opening a guide", () => {
+    const props = surface();
+    if (!props.data.next) throw new Error("Missing schedule");
+    props.data.next.rink = "Everett";
+    const html = renderToStaticMarkup(<Preparation surface={props} />);
+    expect(html).toContain("Everett");
+    expect(html).not.toContain("Rink guide");
+  });
+});
 
 describe("game film from a review", () => {
   it("opens the single replay listed for that game only while access is enabled", () => {

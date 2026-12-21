@@ -31,10 +31,12 @@ export function horizonOf(
   today: string,
 ): Horizon {
   const { listedTo } = status;
-  if (listedTo === undefined || listedTo >= addDays(monday, 6))
-    return { state: "listed" };
+  if (listedTo === undefined) return { state: "listed" };
+  const sunday = addDays(monday, 6);
+  if (listedTo >= sunday) return { state: "listed" };
   // A healthy source whose cutoff has passed during the current week still shows its stored sessions.
-  if (today >= monday && listedTo < today) return { state: "listed" };
+  if (today >= monday && today <= sunday && listedTo < today)
+    return { state: "listed" };
   return listedTo < monday
     ? { state: "not-listed" }
     : { state: "partial", through: listedTo };

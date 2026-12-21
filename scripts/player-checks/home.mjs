@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { interfaceMarkPath } from "../../src/core/app-names.ts";
-import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
+import {
+  assertAppHeader,
+  assertTouchLink,
+  fixtureMedia,
+} from "../browser-media.mjs";
 import {
   actionDone,
   assertDuty,
@@ -176,6 +180,9 @@ async function checkBetweenGames(browser, origin, output) {
     meFields: meFields(now, {
       name,
       stats: [section],
+      lastGames: meFields(now).lastGames.map((game, i) =>
+        i ? game : { ...game, rink: "KCI Smrt" },
+      ),
       nextGame: null,
       teams: [teams[0]],
     }),
@@ -189,11 +196,18 @@ async function checkBetweenGames(browser, origin, output) {
     await page.goto(playerUrl(origin));
     await page.getByRole("heading", { name: "My stats" }).waitFor();
     const games = page.getByRole("list", { name: "Recent games" });
-    assert.equal(await games.getByRole("link").count(), 3);
-    const game = new URL(
-      await games.getByRole("link").first().getAttribute("href"),
+    const results = games.locator("a.profile-last");
+    assert.equal(await results.count(), 3);
+    const venue = new URL(
+      await games
+        .getByRole("link", { name: "Rink guide, KCI Smrt" })
+        .getAttribute("href"),
       origin,
     );
+    assert.match(venue.pathname, /\/lg1$/);
+    assert.equal(venue.searchParams.get("origin"), "home");
+    assert.equal(venue.searchParams.get("tab"), "rink");
+    const game = new URL(await results.first().getAttribute("href"), origin);
     assert.match(game.pathname, /\/lg1$/);
     assert.equal(game.searchParams.get("origin"), "home");
     const openings = page.getByRole("list", { name: "Find ice" });
@@ -239,6 +253,14 @@ async function checkBetweenGames(browser, origin, output) {
       if (enabled) assert.ok(window.until > now);
       else assert.equal(window.until, null);
     }
+    const rink = openings.getByRole("button", { name: /Kraken.*Rink guide/ });
+    await rink.click();
+    await page.locator(".rg-map").waitFor();
+    const guide = new URL(page.url()).searchParams;
+    assert.equal(guide.get("venue"), "iceplex");
+    assert.equal(guide.get("pad"), null);
+    await page.goBack();
+    await page.locator(".rg-map").waitFor({ state: "hidden" });
     const iceLink = openings.getByRole("link");
     await iceLink.click();
     await page.getByRole("heading", { level: 1, name: "Calendar" }).waitFor();
@@ -267,6 +289,9 @@ export default async function ({ browser, origin, output }) {
     const { page, context } = await open(browser, origin, width);
     const payload = homePayload("day", PINNED_NOW);
     const { hero } = payload;
+    hero.game.place = `${hero.game.rink} · Locker room 3`;
+    payload.lastGame.rink = "Sno-King Snoqualmie B";
+    payload.lastGame.place = payload.lastGame.rink;
     payload.stream = payload.stream.filter((item) => item.kind !== "ask");
     hero.lineup = { slot: "G1", label: "G1", mates: [], goalie: person };
     hero.counts.goalies.in = 1;
@@ -301,6 +326,44 @@ export default async function ({ browser, origin, output }) {
       .getByText("Starter", { exact: true })
       .waitFor();
     await page.getByRole("heading", { name: "Coming up" }).waitFor();
+
+    const venue = page.locator(".game-hero .rink-place-link");
+    await assertTouchLink(venue);
+    assert.equal(await venue.textContent(), hero.game.rink);
+    assert.match(
+      await page
+        .locator(".player-home__recent .rink-place-link")
+        .getAttribute("href"),
+      /\/games\/g-last\?.*tab=rink/,
+    );
+    if (width === 390) {
+      await page.route(`${origin}/api/player/games/g-hero*`, (route) =>
+        route.fulfill({
+          json: {
+            guildId,
+            csrf: "csrf",
+            now: payload.now,
+            game: hero.game,
+            rink: hero.game.rink,
+            room: { label: "3", source: "official", canReport: false },
+          },
+        }),
+      );
+      await venue.click();
+      await page
+        .locator('.rg-map-pin[data-place="l3"][aria-pressed="true"]')
+        .waitFor();
+      const url = new URL(page.url());
+      assert.equal(url.pathname, "/apps/player/games/g-hero");
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        guild: guildId,
+        origin: "home",
+        tab: "rink",
+        entry: "venue",
+      });
+      await page.goBack();
+      await page.locator(".game-hero .rink-place-link:focus").waitFor();
+    }
 
     hero.game.duties = ["beer"];
     await view("duty");
@@ -952,7 +1015,7 @@ export default async function ({ browser, origin, output }) {
   const iceSheet = page.getByRole("dialog", { name: "Drop-In" });
   assert.equal(
     await iceSheet
-      .getByRole("button", { name: "Goalie" })
+      .getByRole("button", { name: "Goalie", exact: true })
       .getAttribute("aria-pressed"),
     "true",
   );
@@ -963,7 +1026,7 @@ export default async function ({ browser, origin, output }) {
     "https://iceplex.example/drop",
   );
   const picked = actionDone(page, (a) => a.action === "ice-pick");
-  await iceSheet.getByRole("button", { name: "Skater" }).click();
+  await iceSheet.getByRole("button", { name: "Skater", exact: true }).click();
   await picked;
   const ice = state.actions.find((a) => a.action === "ice-pick");
   assert.equal(ice.going, true);

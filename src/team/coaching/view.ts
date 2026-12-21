@@ -37,6 +37,7 @@ type Sql = Pick<SqlStorage, "exec">;
 export type HoneGame = {
   id: string;
   title: string;
+  rink?: string;
   opponent: string;
   startsAt: number;
   endsAt: number;
@@ -189,6 +190,7 @@ function gameView(
   return {
     id,
     title: gameTitle(game),
+    ...(game.rink?.trim() && { rink: game.rink }),
     kind: game.kind,
     opponent:
       game.kind === "game" || game.kind === "playoff"

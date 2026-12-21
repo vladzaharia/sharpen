@@ -187,3 +187,23 @@ export function gameSheet(
   }
   if (surface?.trim()) return gameSheet(guide, rink);
 }
+
+/** A gathering can meet at a restaurant or park. Short city names that are
+ * useful in a league's rink column aren't enough in a free-text location. */
+export function eventRinkGuide(place: string | null | undefined) {
+  if (!place) return;
+  const guide = rinkGuideFor(place);
+  if (!guide) return;
+  const name = key(place);
+  const facility = key(guide.name);
+  if (name === facility || name.startsWith(`${facility} `)) return guide;
+  if (
+    /^(?:kci|kraken iceplex|iceplex|sk (?:kirkland|renton|snoqualmie)|sno ?king (?:ice arenas? )?(?:kirkland|renton|snoqualmie)|olympic ?view (?:ice )?arena|ova|lic|lynnwood ice centre|kvic|kent valley ice cent(?:er|re)|evt comm|everett (?:main (?:rink|ice|arena)|community (?:ice|rink)|ice rink)|sho ?ware center)(?: |$)/.test(
+      name,
+    ) ||
+    /^(?:renton (?:large|small)(?: ice)?|snoqualmie (?:(?:ice|rink|sheet) )?[ab])$/.test(
+      name,
+    )
+  )
+    return guide;
+}

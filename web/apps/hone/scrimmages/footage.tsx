@@ -137,7 +137,8 @@ export function SessionSummary({
       <div className="hsc-stack">
         <h2>Against {session.opponent}</h2>
         <p className="hsc-meta">
-          {session.rink} · {clock(session.startsAt)}–{clock(session.endsAt)} PT
+          {!session.venue && session.rink && `${session.rink} · `}
+          {clock(session.startsAt)}–{clock(session.endsAt)} PT
         </p>
       </div>
       <GameFigures

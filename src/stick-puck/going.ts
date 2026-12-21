@@ -22,13 +22,14 @@ import {
 } from "./arena-week";
 import { followedRinks, PACKS } from "./packs/index";
 import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
-import { dayLabel, dropInSpotsLabel, spotsLabel } from "./render";
+import { dayLabel, dropInSpotsLabel, showSurface, spotsLabel } from "./render";
 import { kindChannel, spSettings } from "./settings";
 import { localDate, weekBounds } from "./time";
 import { SESSION_KINDS, type SessionKind, sessionKey } from "./types";
 
 export type SessionOption = {
   key: string;
+  surface?: string;
   label: string;
   description?: string;
   roles: GoingRole[];
@@ -46,7 +47,7 @@ const clock = (epoch: number, zone: string) => {
 };
 
 /** The arena's unstarted sessions this week, in time order; [] when the arena is stale or not loaded.
- *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with " · Rink 2" on a day the arena runs more than one sheet.
+ *  "Mon, Dec 14 · 6:00 AM to 7:15 AM", with the sheet when it distinguishes a time or entrance.
  *  A drop-in adds " · Novice" and carries its spots in the description. */
 export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
   if (!loaded(week)) return [];
@@ -66,23 +67,19 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     seen.add(key);
     const date = localDate(s.startsAt, zone);
     const surface =
-      (sheets.get(date)?.size ?? 0) > 1 && s.surface ? ` · ${s.surface}` : "";
+      showSurface(week.rink.id, sheets.get(date)?.size ?? 0) && s.surface
+        ? ` · ${s.surface}`
+        : "";
     const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
-    if (week.kind === "drop-in") {
-      const description = dropInSpotsLabel(s);
-      options.push({
-        key,
-        roles: availableRoles(s),
-        label: `${when}${s.name ? ` · ${s.name}` : ""}`.slice(0, LONGEST),
-        ...(description && { description: description.slice(0, LONGEST) }),
-      });
-      continue;
-    }
-    const spots = spotsLabel(s);
+    const dropIn = week.kind === "drop-in";
+    const detail = dropIn ? s.name : spotsLabel(s);
+    const description = dropIn ? dropInSpotsLabel(s) : null;
     options.push({
       key,
+      surface: s.surface,
       roles: availableRoles(s),
-      label: `${when}${spots ? ` · ${spots}` : ""}`,
+      label: `${when}${detail ? ` · ${detail}` : ""}`.slice(0, LONGEST),
+      ...(description && { description: description.slice(0, LONGEST) }),
     });
   }
   return options;
