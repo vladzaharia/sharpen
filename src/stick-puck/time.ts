@@ -49,6 +49,10 @@ export function addDays(date: string, days: number): string {
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
 
+/** Eight completed rink-local weeks of public schedules, without attendance. */
+export const oldestIceWeek = (currentMonday: string) =>
+  addDays(currentMonday, -8 * 7);
+
 /** Monday 00:00 to the next Monday 00:00 in the zone, epoch seconds. */
 export function weekBounds(
   monday: string,

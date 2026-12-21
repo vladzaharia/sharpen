@@ -146,7 +146,7 @@ describe("iceTimes", () => {
     await going(sessionKey(drop), THEO, 1);
     await going(sessionKey(drop), MAYA, 2);
     await going(sessionKey(stick), THEO, 3);
-    const result = await read();
+    const result = await read({}, (drop.startsAt - 1) * 1000);
     expect(result.area).toBe("seattle");
     expect(result.timeZone).toBe("America/Los_Angeles");
     expect(result.arenas.map((a) => a.rinkId)).toEqual(RINKS);
@@ -356,6 +356,8 @@ describe("iceTimes", () => {
     expect(offered).toEqual(picked);
     for (const s of arena) {
       expect(s.state === "started").toBe(!offered.includes(s.key));
+      if (s.state === "started")
+        expect(s).toMatchObject({ spots: null, goalies: null });
       if (s.state === "full") expect(offered).toContain(s.key);
     }
     expect(arena.find((s) => s.key === sessionKey(full))?.state).toBe("full");
@@ -391,6 +393,24 @@ describe("iceTimes", () => {
     // A listed day before today is only old, as on the arena message.
     await store({ listedTo: "2026-12-13" });
     expect(kraken(await read())?.knownThrough).toBe("2026-12-20");
+  });
+
+  it("respects a completed week's listing cutoff and keeps one copy of each published time", async () => {
+    const monday = dropInWeek("kraken", 0).sessions[0] as Session;
+    const tuesday = {
+      ...monday,
+      startsAt: monday.startsAt + 86400,
+      endsAt: monday.endsAt + 86400,
+    };
+    await store({
+      sessions: [monday, { ...monday, ref: "duplicate" }, tuesday],
+      listedTo: WEEK,
+    });
+    const archive = kraken(await read({}, Date.parse("2026-12-21T08:00:00Z")));
+    expect(archive?.knownThrough).toBe(WEEK);
+    expect(archive?.sessions).toMatchObject([
+      { key: sessionKey(monday), state: "started", spots: null, goalies: null },
+    ]);
   });
 
   it("mine returns only the picked sessions, across kinds and arenas", async () => {

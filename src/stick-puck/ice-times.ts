@@ -21,6 +21,7 @@ import {
   FEED_HORIZON_DAYS,
   localDate,
   mondayOf,
+  oldestIceWeek,
 } from "./time";
 import {
   type DateRange,
@@ -154,12 +155,14 @@ export function iceTimes(
   );
   const titled = sharedChannel(core);
   const today = localDate(Math.floor(now / 1000), zone);
+  const current = mondayOf(today);
   // One read of the stored weeks in range; the snapshot of each is parsed once.
   const stored = core.storage.sql
     .exec<{ week_start: string }>(
-      "SELECT week_start FROM sp_weeks WHERE pack_id = ? AND week_start BETWEEN ? AND ? ORDER BY week_start",
+      "SELECT week_start FROM sp_weeks WHERE pack_id = ? AND week_start BETWEEN MAX(?, ?) AND ? ORDER BY week_start",
       area,
       first,
+      oldestIceWeek(current),
       last,
     )
     .toArray()
@@ -167,6 +170,9 @@ export function iceTimes(
       const snapshot = spSnapshot(core, area, row.week_start);
       return snapshot ? [{ monday: row.week_start, snapshot }] : [];
     });
+  // A calendar can open before Monday's pruning tick. Never join last
+  // week's attendance to the retained public schedule.
+  const active = stored.filter(({ monday }) => monday >= current);
   const arenas = followedRinks(pack, settings)
     .filter(
       (rink) =>
@@ -179,13 +185,13 @@ export function iceTimes(
       const known: (string | null)[] = [];
       let stale = false;
       const picks = new Map(
-        stored.map(({ monday }) => [
+        active.map(({ monday }) => [
           monday,
           goingFor(core.storage.sql, area, monday, rink.id),
         ]),
       );
       const inGoal = new Map(
-        stored.map(({ monday }) => [
+        active.map(({ monday }) => [
           monday,
           goaliesFor(core.storage.sql, area, monday, rink.id),
         ]),
@@ -245,6 +251,7 @@ export function iceTimes(
             const going = week.going.get(key) ?? [];
             const goalies = week.goalies.get(key) ?? [];
             const mine = going.includes(query.userId);
+            const state = pickState(s, now);
             sessions.push({
               key,
               kind,
@@ -255,8 +262,8 @@ export function iceTimes(
               surface: s.surface ?? null,
               name: s.name ?? null,
               group: s.group ?? null,
-              spots: s.spots ?? null,
-              goalies: s.goalies ?? null,
+              spots: state === "started" ? null : (s.spots ?? null),
+              goalies: state === "started" ? null : (s.goalies ?? null),
               going,
               goingGoalies: goalies,
               mine,
@@ -266,7 +273,7 @@ export function iceTimes(
                   : goalies.includes(query.userId)
                     ? "goalie"
                     : "skater",
-              state: pickState(s, now),
+              state,
             });
           }
         }
