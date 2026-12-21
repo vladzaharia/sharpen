@@ -57,7 +57,8 @@ function everettRoutes(main: boolean): Routes {
     entrance: main
       ? [
           "Hewitt and Oakes",
-          "The curved glass lobby at the northwest corner is the public entrance. Ask your organizer for the player door before unloading.",
+          "The curved glass lobby is the public arena entrance. Confirm the player door with the skate counter for public ice or your organizer for games.",
+          callRink("everett", "Skate counter"),
         ]
       : [
           "Hewitt and Broadway",

@@ -4,6 +4,7 @@ import { messageSize, webUrl, withWebOrigin } from "../src/discord-layout";
 import type { Message } from "../src/protocol";
 import { daysmart } from "../src/stick-puck/adapters/daysmart";
 import type { ArenaWeek } from "../src/stick-puck/arena-week";
+import { arenaOptions } from "../src/stick-puck/going";
 import { BUDGET, LIMITS, partsFor, splitDays } from "../src/stick-puck/layout";
 import { SEATTLE } from "../src/stick-puck/packs/index";
 import {
@@ -174,16 +175,17 @@ describe("one arena's message", () => {
     );
   });
 
-  it("Renton shows Small Ice on a day it also runs Large Ice", () => {
+  it("keeps the sheet in Renton's posts and picker even on a single-sheet day", () => {
     const week = arenaWeek("snoking-renton", 0);
     const text = texts(all(week)).join("\n");
     expect(text).toContain(" · Small Ice");
     expect(text).toContain(" · Large Ice");
-    const mondayOnly = dayBlocks({
+    const mondayOnly = {
       ...week,
       sessions: week.sessions.filter((s) => s.ref.endsWith("-0-0")),
-    });
-    expect(mondayOnly[0]?.text).not.toContain(" · ");
+    };
+    expect(dayBlocks(mondayOnly)[0]?.text).toContain(" · Large Ice");
+    expect(arenaOptions(mondayOnly, 0)[0]?.label).toContain(" · Large Ice");
   });
 
   it("Lynnwood never shows a surface", () => {
@@ -751,7 +753,7 @@ describe("drop-in lines", () => {
     const week = one(base(), { name: "SKAHL beginner" });
     week.going.set(sessionKey(week.sessions[0] as Session), ["9"]);
     const lines = day(week);
-    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
+    expect(lines[1]).toBe(`<t:${S}:t> to <t:${E}:t> · Rink 1 · SKAHL beginner`);
     expect(lines[2]).toBe("-# 12 skater spots left · 1 goalie spot left");
     expect(lines[3]).toMatch(/^-# .*Going 1/);
     const started = { ...week, now: (S + 1) * 1000 };
@@ -762,7 +764,9 @@ describe("drop-in lines", () => {
 
   it("a group session names itself", () => {
     const named = one(base(), { group: "named", name: "SKAHL beginner" });
-    expect(day(named)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · SKAHL beginner`);
+    expect(day(named)[1]).toBe(
+      `<t:${S}:t> to <t:${E}:t> · Rink 1 · SKAHL beginner`,
+    );
     const unnamed = clean({ group: "female" });
     expect(day(unnamed)[1]).toBe(`<t:${S}:t> to <t:${E}:t> · Female only`);
     const sp = {
@@ -775,8 +779,48 @@ describe("drop-in lines", () => {
       spots: { left: 17, capacity: 20 },
     });
     expect(day(grouped)[1]).toBe(
-      `<t:${S}:t> to <t:${E}:t> · Female only · 17 left`,
+      `<t:${S}:t> to <t:${E}:t> · Rink 1 · Female only · 17 left`,
     );
+  });
+
+  it("keeps a named skate’s invitation requirement in the message and picker", () => {
+    for (const row of [
+      {
+        name: "SOG 60+",
+        group: "45-plus",
+        posting: { audience: "invite-only" },
+      },
+      { name: "Private skate", group: "invite-only" },
+    ] as const) {
+      const week = one(base(), row);
+      const text = day(week)[1];
+      expect(text).toContain(row.name);
+      expect(text).toContain("Invite only");
+      expect(text).not.toContain("45 and over");
+      const pick = arenaOptions(week, 0)[0];
+      expect(pick?.label).toContain(row.name);
+      expect(pick?.description).toContain("Invite only");
+    }
+  });
+  it("shows the posted audience and gear in both Discord views", () => {
+    const week = one(
+      { ...arenaWeek("kraken", 0), now: 0, today: "2026-12-14" },
+      {
+        surface: "Rink 1",
+        group: "female",
+        posting: {
+          audience: "women-nonbinary",
+          fullGear: true,
+          bringPucks: true,
+        },
+      },
+    );
+    const text = day(week).join("\n");
+    for (const entry of [text, arenaOptions(week, 0)[0]?.description]) {
+      expect(entry).toContain("Women, girls and nonbinary players");
+      expect(entry).toContain("Full gear · Bring your own pucks");
+      expect(entry).not.toContain("Female only");
+    }
   });
 
   it("headings", () => {

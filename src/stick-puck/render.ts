@@ -9,6 +9,7 @@ import {
   goalieSpotsLeft,
   IM_GOING,
   iceRoomHeading,
+  iceVariant,
   KIND_NAMES,
   listedThrough,
   NOT_LISTED_YET,
@@ -35,7 +36,7 @@ import {
   listedSessions,
   loaded,
 } from "./arena-week";
-import { groupWords } from "./packs/index";
+import { iceAudience, postedGear } from "./labels";
 import { addDays, localDate } from "./time";
 import { type Session, type SessionKind, sessionKey } from "./types";
 
@@ -119,9 +120,12 @@ export function dropInSpotsLabel(
 export const arenaHeading = (week: ArenaWeek, name = week.rink.name) =>
   week.titled ? `${KIND_NAMES[week.kind]} · ${name}` : name;
 
-/** Everett's two sheets have different entrances even on a one-sheet day. */
+/** A post covers only one kind. Another session can start on a different
+ * sheet at the same time even when this post shows only one sheet. */
 export const showSurface = (rinkId: string, count: number) =>
-  rinkId === "everett" || count > 1;
+  count > 1 ||
+  rinkId === "everett" ||
+  (scheduleRinkGuide(rinkId)?.sheets.length ?? 0) > 1;
 
 export const roomLabel = ({ lockerRooms }: Session) =>
   lockerRooms ? `${iceRoomHeading(lockerRooms)} ${lockerRooms}` : null;
@@ -220,11 +224,9 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
       const started = session.startsAt * 1000 <= week.now;
       const room = roomLabel(session);
       const time = `<t:${session.startsAt}:t> to <t:${session.endsAt}:t>${surface}${room ? ` · ${room}` : ""}`;
-      const group = session.group
-        ? (groupWords(week.pack, week.kind, session.group) ?? null)
-        : null;
+      const group = iceAudience(week.pack, session);
       if (week.kind === "drop-in") {
-        const title = session.name ?? group;
+        const title = iceVariant(session.name, group);
         lines.push(title ? `${time} · ${escapeMarkdown(title)}` : time);
         const spots = started ? null : dropInSpotsLabel(session);
         if (spots) lines.push(`-# ${spots}`);
@@ -234,6 +236,8 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
           spots === FULL ? ` · **${FULL}**` : spots ? ` · ${spots}` : "";
         lines.push(`${time}${group ? ` · ${group}` : ""}${tail}`);
       }
+      const gear = postedGear(session.posting);
+      if (gear) lines.push(`-# ${gear}`);
       const users = week.going.get(sessionKey(session)) ?? [];
       const goalies = week.goalies.get(sessionKey(session)) ?? [];
       if (users.length) lines.push(goingLine(users, goalies));

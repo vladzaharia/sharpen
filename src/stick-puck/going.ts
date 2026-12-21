@@ -6,6 +6,7 @@ import {
   GOING_NO_SESSIONS,
   GOING_NOT_OFFERED,
   GOING_WEEK_ENDED,
+  iceRestriction,
   REQUEST_OUT_OF_DATE,
   SCHEDULE_NOT_AVAILABLE,
   SKATERS_FULL,
@@ -20,6 +21,7 @@ import {
   loaded,
   pickState,
 } from "./arena-week";
+import { iceAudience, postedGear } from "./labels";
 import { followedRinks, PACKS } from "./packs/index";
 import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
 import {
@@ -79,7 +81,16 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
     const dropIn = week.kind === "drop-in";
     const detail = dropIn ? s.name : spotsLabel(s);
-    const description = [dropIn ? dropInSpotsLabel(s) : null, roomLabel(s)]
+    const restriction = iceRestriction(
+      s.name ?? "",
+      iceAudience(week.pack, s) ?? "",
+    );
+    const description = [
+      restriction,
+      roomLabel(s),
+      dropIn ? dropInSpotsLabel(s) : null,
+      postedGear(s.posting),
+    ]
       .filter(Boolean)
       .join(" · ");
     options.push({

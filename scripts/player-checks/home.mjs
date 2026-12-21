@@ -158,6 +158,7 @@ async function checkBetweenGames(browser, origin, output) {
     (s) => s.startsAt > now && s.state === "open",
   );
   assert.ok(ice);
+  ice.surface = "Rink 2";
   const section = {
     teamId: teams[0].id,
     teamName: teams[0].name,
@@ -253,12 +254,15 @@ async function checkBetweenGames(browser, origin, output) {
       if (enabled) assert.ok(window.until > now);
       else assert.equal(window.until, null);
     }
-    const rink = openings.getByRole("button", { name: /Kraken.*Rink guide/ });
+    const rink = openings.getByRole("button", {
+      name: /Kraken.*Rink 2.*Rink guide/,
+    });
     await rink.click();
     await page.locator(".rg-map").waitFor();
     const guide = new URL(page.url()).searchParams;
     assert.equal(guide.get("venue"), "iceplex");
-    assert.equal(guide.get("pad"), null);
+    assert.equal(guide.get("pad"), "2");
+    await page.locator('.rg-map-pin[data-sheet][data-place="r2"]').waitFor();
     await page.goBack();
     await page.locator(".rg-map").waitFor({ state: "hidden" });
     const iceLink = openings.getByRole("link");

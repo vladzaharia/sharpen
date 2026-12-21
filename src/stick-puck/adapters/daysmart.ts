@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { htmlText } from "../../team/league/util";
 import { classify } from "../groups";
 import { rinkSource } from "../packs/index";
 import { assertUniqueRefs, logRejected, splitLocal, zonedEpoch } from "../time";
@@ -11,6 +12,7 @@ import {
   SESSION_KINDS,
   type Session,
   type SessionKind,
+  type SessionPosting,
   type SourceRequest,
   type TeamCandidate,
 } from "../types";
@@ -73,6 +75,126 @@ type Doc = {
 
 const whole = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value);
+
+/** A public locker event belongs to its parent registration, never to an
+ * adjacent time or another registration on the same sheet. */
+function roomPostings(
+  doc: Doc,
+  resources: Map<string, Resource>,
+  summaries: Map<string, Record<string, unknown>>,
+) {
+  const events = new Map(doc.data.map((event) => [event.id, event.attributes]));
+  const rooms = new Map<string, Map<string, number> | null>();
+  for (const { id: ref, attributes: child, relationships } of doc.data) {
+    if (
+      child.event_type_id !== "L" ||
+      child.publish !== true ||
+      child.is_private === true ||
+      child.vteam_id != null ||
+      summaries.get(String(relationships?.summary?.data?.id))?.publish ===
+        false ||
+      !whole(child.parent_event_id) ||
+      child.parent_event_id <= 0
+    )
+      continue;
+    const id = String(child.parent_event_id);
+    const parent = events.get(id);
+    if (
+      parent?.publish !== true ||
+      parent.parent_event_id != null ||
+      parent.vteam_id != null ||
+      !whole(parent.hteam_id) ||
+      parent.hteam_id <= 0 ||
+      child.hteam_id !== parent.hteam_id ||
+      child.start !== parent.start ||
+      child.end !== parent.end
+    )
+      continue;
+    const room = resources.get(String(child.resource_id));
+    const facility = resources.get(String(parent.resource_id))?.facilityId;
+    if (
+      !room ||
+      !whole(facility) ||
+      facility <= 0 ||
+      facility !== room.facilityId
+    )
+      continue;
+    const number = /^(?:LR\s*|Locker Room\s+)([1-9]\d?)$/i.exec(room.name)?.[1];
+    if (!number) continue;
+    const current = rooms.get(id);
+    if (current === null) continue;
+    const assigned = current ?? new Map<string, number>();
+    // Two versions of the same event are a correction, not two rooms.
+    if (assigned.has(ref) && assigned.get(ref) !== Number(number)) {
+      rooms.set(id, null);
+      continue;
+    }
+    assigned.set(ref, Number(number));
+    rooms.set(id, assigned);
+  }
+  const listed = (id: string) => {
+    const assignments = rooms.get(id);
+    if (!assignments) return assignments;
+    const numbers = new Set(assignments.values());
+    if (numbers.size > 2) return null;
+    return [...numbers].sort((a, b) => a - b).join(" & ");
+  };
+  return (id: string, goalieId?: string) => {
+    const skater = listed(id);
+    const goalie = goalieId ? listed(goalieId) : undefined;
+    if (skater === null || goalie === null) return;
+    if (skater && goalie && skater !== goalie) return;
+    return skater ?? goalie;
+  };
+}
+
+/** Match only explicit Iceplex instructions. Never pass on free-form
+ * descriptions, which may also include organizer names and contacts. */
+function iceplexPosting(
+  kind: SessionKind,
+  title: string,
+  team: Record<string, unknown>,
+): SessionPosting {
+  const body = team.best_description || team.description;
+  const text = typeof body === "string" ? htmlText(body) : "";
+  const posting: SessionPosting = {};
+  if (kind === "drop-in") {
+    // Paired goalie registrations can have different eligibility.
+    const division =
+      /(?:^|[.!?]\s+)Division ([1-9]\d?) or lower(?:[.!?]|$)/i.exec(text);
+    if (division && /\bNovice Drop[- ]In Skater\b/i.test(title))
+      posting.skaterDivision = Number(division[1]);
+    return posting;
+  }
+  if (/\bLTP Family Stick (?:&|and) Puck\b/i.test(title)) {
+    posting.audience = "ltp-family";
+    const limit = /\b([1-9]\d?) (?:and|&) under\b/i.exec(title)?.[1];
+    const under = /\bchildren under (?:the age of )?([1-9]\d?)\b/i.exec(
+      text,
+    )?.[1];
+    if (limit && limit === under) posting.confirmAge = Number(limit);
+  } else if (
+    /\b(?:female|women)\b/i.test(title) &&
+    /(?:^|[.!?]\s+)(?:Stick (?:&|and) Puck )?for (?:female|women) (?:and|&) non[- ]?binary (?:identifying )?players only\b/i.test(
+      text,
+    )
+  ) {
+    posting.audience = "women-nonbinary";
+  }
+  const gear =
+    /(?:^|[.!?]\s+)players must (?:be in|wear) full hockey gear( and (?:bring|provide) their own pucks)?(?:[.!?]|$)/i.exec(
+      text,
+    );
+  if (gear) posting.fullGear = true;
+  if (
+    gear?.[1] ||
+    /(?:^|[.!?]\s+)players must (?:bring|provide) their own pucks(?:[.!?]|$)/i.test(
+      text,
+    )
+  )
+    posting.bringPucks = true;
+  return posting;
+}
 
 /** Spots from an event summary; undefined when it is missing, closed, invite-only or not whole numbers. */
 function spotsOf(
@@ -205,12 +327,12 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
       throw new Error("daysmart: no data array");
     if (!Array.isArray(doc.included) && doc.data.length > 0)
       throw new Error("daysmart: no included array");
-    const teams = new Map<string, string>();
+    const teams = new Map<string, Record<string, unknown>>();
     const resources = new Map<string, Resource>();
     const summaries = new Map<string, Record<string, unknown>>();
     for (const item of doc.included ?? []) {
       const a = item.attributes ?? {};
-      if (item.type === "teams") teams.set(item.id, String(a.name ?? ""));
+      if (item.type === "teams") teams.set(item.id, a);
       if (item.type === "event-summaries") summaries.set(item.id, a);
       if (item.type === "resources")
         resources.set(item.id, {
@@ -218,6 +340,10 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
           facilityId: typeof a.facility_id === "number" ? a.facility_id : null,
         });
     }
+    const roomsFor =
+      pack.id === "seattle"
+        ? roomPostings(doc, resources, summaries)
+        : undefined;
     const sessions: Session[] = [];
     for (const kind of kinds) {
       const candidates = rinks.filter((r) => sourceOf(r, kind));
@@ -225,6 +351,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         id: string;
         role: "skater" | "goalie";
         title: string;
+        team: Record<string, unknown>;
         rink: Rink;
         resource: Resource;
         startsAt: number;
@@ -233,18 +360,48 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
         summary: Record<string, unknown> | undefined;
         pair: string;
       };
+      const published = (p: Part) =>
+        p.attributes.publish === true &&
+        p.attributes.is_private !== true &&
+        p.team.is_private !== true &&
+        p.summary?.publish !== false;
+      const invited = (part: Part) =>
+        /\binvite[- ]only\b/i.test(part.title) ||
+        part.summary?.registration_status === "invite-only";
+      const details = (p: Part, group: Session["group"], goalie?: Part) => {
+        if (!roomsFor || !published(p)) return {};
+        const matched =
+          goalie && published(goalie) && goalie.endsAt === p.endsAt;
+        const posting: SessionPosting =
+          p.rink.id === "kraken" ? iceplexPosting(kind, p.title, p.team) : {};
+        if (
+          group !== "invite-only" &&
+          (invited(p) || (matched && invited(goalie)))
+        )
+          posting.audience = "invite-only";
+        const lockerRooms =
+          !goalie || matched ? roomsFor(p.id, goalie?.id) : undefined;
+        return {
+          ...(lockerRooms && { lockerRooms }),
+          ...(Object.keys(posting).length ? { posting } : {}),
+        };
+      };
       const parts: Part[] = [];
       for (const event of doc.data) {
         const a = event.attributes;
         if (a.parent_event_id != null || a.publish === false) continue;
-        if (kind === "drop-in" && a.event_type_id === "L") continue;
+        if (
+          a.event_type_id === "L" &&
+          (kind === "drop-in" || pack.id === "seattle")
+        )
+          continue;
         const resource = resources.get(String(a.resource_id));
         if (!resource)
           throw new Error(`daysmart: unknown resource ${a.resource_id}`);
         if (LOCKER.test(resource.name)) continue;
-        const title = teams.get(String(a.hteam_id));
-        if (title === undefined)
-          throw new Error(`daysmart: unknown team ${a.hteam_id}`);
+        const team = teams.get(String(a.hteam_id));
+        if (!team) throw new Error(`daysmart: unknown team ${a.hteam_id}`);
+        const title = String(team.name ?? "");
         const [startDate, startTime] = splitLocal(a.start);
         const [endDate, endTime] = splitLocal(a.end);
         // A rink serves the event when its event type matches; an exact facility wins,
@@ -286,6 +443,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
           id: event.id,
           role,
           title,
+          team,
           rink,
           resource,
           startsAt,
@@ -309,6 +467,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
             endsAt: p.endsAt,
             surface: p.rink.surfaces?.[p.resource.name] ?? p.resource.name,
             ...spotsField(spotsOf(p.summary, p.attributes.register_capacity)),
+            ...details(p, c.group),
             ...c,
           });
         }
@@ -336,6 +495,7 @@ export const daysmart: AdapterDescriptor<"daysmart", DaysmartConfig> = {
           surface: p.rink.surfaces?.[p.resource.name] ?? p.resource.name,
           ...spotsField(spotsOf(p.summary, p.attributes.register_capacity)),
           ...(goalieSpots ? { goalies: goalieSpots } : {}),
+          ...details(p, c.group, goalie),
           ...c,
         });
       }

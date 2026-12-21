@@ -9,7 +9,8 @@ import {
   type IceTimesSession,
   iceTimes,
 } from "../stick-puck/ice-times";
-import { groupWords, PACKS } from "../stick-puck/packs";
+import { iceAudience, postedGear } from "../stick-puck/labels";
+import { PACKS } from "../stick-puck/packs";
 import { dropInSpotsLabel, spotsLabel } from "../stick-puck/render";
 import { eventsFor } from "../team/game-extras";
 import { playerKind } from "../team/positions";
@@ -49,6 +50,7 @@ export function iceSession(
 ): IceSession {
   const kindName = KIND_NAMES[s.kind];
   const rinkName = scheduleRinkName(arena.rinkId, arena.name, s.surface);
+  const gear = postedGear(s.posting);
   const left = {
     spots: s.spots ?? undefined,
     goalies: s.goalies ?? undefined,
@@ -70,11 +72,9 @@ export function iceSession(
     endsAt: s.endsAt,
     surface: s.surface,
     ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
+    ...(gear && { gear }),
     name: s.name,
-    group:
-      area && s.group
-        ? (groupWords(PACKS[area], s.kind, s.group) ?? null)
-        : null,
+    group: iceAudience(area ? PACKS[area] : undefined, s),
     spots: s.kind === "drop-in" ? dropInSpotsLabel(left) : spotsLabel(left),
     goingCount: s.going.length,
     goingSkaters: s.going.length - s.goingGoalies.length,

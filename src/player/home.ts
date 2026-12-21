@@ -1,3 +1,4 @@
+import { iceVariant } from "../copy";
 import { PACKS } from "../stick-puck/packs";
 import { eventsFor } from "../team/game-extras";
 import {
@@ -50,12 +51,13 @@ function openings(
   for (const item of ice.sort((a, b) => a.startsAt - b.startsAt)) {
     if (busy.some((b) => item.startsAt < b.endsAt && item.endsAt > b.startsAt))
       continue;
-    // Two surfaces with the same listing open the same calendar view.
+    // A calendar can serve two distinct venues at the same street address.
     if (
       next.some(
         (n) =>
           n.startsAt === item.startsAt &&
           n.rinkId === item.rinkId &&
+          n.rinkName === item.rinkName &&
           n.kind === item.kind &&
           n.group === item.group,
       )
@@ -119,8 +121,16 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
         if (!s.mine && s.startsAt <= now) continue;
         const session = iceSession(arena, s, role, picks.area);
         if (!s.mine) {
-          const { kind, kindName, rinkId, rinkName, group, startsAt, endsAt } =
-            session;
+          const {
+            kind,
+            kindName,
+            rinkId,
+            rinkName,
+            surface,
+            group,
+            startsAt,
+            endsAt,
+          } = session;
           if (
             session.canGo &&
             (kind !== "drop-in" || session.goingAs.includes(role))
@@ -130,7 +140,8 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
               kindName,
               rinkId,
               rinkName,
-              group,
+              surface,
+              group: iceVariant(session.name, group) || null,
               startsAt,
               endsAt,
             });

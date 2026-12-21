@@ -1,16 +1,18 @@
-import { pin, type Survey } from "../model";
+import { pin, type Survey, stopAt } from "../model";
 import { everett } from "./everett";
+
+const lobby = stopAt(everett.places, "arena").way;
 
 export const angel: Survey = {
   doors: ["arena"],
   photo: "angel.svg",
   alt: "The curved glass lobby of Angel of the Winds Arena at Hewitt and Oakes",
   landmark:
-    "Find the glass lobby at Hewitt and Oakes. Confirm the player entrance with your organizer.",
+    "The glass lobby at Hewitt and Oakes serves public events. Confirm player access with the skate counter or your organizer.",
   evidence:
     "The facilities guide shows the sheets end to end. The public entrances are on opposite corners. No published plan locates numbered locker doors or confirms a public indoor shortcut.",
   rooms:
-    "Check the screens and confirm the player entrance with your Main Rink organizer. The Broadway skate counter serves the Community Rink.",
+    "Check the screens for your session or team. Ask staff if your room is missing.",
   floor: everett.floor,
   upper: {
     wide: {
@@ -60,22 +62,14 @@ export const angel: Survey = {
       terms:
         "screens display assignment board tv lockers locker rooms changing",
       way: {
+        ...lobby,
         steps: [
-          [
-            "Main Rink",
-            "Confirm the player entrance with your organizer before unloading gear.",
-          ],
-          [
-            "Hewitt and Oakes",
-            "The northwest doors lead to the public arena lobby. The community entrance is at the other end of Hewitt.",
-          ],
+          ...lobby.steps,
           [
             "Check the screens",
-            "Ask the event staff for a posting for your team.",
+            "Look for your session or team. Ask staff if your room is missing.",
           ],
         ],
-        tips: ["An indoor route between the two sheets is unconfirmed."],
-        path: everett.places.arena?.way.path,
       },
     },
   },

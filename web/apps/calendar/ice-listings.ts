@@ -4,6 +4,7 @@ import {
   GOALIE,
   GOING,
   GROUP_NAMES,
+  iceRestriction,
   SKATER,
 } from "../../../src/copy";
 import type { IceSession, PlayerIce } from "../../../src/player/views";
@@ -30,14 +31,15 @@ export function iceLabels(
       : "";
   const skills = group === GROUP_NAMES.skills;
   const sheet = /^(?:rink|sheet|pad|ice)\s*[a-z0-9]$/i.test(program);
-  const title = sheet ? kind : program || (skills && group) || kind;
-  // Age brackets are a filter. The rink may advertise a different age.
-  const restriction =
-    group === GROUP_NAMES["45-plus"] && !sheet && /\d/.test(program)
-      ? ""
-      : group;
+  const novice = session.kind === "drop-in" && /^novice$/i.test(program);
+  const title = sheet
+    ? kind
+    : novice
+      ? "Novice drop-in"
+      : program || (skills && group) || kind;
+  const restriction = iceRestriction(sheet ? "" : title, group);
   const subtitle = [sheet ? program : "", restriction]
-    .filter((label) => label && !words(title).includes(words(label)))
+    .filter(Boolean)
     .join(" · ");
   const row =
     title === kind || skills || words(title).includes(words(kind))

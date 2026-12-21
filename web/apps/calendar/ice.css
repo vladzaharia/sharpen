@@ -2,6 +2,7 @@
 
 @layer features {
   .ice-sheet {
+    container: ice-details / inline-size;
     overflow-wrap: anywhere;
   }
   .ice-summary {
@@ -27,6 +28,14 @@
   .ice-facts dd {
     margin: 0;
     text-wrap: balance;
+  }
+  @container ice-details (width < 16rem) {
+    .ice-facts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ice-facts dd + dt {
+      margin-block-start: var(--space-xs);
+    }
   }
   .ice-full {
     color: var(--warning);

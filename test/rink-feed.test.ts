@@ -346,6 +346,42 @@ describe("refresh", () => {
     expect(withdrawn.version).not.toBe(changed.version);
   });
 
+  it("refreshes Iceplex instructions across restarts without changing the pick", async () => {
+    const doc = krakenDoc();
+    const slot = doc.data.find((e) => e.id === "405263");
+    const team = doc.included.find(
+      (i) => i.type === "teams" && i.id === String(slot?.attributes.hteam_id),
+    );
+    if (!slot || !team) throw new Error("fixture");
+    site.kraken = () => Response.json(doc);
+    const interest = { serverId: "s1", rinks: ["kraken"] };
+    await setEnv({ RINK_FETCH: "on" });
+    await feed().week(MONDAY_1, interest);
+    const read = async (hour: number) => {
+      await drain(START + hour * HOUR);
+      await evictDurableObject(feed());
+      await setEnv({ RINK_FETCH: "on" });
+      const { sessions, version } = await feed().week(MONDAY_1, interest);
+      const item = sessions.find((s) => s.ref === slot.id);
+      if (!item) throw new Error("Missing practice");
+      return { key: sessionKey(item), version, posting: item.posting };
+    };
+    const first = await read(1);
+    expect(first.posting).toEqual({ fullGear: true, bringPucks: true });
+    Object.assign(team.attributes, {
+      best_description: "Players must wear full hockey gear.",
+    });
+    const changed = await read(7);
+    expect(changed.posting).toEqual({ fullGear: true });
+    expect(changed.key).toBe(first.key);
+    expect(changed.version).not.toBe(first.version);
+    Object.assign(team.attributes, { best_description: null, description: "" });
+    const withdrawn = await read(13);
+    expect(withdrawn.posting).toBeUndefined();
+    expect(withdrawn.key).toBe(first.key);
+    expect(withdrawn.version).not.toBe(changed.version);
+  });
+
   it("excluded groups are kept and tagged", async () => {
     const doc = krakenDoc();
     const base = doc.data.find((e) => e.id === "405263");

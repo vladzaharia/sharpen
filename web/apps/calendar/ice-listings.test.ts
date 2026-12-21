@@ -216,6 +216,17 @@ it("retains the class name and supplied restrictions without guessing the age or
   expect(
     iceLabels({ ...session, name: "Pad B", group: "45 and over" }).subtitle,
   ).toBe("Pad B · 45 and over");
+  expect(
+    iceLabels({
+      ...session,
+      name: "Novice",
+      group: "Skaters in Division 6 or lower",
+    }),
+  ).toEqual({
+    title: "Novice drop-in",
+    subtitle: "Skaters in Division 6 or lower",
+    row: "Novice drop-in · Skaters in Division 6 or lower",
+  });
   expect(iceLabels({ ...session, name: "Adult drop-in" }).row).toBe(
     "Adult drop-in",
   );
