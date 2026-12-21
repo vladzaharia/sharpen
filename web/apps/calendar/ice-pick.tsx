@@ -275,6 +275,12 @@ function PickSheet({
             </dd>
           </>
         )}
+        {session.gear && (
+          <>
+            <dt>Gear</dt>
+            <dd>{session.gear}</dd>
+          </>
+        )}
         {checkIn && (
           <>
             <dt>{iceRoomHeading(session.lockerRooms)}</dt>

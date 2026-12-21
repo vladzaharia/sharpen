@@ -28,6 +28,8 @@ const iceplexInfo = `${iceplex}venue/about-us/`;
 export const ice = {
   hockey: `${iceplex}hockey/drop-in-and-stick-puck/`,
   book: `${iceplex}public-drop-in-calendar/`,
+  bookings:
+    "https://apps.daysmartrecreation.com/dash/x/#/online/kraken/calendar",
   league: `${iceplex}hockey/adult-hockey/`,
   youth: `${iceplex}media/zvahkiaf/kyha_handbook.pdf#page=4`,
   skate: `${iceplex}skating/public-skating/`,
@@ -77,12 +79,16 @@ export const everett = {
   parking: `${arena}plan-your-visit/directions-parking`,
   access: `${arena}plan-your-visit/accessibility`,
   adult: `${community}ice-hockey/adult-hockey`,
-  calendar: `${community}ice-rink-calendar`,
+  practice: `${community}ice-hockey/stick-and-puck`,
+  calendar:
+    "https://schedule.bondsports.co/schedule/everett-community-ice-rink?layout=list",
   skate: `${community}public-ice-skating`,
   garage:
     "https://snohomishcountywa.gov/facilities/facility/details/Snohomish-County-Parking-Garage-147",
   everpark: "https://downtowneverettwa.org/everpark-garage/",
 };
+export const everettPunch =
+  "A punch covers up to two hours. For longer sessions, confirm the ticket price at the desk.";
 const valley = "https://kentvalleyicecentre.net/";
 export const kent = {
   hockey: `${valley}hockey/`,

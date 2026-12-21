@@ -10,7 +10,7 @@ const broadwayDoors: [string, string] = [
 ];
 const mainRink: [string, string] = [
   "Main Rink",
-  "Confirm the player entrance with your organizer before unloading gear.",
+  "Before unloading, confirm the player entrance with the skate counter for public ice or your organizer for games.",
 ];
 const oakes: [string, string] = [
   "Hewitt and Oakes",

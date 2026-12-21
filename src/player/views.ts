@@ -206,6 +206,7 @@ export type IceSession = {
   endsAt: number;
   surface: string | null;
   lockerRooms?: string;
+  gear?: string;
   name: string | null;
   group: string | null;
   /** The spots in words, from the one function the Discord post uses. */
@@ -274,7 +275,14 @@ export type StreamItem =
 /** A public listing to open in Calendar. It isn't a Going response. */
 export type HomeIce = Pick<
   IceSession,
-  "kind" | "kindName" | "rinkId" | "rinkName" | "group" | "startsAt" | "endsAt"
+  | "kind"
+  | "kindName"
+  | "rinkId"
+  | "rinkName"
+  | "surface"
+  | "group"
+  | "startsAt"
+  | "endsAt"
 >;
 
 export type PlayerHome = GameDayFlag & {

@@ -30,6 +30,7 @@ import {
   SESSION_KINDS,
   type SessionGroup,
   type SessionKind,
+  type SessionPosting,
   type Spots,
   sessionKey,
 } from "./types";
@@ -50,6 +51,7 @@ export type IceTimesSession = {
   endsAt: number;
   surface: string | null;
   lockerRooms?: string;
+  posting?: SessionPosting;
   name: string | null;
   group: SessionGroup | null; // only groups the server posts appear
   spots: Spots | null; // skaters for a drop-in
@@ -263,6 +265,7 @@ export function iceTimes(
               endsAt: s.endsAt,
               surface: s.surface ?? null,
               ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
+              ...(s.posting && { posting: s.posting }),
               name: s.name ?? null,
               group: s.group ?? null,
               spots: state === "started" ? null : (s.spots ?? null),

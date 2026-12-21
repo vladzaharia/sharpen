@@ -1,4 +1,5 @@
 import type { RinkGuideId } from "../../src/core/rink-guides";
+import { everett as everettLinks, ice } from "./details/guide";
 import { arenaLink, guidelinesLink, scheduleLink } from "./league";
 
 type Group = [heading: string, links: [label: string, href: string][]];
@@ -78,10 +79,8 @@ const everett: Group[] = [
       ],
       ["League rules", `${guidelinesLink}#page=7`],
       ["League listing · Community Rink", arenaLink(18)],
-      [
-        "Ice schedule",
-        "https://schedule.bondsports.co/schedule/everett-community-ice-rink?layout=list",
-      ],
+      ["Ice schedule", everettLinks.calendar],
+      ["Stick & Puck check-in", everettLinks.practice],
       ["League listing · Main Rink", arenaLink(19)],
       [
         "Community calendar",
@@ -198,6 +197,7 @@ export const sources: Record<RinkGuideId, Group[]> = {
           "Iceplex public calendar",
           "https://www.krakencommunityiceplex.com/public-drop-in-calendar/",
         ],
+        ["Iceplex session bookings", ice.bookings],
         [
           "Payment and cancellations",
           "https://www.krakencommunityiceplex.com/terms-of-use-privacy-payment-cancelation-policy/payment-and-cancelation-policy/",

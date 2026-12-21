@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RINK_GUIDES } from "../../../src/core/rink-guides";
 import { SEATTLE } from "../../../src/stick-puck/packs/seattle";
 import { scheduleLink } from "../league";
+import { angel } from "../maps/sites/angel";
 import { sources } from "../sources";
 import { activities } from "./hockey";
 import { Hockey, Hours, Services, Travel } from "./index";
@@ -10,12 +11,14 @@ import { travel } from "./travel";
 
 describe("Seattle player guides", () => {
   it("offers practices and drop-ins only where the Seattle schedule supports them", () => {
+    const shared = SEATTLE.rinks.find((item) => item.id === "everett");
     for (const guide of RINK_GUIDES) {
       const rink = SEATTLE.rinks.find((item) => item.name === guide.name);
       const list = activities[guide.id];
       const kinds = new Set(list.map((activity) => activity.kind));
       expect(kinds.size, guide.id).toBe(list.length);
-      expect(kinds.has("stick-puck"), guide.id).toBe(Boolean(rink?.source));
+      const practice = guide.id === "angel" ? shared : rink;
+      expect(kinds.has("stick-puck"), guide.id).toBe(Boolean(practice?.source));
       expect(kinds.has("drop-in"), guide.id).toBe(Boolean(rink?.dropIn));
       expect(kinds.has("game"), guide.id).toBe(true);
       for (const item of list) {
@@ -41,11 +44,57 @@ describe("Seattle player guides", () => {
       activities["kent-valley"].find((item) => item.kind === "stick-puck")
         ?.action.href,
     ).toContain("/sub-stick-and-puck-sessions/");
-    for (const id of ["angel", "showare"] as const) {
-      expect(activities[id]).toMatchObject([
-        { kind: "game", action: { href: scheduleLink } },
-      ]);
+    expect(activities.showare).toMatchObject([
+      { kind: "game", action: { href: scheduleLink } },
+    ]);
+  });
+  it("shares the Everett practice calendar while keeping separate player entrances and league links", () => {
+    const schedule = SEATTLE.rinks.find((rink) => rink.id === "everett");
+    for (const id of ["angel", "everett"] as const) {
+      expect(activities[id][0]).toMatchObject({
+        kind: "game",
+        action: { href: scheduleLink },
+      });
+      const practice = activities[id].find(
+        (activity) => activity.kind === "stick-puck",
+      );
+      expect(practice?.action.href).toBe(schedule?.url);
+      const guide = renderToStaticMarkup(
+        <Hockey id={id} selected="stick-puck" select={() => {}} />,
+      );
+      expect(guide).toContain("Check in and pay at the front desk");
+      expect(guide).toContain("For longer sessions, confirm the ticket price");
+      expect(guide).toContain(
+        id === "angel" ? "Main Rink entrance" : "Broadway entrance",
+      );
+      if (id === "angel") {
+        expect(guide).toContain("community skate counter");
+        expect(guide).toContain("indoor shortcut");
+      }
+      expect(renderToStaticMarkup(<Hours id={id} />)).toContain(schedule?.url);
     }
+    for (const pin of ["r2", "arena", "roomArea"]) {
+      const way = angel.places[pin]?.way;
+      expect(way?.steps.flat().join(" ")).toContain(
+        "skate counter for public ice",
+      );
+      expect(way?.tips?.join(" ")).toContain("unconfirmed");
+    }
+  });
+  it("gives Iceplex skaters the booking requirements without guessing family eligibility", () => {
+    const render = (selected: string) =>
+      renderToStaticMarkup(
+        <Hockey id="iceplex" selected={selected} select={() => {}} />,
+      );
+    const practice = render("stick-puck");
+    expect(practice).toContain("Full hockey gear and skates");
+    expect(practice).toContain("bring your own pucks");
+    expect(practice).toContain("Confirm the age cutoff");
+    expect(practice).not.toMatch(/under 14|14 and under|\$\d|All ages/);
+    const drop = render("drop-in");
+    expect(drop).toContain("Novice skater spots are for Division 6 or lower");
+    expect(drop).toContain("The rink supplies pucks");
+    expect(practice).not.toContain("The rink supplies pucks");
   });
   it("distinguishes sources in each section, including the two Everett league listings", () => {
     for (const { id } of RINK_GUIDES) {
