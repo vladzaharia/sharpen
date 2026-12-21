@@ -1029,7 +1029,22 @@ export async function mockHone(
       scenario,
       homeTeams: [team],
       meFields: {
-        teams: [team],
+        get teams() {
+          if (!data.hone || !data.plus) return [team];
+          return [
+            {
+              ...team,
+              coachingView: {
+                position:
+                  data.practice.position ??
+                  data.practice.usual ??
+                  traffic.usual ??
+                  "skater",
+                revision: data.practice.revision,
+              },
+            },
+          ];
+        },
         gameDay: false,
         ...(data.scrimmages?.reviewRoster && {
           leagueSuggestions: [

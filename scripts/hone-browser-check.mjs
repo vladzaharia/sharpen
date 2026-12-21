@@ -202,10 +202,10 @@ async function enter(t, options) {
       "Coaching",
       "Open ice",
       ...(staff
-        ? ["OnIce practice"]
+        ? ["OnIce practice", "Goalie practice"]
         : ["OnIce Training", "TrainAway Training"]),
-      staff ? "Goalie practice" : "Goalie training",
     ]);
+    assert.equal(await popup.getByRole("switch").count(), 0);
     await links.first().click();
     await popup.waitFor({ state: "hidden" });
   }
@@ -1350,8 +1350,13 @@ async function checkWatch(staff) {
       [],
     );
     await installPhone(page, origin, "iOS", agenda, true, true);
-    await page.goto(staff ? url() : playerUrl(origin));
-    await visitHone(page, staff ? "Goalie practice" : "Goalie training");
+    if (staff) {
+      await page.goto(url());
+      await visitHone(page, "Goalie practice");
+    } else {
+      // Existing goalie drill links still work without changing the saved view.
+      await page.goto(`${playerUrl(origin, "/hone")}&team=t1&section=goalies`);
+    }
     await button(page, "Skills").click();
     await button(page, "Post play").click();
     await heading(page, "Post play");

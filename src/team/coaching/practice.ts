@@ -12,7 +12,7 @@ import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
 import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
-import { playerKind } from "../positions";
+import { type PlayerKind, playerKind } from "../positions";
 import { effectiveRank, type Rank } from "../ranks";
 import { honeTier, lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
@@ -133,6 +133,29 @@ function eligible(sql: Sql, a: Omit<PracticeActor, "priorities">) {
       a.staff,
     )
   );
+}
+
+/** Personal settings already have the member's authorized teams. Read just
+ * the choice and its write revision, without building a film or workout view. */
+export function coachingView(
+  sql: Sql,
+  teamId: string,
+  userId: string,
+  personId: string,
+) {
+  const owner = { teamId, userId, personId, staff: false };
+  if (!currentMember(sql, owner)) return;
+  const saved = sql
+    .exec<{ position: PlayerKind | null; revision: number }>(
+      `SELECT json_extract(data,'$.position') AS position, revision
+       FROM hone_practice WHERE team_id=? AND owner=? AND staff=?`,
+      ...keys(owner),
+    )
+    .toArray()[0];
+  return {
+    position: saved?.position ?? playerKind(sql, personId, teamId) ?? "skater",
+    revision: saved?.revision ?? 0,
+  };
 }
 
 // Older Rally clients saved personal sessions beside the group plan.

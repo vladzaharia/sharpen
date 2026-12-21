@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
+import { TRAINING_TITLES } from "../../../src/copy";
 import { development } from "../../../src/team/coaching/development";
 import { trainingPosition } from "../../../src/team/coaching/practice-reads";
 import { groupLabel, previewDrill } from "../../../src/training/practice";
@@ -29,7 +29,6 @@ export default function Practice({
       : undefined;
   const x = step && previewDrill(step.i, step);
   const lead = step && x ? { i: step.i, x } : selection.lead;
-  const net = position === "goalie" || lead?.x.goalie;
   return (
     <section className="player-board__section player-board__practice">
       <h2>Practice</h2>
@@ -57,9 +56,9 @@ export default function Practice({
         <HoneLink
           className="button button--secondary"
           team={team}
-          section={planned ? "plan" : net ? "goalies" : "onice"}
+          section={planned ? "plan" : "onice"}
         >
-          {planned ? "My plan" : net ? GOALIE_TRAINING : TRAINING_TITLES.onice}
+          {planned ? "My plan" : TRAINING_TITLES.onice}
         </HoneLink>
         <HoneLink
           className={
@@ -67,7 +66,7 @@ export default function Practice({
           }
           team={team}
           section="away"
-          detail={active ? "active" : net ? "goalie" : undefined}
+          detail={active ? "active" : undefined}
         >
           {active ? "Resume workout" : TRAINING_TITLES.away}
         </HoneLink>
