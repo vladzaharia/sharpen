@@ -32,18 +32,11 @@ export function TrainingLink({
       : [];
   if (!teams.length) return null;
   const goalie = !staff && (session?.as ?? me?.kind) === "goalie";
-  const section = staff
-    ? "onice"
-    : ended
-      ? "log"
-      : goalie
-        ? "goalies"
-        : "onice";
   const label = staff
     ? "OnIce practice"
     : ended
       ? "Training log"
-      : goalie
+      : goalie && !teams.some((t) => t.hone === "plus")
         ? GOALIE_TRAINING
         : TRAINING_TITLES.onice;
   const entry = (name: string, team?: Team) => (
@@ -57,7 +50,18 @@ export function TrainingLink({
     <HoneLink
       key={team.id}
       team={team.id}
-      section={section}
+      section={
+        !staff && ended
+          ? "log"
+          : goalie && team.hone !== "plus"
+            ? "goalies"
+            : "onice"
+      }
+      role={
+        !staff && !ended && team.hone === "plus"
+          ? (session?.as ?? undefined)
+          : undefined
+      }
       staff={!!staff}
       className="calendar-next"
     >

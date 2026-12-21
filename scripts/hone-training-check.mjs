@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { visitHone } from "./hone-menu.mjs";
+import { setGoalie, visitHone } from "./hone-menu.mjs";
 import { checkAutoplay, frame as replayFrame } from "./hone-replay-check.mjs";
 import { gameId } from "./hone-replay-fixture.mjs";
 
@@ -458,7 +458,8 @@ export function checkNet(capture) {
     const { page } = t;
     const { button, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
-    await visitHone(page, staff ? "Goalie practice" : "Goalie training");
+    if (!staff) await setGoalie(page, true);
+    await visitHone(page, staff ? "Goalie practice" : "OnIce Training");
     await heading(staff ? "Goalie practice" : "Goalie training");
     await heading("21 sessions");
     await button("Goalie review").click();
@@ -540,6 +541,7 @@ export function checkNet(capture) {
       await back("Goalie training");
     }
     await back(staff ? "Team coaching" : "My coaching");
+    if (!staff) await setGoalie(page, false);
     await visitHone(page, staff ? "OnIce practice" : "OnIce Training");
     await heading(staff ? "OnIce practice" : "OnIce Training");
     await button("Skills").click();
@@ -549,7 +551,15 @@ export function checkNet(capture) {
     await button("Drills").click();
     await heading("36 drills");
     assert.equal(await button("Cover a slow feed").count(), 0);
-    assert.deepEqual(traffic.writes, []);
+    assert.deepEqual(
+      traffic.writes.map((w) => w.action === "practice" && w.change),
+      staff
+        ? []
+        : [
+            { op: "position", position: "goalie" },
+            { op: "position", position: "skater" },
+          ],
+    );
     assert.deepEqual(traffic.clips, []);
     assert.deepEqual(t.errors, []);
   };

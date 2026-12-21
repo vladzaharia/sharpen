@@ -38,7 +38,7 @@ import {
   type Visit,
   when,
 } from "./data";
-import { Development, PositionPicker } from "./development";
+import { Development } from "./development";
 import { DraftSheet } from "./draft";
 import { sources } from "./focus/model";
 import { DrillPreview } from "./lesson/preview";
@@ -787,7 +787,6 @@ export function Hub(props: HomeProps) {
               : "Training"}
         </h1>
         {picker}
-        {plus && !staff && <PositionPicker {...props} />}
         {plus && !staff && data.practice.strength?.active && (
           <Button variant="primary" onClick={() => go("away", "active")}>
             Resume workout

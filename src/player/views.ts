@@ -205,6 +205,7 @@ export type IceSession = {
   startsAt: number;
   endsAt: number;
   surface: string | null;
+  lockerRooms?: string;
   name: string | null;
   group: string | null;
   /** The spots in words, from the one function the Discord post uses. */
@@ -481,6 +482,7 @@ export type PlayerProfile = GameDayFlag & {
 /** A team of mine with my own role and jersey number there. */
 export type MyTeam = PlayerTeam & {
   hone?: "training" | "plus";
+  coachingView?: { position: PlayerKind; revision: number };
   color?: string;
   jerseyColors?: import("../core/jerseys").JerseyColors;
   role: "captain" | "alternate" | null;

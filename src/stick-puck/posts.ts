@@ -390,6 +390,7 @@ const hashed = (s: Session) => ({
   startsAt: s.startsAt,
   endsAt: s.endsAt,
   ...(s.surface === undefined ? {} : { surface: s.surface }),
+  ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
   ...(s.spots === undefined ? {} : { spots: s.spots }),
   ...(s.name === undefined ? {} : { name: s.name }),
   ...(s.goalies === undefined ? {} : { goalies: s.goalies }),

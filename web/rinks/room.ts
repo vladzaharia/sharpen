@@ -1,4 +1,4 @@
-import { lockerRoomName } from "../../src/copy";
+import { lockerRoomName, POSTED_BY_RINK } from "../../src/copy";
 import type { TeamRoom } from "../../src/team/rink/room";
 
 /** Guest schedules can locate a door without exposing a member or a report. */
@@ -8,7 +8,7 @@ export type DisplayRoom = Pick<TeamRoom, "label"> &
 export function roomOrigin(room: DisplayRoom) {
   switch (room.source) {
     case "official":
-      return "Posted by the rink";
+      return POSTED_BY_RINK;
     case "schedule":
       return "Team schedule";
     case "team":

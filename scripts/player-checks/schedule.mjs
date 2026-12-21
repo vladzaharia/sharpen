@@ -417,11 +417,21 @@ async function publicIce(browser, origin, output) {
       ...options,
     });
   const closed = { state: "started", canGo: false, goingAs: [] };
+  // Older responses used the booking calendar's name for both sheets.
+  const everett = {
+    ...closed,
+    rinkId: "everett",
+    rinkName: "Everett Community Ice Rink",
+  };
   const { page, visit, end } = await openCalendar(browser, origin, 390, {
     scheduleNow: false,
     iceSessions: [
-      slot("Finished", -3600, closed),
-      slot("Main rink", -1800, closed),
+      slot("Community Rink", -3600, everett),
+      slot("Main Rink", -1800, {
+        ...everett,
+        kind: "stick-puck",
+        lockerRooms: "1 & 3",
+      }),
       slot("Small Ice", 3600, {
         rinkName: "Sno-King Renton",
         spots: "20 left",
@@ -456,14 +466,40 @@ async function publicIce(browser, origin, output) {
   await visit();
   await button(page, "All events").click();
   const dialog = sheet(page);
-  await action(row(page, "Main rink")).click();
+  const main = row(page, "Main Rink");
+  const community = row(page, "Community Rink");
+  const venue = "Angel of the Winds Arena";
+  await button(main, `${venue} · Main Rink · Rink guide`).waitFor();
+  assert.match(
+    await action(main).getAttribute("aria-label"),
+    /Angel of the Winds Arena · Main Rink/,
+  );
+  await action(main).click();
   await dialog.getByText("In progress", { exact: true }).waitFor();
-  assert.equal(await row(page, "Finished").count(), 1);
+  await dialog.locator(".rg-event-title strong", { hasText: venue }).waitFor();
+  await dialog
+    .getByText("1 & 3 · Posted by the rink", { exact: true })
+    .waitFor();
+  assert.equal(await dialog.getByText(/Check the screens/).count(), 0);
+  assert.equal(await button(dialog, "Share room").count(), 0);
+  await dialog
+    .locator('.rg-preview-plan [data-place="r2"][data-sheet]')
+    .waitFor();
   assert.equal(await dialog.locator("fieldset").count(), 0);
   await page.keyboard.press("Escape");
-  await action(row(page, "Finished")).click();
+  await button(
+    community,
+    `${everett.rinkName} · Community Rink · Rink guide`,
+  ).waitFor();
+  await action(community).click();
   await dialog.getByText("Ended", { exact: true }).waitFor();
-  await dialog.locator(".rg-preview-plan").waitFor();
+  await dialog
+    .locator(".rg-event-title strong", { hasText: everett.rinkName })
+    .waitFor();
+  await dialog
+    .locator('.rg-preview-plan [data-place="r1"][data-sheet]')
+    .waitFor();
+  assert.equal(await dialog.getByText(/Posted by the rink/).count(), 0);
   assert.equal(await dialog.locator("fieldset, .ice-choices").count(), 0);
   assert.equal(await dialog.getByText(/Check the screens/).count(), 0);
   await page.goBack();

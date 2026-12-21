@@ -556,6 +556,7 @@ describe("bond adapter", () => {
         startsAt: 1796824800,
         endsAt: 1796832000,
         surface: "Community Rink",
+        lockerRooms: "1 & 3",
       },
       {
         rinkId: "everett",
@@ -575,6 +576,21 @@ describe("bond adapter", () => {
         surface: "Main Rink",
       },
     ]);
+  });
+
+  it.each([
+    ["(LR 2 & 4)", "2 & 4"],
+    ["(LR 2) (HALF-ICE 6am-7am)", "2"],
+    ["(LR 1 & 3) (LR 2 & 4)", undefined],
+    ["(LR 1 & 1)", undefined],
+    ["(LR 2 to be confirmed)", undefined],
+    ["(HALF-ICE 6am-7am)", undefined],
+  ])("reads only an explicit room assignment from %s", (suffix, rooms) => {
+    const slots = bondSlots();
+    const first = slots[0];
+    if (!first) throw new Error("Missing Everett fixture");
+    first.title = `Stick & Puck ${suffix}`;
+    expect(parse(bondPage(slots))[0]?.lockerRooms).toBe(rooms);
   });
 
   it("decodes the same page whatever the chunking", () => {

@@ -22,7 +22,13 @@ import {
 } from "./arena-week";
 import { followedRinks, PACKS } from "./packs/index";
 import { arenaWeekOf, goaliesFor, goingFor, syncArenaPosts } from "./posts";
-import { dayLabel, dropInSpotsLabel, showSurface, spotsLabel } from "./render";
+import {
+  dayLabel,
+  dropInSpotsLabel,
+  roomLabel,
+  showSurface,
+  spotsLabel,
+} from "./render";
 import { kindChannel, spSettings } from "./settings";
 import { localDate, weekBounds } from "./time";
 import { SESSION_KINDS, type SessionKind, sessionKey } from "./types";
@@ -73,7 +79,9 @@ export function arenaOptions(week: ArenaWeek, now: number): SessionOption[] {
     const when = `${dayLabel(date)} · ${clock(s.startsAt, zone)} to ${clock(s.endsAt, zone)}${surface}`;
     const dropIn = week.kind === "drop-in";
     const detail = dropIn ? s.name : spotsLabel(s);
-    const description = dropIn ? dropInSpotsLabel(s) : null;
+    const description = [dropIn ? dropInSpotsLabel(s) : null, roomLabel(s)]
+      .filter(Boolean)
+      .join(" · ");
     options.push({
       key,
       surface: s.surface,

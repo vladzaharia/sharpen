@@ -140,6 +140,17 @@ export function scheduleRinkGuide(id: string, surface?: string | null) {
   );
   return known ? rinkGuideFor(rinkGuide(known).name, surface) : undefined;
 }
+
+/** A booking calendar may cover multiple entrances. Preserve the source
+ * name for unrecognized IDs, even when it resembles a local rink alias. */
+export function scheduleRinkName(
+  id: string,
+  name: string,
+  surface: string | null,
+) {
+  return scheduleRinkGuide(id, surface)?.name ?? name;
+}
+
 export function rinkGuideFor(
   rink: string | null | undefined,
   sheet?: string | null,
