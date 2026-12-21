@@ -121,13 +121,22 @@ export const gameTitle = (game: {
 };
 
 /** Snapshot a legacy entry once. A changing destination object would restart
- * the replace on every router render, before the Calendar route can open. */
-function LegacyCalendar() {
+ * the replace on every router render, before the destination can open. */
+function LegacyTeamView({ view }: { view: "games" | "add-player" }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const [destination] = useState(() =>
-    calendarLink(search, guild, search.team),
+    view === "games"
+      ? calendarLink(search, guild, search.team)
+      : {
+          to: "/apps/gameday/team/$view" as const,
+          params: { view: "players" },
+          search: scopedSearch(search, guild, {
+            team: search.team,
+            detail: "add",
+          }),
+        },
   );
   useEffect(() => {
     void navigate({ ...destination, replace: true });
@@ -150,8 +159,8 @@ export function GameDay() {
       {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
-      ) : view === "games" ? (
-        <LegacyCalendar />
+      ) : view === "games" || view === "add-player" ? (
+        <LegacyTeamView key={view} view={view} />
       ) : view ? (
         <TeamView key={`${guild}:${view}`} view={view} />
       ) : (
@@ -167,8 +176,7 @@ function TeamView({ view }: { view: string }) {
   const online = useOnline();
   const list = useToday(guild);
   const calendar = view === "calendar";
-  const detail =
-    view === "find-sub" || view === "discipline" || view === "add-player";
+  const detail = view === "find-sub" || view === "discipline";
   // Reconfirm the captain's grant on a fresh entry. A failed request must
   // never leave a private team's name, menu or actions on screen.
   const waiting =
@@ -219,7 +227,12 @@ function TeamView({ view }: { view: string }) {
       </Page>
     </HomeFrame>
   );
-  if (!load || loaded.isError || (view === "hone" && team?.coaching === false))
+  if (
+    !load ||
+    loaded.isError ||
+    (loaded.isSuccess && !View) ||
+    (view === "hone" && team?.coaching === false)
+  )
     return frame(
       <Empty action={<ToHome team={teams.length > 1 ? team?.id : undefined} />}>
         Page not found.

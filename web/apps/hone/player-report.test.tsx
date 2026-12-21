@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -16,10 +16,6 @@ import { type HubData, honeEntry } from "./data";
 const { query, queues, linked, online } = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
   return { query: vi.fn(), queues: vi.fn(), linked: vi.fn(), online: vi.fn() };
-});
-vi.mock("react", async (load) => {
-  const react = await load<typeof import("react")>();
-  return { ...react, useState: vi.fn(react.useState) };
 });
 vi.mock("../../ui", async (load) => ({
   ...(await load<typeof import("../../ui")>()),
@@ -228,13 +224,13 @@ function fixture(rank: "captain" | "alternate" = "captain") {
     access.mockClear();
     linked.mockClear();
     // Seed just the roster selection. Render the real sheet body and staff query.
-    vi.mocked(usePageDetail).mockReturnValue({
-      value: id ?? undefined,
+    vi.mocked(usePageDetail).mockImplementation((field) => ({
+      value:
+        field === "player" ? (id ?? undefined) : adding ? "add" : undefined,
       open: vi.fn(),
       close: vi.fn(),
       back: vi.fn(),
-    });
-    if (adding) vi.mocked(useState).mockReturnValueOnce([true, vi.fn()]);
+    }));
     return renderToStaticMarkup(
       <Players guild="server" team={team} today={today} />,
     );

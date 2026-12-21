@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import {
   NO_PLAYERS,
   NO_POSITION,
@@ -72,7 +72,8 @@ export default function Players({ team, guild, today }: ViewProps) {
     retry: retryRead,
   });
   const detail = usePageDetail("player");
-  const [adding, setAdding] = useState(false);
+  const form = usePageDetail("detail");
+  const adding = form.value === "add";
   if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
@@ -83,10 +84,14 @@ export default function Players({ team, guild, today }: ViewProps) {
   if (!read.data) return <Pending />;
   const { count, groups, viewer } = read.data;
   const selected =
+    !adding &&
     detail.value &&
     groups.flatMap((g) => g.players).find((p) => p.personId === detail.value);
   const add = (
-    <Button variant="quiet" onClick={() => setAdding(true)}>
+    <Button
+      variant="quiet"
+      onClick={() => form.open("add", { player: undefined })}
+    >
       <Plus aria-hidden />
       {PLAYER_ADD}
     </Button>
@@ -117,7 +122,7 @@ export default function Players({ team, guild, today }: ViewProps) {
           guild={guild}
           csrf={today.csrf}
           team={team.id}
-          onClose={() => setAdding(false)}
+          onClose={form.close}
         />
       )}
     </>

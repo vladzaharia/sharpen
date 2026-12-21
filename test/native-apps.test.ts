@@ -52,6 +52,8 @@ describe("verified app domains", () => {
     ["stride", "/apps/player/schedule", "kit=bag&trip=game-g2"],
     ["stride", "/apps/player/settings", "preference=trips.drive&trip=game-g1"],
     ["rally", "/apps/gameday/team/players", "player=p1"],
+    ["rally", "/apps/gameday/team/players", "detail=add"],
+    ["rally", "/apps/gameday/team/subs", "detail=add&person=x1"],
     [
       "rally",
       "/apps/gameday/512ac50d-ab20-451e-b6cb-773256cd4ff7",
