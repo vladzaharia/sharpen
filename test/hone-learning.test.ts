@@ -8,6 +8,7 @@ import {
   expect,
   it,
 } from "vitest";
+import type { PlayerMe } from "../src/player/views";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { development, startingSkills } from "../src/team/coaching/development";
 import { clipLocation, saveEvidence } from "../src/team/coaching/evidence";
@@ -35,6 +36,7 @@ import {
 } from "../src/team/coaching/view";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
+import { saveTeamKind } from "../src/team/positions";
 import { setOverride } from "../src/team/ranks";
 import { modelVersion } from "../src/team/smartmatch/store";
 import { exerciseIds } from "../src/training/away/catalog";
@@ -528,6 +530,66 @@ describe("Practice against a focus", () => {
 });
 
 describe("Two-position players", () => {
+  it("keeps Stride settings in sync with each personal practice view and leaves the roster alone", async () => {
+    const user = { id: "a", name: "Skater", roles: [], permissions: "0" };
+    const me = async (id = user.id) =>
+      (await workshop().player({ ...user, id }, "me")) as PlayerMe;
+    const settings = async (id?: string) =>
+      (await me(id)).teams.map((team) => [team.id, team.coachingView]);
+    await workshop().bootstrap(guildId);
+    await db((sql) => {
+      seedTeam(sql, "u");
+      sql.exec(
+        "INSERT INTO team_players (team_id, person_id, added_by, added_at) VALUES ('u','t-a','t',0)",
+      );
+      saveTeamKind(sql, "t-a", "", "goalie", "self", "a");
+      saveTeamKind(sql, "t-a", "u", "skater", "ca", "c");
+    });
+    const net = { position: "goalie", revision: 0 };
+    const ice = { position: "skater", revision: 0 };
+    expect(await settings()).toEqual([
+      ["t", net],
+      ["u", undefined],
+    ]);
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES('u',1,1)",
+      );
+    });
+    expect(await settings()).toEqual([
+      ["t", net],
+      ["u", ice],
+    ]);
+    const change = {
+      action: "practice",
+      team: "t",
+      revision: net.revision,
+      requestId: crypto.randomUUID(),
+      change: { op: "position", position: "skater" },
+    };
+    const set = () => workshop().honePanel(user, "player", "t", change);
+    expect(await set()).toMatchObject({
+      result: {
+        practice: { position: "skater", usual: "goalie", revision: 1 },
+      },
+    });
+    await evictDurableObject(workshop());
+    expect(await set()).toMatchObject({
+      result: { practice: { revision: 1 } },
+    });
+    expect(await settings()).toEqual([
+      ["t", { ...ice, revision: 1 }],
+      ["u", ice],
+    ]);
+    expect((await me()).kind).toBe("goalie");
+    expect(await settings("b")).toEqual([["t", ice]]);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+      sql.exec("UPDATE team_hone SET plus_enabled=0 WHERE team_id='u'");
+    });
+    expect((await me()).teams.every((t) => !("coachingView" in t))).toBe(true);
+  });
+
   const mutate = async (
     change: PracticeChange,
     data?: HoneData,

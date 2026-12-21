@@ -439,10 +439,13 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       await button("Goalie reviews").click();
       await page.getByText("No goalie footage reviewed.").waitFor();
       assert.equal(await overall.count(), 0);
-      await visitHone(page, "Overview");
-      const goalie = button("Hone+ for Goalies");
+      await page
+        .locator(".app-nav")
+        .getByRole("link", { name: "Settings" })
+        .click();
+      const goalie = page.getByRole("switch", { name: "Hone+ for Goalies" });
       await goalie.waitFor();
-      assert.equal(await goalie.getAttribute("aria-pressed"), "true");
+      assert.ok(await goalie.isChecked());
     }
     assert.deepEqual(traffic.writes, []);
     assert.deepEqual(traffic.clips, []);

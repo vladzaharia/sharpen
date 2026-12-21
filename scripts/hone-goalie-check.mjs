@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { origin } from "./gameday-harness.mjs";
-import { visitHone } from "./hone-menu.mjs";
+import { setGoalie, visitHone } from "./hone-menu.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -24,16 +24,32 @@ export function checkGoalie(capture) {
     const id = staff ? "rally" : "stride";
     const skill = page.getByRole("combobox", { name: "Skill to build" });
     if (!staff) {
-      await button("Hone+ for Skaters").click();
-      await page.locator(".hone-views [aria-pressed=true]").waitFor();
+      assert.equal(
+        await page.getByRole("group", { name: "Coaching view" }).count(),
+        0,
+      );
       await heading("What to watch for");
       const skater = await skill.textContent();
       assert.equal(await add.count(), 0);
       await capture(t, "start-skater");
-      await button("Hone+ for Goalies").click();
+      const reads = traffic.reads;
+      await setGoalie(page, true);
+      assert.equal(traffic.reads, reads, "Settings doesn't fetch film");
+      await capture(t, "goalie-setting");
+      await page.reload();
+      await page
+        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
+        .waitFor();
+      await visitHone(page, "Overview");
       await add.waitFor();
       assert.equal(await button("My review").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
+      if (t.size[0] === "desktop") {
+        await visitHone(page, "TrainAway Training");
+        await heading("Goalie TrainAway");
+        await visitHone(page, "Overview");
+        await add.waitFor();
+      }
       await skill.click();
       const second = page.getByRole("option").nth(1);
       const choice = await second.textContent();
@@ -45,8 +61,12 @@ export function checkGoalie(capture) {
       assert.ok(title);
       await page.goto(playerUrl(origin));
       await page
-        .getByRole("link", { name: "Goalie training", exact: true })
+        .getByRole("link", { name: "OnIce Training", exact: true })
         .waitFor();
+      assert.equal(
+        await page.getByRole("link", { name: "Goalie training" }).count(),
+        0,
+      );
       assert.equal(
         await page.locator(".player-board__drill b").textContent(),
         title,
@@ -57,15 +77,20 @@ export function checkGoalie(capture) {
       await page.getByText("No goalie footage reviewed.").waitFor();
       await heading("What to watch for");
       await capture(t, "start-findings");
+      await setGoalie(page, false);
       await visitHone(page, "Overview");
-      await button("Hone+ for Skaters").click();
       await add.waitFor({ state: "hidden" });
       assert.equal(await skill.textContent(), skater);
-      await button("Hone+ for Goalies").click();
+      if (t.size[0] === "desktop") {
+        await visitHone(page, "TrainAway Training");
+        await heading("Skater TrainAway");
+      }
+      await setGoalie(page, true);
+      await visitHone(page, "Overview");
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(
         traffic.writes.map((w) => w.action === "practice" && w.change.op),
-        ["position", "position", "goal", "position", "position"],
+        ["position", "goal", "position", "position"],
       );
     }
     await add.click();

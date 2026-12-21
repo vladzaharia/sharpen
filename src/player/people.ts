@@ -1,6 +1,7 @@
 import { hollowSize } from "../emojis";
 import { HOLLOW_CATALOG } from "../hollows";
 import { opponentLogoPath } from "../team/card";
+import { coachingView } from "../team/coaching/practice";
 import { cannotContact } from "../team/contact";
 import { ownDiscipline } from "../team/discipline-own";
 import { testDmAvailableAtMs } from "../team/dm-messages";
@@ -382,16 +383,22 @@ export function meView(ctx: PlayerCtx, params: { season?: string }): PlayerMe {
     ...(testDmAvailableAt > ctx.now ? { testDmAvailableAt } : {}),
     positions: skaterPositions(ctx.sql, me, null),
     ...claimsOf(ctx, me),
-    teams: teams.map((t) => ({
-      ...t,
-      role: roleOn(ctx, t.id),
-      ...honeTier(lineupSettings(ctx.sql, t.id)),
-      numeral:
-        memberships.find((team) => team.id === t.id)?.numeral || fallback,
-      logo: marks.get(t.id)?.logo ?? null,
-      color: marks.get(t.id)?.color,
-      jerseyColors: marks.get(t.id)?.jerseyColors,
-    })),
+    teams: teams.map((t) => {
+      const tier = honeTier(lineupSettings(ctx.sql, t.id));
+      const view =
+        tier.hone === "plus" && coachingView(ctx.sql, t.id, ctx.actorId, me);
+      return {
+        ...t,
+        role: roleOn(ctx, t.id),
+        ...tier,
+        ...(view && { coachingView: view }),
+        numeral:
+          memberships.find((team) => team.id === t.id)?.numeral || fallback,
+        logo: marks.get(t.id)?.logo ?? null,
+        color: marks.get(t.id)?.color,
+        jerseyColors: marks.get(t.id)?.jerseyColors,
+      };
+    }),
     phone: phoneFor(ctx.sql, me, me, NO_ROLES),
     prefs: {
       ...playerPrefs(ctx.sql, me, ctx.teamOn === false ? undefined : ctx.now),

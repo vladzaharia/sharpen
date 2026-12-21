@@ -482,6 +482,7 @@ export type PlayerProfile = GameDayFlag & {
 /** A team of mine with my own role and jersey number there. */
 export type MyTeam = PlayerTeam & {
   hone?: "training" | "plus";
+  coachingView?: { position: PlayerKind; revision: number };
   color?: string;
   jerseyColors?: import("../core/jerseys").JerseyColors;
   role: "captain" | "alternate" | null;
