@@ -1,4 +1,4 @@
-import { Dumbbell, Play, Plus, Shuffle, Trash2 } from "lucide-react";
+import { BookOpen, Dumbbell, Play, Plus, Shuffle, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   Button,
@@ -70,6 +70,10 @@ export function QuickActions({ state, send, busy, open }: Tools) {
       <Button disabled={busy} onClick={() => open("routines")}>
         <Dumbbell size={18} aria-hidden />
         My routines
+      </Button>
+      <Button disabled={busy} onClick={() => open("guide")}>
+        <BookOpen size={18} aria-hidden />
+        Workout guide
       </Button>
     </div>
   );

@@ -31,7 +31,7 @@ import { Hub } from "./hub";
 import { draftExample, learningVisit } from "./learning";
 import { ReplayAccess } from "./replay/access";
 import { type Origin, saveOrigin } from "./return";
-import type { FilmExample } from "./review/model";
+import type { FilmExample, ReviewProps } from "./review/model";
 import { WatchTraining } from "./watch";
 
 const Focus = lazy(async () => ({
@@ -238,6 +238,28 @@ function Workspace({
   };
   const home = <Hub {...shared} picker={picker} />;
   const plus = data.plus && data.hone;
+  const review = (
+    target: Pick<
+      ReviewProps,
+      "data" | "game" | "player" | "example" | "reports" | "opponentRef"
+    >,
+    start: ReviewProps["start"] = "review",
+  ) => (
+    <Review
+      {...target}
+      staff={staff}
+      start={start}
+      busy={busy}
+      clip={clip}
+      onBack={back}
+      resume={resume}
+      openVisit={(target, fromReview) => navigate({ ...target, fromReview })}
+      practice={(page, detail, fromReview) =>
+        navigate({ page, detail, fromReview })
+      }
+      dispute={write}
+    />
+  );
   const screen = () => {
     // Old bookmarks and widget links must follow the current app’s role.
     if (staff && (page === "log" || page === "away")) return home;
@@ -278,11 +300,8 @@ function Workspace({
       return (
         <Learn
           key={page}
+          review={review}
           {...shared}
-          coach={(filters) => {
-            leave();
-            navigate({ page: "coaching", detail: "goalie", filters });
-          }}
           filters={stack.at(-1)?.filters ?? {}}
           change={(filter) => navigate({ filter })}
           page={page}
@@ -422,31 +441,16 @@ function Workspace({
             <Button onClick={back}>Back</Button>
           </div>
         );
-      return (
-        <Review
-          data={data}
-          staff={staff}
-          start={page === "example" ? "review" : page}
-          example={selected}
-          opponentRef={
-            page === "scouting" || page === "matchups" ? detail : undefined
-          }
-          game={page === "example" ? selected?.game : game}
-          player={player}
-          clip={clip}
-          onBack={back}
-          resume={resume}
-          openFocus={(detail, fromReview) =>
-            navigate({ page: "focus", detail, fromReview })
-          }
-          openReplay={(target, fromReview) =>
-            navigate({ ...target, fromReview })
-          }
-          practice={(page, detail, fromReview) =>
-            navigate({ page, detail, fromReview })
-          }
-          dispute={write}
-        />
+      return review(
+        {
+          data,
+          example: selected,
+          opponentRef:
+            page === "scouting" || page === "matchups" ? detail : undefined,
+          game: page === "example" ? selected?.game : game,
+          player,
+        },
+        page === "example" ? "review" : page,
       );
     }
     return home;

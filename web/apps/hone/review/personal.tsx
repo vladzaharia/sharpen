@@ -15,6 +15,15 @@ import {
 } from "../../../../src/team/coaching/practice-reads";
 import { briefing, sampleLabel } from "../../../../src/team/coaching/reads";
 import {
+  shirtColors,
+  validColor,
+} from "../../../../src/team/coaching/replay-print";
+import {
+  personalSession,
+  reviewHistory,
+  reviewRange,
+} from "../../../../src/team/coaching/review-summary";
+import {
   type Finding,
   isRisk,
   teaching,
@@ -30,12 +39,13 @@ import {
   skaterLine,
 } from "../../../brand/game-figures";
 import { dayLabel, plural, stamp } from "../../../team/format";
-import { opportunityFor } from "../learning";
+import { Example, suggested } from "../learn/team-film";
+import { learningVisit, opportunityFor } from "../learning";
 import { coachingSetup, drillFor } from "../training-choice";
 import { Control } from "./control";
 import { Drill, Examples, Findings, FindingTitle } from "./findings";
 import { GameCues } from "./focus";
-import { IceDetails, IceHistory, Measured } from "./measurements";
+import { IceDetails, Measured } from "./measurements";
 import {
   counter,
   type DateRow,
@@ -51,6 +61,7 @@ import {
   type Surface,
   scout,
 } from "./model";
+import { Overall } from "./overall";
 import styles from "./personal.css?url";
 import { opponentCues } from "./preparation";
 
@@ -65,35 +76,45 @@ export function GamePicker({
   game,
   change,
   all,
+  overall,
+  showLabel,
+  disabled,
 }: {
   games: DateRow[];
   game?: string;
   change: (id?: string) => void;
   all?: string;
+  overall?: boolean;
+  showLabel?: boolean;
+  disabled?: boolean;
 }) {
   if (!games.length) return null;
-  if (games.length === 1 && games[0] && !all) {
+  if (games.length === 1 && games[0] && !all && !overall) {
     return (
       <p className="hr-meta">
         {games[0].title} · {stamp(games[0].at)}
       </p>
     );
   }
+  const when = recordingDates(games.map((g) => g.at));
   if (!all) {
     return (
       <SelectField
         label="Game"
-        hideLabel
-        options={games.map((g) => ({
-          value: g.id,
-          label: `${stamp(g.at)} · ${g.title}`,
-        }))}
+        hideLabel={!showLabel}
+        disabled={disabled}
+        options={[
+          ...(overall ? [{ value: "", label: "Overall" }] : []),
+          ...games.map((g) => ({
+            value: g.id,
+            label: `${when(g.at)} · ${g.title}`,
+          })),
+        ]}
         value={game ?? ""}
-        onValueChange={change}
+        onValueChange={(id) => change(id || undefined)}
       />
     );
   }
-  const when = recordingDates(games.map((g) => g.at));
   return (
     <Field label="Game">
       <Options
@@ -479,22 +500,88 @@ export function PlayerReview({
   player?: string;
   game?: string;
 }) {
-  const { data, staff, open, select, report } = surface;
+  const { data, staff, open, select, report, reports } = surface;
   const id = staff ? player : data.practice.self?.id;
   const self = staff ? (id ? person(data, id) : undefined) : data.practice.self;
   const subject: Subject =
     staff && id ? { kind: "player", id } : { kind: "personal" };
-  const reviews = data.reviews?.filter((r) => r.personId === id) ?? [];
-  const all = resolve(data, subject).findings ?? [];
-  const last = staff ? null : data.last;
-  const dates = gameDates(all, reviews);
-  const reviewed = dates[0];
+  const reviews =
+    reports?.reviews ??
+    reviewHistory(data, staff)?.filter((r) => r.personId === id) ??
+    [];
+  const all =
+    reports?.readings ??
+    resolve(data, subject).findings?.filter(
+      (f) => f.seen > 0 && topics[f.key].kind !== "scout",
+    ) ??
+    [];
+  const last = staff || reports?.goalies ? null : data.last;
+  const reviewed = gameDates(all, reviews);
+  const dates = [...reviewed];
   if (last && !dates.some((g) => g.id === last.id)) {
     dates.push({ id: last.id, title: last.title, at: last.startsAt });
     dates.sort((a, b) => b.at - a.at);
   }
-  const date = game ? dates.find((d) => d.id === game) : (reviewed ?? dates[0]);
   if (staff && (!id || !self)) return <Empty>Player review unavailable</Empty>;
+  const header = (name: string, detail?: string, date?: DateRow) => {
+    const jersey = reviewJersey(
+      date ? [date] : reviewed,
+      all,
+      reviews,
+      self?.number,
+    );
+    const recap = date && reviews.find((r) => r.gameId === date.id);
+    const session = recap && personalSession(surface, recap);
+    const color =
+      jersey?.color ??
+      (session && jersey && validColor(session.myColor)
+        ? shirtColors[session.myColor]
+        : undefined);
+    return (
+      <header className="hr-grid hr-bio">
+        {reports?.picker || (
+          <Identity
+            number={jersey?.number}
+            name={name}
+            self={!staff}
+            detail={[color, detail].filter(Boolean).join(" · ")}
+          />
+        )}
+        <GamePicker
+          showLabel={!!reports?.picker}
+          disabled={surface.busy}
+          games={dates}
+          overall={!!reviewed.length}
+          game={date?.id}
+          change={(game) => select({ name: "review", player, game })}
+        />
+        {reports?.picker && (
+          <span className="hr-meta hr-scope">
+            {[date && jersey && `#${jersey.number}`, color, detail]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
+      </header>
+    );
+  };
+  if (!game && reviewed.length) {
+    const range = reviewRange(reviewed);
+    return (
+      <div className="hr-grid hr-personal">
+        <PersonalStyles />
+        {header(self?.name ?? reviews[0]?.name ?? "Player", range)}
+        <Overall
+          subject={subject}
+          reviews={reviews}
+          findings={all}
+          dates={reviewed}
+          surface={surface}
+        />
+      </div>
+    );
+  }
+  const date = game ? dates.find((d) => d.id === game) : dates[0];
   if (!date)
     return (
       <Empty>
@@ -505,7 +592,6 @@ export function PlayerReview({
   const destination = playerReplay(data, staff, date.id, review);
   const facts = review && filmFacts(review);
   const recent = date.id === last?.id ? last : null;
-  const jersey = reviewJersey([date], all, reviews, self?.number);
   const findings = forGame(all, date.id);
   const confirmed = review?.role ?? (findings[0] && roleOf(findings[0]));
   const role =
@@ -519,25 +605,15 @@ export function PlayerReview({
   const improve = (f: Finding) =>
     isRisk(f.key) ? f.hits > 0 : f.hits < f.seen;
   const official = review ? review.official : recent?.official;
+  const session = review && personalSession(surface, review);
+  const example = session && suggested(surface, [session], true);
   const onReport =
     !staff && (!!review || findings.length > 0) && report(date.id);
 
   return (
     <div className="hr-grid hr-personal">
       <PersonalStyles />
-      <header className="hr-grid hr-bio">
-        <Identity
-          number={jersey?.number}
-          name={review?.name ?? self?.name ?? "My review"}
-          self={!staff}
-          detail={[jersey?.color, role].filter(Boolean).join(" · ")}
-        />
-        <GamePicker
-          games={dates}
-          game={date.id}
-          change={(game) => select({ name: "review", player, game })}
-        />
-      </header>
+      {header(review?.name ?? self?.name ?? "Player", role, date)}
       {(review || official) && (
         <div className="hr-grid hr-overview">
           {review && facts && (
@@ -549,9 +625,25 @@ export function PlayerReview({
       <div className="hr-stack">
         {!staff && <GameCues surface={surface} game={date.id} />}
         {surface.replay && destination && (
-          <Button onClick={() => surface.replay?.(destination)}>
-            Watch replay
-          </Button>
+          <div className="hr-lesson-actions">
+            <Button onClick={() => surface.replay?.(destination)}>
+              Watch replay
+            </Button>
+            {session && surface.visit && (
+              <Button
+                onClick={() =>
+                  surface.visit?.({
+                    page: "scrimmages",
+                    game: session.date,
+                    detail: String(session.myNumber),
+                    followMine: true,
+                  })
+                }
+              >
+                Shift chart
+              </Button>
+            )}
+          </div>
         )}
         <Coaching
           surface={surface}
@@ -570,6 +662,19 @@ export function PlayerReview({
         {review && facts && (
           <IceDetails key={review.gameId} review={review} facts={facts} />
         )}
+        {example && surface.learn && (
+          <Example
+            item={example.item}
+            staff={staff}
+            practice={surface.learn}
+            jump={
+              surface.visit
+                ? (source, study) =>
+                    surface.visit?.(learningVisit(source, study))
+                : undefined
+            }
+          />
+        )}
         {id && (
           <Control times={data.evidence?.times} game={date.id} player={id} />
         )}
@@ -587,13 +692,6 @@ export function PlayerReview({
           findings={rest.filter(improve)}
           open={open}
         />
-        {review && (
-          <IceHistory
-            review={review}
-            reviews={reviews}
-            open={(game) => open({ name: "review", player, game })}
-          />
-        )}
         {focus && review && (
           <Report surface={surface} review={review} focus={focus} />
         )}

@@ -13,6 +13,7 @@ import {
 } from "../../../../src/team/coaching/reads";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
+import { relatedSkill } from "../../../../src/training/skills";
 import { summaries } from "../../../../src/training/summary";
 import { dayLabel } from "../../../team/format";
 import { opportunityFor } from "../learning";
@@ -209,6 +210,9 @@ export function Film({
   const goalie = counter(key, subject);
   const { action, drill } = goalie ?? topic;
   const setup = drillFor(key, !!goalie);
+  const skill =
+    (subject.kind === "personal" || subject.kind === "player") &&
+    relatedSkill(drill, topic.kind === "goalie");
   const response = goalie
     ? "In net"
     : scouting
@@ -278,6 +282,16 @@ export function Film({
             {pair?.drill === drill && pair.transfer && <p>{pair.transfer}</p>}
           </div>
           <Drill practice={practice} drill={drill} setup={setup} />
+          {skill && surface.visit && (
+            <Button
+              onClick={() =>
+                surface.visit?.({ page: "path", detail: skill.id })
+              }
+            >
+              {skill.title}
+              <ArrowRight size={16} aria-hidden />
+            </Button>
+          )}
           {!absent && card && surface.learn && (
             <Button onClick={() => surface.learn?.(card.id)}>
               Practice from film

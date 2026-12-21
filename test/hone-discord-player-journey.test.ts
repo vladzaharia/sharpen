@@ -325,11 +325,17 @@ describe("Private scrimmage jerseys in Discord", () => {
     const ask = await click(old.id(mismatch));
     expect(ask.text).toContain("#8 · Blue");
     const reviews = await click((await training()).id("My review"));
+    expect(reviews.text).toContain("Next shift");
+    expect(reviews.url("Full review").searchParams.has("game")).toBe(false);
+    expect(reviews.has("Wrong player?")).toBe(false);
+    expect(reviews.has("Practice a drill")).toBe(true);
     const review = await click(
       reviews.id("Choose a game"),
       userId,
       reviews.options("Choose a game")[1]?.value,
     );
+    expect(review.text).not.toContain("Next shift");
+    expect((await click(review.id("Overall"))).text).toBe(reviews.text);
     const confirm = await click(review.id(mismatch));
     await db((sql) => {
       sql.exec(

@@ -1,10 +1,6 @@
-import { Play } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
-import {
-  recordingDates,
-  trainingPosition,
-} from "../../../../src/team/coaching/practice-reads";
+import { Button, ListRow, RowList } from "../../../../packages/ui/src";
+import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   chapterCount,
@@ -16,90 +12,23 @@ import {
   scrimmageKey,
   sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
-import type { Recap } from "../../../../src/team/coaching/view";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
 import { dayLabel, plural } from "../../../team/format";
 import { Figure } from "../away/figure";
 import { clock, iceTime } from "../data";
-import { currentFocus } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { replayClock } from "../replay/clock";
 import { scoring } from "../scrimmages/score";
 import styles from "./recordings.css?url";
+import { Example, suggested } from "./team-film";
 import type { Props } from "./types";
 
 type FilmProps = Pick<
   Props,
   "data" | "staff" | "go" | "jump" | "busy" | "page"
 >;
-
-// Only the viewer's confirmed assignment on this recording supplies shift
-// context. A roster number or a matching number on another date cannot.
-export function personalSession({ data, staff }: FilmProps, recap: Recap) {
-  if (
-    staff ||
-    recap.role !== "skater" ||
-    recap.personId !== data.practice.self?.id
-  )
-    return;
-  return data.scrimmages?.sessions.find(
-    (s) =>
-      scrimmageKey(s.date) === recap.gameId &&
-      s.startsAt === recap.startsAt &&
-      s.myNumber === recap.number &&
-      s.skaters.some((p) => p.number === s.myNumber),
-  );
-}
-
-type ExampleSource = {
-  item: ScrimmageResource;
-} & (
-  | { session: Scrimmage; game?: never }
-  | { game: ReplayListing; session?: never }
-);
-
-// A selected report never borrows the example from a different recording.
-// Otherwise respect the viewer's focus and the guide's ordering across dates.
-function suggested(
-  { data, staff }: FilmProps,
-  sessions: Scrimmage[],
-  dated: boolean,
-): ExampleSource | undefined {
-  const guide = data.learning;
-  if (!guide) return;
-  const role = dated ? "skater" : trainingPosition(data, staff);
-  const focus = currentFocus(data, staff)?.card;
-  const archive = new Map(
-    sessions.flatMap((session) =>
-      scrimmageResources(session, guide).map(
-        (item) => [item.card, { session, item }] as const,
-      ),
-    ),
-  );
-  for (const card of focus ? [focus, ...guide.cards] : guide.cards) {
-    if (card.role !== role) continue;
-    const entry = archive.get(card);
-    if (entry) return entry;
-    if (dated || (card.source !== "play" && card.source !== "highlight"))
-      continue;
-    const sample = card.samples[0];
-    const jump = sample?.jump;
-    if (!sample || card.samples.length !== 1 || jump?.kind !== "replay")
-      continue;
-    const game = data.replays?.find(
-      (g) =>
-        g.game === sample.game &&
-        g.id === jump.id &&
-        g.startsAt === sample.startsAt &&
-        jump.at >= 0 &&
-        jump.at < g.seconds &&
-        (g.kind !== "scrimmage" || role === "skater"),
-    );
-    if (game) return { game, item: { card, jump } };
-  }
-}
 
 function sessionInfo(session: Scrimmage, staff: boolean) {
   const skater =
@@ -236,50 +165,6 @@ function Practice({
   );
 }
 
-function Example({
-  item,
-  props,
-  date,
-}: {
-  date?: number;
-  item: ScrimmageResource;
-  props: FilmProps;
-}) {
-  const { card, jump: moment, shift } = item;
-  const { jump, staff, busy, go } = props;
-  return (
-    <section className="hp-stack hp-sessions">
-      <div className="hl-heading">
-        <h2>Team film</h2>
-        {!staff && shift !== undefined && (
-          <span className="hp-meta">During your shift {shift}</span>
-        )}
-      </div>
-      <Panel className="hl-session">
-        <h3>
-          {date !== undefined && <>{dayLabel(date)} · </>}
-          {card.title}
-        </h3>
-        <p>{card.lesson.cue}</p>
-        <div className="hp-actions">
-          {jump && (
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => jump(moment, card.id)}
-            >
-              <Play size={16} aria-hidden /> Watch {replayClock(moment.at)}
-            </Button>
-          )}
-          <Button disabled={busy} onClick={() => go("focus", card.id)}>
-            Practice from film
-          </Button>
-        </div>
-      </Panel>
-    </section>
-  );
-}
-
 function Replays({
   games,
   busy,
@@ -366,7 +251,14 @@ export function Recordings({
       )}
       {coaching && selected ? (
         <div className="hp-columns hl-recordings hl-coaching">
-          <Example item={selected.item} props={props} date={date} />
+          <Example
+            item={selected.item}
+            staff={props.staff}
+            jump={props.jump}
+            busy={props.busy}
+            practice={(id) => props.go("focus", id)}
+            date={date}
+          />
           <Practice card={selected.item.card} props={props} />
           {dates}
         </div>
@@ -374,7 +266,14 @@ export function Recordings({
         <div className="hp-columns hl-recordings">
           {dates}
           {selected ? (
-            <Example item={selected.item} props={props} date={date} />
+            <Example
+              item={selected.item}
+              staff={props.staff}
+              jump={props.jump}
+              busy={props.busy}
+              practice={(id) => props.go("focus", id)}
+              date={date}
+            />
           ) : !session ? (
             <Replays {...props} games={replays} />
           ) : null}

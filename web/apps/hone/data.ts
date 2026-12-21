@@ -5,7 +5,7 @@ import { get, workspaceKey } from "../../client";
 import type { Search } from "../../router";
 import { drillBookmark } from "./bookmark";
 import type { Filters } from "./learn/types";
-import type { FilmExample, PlayerReplay, ReviewReturn } from "./review/model";
+import type { FilmExample, ReviewReturn } from "./review/model";
 
 export type LearnPage = "goalies" | "path" | "findings" | "coaching" | "watch";
 export type Screen =
@@ -149,8 +149,7 @@ export function honeHistory(
     | "back"
     | Visit
     | { fromScrimmage: ScrimmageReturn; destination: Visit }
-    | { page: number | "focus"; detail?: string; fromReview: ReviewReturn }
-    | (PlayerReplay & { fromReview: ReviewReturn })
+    | (Visit & { fromReview: ReviewReturn })
     | { page: number | "focus"; detail: string; fromReplay: ReplayReturn }
     | { filter: Filters }
     | { choose: string; recording?: string },
@@ -176,7 +175,14 @@ export function honeHistory(
   if (typeof next === "object" && "filter" in next) {
     const current = stack.at(-1);
     return current
-      ? [...stack.slice(0, -1), { ...current, filters: next.filter }]
+      ? [
+          ...stack.slice(0, -1),
+          {
+            ...current,
+            filters: next.filter,
+            ...(current.resume && { resume: undefined }),
+          },
+        ]
       : stack;
   }
   if (typeof next === "object" && "fromReplay" in next) {

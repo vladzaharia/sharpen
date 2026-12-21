@@ -1,29 +1,69 @@
+import type { ReactNode } from "react";
 import { Button } from "../../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../../src/copy";
+import { sample } from "../../../../src/team/coaching/practice-reads";
 import { skills } from "../../../../src/training/skills";
 import { Heading } from "../practice/drill";
 import practice from "../practice/practice.css?url";
 import { useOrigin } from "../return";
+import type { ReviewProps } from "../review/model";
 import { SkillDetail } from "./ice";
 import style from "./learn.css?url";
-import { Reports } from "./reports";
+import { Reports, reportScope } from "./reports";
 import type { Props } from "./types";
 import { Video } from "./video";
 
-export function Learn(props: Props) {
+export function Learn({
+  review,
+  ...props
+}: Props & {
+  review: (
+    target: Pick<ReviewProps, "data" | "player" | "game" | "reports">,
+  ) => ReactNode;
+}) {
   const { data, page, staff, detail, onBack, busy, go } = props;
   const ref = useOrigin(props.origin);
   const skill = skills.find((p) => p.id === detail);
+  const plus = data.plus && data.hone;
+  const report =
+    plus && (page === "findings" || page === "coaching" || page === "goalies")
+      ? reportScope(props)
+      : undefined;
+  const profile = report?.subject;
+  if (
+    (page === "findings" || page === "goalies") &&
+    report &&
+    profile &&
+    profile.subject.kind !== "team" &&
+    (!props.filters.game || sample(profile, props.filters.game).date)
+  ) {
+    return review({
+      data,
+      player:
+        profile.subject.kind === "player" ? profile.subject.id : undefined,
+      game: props.filters.game,
+      reports: {
+        picker: report.picker,
+        team: report.team,
+        goalies: report.goalies,
+        readings: profile.findings,
+        reviews: profile.reviews,
+      },
+    });
+  }
   const title = {
     goalies: "Goalie review",
     path: skill?.title ?? "Skills",
-    findings: "Findings",
+    findings:
+      !staff &&
+      report?.key === "recordings" &&
+      !props.filters.game &&
+      !props.filters.topic
+        ? "Team film"
+        : "Findings",
     coaching: "What to practice",
     watch: "Reviewed clips",
   }[page];
-  const plus = data.plus && data.hone;
-  const report =
-    plus && (page === "findings" || page === "coaching" || page === "goalies");
   const heading = (
     <Heading title={title} back={onBack} busy={busy}>
       {page === "watch" && plus && staff && (
@@ -40,7 +80,7 @@ export function Learn(props: Props) {
       <link rel="stylesheet" href={practice} precedence="hone-practice" />
       <link rel="stylesheet" href={style} precedence="hone-learn" />
       {report ? (
-        <Reports {...props} heading={heading} />
+        <Reports {...props} scope={report} heading={heading} />
       ) : page === "watch" && plus ? (
         <Video {...props} heading={heading} />
       ) : (

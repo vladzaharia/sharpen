@@ -24,7 +24,12 @@ function controls({ page }) {
     await button("Back").click();
     await heading(name);
   };
-  return { button, heading, select, back };
+  /** @param {RegExp} name */
+  const audience = async (name) => {
+    await select("Team or player").click();
+    await page.getByRole("option", { name }).click();
+  };
+  return { button, heading, select, back, audience };
 }
 
 /** @param {Shot} capture */
@@ -183,6 +188,89 @@ export function checkDraft(capture) {
 }
 
 /** @param {Shot} capture */
+export function checkProgress(capture) {
+  /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
+  return async function progress(t, traffic, { staff, goalie }) {
+    const { page } = t;
+    const { select, heading, button } = controls(t);
+    await visitHone(page, "Findings");
+    if (staff) await controls(t).audience(/Kim Lee/);
+    const summary = page.getByRole("region", { name: "Overall review" });
+    await summary.waitFor();
+    const notes = (await summary.locator(".hr-advice").textContent()) ?? "";
+    assert.match(notes, /Progress[\s\S]*13 of 15[\s\S]*up from 5 of 15/);
+    assert.match(notes, /What to watch[\s\S]*8 of 15[\s\S]*down from 13 of 15/);
+    assert.match(notes, goalie ? /Next shot/ : /Next shift/);
+    const dates = summary.getByRole("list", { name: "By game" });
+    assert.equal(await dates.getByRole("button").count(), 6);
+    assert.match(
+      (await dates.getByRole("listitem").first().textContent()) ?? "",
+      goalie ? /Pucks held · 3 of 5/ : /Wall receptions · 3 of 5/,
+    );
+    const timed = summary.locator(".game-figures div").first();
+    assert.equal(
+      await timed.locator("dt").textContent(),
+      staff ? "Games timed" : "Games",
+    );
+    assert.equal(await timed.locator("dd").textContent(), staff ? "3" : "6");
+    await capture(t, goalie ? "progress-goalie" : "progress-skater");
+    const wrapped = await summary
+      .locator(".game-figures strong")
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return (
+              range.getClientRects().length > 1 ||
+              n.scrollWidth > (n.parentElement?.clientWidth ?? 0) + 1
+            );
+          })
+          .map((n) => n.textContent),
+      );
+    assert.deepEqual(wrapped, []);
+    const game = select("Game");
+    await game.click();
+    await page.getByRole("option", { name: /Wolves/ }).click();
+    await page.locator(".hr-lead").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: "Video estimates" }).count(),
+      staff ? 0 : 1,
+    );
+    assert.equal(await summary.count(), 0);
+    assert.match(
+      (await page.locator(".hr-lead").textContent()) ?? "",
+      /2 of 5/,
+    );
+    assert.equal(await button("Watch clip").count(), 0);
+    await capture(t, goalie ? "dated-goalie" : "dated-skater");
+    await game.click();
+    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await summary.waitFor();
+    assert.equal(await summary.locator(".hr-advice").textContent(), notes);
+    if (staff) {
+      await controls(t).audience(/Blue Team/);
+      await heading("Findings");
+      assert.equal(await summary.count(), 0);
+      await controls(t).audience(/Kim Lee/);
+      await summary.waitFor();
+      assert.equal(await game.textContent(), "Overall");
+    }
+    await dates.getByRole("button").last().click();
+    await page.locator(".hr-lead").waitFor();
+    assert.match((await game.textContent()) ?? "", /Wolves/);
+    await game.click();
+    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await summary.waitFor();
+    await controls(t).back(staff ? "Team coaching" : "My coaching");
+    assert.deepEqual(traffic.replays, []);
+    assert.deepEqual(traffic.clips, []);
+    assert.deepEqual(traffic.writes, []);
+    assert.deepEqual(t.errors, []);
+  };
+}
+
+/** @param {Shot} capture */
 export function checkCoaching(capture) {
   /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
   return async function coaching(t, traffic, { staff }) {
@@ -191,38 +279,67 @@ export function checkCoaching(capture) {
     const home = staff ? "Team coaching" : "My coaching";
     const id = staff ? "rally" : "stride";
     await visitHone(page, "Findings");
-    await heading("Findings");
-    const audience = select(staff ? "Team or player" : "Review");
-    await audience.waitFor();
-    if (staff) await audience.selectOption({ index: 1 });
-    else assert.equal(await audience.inputValue(), "personal");
-    await select("Footage").selectOption("old");
-    await page.getByText("2 of 3", { exact: true }).waitFor();
-    assert.equal(await button("Watch clip").count(), 0);
-    await button("History").click();
-    await heading("Film room");
-    await back("Findings");
-    assert.equal(await select("Footage").inputValue(), "old");
-    await select("Footage").selectOption("");
-    await page.getByText("3 of 5", { exact: true }).waitFor();
+    const title = staff ? "Player review" : "My review";
+    if (staff) {
+      await heading("Findings");
+      await controls(t).audience(/Kim Lee/);
+    }
+    await heading(title);
+    const period = select("Game");
+    const summary = page.getByRole("region", { name: "Overall review" });
+    const overall = async () => {
+      await summary.waitFor();
+      assert.equal(await period.textContent(), "Overall");
+      await summary.getByText("3 of 5", { exact: true }).waitFor();
+      assert.equal(await page.locator(".hr-overview").count(), 0);
+    };
+    await overall();
     await capture(t, `${id}-findings`);
+    await period.click();
+    await page.getByRole("option", { name: /Falcons/ }).click();
+    await page.getByText("2 of 3", { exact: true }).waitFor();
+    assert.equal(await summary.count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: /^Watch / }).count(),
+      0,
+    );
+    await button("History and examples").click();
+    await heading("Film room");
+    await back(title);
+    assert.match((await period.textContent()) ?? "", /Falcons/);
+    await period.click();
+    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await overall();
     const byGame = page
       .getByRole("list", { name: "By game" })
       .getByRole("button");
     assert.equal(await byGame.count(), 2);
     await byGame.last().press("Enter");
-    await heading("Film room");
-    await back("Findings");
-    assert.equal(await select("Footage").inputValue(), "");
+    await page.getByText("2 of 3", { exact: true }).waitFor();
+    assert.match((await period.textContent()) ?? "", /Falcons/);
+    await back(title);
+    await overall();
     assert.equal(
       await byGame.last().evaluate((e) => e === document.activeElement),
       true,
     );
+    if (!staff) {
+      await button("Team findings").click();
+      await heading("Findings");
+      await select("Footage").waitFor();
+      await back(title);
+      await overall();
+    }
+    await button("Staggered entry").click();
+    await heading("Staggered entry");
+    await back(title);
+    await overall();
     assert.deepEqual(traffic.clips, []);
-    await button("Watch clip").click();
+    await button("Watch clip · On-time entries").click();
     await page.locator('video[src^="blob:"][aria-label*="Improve"]').waitFor();
     assert.deepEqual(traffic.clips, ["second"]);
-    await back("Findings");
+    await back(title);
+    await overall();
     await back(home);
     await visitHone(page, "Coaching");
     await heading("What to practice");
@@ -347,13 +464,27 @@ export function checkNet(capture) {
     await button("Goalie review").click();
     await heading("Goalie review");
     await heading("In net");
-    const markers = page.locator(".hl-reading .ui-progress-label");
+    const period = select("Game");
+    assert.equal(await period.textContent(), "Overall");
+    const markers = page.locator(".hr-trend strong > :first-child");
     assert.deepEqual(await markers.allTextContents(), [
       "Set at release",
       "Pucks held",
       "Second efforts",
     ]);
     await capture(t, `${id}-goalies`);
+    await period.click();
+    await page.getByRole("option", { name: /Falcons/ }).click();
+    await heading("Set at release");
+    assert.equal(await page.locator(".hr-overall").count(), 0);
+    await button("Across and set").click();
+    await heading("Across and set");
+    await back("Goalie review");
+    assert.match((await period.textContent()) ?? "", /Falcons/);
+    assert.equal(await page.locator(".hr-overall").count(), 0);
+    await period.click();
+    await page.getByRole("option", { name: "Overall", exact: true }).click();
+    await heading("In net");
     const history = button("History · Second efforts");
     await history.press("Enter");
     await heading("Film room");
@@ -460,6 +591,11 @@ export function checkAway(capture) {
       assert.equal(roles.filter((r) => r === role).length, 14);
     if (t.size[0] === "phone") {
       await capture(t, `${name}-large-workouts`);
+      assert.ok(
+        await button("My plan")
+          .getByText("My plan", { exact: true })
+          .isVisible(),
+      );
       assert.equal(await page.locator(".hp-minutes:visible").count(), 28);
       await page.evaluate(() =>
         document.documentElement.style.removeProperty("font-size"),
@@ -467,6 +603,29 @@ export function checkAway(capture) {
       await page.setViewportSize({ width: t.size[1], height: t.size[2] });
     }
     await capture(t, `${name}-workouts`);
+    const beforeGuide = traffic.writes.length;
+    await button("Workout guide").click();
+    await heading("Workout guide");
+    await capture(t, `${name}-workout-guide`);
+    await button("Move").click();
+    await button("Change angle").click();
+    assert.equal(
+      await page.getByRole("slider", { name: "Movement" }).inputValue(),
+      "50",
+    );
+    await capture(t, `${name}-guide-movement`);
+    await landscape(t, "Move");
+    await button("Open Bird dog").click();
+    await heading("Bird dog");
+    await back("Workout guide");
+    await button("Build workout").click();
+    await heading("Build workout");
+    await back("Workout guide");
+    await button("My routines").click();
+    await heading("My routines");
+    await back("Workout guide");
+    await back(workouts);
+    assert.equal(traffic.writes.length, beforeGuide);
     await button("Skills").click();
     await heading("11 skills");
     await capture(t, `${name}-away-skills`);
@@ -651,6 +810,8 @@ export function checkWorkout(capture) {
       true,
     );
     await page.reload();
+    await button("Workout guide").click();
+    await heading("Workout guide");
     await button("Resume workout").click();
     await button("Resume").click();
     await button("Pause").waitFor();

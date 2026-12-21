@@ -30,6 +30,7 @@ import { type Origin, restoreOrigin, saveOrigin } from "../return";
 import styles from "./away.css?url";
 import { AwaySkills, Exercises, type Filters, Workouts } from "./browse";
 import { Editor, type RoutineDraft } from "./editor";
+import { WorkoutGuide } from "./guide";
 import { LoggedWorkout } from "./history";
 import { Log, SkillDetail } from "./library";
 import logStyles from "./log.css?url";
@@ -187,6 +188,7 @@ export function TrainAway({
           }}
         />
       );
+    if (key === "guide") return <WorkoutGuide {...tools} />;
     if (key === "generate")
       return <Generator {...tools} {...build} configure={configure} />;
     if (key === "routines") return <Routines {...tools} />;

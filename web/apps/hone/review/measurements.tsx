@@ -2,19 +2,12 @@ import { ArrowUpRight } from "lucide-react";
 import {
   ActionLink,
   Disclosure,
-  ListRow,
   Meter,
   Panel,
-  RowList,
 } from "../../../../packages/ui/src";
 import type { Recap } from "../../../../src/team/coaching/view";
-import {
-  comparableFilm,
-  filmClock,
-  filmFacts,
-} from "../../../../src/team/film-facts";
+import { filmClock, type filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
-import { plural, stamp } from "../../../team/format";
 
 type Facts = ReturnType<typeof filmFacts>;
 
@@ -152,67 +145,5 @@ export function IceDetails({ review, facts }: { review: Recap; facts: Facts }) {
         </section>
       )}
     </>
-  );
-}
-
-export function IceHistory({
-  review,
-  reviews,
-  open,
-}: {
-  review: Recap;
-  reviews: Recap[];
-  open: (game: string) => void;
-}) {
-  if (!review.kind) return null;
-  const rows = reviews
-    .filter((r) => comparableFilm(review, r))
-    .sort((a, b) => b.startsAt - a.startsAt);
-  if (rows.length < 2) return null;
-  const title =
-    review.kind === "scrimmage"
-      ? "Recent scrimmages"
-      : review.kind === "practice"
-        ? "Recent practices"
-        : "Recent games";
-  return (
-    <section className="hr-tight">
-      <h3>{title}</h3>
-      <RowList label={title} cells={{ last: true }}>
-        {rows.map((r) => {
-          const current = r.gameId === review.gameId;
-          const facts = filmFacts(r);
-          const label = stamp(r.startsAt);
-          const details =
-            r.role === "goalie"
-              ? `${facts.ice} in net`
-              : [
-                  `${facts.ice} on ice`,
-                  plural(r.shifts, "shift"),
-                  r.shifts > 1 && facts.longest && `${facts.longest} longest`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ");
-          return (
-            <ListRow
-              key={r.gameId}
-              aria-current={current ? "true" : undefined}
-              name={
-                <span className={current ? "hr-count" : undefined}>
-                  {label}
-                  {title === "Recent games" && ` · ${r.title}`}
-                </span>
-              }
-              meta={details}
-              open={
-                current ? undefined : (
-                  <button type="button" onClick={() => open(r.gameId)} />
-                )
-              }
-            />
-          );
-        })}
-      </RowList>
-    </section>
   );
 }

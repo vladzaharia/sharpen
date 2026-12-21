@@ -32,6 +32,7 @@ import {
   checkDraft,
   checkNet,
   checkPlan,
+  checkProgress,
   checkWorkout,
 } from "./hone-training-check.mjs";
 import {
@@ -1509,6 +1510,16 @@ async function runChecks() {
     }
   }
   await checkTrainingFromHome();
+  await check(
+    sizes[0],
+    { tier: "plus", progress: true },
+    checkProgress(capture),
+  );
+  await check(
+    sizes[2],
+    { tier: "plus", progress: true, staff: true, goalie: true },
+    checkProgress(capture),
+  );
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));

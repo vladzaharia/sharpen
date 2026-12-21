@@ -4,6 +4,64 @@
     grid-column: 1 / -1;
     row-gap: var(--space-sm);
   }
+  .hone-review .hr-heading:has(.hr-team-link) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  @container hone-review (inline-size < 18rem) {
+    .hone-review .hr-heading:has(.hr-team-link) {
+      grid-template-columns: auto minmax(0, 1fr);
+      row-gap: 0;
+    }
+    .hone-review .hr-team-link {
+      grid-column: 2;
+    }
+  }
+  .hone-review .hr-team-link {
+    margin-inline-start: auto;
+    padding-inline-end: 0;
+  }
+  .hone-review .hr-scope {
+    grid-column: 1 / -1;
+  }
+  .hr-personal .hr-overall {
+    grid-column: 1 / -1;
+  }
+  .hr-overall .game-figures div {
+    flex: 1 1 0;
+    min-inline-size: min-content;
+    overflow-wrap: normal;
+  }
+  .hr-overall .game-figures dd {
+    white-space: nowrap;
+  }
+  @container figures (inline-size < 21rem) {
+    .hr-overall .game-figures:has(> :nth-child(4)) div {
+      flex-basis: 50%;
+    }
+  }
+  .hr-personal .hr-trend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--control-gap);
+    justify-content: space-between;
+  }
+  .hr-personal .hr-trend strong {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--control-gap);
+  }
+  .hr-personal .hr-trend-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+  }
+  .hr-personal .hr-trend + .hr-trend {
+    border-block-start: 1px solid var(--line);
+    margin-block-start: var(--space-sm);
+    padding-block-start: var(--space-sm);
+  }
   .hone-review .hr-bio {
     align-items: center;
   }

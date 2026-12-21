@@ -9,6 +9,7 @@ import {
   Options,
   Panel,
   RowList,
+  SelectField,
 } from "../../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../../src/copy";
 import {
@@ -21,6 +22,10 @@ import {
   sample,
 } from "../../../../src/team/coaching/practice-reads";
 import { count, roleOf } from "../../../../src/team/coaching/reads";
+import {
+  personalSession,
+  reviewHistory,
+} from "../../../../src/team/coaching/review-summary";
 import { type Finding, topics } from "../../../../src/team/coaching/topics";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { previewDrill } from "../../../../src/training/practice";
@@ -33,14 +38,14 @@ import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
 import { coachingSetup } from "../training-choice";
 import { SkillLinks } from "./ice";
-import { personalSession, Recordings } from "./recordings";
+import { Recordings } from "./recordings";
 import type { Props } from "./types";
 
 type Selection = ReturnType<typeof sample> & {
   subject: PracticeSubject;
   props: Props;
 };
-export function ReviewLink({ props, subject, date, dates }: Selection) {
+export function ReviewLink({ props, subject, date }: Selection) {
   const { go, busy } = props;
   if (subject.kind === "team")
     return (
@@ -58,7 +63,7 @@ export function ReviewLink({ props, subject, date, dates }: Selection) {
     <Button
       variant="quiet"
       disabled={busy}
-      onClick={() => go("review", date?.id ?? dates[0]?.id, player)}
+      onClick={() => go("review", date?.id, player)}
     >
       {player ? "Player review" : "My review"}
       <ArrowRight size={16} aria-hidden />
@@ -207,25 +212,13 @@ function SingleFinding({ f, selection }: { f: Finding; selection: Selection }) {
 }
 
 function Readings({ selection }: { selection: Selection }) {
-  const {
-    findings,
-    recap,
-    props: { coach, filters, page },
-  } = selection;
+  const { findings, recap } = selection;
   return (
     <section className="hp-stack hp-sessions">
       <div className="hp-line">
-        <h2>
-          {page === "goalies" ? "In net" : plural(findings.length, "finding")}
-        </h2>
+        <h2>{plural(findings.length, "finding")}</h2>
         <div className="hp-actions hl-review">
           <ReviewLink {...selection} />
-          {findings.length > 0 && page === "goalies" && (
-            <Button variant="primary" onClick={() => coach(filters)}>
-              Goalie coaching
-              <ArrowRight size={16} aria-hidden />
-            </Button>
-          )}
         </div>
       </div>
       {findings.length === 1 && findings[0] ? (
@@ -425,17 +418,10 @@ function Coaching({ selection }: { selection: Selection }) {
   );
 }
 
-export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
-  const { data, staff, go, filters, change, page, detail, busy } = props;
-  if (!data.hone || !data.plus) return heading;
+export function reportScope(props: Props) {
+  const { data, staff, filters, change, page, detail, busy } = props;
   const goalies = page === "goalies" || detail === "goalie";
-  // A dated archive recap needs the current viewer's link even when a
-  // refresh still contains the old report. Never consult the roster number.
-  const reviews = staff
-    ? data.reviews
-    : data.reviews?.filter(
-        (r) => !r.gameId.startsWith("scrimmage-") || personalSession(props, r),
-      );
+  const reviews = reviewHistory(data, staff);
   const all = profiles({ ...data, reviews }, staff, goalies);
   // Archive recaps create player profiles before there are any reviewed
   // decisions. Keep a team view for Rally and all dates accessible in Stride.
@@ -452,16 +438,45 @@ export function Reports({ heading, ...props }: Props & { heading: ReactNode }) {
   const key =
     filters.subject ?? (archive && staff ? "recordings" : options[0]?.id);
   const subject = all.find((p) => profileKey(p) === key);
-  const picker = options.length > 1 && (
-    <Field label={staff ? "Team or player" : "Review"}>
-      <Options
-        options={options}
+  const personal = !staff && !goalies && page === "findings";
+  const team = personal
+    ? options.find((o) => o.id !== "personal")?.id
+    : undefined;
+  const picker =
+    !personal &&
+    options.length > 1 &&
+    (staff && page !== "coaching" ? (
+      <SelectField
+        label="Team or player"
         disabled={busy}
-        value={key}
-        onChange={(e) => change({ subject: e.currentTarget.value })}
+        value={key ?? ""}
+        options={options.map((o) => ({ value: o.id, label: o.name }))}
+        onValueChange={(subject) => change({ subject })}
       />
-    </Field>
-  );
+    ) : (
+      <Field label={staff ? "Team or player" : "Review"}>
+        <Options
+          options={options}
+          disabled={busy}
+          value={key}
+          onChange={(e) => change({ subject: e.currentTarget.value })}
+        />
+      </Field>
+    ));
+  return { key, archive, subject, goalies, picker, team };
+}
+
+export function Reports({
+  heading,
+  scope,
+  ...props
+}: Props & {
+  heading: ReactNode;
+  scope: ReturnType<typeof reportScope>;
+}) {
+  const { data, staff, go, filters, change, page, busy } = props;
+  const { key, archive, subject, goalies, picker } = scope;
+  if (!data.hone || !data.plus) return heading;
   if (archive && key === "recordings" && !filters.game && !filters.topic)
     return (
       <>

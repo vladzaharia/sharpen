@@ -5,6 +5,7 @@ import {
   jerseyTargets,
   maxObservationSeconds,
 } from "./follow";
+import type { Pan } from "./gap-camera";
 import { extendTrail, type SkateTrail } from "./trail";
 
 type Candidate = {
@@ -20,9 +21,12 @@ export type Selection = Follow & {
   // Only a deliberate, unambiguous number and color selection can restart.
   pinned?: number;
   search?: JerseySearch;
+  lost?: number;
+  pan?: Pan;
+  approaching?: boolean;
 };
 
-// The old track is over. Hold its framing, without drawing the old marker.
+// The old track is over. Never draw the old marker during a camera move.
 // Start a separate line only after multiple fresh readings of the selected
 // sweater on one isolated, directly linked track. Never fill the gap.
 export function lookForJersey(

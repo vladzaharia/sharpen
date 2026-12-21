@@ -213,7 +213,7 @@ describe("coaching review", () => {
     expect(observationTime(-31.4)).toBe("−0:31");
   });
   it("keeps a player's private review separate from staff choices and official results", () => {
-    const html = render({ player: other.id });
+    const html = render({ player: other.id, game: game.id });
     expect(html).toContain("Official stats");
     expect(html).toContain("Report a wrong jersey");
     expect(html).toContain("On-time entries");
