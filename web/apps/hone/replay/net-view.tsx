@@ -83,7 +83,10 @@ function NetMovie({
     const playing = state.playing && !state.loading && !state.ended;
     if (!playing) media.pause();
     else requested.current = undefined;
-    if (target < 0 || target >= media.duration || state.loading) {
+    // The rink decoder also reports loading for an in-place seek. A loaded
+    // goalie clip can seek to the same clock immediately and stay paused
+    // until the rink catches up. Leaving its covered span unmounts it.
+    if (target < 0 || target >= media.duration) {
       media.hidden = true;
       media.pause();
       return;

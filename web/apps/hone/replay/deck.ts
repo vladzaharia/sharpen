@@ -5,7 +5,7 @@ import {
   type ReplayTick,
   validReplayMap,
 } from "../../../../src/team/coaching/replay-format";
-import { decoderOffset } from "./clock";
+import { decoderOffset, sameExposure } from "./clock";
 import { type Pose, replayTickAt, seamPose } from "./lens";
 import { readReplayFile } from "./media";
 
@@ -138,6 +138,17 @@ function skippedSamples(slot: Slot, tick: ReplayTick | null, playing: boolean) {
 function decoderTime({ offset, part }: Slot, end: number) {
   const inside = decoderOffset(offset, part.seconds);
   return part.start + inside < end ? inside : offset;
+}
+
+// Firefox can round the half-microsecond seek adjustment up. Compare to
+// that decoder target only while showing the requested frame.
+function atSeek(slot: Slot, time: number, local = slot.offset) {
+  return (
+    Math.abs(time - local) < 1e-6 ||
+    (local === slot.offset &&
+      slot.decoderTarget !== undefined &&
+      sameExposure(time, slot.decoderTarget))
+  );
 }
 
 const hasFrameCallback = (video: HTMLVideoElement) =>
@@ -349,9 +360,7 @@ export class Deck {
       part.start + Math.max(head, slot.exposure ?? local) <
         Math.min(this.end, endOf(part)) &&
       (head === target ||
-        (same &&
-          slot.decoderTarget === target &&
-          Math.abs(head - local) < 1e-6))
+        (same && slot.decoderTarget === target && atSeek(slot, head)))
     ) {
       if (interrupted) this.options.clear();
       this.paint(slot, local);
@@ -374,7 +383,7 @@ export class Deck {
     // Pause may cancel the callback after the decoder has advanced a picture.
     if (slot.part.start + head >= Math.min(this.end, endOf(slot.part))) return;
     const local = this.seconds - slot.part.start;
-    this.paint(slot, Math.abs(head - local) < 1e-6 ? local : head);
+    this.paint(slot, atSeek(slot, head, local) ? local : head);
   }
 
   dispose() {
@@ -811,7 +820,10 @@ export class Deck {
         return this.playing ? this.advance(slot) : this.finish(limit);
       }
       const first = !slot.ready;
-      const local = first && time < slot.offset + 1e-6 ? slot.offset : time;
+      const local =
+        first && (time < slot.offset || atSeek(slot, time))
+          ? slot.offset
+          : time;
       slot.exposure = native ? time : local;
       slot.ready = true;
       if (slot !== this.current) return;

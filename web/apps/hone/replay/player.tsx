@@ -120,18 +120,32 @@ function Timeline({
   now: number;
   seek: (t: number) => void;
 }) {
-  const dragging = useRef<{ at: number; resume: boolean } | undefined>(
-    undefined,
-  );
-  function finish(at?: number) {
-    const start = dragging.current;
-    if (!start) return;
-    dragging.current = undefined;
-    preview(undefined);
-    if (at !== undefined || scrub) seek(at ?? start.at);
-    if (start.resume && !document.hidden) scrub?.play();
-  }
+  const dragging = useRef<AbortController | null>(null);
   const [draft, preview] = useState<number>();
+  useEffect(() => () => dragging.current?.abort(), []);
+  function begin(e: React.PointerEvent<HTMLInputElement>) {
+    if (!e.isPrimary || e.button !== 0 || dragging.current) return;
+    // Capturing the pointer on the input steals the thumb drag in WebKit.
+    // Let the native range move it, even when release is outside the track.
+    const { currentTarget: input, pointerId } = e;
+    const controller = new AbortController();
+    dragging.current = controller;
+    scrub?.pause();
+    const finish = (event: PointerEvent | FocusEvent) => {
+      if ("pointerId" in event && event.pointerId !== pointerId) return;
+      controller.abort();
+      dragging.current = null;
+      preview(undefined);
+      if (event.type === "pointerup") seek(input.valueAsNumber);
+      else if (scrub) seek(now);
+      if (scrub?.playing && event.type !== "blur" && !document.hidden)
+        scrub.play();
+    };
+    const { signal } = controller;
+    window.addEventListener("pointerup", finish, { signal, capture: true });
+    window.addEventListener("pointercancel", finish, { signal, capture: true });
+    window.addEventListener("blur", finish, { signal });
+  }
   const lo = list[0]?.start ?? 0;
   const hi = list.at(-1)?.end ?? lo;
   const value = Math.max(lo, Math.min(hi, draft ?? now));
@@ -238,14 +252,7 @@ function Timeline({
           max={hi}
           step="any"
           value={value}
-          onPointerDown={(e) => {
-            if (!e.isPrimary) return;
-            dragging.current = { at: now, resume: !!scrub?.playing };
-            scrub?.pause();
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerCancel={() => finish()}
-          onLostPointerCapture={(e) => finish(e.currentTarget.valueAsNumber)}
+          onPointerDown={begin}
           onChange={(e) => {
             const at = e.currentTarget.valueAsNumber;
             if (dragging.current) {
@@ -1245,7 +1252,7 @@ export function Player({
               </div>
             )}
             {net?.movie}
-            {state.loading && (
+            {state.loading && (!net?.netOnly || state.playing) && (
               <div className="rp-wait">
                 <InFlight>Loading video</InFlight>
               </div>

@@ -606,6 +606,31 @@ describe("private replay deck", () => {
     deck.dispose();
   });
 
+  it("keeps the paused clock when the decoder rounds the seek up to a microsecond", async () => {
+    const { deck, frame, last, video } = setup(undefined, {
+      ...index,
+      lens: undefined,
+      parts: [{ index: 3, start: 30, seconds: 10 }],
+    });
+    deck.seek(35.25);
+    await flush();
+    const v = video(0);
+    v.metadata();
+    v.currentTime = Math.round(v.currentTime * 1e6) / 1e6;
+    expect(v.currentTime).toBe(5.250001);
+    v.present();
+    expect(last()?.seconds).toBe(35.25);
+    deck.redraw();
+    deck.seek(35.25);
+    expect(frame.mock.calls.map((call) => call[1])).toEqual([
+      35.25, 35.25, 35.25,
+    ]);
+    v.currentTime = 5.250002;
+    deck.redraw();
+    expect(last()?.seconds).toBe(35.250002);
+    deck.dispose();
+  });
+
   it.each([244.7, 242 + 16 / 30, 247 + 1 / 30])(
     "keeps the teaching picture when a decoder truncates a local seek at %s",
     async (at) => {

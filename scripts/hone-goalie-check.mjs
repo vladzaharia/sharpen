@@ -234,9 +234,35 @@ export function checkGoalie(capture) {
     });
     assert.equal(Number(await slider.inputValue()), 35.25);
     assert.deepEqual(traffic.clips, ["first", "first"]);
-    // Check the picture while the pointer is still down, not just the text
-    // of the draft clock. Moving within one part shouldn't refetch either film.
     if (t.size[0] === "desktop") {
+      /** @param {number=} at */
+      const pausedFrame = (at) =>
+        page.waitForFunction((expected) => {
+          const clock = document.querySelector(".rp-clock input");
+          const v = document.querySelector("video.rp-net");
+          return (
+            clock instanceof HTMLInputElement &&
+            (expected === undefined ||
+              Math.abs(clock.valueAsNumber - expected) < 0.04) &&
+            v instanceof HTMLVideoElement &&
+            !v.hidden &&
+            !v.seeking &&
+            v.paused &&
+            Math.abs(v.currentTime + 33.25 - clock.valueAsNumber) < 0.04
+          );
+        }, at);
+      // The loaded goalie angle stays visible while the rink decoder seeks.
+      const watch = await movie.evaluateHandle((el) => {
+        let interrupted = false;
+        const observer = new MutationObserver(() => {
+          interrupted = true;
+        });
+        observer.observe(el, { attributeFilter: ["hidden"] });
+        return () => {
+          observer.disconnect();
+          return interrupted;
+        };
+      });
       await slider.scrollIntoViewIfNeeded();
       const box = await slider.boundingBox();
       assert.ok(box);
@@ -244,19 +270,18 @@ export function checkGoalie(capture) {
       await page.mouse.move(box.x + box.width / 2, y);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 4, y, { steps: 4 });
-      await page.waitForFunction(() => {
-        const value = document.querySelector(".rp-clock input");
-        const v = document.querySelector("video.rp-net");
-        return (
-          value instanceof HTMLInputElement &&
-          value.valueAsNumber < 35 &&
-          v instanceof HTMLVideoElement &&
-          !v.seeking &&
-          v.paused &&
-          Math.abs(v.currentTime + 33.25 - value.valueAsNumber) < 0.04
-        );
-      });
+      // Check the picture before release. In WebKit explicit pointer
+      // capture on the range can swallow every native input event.
+      const dragged = Number(await slider.inputValue());
+      assert.ok(dragged > 34 && dragged < 34.5);
+      await pausedFrame(dragged);
+      // A lost release leaves the clock stuck on the drag preview.
+      await page.mouse.move(box.x + box.width / 4, box.y - 8);
       await page.mouse.up();
+      await slider.press("ArrowRight");
+      await pausedFrame(dragged + 1);
+      assert.equal(await watch.evaluate((stop) => stop()), false);
+      await watch.dispose();
       assert.deepEqual(traffic.clips, ["first", "first"]);
       const settings = button("Replay settings");
       await settings.click();
@@ -278,17 +303,7 @@ export function checkGoalie(capture) {
       await playback
         .getByRole("button", { name: "Pause", exact: true })
         .click();
-      await page.waitForFunction(() => {
-        const value = document.querySelector(".rp-clock input");
-        const v = document.querySelector("video.rp-net");
-        return (
-          value instanceof HTMLInputElement &&
-          v instanceof HTMLVideoElement &&
-          !v.seeking &&
-          v.paused &&
-          Math.abs(v.currentTime + 33.25 - value.valueAsNumber) < 0.04
-        );
-      });
+      await pausedFrame();
     }
     await button("Watch in context").click();
     await slider.fill("38");
