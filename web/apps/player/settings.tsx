@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Crosshair, Phone } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
 import {
   DUTY_NAMES,
@@ -34,7 +34,7 @@ import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
 import { RulebookLink } from "../rulebook-link";
 import { rememberRun, runKey, storedRun } from "../run";
-import { focusSettingsSection, SettingsLayout } from "../settings-layout";
+import { SettingsLayout } from "../settings-layout";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
 import {
@@ -391,30 +391,17 @@ function Reminders({
   );
 }
 
-function Messages({
-  data,
-  focusSubs,
-}: {
-  data: Read<PlayerMe>;
-  focusSubs: boolean;
-}) {
+function Messages({ data }: { data: Read<PlayerMe> }) {
   const { write } = useProfileWrite();
   // The controls already show the saved value. A floating confirmation
   // would cover the next switch at the bottom of a phone screen.
   const [saved, announce] = useState("");
-  const requests = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Existing invitation links jump to this category without changing a preference.
-    const heading = requests.current?.querySelector("h2");
-    if (!focusSubs || !heading) return;
-    focusSettingsSection(heading);
-  }, [focusSubs]);
   const prefs = data.prefs;
   if (!prefs) return null;
   return (
     <>
       <Reminders data={data} announce={announce} />
-      <div className="sub-settings" ref={requests}>
+      <div className="sub-settings">
         <span className="sr-only" role="status">
           {saved}
         </span>
@@ -544,16 +531,16 @@ function DutiesSection({
 }
 
 function Body({ data }: { data: Read<PlayerMe> }) {
-  const { team, tab } = useSearch({ strict: false });
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
   const key = runKey("player", `duties-${data.personId}`, data.guildId);
-  const [dutyTeam, setDutyTeam] = useState(() => {
+  const [remembered] = useState(() => {
     const validTeam = (id: unknown) =>
       data.teams.find((club) => club.id === id)?.id;
-    return (
-      validTeam(team) ??
-      storedRun(key, validTeam, data.timeZone, data.serverClock)
-    );
+    return storedRun(key, validTeam, data.timeZone, data.serverClock);
   });
+  const dutyTeam =
+    data.teams.find((club) => club.id === search.team)?.id ?? remembered;
   useEffect(() => {
     if (dutyTeam && data.teams.some((club) => club.id === dutyTeam))
       rememberRun(key, dutyTeam, data.timeZone, data.serverClock);
@@ -572,8 +559,18 @@ function Body({ data }: { data: Read<PlayerMe> }) {
           <PhoneRow data={data} />
         </RowList>
       </section>
-      <DutiesSection data={data} selected={dutyTeam} select={setDutyTeam} />
-      {data.prefs && <Messages data={data} focusSubs={tab === "subs"} />}
+      <DutiesSection
+        data={data}
+        selected={dutyTeam}
+        select={(team) => {
+          void navigate({
+            to: ".",
+            search: { ...search, tab: "duties", team },
+            resetScroll: false,
+          });
+        }}
+      />
+      {data.prefs && <Messages data={data} />}
     </AppPreferences>
   );
 }

@@ -1,0 +1,158 @@
+import { useLocation, useRouter, useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import type { Search } from "./router";
+import { useCurrentPage, useDraftPage } from "./use-current-page";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    pageDetail?: { field: string; index: number; depth: number; from?: string };
+  }
+}
+
+/** Resolve implicit defaults once. A pasted link and a return via Back must
+ * not depend on the recipient's (or a newly remembered) server and team. */
+export function usePageDefaults(defaults: Search) {
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const isCurrent = useCurrentPage();
+  useEffect(() => {
+    if (!isCurrent()) return;
+    const missing = Object.entries(defaults).filter(
+      ([field, value]) => value !== undefined && search[field] === undefined,
+    );
+    if (!missing.length) return;
+    void router.navigate({
+      to: ".",
+      search: { ...search, ...Object.fromEntries(missing) },
+      state: true,
+      hash: true,
+      replace: true,
+      resetScroll: false,
+    });
+  }, [defaults, isCurrent, router, search]);
+}
+
+/** Change a tab or filter without discarding the enclosing page's selectors. */
+export function usePageChange() {
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const isCurrent = useCurrentPage();
+  return (fields: Search) => {
+    if (
+      !isCurrent() ||
+      Object.keys(fields).every((name) => fields[name] === search[name])
+    )
+      return;
+    void router.navigate({
+      to: ".",
+      search: { ...search, ...fields },
+      state: true,
+      resetScroll: false,
+    });
+  };
+}
+
+/** A sheet or details column is a page when it identifies a record. Let
+ * Back revisit siblings, and let Close return to the list in one step.
+ * For a shared link there is no known list entry to go back to. */
+export function usePageDetail(field: string, related: string[] = []) {
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const { state } = useLocation();
+  const isCurrent = useCurrentPage();
+  const value = search[field];
+  const marker = state.pageDetail;
+  const depth =
+    value && marker?.field === field && marker.index === state.__TSR_index
+      ? marker.depth
+      : 0;
+  function open(id: string, extra?: Search) {
+    if (
+      !isCurrent() ||
+      (id === value &&
+        Object.entries(extra ?? {}).every(([name, v]) => v === search[name]))
+    )
+      return;
+    void router.navigate({
+      to: ".",
+      search: { ...search, ...extra, [field]: id },
+      state: (prev) => ({
+        ...prev,
+        // A sibling opened from a pasted detail has no list entry either.
+        pageDetail: {
+          field,
+          from: value,
+          depth: value && !depth ? 0 : depth + 1,
+          index: prev.__TSR_index + 1,
+        },
+      }),
+      resetScroll: false,
+    });
+  }
+  function close() {
+    if (!isCurrent() || !value) return;
+    if (depth && depth <= state.__TSR_index) router.history.go(-depth);
+    else
+      void router.navigate({
+        to: ".",
+        search: {
+          ...search,
+          [field]: undefined,
+          ...Object.fromEntries(related.map((name) => [name, undefined])),
+        },
+        state: (prev) => ({ ...prev, pageDetail: undefined }),
+        replace: true,
+        resetScroll: false,
+      });
+  }
+  function back(parent: string) {
+    if (!isCurrent()) return;
+    if (
+      marker?.from === parent &&
+      marker.field === field &&
+      marker.index === state.__TSR_index &&
+      state.__TSR_index > 0
+    )
+      router.history.back();
+    else
+      void router.navigate({
+        to: ".",
+        search: { ...search, [field]: parent },
+        state: true,
+        replace: true,
+        resetScroll: false,
+      });
+  }
+  return { value, open, close, back };
+}
+
+/** Collapse typing into the current visit. A delayed filter can never
+ * replace a detail, menu, or another entry that happens to have the same URL. */
+export function usePageQuery(field = "q") {
+  const router = useRouter();
+  const search = useSearch({ strict: false });
+  const { markInput, isDraftCurrent } = useDraftPage();
+  const value = search[field] ?? "";
+  const [draft, setDraft] = useState({ value, text: value });
+  if (draft.value !== value) setDraft({ value, text: value });
+  const text = draft.text;
+  useEffect(() => {
+    if (text === value || !isDraftCurrent()) return;
+    const timer = setTimeout(() => {
+      if (!isDraftCurrent()) return;
+      void router.navigate({
+        to: ".",
+        search: { ...search, [field]: text || undefined },
+        replace: true,
+        state: true,
+        resetScroll: false,
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [text, value, field, router, search, isDraftCurrent]);
+  function change(text: string) {
+    markInput();
+    setDraft({ value, text });
+  }
+  return { value, text, change };
+}

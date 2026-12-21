@@ -365,8 +365,37 @@ export async function run(h, size) {
     assert.equal(removed.expectedVersion, 3);
     assert.equal(removed.personId, "s7");
     await t.page.getByRole("button", { name: "Add sub" }).click();
+    await sheetRow(t, "Nils").waitFor();
+    const list = new URL(t.page.url());
+    assert.equal(list.searchParams.get("detail"), "add");
+    await t.page.getByLabel("Name or number").fill("Nils");
+    assert.equal(t.page.url(), list.href);
     await sheetRow(t, "Nils").click();
     await t.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
+    const candidate = new URL(t.page.url());
+    assert.equal(candidate.searchParams.get("person"), "x1");
+    await t.page.goBack();
+    await sheetRow(t, "Nils").waitFor();
+    assert.equal(t.page.url(), list.href);
+    await t.page.goForward();
+    await t.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
+    assert.equal(t.page.url(), candidate.href);
+    const reader = await open(size);
+    const other = server(h);
+    await other.install(reader);
+    await reader.page.goto(candidate.href);
+    await reader.page.getByRole("button", { name: /^Add Nils as/ }).waitFor();
+    await reader.page.keyboard.press("Escape");
+    await reader.page.getByRole("dialog").waitFor({ state: "detached" });
+    const closed = new URL(reader.page.url());
+    assert.equal(closed.searchParams.has("person"), false);
+    assert.equal(closed.searchParams.has("detail"), false);
+    assert.equal(other.state.posts.length, 0);
+    await reader.context.close();
+    assert.equal(
+      fake.state.posts.some((post) => post.action === "add"),
+      false,
+    );
     await shot(t, "subs-add");
     await t.page.getByRole("button", { name: /^Add Nils as/ }).click();
     await until(
@@ -374,6 +403,8 @@ export async function run(h, size) {
       "add saved",
     );
     const added = fake.state.posts.at(-1);
+    await t.page.getByRole("dialog").waitFor({ state: "detached" });
+    assert.equal(new URL(t.page.url()).searchParams.has("detail"), false);
     assert.equal(added.personId, "x1");
     assert.equal(added.position, "D");
     assert.equal(added.expectedVersion, 4);

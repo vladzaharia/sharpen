@@ -175,14 +175,14 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
     search,
     today.serverClock ? calendarDay(now, zone) : today.date,
   );
-  const change = (selection: Search, id = team.id) => {
+  const change = (selection: Search, id = team.id, replace = false) => {
     if (id !== team.id)
       rememberRun(runKey("gameday", "team", guild), { teamId: id }, zone);
     void navigate({
       to: "/apps/gameday/team/$view",
       params: { view: "calendar" },
       search: scopedSearch(search, guild, { ...selection, team: id }),
-      replace: true,
+      replace,
       resetScroll: false,
     });
   };

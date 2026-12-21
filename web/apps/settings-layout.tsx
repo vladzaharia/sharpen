@@ -1,9 +1,18 @@
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "../../packages/ui/src";
 import { SettingsTools } from "./shell";
 
-export function focusSettingsSection(heading: HTMLHeadingElement) {
+function sectionId(heading: HTMLHeadingElement) {
+  // Existing invitation links already use tab=subs.
+  const name = heading.textContent?.trim() ?? "";
+  return name === "Sub requests"
+    ? "subs"
+    : name.toLowerCase().replace(/\s+/g, "-");
+}
+
+function focusSettingsSection(heading: HTMLHeadingElement) {
   if (!heading.isConnected) return;
   heading.tabIndex = -1;
   heading.scrollIntoView({ block: "start", behavior: "instant" });
@@ -38,6 +47,39 @@ export function SettingsLayout({
   const [sections, setSections] = useState<HTMLHeadingElement[]>([]);
   const [current, setCurrent] = useState<HTMLHeadingElement>();
   const trigger = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
+  const { tab } = search;
+  const last = useRef<HTMLHeadingElement | undefined>(undefined);
+  function jump(heading: HTMLHeadingElement) {
+    const next = sectionId(heading);
+    if (next === tab) {
+      requestAnimationFrame(() => focusSettingsSection(heading));
+      return;
+    }
+    void navigate({
+      to: ".",
+      search: { ...search, tab: next },
+      resetScroll: false,
+    });
+  }
+
+  useLayoutEffect(() => {
+    // The selected heading may arrive after the route or the menu closes.
+    const heading = sections.find((item) => sectionId(item) === tab);
+    if (!heading) {
+      if (!tab && last.current)
+        content.current?.closest(".app-page")?.scrollTo(0, 0);
+      last.current = undefined;
+      return;
+    }
+    if (last.current === heading) return;
+    const frame = requestAnimationFrame(() => {
+      last.current = heading;
+      focusSettingsSection(heading);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab, sections]);
 
   useLayoutEffect(() => {
     const body = content.current;
@@ -171,13 +213,7 @@ export function SettingsLayout({
             }
           >
             {sections.map((heading) => (
-              <MenuItem
-                key={heading.textContent}
-                onClick={() => {
-                  // Let the menu restore the trigger before focusing the destination.
-                  requestAnimationFrame(() => focusSettingsSection(heading));
-                }}
-              >
+              <MenuItem key={heading.textContent} onClick={() => jump(heading)}>
                 {heading.textContent}
               </MenuItem>
             ))}
@@ -194,7 +230,7 @@ export function SettingsLayout({
               className="button button--quiet"
               aria-label={`Jump to ${heading.textContent}`}
               aria-current={heading === current ? "location" : undefined}
-              onClick={() => focusSettingsSection(heading)}
+              onClick={() => jump(heading)}
             >
               {heading.textContent}
             </button>

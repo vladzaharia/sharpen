@@ -30,7 +30,13 @@ describe("Front Office team analysis", () => {
   it("offers video usage only on teams with the feature enabled", () => {
     const controls = (plus: boolean) =>
       renderToStaticMarkup(
-        <HoneSettings guild="g" team="t" plus={plus} disabled={false} />,
+        <HoneSettings
+          guild="g"
+          team="t"
+          plus={plus}
+          disabled={false}
+          detail={{ open: () => {}, close: () => {} }}
+        />,
       );
     expect(controls(false)).toContain("Ranking sources");
     expect(controls(false)).not.toContain("Video usage");

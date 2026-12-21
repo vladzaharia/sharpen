@@ -13,6 +13,12 @@ vi.hoisted(() => {
   vi.stubGlobal("location", { origin: "https://sharpen.example" });
 });
 
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => navigate,
+}));
+
 type Read = {
   isPending: boolean;
   isError: boolean;
@@ -222,6 +228,7 @@ describe("MySignInMethods", () => {
       expect(current).toContain(LINK_CHOICE);
       expect(current).not.toContain("<form");
       expect(current).not.toContain("/auth/link/");
+      expect(navigate).not.toHaveBeenCalled();
     },
   );
 

@@ -1,5 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { MODULES, switchesModules } from "../../src/core/module-registry";
@@ -22,6 +28,7 @@ import {
   leagueSourcesQuery,
 } from "../settings/league-source";
 import { Button, ConfirmDialog, Empty, Failure, Notice, Pending } from "../ui";
+import { useCurrentPage } from "../use-current-page";
 import { useMutationPost } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import {
@@ -39,6 +46,12 @@ import {
 import { SetupEditor } from "./editor";
 import { Finish, findings, finished } from "./finish";
 import { Steps } from "./steps";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    setupFrom?: PageKey;
+  }
+}
 
 /** A finished first run may have a new module to configure later. */
 function Leave() {
@@ -161,7 +174,20 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
     administrator,
   );
   const pages = pagesOf(data, administrator);
-  const [at, setAt] = useState<PageKey>(() => resumeAt(pages));
+  const router = useRouter();
+  const isCurrent = useCurrentPage();
+  const previous = useLocation({ select: (l) => l.state.setupFrom });
+  const complete = finished(data);
+  const at = complete ? "finish" : resumeAt(pages, search.step);
+  useEffect(() => {
+    if (blocked || complete || !isCurrent() || search.step === at) return;
+    void router.navigate({
+      to: "/setup",
+      search: scopedSearch(search, guild, { step: at }),
+      replace: true,
+      resetScroll: false,
+    });
+  }, [at, blocked, complete, guild, isCurrent, router, search]);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -192,7 +218,6 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
   });
   const env = { channels: data.channels, roles: data.roles, messages: null };
   const ranChecks = !!data.init.find((item) => item.step === "check");
-  const complete = finished(data);
   if (blocked) return blocked;
   if (!ran && (complete || (!data.offered && !data.steps.length)))
     return <Leave />;
@@ -215,9 +240,17 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
         ]
       : pages;
 
-  const go = (key: PageKey) => {
+  const go = (key: PageKey, back = false) => {
+    if (!isCurrent()) return;
     setError(null);
-    setAt(key);
+    if (back && previous === key) router.history.back();
+    else
+      void router.navigate({
+        to: "/setup",
+        search: scopedSearch(search, guild, { step: key }),
+        state: { setupFrom: back ? undefined : at },
+        replace: back,
+      });
   };
   const queued = data.init.some((item) => item.status === "queued");
   const failed = data.init.some((item) => item.status === "failed");
@@ -520,7 +553,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
             setDirty={setDirty}
             onBack={
               index > 0 && !queued
-                ? () => go((pages[index - 1] as Page).key)
+                ? () => go((pages[index - 1] as Page).key, true)
                 : undefined
             }
           />
@@ -590,7 +623,7 @@ function Flow({ data, blocked }: { data: SetupData; blocked: ReactNode }) {
                 <Button
                   variant="quiet"
                   disabled={busy}
-                  onClick={() => go((pages[index - 1] as Page).key)}
+                  onClick={() => go((pages[index - 1] as Page).key, true)}
                 >
                   Back
                 </Button>

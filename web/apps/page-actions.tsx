@@ -1,0 +1,122 @@
+import { useLocation } from "@tanstack/react-router";
+import { Share2, Smartphone } from "lucide-react";
+import { type ComponentProps, useState } from "react";
+import { APP_NAMES } from "../../src/core/app-names";
+import { devicePage, openInApp } from "../../src/core/page-link";
+import { embedded } from "../client";
+import { appWindow } from "../hosts";
+import { IconButton, Modal, Sheet, toast } from "../ui";
+import { useCurrentPage } from "../use-current-page";
+
+function usePagePath() {
+  const { pathname, searchStr } = useLocation();
+  return pathname + searchStr;
+}
+
+/** A browser on the app's own domain may keep a universal link in the tab. */
+function useHandoff() {
+  const path = usePagePath();
+  if (typeof window === "undefined" || embedded || appWindow()) return;
+  const link = openInApp(new URL(path, location.origin), navigator.userAgent);
+  if (link) return { href: link.href, label: `Open in ${APP_NAMES[link.app]}` };
+}
+
+export function OpenInApp() {
+  const link = useHandoff();
+  if (!link) return null;
+  return (
+    <a className="open-in-app" href={link.href} referrerPolicy="no-referrer">
+      <Smartphone size={16} aria-hidden /> {link.label}
+    </a>
+  );
+}
+
+/** Installed windows have no address bar. Share only the public destination,
+ * even when this install is still using an old app origin. */
+export function SharePage() {
+  const page = devicePage(new URL(usePagePath(), location.origin));
+  const current = useCurrentPage();
+  const [manual, setManual] = useState(false);
+  if (!page) return null;
+  const url = page.href;
+  async function share() {
+    if (navigator.share) {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError")
+          return;
+      }
+    }
+    if (!current()) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (current()) toast("Link copied");
+    } catch {
+      if (current()) setManual(true);
+    }
+  }
+  return (
+    <>
+      <IconButton
+        variant="quiet"
+        label="Share link"
+        onClick={() => void share()}
+      >
+        <Share2 size={18} aria-hidden />
+      </IconButton>
+      {manual && (
+        <Modal title="Copy link" onClose={() => setManual(false)}>
+          <input
+            aria-label="Page link"
+            readOnly
+            value={url}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** A sheet covers both the installed Share button and the browser app switcher. */
+export function PageSheet({
+  as: Layer = Sheet,
+  titleContent,
+  ...props
+}: ComponentProps<typeof Sheet> & { as?: typeof Sheet }) {
+  const installed = typeof window !== "undefined" && !embedded && appWindow();
+  const link = useHandoff();
+  return (
+    <Layer
+      {...props}
+      titleContent={
+        installed || link ? (
+          <div className="page-sheet-title">
+            {titleContent || (
+              <span className="display" aria-hidden>
+                {props.title}
+              </span>
+            )}
+            {link ? (
+              <a
+                className="button button--quiet icon-button"
+                href={link.href}
+                aria-label={link.label}
+                title={link.label}
+                referrerPolicy="no-referrer"
+              >
+                <Smartphone size={18} aria-hidden />
+              </a>
+            ) : (
+              <SharePage />
+            )}
+          </div>
+        ) : (
+          titleContent
+        )
+      }
+    />
+  );
+}

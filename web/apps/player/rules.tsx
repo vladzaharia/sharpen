@@ -1,38 +1,32 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { RULEBOOK } from "../../../src/copy";
 import { RULE_TOPICS } from "../../../src/team/rules/seed/types";
 import { RuleLibrary, RuleLookup } from "../../team/rule-library";
+import { AllRules, useLinkedEntries, useRuleLink } from "../../team/rule-link";
 import { Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
-import { AllRules, useLinkedEntries, useRuleLink } from "../device/rule-link";
 import { useRulebookBack } from "../rulebook-link";
 import { rulesQuery } from "./api";
 import { PlayerApp } from "./app";
 import { PlayerEmpty, PlayerLoading } from "./shared";
 
-const TYPING_MS = 250;
-
 /** Discord's /rules for the player: search the rulebook, closest titles first. */
 export function RulesPage() {
   const { guild } = useWorkspace();
   const back = useRulebookBack(true);
-  const { target, clear } = useRuleLink();
+  const { target, clear, select, text: typed, topic, asked } = useRuleLink();
   const search = useRef<HTMLInputElement>(null);
-  const [typed, setTyped] = useState("");
-  const [asked, setAsked] = useState("");
-  const [topic, setTopic] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setAsked(typed.trim()), TYPING_MS);
-    return () => clearTimeout(timer);
-  }, [typed]);
   const read = useQuery({
     ...rulesQuery(guild, target ? "" : asked),
     ...(target && { refetchOnMount: "always" as const }),
     placeholderData: keepPreviousData,
   });
   // Keep the full set of topics available as the search result narrows.
-  const catalogue = useQuery({ ...rulesQuery(guild, ""), enabled: false });
+  const catalogue = useQuery({
+    ...rulesQuery(guild, ""),
+    enabled: !!asked && !target,
+  });
   const available = new Set(
     catalogue.data?.entries.map((entry) => entry.topic),
   );
@@ -49,16 +43,10 @@ export function RulesPage() {
       <RuleLookup
         inputRef={search}
         search={target ? "" : typed}
-        onSearch={(v) => {
-          clear();
-          setTyped(v);
-        }}
+        onSearch={(text) => select({ text })}
         topics={topics.length > 1 ? topics : undefined}
         topic={target ? "" : (selected ?? "")}
-        onTopic={(v) => {
-          clear();
-          setTopic(v);
-        }}
+        onTopic={(topic) => select({ topic })}
       >
         {target && <AllRules clear={clear} />}
         {read.isPending ||
@@ -78,9 +66,7 @@ export function RulesPage() {
               (typed || selected) && !read.isPlaceholderData ? (
                 <Button
                   onClick={() => {
-                    setTyped("");
-                    setAsked("");
-                    setTopic("");
+                    clear();
                     search.current?.focus();
                   }}
                 >

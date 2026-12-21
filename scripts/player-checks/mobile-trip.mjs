@@ -574,6 +574,13 @@ async function tags(t) {
   ]) {
     if (kind === "rink") {
       await sheet(page).getByRole("radio", { name: label }).click();
+      await page.waitForURL(
+        (url) => url.searchParams.get("preference") === "kit.rink",
+      );
+      await page.goBack();
+      await sheet(page).getByRole("img", { name: "Pack my bag" }).waitFor();
+      await page.goForward();
+      await sheet(page).getByRole("img", { name: label }).waitFor();
     }
     const code = sheet(page).getByRole("img", { name: label });
     const svg = await code.evaluate((node) =>
@@ -636,8 +643,21 @@ async function bagAndRink(t) {
   assert.ok(!(await light.isChecked()));
 
   // A pinned second game should survive the change between bag and rink.
-  await page.goto(`${url("/schedule")}&kit=bag&trip=game-g2`);
+  await page.waitForURL((url) => url.searchParams.get("trip") === base.id);
+  const first = page.url();
+  await page.getByRole("combobox").click();
+  await page.getByRole("option", { name: /Purple Team practice/ }).click();
   const goalie = page.getByRole("checkbox", { name: "Mask and throat guard" });
+  await goalie.waitFor();
+  const second = page.url();
+  assert.equal(new URL(second).searchParams.get("trip"), "game-g2");
+  await page.goBack();
+  await light.waitFor();
+  assert.equal(page.url(), first);
+  await page.goForward();
+  await goalie.waitFor();
+  assert.equal(page.url(), second);
+  await page.reload();
   await goalie.waitFor();
   await page.getByRole("link", { name: "At the rink" }).click();
   await page.getByRole("link", { name: "Pack my bag" }).waitFor();
@@ -680,6 +700,7 @@ async function gameDay(t) {
   assert.equal(start.enabled, true);
   await button(page, "Trip").click();
   await disclosure(page, "Full schedule");
+  assert.equal(new URL(page.url()).searchParams.get("preference"), "trips");
   await sheet(page).getByText("Head home", { exact: true }).waitFor();
   await button(sheet(page), "Stop following").click();
   assert.equal((await command(page, "follow")).enabled, false);
@@ -701,7 +722,7 @@ async function gameDay(t) {
       [-5, "playing", ["Finish", "Head home", "Home"]],
     ]) {
       await stage(minutes);
-      await button(page, "Trip").click();
+      await page.getByRole("dialog", { name: "Upcoming trips" }).waitFor();
       await button(sheet(page), "Follow trip").waitFor();
       assert.deepEqual(
         await sheet(page).locator(".trip-summary dt").allTextContents(),
@@ -711,6 +732,8 @@ async function gameDay(t) {
     }
   }
   // The game has finished, with five minutes left before the drive home.
+  await page.keyboard.press("Escape");
+  await sheet(page).waitFor({ state: "detached" });
   await stage(-95);
   await follow.click();
   await stop.waitFor();
@@ -988,6 +1011,19 @@ export default async function run(options) {
         const minutes = sheet(t.page).getByRole("spinbutton", {
           name: "Drive in minutes",
         });
+        await minutes.waitFor();
+        const link = t.page.url();
+        assert.equal(
+          new URL(link).searchParams.get("preference"),
+          "trips.drive",
+        );
+        await t.page.goBack();
+        await button(sheet(t.page), "Drive estimate").waitFor();
+        await t.page.goForward();
+        await minutes.waitFor();
+        assert.equal(t.page.url(), link);
+        await t.page.reload();
+        await minutes.waitFor();
         await minutes.fill("42");
         await time(t.page, "Leave", "5:58 PM");
         await button(sheet(t.page), "Use for this trip").click();

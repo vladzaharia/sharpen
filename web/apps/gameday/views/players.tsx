@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import {
   NO_PLAYERS,
   NO_POSITION,
@@ -17,9 +17,11 @@ import type {
   GamedayPlayers,
 } from "../../../../src/team/gameday-home";
 import { get } from "../../../client";
-import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
+import { Badge, Button, Empty, Failure, Pending } from "../../../ui";
+import { usePageDetail } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { PlayerReport } from "../../hone/player-report";
+import { PageSheet } from "../../page-actions";
 import { readFailure, retryRead } from "../data";
 import { ReliabilityRows } from "../duties";
 import { todayKey } from "../game-actions";
@@ -69,8 +71,9 @@ export default function Players({ team, guild, today }: ViewProps) {
     refetchOnMount: "always",
     retry: retryRead,
   });
-  const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const detail = usePageDetail("player");
+  const form = usePageDetail("detail");
+  const adding = form.value === "add";
   if (read.error || (!read.data && read.isPaused))
     return (
       <Failure
@@ -81,9 +84,14 @@ export default function Players({ team, guild, today }: ViewProps) {
   if (!read.data) return <Pending />;
   const { count, groups, viewer } = read.data;
   const selected =
-    open && groups.flatMap((g) => g.players).find((p) => p.personId === open);
+    !adding &&
+    detail.value &&
+    groups.flatMap((g) => g.players).find((p) => p.personId === detail.value);
   const add = (
-    <Button variant="quiet" onClick={() => setAdding(true)}>
+    <Button
+      variant="quiet"
+      onClick={() => form.open("add", { player: undefined })}
+    >
       <Plus aria-hidden />
       {PLAYER_ADD}
     </Button>
@@ -97,7 +105,7 @@ export default function Players({ team, guild, today }: ViewProps) {
           guild={guild}
           csrf={today.csrf}
           team={team.id}
-          onClose={() => setOpen(null)}
+          onClose={detail.close}
         >
           {online && read.isFetchedAfterMount && !read.isPaused && (
             <PlayerReport
@@ -114,7 +122,7 @@ export default function Players({ team, guild, today }: ViewProps) {
           guild={guild}
           csrf={today.csrf}
           team={team.id}
-          onClose={() => setAdding(false)}
+          onClose={form.close}
         />
       )}
     </>
@@ -162,7 +170,9 @@ export default function Players({ team, guild, today }: ViewProps) {
                         Boolean(viewer?.personId) &&
                         viewer?.personId === player.personId
                       }
-                      onOpen={() => setOpen(player.personId)}
+                      onOpen={() =>
+                        detail.open(player.personId, { guild, team: team.id })
+                      }
                       guild={guild}
                       team={team.id}
                     />
@@ -220,12 +230,10 @@ function Marks({
   player,
   guild,
   team,
-  onFollow,
 }: {
   player: GamedayPlayer;
   guild: string;
   team: string;
-  onFollow?: () => void;
 }) {
   const scope = useSearch({ strict: false });
   if (player.hasContact && !player.suspended) return null;
@@ -234,7 +242,6 @@ function Marks({
       {player.suspended && (
         <Link
           className="gd-mark-link"
-          onClick={onFollow}
           to="/apps/gameday/team/$view"
           params={{ view: "discipline" }}
           search={scopedSearch(scope, guild, { team })}
@@ -276,7 +283,7 @@ function PlayerSheet({
       : []),
   ];
   return (
-    <Sheet
+    <PageSheet
       title={player.name}
       onClose={onClose}
       footer={
@@ -295,7 +302,7 @@ function PlayerSheet({
         <span className="gd-sheet-who">
           <Jersey number={player.number} size={48} />
           <strong>{player.name}</strong>
-          <Marks player={player} guild={guild} team={team} onFollow={onClose} />
+          <Marks player={player} guild={guild} team={team} />
         </span>
       }
     >
@@ -316,6 +323,6 @@ function PlayerSheet({
       </dl>
       <PlayerDiscipline guild={guild} team={team} personId={player.personId} />
       {children}
-    </Sheet>
+    </PageSheet>
   );
 }

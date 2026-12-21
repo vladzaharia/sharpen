@@ -14,7 +14,8 @@ import {
   playerAdded,
 } from "../../../../src/copy";
 import { ApiError, post } from "../../../client";
-import { Button, Form, Notice, Sheet, TextField, toast } from "../../../ui";
+import { Button, Form, Notice, TextField, toast } from "../../../ui";
+import { PageSheet } from "../../page-actions";
 import { useTeamText } from "../../team-text";
 import { todayKey } from "../game-actions";
 
@@ -127,7 +128,7 @@ export function AddPlayer({
   }
   const known = ["name", "jersey", "phone", "kind", "position", "force"];
   return (
-    <Sheet
+    <PageSheet
       title={PLAYER_ADD}
       busy={busy}
       onClose={onClose}
@@ -214,6 +215,6 @@ export function AddPlayer({
         )}
       </Form>
       {sharing.dialog}
-    </Sheet>
+    </PageSheet>
   );
 }

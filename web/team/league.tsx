@@ -28,6 +28,7 @@ import {
 import { gameDateTime } from "../../src/core/game-clock";
 import type { LeagueView } from "../../src/team/league/page";
 import { DEFAULT_TIMEZONE } from "../../src/zones";
+import { PageSheet } from "../apps/page-actions";
 import { Crest, DayBlock } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryContent, QueryFailure } from "../dashboard";
@@ -53,7 +54,6 @@ import {
   Panel,
   Pending,
   SelectField,
-  Sheet,
   StatusBadge,
   toast,
 } from "../ui";
@@ -937,7 +937,7 @@ function Decision({
       <div className="actions">{controls}</div>
     </Panel>
   ) : (
-    <Sheet
+    <PageSheet
       title={title}
       className="league-decision-sheet"
       busy={write.isPending}
@@ -945,7 +945,7 @@ function Decision({
       footer={controls}
     >
       {body}
-    </Sheet>
+    </PageSheet>
   );
 }
 

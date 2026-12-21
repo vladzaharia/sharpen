@@ -36,6 +36,7 @@ import { type ServerClock, serverNowMs } from "../../../session-clock";
 import { Segmented } from "../../../team/segmented";
 import { useTourPlan } from "../../../tour/context";
 import { Badge, Button, Empty, Failure, Pending, Sheet } from "../../../ui";
+import { usePageChange } from "../../../use-page-search";
 import { scopedSearch } from "../../../workspace";
 import { readFailure, useGameRead } from "../data";
 import { useOnline, type ViewProps } from "../gameday";
@@ -105,7 +106,8 @@ export function FindSubPanel({
   const online = useOnline();
   const read = useSubsRead(guild, team, gameId);
   const { subs: queue } = useRallyQueues();
-  const [mode, setMode] = useState<Mode>("all");
+  const mode: Mode = scope.order === "list" ? "order" : "all";
+  const update = usePageChange();
   const [busy, setBusy] = useState(false);
   const { now, sample, startTime } = useAskClock(
     startsAt,
@@ -273,7 +275,7 @@ export function FindSubPanel({
               }
               aria-pressed={shownMode === "all"}
               disabled={Boolean(asking) || starting}
-              onClick={() => setMode("all")}
+              onClick={() => update({ order: undefined })}
             >
               {ASK_ALL}
             </Button>
@@ -284,7 +286,7 @@ export function FindSubPanel({
               }
               aria-pressed={shownMode === "order"}
               disabled={Boolean(asking) || starting}
-              onClick={() => setMode("order")}
+              onClick={() => update({ order: "list" })}
             >
               {ASK_ORDER}
             </Button>

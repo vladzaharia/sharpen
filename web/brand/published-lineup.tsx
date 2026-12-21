@@ -24,8 +24,16 @@ export type PublishedSlot = Pick<
 type Places = { slots: readonly PublishedSlot[]; openGoal?: boolean };
 
 /** Show my unit first, then keep my choice as the game refreshes. */
-export function PublishedRink({ slots, openGoal }: Places) {
-  const [choice, choose] = useState<number>();
+export function PublishedRink({
+  slots,
+  openGoal,
+  selection,
+}: Places & {
+  selection?: { line?: number; choose: (line: number) => void };
+}) {
+  const [local, setLocal] = useState<number>();
+  const choice = selection ? selection.line : local;
+  const choose = selection?.choose ?? setLocal;
   const mine = slots.find((row) => row.mine);
   const ids = slots.map((row) => row.slot);
   const { options, positions, line } = rinkLines(
@@ -50,7 +58,9 @@ export function PublishedRink({ slots, openGoal }: Places) {
               <Button
                 key={number}
                 aria-pressed={line === number}
-                onClick={() => choose(number)}
+                onClick={() => {
+                  if (line !== number) choose(number);
+                }}
               >
                 {label}
               </Button>

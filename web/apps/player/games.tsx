@@ -623,10 +623,15 @@ export function GamesPage() {
   const { segment, team, season } = params;
   const [skipping, setSkipping] = useState(false);
   const select = (selection: GamesParams) => {
+    if (
+      selection.segment === segment &&
+      selection.team === team &&
+      selection.season === season
+    )
+      return;
     void navigate({
       to: playerPaths.games,
       search: scopedSearch(search, guild, gamesSearch(selection)),
-      replace: true,
       resetScroll: false,
     });
   };

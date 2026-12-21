@@ -6,6 +6,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 import { ApiError } from "../../client";
 
 import { Button, Empty, Failure, Pending } from "../../ui";
+import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppPage, AppShell, type GameBack } from "../shell";
 import { readFailure, type Home as TeamHome, useHome, useToday } from "./data";
@@ -115,6 +116,7 @@ export function Home() {
   const online = useOnline();
   const list = useToday(guild);
   const { team, teams } = useTeam(list.data?.teams, guild, list.data?.timeZone);
+  usePageDefaults({ guild, team: list.error ? undefined : team?.id });
   const home = useHome(guild, list.error ? undefined : team?.id, online);
   const today = home.data?.today ?? null;
   const frame = (children: ReactNode) => (
