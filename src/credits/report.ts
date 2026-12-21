@@ -39,6 +39,23 @@ function roster(sql: CreditSql, teamId: string) {
 
 type Funding = (teamId: string) => BudgetConfig | undefined;
 
+// A checkpoint is cumulative confirmed spending within the original hold.
+// Show it immediately, leaving just the unused part on hold. A final receipt
+// replaces the checkpoint. Neither projection changes the authorization.
+const filmCosts = `WITH receipts AS (
+  SELECT team_id,job_id,month,coalesce(actual,metered) usage,
+    CASE WHEN actual IS NULL THEN held->>'$.totalMicros' END ceiling
+  FROM hone_budget_jobs
+), amounts AS (
+  SELECT team_id,job_id,month,ceiling,
+    usage->>'$.openaiMicros' openai,usage->>'$.anthropicMicros' anthropic,
+    usage->>'$.recordingMicros' recording,usage->>'$.processingMicros' processing,
+    usage->>'$.attemptMicros' attempts
+  FROM receipts
+), jobs AS (
+  SELECT *,openai+anthropic+recording+processing+attempts cost FROM amounts
+)`;
+
 function costs(
   sql: CreditSql,
   teamId: string,
@@ -65,13 +82,12 @@ function costs(
       attempts: number;
       held: number;
     }>(
-      `SELECT coalesce(sum(actual->>'$.openaiMicros'),0) openai,
-       coalesce(sum(actual->>'$.anthropicMicros'),0) anthropic,
-       coalesce(sum(actual->>'$.recordingMicros'),0) recording,
-       coalesce(sum(actual->>'$.processingMicros'),0) processing,
-       coalesce(sum(actual->>'$.attemptMicros'),0) attempts,
-       coalesce(sum(held->>'$.totalMicros') FILTER (WHERE actual IS NULL),0) held
-     FROM hone_budget_jobs WHERE team_id=? AND month=?`,
+      `${filmCosts}
+     SELECT coalesce(sum(openai),0) openai,coalesce(sum(anthropic),0) anthropic,
+       coalesce(sum(recording),0) recording,coalesce(sum(processing),0) processing,
+       coalesce(sum(attempts),0) attempts,
+       coalesce(sum(ceiling-coalesce(cost,0)),0) held
+     FROM jobs WHERE team_id=? AND month=?`,
       teamId,
       month,
     )
@@ -149,9 +165,10 @@ export function platformCredits(
         held: number | null;
       }
     >(
-      `SELECT e.id,e.created_at AS at,e.amount,e.feature,e.state,nullif(e.account,'') userId,e.operator_id operatorId,
-      b.actual->>'$.totalMicros' cost,CASE WHEN b.actual IS NULL THEN b.held->>'$.totalMicros' END held
-     FROM credit_entries e LEFT JOIN hone_budget_jobs b ON b.team_id=e.team_id AND b.job_id=substr(e.reference,6) AND e.reference LIKE 'hone:%'
+      `${filmCosts}
+     SELECT e.id,e.created_at AS at,e.amount,e.feature,e.state,nullif(e.account,'') userId,e.operator_id operatorId,
+       b.cost,b.ceiling-coalesce(b.cost,0) held
+     FROM credit_entries e LEFT JOIN jobs b ON b.team_id=e.team_id AND b.job_id=substr(e.reference,6) AND e.reference LIKE 'hone:%'
      WHERE e.team_id=? AND e.month=? AND e.id<? ORDER BY e.id DESC LIMIT ?`,
       teamId,
       month,

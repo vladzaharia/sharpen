@@ -9,6 +9,7 @@ import {
   it,
 } from "vitest";
 import { creditBalance, creditStatement } from "../src/credits/ledger";
+import { platformCredits } from "../src/credits/report";
 import { InputError } from "../src/errors";
 import { admit, blocks } from "../src/team/coaching/admission";
 import {
@@ -295,6 +296,39 @@ function screen(result: AnalysisResult) {
 }
 
 describe("Hone+ video admission", () => {
+  it("reports confirmed costs within a running hold once, then replaces them with the final receipt", () =>
+    run(({ sql, reserve, begin, update }) => {
+      const { teamId } = captain;
+      const report = () => platformCredits(sql, now, { teamId }).report;
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      const held = report()?.costs;
+      expect(held).toMatchObject({ total: 0, held: q.totalMicros });
+      const usage = { ...emptyUsage(), openaiMicros: 1234 };
+      update(q.jobId, { action: "meter", usage });
+      const pending = report();
+      expect(pending?.costs).toMatchObject({
+        total: 1234,
+        openai: 1234,
+        held: q.totalMicros - 1234,
+        funding: { uncommitted: held?.funding?.uncommitted },
+      });
+      expect(pending?.entries[0]).toMatchObject({
+        state: "reserved",
+        cost: 1234,
+        held: q.totalMicros - 1234,
+      });
+      const done = complete(q);
+      expect(update(q.jobId, done).state).toBe("complete");
+      const final = report();
+      const cost = totalCost(done.result.usage);
+      expect(final?.costs).toMatchObject({ total: cost, held: 0 });
+      expect(final?.entries[0]).toMatchObject({
+        state: "used",
+        cost,
+        held: null,
+      });
+    }));
   it("holds once, charges completed analysis once and does not refund a later withdrawal", async () => {
     const team = { teamId: captain.teamId, userId: null };
     const r = own();
