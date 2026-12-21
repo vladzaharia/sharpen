@@ -394,7 +394,13 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
         .getByText(/#85 · Light blue/)
         .first()
         .waitFor();
-      await session.scrollIntoViewIfNeeded();
+      if (size[0] === "phone")
+        await overall
+          .getByRole("heading", { name: "By game" })
+          .evaluate((el) =>
+            el.scrollIntoView({ block: "center", behavior: "instant" }),
+          );
+      else await session.scrollIntoViewIfNeeded();
       await page.screenshot({
         path: `${output}/hone-ice-stride-overall-${size[0]}.png`,
         animations: "disabled",
