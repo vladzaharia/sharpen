@@ -217,7 +217,12 @@ describe("Stride Home scrimmage report", () => {
   it("honors the coaching view on Home for players who also play in net", () => {
     const identity = { kind: "goalie" };
     const film = (position: string) => ({
-      practice: { position, usual: "goalie", self: { id: "self" } },
+      practice: {
+        position,
+        usual: "goalie",
+        self: { id: "self" },
+        priorities: [],
+      },
     });
     expect(home({ identity, film: film("skater") }).html).toContain(
       "Latest scrimmage",

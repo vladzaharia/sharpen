@@ -1,5 +1,6 @@
 import { clock, dayLabel, monthDay } from "../../core/game-clock";
 import type { Position } from "../../training/platform";
+import { validSetup } from "../../training/summary";
 import { viewerFirst } from "../viewer-first";
 import {
   comparisonGames,
@@ -59,7 +60,11 @@ export function positionView<T extends HoneData>(
   const cards = learning?.cards.filter((c) => c.role === position);
   return {
     ...data,
-    practice: { ...practice, position },
+    practice: {
+      ...practice,
+      position,
+      priorities: practice.priorities.filter((i) => validSetup(i, 3, goalie)),
+    },
     evidence: evidence && {
       ...evidence,
       personal: evidence.personal.filter(match),

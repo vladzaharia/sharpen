@@ -51,9 +51,9 @@ function instructions(x: Exercise) {
     `**Harder** ${x.harder}`,
   ];
 }
-function references(c: Training, x: Exercise) {
+function references(c: Training, x: Exercise, role?: Exercise["role"]) {
   return row(
-    c.open("Movement demo", { away: x.id }),
+    c.open("Movement demo", { away: x.id, role }),
     link("Exercise guide", x.source),
   );
 }
@@ -69,11 +69,12 @@ function detail(c: Training, key: string) {
   const plan = routine(key);
   check(plan, "Workout unavailable.");
   const original = exercise(key);
-  const role = c.arg.startsWith("moves.goalie.")
+  const library = c.arg.startsWith("moves.goalie.")
     ? "goalie"
     : c.arg.startsWith("moves.skater.")
       ? "skater"
-      : (c.practice.position ?? plan.role);
+      : undefined;
+  const role = library ?? c.practice.position ?? plan.role;
   const x = original && (forPosition(original, role) ?? original);
   const lines = x
     ? [`${workload(x)} · Rest ${x.rest}s`, ...instructions(x)]
@@ -94,7 +95,7 @@ function detail(c: Training, key: string) {
   const path =
     x && c.value && origin.startsWith("skill-") && awaySkill(origin.slice(6));
   const rows: MessageRows = x
-    ? [references(c, x)]
+    ? [references(c, x, library)]
     : movements(c, plan.moves, key);
   rows.push(
     row(

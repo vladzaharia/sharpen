@@ -305,6 +305,12 @@ const skaterStudies: Record<HighlightKind, Study> = {
   },
 };
 
+// A pass away from the crease can illustrate a goalie read. Give direct
+// chances priority and keep this extra lesson tied to an indexed play.
+export function goalieContext(kind: HighlightKind) {
+  return kind === "pass" || kind === "block" || kind === "recovery";
+}
+
 const goalieStudies: Partial<Record<HighlightKind, Study>> = {
   pass: {
     i: 64,

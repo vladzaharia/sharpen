@@ -4,7 +4,12 @@ import type {
   LearningSample,
   Opportunity,
 } from "./learning-types";
-import { highlightLesson, playLesson, topicLesson } from "./lessons";
+import {
+  goalieContext,
+  highlightLesson,
+  playLesson,
+  topicLesson,
+} from "./lessons";
 import { decisionExample, lessons, trainingPosition } from "./practice-reads";
 import { groupFindings, scoutReads, sharedCounters, teamReads } from "./reads";
 import { highlightNames } from "./replay-highlights";
@@ -142,9 +147,16 @@ export function studyCards(book: Book, staff: boolean) {
   return Array.from(studyMoments(book, staff));
 }
 
-function* studyMoments(book: Book, staff: boolean): Generator<Opportunity> {
+function* studyMoments(
+  book: Book,
+  staff: boolean,
+  position?: Opportunity["role"],
+): Generator<Opportunity> {
   const { source: id, title, game, startsAt, edition } = book;
   const scrimmage = book.scrimmage || !!book.session;
+  if (scrimmage && position === "goalie") return;
+  const goalie = !scrimmage && position !== "skater";
+  const skater = position !== "goalie";
   const sample = (
     at: number,
     target:
@@ -168,7 +180,7 @@ function* studyMoments(book: Book, staff: boolean): Generator<Opportunity> {
   for (const during of !staff && book.session?.myNumber !== undefined
     ? [true, false]
     : [false]) {
-    for (const p of book.plays) {
+    for (const p of skater ? book.plays : []) {
       if ((shift(p.at) !== undefined) !== during) continue;
       const lesson = playLesson(p);
       if (lesson)
@@ -184,20 +196,27 @@ function* studyMoments(book: Book, staff: boolean): Generator<Opportunity> {
           ],
         };
     }
-    for (const { at, kind } of book.highlights) {
-      if ((shift(at) !== undefined) !== during) continue;
-      for (const net of scrimmage ? [false] : [false, true]) {
-        const lesson = highlightLesson(kind, net);
-        if (lesson)
-          yield {
-            id: keyOf(id, edition, "highlight", at, kind, net),
-            source: "highlight",
-            kind,
-            title: highlightNames[kind],
-            role: net ? "goalie" : "skater",
-            lesson,
-            samples: [sample(at, { highlight: kind })],
-          };
+    for (const context of goalie ? [false, true] : [false]) {
+      for (const { at, kind } of book.highlights) {
+        if ((shift(at) !== undefined) !== during) continue;
+        for (const net of [false, true]) {
+          if (
+            !(net ? goalie : skater) ||
+            context !== (net && goalieContext(kind))
+          )
+            continue;
+          const lesson = highlightLesson(kind, net);
+          if (lesson)
+            yield {
+              id: keyOf(id, edition, "highlight", at, kind, net),
+              source: "highlight",
+              kind,
+              title: highlightNames[kind],
+              role: net ? "goalie" : "skater",
+              lesson,
+              samples: [sample(at, { highlight: kind })],
+            };
+        }
       }
     }
   }
@@ -269,18 +288,28 @@ export function opportunities(
   }
   // Only instantiate the rows we actually display. Every remaining marker
   // still teaches directly in the full replay.
-  let movies = books.map((b) => studyMoments(b, staff));
-  while (movies.length && moments.length < 104) {
-    const rest = [];
-    for (const movie of movies) {
-      let card = movie.next();
-      while (!card.done && included.has(card.value.id)) card = movie.next();
-      if (card.done) continue;
-      moments.push(card.value);
-      rest.push(movie);
-      if (moments.length === 104) break;
+  // Allocate the selected view first. Otherwise the two perspectives on
+  // each shot can consume the display limit before later plays are reached.
+  const selected = staff
+    ? undefined
+    : (data.practice.position ?? data.practice.usual);
+  const order: (Opportunity["role"] | undefined)[] = selected
+    ? [selected, selected === "goalie" ? "skater" : "goalie"]
+    : [undefined];
+  for (const position of order) {
+    let movies = books.map((b) => studyMoments(b, staff, position));
+    while (movies.length && moments.length < 104) {
+      const rest = [];
+      for (const movie of movies) {
+        let card = movie.next();
+        while (!card.done && included.has(card.value.id)) card = movie.next();
+        if (card.done) continue;
+        moments.push(card.value);
+        rest.push(movie);
+        if (moments.length === 104) break;
+      }
+      movies = rest;
     }
-    movies = rest;
   }
   // Keep the same order in Discord and both apps. Within each set of
   // on-shift examples, offer a setup the player hasn't tried since the

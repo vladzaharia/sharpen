@@ -328,7 +328,11 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     !a.staff && report
       ? trainingPosition({ ...data, evidence: report, reviews }, false)
       : undefined;
-  const reviewed = reviews?.filter((r) => !eligible || r.role === eligible);
+  // Keep a dated skater recommendation available to a registered goalie
+  // until a specific view is chosen. A profile is not a historical assignment.
+  const reviewed = reviews?.filter(
+    (r) => !practice.position || r.role === practice.position,
+  );
   const personal =
     report?.personal.filter((f) => !eligible || roleOf(f) === eligible) ?? [];
   const priorities = report
