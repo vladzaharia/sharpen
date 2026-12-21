@@ -1,5 +1,6 @@
 import type { Film } from "../film-types";
 import { viewerFirst } from "../viewer-first.ts";
+import type { ShiftObservation, TeamObservation } from "./observations";
 import { printKey, printLabel } from "./replay-print.ts";
 import type { SkatingRead } from "./study-skating";
 
@@ -31,6 +32,8 @@ export type ScrimmageReport = {
 };
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
   routes?: SkatingRead[];
+  observations?: TeamObservation[];
+  positions?: ShiftObservation[];
   /** Chapters in the complete replay, including those outside the recent picker. */
   study?: { plays: number; highlights: number };
   myNumber?: number;

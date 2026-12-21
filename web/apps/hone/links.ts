@@ -107,6 +107,8 @@ export function honeEntry(
     perspective,
     subject,
     topic,
+    spacing,
+    teamNote,
     phase,
     move,
     role,
@@ -114,6 +116,12 @@ export function honeEntry(
   }: Search,
   hash = "",
 ): Visit {
+  // A saved selector is only an opaque key in this viewer's current set.
+  const choices = {
+    ...(spacing && /^[a-f0-9]{16}$/.test(spacing) && { spacing }),
+    ...(teamNote && /^[a-f0-9]{16}$/.test(teamNote) && { teamNote }),
+  };
+  const observed = choices.spacing || choices.teamNote;
   const skating =
     move === "wide" || move === "through" || move === "inside"
       ? ({ move } as const)
@@ -147,9 +155,19 @@ export function honeEntry(
       };
     case "review":
     case "players":
-      return { page: section, game, player, ...skating };
+      return {
+        page: section,
+        game,
+        player,
+        ...skating,
+        ...(observed && { filters: choices }),
+      };
     case "team":
-      return { page: section, game };
+      return {
+        page: section,
+        game,
+        ...(choices.teamNote && { filters: { teamNote: choices.teamNote } }),
+      };
     case "scouting":
     case "matchups":
       // A saved report has its own club selector. Drop unrelated drill setups.
@@ -164,8 +182,8 @@ export function honeEntry(
         page: section,
         detail,
         ...skating,
-        ...((subject || game || topic) && {
-          filters: { subject, game, topic },
+        ...((subject || game || topic || observed) && {
+          filters: { subject, game, topic, ...choices },
         }),
       };
     case "onice":
@@ -230,6 +248,8 @@ export function honeSearch(visit: Visit): Search {
       ? `club-${keyOf(subject.slice(6))}`
       : subject,
     topic: filters?.topic,
+    spacing: filters?.spacing,
+    teamNote: filters?.teamNote,
     phase:
       phase === undefined ? undefined : ["before", "bench", "after"][phase],
     role: visit.role,

@@ -248,6 +248,94 @@ function refused(page: Page) {
 }
 
 describe("Team resources from private Discord scrimmages", () => {
+  it("pages team observations and limits measured positioning to the current, matched player", async () => {
+    const name = "Choose an observation";
+    await db((sql) => {
+      publish(sql, date, {
+        plays: [play],
+        highlights: [],
+        observations: {
+          tag: "test",
+          team: Array.from({ length: 26 }, (_, i) => ({
+            kind: "wall",
+            at: 3.4 + i * 8,
+            read: "Blue meets purple at the boards.",
+          })),
+          positions: [
+            {
+              kind: "wide",
+              number: 0,
+              color: 14,
+              at: 31.2,
+              line: Array.from({ length: 8 }, (_, i) => [i * 24, 180]),
+              peer: Array.from({ length: 8 }, (_, i) => [i * 24, -180]),
+            },
+          ],
+        },
+      });
+      sql.exec(
+        "UPDATE hone_studies SET motion=? WHERE team_id=? AND source=?",
+        JSON.stringify({
+          jerseys: [{ number: 0, color: 14, seconds: 42, at: 31 }],
+          pairs: [],
+        }),
+        team,
+        `scrimmage-${date}`,
+      );
+      sql.exec(
+        "INSERT INTO hone_scrimmage_colors VALUES(?,?,0,14)",
+        team,
+        date,
+      );
+    });
+    for (const id of [userId, peer, captain, alternate]) {
+      const staff = id === captain || id === alternate;
+      const notes = await (await archive(id)).click("Observations");
+      expect(notes.text).toContain("Blue meets purple at the boards.");
+      expect(notes.options(name)).toHaveLength(25);
+      expect(
+        notes
+          .options(name)
+          .some((o) => o.description.includes("Your positioning")),
+      ).toBe(id === userId);
+      link(notes, "Watch replay", staff, {
+        section: "scrimmages",
+        game: date,
+        replay: "3.4",
+      });
+      const last = await notes.click("More observations");
+      expect(last.options(name)).toHaveLength(id === userId ? 2 : 1);
+      expect(
+        (await last.click("Previous observations")).options(name),
+      ).toHaveLength(25);
+      const practice = await notes.click("Practice drill");
+      expect(practice.text).toContain("Wall escape");
+      expect((await practice.click("Back to observation")).text).toBe(
+        notes.text,
+      );
+      expect(notes.has("TrainAway")).toBe(!staff);
+    }
+    const own = await (await (await training()).click("My review")).click(
+      "Observations",
+    );
+    expect(own.text).toContain("Your positioning");
+    expect(own.text).toContain("Separate lanes");
+    link(own, "Watch replay", false, {
+      section: "scrimmages",
+      game: date,
+      replay: "31.2",
+      detail: "0",
+    });
+    const key = own.id("Practice drill");
+    expect((await handle(press(peer, key))).text).toContain("unavailable");
+    await db((sql) => sql.exec("DELETE FROM hone_scrimmage_colors"));
+    expect((await own.click("Practice drill")).text).toContain("unavailable");
+    expect((await own.choose(0, name)).text).toContain("unavailable");
+    const chart = await (await archive()).click("Observations");
+    await db((sql) => publish(sql, date, { plays: [play], highlights: [] }));
+    expect((await chart.choose(0, name)).text).toContain("unavailable");
+    expect((await archive()).has("Observations")).toBe(false);
+  });
   it("shows a dated review and keeps team plays separate from the player's own shifts", async () => {
     const scene = {
       focus: "Check the middle",

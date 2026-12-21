@@ -6,6 +6,7 @@ export type StudyBucket = Pick<R2Bucket, "get"> &
   Partial<Pick<R2Bucket, "list">>;
 export const checkAfter = 86_400_000;
 export class InterruptedRead extends Error {}
+export type StudyInventory = { fingerprint: string; observations?: string };
 
 // Restrict the inventory to one authorized recording and hash only the
 // metadata consumed by a study. Never open movies or keep object names.
@@ -17,6 +18,7 @@ export async function inventory(
   if (!bucket.list) return;
   const rows: [string, string][] = [];
   let cursor: string | undefined;
+  let observations: string | undefined;
   // 1,024 movies, their maps, the index and other annotations. Leave
   // headroom for short pages without allowing an unbounded listing.
   for (let page = 0; page < 8; page++) {
@@ -31,11 +33,17 @@ export async function inventory(
     for (const object of result.objects) {
       if (!object.key.startsWith(prefix)) continue;
       const name = object.key.slice(prefix.length);
+      // A corrected coaching note should never retire a saved lesson,
+      // a confirmed color or a draft pairing from the same recording.
+      if (name === "observations.json") observations = object.etag;
       if (/^(?:\d{1,4}|index|plays|highlights)\.json$/.test(name))
         rows.push([name, object.etag]);
     }
     if (!result.truncated)
-      return sha256Hex(new TextEncoder().encode(JSON.stringify(rows)));
+      return {
+        fingerprint: sha256Hex(new TextEncoder().encode(JSON.stringify(rows))),
+        observations,
+      };
     if (!result.cursor || cursor === result.cursor) break;
     cursor = result.cursor;
   }
@@ -87,11 +95,13 @@ export function claimCheck(sql: Sql, now: number) {
         cursor: number;
         progress: string | null;
         manifest: string | null;
+        observationTag: string | null;
       }
     >(
       `UPDATE hone_studies SET check_at=?1,lease=lease+1 WHERE id=(
     SELECT s.id ${checkStudy} AND s.check_at<=?2 ORDER BY s.check_at,s.id LIMIT 1)
-    RETURNING id,team_id,source,inventory,lease,status,cursor,progress,manifest`,
+    RETURNING id,team_id,source,inventory,lease,status,cursor,progress,manifest,
+      CASE WHEN json_valid(lessons) THEN lessons->>'$.observations.tag' END observationTag`,
       now + 90000,
       now,
     )

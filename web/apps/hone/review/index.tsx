@@ -141,7 +141,8 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const pages = useHonePages();
   const [initial] = useState<ReviewVisit>(
-    () => resume?.current ?? { page: first(props), top: 0 },
+    () =>
+      resume?.current ?? { page: first(props), top: 0, choice: props.choice },
   );
   const view = pages?.current?.review ?? initial;
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
@@ -182,6 +183,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         : undefined;
     return {
       page: returnPage(page),
+      choice: view.choice,
       top: element?.closest(".app-page")?.scrollTop ?? 0,
       focus,
     };
@@ -239,11 +241,15 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     data,
     staff,
     reports,
+    observations: {
+      choice: view.choice,
+      choose: (change) => surface.select(page, { ...view.choice, ...change }),
+    },
     skating:
       page.name === "review"
         ? {
             move: page.move,
-            choose: (move) => surface.select({ ...page, move }),
+            choose: (move) => surface.select({ ...page, move }, view.choice),
           }
         : undefined,
     busy: props.busy,
@@ -253,11 +259,12 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
-    select(next) {
+    select(next, choice) {
       // The game picker can return to the overview that opened this row.
       // Keep focus on the picker and avoid a second copy of that visit.
       const prior = pages?.previous?.review?.page;
       if (
+        !choice &&
         next.name === "review" &&
         !next.move &&
         prior?.name === "review" &&
@@ -280,8 +287,8 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             }
           : reviewLink(next);
       pages?.open(
-        link,
-        { review: { page: next, top: -1 } },
+        choice ? { ...link, filters: { ...link.filters, ...choice } } : link,
+        { review: { page: next, top: -1, choice } },
         { review: capture() },
         "tab",
       );

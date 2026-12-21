@@ -1,5 +1,9 @@
 import type { ReactNode } from "react";
 import { Button, ListRow, RowList } from "../../../../packages/ui/src";
+import {
+  spacingLesson,
+  spacingReview,
+} from "../../../../src/team/coaching/position-review";
 import { recordingDates } from "../../../../src/team/coaching/practice-reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
@@ -16,6 +20,7 @@ import {
   scrimmageKey,
   sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
+import type { Recap } from "../../../../src/team/coaching/view";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
 import { previewDrill } from "../../../../src/training/practice";
@@ -23,6 +28,12 @@ import { dayLabel, plural } from "../../../team/format";
 import { Figure } from "../away/figure";
 import { clock, iceTime } from "../data";
 import { DrillPreview } from "../lesson/preview";
+import {
+  CompareObservations,
+  Observation,
+  positionMoments,
+  teamMoments,
+} from "../observations";
 import { replayClock } from "../replay/clock";
 import { scoring } from "../scrimmages/score";
 import styles from "./recordings.css?url";
@@ -31,7 +42,15 @@ import type { Props } from "./types";
 
 type FilmProps = Pick<
   Props,
-  "data" | "staff" | "go" | "jump" | "busy" | "page"
+  | "data"
+  | "staff"
+  | "go"
+  | "jump"
+  | "busy"
+  | "page"
+  | "visit"
+  | "filters"
+  | "change"
 >;
 
 function sessionInfo(session: Scrimmage, staff: boolean) {
@@ -39,7 +58,14 @@ function sessionInfo(session: Scrimmage, staff: boolean) {
     !staff &&
     session.myNumber !== undefined &&
     session.skaters.find((p) => p.number === session.myNumber);
-  const counts = chapterCount(session.study);
+  const counts = [
+    session.observations?.length
+      ? plural(session.observations.length, "observation")
+      : undefined,
+    chapterCount(session.study),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
       {skater && (
@@ -126,13 +152,13 @@ function Dates({
 }
 
 function Practice({
-  card,
+  lesson,
   props: { go, busy, staff },
 }: {
-  card: ScrimmageResource["card"];
+  lesson: ScrimmageResource["card"]["lesson"];
   props: FilmProps;
 }) {
-  const { ice, check, away, awayFocus } = card.lesson;
+  const { ice, check, away, awayFocus } = lesson;
   const drill = previewDrill(ice.i, ice);
   const id = exerciseIds[away];
   const move = !staff && id && exercise(id);
@@ -215,12 +241,14 @@ export function Recordings({
   props,
   session,
   history,
+  reviews,
   review,
   fallback,
 }: {
   props: FilmProps;
   session?: Scrimmage;
   history?: Scrimmage[];
+  reviews?: Recap[];
   review?: ReactNode;
   fallback?: ReactNode;
 }) {
@@ -232,18 +260,40 @@ export function Recordings({
     : [...(data.scrimmages?.sessions ?? [])].sort(
         (a, b) => b.startsAt - a.startsAt,
       );
-  const selected =
+  const initial =
     session || coaching ? suggested(props, sessions, !!session) : undefined;
   const listing = history?.length
     ? history
-    : selected?.session
-      ? [selected.session]
+    : initial?.session
+      ? [initial.session]
       : sessions;
-  const date = listing.length > 1 ? selected?.session?.startsAt : undefined;
   const latest = !coaching && !session && listing[0];
   const summary = latest && teamExamples(latest, data.learning);
   const comparison =
     latest && props.jump && comparePlays(listing, data.learning);
+  const personal = positionMoments(
+    coaching && reviews ? spacingReview(props, reviews) : undefined,
+  );
+  const source = initial?.session ?? (!initial?.game && sessions[0]);
+  const linked = reviews?.find(
+    (r) => source && r.gameId === scrimmageKey(source.date),
+  );
+  const moments = personal.length
+    ? personal
+    : coaching && source
+      ? teamMoments(source, linked?.number)
+      : [];
+  const current = props.filters.spacing;
+  const moment = moments.find((m) => m.id === current) ?? moments[0];
+  const lesson = moment && spacingLesson(moment.kind);
+  // On an all-dates report, an earlier example belongs with that day's
+  // footage, including after a switch back from its drill or replay.
+  const related = moment && listing.find((s) => s.date === moment.visit.game);
+  const selected =
+    related && related !== initial?.session
+      ? suggested(props, [related], true)
+      : initial;
+  const date = listing.length > 1 ? selected?.session?.startsAt : undefined;
   const replays = [...(data.replays ?? [])].sort(
     (a, b) => b.startsAt - a.startsAt,
   );
@@ -265,7 +315,39 @@ export function Recordings({
       {styles && (
         <link rel="stylesheet" href={styles} precedence="hone-recordings" />
       )}
-      {coaching && selected ? (
+      {moment && lesson ? (
+        <div className="hp-columns hl-recordings hl-with-reads">
+          <Observation
+            moments={moments}
+            current={current}
+            choose={(spacing) => props.change({ ...props.filters, spacing })}
+            title={
+              personal.length
+                ? props.staff
+                  ? "Skater positioning"
+                  : "Your positioning"
+                : "Team observations"
+            }
+            actions={props}
+            dated={!!props.filters.game}
+            showMap
+          />
+          <div className="hp-stack">
+            <Practice lesson={lesson} props={props} />
+            {selected && (
+              <Example
+                item={selected.item}
+                staff={props.staff}
+                jump={props.jump}
+                busy={props.busy}
+                practice={(id) => props.go("focus", id)}
+                date={date}
+              />
+            )}
+          </div>
+          {dates}
+        </div>
+      ) : coaching && selected ? (
         <div className="hp-columns hl-recordings hl-coaching">
           <Example
             item={selected.item}
@@ -275,7 +357,7 @@ export function Recordings({
             practice={(id) => props.go("focus", id)}
             date={date}
           />
-          <Practice card={selected.item.card} props={props} />
+          <Practice lesson={selected.item.card.lesson} props={props} />
           {dates}
         </div>
       ) : (
@@ -303,40 +385,43 @@ export function Recordings({
               >
                 Team review
               </Button>
-              {comparison && (
-                <section className="hp-stack hp-sessions">
-                  <div className="hl-heading">
-                    <h2>{comparison.focus}</h2>
-                    <span className="hp-meta">
-                      {plural(comparison.matches.length, "scrimmage")}
-                    </span>
-                  </div>
-                  <RowList
-                    label={`Compare ${comparison.focus}`}
-                    cells={{ last: true }}
-                  >
-                    {comparison.matches.map(
-                      ({ session, item: { jump, card } }) => (
-                        <ListRow
-                          key={card.id}
-                          name={`${dayLabel(session.startsAt)} · ${replayClock(jump.at)}`}
-                          meta={card.title}
-                          open={
-                            <button
-                              type="button"
-                              disabled={props.busy}
-                              onClick={() => props.jump?.(jump, card.id)}
-                            />
-                          }
-                        />
-                      ),
-                    )}
-                  </RowList>
-                </section>
-              )}
+              <CompareObservations sessions={listing} actions={props} />
             </section>
           )}
-          {dates}
+          <div className="hp-stack">
+            {dates}
+            {comparison && (
+              <section className="hp-stack hp-sessions">
+                <div className="hl-heading">
+                  <h2>{comparison.focus}</h2>
+                  <span className="hp-meta">
+                    {plural(comparison.matches.length, "scrimmage")}
+                  </span>
+                </div>
+                <RowList
+                  label={`Compare ${comparison.focus}`}
+                  cells={{ last: true }}
+                >
+                  {comparison.matches.map(
+                    ({ session, item: { jump, card } }) => (
+                      <ListRow
+                        key={card.id}
+                        name={`${dayLabel(session.startsAt)} · ${replayClock(jump.at)}`}
+                        meta={card.title}
+                        open={
+                          <button
+                            type="button"
+                            disabled={props.busy}
+                            onClick={() => props.jump?.(jump, card.id)}
+                          />
+                        }
+                      />
+                    ),
+                  )}
+                </RowList>
+              </section>
+            )}
+          </div>
           {selected ? (
             <Example
               item={selected.item}
@@ -351,7 +436,7 @@ export function Recordings({
           ) : null}
         </div>
       )}
-      {coaching && !selected && fallback}
+      {coaching && !selected && !moment && fallback}
     </>
   );
 }

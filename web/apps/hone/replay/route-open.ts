@@ -12,10 +12,15 @@ import type { ReplayReturn } from "../data";
 import { jerseyTargets, maxObservationSeconds } from "./follow";
 import type { Window } from "./timeline";
 
+export type OpeningPath = Pick<
+  SkatingRead,
+  "at" | "end" | "number" | "color" | "line"
+>;
+
 // The bookmark carries intent, never permission or coordinates. Resolve the
 // example again from the current viewer's dated, confirmed skating reads.
 export function reviewedRoute(
-  session: Pick<Scrimmage, "date" | "routes"> | undefined,
+  session: Pick<Scrimmage, "date" | "routes" | "positions"> | undefined,
   number: string | undefined,
   bookmark: ReplayReturn | undefined,
   at: number,
@@ -36,7 +41,7 @@ export function reviewedRoute(
     at < scope.start
   )
     return;
-  return session.routes?.find(
+  return [...(session.routes ?? []), ...(session.positions ?? [])].find(
     (r) =>
       String(r.number) === number &&
       validColor(r.color) &&
@@ -52,7 +57,7 @@ export function reviewedRoute(
 // skating for a clear reading. A position can veto a pick, never resolve
 // duplicate sweaters or substitute for a missing number or color.
 export function routeTarget(
-  route: SkatingRead,
+  route: OpeningPath,
   lens: ReplayLens,
   spots: ReplaySpot[],
   measured: number | undefined,

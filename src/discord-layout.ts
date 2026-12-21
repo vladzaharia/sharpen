@@ -312,6 +312,8 @@ const TEAM_ACTION: Record<string, ActionEmoji> = Object.fromEntries([
   ]),
   ...anyOf("stats", [
     "train-review",
+    "train-scrim-note",
+    "group-scrim-note",
     "train-focus",
     "group-review",
     "group-scout",

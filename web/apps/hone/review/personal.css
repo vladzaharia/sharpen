@@ -170,12 +170,4 @@
     font-size: var(--text-lg);
     font-weight: var(--weight-regular);
   }
-  .hone-review .hr-lesson-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--control-gap);
-  }
-  .hr-lesson-actions > .button {
-    flex: 1 1 auto;
-  }
 }
