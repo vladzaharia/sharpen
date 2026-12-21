@@ -2,6 +2,7 @@ import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import {
   type CreditGrant,
+  creditRate,
   features,
   goalieVideoCredits,
   plans,
@@ -109,6 +110,10 @@ it("fits the monthly schedule and two full player sessions, pricing a cached upg
   ).toBe(220);
   expect(plans.regular.team - 220).toBe(80);
   expect([1, 300, 301].map(goalieVideoCredits)).toEqual([1, 1, 2]);
+  expect(creditRate("goalie", "team")).toBe("1 team credit per 5 min");
+  expect(creditRate("quick")).toBe("Free");
+  expect(creditRate("basic")).toBe("3 credits per game");
+  expect(creditRate("deep")).toBe("7 credits per game");
   expect(
     filmCharge(who, { ...quote, duplicate: true }, { kind: "game" }).amount,
   ).toBe(0);

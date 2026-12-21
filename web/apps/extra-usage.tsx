@@ -5,7 +5,7 @@ import { isReviewGuild } from "../../src/core/review-scope";
 import {
   type CreditFeature,
   type CreditStatement,
-  creditWords,
+  creditRate,
   EXTRA_USAGE,
   features,
 } from "../../src/credits/catalog";
@@ -52,12 +52,7 @@ function Prices({ personal }: { personal: boolean }) {
     <DescriptionList>
       {rates.map((id) => (
         <KeyValue key={id} label={features[id].name}>
-          {features[id].credits ? creditWords(features[id].credits) : "Free"}
-          {id === "goalie"
-            ? " per 5 min"
-            : id === "basic" || id === "deep"
-              ? " per game"
-              : ""}
+          {creditRate(id)}
         </KeyValue>
       ))}
     </DescriptionList>

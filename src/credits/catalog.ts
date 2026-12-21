@@ -23,8 +23,9 @@ export const features = {
 } as const;
 export type CreditFeature = keyof typeof features;
 
+const goalieMinutes = 5;
 export function goalieVideoCredits(seconds: number) {
-  return Math.ceil(seconds / (5 * 60)) * features.goalie.credits;
+  return Math.ceil(seconds / (goalieMinutes * 60)) * features.goalie.credits;
 }
 export type CreditBalance = {
   plan: CreditPlan;
@@ -74,6 +75,15 @@ export function creditWords(amount: number, payer?: "team" | "player") {
   const qualifier =
     payer === "team" ? "team " : payer === "player" ? "personal " : "";
   return `${amount.toLocaleString("en-US")} ${qualifier}${amount === 1 ? "credit" : "credits"}`;
+}
+
+export function creditRate(feature: CreditFeature, payer?: "team" | "player") {
+  const { credits } = features[feature];
+  if (!credits) return "Free";
+  const price = creditWords(credits, payer);
+  if (feature === "goalie") return `${price} per ${goalieMinutes} min`;
+  if (feature === "basic" || feature === "deep") return `${price} per game`;
+  return price;
 }
 
 export const creditMonthName = (month: string) =>
