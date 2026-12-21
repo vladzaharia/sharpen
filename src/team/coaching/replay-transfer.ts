@@ -28,6 +28,9 @@ export type Transfer = ReplayStored & {
   next: number;
   bytes: number;
   sightings?: Sighting[];
+  // Bounded, validated jump times from this recording's published map.
+  ice?: Sighting[];
+  iceConflicts?: number[];
   published?: true;
 };
 export class DeliveryError extends Error {}
@@ -93,7 +96,10 @@ function checkWindow(
 ) {
   expectVideo(
     !job.previous &&
-      ["game", "playoff", "scrimmage"].includes(job.kind) &&
+      (["game", "playoff", "scrimmage"].includes(job.kind) ||
+        (job.kind === "practice" &&
+          job.level === "own" &&
+          job.request.sessionKind === "stick-puck")) &&
       job.endsAt - job.startsAt === manifest.seconds,
   );
   if (job.level === "own") return;
@@ -267,7 +273,13 @@ export async function transferParts(
       );
       const span = index.parts[part];
       expectVideo(span && validReplayMap(data, span));
-      if (collect) sightings = findSightings(data, span);
+      if (collect) {
+        const conflicts = job.request.sessionId
+          ? new Set(transfer.iceConflicts)
+          : undefined;
+        sightings = findSightings(data, span, conflicts);
+        if (conflicts?.size) transfer.iceConflicts = [...conflicts];
+      }
       await delivery(() =>
         bucket.put(
           prefix + name,
@@ -338,6 +350,7 @@ export async function transferParts(
       await delivery(() =>
         bucket.put(path, json, privateOptions("application/json")),
       );
+      if (job.request.sessionId) transfer.ice = items;
     } else {
       // An eviction may have lost the acknowledgement of an earlier write.
       await delivery(() => bucket.delete(path));

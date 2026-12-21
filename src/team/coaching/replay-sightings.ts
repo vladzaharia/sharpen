@@ -197,6 +197,7 @@ function gentle(run: Run, spot: Contact) {
 export function findSightings(
   ticks: ReplayTick[],
   span: ReplaySpan,
+  conflicts?: Set<number>,
 ): Sighting[] {
   if (
     span.plain ||
@@ -214,6 +215,25 @@ export function findSightings(
     const step = us - previous;
     const current = new Map<number, Run>();
     const spots = tick[4] ?? [];
+    // On shared ice the same uniform can belong to two people. A clear
+    // simultaneous sighting on distinct tracks vetoes the print for matching
+    // across the session, even if another part has an isolated view.
+    if (conflicts && spots.length > 1) {
+      const visible = new Set<number>();
+      for (const spot of spots) {
+        if (
+          spot.length !== 15 ||
+          spot[14] === null ||
+          !validColor(spot[8]) ||
+          spot[7] !== 2 ||
+          !(spot[12] || spot[13])
+        )
+          continue;
+        const key = printKey(spot[14], spot[8]);
+        if (visible.has(key)) conflicts.add(key);
+        visible.add(key);
+      }
+    }
     for (const spot of spots) {
       if (spot.length !== 15 || spot[14] === null || !clear(spot, spots))
         continue;

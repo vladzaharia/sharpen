@@ -1,0 +1,526 @@
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
+import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { Modal } from "../../../../packages/ui/src";
+import { gameSheet } from "../../../../src/core/rink-guides";
+import type {
+  IcePreview,
+  IcePrint,
+  IceSession,
+} from "../../../../src/team/coaching/ice-api";
+import { get, post } from "../../../client";
+import { type HubData, honeQuery } from "../data";
+import { iceAction, iceQuery, listed } from "./api";
+import {
+  active,
+  approval,
+  catalog,
+  jerseys,
+  publication,
+  type Review,
+  recording,
+  reviewSummary,
+  verifyPreview,
+} from "./model";
+import { Confirm, Session, Sessions } from "./session";
+
+vi.mock("../../../rinks/browse", () => ({
+  useRinkBrowser: () => ({ show: vi.fn() }),
+}));
+vi.mock("../../../../src/core/rink-guides", { spy: true });
+
+vi.mock("../../../client", () => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  workspaceKey: (guild: string) => ["workshop", guild],
+}));
+
+// Keep the shared modal's contents and footer in the offline render.
+vi.mock("../../../../packages/ui/src", async (load) => ({
+  ...(await load<typeof import("../../../../packages/ui/src")>()),
+  Modal: ({ title, children, footer }: ComponentProps<typeof Modal>) => (
+    <div>
+      <h2>{title}</h2>
+      {children}
+      {footer}
+    </div>
+  ),
+}));
+
+const guild = "server",
+  team = "local";
+const startsAt = Date.parse("2030-01-06T20:30:00-08:00") / 1000;
+const ice: IceSession = {
+  id: "a".repeat(32),
+  kind: "stick-puck",
+  startsAt,
+  endsAt: startsAt + 3600,
+  venue: "First Arena",
+  surface: "South",
+  going: false,
+  requestable: true,
+};
+const action = {
+  action: "preview",
+  id: "10000000-0000-4000-8000-000000000001",
+  sessionId: ice.id,
+} as const;
+const preview: IcePreview = {
+  teamId: team,
+  id: action.id,
+  sessionId: action.sessionId,
+  confirmation: "20000000-0000-4000-8000-000000000002",
+  clips: 3,
+  minutes: 60,
+  duplicate: false,
+};
+const blue: IcePrint = { number: 0, color: 9, at: 37.95 };
+const red: IcePrint = { number: 0, color: 4, at: 0 };
+const replay: IceSession = {
+  ...ice,
+  id: "b".repeat(32),
+  kind: "drop-in",
+  requestable: false,
+  going: true,
+  replay: "game-one",
+  status: "complete",
+  version: "v1",
+  prints: [blue, red],
+  reviewed: 3,
+  reviewedSeconds: 28.2,
+  observations: 1,
+};
+const markup = (event: IceSession, busy = false) =>
+  renderToStaticMarkup(
+    <Session
+      event={event}
+      busy={busy}
+      checking={false}
+      play={vi.fn()}
+      analyze={vi.fn()}
+      match={vi.fn()}
+    />,
+  );
+const dialog = (review: Review, current = review.event) =>
+  renderToStaticMarkup(
+    <Confirm
+      review={review}
+      current={current}
+      busy={false}
+      submit={vi.fn()}
+      close={vi.fn()}
+    />,
+  );
+
+describe("Open ice film", () => {
+  it.each([
+    ["Kraken Community Iceplex", "Rink 2", "iceplex", 2],
+    ["KCI", "VMFH Rink 3", "iceplex", 3],
+    ["Sno-King Renton", "Small Ice", "renton", 2],
+    ["Sno-King Renton", "Renton Large Ice", "renton", 1],
+    ["Sno-King Snoqualmie", "Rink B", "snoqualmie", 2],
+    ["Everett Community Ice Rink", "Main Rink", "angel", 1],
+  ] as const)(
+    "links %s · %s to the selected ice and preserves the recording label",
+    (venue, surface, id, sheet) => {
+      const html = markup({ ...replay, venue, surface });
+      expect(html).toContain('class="rink-place-link"');
+      expect(html).toContain(`${venue} · ${surface}`);
+      expect(html).toContain("</button> · Going");
+      expect(gameSheet).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id }),
+        venue,
+        surface,
+      );
+      expect(gameSheet).toHaveLastReturnedWith(sheet);
+    },
+  );
+
+  it("keeps unknown venues, session rows, confirmations and pending actions as plain text", () => {
+    const venue = "Doug Mitchell Thunderbird Sports Centre";
+    const surface = "Father Bauer Arena";
+    const unlisted = markup({ ...ice, venue, surface });
+    expect(unlisted).toContain(`${venue} · ${surface}`);
+    expect(unlisted).not.toContain("rink-place-link");
+    const event = {
+      ...ice,
+      venue: "Kraken Community Iceplex",
+      surface: "Rink 2",
+    };
+    expect(markup(event)).toContain("rink-place-link");
+    const list = renderToStaticMarkup(
+      <Sessions
+        events={[event]}
+        selected={event.id}
+        busy={false}
+        select={vi.fn()}
+      />,
+    );
+    for (const html of [
+      list,
+      dialog({ event, preview }),
+      markup(event, true),
+    ]) {
+      expect(html).toContain(recording(event).rink);
+      expect(html).not.toContain("rink-place-link");
+    }
+  });
+
+  it.each([false, true])(
+    "uses the current Hone grant, role and team for both calls (staff %s)",
+    async (staff) => {
+      const client = new QueryClient();
+      const scope = { guild, team, staff };
+      const path = staff ? "/api/gameday/hone/ice" : "/api/player/hone/ice";
+      const query = iceQuery(scope, false);
+      const data = { teamId: team, events: [ice] };
+      vi.mocked(get).mockResolvedValueOnce(data);
+      expect(await client.fetchQuery(query)).toEqual(data);
+      expect(get).toHaveBeenLastCalledWith(path, {
+        guild,
+        values: { team },
+        signal: expect.any(AbortSignal),
+      });
+      for (const change of [
+        { staff: !staff },
+        { guild: "other" },
+        { team: "other" },
+      ])
+        expect(
+          client.getQueryData(
+            iceQuery({ ...scope, ...change }, false).queryKey,
+          ),
+        ).toBeUndefined();
+
+      const req = new MutationObserver(client, iceAction(scope));
+      vi.mocked(post).mockClear();
+      const key = honeQuery(guild, team, staff).queryKey;
+      const hub = {
+        team,
+        guildId: guild,
+        csrf: "fixture",
+        hone: true,
+        plus: true,
+      } as HubData;
+      for (const change of [
+        { guildId: "other" },
+        { team: "other" },
+        { plus: false },
+        { hone: false },
+      ]) {
+        client.setQueryData(key, { ...hub, ...change });
+        await expect(req.mutate(action)).rejects.toThrow("unavailable");
+      }
+      expect(post).not.toHaveBeenCalled();
+      client.setQueryData(key, hub);
+      vi.mocked(post)
+        .mockResolvedValueOnce(preview)
+        .mockResolvedValueOnce(data);
+      expect(await req.mutate(action)).toEqual({ preview });
+      expect(post).toHaveBeenCalledExactlyOnceWith(path, guild, "fixture", {
+        team,
+        ...action,
+      });
+      const run = approval({ event: ice, preview }, ice);
+      if (!run) throw new Error("No confirmation");
+      expect(await req.mutate(run)).toEqual({ saved: data });
+      expect(post).toHaveBeenLastCalledWith(path, guild, "fixture", {
+        team,
+        ...action,
+        action: "run",
+        confirmation: preview.confirmation,
+      });
+      for (const verb of ["match", "unmatch"] as const) {
+        const body = {
+          action: verb,
+          sessionId: replay.id,
+          number: blue.number,
+          color: blue.color,
+          version: "v1",
+        };
+        vi.mocked(post).mockResolvedValueOnce(data);
+        await req.mutate(body);
+        expect(post).toHaveBeenLastCalledWith(path, guild, "fixture", {
+          team,
+          ...body,
+        });
+      }
+      vi.mocked(post).mockResolvedValueOnce({ ...data, teamId: "other" });
+      await expect(req.mutate(run)).rejects.toThrow("unavailable");
+      client.clear();
+    },
+  );
+
+  it("checks the published replay and grant after a refresh on the same team", () => {
+    const client = new QueryClient();
+    const scope = { guild, team, staff: false };
+    const key = honeQuery(guild, team, false).queryKey;
+    const hub = {
+      team,
+      guildId: guild,
+      hone: true,
+      plus: true,
+      replays: [{ id: "game-one", sessionId: replay.id }],
+    } as HubData;
+    const visible = () => listed(client, scope, "game-one", replay.id);
+    client.setQueryData(key, hub);
+    expect(visible()).toBe(true);
+    expect(listed(client, scope, "game-one", ice.id)).toBe(false);
+    client.setQueryData(key, { ...hub, replays: [] });
+    expect(visible()).toBeFalsy();
+    client.setQueryData(key, { ...hub, plus: false });
+    expect(visible()).toBeFalsy();
+    client.clear();
+  });
+
+  it("refreshes for a publication, removal or new match and ignores a Going change", () => {
+    const pending = publication([{ ...ice, status: "reserved" }]);
+    expect(publication([{ ...ice, status: "running", going: true }])).toBe(
+      pending,
+    );
+    const sent = publication([replay]);
+    expect(sent).not.toBe(pending);
+    expect(publication([{ ...replay, going: false }, ice])).toBe(sent);
+    expect(publication([{ ...replay, version: "v2", personal: 1 }])).not.toBe(
+      sent,
+    );
+    expect(publication([])).not.toBe(sent);
+  });
+
+  it("keeps the schedule in order and offers a review without Going", () => {
+    const html = renderToStaticMarkup(
+      <Sessions
+        events={[ice, replay]}
+        selected={ice.id}
+        busy={false}
+        select={vi.fn()}
+      />,
+    );
+    expect(html).toMatch(/<ol.*aria-label="Sessions"/);
+    expect(html.indexOf("Stick and Puck")).toBeLessThan(
+      html.indexOf("Drop in"),
+    );
+    expect(html).toContain("Going");
+    expect(html).toContain("First Arena · South");
+    expect(html).toContain('aria-current="true"');
+    expect(recording(ice).time.replaceAll("\u00a0", " ")).toBe(
+      "Sun Jan 6, 8:30 PM – 9:30 PM PT",
+    );
+    expect(markup(ice)).toContain("Analyze session");
+    expect(markup({ ...ice, requestable: false })).toMatch(
+      /disabled.*>Analyze session/,
+    );
+    expect(() => catalog({ teamId: team, events: [ice, ice] }, team)).toThrow();
+  });
+
+  it("polls only active work and keeps a failed analysis replay watchable", () => {
+    for (const status of [
+      "reserved",
+      "running",
+      "complete",
+      "failed",
+      "uncertain",
+      "cancelled",
+      "withdrawn",
+    ] as const) {
+      expect(active({ ...ice, status })).toBe(
+        ["reserved", "running"].includes(status),
+      );
+    }
+    const html = markup({ ...ice, status: "running" });
+    expect(html).toContain("Analyzing");
+    expect(html).not.toContain("Analyze session");
+    expect(
+      markup({ ...ice, status: "uncertain", requestable: false }),
+    ).toContain("Needs review");
+    expect(
+      markup({ ...replay, status: "failed", prints: undefined }),
+    ).toContain("Watch replay");
+    expect(markup(replay, true)).toMatch(/disabled.*>Watch replay/);
+    expect(reviewSummary(replay)).toBe(
+      "3 clips reviewed (28.2 s) · 1 observation",
+    );
+    expect(reviewSummary({ ...ice, reviewed: 0, observations: 0 })).toBe(
+      "0 clips reviewed · 0 observations",
+    );
+    expect(reviewSummary(ice)).toBe("");
+  });
+
+  it("binds the scheduled recording and the original confirmation, never a second request", () => {
+    const review = { event: ice, preview };
+    const html = dialog(review);
+    expect(html).toContain("LiveBarn Pano · 60 min · Up to 3 clips");
+    expect(html).toMatch(/Everyone on your team.*shared review/);
+    expect(html).toMatch(/matched player.*captain and alternates/);
+    expect(html).toMatch(/Cancel.*Start analysis/);
+    expect(html).not.toMatch(/price|credit|USD|\$|fixture|confirmation/i);
+    expect(approval(review, { ...ice, going: true })).toEqual({
+      ...action,
+      action: "run",
+      confirmation: preview.confirmation,
+    });
+    for (const change of [
+      { id: "different" },
+      { startsAt: startsAt + 1 },
+      { endsAt: startsAt + 61 },
+      { venue: "Other" },
+      { surface: "North" },
+      { requestable: false },
+      { status: "reserved" as const },
+    ]) {
+      const current = { ...ice, ...change };
+      expect(approval(review, current)).toBeUndefined();
+      expect(dialog(review, current)).toMatch(
+        /Session changed.*disabled.*Start analysis/,
+      );
+    }
+    expect(
+      approval({ event: ice, preview: { ...preview, minutes: 59 } }, ice),
+    ).toBeUndefined();
+    const duplicate = { event: ice, preview: { ...preview, duplicate: true } };
+    expect(approval(duplicate, ice)).toBeUndefined();
+    expect(dialog(duplicate)).toContain("Already requested");
+    expect(dialog(duplicate)).not.toContain("Start analysis");
+  });
+
+  it("rejects mismatched approvals before offering to start", () => {
+    for (const change of [
+      { id: "other" },
+      { sessionId: "other" },
+      { teamId: "other" },
+      { confirmation: "" },
+      { clips: -1 },
+      { minutes: 0 },
+      { clips: 1.1 },
+      { duplicate: undefined },
+    ])
+      expect(() =>
+        verifyPreview(team, action, { ...preview, ...change } as IcePreview),
+      ).toThrow();
+  });
+
+  it("keeps both #0 colors distinct, with no personal claims or names in the shared view", () => {
+    const taken = {
+      ...red,
+      taken: true as const,
+      personId: "hidden-person",
+      name: "Hidden name",
+    };
+    const event = { ...replay, prints: [blue, taken], personal: 8 };
+    const html = markup(event);
+    expect(html).toContain("#0 · Blue");
+    expect(html).toContain("#0 · Red · Taken");
+    expect(html).not.toMatch(/<option[^>]*disabled[^>]*>#0 · Red · Taken/);
+    expect(html).toMatch(/disabled.*>Match my jersey/);
+    expect(html).not.toMatch(
+      /hidden-person|Hidden name|personal observation|Remove match/,
+    );
+    expect(approval({ event, print: taken }, event)).toBeUndefined();
+    expect(approval({ event, print: blue }, event)).toEqual({
+      action: "match",
+      sessionId: event.id,
+      number: 0,
+      color: 9,
+      version: "v1",
+    });
+    expect(dialog({ event, print: blue })).toMatch(
+      /#0 · Blue.*Cancel.*Match jersey/,
+    );
+  });
+
+  it("unbinds only the viewer's automatic or manual match with the frozen version", () => {
+    for (const mine of ["auto", "manual"] as const) {
+      const print = { ...blue, mine };
+      const event = { ...replay, prints: [red, print], personal: 1 };
+      const html = markup(event);
+      expect(html).toContain("My jersey · #0 · Blue");
+      expect(html).toContain("1 personal observation");
+      expect(html).toContain("Watch 0:37");
+      expect(html).toContain("Remove match");
+      expect(html.includes("Matched automatically")).toBe(mine === "auto");
+      expect(jerseys(event)[0]).toEqual(print);
+      expect(approval({ event, print: red }, event)).toBeUndefined();
+      const review = { event, print };
+      expect(approval(review, event)).toEqual({
+        action: "unmatch",
+        sessionId: event.id,
+        number: 0,
+        color: 9,
+        version: "v1",
+      });
+      expect(dialog(review)).toMatch(/Remove this match.*Cancel.*Remove/);
+      for (const change of [
+        { version: "v2" },
+        { replay: "new" },
+        { prints: [blue] },
+        { prints: [{ ...print, at: 1 }] },
+        { prints: [] },
+      ])
+        expect(approval(review, { ...event, ...change })).toBeUndefined();
+    }
+  });
+
+  it("preserves time zero, withholds ambiguous numbers and allows read-only inspection", () => {
+    const mine = { ...red, mine: "auto" as const };
+    const html = markup({
+      ...replay,
+      prints: [mine],
+      personal: 0,
+      version: undefined,
+    });
+    expect(html).toContain("Watch 0:00");
+    expect(html).toContain("0 personal observations");
+    expect(html).not.toContain("Remove match");
+    for (const prints of [
+      [blue, blue],
+      [mine, { ...blue, mine: "manual" as const }],
+      [{ ...red, number: 100 }],
+      [{ ...blue, color: 0 }],
+      [{ ...blue, at: 3600 }],
+    ]) {
+      expect(jerseys({ ...replay, prints })).toEqual([]);
+      expect(markup({ ...replay, prints })).not.toContain("Match my jersey");
+    }
+  });
+});
+
+it("only offers distinct recorded times inside the session", () => {
+  const html = (more: number[]) =>
+    markup({ ...replay, prints: [{ ...blue, mine: "auto", at: 0, more }] });
+  expect(html([30, 61])).toContain("Watch 1:01");
+  for (const times of [
+    [30, 30],
+    [30, 28],
+    [30, 3600],
+    [30, 60, 90],
+    [30, NaN],
+  ]) {
+    expect(html(times)).not.toContain("Watch 0:30");
+    expect(html(times)).toContain("Watch 0:00");
+  }
+});
+
+it("shows a shared sample and limits the teaching link to my own replay example", () => {
+  const sample: IceSession = {
+    ...replay,
+    patterns: [
+      { key: "touch", hits: 5, seen: 8, mine: { hits: 1, seen: 2, start: 0 } },
+      { key: "finish", hits: 2, seen: 3 },
+    ],
+  };
+  const anonymous = markup(sample);
+  expect(anonymous).toContain("Session review");
+  expect(anonymous).toContain("5 of 8");
+  expect(anonymous).not.toContain("You 1 of");
+  expect(anonymous).not.toContain("Watch 0:00 · Wall receptions");
+  const html = markup({
+    ...sample,
+    prints: [{ ...red, mine: "manual" }, blue],
+  });
+  expect(html).toContain("Session 5 of 8");
+  expect(html).toContain("You 1 of 2");
+  expect(html).toContain("Watch 0:00 · Wall receptions");
+  expect(html).toContain("Shots on target");
+  expect(html).not.toContain("· Shots on target");
+});

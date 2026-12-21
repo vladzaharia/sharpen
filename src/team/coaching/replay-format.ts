@@ -48,7 +48,10 @@ export type ReplayManifest = Omit<ReplayIndex, "parts"> & {
 };
 export type ReplayListing = {
   id: string;
-  kind?: "game" | "playoff" | "scrimmage";
+  kind?: "game" | "playoff" | "scrimmage" | "practice";
+  sessionId?: string;
+  myNumber?: number;
+  myColor?: number;
   game: string;
   startsAt: number;
   opponent: string;

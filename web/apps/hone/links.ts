@@ -140,6 +140,8 @@ export function honeEntry(
         detail && detail !== "team" && detail !== "recap" && !player && !replay;
       return { page: section, detail, ...(dated && game && { game }) };
     }
+    case "ice":
+      return { page: section, detail };
     case "scrimmages":
     case "replays":
       return {

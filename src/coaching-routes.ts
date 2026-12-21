@@ -26,7 +26,7 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|goalie))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|goalie|ice))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
@@ -37,7 +37,9 @@ export async function coachingRoute(
   const upload = camera || resource === "upload";
   if (
     resource &&
-    (playback || camera ? surface === "team" : surface !== "gameday")
+    (playback || camera || resource === "ice"
+      ? surface === "team"
+      : surface !== "gameday")
   )
     return bad("Unavailable.", 404);
   const method = request.method;
@@ -113,6 +115,11 @@ export async function coachingRoute(
       (await movieResponse(env.HONE_FILM, reply.result.key, range)) ??
       bad("Clip unavailable.", 404)
     );
+  }
+  if (resource === "ice") {
+    const reply = await workshop.honeIce(actor, surface, team, body);
+    if (reply.error) return bad(reply.error, reply.denied ? 403 : 400);
+    return success(reply.result);
   }
   if (resource === "video") {
     const reply = await workshop.honeVideo(

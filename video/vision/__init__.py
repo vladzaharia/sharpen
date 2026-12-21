@@ -211,6 +211,18 @@ def _validate(
         )
     ):
         raise VisionError("invalid_options")
+    if "openIce" in options and (
+        options["openIce"] is not True
+        or kind not in ("practice", "scrimmage")
+        or options.get("level") != "own"
+        or expected != "home"
+        or options.get("numbers") != []
+        or "jerseyColors" in options
+        or seconds is None
+        or provider_start != 0
+        or any(raw.get("angle") != "rink" for raw in inputs)
+    ):
+        raise VisionError("invalid_options")
     return maximum, kind, expected
 
 
@@ -270,7 +282,8 @@ def process(
             "clips": [],
             "limitations": ["No review budget."],
         }
-    skaters_only = kind == "scrimmage"
+    open_ice = options.get("openIce") is True
+    skaters_only = kind == "scrimmage" or open_ice
     goalie_review = not skaters_only and options.get("level", "own") == "own"
     limits = [
         "Sampled footage only. Live time, possession and event totals are unknown.",
@@ -285,7 +298,7 @@ def process(
         if skaters_only or kind == "practice":
             expected, colors = None, None
             limits.append(
-                "Skater-only scrimmage. No home or away labels or goalie review."
+                f"Skater-only {kind}. No home or away labels or goalie review."
                 if skaters_only
                 else "No home or away labels in practice."
             )
@@ -312,7 +325,7 @@ def process(
                 source.replay_tracking = (
                     observe is not None
                     and options.get("level") == "own"
-                    and options.get("kind") in ("game", "playoff", "scrimmage")
+                    and (open_ice or options.get("kind") in ("game", "playoff", "scrimmage"))
                     and source.angle == "rink"
                     and source.panorama is not None
                 )
@@ -330,7 +343,7 @@ def process(
                 # This cue was tested on 30 Hz panoramas without goaltenders.
                 # Never use it on a flat, reduced, scouted or unscheduled feed.
                 if (
-                    skaters_only
+                    kind == "scrimmage"
                     and options.get("level", "own") == "own"
                     and maximum >= 5
                     and source.panorama == (3840, 1920)

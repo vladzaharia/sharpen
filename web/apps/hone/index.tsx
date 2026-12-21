@@ -52,6 +52,9 @@ const Review = lazy(async () => ({
 const Scrimmages = lazy(async () => ({
   default: (await import("./scrimmages")).Scrimmages,
 }));
+const IceFilm = lazy(async () => ({
+  default: (await import("./ice")).IceFilm,
+}));
 const Replays = lazy(async () => ({
   default: (await import("./replay")).Replays,
 }));
@@ -396,6 +399,34 @@ function Workspace({ guild, team, staff, picker }: Props) {
           send={send}
           onBack={back}
         />
+      );
+    if (page === "ice")
+      return plus ? (
+        <IceFilm
+          guild={guild}
+          team={team}
+          staff={staff}
+          session={detail}
+          select={(detail) => select({ page: "ice", detail }, "replace")}
+          refresh={async () => {
+            await query.refetch({ throwOnError: true });
+          }}
+          watch={(game, at, number, color) =>
+            navigate({
+              page: "replays",
+              game,
+              at,
+              ...(number !== undefined &&
+                color !== undefined && {
+                  detail: `${number}.${color}`,
+                  playerView: true,
+                }),
+            })
+          }
+          onBack={back}
+        />
+      ) : (
+        home
       );
     if (
       plus &&

@@ -6,12 +6,13 @@ import { Sheet } from "../../ui";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
 import { usePlayerIdentity } from "../player/app";
+import { IceFilmLink } from "./ice-film";
 
 type Team = Pick<MyTeam, "id" | "name" | "hone">;
 export const PracticeTeam = createContext<Team | null>(null);
 
 /** A public ice pick belongs to the player. Choosing a team here navigates
- * to its drills without tying the pick to that team or fetching its film. */
+ * to its drills without tying the pick to that team. */
 export function TrainingLink({
   teamId,
   session,
@@ -64,22 +65,41 @@ export function TrainingLink({
     </HoneLink>
   );
   const first = teams[0];
-  if (first && teams.length === 1) return link(first, label);
+  const training =
+    first && teams.length === 1 ? (
+      link(first, label)
+    ) : (
+      <>
+        <button
+          type="button"
+          className="calendar-next"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+        >
+          {entry(label)}
+        </button>
+        {open && (
+          <Sheet title={label} onClose={() => setOpen(false)}>
+            <div>{teams.map((t) => link(t, t.name))}</div>
+          </Sheet>
+        )}
+      </>
+    );
+  if (!ended || !session) return training;
   return (
     <>
-      <button
-        type="button"
-        className="calendar-next"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        {entry(label)}
-      </button>
-      {open && (
-        <Sheet title={label} onClose={() => setOpen(false)}>
-          <div>{teams.map((t) => link(t, t.name))}</div>
-        </Sheet>
-      )}
+      {training}
+      {teams
+        .filter((t) => t.hone === "plus")
+        .map((team) => (
+          <IceFilmLink
+            key={team.id}
+            staff={!!staff}
+            session={session}
+            team={team}
+            multiple={teams.length > 1}
+          />
+        ))}
     </>
   );
 }

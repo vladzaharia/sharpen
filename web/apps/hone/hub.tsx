@@ -499,6 +499,11 @@ function ReviewLinks({
             open={<button type="button" onClick={() => go("replays")} />}
           />
         )}
+        <ListRow
+          name="Open ice"
+          meta="Stick and Puck · Drop-ins"
+          open={<button type="button" onClick={() => go("ice")} />}
+        />
         {staff && players.size > 0 && (
           <ListRow
             name="Player coaching"

@@ -2,6 +2,7 @@ import { fixtureSide } from "../../core/jerseys";
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
+import { iceEvents } from "../../stick-puck/film-calendar";
 import type { GameRow } from "../games";
 import { refreshHone } from "../hone";
 import { lineupSettings } from "../smartmatch/method";
@@ -18,6 +19,8 @@ import { emptyUsage } from "./budget-pricing";
 import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmLimits } from "./film-limits";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
+import { settleIcePrints } from "./ice-prints";
+import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import {
   cachedClipCount,
@@ -26,6 +29,7 @@ import {
 } from "./replay-format";
 import { pinParent, retainParent, type StoredRequest } from "./replay-parent";
 import { printColor, printNumber, validColor } from "./replay-print";
+import type { Sighting } from "./replay-sightings";
 import { keysForReplay, type ReplayStored } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import {
@@ -92,6 +96,8 @@ export type Update =
   | {
       action: "complete";
       result: AnalysisResult;
+      ice?: Sighting[];
+      iceConflicts?: number[];
       cache: boolean;
       cachedClips?: number;
       replay?: ReplayStored;
@@ -150,9 +156,11 @@ function archivedCopy(j: Job, saved?: ReplayStored) {
   if (
     !saved ||
     cameraJob(j) ||
-    !j.game_id ||
     j.level !== "own" ||
-    !["game", "playoff", "scrimmage"].includes(j.kind)
+    !(j.game_id
+      ? ["game", "playoff", "scrimmage"].includes(j.kind)
+      : ["practice", "scrimmage"].includes(j.kind) &&
+        !!(JSON.parse(j.request) as VideoDispatch["request"]).sessionId)
   )
     return;
   expectVideo(
@@ -344,12 +352,12 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
     previous: pinned,
     replayParent: _replayParent,
     ...request
-  } = JSON.parse(j.request) as StoredRequest;
+  } = JSON.parse(j.request) as StoredRequest & VideoDispatch["request"];
   // A reservation can outlive the client that requested provider Auto.
   // Restore it on the same rink and clock, with the full field of view.
   if (request.recording?.view === "auto")
     request.recording = { ...request.recording, view: "pano" };
-  const numbers = dispatchNumbers(sql, j);
+  const numbers = request.sessionId ? [] : dispatchNumbers(sql, j);
   const candidates = quote.upgrade
     ? sql
         .exec<{ id: string }>(
@@ -372,7 +380,9 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
           j.game_id,
         )
         .one().ends_at
-    : j.starts_at + 60 * (request.fixture?.minutes ?? 0);
+    : request.sessionId && j.ends_at !== null
+      ? j.ends_at
+      : j.starts_at + 60 * (request.fixture?.minutes ?? 0);
   const rates = monthConfig(sql, t.teamId, quote.month);
   expectVideo(rates);
   return {
@@ -419,7 +429,7 @@ export function commitReceipt(
 ): Reply {
   const commit = (receipt: Update) =>
     storage.transactionSync(() =>
-      lifecycle(storage.sql, ticket, env, now, enabled, receipt),
+      lifecycle(storage.sql, ticket, env, now, enabled, receipt, storage),
     );
   try {
     return commit(update);
@@ -449,6 +459,31 @@ export function commitReceipt(
   }
 }
 
+// A posted session can be moved or cancelled between confirmation, container
+// startup and the LiveBarn quote. Once recording is authorized, settlement and
+// playback use the frozen receipt and survive normal calendar expiration.
+function scheduledIce(
+  j: Job,
+  storage: DurableObjectStorage | undefined,
+  now: number,
+) {
+  if (j.level !== "own" || j.game_id !== null) return true;
+  if (!storage) return false;
+  const { sessionId, sessionKind, recording } = JSON.parse(
+    j.request,
+  ) as VideoDispatch["request"];
+  return iceEvents({ storage }, j.owner, now).some(
+    (e) =>
+      e.id === sessionId &&
+      e.kind === sessionKind &&
+      e.startsAt === j.starts_at &&
+      e.endsAt === j.ends_at &&
+      e.venue === recording?.venue &&
+      e.surface === recording.surface &&
+      !!iceRink(e),
+  );
+}
+
 export function lifecycle(
   sql: Sql,
   t: Ticket,
@@ -456,6 +491,7 @@ export function lifecycle(
   now: number,
   enabled: boolean,
   update: Update,
+  storage?: DurableObjectStorage,
 ): Reply {
   const j = sql
     .exec<Job>(
@@ -484,7 +520,12 @@ export function lifecycle(
   const active =
     allowed &&
     quote.month === budgetMonth(now) &&
-    !!allocation(env, t.guildId, t.teamId, now);
+    !!allocation(env, t.guildId, t.teamId, now) &&
+    (!(
+      update.action === "begin" ||
+      (update.action === "check" && !update.delivery)
+    ) ||
+      scheduledIce(j, storage, now));
   const key = { teamId: t.teamId, jobId: j.id };
   // Check the original month's allocation before any new work. Already
   // produced media may finish uploading under the original reservation.
@@ -579,6 +620,27 @@ export function lifecycle(
       result.usage,
       dispatch?.request,
     );
+    const ice = dispatch?.request.sessionId !== undefined;
+    expectVideo(
+      (!update.ice && !update.iceConflicts) || (ice && update.replay?.mapped),
+    );
+    if (ice)
+      expectVideo(
+        update.replay &&
+          update.replay.parts > 0 &&
+          update.replay.parts <= replayPartLimit,
+      );
+    const icePrints = ice
+      ? settleIcePrints(
+          sql,
+          j.team_id,
+          j.id,
+          end - j.starts_at,
+          result,
+          update.ice,
+          update.iceConflicts,
+        )
+      : undefined;
     coverage = saveEvidence(
       sql,
       {
@@ -588,6 +650,7 @@ export function lifecycle(
         side: j.our_side,
         skatersOnly: j.kind === "scrimmage",
         practice: j.kind === "practice",
+        icePrints,
         goalieCamera: camera,
       },
       result,

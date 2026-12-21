@@ -15,6 +15,7 @@ import {
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
 import { checkGoalie } from "./hone-goalie-check.mjs";
+import { checkIce } from "./hone-ice-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import {
@@ -199,6 +200,7 @@ async function enter(t, options) {
       "Overview",
       "Reviews",
       "Coaching",
+      "Open ice",
       ...(staff
         ? ["OnIce practice"]
         : ["OnIce Training", "TrainAway Training"]),
@@ -1864,6 +1866,7 @@ async function runChecks() {
 async function checkTraining() {
   for (const [i, size] of sizes.entries()) {
     const staff = i === 1;
+    await check(size, { tier: "plus", staff, openIce: true }, checkIce);
     await check(size, { tier: "plus", staff }, trainingLinks);
     await check(
       size,

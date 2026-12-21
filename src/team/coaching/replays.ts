@@ -1,7 +1,8 @@
 import { sha256Hex } from "../../sha256";
 import { lineupSettings } from "../smartmatch/method";
 import { clipLocation, jobKey } from "./evidence";
-import { linkedFixture } from "./identity";
+import { iceReviewSql } from "./ice-sql";
+import { assignedNumbers, linkedFixture } from "./identity";
 import { contextSeconds, type ReplayListing } from "./replay-format";
 import { publishedReplay } from "./replay-parent";
 import { keyOf } from "./resources";
@@ -68,13 +69,24 @@ export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
   if (!enabled(sql, a)) return [];
   return sql
     .exec<ReplayListing>(
-      `SELECT 'game-'||j.id id,g.id game,j.kind kind,j.starts_at startsAt,g.opponent opponent,j.ends_at-j.starts_at seconds
- FROM hone_jobs j JOIN games g ON g.id=j.game_id WHERE ${published} AND j.level='own'
+      `SELECT 'game-'||j.id id,coalesce(g.id,${iceReviewSql}) game,j.kind kind,j.starts_at startsAt,
+        CASE WHEN g.id IS NULL THEN j.away_name||' · '||json_extract(j.request,'$.recording.venue') ELSE g.opponent END opponent,
+        j.ends_at-j.starts_at seconds,CASE WHEN j.game_id IS NULL THEN json_extract(j.request,'$.sessionId') END sessionId,
+        own.number%100 myNumber,cast(own.number/100 AS INTEGER) myColor
+ FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id
+ LEFT JOIN (${assignedNumbers()} AND n.person_id=?3 AND j.game_id IS NULL AND j.level='own' AND j.active=1 AND j.team_id=?1) own ON own.job=j.id
+ WHERE ${published} AND j.level='own'
  ORDER BY j.starts_at DESC,j.id`,
       a.teamId,
       a.now,
+      a.personId ?? null,
     )
-    .toArray();
+    .toArray()
+    .map(({ sessionId, myNumber, myColor, ...game }) => ({
+      ...game,
+      ...(sessionId && { sessionId }),
+      ...(sessionId && myNumber != null && myColor && { myNumber, myColor }),
+    }));
 }
 
 export function replayLocation(

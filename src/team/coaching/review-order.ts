@@ -1,9 +1,11 @@
 import { sha256Hex } from "../../sha256";
+import type { IceEvent } from "../../stick-puck/film-calendar";
 import { admit } from "./admission";
 import { type BudgetQuote, budgetMonth } from "./budget";
 import { BudgetError } from "./budget-pricing";
 import { expectVideo } from "./evidence";
 import { gameJerseys } from "./game-jerseys";
+import { iceAccess } from "./ice-source";
 import { allowances, mediaPermission, type Runtime } from "./resources";
 import type { ScoutGame, ScoutTeam } from "./scout";
 import { chartAssignments } from "./scrimmage-conflicts";
@@ -118,12 +120,15 @@ export function reviewOrder(
   input: unknown,
   confirm?: unknown,
   schedule: readonly (ScoutGame | undefined)[] = [],
+  ice?: IceEvent,
 ): { result: VideoReview; dispatch: VideoDispatch[] } {
   const { sql, kv } = storage;
   const { guildId, teamId, userId, now } = who;
-  mediaPermission(sql, who);
+  if (ice) iceAccess(sql, who);
+  else mediaPermission(sql, who);
   expectVideo(Array.isArray(input) && input.length > 0 && input.length <= 10);
   const requests = input as RunRequest[];
+  if (ice) expectVideo(requests.length === 1);
   expectVideo(new Set(requests.map((r) => r?.id)).size === requests.length);
   if (requests.length > 1)
     expectVideo(
@@ -136,8 +141,13 @@ export function reviewOrder(
       ),
       "Choose scouting games with recordings.",
     );
-  const key = `hone:review:${digest([guildId, teamId, userId])}`;
-  const request = digest([budgetMonth(now), requests]);
+  const owner = ice ? ["ice", who.staff, who.personId] : [];
+  const key = `hone:review:${digest([guildId, teamId, userId, ...owner])}`;
+  const request = digest([
+    budgetMonth(now),
+    requests,
+    ...(ice ? [ice.id, ice.kind, ice.startsAt, ice.endsAt] : []),
+  ]);
   const pending = confirm === undefined ? undefined : kv.get<Approval>(key);
   if (confirm !== undefined) {
     expectVideo(
@@ -157,7 +167,9 @@ export function reviewOrder(
         dispatch: [],
       };
   }
-  const decisions = requests.map((r) => admit(sql, who, env, r, teams, false));
+  const decisions = requests.map((r) =>
+    admit(sql, who, env, r, teams, false, undefined, ice),
+  );
   const quotes = decisions.map((d) => d.quote);
   // LiveBarn debits a whole half hour. Two different games on the same
   // sheet can share that block even when their playing times don't overlap.
@@ -203,7 +215,7 @@ export function reviewOrder(
     // Re-evaluate the whole batch before any runner is woken. A concurrent
     // duplicate is harmless. Replacing an existing game with new work is not.
     expectVideo(quote.duplicate || pending.checked[i] === checked[i], changed);
-    const held = admit(sql, who, env, r, teams, true, quote.totalMicros);
+    const held = admit(sql, who, env, r, teams, true, quote.totalMicros, ice);
     if (held.dispatch) {
       expectVideo(
         !quote.duplicate && held.quote.clips === quote.clips,

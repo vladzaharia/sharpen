@@ -15,6 +15,8 @@ import {
   type Snapshot,
 } from "../src/mobile/model";
 import { defaults, planned, refreshOptions } from "../src/mobile/planner";
+import { REVIEW_USER } from "../src/review/club";
+import type { IceCatalog } from "../src/team/coaching/ice-api";
 import type { PracticeState } from "../src/team/coaching/practice-api";
 import { clipPath } from "../src/team/coaching/resources";
 import { teamModule } from "../src/team/module";
@@ -26,6 +28,7 @@ import {
   userId,
   workshop,
 } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { scrimmageFixture } from "./scrimmage-fixture";
 import { signedIn } from "./session";
 import { outbound } from "./setup";
@@ -132,6 +135,213 @@ const enable = () =>
       "INSERT INTO team_hone(team_id,enabled,plus_enabled,plus_granted) VALUES('t',1,1,1)",
     );
   });
+
+describe("Open ice on the authenticated team routes", () => {
+  const stride = `${player}/ice`,
+    staff = `${rally}/ice`,
+    captain = "100000000000000014";
+
+  async function openIce(funded = true) {
+    vi.setSystemTime(iceNow * 1000);
+    const auth = await setup();
+    await enable();
+    await runInDurableObject(workshop(), (instance, { storage }) => {
+      if (funded)
+        Object.assign(instance, {
+          env: { ...env, ...icePolicy(guildId, "t") },
+        });
+      const { kv } = storage;
+      kv.put("settings", {
+        ...kv.get<Record<string, unknown>>("settings"),
+        captainRoleId: captain,
+      });
+      iceSchedule({ storage });
+    });
+    const list = async (path: string) => {
+      const reply = await auth.call(path);
+      expect(reply.status).toBe(200);
+      expect(reply.headers.get("Cache-Control")).toContain("no-store");
+      return reply.json<IceCatalog>();
+    };
+    let next = 0;
+    const preview = (sessionId: string) => ({
+      action: "preview",
+      id: `10000000-0000-4000-8000-00000000000${++next}`,
+      sessionId,
+    });
+    const first = async () => {
+      const [session] = (await list(stride)).events;
+      if (!session) throw Error("Missing Stick and Puck session");
+      return preview(session.id);
+    };
+    const denied = async (path: string, body: object, status = 403) => {
+      for (const change of [undefined, body]) {
+        const reply = await auth.call(path, change);
+        expect(reply.status, path).toBe(status);
+        expect(await reply.json()).toEqual({ error: expect.any(String) });
+      }
+    };
+    return { ...auth, list, preview, first, denied };
+  }
+
+  it.each([
+    ["player", stride, member],
+    ["captain", staff, captain],
+    ["alternate", staff, alternate],
+  ])(
+    "allows %s previews of both sessions without Going or reserving film",
+    async (_, path, role) => {
+      const { as, list, preview, call } = await openIce();
+      if (role !== member) as(member, role);
+      const catalog = await list(path);
+      const common = {
+        id: expect.stringMatching(/^[a-f0-9]{32}$/),
+        venue: "Kraken Community Iceplex",
+        surface: "Rink 2",
+        going: false,
+        requestable: true,
+      };
+      expect(catalog).toEqual({
+        teamId: "t",
+        events: [
+          {
+            ...common,
+            kind: "stick-puck",
+            calendarKey: `kraken:${iceNow - 6300}:Rink 2`,
+            startsAt: iceNow - 6300,
+            endsAt: iceNow - 2700,
+          },
+          {
+            ...common,
+            kind: "drop-in",
+            calendarKey: `kraken:${iceNow - 17100}:Rink 2:drop-in:Lunch hockey`,
+            startsAt: iceNow - 17100,
+            endsAt: iceNow - 12600,
+          },
+        ],
+      });
+      for (const session of catalog.events) {
+        const body = preview(session.id);
+        const reply = await call(path, body);
+        expect(reply.status).toBe(200);
+        expect(reply.headers.get("Cache-Control")).toContain("no-store");
+        expect(await reply.json()).toEqual({
+          teamId: "t",
+          id: body.id,
+          sessionId: session.id,
+          minutes: session.kind === "stick-puck" ? 60 : 75,
+          clips: expect.any(Number),
+          duplicate: false,
+          confirmation: expect.stringMatching(/^[a-f0-9-]{36}$/),
+        });
+      }
+      expect(
+        await db((sql) => sql.exec("SELECT id FROM hone_jobs").toArray()),
+      ).toEqual([]);
+      expect(
+        await db((sql) =>
+          sql.exec("SELECT job_id FROM hone_budget_jobs").toArray(),
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it("requires a real session and same-origin CSRF on both apps", async () => {
+    const { call, as, first } = await openIce();
+    const body = await first();
+    as(member, alternate);
+    const demo = await signedIn({ id: REVIEW_USER }, { audience: "review" });
+    for (const path of [stride, staff]) {
+      const url = `${origin}${path}?guild=${guildId}&team=t`;
+      for (const Cookie of ["", demo.cookie])
+        expect((await SELF.fetch(url, { headers: { Cookie } })).status).toBe(
+          401,
+        );
+      expect((await SELF.fetch(url, { method: "PUT" })).status).toBe(405);
+      expect((await call(path, body, "bad")).status).toBe(403);
+      expect(
+        (await call(path, body, undefined, "https://other.example")).status,
+      ).toBe(403);
+      expect((await call(path, body)).status).toBe(200);
+    }
+  });
+
+  it("takes the team, caller and recording authority from the current grant and listing", async () => {
+    const { call, first, as, denied } = await openIce();
+    const body = await first();
+    await denied(staff, body);
+    as(member, alternate);
+    for (const path of [stride, staff]) {
+      expect((await call(`${path}?team=u`)).status).toBe(403);
+      expect((await call(path, { ...body, team: "u" })).status).toBe(403);
+      for (const extra of [
+        { staff: true },
+        { personId: "p" },
+        { recording: {} },
+        { level: "deep" },
+        { sessionId: "0".repeat(32) },
+      ])
+        expect((await call(path, { ...body, ...extra })).status).toBe(400);
+    }
+    as(admin);
+    await denied(`${office}/ice`, body, 404);
+    await denied(staff, body);
+    await denied(stride, body);
+  });
+
+  it("keeps both listings read-only without an allocation", async () => {
+    const { list, call, as, first } = await openIce(false);
+    const body = await first();
+    as(member, alternate);
+    for (const path of [stride, staff]) {
+      expect((await list(path)).events.map((e) => e.requestable)).toEqual([
+        false,
+        false,
+      ]);
+      expect((await call(path, body)).status).toBe(400);
+    }
+  });
+
+  it("rechecks the seat and team after the list was opened", async () => {
+    const { call, as, first, denied } = await openIce();
+    const body = await first();
+    as(member, alternate);
+    expect((await call(staff, body)).status).toBe(200);
+    as(member);
+    await denied(staff, body);
+    expect((await call(stride, body)).status).toBe(200);
+    as();
+    await denied(stride, body);
+    as(member, alternate);
+    await db((sql) => {
+      sql.exec("UPDATE teams SET archived_at=1 WHERE id='t'");
+    });
+    for (const path of [stride, staff]) await denied(path, body);
+  });
+
+  it("rechecks the grant, module and pause before reading or accepting another preview", async () => {
+    const { as, first, list, denied } = await openIce();
+    const body = await first();
+    as(member, alternate);
+    await list(staff);
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_granted=0 WHERE team_id='t'");
+    });
+    for (const path of [stride, staff]) await denied(path, body, 400);
+    await runInDurableObject(workshop(), (_, { storage }) => {
+      storage.sql.exec("UPDATE team_hone SET plus_granted=1 WHERE team_id='t'");
+      storage.kv.put("suspended", Date.now());
+    });
+    await evictDurableObject(workshop());
+    for (const path of [stride, staff]) await denied(path, body);
+    await runInDurableObject(workshop(), (_, { storage }) => {
+      storage.kv.delete("suspended");
+    });
+    await list(staff);
+    await teamsOff();
+    for (const path of [stride, staff]) await denied(path, body);
+  });
+});
 
 describe("Coaching on the authenticated team routes", () => {
   it("offers only a requested, authorized calendar handoff without starting film work", async () => {

@@ -32,6 +32,7 @@ import {
   verificationPacket,
 } from "../src/team/coaching/budget-pricing";
 import type { FilmProfile } from "../src/team/coaching/film-limits";
+import type { IcePrint, IceSession } from "../src/team/coaching/ice-api";
 import {
   type Dispatch,
   jobs,
@@ -43,6 +44,7 @@ import {
 } from "../src/team/coaching/jobs";
 import type {
   ReplayManifest,
+  ReplaySpot,
   ReplayTick,
 } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
@@ -63,6 +65,7 @@ import { processingWindow } from "../src/team/coaching/runner";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -235,7 +238,10 @@ async function setup(req = request(), policy = runtime) {
     });
     return held.quote;
   });
-  const ticket = { guildId, teamId, id: req.id };
+  return runnerDriver({ guildId, teamId, id: req.id }, quote, policy);
+}
+
+function runnerDriver(ticket: Ticket, quote: BudgetQuote, policy: Runtime) {
   const stub = runner(env as Env, ticket);
   const updates: Update[] = [];
   const traffic: {
@@ -5280,5 +5286,714 @@ describe("Recording balance and media delivery", () => {
       "failed",
     ]);
     await closed(h);
+  });
+});
+
+describe("Open ice runner", () => {
+  const role = "100000000000000038";
+  const captainRoleId = "100000000000000039";
+  const player = { id: userId, name: "A", roles: [role], permissions: "0" };
+  const peer = { ...player, id: "100000000000000005", name: "B" };
+  const captain = {
+    ...player,
+    id: "100000000000000006",
+    name: "C",
+    roles: [role, captainRoleId],
+  };
+  const policy = { ...env, ...icePolicy(guildId, teamId) };
+  const surface = (who: typeof player) =>
+    who === captain ? "gameday" : "player";
+  const budget = () => db((sql) => getBudget(sql, teamId, iceNow));
+
+  beforeEach(async () => {
+    vi.setSystemTime(iceNow * 1000);
+    await runInDurableObject(workshop(), (instance, { storage }) => {
+      Object.assign(instance, { env: policy });
+      const { sql, kv } = storage;
+      kv.put("settings", {
+        ...kv.get<Record<string, unknown>>("settings"),
+        captainRoleId,
+      });
+      iceSchedule({ storage });
+      sql.exec(
+        "INSERT INTO team_roles(team_id,role_id,confirmed_by,confirmed_at) VALUES(?,?,'test',0)",
+        teamId,
+        role,
+      );
+      sql.exec(
+        "UPDATE teams SET jerseys=? WHERE id=?",
+        JSON.stringify({
+          jerseyColors: {
+            home: { primary: "#74c3e9", secondary: "#ce0e2d" },
+            away: { primary: "#ececee", secondary: "#1258cf" },
+          },
+          loginJersey: "app",
+        }),
+        teamId,
+      );
+      for (const [who, number] of [
+        [player, "00"],
+        [peer, "8"],
+        [captain, "22"],
+      ] as const) {
+        const person = `${teamId}-${who.name.toLowerCase()}`;
+        sql.exec(
+          "INSERT INTO profiles(discord_id,person_id,roles) VALUES(?,?,?)",
+          who.id,
+          person,
+          JSON.stringify(who.roles),
+        );
+        sql.exec(
+          `INSERT INTO league_roster(provider,league_ref,season_ref,league_team_ref,player_ref,roster_number,first_seen,last_seen)
+           VALUES('p','l','s',?,?,?,1,1)`,
+          `mine-${teamId}`,
+          `ref-${person}`,
+          number,
+        );
+      }
+    });
+  });
+
+  async function reserve(kind: IceSession["kind"]) {
+    const practice = kind === "stick-puck";
+    const requester = practice ? player : captain;
+    const session = async (who = requester, body?: Record<string, unknown>) => {
+      const reply = await workshop().honeIce(who, surface(who), teamId, body);
+      if ("error" in reply) throw new Error(reply.error);
+      if (!("events" in reply.result)) throw new Error("Expected session list");
+      const item = reply.result.events.find((event) => event.kind === kind);
+      if (!item) throw new Error("Missing open ice session");
+      return item;
+    };
+    const event = await session();
+    expect(event).toMatchObject({
+      going: false,
+      requestable: true,
+      venue: "Kraken Community Iceplex",
+      surface: "Rink 2",
+      startsAt: iceNow - (practice ? 6300 : 17100),
+      endsAt: iceNow - (practice ? 2700 : 12600),
+    });
+    const id = crypto.randomUUID();
+    const order = { id, sessionId: event.id };
+    const preview = await workshop().honeIce(
+      requester,
+      surface(requester),
+      teamId,
+      { action: "preview", ...order },
+    );
+    if ("error" in preview) throw new Error(preview.error);
+    if (!("confirmation" in preview.result))
+      throw new Error("Expected preview");
+    const { confirmation } = preview.result;
+    const confirmed = { action: "run", ...order, confirmation };
+    expect(await session(requester, confirmed)).toMatchObject({
+      status: "reserved",
+    });
+    const quote = await db(
+      (sql) =>
+        JSON.parse(
+          sql
+            .exec<{ held: string }>(
+              "SELECT held FROM hone_budget_jobs WHERE job_id=? AND team_id=?",
+              id,
+              teamId,
+            )
+            .one().held,
+        ) as BudgetQuote,
+    );
+    const seconds = event.endsAt - event.startsAt;
+    const h = runnerDriver({ id, teamId, guildId }, quote, policy);
+    return { h, event, seconds, session, confirmed, requester };
+  }
+
+  it.each([
+    ["1227", "2270"],
+    ["1227", "2272"],
+    ["1228", "2271"],
+  ])(
+    "denies a different open ice recording %s/%s before any transfer",
+    async (venue, surface) => {
+      const { h, event } = await reserve("stick-puck");
+      await launch(h);
+      await evictDurableObject(h.stub);
+      const key = "x".repeat(43);
+      h.host.status = {
+        state: "recording",
+        key,
+        venue,
+        surface,
+        view: "pano",
+        blocks: [event.startsAt, event.startsAt + 1800],
+      };
+      await h.step();
+      expect(h.posts().at(-1)).toEqual({ key, allow: false });
+      h.host.status = {
+        state: "failed",
+        error: "recording_conflict",
+        uncertain: false,
+        downloads: 0,
+        openaiMicros: 0,
+      };
+      await h.step();
+      expect((await budget()).spent).toMatchObject({
+        downloads: 0,
+        downloadMinutes: 0,
+      });
+      expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+      expect(await replayKeys(ownPrefix(h))).toEqual([]);
+      expect(await h.snapshot()).toEqual({
+        alarm: null,
+        run: undefined,
+        closed: true,
+      });
+    },
+  );
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "sends the scheduled %s Pano without roster hints and keeps its private master on analysis failure",
+    async (kind) => {
+      const { h, event, seconds, session } = await reserve(kind);
+      const practice = kind === "stick-puck";
+      const profile = practice ? "balanced" : "detailed";
+      const maxClips = practice ? 144 : 384;
+      const screenWindows = Math.ceil(seconds / 8);
+      const downloads = practice ? 2 : 3;
+      const openaiMicros =
+        routingCost(screenWindows, profile) + maxClips * pairCost;
+      await launch(h);
+      expect(h.posts()).toStrictEqual([
+        {
+          kind: practice ? "practice" : "scrimmage",
+          level: "own",
+          openIce: true,
+          archiveFirst: true,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+          windowSeconds: processingWindow(h.quote) / 1000,
+          expectedSide: "home",
+          numbers: [],
+          feeds: [],
+          recording: {
+            venue: event.venue,
+            surface: "Smartsheet Rink",
+            view: "pano",
+          },
+          maxClips,
+          screenWindows,
+          profile,
+          openaiMicros,
+          downloads,
+          footageMinutes: seconds / 60,
+          upgrade: false,
+          openaiKey: policy.HONE_OPENAI_API_KEY,
+          livebarnToken: policy.HONE_LIVEBARN_TOKEN,
+        },
+      ]);
+      const key = "x".repeat(43);
+      h.host.status = {
+        state: "recording",
+        key,
+        venue: "1227",
+        surface: "2271",
+        view: "pano",
+        blocks: Array.from(
+          { length: downloads },
+          (_, i) => event.startsAt + 1800 * i,
+        ),
+      };
+      await h.step();
+      expect(h.posts().at(-1)).toEqual({ key, allow: true });
+      await stageMaster(h, { ...manifest(false, 2), seconds });
+      expect(await session(peer)).not.toHaveProperty("replay");
+      await evictDurableObject(h.stub);
+      h.host.status = { ...failedReview(), downloads };
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        replayOnly: true,
+        heldMicros: 0,
+      });
+      expect(await locateGame(h, { ...skater, now: iceNow })).toMatchObject({
+        master: true,
+        replayOnly: true,
+        seconds,
+      });
+      expect(await replayKeys(ownPrefix(h))).toEqual([
+        "0.mp4",
+        "1.mp4",
+        "master.json",
+      ]);
+      expect((await playback(h, peer, "sightings=1")).status).toBe(404);
+      const movie = await playback(h, peer, "part=1");
+      expect(movie.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(new TextDecoder().decode(await movie.arrayBuffer())).toBe(
+        "/replay/1.mp4",
+      );
+      expect(await session(peer)).toMatchObject({
+        going: false,
+        replay: `game-${h.ticket.id}`,
+        status: "failed",
+        requestable: false,
+      });
+      expect((await budget()).spent).toMatchObject({
+        downloads,
+        downloadMinutes: downloads * 30,
+        footageMinutes: seconds / 60,
+        openaiMicros: 1200,
+      });
+    },
+  );
+
+  const links = () =>
+    db((sql) =>
+      sql
+        .exec(
+          "SELECT person_id,number,color FROM hone_numbers ORDER BY person_id",
+        )
+        .toArray(),
+    );
+
+  async function playback(h: Harness, who: typeof player, query = "") {
+    const { result } = await workshop().honeMedia(who, surface(who), teamId, {
+      kind: "replay",
+      id: `game-${h.ticket.id}`,
+    });
+    const loc = result && "replay" in result ? result.replay : undefined;
+    return replayResponse(film, loc, new URLSearchParams(query));
+  }
+
+  // One predecessor plus three reciprocal links produces a jump 285 ms
+  // after the chosen tick in a 15-second part.
+  // An unknown color remains a jump only, never an identity.
+  type Print = [number: number, color: number];
+  function tracks(h: Harness, part: number, ...prints: Print[]) {
+    return tracksAt(h, part, 0, ...prints);
+  }
+  function tracksAt(
+    h: Harness,
+    part: number,
+    first: number,
+    ...prints: Print[]
+  ) {
+    const map = motion(15, part);
+    for (let tick = 0; tick < 4; tick++) {
+      const prev = Number(tick > 0);
+      const spots = prints.map(
+        ([number, color], i): ReplaySpot => [
+          part * 10 + i + 1,
+          1100 + i * 300,
+          960,
+          45,
+          96,
+          null,
+          null,
+          2,
+          color,
+          prev,
+          0,
+          0,
+          prev,
+          Number(tick < 3),
+          number,
+        ],
+      );
+      map[first + tick] = [part, 18, 56, 90, spots];
+    }
+    h.host.responses.set(`/replay/${part}.json`, () =>
+      mediaResponse(JSON.stringify(map)),
+    );
+    return map;
+  }
+
+  async function review(kind: IceSession["kind"], cuts = 0) {
+    const run = await reserve(kind);
+    const { h, seconds } = run;
+    await launch(h);
+    const master = await stageMaster(h, {
+      version: 1,
+      seconds,
+      parts: [0, 15].map((start) => ({ start, seconds: 15 })),
+    });
+    const report = complete(cuts, h.quote.downloads);
+    Object.assign(report.coverage, {
+      seconds: 30,
+      sampledFrames: 150,
+      intervals: [{ start: 0, end: 30 }],
+    });
+    Object.assign(report.screening, { windows: 4, frames: 30 });
+    report.cache = false;
+    for (const [i, c] of report.clips.entries())
+      c.reads = [
+        {
+          side: "home",
+          metric: "touch",
+          at: c.at,
+          observed: i === 0,
+          confidence: 0.95,
+          sideConfidence: 0.99,
+          number: 0,
+          sweater: i === 0 ? 14 : 4,
+          numberConfidence: 0.99,
+          seenAt: [c.at - 0.2, c.at + 0.2],
+        },
+      ];
+    offerReplay(h, { ...master, lens: [-1, 20, 0.7] }, report);
+    return { ...run, report };
+  }
+
+  it("keeps sightings 15 seconds apart on either side of the cut available only for self matching", async () => {
+    const { h, session, event } = await review("stick-puck");
+    tracks(h, 0, [0, 14]);
+    tracks(h, 1, [0, 14]);
+    await h.step();
+    expect(await links()).toEqual([]);
+    const catalog = await session(player);
+    expect(catalog.prints).toStrictEqual([{ number: 0, color: 14, at: 0.285 }]);
+    const claimed = await session(player, {
+      action: "match",
+      version: catalog.version,
+      sessionId: event.id,
+      number: 0,
+      color: 14,
+    });
+    expect(claimed.prints).toStrictEqual([
+      { number: 0, color: 14, at: 0.285, mine: "manual" },
+    ]);
+  });
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "publishes only validated %s prints once through lost acknowledgement and cold retry",
+    async (kind) => {
+      const { h, session, confirmed, requester, report, event } =
+        await review(kind);
+      const first = tracks(h, 0, [0, 14], [0, 4], [8, 14], [22, 0]);
+      // Only the final map is retried. Neither a provisional jump nor
+      // the payable recording becomes available during this interruption.
+      h.host.responses.set(
+        "/replay/1.json",
+        () => new Response(null, { status: 503 }),
+      );
+      await h.step();
+      expect((await h.snapshot()).run).toMatchObject({
+        deliveryRetries: 1,
+        replay: { next: 1 },
+      });
+      expect((await budget()).heldMicros).toBe(h.quote.totalMicros);
+      expect(await links()).toEqual([]);
+      expect((await playback(h, peer)).status).toBe(404);
+      await evictDurableObject(h.stub);
+      // At 5 Hz, tick 25 in part two is exactly 20 s after the first jump.
+      tracksAt(h, 1, 25, [0, 14]);
+      h.host.loseAck = true;
+      await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
+      const paid = await budget();
+      const total =
+        h.quote.processingMicros +
+        h.quote.attemptMicros +
+        h.quote.recordingMicros +
+        report.openaiMicros;
+      expect(paid).toMatchObject({
+        heldMicros: 0,
+        spentMicros: total,
+        own: { spentMicros: total },
+        scout: { spentMicros: 0, heldMicros: 0 },
+        spent: {
+          downloads: h.quote.downloads,
+          downloadMinutes: 30 * h.quote.downloads,
+          openaiMicros: report.openaiMicros,
+        },
+      });
+      const jumps = [
+        [285, 0, 4],
+        [285, 0, 14],
+        [285, 8, 14],
+        [285, 22],
+        [20285, 0, 14],
+      ];
+      expect(h.updates.at(-1)).toMatchObject({
+        action: "complete",
+        ice: jumps,
+      });
+      const attempts = h.traffic.length;
+      await restartBeforeDispatch(h);
+      await h.step();
+      expect(h.updates.at(-1)).toEqual(h.updates.at(-2));
+      expect((await session(requester, confirmed)).status).toBe("complete");
+      await h.start();
+      expect(await h.snapshot()).toEqual({
+        alarm: null,
+        run: undefined,
+        closed: true,
+      });
+      expect(h.traffic).toHaveLength(attempts);
+      expect(await budget()).toEqual(paid);
+      expect(await links()).toEqual([
+        { person_id: `${teamId}-a`, number: 0, color: 14 },
+      ]);
+      const replay = `game-${h.ticket.id}`;
+      const prints: IcePrint[] = [
+        { number: 0, color: 14, at: 0.285, mine: "auto" },
+        { number: 0, color: 4, at: 0.285 },
+        { number: 8, color: 14, at: 0.285 },
+      ];
+      expect((await session(player)).prints).toStrictEqual(prints);
+      const other = await session(peer);
+      expect(other).toMatchObject({
+        replay,
+        going: false,
+        reviewed: 0,
+        observations: 0,
+      });
+      expect(other.prints).toStrictEqual(
+        prints.with(0, { number: 0, color: 14, at: 0.285, taken: true }),
+      );
+      expect(await session(captain)).toMatchObject({ replay });
+      expect(await replayKeys(ownPrefix(h))).toEqual([
+        "0.json",
+        "0.mp4",
+        "1.json",
+        "1.mp4",
+        "index.json",
+        "sightings.json",
+      ]);
+      expect(replayRequests(h)).toEqual([
+        "/replay/0.mp4",
+        "/replay/1.mp4",
+        "/replay/0.json",
+        "/replay/1.json",
+        "/replay/1.json",
+      ]);
+      const index = await playback(h, peer);
+      expect(index.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(await index.json()).toMatchObject({
+        seconds: event.endsAt - event.startsAt,
+        lens: [-1, 20, 0.7],
+      });
+      expect(await (await playback(h, captain, "sightings=1")).json()).toEqual(
+        jumps,
+      );
+      expect(
+        await (await playback(h, peer, "part=0&map=1&tracks=1")).json(),
+      ).toEqual(first);
+      const claimed = await session(peer, {
+        action: "match",
+        version: other.version,
+        sessionId: event.id,
+        number: 8,
+        color: 14,
+      });
+      expect(claimed.prints?.find((p) => p.number === 8)?.mine).toBe("manual");
+      expect(await links()).toEqual([
+        { person_id: `${teamId}-a`, number: 0, color: 14 },
+        { person_id: `${teamId}-b`, number: 8, color: 14 },
+      ]);
+    },
+  );
+
+  it.each([0, 1])(
+    "keeps a duplicate same-color jersey unassigned across the entire session (collision in part %i)",
+    async (part) => {
+      const { h, event, session } = await review("drop-in", 2);
+      tracks(h, 0, [0, 14], ...(part === 0 ? [[0, 14] as Print] : []));
+      h.host.responses.set(
+        "/replay/1.json",
+        () => new Response(null, { status: 503 }),
+      );
+      await h.step();
+      await evictDurableObject(h.stub);
+      tracks(h, 1, [0, 14], [0, 4], ...(part === 1 ? [[0, 14] as Print] : []));
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 1,
+        seen: 1,
+      });
+      expect(await links()).toEqual([]);
+      const fresh = await session(player);
+      expect(fresh.prints?.map((p) => [p.number, p.color])).toEqual([[0, 4]]);
+      expect(fresh.personal).toBeUndefined();
+      expect((await playback(h, peer)).status).toBe(200);
+      expect(
+        await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
+      ).toBeNull();
+      const red = await session(peer, {
+        action: "match",
+        version: (await session(peer)).version,
+        sessionId: event.id,
+        number: 0,
+        color: 4,
+      });
+      expect(red.personal).toBe(1);
+    },
+  );
+
+  const clip = (who: typeof player, id: string) =>
+    workshop().honeMedia(who, surface(who), teamId, { kind: "clip", id });
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "separates two reviewed #0 sweaters on %s without opening either private clip to teammates",
+    async (kind) => {
+      const { h, event, session } = await review(kind, 2);
+      tracks(h, 0, [0, 14]);
+      tracks(h, 1, [0, 4]);
+      await h.step();
+      expect(await h.job()).toMatchObject({
+        state: "complete",
+        clips: 2,
+        seen: 2,
+      });
+      const [sky, red] = await db((sql) =>
+        sql
+          .exec<{ id: string }>(
+            "SELECT id FROM hone_clips WHERE job=? ORDER BY at",
+            h.ticket.id,
+          )
+          .toArray(),
+      );
+      if (!sky || !red) throw Error("Missing observed clips");
+      expect(await session(player)).toMatchObject({
+        personal: 1,
+        observations: 2,
+        reviewed: 2,
+      });
+      const before = await session(peer);
+      expect(before).not.toHaveProperty("personal");
+      const path = (i: number) =>
+        clipPath(guildId, teamId, h.ticket.id, `play-${i}`);
+      expect(await clip(player, sky.id)).toEqual({ result: { key: path(0) } });
+      expect(await clip(captain, sky.id)).toEqual({ result: { key: path(0) } });
+      expect(await clip(peer, sky.id)).toHaveProperty("error");
+      expect(await clip(player, red.id)).toHaveProperty("error");
+      expect(await clip(peer, red.id)).toHaveProperty("error");
+      const claim = { sessionId: event.id, number: 0, color: 4 };
+      const claimed = await session(peer, {
+        ...claim,
+        action: "match",
+        version: before.version,
+      });
+      expect(claimed.personal).toBe(1);
+      expect(await clip(peer, red.id)).toEqual({ result: { key: path(1) } });
+      expect(await clip(captain, red.id)).toEqual({ result: { key: path(1) } });
+      expect(await clip(peer, sky.id)).toHaveProperty("error");
+      expect(await clip(player, red.id)).toHaveProperty("error");
+      expect((await film.head(path(1)))?.httpMetadata?.cacheControl).toBe(
+        "private, no-store",
+      );
+      const listing = (personId: string) =>
+        db((sql) => gameReplays(sql, { ...skater, now: iceNow, personId }));
+      expect(await listing(`${teamId}-a`)).toMatchObject([
+        { sessionId: event.id, myNumber: 0, myColor: 14 },
+      ]);
+      expect(await listing(`${teamId}-b`)).toMatchObject([
+        { sessionId: event.id, myNumber: 0, myColor: 4 },
+      ]);
+      const removed = await session(peer, {
+        ...claim,
+        action: "unmatch",
+        version: claimed.version,
+      });
+      expect(removed).not.toHaveProperty("personal");
+      expect(await clip(peer, red.id)).toHaveProperty("error");
+      expect((await playback(h, peer)).status).toBe(200);
+      expect(await clip(player, sky.id)).toEqual({ result: { key: path(0) } });
+      await disable();
+      expect((await playback(h, peer, "part=0")).status).toBe(404);
+      expect((await playback(h, captain, "sightings=1")).status).toBe(404);
+      expect(await clip(player, sky.id)).toHaveProperty("error");
+    },
+  );
+
+  it.each(["revoked", "invalid map", "rejected receipt"])(
+    "withholds all links and coaching after storing the open ice master (%s)",
+    async (reason) => {
+      const { h, session, report } = await review("stick-puck", 2);
+      tracks(h, 0, [0, 14]);
+      tracks(h, 1, [0, 14]);
+      if (reason === "revoked") await disable();
+      if (reason === "invalid map") tracks(h, 1, [100, 14]);
+      if (reason === "rejected receipt") {
+        const cut = report.clips[1];
+        if (!cut) throw Error("Missing second cut");
+        cut.id = "play-0";
+      }
+      await h.step();
+      // Duplicate clip IDs fail inside Workshop after it has tried the
+      // automatic assignment. The whole transaction must roll back.
+      expect(h.updates.at(-1)?.action).toBe(
+        reason === "rejected receipt" ? "complete" : "failed",
+      );
+      expect(await links()).toEqual([]);
+      expect(await h.job()).toMatchObject({
+        state: "failed",
+        clips: 0,
+        seen: 0,
+        heldMicros: 0,
+      });
+      expect((await billing(h)).actual).toMatchObject({
+        state: "settled",
+        clips: 0,
+        downloads: 2,
+        openaiMicros: report.openaiMicros,
+      });
+      for (const id of ["play-0", "play-1"])
+        expect(
+          await film.head(clipPath(guildId, teamId, h.ticket.id, id)),
+        ).toBeNull();
+      if (reason === "revoked") {
+        expect(await replayKeys(ownPrefix(h))).toEqual([]);
+        await db((sql) => {
+          sql.exec("UPDATE team_hone SET plus_enabled=1");
+        });
+        expect((await playback(h, player)).status).toBe(404);
+      } else {
+        expect((await playback(h, peer)).status).toBe(200);
+        if (reason === "invalid map") {
+          expect(await replayKeys(ownPrefix(h))).toEqual([
+            "0.mp4",
+            "1.mp4",
+            "master.json",
+          ]);
+          expect((await playback(h, peer, "sightings=1")).status).toBe(404);
+        }
+      }
+      const failed = await session(player);
+      expect(failed).not.toHaveProperty("version");
+      expect(failed).not.toHaveProperty("prints");
+      expect(failed).not.toHaveProperty("personal");
+    },
+  );
+
+  it("keeps ambiguous colors and a single jump with an unverified read manual", async () => {
+    const { h, session, report } = await review("drop-in", 1);
+    const read = report.clips[0]?.reads[0];
+    if (!read) throw new Error("Missing observation");
+    read.number = 8;
+    read.numberConfidence = 0.919;
+    // Both #0s are team colors with two clear jumps. #8 has one jump
+    // and a weak review. None has enough evidence to name a teammate.
+    tracks(h, 0, [0, 14], [0, 1], [8, 14]);
+    tracks(h, 1, [0, 14], [0, 1]);
+    await h.step();
+    expect(await h.job()).toMatchObject({
+      state: "complete",
+      clips: 0,
+      seen: 0,
+    });
+    expect(
+      await film.head(clipPath(guildId, teamId, h.ticket.id, "play-0")),
+    ).toBeNull();
+    expect(await links()).toEqual([]);
+    const choices = [
+      { number: 0, color: 1, at: 0.285 },
+      { number: 0, color: 14, at: 0.285 },
+      { number: 8, color: 14, at: 0.285 },
+    ];
+    expect((await session(player)).prints).toStrictEqual(choices);
+    expect((await session(peer)).prints).toStrictEqual(choices);
+    expect((await billing(h)).actual).toMatchObject({
+      clips: 1,
+      openaiMicros: report.openaiMicros,
+    });
   });
 });

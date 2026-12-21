@@ -83,6 +83,7 @@ async function depth(ctx, desk) {
   const medium = levels.getByRole("radio", { name: /^Basic\b/ });
   const deep = levels.getByRole("radio", { name: /^Deep\b/ });
   await levels.waitFor();
+  assert.equal(await button(video, "Upload goalie clip").count(), 0);
   assert.deepEqual(
     await levels
       .getByRole("radio")
@@ -242,6 +243,7 @@ async function openDesk(ctx, desk) {
   await button(video, "Refresh").click();
   await button(video, "Check video").waitFor();
   assert.ok(await video.getByRole("radio", { name: "Team film" }).isChecked());
+  assert.ok(await button(video, "Upload goalie clip").isVisible());
   assert.doesNotMatch(
     (await video.textContent()) ?? "",
     /\b(?:left|remaining|allowance|quota)\b/i,

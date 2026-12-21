@@ -12,6 +12,7 @@ import {
 import {
   printKey,
   printLabel,
+  validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { overallReview } from "../../../../src/team/coaching/review-coach";
 import {
@@ -26,7 +27,7 @@ import {
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
-import { plural } from "../../../team/format";
+import { plural, stamp } from "../../../team/format";
 import { sampleScope } from "../card";
 import { PlayerSpacing } from "../observations";
 import { scoring } from "../scrimmages/score";
@@ -171,6 +172,56 @@ function ByGame({
   );
 }
 
+// A linked jersey is enough to revisit a recording, even if there is no
+// coaching verdict. These sessions stay out of the game and shift totals.
+export function myOpenIce({ data, visit, staff, reports }: Surface) {
+  if (staff || reports?.goalies || !data.hone || !data.plus || !visit)
+    return null;
+  const sessions = data.replays
+    ?.flatMap(({ sessionId, myNumber, myColor, opponent, startsAt }) => {
+      if (
+        !sessionId ||
+        !/^[a-f0-9]{32}$/.test(sessionId) ||
+        myNumber == null ||
+        !Number.isInteger(myNumber) ||
+        myNumber < 0 ||
+        myNumber > 99 ||
+        !validColor(myColor)
+      )
+        return [];
+      const jersey = printLabel(printKey(myNumber, myColor));
+      return [
+        { sessionId, name: opponent, meta: `${stamp(startsAt)} · ${jersey}` },
+      ];
+    })
+    .slice(0, 3);
+  if (!sessions?.length) return null;
+  const open = (detail: string) => visit({ page: "ice", detail });
+  const [one] = sessions;
+  return (
+    <section className="hr-tight">
+      <h2>My open ice</h2>
+      {one && sessions.length === 1 ? (
+        <>
+          <Button onClick={() => open(one.sessionId)}>{one.name}</Button>
+          <span className="hr-meta">{one.meta}</span>
+        </>
+      ) : (
+        <RowList label="My open ice" cells={{ last: true }}>
+          {sessions.map(({ sessionId, name, meta }) => (
+            <ListRow
+              key={sessionId}
+              name={name}
+              meta={meta}
+              open={<button type="button" onClick={() => open(sessionId)} />}
+            />
+          ))}
+        </RowList>
+      )}
+    </section>
+  );
+}
+
 export function Overall(props: Props) {
   const { findings, subject, surface, reviews } = props;
   const {
@@ -261,6 +312,7 @@ export function Overall(props: Props) {
             />
           ))}
         <ByGame {...props} topic={advice?.topic} />
+        {myOpenIce(surface)}
         {spacing && <PlayerSpacing report={spacing} surface={surface} />}
         {skating && <CompareShifts skating={skating} surface={surface} />}
       </div>

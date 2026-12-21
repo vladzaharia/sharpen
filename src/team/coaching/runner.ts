@@ -11,6 +11,7 @@ import {
 } from "./budget-pricing";
 import { canonicalBlocks, type RecordingQuote } from "./coordinator";
 import { expectVideo, jobKey } from "./evidence";
+import { iceRink } from "./ice-rinks";
 import {
   type Dispatch,
   privateSession,
@@ -139,7 +140,13 @@ export function meter(
 // Construct only at the moment of submission. This body must never go into
 // durable storage or an error report. No identity or source object key leaves.
 export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
-  const { assignment, feeds, recording } = j.request;
+  const { assignment, feeds } = j.request;
+  let { recording } = j.request;
+  if (j.request.sessionId) {
+    const sheet = recording && iceRink(recording);
+    expectVideo(sheet && recording?.view === "pano");
+    recording = { venue: sheet.venue, surface: sheet.surface, view: "pano" };
+  }
   const session = privateSession(j.kind);
   const {
     openaiMicros,
@@ -162,12 +169,13 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     ...(windowSeconds !== undefined && { windowSeconds }),
     ...(j.level === "own" &&
       !j.request.goalieCamera &&
-      j.kind !== "practice" && { archiveFirst: true }),
+      (j.kind !== "practice" || j.request.sessionId) && { archiveFirst: true }),
+    ...(j.request.sessionId && { openIce: true }),
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
     numbers:
-      j.level === "own"
+      j.level === "own" && !j.request.sessionId
         ? assignment.numbers.flatMap(({ number, goalie, color }) => {
             if (!session) return [{ number, goalie }];
             return validColor(color) ? [{ number, goalie, color }] : [];
@@ -755,6 +763,8 @@ export class HoneRunner extends DurableObject<Env> {
       cache: cachedClips > 0,
       ...(cachedClips && { cachedClips }),
       ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
+      ...(replay?.ice && { ice: replay.ice }),
+      ...(replay?.iceConflicts && { iceConflicts: replay.iceConflicts }),
       result: {
         coverage: result.coverage,
         clips: result.clips,

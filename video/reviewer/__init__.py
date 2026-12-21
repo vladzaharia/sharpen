@@ -64,9 +64,7 @@ def review(
             if not eligible(clip) or clip["id"] in seen:
                 continue
             seen.add(clip["id"])
-            if clip["angle"] == "goalie" and (
-                scope.kind == "scrimmage" or scope.level != "own"
-            ):
+            if clip["angle"] == "goalie" and not scope.goalies:
                 continue
             actors = tracks(clip, scope)
             if not scope.session and (

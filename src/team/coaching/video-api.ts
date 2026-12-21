@@ -227,6 +227,13 @@ export type VideoDispatch = {
   endsAt: number;
   level: RunRequest["level"];
   request: Omit<RunRequest, "assignment"> & {
+    // Supplied by Workshop only after resolving a listed ice time. These
+    // fields never leave the Worker in the processor envelope.
+    sessionId?: string;
+    sessionKind?: "stick-puck" | "drop-in";
+    personal?: true;
+    sessionStart?: number;
+    sessionEnd?: number;
     /** Surface authenticated at upload and again before reservation. */
     goalieCamera?: "player" | "gameday";
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
