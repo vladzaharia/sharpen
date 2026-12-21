@@ -72,9 +72,7 @@
     flex-wrap: wrap;
     gap: 4px 8px;
   }
-  .player-page > .player-home__side,
-  .player-home__side:only-child,
-  .player-home__decisions:not(:has(.player-home__side)) {
+  .player-home__decisions:not(:has(.player-home__side, .player-board > *)) {
     inline-size: min(100%, 45rem);
     margin-inline: auto;
   }
@@ -125,7 +123,7 @@
     gap: 2px;
   }
   @container player (min-width: 46rem) {
-    .player-home__decisions:has(.player-home__side) {
+    .player-home__decisions:has(.player-home__side, .player-board > *) {
       grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
       column-gap: clamp(26px, 3.2dvw, 48px);
     }

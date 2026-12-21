@@ -160,12 +160,16 @@ export function assignment(
   return fallback;
 }
 
-export function choices(data: HoneData, staff: boolean) {
+export function choices(
+  data: HoneData,
+  staff: boolean,
+  position = trainingPosition(data, staff),
+) {
   const { plan, priorities, favorites } = data.practice;
   const coach = assignment(data, staff);
   const suggestions: { i: number; x: Activity }[] = [];
   const setup = plan ? { count: plan.people, net: plan.goalie } : undefined;
-  const goalie = trainingPosition(data, staff) === "goalie";
+  const goalie = position === "goalie";
   const fallback = goalie
     ? [29, 28, 7, 30, 31]
     : staff

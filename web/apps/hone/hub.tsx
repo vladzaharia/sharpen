@@ -5,12 +5,10 @@ import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
-import {
-  clipSources,
-  trainingPosition,
-} from "../../../src/team/coaching/practice-reads";
+import { clipSources } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
 import {
+  personalSession,
   reviewHistory,
   reviewRange,
 } from "../../../src/team/coaching/review-summary";
@@ -18,7 +16,6 @@ import {
   scrimmageKey,
   sessionJersey,
 } from "../../../src/team/coaching/scrimmage-types";
-import { skatingReview } from "../../../src/team/coaching/skating-review";
 import { topics } from "../../../src/team/coaching/topics";
 import { draftSummary } from "../../../src/team/smartmatch/reasons";
 import { workouts } from "../../../src/training/away/presets";
@@ -45,7 +42,6 @@ import { type Origin, useOrigin } from "./return";
 import type { FilmExample } from "./review/model";
 import { ReviewMatch } from "./scrimmages/match";
 import { scoring } from "./scrimmages/score";
-import { SkateFilm } from "./skating";
 import { choices, setupCode } from "./training-choice";
 
 export type HomeProps = {
@@ -332,7 +328,7 @@ function ReviewLinks({
   ]);
   const scouts = e?.scouts ?? [];
   const shown =
-    selection.paired && !data.practice.plan?.drills.length
+    !featured && selection.paired && !data.practice.plan?.drills.length
       ? selection.coach?.page
       : undefined;
   const prep =
@@ -343,9 +339,7 @@ function ReviewLinks({
       data.next.spot ||
       staff);
   const personal =
-    !featured &&
-    recent &&
-    (staff || !(shown === "review" && data.last?.id === recent.id));
+    recent && (staff || !(shown === "review" && data.last?.id === recent.id));
   const reviewed = clipSources(data, staff).length > 0;
   const archive = data.scrimmages?.sessions;
   const summary = !!archive?.length && visit;
@@ -381,6 +375,11 @@ function ReviewLinks({
     <section className="hone-stack">
       <div className="hone-heading">
         <h2>{staff ? "Team review" : "Film room"}</h2>
+        {featured && personal && (
+          <Button variant="primary" onClick={() => go("findings")}>
+            My review
+          </Button>
+        )}
         {staff && <Button onClick={() => go("video")}>{MANAGE_FILM}</Button>}
       </div>
       <RowList
@@ -430,7 +429,7 @@ function ReviewLinks({
             open={<button type="button" onClick={() => go("prep")} />}
           />
         )}
-        {recent && personal && (
+        {!featured && recent && personal && (
           <ListRow
             name={staff ? "Team findings" : "My review"}
             meta={
@@ -724,14 +723,16 @@ export function Hub(props: HomeProps) {
   const archive = !!data.scrimmages?.sessions.length;
   const feature = plan || !plus || (!focus && !archive);
   const archiveFirst = archive && !feature && !focus;
-  const skating =
+  // Personal recordings belong together. The detailed analysis lives in My review.
+  const personalArchive =
     plus &&
     !staff &&
     archive &&
     !plan &&
     (!focus || selection.coach?.suggested) &&
-    trainingPosition(data, staff) === "skater" &&
-    skatingReview(props, reviewHistory(data, false) ?? []);
+    reviewHistory(data, false)?.some(
+      (r) => personalSession(props, r)?.routes?.length,
+    );
   const practice = (
     <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
   );
@@ -763,28 +764,15 @@ export function Hub(props: HomeProps) {
           <Button onClick={() => go("goalies")}>Goalies</Button>
         </div>
       )}
-      {skating ? (
+      {personalArchive ? (
         <div className="hone-grid hone-dashboard hone-review-home">
           <div className="hone-column">
-            <Panel className="hone-today">
-              <h2>{skating.cue.title}</h2>
-              <p>{skating.summary}</p>
-              <SkateFilm
-                example={skating.first}
-                visit={props.visit}
-                busy={props.busy}
-              />
-              <p>{skating.cue.next}</p>
-              <Button variant="primary" onClick={() => go("findings")}>
-                My review
-              </Button>
-            </Panel>
             <ReviewLinks {...props} selection={selection} featured />
-            <Games {...props} />
+            <Practice {...props} withPlan shortcuts />
           </div>
           <div className="hone-column">
             <ScrimmageList {...props} featured />
-            <Practice {...props} withPlan shortcuts />
+            <Games {...props} />
           </div>
         </div>
       ) : plus ? (

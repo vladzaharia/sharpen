@@ -193,7 +193,7 @@ export function checkProgress(capture) {
   return async function progress(t, traffic, { staff, goalie }) {
     const { page } = t;
     const { select, heading, button } = controls(t);
-    await visitHone(page, "Findings");
+    await visitHone(page, "Reviews");
     if (staff) await controls(t).audience(/Kim Lee/);
     const summary = page.getByRole("region", { name: "Overall review" });
     await summary.waitFor();
@@ -250,7 +250,7 @@ export function checkProgress(capture) {
     assert.equal(await summary.locator(".hr-advice").textContent(), notes);
     if (staff) {
       await controls(t).audience(/Blue Team/);
-      await heading("Findings");
+      await heading("Reviews");
       assert.equal(await summary.count(), 0);
       await controls(t).audience(/Kim Lee/);
       await summary.waitFor();
@@ -278,10 +278,10 @@ export function checkCoaching(capture) {
     const { button, heading, back, select } = controls(t);
     const home = staff ? "Team coaching" : "My coaching";
     const id = staff ? "rally" : "stride";
-    await visitHone(page, "Findings");
+    await visitHone(page, "Reviews");
     const title = staff ? "Player review" : "My review";
     if (staff) {
-      await heading("Findings");
+      await heading("Reviews");
       await controls(t).audience(/Kim Lee/);
     }
     await heading(title);
@@ -325,7 +325,7 @@ export function checkCoaching(capture) {
     );
     if (!staff) {
       await button("Team findings").click();
-      await heading("Findings");
+      await heading("Reviews");
       await select("Footage").waitFor();
       await back(title);
       await overall();
