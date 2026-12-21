@@ -4,6 +4,12 @@ import { defineConfig } from "vite";
 export default defineConfig(({ command }) => ({
   // The Cloudflare plugin also reads .env and copies credentials into process.env.
   envDir: command === "build" ? false : undefined,
+  // The sign-in checks start a second dev server. Rebuilding its optimized
+  // dependencies must not replace the running preview's Worker modules.
+  ...(command === "serve" &&
+    process.env.SHARPEN_IDENTITY_PREVIEW === "1" && {
+      cacheDir: "node_modules/.vite-identity",
+    }),
   plugins: [
     cloudflare(),
     {

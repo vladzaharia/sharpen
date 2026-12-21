@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import net from "node:net";
 import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
 import { playerPaths } from "../src/core/player-paths.ts";
@@ -12,6 +10,7 @@ import {
   originOf,
   publicUrl,
 } from "../src/hosts.ts";
+import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
   homePayload,
@@ -25,66 +24,12 @@ import { administrator, staffProfile } from "./staff-fixture.mjs";
 // It proves: an unsigned visit to Game Day ends at the auth host, and the Worker's /auth/discord starts Discord sign-in with the auth host's redirect_uri; one session cookie holds on the admin, player, home and Game Day hosts; signing out from My apps clears the session on the others; the launcher sends a person with one app to that app's host and links each app of several to its own host.
 // It does not run the real /auth/callback (that needs a Discord token exchange): the sign-in stub answers in its place with the cookie string the Worker sets in dev mode. The server's return path stays covered by test/one-sign-in.test.ts.
 // The app lists are stubbed at /api/apps, because the server's list needs Discord.
-// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid.
+// It starts its own preview with a random session secret, and stops it when it ends.
 const secret = randomBytes(32).toString("hex");
-const taken = process.env.SHARPEN_PREVIEW_URL
-  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
-  : 0;
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-let port = await freePort();
-while (port === taken) port = await freePort();
-const preview = new URL(`http://127.0.0.1:${port}`);
-const child = spawn(
-  "npx",
-  // Past the one-preview lock: CI runs this beside the shared preview.
-  [
-    "cf",
-    "dev",
-    "--port",
-    String(port),
-    "--host",
-    "127.0.0.1",
-    "--",
-    "--bypass-lock",
-  ],
-  {
-    detached: true,
-    // The preview's errors show in the check's output.
-    stdio: ["ignore", "ignore", "inherit"],
-    env: {
-      ...process.env,
-      SESSION_SECRET: secret,
-      DISCORD_APPLICATION_ID: "100000000000000999",
-      DISCORD_PUBLIC_KEY: "00",
-      DISCORD_BOT_TOKEN: "unused",
-      DISCORD_CLIENT_SECRET: "unused",
-      PLATFORM_OPERATORS: "1",
-    },
-  },
-);
-const stopPreview = () => {
-  try {
-    // The preview and its children share the group the child leads.
-    process.kill(-child.pid);
-  } catch {}
-};
-process.once("exit", stopPreview);
-for (let tries = 0; ; tries++) {
-  const up = await fetch(`${preview.origin}/health`)
-    .then((response) => response.ok)
-    .catch(() => false);
-  if (up) break;
-  assert.ok(tries < 120, "the preview did not start");
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-}
+const { origin, stop: stopPreview } = await identityPreview({
+  SESSION_SECRET: secret,
+});
+const preview = new URL(origin);
 // Sign-in start writes to the accounts database, so a preview with a fresh one needs its migrations first.
 await applyLocal(preview.origin);
 const at = (role, path = "/") =>
@@ -440,5 +385,5 @@ try {
   console.log("hosts: ok");
 } finally {
   await browser.close();
-  stopPreview();
+  await stopPreview();
 }
