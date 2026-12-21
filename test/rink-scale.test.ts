@@ -10,6 +10,7 @@ import type { RinkFeed } from "../src/stick-puck/feed";
 import { PACKS, packOf } from "../src/stick-puck/packs/index";
 import { registerForTests } from "../src/stick-puck/testing";
 import { SESSION_KINDS, type SourceRequest } from "../src/stick-puck/types";
+import catalog from "./fixtures/stick-puck/woocommerce/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   bondPage,
@@ -179,6 +180,11 @@ describe("Seattle snapshot version", () => {
         return Response.json(rectimesBookings());
       if (url.host === "schedule.bondsports.co")
         return new Response(bondPage(bondSlots()));
+      if (
+        url.host === "kentvalleyicecentre.net" &&
+        url.pathname === "/wp-json/wc/store/v1/products"
+      )
+        return new Response(catalog.body());
       throw new Error("Unexpected network request in test");
     });
   });
@@ -204,8 +210,17 @@ describe("Seattle snapshot version", () => {
     });
     const snapshot = await feed().week("2026-11-30");
     expect(snapshot.sessions.length).toBeGreaterThan(0);
+    expect(snapshot.rinks.at(-1)).toMatchObject({
+      id: "kent-valley",
+      kind: "stick-puck",
+      listedTo: "2026-12-15",
+      fetchedAt: expect.any(Number),
+    });
+    expect(snapshot.sessions.some((s) => s.rinkId === "kent-valley")).toBe(
+      false,
+    );
     expect(snapshot.version).toBe(
-      "6f8f5eee5da94924cd475612d79556e703a5f06cae2c3f14a0417ce6172c3959",
+      "b0cbe6590dfc1c22427c148b32110b5610f1434ab9a160e69445f5158607ab62",
     );
   });
 });

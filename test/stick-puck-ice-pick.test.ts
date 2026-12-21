@@ -17,7 +17,6 @@ import { setModule } from "../src/core/module-registry";
 import type { Interaction } from "../src/protocol";
 import { iceTimes } from "../src/stick-puck/ice-times";
 import { stickPuckModule } from "../src/stick-puck/module";
-import { SEATTLE } from "../src/stick-puck/packs/index";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { stickPuckTick } from "../src/stick-puck/tick";
 import {
@@ -27,13 +26,17 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
+import {
+  arenaWeek,
+  dropInWeek,
+  fakeRinks,
+  seattleStatuses,
+} from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const WEEK = "2026-12-14";
 const SP_CHANNEL = "100000000000000777";
 const DI_CHANNEL = "100000000000000778";
-const RINKS = SEATTLE.rinks.map((r) => r.id);
 const SUNDAY = "2026-12-14T02:00:00Z";
 const MAYA = "100000000000000501";
 const THEO = "100000000000000502";
@@ -48,16 +51,10 @@ const snapshot = (from: string): WeekSnapshot => ({
   from,
   sessions: from === WEEK ? feed.sessions : [],
   version: `${from}:${feed.sessions.length}:${feed.listedTo ?? ""}`,
-  rinks: RINKS.flatMap((id) =>
-    (["stick-puck", "drop-in"] as const).map((kind) => ({
-      id,
-      kind,
-      fetchedAt: 1_700_000_000_000,
-      stale: false,
-      ...(id === "kraken" && kind === "drop-in" && feed.listedTo
-        ? { listedTo: feed.listedTo }
-        : {}),
-    })),
+  rinks: seattleStatuses().map((status) =>
+    status.id === "kraken" && status.kind === "drop-in" && feed.listedTo
+      ? { ...status, listedTo: feed.listedTo }
+      : status,
   ),
 });
 const rinks = fakeRinks({ week: async (from: string) => snapshot(from) });

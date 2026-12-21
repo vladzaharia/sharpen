@@ -1,5 +1,5 @@
 import type { ArenaWeek } from "../src/stick-puck/arena-week";
-import { SEATTLE } from "../src/stick-puck/packs/index";
+import { rinkKinds, rinkSource, SEATTLE } from "../src/stick-puck/packs/index";
 import { addDays, zonedEpoch } from "../src/stick-puck/time";
 import {
   type Pack,
@@ -131,9 +131,8 @@ export function bondPage(slots: unknown[], chunks = 2): string {
     .join("")}</body></html>`;
 }
 
-/** The modelled week of one arena (plan, "Measured size"): sessions per arena from sources.md, spread over
- *  Monday to Sunday of 2026-12-14. Every session has `goers` people going, plus `more` beyond the three shown. */
-export const ARENA_SESSIONS: Record<string, number> = {
+/** Sessions per supported kind in a model week starting Monday 2026-12-14. */
+const ARENA_SESSIONS: Record<string, number> = {
   "snoking-renton": 40,
   "snoking-kirkland": 28,
   "snoking-snoqualmie": 13,
@@ -141,7 +140,20 @@ export const ARENA_SESSIONS: Record<string, number> = {
   lynnwood: 13,
   everett: 9,
   olympicview: 2,
+  "kent-valley": 1,
 };
+
+/** One loaded row per supported rink and kind in the Seattle snapshot. */
+export const seattleStatuses = (fetchedAt = 1_700_000_000_000) =>
+  SEATTLE.rinks.flatMap((rink) =>
+    rinkKinds(rink).map((kind) => ({
+      id: rink.id,
+      kind,
+      fetchedAt,
+      stale: false,
+    })),
+  );
+
 export const WEEK_MONDAY = "2026-12-14";
 export const goerIds = (count: number) =>
   Array.from(
@@ -156,8 +168,9 @@ function weekOf(
   today: string,
 ): ArenaWeek {
   const rink = SEATTLE.rinks.find((r) => r.id === rinkId);
-  const total = ARENA_SESSIONS[rinkId];
-  if (!rink || !total) throw new Error(`no fixture for ${rinkId}`);
+  const size = ARENA_SESSIONS[rinkId];
+  if (!rink || !size) throw new Error(`no fixture for ${rinkId}`);
+  const total = rinkSource(rink, kind) ? size : 0;
   const surfaces: Record<string, string[]> = {
     "snoking-renton": ["Large Ice", "Small Ice"],
     "snoking-kirkland": ["Kirkland Ice"],

@@ -12,6 +12,7 @@ import { fetchSource } from "../src/stick-puck/fetch";
 import { SEATTLE } from "../src/stick-puck/packs/index";
 import type { WeekSnapshot } from "../src/stick-puck/types";
 import { USER_AGENT } from "../src/team/league/feed";
+import catalog, { ticket } from "./fixtures/stick-puck/woocommerce/contract";
 import { expectLogs, outbound } from "./setup";
 import {
   bondPage,
@@ -132,6 +133,7 @@ const site = {
   snokingDropIn: (_page: number): Response => Response.json(snokingDropInDoc()),
   rectimes: (): Response => Response.json(rectimesBookings()),
   bond: (): Response => new Response(bondPage(bondSlots())),
+  kent: (): Response => new Response(catalog.body()),
   games: (company: string, _page: number): Response =>
     Response.json(company === "kraken" ? gamesKrakenDoc() : gamesSnokingDoc()),
   teams: (_company: string, _name: string): Response =>
@@ -156,6 +158,7 @@ beforeEach(() => {
   site.snokingDropIn = () => Response.json(snokingDropInDoc());
   site.rectimes = () => Response.json(rectimesBookings());
   site.bond = () => new Response(bondPage(bondSlots()));
+  site.kent = () => new Response(catalog.body());
   site.games = (company) =>
     Response.json(company === "kraken" ? gamesKrakenDoc() : gamesSnokingDoc());
   site.teams = () => Response.json({ data: [], included: [] });
@@ -188,6 +191,11 @@ beforeEach(() => {
     }
     if (url.host === "api.rectimes.com") return site.rectimes();
     if (url.host === "schedule.bondsports.co") return site.bond();
+    if (
+      url.host === "kentvalleyicecentre.net" &&
+      url.pathname === "/wp-json/wc/store/v1/products"
+    )
+      return site.kent();
     throw new Error("Unexpected network request in test");
   });
 });
@@ -196,14 +204,103 @@ describe("refresh", () => {
   it("refreshes every source once, one request at a time, 10 s apart, with the bot's user agent", async () => {
     await start();
     await drain(START + HOUR);
-    expect(dataCalls()).toHaveLength(6);
-    expect(site.calls).toHaveLength(9);
+    expect(dataCalls()).toHaveLength(7);
+    expect(site.calls).toHaveLength(11);
     for (let i = 1; i < site.calls.length; i++)
       expect(
         (site.calls[i] as Call).at - (site.calls[i - 1] as Call).at,
       ).toBeGreaterThanOrEqual(10 * SECOND);
     for (const call of site.calls)
       expect(call.headers.get("User-Agent")).toBe(USER_AGENT);
+  });
+
+  it("fetches Kent Valley for Stick and Puck only alongside both Everett listings", async () => {
+    const week = "2026-12-21";
+    const interest = { serverId: "s1", rinks: ["everett", "kent-valley"] };
+    const now = Date.parse("2026-12-20T16:00:00Z");
+    vi.setSystemTime(now);
+    await setEnv({ RINK_FETCH: "on" });
+    await feed().week(week, interest);
+    await drain(now + HOUR);
+    expect(
+      dataCalls()
+        .map(({ url }) => new URL(url).host)
+        .sort(),
+    ).toEqual(["kentvalleyicecentre.net", "schedule.bondsports.co"]);
+    const snapshot = await feed().week(week, interest);
+    expect(snapshot.rinks.map((r) => [r.id, r.kind])).toEqual([
+      ["everett", "stick-puck"],
+      ["everett", "drop-in"],
+      ["kent-valley", "stick-puck"],
+    ]);
+    expect(snapshot.rinks.at(-1)).toMatchObject({
+      fetchedAt: expect.any(Number),
+      listedTo: week,
+      stale: false,
+    });
+    expect(snapshot.sessions.filter((s) => s.rinkId === "kent-valley")).toEqual(
+      [
+        {
+          rinkId: "kent-valley",
+          kind: "stick-puck",
+          ref: "179013",
+          startsAt: Date.parse("2026-12-21T17:45:00Z") / 1000,
+          endsAt: Date.parse("2026-12-21T19:00:00Z") / 1000,
+        },
+      ],
+    );
+  });
+
+  it("withdraws the last upcoming Kent ticket when only older dates remain", async () => {
+    const week = "2026-12-21";
+    const interest = { serverId: "s1", rinks: ["kent-valley"] };
+    const now = Date.parse("2026-12-21T09:00:00Z");
+    vi.setSystemTime(now);
+    await setEnv({ RINK_FETCH: "on" });
+    await feed().week(week, interest);
+    await drain(now + HOUR);
+    expect(await rows()).toEqual(["kent-valley:179013"]);
+    site.kent = () =>
+      Response.json([
+        {
+          ...ticket,
+          id: 179010,
+          name: "2026-12-18 (FRI) @ 9:45AM-11:00AM Stick and Puck",
+        },
+      ]);
+    await drain(now + 7 * HOUR);
+    const snapshot = await feed().week(week, interest);
+    expect(snapshot.rinks[0]).toMatchObject({
+      listedTo: "2026-12-18",
+      stale: false,
+    });
+    expect(snapshot.sessions).toEqual([]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("keeps the last Kent schedule on a short page that omits nearer dates", async () => {
+    expectLogs("rink_source_failed");
+    const week = "2026-12-21";
+    const interest = { serverId: "s1", rinks: ["kent-valley"] };
+    const now = Date.parse("2026-12-21T09:00:00Z");
+    vi.setSystemTime(now);
+    await setEnv({ RINK_FETCH: "on" });
+    await feed().week(week, interest);
+    await drain(now + HOUR);
+    site.kent = () =>
+      Response.json(
+        [
+          {
+            ...ticket,
+            id: 179014,
+            name: "2026-12-22 (TUE) @ 9:45AM-11:00AM Stick and Puck",
+          },
+        ],
+        { headers: { "X-WP-TotalPages": "2" } },
+      );
+    await drain(now + 7 * HOUR);
+    expect((await rinkRow("kent-valley")).last_error).toBe("unreadable");
+    expect(await rows()).toEqual(["kent-valley:179013"]);
   });
 
   it("stores only in-range sessions", async () => {
@@ -329,7 +426,7 @@ describe("refresh", () => {
     await drain(START + HOUR);
     expect(bondCalls()).toHaveLength(0);
     expect((await rinkRow("everett")).last_error).toBe("robots");
-    expect(dataCalls()).toHaveLength(5);
+    expect(dataCalls()).toHaveLength(6);
   });
 
   it("a robots.txt that cannot be read fails the host's groups", async () => {
@@ -421,17 +518,17 @@ describe("refresh", () => {
     expect(await alarmAt()).toBe(armed);
     await setEnv({ RINK_FETCH: "on" });
     await drain(START + HOUR);
-    expect(site.calls).toHaveLength(9);
+    expect(site.calls).toHaveLength(11);
   });
 });
 
 describe("week", () => {
-  it("first call: 7 rinks not loaded, no sessions, alarm armed", async () => {
+  it("first call: 8 rinks not loaded, no sessions, alarm armed", async () => {
     await setEnv({ RINK_FETCH: "on" });
     const snapshot = await feed().week(MONDAY_1);
     expect(snapshot.from).toBe(MONDAY_1);
     expect(snapshot.sessions).toEqual([]);
-    expect(snapshot.rinks).toHaveLength(14);
+    expect(snapshot.rinks).toHaveLength(15);
     expect(snapshot.rinks.slice(0, 4).map((r) => [r.id, r.kind])).toEqual([
       ["kraken", "stick-puck"],
       ["kraken", "drop-in"],
@@ -578,6 +675,11 @@ describe("spots", () => {
       2,
     );
     expect(bondCalls()).toHaveLength(2);
+    expect(
+      dataCalls().filter(
+        (c) => new URL(c.url).host === "kentvalleyicecentre.net",
+      ),
+    ).toHaveLength(2);
     for (let i = 1; i < site.calls.length; i++)
       expect(
         (site.calls[i] as Call).at - (site.calls[i - 1] as Call).at,
@@ -704,7 +806,7 @@ describe("pack changes", () => {
     await drain(START + HOUR);
     vi.setSystemTime(START + HOUR);
     await runDurableObjectAlarm(feed());
-    expect(site.calls).toHaveLength(9);
+    expect(site.calls).toHaveLength(11);
     expect((await alarmAt()) as number).toBeGreaterThanOrEqual(
       START + HOUR + 10 * SECOND,
     );
@@ -981,7 +1083,7 @@ describe("robots", () => {
     expect((bond[1] as Call).at - (bond[0] as Call).at).toBeGreaterThanOrEqual(
       60 * SECOND,
     );
-    expect(site.calls).toHaveLength(9);
+    expect(site.calls).toHaveLength(11);
   });
 
   it("a 404 with an HTML body allows the host", async () => {
@@ -1376,7 +1478,7 @@ describe("failures", () => {
 describe("week windows", () => {
   const unloaded = async (from: string) => {
     const snapshot = await feed().week(from);
-    expect(snapshot.rinks).toHaveLength(14);
+    expect(snapshot.rinks).toHaveLength(15);
     for (const rink of snapshot.rinks) {
       expect(rink.fetchedAt).toBeNull();
       expect(rink.stale).toBe(false);
@@ -1475,6 +1577,7 @@ describe("fetchSource", () => {
     expect(await fetchSource(request)).toEqual({
       ok: true,
       body: "x".repeat(10),
+      headers: expect.any(Headers),
     });
   });
 
@@ -1798,42 +1901,49 @@ describe("league games", () => {
     expect(day.length).toBeLessThanOrEqual(DAY_CEILING);
   });
 
-  it("assigns a pack rink only to a game on its surfaces, and names a venue outside the pack", async () => {
-    const doc = gamesKrakenDoc();
-    doc.included.push(
-      {
-        type: "resources",
-        id: "99",
-        attributes: { name: "Rink A", facility_id: 7 },
-      } as never,
-      {
-        type: "facilities",
-        id: "7",
-        attributes: { name: "Kent Valley Ice Centre" },
-      } as never,
-    );
-    const away = doc.data.find((e) => e.id === "401870") as NonNullable<
-      (typeof doc.data)[number]
-    >;
-    (away.attributes as Record<string, unknown>).resource_id = 99;
-    site.games = () => Response.json(doc);
-    await start();
-    await register("s1", "kraken", 13950);
-    await register("s1", "kraken", 13465);
-    await drain(START + 10 * MINUTE);
-    const [kent] = await events(kr(13950));
-    expect(kent).toMatchObject({
-      id: "kraken:401870",
-      rink: "Kent Valley Ice Centre",
-      rinkId: null,
-      sheet: "Rink A",
-    });
-    const [home] = await events(kr(13465));
-    expect(home).toMatchObject({
-      rink: "Kraken Community Iceplex",
-      rinkId: "kraken",
-    });
-  });
+  it.each([
+    ["Kent Valley Ice Centre", "kent-valley"],
+    ["accesso ShoWare Center", null],
+    ["Kent Valley", null],
+  ])(
+    "uses the exact facility for an away game at %s",
+    async (venue, rinkId) => {
+      const doc = gamesKrakenDoc();
+      doc.included.push(
+        {
+          type: "resources",
+          id: "99",
+          attributes: { name: "Rink A", facility_id: 7 },
+        } as never,
+        {
+          type: "facilities",
+          id: "7",
+          attributes: { name: venue },
+        } as never,
+      );
+      const away = doc.data.find((e) => e.id === "401870") as NonNullable<
+        (typeof doc.data)[number]
+      >;
+      (away.attributes as Record<string, unknown>).resource_id = 99;
+      site.games = () => Response.json(doc);
+      await start();
+      await register("s1", "kraken", 13950);
+      await register("s1", "kraken", 13465);
+      await drain(START + 10 * MINUTE);
+      const [visiting] = await events(kr(13950));
+      expect(visiting).toMatchObject({
+        id: "kraken:401870",
+        rink: venue,
+        rinkId,
+        sheet: "Rink A",
+      });
+      const [home] = await events(kr(13465));
+      expect(home).toMatchObject({
+        rink: "Kraken Community Iceplex",
+        rinkId: "kraken",
+      });
+    },
+  );
 
   it("names a Sno-King Renton game by the pack rink", async () => {
     await start();

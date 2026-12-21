@@ -67,7 +67,8 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
         );
   if (picks?.area)
     for (const arena of picks.arenas)
-      for (const s of arena.sessions)
+      for (const s of arena.sessions) {
+        const url = arena.urls[s.kind];
         if (s.endsAt > now && s.startsAt <= now + WEEK)
           stream.push({
             kind: "ice",
@@ -75,13 +76,16 @@ export function homeView(ctx: PlayerCtx): PlayerHome {
             startsAt: s.startsAt,
             session: {
               ...iceSession(arena, s, defaultAs(ctx), picks.area),
-              source: {
-                url: arena.urls[s.kind],
-                areaName: PACKS[picks.area].name,
-                timeZone: PACKS[picks.area].timeZone,
-              },
+              source: url
+                ? {
+                    url,
+                    areaName: PACKS[picks.area].name,
+                    timeZone: PACKS[picks.area].timeZone,
+                  }
+                : undefined,
             },
           });
+      }
   for (const event of eventsFor(sql, teams, now, now + WEEK, ctx))
     stream.push({
       kind: "event",

@@ -70,7 +70,7 @@ export type IceTimesArena = {
   name: string;
   /** The rink's region id in its pack; absent when it has none. */
   region?: string;
-  urls: Record<SessionKind, string>; // Arena site per kind
+  urls: Partial<Record<SessionKind, string>>; // Only the kinds listed here
   /** Pack-local date through which the schedule is known: the minimum over the returned kinds; null when any of them never loaded in a stored week. */
   knownThrough: string | null;
   stale: boolean; // any in-range stored week of a returned kind is stale; that week's sessions are omitted, those of fresh weeks are still returned
@@ -168,7 +168,11 @@ export function iceTimes(
       return snapshot ? [{ monday: row.week_start, snapshot }] : [];
     });
   const arenas = followedRinks(pack, settings)
-    .filter((rink) => !wanted || wanted.includes(rink.id))
+    .filter(
+      (rink) =>
+        (!wanted || wanted.includes(rink.id)) &&
+        kinds.some((kind) => rinkSource(rink, kind)),
+    )
     .map((rink): IceTimesArena => {
       const sessions: IceTimesSession[] = [];
       const listings: IceListing[] = [];
@@ -273,10 +277,7 @@ export function iceTimes(
         rinkId: rink.id,
         name: rink.name,
         ...(rink.region ? { region: rink.region } : {}),
-        urls: {
-          "stick-puck": rink.url,
-          "drop-in": rink.dropInUrl ?? rink.url,
-        },
+        urls: Object.fromEntries(listings.map(({ kind, url }) => [kind, url])),
         listings,
         knownThrough:
           known.length && known.every((d) => d !== null)

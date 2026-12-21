@@ -10,6 +10,7 @@ import {
   calendarListing,
   calendarRows,
   categoriesFor,
+  listedRegions,
   visibleRinks,
 } from "./selection";
 
@@ -44,8 +45,17 @@ const options: Choices = {
     types: ["stick-puck", "drop-in"],
     regions: [{ id: "nw", name: "North shore" }],
     arenas: [
-      { rinkId: "x", name: "Rink one" },
-      { rinkId: "y", name: "Aréna two", region: "nw" },
+      {
+        rinkId: "x",
+        name: "Rink one",
+        listings: [{ kind: "stick-puck" }, { kind: "drop-in" }],
+      },
+      {
+        rinkId: "y",
+        name: "Aréna two",
+        region: "nw",
+        listings: [{ kind: "drop-in" }],
+      },
     ],
     items: [
       item("stick-puck", "sp", { rinkId: "x" }),
@@ -152,6 +162,41 @@ it("defaults to all events only when the selected dates have no plans", () => {
     expect(calendarListing(partial, month, {}, zone, now).filters.mode).toBe(
       "mine",
     );
+  }
+});
+
+it("filters by the kinds a rink offers, including days with no sessions", () => {
+  const choices = { ...options, ice: { ...options.ice, items: [] } };
+  expect(visibleRinks(choices.ice, undefined, "", ["stick-puck"])).toEqual([
+    choices.ice.arenas[0],
+  ]);
+  expect(
+    calendarFilters({ types: "stick-puck", rinks: "x,y" }, choices).rinks,
+  ).toEqual(["x"]);
+  expect(
+    calendarFilters({ types: "drop-in", rinks: "x,y" }, choices).rinks,
+  ).toEqual(["x", "y"]);
+});
+
+it("drops a region when its only rink does not offer the selected kind", () => {
+  const choices = { ...options, ice: { ...options.ice, items: [] } };
+  const search = { types: "stick-puck", region: "nw", rinks: "y" };
+  expect(listedRegions(choices.ice, ["stick-puck"])).toEqual([]);
+  expect(calendarFilters(search, choices)).toMatchObject({
+    types: ["stick-puck"],
+    region: undefined,
+    rinks: [],
+  });
+});
+
+it("keeps a one-rink region for any supported type even on an empty day", () => {
+  const choices = { ...options, ice: { ...options.ice, items: [] } };
+  for (const types of ["drop-in", "stick-puck,drop-in", ""]) {
+    const search = { types, region: "nw", rinks: "x,y" };
+    expect(calendarFilters(search, choices)).toMatchObject({
+      region: "nw",
+      rinks: ["y"],
+    });
   }
 });
 

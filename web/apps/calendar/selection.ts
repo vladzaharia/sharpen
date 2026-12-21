@@ -54,11 +54,12 @@ export function calendarFilters(
   const selected = selection.teams?.split(",") ?? [];
   const include = selection.include;
   const seesIce = ice.types.length > 0 && (!types.length || types.some(isIce));
+  const kinds = types.filter(isIce);
   const region = seesIce
-    ? ice.regions.find((region) => region.id === selection.region)?.id
+    ? listedRegions(ice, kinds).find((area) => area.id === selection.region)?.id
     : undefined;
   const rinks = seesIce
-    ? ice.arenas
+    ? listedRinks(ice, kinds)
         .filter(
           (rink) =>
             (!region || rink.region === region) &&
@@ -104,14 +105,35 @@ export function iceFilter(
   };
 }
 
-export function visibleRinks(ice: CalendarIce, region?: string, query = "") {
+/** Use configured listings even on a day with no sessions. */
+export function listedRinks(
+  ice: Pick<CalendarIce, "arenas">,
+  kinds: IceKind[],
+) {
+  return ice.arenas.filter(
+    (arena) =>
+      !kinds.length || arena.listings.some((l) => kinds.includes(l.kind)),
+  );
+}
+
+export function listedRegions(ice: CalendarIce, kinds: IceKind[]) {
+  const present = new Set(listedRinks(ice, kinds).map((rink) => rink.region));
+  return ice.regions.filter((area) => present.has(area.id));
+}
+
+export function visibleRinks(
+  ice: CalendarIce,
+  region?: string,
+  query = "",
+  kinds: IceKind[] = [],
+) {
   const regions = new Map(
     ice.regions.map((region) => [region.id, region.name]),
   );
   const normalize = (text: string) =>
     text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   const words = normalize(query.trim()).split(/\s+/);
-  return ice.arenas.filter((arena) => {
+  return listedRinks(ice, kinds).filter((arena) => {
     if (region && arena.region !== region) return false;
     const label = normalize(
       `${arena.name} ${regions.get(arena.region ?? "") ?? ""}`,

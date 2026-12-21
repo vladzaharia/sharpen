@@ -32,6 +32,7 @@ import {
   type RinkPort,
   type WeekSnapshot,
 } from "../src/stick-puck/types";
+import catalog from "./fixtures/stick-puck/woocommerce/contract";
 import { admin, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
 import {
@@ -394,6 +395,11 @@ describe("interest", () => {
           return Response.json(rectimesBookings());
         if (url.host === "schedule.bondsports.co")
           return new Response(bondPage(bondSlots()));
+        if (
+          url.host === "kentvalleyicecentre.net" &&
+          url.pathname === "/wp-json/wc/store/v1/products"
+        )
+          return new Response(catalog.body());
         if (company === "kraken")
           return Response.json(
             url.searchParams.get("filter[homeTeam.name__like]") === "%Drop%"
@@ -482,6 +488,11 @@ describe("interest", () => {
           return Response.json(rectimesBookings());
         if (url.host === "schedule.bondsports.co")
           return new Response(bondPage(bondSlots()));
+        if (
+          url.host === "kentvalleyicecentre.net" &&
+          url.pathname === "/wp-json/wc/store/v1/products"
+        )
+          return new Response(catalog.body());
         throw new Error("Unexpected network request in test");
       });
     const day = async (interest?: Interest) => {
@@ -535,12 +546,12 @@ describe("interest", () => {
               new URL(u).host === "api.daysmartrecreation.com" &&
               param(u, "company") === company,
           );
-      // The first refresh: 6 data requests, 9 in all.
+      // Seven data requests and one robots check per host.
       expect(
         run.calls.slice(0, run.first).filter((u) => !robots(u)),
-      ).toHaveLength(6);
-      expect(run.first).toBe(9);
-      // At 6.5 hours: 7 of each DaySmart request, 2 each for RecTimes and Bond.
+      ).toHaveLength(7);
+      expect(run.first).toBe(11);
+      // At 6.5 hours: 7 of each DaySmart request and 2 for each six-hour source.
       expect(daysmart("kraken").filter((u) => !dropIn(u))).toHaveLength(7);
       expect(daysmart("kraken").filter(dropIn)).toHaveLength(7);
       expect(daysmart("snoking").filter((u) => !dropIn(u))).toHaveLength(7);
@@ -552,12 +563,15 @@ describe("interest", () => {
       expect(
         early.filter((u) => u.includes("bondsports.co/schedule")),
       ).toHaveLength(2);
+      expect(
+        early.filter((u) => new URL(u).host === "kentvalleyicecentre.net"),
+      ).toHaveLength(2);
       // A day stays within the schedule ceiling (210, robots at most 4) and the day ceiling (315).
       expect(run.calls.length).toBeLessThanOrEqual(210);
       expect(run.calls.filter(robots).length).toBeLessThanOrEqual(4);
       expect(run.calls.length).toBeLessThanOrEqual(315);
-      // 14 rink entries per snapshot.
-      expect(run.snapshot.rinks).toHaveLength(14);
+      // Eight Stick and Puck listings and seven drop-ins.
+      expect(run.snapshot.rinks).toHaveLength(15);
     };
 
     it("sends the requests the Seattle day test pins when nobody has told the feed", async () => {
@@ -739,6 +753,53 @@ describe("interest", () => {
       );
 
     describe("following a new rink", () => {
+      it("waits for a new rink added to an area the server already follows in full", async () => {
+        const setPackRinks = (chosen: string[]) =>
+          Object.assign(PACKS, {
+            scale: {
+              ...SCALE,
+              rinks: SCALE.rinks.filter((r) => chosen.includes(r.id)),
+            },
+          });
+        try {
+          setPackRinks(ids(1));
+          await turnOn();
+          await configure(ids(1));
+          await runInDurableObject(workshop(), (_i, state) => {
+            saveSpSettings(
+              state.storage.sql,
+              { follow: { all: true, regions: [], rinks: [] } },
+              admin.id,
+              Date.now(),
+            );
+          });
+          await tick();
+          vi.setSystemTime(START + 2 * HOUR);
+          await drainScale(START + 2 * HOUR);
+          await tick();
+          const existing = await rowsOf("r01");
+          expect(existing).toHaveLength(1);
+          // The pack grows between pulls. No one edits the server settings.
+          setPackRinks(ids(1, 4));
+          await tick();
+          expect(await rowsOf("r04")).toHaveLength(0);
+          await runInDurableObject(workshop(), (_i, state) => {
+            expect(stickPuckWake({ storage: state.storage })).toContain(
+              Date.now() + 5 * MINUTE,
+            );
+          });
+          await drainScale(Date.now() + 5 * MINUTE);
+          await tick();
+          expect(await rowsOf("r04")).toHaveLength(1);
+          expect(await messageOf("r04")).not.toContain(
+            "Schedule not available",
+          );
+          expect(await rowsOf("r01")).toEqual(existing);
+        } finally {
+          Object.assign(PACKS, { scale: SCALE });
+        }
+      });
+
       it("posts it once the feed has it, with no edit, and never as not available first", async () => {
         await turnOn();
         await configure(ids(1));

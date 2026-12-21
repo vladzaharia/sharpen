@@ -38,7 +38,7 @@ import {
 } from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek, fakeRinks } from "./stick-puck-fixtures";
+import { arenaWeek, fakeRinks, seattleStatuses } from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const CHANNEL = channelId;
@@ -52,14 +52,7 @@ const rinks = fakeRinks({
     from,
     sessions: pulled.sessions,
     version: "v",
-    rinks: RINKS.flatMap((id) =>
-      (["stick-puck", "drop-in"] as const).map((kind) => ({
-        id,
-        kind,
-        fetchedAt: 1_700_000_000_000,
-        stale: false,
-      })),
-    ),
+    rinks: seattleStatuses(),
   }),
 });
 
@@ -394,7 +387,7 @@ describe("what a save starts", () => {
     discord();
     expect((await save(FULL)).error).toBe("");
     await pass();
-    expect(posts()).toHaveLength(7);
+    expect(posts()).toHaveLength(RINKS.length);
   });
 
   it("arms the alarm for the posts it creates", async () => {
@@ -543,9 +536,9 @@ describe("what a save starts", () => {
     discord(403);
     await save(FULL);
     await pass();
-    expect(posts()).toHaveLength(7);
+    expect(posts()).toHaveLength(RINKS.length);
     await pass(3);
-    expect(posts()).toHaveLength(7);
+    expect(posts()).toHaveLength(RINKS.length);
     expect(
       await sql((db) =>
         db
@@ -554,7 +547,7 @@ describe("what a save starts", () => {
           )
           .one(),
       ),
-    ).toEqual({ n: 7 });
+    ).toEqual({ n: RINKS.length });
     discord();
     await save({ postHour: 19 });
     await pass();
@@ -565,7 +558,7 @@ describe("what a save starts", () => {
         )
         .toArray(),
     );
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(RINKS.length);
     expect(rows.every((r) => r.active === 1 && r.message_id)).toBe(true);
   });
 
@@ -581,11 +574,11 @@ describe("what a save starts", () => {
     // Sunday 6 PM in New York is 23:00 UTC.
     vi.setSystemTime(new Date("2026-12-13T22:59:00Z"));
     await pass(2);
-    expect(posts()).toHaveLength(7);
+    expect(posts()).toHaveLength(RINKS.length);
     calls.length = 0;
     vi.setSystemTime(new Date("2026-12-13T23:00:00Z"));
     await pass(2);
-    expect(posts()).toHaveLength(7);
+    expect(posts()).toHaveLength(RINKS.length);
   });
 
   it("saves when one arena's week cannot be laid out, and posts the others", async () => {
@@ -625,7 +618,7 @@ describe("what a save starts", () => {
         .toArray(),
     );
     expect(rows.map((r) => r.id)).not.toContain("sp:2026-12-14:snoking-renton");
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(RINKS.length - 1);
   });
 
   it("keeps what the domain saver stores when called directly", async () => {

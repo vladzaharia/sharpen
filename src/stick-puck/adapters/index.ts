@@ -15,8 +15,18 @@ import { rectimes } from "./rectimes";
 import { showpass } from "./showpass";
 import type { AdapterDescriptor } from "./types";
 import { ubc } from "./ubc";
+import { woocommerce } from "./woocommerce";
 
-export { activenet, bond, daysmart, perfectmind, rectimes, showpass, ubc };
+export {
+  activenet,
+  bond,
+  daysmart,
+  perfectmind,
+  rectimes,
+  showpass,
+  ubc,
+  woocommerce,
+};
 
 /** The one list of booking systems: a new one is a line here. */
 export const ADAPTERS = {
@@ -27,6 +37,7 @@ export const ADAPTERS = {
   showpass,
   perfectmind,
   activenet,
+  woocommerce,
 } as const;
 
 export type AdapterId = keyof typeof ADAPTERS;

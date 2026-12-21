@@ -87,5 +87,19 @@
     "method": "GET",
     "url": "https://schedule.bondsports.co/schedule/everett-community-ice-rink?layout=list",
     "maxBytes": 8000000
+  },
+  {
+    "key": "woocommerce:kent-valley",
+    "adapter": "woocommerce",
+    "kinds": [
+      "stick-puck"
+    ],
+    "rinkIds": [
+      "kent-valley"
+    ],
+    "method": "GET",
+    "url": "https://kentvalleyicecentre.net/wp-json/wc/store/v1/products?category=sub-stick-and-puck-sessions&orderby=title&order=desc&per_page=100&_fields=id,name,categories,is_in_stock,is_password_protected",
+    "since": "2026-12-14",
+    "maxBytes": 500000
   }
 ]

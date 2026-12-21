@@ -307,6 +307,15 @@ async function agenda(browser, origin, output, width) {
   await expectDay(page, "2026-12-10");
   await button(page, "Agenda").click();
   await open.waitFor();
+
+  // Glacier lists only Stick and Puck, even on days with no sessions.
+  await group(page, "types");
+  await dialog.getByLabel("Drop-In", { exact: true }).check();
+  await button(dialog, "Done").click();
+  await group(page, "rinks");
+  await dialog.getByLabel(/^Iceplex/).waitFor();
+  assert.equal(await dialog.getByLabel(/^Glacier/).count(), 0);
+  await shot(page, output, "drop-in-rinks");
   await end();
 }
 

@@ -47,7 +47,7 @@ import {
   workshop,
 } from "./helpers";
 import { outbound } from "./setup";
-import { arenaWeek, dropInWeek } from "./stick-puck-fixtures";
+import { arenaWeek, dropInWeek, seattleStatuses } from "./stick-puck-fixtures";
 import { swapModule, useTeamModule } from "./team-stub";
 
 let restore = () => {};
@@ -1451,14 +1451,7 @@ describe("player actions", () => {
           ...dropInWeek(id, 0).sessions,
         ]),
         version: `${week}:1`,
-        rinks: rinks.flatMap((id) =>
-          (["stick-puck", "drop-in"] as const).map((kind) => ({
-            id,
-            kind,
-            fetchedAt: Date.parse("2026-12-14T12:00:00Z"),
-            stale: false,
-          })),
-        ),
+        rinks: seattleStatuses(Date.parse("2026-12-14T12:00:00Z")),
       };
       sql.exec(
         "INSERT OR REPLACE INTO sp_weeks (pack_id, week_start, snapshot, version, fetched_at) VALUES ('seattle', ?, ?, ?, ?)",

@@ -30,7 +30,12 @@ import {
 } from "../src/stick-puck/types";
 import { admin, interaction, nextId, verifyStored, workshop } from "./helpers";
 import { expectLogs, outbound } from "./setup";
-import { arenaWeek, dropInWeek, fakeRinks } from "./stick-puck-fixtures";
+import {
+  arenaWeek,
+  dropInWeek,
+  fakeRinks,
+  seattleStatuses,
+} from "./stick-puck-fixtures";
 import { swapModule } from "./team-stub";
 
 const PAST = "2026-12-07";
@@ -176,13 +181,13 @@ describe("weekly posts", () => {
 
   it("posts the current week at once and the next at the post time, in pack order, one per arena", async () => {
     await pass();
-    expect(sent("POST")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(RINKS.length);
     expect((await spPosts()).every((p) => p.id.startsWith(`sp:${PAST}:`))).toBe(
       true,
     );
     now("2026-12-14T01:59:00Z");
     await pass();
-    expect(sent("POST")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(RINKS.length);
     now("2026-12-14T02:00:00Z");
     calls.length = 0;
     await pass();
@@ -201,7 +206,9 @@ describe("weekly posts", () => {
       );
     const ids = (await spPosts()).map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.filter((id) => id.startsWith(`sp:${WEEK}:`))).toHaveLength(7);
+    expect(ids.filter((id) => id.startsWith(`sp:${WEEK}:`))).toHaveLength(
+      RINKS.length,
+    );
     // The Worker restarts after the pull and before the rows are written: nothing is posted twice.
     calls.length = 0;
     await runInDurableObject(workshop(), (_instance, state) => {
@@ -209,7 +216,9 @@ describe("weekly posts", () => {
     });
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(new Set((await spPosts()).map((p) => p.id)).size).toBe(14);
+    expect(new Set((await spPosts()).map((p) => p.id)).size).toBe(
+      2 * RINKS.length,
+    );
   });
 
   it("edits only the arena whose schedule changed", async () => {
@@ -365,9 +374,9 @@ describe("weekly posts", () => {
     await pass();
     const fresh = sent("POST").filter((c) => c.url.includes(OTHER_CHANNEL));
     expect(fresh.map(named).sort()).toEqual([...RINKS, ...RINKS].sort());
-    // The 14 messages left in the old channel go.
+    // Retire both weeks in the old channel.
     const gone = sent("DELETE");
-    expect(gone).toHaveLength(14);
+    expect(gone).toHaveLength(2 * RINKS.length);
     expect(
       gone.every((c) => c.url.includes(`/channels/${CHANNEL}/messages/`)),
     ).toBe(true);
@@ -407,15 +416,15 @@ describe("weekly posts", () => {
           )
           .toArray(),
       );
-    expect(await unposted()).toHaveLength(7);
+    expect(await unposted()).toHaveLength(RINKS.length);
     await turnModule(false);
     calls.length = 0;
     await pass();
     expect(sent("POST")).toHaveLength(0);
-    expect(await unposted()).toHaveLength(7);
+    expect(await unposted()).toHaveLength(RINKS.length);
     await turnModule(true);
     await pass();
-    expect(sent("POST")).toHaveLength(7);
+    expect(sent("POST")).toHaveLength(RINKS.length);
     expect(await unposted()).toEqual([]);
   });
 
@@ -476,12 +485,12 @@ describe("retired posts", () => {
     await pass();
   });
 
-  it("deletes all seven messages of a week that has ended, once, under duplicate ticks", async () => {
+  it("deletes both expired weeks once under duplicate ticks", async () => {
     const week = [
       ...(await messagesOf(PAST)),
       ...(await messagesOf(WEEK)),
     ].sort();
-    expect(week).toHaveLength(14);
+    expect(week).toHaveLength(2 * RINKS.length);
     now("2026-12-21T08:00:01Z");
     await pass();
     expect(deletedIds()).toEqual(week);
@@ -491,7 +500,7 @@ describe("retired posts", () => {
       runDurableObjectAlarm(workshop()),
     ]);
     await pass(2);
-    expect(sent("DELETE")).toHaveLength(14);
+    expect(sent("DELETE")).toHaveLength(2 * RINKS.length);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -509,7 +518,7 @@ describe("retired posts", () => {
     now("2026-12-21T08:00:01Z");
     await pass();
     const first = sent("DELETE").length;
-    expect(first).toBeGreaterThanOrEqual(7);
+    expect(first).toBeGreaterThanOrEqual(RINKS.length);
     expect(await cleanupRows()).toEqual([]);
     now("2026-12-21T12:00:00Z");
     await pass();
@@ -533,15 +542,15 @@ describe("retired posts", () => {
     await pass(2);
     const tries = () =>
       sent("DELETE").filter((c) => week.some((id) => c.url.endsWith(id)));
-    expect(tries()).toHaveLength(7);
+    expect(tries()).toHaveLength(RINKS.length);
     // Not again before the backoff.
     await pass();
-    expect(tries()).toHaveLength(7);
+    expect(tries()).toHaveLength(RINKS.length);
     for (let day = 22; day < 28; day++) {
       now(`2026-12-${day}T08:00:00Z`);
       await pass(1);
     }
-    expect(tries()).toHaveLength(7 * CLEANUP_TRIES);
+    expect(tries()).toHaveLength(RINKS.length * CLEANUP_TRIES);
     expect(await cleanupRows()).toEqual([]);
   });
 
@@ -723,7 +732,7 @@ describe("an arena that does not fit", () => {
         .filter((c) => c.url.includes(CHANNEL))
         .map(named)
         .filter((id) => id !== "snoking-renton"),
-    ).toHaveLength(12);
+    ).toHaveLength(2 * (RINKS.length - 1));
     expect(
       logged.mock.calls.some(([line]) =>
         String(line).includes('"rinkId":"snoking-renton"'),
@@ -774,20 +783,14 @@ describe("the parsed snapshot", () => {
 });
 
 describe("Stick and Puck and Drop in, each in its own channel", () => {
+  const DROP_RINKS = SEATTLE.rinks.filter((r) => r.dropIn).map((r) => r.id);
   const dropIns = (skip: string[] = []) =>
-    RINKS.filter((id) => !skip.includes(id)).flatMap(
+    DROP_RINKS.filter((id) => !skip.includes(id)).flatMap(
       (id) => dropInWeek(id, 0).sessions,
     );
   const both = (from: string, sessions: Session[], version: string) => {
     const snapshot = snapshotOf(from, sessions, version);
-    snapshot.rinks = RINKS.flatMap((id) =>
-      (["stick-puck", "drop-in"] as const).map((kind) => ({
-        id,
-        kind,
-        fetchedAt: 1_700_000_000_000,
-        stale: false,
-      })),
-    );
+    snapshot.rinks = seattleStatuses();
     return snapshot;
   };
   const serve = (
@@ -983,24 +986,24 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
   it("each kind goes to its own channel", async () => {
     now("2026-12-10T20:00:00Z");
     await pass();
-    expect(sent("POST")).toHaveLength(14);
+    expect(sent("POST")).toHaveLength(RINKS.length + DROP_RINKS.length);
     const kinds = sent("POST").map((c) =>
       c.url.includes(OTHER_CHANNEL) ? "drop-in" : "stick-puck",
     );
     expect(kinds).toEqual([
-      ...Array(7).fill("stick-puck"),
-      ...Array(7).fill("drop-in"),
+      ...RINKS.map(() => "stick-puck"),
+      ...DROP_RINKS.map(() => "drop-in"),
     ]);
-    expect(sent("POST").slice(0, 7).map(named)).toEqual(RINKS);
-    expect(sent("POST").slice(7).map(named)).toEqual(RINKS);
+    expect(sent("POST").slice(0, RINKS.length).map(named)).toEqual(RINKS);
+    expect(sent("POST").slice(RINKS.length).map(named)).toEqual(DROP_RINKS);
     expect(
       sent("POST")
-        .slice(0, 7)
+        .slice(0, RINKS.length)
         .every((c) => c.url.includes(CHANNEL)),
     ).toBe(true);
     const ids = (await spPosts()).map((p) => p.id);
     expect(ids.filter((id) => id.startsWith("di:"))).toEqual(
-      RINKS.map((id) => `di:${PAST}:${id}`),
+      DROP_RINKS.map((id) => `di:${PAST}:${id}`),
     );
     expect(ids.filter((id) => id.startsWith("sp:"))).toEqual(
       RINKS.map((id) => `sp:${PAST}:${id}`),
@@ -1042,9 +1045,20 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     );
   });
 
+  // A split message puts these two weeks over the 30-send limit. Finish the
+  // initial delivery before checking that a later edit never posts anew.
+  const publishBothWeeks = async () => {
+    await pass();
+    if ((await spPosts()).some((row) => row.active && !row.message_id))
+      await runDurableObjectAlarm(workshop());
+    const rows = await spPosts();
+    expect(rows.every((row) => row.message_id)).toBe(true);
+    expect(sent("POST")).toHaveLength(rows.length);
+  };
+
   it("a drop-in change edits only that message", async () => {
     now("2026-12-14T02:00:00Z");
-    await pass();
+    await publishBothWeeks();
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
     const changed = dropIns().map((d) =>
@@ -1069,7 +1083,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
 
   it("a drop-in pick edits only the drop-in message", async () => {
     now("2026-12-14T02:00:00Z");
-    await pass();
+    await publishBothWeeks();
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
     const session = dropIns().find((d) => d.rinkId === "kraken") as Session;
@@ -1102,7 +1116,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     now("2026-12-10T20:00:00Z");
     await pass();
     const dropInMessages = (await idsOf("di:")).map((p) => p.message_id).sort();
-    expect(dropInMessages).toHaveLength(7);
+    expect(dropInMessages).toHaveLength(DROP_RINKS.length);
     calls.length = 0;
     await configure({ dropInChannelId: null });
     await pass();
@@ -1188,7 +1202,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       );
     });
     await pass();
-    expect(sent("DELETE")).toHaveLength(7);
+    expect(sent("DELETE")).toHaveLength(RINKS.length);
     expect(sent("POST")).toHaveLength(0);
     expect(
       await sql((db) => db.exec("SELECT user_id FROM sp_going").toArray()),
@@ -1213,7 +1227,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     await configure({ dropInChannelId: OTHER_CHANNEL });
     await pass();
     const edits = sent("PATCH");
-    expect(edits).toHaveLength(7);
+    expect(edits).toHaveLength(RINKS.length);
     expect(edits.every((c) => !text(c).includes("Stick and Puck ·"))).toBe(
       true,
     );
@@ -1302,7 +1316,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     };
     serve("n", [chill, skahl]);
     now("2026-12-14T02:00:00Z");
-    await pass();
+    await publishBothWeeks();
     calls.length = 0;
     const target = await urlOf(`di:${WEEK}:kraken`);
     await configure({ groups: ["drop-in:named:mh's chill"] });
@@ -1322,6 +1336,6 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     expect(calls).toHaveLength(0);
     await turnModule(true);
     await pass();
-    expect(sent("POST")).toHaveLength(14);
+    expect(sent("POST")).toHaveLength(RINKS.length + DROP_RINKS.length);
   });
 });
