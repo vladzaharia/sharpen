@@ -893,6 +893,35 @@ describe("Behind-net reviews", () => {
         );
       }),
   );
+  it("keeps the confirmed team side even when the first review had no assigned sweaters", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { service, submit } = setup(storage);
+      sql.exec("UPDATE games SET home=NULL WHERE id='game'");
+      const rink = await create(storage, start(), service);
+      sql.exec("UPDATE hone_uploads SET completed=? WHERE id=?", now, rink.id);
+      const primary = {
+        ...start(),
+        gameId: "game",
+        feeds: [{ id: rink.id, angle: "rink", offset: 0, seconds: 60 }],
+        assignment: { expectedSide: "home", colors, numbers: [] },
+      };
+      const { quote } = admit(sql, actor, service, primary, [], false);
+      expect(
+        storage.transactionSync(() =>
+          admit(sql, actor, service, primary, [], true, quote.totalMicros),
+        ).dispatch,
+      ).toBeDefined();
+      await expect(
+        submit(goalie, {
+          ...start(),
+          camera: { ...camera, expectedSide: "away" },
+        }),
+      ).rejects.toThrow("existing review");
+      expect(await submit(goalie, { ...start(), camera })).toMatchObject({
+        chunk: PART_SIZE,
+      });
+    }));
   it("rejects unauthorized players, position conflicts, wrong targets, and staff payloads before staging", () =>
     run(async (storage) => {
       const { sql } = storage;

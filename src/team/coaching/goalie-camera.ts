@@ -240,13 +240,14 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
     expectedSide,
     ...(practice ? { color: input.color } : { colors }),
   };
+  // Even a team-only rink review with no sweater assignments fixes the side.
   const prior = sql
     .exec<{
-      person_id: string;
-      number: number;
-      color: number;
-      goalie: number;
-      disputed: number;
+      person_id: string | null;
+      number: number | null;
+      color: number | null;
+      goalie: number | null;
+      disputed: number | null;
       camera: string | null;
       start: number;
       end: number;
@@ -254,7 +255,7 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
     }>(
       `SELECT n.person_id,n.number,n.color,n.goalie,n.disputed,j.request->>'$.goalieCamera' camera,j.our_side side,
       j.request->>'$.feeds[0].offset' start,(j.request->>'$.feeds[0].offset')+(j.request->>'$.feeds[0].seconds') end
-     FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
+     FROM hone_jobs j LEFT JOIN hone_numbers n ON n.job=j.id
      WHERE j.team_id=? AND j.game_id=? AND j.state IN('complete','reserved','running','uncertain')`,
       a.teamId,
       gameId,
