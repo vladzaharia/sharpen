@@ -1,96 +1,31 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import net from "node:net";
 import { chromium } from "playwright";
+import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal } from "./local-accounts.mjs";
 
 // The sign-in page's method layout: Discord full width, Google and Apple in one row of equal halves (one alone takes the full width, none leaves no row), then "or" and the email field. Below is the older description of the buttons on a local preview. One preview holds fake Apple and Google credentials (obviously fake values; nothing leaves the machine), one holds none. With credentials: Discord, Apple, Google and the email controls share one height and width at three widths, nothing overflows, each button points at its start with the right `next`, Tab follows the visual order, and the marks keep their contrast in every theme. Without: neither button exists. Screenshots go to SHARPEN_SCREENSHOTS.
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
-const taken = process.env.SHARPEN_PREVIEW_URL
-  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
-  : 0;
 const WIDTHS = [320, 390, 820, 1440];
 const THEMES = ["app", "team", "lime", "teal"];
 const NEXT = "/apps/player";
 const GOOGLE_COLOURS = ["#4285f4", "#34a853", "#fbbc05", "#ea4335"];
-
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
 
 const fakeKey = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" })
     .privateKey.export({ type: "pkcs8", format: "pem" })
     .toString();
 
-const previews = [];
-const stopAll = () => {
-  for (const child of previews) {
-    try {
-      process.kill(-child.pid);
-    } catch {}
-  }
-};
-process.once("exit", stopAll);
-
 async function startPreview({ apple = false, google = false } = {}) {
-  let port = await freePort();
-  while (port === taken) port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
-  const child = spawn(
-    "npx",
-    [
-      "cf",
-      "dev",
-      "--port",
-      String(port),
-      "--host",
-      "127.0.0.1",
-      "--",
-      "--bypass-lock",
-    ],
-    {
-      detached: true,
-      stdio: ["ignore", "ignore", "inherit"],
-      env: {
-        ...process.env,
-        SESSION_SECRET: randomBytes(32).toString("hex"),
-        DISCORD_APPLICATION_ID: "100000000000000999",
-        DISCORD_PUBLIC_KEY: "00",
-        DISCORD_BOT_TOKEN: "unused",
-        DISCORD_CLIENT_SECRET: "unused",
-        PLATFORM_OPERATORS: "1",
-        LEAGUE_LINK_KEY: randomBytes(32).toString("hex"),
-        LEAGUE_LINK_KEYS: "",
-        LEAGUE_URL_SERVERS: "100000000000000001",
-        LEAGUE_URL_DENY: "",
-        APPLE_CLIENT_ID: apple ? "fake.example.apple" : "",
-        APPLE_TEAM_ID: apple ? "FAKETEAM00" : "",
-        APPLE_KEY_ID: apple ? "FAKEKEY000" : "",
-        APPLE_PRIVATE_KEY: apple ? fakeKey() : "",
-        GOOGLE_CLIENT_ID: google ? "fake.apps.example.invalid" : "",
-        GOOGLE_CLIENT_SECRET: google ? "fake-google-secret" : "",
-      },
-    },
-  );
-  previews.push(child);
-  for (let tries = 0; ; tries++) {
-    const up = await fetch(`${origin}/health`)
-      .then((response) => response.ok)
-      .catch(() => false);
-    if (up) break;
-    assert.ok(tries < 120, "the preview did not start");
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-  return origin;
+  return identityPreview({
+    APPLE_CLIENT_ID: apple ? "fake.example.apple" : "",
+    APPLE_TEAM_ID: apple ? "FAKETEAM00" : "",
+    APPLE_KEY_ID: apple ? "FAKEKEY000" : "",
+    APPLE_PRIVATE_KEY: apple ? fakeKey() : "",
+    GOOGLE_CLIENT_ID: google ? "fake.apps.example.invalid" : "",
+    GOOGLE_CLIENT_SECRET: google ? "fake-google-secret" : "",
+  });
 }
 
 const channels = (css) => {
@@ -321,11 +256,13 @@ const VARIANTS = {
   none: {},
 };
 
+let active;
 try {
   await mkdir(output, { recursive: true });
   const shortAt = {};
   for (const [variant, config] of Object.entries(VARIANTS)) {
-    const preview = await startPreview(config);
+    active = await startPreview(config);
+    const preview = active.origin;
     if (variant === "both") await applyLocal(preview);
     for (const theme of variant === "both" ? THEMES : ["app"])
       for (const width of WIDTHS) {
@@ -440,13 +377,13 @@ try {
         }
         await context.close();
       }
-    stopAll();
-    previews.length = 0;
+    await active.stop();
+    active = undefined;
   }
   console.log("Short labels used at:", JSON.stringify(shortAt));
   assert.deepEqual(failures, [], "Page errors");
   console.log("Sign-in methods check passed.");
 } finally {
   await browser.close();
-  stopAll();
+  await active?.stop();
 }

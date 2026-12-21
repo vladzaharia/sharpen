@@ -223,6 +223,105 @@ describe("game coaching links", () => {
     expect(card(false).html).toContain("12:00 on ice · 1 shift");
   });
 
+  it.each(["skater", "goalie"] as const)(
+    "uses the dated %s review when the player trains at the other position",
+    (role) => {
+      const { data, card } = fixture();
+      const other = role === "goalie" ? "skater" : "goalie";
+      data.practice.position = other;
+      const review = {
+        gameId: "final",
+        personId: "private",
+        role,
+        shifts: 2,
+        seconds: 720,
+        plan: { after: "Dated cue" },
+      } as Recap;
+      data.reviews = [
+        { ...review, gameId: "other", role: other },
+        { ...review, personId: "someone", role: other },
+        review,
+      ];
+      data.replays = [
+        {
+          game: "final",
+          id: "film",
+          startsAt: 10,
+          seconds: 3600,
+          opponent: "Bears",
+        },
+      ];
+      const view = card(false);
+      expect(view.search).toEqual({ ...target("review"), role });
+      expect(view.html).toContain(
+        role === "goalie" ? "12:00 in net" : "12:00 on ice · 2 shifts",
+      );
+      expect(linked.mock.calls[1]?.[0]).toEqual({
+        ...target("replays", "film"),
+        role,
+      });
+      expect(data.practice.position).toBe(other);
+      expect(card().search).toEqual(target("players"));
+      expect(card(true).html).not.toContain("Dated cue");
+      data.reviews.pop();
+      expect(card(false).search).toEqual(target("replays", "film"));
+    },
+  );
+
+  it("selects only the player's findings from this game when there is no recap", () => {
+    const { data, evidence, card } = fixture();
+    data.practice.usual = "goalie";
+    evidence.personal.push(finding("hold", "other"), finding("onTime"));
+    expect(card(false).search).toEqual({ ...target("review"), role: "skater" });
+    expect(card(false, "other").search).toEqual({
+      ...target("review", "other"),
+      role: "goalie",
+    });
+    expect(card(false, "missing").html).toBe("");
+    evidence.personal.push(finding("hold"));
+    expect(card(false).html).toContain(topics.hold.name);
+    expect(data.practice.usual).toBe("goalie");
+    data.plus = false;
+    expect(card(false).html).toBe("");
+  });
+
+  it("keeps a scrimmage replay and its team findings separate from personal coaching", () => {
+    const { data, card, evidence } = fixture();
+    data.practice.position = "goalie";
+    data.replays = [
+      {
+        game: "final",
+        id: "film",
+        kind: "scrimmage",
+        startsAt: 10,
+        seconds: 600,
+        opponent: "Bears",
+      },
+    ];
+    evidence.team.push(finding("support"));
+    const view = card(false);
+    expect(view.html).toContain("Team findings");
+    expect(view.html).not.toMatch(/Your game|on ice|in net/);
+    expect(view.search).toEqual({ ...target("team"), role: "skater" });
+    expect(linked.mock.calls[1]?.[0]).toEqual({
+      ...target("replays", "film"),
+      role: "skater",
+    });
+    expect(card().search).toEqual(target("team"));
+    query.mockReturnValue({
+      data,
+      isFetchedAfterMount: false,
+      isFetching: true,
+    });
+    expect(card(false).html).toBe("");
+    query.mockReturnValue({
+      data,
+      isFetchedAfterMount: true,
+      error: new Error("Removed"),
+    });
+    expect(card(false).html).toBe("");
+  });
+
   it("counts only comparable games in prep and only that game's observations after", () => {
     const { data, evidence, card } = fixture();
     const f = finding("onTime");

@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import net from "node:net";
 import { chromium } from "playwright";
 import { hashPassword } from "../src/accounts/password.ts";
 import { linkConfirmPage } from "../src/web-routes.ts";
@@ -10,59 +8,15 @@ import {
   insertUserStatement,
   setCredentialStatements,
 } from "./demo-account.ts";
+import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal } from "./local-accounts.mjs";
 
 // The two-step email sign-in on a local preview: the address step, the code step, the demo password step, the error states, the link page in the asking browser and in another one, and an unknown address's page up to the hand-off to Discord (Discord itself is faked, and the confirm page is rendered from its template). The preview's send_email binding writes each message to a file and prints its path; the check reads the code and link from there.
-// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_PREVIEW_URL is only a port to avoid. SHARPEN_SCREENSHOTS is where the screenshots go.
+// It starts its own preview with a random session secret, and stops it when it ends. SHARPEN_SCREENSHOTS is where the screenshots go.
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
-const taken = process.env.SHARPEN_PREVIEW_URL
-  ? Number(new URL(process.env.SHARPEN_PREVIEW_URL).port)
-  : 0;
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once("error", reject);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
-let port = await freePort();
-while (port === taken) port = await freePort();
-const origin = `http://127.0.0.1:${port}`;
 const mail = [];
 let heard = "";
-const child = spawn(
-  "npx",
-  [
-    "cf",
-    "dev",
-    "--port",
-    String(port),
-    "--host",
-    "127.0.0.1",
-    "--",
-    "--bypass-lock",
-  ],
-  {
-    detached: true,
-    stdio: ["ignore", "pipe", "inherit"],
-    env: {
-      ...process.env,
-      SESSION_SECRET: randomBytes(32).toString("hex"),
-      DISCORD_APPLICATION_ID: "100000000000000999",
-      DISCORD_PUBLIC_KEY: "00",
-      DISCORD_BOT_TOKEN: "unused",
-      DISCORD_CLIENT_SECRET: "unused",
-      PLATFORM_OPERATORS: "1",
-      LEAGUE_LINK_KEY: randomBytes(32).toString("hex"),
-      LEAGUE_LINK_KEYS: "",
-      LEAGUE_URL_SERVERS: "100000000000000001",
-      LEAGUE_URL_DENY: "",
-    },
-  },
-);
-child.stdout.on("data", (chunk) => {
+const { origin, stop: stopPreview } = await identityPreview({}, (chunk) => {
   heard += chunk;
   for (;;) {
     const to = /To: (\S+)\n(?:.*\n)*?Text: (\S+\.txt)/.exec(heard);
@@ -71,20 +25,6 @@ child.stdout.on("data", (chunk) => {
     heard = heard.slice(to.index + to[0].length);
   }
 });
-const stopPreview = () => {
-  try {
-    process.kill(-child.pid);
-  } catch {}
-};
-process.once("exit", stopPreview);
-for (let tries = 0; ; tries++) {
-  const up = await fetch(`${origin}/health`)
-    .then((response) => response.ok)
-    .catch(() => false);
-  if (up) break;
-  assert.ok(tries < 120, "the preview did not start");
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-}
 await applyLocal(origin);
 
 async function sql(text, params = []) {
@@ -499,5 +439,5 @@ try {
   console.log("Email sign-in checks passed.");
 } finally {
   await browser.close();
-  stopPreview();
+  await stopPreview();
 }

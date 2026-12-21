@@ -17,8 +17,13 @@ import { playerPaths } from "../../routes";
 import { plural } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { usePlayerIdentity } from "../player/app";
-import { rallyReview, reviewedUnit, sampleScope } from "./card";
-import { clock, honeQuery, iceTime, type Screen } from "./data";
+import {
+  gameReviewPosition,
+  rallyReview,
+  reviewedUnit,
+  sampleScope,
+} from "./card";
+import { clock, honeQuery, iceTime, type Screen, type Visit } from "./data";
 import { gameFocus } from "./learning";
 import { HoneMark } from "./mark";
 
@@ -27,6 +32,7 @@ export function HoneLink({
   team,
   section,
   detail,
+  role,
   replay,
   game,
   player,
@@ -37,6 +43,7 @@ export function HoneLink({
   team: string;
   section: Screen;
   detail?: string;
+  role?: Visit["role"];
   replay?: string;
   game?: string;
   player?: string;
@@ -56,6 +63,7 @@ export function HoneLink({
     team,
     section: String(section),
     detail,
+    role,
     replay,
     game,
     player,
@@ -103,11 +111,7 @@ export function PlayerCoach({
   );
 }
 
-export function useCurrentFilmAccess(
-  team: string,
-  staff: boolean,
-  game?: string,
-) {
+function useAuthorizedFilm(team: string, staff: boolean, game?: string) {
   const { guild } = useWorkspace();
   const q = useQuery(honeQuery(guild, team, staff, game));
   const data = q.data;
@@ -123,7 +127,16 @@ export function useCurrentFilmAccess(
     data.team !== team
   )
     return null;
-  return data.practice ? positionView(data, staff) : data;
+  return data;
+}
+
+export function useCurrentFilmAccess(
+  team: string,
+  staff: boolean,
+  game?: string,
+) {
+  const data = useAuthorizedFilm(team, staff, game);
+  return data?.practice ? positionView(data, staff) : data;
 }
 
 export function HoneFooter({
@@ -137,8 +150,12 @@ export function HoneFooter({
   staff: boolean;
   ended?: boolean;
 }) {
-  const data = useCurrentFilmAccess(team, staff, ended ? game : undefined);
-  if (!data) return null;
+  const authorized = useAuthorizedFilm(team, staff, ended ? game : undefined);
+  if (!authorized) return null;
+  const role = staff ? undefined : gameReviewPosition(authorized, game);
+  const data = authorized.practice
+    ? positionView(authorized, staff, role)
+    : authorized;
   const next = data.next?.id === game ? data.next : null;
   const report = data.evidence;
   const film = staff
@@ -216,6 +233,7 @@ export function HoneFooter({
           team={team}
           game={game}
           section={section}
+          role={role}
         >
           <span className="hone-footer-title">
             <span>
@@ -252,6 +270,7 @@ export function HoneFooter({
           team={team}
           game={game}
           section="team"
+          role={role}
         >
           <span className="hone-footer-title">
             <span className="hone-footer-label">
@@ -268,6 +287,7 @@ export function HoneFooter({
           staff={staff}
           team={team}
           section="focus"
+          role={role}
           detail={focus.detail}
         >
           <span className="hone-footer-title">
@@ -289,6 +309,7 @@ export function HoneFooter({
           staff={staff}
           team={team}
           section="replays"
+          role={role}
           game={replay.id}
         >
           <Play size={17} aria-hidden />
