@@ -689,8 +689,17 @@ try {
           await openOfficeGroup(page, "Server");
           await bar.getByRole("link", { name: "Home", exact: true }).click();
           await page.waitForURL(`${origin}/dashboard?guild=${guild}`);
+          // The address changes before React renders the destination.
+          await bar
+            .locator('a[aria-current="page"]')
+            .filter({ hasText: "Home" })
+            .waitFor();
+          await server.waitFor({ state: "hidden" });
           await page.goBack();
           await page.waitForURL(address);
+          await page
+            .getByRole("heading", { name: "Sessions", level: 1, exact: true })
+            .waitFor();
           assert.equal(await server.count(), 0);
         }
 
