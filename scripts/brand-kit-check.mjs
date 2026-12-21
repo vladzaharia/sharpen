@@ -382,7 +382,7 @@ function Section() {
   return <section className="kit-content" data-section="travel">
     <GameHero heading="h2" left={{name:"Ice Owls"}} right={{name:"Northshore"}}
       startsAt={Date.UTC(2030,0,8,5,30)/1000} now={Date.UTC(2030,0,1,20)/1000}
-      timeZone="America/Los_Angeles" rink="Kirkland Community Ice Arena · Rink 2"
+      timeZone="America/Los_Angeles" rink="Kraken Community Iceplex · Rink 2"
       lockerRoom="3" jersey="dark" />
   </section>;
 }`,
@@ -614,11 +614,7 @@ try {
         );
         assert.deepEqual(
           await header.locator(".facts-row__item").allTextContents(),
-          [
-            "Kirkland Community Ice Arena · Rink 2",
-            "Locker room 3",
-            "Dark jersey",
-          ],
+          ["Kraken Community Iceplex · Rink 2", "Locker room 3", "Dark jersey"],
         );
         assert.ok(
           await next.evaluate((el) => {

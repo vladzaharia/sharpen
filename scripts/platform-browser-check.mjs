@@ -1529,6 +1529,15 @@ try {
         await film.getAttribute("aria-label"),
         `Next game widgets · ${label}`,
       );
+      assert.equal(
+        await film.getAttribute("aria-describedby"),
+        "widget-sequence",
+      );
+      const description = await page.locator("#widget-sequence").textContent();
+      assert.equal(
+        description.includes("Rink 2 at the Iceplex"),
+        phone === "Android",
+      );
       const text = await caption.inputValue();
       assert.ok(text.includes(`North Shore · Next game widgets · ${label}`));
       assert.ok(text.includes(`#${section}-widget`));

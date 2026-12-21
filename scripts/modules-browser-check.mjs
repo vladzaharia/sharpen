@@ -689,8 +689,17 @@ try {
           await openOfficeGroup(page, "Server");
           await bar.getByRole("link", { name: "Home", exact: true }).click();
           await page.waitForURL(`${origin}/dashboard?guild=${guild}`);
+          // The address changes before React renders the destination.
+          await bar
+            .locator('a[aria-current="page"]')
+            .filter({ hasText: "Home" })
+            .waitFor();
+          await server.waitFor({ state: "hidden" });
           await page.goBack();
           await page.waitForURL(address);
+          await page
+            .getByRole("heading", { name: "Sessions", level: 1, exact: true })
+            .waitFor();
           assert.equal(await server.count(), 0);
         }
 
@@ -990,7 +999,7 @@ try {
                 kind: "game",
                 status: score ? "final" : "scheduled",
                 home: 1,
-                rink: "Kirkland Rink 2",
+                rink: "Sno-King Kirkland",
                 locker_room: "3",
                 jersey: "dark",
                 season: null,
@@ -1048,7 +1057,7 @@ try {
           const hero = page.locator(".game-hero");
           await hero.getByText("Home ·", { exact: true }).waitFor();
           const guide = hero.getByRole("link", {
-            name: "Rink guide, Kirkland Rink 2",
+            name: "Rink guide, Sno-King Kirkland",
           });
           await guide.waitFor();
           const href = new URL(await guide.getAttribute("href"), origin);

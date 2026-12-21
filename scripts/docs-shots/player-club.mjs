@@ -89,7 +89,7 @@ const whoIsIn = {
   duties: [],
   viewerIsSub: false,
 };
-const rink = "Kirkland, Rink 2";
+const rink = "Iceplex, Rink 2";
 const lockerRoom = "Locker room 3";
 const jersey = "dark";
 const fixture = (id, date, opponent, place, more = {}) => {

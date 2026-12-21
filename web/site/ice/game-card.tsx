@@ -220,7 +220,7 @@ export function Card() {
         <div className="message-body">
           <h3 className="display">Ice Owls vs Northshore</h3>
           <p>Thursday, Dec 17 · 9:30 PM PT</p>
-          <p>Kirkland, Rink 2 · Locker room 3</p>
+          <p>Iceplex, Rink 2 · Locker room 3</p>
           <p>
             <Emoji id="jersey_dark" /> Dark jerseys
           </p>

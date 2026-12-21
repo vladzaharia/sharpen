@@ -131,7 +131,7 @@ function Opening() {
               <h2>
                 Ice Owls <span>vs</span> Northshore
               </h2>
-              <p>Dec 17 · Kirkland · Rink 2</p>
+              <p>Dec 17 · Iceplex, Rink 2</p>
             </div>
             <div className="clock">
               <SegmentTime
@@ -254,7 +254,7 @@ const fragments = {
   ],
   locker: [
     "Which room? Which jersey?",
-    "At noon on game day, Sam gets the details in Discord. Kirkland. Rink 2. Locker room 3. Dark jerseys. They’re on the game page in Stride, too.",
+    "At noon on game day, Sam gets the details in Discord. Iceplex, Rink 2. Locker room 3. Dark jerseys. They’re on the game page in Stride, too.",
     "The game-day message goes to players who are In and want reminders. When the Captains publish the lineup, Sam can check the line and both linemates before heading out.",
     "/docs/player/games",
     "Check game day",

@@ -4,7 +4,7 @@ export const photos = {
       "Next game",
       "player-next-game-phone",
       null,
-      "Kim’s 9:30 PM game, center assignment, Running late button and announcement in Stride.",
+      "Kim’s 9:30 PM game at Iceplex, Rink 2. Stride shows the center assignment, Running late button and team announcement.",
     ],
     [
       "Calendar",

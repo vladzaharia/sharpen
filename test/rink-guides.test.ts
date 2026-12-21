@@ -43,6 +43,7 @@ describe("Seattle guide selection", () => {
   it.each([
     ["KCI Star", "iceplex", 1],
     ["KCI Smrt", "iceplex", 2],
+    ["Iceplex, Rink 2", "iceplex", 2],
     ["KCI VMFH", "iceplex", 3],
     ["Kraken Community Iceplex · Rink 3", "iceplex", 3],
     ["KCI", "iceplex", undefined],

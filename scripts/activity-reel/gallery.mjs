@@ -128,7 +128,7 @@ export function reply() {
     rule(122) +
     text(48, 198, "Ice Owls vs Northshore", 48) +
     caption(50, 246, "Thursday, Dec 17 · 9:30 PM", 29) +
-    caption(50, 283, "Kirkland, Rink 2 · Locker room 3", 24, silver) +
+    caption(50, 283, "Iceplex, Rink 2 · Locker room 3", 24, silver) +
     text(
       48,
       352,

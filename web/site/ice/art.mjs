@@ -103,7 +103,7 @@ const figures = new Map(
         "Jo’s half-inch hollow takes four passes per blade. Sharpening both blades uses eight cycles.";
     if (key === "locker")
       label =
-        "At Kirkland, the Room 3 door by Rink 2 opens to reveal Sam in a dark number 7 jersey.";
+        "The illustration shows Sam’s assignment for Iceplex, Rink 2. The door marked Room 3 opens to reveal him in a dark number 7 jersey.";
     if (key === "board")
       label =
         "Ice Owls vs Wolves moves from Monday at 9 PM to Tuesday at 10:15 PM. Barn Owls vs Lakers is cancelled.";

@@ -21,7 +21,7 @@
     "lines": [
       "## {{e:warning}} Below 10 players · vs Northshore",
       "{{e:answer_in}} In 9 · need 10 · in 3 hours",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
     "rows": [
       [
@@ -110,7 +110,7 @@
       "## {{e:game_moved}} Moved · vs Northshore",
       "Now Thursday, December 17, 2026 at 9:30 PM",
       "Was Dec 16, 9:30 PM",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
     "rows": [
       [
@@ -257,8 +257,8 @@
     "lines": [
       "@Nik @Kim",
       "## Game rink differs · vs Northshore",
-      "{{e:game}} Game has Kirkland, Rink 2",
-      "{{e:league}} League says Kirkland, Rink 1"
+      "{{e:game}} Game has Iceplex, Rink 2",
+      "{{e:league}} League says Iceplex, Rink 1"
     ],
     "rows": [
       [
@@ -347,7 +347,7 @@
       "@Ice Owls",
       "## Ice Owls vs Northshore",
       "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
       "**{{e:answer_in}} Skaters 8** · 1 goalie · {{e:warning}} Need 10 to play",
       "{{e:pos_g}} Goalies · {{e:number_31}} Dee",
       "{{e:pos_c}} Centers · {{e:number_19}} Kim {{e:rank_c}} · {{e:number_09}} Rae",
@@ -404,7 +404,7 @@
       "@Ice Owls",
       "## Ice Owls vs Northshore",
       "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3 · {{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
       "**{{e:lineup_published}} Lineup**",
       "{{e:line_1}} Line 1",
       "{{e:pos_w}} {{e:number_07}} Sam",
@@ -631,7 +631,7 @@
       "## Ice Owls vs Northshore",
       "{{e:answer_maybe}} You said Maybe",
       "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 1 day",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3"
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3"
     ],
     "rows": [
       [
@@ -674,7 +674,7 @@
     "lines": [
       "## Ice Owls vs Northshore",
       "{{e:game_day}} Game today 9:30 PM · in 3 hours",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3",
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
       "{{e:game_home}} Home · {{e:jersey_dark}} Dark jerseys",
       "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
     ],
@@ -746,7 +746,7 @@
       "{{e:answer_in}} You're in",
       "{{e:waitlist}} Moved up from the waitlist",
       "{{e:game}} Game Thursday, December 17, 2026 at 9:30 PM · in 3 hours",
-      "{{e:rink}} Kirkland, Rink 2 · {{e:locker}} Locker room 3",
+      "{{e:rink}} Iceplex, Rink 2 · {{e:locker}} Locker room 3",
       "{{e:line_1}} You're on Line 1 · {{e:pos_w}} Wing"
     ],
     "rows": [

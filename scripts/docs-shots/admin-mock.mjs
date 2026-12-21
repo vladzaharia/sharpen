@@ -271,7 +271,7 @@ const gameRow = (id, offsetDays, extra = {}) => {
     time_zone: "America/Los_Angeles",
     local_date: when.date,
     local_time: when.time,
-    rink: "Kirkland, Rink 2",
+    rink: "Iceplex, Rink 2",
     locker_room: "",
     opponent: "Fog Hawks",
     opponent_team_id: null,
@@ -352,7 +352,7 @@ const gamesFixture = [
 const startedGame = gameRow("g-started", -1, {
   time: "21:30",
   opponent: "Northshore",
-  rink: "Kirkland, Rink 2",
+  rink: "Iceplex, Rink 2",
 });
 export function disciplineExample() {
   const { personId, name } = teamMembers.find(
