@@ -122,6 +122,16 @@
   .account-time:has(:disabled) {
     opacity: 0.5;
   }
+  @media (forced-colors: active) {
+    .account-time:not(:has(:focus-visible)) {
+      outline: 1px solid ButtonText;
+    }
+    .account-time > svg,
+    .account-row > svg:where(:not(.crest)),
+    .account-action > svg {
+      color: inherit;
+    }
+  }
   .account-goalies {
     padding-block-start: var(--space-sm);
     margin: 0;

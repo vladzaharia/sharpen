@@ -159,14 +159,31 @@ export async function run(h, size) {
     await button(page, "Team schedule").waitFor();
     const panel = await openAccount(page);
     assert.equal(
-      await panel.getByRole("link", { name: /My apps|Account|Back/ }).count(),
+      await panel.getByRole("link", { name: /My apps|Back/ }).count(),
       0,
     );
     await panel.getByRole("link", { name: "Notifications" }).waitFor();
     await panel.getByRole("link", { name: "Calendar sync" }).waitFor();
     await h.shot(t, "rally-mobile-account");
-    await page.keyboard.press("Escape");
+    const localAccount = panel.getByRole("link", {
+      name: "Account",
+      exact: true,
+    });
+    const destination = new URL(
+      await localAccount.getAttribute("href"),
+      h.origin,
+    );
+    assert.equal(destination.origin, h.origin);
+    assert.equal(destination.pathname, "/apps/gameday/team/settings");
+    assert.equal(destination.searchParams.get("tab"), "account");
+    await localAccount.click();
     await panel.waitFor({ state: "hidden" });
+    await page
+      .getByRole("heading", { name: "Account", exact: true })
+      .and(page.locator(":focus"))
+      .waitFor();
+    await page.goBack();
+    await button(page, "Team schedule").waitFor();
     assert.equal(
       await page
         .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })

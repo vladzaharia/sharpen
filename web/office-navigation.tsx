@@ -5,7 +5,14 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import { CircleUser, Ellipsis, LogOut, RotateCw, Settings } from "lucide-react";
+import {
+  CircleUser,
+  Ellipsis,
+  IdCard,
+  LogOut,
+  RotateCw,
+  Settings,
+} from "lucide-react";
 import {
   cloneElement,
   type RefObject,
@@ -359,14 +366,12 @@ export function OfficeHeader({
   viewer: ProfileContext;
 }) {
   const scope = useWorkspace();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const search = useSearch({ strict: false });
   const navigationMenu = useHeaderMenu();
   const navigate = useNavigate();
   const workList = teamScoped(pathname) && officeAccess(scope).teams;
-  const inAccount = useLocation({
-    select: ({ state }) => state.headerMenu?.label === ACCOUNT_TITLE,
-  });
+  const inAccount = state.headerMenu?.label === ACCOUNT_TITLE;
   const { observe, active } = navigationMenu;
   const teams = useTeamOverview(
     scope.guild,
@@ -439,7 +444,7 @@ export function OfficeHeader({
               replace
               preload={false}
             >
-              <CircleUser size={20} aria-hidden />
+              <IdCard size={20} aria-hidden />
               {MY_PROFILE}
             </Link>
           )}

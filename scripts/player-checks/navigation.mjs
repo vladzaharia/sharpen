@@ -316,6 +316,18 @@ async function teamShortcuts(browser, origin, output) {
   await openAccount(page);
   await goalies.waitFor();
   await page.screenshot({ path: `${output}/player-account-teams.png` });
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.ok(
+    await panel.locator(".account-time").evaluate((field) => {
+      const icon = field.querySelector("svg");
+      return (
+        getComputedStyle(field).outlineStyle !== "none" &&
+        getComputedStyle(icon).stroke === getComputedStyle(field).color
+      );
+    }),
+    "The time picker stays visible in high contrast",
+  );
+  await page.emulateMedia({ forcedColors: "none" });
   // Closing a pending offer must not share availability after reconnecting.
   await page.context().setOffline(true);
   await panel.getByRole("switch", { name: "Available to sub" }).click();

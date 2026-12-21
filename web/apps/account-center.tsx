@@ -156,6 +156,66 @@ export function AccountCenter(props: Options) {
   );
 }
 
+function AccountDestination({
+  app,
+  name,
+  number,
+  team,
+}: Pick<Options, "app" | "name" | "number"> & { team?: string }) {
+  const { guild } = useWorkspace();
+  const profile = useOwnProfilePath(guild);
+  const search = useSearch({ strict: false });
+  const player = app === "player";
+  const local = player || embedded;
+  const identity = useId();
+  const props = {
+    className: "account-action",
+    "aria-label": local ? MY_PROFILE : "Account",
+    "aria-describedby": name ? identity : undefined,
+  };
+  const account = (
+    <>
+      <CircleUserRound size={20} aria-hidden />
+      <span>{props["aria-label"]}</span>
+      {name && (
+        <strong id={identity}>
+          {name}
+          {number && ` #${number}`}
+        </strong>
+      )}
+    </>
+  );
+  if (local)
+    return (
+      <Link
+        {...props}
+        to={player ? playerPaths.profile : profile}
+        search={scopedSearch(search, guild)}
+        replace
+      >
+        {account}
+      </Link>
+    );
+  // Keep the installed app in its team and offer the same account actions in Settings.
+  if (app === "gameday" && appWindow())
+    return team ? (
+      <Link
+        {...props}
+        to="/apps/gameday/team/$view"
+        params={{ view: "settings" }}
+        search={scopedSearch(search, guild, { team, tab: "account" })}
+        replace
+      >
+        {account}
+      </Link>
+    ) : null;
+  return (
+    <a {...props} href={accountHref(guild)}>
+      {account}
+    </a>
+  );
+}
+
 function AccountPanel({
   anchor,
   close,
@@ -173,8 +233,6 @@ function AccountPanel({
 }) {
   const theme = useContext(AccountTheme);
   const { guild, server } = useWorkspace();
-  const profile = useOwnProfilePath(guild);
-  const search = useSearch({ strict: false });
   const [panel, show] = useState<Panel>();
   const [returned, returnTo] = useState<Panel>();
   const [pending, loading] = useState(false);
@@ -218,21 +276,6 @@ function AccountPanel({
   };
   const title =
     page === "server" ? "Switch server" : page ? "Team" : ACCOUNT_TITLE;
-  const player = app === "player";
-  const local = player || embedded;
-  const identity = useId();
-  const account = (
-    <>
-      <CircleUserRound size={20} aria-hidden />
-      <span>{local ? MY_PROFILE : "Account"}</span>
-      {name && (
-        <strong id={identity}>
-          {name}
-          {number && ` #${number}`}
-        </strong>
-      )}
-    </>
-  );
   return (
     <ChoiceDialog
       title={title}
@@ -297,29 +340,12 @@ function AccountPanel({
             />
           )}
           {children}
-          {local ? (
-            <Link
-              className="account-action"
-              aria-label={MY_PROFILE}
-              aria-describedby={name ? identity : undefined}
-              to={player ? playerPaths.profile : profile}
-              search={scopedSearch(search, guild)}
-              replace
-            >
-              {account}
-            </Link>
-          ) : (
-            (app !== "gameday" || !appWindow()) && (
-              <a
-                className="account-action"
-                aria-label="Account"
-                aria-describedby={name ? identity : undefined}
-                href={accountHref(guild)}
-              >
-                {account}
-              </a>
-            )
-          )}
+          <AccountDestination
+            app={app}
+            name={name}
+            number={number}
+            team={teams?.current?.id}
+          />
         </div>
       )}
     </ChoiceDialog>
