@@ -1,4 +1,5 @@
 import type { JerseyColors } from "../../core/jerseys";
+import type { IceEvent } from "../../stick-puck/film-calendar";
 import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
 import type {
   Angle,
@@ -131,6 +132,7 @@ export type ScreenReceipt = Omit<
   };
 export type VideoJob = {
   goalieCamera?: true;
+  cameraSessionId?: string;
   replayOnly?: true;
   additionalReviews?: number;
   id: string;
@@ -194,8 +196,14 @@ export type VideoOptions = VideoUsage & {
   teams: { id: string; name: string }[];
   jobs: VideoJob[];
 };
-export type GoalieInput = {
-  gameId: string;
+export type CameraSession = Pick<
+  IceEvent,
+  "id" | "kind" | "venue" | "surface" | "startsAt" | "endsAt"
+>;
+export type GoalieInput = (
+  | { gameId: string; sessionId?: never }
+  | { sessionId: string; gameId?: never }
+) & {
   offset: number;
   seconds: number;
   expectedSide: Side;
@@ -209,6 +217,7 @@ export type GoalieOptions = {
   upload: boolean;
   self?: string;
   games: VideoOptions["games"];
+  session?: CameraSession;
   colors?: JerseyColors;
   clips: {
     id: string;
@@ -238,6 +247,8 @@ export type VideoDispatch = {
     sessionEnd?: number;
     /** Surface authenticated at upload and again before reservation. */
     goalieCamera?: "player" | "gameday";
+    /** Private net feed. No provider recording, Going choice or skater match. */
+    cameraSession?: CameraSession;
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

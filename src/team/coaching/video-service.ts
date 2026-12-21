@@ -69,7 +69,12 @@ export type MediaAction =
   | { kind: "clip"; id: string }
   | { kind: "replay"; id: string }
   | { kind: "upload"; body: Record<string, unknown> }
-  | { kind: "goalie"; body?: Record<string, unknown> }
+  | {
+      kind: "goalie";
+      body?: Record<string, unknown>;
+      gameId?: string;
+      sessionId?: string;
+    }
   | { kind: "receipt" | "goalieReceipt"; id: string; part: R2UploadedPart };
 
 type Launch = Pick<Task, "access" | "schedule"> & {
@@ -134,7 +139,8 @@ export async function mediaOperation(
     receivedPart(sql, who, task.id, task.part, camera);
     return { ok: true } as const;
   }
-  if (task.kind === "goalie" && !task.body) return cameraOptions(sql, who, env);
+  if (task.kind === "goalie" && !task.body)
+    return cameraOptions(storage, who, env, task);
   expectVideo("body" in task && task.body);
   const body = task.body;
   // The operator's active policy is the only source of upload rates.
@@ -151,7 +157,7 @@ export async function mediaOperation(
         current.staff === who.staff,
     );
     const dispatch = storage.transactionSync(() =>
-      admitCamera(sql, current, env, body.id),
+      admitCamera(storage, current, env, body.id),
     );
     if (dispatch) await launch(context, env, [dispatch]);
   }

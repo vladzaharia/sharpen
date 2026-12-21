@@ -67,9 +67,6 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
         ...(count === steps.length
           ? [c.button("goal", "Next skill", c.stamp(`${role}.${next.id}`))]
           : []),
-        ...(role === "goalie" && !c.actor.review
-          ? [c.open("Upload goalie clip", "camera")]
-          : []),
         role === "goalie"
           ? c.button("goalies", "All skills")
           : c.button("skills", "OnIce"),
@@ -113,9 +110,6 @@ function skillMenu(c: Training, goalie: boolean) {
               c.button("away", "TrainAway", group),
               c.button("develop", "Skill plan", group),
             ]
-          : []),
-        ...(goalie && !c.actor.review
-          ? [c.open("Upload goalie clip", "camera")]
           : []),
       ),
     );

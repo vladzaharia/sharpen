@@ -69,7 +69,11 @@ export function iceRequest(id: string, event: IceEvent): RunRequest {
   };
 }
 
-export function iceFixture(event: IceEvent, id: string, name: string) {
+export function iceFixture(
+  event: Pick<IceEvent, "id" | "kind" | "venue" | "startsAt" | "endsAt">,
+  id: string,
+  name: string,
+) {
   return {
     sessionId: event.id,
     rink: event.venue,

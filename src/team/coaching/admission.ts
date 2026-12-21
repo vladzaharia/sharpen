@@ -89,7 +89,7 @@ function event(
   a: CoachingActor,
   request: RunRequest,
   teams: TeamRef[],
-  ice?: IceEvent,
+  ice?: IceEvent | Camera["session"],
 ): Fixture {
   const team = sql
     .exec<{ name: string }>(
@@ -381,6 +381,7 @@ export function admit(
           "sessionStart",
           "sessionEnd",
           "goalieCamera",
+          "cameraSession",
         ].some((key) => Object.hasOwn(input, key)),
     );
   }
@@ -398,12 +399,13 @@ export function admit(
 
 // Only server-built, single-angle requests can use automatic admission.
 export function admitCamera(
-  sql: Sql,
+  storage: DurableObjectStorage,
   a: CoachingActor,
   env: Runtime,
   id: unknown,
 ) {
-  const input = cameraRequest(sql, a, id);
+  const { sql } = storage;
+  const input = cameraRequest(storage, a, id);
   if (!input) return;
   const { dispatch } = consider(
     sql,
@@ -441,7 +443,7 @@ function consider(
   );
   const config = allocation(env, a.guildId, a.teamId, a.now);
   expectVideo(config, "Video processing is unavailable.");
-  const game = event(sql, a, input, teams, ice);
+  const game = event(sql, a, input, teams, ice ?? camera?.session);
   expectVideo(
     input.skills === undefined ||
       (input.skills === true &&
@@ -469,7 +471,11 @@ function consider(
   );
   const clip = camera && cameraBudget(a, input.id, camera);
   const fixture = clip?.fixtureId ?? fixtureId(sql, a, game);
-  const scope = assignment(sql, a, game, input.assignment);
+  // A private open-ice upload has no game sheet. cameraRequest built the
+  // single assignment after rechecking this member and the listing.
+  const scope = camera?.session
+    ? input.assignment
+    : assignment(sql, a, game, input.assignment);
   const key = { teamId: a.teamId, jobId: input.id };
   const alias = priorAlias(sql, key, fixture, input.level);
   if (alias) return { quote: alias };
@@ -545,7 +551,8 @@ function consider(
     );
     expectVideo(
       f.angle === "rink" ||
-        (f.angle === "goalie" && game.kind !== "scrimmage" && !!game.id),
+        (f.angle === "goalie" &&
+          (camera?.session || (game.kind !== "scrimmage" && !!game.id))),
       "Use a rink view for this game.",
     );
     expectVideo(
@@ -587,25 +594,27 @@ function consider(
         ...(color !== undefined && { color }),
       })),
     },
-    ...(ice
-      ? {
-          sessionId: ice.id,
-          sessionKind: ice.kind,
-          sessionStart: ice.startsAt,
-          sessionEnd: ice.endsAt,
-          ...(!a.staff && { personal: true as const }),
-        }
-      : game.id
-        ? { gameId: game.id }
-        : {
-            fixture: {
-              ...(game.key && { key: game.key }),
-              home: game.home.id,
-              away: game.away.id,
-              startsAt: game.startsAt,
-              minutes: seconds / 60,
-            },
-          }),
+    ...(camera?.session
+      ? { cameraSession: camera.session }
+      : ice
+        ? {
+            sessionId: ice.id,
+            sessionKind: ice.kind,
+            sessionStart: ice.startsAt,
+            sessionEnd: ice.endsAt,
+            ...(!a.staff && { personal: true as const }),
+          }
+        : game.id
+          ? { gameId: game.id }
+          : {
+              fixture: {
+                ...(game.key && { key: game.key }),
+                home: game.home.id,
+                away: game.away.id,
+                startsAt: game.startsAt,
+                minutes: seconds / 60,
+              },
+            }),
   };
   // Sum the actual feed lengths, including partial blocks. The ledger's
   // duration is in ceil minutes. Every downloaded block counts separately.

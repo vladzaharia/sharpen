@@ -13,10 +13,11 @@ import {
   type IceSession,
   iceJumps,
 } from "./ice-api";
+import { iceCameras } from "./ice-camera";
 import { type IceInk, printed } from "./ice-prints";
 import { iceRink } from "./ice-rinks";
 import { iceAccess, iceRequest } from "./ice-source";
-import { iceFixtureSql } from "./ice-sql";
+import { iceCameraSql, iceFixtureSql, iceReviewSql } from "./ice-sql";
 import { releaseIceJersey } from "./people";
 import { publishedReplay } from "./replay-parent";
 import { printKey, validColor } from "./replay-print";
@@ -230,10 +231,11 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
     if (!items.has(event.id)) items.set(event.id, event);
   }
   summarize(sql, items);
-  const ready = !!core.env && allowances(sql, a, core.env).livebarn;
-  for (const item of iceEvents(core, a.userId, a.now)) {
+  const capacity = core.env && allowances(sql, a, core.env);
+  const events = iceEvents(core, a.userId, a.now);
+  for (const item of events) {
     const found = items.get(item.id);
-    const requestable = ready && !!iceRink(item);
+    const requestable = !!capacity?.livebarn && !!iceRink(item);
     if (!found) items.set(item.id, { ...item, requestable });
     else {
       found.going = item.going;
@@ -251,6 +253,19 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
         (found.status === "failed" || found.status === "cancelled") &&
         !found.replay;
     }
+  }
+  for (const [id, { session, upload }] of iceCameras(
+    sql,
+    a,
+    events,
+    !!capacity?.upload,
+  )) {
+    const row = items.get(id) ?? {
+      ...session,
+      going: false,
+      requestable: false,
+    };
+    items.set(id, { ...row, goalieCamera: upload ? "upload" : "clips" });
   }
   return {
     teamId: a.teamId,
@@ -272,6 +287,21 @@ export function disputeIce(sql: Sql, a: CoachingActor, game: string) {
       game.startsWith("ice-"),
     unavailable,
   );
+  // A private camera assignment is not a skater print. A correction
+  // withholds it without putting the sweater back into the shared pool.
+  if (game.startsWith("ice-goalie-")) {
+    const changed = sql.exec(
+      `UPDATE hone_numbers SET disputed=1
+        WHERE person_id=? AND goalie=1 AND disputed=0 AND job IN (
+          SELECT j.id FROM hone_jobs j WHERE j.team_id=? AND j.game_id IS NULL AND ${iceReviewSql}=?
+          AND ((j.state='complete' AND j.active=1) OR j.state IN ('reserved','running')) AND ${iceCameraSql})`,
+      a.personId,
+      a.teamId,
+      game,
+    );
+    expectVideo(changed.rowsWritten, unavailable);
+    return;
+  }
   const [job] = sql
     .exec<Pick<Job, "id" | "request"> & { number: number; color: number }>(
       `SELECT j.id,j.request,n.number,n.color FROM hone_jobs j

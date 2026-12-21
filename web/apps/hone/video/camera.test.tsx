@@ -42,11 +42,14 @@ function camera(
   games = [latest, picked],
   staff = false,
   fresh = true,
+  sessionId?: string,
+  session?: GoalieOptions["session"],
 ) {
   const options: GoalieOptions = {
     teamId: "club",
     upload: true,
     games,
+    session,
     clips: [],
     ...(!staff && { self: "one" }),
   };
@@ -57,7 +60,7 @@ function camera(
       data={data}
       gameId={gameId}
       staff={staff}
-      select={vi.fn()}
+      sessionId={sessionId}
       visit={vi.fn()}
       go={vi.fn()}
       onBack={vi.fn()}
@@ -70,8 +73,8 @@ describe("Goalie camera game links", () => {
   it.each([false, true])(
     "resolves the exact current option only after authorization (staff %s)",
     (staff) => {
-      expect(camera(undefined, [latest, picked], staff)).toContain(
-        "Newest game",
+      expect(camera(undefined, [latest, picked], staff)).not.toMatch(
+        /Newest game|Upload and analyze|type="file"/,
       );
       const loading = camera(picked.id, [latest, picked], staff, false);
       expect(loading).not.toMatch(
@@ -80,7 +83,7 @@ describe("Goalie camera game links", () => {
       const html = camera(picked.id, [latest, picked], staff);
       expect(html).toContain("Thursday practice");
       expect(html).toContain("Upload and analyze");
-      expect(html).not.toContain("Newest game");
+      expect(html).not.toMatch(/Newest game|Game or practice/);
       expect(html).toContain(
         staff ? "Share with this goalie" : "Share my clip",
       );
@@ -96,6 +99,30 @@ describe("Goalie camera game links", () => {
       }
     },
   );
+  it("opens a listed session only, with its original sheet and clock", () => {
+    const id = "d".repeat(32);
+    const session = {
+      id,
+      kind: "drop-in" as const,
+      startsAt: 11000,
+      endsAt: 14600,
+      venue: "First Arena",
+      surface: "North",
+    };
+    const html = camera(undefined, [latest], false, true, id, session);
+    expect(html).toContain("Drop in");
+    expect(html).toContain("First Arena · North");
+    expect(html).toContain("Sweater color");
+    expect(html).toContain("Upload and analyze");
+    expect(html).not.toMatch(/Newest game|Game or practice|Confirm sides/);
+    for (const invalid of [undefined, { ...session, id: "e".repeat(32) }])
+      expect(camera(undefined, [latest], false, true, id, invalid)).not.toMatch(
+        /Newest game|Upload and analyze|type="file"/,
+      );
+    expect(camera(latest.id, [latest], false, true, id, session)).not.toContain(
+      "Upload and analyze",
+    );
+  });
   it("limits the film shortcut to the goalie camera's event types and lengths", () => {
     expect(cameraGame({ ...latest, kind: "playoff" })).toBe(true);
     expect(cameraGame({ ...picked, endsAt: picked.startsAt + 10800 })).toBe(

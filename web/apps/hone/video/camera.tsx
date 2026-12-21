@@ -14,6 +14,7 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
+import { KIND_NAMES } from "../../../../src/copy";
 import {
   creditRate,
   creditWords,
@@ -55,7 +56,7 @@ type Props = {
   data: HubData;
   staff: boolean;
   gameId?: string;
-  select: (id: string) => void;
+  sessionId?: string;
   go: (page: Screen, detail?: string) => void;
   visit: (to: Visit) => void;
   onBack: () => void;
@@ -74,21 +75,57 @@ async function optionsFor(
   team: string,
   staff: boolean,
   signal: AbortSignal,
+  gameId?: string,
+  sessionId?: string,
 ) {
   const options = await get<GoalieOptions>(cameraPath(staff), {
     guild,
-    values: { team },
+    values: {
+      team,
+      ...(sessionId && { session: sessionId }),
+      ...(gameId && { game: gameId }),
+    },
     signal,
   });
   if (
     options?.teamId !== team ||
     (!staff && !options.self) ||
+    (options.session && options.session.id !== sessionId) ||
     !Array.isArray(options.games) ||
     !Array.isArray(options.clips) ||
     typeof options.upload !== "boolean"
   )
     throw new FilmError("fixture", "Goalie video is unavailable.");
   return options;
+}
+
+// A missing or stale selection must never fall back to the latest game.
+function cameraTarget(
+  { session, games }: GoalieOptions,
+  gameId?: string,
+  sessionId?: string,
+): Game | undefined {
+  if (sessionId === undefined) {
+    if (gameId && !session)
+      return selectedGame(games.filter(cameraGame), gameId);
+    return;
+  }
+  if (
+    gameId !== undefined ||
+    !session ||
+    session.id !== sessionId ||
+    !/^[a-f0-9]{32}$/.test(sessionId) ||
+    (session.kind !== "stick-puck" && session.kind !== "drop-in")
+  )
+    return;
+  return {
+    id: session.id,
+    kind: session.kind,
+    opponent: KIND_NAMES[session.kind],
+    startsAt: session.startsAt,
+    endsAt: session.endsAt,
+    rink: session.venue,
+  };
 }
 
 function Upload({
@@ -191,10 +228,7 @@ function Upload({
         throw new FilmError("source", "Choose one MP4 or MOV.");
       const { offset, file } = source;
       if (offset >= length || offset + seconds <= 0)
-        throw new FilmError(
-          "duration",
-          "Choose a clip during the game or practice.",
-        );
+        throw new FilmError("duration", "Choose a clip during this session.");
       await uploadVideo({
         guild,
         team: data.team,
@@ -206,7 +240,9 @@ function Upload({
         camera: {
           staff,
           input: {
-            gameId: game.id,
+            ...(options.session
+              ? { sessionId: options.session.id }
+              : { gameId: game.id }),
             expectedSide,
             colors,
             personId: goalie.personId,
@@ -334,7 +370,7 @@ export function Camera({
   data,
   staff,
   gameId,
-  select,
+  sessionId,
   go,
   visit,
   onBack,
@@ -349,10 +385,13 @@ export function Camera({
     "hone",
     team,
     "camera",
+    gameId,
+    sessionId,
   ];
   const query = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => optionsFor(guild, team, staff, signal),
+    queryFn: ({ signal }) =>
+      optionsFor(guild, team, staff, signal, gameId, sessionId),
     gcTime: 0,
     retry: false,
     staleTime: 0,
@@ -385,19 +424,18 @@ export function Camera({
         />
       );
     if (!query.isFetchedAfterMount || !options) return <Pending />;
-    const games = options.games.filter(cameraGame);
-    const game = selectedGame(games, gameId);
-    const clips =
-      gameId === undefined
-        ? options.clips
-        : options.clips.filter((clip) => clip.gameId === game?.id);
+    const session = options.session;
+    const game = cameraTarget(options, gameId, sessionId);
+    const clips = game
+      ? options.clips.filter(
+          (c) => c.gameId === (session ? `ice-goalie-${session.id}` : game.id),
+        )
+      : [];
     const visible =
-      games.length > 0 &&
-      options.upload &&
-      (!staff || data.practice.roster.length > 0);
+      options.upload && (!staff || data.practice.roster.length > 0);
     const empty = !game
-      ? gameId === undefined
-        ? "No completed goalie games or practices yet."
+      ? sessionId
+        ? "Session unavailable."
         : "Game unavailable."
       : !options.upload
         ? "Video analysis is unavailable."
@@ -406,58 +444,47 @@ export function Camera({
       <div className="hv-grid">
         <section className="hv-fixtures">
           <div className="hv-stack">
-            {visible ? (
+            {game && (
               <>
-                <SelectField
-                  label="Game or practice"
-                  required
-                  empty="Game unavailable"
-                  value={game?.id ?? ""}
-                  disabled={busy}
-                  onValueChange={(id) => {
-                    select(id);
-                    submitted(undefined);
-                  }}
-                  options={games.map((g) => ({
-                    value: g.id,
-                    label: `${gameTitle(g)} · ${stamp(g.startsAt)} PT`,
-                  }))}
-                />
-                {game && <FixtureVenue game={game} />}
-                {game && (
-                  <Upload
-                    key={JSON.stringify([
-                      game.id,
-                      game.startsAt,
-                      game.endsAt,
-                      game.side,
-                      game.kind,
-                      options.self,
-                    ])}
-                    guild={guild}
-                    data={data}
-                    staff={staff}
-                    lock={lock}
-                    game={game}
-                    options={options}
-                    sent={sent === game.id}
-                    done={() => {
-                      submitted(game.id);
-                      reload();
-                    }}
-                  />
-                )}
+                <h2>{gameTitle(game)}</h2>
+                <span>{stamp(game.startsAt)} PT</span>
+                <FixtureVenue game={game} surface={session?.surface} />
               </>
+            )}
+            {game && visible ? (
+              <Upload
+                key={JSON.stringify([
+                  game.id,
+                  game.startsAt,
+                  game.endsAt,
+                  game.side,
+                  game.kind,
+                  options.self,
+                ])}
+                guild={guild}
+                data={data}
+                staff={staff}
+                lock={lock}
+                game={game}
+                options={options}
+                sent={sent === game.id}
+                done={() => {
+                  submitted(game.id);
+                  reload();
+                }}
+              />
             ) : (
-              <>
-                <Empty>{empty}</Empty>
-                <Button onClick={() => go("goalies")}>Goalie drills</Button>
-              </>
+              !clips.length && (
+                <>
+                  <Empty>{empty}</Empty>
+                  <Button onClick={() => go("goalies")}>Goalie drills</Button>
+                </>
+              )
             )}
           </div>
         </section>
         <section className="hv-stack hv-history">
-          {clips.length > 0 && (
+          {game && clips.length > 0 && (
             <>
               <h2>Goalie reviews</h2>
               <RowList
@@ -465,8 +492,7 @@ export function Camera({
                 cells={{ action: true, badge: true }}
               >
                 {clips.map((c) => {
-                  const source = games.find((g) => g.id === c.gameId);
-                  if (!source) return null;
+                  const source = game;
                   const player =
                     staff &&
                     data.practice.roster.find((p) => p.id === c.personId);

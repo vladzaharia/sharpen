@@ -97,7 +97,10 @@ export class FilmError extends Error {
 }
 
 export const internal = (game?: Game) =>
-  game?.kind === "practice" || game?.kind === "scrimmage";
+  game?.kind === "practice" ||
+  game?.kind === "scrimmage" ||
+  game?.kind === "stick-puck" ||
+  game?.kind === "drop-in";
 export function kits(side?: Side, ours?: JerseyColors): JerseyColors {
   // Both saved jerseys belong to us. The opponent's colors are always a separate observation.
   return {

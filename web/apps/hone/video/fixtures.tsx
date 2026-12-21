@@ -309,11 +309,6 @@ export function Fixtures({
         <Scout desk={desk} />
       ) : (
         <>
-          {options.upload && game && cameraGame(game) && (
-            <Button disabled={busy} onClick={() => camera(game.id)}>
-              {UPLOAD_GOALIE_CLIP}
-            </Button>
-          )}
           {!ready && <Empty>Video analysis is unavailable.</Empty>}
           {options.games.length ? (
             <SelectField
@@ -339,6 +334,11 @@ export function Fixtures({
             <>
               <div className="hv-line">
                 <FixtureVenue game={game} />
+                {options.upload && cameraGame(game) && (
+                  <Button disabled={busy} onClick={() => camera(game.id)}>
+                    {UPLOAD_GOALIE_CLIP}
+                  </Button>
+                )}
                 <Link
                   className="button button--quiet"
                   {...gameLink(

@@ -101,6 +101,7 @@ const markup = (event: IceSession, busy = false) =>
       checking={false}
       play={vi.fn()}
       analyze={vi.fn()}
+      camera={vi.fn()}
       match={vi.fn()}
     />,
   );
@@ -116,6 +117,22 @@ const dialog = (review: Review, current = review.event) =>
   );
 
 describe("Open ice film", () => {
+  it("keeps a net feed separate from a session replay or a recording order", () => {
+    expect(markup(ice)).not.toContain("Upload goalie clip");
+    const self = markup({ ...ice, requestable: false, goalieCamera: "upload" });
+    expect(self).toContain("Upload goalie clip");
+    expect(self).not.toMatch(/Analysis unavailable|Analyze session/);
+    const combined = markup({ ...replay, goalieCamera: "upload" });
+    expect(combined).toContain("Upload goalie clip");
+    expect(combined).toContain("Watch replay");
+    const archived = markup({
+      ...ice,
+      requestable: false,
+      goalieCamera: "clips",
+    });
+    expect(archived).toContain("Goalie clips");
+    expect(archived).not.toContain("Upload goalie clip");
+  });
   it.each([
     ["Kraken Community Iceplex", "Rink 2", "iceplex", 2],
     ["KCI", "VMFH Rink 3", "iceplex", 3],

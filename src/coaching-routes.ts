@@ -140,7 +140,14 @@ export async function coachingRoute(
       actor,
       surface,
       team,
-      body && !camera ? { kind: "upload", body } : { kind: "goalie", body },
+      body && !camera
+        ? { kind: "upload", body }
+        : {
+            kind: "goalie",
+            body,
+            gameId: url.searchParams.get("game") ?? undefined,
+            sessionId: url.searchParams.get("session") ?? undefined,
+          },
     );
     if (!reply.result) return bad(reply.error, reply.denied ? 403 : 400);
     if ("ticket" in reply.result) {

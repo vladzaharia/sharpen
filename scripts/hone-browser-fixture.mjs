@@ -943,6 +943,36 @@ export async function mockHone(
       }),
     );
   }
+  const cameraGame = {
+    id: final.id,
+    opponent: final.opponent,
+    side: "home",
+    startsAt: final.startsAt,
+    endsAt: final.endsAt,
+    kind: "game",
+    rink: "Olympic",
+  };
+  const cameraId = "new-net-camera";
+  const dropIn = {
+    id: "b".repeat(32),
+    kind: "drop-in",
+    venue: "Kraken Community Iceplex",
+    surface: "Rink 2",
+    startsAt: final.startsAt,
+    endsAt: final.endsAt,
+  };
+  if (starter && !staff) {
+    for (const finding of data.evidence?.personal ?? []) {
+      const first = finding.games[0];
+      if (first)
+        Object.assign(first, {
+          id: `ice-goalie-${dropIn.id}`,
+          title: "Drop in",
+          session: "scrimmage",
+        });
+    }
+    data.reviews = [];
+  }
   const afterReview = {
     replays: data.replays,
     next: data.next,
@@ -1073,12 +1103,57 @@ export async function mockHone(
     if (!/^\/api\/[^/]+\/hone(?:\/|$)/.test(pathname)) return route.fallback();
     try {
       assert.equal(searchParams.get("guild"), guildId);
+      if (starter && staff && pathname === `${base}/video`) {
+        const meters = { downloads: 0, downloadMinutes: 0, footageMinutes: 0 };
+        return route.fulfill({
+          json: {
+            teamId: team.id,
+            games: [cameraGame],
+            upload: true,
+            colors: teamKits,
+            month: "2026-12",
+            enabled: true,
+            livebarn: false,
+            teams: [],
+            jobs: [],
+            used: meters,
+            remaining: { ...meters, footageMinutes: 60 },
+          },
+        });
+      }
+      if (starter && !staff && pathname === `${base}/ice`) {
+        assert.equal(searchParams.get("team"), team.id);
+        assert.equal(req.method(), "GET");
+        return route.fulfill({
+          json: {
+            teamId: team.id,
+            events: [
+              {
+                ...dropIn,
+                id: "a".repeat(32),
+                kind: "stick-puck",
+                surface: "Rink 1",
+                going: true,
+                requestable: false,
+              },
+              {
+                ...dropIn,
+                going: false,
+                requestable: false,
+                goalieCamera: "upload",
+              },
+            ],
+          },
+        });
+      }
       if (starter && pathname === `${base}/goalie`) {
         traffic.camera ??= [];
         const camera = traffic.camera;
-        const id = "new-net-camera";
+        const id = cameraId;
         if (req.method() === "GET") {
           assert.equal(searchParams.get("team"), team.id);
+          assert.equal(searchParams.get("session"), staff ? null : dropIn.id);
+          assert.equal(searchParams.get("game"), staff ? final.id : null);
           const submitted = camera.includes("finish");
           const reviewed = camera.includes("running");
           if (submitted) camera.push(reviewed ? "reviewed" : "running");
@@ -1089,22 +1164,13 @@ export async function mockHone(
               upload: true,
               ...(!staff && { self: self.id }),
               colors: teamKits,
-              games: [
-                {
-                  id: final.id,
-                  opponent: final.opponent,
-                  side: "home",
-                  startsAt: final.startsAt,
-                  endsAt: final.endsAt,
-                  kind: staff ? "game" : "practice",
-                  rink: "Olympic",
-                },
-              ],
+              games: staff ? [cameraGame] : [],
+              ...(!staff && { session: dropIn }),
               clips: submitted
                 ? [
                     {
                       id,
-                      gameId: final.id,
+                      gameId: staff ? final.id : `ice-goalie-${dropIn.id}`,
                       personId: self.id,
                       state: reviewed ? "complete" : "running",
                       reviewed,
@@ -1129,7 +1195,8 @@ export async function mockHone(
           assert.equal(body.team, team.id);
           camera.push(body.action);
           if (body.action === "start") {
-            assert.equal(body.camera.gameId, final.id);
+            assert.equal(body.camera.gameId, staff ? final.id : undefined);
+            assert.equal(body.camera.sessionId, staff ? undefined : dropIn.id);
             assert.equal(body.camera.personId, self.id);
             assert.equal(body.camera.number, 35);
             assert.equal(body.camera.offset, 33);

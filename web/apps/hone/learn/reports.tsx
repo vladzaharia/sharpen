@@ -11,7 +11,7 @@ import {
   RowList,
   SelectField,
 } from "../../../../packages/ui/src";
-import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import { MANAGE_FILM } from "../../../../src/copy";
 import {
   exampleFor,
   lessons,
@@ -575,9 +575,7 @@ export function Reports({
               <Empty
                 action={
                   goalies ? (
-                    <Button onClick={() => go("camera")}>
-                      {UPLOAD_GOALIE_CLIP}
-                    </Button>
+                    <Button onClick={() => go("ice")}>Open ice</Button>
                   ) : (
                     <Button onClick={() => go("onice")}>OnIce sessions</Button>
                   )

@@ -1,5 +1,6 @@
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
+import { iceEvents } from "../../stick-puck/film-calendar";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { playerKind } from "../positions";
@@ -10,11 +11,14 @@ import type { BudgetRequest } from "./budget";
 import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { gameJerseys, jerseyRecords, visiblePlayers } from "./game-jerseys";
-import { assignedNumbers, linkedFixture, resolvedOpponent } from "./identity";
+import { iceCameras, listedCamera } from "./ice-camera";
+import { iceReviewSql } from "./ice-sql";
+import { assignedNumbers, linkedFixture, opponentSql } from "./identity";
 import { validColor } from "./replay-print";
 import { allowances, type Runtime } from "./resources";
 import { cameraWindows } from "./screening";
 import type {
+  CameraSession,
   GoalieInput,
   GoalieOptions,
   NumberLink,
@@ -25,6 +29,7 @@ import { type CoachingActor, gameTitle } from "./view";
 
 type Sql = Pick<SqlStorage, "exec">;
 export type Camera = GoalieInput & {
+  session?: CameraSession;
   staff: boolean;
   startsAt: number;
   endsAt: number;
@@ -60,6 +65,7 @@ function games(sql: Sql, a: CoachingActor, game?: string, target?: string) {
     WHERE g.team_id=?1 AND (?3 IS NULL OR g.id=?3) AND g.kind IN ('game','playoff','practice')
       AND g.status IN ('final','scheduled') AND g.archived_at IS NULL
       AND g.ends_at<=?4 AND g.starts_at>=?5 AND g.ends_at-g.starts_at BETWEEN 1 AND 10800
+      AND (g.kind='practice' OR (${opponentSql}) IS NOT NULL)
       AND ${attendanceAgrees} ORDER BY g.starts_at DESC,g.id LIMIT 80`,
       teamId,
       person,
@@ -111,20 +117,51 @@ function eligiblePlayer(
 export function playerCameraGame(sql: Sql, a: CoachingActor, id: string) {
   cameraPermission(sql, a);
   if (a.staff || !a.personId) return;
-  // The destination selects from the bounded list, even if a direct upload
-  // could still finish for a game that has since fallen out of that list.
   const game = games(sql, a).find((g) => g.id === id);
   if (game && eligiblePlayer(sql, a, game, a.personId)) return game;
 }
 
+export function cameraDates(sql: Sql, who: CoachingActor, env?: Runtime) {
+  if (
+    !env ||
+    who.admin ||
+    who.review ||
+    who.readOnly ||
+    (!who.staff && !who.personId) ||
+    !allowances(sql, who, env).upload
+  )
+    return [];
+  return games(sql, who);
+}
+
 export function cameraOptions(
-  sql: Sql,
+  storage: DurableObjectStorage,
   who: CoachingActor,
   env: Runtime,
+  { gameId, sessionId }: { gameId?: string; sessionId?: string } = {},
 ): GoalieOptions {
+  const { sql } = storage;
   cameraPermission(sql, who);
   const { teamId, personId, staff } = who;
-  const rows = games(sql, who);
+  const { upload } = allowances(sql, who, env);
+  const ice = sessionId !== undefined;
+  expectVideo(!ice || gameId === undefined, "Choose one session.");
+  const camera = ice
+    ? iceCameras(
+        sql,
+        who,
+        iceEvents({ storage }, who.userId, who.now),
+        upload,
+      ).get(sessionId)
+    : undefined;
+  const rows = ice
+    ? []
+    : games(sql, who, gameId).filter(
+        (g) =>
+          gameId === undefined ||
+          staff ||
+          (personId && eligiblePlayer(sql, who, g, personId)),
+      );
   const choices = gameJerseys(
     sql,
     who,
@@ -142,23 +179,30 @@ export function cameraOptions(
       seen: number;
     }>(
       `WITH valid AS (${assignedNumbers()})
-    SELECT j.id,j.game_id gameId,v.person_id personId,j.request->>'$.feeds[0].offset' offset,j.request->>'$.feeds[0].seconds' seconds,j.state,
+    SELECT j.id,coalesce(j.game_id,${iceReviewSql}) gameId,v.person_id personId,j.request->>'$.feeds[0].offset' offset,j.request->>'$.feeds[0].seconds' seconds,j.state,
       EXISTS(SELECT 1 FROM hone_clips c JOIN hone_reads r ON r.clip=c.id WHERE c.job=j.id AND r.jersey=v.number AND r.observed IS NOT NULL) seen
-      FROM hone_jobs j JOIN games g ON g.id=j.game_id JOIN valid v ON v.job=j.id
+      FROM hone_jobs j LEFT JOIN games g ON g.id=j.game_id JOIN valid v ON v.job=j.id
       WHERE j.team_id=?1 AND j.request->>'$.goalieCamera' IS NOT NULL AND j.state<>'withdrawn'
         AND (?2 OR v.person_id=?3) AND v.goalie=1 AND ${linkedFixture}
+        AND ((?4 IS NULL AND j.game_id IS NOT NULL AND (?5 IS NULL OR j.game_id=?5))
+          OR (j.game_id IS NULL AND j.request->>'$.cameraSession.id'=?4))
       ORDER BY j.created DESC,j.id LIMIT 32`,
       teamId,
       Number(staff),
       personId ?? null,
+      sessionId ?? null,
+      gameId ?? null,
     )
     .toArray();
   const visible = new Set(rows.map((g) => g.id));
   return {
     teamId,
-    upload: allowances(sql, who, env).upload,
+    upload: ice
+      ? !!camera?.upload
+      : upload && (gameId === undefined || rows.length === 1),
+    ...(camera && { session: camera.session }),
     ...(!staff && { self: personId }),
-    ...(colors && { colors }),
+    ...(!ice && colors && { colors }),
     games: rows.map((g) => {
       const players = choices
         .get(g.id)
@@ -179,30 +223,52 @@ export function cameraOptions(
       };
     }),
     clips: clips
-      .filter((c) => visible.has(c.gameId))
+      .filter((c) => (ice ? !!camera : visible.has(c.gameId)))
       .map(({ seen, ...clip }) => ({ ...clip, reviewed: !!seen })),
   };
 }
 
 // Reconfirm the same player, team, clock and sweater at reservation. A net
 // feed cannot add another player, choose a provider or request scouting.
-export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
+export function cameraInput(
+  storage: DurableObjectStorage,
+  a: CoachingActor,
+  raw: unknown,
+): Camera {
+  const { sql } = storage;
   cameraPermission(sql, a);
   const input = raw as GoalieInput;
   expectVideo(
     input &&
-      typeof input.gameId === "string" &&
+      ((typeof input.gameId === "string" && input.sessionId === undefined) ||
+        (typeof input.sessionId === "string" &&
+          /^[a-f0-9]{32}$/.test(input.sessionId) &&
+          input.gameId === undefined)) &&
       typeof input.personId === "string" &&
       (a.staff || input.personId === a.personId),
     "Choose your own goalie footage.",
   );
-  const { gameId, offset, seconds, personId, number, expectedSide } = input;
-  const g = games(sql, a, gameId, personId)[0];
+  const { gameId, sessionId, offset, seconds, personId, number, expectedSide } =
+    input;
+  const session = sessionId
+    ? listedCamera(storage, a, sessionId, personId)
+    : undefined;
+  const g = gameId ? games(sql, a, gameId, personId)[0] : undefined;
   expectVideo(
-    g && eligiblePlayer(sql, a, g, personId),
-    "Choose a completed goalie game or practice.",
+    session || (g && eligiblePlayer(sql, a, g, personId)),
+    "Choose a completed goalie session.",
   );
-  const duration = g.ends_at - g.starts_at;
+  const source = session
+    ? {
+        sessionId: session.id,
+        session,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+      }
+    : g && { gameId: g.id, startsAt: g.starts_at, endsAt: g.ends_at };
+  expectVideo(source);
+  const { startsAt, endsAt } = source;
+  const duration = endsAt - startsAt;
   expectVideo(
     Number.isSafeInteger(offset) &&
       offset >= -1800 &&
@@ -214,7 +280,7 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
       seconds + offset <= duration + 1800,
     "Check the clip start and duration.",
   );
-  const practice = g.kind === "practice";
+  const practice = !!session || g?.kind === "practice";
   expectVideo(
     Number.isInteger(number) &&
       number >= 0 &&
@@ -226,16 +292,17 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
   expectVideo(
     practice
       ? expectedSide === "home"
-      : (expectedSide === "home" || expectedSide === "away") &&
+      : g &&
+          (expectedSide === "home" || expectedSide === "away") &&
           expectedSide === (fixtureSide(g) ?? expectedSide) &&
-          resolvedOpponent(sql, g) &&
           colors &&
           Object.values(colors.home).sort().join() !==
             Object.values(colors.away).sort().join(),
     "Check both teams and jersey colors.",
   );
-  const roster =
-    jerseyRecords(sql, a.teamId, JSON.stringify([gameId])).get(gameId) ?? [];
+  const roster = gameId
+    ? (jerseyRecords(sql, a.teamId, JSON.stringify([gameId])).get(gameId) ?? [])
+    : [];
   expectVideo(
     !roster.some(
       (r) =>
@@ -248,9 +315,7 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
   );
   const camera: Camera = {
     staff: a.staff,
-    gameId,
-    startsAt: g.starts_at,
-    endsAt: g.ends_at,
+    ...source,
     personId,
     offset,
     seconds,
@@ -274,9 +339,11 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
       `SELECT n.person_id,n.number,n.color,n.goalie,n.disputed,j.request->>'$.goalieCamera' camera,j.our_side side,
       j.request->>'$.feeds[0].offset' start,(j.request->>'$.feeds[0].offset')+(j.request->>'$.feeds[0].seconds') end
      FROM hone_jobs j LEFT JOIN hone_numbers n ON n.job=j.id
-     WHERE j.team_id=? AND j.game_id=? AND j.state IN('complete','reserved','running','uncertain')`,
+     WHERE j.team_id=? AND (j.game_id=? OR (j.game_id IS NULL AND j.request->>'$.cameraSession.id'=?))
+       AND j.state IN('complete','reserved','running','uncertain')`,
       a.teamId,
-      gameId,
+      gameId ?? null,
+      sessionId ?? null,
     )
     .toArray();
   for (const p of prior) {
@@ -316,10 +383,11 @@ export function cameraBudget(
 }
 
 export function cameraRequest(
-  sql: Sql,
+  storage: DurableObjectStorage,
   who: CoachingActor,
   id: unknown,
 ): { request: RunRequest; camera: Camera } | undefined {
+  const { sql } = storage;
   cameraPermission(sql, who);
   expectVideo(isMutationId(id));
   const row = sql
@@ -334,10 +402,10 @@ export function cameraRequest(
   const raw = row.camera;
   // A receipt outlives the browser, including an aborted response.
   if (row.job === id) return;
-  const camera = cameraInput(sql, who, JSON.parse(raw));
+  const camera = cameraInput(storage, who, JSON.parse(raw));
   expectVideo(
     raw === JSON.stringify(camera),
-    "This game changed. Choose the clip again.",
+    "This session changed. Choose the clip again.",
   );
   const {
     gameId,

@@ -171,7 +171,8 @@ export class Training {
       | "replays"
       | { away: string; role?: "goalie" | "skater" }
       | "goalies"
-      | "camera"
+      | { camera: string }
+      | { iceCamera: string }
       | "watch"
       | "coaching"
       | "library"
@@ -221,6 +222,12 @@ export class Training {
       check(!this.staff && this.data.hone && this.data.plus);
       url.searchParams.set("section", "findings");
       url.searchParams.set("detail", section.findings);
+    } else if ("camera" in section || "iceCamera" in section) {
+      check(this.data.plus && !this.actor.review);
+      url.searchParams.set("section", "camera");
+      if ("iceCamera" in section)
+        url.searchParams.set("detail", section.iceCamera);
+      else url.searchParams.set("game", section.camera);
     } else if ("ice" in section) {
       check(this.data.plus && !this.actor.review);
       url.searchParams.set("section", "ice");

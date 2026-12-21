@@ -1,4 +1,4 @@
-import { counted, GOING, KIND_NAMES } from "../../copy";
+import { counted, GOING, KIND_NAMES, UPLOAD_GOALIE_CLIP } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
 import { creditWords } from "../../credits/catalog";
 import { escapeMarkdown } from "../../discord-layout";
@@ -226,7 +226,14 @@ function session(
   } else {
     if (s.requestable)
       actions.push(c.button("ice-ask", "Review request", s.id, 1));
-    if (!s.status && !s.requestable && !s.replay)
+    if (s.goalieCamera)
+      links.push(
+        c.open(
+          s.goalieCamera === "upload" ? UPLOAD_GOALIE_CLIP : "Goalie clips",
+          { iceCamera: s.id },
+        ),
+      );
+    if (!s.status && !s.requestable && !s.replay && !s.goalieCamera)
       lines.push("Review unavailable");
     actions.push(c.button("ice-session", "Refresh", s.id));
   }

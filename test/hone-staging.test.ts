@@ -20,6 +20,7 @@ import { InputError } from "../src/errors";
 import { admit } from "../src/team/coaching/admission";
 import {
   type BudgetConfig,
+  type BudgetQuote,
   getBudget,
   holdBudget,
   monthConfig,
@@ -27,8 +28,12 @@ import {
 } from "../src/team/coaching/budget";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
+import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
 import { lifecycle, videoJobs } from "../src/team/coaching/jobs";
+import { gameReplays } from "../src/team/coaching/replays";
 import { uploadPath } from "../src/team/coaching/resources";
+import { envelope } from "../src/team/coaching/runner";
+import { challenge } from "../src/team/coaching/service";
 import {
   PART_SIZE,
   SOURCE_LIMIT,
@@ -48,9 +53,10 @@ import {
   eventAction,
   mediaOperation,
 } from "../src/team/coaching/video-service";
-import type { CoachingActor } from "../src/team/coaching/view";
+import { type CoachingActor, honeView } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
+import { iceNow, icePolicy, iceSchedule } from "./hone-ice-fixture";
 import { outbound } from "./setup";
 import { seedGame, seedTeam } from "./smartmatch-golden";
 import { useTeamModule } from "./team-stub";
@@ -666,6 +672,71 @@ describe("Behind-net reviews", () => {
     seconds: 20,
     offset: 7,
   };
+  function goalieResult(
+    q: BudgetQuote,
+    sweater?: number,
+    shift = 0,
+  ): AnalysisResult {
+    return {
+      usage: {
+        ...emptyUsage(),
+        processingMicros: q.processingMicros,
+        attemptMicros: q.attemptMicros,
+        openaiMicros: 14200,
+        anthropicMicros: 0,
+        footageMinutes: 1,
+      },
+      reviewed: 1,
+      verificationMicros: 1200,
+      coverage: {
+        mode: "clips",
+        complete: false,
+        seconds: 20,
+        intervals: [{ start: shift + 7, end: shift + 27 }],
+        sampledFrames: 100,
+      },
+      screening: {
+        windows: 4,
+        frames: 20,
+        reviewedFrames: 6,
+        reviewedSeconds: 12,
+        audited: 0,
+        openaiMicros: 1000,
+        wideMicros: 600,
+      },
+      clips: [
+        {
+          id: "save",
+          angle: "goalie",
+          start: shift + 10,
+          at: shift + 16,
+          end: shift + 22,
+          score: 90,
+          reads: [
+            {
+              metric: "postSeal",
+              side: "home",
+              at: shift + 16,
+              observed: true,
+              confidence: 0.95,
+              sideConfidence: 0.95,
+              number: 35,
+              ...(sweater && { sweater }),
+              numberConfidence: 0.99,
+            },
+            {
+              metric: "reset",
+              side: "home",
+              at: shift + 18,
+              observed: false,
+              confidence: 0.95,
+              sideConfidence: 0.95,
+            },
+          ],
+        },
+      ],
+    };
+  }
   const goalie = { ...actor, staff: false, personId: "t-a" };
   const user = { ...goalie, userId: "other", personId: "t-b" };
   const slot = (sql: SqlStorage, seat: string) =>
@@ -704,7 +775,7 @@ describe("Behind-net reviews", () => {
         { kind: "goalie", body },
         { ctx, schedule, access },
       );
-    async function staged(who: CoachingActor, input = camera) {
+    async function staged(who: CoachingActor, input: GoalieInput = camera) {
       const body = { ...start(), camera: input };
       const open = await submit(who, body);
       if (!("chunk" in open) || !open.id)
@@ -734,6 +805,448 @@ describe("Behind-net reviews", () => {
     }
     return { submit, staged, mock, dispatch, schedule, service };
   }
+
+  function iceSetup(storage: DurableObjectStorage) {
+    const fixture = setup(storage);
+    const { service } = fixture;
+    const { sql } = storage;
+    const me = { ...goalie, now: iceNow };
+    const staff = { ...actor, now: iceNow, userId: "captain" };
+    const other = { ...user, now: iceNow };
+    service.HONE_VIDEO_POLICY = JSON.stringify([
+      { ...rates, guildId, month: "2026-12" },
+    ]);
+    const core = { storage, env: service };
+    sql.exec(
+      "INSERT INTO profiles(discord_id,person_id) VALUES (?,'t-a')",
+      me.userId,
+    );
+    sql.exec(
+      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+    );
+    iceSchedule(core);
+    const list = (who: CoachingActor) => iceCatalog(core, who).events;
+    const open = (who: CoachingActor, sessionId: string) =>
+      mediaOperation(storage, service, who, { kind: "goalie", sessionId });
+    const input = (sessionId: string): GoalieInput => ({
+      sessionId,
+      number: 35,
+      color: 4,
+      personId: me.personId,
+      expectedSide: "home",
+      offset: 7,
+      seconds: 20,
+    });
+    const begin = (id: string) =>
+      storage.transactionSync(() =>
+        lifecycle(
+          sql,
+          { guildId, teamId, id },
+          service,
+          iceNow,
+          true,
+          { action: "begin" },
+          storage,
+        ),
+      );
+    return { ...fixture, core, me, staff, other, list, open, input, begin };
+  }
+
+  it.each(["stick-puck", "drop-in"] as const)(
+    "binds a private %s net feed to its real sheet, independently of the rink recording",
+    (kind) =>
+      run(async (storage) => {
+        const { sql } = storage;
+        const {
+          list,
+          me,
+          staff,
+          other,
+          open,
+          input,
+          staged,
+          submit,
+          service,
+          dispatch,
+          begin,
+        } = iceSetup(storage);
+        const who = kind === "drop-in" ? me : staff;
+        const event = list(who).find((e) => e.kind === kind);
+        if (!event) throw new Error("Missing session");
+        expect(event).toMatchObject({
+          going: false,
+          requestable: false,
+          goalieCamera: "upload",
+        });
+        const sessionId = event.id;
+        const session = {
+          id: sessionId,
+          kind,
+          venue: event.venue,
+          surface: event.surface,
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+        };
+        expect(await open(who, sessionId)).toMatchObject({
+          session,
+          games: [],
+          upload: true,
+          clips: [],
+        });
+        expect(list(other).some((e) => e.goalieCamera)).toBe(false);
+        const id = await staged(who, input(sessionId));
+        await submit(who, finish(id));
+        await submit(who, finish(id));
+        expect(dispatch).toHaveBeenCalledTimes(1);
+        expect(
+          creditBalance(sql, { teamId, userId: null }, iceNow).reserved,
+        ).toBe(1);
+        expect(
+          creditBalance(sql, { teamId, userId: who.userId }, iceNow).reserved,
+        ).toBe(0);
+        expect(
+          list(me).find((s) => s.id === sessionId)?.status,
+        ).toBeUndefined();
+        expect(videoJobs(sql, teamId)).toMatchObject([
+          { id, gameId: null, cameraSessionId: sessionId, goalieCamera: true },
+        ]);
+        await expect(
+          submit(staff, { ...start(), camera: input(sessionId) }),
+        ).rejects.toThrow("already covers");
+        const job = begin(id).dispatch;
+        if (!job) throw new Error("Missing private review");
+        expect(job.request).toMatchObject({
+          cameraSession: session,
+          goalieCamera: who.staff ? "gameday" : "player",
+        });
+        expect(job.request).not.toHaveProperty("sessionId");
+        const packet = envelope(job, service);
+        expect(packet).toMatchObject({
+          kind: "practice",
+          numbers: [{ number: 35, color: 4, goalie: true }],
+          startsAt: event.startsAt,
+          endsAt: event.endsAt,
+          downloads: 0,
+          feeds: [{ angle: "goalie", seconds: 20, offset: 7 }],
+        });
+        expect(packet).not.toHaveProperty("openIce");
+        expect(JSON.stringify(packet)).not.toContain(sessionId);
+        expect(
+          storage.transactionSync(() =>
+            lifecycle(
+              sql,
+              { guildId, teamId, id },
+              service,
+              iceNow,
+              true,
+              {
+                action: "complete",
+                result: goalieResult(job.quote, 4),
+                cache: false,
+              },
+              storage,
+            ),
+          ),
+        ).toEqual({ state: "complete" });
+        expect(
+          creditBalance(sql, { teamId, userId: null }, iceNow),
+        ).toMatchObject({ used: 1, reserved: 0 });
+        for (const reader of [me, staff])
+          expect(await open(reader, sessionId)).toMatchObject({
+            clips: [{ id, gameId: `ice-goalie-${sessionId}`, reviewed: true }],
+          });
+        expect(await open(other, sessionId)).toMatchObject({
+          upload: false,
+          clips: [],
+        });
+        expect(await submit(staff)).toMatchObject({ clips: [] });
+        expect(gameReplays(sql, me)).toEqual([]);
+        const report = () => evidence(sql, teamId, iceNow, me.personId, false);
+        expect(report().personal).toMatchObject([
+          {
+            key: "postSeal",
+            games: [{ id: `ice-goalie-${sessionId}`, at: event.startsAt }],
+          },
+        ]);
+        expect(report().team).toEqual([]);
+        expect(
+          evidence(sql, teamId, iceNow, other.personId, false).personal,
+        ).toEqual([]);
+        expect(
+          evidence(sql, teamId, iceNow, undefined, true).players,
+        ).toMatchObject([{ id: me.personId }]);
+        sql.exec("DELETE FROM sp_weeks");
+        expect(await open(me, sessionId)).toMatchObject({
+          upload: false,
+          session,
+          clips: [{ id }],
+        });
+        expect(list(me)).toMatchObject([
+          { id: sessionId, goalieCamera: "clips" },
+        ]);
+        expect(list(other)).toEqual([]);
+        challenge(sql, me, `ice-goalie-${sessionId}`);
+        expect(report().personal).toEqual([]);
+        expect(list(me)).toEqual([]);
+      }),
+  );
+
+  it("keeps distinct clips for one drop-in together through review and correction", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { list, me, staff, open, input, staged, submit, service, begin } =
+        iceSetup(storage);
+      const sessionId = list(me).find((s) => s.kind === "drop-in")?.id ?? "";
+      const review = `ice-goalie-${sessionId}`;
+      let before: string | undefined;
+      for (const shift of [0, 80]) {
+        const who = shift ? staff : me;
+        const id = await staged(who, {
+          ...input(sessionId),
+          offset: 7 + shift,
+        });
+        await submit(who, finish(id));
+        const job = begin(id).dispatch;
+        if (!job) throw new Error("Missing session");
+        storage.transactionSync(() =>
+          lifecycle(
+            sql,
+            { guildId, teamId, id },
+            service,
+            iceNow,
+            true,
+            {
+              action: "complete",
+              result: goalieResult(job.quote, 4, shift),
+              cache: false,
+            },
+            storage,
+          ),
+        );
+        const data = honeView(sql, me);
+        const version = data.reviewVersions?.[review];
+        expect(version).toBeTruthy();
+        expect(version).not.toBe(before);
+        before = version;
+        expect(data.evidence?.personal).toMatchObject([
+          { key: "postSeal", games: [{ id: review, seen: shift ? 2 : 1 }] },
+        ]);
+      }
+      expect(await open(staff, sessionId)).toMatchObject({
+        clips: [
+          { gameId: review, reviewed: true },
+          { gameId: review, reviewed: true },
+        ],
+      });
+      challenge(sql, me, review);
+      expect(
+        evidence(sql, teamId, iceNow, me.personId, false).personal,
+      ).toEqual([]);
+      expect(sql.exec("SELECT disputed FROM hone_numbers").toArray()).toEqual([
+        { disputed: 1 },
+        { disputed: 1 },
+      ]);
+    }));
+
+  it.each([true, false])(
+    "keeps the open-ice replay and net feed separate (net first %s)",
+    (netFirst) =>
+      run(async (storage) => {
+        const { sql } = storage;
+        const {
+          list,
+          me,
+          staff,
+          open,
+          input,
+          staged,
+          submit,
+          service,
+          begin,
+          core,
+        } = iceSetup(storage);
+        Object.assign(service, icePolicy(guildId, teamId));
+        const sessionId = list(me)[0]?.id ?? "";
+        const rink = crypto.randomUUID();
+        const reserveRink = () => {
+          const request = { sessionId, id: rink };
+          const quote = storage.transactionSync(() =>
+            iceChange(core, me, { ...request, action: "preview" }),
+          );
+          if (!("confirmation" in quote)) throw new Error("Missing quote");
+          expect(quote).toMatchObject({ duplicate: false, payer: "player" });
+          storage.transactionSync(() =>
+            iceChange(core, me, {
+              ...request,
+              action: "run",
+              confirmation: quote.confirmation,
+            }),
+          );
+        };
+        if (!netFirst) reserveRink();
+        const id = await staged(me, input(sessionId));
+        await submit(me, finish(id));
+        if (netFirst) reserveRink();
+        const camera = begin(id).dispatch;
+        const shared = begin(rink).dispatch;
+        if (!camera || !shared) throw new Error("Missing recording");
+        expect(camera.request.recording).toBeUndefined();
+        expect(shared.request).toMatchObject({
+          sessionId,
+          feeds: [],
+          assignment: { numbers: [] },
+          recording: { view: "pano" },
+        });
+        const q = shared.quote;
+        const seconds = shared.endsAt - shared.startsAt;
+        const result: AnalysisResult = {
+          coverage: {
+            complete: false,
+            mode: "full",
+            seconds,
+            sampledFrames: seconds * 5,
+            intervals: [{ start: 0, end: seconds }],
+          },
+          screening: {
+            windows: Math.ceil(seconds / 8),
+            frames: seconds,
+            reviewedFrames: 0,
+            reviewedSeconds: 0,
+            audited: 0,
+            openaiMicros: 113000,
+            wideMicros: 67800,
+          },
+          clips: [],
+          reviewed: 0,
+          verificationMicros: 0,
+          usage: {
+            ...emptyUsage(),
+            processingMicros: q.processingMicros,
+            recordingMicros: q.recordingMicros,
+            attemptMicros: q.attemptMicros,
+            downloads: q.downloads,
+            downloadMinutes: q.downloadMinutes,
+            footageMinutes: q.footageMinutes,
+            openaiMicros: 113000,
+            anthropicMicros: 0,
+          },
+        };
+        for (const update of [
+          {
+            id: rink,
+            result,
+            replay: { parts: 1, mapped: true },
+            ice: [[3000, 9, 4] as [number, number, number]],
+          },
+          { id, result: goalieResult(camera.quote, 4) },
+        ]) {
+          expect(
+            storage.transactionSync(() =>
+              lifecycle(
+                sql,
+                { guildId, teamId, id: update.id },
+                service,
+                iceNow,
+                true,
+                { action: "complete", cache: false, ...update },
+                storage,
+              ),
+            ),
+          ).toEqual({ state: "complete" });
+        }
+        expect(gameReplays(sql, me)).toMatchObject([
+          { sessionId, id: `game-${rink}` },
+        ]);
+        expect(list(me)[0]).toMatchObject({
+          id: sessionId,
+          goalieCamera: "upload",
+          replay: `game-${rink}`,
+          prints: [{ number: 9, color: 4 }],
+        });
+        expect(await open(staff, sessionId)).toMatchObject({
+          clips: [{ id, state: "complete", reviewed: true }],
+        });
+        expect(creditBalance(sql, { teamId, userId: null }, iceNow).used).toBe(
+          1,
+        );
+        expect(
+          creditBalance(sql, { teamId, userId: me.userId }, iceNow).used,
+        ).toBeGreaterThan(0);
+      }),
+  );
+
+  it("rejects missing, mixed, changed and unauthorized session references without starting a review", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const {
+        me,
+        staff,
+        other,
+        open,
+        input,
+        submit,
+        mock,
+        core,
+        staged,
+        dispatch,
+        list,
+      } = iceSetup(storage);
+      const sessionId = list(me)[0]?.id ?? "";
+      expect(sessionId).toHaveLength(32);
+      const clip = input(sessionId);
+      for (const invalid of [
+        { ...clip, sessionId: undefined },
+        { ...clip, sessionId: "a".repeat(32) },
+        { ...clip, gameId: "game" },
+        { ...clip, expectedSide: "away" },
+        { ...clip, personId: "t-b" },
+        { ...clip, color: undefined },
+        { ...clip, offset: 3600 },
+      ])
+        await expect(
+          submit(me, { ...start(), camera: invalid }),
+        ).rejects.toThrow(InputError);
+      await expect(
+        submit(other, {
+          ...start(),
+          camera: { ...clip, personId: other.personId },
+        }),
+      ).rejects.toThrow(InputError);
+      await expect(
+        submit(staff, { ...start(), camera: { ...clip, personId: "u-a" } }),
+      ).rejects.toThrow(InputError);
+      expect(mock.createMultipartUpload).not.toHaveBeenCalled();
+      const id = await staged(me, clip);
+      iceSchedule(core, (rows) =>
+        rows.map((s) => ({ ...s, surface: "Rink 1" })),
+      );
+      sql.exec(
+        "UPDATE sp_weeks SET version='moved',snapshot=json_set(snapshot,'$.version','moved')",
+      );
+      expect(
+        list(me).some((s) => s.surface === "Rink 1" && s.id !== sessionId),
+      ).toBe(true);
+      expect(await open(me, sessionId)).toMatchObject({
+        games: [],
+        upload: false,
+        clips: [],
+      });
+      await expect(submit(me, finish(id))).rejects.toThrow(InputError);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(sql.exec("SELECT id FROM hone_jobs").toArray()).toEqual([]);
+    }));
+  it("cancels a pending goalie clip if the listing disappears before dispatch", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { me, input, submit, staged, begin, list } = iceSetup(storage);
+      const id = await staged(me, input(list(me)[0]?.id ?? ""));
+      await submit(me, finish(id));
+      sql.exec("DELETE FROM sp_weeks");
+      expect(begin(id)).toEqual({ state: "cancelled" });
+      expect(
+        creditBalance(sql, { teamId, userId: null }, iceNow),
+      ).toMatchObject({ reserved: 0, used: 0 });
+    }));
 
   it("prices a full 75-minute upload against the team even from Stride", () =>
     run(async (storage) => {
@@ -923,64 +1436,7 @@ describe("Behind-net reviews", () => {
           downloads: 0,
           footageMinutes: 1,
         });
-        const result: AnalysisResult = {
-          usage: {
-            ...emptyUsage(),
-            processingMicros: q.processingMicros,
-            attemptMicros: q.attemptMicros,
-            openaiMicros: 14200,
-            anthropicMicros: 0,
-            footageMinutes: 1,
-          },
-          reviewed: 1,
-          verificationMicros: 1200,
-          coverage: {
-            mode: "clips",
-            complete: false,
-            seconds: 20,
-            intervals: [{ start: 7, end: 27 }],
-            sampledFrames: 100,
-          },
-          screening: {
-            windows: 4,
-            frames: 20,
-            reviewedFrames: 6,
-            reviewedSeconds: 12,
-            audited: 0,
-            openaiMicros: 1000,
-            wideMicros: 600,
-          },
-          clips: [
-            {
-              id: "save",
-              angle: "goalie",
-              start: 10,
-              at: 16,
-              end: 22,
-              score: 90,
-              reads: [
-                {
-                  metric: "postSeal",
-                  side: "home",
-                  at: 16,
-                  observed: true,
-                  confidence: 0.95,
-                  sideConfidence: 0.95,
-                  number: 35,
-                  numberConfidence: 0.99,
-                },
-                {
-                  metric: "reset",
-                  side: "home",
-                  at: 18,
-                  observed: false,
-                  confidence: 0.95,
-                  sideConfidence: 0.95,
-                },
-              ],
-            },
-          ],
-        };
+        const result = goalieResult(q);
         const done = { action: "complete" as const, result, cache: false };
         expect(() =>
           storage.transactionSync(() =>

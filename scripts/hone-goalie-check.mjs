@@ -41,14 +41,16 @@ export function checkGoalie(capture) {
         .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
         .waitFor();
       await visitHone(page, "Overview");
-      await add.waitFor();
+      await skill.filter({ hasText: "Finding center" }).waitFor();
+      assert.equal(await add.count(), 0);
       assert.equal(await button("My review").count(), 0);
       assert.notEqual(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
         await heading("Goalie TrainAway");
         await visitHone(page, "Overview");
-        await add.waitFor();
+        await skill.filter({ hasText: "Finding center" }).waitFor();
+        assert.equal(await add.count(), 0);
       }
       await skill.click();
       const second = page.getByRole("option").nth(1);
@@ -76,10 +78,11 @@ export function checkGoalie(capture) {
       await visitHone(page, "Reviews");
       await page.getByText("No goalie footage reviewed.").waitFor();
       await heading("What to watch for");
+      assert.equal(await add.count(), 0);
       await capture(t, "start-findings");
       await setGoalie(page, false);
       await visitHone(page, "Overview");
-      await add.waitFor({ state: "hidden" });
+      await skill.filter({ hasText: "Stops and starts" }).waitFor();
       assert.equal(await skill.textContent(), skater);
       if (t.size[0] === "desktop") {
         await visitHone(page, "TrainAway Training");
@@ -93,7 +96,38 @@ export function checkGoalie(capture) {
         ["position", "goal", "position", "position"],
       );
     }
+    assert.equal(await add.count(), 0);
+    if (staff) {
+      await button("Manage film").click();
+      await page.getByRole("combobox", { name: "Game", exact: true }).waitFor();
+    } else {
+      await visitHone(page, "Open ice");
+      await heading("Stick and Puck");
+      assert.equal(await add.count(), 0);
+      await page.getByRole("button", { name: /^Drop in .*Rink 2/ }).click();
+      await heading("Drop in");
+      await add.waitFor();
+      await capture(t, "drop-in");
+    }
     await add.click();
+    const cameraUrl = new URL(page.url());
+    if (staff) assert.ok(cameraUrl.searchParams.get("game"));
+    else {
+      assert.equal(cameraUrl.searchParams.get("detail"), "b".repeat(32));
+      assert.equal(cameraUrl.searchParams.has("game"), false);
+      await heading("Drop in");
+      await page
+        .getByText(/Kraken Community Iceplex · Rink 2/)
+        .first()
+        .waitFor();
+      await button("Back").click();
+      await heading("Drop in");
+      await add.click();
+    }
+    assert.equal(
+      await page.getByRole("combobox", { name: "Game or practice" }).count(),
+      0,
+    );
     await heading("Behind the net");
     await heading("What to watch for");
     assert.equal(await submit.isDisabled(), true);
@@ -153,7 +187,12 @@ export function checkGoalie(capture) {
     await capture(t, `${id}-game`);
     await heading("Set at release");
     assert.equal(await page.locator(".hr-overall").count(), 0);
-    assert.ok(new URL(page.url()).searchParams.get("game"));
+    assert.equal(
+      new URL(page.url()).searchParams.get("game"),
+      staff
+        ? cameraUrl.searchParams.get("game")
+        : `ice-goalie-${"b".repeat(32)}`,
+    );
     assert.deepEqual(t.errors, []);
   };
 }

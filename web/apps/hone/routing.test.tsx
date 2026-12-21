@@ -123,7 +123,7 @@ describe("Hone navigation", () => {
       { page: "video", detail: "scouting" },
       { page: "camera", game: "practice-three" },
       { page: "video" },
-      { page: "camera" },
+      { page: "camera", detail: "f".repeat(32) },
       {
         page: "watch",
         filters: { subject: "team", game: "g2", topic: "touch" },
@@ -229,6 +229,14 @@ describe("Hone navigation", () => {
     });
     expect(film).toEqual({ page: "video", game: "chosen" });
     expect(camera).toEqual({ page: "camera", game: "chosen" });
+    for (const missing of [
+      {},
+      { game: "chosen", detail: "f".repeat(32) },
+      { detail: "missing" },
+    ])
+      expect(honeEntry({ section: "camera", ...missing })).toEqual({
+        page: "hub",
+      });
     expect(honeHistory(honeHistory([film], camera), "back")).toEqual([film]);
   });
   it.each([false, true])(

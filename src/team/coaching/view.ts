@@ -414,14 +414,22 @@ export function honeView(
       const dates = gameDates(report.personal, reviews).map((g) => g.id);
       const sessions = dates.filter((id) => id.startsWith("ice-"));
       if (sessions.length) {
-        for (const row of sql.exec<{ game: string; revision: number }>(
-          `SELECT ${iceReviewSql} game,j.revision FROM hone_jobs j
-           WHERE j.team_id=? AND j.level='own' AND j.game_id IS NULL
-             AND j.id IN (SELECT substr(value,5) FROM json_each(?))`,
+        for (const row of sql.exec<{
+          game: string;
+          id: string;
+          revision: number;
+        }>(
+          `SELECT ${iceReviewSql} game,j.id,j.revision FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
+           WHERE j.team_id=? AND j.level='own' AND j.game_id IS NULL AND n.person_id=? AND n.disputed=0
+             AND ${iceReviewSql} IN (SELECT value FROM json_each(?)) ORDER BY j.id`,
           a.teamId,
+          a.personId,
           JSON.stringify(sessions),
-        ))
-          snapshots.set(row.game, [row.revision]);
+        )) {
+          const entries = snapshots.get(row.game) ?? [];
+          entries.push(row.id, row.revision);
+          snapshots.set(row.game, entries);
+        }
       }
       data.reviewVersions = Object.fromEntries(
         [...new Set([...dates, ...snapshots.keys()])].map((id) => [

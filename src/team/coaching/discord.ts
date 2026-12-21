@@ -13,6 +13,7 @@ import { personOf } from "../positions";
 import { draftSummary } from "../smartmatch/reasons";
 import { development } from "./development";
 import { awayAction } from "./discord-away";
+import { cameraMenu, cameraPage } from "./discord-camera";
 import {
   button,
   check,
@@ -141,9 +142,7 @@ function hub(c: Training, picker: MessageRows) {
     row(
       c.button("library", "Drill library", group),
       c.button("saved", "Saved drills", group),
-      ...(plus && (c.staff || role === "goalie") && !c.actor.review
-        ? [c.open("Upload goalie clip", "camera")]
-        : []),
+      ...cameraMenu(c),
       c.plan,
       ...(!c.actor.review ? [c.button("usage", "Extra usage")] : []),
     ),
@@ -280,6 +279,8 @@ export function training(
     }
     if (!action) return hub(c, picker);
     if (ice) return iceAction(c, action);
+    if (action === "net-games" || action === "net-game")
+      return cameraPage(c, action);
     if (action === "usage" || action === "usage-month")
       return usagePage(c, action === "usage-month");
     const response =

@@ -166,12 +166,13 @@ export function receivedPart(
 
 type Stale = Pick<Row, "id" | "upload">;
 function prepare(
-  sql: Sql,
+  storage: DurableObjectStorage,
   a: CoachingActor,
   env: Env,
   body: Record<string, unknown>,
   camera = false,
 ): { reply: Start; stale?: Stale[] } {
+  const { sql } = storage;
   const { bytes, level, id: requestId, ceiling } = body;
   const { teamId, guildId, now, userId } = a;
   expectVideo(
@@ -187,7 +188,7 @@ function prepare(
       bytes <= SOURCE_LIMIT,
   );
   expectVideo(camera ? level === "own" : body.camera === undefined);
-  const source = camera ? cameraInput(sql, a, body.camera) : undefined;
+  const source = camera ? cameraInput(storage, a, body.camera) : undefined;
   const metadata = source ? JSON.stringify(source) : null;
   const prior = sql
     .exec<{ id: string; micros: number }>(
@@ -301,7 +302,7 @@ async function start(
 ) {
   const { sql } = storage;
   const { reply, stale } = storage.transactionSync(() =>
-    prepare(sql, a, env, body, camera),
+    prepare(storage, a, env, body, camera),
   );
   if (!stale) return reply;
   const { id } = reply;

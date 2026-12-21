@@ -69,6 +69,15 @@ describe("Rally analysis history", () => {
       game: "older",
     });
     link.mockClear();
+    const cameraSessionId = "e".repeat(32);
+    history({ ...job, goalieCamera: true, gameId: null, cameraSessionId });
+    expect(link).toHaveBeenCalledWith({
+      guild: "server",
+      team: "team",
+      section: "camera",
+      detail: cameraSessionId,
+    });
+    link.mockClear();
     history({ ...job, goalieCamera: true, gameId: null });
     expect(link).not.toHaveBeenCalled();
   });

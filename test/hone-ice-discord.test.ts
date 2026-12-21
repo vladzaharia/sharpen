@@ -247,6 +247,91 @@ it("keeps Going private and optional across both recent session kinds and both a
   await noHold();
 });
 
+it("opens a goalie clip only after choosing a finished game or practice", async () => {
+  const id = "00000000-0000-4000-8000-000000000101";
+  await db((sql) => {
+    sql.exec(
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      team,
+    );
+    sql.exec(
+      `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,kind,source,status,created_at,updated_at)
+      VALUES(?,?,?,?,'America/Los_Angeles','2026-12-20','10:00','Wolves','game','manual','final',1,1)`,
+      id,
+      team,
+      iceNow - 7200,
+      iceNow - 3600,
+    );
+  });
+  const choose = "Choose a game or practice";
+  const dates = "Games and practices";
+  for (const [actor, staff] of [
+    [me, false],
+    [captain, true],
+    [alternate, true],
+  ] as const) {
+    const home = await click(staff ? group : train, actor);
+    expect(home.has("Upload goalie clip")).toBe(false);
+    const menu = await click(home.id(dates), actor);
+    expect(menu.has("Upload goalie clip")).toBe(false);
+    const panel = await pick(menu, choose, "Wolves", actor);
+    link(panel, "Upload goalie clip", staff, { section: "camera", game: id });
+    expect(panel.text).toContain(`<t:${iceNow - 7200}:f>`);
+  }
+  expect((await click(train, peer)).has(dates)).toBe(false);
+  const menu = await click((await click(train)).id(dates));
+  await db((sql) =>
+    sql.exec("UPDATE games SET kind='practice',opponent='' WHERE id=?", id),
+  );
+  expect((await pick(menu, choose, "Wolves")).has("Upload goalie clip")).toBe(
+    false,
+  );
+  const fresh = await click((await click(train)).id(dates));
+  link(await pick(fresh, choose, "Practice"), "Upload goalie clip", false, {
+    section: "camera",
+    game: id,
+  });
+  await db((sql) =>
+    sql.exec("UPDATE games SET status='cancelled' WHERE id=?", id),
+  );
+  expect(
+    (await pick(fresh, choose, "Practice")).has("Upload goalie clip"),
+  ).toBe(false);
+  expect((await click(train)).has(dates)).toBe(false);
+  await noHold();
+});
+
+it("offers a goalie clip on a particular listing to the goalie and C/As only", async () => {
+  await db((sql) =>
+    sql.exec(
+      "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+      team,
+    ),
+  );
+  for (const [actor, staff] of [
+    [me, false],
+    [alternate, true],
+    [captain, true],
+  ] as const) {
+    const scope = staff ? group : train;
+    const menu = await list(actor, scope);
+    expect(menu.has("Upload goalie clip")).toBe(false);
+    for (const kind of ["drop-in", "stick-puck"] as const) {
+      const label = KIND_NAMES[kind];
+      const panel = await session(actor, scope, label);
+      link(panel, "Upload goalie clip", staff, {
+        section: "camera",
+        detail:
+          menu
+            .options("Choose a session")
+            .find((o) => o.label.startsWith(label))?.value ?? "",
+      });
+    }
+  }
+  expect((await session(peer, train)).has("Upload goalie clip")).toBe(false);
+  await noHold();
+});
+
 const ask = async (actor = me, scope = train) =>
   click((await session(actor, scope)).id("Review request"), actor);
 
