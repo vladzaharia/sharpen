@@ -112,7 +112,8 @@ export function History({ desk }: { desk: Desk }) {
         />
       );
     if (job.state !== "complete") return;
-    if (job.goalieCamera)
+    if (job.goalieCamera) {
+      if (!job.gameId) return;
       return (
         <Link
           to="/apps/gameday/team/$view"
@@ -120,9 +121,11 @@ export function History({ desk }: { desk: Desk }) {
           search={scopedSearch(search, guild, {
             team: data.team,
             section: "camera",
+            game: job.gameId,
           })}
         />
       );
+    }
     const game = job.gameId ?? job.id;
     const review = rallyReview(data, game, job.gameId === null);
     if (!review) return;

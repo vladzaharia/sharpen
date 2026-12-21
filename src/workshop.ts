@@ -389,6 +389,7 @@ import {
 import { drainStudies } from "./team/coaching/study-index";
 import { studyAlarm } from "./team/coaching/study-store";
 import {
+  eventAction,
   type MediaAction,
   mediaOperation,
   videoOperation,
@@ -2386,6 +2387,7 @@ export class Workshop extends DurableObject<Env> {
     surface: HoneSurface,
     team: unknown,
     body?: Record<string, unknown>,
+    game?: string,
   ) {
     let denied = true;
     try {
@@ -2393,6 +2395,10 @@ export class Workshop extends DurableObject<Env> {
       const who = this.honeActor(actor, surface, team);
       denied = false;
       const result = coachingPanel(this.ctx.storage, who, body);
+      if (!body && game && result.plus && "practice" in result) {
+        const action = eventAction(this.ctx.storage.sql, who, this.env, game);
+        if (action) result.eventAction = action;
+      }
       if (who.admin && result.plus && !who.review)
         return {
           result: {

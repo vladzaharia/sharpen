@@ -65,8 +65,12 @@ function GameEvents({ game, now }: { game: Game; now: number }) {
 }
 
 function CurrentGameFilm({ props }: { props: ScreenProps }) {
-  const { game } = props;
-  const authorized = useCurrentFilmAccess(game.teamId, true);
+  const { game, time } = props;
+  const authorized = useCurrentFilmAccess(
+    game.teamId,
+    true,
+    time.nowMs >= game.endsAt * 1000 ? game.id : undefined,
+  );
   return authorized && game.film ? (
     <GameFilm props={props} film={game.film} />
   ) : null;
@@ -91,7 +95,14 @@ export function GameExtras({ props }: { props: ScreenProps }) {
     gameTeam(game)?.hone === "plus";
   return (
     <div className="gd-game-extras" key={game.id}>
-      {filmAccess && <HoneFooter team={team} game={game.id} staff />}
+      {filmAccess && (
+        <HoneFooter
+          team={team}
+          game={game.id}
+          staff
+          ended={now >= game.endsAt}
+        />
+      )}
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
       {game.film && filmAccess && <CurrentGameFilm props={props} />}

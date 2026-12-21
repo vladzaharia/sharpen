@@ -164,18 +164,24 @@ export function honeHistory(
 }
 
 export type HubData = HoneData & { csrf: string; guildId: string };
-export function honeQuery(guild: string, team: string, staff: boolean) {
+export function honeQuery(
+  guild: string,
+  team: string,
+  staff: boolean,
+  game?: string,
+) {
   return queryOptions({
     queryKey: [
       ...workspaceKey(guild),
       staff ? "gameday" : "player",
       "hone",
       team,
+      ...(game ? ["game", game] : []),
     ],
     queryFn: ({ signal }) =>
       get<HubData>(staff ? "/api/gameday/hone" : "/api/player/hone", {
         guild,
-        values: { team },
+        values: { team, ...(game && { game }) },
         signal,
       }),
     enabled: !!team,

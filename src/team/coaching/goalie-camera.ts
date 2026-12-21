@@ -96,6 +96,27 @@ function games(sql: Sql, a: CoachingActor, game?: string, target?: string) {
   });
 }
 
+function eligiblePlayer(
+  sql: Sql,
+  a: CoachingActor,
+  game: GameRow,
+  personId: string,
+) {
+  return (
+    filmPeople(sql, game).has(personId) &&
+    visiblePlayers(sql, a.userId, [personId]).has(personId)
+  );
+}
+
+export function playerCameraGame(sql: Sql, a: CoachingActor, id: string) {
+  cameraPermission(sql, a);
+  if (a.staff || !a.personId) return;
+  // The destination selects from the bounded list, even if a direct upload
+  // could still finish for a game that has since fallen out of that list.
+  const game = games(sql, a).find((g) => g.id === id);
+  if (game && eligiblePlayer(sql, a, game, a.personId)) return game;
+}
+
 export function cameraOptions(
   sql: Sql,
   who: CoachingActor,
@@ -178,9 +199,7 @@ export function cameraInput(sql: Sql, a: CoachingActor, raw: unknown): Camera {
   const { gameId, offset, seconds, personId, number, expectedSide } = input;
   const g = games(sql, a, gameId, personId)[0];
   expectVideo(
-    g &&
-      filmPeople(sql, g).has(personId) &&
-      visiblePlayers(sql, a.userId, [personId]).has(personId),
+    g && eligiblePlayer(sql, a, g, personId),
     "Choose a completed goalie game or practice.",
   );
   const duration = g.ends_at - g.starts_at;

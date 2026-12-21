@@ -55,6 +55,7 @@ export type Recap = Review & {
   official: GameLine | null;
 };
 export type HoneData = {
+  eventAction?: { game: string; section: "video" | "camera" };
   learning?: Learning;
   studyKits?: StudyKits[];
   team: string;

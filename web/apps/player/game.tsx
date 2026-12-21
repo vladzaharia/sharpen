@@ -721,7 +721,9 @@ function GameBody({
     active || extras || report?.highlights || (lineupFirst && published);
   const side = active || (!lineupFirst && published) || report?.skaters;
   // A recording can arrive without a published lineup or a box score.
-  const coaching = team && !cancelled && <PlayerCoach row={row} />;
+  const coaching = team && !cancelled && (
+    <PlayerCoach row={row} ended={now >= row.endsAt} />
+  );
   const trip = !data.ask &&
     (active || state === "ended" || state === "final") && (
       <PhoneButton

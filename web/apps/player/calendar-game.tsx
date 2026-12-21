@@ -171,7 +171,7 @@ function CalendarGameReply({
               </span>
               <ChevronRight size={17} aria-hidden />
             </GameDetailsLink>
-            {!cancelled && <PlayerCoach row={row} />}
+            {!cancelled && <PlayerCoach row={row} ended={now >= row.endsAt} />}
             {!cancelled && row.kind === "practice" && (
               <TrainingLink teamId={row.teamId} ended={!active} />
             )}

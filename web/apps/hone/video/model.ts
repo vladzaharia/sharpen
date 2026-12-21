@@ -23,6 +23,25 @@ export type Target = {
   depth?: "medium" | "deep";
 };
 export type Game = VideoOptions["games"][number];
+/** Only an unscoped visit may default to the latest game. Resolve the ID
+ * against the destination's current options on every refresh. */
+export function selectedGame(games: Game[], id?: string) {
+  if (id === undefined) return games[0];
+  const matches = games.filter((g) => g.id === id);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// A goalie camera has a narrower fixture window than team film. Player
+// eligibility still comes from the separate authorized camera read.
+export function cameraGame({ kind, startsAt, endsAt }: Game) {
+  const seconds = endsAt - startsAt;
+  return (
+    ["game", "playoff", "practice"].includes(kind) &&
+    seconds >= 1 &&
+    seconds <= 10800
+  );
+}
+
 export const gameTitle = (game: Game) =>
   game.opponent.trim() ||
   (game.kind === "scrimmage"

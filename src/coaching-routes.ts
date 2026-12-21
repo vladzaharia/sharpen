@@ -157,7 +157,17 @@ export async function coachingRoute(
       return bad("Upload unavailable.", 403);
     return success(reply.result);
   }
-  const result = await workshop.honePanel(actor, surface, team, body);
+  const games =
+    method === "GET" && surface !== "team" && session.audience !== "review"
+      ? url.searchParams.getAll("game")
+      : [];
+  const result = await workshop.honePanel(
+    actor,
+    surface,
+    team,
+    body,
+    games.length === 1 ? games[0] : undefined,
+  );
   if (result.error) return bad(result.error, result.denied ? 403 : 400);
   return success({ ...result.result, csrf, guildId });
 }

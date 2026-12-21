@@ -39,7 +39,10 @@ import type {
   AnalysisResult,
   GoalieInput,
 } from "../src/team/coaching/video-api";
-import { mediaOperation } from "../src/team/coaching/video-service";
+import {
+  eventAction,
+  mediaOperation,
+} from "../src/team/coaching/video-service";
 import type { CoachingActor } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -726,6 +729,79 @@ describe("Behind-net reviews", () => {
     }
     return { submit, staged, mock, dispatch, schedule, service };
   }
+  it("limits calendar shortcuts to eligible finished games and the viewer’s current access", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { service } = setup(storage);
+      const action = (who: CoachingActor) =>
+        eventAction(sql, who, service, "game");
+      for (const who of [actor, goalie]) {
+        expect(action(who)).toEqual({
+          game: "game",
+          section: who.staff ? "video" : "camera",
+        });
+        for (const flags of [
+          { admin: true },
+          { review: true },
+          { readOnly: true },
+        ])
+          expect(action({ ...who, ...flags })).toBeUndefined();
+        expect(
+          eventAction(sql, who, { ...service, HONE_PROCESSING: "off" }, "game"),
+        ).toBeUndefined();
+      }
+      expect(action(user)).toBeUndefined();
+      for (const kind of ["playoff", "practice", "scrimmage"]) {
+        sql.exec("UPDATE games SET kind=? WHERE id='game'", kind);
+        expect(action(actor)?.section).toBe("video");
+        expect(action(goalie)?.section).toBe(
+          kind === "scrimmage" ? undefined : "camera",
+        );
+      }
+      sql.exec("UPDATE games SET kind='game' WHERE id='game'");
+      for (const change of [
+        "opponent='TBD'",
+        "ends_at=starts_at+10801",
+        "ends_at=starts_at",
+        "ends_at=ends_at+3700",
+        "starts_at=starts_at-180*86400,ends_at=ends_at-180*86400",
+        "archived_at=1",
+        "status='cancelled'",
+        "status='postponed'",
+        "status='forfeit'",
+      ]) {
+        sql.exec(`UPDATE games SET ${change} WHERE id='game'`);
+        expect(action(actor)).toBeUndefined();
+        expect(action(goalie)).toBeUndefined();
+        sql.exec(
+          "UPDATE games SET opponent='Wolves',ends_at=?,starts_at=?,archived_at=NULL,status='final' WHERE id='game'",
+          now - 3600,
+          now - 7200,
+        );
+      }
+      sql.exec(
+        "INSERT INTO attendance(game_id,person_id,status,source,recorded_by,recorded_at) VALUES('game','t-a','no_show','roll-call','test',1)",
+      );
+      expect(action(goalie)).toBeUndefined();
+    }));
+
+  it("only hands off games inside the destination’s most recent 80 rows", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { service } = setup(storage);
+      sql.exec(
+        `WITH RECURSIVE newer(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM newer WHERE i<80)
+        INSERT INTO games (id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        SELECT 'newer-'||i,'t',?1+i,?1+i+1200,'America/Los_Angeles','2030-01-20','02:00','Wolves','manual','final',0,0 FROM newer`,
+        now - 3600,
+      );
+      for (const who of [actor, goalie])
+        expect(eventAction(sql, who, service, "game")).toBeUndefined();
+      sql.exec("UPDATE games SET status='cancelled' WHERE id='newer-80'");
+      for (const who of [actor, goalie])
+        expect(eventAction(sql, who, service, "game")).toBeDefined();
+    }));
+
   it.each([false, true])(
     "automatically starts one private review on finish, even on retries (staff %s)",
     (staff) =>

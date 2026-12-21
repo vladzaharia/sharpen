@@ -261,21 +261,24 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
     }),
   );
 }
-export function videoOptions(
-  sql: Sql,
-  a: CoachingActor,
-  env: Runtime & { LEAGUE_SOURCES_OFF?: string },
-): VideoOptions {
+export function videoGames(sql: Sql, a: CoachingActor) {
   mediaPermission(sql, a);
-  const rows = sql
+  return sql
     .exec<GameRow>(
       `SELECT * FROM games WHERE team_id=? AND status IN ('scheduled','final')
-    AND archived_at IS NULL AND ends_at<=? AND starts_at>=? AND ends_at>starts_at ORDER BY starts_at DESC LIMIT 80`,
+    AND archived_at IS NULL AND ends_at<=? AND starts_at>=? AND ends_at>starts_at ORDER BY starts_at DESC,id LIMIT 80`,
       a.teamId,
       a.now,
       a.now - 180 * 86400,
     )
     .toArray();
+}
+export function videoOptions(
+  sql: Sql,
+  a: CoachingActor,
+  env: Runtime & { LEAGUE_SOURCES_OFF?: string },
+): VideoOptions {
+  const rows = videoGames(sql, a);
   const suggestions = gameJerseys(
     sql,
     a,
