@@ -11,11 +11,12 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from test_processor import Offline, request
+from test_vision_evidence import proposal
+
 import vision
 from processor.contract import JobError
 from reviewer.contract import Record, settings
-from test_processor import Offline, request
-from test_vision_evidence import proposal
 from vision.index import coverage
 from vision.selection import select
 
@@ -39,7 +40,7 @@ class PacketTests(Offline):
             patch("vision._export", return_value=[]) as encode,
         ):
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
-            job = request(level="medium", maxClips=3, openaiMicros=54000, anthropicMicros=108000)
+            job = request(level="medium", maxClips=3, openaiMicros=54000, anthropicMicros=5400)
             self.assertEqual(api.run(job), 202)
             state = api.finish()
             self.assertEqual(state["state"], "complete", state)
@@ -52,7 +53,12 @@ class PacketTests(Offline):
             self.assertFalse(state["cache"])
 
     def medium(
-        self, count: int = 2, *, cached: bool = True, expected: int | None = None, **changes: object
+        self,
+        count: int = 2,
+        *,
+        cached: bool = True,
+        expected: int | None = None,
+        **changes: object,
     ) -> bytes:
         process = vision.process
 
@@ -123,7 +129,7 @@ class PacketTests(Offline):
             "clips": [],
             "reviewed": 1,
             "openaiMicros": 1900,
-            "anthropicMicros": 3800,
+            "anthropicMicros": 190,
         }
         self.medium(cached=False)
 
@@ -148,6 +154,7 @@ class PacketTests(Offline):
             self.assertEqual(state["state"], "complete", state)
             self.assertEqual(state["downloads"], 0)
             self.assertEqual(state["reviewed"], 1)
+            self.assertEqual((state["openaiMicros"], state["anthropicMicros"]), (1900, 190))
             self.assertEqual(state["clips"][0]["id"], "extra-1")
             self.assertFalse(state["cache"])
             self.assertNotIn("replay", state)

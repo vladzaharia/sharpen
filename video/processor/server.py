@@ -34,7 +34,9 @@ class Server(ThreadingHTTPServer):
         self.root = root.resolve()
         (self.root / "raw").mkdir(mode=0o700)
         self.lock = Condition()
-        self.status: Record = {"state": "empty"}
+        # Version 2 understands timeline screening and the reduced independent
+        # review allowance, including upgrades with no new screening pass.
+        self.status: Record = {"state": "empty", "protocol": 2}
         self.worker: Thread | None = None
         self._closing = False
         self._key: str | None = None

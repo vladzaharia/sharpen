@@ -154,6 +154,10 @@ def _run(
     limit = job["maxClips"]
     offered = candidates[:limit]
     options = {k: job[k] for k in REVIEW_FIELDS if k in job}
+    # A previously issued job expects a pair on every clip and has no
+    # conditional-check receipt. Honor that contract with the cheaper checker.
+    if receipt is None and job["anthropicMicros"] == limit * 36_000:
+        options["pairedReview"] = True
     if receipt is not None:
         offered = review_order(offered)
         options["measureReview"] = True
@@ -209,6 +213,7 @@ def _run(
         **({"highlights": moments} if moments else {}),
         **({"puckPaths": paths} if paths else {}),
         "reviewed": result["reviewed"],
+        **({"crossChecks": result["crossChecks"]} if "crossChecks" in result else {}),
         **({"screening": receipt} if receipt is not None else {}),
         "cache": cached > 0,
         **({"cachedClips": cached} if cached else {}),

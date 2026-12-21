@@ -70,11 +70,12 @@ class Highlights(unittest.TestCase):
                         "highlights": [dict(self.expected, kind=kind)],
                         "reviewed": 1,
                         "openaiMicros": 3931,
-                        "anthropicMicros": 7080,
+                        "anthropicMicros": 354,
                     },
                 )
                 self.assertEqual(
-                    [row[0] for row in v.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+                    [row[0] for row in v.calls],
+                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
                 )
 
     def test_no_mutation_or_link_to_coaching_decision(self) -> None:
@@ -139,8 +140,21 @@ class Highlights(unittest.TestCase):
             bad = {**good, **change}
             for a, b in ((good, bad), (bad, good)):
                 with self.subTest(change=change, first=a == good):
+                    self.v.calls.clear()
                     self.v.answers(a, b)
-                    self.assertNotIn("highlights", self.v.run_review())
+                    result = self.v.run_review()
+                    self.assertNotIn("highlights", result)
+                    self.assertEqual(result["reviewed"], 1)
+                    self.assertEqual(result["openaiMicros"], 3931)
+                    expected = [OPENAI + "/input_tokens", OPENAI]
+                    if a == good:
+                        expected.extend([ANTHROPIC + "/count_tokens", ANTHROPIC])
+                        self.assertNotIn("crossChecks", result)
+                        self.assertEqual(result["anthropicMicros"], 354)
+                    else:
+                        self.assertEqual(result["crossChecks"], 0)
+                        self.assertEqual(result["anthropicMicros"], 0)
+                    self.assertEqual([c[0] for c in self.v.calls], expected)
         self.v.answers(vote(quality=65, relevance=75, event=event(confidence=95)))
         self.assertEqual(self.v.run_review()["highlights"], [self.expected])
 
@@ -179,8 +193,14 @@ class Highlights(unittest.TestCase):
             ),
         ):
             with self.subTest(malformed=malformed):
+                self.v.calls.clear()
                 self.v.answers(vote(event=malformed))
-                self.assertNotIn("highlights", self.v.run_review())
+                result = self.v.run_review()
+                self.assertNotIn("highlights", result)
+                self.assertEqual(result["crossChecks"], 0)
+                self.assertEqual(
+                    [c[0] for c in self.v.calls], [OPENAI + "/input_tokens", OPENAI]
+                )
         self.v.answers(vote(event=event(), events=[event(kind="shot")]))
         self.assertNotIn("highlights", self.v.run_review())
 
@@ -200,30 +220,44 @@ class Highlights(unittest.TestCase):
             dict(v.clip, id="next"),
             dict(v.clip, id="unfunded"),
         ]
-        options = dict(v.options, maxClips=4, openaiMicros=72000, anthropicMicros=144000)
+        # Each Haiku call costs 354.1 microdollars before rounding.
+        v.responses[ANTHROPIC + "/count_tokens"]["input_tokens"] = 2341
+        v.responses[ANTHROPIC]["usage"] = {"input_tokens": 2341, "output_tokens": 240}
+        options = dict(v.options, maxClips=4, openaiMicros=72000, anthropicMicros=7200)
         result = review(clips, v.root, options, transport=v.send)
         self.assertEqual(result["highlights"], [self.expected, dict(self.expected, id="next")])
         self.assertEqual(result["reviewed"], 2)
-        self.assertEqual(len(v.calls), 6)
+        self.assertEqual(len(v.calls), 8)
+        self.assertEqual(result["anthropicMicros"], 2 * 355)
 
     def test_scope_cannot_be_overridden_by_clip_or_response(self) -> None:
         v = self.v
         v.clip.update(kind="game", level="own", event=event())
-        v.answers(vote(event=event()))
-        for level, kind, angle in (
-            ("own", "practice", "rink"),
-            ("own", "game", "goalie"),
-            ("medium", "game", "rink"),
-            ("deep", "playoff", "rink"),
+        for level, kind, angle, row in (
+            ("own", "practice", "rink", read("touch", "session")),
+            ("own", "game", "goalie", read("hold")),
+            ("medium", "game", "rink", read("scout0")),
+            ("deep", "playoff", "rink", read("scout0")),
         ):
             with self.subTest(level=level, kind=kind, angle=angle):
                 v.options.update(level=level, kind=kind)
                 v.clip["angle"] = angle
                 v.calls.clear()
+                v.answers(vote(event=event()))
                 result = v.run_review()
                 self.assertEqual(result["reviewed"], 1)
                 self.assertNotIn("highlights", result)
-                _, first, second = [call[2] for call in v.calls]
+                self.assertEqual(result["crossChecks"], 0)
+                self.assertEqual([c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI])
+                # A valid coaching read can trigger verification, never unlock an event.
+                v.calls.clear()
+                phase = "drill" if kind == "practice" else "live"
+                v.answers(vote(row, phase=phase, event=event()))
+                checked = v.run_review()
+                self.assertNotIn("highlights", checked)
+                self.assertNotIn("crossChecks", checked)
+                self.assertEqual(checked["clips"][0]["reads"][0]["metric"], row["metric"])
+                _, first, _, second = [call[2] for call in v.calls]
                 self.assertNotIn("event", first["text"]["format"]["schema"]["properties"])
                 self.assertNotIn(
                     "event", second["output_config"]["format"]["schema"]["properties"]
@@ -256,7 +290,7 @@ class Highlights(unittest.TestCase):
             result["highlights"],
             [dict(self.expected, before=source[4], at=source[5], after=source[-1])],
         )
-        _, a, b = [c[2] for c in v.calls]
+        _, a, _, b = [c[2] for c in v.calls]
         left = a["input"][0]["content"][1:]
         right = b["messages"][0]["content"][1:]
         self.assertEqual(
@@ -310,6 +344,7 @@ class Highlights(unittest.TestCase):
         self.assertEqual(q.frames, images)
         self.assertLessEqual(q.input_bound(), INPUT_LIMIT)
         v.responses[OPENAI + "/input_tokens"]["input_tokens"] = INPUT_LIMIT
+        v.responses[ANTHROPIC + "/count_tokens"]["input_tokens"] = INPUT_LIMIT
         for url in (OPENAI, ANTHROPIC):
             v.responses[url]["usage"] = {
                 "input_tokens": INPUT_LIMIT,
@@ -319,9 +354,10 @@ class Highlights(unittest.TestCase):
         result = v.run_review()
         self.assertEqual(result["highlights"][0]["kind"], "goal")
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18000, 36000))
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (18000, 36000))
-        count, a, b = [row[2] for row in v.calls]
+        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18000, 1800))
+        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (18000, 1800))
+        count, a, check, b = [row[2] for row in v.calls]
+        self.assertEqual(check["output_config"], b["output_config"])
         self.assertEqual((a["max_output_tokens"], b["max_tokens"]), (600, 600))
         self.assertEqual(count["text"], a["text"])
         self.assertTrue(a["text"]["format"]["strict"])

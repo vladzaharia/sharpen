@@ -24,7 +24,7 @@ from vision.screen import Still, Window
 ORIGIN = 1_000
 DEADLINE = ORIGIN + 10_800
 SCOUTS = (("medium", 40), ("deep", 60))
-PAIR = [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+PAIR = [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC]
 
 
 def screened(level: str, count: int, seconds: int = 5400) -> Record:
@@ -39,7 +39,7 @@ def screened(level: str, count: int, seconds: int = 5400) -> Record:
         maxClips=count,
         screenWindows=windows,
         openaiMicros=count * 18000 + screening,
-        anthropicMicros=count * 36000 + screening,
+        anthropicMicros=count * 1800 + screening,
     )
 
 
@@ -151,7 +151,8 @@ class ScreenClockTests(TestCase):
         transport.assert_not_called()
         # A longer, ineligible context must not consume time or stop the eligible pair.
         skipped = {**candidate(self.root, 400), "tracks": []}
-        with patch("reviewer.monotonic", return_value=last):
+        # With exactly 195, 162, 98 and 65 seconds left, each request may start.
+        with patch("reviewer.monotonic", side_effect=[last, last + 33, last + 97, last + 130]):
             result = reviewer.review(
                 [skipped, proposal], self.root, options, transport=transport
             )
@@ -204,7 +205,7 @@ class ScreenClockTests(TestCase):
                 patch("processor.screening.monotonic", return_value=ORIGIN + 5400),
                 patch(
                     "reviewer.monotonic",
-                    side_effect=[ORIGIN + 5400] * 3 + [ORIGIN + 6000] * 3 + [last] * 4,
+                    side_effect=[ORIGIN + 5400] * 4 + [ORIGIN + 6000] * 4 + [last] * 5,
                 ),
                 patch("processor.job.acquire", return_value=[]),
                 patch("vision.process", side_effect=scan),
@@ -225,9 +226,10 @@ class ScreenClockTests(TestCase):
                 self.assertTrue(callable(options["scoutUntil"]))
                 self.assertEqual(calls, PAIR * 3)
                 self.assertEqual(result["reviewed"], 3)
+                self.assertNotIn("crossChecks", result)
                 self.assertEqual([c["id"] for c in result["clips"]], ["cut-10", "cut-130"])
                 receipt = result["screening"]
                 self.assertEqual((receipt["frames"], receipt["windows"]), (5400, 675))
                 self.assertEqual(receipt["reviewedSeconds"], 30)
                 self.assertEqual(result["openaiMicros"], 169 + 3 * 1900)
-                self.assertEqual(result["anthropicMicros"], 169 + 3 * 3800)
+                self.assertEqual(result["anthropicMicros"], 169 + 3 * 190)

@@ -21,7 +21,7 @@ from reviewer.contract import Record, Scope, topics
 from reviewer.evidence import Track, tracks
 from reviewer.frames import _jpeg
 from reviewer.packet import INPUT_LIMIT, OUTPUT_LIMIT, Packet, packet
-from reviewer.providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, _requests
+from reviewer.providers import ANTHROPIC_LIMIT, OPENAI, OPENAI_LIMIT, _requests
 from vision import _evidence
 from vision.detail import review_detail
 from vision.media import US
@@ -137,7 +137,7 @@ class ScreenFocusTests(unittest.TestCase):
 
     def test_all_levels_prioritize_only_existing_views_without_marking_requests(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 36_000))
+        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 1_800))
         actors = [Track({0, 7}, {0, 7}, None, set())]
         for level, kind, legacy_times in (
             ("own", "game", [0, 1, 2, 4, 7]),
@@ -262,4 +262,6 @@ class ScreenFocusTests(unittest.TestCase):
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(result["clips"], [])
         self.assertNotIn("highlights", result)
-        self.assertEqual(len(v.calls), 3)
+        self.assertEqual(result["crossChecks"], 0)
+        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (3931, 0))
+        self.assertEqual([c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI])

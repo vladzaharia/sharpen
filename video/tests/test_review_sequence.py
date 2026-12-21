@@ -48,7 +48,7 @@ class SequenceDeliveryTests(unittest.TestCase):
         (clip,) = result["clips"]
         (row,) = clip["reads"]
         stops = [row["sequence"]["before"], row["at"], row["sequence"]["after"]]
-        _, first, second = [call[2] for call in video.calls]
+        _, first, _, second = [call[2] for call in video.calls]
         a = first["input"][0]["content"][1:4]
         b = second["messages"][0]["content"][1:4]
         ordinals = [_jpeg(base64.b64decode(f["source"]["data"])) for f in b]
@@ -66,7 +66,9 @@ class SequenceTests(unittest.TestCase):
         video.images(TIMES)
         for actor in video.clip["tracks"]:
             actor.update(
-                observations=[{"at": t} for t in TIMES], sideEvidence=TIMES, numberEvidence=TIMES
+                observations=[{"at": t} for t in TIMES],
+                sideEvidence=TIMES,
+                numberEvidence=TIMES,
             )
         self.row = read(before=1, decision=3, after=5)
         video.answers(vote(self.row))
@@ -98,8 +100,11 @@ class SequenceTests(unittest.TestCase):
             vote(read(side="session", before=decision - 1, decision=decision, after=len(sent)))
         )
         result = video.run_review()
-        self.assertEqual([c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
-        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (3931, 7080))
+        self.assertEqual(
+            [c[0] for c in video.calls],
+            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+        )
+        self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (3931, 354))
         (row,) = self.published(result)
         self.assertEqual(row["at"], source[5])
         self.assertEqual(row["sequence"], {"before": source[4], "after": source[-1]})
@@ -207,7 +212,10 @@ class SequenceTests(unittest.TestCase):
             {"before": 0.5, "after": 2},
             {"before": 0, "after": math.nextafter(2, 0)},
         ):
-            with self.subTest(sequence=bad), self.assertRaisesRegex(JobError, "^invalid_result$"):
+            with (
+                self.subTest(sequence=bad),
+                self.assertRaisesRegex(JobError, "^invalid_result$"),
+            ):
                 result["clips"][0]["reads"][0]["sequence"] = bad
                 self.published(result)
         for change in (
@@ -216,7 +224,10 @@ class SequenceTests(unittest.TestCase):
             {"confidence": 0.79},
             {"sideConfidence": 0.89},
         ):
-            with self.subTest(change=change), self.assertRaisesRegex(JobError, "^invalid_result$"):
+            with (
+                self.subTest(change=change),
+                self.assertRaisesRegex(JobError, "^invalid_result$"),
+            ):
                 result["clips"][0]["reads"][0] = {**original, **change}
                 self.published(result)
         self.check.assert_not_called()
@@ -236,7 +247,7 @@ class SequenceTests(unittest.TestCase):
         first = self.video.clip
         second = dict(first, id="next", detailAt=math.nextafter(TIMES[2], 0))
         report = {"intervals": [{"start": 0, "end": 4}]}
-        job = request(kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=72000)
+        job = request(kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=3600)
         with (
             patch("processor.job._candidates", return_value=(report, [first, second], None)),
             patch("reviewer.review") as review,

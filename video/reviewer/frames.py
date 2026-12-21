@@ -19,7 +19,7 @@ class Frame:
 
     @property
     def patches(self) -> int:
-        # Sonnet 5.5, native 28x28 patches rounded up independently per axis.
+        # Claude visual tokens, 28x28 patches rounded up independently per axis.
         return ((self.width + 27) // 28) * ((self.height + 27) // 28)
 
 

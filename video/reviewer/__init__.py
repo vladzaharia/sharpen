@@ -7,10 +7,10 @@ from functools import partial
 from pathlib import Path
 from time import monotonic
 
-from .contract import Record, ReviewError, settings, topics
-from .evidence import batch_scope, consensus, repeated, tracks
+from .contract import Record, ReviewError, Scope, settings, topics
+from .evidence import batch_scope, candidates, consensus, repeated, tracks
 from .frames import eligible, frames
-from .highlights import highlight
+from .highlights import candidate_event, highlight
 from .packet import packet
 from .providers import ANTHROPIC_LIMIT, OPENAI_LIMIT, Meters, Transport, post
 
@@ -22,6 +22,14 @@ def _remaining(until: float | None, needed: int) -> None:
         raise ReviewError("timeout")
 
 
+def _candidate(
+    scope: Scope, registry: dict[str, Record], angle: str, count: int, answer: Record
+) -> bool:
+    return bool(candidates(answer, scope, registry, angle, count)) or candidate_event(
+        scope, angle, count, answer
+    )
+
+
 def review(
     clips: list[Record],
     output_dir: str | os.PathLike[str],
@@ -31,7 +39,8 @@ def review(
 ) -> Record:
     """Review the funded prefix of vision.process output in its original order.
 
-    reviewed counts paid pairs, including abstentions. A ReviewError with
+    reviewed counts primary reviews including abstentions. crossChecks, if
+    different, counts paid independent reviews. A ReviewError with
     uncertain=True must retain the reservation, even if one meter is known.
     Transport receives (url, headers, JSON object) and returns a JSON object.
     """
@@ -75,8 +84,8 @@ def review(
             ):
                 continue
             question = packet(scope, clip, sequence, registry, actors)
-            # One token preflight and two independently metered providers,
-            # each with a 60-second transport timeout. Do not start a pair
+            # Reserve for two independent 30s counts and 60s generations,
+            # with 15 seconds in reserve. Do not start a pair
             # that cannot fit, or retry an interrupted pair.
             until = (
                 options["scoutUntil"](result, clip)
@@ -87,7 +96,13 @@ def review(
                 if reviewed:
                     break
                 raise ReviewError("timeout")
-            answers = meters.ask(question, options, transport, partial(_remaining, until))
+            answers = meters.ask(
+                question,
+                options,
+                transport,
+                partial(_remaining, until),
+                partial(_candidate, scope, registry, clip["angle"], len(question.frames)),
+            )
             reviewed += 1
             if options.get("measureReview") is True:
                 measurements.append((clip["id"], len(question.frames)))
@@ -110,6 +125,7 @@ def review(
         "clips": result,
         **({"highlights": highlights} if highlights else {}),
         "reviewed": reviewed,
+        **({"crossChecks": meters.checks} if meters.checks != reviewed else {}),
         **({"measurements": measurements} if options.get("measureReview") is True else {}),
         "openaiMicros": meters.openai,
         "anthropicMicros": meters.anthropic,

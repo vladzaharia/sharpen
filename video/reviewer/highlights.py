@@ -58,6 +58,10 @@ def _vote(answer: Record | None, count: int) -> tuple[str, int, int, int] | None
     return event["kind"], refs[0], refs[1], refs[2]
 
 
+def candidate_event(scope: Scope, angle: str, count: int, answer: Record) -> bool:
+    return highlights_enabled(scope, angle) and _vote(answer, count) is not None
+
+
 def highlight(
     scope: Scope,
     clip: Record,

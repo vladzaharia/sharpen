@@ -184,7 +184,7 @@ class SweaterTests(unittest.TestCase):
             self.anonymous(self.clip())
             self.video.options["numbers"] = []
             self.anonymous(self.clip())
-        self.assertEqual(len(self.video.calls), 12)
+        self.assertEqual(len(self.video.calls), 16)
 
     def test_one_partner_with_the_wrong_or_missing_color_invalidates_the_whole_unit(
         self,
@@ -361,9 +361,9 @@ class SweaterTests(unittest.TestCase):
         )
         v.answers(vote(actor))
         self.assertEqual(v.reads()[0]["number"], 23)
-        self.assertEqual(len(v.calls), 3)
+        self.assertEqual(len(v.calls), 4)
         self.assertEqual(v.calls[1][2]["input"][0]["content"][0]["text"], q.prompt)
-        self.assertEqual(v.calls[2][2]["messages"][0]["content"][0]["text"], q.prompt)
+        self.assertEqual(v.calls[3][2]["messages"][0]["content"][0]["text"], q.prompt)
 
 
 class CompetitionTests(unittest.TestCase):

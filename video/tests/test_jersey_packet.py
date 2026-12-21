@@ -77,9 +77,11 @@ class JerseyPacketTests(unittest.TestCase):
         result = video.run_review()
         self.assertEqual(result["reviewed"], 1)
         self.assertEqual(
-            [c[0] for c in video.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+            [c[0] for c in video.calls],
+            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
         )
-        preflight, first, second_body = [c[2] for c in video.calls]
+        preflight, first, second_count, second_body = [c[2] for c in video.calls]
+        self.assertEqual(second_count["messages"], second_body["messages"])
         self.assertEqual(preflight["input"], first["input"])
         left = first["input"][0]["content"]
         right = second_body["messages"][0]["content"]

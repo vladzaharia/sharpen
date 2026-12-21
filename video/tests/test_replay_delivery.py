@@ -10,13 +10,14 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
-from livebarn import Quote, Recording
-from processor.director import Observation, direct_replay
-from reviewer.contract import Record
 from test_panorama import _movie
 from test_processor import AUTH, FEED, START, Local, Offline, request
 from test_processor_charges import authorize, pending, quoted, recording
 from test_replay_encoder import decode, inspect, synthetic
+
+from livebarn import Quote, Recording
+from processor.director import Observation, direct_replay
+from reviewer.contract import Record
 from vision import media
 from vision.tracking import Observer
 
@@ -233,10 +234,13 @@ class ReplayDeliveryTests(Offline):
                 [0, 500_000, 1_000_000, 1_500_000],
             )
             self.assertEqual(sum(row[4] is not None for row in normal), 15)
-            self.assertEqual((result["downloads"], result["reviewed"], result["clips"]), (2, 0, []))
+            self.assertEqual(
+                (result["downloads"], result["reviewed"], result["clips"]), (2, 0, [])
+            )
             self.assertEqual(result["coverage"]["mode"], "full")
             self.assertEqual(
-                result["replay"]["parts"], [{"start": 0, "seconds": 2}, {"start": 2, "seconds": 3}]
+                result["replay"]["parts"],
+                [{"start": 0, "seconds": 2}, {"start": 2, "seconds": 3}],
             )
             self.assertEqual(decode(first), list(range(3596, 3600)))
             self.assertEqual(decode(second), list(range(4000, 4030)))
@@ -392,7 +396,7 @@ class ReplayDeliveryTests(Offline):
             footageMinutes=4,
             maxClips=4,
             openaiMicros=72000,
-            anthropicMicros=144000,
+            anthropicMicros=7200,
         )
         with tempfile.TemporaryDirectory() as directory:
             film = synthetic(Path(directory) / "scout.mp4", 1005, "5").read_bytes()
@@ -428,7 +432,9 @@ class ReplayDeliveryTests(Offline):
             (request(feeds=[{**GOALIE, "panorama": True}]), self.pano, "invalid_input"),
             (request(feeds=[GOALIE], kind="scrimmage"), self.film, "invalid_input"),
             (
-                request(feeds=[PANO], kind="scrimmage", numbers=[{"number": 1, "goalie": True}]),
+                request(
+                    feeds=[PANO], kind="scrimmage", numbers=[{"number": 1, "goalie": True}]
+                ),
                 self.pano,
                 "invalid_numbers",
             ),
@@ -459,7 +465,9 @@ class ReplayDeliveryTests(Offline):
         ):
             result = self.upload(api, request(feeds=[PANO]), self.pano)
             self.assertEqual(responses, [(True, (404, b""))] * 2)
-            self.assertEqual((result["state"], result["error"]), ("failed", "processing_failed"))
+            self.assertEqual(
+                (result["state"], result["error"]), ("failed", "processing_failed")
+            )
             self.assertNotIn("replay", result)
             self.assertTrue(result["committed"])
             self.assertFalse(result["uncertain"])

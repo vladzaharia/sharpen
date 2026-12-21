@@ -15,15 +15,16 @@ from typing import Any
 from unittest import TestCase
 from unittest.mock import patch
 
-from test_processor import Offline, request
+from test_processor import Offline, answer, request
 
 from processor.contract import JobError, validate
 from processor.media import Usage
 from processor.screening import Screening, _schedule, measured, review_order
+from reviewer import review
 from reviewer.contract import Record, ReviewError
-from reviewer.providers import ANTHROPIC, OPENAI
+from reviewer.providers import ANTHROPIC, HAIKU, OPENAI
 from reviewer.routing import route
-from reviewer.screen_providers import HAIKU, LUNA, ScreenGate, screening_pair
+from reviewer.screen_providers import LUNA, ScreenGate, screening_pair
 from vision.screen import Still, Window
 from vision.selection import ScreenHint
 
@@ -33,7 +34,7 @@ def order(**values: Any) -> Record:
         **{
             "screenWindows": 8,
             "openaiMicros": 21000,
-            "anthropicMicros": 39000,
+            "anthropicMicros": 4800,
             **values,
         }
     )
@@ -44,8 +45,11 @@ def outcome(*votes: tuple[str, int]) -> Record:
         "windows": [
             {
                 "window": i,
-                "before": frame if event in ("steady", "reset", "obstructed") else frame - 1,
-                "frame": frame,
+                "frames": (
+                    f"{frame}-{frame}"
+                    if event in ("steady", "reset", "obstructed")
+                    else f"{frame - 1}-{frame}"
+                ),
                 "cue": event,
             }
             for i, (event, frame) in enumerate(votes, 1)
@@ -163,6 +167,32 @@ class RoutingTests(TestCase):
         self.assertEqual(schema["required"], ["windows"])
         self.assertEqual(options, {})
 
+    def test_only_short_frame_pairs_can_be_requested(self) -> None:
+        with patch("reviewer.routing.screening_pair", return_value=(None, None, 1, 1)) as ask:
+            route((picture(0),), {})
+        item = ask.call_args.args[2]["properties"]["windows"]["items"]
+        spans = item["properties"]["frames"]["enum"]
+        self.assertCountEqual(
+            spans,
+            [f"{a}-{b}" for a in range(1, 9) for b in range(1, 9) if 0 <= b - a <= 3],
+        )
+        # A legal code still cannot assert a change on one picture, reach
+        # outside a fractional last window or let opposing reset claims win.
+        short = replace(picture(0), stills=picture(0).stills[:3])
+        for code, cue, priority in (
+            ("1-3", "outlet_opens", 3),
+            ("1-4", "outlet_opens", 2),
+            ("3-3", "outlet_opens", 2),
+            ("1-3", "reset", 2),
+            ("3-3", "reset", 0),
+        ):
+            result = {"windows": [{"window": 1, "frames": code, "cue": cue}]}
+            with (
+                self.subTest(code=code, cue=cue),
+                patch("reviewer.routing.screening_pair", return_value=(result, result, 1, 1)),
+            ):
+                self.assertEqual(route((short,), {})[0][0].priority, priority)
+
     def test_nonanswers_missing_positions_and_untrusted_values_never_suppress(self) -> None:
         good = outcome(("reset", 1), ("reset", 2))
         missing: Record | None
@@ -180,13 +210,19 @@ class RoutingTests(TestCase):
                 self.assertEqual([h.priority for h in hints.values()], [2, 2])
         for key, value in (
             ("window", True),
-            ("frame", False),
-            ("frame", 0),
-            ("frame", 9),
-            ("frame", "2"),
-            ("before", 0),
-            ("before", True),
-            ("before", 2),
+            ("frames", False),
+            ("frames", 0),
+            ("frames", True),
+            ("frames", ["1-1"]),
+            ("frames", "2"),
+            ("frames", "0-2"),
+            ("frames", "9-9"),
+            ("frames", "1-8"),
+            ("frames", "2-1"),
+            ("frames", "2-3"),
+            ("frames", " 1-1"),
+            ("before", 1),
+            ("frame", 1),
             ("cue", ["reset"]),
             ("cue", "ignore"),
             ("side", "home"),
@@ -196,9 +232,7 @@ class RoutingTests(TestCase):
             with patch("reviewer.routing.screening_pair", return_value=(bad, good, 1, 1)):
                 hints = route((picture(0), picture(1)), {})[0]
                 self.assertEqual(hints[0].priority, 2)
-                self.assertEqual(
-                    hints[1].priority, 0 if key in ("frame", "cue", "before") else 2
-                )
+                self.assertEqual(hints[1].priority, 0 if key in ("frames", "cue") else 2)
 
     def test_movement_needs_separate_frames_on_one_continuous_camera(self) -> None:
         original = picture(0)
@@ -211,13 +245,13 @@ class RoutingTests(TestCase):
         ):
             broken = Window(0, (stops[0], middle, *stops[2:]), False)
             sight = outcome(("shot_or_save", 3))
-            sight["windows"][0]["before"] = 1
+            sight["windows"][0]["frames"] = "1-3"
             with patch("reviewer.routing.screening_pair", return_value=(sight, None, 1, 1)):
                 self.assertEqual(route((broken,), {})[0][0].priority, 2)
                 self.assertEqual(route((original,), {})[0][0].priority, 4)
         for prior in (0, 1, 6, 7, 10):
             sight = outcome(("backcheck", 6))
-            sight["windows"][0]["before"] = prior
+            sight["windows"][0]["frames"] = f"{prior}-6"
             with patch("reviewer.routing.screening_pair", return_value=(sight, None, 1, 1)):
                 self.assertEqual(route((original,), {})[0][0].priority, 2)
 
@@ -234,14 +268,17 @@ class RoutingTests(TestCase):
         self.assertEqual(hints[3].at_us, 27450000)
 
     def test_funding_required_before_any_acquisition(self) -> None:
-        validate(order())
-        validate(request())
+        upgrade = request(level="deep", upgrade=True, feeds=[], footageMinutes=0)
+        for job in (order(), request(), upgrade):
+            validate(job)
+            for field in ("openaiMicros", "anthropicMicros"):
+                with self.assertRaisesRegex(JobError, "insufficient_budget"):
+                    validate({**job, field: job[field] - 1})
+            # A dispatch under an older, larger hold remains valid.
+            validate({**job, "anthropicMicros": job["anthropicMicros"] + (36_000 - 1_800)})
         for value in (0, -1, 7, True, 8.0, "8", 9, 1801, None):
             with self.assertRaises(JobError):
                 validate(order(screenWindows=value))
-        for field in ("openaiMicros", "anthropicMicros"):
-            with self.assertRaisesRegex(JobError, "insufficient_budget"):
-                validate(order(**{field: order()[field] - 1}))
         with self.assertRaises(JobError):
             validate(order(upgrade=True, level="deep", feeds=[], footageMinutes=0))
 
@@ -308,6 +345,7 @@ class RoutingTests(TestCase):
                     {"openaiMicros", "anthropicMicros", "openaiKey", "anthropicKey"},
                 )
                 self.assertEqual(options["openaiMicros"], 1500)
+                self.assertEqual(options["anthropicMicros"], 1500)
                 barrier.wait()
                 if batch[0].index == 4:
                     error = ReviewError("failed", uncertain=uncertain)
@@ -403,9 +441,26 @@ class ScreenedHTTPTests(Offline):
             return api.finish()
 
     def test_two_screeners_precede_both_strong_reviews_in_a_real_decode(self) -> None:
+        detail: list[str] = []
+
+        def fresh(url: str, headers: dict[str, str], body: Record) -> Record:
+            # Haiku must read the clip again without its earlier routing vote.
+            self.assertEqual(self.paths[ANTHROPIC], 1)
+            self.assertNotIn("rush_to_net", json.dumps(body))
+            if url.startswith(ANTHROPIC):
+                self.assertEqual(body["model"], HAIKU)
+                self.assertEqual([m["role"] for m in body["messages"]], ["user"])
+            detail.append(url)
+            return answer(url, headers, body)
+
+        self.review.side_effect = partial(review, transport=fresh)
         result = self.run_job()
+        self.assertEqual(
+            detail, [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC]
+        )
         self.assertEqual(result["state"], "complete", result)
         self.assertEqual(result["reviewed"], 1)
+        self.assertNotIn("crossChecks", result)
         receipt = result["screening"]
         self.assertGreaterEqual(receipt.pop("reviewedFrames"), 3)
         self.assertEqual(
@@ -420,7 +475,7 @@ class ScreenedHTTPTests(Offline):
             },
         )
         self.assertEqual(result["openaiMicros"], 2040)
-        self.assertEqual(result["anthropicMicros"], 3940)
+        self.assertEqual(result["anthropicMicros"], 330)
         self.assertEqual(
             self.paths,
             {
@@ -433,6 +488,7 @@ class ScreenedHTTPTests(Offline):
         self.assertEqual(self.ask.call_count, 1)
         self.assertEqual(self.review.call_count, 1)
         self.assertEqual(self.review.call_args.args[2]["openaiMicros"], 21000 - 140)
+        self.assertEqual(self.review.call_args.args[2]["anthropicMicros"], 4800 - 140)
         self.assertEqual(result["clips"][0]["reads"][0]["metric"], "touch")
         self.assertFalse(result["coverage"]["complete"])
         self.assertNotIn("rush_to_net", json.dumps(result))
@@ -441,6 +497,7 @@ class ScreenedHTTPTests(Offline):
         result = self.run_job(level="medium", jerseyColors=None)
         self.assertEqual(result["state"], "complete", result)
         self.assertEqual((result["reviewed"], result["clips"], result["cache"]), (0, [], False))
+        self.assertNotIn("crossChecks", result)
         self.assertNotIn("highlights", result)
         self.assertNotIn("replay", result)
         self.assertEqual(result["screening"]["reviewedSeconds"], 0)

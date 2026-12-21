@@ -45,7 +45,7 @@ def review_order(offered: list[Record]) -> list[Record]:
 
 
 def measured(result: Record, offered: list[Record]) -> Record:
-    """Count only billed pairs, including abstentions. Overlapping clip time counts once."""
+    """Count billed primary reviews, including abstentions. Count overlapping time once."""
     measurements = result["measurements"]
     require(len(measurements) == result["reviewed"], "invalid_coverage")
     pending = {c["id"]: c for c in offered}

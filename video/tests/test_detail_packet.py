@@ -50,7 +50,7 @@ class DetailPacketTests(unittest.TestCase):
 
     def test_each_interior_hd_frame_survives_without_marking_either_request(self) -> None:
         self.assertEqual((INPUT_LIMIT, OUTPUT_LIMIT), (15_000, 600))
-        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 36_000))
+        self.assertEqual((OPENAI_LIMIT, ANTHROPIC_LIMIT), (18_000, 1_800))
         for t in TIMES[1:-1]:
             with self.subTest(detail=t):
                 clip = dict(self.clip, detailAt=t)
@@ -101,7 +101,10 @@ class DetailPacketTests(unittest.TestCase):
             8,
             math.nextafter(DETAIL, math.inf),
         ):
-            with self.subTest(detail=bad), self.assertRaisesRegex(ReviewError, "^invalid_frame$"):
+            with (
+                self.subTest(detail=bad),
+                self.assertRaisesRegex(ReviewError, "^invalid_frame$"),
+            ):
                 packet(self.scope, dict(self.clip, detailAt=bad), self.frames, self.topics, [])
 
     def test_missing_frame_refuses_review_before_metering(self) -> None:
@@ -111,7 +114,9 @@ class DetailPacketTests(unittest.TestCase):
                 review([dict(self.clip, detailAt=DETAIL)], ".", self.options)
             ask.assert_not_called()
         self.assertFalse(caught.exception.uncertain)
-        self.assertEqual((caught.exception.openaiMicros, caught.exception.anthropicMicros), (0, 0))
+        self.assertEqual(
+            (caught.exception.openaiMicros, caught.exception.anthropicMicros), (0, 0)
+        )
 
     def test_detail_cannot_enable_scout_or_goalie_scrimmage_review(self) -> None:
         clip = dict(self.clip, detailAt=DETAIL, level="own", skatersOnly=True)
@@ -141,7 +146,9 @@ class DetailPacketTests(unittest.TestCase):
                 self.assertLessEqual({0, 1, 4, 6, 7.8}, {f.at for f in original.frames})
             for t in (DETAIL, {"goal": True}):
                 with self.subTest(level=level, kind=kind, angle=angle, detail=t):
-                    forged = dict(clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True)
+                    forged = dict(
+                        clip, detailAt=t, kind="scrimmage", level="own", skatersOnly=True
+                    )
                     result = packet(scope, forged, self.frames, self.topics, self.actors)
                     self.assertEqual(result, original)
 

@@ -13,21 +13,24 @@ from vision.screen import MAX_SIZE
 from .contract import Record, ReviewError, integer
 from .frames import _jpeg
 from .packet import encode
-from .providers import ANTHROPIC, OPENAI, Transport, _unique, credentials, post
+from .providers import (
+    ANTHROPIC,
+    HAIKU,
+    OPENAI,
+    Transport,
+    _unique,
+    check_count,
+    credentials,
+    economy_cost,
+    post,
+    standard_usage,
+)
 
 LUNA = "gpt-6-luna"
-HAIKU = "claude-haiku-5-5"
 MAX_IMAGES = 32
 INPUT_LIMIT = 12_000
 OUTPUT_LIMIT = 600
-
-
-def _micros(inputs: int, outputs: int) -> int:
-    # Both models, standard short context: $0.10/$0.50 per million tokens.
-    return (inputs + 5 * outputs + 9) // 10
-
-
-PROVIDER_LIMIT = _micros(INPUT_LIMIT, OUTPUT_LIMIT)
+PROVIDER_LIMIT = economy_cost(INPUT_LIMIT, OUTPUT_LIMIT)
 PAIR_SECONDS = 135
 
 
@@ -106,51 +109,17 @@ def _requests(
     )
 
 
-def _check_count(result: Record, model: str) -> None:
-    try:
-        if result.get("model", model) != model or result.get("error") is not None:
-            raise ValueError
-        count = result["input_tokens"]
-    except Exception:  # noqa: BLE001 - suppress transport and provider details
-        raise ReviewError("preflight_failed") from None
-    if not integer(count, INPUT_LIMIT) or not count:
-        raise ReviewError("packet_limit")
-
-
-def _zeros(fields: Record) -> bool:
-    return isinstance(fields, dict) and all(integer(n, 0) for n in fields.values())
-
-
 def _meter(response: Record, model: str) -> int:
     usage = response["usage"]
-    if response["model"] != model:
+    if model not in (LUNA, HAIKU) or response["model"] != model:
         raise ValueError
     inputs, outputs = usage["input_tokens"], usage["output_tokens"]
     if not integer(inputs, INPUT_LIMIT) or not inputs or not integer(outputs, OUTPUT_LIMIT):
         raise ReviewError("usage_exceeded", uncertain=True)
-    total = usage.get("total_tokens", inputs + outputs)
-    if type(total) is not int or total != inputs + outputs:
+    standard_usage(usage, openai=model == LUNA)
+    if model == LUNA and response.get("service_tier", "default") != "default":
         raise ValueError
-    if model == LUNA:
-        details = usage.get("input_tokens_details", {})
-        if (
-            response.get("service_tier", "default") != "default"
-            or not integer(details.get("cached_tokens", 0), 0)
-            or not integer(details.get("cache_write_tokens", 0), 0)
-            or not _zeros(details.get("cache_write_tokens_details", {}))
-        ):
-            raise ValueError
-    elif (
-        usage.get("service_tier", "standard") != "standard"
-        or usage.get("speed", "standard") != "standard"
-        or usage.get("inference_geo", "global") != "global"
-        or not integer(usage.get("cache_read_input_tokens", 0), 0)
-        or not integer(usage.get("cache_creation_input_tokens", 0), 0)
-        or not _zeros(usage.get("cache_creation", {}))
-        or not _zeros(usage.get("server_tool_use", {}))
-    ):
-        raise ValueError
-    return _micros(inputs, outputs)
+    return economy_cost(inputs, outputs)
 
 
 def _answer(response: Record, model: str) -> Record | None:
@@ -215,7 +184,7 @@ def screening_pair(
                 gate.stopped.set()
             raise ReviewError("preflight_failed") from None
         try:
-            _check_count(result, body["model"])
+            check_count(result, body["model"], INPUT_LIMIT)
         except ReviewError:
             if gate:
                 gate.stopped.set()

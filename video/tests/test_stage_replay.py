@@ -9,8 +9,9 @@ from http.client import HTTPConnection, RemoteDisconnected
 from threading import Event
 from unittest.mock import patch
 
+from test_processor import AUTH, EMPTY, Local, Offline, request
+
 from processor.server import Handler
-from test_processor import AUTH, Local, Offline, request
 
 TOKEN = "0123456789abcdef" * 4
 OBJECT = {"X-Hone-Object": TOKEN}
@@ -59,7 +60,7 @@ class StageReplayTests(Offline):
                     self.assertEqual(api.call("PUT", path, changed, **OBJECT), (409, b""))
                 for _ in range(2):
                     self.assertEqual(api.call("PUT", path, data, **OBJECT), (204, b""))
-                self.assertEqual(api.status(), {"state": "empty"})
+                self.assertEqual(api.status(), EMPTY)
                 self.assertEqual(api.server.size, len(data))
                 self.assertEqual(list(raw.iterdir()), [staged])
                 self.assertEqual(staged.stat().st_ino, inode)
@@ -117,7 +118,9 @@ class StageReplayTests(Offline):
                 self.assertEqual(incomplete(api, INPUT, None), 411)
                 self.assertEqual(api.call("PUT", INPUT, b"data", **OBJECT)[0], 204)
 
-    def test_interrupted_write_rolls_back_but_interrupted_recheck_preserves_receipt(self) -> None:
+    def test_interrupted_write_rolls_back_but_interrupted_recheck_preserves_receipt(
+        self,
+    ) -> None:
         for path, name in ((INPUT, "0"), ("/cache", "cache")):
             with self.subTest(path=path), self.service() as api:
                 staged = api.server.root / "raw" / name
@@ -165,7 +168,7 @@ class StageReplayTests(Offline):
                     self.assertEqual(api.call("PUT", "/input/1", b"data", **OBJECT)[0], 409)
                     self.assertEqual(api.call("PUT", "/cache", b"data", **OTHER)[0], 409)
                     self.assertEqual(api.run(request()), 409)
-                    self.assertEqual(api.status(), {"state": "empty"})
+                    self.assertEqual(api.status(), EMPTY)
                 finally:
                     release.set()
                 self.assertEqual(pending.result(), 204)

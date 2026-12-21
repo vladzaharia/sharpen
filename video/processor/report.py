@@ -267,10 +267,12 @@ def publish(
     scope = batch_scope(scope, offered)
     sources = {clip["id"]: clip for clip in offered}
     rows = result["clips"]
+    checks = result.get("crossChecks", result["reviewed"])
     require(
         integer(result["reviewed"], len(offered))
+        and integer(checks, result["reviewed"])
         and isinstance(rows, list)
-        and len(rows) <= result["reviewed"],
+        and len(rows) <= checks,
         "invalid_result",
     )
     registry = topics()

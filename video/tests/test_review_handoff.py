@@ -55,7 +55,8 @@ class Handoff(unittest.TestCase):
         v = self.v
         v.calls.clear()
         result = v.run_review()
-        pre, first, second = [x[2] for x in v.calls]
+        pre, first, count, second = [x[2] for x in v.calls]
+        self.assertEqual(count["messages"], second["messages"])
         self.assertEqual(pre["input"], first["input"])
         blind = first["input"][0]["content"][0]["text"]
         hinted = second["messages"][0]["content"][0]["text"]
@@ -138,7 +139,7 @@ class Handoff(unittest.TestCase):
         other = deepcopy(v.clip)
         other["id"] = "other"
         other["tracks"].append(deepcopy(self.left))
-        opts = dict(v.options, maxClips=2, openaiMicros=36000, anthropicMicros=72000)
+        opts = dict(v.options, maxClips=2, openaiMicros=36000, anthropicMicros=3600)
         for items in ([v.clip, other], [other, v.clip]):
             scope = batch_scope(settings(opts), items)
             self.assertFalse(scope.assigned(0, False, 9))

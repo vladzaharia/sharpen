@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import unittest
 
-from reviewer.contract import Record
 from test_control import calls, fixture
 from test_reviewer import read, vote
+
+from reviewer.contract import Record
+from reviewer.providers import OPENAI
 
 
 class OpportunityTests(unittest.TestCase):
@@ -46,13 +48,20 @@ class OpportunityTests(unittest.TestCase):
         for receiver in ("support", "touch"):
             with self.subTest(receiver=receiver):
                 a = vote(read("retrieval"), read(receiver))
+                self.video.calls.clear()
                 self.assertFalse(self.metrics(a))
+                # A contradiction with no surviving primary read cannot be verified.
+                self.assertEqual(
+                    [c[0] for c in self.video.calls], [OPENAI + "/input_tokens", OPENAI]
+                )
                 self.assertFalse(self.metrics(vote(read("retrieval")), a))
                 self.assertEqual(
                     self.metrics(vote(read("retrieval"), read(receiver, number=14))),
                     ["retrieval", receiver],
                 )
-        self.assertEqual(self.metrics(vote(read("support"), read("touch"))), ["support", "touch"])
+        self.assertEqual(
+            self.metrics(vote(read("support"), read("touch"))), ["support", "touch"]
+        )
 
     def test_rejected_reads_cannot_authorize_a_number(self) -> None:
         a = vote(
@@ -91,7 +100,9 @@ class OpportunityTests(unittest.TestCase):
 
     def test_goalie_angle_keeps_timing_rules_but_omits_controls(self) -> None:
         self.video.clip["angle"] = "goalie"
-        self.video.run_review()
+        result = self.video.run_review()
+        self.assertEqual([c[0] for c in self.video.calls], [OPENAI + "/input_tokens", OPENAI])
+        self.assertEqual((result["reviewed"], result["crossChecks"]), (1, 0))
         packet = self.video.calls[1][2]
         self.assertNotIn("control", packet["text"]["format"]["schema"]["properties"])
         prompt = packet["input"][0]["content"][0]["text"]

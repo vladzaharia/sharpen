@@ -77,21 +77,22 @@ class ScreenDeadlineTests(TestCase):
             self.assertEqual((exc.openaiMicros, exc.anthropicMicros), (0, 0))
 
     def test_expired_before_preflight_costs_nothing(self) -> None:
-        self.check_strong([], 0)
+        self.check_strong([], 0, 195)
 
     def test_deadline_after_preflight_stops_first_paid_call(self) -> None:
-        self.check_strong([COUNT_A], 0)
+        self.check_strong([COUNT_A], 0, 162)
 
     def test_deadline_after_first_reply_preserves_its_charge(self) -> None:
-        self.check_strong([COUNT_A, OPENAI], 1900)
+        self.check_strong([COUNT_A, OPENAI], 1900, 98)
+        self.check_strong([COUNT_A, OPENAI, COUNT_B], 1900, 65)
 
-    def check_strong(self, expected: list[str], cost: int) -> None:
+    def check_strong(self, expected: list[str], cost: int, required: int) -> None:
         root = Path(self.enterContext(TemporaryDirectory()))
         clip = candidate(root, 10)
         send = Mock(wraps=answer)
 
         def now() -> float:
-            return 196 if send.call_count >= len(expected) else 0
+            return 195 - required + 0.000001 if send.call_count >= len(expected) else 0
 
         for level in ("own", "deep"):
             send.reset_mock()
@@ -101,10 +102,11 @@ class ScreenDeadlineTests(TestCase):
             else:
                 options["scoutUntil"] = lambda retained, current: 195
 
-            with self.subTest(level=level), patch("reviewer.monotonic", now):
+            with self.subTest(level=level, required=required), patch("reviewer.monotonic", now):
                 with self.assertRaises(ReviewError) as caught:
                     reviewer.review([clip], root, options, transport=send)
                 self.assertEqual([c.args[0] for c in send.call_args_list], expected)
                 error = caught.exception
+                self.assertEqual(error.code, "timeout")
                 self.assertFalse(error.uncertain)
                 self.assertEqual((error.openaiMicros, error.anthropicMicros), (cost, 0))
