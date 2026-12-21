@@ -650,6 +650,8 @@ async function staffReview(t, traffic) {
 /** @param {Harness} t @param {Traffic} traffic */
 async function finalReview(t, traffic) {
   const { page } = t;
+  // A new roster position must not hide the game they played as a skater.
+  traffic.usual = "goalie";
   await nav(page, "Home").click();
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
@@ -661,6 +663,7 @@ async function finalReview(t, traffic) {
   const replayUrl = new URL(href, origin);
   assert.equal(replayUrl.searchParams.get("game"), gameId);
   assert.equal(replayUrl.searchParams.get("section"), "replays");
+  assert.equal(replayUrl.searchParams.get("role"), "skater");
   assert.deepEqual(traffic.replays, []);
   await replay.click();
   await heading(page, "Game replays");
@@ -670,6 +673,7 @@ async function finalReview(t, traffic) {
   await nav(page, "Home").click();
   await review.click();
   await heading(page, "My review");
+  assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
   await heading(page, "Video estimates");
   await heading(page, "Official stats");
   const overview = page.locator(".hr-overview");

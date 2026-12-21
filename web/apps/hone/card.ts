@@ -1,4 +1,4 @@
-import { forGame, sampleLabel } from "../../../src/team/coaching/reads";
+import { forGame, roleOf, sampleLabel } from "../../../src/team/coaching/reads";
 import type { Finding, Metric } from "../../../src/team/coaching/topics";
 import type { HoneData } from "../../../src/team/coaching/view";
 
@@ -64,6 +64,24 @@ export function sampleScope(finding: Finding, multiple = true) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+// Scope the visit to the dated review, leaving the practice preference
+// alone. Keep an unfiltered history for accounts without a position.
+export function gameReviewPosition(data: HoneData, game: string) {
+  const preferred = data.practice?.position ?? data.practice?.usual;
+  if (!preferred || data.next?.id === game) return;
+  // A scrimmage lives in the skater history even without a personal review.
+  if (data.replays?.some((r) => r.game === game && r.kind === "scrimmage"))
+    return "skater";
+  const self = data.practice.self?.id;
+  const recaps = data.reviews?.filter(
+    (r) => r.gameId === game && r.personId === self,
+  );
+  const roles = recaps?.length
+    ? recaps.map((r) => r.role)
+    : forGame(data.evidence?.personal ?? [], game).map(roleOf);
+  return roles.includes(preferred) ? preferred : roles[0];
 }
 
 // Only a team finding can supply a cue on the Rally game card.

@@ -615,12 +615,14 @@ async function gameOverview(browser, origin, output) {
         team: team.id,
         plus: true,
         hone: true,
-        practice: { self: null },
+        // This player now trains as a goalie. The scrimmage remains in
+        // their skater history, including when there's only a recording.
+        practice: { self: null, usual: "goalie", priorities: [] },
         next: null,
         last: null,
         replays: [
           { id: "other-film", game: "another", seconds: 60 },
-          { id: "right-film", game: past.id, seconds: 75 },
+          { id: "right-film", game: past.id, kind: "scrimmage", seconds: 75 },
         ],
       },
     });
@@ -690,6 +692,7 @@ async function gameOverview(browser, origin, output) {
     await replay(dialog).waitFor();
     const href = new URL(await replay(dialog).getAttribute("href"), origin);
     assert.equal(href.searchParams.get("game"), "right-film");
+    assert.equal(href.searchParams.get("role"), "skater");
     assert.equal(href.searchParams.get("team"), team.id);
     assert.equal(href.searchParams.get("section"), "replays");
     assert.equal(
