@@ -18,8 +18,9 @@
     overflow-wrap: anywhere;
   }
   .rg-game-venue {
-    max-inline-size: 49rem;
-    margin-inline: auto;
+    /* An inline-size container has no intrinsic width to center in a grid. */
+    inline-size: 100%;
+    --gutter: max(var(--pad), (100% - 49rem) / 2);
     padding-block: var(--space);
   }
   .rg-game-venue .rg-game-actions {

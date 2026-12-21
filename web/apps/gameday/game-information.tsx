@@ -12,7 +12,6 @@ import { plural } from "../../team/format";
 import { Badge } from "../../ui";
 import { CalendarTime } from "../calendar/row";
 import { PhoneButton } from "../device/phone";
-import { HoneFooter } from "../hone/entry";
 import { useRollRows } from "./attendance";
 import { DutiesPanel } from "./duties";
 import { GameFrame, type ScreenProps } from "./frame";
@@ -20,13 +19,7 @@ import { GameChanges } from "./game-changes";
 import { GameExtras } from "./game-extras";
 import { heroMatchup } from "./hero";
 import { effectiveLineup } from "./lineup-model";
-import {
-  effectiveMvp,
-  type Game,
-  gameTeam,
-  MARK_BADGE,
-  type Mark,
-} from "./ops";
+import { effectiveMvp, type Game, MARK_BADGE, type Mark } from "./ops";
 import { PlayerRow, PlayersIn } from "./parts";
 
 type Spot = { slot: string; personId: string | null };
@@ -369,9 +362,6 @@ export function GameInformation(props: ScreenProps) {
           />
           <GameChanges props={props} />
           <GameExtras props={props} />
-          {!calledOff && gameTeam(game)?.hone === "plus" && (
-            <HoneFooter staff team={game.teamId} game={game.id} />
-          )}
         </>
       }
     >

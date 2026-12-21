@@ -245,6 +245,9 @@ async function gamePage({ browser, origin, output }) {
       .getByText(/Check the screens/)
       .first()
       .waitFor();
+    const preview = page.locator(".rg-game-venue .rg-preview-plan");
+    await preview.locator('[data-place="r2"][data-sheet]').waitFor();
+    assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide", exact: true }).click();
     await page
       .locator('.rg-map-pin[data-place="roomArea"][aria-pressed="true"]')

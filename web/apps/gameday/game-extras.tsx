@@ -85,16 +85,16 @@ export function GameExtras({ props }: { props: ScreenProps }) {
   )
     return null;
   const now = time.nowMs / 1000;
+  const filmAccess =
+    game.status !== "cancelled" &&
+    game.status !== "postponed" &&
+    gameTeam(game)?.hone === "plus";
   return (
     <div className="gd-game-extras" key={game.id}>
-      {gameTeam(game)?.hone === "plus" && (
-        <HoneFooter team={team} game={game.id} staff />
-      )}
+      {filmAccess && <HoneFooter team={team} game={game.id} staff />}
       <RallyAnnouncements game={game} now={now} home={home} />
       <GameEvents game={game} now={now} />
-      {game.film && gameTeam(game)?.hone === "plus" && (
-        <CurrentGameFilm props={props} />
-      )}
+      {game.film && filmAccess && <CurrentGameFilm props={props} />}
     </div>
   );
 }
