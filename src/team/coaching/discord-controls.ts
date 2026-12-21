@@ -13,6 +13,7 @@ import type { MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
 import { applyPractice } from "./practice";
 import type { PracticeChange } from "./practice-api";
+import { positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
 import { challenge } from "./service";
 import type { Metric } from "./topics";
@@ -64,7 +65,10 @@ export class Training {
     readonly actor: CoachingActor,
     readonly captain: boolean,
   ) {
-    this.data = honeView(context.core.storage.sql, actor);
+    this.data = positionView(
+      honeView(context.core.storage.sql, actor),
+      actor.staff,
+    );
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
   }
@@ -131,6 +135,7 @@ export class Training {
       | "replays"
       | { away: string }
       | "goalies"
+      | "camera"
       | "watch"
       | "coaching"
       | "library"
@@ -255,11 +260,13 @@ export class Training {
         change,
       );
     });
+    if (change.op === "position")
+      this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   update(write: () => void) {
     this.once(write);
-    this.data = honeView(this.sql, this.actor);
+    this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   dispute(game: string) {

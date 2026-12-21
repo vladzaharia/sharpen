@@ -651,5 +651,221 @@
     "setups": {
       "3g": "d51"
     }
+  },
+  {
+    "title": "Find center from either post",
+    "minutes": 5,
+    "skill": "Centering without a glance",
+    "players": "1 goalie",
+    "gear": "1 net, 1 cone, full goalie gear",
+    "image": "d52",
+    "setups": {
+      "1g": "d52",
+      "2g": "d52",
+      "3g": "d52"
+    }
+  },
+  {
+    "title": "Three depths on one line",
+    "minutes": 6,
+    "skill": "Changing depth in stages",
+    "players": "1 goalie",
+    "gear": "1 net, 2 cones, full goalie gear",
+    "image": "d53",
+    "setups": {
+      "1g": "d53",
+      "2g": "d53",
+      "3g": "d53"
+    }
+  },
+  {
+    "title": "Follow the crease arc",
+    "minutes": 6,
+    "skill": "Short angle changes",
+    "players": "1 goalie",
+    "gear": "1 net, 3 cones, full goalie gear",
+    "image": "d54",
+    "setups": {
+      "1g": "d54",
+      "2g": "d54",
+      "3g": "d54"
+    }
+  },
+  {
+    "title": "Post, top and opposite post",
+    "minutes": 6,
+    "skill": "Changing direction in the crease",
+    "players": "1 goalie",
+    "gear": "1 net, 1 cone, full goalie gear",
+    "image": "d55",
+    "setups": {
+      "1g": "d55",
+      "2g": "d55",
+      "3g": "d55"
+    }
+  },
+  {
+    "title": "Recover straight ahead",
+    "minutes": 5,
+    "skill": "Centered butterfly recovery",
+    "players": "1 goalie",
+    "gear": "1 net, 1 cone, full goalie gear",
+    "image": "d56",
+    "setups": {
+      "1g": "d56",
+      "2g": "d56",
+      "3g": "d56"
+    }
+  },
+  {
+    "title": "Backhand through a gate",
+    "minutes": 6,
+    "skill": "Short backhand outlets",
+    "players": "1 goalie",
+    "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+    "image": "d57",
+    "setups": {
+      "1g": "d57",
+      "2g": "d57",
+      "3g": "d57"
+    }
+  },
+  {
+    "title": "Wait out the stick fake",
+    "minutes": 6,
+    "skill": "Separating the blade from the puck",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d58",
+    "setups": {
+      "2g": "d58",
+      "3g": "d58"
+    }
+  },
+  {
+    "title": "Stop with the carrier",
+    "minutes": 7,
+    "skill": "Matching a stop and restart",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+    "image": "d59",
+    "setups": {
+      "2g": "d59",
+      "3g": "d59"
+    }
+  },
+  {
+    "title": "Steer through the side gate",
+    "minutes": 7,
+    "skill": "Stick saves along the ice",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+    "image": "d60",
+    "setups": {
+      "2g": "d60",
+      "3g": "d60"
+    }
+  },
+  {
+    "title": "Cover or steer wide",
+    "minutes": 7,
+    "skill": "Choosing what to freeze",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d61",
+    "setups": {
+      "2g": "d61",
+      "3g": "d61"
+    }
+  },
+  {
+    "title": "Guard the short side",
+    "minutes": 7,
+    "skill": "Finding the near post on a sharp angle",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d62",
+    "setups": {
+      "2g": "d62",
+      "3g": "d62"
+    }
+  },
+  {
+    "title": "Call for the return",
+    "minutes": 6,
+    "skill": "Receiving a pass in the crease",
+    "players": "1 goalie + 1 skater",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d63",
+    "setups": {
+      "2g": "d63",
+      "3g": "d63"
+    }
+  },
+  {
+    "title": "Follow the return pass",
+    "minutes": 7,
+    "skill": "Braking on a give and go",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d64",
+    "setups": {
+      "3g": "d64"
+    }
+  },
+  {
+    "title": "Corner to point",
+    "minutes": 7,
+    "skill": "Gaining depth on a pass out",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d65",
+    "setups": {
+      "3g": "d65"
+    }
+  },
+  {
+    "title": "Find the puck after a screen",
+    "minutes": 7,
+    "skill": "Reacquiring the release point",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d66",
+    "setups": {
+      "3g": "d66"
+    }
+  },
+  {
+    "title": "Check the back door",
+    "minutes": 8,
+    "skill": "Locating a weak-side option",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+    "image": "d67",
+    "setups": {
+      "3g": "d67"
+    }
+  },
+  {
+    "title": "Set on the pass back",
+    "minutes": 8,
+    "skill": "Reading a delayed release",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d68",
+    "setups": {
+      "3g": "d68"
+    }
+  },
+  {
+    "title": "Choose the open outlet",
+    "minutes": 7,
+    "skill": "Reading a teammate’s stick",
+    "players": "1 goalie + 2 skaters",
+    "gear": "1 net, 1 puck, full goalie gear",
+    "image": "d69",
+    "setups": {
+      "3g": "d69"
+    }
   }
 ]

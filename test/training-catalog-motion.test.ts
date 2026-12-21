@@ -128,9 +128,9 @@ describe("illustrated training", () => {
     expect(alternatives).toHaveLength(30);
     expect(new Set(alternatives)).toEqual(new Set(Object.keys(variants)));
     const games = Object.keys(motion).filter((k) => !exercises.includes(k));
-    expect(games).toHaveLength(27);
+    expect(games).toHaveLength(32);
     const pairs: Record<string, Pair> = { ...motion, ...variants };
-    expect(Object.keys(pairs)).toHaveLength(109);
+    expect(Object.keys(pairs)).toHaveLength(132);
     for (const [key, pair] of Object.entries(pairs)) {
       checkScene(pair.show, `${key}-show`);
       checkScene(pair.avoid, `${key}-avoid`);
@@ -173,7 +173,14 @@ describe("illustrated training", () => {
       expect(motion[key]?.drill, key).toBe(index);
       expect(motion[key]?.transfer, key).toBeTruthy();
     }
-    for (const key of ["goalieSet", "hold", "reset"] as const) {
+    for (const key of [
+      "goalieSet",
+      "hold",
+      "reset",
+      "postSeal",
+      "steer",
+      "goaliePass",
+    ] as const) {
       const topic = topics[key];
       expect(topic.scheme).toBe(key);
       expect(motion[topic.scheme]?.drill).toBe(topic.drill);
@@ -202,6 +209,6 @@ describe("illustrated training", () => {
         ).toBeTruthy();
       } else expect(pair.transfer, key).toBeTruthy();
     }
-    expect(reads).toBe(16);
+    expect(reads).toBe(18);
   });
 });

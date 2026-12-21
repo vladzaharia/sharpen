@@ -12,6 +12,7 @@ import {
   RowList,
 } from "../../../../packages/ui/src";
 import type { Exercise } from "../../../../src/training/away/catalog";
+import { exerciseLabel } from "../../../../src/training/away/positions";
 import {
   equipmentLabel,
   exerciseRating,
@@ -63,6 +64,7 @@ export function ExerciseList({
           id: x.id,
           title: x.title,
           role: x.role,
+          audience: exerciseLabel(x),
           preview: <Figure id={x.id} time={50} />,
           meta: `${workload(x)} · ${equipmentLabel(x.equipment)}`,
           rating: exerciseRating(x),

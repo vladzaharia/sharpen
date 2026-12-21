@@ -36,6 +36,38 @@ const rehearsals: Partial<Record<number, { i: number; cue: string }>> = {
     i: 28,
     cue: "Move out to the crease edge. Stop square to the cone and hold for one second.",
   },
+  59: {
+    i: 53,
+    cue: "Use two small C-cuts and stop at each depth before backing out.",
+  },
+  60: {
+    i: 40,
+    cue: "Set your blade down in front and check it stays ahead of both toes as you move.",
+  },
+  62: {
+    i: 40,
+    cue: "Meet the post on your feet. Check the space by the near skate before pushing away.",
+  },
+  64: {
+    i: 54,
+    cue: "Use two markers. Stop square at the second marker before looking back toward the first.",
+  },
+  66: {
+    i: 52,
+    cue: "Find the marker beside an imaginary screen. Keep both skates on the shot line.",
+  },
+  65: {
+    i: 55,
+    cue: "Leave the post for the high marker. Hold your stop before you retreat.",
+  },
+  67: {
+    i: 54,
+    cue: "Look to the next marker before you push. Stop facing it on the arc.",
+  },
+  69: {
+    i: 57,
+    cue: "Pick a gate before moving your hands. Check that you return to stance after each pass.",
+  },
   51: {
     i: 42,
     cue: "From the butterfly, look to one cone. Rise into a short push and stop facing it.",
@@ -90,7 +122,7 @@ function lesson(
   const away = exerciseIds.indexOf(
     id === "skater-bound" ? "single-leg-balance" : id,
   );
-  const awayFocus = focus[id];
+  const awayFocus = focus[id] ?? exercises[away]?.target;
   if (away < 0 || !awayFocus) return;
   const result: Lesson = { cue, check, ice, away, awayFocus };
   const start = rehearsals[ice.i];
@@ -107,6 +139,16 @@ function lesson(
 // The paired gap and chip drills rehearse one part of the full play.
 // A third skater alone does not change the resolved instructions.
 const checks: Record<Metric, string> = {
+  postSeal:
+    "Keep the short side closed through the low shot, then name the rebound lane.",
+  steer:
+    "Steer four of five slow passes through the outside gate on each side.",
+  goaliePass:
+    "Find the open stick on five of six feeds, then reset before the next pass.",
+  scout16:
+    "Watch the far gate until the puck leaves the passer’s blade. Close the lane from inside.",
+  scout17:
+    "Take two strides into a new lane and show a low target for the return pass.",
   onTime: "On a delay, curl wide and let the whole puck cross first.",
   offside:
     "On five entries, count how often the whole puck crosses before either skate.",
@@ -160,6 +202,18 @@ const checks: Record<Metric, string> = {
 };
 
 const counterChecks: Partial<Record<Metric, string>> = {
+  scout7: "Stop the rim within reach, pass and return around the free post.",
+  scout10:
+    "Stop when the carrier stops. Count extra drifting steps before each restart.",
+  scout11:
+    "Name the far threat and stop square to the receiver without drifting past.",
+  scout12: "Get square before the high player settles the puck. No shots.",
+  scout13:
+    "Wait for the open blade and keep the pass clear of the closed lane.",
+  scout14: "Stay centered and match the rush through each change of speed.",
+  scout16:
+    "Call the open side before the puck leaves your stick, then get back on angle.",
+  scout17: "Count rebounds that clear the inside lane before a second touch.",
   scout1: "Face each cone at the same depth and hold the stop for one second.",
   scout2:
     "Find the puck around the screen and call its side before the screen clears. No shots.",
@@ -252,6 +306,27 @@ const skaterStudies: Record<HighlightKind, Study> = {
 };
 
 const goalieStudies: Partial<Record<HighlightKind, Study>> = {
+  pass: {
+    i: 64,
+    count: 3,
+    cue: "Watch the receiving stick and check where a return pass could go.",
+    check:
+      "On each give-and-go, turn the head before the feet and stop square at both ends of the pass.",
+  },
+  block: {
+    i: 66,
+    count: 3,
+    cue: "Look for the release beside the player in the shooting lane. Where does the puck reappear?",
+    check:
+      "Call the puck side as the screen crosses. Keep both feet on the shot line.",
+  },
+  recovery: {
+    i: 69,
+    count: 3,
+    cue: "Pause before the loose puck is collected. Which passing lanes are open?",
+    check:
+      "Find the open blade before the puck arrives, pass to it and return square to the crease.",
+  },
   goal: {
     i: 31,
     count: 3,

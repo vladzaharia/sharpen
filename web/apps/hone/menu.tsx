@@ -22,9 +22,12 @@ const overview = [
 const training = [
   ["onice", TRAINING_TITLES.onice, Route],
   ["away", TRAINING_TITLES.away, Dumbbell],
-  ["goalies", "Hone+ for Goalies", Shield],
+  ["goalies", "Goalie training", Shield],
 ] as const;
-const practice = [["onice", "OnIce practice", Route], training[2]] as const;
+const practice = [
+  ["onice", "OnIce practice", Route],
+  ["goalies", "Goalie practice", Shield],
+] as const;
 const title = honeTitle("plus");
 
 export function HoneMenu({

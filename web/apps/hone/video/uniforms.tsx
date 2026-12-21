@@ -21,7 +21,7 @@ import {
   type Player,
 } from "./model";
 
-const sweaters = shirtColors
+export const sweaters = shirtColors
   .map((name, id) => ({ id: String(id), name }))
   .slice(1);
 

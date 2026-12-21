@@ -3,6 +3,11 @@ import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
 import {
+  exerciseLabel,
+  forPosition,
+  otherPosition,
+} from "../../training/away/positions";
+import {
   activeSheet,
   currentSet,
   equipmentLabel,
@@ -25,17 +30,19 @@ import {
   secondsLeft,
   setCount,
 } from "../../training/away/workout";
-import { positionName, ratingText } from "../../training/platform";
+import { ratingText } from "../../training/platform";
 import { awayLibrary, browse, movements } from "./discord-away-library";
 import { check, keyOf, link, row, type Training } from "./discord-controls";
 import { overview, routines } from "./discord-routines";
 import { editRow, editWorkout, finishPrompt } from "./discord-workout";
 
 function instructions(x: Exercise) {
+  const other = otherPosition(x);
   return [
-    `${positionName(x.role)} · ${x.focus} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
+    `${exerciseLabel(x)} · ${x.focus} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
     `**Muscles** ${x.muscles}`,
     x.why,
+    ...(other ? [`**${other.focus}** · ${other.why}`] : []),
     `**Setup** ${x.setup}`,
     ...x.steps.map((s, i) => `${i + 1}. ${s}`),
     `**Target** ${x.target}`,
@@ -61,7 +68,13 @@ function bookmark(c: Training, x: Exercise) {
 function detail(c: Training, key: string) {
   const plan = routine(key);
   check(plan, "Workout unavailable.");
-  const x = exercise(key);
+  const original = exercise(key);
+  const role = c.arg.startsWith("moves.goalie.")
+    ? "goalie"
+    : c.arg.startsWith("moves.skater.")
+      ? "skater"
+      : (c.practice.position ?? plan.role);
+  const x = original && (forPosition(original, role) ?? original);
   const lines = x
     ? [`${workload(x)} · Rest ${x.rest}s`, ...instructions(x)]
     : [
@@ -75,9 +88,11 @@ function detail(c: Training, key: string) {
           .join(" · "),
         ...plan.moves.map((x, i) => `${i + 1}. ${x.title} · ${workload(x)}`),
       ];
-  const parent = x && c.value && routine(c.arg)?.moves.includes(x);
+  const origin = c.arg.replace(/^more\.\d+\./, "");
+  const parent =
+    original && c.value && routine(origin)?.moves.includes(original);
   const path =
-    x && c.value && c.arg.startsWith("skill-") && awaySkill(c.arg.slice(6));
+    x && c.value && origin.startsWith("skill-") && awaySkill(origin.slice(6));
   const rows: MessageRows = x
     ? [references(c, x)]
     : movements(c, plan.moves, key);
@@ -96,8 +111,8 @@ function detail(c: Training, key: string) {
       path
         ? c.button("away-skill", "Back to skill", path.id)
         : parent
-          ? c.button("away-show", "Back to workout", c.arg)
-          : c.button("away", "TrainAway", plan.role),
+          ? c.button("away-show", "Back to workout", origin)
+          : c.button("away", "TrainAway", role),
     ),
   );
   if (x) {
@@ -135,7 +150,7 @@ function myPlan(c: Training) {
     const choices = plan.moves.map((x, i) => ({
       value: x.id,
       label: `${i + 1}. ${x.title}`,
-      description: `${positionName(x.role)} · ${ratingText(exerciseRating(x))}`,
+      description: `${exerciseLabel(x)} · ${ratingText(exerciseRating(x))}`,
     }));
     rows.push(...movements(c, plan.moves, "plan"));
     if (choices.length > 1) {

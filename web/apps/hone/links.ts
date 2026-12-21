@@ -214,6 +214,8 @@ export function honeEntry(
     case "log":
     case "shared":
     case "video":
+    case "camera":
+    case "development":
       return { page: section };
     default:
       return section && /^\d{1,3}$/.test(section)

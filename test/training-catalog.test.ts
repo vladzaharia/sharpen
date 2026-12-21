@@ -43,7 +43,7 @@ const groups = [1, 2, 3].flatMap((people) =>
 
 describe("training catalog", () => {
   it("keeps the same drill identifiers, instructions and ratings across views", () => {
-    expect(summaries).toHaveLength(52);
+    expect(summaries).toHaveLength(70);
     expect(drills).toHaveLength(summaries.length);
     expect(new Set(drills.map((d) => d.id)).size).toBe(drills.length);
     const setups = new Set<string>();
@@ -87,8 +87,8 @@ describe("training catalog", () => {
         }
       }
     }
-    expect(setups.size).toBe(82);
-    expect(basics).toHaveLength(23);
+    expect(setups.size).toBe(100);
+    expect(basics).toHaveLength(27);
     expect(basics.sort(byBasics)).toEqual(fundamentalOrder);
   });
 
@@ -125,7 +125,7 @@ describe("training catalog", () => {
             ).toHaveLength(1);
         }
       }
-    expect([setups, lanes]).toEqual([133, 57]);
+    expect([setups, lanes]).toEqual([169, 57]);
     expect(
       turnList(activity(8, 3, false), [1, 2, 3]).every(
         (t) => t.role === "Control the puck" && !t.letter,
@@ -142,7 +142,7 @@ describe("training catalog", () => {
   });
 
   it("fits every named session to its people and goalie", () => {
-    expect(quickSessions).toHaveLength(22);
+    expect(quickSessions).toHaveLength(34);
     for (const { title, setup, drills: ids, work } of quickSessions) {
       const { people: count, goalie: net } = setup;
       expect(setup.minutes).toBe(work + 4);
@@ -175,12 +175,11 @@ describe("training catalog", () => {
       for (const i of drills.keys()) {
         const x = previewDrill(i, { count: people, net: true });
         if (!x) continue;
-        const pace =
-          i === 44
-            ? "Slow feeds"
-            : [6, 30, 31, 51].includes(i)
-              ? "Low shots"
-              : "No shots";
+        const pace = [44, 60, 61, 63, 69].includes(i)
+          ? "Slow feeds"
+          : [6, 30, 31, 51, 62, 68].includes(i)
+            ? "Low shots"
+            : "No shots";
         expect(goaliePace(i), x.title).toBe(pace);
         expect(x.gear, x.title).toContain("full goalie gear");
         expect(netReq(i), x.title).toBe(true);
@@ -210,8 +209,8 @@ describe("training catalog", () => {
     expect(quickSessions[9]?.drills).toEqual([28, 29, 7]);
     expect(quickSessions[10]?.drills).toEqual([28, 30, 7]);
     expect(quickSessions[11]?.drills).toEqual([7, 29, 31]);
-    const sessions = quickSessions.slice(16, 22);
-    expect(sessions.map(({ setup }) => setup.people)).toEqual([
+    const sessions = quickSessions.slice(16);
+    expect(sessions.slice(0, 6).map(({ setup }) => setup.people)).toEqual([
       1, 1, 2, 2, 3, 3,
     ]);
     const featured = new Set(sessions.flatMap((s) => s.drills));
@@ -225,7 +224,7 @@ describe("training catalog", () => {
         ),
       ).toBe(true);
     }
-    for (let i = 40; i <= 51; i++) {
+    for (let i = 40; i < drills.length; i++) {
       const d = drillAt(i);
       expect(featured.has(i), d.title).toBe(true);
       expect(d.category).toBe("Goalie");

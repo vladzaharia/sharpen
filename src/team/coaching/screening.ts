@@ -13,6 +13,29 @@ const us = 1_000_000;
 const count = (value: number, min: number, max: number) =>
   Number.isSafeInteger(value) && value >= min && value <= max;
 
+// A dedicated net camera has one source. Charge the eight-second windows
+// it intersects on the game clock, including both partial edges.
+export function cameraWindows(
+  feed: { offset: number; seconds: number },
+  seconds: number,
+) {
+  const start = Math.max(0, feed.offset);
+  const end = Math.min(seconds, feed.offset + feed.seconds);
+  return Math.ceil(end / 8) - Math.floor(start / 8);
+}
+
+function screeningWindows(request: VideoDispatch["request"], seconds: number) {
+  if (!request.goalieCamera) return Math.ceil(seconds / 8);
+  const [feed] = request.feeds;
+  expectVideo(
+    !request.recording &&
+      request.level === "own" &&
+      request.feeds.length === 1 &&
+      feed?.angle === "goalie",
+  );
+  return cameraWindows(feed, seconds);
+}
+
 // An uploaded movie authorizes only its own span on the game clock.
 // Merge touching angles, but keep even a short hole between them.
 function sourceSpans(request: VideoDispatch["request"], seconds: number) {
@@ -189,7 +212,7 @@ export function checkedScreening(
     !quote.upgrade &&
       request &&
       count(seconds, 1, 14400) &&
-      limit === Math.ceil(seconds / 8) &&
+      limit === screeningWindows(request, seconds) &&
       s &&
       typeof s === "object" &&
       Object.keys(s).length === 7 &&

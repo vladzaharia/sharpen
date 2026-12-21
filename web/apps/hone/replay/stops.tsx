@@ -26,6 +26,31 @@ export const questions: Record<Metric, readonly [string, string, string]> = {
     "Who protects the middle during the change?",
     "Is there cover as the replacement steps on?",
   ],
+  postSeal: [
+    "Where is the puck relative to the goal line?",
+    "Is there a gap between the near pad and the post?",
+    "When does the goalie move off the post?",
+  ],
+  steer: [
+    "Where is the blade as the puck arrives?",
+    "Which way does the rebound leave the goalie?",
+    "Does it get outside the slot before another touch?",
+  ],
+  goaliePass: [
+    "Which teammate has a passing lane?",
+    "Where does the goalie send the puck?",
+    "Who has the first controlled touch?",
+  ],
+  scout16: [
+    "Which way is the rim travelling?",
+    "Does their goalie leave the crease to stop it?",
+    "Which outlet opens behind the first forechecker?",
+  ],
+  scout17: [
+    "Who can reach a loose puck in the middle?",
+    "Where does the puck come off their goalie?",
+    "Does it come back between the dots before another touch?",
+  ],
   goalieSet: [
     "Which way is the puck moving?",
     "Is the goalie balanced and facing the puck at release?",

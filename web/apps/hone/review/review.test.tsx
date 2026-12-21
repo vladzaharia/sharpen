@@ -413,13 +413,20 @@ describe("coaching review", () => {
   });
   it("uses up to five team and opponent bench cues without adding private ones", () => {
     const cues = benchReads(
-      [
-        sample("goalieSet"),
-        sample("touch"),
-        sample("change"),
-        sample("press1"),
-        sample("support"),
-      ],
+      {
+        scouts: [],
+        matchups: [],
+        personal: [],
+        players: [],
+        team: [
+          sample("goalieSet"),
+          sample("touch"),
+          sample("change"),
+          sample("press1"),
+          sample("support"),
+        ],
+        group: undefined,
+      },
       side,
     );
     expect(cues.map((c) => c.finding.key)).toEqual([
@@ -429,7 +436,7 @@ describe("coaching review", () => {
       "change",
       "press1",
     ]);
-    expect(benchReads([])).toEqual([]);
+    expect(benchReads(undefined)).toEqual([]);
     const html = render({ start: "prep", staff: true });
     expect(html).not.toMatch(
       /On-time entries|Pucks held|Report a wrong jersey/,

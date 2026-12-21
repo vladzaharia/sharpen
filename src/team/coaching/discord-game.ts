@@ -25,7 +25,6 @@ import {
   directGames,
   forGame,
   goalieCounters,
-  groupFindings,
   sampleLabel,
   teachingSetup,
 } from "./reads";
@@ -148,7 +147,7 @@ export function prep(c: Training) {
   if (c.staff) {
     if (draft) lines.push(...draft.highlights, ...draft.tradeoffs);
     if (plus) {
-      const cues = benchReads(groupFindings(evidence), opponent);
+      const cues = benchReads(evidence, opponent);
       for (const { finding } of cues)
         staffCue(finding, lines, setups, saved.shown);
       if (!cues.length && !saved.lines.length) lines.push("No team cues yet");

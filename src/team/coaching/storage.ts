@@ -53,7 +53,8 @@ export function initAnalysis(sql: Sql) {
   CREATE TABLE IF NOT EXISTS hone_uploads (
     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     owner TEXT NOT NULL, created INTEGER NOT NULL, bytes INTEGER NOT NULL,
-    upload TEXT, parts TEXT, completed INTEGER, job TEXT
+    upload TEXT, parts TEXT, completed INTEGER, job TEXT,
+    goalie_camera TEXT CHECK(goalie_camera IS NULL OR json_valid(goalie_camera))
   );
   CREATE INDEX IF NOT EXISTS hone_uploads_owner ON hone_uploads(team_id,owner,created);
   CREATE TABLE IF NOT EXISTS hone_options (

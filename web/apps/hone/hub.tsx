@@ -7,6 +7,7 @@ import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
   clipSources,
+  profiles,
   trainingPosition,
 } from "../../../src/team/coaching/practice-reads";
 import { count, gameDates } from "../../../src/team/coaching/reads";
@@ -37,6 +38,7 @@ import {
   type Visit,
   when,
 } from "./data";
+import { Development, PositionPicker } from "./development";
 import { DraftSheet } from "./draft";
 import { sources } from "./focus/model";
 import { DrillPreview } from "./lesson/preview";
@@ -337,6 +339,10 @@ function ReviewLinks({
       : undefined;
   const prep =
     data.next &&
+    (staff ||
+      !data.practice.position ||
+      !data.next.role ||
+      data.next.role === data.practice.position) &&
     shown !== "prep" &&
     (selection.coach?.page === "prep" ||
       shown === "focus" ||
@@ -646,6 +652,11 @@ function Practice({
 }: HomeProps & { withPlan: boolean; shortcuts?: boolean }) {
   const { plan, shared, log } = data.practice;
   const strength = staff ? undefined : data.practice.strength;
+  const role = !staff && data.practice.position;
+  const sessions = role
+    ? quickSessions.filter((q) => q.setup.goalie === (role === "goalie"))
+    : quickSessions;
+  const routines = role ? workouts.filter((w) => w.role === role) : workouts;
   return (
     <section className="hone-stack">
       <div className="hone-heading">
@@ -663,6 +674,12 @@ function Practice({
             open={<button type="button" onClick={() => go("plan")} />}
           />
         )}
+        {!staff && data.hone && data.plus && !shortcuts && (
+          <ListRow
+            name="Skill plan"
+            open={<button type="button" onClick={() => go("development")} />}
+          />
+        )}
         {shared.length > 0 && (
           <ListRow
             name="Shared plans"
@@ -673,7 +690,7 @@ function Practice({
         {(shortcuts || staff) && (
           <ListRow
             name="OnIce sessions"
-            meta={plural(quickSessions.length, "session")}
+            meta={plural(sessions.length, "session")}
             open={<button type="button" onClick={() => go("sessions")} />}
           />
         )}
@@ -692,7 +709,7 @@ function Practice({
         {shortcuts && !staff && (
           <ListRow
             name="TrainAway workouts"
-            meta={plural(workouts.length, "workout")}
+            meta={plural(routines.length, "workout")}
             open={<button type="button" onClick={() => go("away")} />}
           />
         )}
@@ -724,6 +741,8 @@ export function Hub(props: HomeProps) {
   const archive = !!data.scrimmages?.sessions.length;
   const feature = plan || !plus || (!focus && !archive);
   const archiveFirst = archive && !feature && !focus;
+  const start = plus && !staff && !plan && feature;
+  const goalie = trainingPosition(data, staff) === "goalie";
   const skating =
     plus &&
     !staff &&
@@ -733,7 +752,11 @@ export function Hub(props: HomeProps) {
     trainingPosition(data, staff) === "skater" &&
     skatingReview(props, reviewHistory(data, false) ?? []);
   const practice = (
-    <Practice {...props} withPlan={!feature} shortcuts={archiveFirst} />
+    <Practice
+      {...props}
+      withPlan={start || !feature}
+      shortcuts={start || archiveFirst}
+    />
   );
   // With two blocks at left and no games at right, keep Practice beside Scrimmages.
   const besideArchive = archive && !archiveFirst && !data.next && !data.last;
@@ -751,6 +774,7 @@ export function Hub(props: HomeProps) {
               : "Training"}
         </h1>
         {picker}
+        {plus && !staff && <PositionPicker {...props} />}
         {plus && !staff && data.practice.strength?.active && (
           <Button variant="primary" onClick={() => go("away", "active")}>
             Resume workout
@@ -790,7 +814,9 @@ export function Hub(props: HomeProps) {
       ) : plus ? (
         <div className="hone-grid hone-dashboard">
           <div className="hone-column">
-            {feature ? (
+            {start ? (
+              <Development {...props} />
+            ) : feature ? (
               <Feature {...props} selection={selection} />
             ) : (
               focus && <GameFocus {...props} selection={selection} />
@@ -798,11 +824,22 @@ export function Hub(props: HomeProps) {
             {archive && <ScrimmageList {...props} extended={archiveFirst} />}
           </div>
           <div className="hone-column hone-film-links">
+            {(staff || goalie) && (
+              <div className="hone-feature-actions">
+                <Button onClick={() => go("camera")}>Upload goalie clip</Button>
+                {profiles(data, staff, true).length > 0 && (
+                  <Button onClick={() => go("goalies", "findings")}>
+                    Goalie review
+                  </Button>
+                )}
+              </div>
+            )}
+            {start && practice}
             <ReviewLinks {...props} selection={selection} />
             <Games {...props} />
-            {besideArchive && practice}
+            {!start && besideArchive && practice}
           </div>
-          {!besideArchive && practice}
+          {!start && !besideArchive && practice}
         </div>
       ) : (
         <>

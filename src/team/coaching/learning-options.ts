@@ -11,7 +11,13 @@ import { highlightNames } from "./replay-highlights";
 import { reportedShift } from "./scrimmage-types";
 import type { Book } from "./study-library";
 import { digest } from "./study-library";
-import { type ClipMarker, type Finding, isRisk, topics } from "./topics";
+import {
+  type ClipMarker,
+  type Finding,
+  isRisk,
+  type Metric,
+  topics,
+} from "./topics";
 import type { HoneData, HoneGame, Recap } from "./view";
 
 const keyOf = (...values: unknown[]) => digest(values).slice(0, 16);
@@ -90,8 +96,8 @@ function report(r: Recap): Opportunity | undefined {
   const { drill, plan, role } = r;
   const item = summaries[drill];
   if (!item) return;
-  const key = (["goalieSet", "hold", "reset"] as const).find(
-    (k) => topics[k].drill === drill,
+  const key = (Object.keys(topics) as Metric[]).find(
+    (k) => topics[k].kind === "goalie" && topics[k].drill === drill,
   );
   const action =
     role === "goalie"
@@ -200,9 +206,11 @@ function* studyMoments(book: Book, staff: boolean): Generator<Opportunity> {
 export function groupOptions(data: HoneData, target: HoneGame | null) {
   const e = data.evidence;
   if (!e) return [];
-  const ours = lessons(teamReads(groupFindings(e))).flatMap(({ f }) =>
-    decisions("team", f),
-  );
+  const group = groupFindings(e);
+  const ours = lessons([
+    ...teamReads(group),
+    ...teamReads(group, "goalie"),
+  ]).flatMap(({ f }) => decisions("team", f));
   const scout =
     target?.opponent && e.scouts.find((s) => s.id === target.opponent);
   if (

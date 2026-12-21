@@ -357,7 +357,8 @@ def process(
                 expected,
                 numbers,
                 review_limit=options.get("reviewClips"),
-                **({"screen": hints} if hints is not None else {}),
+                screen=hints,
+                include_goalies=not skaters_only,
             ),
             Path(output_dir).absolute(),
             # When checking personal links, retain repeated contrasting kit

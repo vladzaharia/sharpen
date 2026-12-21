@@ -15,6 +15,21 @@
     gap: var(--space-sm);
     align-items: center;
   }
+  .hone-views {
+    display: flex;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    min-inline-size: 0;
+    gap: var(--control-gap);
+    flex-wrap: wrap;
+  }
+  .hone-views .button {
+    flex: 1 1 auto;
+  }
+  .hone-column > .hone-focus > :is(h2, p) {
+    margin: 0;
+  }
   .hone-heading {
     justify-content: space-between;
     gap: var(--control-gap);

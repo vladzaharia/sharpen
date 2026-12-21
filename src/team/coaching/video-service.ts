@@ -1,7 +1,9 @@
 import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
+import { admitCamera } from "./admission";
 import { clipLocation, expectVideo, jobKey } from "./evidence";
+import { cameraOptions, cameraPermission } from "./goalie-camera";
 import { runner, videoOptions, withdraw } from "./jobs";
 import { drainReplayCleanup, retryWithdrawal } from "./replay-cleanup";
 import { replayLocation } from "./replays";
@@ -9,7 +11,7 @@ import { clipPath, mediaPermission } from "./resources";
 import { reviewOrder } from "./review-order";
 import { scheduledScout, scoutSchedule, scoutTeams } from "./scout";
 import { receivedPart, uploadOperation } from "./uploads";
-import type { RunRequest } from "./video-api";
+import type { RunRequest, VideoDispatch } from "./video-api";
 import { type CoachingActor, opponentFor } from "./view";
 
 type Access = () => CoachingActor;
@@ -24,12 +26,36 @@ export type MediaAction =
   | { kind: "clip"; id: string }
   | { kind: "replay"; id: string }
   | { kind: "upload"; body: Record<string, unknown> }
-  | { kind: "receipt"; id: string; part: R2UploadedPart };
+  | { kind: "goalie"; body?: Record<string, unknown> }
+  | { kind: "receipt" | "goalieReceipt"; id: string; part: R2UploadedPart };
+
+type Launch = Pick<Task, "access" | "schedule"> & {
+  ctx: Pick<DurableObjectState, "waitUntil">;
+};
+async function launch(
+  { ctx, schedule }: Launch,
+  env: Env,
+  dispatch: VideoDispatch[],
+) {
+  if (!dispatch.length) return;
+  // Reservations and durable tickets exist before the first runner starts.
+  await schedule();
+  for (const { id, guildId, teamId } of dispatch) {
+    const ticket = { guildId, teamId, id };
+    ctx.waitUntil(
+      runner(env, ticket)
+        .start(ticket)
+        .catch(() => {}),
+    );
+  }
+}
+
 export async function mediaOperation(
   storage: DurableObjectStorage,
   env: Env,
   who: CoachingActor,
   task: MediaAction,
+  context?: Launch,
 ) {
   const sql = storage.sql;
   expectVideo(!who.review && !who.admin, "Game film is unavailable.");
@@ -58,17 +84,34 @@ export async function mediaOperation(
       key: clipPath(who.guildId, teamId, item.job, item.source),
     } as const;
   }
-  mediaPermission(sql, who);
-  if (task.kind === "receipt") {
-    receivedPart(sql, who, task.id, task.part);
+  const camera = task.kind === "goalie" || task.kind === "goalieReceipt";
+  if (camera) cameraPermission(sql, who);
+  else mediaPermission(sql, who);
+  if (task.kind === "receipt" || task.kind === "goalieReceipt") {
+    receivedPart(sql, who, task.id, task.part, camera);
     return { ok: true } as const;
   }
+  if (task.kind === "goalie" && !task.body) return cameraOptions(sql, who, env);
+  expectVideo("body" in task && task.body);
+  const body = task.body;
   // The operator's active policy is the only source of upload rates.
-  expectVideo(
-    !Object.hasOwn(task.body, "ceiling"),
-    "Refresh before uploading.",
-  );
-  const reply = await uploadOperation(storage, who, env, task.body);
+  expectVideo(!Object.hasOwn(body, "ceiling"), "Refresh before uploading.");
+  const finish = camera && body.action === "finish";
+  if (finish) expectVideo(context);
+  const reply = await uploadOperation(storage, who, env, body, camera);
+  if (finish && context) {
+    // The R2 write may span a membership or roster change.
+    const current = context.access();
+    expectVideo(
+      current.teamId === who.teamId &&
+        current.userId === who.userId &&
+        current.staff === who.staff,
+    );
+    const dispatch = storage.transactionSync(() =>
+      admitCamera(sql, current, env, body.id),
+    );
+    if (dispatch) await launch(context, env, [dispatch]);
+  }
   if ("chunk" in reply) return { id: reply.id, chunk: reply.chunk };
   return reply;
 }
@@ -138,17 +181,6 @@ export async function videoOperation(
       body.action === "run" ? body.confirmation : undefined,
     ),
   );
-  if (dispatch.length) {
-    // All reservations and durable tickets exist before the first runner starts.
-    await schedule();
-    for (const { id } of dispatch) {
-      const ticket = { guildId, teamId, id };
-      ctx.waitUntil(
-        runner(env, ticket)
-          .start(ticket)
-          .catch(() => {}),
-      );
-    }
-  }
+  await launch({ ctx, schedule, access }, env, dispatch);
   return result;
 }
