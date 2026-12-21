@@ -731,7 +731,15 @@ export function Player({
       load: (part, map, signal) =>
         load(id, { part, ...(map && { map: 1 as const }) }, signal),
       frame: (video, t, tick, join, skipped) =>
-        image.current?.frame(video, t, tick, !tick && flat(t), join, skipped),
+        image.current?.frame(
+          video,
+          t,
+          tick,
+          !tick && flat(t),
+          join,
+          skipped,
+          d.preview,
+        ),
       clear: (join) => image.current?.clear(join),
       state: (next) =>
         update((previous) =>

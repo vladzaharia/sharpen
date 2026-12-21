@@ -9,7 +9,7 @@ import {
   startTrack,
   targetSize,
 } from "./follow";
-import { type Camera, camera, type Point } from "./lens";
+import { type Camera, camera, type Point, type Pose } from "./lens";
 
 function shot(): Camera {
   const view = camera([0, 18, 0], [0, 18, 56]);
@@ -325,8 +325,16 @@ describe("individual camera", () => {
     const target = offset(350);
     const track = startTrack(target);
     let camera = view;
+    let velocity: Pose | undefined;
     for (let i = 0; i < 80; i++) {
-      const step = followCamera(camera, track, 123, 123 + i / 10, i ? 0.1 : 0);
+      const step = followCamera(
+        camera,
+        track,
+        123,
+        123 + i / 10,
+        i ? 0.1 : 0,
+        velocity,
+      );
       if (!step) throw new Error("Lost visible target");
       expect(step.spot).toBe(target);
       expect(Math.abs(step.view.pose[0] - camera.pose[0])).toBeLessThanOrEqual(
@@ -339,6 +347,7 @@ describe("individual camera", () => {
         3.601,
       );
       camera = step.view;
+      velocity = step.velocity;
     }
     expect(camera.pose[0]).toBeGreaterThan(10);
     expect(camera.pose[2]).toBeCloseTo(32, 4);

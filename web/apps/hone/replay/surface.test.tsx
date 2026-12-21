@@ -482,6 +482,122 @@ function nativeDecoder() {
   return { video, present };
 }
 
+describe("Auto camera continuity on the mounted surface", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // The director and group stay put. Only the confidence in the extra
+  // crop changes, one observation before the 20-second movie boundary.
+  function group(tight: boolean, numbered = false): ReplayTick {
+    const spots = [1800, 1920, 2040, 2160, 2280, 2400].flatMap(
+      (x, i) =>
+        linked({
+          id: i + 1,
+          x,
+          side: 9,
+          jersey: numbered && i === 1 ? 0 : null,
+        })[4] ?? [],
+    );
+    return [0, 18, 72, tight ? 90 : 10, spots];
+  }
+
+  function shot(
+    path: "single" | "ready" | "delayed" | "seek" | "cut" | "fresh" | "paths",
+    tight: boolean,
+    overlay: boolean,
+  ) {
+    const { surface, video, ctx, settings } = controls();
+    const result = vi.mocked(videoMesh).mock.results.at(-1);
+    if (result?.type !== "return" || !result.value)
+      throw new Error("Missing test texture");
+    const gpu = vi.mocked(result.value, { deep: true });
+    try {
+      surface.clear();
+      surface.configure({ ...settings, overlay });
+      Object.assign(video, { paused: false });
+      if (path !== "fresh") {
+        const opening = group(!tight);
+        const changing = group(tight, true);
+        for (const t of [19.6, 19.8, 19.9, 19.966667]) {
+          video.currentTime = t;
+          surface.frame(video, t, t < 19.8 ? opening : changing);
+        }
+        if (overlay) expect(ctx.fillText.mock.lastCall?.[0]).toBe("#0");
+      }
+      gpu.clear.mockClear();
+      gpu.draw.mockClear();
+      ctx.clearRect.mockClear();
+      ctx.ellipse.mockClear();
+      ctx.fillText.mockClear();
+      if (path === "delayed" || path === "seek") {
+        surface.clear(path === "delayed");
+        video.dispatchEvent(new Event("pause"));
+        expect(gpu.clear).toHaveBeenCalledTimes(1);
+        expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 1280, 720);
+        expect(gpu.draw).not.toHaveBeenCalled();
+        expect(ctx.ellipse).not.toHaveBeenCalled();
+        expect(ctx.fillText).not.toHaveBeenCalled();
+      }
+      const join = path === "ready" || path === "delayed";
+      let decoder = video;
+      if (join || path === "cut") {
+        const src = "blob:second-part";
+        // Deck paints a primed decoder synchronously before calling play().
+        decoder = Object.assign(
+          new EventTarget(),
+          frame({
+            currentTime: 0,
+            paused: path === "ready",
+            src,
+            currentSrc: src,
+          }),
+        );
+      } else video.currentTime = 20;
+      surface.frame(decoder, 20, group(tight), false, join);
+      if (path !== "fresh" && overlay)
+        expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 1280, 720);
+      expect(ctx.ellipse).toHaveBeenCalledTimes(overlay ? 6 : 0);
+      expect(ctx.fillText).not.toHaveBeenCalled();
+      expect(gpu.draw).toHaveBeenCalledTimes(1);
+      if (path === "paths") {
+        surface.configure({ ...settings, overlay, puckPaths: [] });
+        expect(gpu.draw).toHaveBeenCalledTimes(2);
+      }
+      const view = gpu.draw.mock.lastCall?.[0];
+      if (!view) throw new Error("Missing Auto crop");
+      return { center: view.uv(0.5, 0.5)[0] * 3840, field: view.pose[2] };
+    } finally {
+      surface.dispose();
+    }
+  }
+
+  it("preserves a playing crop when the puck data arrives", () => {
+    expect(shot("paths", false, true)).toEqual(shot("single", false, true));
+  });
+
+  it.each([
+    ["ready", true, true],
+    ["ready", false, false],
+    ["delayed", true, false],
+    ["delayed", false, true],
+  ] as const)(
+    "matches uninterrupted play on a %s handoff (tightening %s, marks %s)",
+    (path, tight, overlay) => {
+      const continuous = shot("single", tight, overlay);
+      const fresh = shot("fresh", tight, overlay);
+      expect(Math.abs(continuous.field - fresh.field)).toBeGreaterThan(1);
+      expect(Math.abs(continuous.center - fresh.center)).toBeGreaterThan(1);
+      expect(shot(path, tight, overlay)).toEqual(continuous);
+    },
+  );
+
+  it.each(["seek", "cut"] as const)(
+    "starts a fresh crop on a %s even one frame from the previous picture",
+    (path) => {
+      expect(shot(path, true, true)).toEqual(shot("fresh", true, true));
+    },
+  );
+});
+
 describe("measured follow on the mounted surface", () => {
   afterEach(() => vi.unstubAllGlobals());
 
