@@ -274,6 +274,10 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: clamp(calc(1.5 * var(--space)), 4cqi, 3.25rem);
     }
+    /* A taller list of film links should leave the extra space below Practice. */
+    .hone-dashboard:has(> .hone-film-links + .hone-stack) {
+      grid-template-rows: max-content 1fr;
+    }
     .hone-film-links:not(:empty) {
       grid-column: 2;
       grid-row: 1 / span 2;

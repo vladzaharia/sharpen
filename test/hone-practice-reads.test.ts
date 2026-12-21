@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   decisionExample,
   exampleFor,
+  hasReview,
   lessons,
+  positionView,
   profileKey,
   profiles,
   recordingDates,
@@ -109,6 +111,49 @@ function data(): HoneData {
   };
 }
 describe("coaching from reviewed opportunities", () => {
+  it("finds a second position's reviews without changing the player's training or borrowing a teammate’s history", () => {
+    const d = data();
+    d.practice.position = "goalie";
+    d.evidence = undefined;
+    const original = JSON.stringify(d);
+    expect(hasReview(d, "skater")).toBe(true);
+    expect(hasReview(d, "goalie")).toBe(false);
+    expect(
+      positionView(d, false).reviews?.some((r) => r.personId === "one"),
+    ).toBe(false);
+    expect(JSON.stringify(d)).toBe(original);
+    d.reviews = [{ ...recap("skater", "one"), gameId: "scrimmage-2030-01-06" }];
+    expect(hasReview(d, "skater")).toBe(false);
+    d.evidence = data().evidence;
+    expect(hasReview(d, "goalie")).toBe(true);
+    d.plus = false;
+    expect(hasReview(d, "skater")).toBe(false);
+    expect(hasReview(d, "goalie")).toBe(false);
+  });
+
+  it("includes open ice in skater reviews even before the first coaching observation", () => {
+    const d = data();
+    d.evidence = undefined;
+    d.reviews = [];
+    d.replays = [
+      {
+        id: "i",
+        kind: "practice",
+        sessionId: "d".repeat(32),
+        game: "g",
+        startsAt: 1,
+        seconds: 80,
+        opponent: "Stick and Puck",
+        myNumber: 0,
+        myColor: 9,
+      },
+    ];
+    expect(hasReview(d, "skater")).toBe(true);
+    expect(hasReview(d, "goalie")).toBe(false);
+    d.hone = false;
+    expect(hasReview(d, "skater")).toBe(false);
+  });
+
   it("shows both faceoffs on a doubleheader and keeps single days short in Pacific time", () => {
     const first = Date.UTC(2026, 11, 9, 19) / 1000;
     const second = first + 21600;

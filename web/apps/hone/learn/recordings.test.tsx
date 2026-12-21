@@ -167,6 +167,34 @@ function html(p: Props) {
 }
 
 describe("Findings and coaching from team film", () => {
+  it("opens a first open ice match without requiring a separate reviewed game or counting the match as a decision", () => {
+    const p = props([]);
+    const drop = {
+      id: "replay",
+      sessionId: "b".repeat(32),
+      kind: "scrimmage" as const,
+      startsAt: 1800000000,
+      seconds: 3600,
+      opponent: "Drop in",
+      game: "day",
+    };
+    p.data.replays = [{ ...drop, myNumber: 0, myColor: 9 }];
+    const only = html(p);
+    expect(only).toContain("<h1>My review</h1>");
+    expect(only).toContain("My open ice");
+    expect(only).toContain("#0 · Blue");
+    expect(only).toContain('aria-label="Team film"');
+    expect(only).not.toContain('aria-label="Overall review"');
+    expect(html({ ...p, staff: true })).not.toContain("My open ice");
+    expect(html({ ...p, detail: "goalie" })).not.toContain("My open ice");
+    p.data.replays = [{ ...drop, going: true }];
+    expect(html(p)).toContain("My open ice");
+    p.data.replays = [{ ...drop, myNumber: 0 }];
+    expect(html(p)).not.toContain("My open ice");
+    p.data.replays = [drop];
+    expect(html(p)).toContain("<h1>Team film</h1>");
+  });
+
   it("relates a score change to the nearest team read while keeping the skater on their own shift", () => {
     const session = scrimmage(13, 0);
     session.goals = [

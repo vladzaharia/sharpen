@@ -275,10 +275,12 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       const link =
         reports && next.name === "review"
           ? {
-              page: reports.goalies
-                ? ("goalies" as const)
-                : ("findings" as const),
-              detail: reports.goalies ? "findings" : undefined,
+              page:
+                reports.goalies && !reports.positions
+                  ? ("goalies" as const)
+                  : ("findings" as const),
+              detail:
+                reports.goalies && !reports.positions ? "findings" : undefined,
               move: next.move,
               filters: {
                 subject: next.player ? `player-${next.player}` : "personal",
@@ -363,6 +365,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
             )
           )}
         </header>
+        {reports?.positions}
         {allowed ? (
           screen(page, surface, clip)
         ) : (

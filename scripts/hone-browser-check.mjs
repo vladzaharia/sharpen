@@ -227,6 +227,28 @@ async function enter(t, options) {
       0,
     );
     await capture(t, "rally-team-home");
+    const gaps = await page
+      .locator(".hone-dashboard > .hone-film-links + .hone-stack")
+      .evaluateAll((items) =>
+        items.flatMap((practice) => {
+          const links = practice.previousElementSibling;
+          const lead = links?.previousElementSibling;
+          const grid = practice.parentElement;
+          if (
+            !grid ||
+            !lead ||
+            !links ||
+            getComputedStyle(links).gridColumnStart !== "2"
+          )
+            return [];
+          const gap =
+            practice.getBoundingClientRect().top -
+            lead.getBoundingClientRect().bottom;
+          return [gap - Number.parseFloat(getComputedStyle(grid).rowGap)];
+        }),
+      );
+    for (const extra of gaps)
+      assert.ok(Math.abs(extra) < 1, "Practice spacing");
   }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");

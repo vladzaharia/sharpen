@@ -1,5 +1,4 @@
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
-import { GOING } from "../../../../src/copy";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import {
   exampleFor,
@@ -13,7 +12,6 @@ import {
 import {
   printKey,
   printLabel,
-  validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { overallReview } from "../../../../src/team/coaching/review-coach";
 import {
@@ -28,8 +26,9 @@ import {
 import type { Recap } from "../../../../src/team/coaching/view";
 import { filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
-import { plural, stamp } from "../../../team/format";
+import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
+import { personalIce } from "../ice/model";
 import { PlayerSpacing } from "../observations";
 import { scoring } from "../scrimmages/score";
 import { drillFor } from "../training-choice";
@@ -178,26 +177,8 @@ function ByGame({
 export function myOpenIce({ data, visit, staff, reports }: Surface) {
   if (staff || reports?.goalies || !data.hone || !data.plus || !visit)
     return null;
-  const sessions = data.replays
-    ?.flatMap(({ sessionId, myNumber, myColor, going, opponent, startsAt }) => {
-      if (!sessionId || !/^[a-f0-9]{32}$/.test(sessionId)) return [];
-      let label: string;
-      if (going === true && myNumber == null && myColor == null) label = GOING;
-      else if (
-        myNumber != null &&
-        Number.isInteger(myNumber) &&
-        myNumber >= 0 &&
-        myNumber <= 99 &&
-        validColor(myColor)
-      )
-        label = printLabel(printKey(myNumber, myColor));
-      else return [];
-      return [
-        { sessionId, name: opponent, meta: `${stamp(startsAt)} · ${label}` },
-      ];
-    })
-    .slice(0, 3);
-  if (!sessions?.length) return null;
+  const sessions = personalIce(data.replays);
+  if (!sessions.length) return null;
   const open = (detail: string) => visit({ page: "ice", detail });
   const [one] = sessions;
   return (

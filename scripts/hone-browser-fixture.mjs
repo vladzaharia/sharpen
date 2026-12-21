@@ -34,7 +34,7 @@ const rink = fileURLToPath(
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
 /** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
-/** @typedef {{clips:string[],writes:Write[],reads:number,camera?:string[],replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
+/** @typedef {{clips:string[],writes:Write[],reads:number,camera?:string[],usual?:"goalie",replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
 const roster = [
@@ -666,6 +666,11 @@ export async function mockHone(
     ];
   }
   if (openIce && !staff && data.plus) {
+    const played = data.replays?.[0];
+    if (played) {
+      played.kind = "scrimmage";
+      played.sessionId = "b".repeat(32);
+    }
     data.replays?.push({
       id: "game-10000000-0000-4000-8000-000000000002",
       game: "ice-10000000-0000-4000-8000-000000000002",
@@ -1149,6 +1154,7 @@ export async function mockHone(
         }
         assert.equal(pathname, base);
         traffic.reads++;
+        if (traffic.usual) data.practice.usual = traffic.usual;
       }
       return route.fulfill({ json: data });
     } catch (error) {

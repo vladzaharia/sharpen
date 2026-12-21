@@ -410,6 +410,8 @@ function skater(
 
 export function scrimmageAction(c: Training, action: string) {
   if (action !== "scrimmages" && !action.startsWith("scrim-")) return;
+  if (!c.staff && c.practice.position === "goalie" && c.hasReview("skater"))
+    c.reviewAs("skater");
   const observations = observationAction(c, action);
   if (observations) return observations;
   const sessions = c.data.scrimmages?.sessions;

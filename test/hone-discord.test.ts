@@ -1945,6 +1945,264 @@ function insertScrimmage(sql: SqlStorage, report: ScrimmageReport) {
   );
 }
 
+describe("Player review positions in Discord", () => {
+  it("opens skater findings for a registered goalie without switching training or saving a focus", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(
+        "INSERT INTO player_kinds VALUES('p0',?,'goalie','self','test',1)",
+        team,
+      );
+    });
+    const before = await state();
+    expect(before.usual).toBe("goalie");
+    expect(before.position).toBeUndefined();
+    const hub = await click(personal);
+    expect(hub.has("My review")).toBe(false);
+    const empty = await click(hub.id("Coaching"));
+    expect(empty.text).toContain("No goalie footage reviewed");
+    expect(empty.text).not.toMatch(/Wall receptions|My cue/);
+    const switcher = empty.id("Skater reviews");
+    expect(hub.id("Skater reviews")).toBe(switcher);
+    const review = await click(switcher);
+    expect(review.type).toBe(7);
+    expect(review.text).toContain("Wall receptions");
+    expect(review.text).not.toMatch(/Goalie|Private partner cue/);
+    expect(review.has("Goalie reviews")).toBe(false);
+    appLink(review, "Skater reviews", "/apps/player/hone", {
+      section: "findings",
+      detail: "skater",
+    });
+    const support = await choose(review, "Choose a finding", me, "support");
+    expect(support.text).toContain("Outlet support");
+    expect(support.url("Full review").searchParams.get("game")).toBe("past");
+    expect(support.url("Full review").searchParams.get("role")).toBe("skater");
+    const drill = await choose(support, "Practice a drill", me, "2.2s");
+    expect(drill.url("Animated lesson").searchParams.get("detail")).toBe("2s");
+    const sample = await click(support.id("My focus"));
+    expect(sample.text).toContain("My review · Skater");
+    expect(sample.text).toContain("0:05");
+    expect(sample.url("All examples").searchParams.get("role")).toBe("skater");
+    expect(sample.url("Movement demo").searchParams.get("role")).toBe("skater");
+    expect(sample.has("Set my focus")).toBe(false);
+    expect((await click(support.id("My focus"), peer)).text).toContain(
+      "Focus unavailable",
+    );
+    expect(
+      (
+        await click(
+          support.id("Choose a finding").replace("skater.", "goalie."),
+          me,
+          "support",
+        )
+      ).text,
+    ).toContain("Review unavailable");
+    expect((await click(sample.id("Back to review"))).text).toContain("My cue");
+    expect((await click(review.id("Training"))).text).toBe(hub.text);
+    // The existing stats menu opens the same dated, attributed finding.
+    const dated = await click(`${personal}-review:${keyOf("past")}`);
+    expect(dated.text).toContain("My cue");
+    expect(await state()).toEqual(before);
+    expect((await click(staff, captain)).has("Skater reviews")).toBe(false);
+    expect((await click(staff, alternate)).has("Goalie reviews")).toBe(false);
+    expect(
+      (await click(switcher.replace(":train-", ":group-"), captain)).text,
+    ).toContain("Review unavailable");
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    for (const control of [switcher, support.id("My focus")]) {
+      const gone = await click(control);
+      expect(gone.text).toContain("unavailable");
+      expect(gone.text).not.toMatch(/Wall receptions|My cue|Outlet support/);
+      expect(gone.items.some((x) => x.url)).toBe(false);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("rechecks the wearer, version and grant before a goalie disputes a skater review", async () => {
+    await seed();
+    await db(film);
+    const home = await choose(
+      await click(personal),
+      "Coaching view",
+      me,
+      "goalie",
+    );
+    const saved = await state();
+    const review = await click(home.id("Skater reviews"));
+    const confirm = await click(review.id("Wrong player?"));
+    expect((await click(confirm.id("Back"))).text).toBe(review.text);
+    const stale = confirm.id("Report mismatch");
+    expect((await click(stale, peer)).text).toContain("Review changed");
+    await db((sql) =>
+      sql.exec("UPDATE hone_reads SET observed=1 WHERE metric='touch'"),
+    );
+    expect((await click(stale)).text).toContain("Review changed");
+    const updated = await click(home.id("Skater reviews"));
+    const submit = (await click(updated.id("Wrong player?"))).id(
+      "Report mismatch",
+    );
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    expect((await click(submit)).text).toContain("Review unavailable");
+    await db((sql) => {
+      expect(
+        sql.exec("SELECT 1 FROM hone_numbers WHERE disputed=1").toArray(),
+      ).toEqual([]);
+      sql.exec("UPDATE team_hone SET plus_granted=1");
+    });
+    await evictDurableObject(workshop());
+    const request = press(submit);
+    expect((await handle(request)).text).toContain("Mismatch reported");
+    await handle(request);
+    await db((sql) => {
+      expect(
+        sql
+          .exec("SELECT person_id FROM hone_numbers WHERE disputed=1")
+          .toArray(),
+      ).toEqual([{ person_id: "p0" }]);
+      expect(
+        sql
+          .exec("SELECT 1 FROM team_audit WHERE subject='film-correction'")
+          .toArray(),
+      ).toHaveLength(1);
+    });
+    expect(await state()).toEqual(saved);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("shows only actual team findings for the other position and withdraws stale choices", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(
+        "INSERT INTO player_kinds VALUES('p2',?,'goalie','self','test',1)",
+        team,
+      );
+    });
+    expect((await click(personal, third)).has("Skater reviews")).toBe(false);
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES('shared-example','home','support',1,0.95,75)",
+      );
+    });
+    const change = (await click(personal, third)).id("Skater reviews");
+    const page = await click(change, third);
+    expect(page.has("Choose a game")).toBe(false);
+    expect(page.has("My shifts")).toBe(false);
+    const teamReview = await click(page.id("Team findings"), third);
+    const sample = await choose(teamReview, "Footage", third, keyOf("past"));
+    expect(sample.text).toContain("Outlet support");
+    expect(sample.text).not.toMatch(
+      /My cue|Private partner cue|Wall receptions|Player 2/,
+    );
+    expect(sample.url("Full coaching").searchParams.get("role")).toBe("skater");
+    await db((sql) =>
+      sql.exec("DELETE FROM hone_reads WHERE clip='shared-example'"),
+    );
+    expect((await click(change, third)).text).toContain("Review unavailable");
+    expect((await click(page.id("Team findings"), third)).text).toContain(
+      "Review unavailable",
+    );
+    expect((await click(personal, third)).has("Skater reviews")).toBe(false);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("keeps both histories separate across dates, a return and a withdrawn report", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,kind,source,status,created_at,updated_at)
+        SELECT 'net',team_id,starts_at-86400,ends_at-86400,time_zone,'2029-12-30',local_time,'Bears','game',source,status,0,0 FROM games WHERE id='past';
+        INSERT INTO game_film(game_id,person_id,report)
+        SELECT 'net',person_id,json_set(report,'$.role','goalie','$.focus','Net cue') FROM game_film WHERE person_id='p0'`);
+      const date = "2029-12-15";
+      insertScrimmage(sql, scrimmageReport(date));
+      sql.exec(
+        "INSERT INTO hone_scrimmage_links VALUES(?,?,41,'p0')",
+        team,
+        date,
+      );
+    });
+    const hub = await choose(
+      await click(personal),
+      "Coaching view",
+      me,
+      "skater",
+    );
+    const before = await state();
+    const overall = await click(hub.id("My review"));
+    expect(overall.control("Choose a game").options).toHaveLength(2);
+    const goalie = await click(overall.id("Goalie reviews"));
+    expect(goalie.text).toContain("Net cue");
+    expect(goalie.text).not.toMatch(/Scrimmage|Wall receptions|My cue/);
+    expect(goalie.has("Choose a game")).toBe(false);
+    expect(goalie.has("Scrimmages")).toBe(false);
+    expect(goalie.control("Practice a drill").options?.[0]?.value).toMatch(
+      /g$/,
+    );
+    appLink(goalie, "Goalie reviews", "/apps/player/hone", {
+      section: "findings",
+      detail: "goalie",
+    });
+    const netFocus = await click(goalie.id("My focus"));
+    expect(netFocus.text).toContain("My report · Goalie");
+    expect(netFocus.url("Animated lesson").searchParams.get("detail")).toMatch(
+      /g$/,
+    );
+    expect(netFocus.url("All examples").searchParams.get("role")).toBe(
+      "goalie",
+    );
+    expect((await click(netFocus.id("Back to review"))).text).toBe(goalie.text);
+    const back = await click(goalie.id("Skater reviews"));
+    expect(back.text).toBe(overall.text);
+    expect(await state()).toEqual(before);
+    const goalieHome = await choose(hub, "Coaching view", me, "goalie");
+    const saved = await state();
+    const skating = await click(goalieHome.id("Skater reviews"));
+    await evictDurableObject(workshop());
+    const old = await choose(
+      skating,
+      "Choose a game",
+      me,
+      keyOf("scrimmage-2029-12-15"),
+    );
+    expect(old.text).toContain("Skater #41");
+    expect(old.text).not.toContain("Net cue");
+    appLink(old, "Shift chart", "/apps/player/hone", {
+      section: "scrimmages",
+      game: "2029-12-15",
+      detail: "41",
+    });
+    const shifts = await click(old.id("My shifts"));
+    expect(shifts.text).toContain("Your jersey");
+    const chart = await click(shifts.id("Wrong player?"));
+    expect(chart.text).toContain("#41");
+    expect((await click(chart.id("Back"))).text).toBe(shifts.text);
+    const recap = await click(old.id("Wrong player?"));
+    expect((await click(recap.id("Back"))).text).toBe(old.text);
+    expect((await click(shifts.id("My review"))).text).toBe(old.text);
+    expect((await click(old.id("Overall"))).text).toBe(skating.text);
+    expect((await click(old.id("Goalie reviews"))).text).toContain("Net cue");
+    expect((await click(chart.id("Report mismatch"))).text).toContain(
+      "Mismatch reported",
+    );
+    expect((await click(recap.id("Report mismatch"))).text).toContain(
+      "Review unavailable",
+    );
+    const stale = await choose(
+      skating,
+      "Choose a game",
+      me,
+      keyOf("scrimmage-2029-12-15"),
+    );
+    expect(stale.text).toContain("Review unavailable");
+    expect(stale.has("Watch replay")).toBe(false);
+    expect((await click(old.id("My shifts"))).text).toContain("unavailable");
+    expect(await state()).toEqual(saved);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+});
+
 describe("Private scrimmages in Discord", () => {
   const recent = "2024-01-14";
   const earlier = "2024-01-07";
@@ -2509,6 +2767,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     ).toContain("Training unavailable");
     const net = await click(`${personal}-coaching:g`);
     expect(net.text).toContain("No goalie footage reviewed");
+    expect(net.has("Skater reviews")).toBe(false);
     await db((sql) => {
       sql.exec("UPDATE team_hone SET plus_granted=0");
     });

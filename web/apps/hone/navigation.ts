@@ -8,7 +8,7 @@ import { useCallback, useRef } from "react";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch } from "../../workspace";
 import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch } from "./links";
+import { honeSearch, reviewTarget } from "./links";
 import type { Inner, Move, Nested } from "./pages";
 import { type Origin, saveOrigin } from "./return";
 
@@ -42,6 +42,8 @@ export function useHoneHistory(guild: string, team: string) {
 
   function move(target: Visit, next: Entry, from: Entry, mode: Move = "push") {
     if (!isCurrent()) return;
+    const destination = reviewTarget(from.visit, target);
+    if (next.visit === target) next = { ...next, visit: destination };
     const replace = mode === "replace";
     const cache = entries.current;
     const id = crypto.randomUUID();
@@ -53,7 +55,7 @@ export function useHoneHistory(guild: string, team: string) {
     const distance = replace ? up : mode === "tab" ? up && up + 1 : 1;
     void router.navigate({
       to: ".",
-      search: scopedSearch(search, guild, { team, ...honeSearch(target) }),
+      search: scopedSearch(search, guild, { team, ...honeSearch(destination) }),
       state: {
         honeVisit: state.honeVisit,
         honeStep: { key: id, up: distance },

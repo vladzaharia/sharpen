@@ -207,14 +207,20 @@ function lessons(
     const move = activity && exercise(activity);
     check(move, unavailable);
     lines.push(`**${move.title}** · ${awayFocus}`);
-    practice.push(c.button("away-show", "TrainAway", move.id));
-    links.push(c.open("Movement demo", { away: move.id }));
+    if (!c.otherPosition)
+      practice.push(c.button("away-show", "TrainAway", move.id));
+    links.push(
+      c.open("Movement demo", {
+        away: move.id,
+        role: c.otherPosition ? card.role : undefined,
+      }),
+    );
   }
   if (lessonSession(card.lesson))
     practice.push(
       c.button("session", "OnIce session", sessionCode(card.lesson)),
     );
-  const workout = !c.staff && lessonWorkout(card.lesson);
+  const workout = !c.staff && !c.otherPosition && lessonWorkout(card.lesson);
   if (workout) practice.push(c.button("away-show", "Workout", workout));
   rows.push(row(...practice), row(...links));
 }
@@ -294,10 +300,13 @@ function sampleRef(c: Training, card: Opportunity, sample: LearningSample) {
 }
 
 export function recordingFocus(c: Training, card: Opportunity, game?: string) {
-  if (!game) return focusButton(c, card.id);
-  const sample = card.samples.find((s) => s.game === game);
+  if (!game && !c.otherPosition) return focusButton(c, card.id);
+  const sample = game
+    ? card.samples.find((s) => s.game === game)
+    : card.samples[0];
   check(sample, unavailable);
-  return focusButton(c, sampleRef(c, card, sample));
+  const prefix = c.otherPosition ? (card.role === "goalie" ? "g." : "s.") : "";
+  return focusButton(c, prefix + sampleRef(c, card, sample));
 }
 
 export function gameCues(c: Training, game: string) {
@@ -325,7 +334,7 @@ export function gameCues(c: Training, game: string) {
       if (team && active?.card.role === team.role) setups.push(team.lesson.ice);
     }
   } else if (learning && last?.id === game && learning.recap) {
-    buttons.push(recapButton(c));
+    if (!c.otherPosition) buttons.push(recapButton(c));
     if (c.staff) {
       const { card } = learning.recap;
       setups.push(card.lesson.ice);
@@ -357,10 +366,9 @@ export function reviewPractice(
           : item.source === "report") &&
       item.samples.some((s) => s.game === game),
   );
-  const sample = card?.samples.find((s) => s.game === game);
-  if (card && sample)
+  if (card)
     return {
-      button: focusButton(c, sampleRef(c, card, sample)),
+      button: recordingFocus(c, card, game),
       setup: card.lesson.ice,
     };
 }
@@ -532,6 +540,37 @@ export function focusAction(c: Training, action: string) {
       }
       const selected = c.value ?? c.arg;
       if (!selected.includes(".")) return panel(c, selected || undefined);
+      // The other position's sample is a lesson, never a change to the
+      // current focus. Recheck the original wearer, date and observation.
+      if (selected.startsWith("s.") || selected.startsWith("g.")) {
+        check(action === "focus" && !c.staff, unavailable);
+        const role = selected.startsWith("s.") ? "skater" : "goalie";
+        c.reviewAs(role);
+        const ref = selected.slice(2);
+        const [id] = ref.split(".");
+        const card = focusOptions(c).cards.find((item) => item.id === id);
+        const sample = card?.samples.find((s) => sampleRef(c, card, s) === ref);
+        check(card && sample, unavailable);
+        const lines: string[] = [];
+        const rows: MessageRows = [];
+        progress(lines, card, true, undefined, sample);
+        lessons(c, card, lines, rows, {
+          focus: card.id,
+          recording: sample.game,
+        });
+        const personal = card.source === "personal" || card.source === "report";
+        rows.push(
+          row(
+            c.button(
+              "review",
+              "Back to review",
+              personal ? `${role}.${keyOf(sample.game)}` : role,
+            ),
+            c.home,
+          ),
+        );
+        return c.page(name(c), lines, rows);
+      }
       const [id] = selected.split(".");
       const card = c.data.learning?.cards.find((item) => item.id === id);
       check(card && (!c.staff || card.source === "team"), unavailable);

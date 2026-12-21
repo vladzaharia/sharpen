@@ -10,10 +10,11 @@ import {
 import { privateMessage } from "../../discord-ui";
 import { InputError } from "../../errors";
 import type { MessageRows } from "../../protocol";
+import type { Position } from "../../training/platform";
 import type { TeamContext } from "../discord";
 import { applyPractice } from "./practice";
 import type { PracticeChange } from "./practice-api";
-import { positionView } from "./practice-reads";
+import { hasReview, positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
 import { challenge } from "./service";
 import type { Metric } from "./topics";
@@ -57,6 +58,8 @@ export function check(
 }
 
 export class Training {
+  private authorized: HoneData;
+  private reviewPosition?: Position;
   data: HoneData;
   readonly arg: string;
   readonly value: string | undefined;
@@ -65,10 +68,8 @@ export class Training {
     readonly actor: CoachingActor,
     readonly captain: boolean,
   ) {
-    this.data = positionView(
-      honeView(context.core.storage.sql, actor),
-      actor.staff,
-    );
+    this.authorized = honeView(context.core.storage.sql, actor);
+    this.data = positionView(this.authorized, actor.staff);
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
   }
@@ -81,6 +82,35 @@ export class Training {
   }
   get sql() {
     return this.context.core.storage.sql;
+  }
+
+  // Rebuild each press from this member's fresh grant. A review position
+  // only changes this reply, never the coaching preference or practice plan.
+  hasReview(position: Position) {
+    return !this.staff && hasReview(this.authorized, position);
+  }
+  reviewAs(position: Position) {
+    check(this.hasReview(position), "Review unavailable.");
+    const { position: saved, usual } = this.authorized.practice;
+    this.reviewPosition = position !== (saved ?? usual) ? position : undefined;
+    this.data = positionView(this.authorized, false, position);
+  }
+  get otherPosition() {
+    return this.reviewPosition !== undefined;
+  }
+  switchReviews() {
+    const current = this.practice.position;
+    if (!current || this.staff) return [];
+    const other = current === "goalie" ? "skater" : "goalie";
+    return this.hasReview(other)
+      ? [
+          this.button(
+            "review",
+            other === "skater" ? "Skater reviews" : "Goalie reviews",
+            other,
+          ),
+        ]
+      : [];
   }
 
   id(action = "", arg: string | number = "", staff = this.staff) {
@@ -130,6 +160,7 @@ export class Training {
       | { matchup: string }
       | { example: string; key: string }
       | { ice: string }
+      | { findings: Position }
       | {
           reel: string;
           replay: number;
@@ -186,6 +217,10 @@ export class Training {
       url.searchParams.set("section", "example");
       url.searchParams.set("game", section.example);
       url.searchParams.set("detail", section.key);
+    } else if ("findings" in section) {
+      check(!this.staff && this.data.hone && this.data.plus);
+      url.searchParams.set("section", "findings");
+      url.searchParams.set("detail", section.findings);
     } else if ("ice" in section) {
       check(this.data.plus && !this.actor.review);
       url.searchParams.set("section", "ice");
@@ -221,6 +256,18 @@ export class Training {
     } else {
       url.searchParams.set("section", String(section.drill));
       url.searchParams.set("detail", section.group);
+    }
+    // Keep dated examples in the same view when Stride's default differs.
+    const role = this.reviewPosition;
+    if (role) {
+      if (section === "watch") url.searchParams.set("detail", role);
+      if (
+        section === "review" ||
+        section === "coaching" ||
+        section === "replays" ||
+        (typeof section === "object" && "focus" in section)
+      )
+        url.searchParams.set("role", role);
     }
     return link(label, url.href);
   }
@@ -276,13 +323,18 @@ export class Training {
         change,
       );
     });
-    if (change.op === "position")
-      this.data = positionView(honeView(this.sql, this.actor), this.staff);
+    if (change.op === "position") this.reload();
   }
 
   update(write: () => void) {
     this.once(write);
-    this.data = positionView(honeView(this.sql, this.actor), this.staff);
+    this.reload();
+  }
+
+  private reload() {
+    this.reviewPosition = undefined;
+    this.authorized = honeView(this.sql, this.actor);
+    this.data = positionView(this.authorized, this.staff);
   }
 
   dispute(game: string) {

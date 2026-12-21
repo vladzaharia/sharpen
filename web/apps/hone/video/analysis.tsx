@@ -70,7 +70,7 @@ export function ReviewAnalysis({
     >
       {level && <strong>{levels[level]}</strong>}
       {level && level !== "own" && (
-        <p>Each game updates the scouting reports for both teams.</p>
+        <p>Each game updates your reports on both teams.</p>
       )}
       <DescriptionList stacked className="hv-review-games">
         {items.map(({ request, title }, i) => {

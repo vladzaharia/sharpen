@@ -5,7 +5,7 @@ import type { PracticeState } from "../../../src/team/coaching/practice-api";
 import { drills, groupFit, groupLabel } from "../../../src/training/practice";
 import { drillDestination } from "./bookmark";
 import { honeEntry, honeHistory, type Visit } from "./data";
-import { honeSearch } from "./links";
+import { honeSearch, reviewTarget, viewPosition } from "./links";
 import { Practice } from "./practice";
 import { ReviewSurface } from "./review";
 import {
@@ -35,6 +35,68 @@ vi.mock("./practice/drill.css?url", () => ({ default: "/drill.css" }));
 vi.mock("./lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
 
 describe("Hone navigation", () => {
+  it("keeps a skater review in its own position through dates, examples, a reload and replays only", () => {
+    const start: Visit = { page: "findings", detail: "skater" };
+    const dated = reviewTarget(start, {
+      page: "findings",
+      filters: { subject: "personal", game: "day" },
+    });
+    const goal: Visit = { page: "findings", detail: "goalie" };
+    expect(viewPosition(dated)).toBe("skater");
+    for (const visit of [
+      dated,
+      reviewTarget(dated, { page: "review", game: "day" }),
+      reviewTarget(dated, {
+        page: "review",
+        film: "personal",
+        detail: "touch",
+        game: "day",
+      }),
+      reviewTarget(dated, {
+        page: "coaching",
+        filters: { subject: "personal" },
+      }),
+      reviewTarget(dated, { page: "focus", detail: "drill" }),
+      reviewTarget(dated, {
+        page: "replays",
+        game: "video",
+        at: 1,
+        detail: "0.9",
+      }),
+      reviewTarget(dated, { page: "team", game: "day" }),
+    ]) {
+      expect(viewPosition(honeEntry(honeSearch(visit)))).toBe("skater");
+    }
+    expect(reviewTarget(dated, goal)).toEqual(goal);
+    expect(viewPosition(reviewTarget(goal, start))).toBe("skater");
+    for (const page of ["hub", "plan", "away", "onice", "video", 0] as const)
+      expect(reviewTarget(dated, { page })).toEqual({ page });
+    expect(
+      viewPosition(honeEntry({ section: "review", role: "other" })),
+    ).toBeUndefined();
+  });
+
+  it("opens scheduled skater footage directly even for a player who trains in goal", () => {
+    const data = {
+      replays: [
+        { id: "match", kind: "game" as const },
+        { id: "drop", kind: "scrimmage" as const },
+        { id: "stick", kind: "practice" as const, sessionId: "a".repeat(32) },
+      ].map((r) => ({
+        game: "day",
+        seconds: 60,
+        startsAt: 1,
+        opponent: "Home",
+        ...r,
+      })),
+    };
+    expect(viewPosition({ page: "scrimmages" })).toBe("skater");
+    for (const game of ["drop", "stick"])
+      expect(viewPosition({ page: "replays", game }, data)).toBe("skater");
+    for (const game of ["match", "missing", undefined])
+      expect(viewPosition({ page: "replays", game }, data)).toBeUndefined();
+  });
+
   it("shares a skate plan without starting a timer for the recipient", () => {
     expect(honeEntry(honeSearch({ page: "skate" }))).toEqual({ page: "plan" });
   });

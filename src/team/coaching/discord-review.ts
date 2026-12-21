@@ -10,7 +10,9 @@ import { check, keyOf, row, type Training } from "./discord-controls";
 import { gameCues, reviewPractice } from "./discord-focus";
 import { drillLinks, observation, prep, scouting } from "./discord-game";
 import { observationButtons } from "./discord-observations";
+import { printed } from "./ice-prints";
 import { spacingCues, spacingReview } from "./position-review";
+import { profiles } from "./practice-reads";
 import {
   comparisonGames,
   forGame,
@@ -19,7 +21,7 @@ import {
   sampleLabel,
   teachingSetup,
 } from "./reads";
-import { printKey, printLabel } from "./replay-print";
+import { printKey, printLabel, validColor } from "./replay-print";
 import { overallReview } from "./review-coach";
 import { personalSession, reviewHistory } from "./review-summary";
 import { teamExamples } from "./scrimmage-review";
@@ -160,20 +162,103 @@ function games(
       description: dayLabel(d.at),
       default: d.id === current,
     })),
+    c.staff ? "" : c.practice.position,
   );
 }
 
+function reviewLinks(c: Training) {
+  const role = c.practice.position;
+  if (c.staff || !role) return [];
+  const rows: MessageRows = [];
+  const buttons = c.switchReviews();
+  if (role === "skater") {
+    if (c.data.scrimmages?.sessions.length)
+      buttons.push(c.button("scrimmages", "Scrimmages"));
+    const replays = c.data.replays ?? [];
+    const ice = replays.filter((r) => r.sessionId);
+    if (!c.actor.review && ice.length) {
+      // A matched jersey can open film even without a graded decision.
+      // Keep it out of both the game counts and the review date picker.
+      const sessions = ice.flatMap((r) =>
+        r.sessionId && printed(r.myNumber) && validColor(r.myColor)
+          ? [
+              {
+                value: r.sessionId,
+                label: r.opponent,
+                description: `${dayLabel(r.startsAt)} · ${printLabel(printKey(r.myNumber, r.myColor))}`,
+              },
+            ]
+          : [],
+      );
+      if (sessions.length)
+        rows.push(
+          c.select("ice-session", "My open ice", sessions.slice(0, 25)),
+        );
+      if (sessions.length !== ice.length || sessions.length > 25)
+        buttons.push(c.button("ice", "Open ice"));
+    }
+    if (replays.some((r) => r.kind === "scrimmage" || r.sessionId))
+      buttons.push(c.open("Game replays", "replays"));
+  }
+  buttons.push(
+    c.open(role === "skater" ? "Skater reviews" : "Goalie reviews", {
+      findings: role,
+    }),
+  );
+  return [...rows, row(...buttons)];
+}
+
 function review(c: Training, action: string) {
+  const correcting = action === "mismatch" || action === "dispute";
+  const [first, second, extra] = c.arg.split(".");
+  const requested =
+    first === "skater" || first === "goalie" ? first : undefined;
+  const selected = requested ? second : first;
+  const key = action === "review" ? (c.value ?? selected) : selected;
+  if (requested) {
+    const values = c.context.i.data?.values;
+    check(
+      !correcting &&
+        extra === undefined &&
+        (!values || (values.length === 1 && c.value)) &&
+        (action === "finding"
+          ? second && c.value
+          : second === undefined || (second && !values)),
+      "Review unavailable.",
+    );
+    c.reviewAs(requested);
+  } else if (!c.staff && c.practice.position) {
+    // Stats, scrimmage links and both correction steps identify a game or
+    // chart. Resolve the date before checking ownership and the exact version.
+    if (
+      key &&
+      key !== "overall" &&
+      !(
+        correcting && c.data.scrimmages?.sessions.some((s) => s.date === key)
+      ) &&
+      !history(c).dates.some((d) => keyOf(d.id) === key)
+    ) {
+      const other = c.practice.position === "skater" ? "goalie" : "skater";
+      if (c.hasReview(other)) c.reviewAs(other);
+    }
+  }
   const { evidence } = c.data;
   check(c.data.hone && c.data.plus && evidence, "Review unavailable.");
   const source = c.staff ? groupFindings(evidence) : evidence.personal;
   const { recaps, dates, overall } = history(c);
-  const title = c.staff ? "Team review" : "My review";
-  const [selected] = c.arg.split(".");
-  const key = action === "review" ? (c.value ?? selected) : selected;
+  const role = c.staff ? undefined : c.practice.position;
+  const title = c.staff
+    ? "Team review"
+    : role
+      ? `My ${role} review`
+      : "My review";
+  const prefix = role ? `${role}.` : "";
   // Only the player's private menu offers the multi-game view. Bookmarks,
   // saved cues and corrections keep their original game.
-  if (action === "review" && key === "overall") {
+  if (
+    action === "review" &&
+    (key === "overall" || (requested && !key && overall))
+  ) {
     const result = overall ? overallReview(source, recaps, c) : undefined;
     if (!result?.advice)
       return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
@@ -207,15 +292,15 @@ function review(c: Training, action: string) {
               ]
             : []),
           ...observationButtons(c, spacing?.matches[0]?.session),
-          c.open("Full review", "review"),
+          ...(!role ? [c.open("Full review", "review")] : []),
           c.home,
           c.plan,
         ),
+        ...reviewLinks(c),
       ],
     );
   }
   const index = key ? dates.findIndex((d) => keyOf(d.id) === key) : 0;
-  const correcting = action === "mismatch" || action === "dispute";
   // A dated chart can outlive the recent recaps in My review.
   const chart = correcting
     ? c.data.scrimmages?.sessions.find((s) => s.date === key)
@@ -223,6 +308,31 @@ function review(c: Training, action: string) {
   const date = chart
     ? { id: scrimmageKey(chart.date), title: "Scrimmage", at: chart.startsAt }
     : dates[index];
+  if (!date && requested && action === "review" && !key) {
+    // A team report or an archived recording is not a personal observation.
+    const team = profiles(c.data, false, requested === "goalie").find(
+      (p) => p.subject.kind === "team",
+    );
+    return c.page(
+      title,
+      [],
+      [
+        ...reviewLinks(c),
+        row(
+          ...(team
+            ? [
+                c.button(
+                  "coaching",
+                  "Team findings",
+                  `${requested === "goalie" ? "g" : "s"}.${keyOf(team.subject)}`,
+                ),
+              ]
+            : []),
+          c.home,
+        ),
+      ],
+    );
+  }
   if (!date)
     return c.page(
       title,
@@ -272,7 +382,7 @@ function review(c: Training, action: string) {
     }
     const back = chart
       ? c.button("scrim-jersey", "Back", `${chart.date}.${chart.myNumber}`)
-      : c.button("review", "Back", game);
+      : c.button("review", "Back", prefix + game);
     return c.page(
       "Wrong player?",
       [
@@ -390,7 +500,7 @@ function review(c: Training, action: string) {
           description: `${f.hits} of ${f.seen} · ${topics[f.key].denom}`,
           default: f === focus,
         })),
-        game,
+        prefix + game,
       ),
     );
   const practice = reviewPractice(c, date.id, focus?.key);
@@ -411,20 +521,27 @@ function review(c: Training, action: string) {
   const nav = [];
   const previous = dates[from - 25],
     next = dates[from + 25];
-  if (previous) nav.push(c.button("review", "Newer games", keyOf(previous.id)));
-  if (next) nav.push(c.button("review", "Older games", keyOf(next.id)));
+  if (previous)
+    nav.push(c.button("review", "Newer games", prefix + keyOf(previous.id)));
+  if (next)
+    nav.push(c.button("review", "Older games", prefix + keyOf(next.id)));
   if (!c.staff && version && (recap || scoped.length))
     nav.push(
       c.button("mismatch", "Wrong player?", `${game}.${keyOf(version)}`),
     );
   rows.push(row(...nav, c.home, c.plan));
   const links = [];
-  if (overall) links.push(c.button("review", "Overall", "overall"));
+  if (overall) links.push(c.button("review", "Overall", `${prefix}overall`));
+  if (jersey)
+    links.push(
+      c.button("scrim-compare", "My shifts", `mine.${jersey.scrimmage}`),
+    );
   if (film && c.staff) links.push(c.open("Full review", "team", date.id));
   else if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
     links.push(c.open("Full review", "review", date.id));
   links.push(...observationButtons(c, session));
   if (links.length) rows.push(row(...links));
+  rows.push(...reviewLinks(c));
   const replay = c.data.replays?.find((r) => r.game === date.id);
   if (session) {
     const start = skating?.first.route.at;
@@ -455,7 +572,14 @@ function review(c: Training, action: string) {
       ),
     );
   } else if (replay)
-    rows.push(row(c.open("Watch replay", "replays", replay.id)));
+    rows.push(
+      row(
+        c.open("Watch replay", "replays", replay.id),
+        ...(!c.staff && !c.actor.review && replay.sessionId
+          ? [c.open("Open session", { ice: replay.sessionId })]
+          : []),
+      ),
+    );
   if (facts?.chart) rows.push(row(facts.chart));
   const reply = c.page(title, lines, rows);
   reply.data.flags |= replay || session ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);

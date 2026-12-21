@@ -550,7 +550,9 @@ async function chooseGames(ctx, desk) {
     await selected(),
     chosen.map((g) => g.key),
   );
-  await review.scrollIntoViewIfNeeded();
+  await list.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
   await capture(ctx, "games");
   await review.press("Enter");
   const change = button(video, "Change games");
@@ -618,7 +620,7 @@ async function scout(ctx, desk) {
   const titles = async () => {
     await dialog.getByText("Deep scouting", { exact: true }).waitFor();
     await dialog
-      .getByText("Each game updates the scouting reports for both teams.")
+      .getByText("Each game updates your reports on both teams.")
       .waitFor();
     assert.deepEqual(
       (await dialog.locator(".hv-review-games dt").allTextContents()).map((s) =>

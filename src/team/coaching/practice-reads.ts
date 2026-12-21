@@ -12,6 +12,7 @@ import {
   teachingSetup,
   teamReads,
 } from "./reads";
+import { reviewHistory } from "./review-summary";
 import { type Finding, isRisk, topics } from "./topics";
 import type { HoneData, Recap } from "./view";
 
@@ -96,6 +97,27 @@ export function positionView<T extends HoneData>(
 export type PracticeSubject =
   | { kind: "team" | "personal" }
   | { kind: "player"; id: string };
+
+// Only look for material the player can open from the other review view.
+// A roster position alone does not mean this player appeared in a recording.
+export function hasReview(data: HoneData, position: Position) {
+  if (!data.hone || !data.plus) return false;
+  const view = positionView(data, false, position);
+  if (
+    position === "skater" &&
+    (view.scrimmages?.sessions.length ||
+      view.replays?.some((r) => r.kind === "scrimmage" || r.sessionId))
+  )
+    return true;
+  return (
+    profiles(
+      { ...view, reviews: reviewHistory(view, false) },
+      false,
+      position === "goalie",
+    ).length > 0
+  );
+}
+
 type Profile = {
   subject: PracticeSubject;
   label: string;

@@ -7,11 +7,7 @@ import { previewDrill } from "../../training/practice";
 import { relatedSkill, skills, stages } from "../../training/skills";
 import { development } from "./development";
 import { check, keyOf, row, type Training } from "./discord-controls";
-import {
-  focusButton,
-  recordingFocus,
-  scrimmageCoaching,
-} from "./discord-focus";
+import { recordingFocus, scrimmageCoaching } from "./discord-focus";
 import { drillLinks, observation } from "./discord-game";
 import { drillOption, lesson } from "./discord-library";
 import { lineup } from "./discord-lineup";
@@ -67,6 +63,7 @@ function skillPlan(c: Training, role: "skater" | "goalie", empty = false) {
         c.button("away-show", "TrainAway", skill.away),
       ),
       row(
+        ...(empty && role === c.practice.position ? c.switchReviews() : []),
         ...(count === steps.length
           ? [c.button("goal", "Next skill", c.stamp(`${role}.${next.id}`))]
           : []),
@@ -195,8 +192,12 @@ function reportMenu(
 function reports(c: Training, action: string) {
   check(c.data.hone && c.data.plus, "Review unavailable.");
   const goalie = c.arg === "g" || c.arg.startsWith("g.");
-  const prefix = goalie ? "g." : "";
-  const group = goalie ? c.arg.slice(2) : c.arg;
+  const skating = c.arg === "s" || c.arg.startsWith("s.");
+  if (skating) c.reviewAs("skater");
+  if (goalie && c.practice.position === "skater" && c.hasReview("goalie"))
+    c.reviewAs("goalie");
+  const prefix = goalie ? "g." : skating ? "s." : "";
+  const group = c.arg.slice(prefix.length);
   const [source, game] = group.split(".");
   const all = profiles(c.data, c.staff, goalie);
   const selected = action === "coach-person" ? c.value : source;
@@ -323,7 +324,7 @@ function reports(c: Training, action: string) {
     if (card) {
       rows.push(
         ...drillLinks(c, [card.lesson.ice]),
-        row(focusButton(c, card.id)),
+        row(recordingFocus(c, card)),
       );
     } else rows.push(...drillLinks(c, [], recap.drill));
   } else lines.push("No clear observations");
@@ -350,6 +351,7 @@ function reports(c: Training, action: string) {
   if (all.length > 1) rows.push(...reportMenu(c, all, prefix, target));
   rows.push(
     row(
+      ...c.switchReviews(),
       ...(clipSources(c.data, c.staff).length
         ? [c.open("Reviewed clips", "watch")]
         : []),
