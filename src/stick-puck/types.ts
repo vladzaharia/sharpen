@@ -84,6 +84,8 @@ export type Session = {
   startsAt: number; // epoch s
   endsAt: number;
   surface?: string;
+  /** Explicit public assignment for this listing. Never part of a pick's key. */
+  lockerRooms?: string;
   spots?: Spots; // skaters, for a drop-in
   goalies?: Spots; // drop-in only
   name?: string; // drop-in variant ("Novice", "Lunch hockey", "DBHL"); absent for the plain unnamed one

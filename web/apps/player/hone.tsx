@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
 import { SelectField } from "../../../packages/ui/src";
 import { playerPaths } from "../../routes";
 import { Empty, Failure, Pending } from "../../ui";
@@ -13,6 +13,12 @@ import { PlayerApp } from "./app";
 export function HonePage() {
   const { guild } = useWorkspace();
   const identity = useQuery(meQuery(guild));
+  // The next URL can clear honeVisit before its page loads. Don't mount a
+  // fresh coaching workspace (or read the default team's film) on the way out.
+  const here = useLocation({
+    select: (location) =>
+      location.pathname.replace(/\/$/, "") === playerPaths.hone,
+  });
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const teams = identity.data?.guildId === guild ? identity.data.teams : [];
@@ -41,7 +47,7 @@ export function HonePage() {
       customHeading
       fullBleed
     >
-      {identity.error ? (
+      {!here ? null : identity.error ? (
         <Failure error={identity.error} retry={() => void identity.refetch()} />
       ) : identity.isPending ? (
         <Pending />

@@ -19,6 +19,18 @@ const sourceOf = (rink: Rink, kind: SessionKind): BondConfig | null => {
 const DROP_IN = /^\W*drop[- ]?in\b/i;
 const BOND_DROP_IN_SPORT = 10;
 
+/** Keep a single unambiguous posting separate from the program name.
+ * Other parentheticals can describe age, half ice or a different time. */
+function postedRooms(title: string) {
+  const tags = title.match(/\(LR\b[^)]*\)/gi);
+  if (tags?.length !== 1) return;
+  const match = /^\(LR\s+([1-9]\d?)(?:\s*&\s*([1-9]\d?))?\s*\)$/i.exec(
+    tags[0] ?? "",
+  );
+  if (!match || match[1] === match[2]) return;
+  return match[2] ? `${match[1]} & ${match[2]}` : match[1];
+}
+
 type Slot = {
   id?: number | string;
   title?: unknown;
@@ -139,7 +151,7 @@ export const bond: AdapterDescriptor<"bond", BondConfig> = {
       if (!kind || !sourceOf(rink, kind)) continue;
       const title = raw
         .replace(/^[^\p{L}\p{N}]+/u, "")
-        .replace(/\(LR[^)]*\)/g, "")
+        .replace(/\(LR[^)]*\)/gi, "")
         .replace(/\s*-\s*pay at desk\b/i, "")
         .trim();
       const c = classify(pack, kind, kind === "drop-in" ? title : raw);
@@ -161,6 +173,7 @@ export const bond: AdapterDescriptor<"bond", BondConfig> = {
         logRejected(rink.id, ref);
         continue;
       }
+      const lockerRooms = postedRooms(raw);
       sessions.push({
         rinkId: rink.id,
         ref,
@@ -168,6 +181,7 @@ export const bond: AdapterDescriptor<"bond", BondConfig> = {
         startsAt,
         endsAt,
         ...c,
+        ...(lockerRooms && { lockerRooms }),
         ...(typeof slot.spaceName === "string" && slot.spaceName.trim()
           ? {
               surface:

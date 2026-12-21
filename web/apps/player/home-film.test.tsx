@@ -232,6 +232,16 @@ describe("Stride Home scrimmage report", () => {
     ).not.toContain("Latest scrimmage");
   });
 
+  it("uses this team's usual position before the profile default on Home", () => {
+    const render = (kind: string, usual: string) =>
+      home({
+        identity: { kind },
+        film: { practice: { usual, self: { id: "self" }, priorities: [] } },
+      }).html;
+    expect(render("goalie", "skater")).toContain("Latest scrimmage");
+    expect(render("skater", "goalie")).not.toContain("Latest scrimmage");
+  });
+
   it("offers a personal review only for the matching date, player and jersey", () => {
     const game = `scrimmage-${date}`;
     const recap = {
@@ -299,11 +309,12 @@ describe("Stride Home scrimmage report", () => {
     expect(render(true)).toContain("Find center from either post");
     expect(links.map((l) => [l.section, l.detail])).toEqual([
       ["52", "1g"],
-      ["goalies", undefined],
-      ["away", "goalie"],
+      ["onice", undefined],
+      ["away", undefined],
     ]);
     data.practice.goals = { goalie: "g-depth" };
-    expect(render(true)).toContain("Goalie training");
+    expect(render(true)).toContain("OnIce Training");
+    expect(render(true)).not.toContain("Goalie training");
     expect(links[0]).toMatchObject({ section: "53", detail: "1g" });
     data.practice.plan = {
       people: 1,

@@ -133,6 +133,7 @@ describe("one arena's message", () => {
       week.sessions = week.sessions.slice(0, 4).map((s, i) => ({
         ...s,
         surface: i < 2 ? "Main Rink" : "Community Rink",
+        lockerRooms: i < 2 ? "1 & 3" : "2",
       }));
       const mixed = withWebOrigin(undefined, "100000000000000002", () =>
         all(week),
@@ -142,6 +143,8 @@ describe("one arena's message", () => {
       expectRich(all({ ...week, titled: true }));
       expect(texts(mixed)[1]).toContain(" · Main Rink");
       expect(texts(mixed)[2]).toContain(" · Community Rink");
+      expect(texts(mixed)[1]).toContain("Main Rink · Locker rooms 1 & 3");
+      expect(texts(mixed)[2]).toContain("Community Rink · Locker room 2");
       expect(links(mixed)).toEqual([
         ["Main Rink guide", main],
         ["Community Rink guide", community],

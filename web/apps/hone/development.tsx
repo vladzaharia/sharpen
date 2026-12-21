@@ -8,31 +8,6 @@ import { goaliePace } from "../../../src/training/summary";
 import type { HomeProps } from "./hub";
 import { DrillPreview } from "./lesson/preview";
 
-export function PositionPicker({ data, send, busy }: HomeProps) {
-  const active = data.practice.position;
-  return (
-    <fieldset aria-label="Coaching view" className="hone-views">
-      {(["skater", "goalie"] as const).map((position) => {
-        const label = position === "goalie" ? "Goalies" : "Skaters";
-        return (
-          <Button
-            key={position}
-            aria-label={`Hone+ for ${label}`}
-            aria-pressed={active === position}
-            variant={active === position ? "primary" : "secondary"}
-            disabled={busy}
-            onClick={() => {
-              if (active !== position) void send({ op: "position", position });
-            }}
-          >
-            {label}
-          </Button>
-        );
-      })}
-    </fieldset>
-  );
-}
-
 export function Development({ data, staff, go, send, busy }: HomeProps) {
   const role = trainingPosition(data, staff);
   const path = development(data.practice, role);

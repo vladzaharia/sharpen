@@ -9,7 +9,7 @@ import {
   Shield,
 } from "lucide-react";
 import { useCallback, useRef } from "react";
-import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
+import { TRAINING_TITLES } from "../../../src/copy";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HeaderMenuPanel, moveFocus, useHeaderMenu } from "../header-menu";
@@ -24,7 +24,6 @@ const overview = [
 const training = [
   ["onice", TRAINING_TITLES.onice, Route],
   ["away", TRAINING_TITLES.away, Dumbbell],
-  ["goalies", GOALIE_TRAINING, Shield],
 ] as const;
 const practice = [
   ["onice", "OnIce practice", Route],

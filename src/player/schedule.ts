@@ -1,6 +1,7 @@
 import { KIND_NAMES } from "../copy";
 import { scheduleRange } from "../core/calendar-range";
 import type { Core } from "../core/module";
+import { scheduleRinkName } from "../core/rink-guides";
 import { InputError } from "../errors";
 import { availableRoles } from "../stick-puck/arena-week";
 import {
@@ -47,6 +48,7 @@ export function iceSession(
   area: IceTimes["area"],
 ): IceSession {
   const kindName = KIND_NAMES[s.kind];
+  const rinkName = scheduleRinkName(arena.rinkId, arena.name, s.surface);
   const left = {
     spots: s.spots ?? undefined,
     goalies: s.goalies ?? undefined,
@@ -60,13 +62,14 @@ export function iceSession(
     key: s.key,
     kind: s.kind,
     kindName,
-    title: `${kindName} · ${arena.name}`,
+    title: `${kindName} · ${rinkName}`,
     rinkId: arena.rinkId,
-    rinkName: arena.name,
+    rinkName,
     monday: s.monday,
     startsAt: s.startsAt,
     endsAt: s.endsAt,
     surface: s.surface,
+    ...(s.lockerRooms && { lockerRooms: s.lockerRooms }),
     name: s.name,
     group:
       area && s.group
