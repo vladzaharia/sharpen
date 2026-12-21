@@ -1,5 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { setModule } from "../src/core/module-registry";
 import { type CreditStatement, MAX_GRANT } from "../src/credits/catalog";
 import { giveCredits } from "../src/credits/grants";
 import type { PlatformCredits } from "../src/credits/report";
@@ -138,6 +139,12 @@ it("rechecks the live team seat and never accepts another payer from either app"
   roles = [];
   expect((await get("player")).status).toBe(403);
   expect((await get("player", "t", "&before=0")).status).toBe(400);
+  roles = [member, captain];
+  await runInDurableObject(workshop(), (_, state) =>
+    setModule(state.storage, "team", false, admin, 1),
+  );
+  for (const app of ["player", "gameday"])
+    expect((await get(app)).status).toBe(403);
 });
 
 it("serves raw costs and idempotent grants only on the authenticated platform surface", async () => {
@@ -202,6 +209,21 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
     amount: 11,
   });
   expect(report?.costs.total).toBe(0);
+  // Module switches leave the platform ledger accessible, but a broken
+  // schema must never receive grants or expose a partial report.
+  await runInDurableObject(workshop(), (_, state) =>
+    setModule(state.storage, "team", false, admin, 1),
+  );
+  expect((await get("?team=t")).status).toBe(200);
+  expect(await (await post(grant)).json()).toEqual({ status: "duplicate" });
+  await runInDurableObject(workshop(), (_, state) =>
+    state.storage.kv.put("module-broken:team", "test"),
+  );
+  expect((await get()).status).toBe(404);
+  expect((await post(grant)).status).toBe(409);
+  await runInDurableObject(workshop(), (_, state) => {
+    state.storage.kv.delete("module-broken:team");
+  });
   await namespace().getByName("member-directory").platformRemoved(guildId);
   expect((await get()).status).toBe(404);
   expect((await post(grant)).status).toBe(404);
