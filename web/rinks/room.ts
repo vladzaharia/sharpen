@@ -21,3 +21,16 @@ export function roomOrigin(room: DisplayRoom) {
 }
 export const currentRoomName = (room: DisplayRoom) =>
   room.label ? lockerRoomName(room.label) : "Check the screens";
+
+// Match the active game screen while someone can still share a room.
+// The calendar's own query enforces its current viewer, team and range.
+export function roomRefresh(room?: TeamRoom) {
+  return room?.canReport ? 20_000 : false;
+}
+
+/** A clock boundary can arrive before the next read of the game. */
+export function calendarRoom(room: TeamRoom | undefined, active: boolean) {
+  if (active || !room) return room;
+  if (room.source === "team" || !room.label) return;
+  return { ...room, canReport: false };
+}

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { recordStrength } from "../src/team/coaching/strength.ts";
 import { filmDrill, filmPlan } from "../src/team/film-plan.ts";
+import { scrimmageSource } from "../src/team/scrimmage-source.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
@@ -28,12 +29,12 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, starter?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
 /** @typedef {{team:string,requestId:string} & (import("../src/team/coaching/learning-types").FocusChange|import("../src/team/coaching/learning-types").KitChange|import("../src/team/coaching/scrimmage-types").ScrimmageChange|{action:"dispute",game:string,version:string}|{action:"practice",revision:number,change:Change})} Write */
-/** @typedef {{clips:string[],writes:Write[],reads:number,replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
+/** @typedef {{clips:string[],writes:Write[],reads:number,camera?:string[],replays:import("./hone-replay-fixture.mjs").ReplayRead[]}} Traffic */
 const self = { id: person.personId, name: person.name, number: person.numeral };
 const day = hero("day", now);
 const roster = [
@@ -326,6 +327,12 @@ function save(data, body, staff) {
       ),
     );
   switch (change.op) {
+    case "position":
+      practice.position = change.position;
+      break;
+    case "goal":
+      practice.goals = { ...practice.goals, [change.position]: change.skill };
+      break;
     case "forget-rally": {
       const saved = practice.rallyHistory;
       assert.ok(saved && saved.revision === change.revision);
@@ -429,6 +436,7 @@ export async function mockHone(
     legacyLogs,
     learning,
     goalie,
+    starter,
     progress,
     jerseyFrames,
     theme = "app",
@@ -635,7 +643,11 @@ export async function mockHone(
     data.practice.priorities = [];
     delete data.evidence;
     data.scrimmages = {
-      sessions: sessions(staff),
+      sessions: sessions(staff).map((s, i) =>
+        i === 0 && !learning
+          ? { ...s, venue: scrimmageSource.venue, rink: scrimmageSource.rink }
+          : s,
+      ),
       ...(!staff && !learning && { reviewRoster: true }),
       ...(staff && {
         version: "a".repeat(24),
@@ -916,6 +928,23 @@ export async function mockHone(
       }),
     );
   }
+  const afterReview = {
+    replays: data.replays,
+    next: data.next,
+    last: data.last,
+    evidence: data.evidence,
+    reviews: data.reviews,
+    reviewVersions: data.reviewVersions,
+  };
+  if (starter && !staff) {
+    delete data.replays;
+    data.next = null;
+    data.last = null;
+    data.reviewVersions = {};
+    data.reviews = [];
+    delete data.evidence;
+    data.practice.priorities = [];
+  }
   const base = staff ? "/api/gameday/hone" : "/api/player/hone";
   /** @type {Traffic} */
   const traffic = { clips: [], writes: [], reads: 0, replays: [] };
@@ -1014,6 +1043,81 @@ export async function mockHone(
     if (!/^\/api\/[^/]+\/hone(?:\/|$)/.test(pathname)) return route.fallback();
     try {
       assert.equal(searchParams.get("guild"), guildId);
+      if (starter && pathname === `${base}/goalie`) {
+        traffic.camera ??= [];
+        const camera = traffic.camera;
+        const id = "new-net-camera";
+        if (req.method() === "GET") {
+          assert.equal(searchParams.get("team"), team.id);
+          const submitted = camera.includes("finish");
+          const reviewed = camera.includes("running");
+          if (submitted) camera.push(reviewed ? "reviewed" : "running");
+          if (reviewed) Object.assign(data, afterReview);
+          return route.fulfill({
+            json: {
+              teamId: team.id,
+              upload: true,
+              ...(!staff && { self: self.id }),
+              colors: teamKits,
+              games: [
+                {
+                  id: final.id,
+                  opponent: final.opponent,
+                  side: "home",
+                  startsAt: final.startsAt,
+                  endsAt: final.endsAt,
+                  kind: staff ? "game" : "practice",
+                  rink: "Olympic",
+                },
+              ],
+              clips: submitted
+                ? [
+                    {
+                      id,
+                      gameId: final.id,
+                      personId: self.id,
+                      state: reviewed ? "complete" : "running",
+                      reviewed,
+                      offset: 33,
+                      seconds: 4,
+                    },
+                  ]
+                : [],
+            },
+          });
+        }
+        assert.equal(req.method(), "POST");
+        assert.equal(req.headers()["x-csrf-token"], data.csrf);
+        if (searchParams.has("part")) {
+          assert.equal(searchParams.get("team"), team.id);
+          assert.equal(searchParams.get("id"), id);
+          assert.equal(searchParams.get("part"), "1");
+          assert.ok((req.postDataBuffer()?.length ?? 0) > 1024);
+          camera.push("part");
+        } else {
+          const body = req.postDataJSON();
+          assert.equal(body.team, team.id);
+          camera.push(body.action);
+          if (body.action === "start") {
+            assert.equal(body.camera.gameId, final.id);
+            assert.equal(body.camera.personId, self.id);
+            assert.equal(body.camera.number, 35);
+            assert.equal(body.camera.offset, 33);
+            assert.ok(body.camera.seconds > 0);
+            assert.equal(body.camera.expectedSide, "home");
+            if (staff)
+              assert.equal(
+                body.camera.colors.away.primary.toLowerCase(),
+                "#ee1010",
+              );
+            else assert.equal(body.camera.color, 4);
+            return route.fulfill({ json: { id, chunk: 1048576 } });
+          }
+          assert.equal(body.action, "finish");
+          assert.equal(body.id, id);
+        }
+        return route.fulfill({ json: { ok: true } });
+      }
       if (req.method() === "POST") {
         assert.equal(pathname, base);
         assert.equal(req.headers()["x-csrf-token"], data.csrf);

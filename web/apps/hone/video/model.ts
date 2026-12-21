@@ -23,6 +23,25 @@ export type Target = {
   depth?: "medium" | "deep";
 };
 export type Game = VideoOptions["games"][number];
+/** Only an unscoped visit may default to the latest game. Resolve the ID
+ * against the destination's current options on every refresh. */
+export function selectedGame(games: Game[], id?: string) {
+  if (id === undefined) return games[0];
+  const matches = games.filter((g) => g.id === id);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// A goalie camera has a narrower fixture window than team film. Player
+// eligibility still comes from the separate authorized camera read.
+export function cameraGame({ kind, startsAt, endsAt }: Game) {
+  const seconds = endsAt - startsAt;
+  return (
+    ["game", "playoff", "practice"].includes(kind) &&
+    seconds >= 1 &&
+    seconds <= 10800
+  );
+}
+
 export const gameTitle = (game: Game) =>
   game.opponent.trim() ||
   (game.kind === "scrimmage"
@@ -130,22 +149,34 @@ function proposedPlayers(
   });
 }
 
+export function teamDraft(game: Game | undefined, ours?: JerseyColors): Draft {
+  const side = internal(game) ? undefined : game?.side;
+  return {
+    level: game ? "own" : "medium",
+    home: "",
+    away: "",
+    date: "",
+    time: "",
+    minutes: "",
+    side,
+    colors: kits(side, ours),
+    kitsConfirmed: false,
+    players: [],
+    playersConfirmed: false,
+    sources: [],
+  };
+}
+
 export function initial(
   { game, recent, depth }: Target,
   options: VideoOptions,
   roster: PracticePerson[] = [],
 ): Draft {
-  const side = internal(game) ? undefined : game?.side;
   return {
+    ...teamDraft(game, options.colors),
     level: game ? "own" : (depth ?? "medium"),
     home: recent?.homeName ?? "",
     away: recent?.awayName ?? "",
-    date: "",
-    time: "",
-    minutes: "",
-    side,
-    colors: kits(side, options.colors),
-    kitsConfirmed: false,
     players:
       game && !recent && available(options)
         ? proposedPlayers(game, options, roster)
@@ -155,7 +186,6 @@ export function initial(
       options.livebarn && (recent || !options.upload)
         ? liveBarn({ game, recent })
         : undefined,
-    sources: [],
   };
 }
 export function liveBarn({ game, recent }: Target): Recording {

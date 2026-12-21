@@ -2,7 +2,6 @@ import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
-import { rememberIceEvents } from "./film-calendar";
 import {
   interestRevision,
   registerInterest,
@@ -19,7 +18,7 @@ import {
   serverZone,
   spSettings,
 } from "./settings";
-import { localDate, mondayOf } from "./time";
+import { localDate, mondayOf, oldestIceWeek } from "./time";
 import {
   kindOf,
   type Pack,
@@ -52,10 +51,16 @@ export async function stickPuckTick(core: Core): Promise<void> {
   if (!canPull(core)) return;
   if (pack)
     await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
-      const now = Math.floor(Date.now() / 1000);
-      const current = mondayOf(localDate(now, pack.timeZone));
-      rememberIceEvents(core, current, now);
-      for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
+      const current = mondayOf(
+        localDate(Math.floor(Date.now() / 1000), pack.timeZone),
+      );
+      // Only the public snapshot survives the week. The post and player
+      // choices still expire on the first tick after Monday starts.
+      core.storage.sql.exec(
+        "DELETE FROM sp_weeks WHERE week_start < ?",
+        oldestIceWeek(current),
+      );
+      for (const table of ["sp_arenas", "sp_going"])
         core.storage.sql.exec(
           `DELETE FROM ${table} WHERE week_start < ?`,
           current,

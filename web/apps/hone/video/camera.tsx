@@ -1,0 +1,546 @@
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft, RotateCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Button,
+  Checkbox,
+  Empty,
+  Field,
+  Form,
+  IconButton,
+  ListRow,
+  Options,
+  Progress,
+  RowList,
+  SelectField,
+} from "../../../../packages/ui/src";
+import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
+import { teachingSetup } from "../../../../src/team/coaching/reads";
+import { topics } from "../../../../src/team/coaching/topics";
+import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
+import { get, workspaceKey } from "../../../client";
+import { stamp } from "../../../team/format";
+import { Failure, Pending } from "../../../ui";
+import { clock, type HubData, type Screen, type Visit } from "../data";
+import { cameraPath, uploadVideo } from "../upload";
+import { failure } from "./api";
+import { inProgress } from "./history";
+import { inspectSources } from "./media";
+import {
+  assignment,
+  cameraGame,
+  type Draft,
+  type Edit,
+  FilmError,
+  type Game,
+  gameTitle,
+  internal,
+  type Player,
+  selectedGame,
+  teamDraft,
+} from "./model";
+import { Files } from "./sources";
+import { outcome } from "./status";
+import { sweaters, Uniforms } from "./uniforms";
+import { FixtureVenue } from "./venue";
+import styles from "./video.css?url";
+
+type Props = {
+  guild: string;
+  data: HubData;
+  staff: boolean;
+  gameId?: string;
+  select: (id: string) => void;
+  go: (page: Screen, detail?: string) => void;
+  visit: (to: Visit) => void;
+  onBack: () => void;
+  refresh: () => Promise<unknown>;
+};
+type EditorProps = Pick<Props, "guild" | "data" | "staff"> & {
+  options: GoalieOptions;
+  game: Game;
+  lock: (busy: boolean) => void;
+  sent: boolean;
+  done: () => void;
+};
+
+async function optionsFor(
+  guild: string,
+  team: string,
+  staff: boolean,
+  signal: AbortSignal,
+) {
+  const options = await get<GoalieOptions>(cameraPath(staff), {
+    guild,
+    values: { team },
+    signal,
+  });
+  if (
+    options?.teamId !== team ||
+    (!staff && !options.self) ||
+    !Array.isArray(options.games) ||
+    !Array.isArray(options.clips) ||
+    typeof options.upload !== "boolean"
+  )
+    throw new FilmError("fixture", "Goalie video is unavailable.");
+  return options;
+}
+
+function Upload({
+  guild,
+  data,
+  staff,
+  options,
+  game,
+  lock,
+  sent,
+  done,
+}: EditorProps) {
+  const roster = data.practice.roster;
+  const suggested = game.players?.filter((p) =>
+    staff
+      ? roster.some((r) => r.id === p.personId)
+      : p.personId === options.self,
+  );
+  const [draft, set] = useState<Draft>(() => teamDraft(game, options.colors));
+  const [target, select] = useState<Player>(() => ({
+    personId: staff
+      ? ((suggested?.length === 1 ? suggested[0]?.personId : "") ?? "")
+      : (options.self ?? ""),
+    number: suggested?.length === 1 ? (suggested[0]?.number ?? "") : "",
+    role: "goalie",
+  }));
+  const [progress, report] = useState<number>();
+  const [error, fail] = useState<Error>();
+  const pending = useRef<AbortController | null>(null);
+  const busy = progress !== undefined;
+  useEffect(
+    () => () => {
+      pending.current?.abort();
+      lock(false);
+    },
+    [lock],
+  );
+  const edit: Edit = (patch) => {
+    if (pending.current) return;
+    fail(undefined);
+    set((d) => ({ ...d, ...patch }));
+  };
+  function update(patch: Partial<Player>) {
+    if (pending.current) return;
+    select({ ...target, ...patch });
+    edit({ playersConfirmed: false });
+  }
+  async function submit() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const { signal } = controller;
+    lock(true);
+    report(0);
+    fail(undefined);
+    try {
+      const people = staff ? roster : [{ id: options.self ?? "", name: "Me" }];
+      const { expectedSide, colors, numbers } = assignment(
+        { ...draft, players: [target] },
+        game,
+        people,
+      );
+      const goalie = numbers[0];
+      if (!goalie?.goalie) throw new FilmError("player", "Choose a goalie.");
+      const length = game.endsAt - game.startsAt;
+      const [source] = await inspectSources(
+        draft.sources,
+        length,
+        0,
+        undefined,
+        signal,
+      );
+      signal.throwIfAborted();
+      if (source?.angle !== "goalie" || draft.sources.length !== 1)
+        throw new FilmError("source", "Choose one MP4 or MOV.");
+      const { offset, seconds, file } = source;
+      if (offset >= length || offset + seconds <= 0)
+        throw new FilmError(
+          "duration",
+          "Choose a clip during the game or practice.",
+        );
+      await uploadVideo({
+        guild,
+        team: data.team,
+        csrf: data.csrf,
+        level: "own",
+        file,
+        signal,
+        progress: report,
+        camera: {
+          staff,
+          input: {
+            gameId: game.id,
+            expectedSide,
+            colors,
+            personId: goalie.personId,
+            number: goalie.number,
+            color: goalie.color,
+            offset,
+            seconds,
+          },
+        },
+      });
+      signal.throwIfAborted();
+      editAfterUpload();
+      done();
+    } catch (error) {
+      if (!signal.aborted) fail(failure(error, "Couldn’t upload this clip."));
+    } finally {
+      pending.current = null;
+      lock(false);
+      report(undefined);
+    }
+  }
+  function editAfterUpload() {
+    set((d) => ({ ...d, sources: [], playersConfirmed: false }));
+  }
+  return (
+    <Form
+      className="hv-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      <fieldset disabled={busy} className="hv-stack">
+        <legend className="sr-only">Goalie clip</legend>
+        <div className="hv-pair">
+          {staff && (
+            <SelectField
+              label="Goalie"
+              required
+              empty="Choose player"
+              value={target.personId}
+              options={roster.map((p) => ({ value: p.id, label: p.name }))}
+              onValueChange={(personId) =>
+                update({
+                  personId,
+                  color: undefined,
+                  number:
+                    suggested?.find((p) => p.personId === personId)?.number ??
+                    "",
+                })
+              }
+            />
+          )}
+          <Field label={staff ? "Goalie number" : "My goalie number"}>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]{1,2}"
+              required
+              maxLength={2}
+              value={target.number}
+              onChange={(e) => update({ number: e.currentTarget.value })}
+            />
+          </Field>
+          {internal(game) && (
+            <Field label="Sweater color">
+              <Options
+                required
+                empty="Choose color"
+                options={sweaters}
+                value={target.color ?? ""}
+                onChange={(e) =>
+                  update({ color: Number(e.currentTarget.value) || undefined })
+                }
+              />
+            </Field>
+          )}
+        </div>
+        <Files draft={draft} edit={edit} angle="goalie" single />
+        <Uniforms
+          draft={draft}
+          edit={edit}
+          team={data.name}
+          game={game}
+          ours={options.colors}
+        />
+        <Checkbox
+          label={
+            staff
+              ? "Share with this goalie and team C/As"
+              : "Share my clip with team C/As"
+          }
+          required
+          checked={draft.playersConfirmed}
+          onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || !draft.sources.length}
+        >
+          Upload and analyze
+        </Button>
+      </fieldset>
+      {busy && (
+        <>
+          <Progress label="Uploading" value={progress} />
+          <Button variant="quiet" onClick={() => pending.current?.abort()}>
+            Cancel
+          </Button>
+        </>
+      )}
+      {error && <Failure error={error} />}
+      {sent && !error && !busy && !draft.sources.length && (
+        <div role="status">Clip uploaded</div>
+      )}
+    </Form>
+  );
+}
+
+export function Camera({
+  guild,
+  data,
+  staff,
+  gameId,
+  select,
+  go,
+  visit,
+  onBack,
+  refresh,
+}: Props) {
+  const { team } = data;
+  const [busy, lock] = useState(false);
+  const [sent, submitted] = useState<string>();
+  const key = [
+    ...workspaceKey(guild),
+    staff ? "gameday" : "player",
+    "hone",
+    team,
+    "camera",
+  ];
+  const query = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => optionsFor(guild, team, staff, signal),
+    gcTime: 0,
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnReconnect: !busy,
+    refetchOnWindowFocus: !busy,
+    refetchInterval: ({ state }) =>
+      !busy && !state.error && state.data?.clips.some(inProgress)
+        ? 8000
+        : false,
+  });
+  const options = query.data;
+  const running = useRef<string[]>([]);
+  useEffect(() => {
+    if (!options) return;
+    const current = options.clips.filter(inProgress).map((c) => c.id);
+    if (running.current.some((id) => !current.includes(id))) void refresh();
+    running.current = current;
+  }, [options, refresh]);
+  function reload() {
+    void query.refetch();
+    void refresh();
+  }
+  function content() {
+    if (query.error)
+      return (
+        <Failure
+          error={failure(query.error, "Couldn’t load goalie video.")}
+          retry={reload}
+        />
+      );
+    if (!query.isFetchedAfterMount || !options) return <Pending />;
+    const games = options.games.filter(cameraGame);
+    const game = selectedGame(games, gameId);
+    const clips =
+      gameId === undefined
+        ? options.clips
+        : options.clips.filter((clip) => clip.gameId === game?.id);
+    const visible =
+      games.length > 0 &&
+      options.upload &&
+      (!staff || data.practice.roster.length > 0);
+    const empty = !game
+      ? gameId === undefined
+        ? "No completed goalie games or practices yet."
+        : "Game unavailable."
+      : !options.upload
+        ? "Video analysis is unavailable."
+        : "No players on this team.";
+    return (
+      <div className="hv-grid">
+        <section className="hv-fixtures">
+          <div className="hv-stack">
+            {visible ? (
+              <>
+                <SelectField
+                  label="Game or practice"
+                  required
+                  empty="Game unavailable"
+                  value={game?.id ?? ""}
+                  disabled={busy}
+                  onValueChange={(id) => {
+                    select(id);
+                    submitted(undefined);
+                  }}
+                  options={games.map((g) => ({
+                    value: g.id,
+                    label: `${gameTitle(g)} · ${stamp(g.startsAt)} PT`,
+                  }))}
+                />
+                {game && <FixtureVenue game={game} />}
+                {game && (
+                  <Upload
+                    key={JSON.stringify([
+                      game.id,
+                      game.startsAt,
+                      game.endsAt,
+                      game.side,
+                      game.kind,
+                      options.self,
+                    ])}
+                    guild={guild}
+                    data={data}
+                    staff={staff}
+                    lock={lock}
+                    game={game}
+                    options={options}
+                    sent={sent === game.id}
+                    done={() => {
+                      submitted(game.id);
+                      reload();
+                    }}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <Empty>{empty}</Empty>
+                <Button onClick={() => go("goalies")}>Goalie drills</Button>
+              </>
+            )}
+          </div>
+        </section>
+        <section className="hv-stack hv-history">
+          {clips.length > 0 && (
+            <>
+              <h2>Goalie reviews</h2>
+              <RowList
+                label="Goalie reviews"
+                cells={{ action: true, badge: true }}
+              >
+                {clips.map((c) => {
+                  const source = games.find((g) => g.id === c.gameId);
+                  if (!source) return null;
+                  const player =
+                    staff &&
+                    data.practice.roster.find((p) => p.id === c.personId);
+                  const title = player
+                    ? `${player.name} · ${gameTitle(source)}`
+                    : gameTitle(source);
+                  const time = stamp(source.startsAt + Math.max(0, c.offset));
+                  return (
+                    <ListRow
+                      key={c.id}
+                      name={title}
+                      meta={`${time} PT · ${clock(c.seconds)}`}
+                      badge={
+                        c.state === "complete" && !c.reviewed
+                          ? "No clear read"
+                          : outcome(c.state)
+                      }
+                      action={
+                        c.reviewed && (
+                          <Button
+                            variant="quiet"
+                            disabled={busy}
+                            onClick={async () => {
+                              await refresh();
+                              visit({
+                                page: "goalies",
+                                detail: "findings",
+                                filters: {
+                                  game: c.gameId,
+                                  subject: staff
+                                    ? `player-${c.personId}`
+                                    : "personal",
+                                },
+                              });
+                            }}
+                          >
+                            Open review
+                          </Button>
+                        )
+                      }
+                    />
+                  );
+                })}
+              </RowList>
+            </>
+          )}
+          <section className="hv-stack">
+            <h2>What to watch for</h2>
+            <RowList label="What to watch for" cells={{ last: true }}>
+              {(
+                [
+                  "goalieSet",
+                  "postSeal",
+                  "hold",
+                  "steer",
+                  "reset",
+                  "goaliePass",
+                ] as const
+              ).map((key) => {
+                const setup = teachingSetup(key);
+                return (
+                  <ListRow
+                    key={key}
+                    name={topics[key].name}
+                    meta={goalieQuestions[key]}
+                    open={
+                      setup ? (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => go(setup.i, setup.detail)}
+                        />
+                      ) : undefined
+                    }
+                  />
+                );
+              })}
+            </RowList>
+          </section>
+        </section>
+      </div>
+    );
+  }
+  return (
+    <div className="app-content hone-video">
+      <link rel="stylesheet" href={styles} precedence="hone-video" />
+      <header className="hv-line">
+        <IconButton
+          label="Back"
+          variant="quiet"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+        <h1>Behind the net</h1>
+        <IconButton
+          label="Refresh"
+          variant="quiet"
+          disabled={busy || query.isFetching}
+          onClick={reload}
+        >
+          <RotateCw size={18} aria-hidden />
+        </IconButton>
+      </header>
+      {content()}
+    </div>
+  );
+}

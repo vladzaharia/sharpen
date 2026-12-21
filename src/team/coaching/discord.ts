@@ -5,11 +5,13 @@ import { privateReply } from "../../discord-ui";
 import { textEmoji } from "../../emojis";
 import { InputError } from "../../errors";
 import { isSnowflake, type MessageRows } from "../../protocol";
+import { summaries } from "../../training/summary";
 import { myGamesRow, rankRoles } from "../card";
 import type { TeamContext } from "../discord";
 import { gameWho } from "../games";
 import { personOf } from "../positions";
 import { draftSummary } from "../smartmatch/reasons";
+import { development } from "./development";
 import { awayAction } from "./discord-away";
 import {
   button,
@@ -32,6 +34,11 @@ import { coachingAccess } from "./service";
 function hub(c: Training, picker: MessageRows) {
   const { next, plus, practice, draft } = c.data;
   const lines: string[] = [];
+  const position = practice.position;
+  const role = trainingPosition(c.data, c.staff);
+  const goalie = position === "goalie";
+  const personal = plus && !c.staff;
+  const group = position ? (goalie ? "g" : "s") : "";
   if (next)
     lines.push(
       `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
@@ -63,19 +70,55 @@ function hub(c: Training, picker: MessageRows) {
         .join(" · "),
     );
   }
-  lines.push(
-    plan
-      ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
-      : "No session planned",
-  );
+  const path =
+    personal &&
+    !plan &&
+    !example &&
+    !cards.length &&
+    development(practice, role);
+  if (path) {
+    const drill = summaries[path.step.i];
+    if (drill)
+      lines.push(
+        `**${path.skill.title}** · ${drill.title} · ${drill.minutes} min`,
+        path.watch,
+      );
+  } else
+    lines.push(
+      plan
+        ? `${plan.minutes} min · ${counted(plan.drills.length, "drill")} · ${counted(plan.people, "player")}`
+        : "No session planned",
+    );
   const rows: MessageRows = [
     ...picker,
-    ...sessionMenu(c),
+    ...(personal
+      ? [
+          c.select(
+            "position",
+            "Coaching view",
+            [
+              {
+                label: "Skaters",
+                value: "skater",
+                default: position === "skater",
+              },
+              { label: "Goalies", value: "goalie", default: goalie },
+            ],
+            c.stamp(),
+          ),
+        ]
+      : []),
+    ...sessionMenu(c, undefined, position ? goalie : undefined),
     row(
-      c.button("skills", "OnIce"),
-      c.button("goalies", "Goalies"),
-      ...(plus && !c.staff
-        ? [c.button("away", "TrainAway", trainingPosition(c.data, false))]
+      ...(!goalie ? [c.button("skills", "OnIce")] : []),
+      ...(!position || goalie
+        ? [c.button("goalies", goalie ? "Goalie skills" : "Goalies")]
+        : []),
+      ...(personal
+        ? [
+            c.button("away", "TrainAway", role),
+            c.button("develop", "Skill plan", role),
+          ]
         : []),
     ),
     ...(plus
@@ -84,7 +127,7 @@ function hub(c: Training, picker: MessageRows) {
             ...(showFocus
               ? [focusButton(c, example ? example.id : undefined)]
               : []),
-            c.button("coaching", "Coaching"),
+            c.button("coaching", "Coaching", goalie ? "g" : ""),
             ...(clipSources(c.data, c.staff).length
               ? [c.open("Reviewed clips", "watch")]
               : []),
@@ -95,8 +138,11 @@ function hub(c: Training, picker: MessageRows) {
         ]
       : []),
     row(
-      c.button("library", "Drill library"),
-      c.button("saved", "Saved drills"),
+      c.button("library", "Drill library", group),
+      c.button("saved", "Saved drills", group),
+      ...(plus && (c.staff || role === "goalie") && !c.actor.review
+        ? [c.open("Upload goalie clip", "camera")]
+        : []),
       c.plan,
     ),
     row(
@@ -222,6 +268,13 @@ export function training(
           "away-rename",
         ].includes(action),
     );
+    if (action === "position") {
+      check(
+        !staff && c.data.plus && (c.value === "skater" || c.value === "goalie"),
+      );
+      c.change({ op: "position", position: c.value }, c.stamp());
+      return hub(c, picker);
+    }
     if (!action) return hub(c, picker);
     if (ice) return iceAction(c, action);
     const response =

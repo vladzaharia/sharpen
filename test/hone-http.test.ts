@@ -207,12 +207,14 @@ describe("Open ice on the authenticated team routes", () => {
           {
             ...common,
             kind: "stick-puck",
+            calendarKey: `kraken:${iceNow - 6300}:Rink 2`,
             startsAt: iceNow - 6300,
             endsAt: iceNow - 2700,
           },
           {
             ...common,
             kind: "drop-in",
+            calendarKey: `kraken:${iceNow - 17100}:Rink 2:drop-in:Lunch hockey`,
             startsAt: iceNow - 17100,
             endsAt: iceNow - 12600,
           },
@@ -342,6 +344,164 @@ describe("Open ice on the authenticated team routes", () => {
 });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("offers only a requested, authorized calendar handoff without starting film work", async () => {
+    vi.setSystemTime(Date.UTC(2030, 0, 15, 20));
+    const { call, as } = await setup();
+    await enable();
+    await runInDurableObject(workshop(), (instance, { storage: { sql } }) => {
+      const target = instance as unknown as { env: Env };
+      target.env = {
+        ...target.env,
+        HONE_PROCESSING: "on",
+        HONE_OPENAI_API_KEY: "test-only",
+        HONE_VIDEO_POLICY: JSON.stringify([
+          {
+            guildId,
+            teamId: "t",
+            month: "2030-01",
+            verified: true,
+            fixedMicros: 0,
+            subscriptionMicros: 0,
+            perGameMicros: 0,
+            perDownloadMicros: 0,
+            perFeedHourMicros: 400000,
+            perIngestMicros: 5000,
+            perAttemptMicros: 75000,
+            openaiMicros: 50000000,
+            anthropicMicros: 50000000,
+            footageMinutes: 240,
+            downloads: 3,
+            downloadMinutes: 90,
+          },
+        ]),
+      };
+      const end = Date.now() / 1000 - 3600;
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES('here','t',?1,?2,'America/Los_Angeles','2030-01-15','10:00','Wolves','manual','final',0,0),
+              ('other','u',?1,?2,'America/Los_Angeles','2030-01-15','10:00','Wolves','manual','final',0,0)`,
+        end - 3600,
+        end,
+      );
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+      );
+    });
+    const read = async (route: string, query = "?game=here") => {
+      const response = await call(route + query);
+      expect(response.status).toBe(200);
+      return response.json<Record<string, unknown>>();
+    };
+    const ordinary = await read(player, "");
+    expect(ordinary).not.toHaveProperty("eventAction");
+    expect(await read(player)).toEqual({
+      ...ordinary,
+      eventAction: { game: "here", section: "camera" },
+    });
+    for (const query of [
+      "?game=other",
+      "?game=missing",
+      "?game=here&game=other",
+    ])
+      expect(await read(player, query)).not.toHaveProperty("eventAction");
+    expect((await call(`${rally}?game=here`)).status).toBe(403);
+    as(member, alternate);
+    expect(await read(rally)).toHaveProperty("eventAction", {
+      game: "here",
+      section: "video",
+    });
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO rosters(game_id,state,published_slots,updated_at) VALUES('here','published',?,1)",
+        JSON.stringify([{ personId: "p", slot: "L1C" }]),
+      );
+    });
+    expect(await read(player)).not.toHaveProperty("eventAction");
+    expect(await read(rally, "?game=other")).not.toHaveProperty("eventAction");
+    await db((sql) => {
+      for (const table of [
+        "hone_jobs",
+        "hone_uploads",
+        "hone_budget_jobs",
+        "hone_budget_months",
+      ])
+        expect(sql.exec(`SELECT 1 FROM ${table}`).toArray()).toEqual([]);
+      sql.exec("INSERT INTO film_notes VALUES('here','Switch sides')");
+      sql.exec("INSERT INTO hone_budget_months VALUES('t','2030-01','{}')");
+    });
+    const unavailable = await read(rally);
+    expect(unavailable).not.toHaveProperty("eventAction");
+    expect(unavailable).toMatchObject({
+      notes: [{ game: "here", note: "Switch sides" }],
+    });
+    await db((sql) => {
+      sql.exec("DELETE FROM hone_budget_months WHERE team_id='t'");
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+    });
+    expect(await read(rally)).not.toHaveProperty("eventAction");
+  });
+
+  it("limits net camera access to the active team and keeps player uploads separate from film management", async () => {
+    const { call, as, session } = await setup();
+    await enable();
+    const path = `${player}/goalie`,
+      staff = `${rally}/goalie`;
+    await db((sql) => {
+      const at = Math.floor(Date.now() / 1000) - 7200;
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES('game','t',?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual','final',0,0)`,
+        at,
+        at + 3600,
+      );
+    });
+    expect((await call(staff)).status).toBe(403);
+    expect((await call(`${office}/goalie`)).status).toBe(404);
+    expect((await call(`${player}/upload`)).status).toBe(404);
+    expect((await call(`${player}/video`)).status).toBe(404);
+    expect(await (await call(path)).json()).toMatchObject({
+      upload: false,
+      games: [],
+      clips: [],
+    });
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+      ),
+    );
+    const options = await (await call(path)).json();
+    expect(options).toMatchObject({ self: "p", games: [{ id: "game" }] });
+    expect(JSON.stringify(options)).not.toMatch(
+      /micros|finance|allowance|policy|budget/i,
+    );
+    expect((await call(`${path}?team=u`)).status).toBe(403);
+    expect((await call(path, { action: "start" }, "bad")).status).toBe(403);
+    expect((await call(path, { action: "part" })).status).toBe(400);
+    const binary = new URL(path, origin);
+    binary.searchParams.set("guild", guildId);
+    binary.searchParams.set("team", "t");
+    for (const token of ["bad", session.csrf]) {
+      const res = await SELF.fetch(binary.toString(), {
+        method: "POST",
+        headers: {
+          Cookie: session.cookie,
+          Origin: origin,
+          "Content-Type": "application/octet-stream",
+          "X-CSRF-Token": token,
+        },
+        body: new Uint8Array(1024),
+      });
+      expect(res.status).toBe(token === "bad" ? 403 : 400);
+    }
+    as(member, alternate);
+    expect(await (await call(staff)).json()).toMatchObject({
+      upload: false,
+      games: [{ id: "game" }],
+    });
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    for (const route of [path, staff])
+      expect((await call(route)).ok).toBe(false);
+  });
   it("preserves old Rally records during group edits and shows only past sessions to their owner in Stride", async () => {
     const { call, as, refresh, practice } = await setup();
     await enable();

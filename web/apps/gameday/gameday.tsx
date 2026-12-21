@@ -66,6 +66,7 @@ import {
   isMarkConflict,
   latestFor,
   type Payload,
+  privateGameUnavailable,
   type RosterPayload,
   resolveConflict,
   shownConflict,
@@ -282,23 +283,30 @@ function GameScreen({ id }: { id: string }) {
   // A cached fixture alone is not a current captain grant. Keep the
   // existing offline path, but await an online Calendar entry's first read.
   const rink = search.tab === "rink";
+  const information = search.tab === "game" || rink;
   const checking =
-    (search.origin === "schedule" || rink) &&
+    (search.origin === "schedule" || information) &&
     !query.isFetchedAfterMount &&
     query.isFetching;
+  // Offline attendance may use a cached game. A refused team read must
+  // never restore a locker-room report or its author's name.
+  const canRead =
+    query.data?.guildId === guild &&
+    query.data.id === id &&
+    !(information && privateGameUnavailable(query.error));
   const game =
-    !checking && gameScreen(query.data, query.error) === "game"
+    !checking && canRead && gameScreen(query.data, query.error) === "game"
       ? query.data
       : undefined;
   const denied = deniedBy(query.error);
-  const exit = gameBack(search, guild, game?.teamId);
+  const exit = gameBack(search, guild, game?.teamId, game?.id);
   const error =
     query.error ?? (query.isPaused ? new Error("You are offline.") : null);
   return (
     <GameShell
       game={game}
       back={
-        rink && game
+        rink && game && search.entry !== "venue"
           ? {
               ...gameLink(search, guild, game, "game"),
               replace: true,
@@ -308,7 +316,7 @@ function GameScreen({ id }: { id: string }) {
       }
       loading={query.isLoading || checking}
       rink={rink}
-      information={search.tab === "game" || rink}
+      information={information}
     >
       {game ? (
         <RallyQueues

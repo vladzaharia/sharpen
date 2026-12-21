@@ -5,6 +5,7 @@ import type {
   GamedayHome,
 } from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
+import { roomRefresh } from "../../rinks/room";
 import {
   clockForRead,
   type ServerClock,
@@ -63,6 +64,7 @@ export function useCalendarGames(
   team: string,
   viewer: Viewer,
   { from, to }: Pick<CalendarRange, "from" | "to">,
+  openGame?: string,
 ) {
   return useQuery({
     queryKey: [
@@ -90,6 +92,12 @@ export function useCalendarGames(
         throw new ApiError("Sign in again.", 401);
       return stamp(data);
     },
+    refetchInterval: ({ state }) =>
+      openGame && !state.error
+        ? roomRefresh(
+            state.data?.games.find((game) => game.id === openGame)?.room,
+          )
+        : false,
     // Revisiting a cached month on the same observer still needs a new grant.
     staleTime: 0,
     refetchOnMount: "always",

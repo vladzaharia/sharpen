@@ -235,6 +235,15 @@ export function iceCatalog(core: Core, a: CoachingActor): IceCatalog {
     if (!found) items.set(item.id, { ...item, requestable: ready });
     else {
       found.going = item.going;
+      if (
+        item.calendarKey &&
+        found.kind === item.kind &&
+        found.startsAt === item.startsAt &&
+        found.endsAt === item.endsAt &&
+        found.venue === item.venue &&
+        found.surface === item.surface
+      )
+        found.calendarKey = item.calendarKey;
       found.requestable =
         ready &&
         (found.status === "failed" || found.status === "cancelled") &&

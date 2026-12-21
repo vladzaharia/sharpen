@@ -9,6 +9,7 @@ import {
   it,
 } from "vitest";
 import type { Env } from "../src/env";
+import { positionView } from "../src/team/coaching/practice-reads";
 import { historyPrefix } from "../src/team/coaching/replays";
 import { scrimmageResources } from "../src/team/coaching/scrimmage-resources";
 import { scrimmageKey } from "../src/team/coaching/scrimmage-types";
@@ -162,6 +163,13 @@ describe("Automatic jersey matches for dated team scrimmages", () => {
     ]);
     expect(me.reviewVersions?.[game]).toBeTruthy();
     expect(me.practice.priorities).toContain(me.reviews?.[0]?.drill);
+    const inNet = positionView(me, false);
+    expect(inNet.practice.position).toBe("goalie");
+    expect(inNet.practice.priorities).not.toContain(me.reviews?.[0]?.drill);
+    expect(inNet.scrimmages).toBeUndefined();
+    expect(positionView(me, false, "skater").practice.priorities).toContain(
+      me.reviews?.[0]?.drill,
+    );
     const staff = await read(captain);
     expect(session(staff).links).toMatchObject([
       { number: 0, personId: "t-a", automatic: true },

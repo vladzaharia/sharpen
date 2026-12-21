@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { SearchField, Segmented } from "../../packages/ui/src";
 import {
   publicRinkPath,
@@ -12,29 +12,58 @@ import { Button } from "../ui";
 import { media } from "./maps/model";
 
 const region: [RinkGuideId, string, number, number, number][] = [
-  ["angel", "Main arena", 28, 117, 265],
-  ["everett", "Community", 435, 117, 286],
+  ["angel", "Angel of the Winds", 14, 117, 298],
+  ["everett", "Everett Community", 412, 117, 312],
   ["lynnwood", "Lynnwood", 357, 276, 267],
   ["olympicview", "Olympicview", 12, 361, 211],
   ["kirkland", "Kirkland", 482, 438, 227],
-  ["iceplex", "Iceplex", 17, 500, 187],
+  ["iceplex", "Kraken Iceplex", 12, 530, 240],
   ["snoqualmie", "Snoqualmie", 477, 608, 271],
   ["renton", "Renton", 176, 755, 195],
   ["kent-valley", "Kent Valley", 16, 907, 238],
   ["showare", "ShoWare", 437, 912, 230],
 ];
+const mapNames = new Map(
+  region.map(([id, name]) => [
+    id,
+    id === "iceplex" ? `${name} (KCI)` : rinkGuide(id).name,
+  ]),
+);
 const rinkLink = (id: RinkGuideId) =>
   publicUrl(publicRinkPath(id), location.origin);
-function Region({ active }: { active?: RinkGuideId }) {
+type DirectoryProps = {
+  active?: RinkGuideId;
+  browse?: (id: RinkGuideId) => void;
+};
+
+function Venue({
+  id,
+  browse,
+  ...props
+}: Pick<DirectoryProps, "browse"> & {
+  id: RinkGuideId;
+} & Pick<
+    ComponentProps<"a">,
+    "children" | "aria-current" | "aria-label" | "style"
+  >) {
+  return browse ? (
+    <button type="button" onClick={() => browse(id)} {...props} />
+  ) : (
+    <a href={rinkLink(id)} {...props} />
+  );
+}
+
+function Region({ active, browse }: DirectoryProps) {
   return (
     <div className="rg-region">
       <div className="rg-city-map">
         <img width="800" height="1000" src={media("seattle.svg")} alt="" />
         {region.map(([id, name, x, y, width]) => (
-          <a
+          <Venue
             key={id}
-            href={rinkLink(id)}
-            aria-label={`${name} · ${rinkGuide(id).name}`}
+            id={id}
+            browse={browse}
+            aria-label={mapNames.get(id)}
             aria-current={active === id ? "page" : undefined}
             style={{
               left: `${x / 8}%`,
@@ -43,7 +72,7 @@ function Region({ active }: { active?: RinkGuideId }) {
             }}
           >
             {name}
-          </a>
+          </Venue>
         ))}
       </div>
       <a
@@ -56,12 +85,13 @@ function Region({ active }: { active?: RinkGuideId }) {
   );
 }
 
-export function Directory({ active }: { active?: RinkGuideId }) {
+export function Directory({ active, browse }: DirectoryProps) {
   const [view, setView] = useState("list");
   const [query, search] = useState("");
   const items = RINK_GUIDES.filter((g) =>
     [
       g.name,
+      mapNames.get(g.id),
       g.id,
       g.address,
       ...g.sheets,
@@ -110,10 +140,11 @@ export function Directory({ active }: { active?: RinkGuideId }) {
         ) : (
           <nav className="rg-list" aria-label="Seattle rinks">
             {items.map((g) => (
-              <a
+              <Venue
                 key={g.id}
                 aria-current={g.id === active ? "page" : undefined}
-                href={rinkLink(g.id)}
+                id={g.id}
+                browse={browse}
               >
                 <span>
                   <strong>{g.name}</strong>
@@ -126,12 +157,12 @@ export function Directory({ active }: { active?: RinkGuideId }) {
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" size={17} />
-              </a>
+              </Venue>
             ))}
           </nav>
         )}
       </div>
-      <Region active={active} />
+      <Region active={active} browse={browse} />
     </div>
   );
 }

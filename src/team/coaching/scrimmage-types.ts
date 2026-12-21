@@ -31,6 +31,8 @@ export type ScrimmageReport = {
   skaters: ScrimmageSkater[];
 };
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
+  /** The facility verified alongside this report's sheet at import. */
+  venue?: string;
   routes?: SkatingRead[];
   observations?: TeamObservation[];
   positions?: ShiftObservation[];

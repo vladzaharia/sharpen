@@ -117,14 +117,15 @@ describe("ended open ice from the Workshop schedule", () => {
       pick(core, practice, other);
     });
     const [mine, theirs] = await Promise.all([read(), read(now, other)]);
-    const projected = [practice, game].map(({ kind, startsAt, endsAt }) => ({
+    const projected = [practice, game].map((s) => ({
       id: expect.stringMatching(/^[0-9a-f]{32}$/),
-      kind,
-      startsAt,
-      endsAt,
+      calendarKey: sessionKey(s),
+      kind: s.kind,
+      startsAt: s.startsAt,
+      endsAt: s.endsAt,
       venue: "Kraken Community Iceplex",
       surface: "Rink 2",
-      going: kind === "drop-in",
+      going: s.kind === "drop-in",
     }));
     expect(mine).toEqual(projected);
     expect(theirs).toEqual(mine.map((e) => ({ ...e, going: !e.going })));
@@ -300,11 +301,20 @@ describe("ended open ice from the Workshop schedule", () => {
     });
     const list = await read();
     expect(list).toHaveLength(2);
-    expect(list.find((e) => e.surface === "Rink 2")?.going).toBe(true);
+    const shared = list.find((e) => e.surface === "Rink 2");
+    expect(shared?.going).toBe(true);
+    expect(shared).not.toHaveProperty("calendarKey");
+    expect(list.find((e) => e.surface === "Rink 1")?.calendarKey).toBe(
+      sessionKey(second),
+    );
     await run((core) =>
       store(core, [second, alias, first, { ...first, ref: "another" }]),
     );
     expect(await read()).toEqual(list);
+    await run((core) => store(core, [alias, { ...alias, ref: "another" }]));
+    expect(await read()).toEqual([
+      { ...shared, calendarKey: sessionKey(alias) },
+    ]);
   });
 
   it("rejects conflicting durations, kinds and overlapping windows, including an active or hidden neighbor, in either order", async () => {
@@ -331,6 +341,16 @@ describe("ended open ice from the Workshop schedule", () => {
       ]),
     );
     expect(await read()).toEqual([]);
+  });
+
+  it("omits the link when two visible weeks carry the same calendar key", async () => {
+    const base = session();
+    await run((core) => store(core, [base]));
+    const [current] = await read();
+    if (!current?.calendarKey) throw new Error("Missing calendar session");
+    const { calendarKey: _, ...event } = current;
+    await run((core) => store(core, [base], { from: "2026-12-07" }));
+    expect(await read()).toEqual([event]);
   });
 
   it("binds an ID to the exact session, invalidating a late time, sheet, or kind correction and a cancellation", async () => {
@@ -385,29 +405,24 @@ describe("Ice times rollover", () => {
     await tick(now, rinks);
     const before = await read();
     expect(before).toMatchObject([{ endsAt: corrected.endsAt, going: true }]);
+    expect(before[0]?.calendarKey).toBe(sessionKey(corrected));
+    const after = before.map((item) => ({ ...item, going: false }));
+    expect(await read(midnight, other)).toEqual(after);
     await tick(midnight, rinks);
     expect(pulls).toEqual([week, next, next]);
-    const after = before.map((item) => ({ ...item, going: false }));
     expect(await read(midnight)).toEqual(after);
     await run(({ storage }) => {
-      for (const table of ["sp_weeks", "sp_going", "sp_arenas"])
+      for (const table of ["sp_going", "sp_arenas"])
         expect(
           storage.sql
             .exec(`SELECT 1 FROM ${table} WHERE week_start=?`, week)
             .toArray(),
         ).toEqual([]);
-      const saved = storage.kv.get("sp-film-calendar");
-      expect(saved).toEqual([
-        {
-          area: "seattle",
-          monday: week,
-          rinkId: "kraken",
-          kind: "stick-puck",
-          surface: "Rink 2",
-          startsAt: corrected.startsAt,
-          endsAt: corrected.endsAt,
-        },
-      ]);
+      expect(
+        storage.sql
+          .exec("SELECT 1 FROM sp_weeks WHERE week_start=?", week)
+          .toArray(),
+      ).toHaveLength(1);
     });
     await Promise.all([tick(midnight + 1), tick(midnight + 1)]);
     await evictDurableObject(workshop());
@@ -444,10 +459,10 @@ describe("Ice times rollover", () => {
           .exec("SELECT 1 FROM sp_weeks WHERE week_start=?", week)
           .toArray(),
       ),
-    ).toEqual([]);
+    ).toHaveLength(1);
   });
 
-  it("replaces an archived week on cancellation or stale refresh, without falling back after pruning", async () => {
+  it("replaces an archived week on cancellation or stale refresh, without fallback after Monday", async () => {
     const base = session();
     await run((core) => store(core, [base]));
     await tick();
@@ -473,7 +488,7 @@ describe("Ice times rollover", () => {
     expect(await read(midnight)).toEqual([]);
   });
 
-  it("expires each listing at its own 14-day end, on read and at the next tick", async () => {
+  it("expires each listing 14 days after it ends even while the calendar still shows it", async () => {
     const early = session();
     const late = session({ startsAt: early.endsAt, endsAt: midnight });
     const expiry = early.endsAt + 14 * day;
@@ -482,27 +497,32 @@ describe("Ice times rollover", () => {
     expect(await read(expiry - 1)).toHaveLength(2);
     expect(await read(expiry)).toMatchObject([{ endsAt: late.endsAt }]);
     await tick(expiry);
-    expect(
-      await run((core) => core.storage.kv.get("sp-film-calendar")),
-    ).toHaveLength(1);
+    expect(await read(expiry)).toMatchObject([{ endsAt: late.endsAt }]);
     await evictDurableObject(workshop());
     expect(await read(midnight + 14 * day)).toEqual([]);
     await tick(midnight + 14 * day);
+    expect(await read(midnight + 14 * day)).toEqual([]);
     expect(
-      await run((core) => core.storage.kv.get("sp-film-calendar")),
-    ).toBeUndefined();
+      await run(({ storage }) =>
+        storage.sql
+          .exec("SELECT 1 FROM sp_weeks WHERE week_start=?", week)
+          .toArray(),
+      ),
+    ).toHaveLength(1);
   });
 
-  it("never promotes an unfinished Sunday session, even when it should have ended by the next read", async () => {
+  it("waits for a Sunday session to finish, then rechecks any overlap on Monday", async () => {
     const crossing = session({
       startsAt: midnight - 30 * 60,
       endsAt: midnight + 30 * 60,
     });
     await run((core) => store(core, [crossing]));
     await tick();
-    expect(await read(crossing.endsAt)).toEqual([]);
-    // With a late first tick the stored event actually ended before pruning.
-    await run((core) => store(core, [crossing]));
+    expect(await read(crossing.endsAt - 1)).toEqual([]);
+    expect(await read(crossing.endsAt)).toMatchObject([
+      { endsAt: crossing.endsAt, going: false },
+    ]);
+    await evictDurableObject(workshop());
     await tick(crossing.endsAt);
     expect(await read(crossing.endsAt)).toMatchObject([
       { endsAt: crossing.endsAt },
@@ -569,7 +589,7 @@ describe("Ice times rollover", () => {
     },
   );
 
-  it("never recovers a disabled listing by enabling it after the weekly deletion", async () => {
+  it("checks current eligibility on retained public weeks and drops a deleted listing", async () => {
     await run((core) =>
       store(core, [
         session({ group: "female" }),
@@ -578,14 +598,21 @@ describe("Ice times rollover", () => {
     );
     await run((core) => configure(core, { dropInChannelId: null }));
     await tick();
+    expect(await read(midnight)).toEqual([]);
     await run((core) => {
       configure(core, { dropInChannelId: drop, groups: ["stick-puck:female"] });
       recordVerified(core.storage, [stick, drop]);
     });
+    expect(await read(midnight)).toHaveLength(2);
+    await run(({ storage }) =>
+      storage.sql
+        .exec("DELETE FROM sp_weeks WHERE week_start=?", week)
+        .toArray(),
+    );
     expect(await read(midnight)).toEqual([]);
   });
 
-  it("caps snapshots at the newest 512 after resolving duplicates and before persisting", async () => {
+  it("caps the list at the newest 512 after resolving duplicates", async () => {
     const entries = Array.from({ length: 514 }, (_, i) =>
       session({
         ref: String(i),
@@ -599,36 +626,26 @@ describe("Ice times rollover", () => {
     expect(before[0]?.endsAt).toBe(midnight);
     expect(before.at(-1)?.endsAt).toBe(midnight - 511 * 60);
     await tick();
-    expect(
-      await run((core) => core.storage.kv.get("sp-film-calendar")),
-    ).toHaveLength(512);
+    await evictDurableObject(workshop());
     expect(await read(midnight)).toEqual(before);
   });
 
   it("rejects missing sheets, damaged retained clocks and events filed under the wrong Monday", async () => {
     const base = session();
-    const entry = {
-      area: "seattle",
-      monday: week,
-      rinkId: base.rinkId,
-      kind: base.kind,
-      surface: base.surface,
-      startsAt: base.startsAt,
-      endsAt: base.endsAt,
-    };
     for (const invalid of [
-      { ...entry, startsAt: base.endsAt + 1 },
-      { ...entry, startsAt: base.startsAt + 0.5 },
-      { ...entry, monday: next },
-      { ...entry, surface: undefined },
-      { ...entry, surface: "Unknown" },
+      { ...base, startsAt: base.endsAt + 1 },
+      { ...base, startsAt: base.startsAt + 0.5 },
+      { ...base, surface: undefined },
+      { ...base, surface: "Unknown" },
     ]) {
-      await run((core) => core.storage.kv.put("sp-film-calendar", [invalid]));
+      await run((core) => store(core, [invalid]));
       expect(await read(midnight)).toEqual([]);
     }
+    await run((core) => store(core, [base], { from: next }));
+    expect(await read(midnight)).toEqual([]);
   });
 
-  it("never retains an unavailable week and still prunes the normal picks when its snapshot is unreadable", async () => {
+  it("hides an unavailable week and still prunes the normal picks when its snapshot is unreadable", async () => {
     await run((core) => {
       const base = session();
       store(core, [base]);

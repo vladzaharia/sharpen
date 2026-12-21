@@ -10,7 +10,7 @@ import { visitHone } from "./hone-menu.mjs";
 // Exercise the solo and goalie setups from src/training/sessions.ts.
 const basics = /** @type {const} */ ({
   filter: "Basics",
-  count: 6,
+  count: 8,
   title: "Basics at the boards",
   group: "1 skater",
   drills: [
@@ -21,7 +21,7 @@ const basics = /** @type {const} */ ({
 });
 const goalie = /** @type {const} */ ({
   filter: "Goalie",
-  count: 9,
+  count: 21,
   title: "Goalie and two skaters",
   group: "1 goalie + 2 skaters",
   drills: ["Post to angle", "Shuffle and set", "Across and set"],
@@ -58,10 +58,10 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   await button(pick).click();
   await heading(pick);
   await button("Back").click();
-  if (tier !== "plus") await button("View all 22").click();
+  if (tier !== "plus") await button("View all 34").click();
   await heading(staff ? "OnIce practice" : "OnIce Training");
-  await heading("22 sessions", 2);
-  assert.equal(await rows("Sessions").count(), 22);
+  await heading("34 sessions", 2);
+  assert.equal(await rows("Sessions").count(), 34);
   const more = button("Filters");
   if (await more.isVisible()) await more.click();
   const show = page.getByRole("combobox", { name: "Group", exact: true });
@@ -76,7 +76,7 @@ export async function checkSessions({ page }, traffic, { staff, tier }) {
   ]);
   await choices.getByRole("option", { name: "Any size", exact: true }).click();
   const { filter, title, group, drills, count } = staff ? goalie : basics;
-  if (staff) await visitHone(page, "Hone+ for Goalies");
+  if (staff) await visitHone(page, "Goalie practice");
   else await button(filter).click();
   await heading(`${count} sessions`, 2);
   assert.equal(await rows("Sessions").count(), count);

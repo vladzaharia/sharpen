@@ -6,6 +6,7 @@ import { coachingPanel } from "../src/team/coaching/service";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
 import { playerFilm } from "../src/team/film";
 import { teamModule } from "../src/team/module";
+import { scrimmageSource } from "../src/team/scrimmage-source";
 import { filmOverlaps } from "../src/team/smartmatch/film";
 import { lineupSettings } from "../src/team/smartmatch/method";
 import { guildId, namespace, workshop } from "./helpers";
@@ -93,6 +94,36 @@ beforeEach(async () => {
 });
 
 describe("Private scrimmage history", () => {
+  it("restores the verified venue only for the imported sheet in authorized history", async () => {
+    await run((sql) => {
+      sql.exec(
+        `UPDATE hone_scrimmages SET report=json_set(report,
+         '$.rink', CASE WHEN local_date=? THEN 'VMFH' ELSE ? END,
+         '$.venue','Unverified') WHERE team_id=?`,
+        earlier,
+        scrimmageSource.rink,
+        club,
+      );
+    });
+    for (const viewer of [player, captain]) {
+      const { scrimmages } = await read(viewer);
+      expect(scrimmages?.sessions).toHaveLength(2);
+      const [verified, unknown] = scrimmages?.sessions ?? [];
+      expect(verified).toMatchObject({
+        date: later,
+        venue: "Kraken Community Iceplex",
+        rink: "Virginia Mason Franciscan Health Rink",
+      });
+      expect(verified).not.toHaveProperty("video");
+      expect(verified).not.toHaveProperty("room");
+      expect(unknown).toMatchObject({ date: earlier, rink: "VMFH" });
+      expect(unknown).not.toHaveProperty("venue");
+    }
+    expect(await read({ ...captain, review: true })).not.toHaveProperty(
+      "scrimmages",
+    );
+    expect(await facts()).toMatchObject({ games: 0, attendance: 0 });
+  });
   it("separates dated jerseys from accounts, calendars, attendance and scoring", async () => {
     const staff = await read();
     expect(staff.scrimmages?.roster).toHaveLength(4);

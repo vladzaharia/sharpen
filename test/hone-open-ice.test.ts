@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
+import { sessionKey } from "../src/stick-puck/types";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
 import type { IceCatalog, IcePreview } from "../src/team/coaching/ice-api";
@@ -244,6 +245,62 @@ it("offers a single shared review to any member with no RSVP or staff approval",
     expect(sql.exec("SELECT COUNT(*) n FROM hone_budget_jobs").one().n).toBe(1);
   });
 });
+
+it("links a replay only to its current unambiguous pick without binding the order to the key", () =>
+  inside(({ core, sql, list, preview, run, update, finish }) => {
+    const original = list().events[0];
+    if (!original?.calendarKey) throw new Error("Missing calendar session");
+    const order = preview();
+    expect(order).not.toHaveProperty("calendarKey");
+    let key = "";
+    iceSchedule(core, (entries) =>
+      entries.map((entry) => {
+        if (entry.kind !== "stick-puck") return entry;
+        const alias = { ...entry, surface: "Smartsheet Rink 2" };
+        key = sessionKey(alias);
+        return alias;
+      }),
+    );
+    sql.exec(
+      "UPDATE sp_weeks SET version='alias',snapshot=json_set(snapshot,'$.version','alias')",
+    );
+    expect(key).not.toBe(original.calendarKey);
+    expect(run(player, order).events[0]).toMatchObject({
+      id: original.id,
+      calendarKey: key,
+      status: "reserved",
+    });
+    const { dispatch } = update({ action: "begin" });
+    if (!dispatch) throw new Error("Missing dispatch");
+    expect(JSON.stringify(dispatch.request)).not.toContain(key);
+    expect(dispatch.request).not.toHaveProperty("calendarKey");
+    expect(finish(dispatch).state).toBe("complete");
+    const replay = list().events[0];
+    expect(replay).toMatchObject({
+      id: original.id,
+      calendarKey: key,
+      replay: `game-${id}`,
+    });
+    const { request } = sql
+      .exec<{ request: string }>("SELECT request FROM hone_jobs WHERE id=?", id)
+      .one();
+    expect(request).not.toContain(key);
+    expect(request).not.toContain("calendarKey");
+    iceSchedule(core, (entries) =>
+      entries.flatMap((entry) =>
+        entry.kind === "stick-puck"
+          ? [entry, { ...entry, surface: "Smartsheet Rink 2" }]
+          : [entry],
+      ),
+    );
+    sql.exec(
+      "UPDATE sp_weeks SET version='both',snapshot=json_set(snapshot,'$.version','both')",
+    );
+    const { calendarKey: _, ...withoutLink } = replay ?? {};
+    expect(list().events[0]).toEqual(withoutLink);
+    sql.exec("DELETE FROM sp_weeks");
+    expect(list().events).toEqual([withoutLink]);
+  }));
 
 it.each([false, true])(
   "rechecks the scheduled sheet before dispatch and recording consent (started %s)",
@@ -546,6 +603,7 @@ it("rechecks the team grant, session and signed-in profile at each decision", ()
       expect(() => run({ ...player, ...edits }, order)).toThrow(InputError);
     }
     for (const added of [
+      { calendarKey: list().events[0]?.calendarKey },
       { level: "own" },
       { assignment: {} },
       { startsAt: 0 },

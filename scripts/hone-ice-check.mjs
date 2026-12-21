@@ -339,7 +339,7 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
       .waitFor();
     assert.deepEqual(posts, ["preview", "preview", "run", "match", "unmatch"]);
     if (!staff) {
-      await visitHone(page, "Findings");
+      await visitHone(page, "Reviews");
       const overall = page.getByRole("region", { name: "Overall review" });
       const session = overall.getByRole("button", {
         name: "Stick and Puck · Paper Lake Arena",

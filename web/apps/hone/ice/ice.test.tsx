@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Modal } from "../../../../packages/ui/src";
+import { gameSheet } from "../../../../src/core/rink-guides";
 import type {
   IcePreview,
   IcePrint,
@@ -23,6 +24,11 @@ import {
   verifyPreview,
 } from "./model";
 import { Confirm, Session, Sessions } from "./session";
+
+vi.mock("../../../rinks/browse", () => ({
+  useRinkBrowser: () => ({ show: vi.fn() }),
+}));
+vi.mock("../../../../src/core/rink-guides", { spy: true });
 
 vi.mock("../../../client", () => ({
   get: vi.fn(),
@@ -108,6 +114,59 @@ const dialog = (review: Review, current = review.event) =>
   );
 
 describe("Open ice film", () => {
+  it.each([
+    ["Kraken Community Iceplex", "Rink 2", "iceplex", 2],
+    ["KCI", "VMFH Rink 3", "iceplex", 3],
+    ["Sno-King Renton", "Small Ice", "renton", 2],
+    ["Sno-King Renton", "Renton Large Ice", "renton", 1],
+    ["Sno-King Snoqualmie", "Rink B", "snoqualmie", 2],
+    ["Everett Community Ice Rink", "Main Rink", "angel", 1],
+  ] as const)(
+    "links %s · %s to the selected ice and preserves the recording label",
+    (venue, surface, id, sheet) => {
+      const html = markup({ ...replay, venue, surface });
+      expect(html).toContain('class="rink-place-link"');
+      expect(html).toContain(`${venue} · ${surface}`);
+      expect(html).toContain("</button> · Going");
+      expect(gameSheet).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id }),
+        venue,
+        surface,
+      );
+      expect(gameSheet).toHaveLastReturnedWith(sheet);
+    },
+  );
+
+  it("keeps unknown venues, session rows, confirmations and pending actions as plain text", () => {
+    const venue = "Doug Mitchell Thunderbird Sports Centre";
+    const surface = "Father Bauer Arena";
+    const unlisted = markup({ ...ice, venue, surface });
+    expect(unlisted).toContain(`${venue} · ${surface}`);
+    expect(unlisted).not.toContain("rink-place-link");
+    const event = {
+      ...ice,
+      venue: "Kraken Community Iceplex",
+      surface: "Rink 2",
+    };
+    expect(markup(event)).toContain("rink-place-link");
+    const list = renderToStaticMarkup(
+      <Sessions
+        events={[event]}
+        selected={event.id}
+        busy={false}
+        select={vi.fn()}
+      />,
+    );
+    for (const html of [
+      list,
+      dialog({ event, preview }),
+      markup(event, true),
+    ]) {
+      expect(html).toContain(recording(event).rink);
+      expect(html).not.toContain("rink-place-link");
+    }
+  });
+
   it.each([false, true])(
     "uses the current Hone grant, role and team for both calls (staff %s)",
     async (staff) => {

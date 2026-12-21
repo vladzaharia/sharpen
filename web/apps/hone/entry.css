@@ -8,7 +8,7 @@
     background: color-mix(in srgb, var(--surface), var(--hone-accent) 5%);
   }
   .hone-footer-report,
-  .hone-footer-replay {
+  .hone-footer-action {
     padding: calc(var(--space-sm) + var(--space-xs)) var(--space);
     color: var(--ink);
     text-decoration: none;
@@ -19,7 +19,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
   }
-  .hone-footer-replay {
+  .hone-footer-action {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -28,14 +28,14 @@
     font-weight: var(--label-weight);
     overflow-wrap: anywhere;
   }
-  .hone-footer-replay svg {
+  .hone-footer-action svg {
     flex: none;
     color: var(--hone-accent);
   }
   .hone-footer > a + a {
     border-block-start: 1px solid var(--line);
   }
-  :where(.hone-footer-replay) .hone-footer-context {
+  :where(.hone-footer-action) .hone-footer-context {
     margin-inline-start: auto;
     font-weight: var(--weight-regular);
   }

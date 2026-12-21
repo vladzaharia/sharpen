@@ -97,7 +97,7 @@ _OPEN_ICE = """Only individual on-ice skaters, no goalies or groups. Track actor
 
 _PLAY = """touch=receiver, retrieval=first outlet passer, support=different skater offering it. change needs outgoing, replacement, bench and play in view. finish excludes posts, wide or blocked."""
 
-_GOALIE = """goalieSet needs visible release and time to set. reset excludes immediate jams. hold needs visible secure possession. Disappearing puck is unknown."""
+_GOALIE = """Check goalie on every visible chance. goalieSet needs visible release and time to set. reset excludes immediate jams. hold needs visible secure possession. Disappearing puck is unknown. See post and pad for postSeal."""
 
 _GAME = """press1/press2: exiting side vs exactly one/two checkers, one per attempt. Geometric risks only, never rulings. Offside: see skates and puck, wing already and still inside when puck enters. Long clears: track release, touches, centre and far goal line."""
 
@@ -175,15 +175,18 @@ def _live(scope: Scope) -> list[str]:
 
 
 def _prompt(scope: Scope, angle: str, groups: dict[str, Record]) -> str:
-    lines = (
-        _live(scope) if highlights_enabled(scope, angle) else _standard(scope, angle, groups)
-    )
+    lines = _live(scope) if highlights_enabled(scope, angle) else _standard(scope, angle, groups)
+    if "scout16" in groups:
+        lines.append("Check opposing goalies too. Attribute rims/rebounds to defending side only.")
     lines.append("metric|opportunity|yes")
     rows: dict[str, list[str]] = {}
     for key, topic in groups.items():
         sides = [s for s in SIDES if scope.allows(key, topic["kind"], s, angle)]
         tag = "session" if scope.session else "both" if len(sides) == 2 else sides[0]
-        rows.setdefault(tag, []).append(f"{key}|{topic['denom']}|{topic['observed']}")
+        # Keep all five HD views available for the action and repeated uniform
+        # checks. The compact opportunity and outcome live with the same metric.
+        rule = topic.get("read") or f"{topic['denom']}|{topic['observed']}"
+        rows.setdefault(tag, []).append(f"{key}|{rule}")
     for tag, definitions in rows.items():
         lines.append(f"Side {tag}")
         lines.extend(definitions)

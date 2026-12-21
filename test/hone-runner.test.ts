@@ -5520,10 +5520,19 @@ describe("Open ice runner", () => {
     return replayResponse(film, loc, new URLSearchParams(query));
   }
 
-  // One predecessor plus three reciprocal links produces a jump at 285 ms.
+  // One predecessor plus three reciprocal links produces a jump 285 ms
+  // after the chosen tick in a 15-second part.
   // An unknown color remains a jump only, never an identity.
   type Print = [number: number, color: number];
   function tracks(h: Harness, part: number, ...prints: Print[]) {
+    return tracksAt(h, part, 0, ...prints);
+  }
+  function tracksAt(
+    h: Harness,
+    part: number,
+    first: number,
+    ...prints: Print[]
+  ) {
     const map = motion(15, part);
     for (let tick = 0; tick < 4; tick++) {
       const prev = Number(tick > 0);
@@ -5546,7 +5555,7 @@ describe("Open ice runner", () => {
           number,
         ],
       );
-      map[tick] = [part, 18, 56, 90, spots];
+      map[first + tick] = [part, 18, 56, 90, spots];
     }
     h.host.responses.set(`/replay/${part}.json`, () =>
       mediaResponse(JSON.stringify(map)),
@@ -5590,6 +5599,26 @@ describe("Open ice runner", () => {
     return { ...run, report };
   }
 
+  it("keeps sightings 15 seconds apart on either side of the cut available only for self matching", async () => {
+    const { h, session, event } = await review("stick-puck");
+    tracks(h, 0, [0, 14]);
+    tracks(h, 1, [0, 14]);
+    await h.step();
+    expect(await links()).toEqual([]);
+    const catalog = await session(player);
+    expect(catalog.prints).toStrictEqual([{ number: 0, color: 14, at: 0.285 }]);
+    const claimed = await session(player, {
+      action: "match",
+      version: catalog.version,
+      sessionId: event.id,
+      number: 0,
+      color: 14,
+    });
+    expect(claimed.prints).toStrictEqual([
+      { number: 0, color: 14, at: 0.285, mine: "manual" },
+    ]);
+  });
+
   it.each(["stick-puck", "drop-in"] as const)(
     "publishes only validated %s prints once through lost acknowledgement and cold retry",
     async (kind) => {
@@ -5611,7 +5640,8 @@ describe("Open ice runner", () => {
       expect(await links()).toEqual([]);
       expect((await playback(h, peer)).status).toBe(404);
       await evictDurableObject(h.stub);
-      tracks(h, 1, [0, 14]);
+      // At 5 Hz, tick 25 in part two is exactly 20 s after the first jump.
+      tracksAt(h, 1, 25, [0, 14]);
       h.host.loseAck = true;
       await expect(h.step()).rejects.toThrow("Lost receipt acknowledgement");
       const paid = await budget();
@@ -5636,7 +5666,7 @@ describe("Open ice runner", () => {
         [285, 0, 14],
         [285, 8, 14],
         [285, 22],
-        [15285, 0, 14],
+        [20285, 0, 14],
       ];
       expect(h.updates.at(-1)).toMatchObject({
         action: "complete",

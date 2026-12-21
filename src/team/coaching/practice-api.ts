@@ -3,6 +3,7 @@ import type {
   StrengthState,
 } from "../../training/away/session";
 import type { WorkoutChange, WorkoutLog } from "../../training/away/workout";
+import type { Position } from "../../training/platform";
 import type { WatchChange } from "../../training/watch";
 import type { RankRoles } from "../ranks";
 
@@ -38,6 +39,10 @@ export type PracticeLog = {
   goalie: boolean;
 };
 export type PracticeState = {
+  /** Personal coaching preferences are independent of roster assignments. */
+  position?: Position;
+  usual?: Position;
+  goals?: Partial<Record<Position, string>>;
   strength?: StrengthState;
   /** Past completions their owner can view or remove in Stride. Excluded
    * from workout progress, recommendations and health exports. */
@@ -52,6 +57,8 @@ export type PracticeState = {
   priorities: number[];
 };
 export type PracticeChange =
+  | { op: "position"; position: Position }
+  | { op: "goal"; position: Position; skill: string }
   | StrengthChange
   | WorkoutChange
   | WatchChange

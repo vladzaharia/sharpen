@@ -1131,7 +1131,7 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
     );
   });
 
-  it("prunes past weeks even when neither kind has a channel", async () => {
+  it("keeps only public schedules for eight past weeks even with no channels", async () => {
     await configure({ channelId: null, dropInChannelId: null });
     now("2026-12-14T02:00:00Z");
     await sql((db) => {
@@ -1146,17 +1146,28 @@ describe("Stick and Puck and Drop in, each in its own channel", () => {
       );
     });
     await pass();
-    const left = await sql((db) =>
-      ["sp_weeks", "sp_arenas", "sp_going"].map(
-        (table) =>
-          db
-            .exec<{ n: number }>(
-              `SELECT COUNT(*) AS n FROM ${table} WHERE week_start = '2026-11-30'`,
-            )
-            .one().n,
-      ),
-    );
-    expect(left).toEqual([0, 0, 0]);
+    const left = () =>
+      sql((db) =>
+        ["sp_weeks", "sp_arenas", "sp_going"].map(
+          (table) =>
+            db
+              .exec<{ n: number }>(
+                `SELECT COUNT(*) AS n FROM ${table} WHERE week_start = '2026-11-30'`,
+              )
+              .one().n,
+        ),
+      );
+    expect(await left()).toEqual([1, 0, 0]);
+    // November 30 is still the eighth prior Monday until midnight in Seattle.
+    now("2027-02-01T07:59:59Z");
+    await pass();
+    expect(await left()).toEqual([1, 0, 0]);
+    now("2027-02-01T08:00:00Z");
+    await pass();
+    expect(await left()).toEqual([0, 0, 0]);
+    expect(feed.asked).toEqual([]);
+    expect(sent("POST")).toEqual([]);
+    expect(sent("PATCH")).toEqual([]);
   });
 
   it("posts nowhere for a kind without a channel of its own, with Announcements set", async () => {

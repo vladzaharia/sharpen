@@ -77,7 +77,7 @@ def _break_conflicts(path: Path) -> list[Path]:
             cuts.append(edge)
     if not cuts:
         return [path]
-    return [Path(obs[l:r]) for l, r in pairwise([0, *cuts, len(obs)])]
+    return [Path(obs[start:end]) for start, end in pairwise([0, *cuts, len(obs)])]
 
 
 def _residual(left: Trace, right: Trace) -> float:

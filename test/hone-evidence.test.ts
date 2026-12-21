@@ -235,6 +235,59 @@ describe("group coaching across camera angles", () => {
       }),
   );
 
+  it("offers unassigned rink reads for team goalie practice and scouts the opposing goalie anonymously", () =>
+    run((sql) => {
+      session(sql, "rink", [
+        clip(5, [
+          read("postSeal", anonymous),
+          read("scout16", anonymous, "away"),
+        ]),
+        clip(22, [read("steer", { number: 99, unit: undefined })]),
+      ]);
+      const { report: team, recall } = reviewEvidence(
+        sql,
+        "t",
+        now,
+        "t-a",
+        false,
+        rival,
+      );
+      expect(team.team.map((f) => f.key)).toEqual(["postSeal"]);
+      expect(recall?.("team", "postSeal")?.seen).toBe(1);
+      expect(recall?.("team", "steer")).toBeUndefined();
+      expect(team.scouts[0]?.findings[0]?.key).toBe("scout16");
+      expect(team.personal).toEqual([]);
+      expect(report(sql, false, "t-c").personal.map((f) => f.key)).toEqual([
+        "steer",
+      ]);
+    }));
+  it("counts one decision on the game clock across independently reviewed cameras", () =>
+    run((sql) => {
+      const shot = (i: number) =>
+        clip(i, [read("goalieSet", { number: 99, unit: undefined })]);
+      session(sql, "primary", [shot(1), shot(6)]);
+      session(sql, "second", [{ ...shot(2), angle: "goalie", score: 99 }]);
+      sql.exec("UPDATE hone_jobs SET game_id='primary' WHERE id='second'");
+      for (const staff of [true, false]) {
+        const e = report(sql, staff, "t-c");
+        const f = staff ? e.players[0]?.findings[0] : e.personal[0];
+        expect(f).toMatchObject({ key: "goalieSet", seen: 2, hits: 2 });
+        expect(f?.games[0]?.clips.map((c) => c.angle)).toEqual([
+          "goalie",
+          "rink",
+        ]);
+        expect(e.team).toEqual([]);
+      }
+      sql.exec(
+        "UPDATE hone_numbers SET disputed=1 WHERE job='second' AND number=99",
+      );
+      expect(
+        report(sql, false, "t-c").personal[0]?.games[0]?.clips.map(
+          (c) => c.angle,
+        ),
+      ).toEqual(["rink", "rink"]);
+    }));
+
   it("preserves the goalie's own review and staff access until dispute", () =>
     run((sql) => {
       angles(sql, "none");
@@ -1100,6 +1153,27 @@ describe("opponent evidence in the visible report", () => {
           ["scout4", 2, 8, 0, 2],
           ["scout1", 1, 1, 2, 3],
         ]);
+      }
+    }));
+
+  it("shows a goalie tendency in the opponent preview without widening playback", () =>
+    run((sql) => {
+      session(sql, "opponent", [
+        ...[0, 10, 20].map((i) =>
+          clip(i, [scout("scout1"), scout("scout2"), scout("scout3")]),
+        ),
+        clip(40, [scout("scout16", false), scout("scout17")]),
+      ]);
+      for (const staff of [false, true]) {
+        const findings = report(sql, staff).scouts[0]?.findings;
+        expect(findings?.slice(0, 3).map((f) => f.key)).toEqual([
+          "scout1",
+          "scout2",
+          "scout17",
+        ]);
+        const promoted = findings?.[2];
+        expect(promoted?.hits).toBe(1);
+        expect(promoted?.games[0]?.clips).toHaveLength(staff ? 1 : 0);
       }
     }));
 

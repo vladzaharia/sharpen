@@ -122,6 +122,55 @@ describe("one arena's message", () => {
     ).not.toContain("Rink guide");
   });
 
+  it("links only the Everett entrances shown in a post, even on one-sheet days", () => {
+    const community = webUrl(publicRinkPath("everett"), "");
+    const main = webUrl(publicRinkPath("angel"), "");
+    const links = (message: Message) =>
+      partsOf(message)
+        .controls.filter((c) => String(c.label).endsWith(" guide"))
+        .map((c) => [c.label, c.url]);
+    for (const week of [arenaWeek("everett", 0), dropInWeek("everett", 0)]) {
+      week.sessions = week.sessions.slice(0, 4).map((s, i) => ({
+        ...s,
+        surface: i < 2 ? "Main Rink" : "Community Rink",
+      }));
+      const mixed = withWebOrigin(undefined, "100000000000000002", () =>
+        all(week),
+      );
+      expectRich(mixed);
+      expect(texts(mixed)[0]).toBe("### Everett");
+      expectRich(all({ ...week, titled: true }));
+      expect(texts(mixed)[1]).toContain(" · Main Rink");
+      expect(texts(mixed)[2]).toContain(" · Community Rink");
+      expect(links(mixed)).toEqual([
+        ["Main Rink guide", main],
+        ["Community Rink guide", community],
+      ]);
+      const [first, last] = parted(week, 2);
+      expectRich(must(first));
+      expectRich(must(last));
+      expect(texts(must(first))[0]).toContain("Angel of the Winds Arena");
+      expect(links(must(first))).toEqual([["Rink guide", main]]);
+      expect(texts(must(last))[0]).toContain("Everett Community Ice Rink");
+      expect(links(must(last))).toEqual([["Rink guide", community]]);
+    }
+  });
+
+  it("preselects a single published sheet without sharing the server or session", () => {
+    const week = kraken();
+    week.sessions = week.sessions.filter((s) => s.surface === "Rink 2");
+    expect(week.sessions.length).toBeGreaterThan(0);
+    const message = withWebOrigin(undefined, "100000000000000002", () =>
+      all(week),
+    );
+    expect(partsOf(message).controls).toContainEqual(
+      expect.objectContaining({
+        label: "Rink guide",
+        url: webUrl(publicRinkPath("iceplex", 2), ""),
+      }),
+    );
+  });
+
   it("Renton shows Small Ice on a day it also runs Large Ice", () => {
     const week = arenaWeek("snoking-renton", 0);
     const text = texts(all(week)).join("\n");

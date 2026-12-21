@@ -161,6 +161,7 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     level: j.level,
     ...(windowSeconds !== undefined && { windowSeconds }),
     ...(j.level === "own" &&
+      !j.request.goalieCamera &&
       (j.kind !== "practice" || j.request.sessionId) && { archiveFirst: true }),
     ...(j.request.sessionId && { openIce: true }),
     startsAt: j.startsAt,
@@ -461,6 +462,7 @@ export class HoneRunner extends DurableObject<Env> {
       if (result.master) {
         expectVideo(
           job.level === "own" &&
+            !job.request.goalieCamera &&
             result.downloads === job.quote.downloads &&
             !result.master.lens,
         );
@@ -534,7 +536,9 @@ export class HoneRunner extends DurableObject<Env> {
       }
       if (result.replay) {
         expectVideo(
-          job.level === "own" && result.downloads === job.quote.downloads,
+          job.level === "own" &&
+            !job.request.goalieCamera &&
+            result.downloads === job.quote.downloads,
         );
         const usage = meter(job, result);
         if (result.uncertain === false && !run.known)
@@ -588,6 +592,9 @@ export class HoneRunner extends DurableObject<Env> {
     expectVideo(
       Array.isArray(result.clips) &&
         result.clips.length <= job.quote.clips &&
+        (!job.request.goalieCamera ||
+          (!result.replay &&
+            result.clips.every((c) => c?.angle === "goalie"))) &&
         (job.quote.screenWindows === undefined ||
           result.clips.length <= result.reviewed),
     );

@@ -8,7 +8,13 @@ import type { FilmExample, ReviewReturn } from "./review/model";
 
 export { honeEntry } from "./links";
 
-export type LearnPage = "goalies" | "path" | "findings" | "coaching" | "watch";
+export type LearnPage =
+  | "development"
+  | "goalies"
+  | "path"
+  | "findings"
+  | "coaching"
+  | "watch";
 export type Screen =
   | LearnPage
   | "onice"
@@ -33,6 +39,7 @@ export type Screen =
   | "library"
   | "shared"
   | "video"
+  | "camera"
   | number;
 
 // Only the position and opaque selection go in navigation history. Resolve
@@ -158,18 +165,24 @@ export function honeHistory(
 }
 
 export type HubData = HoneData & { csrf: string; guildId: string };
-export function honeQuery(guild: string, team: string, staff: boolean) {
+export function honeQuery(
+  guild: string,
+  team: string,
+  staff: boolean,
+  game?: string,
+) {
   return queryOptions({
     queryKey: [
       ...workspaceKey(guild),
       staff ? "gameday" : "player",
       "hone",
       team,
+      ...(game ? ["game", game] : []),
     ],
     queryFn: ({ signal }) =>
       get<HubData>(staff ? "/api/gameday/hone" : "/api/player/hone", {
         guild,
-        values: { team },
+        values: { team, ...(game && { game }) },
         signal,
       }),
     enabled: !!team,

@@ -142,8 +142,8 @@ class ScreenFocusTests(unittest.TestCase):
             ("own", "game", [0, 1, 2, 4, 7]),
             ("own", "practice", [0, 1, 2, 3, 4, 7]),
             ("own", "scrimmage", [0, 1, 2, 3, 4, 5, 7]),
-            ("medium", "game", [0, 1, 2, 3, 4, 7]),
-            ("deep", "playoff", [0, 1, 2, 3, 4, 7]),
+            ("medium", "game", [0, 1, 2, 3, 4, 5, 7]),
+            ("deep", "playoff", [0, 1, 2, 3, 4, 5, 7]),
         ):
             with self.subTest(level=level, kind=kind):
                 scope = replace(self.scope, level=level, kind=kind)

@@ -13,11 +13,12 @@ import {
   Shirt,
   ShoppingBag,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ActionLink, Segmented } from "../../packages/ui/src";
 import {
   type RinkGuide as Facility,
   publicRinkPath,
+  type RinkGuideId,
 } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { Button, Modal, SelectField, Sheet } from "../ui";
@@ -27,10 +28,9 @@ import type { TravelMode } from "./details/guide";
 import { Directions, DirectionsMode } from "./directions";
 import { Directory } from "./directory";
 import { Finder } from "./find";
-import guideStyles from "./guide.css?url";
 import { InteractiveMap } from "./maps/canvas";
 import { media, pinLabel, type Survey, stopAt, type Way } from "./maps/model";
-import { roomDestination, roomMarker } from "./maps/rooms";
+import { roomDestination, roomMarker, sheetDestination } from "./maps/rooms";
 import { surveys } from "./maps/surveys";
 import {
   chosenSite,
@@ -40,9 +40,7 @@ import {
   tripFor,
 } from "./navigation";
 import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
-export function GuideStyles() {
-  return <link rel="stylesheet" href={guideStyles} precedence="rink-guide" />;
-}
+import { GuideStyles } from "./styles";
 
 export type GameVisit = {
   title: string;
@@ -56,6 +54,7 @@ type GuideProps = {
   navigation: GuideNavigation;
   game?: GameVisit;
   brand?: ReactNode;
+  browse?: (id?: RinkGuideId) => void;
 };
 const tabs = [
   ["map", "Map", MapIcon],
@@ -162,12 +161,16 @@ export function Guide({
   guide,
   game,
   brand,
+  browse,
   initialSheet,
   navigation,
 }: GuideProps) {
   const { id } = guide,
     survey = surveys[id];
   const { section, topic, show } = navigation;
+  const opposite = id === "angel" ? "everett" : "angel";
+  const otherGuide =
+    id === "angel" ? "Community Rink guide" : "Main Rink guide";
   const page = tabs.find(([key]) => key === section)?.[0] ?? "map";
   const arrival = page === "arrival";
   const [previousTrip, rememberTrip] = useState<{
@@ -183,10 +186,7 @@ export function Guide({
   const map = useRef<HTMLDivElement>(null);
   const roomId = roomDestination(id, survey, game?.room?.label);
   const sheet = game?.sheet ?? initialSheet;
-  const sheetId =
-    sheet && guide.sheets[sheet - 1]
-      ? `r${id === "angel" ? 2 : sheet}`
-      : undefined;
+  const sheetId = sheetDestination(guide, sheet);
   const defaultStop = game?.room
     ? roomId
     : (sheetId ??
@@ -298,19 +298,80 @@ export function Guide({
     ([key]) => travelMode(key) === mode,
   );
   const front = stopAt(survey.places, stop.entrance);
+  const embedded = !!browse && !game;
+  // A narrow phone can put the selected sheet below the fold even with
+  // the contacts below the map. Reveal it once on entry, before exploring.
+  useLayoutEffect(() => {
+    if (!embedded || !sheetId || page !== "map") return;
+    const frame = requestAnimationFrame(() => {
+      const pin = map.current?.querySelector<HTMLElement>(
+        ".rg-map-pin[data-sheet]",
+      );
+      const dialog = pin?.closest(".rg-browser");
+      if (!pin || !dialog) return;
+      const below =
+        pin.getBoundingClientRect().bottom -
+        dialog.getBoundingClientRect().bottom;
+      if (below <= 0) return;
+      pin.focus({ preventScroll: true });
+      dialog.scrollTop += below + 12;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [embedded, sheetId, page]);
+  const directions = (
+    <Button
+      variant="primary"
+      aria-haspopup="dialog"
+      onClick={() => open("directions")}
+    >
+      <Navigation size={18} />
+      Directions
+    </Button>
+  );
+  const banner = (
+    <div className="rg-banner">
+      <div className="rg-name">
+        {!embedded && <h1>{guide.name}</h1>}
+        <p>
+          <MapPin size={16} aria-hidden="true" />
+          {guide.address}
+        </p>
+        <div className="rg-actions rg-contact">
+          {!embedded && directions}
+          <ActionLink href={`tel:${guide.phone}`} variant="secondary">
+            <Phone size={18} />
+            Call rink
+          </ActionLink>
+          <Button
+            variant="quiet"
+            aria-haspopup="dialog"
+            onClick={() => open("hours")}
+          >
+            <Clock size={18} />
+            Hours
+          </Button>
+        </div>
+      </div>
+      {images()}
+    </div>
+  );
   return (
     <div className="rg">
       <GuideStyles />
       <header className="rg-top">
         {brand}
-        <Button
-          variant="quiet"
-          onClick={() => open("directory")}
-          aria-haspopup="dialog"
-        >
-          <span>Seattle rinks</span>
-          <ChevronDown size={17} />
-        </Button>
+        {embedded ? (
+          directions
+        ) : (
+          <Button
+            variant="quiet"
+            onClick={() => (browse ? browse() : open("directory"))}
+            aria-haspopup="dialog"
+          >
+            <span>Seattle rinks</span>
+            <ChevronDown size={17} />
+          </Button>
+        )}
         <div className="rg-right">
           <Button
             variant="quiet"
@@ -332,38 +393,7 @@ export function Guide({
           </Button>
         </div>
       </header>
-      <div className="rg-banner">
-        <div className="rg-name">
-          <h1>{guide.name}</h1>
-          <p>
-            <MapPin size={16} aria-hidden="true" />
-            {guide.address}
-          </p>
-          <div className="rg-actions rg-contact">
-            <Button
-              variant="primary"
-              aria-haspopup="dialog"
-              onClick={() => open("directions")}
-            >
-              <Navigation size={18} />
-              Directions
-            </Button>
-            <ActionLink href={`tel:${guide.phone}`} variant="secondary">
-              <Phone size={18} />
-              Call rink
-            </ActionLink>
-            <Button
-              variant="quiet"
-              aria-haspopup="dialog"
-              onClick={() => open("hours")}
-            >
-              <Clock size={18} />
-              Hours
-            </Button>
-          </div>
-        </div>
-        {images()}
-      </div>
+      {!embedded && banner}
       <nav className="rg-tabs" aria-label="Rink guide">
         {tabs.map(([key, name, Icon]) => (
           <button
@@ -537,32 +567,37 @@ export function Guide({
                 )}
                 <Steps way={leg} />
                 {((id === "angel" && ["desk", "r1", "main"].includes(dest)) ||
-                  (id === "everett" && ["r2", "arena"].includes(dest))) && (
-                  <ActionLink
-                    href={publicUrl(
-                      publicRinkPath(id === "angel" ? "everett" : "angel"),
-                      location.origin,
-                    )}
-                  >
-                    {id === "angel"
-                      ? "Community Rink guide"
-                      : "Main Rink guide"}
-                  </ActionLink>
-                )}
+                  (id === "everett" && ["r2", "arena"].includes(dest))) &&
+                  (browse ? (
+                    <Button onClick={() => browse(opposite)}>
+                      {otherGuide}
+                    </Button>
+                  ) : (
+                    <ActionLink
+                      href={publicUrl(
+                        publicRinkPath(opposite),
+                        location.origin,
+                      )}
+                    >
+                      {otherGuide}
+                    </ActionLink>
+                  ))}
               </>
             )}
           </div>
         </div>
       )}
+      {embedded && banner}
       <footer className="rg-foot">
-        <a
-          href={publicUrl(
-            publicRinkPath(game ? id : undefined),
-            location.origin,
-          )}
-        >
-          {game ? "Public rink guide" : "All Seattle rinks"}
-        </a>
+        {browse ? (
+          <button type="button" onClick={() => browse()}>
+            All Seattle rinks
+          </button>
+        ) : (
+          <a href={publicUrl(publicRinkPath(), location.origin)}>
+            All Seattle rinks
+          </a>
+        )}
         <button type="button" onClick={() => open("sources")}>
           Sources and credits · Dec 20, 2026
         </button>

@@ -20,6 +20,9 @@ type Props = {
   busy: boolean;
   onBack: () => void;
   refresh: () => void;
+  gameId?: string;
+  select: (id: string) => void;
+  camera: (id: string) => void;
 };
 export function VideoDesk(props: Props) {
   return (
@@ -37,6 +40,9 @@ function Workspace({
   data,
   onBack,
   refresh,
+  camera,
+  gameId,
+  select,
   save,
   busy: writing,
 }: Props) {
@@ -95,7 +101,7 @@ function Workspace({
     };
     return (
       <div className="hv-grid">
-        <div className="hv-fixtures">
+        <div className="hv-fixtures hv-stack">
           <Fixtures
             scouting={scouting}
             key={JSON.stringify([
@@ -105,6 +111,9 @@ function Workspace({
               options.upload,
             ])}
             desk={desk}
+            gameId={gameId}
+            select={select}
+            camera={camera}
           />
         </div>
         <div className="hv-stack hv-history">

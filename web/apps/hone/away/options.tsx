@@ -11,6 +11,7 @@ import {
   TextField,
 } from "../../../../packages/ui/src";
 import type { ExerciseId } from "../../../../src/training/away/catalog";
+import { exerciseLabel } from "../../../../src/training/away/positions";
 import {
   equipmentLabel,
   selectExercises,
@@ -22,7 +23,6 @@ import {
   movementFor,
   type Workout,
 } from "../../../../src/training/away/workout";
-import { positionName } from "../../../../src/training/platform";
 import { Demo } from "./demo";
 import { Figure } from "./figure";
 import type { Apply } from "./sets";
@@ -71,7 +71,7 @@ export function PickExercise({
                 name={x.title}
                 lead={<Figure id={x.id} time={50} />}
                 meta={[
-                  positionName(x.role),
+                  exerciseLabel(x),
                   workload(x),
                   equipmentLabel(x.equipment),
                 ].join(" · ")}

@@ -13,13 +13,8 @@ import { Button, Panel, SelectField, Switch } from "../../ui";
 import type { PlayerMe, Read } from "./api";
 import { useProfileWrite } from "./shared";
 
-export function SubAvailability({
-  data,
-  announce,
-}: {
-  data: Read<PlayerMe>;
-  announce: (message: string) => void;
-}) {
+export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
+  const [message, announce] = useState("");
   const { isBusy, write } = useProfileWrite();
   const [picked, pick] = useState<number>();
   const [waiting, wait] = useState<SubWindow | null>(null);
@@ -55,7 +50,7 @@ export function SubAvailability({
       if (time) announce(subUntil(time.label));
       else if (!end) announce("Availability hidden.");
     },
-    [write, data.serverClock, zone, announce],
+    [write, data.serverClock, zone],
   );
 
   // Hold only on this account's open form. Never grant a stale audience,
@@ -106,6 +101,9 @@ export function SubAvailability({
         />
       }
     >
+      <span className="sr-only" role="status">
+        {message}
+      </span>
       <p className="settings-any" id={audience}>
         {subAudience(prefs.subRequests, !!active)}
       </p>

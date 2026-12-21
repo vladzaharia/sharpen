@@ -378,6 +378,7 @@ def process(
             expected,
             numbers,
             review_limit=review_limit,
+            include_goalies=not skaters_only,
             **({"screen": hints} if hints is not None else {}),
         )
         clips = _export(

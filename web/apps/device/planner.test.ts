@@ -16,10 +16,13 @@ import {
   refreshOptions,
   tripTimes,
 } from "../../../src/mobile/planner";
+import type { IceSession } from "../../../src/player/views";
 import {
+  calendarPlan,
   canEstimate,
   canFollow,
   firstTrip,
+  planGuide,
   previewTrip,
   savedDrive,
   upcoming,
@@ -70,6 +73,144 @@ const book: Commitment = {
   },
 };
 const busy = (plans: Plan[]) => plans.filter((p) => p.kind === "busy");
+describe("Calendar trip details", () => {
+  const target = {
+    gameId: "game-id",
+    startsAt: start / 1000,
+    endsAt: end / 1000,
+  };
+  const current = (agenda = data(game, book)) => ({
+    agenda,
+    snapshot: planned(agenda, prefs),
+    native: true,
+    checkedAt: agenda.at,
+    failed: false,
+  });
+  const { guild } = data();
+
+  it("uses the phone's actual game or practice, including any linked drop-off", () => {
+    for (const kind of ["game", "practice"] as const) {
+      const phone = current(
+        data({ ...game, plan: { ...game.plan, kind } }, book),
+      );
+      const plan = calendarPlan(phone, guild, target);
+      expect(plan).toBe(phone.snapshot.plans.find((p) => p.kind === kind));
+      expect(plan?.arrive).toBe(book.plan.start);
+    }
+  });
+
+  it("never borrows another club, viewer, device session or team plan", () => {
+    const phone = current();
+    const { agenda, snapshot } = phone;
+    expect(calendarPlan(phone, "other", target)).toBeUndefined();
+    for (const patch of [
+      { native: false },
+      { failed: true },
+      { unavailable: "Signed out" },
+      { checkedAt: at - 1 },
+      { agenda: { ...agenda, app: "gameday" as const } },
+      { agenda: { ...agenda, entries: [] } },
+      { agenda: data({ ...game, teamId: "any-other-team" }) },
+      { snapshot: { ...snapshot, guild: "other" } },
+      { snapshot: { ...snapshot, scope: "other" } },
+      { snapshot: { ...snapshot, expires: at } },
+    ])
+      expect(
+        calendarPlan({ ...phone, ...patch }, guild, target),
+      ).toBeUndefined();
+  });
+
+  it("hides moved, missing, declined, cancelled and finished games", () => {
+    for (const patch of [
+      { gameId: "moved" },
+      { startsAt: target.startsAt + 1 },
+      { endsAt: target.endsAt + 1 },
+    ]) {
+      expect(
+        calendarPlan(current(), guild, { ...target, ...patch }),
+      ).toBeUndefined();
+    }
+    for (const entry of [
+      { ...game, declined: true },
+      { ...game, returnOnly: true },
+      { ...game, plan: { ...game.plan, cancelled: true } },
+      { ...game, plan: { ...game.plan, final: true } },
+    ])
+      expect(calendarPlan(current(data(entry)), guild, target)).toBeUndefined();
+    expect(
+      calendarPlan(current({ ...data(game), at: start }), guild, target),
+    ).toBeUndefined();
+  });
+
+  it("requires my exact ice pick, rink, sheet and position", () => {
+    const session: IceSession = {
+      key: "session",
+      rinkId: "snoking-renton",
+      rinkName: "Sno-King Renton",
+      kind: "drop-in",
+      kindName: "Drop in",
+      title: "Drop in",
+      monday: "2027-01-11",
+      startsAt: start / 1000,
+      endsAt: end / 1000,
+      surface: "Small Ice",
+      name: null,
+      group: null,
+      spots: null,
+      goingCount: 1,
+      goingSkaters: 0,
+      goingGoalies: 1,
+      mine: true,
+      as: "goalie",
+      state: "open",
+      canGo: true,
+      goingAs: ["skater", "goalie"],
+      defaultAs: "skater",
+    };
+    const ice: Commitment = {
+      role: "goalie",
+      plan: {
+        ...game.plan,
+        id: `ice-${deviceKey(session.rinkId, session.key)}`,
+        kind: "ice",
+        place: "Sno-King Renton · Small Ice",
+      },
+    };
+    const phone = current(data(ice));
+    const match = (patch: Partial<IceSession>) =>
+      calendarPlan(phone, guild, { session: { ...session, ...patch } });
+    expect(match({})?.id).toBe(ice.plan.id);
+    for (const patch of [
+      { key: "other" },
+      { rinkId: "other" },
+      { surface: "Large Ice" },
+      { startsAt: session.startsAt + 1 },
+      { mine: false },
+      { as: "skater" as const },
+      { state: "started" as const },
+    ])
+      expect(match(patch)).toBeUndefined();
+  });
+
+  it("opens guides for rinks while leaving personal blocks and ambiguous meetings alone", () => {
+    expect(planGuide({ kind: "busy", place: "KCI" })).toBeUndefined();
+    expect(
+      planGuide({ kind: "event", place: "Kirkland Grill" }),
+    ).toBeUndefined();
+    expect(planGuide({ kind: "event", place: "Renton" })).toBeUndefined();
+    expect(planGuide({ kind: "event", place: "KCI, Rink 2" })?.id).toBe(
+      "iceplex",
+    );
+    expect(planGuide({ kind: "game", place: "Kirkland" })?.id).toBe("kirkland");
+    expect(
+      planGuide({
+        kind: "ice",
+        place: "Everett Community Ice Rink · Main Rink",
+      })?.id,
+    ).toBe("angel");
+  });
+});
+
 describe("Personal trip times", () => {
   it("keeps training independent of calendar filters and removes stale team and guild keys", () => {
     const agenda = data();

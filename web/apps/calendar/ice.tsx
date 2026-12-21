@@ -13,6 +13,7 @@ const empty = { items: [], types: [], regions: [], arenas: [] };
 export function useCalendarIce(
   guild: string,
   range: Pick<CalendarRange, "from" | "to">,
+  includeEnded = true,
 ): CalendarIce {
   const query = useQuery(iceQuery(guild, range));
   const data =
@@ -65,7 +66,7 @@ export function useCalendarIce(
   }
   const listed = rinkListings(data);
   const items = data.sessions
-    .filter((session) => session.endsAt > now)
+    .filter((session) => includeEnded || session.endsAt > now)
     .map((session) => {
       const { kind, startsAt, endsAt, rinkId, mine } = session;
       return {
@@ -75,7 +76,7 @@ export function useCalendarIce(
         endsAt,
         rinkId,
         mine,
-        canPick: canPickIce(session),
+        canPick: startsAt > now && canPickIce(session),
         row: (
           <IceRow
             session={listed(session)}

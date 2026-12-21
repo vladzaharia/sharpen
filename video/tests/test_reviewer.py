@@ -358,6 +358,22 @@ class ReviewerTests(unittest.TestCase):
         self.assertEqual([r["metric"] for r in rows], ["goalieSet"])
         self.assertNotIn("number", rows[0])
 
+    def test_goalie_review_in_rink_games_practice_and_unlinked_scouting(self) -> None:
+        self.answers(vote(read("postSeal"), read("steer"), read("scout16", "away")))
+        game = self.reads()
+        self.assertEqual([r["metric"] for r in game], ["postSeal", "steer", "scout16"])
+        # A linked skater cannot inherit goalie observations.
+        self.assertTrue(all("number" not in r and "unit" not in r for r in game))
+        for level in ("medium", "deep"):
+            self.options["level"] = level
+            self.answers(vote(read("scout17"), read("scout16", "away"), read("steer")))
+            rows = self.reads()
+            self.assertEqual([r["metric"] for r in rows], ["scout17", "scout16"])
+            self.assertTrue(all("number" not in r and "unit" not in r for r in rows))
+        self.options.update(level="own", kind="practice")
+        self.answers(vote(read("goaliePass", "session", sweater=8), phase="drill"))
+        self.assertEqual([r["metric"] for r in self.reads()], ["goaliePass"])
+
     def test_scout_both_teams_without_player_attribution(self) -> None:
         for level in ("medium", "deep"):
             self.options["level"] = level

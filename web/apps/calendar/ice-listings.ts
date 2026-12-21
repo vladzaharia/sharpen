@@ -1,10 +1,50 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { CALENDAR_ICE_NAMES, GOALIE, GOING, SKATER } from "../../../src/copy";
+import {
+  CALENDAR_ICE_NAMES,
+  GOALIE,
+  GOING,
+  GROUP_NAMES,
+  SKATER,
+} from "../../../src/copy";
 import type { IceSession, PlayerIce } from "../../../src/player/views";
 import { calendarDay, calendarTime } from "./dates";
 import type { CalendarIceFilter, IceKind } from "./model";
 
 export const iceName = (kind: IceKind) => CALENDAR_ICE_NAMES[kind];
+
+const words = (text: string) => text.toLowerCase().replace(/\W/g, "");
+
+/** An advertised class can use drop-in availability. Keep the rink's name
+ * and restrictions without turning the booking category into its title. */
+export function iceLabels(
+  session: Pick<IceSession, "kind" | "name" | "group" | "surface">,
+) {
+  const kind = iceName(session.kind);
+  const name = session.name?.trim() ?? "";
+  const group = session.group?.trim() ?? "";
+  const program =
+    name &&
+    words(name) !== words(session.surface ?? "") &&
+    words(name) !== words(kind)
+      ? name
+      : "";
+  const skills = group === GROUP_NAMES.skills;
+  const sheet = /^(?:rink|sheet|pad|ice)\s*[a-z0-9]$/i.test(program);
+  const title = sheet ? kind : program || (skills && group) || kind;
+  // Age brackets are a filter. The rink may advertise a different age.
+  const restriction =
+    group === GROUP_NAMES["45-plus"] && !sheet && /\d/.test(program)
+      ? ""
+      : group;
+  const subtitle = [sheet ? program : "", restriction]
+    .filter((label) => label && !words(title).includes(words(label)))
+    .join(" · ");
+  const row =
+    title === kind || skills || words(title).includes(words(kind))
+      ? title
+      : `${kind} · ${title}`;
+  return { title, subtitle, row: [row, subtitle].filter(Boolean).join(" · ") };
+}
 
 export const canPickIce = (session: IceSession) =>
   session.canGo && (session.kind !== "drop-in" || session.goingAs.length > 0);

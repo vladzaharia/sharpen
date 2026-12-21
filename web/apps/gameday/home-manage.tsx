@@ -19,7 +19,7 @@ import {
   RestoreButton,
 } from "./game-actions";
 import { gameOutcome, lineupWords } from "./game-facts";
-import { gameLink } from "./game-links";
+import { gameLink, rallyPlaceLink } from "./game-links";
 import { Hero } from "./hero";
 import { Jersey } from "./parts";
 import { SyncNowItem, useSyncNow } from "./team-ops";
@@ -110,6 +110,20 @@ function GamesSection({
   const empty = coming.length === 0 && home.played.length === 0;
   const open = (id: string, tab: "game" | "after" = "game") =>
     gameLink(scope, guild, { id, teamId: home.team.id }, tab, false);
+  const gameTimeAndPlace = (
+    game: Pick<Upcoming, "id" | "rink">,
+    text: string,
+  ) => {
+    const place = rallyPlaceLink(guild, home.team.id, game, "list");
+    return place ? (
+      <small className="gd-game-place">
+        <span>{text}</span>
+        {place}
+      </small>
+    ) : (
+      <small>{[text, game.rink].filter(Boolean).join(" · ")}</small>
+    );
+  };
   return (
     <>
       <section
@@ -176,15 +190,13 @@ function GamesSection({
                   key={game.id}
                   data-off={off || undefined}
                 >
-                  <Link className="gd-game-main" {...open(game.id)}>
+                  <div className="gd-game-main">
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      <Versus line={game} />
-                      <small>
-                        {[clock(game.startsAt, zone), game.rink]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
+                      <Link className="gd-game-title" {...open(game.id)}>
+                        <Versus line={game} />
+                      </Link>
+                      {gameTimeAndPlace(game, clock(game.startsAt, zone))}
                       {standing && (
                         <small>
                           <span
@@ -202,7 +214,7 @@ function GamesSection({
                         </small>
                       )}
                     </span>
-                  </Link>
+                  </div>
                   <span className="gd-game-end">
                     {standing && !standing.hasGoalie && (
                       <Badge tone="warning">No goalie</Badge>
@@ -243,20 +255,18 @@ function GamesSection({
             <ul className="gd-game-list">
               {home.played.map((game: Played) => (
                 <li className="gd-game" key={game.id}>
-                  <Link className="gd-game-main" {...open(game.id)}>
+                  <div className="gd-game-main">
                     <Day at={game.startsAt} zone={zone} />
                     <span className="gd-game-body">
-                      <Versus line={game} />
-                      <small>
-                        {[
-                          gameOutcome(game, home.team, home.now, zone),
-                          game.rink,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </small>
+                      <Link className="gd-game-title" {...open(game.id)}>
+                        <Versus line={game} />
+                      </Link>
+                      {gameTimeAndPlace(
+                        game,
+                        gameOutcome(game, home.team, home.now, zone),
+                      )}
                     </span>
-                  </Link>
+                  </div>
                   {game.wrapUp && (
                     <span className="gd-game-end">
                       <Link
@@ -365,6 +375,7 @@ export function HomeManage({
     <AppPage className="gd-page">
       {next ? (
         <Hero
+          rinkAction={rallyPlaceLink(guild, home.team.id, next, "hero")}
           replies={
             online && (home.players || home.subs) ? next.standing : undefined
           }

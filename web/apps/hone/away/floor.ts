@@ -1,4 +1,5 @@
 import type { ExerciseId } from "../../../../src/training/away/catalog";
+import { crease } from "./crease";
 import {
   add,
   dumbbell,
@@ -248,7 +249,7 @@ export function pose(key: ExerciseId, percent: number) {
   const u = Math.max(0, Math.min(percent, 100)) * 0.01;
   const t = ease((0.5 - Math.abs(u - 0.5)) / 0.46);
   const p = skeleton();
-  if (standing(p, key, t, u)) return p;
+  if (crease(p, key, t) || standing(p, key, t, u)) return p;
   switch (key) {
     case "fast-feet":
       quickSteps(p, u);

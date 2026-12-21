@@ -127,6 +127,65 @@
   :where(.trip-place) > .trip-event strong {
     font-size: var(--text-lg);
   }
+  .calendar-trip {
+    container: calendar-trip / inline-size;
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    padding: 0 0 var(--space);
+    border: 0;
+    border-block-end: 1px solid var(--line);
+    background: none;
+    color: var(--muted);
+    text-align: start;
+    cursor: pointer;
+  }
+  .calendar-trip svg {
+    flex: none;
+  }
+  .calendar-trip:hover svg {
+    color: var(--accent-ink);
+  }
+  .calendar-trip-times {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--space-xs);
+    flex: 1;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+  .calendar-trip-times time {
+    display: block;
+    color: var(--ink);
+    font-size: var(--text-lg);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-trip-times > :where(:first-child) time {
+    color: var(--accent-ink);
+  }
+  .calendar-trip-times small {
+    display: block;
+    font-size: var(--text-xs);
+  }
+  @container calendar-trip (inline-size < 19rem) {
+    .calendar-trip-times {
+      font-size: var(--text-xs);
+    }
+    .calendar-trip-times time {
+      font-size: var(--text-md);
+    }
+  }
+  @container calendar-trip (inline-size < 16rem) {
+    .calendar-trip-times {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .trip-summary {
     display: flex;
     gap: var(--space-sm);

@@ -66,7 +66,7 @@ describe("Practice library on return from a lesson", () => {
     for (const entry of ["onice", "log"] as const) {
       const { html } = open(entry, { staff: true, detail: "log" });
       expect(html).toContain("OnIce practice");
-      expect(html).toContain("22 sessions");
+      expect(html).toContain("34 sessions");
       expect(html).not.toMatch(
         />Log<|Training log|No sessions logged|TrainAway|Watch/,
       );
@@ -121,10 +121,10 @@ describe("Practice library on return from a lesson", () => {
 
   it("uses the active skate without changing ordinary OnIce landings", () => {
     expect(open("skate", {}, plan).goalie).toBe(true);
-    expect(open("onice", {}, plan).html).toContain("22 sessions");
-    expect(open("onice", { goalie: true }).html).toContain("9 sessions");
+    expect(open("onice", {}, plan).html).toContain("34 sessions");
+    expect(open("onice", { goalie: true }).html).toContain("21 sessions");
     expect(open("library", {}, plan).html).toContain("36 drills");
-    expect(open("library", { goalie: true }).html).toContain("18 drills");
+    expect(open("library", { goalie: true }).html).toContain("36 drills");
   });
 
   it("restores the selected role and search when returning from a skill", () => {

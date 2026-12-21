@@ -34,8 +34,8 @@ def palette(colors: dict[str, dict[str, str]] | None) -> Palette | None:
 def appearance(torso: Image, colors: Palette | None) -> tuple[Colour, str | None]:
     pixels = cv.resize(torso, (10, 12), interpolation=cv.INTER_AREA)
     lab = cv.cvtColor(pixels, cv.COLOR_BGR2Lab).reshape(-1, 3)
-    l, a, b = np.median(lab, axis=0)
-    colour = int(l), int(a), int(b)
+    lightness, a, b = np.median(lab, axis=0)
+    colour = int(lightness), int(a), int(b)
     if colors is None:
         return colour, None
     # Count pixels near a distinctive swatch, ignoring shared trim. A team
@@ -47,7 +47,7 @@ def appearance(torso: Image, colors: Palette | None) -> tuple[Colour, str | None
     winner = int(support.argmax())
     if support[winner] < 0.29 or support[1 - winner] > 0.17:
         return colour, None
-    if l > 208 and abs(a - 128) + abs(b - 128) < 18:
+    if lightness > 208 and abs(a - 128) + abs(b - 128) < 18:
         accent = (np.abs(lab[:, 1:].astype(int) - 128).sum(axis=1) > 23) | (lab[:, 0] < 130)
         if (votes[:, winner] & accent).mean() < 0.06:
             return colour, None

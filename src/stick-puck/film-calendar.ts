@@ -3,13 +3,11 @@ import { moduleOn, modulesOf } from "../core/module-registry";
 import { RINK_GUIDES, scheduleRinkGuide } from "../core/rink-guides";
 import { sha256Hex } from "../sha256";
 import { nameKey } from "./groups";
-import { iceTimes } from "./ice-times";
+import { type IceTimesSession, iceTimes } from "./ice-times";
 import { PACKS, rinkSource } from "./packs/index";
 import { spSnapshot } from "./posts";
-import { groupOn, spSettings } from "./settings";
-import { localDate, mondayOf, weekBounds } from "./time";
+import { localDate, weekBounds } from "./time";
 import {
-  type PackId,
   type Rink,
   type Session,
   type SessionKind,
@@ -19,6 +17,8 @@ import {
 
 export type IceEvent = {
   id: string;
+  // Current calendar navigation only. Never part of a recording's identity.
+  calendarKey?: string;
   kind: SessionKind;
   venue: string;
   surface: string;
@@ -27,15 +27,11 @@ export type IceEvent = {
   going: boolean;
 };
 
-const HISTORY = "sp-film-calendar";
 const TTL = 14 * 86400;
 const LONGEST = 180 * 60;
 const LIMIT = 512;
 
-// Only public schedule fields survive the week. No source references, picks or roles.
 type Listing = Pick<IceEvent, "kind" | "surface" | "startsAt" | "endsAt"> & {
-  area: PackId;
-  monday: string;
   rinkId: string;
   group?: string;
   named?: string;
@@ -87,7 +83,7 @@ function listed(snapshot: WeekSnapshot, session: Session, zone: string) {
   );
 }
 
-function recent(core: Core, userId: string, now: number, past: Listing[]) {
+function recent(core: Core, userId: string, now: number) {
   const { storage } = core;
   if (
     !Number.isSafeInteger(now) ||
@@ -96,6 +92,8 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
     !moduleOn(modulesOf(storage), "stick-puck")
   )
     return [];
+  // Use the calendar's retained public listings directly. Its current access
+  // checks and corrections apply even after the prior week's picks expire.
   const start = now - TTL - LONGEST;
   const { area, arenas } = iceTimes(
     core,
@@ -104,13 +102,11 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
   );
   if (!area || !arenas.length) return [];
   const pack = PACKS[area];
-  const settings = spSettings(storage.sql);
   const weeks = new Set(
     arenas.flatMap((a) =>
       a.listings.flatMap((l) => l.weeks.map((w) => w.monday)),
     ),
   );
-  const current = mondayOf(localDate(now, pack.timeZone));
   const bounds = new Map<string, ReturnType<typeof weekBounds>>();
   function valid(
     monday: string,
@@ -135,6 +131,7 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
     venue: string,
     going: boolean,
     eligible: boolean,
+    calendarKey?: string,
   ) {
     const { rinkId, kind, surface, startsAt, endsAt, group, named } = listing;
     const key = JSON.stringify([
@@ -152,48 +149,38 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
     if (previous) {
       previous.event.going ||= going;
       previous.eligible &&= eligible;
+      // Two raw sheet aliases can describe one recording but separate picks.
+      if (previous.event.calendarKey !== calendarKey)
+        delete previous.event.calendarKey;
       return;
     }
     const id = sha256Hex(new TextEncoder().encode(key)).slice(0, 32);
     unique.set(key, {
       listing,
       eligible,
-      event: { id, kind, venue, surface, startsAt, endsAt, going },
+      event: {
+        id,
+        kind,
+        venue,
+        surface,
+        startsAt,
+        endsAt,
+        going,
+        ...(calendarKey && { calendarKey }),
+      },
     });
-  }
-
-  for (const listing of past) {
-    // A replacement, even an empty or stale week, supersedes the whole copy.
-    if (
-      listing.area !== area ||
-      weeks.has(listing.monday) ||
-      listing.monday >= current ||
-      !valid(listing.monday, listing)
-    )
-      continue;
-    const arena = arenas.find((a) => a.rinkId === listing.rinkId);
-    const rink = pack.rinks.find((r) => r.id === listing.rinkId);
-    if (
-      !arena ||
-      !rink ||
-      !listing.surface ||
-      sheet(rink, listing.surface) !== listing.surface
-    )
-      continue;
-    if (
-      !arena.listings.some((l) => l.kind === listing.kind) ||
-      !groupOn(settings, listing.kind, listing.group, listing.named)
-    )
-      continue;
-    offer(listing, arena.name, false, true);
   }
 
   // iceTimes supplies the current visibility and the caller's pick. Inspect
   // the underlying rows too: the picker key omits duration and takes the first
   // duplicate. Conflicting end times must not authorize either recording.
-  const visible = new Map(
-    arenas.flatMap((a) => a.sessions.map((s) => [s.key, s] as const)),
-  );
+  const visible = new Map<string, IceTimesSession>();
+  const ambiguous = new Set<string>();
+  for (const arena of arenas)
+    for (const pick of arena.sessions) {
+      if (visible.has(pick.key)) ambiguous.add(pick.key);
+      visible.set(pick.key, pick);
+    }
   const followed = new Set(arenas.map((a) => a.rinkId));
   for (const monday of weeks) {
     const snapshot = spSnapshot(core, area, monday);
@@ -207,8 +194,6 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
       if (!surface) continue;
       const pick = visible.get(sessionKey(session));
       const listing: Listing = {
-        area,
-        monday,
         rinkId,
         kind,
         surface,
@@ -226,6 +211,7 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
           pick.endsAt === endsAt &&
           pick.group === (group ?? null) &&
           listed(snapshot, session, pack.timeZone),
+        pick && !ambiguous.has(pick.key) ? pick.key : undefined,
       );
     }
   }
@@ -263,42 +249,11 @@ function recent(core: Core, userId: string, now: number, past: Listing[]) {
 /** Workshop only. A Going pick is a private sorting hint, never an access check. */
 export function iceEvents(core: Core, userId: string, now: number): IceEvent[] {
   try {
-    return recent(
-      core,
-      userId,
-      now,
-      core.storage.kv.get<Listing[]>(HISTORY) ?? [],
-    )
+    return recent(core, userId, now)
       .slice(0, LIMIT)
       .map((row) => row.event);
   } catch {
     // A damaged Ice times module must not take down team film.
     return [];
-  }
-}
-
-/** Called synchronously before deleting last week's schedule and picks. */
-export function rememberIceEvents(core: Core, current: string, now: number) {
-  const { kv, sql } = core.storage;
-  try {
-    const previous = kv.get<Listing[]>(HISTORY);
-    let kept: Listing[];
-    const pruning = sql
-      .exec("SELECT 1 FROM sp_weeks WHERE week_start < ? LIMIT 1", current)
-      .toArray().length;
-    if (pruning) {
-      kept = recent(core, "", now, previous ?? [])
-        .filter((r) => r.listing.monday < current)
-        .slice(0, LIMIT)
-        .map((r) => r.listing);
-    } else {
-      if (!previous?.some((r) => r.endsAt <= now - TTL)) return;
-      kept = previous.filter((r) => r.endsAt > now - TTL);
-    }
-    if (kept.length) kv.put(HISTORY, kept);
-    else if (previous) kv.delete(HISTORY);
-  } catch {
-    // Never extend Going retention because of a malformed schedule.
-    kv.delete(HISTORY);
   }
 }

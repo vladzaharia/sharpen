@@ -5,6 +5,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import {
+  eventRinkGuide,
   gameRinkPath,
   gameSheet,
   guideId,
@@ -88,6 +89,28 @@ describe("Seattle guide selection", () => {
     expect(guideId("constructor")).toBeUndefined();
     expect(guideId("iceplex/rooms")).toBeUndefined();
   });
+  it("requires a named facility or a specific sheet for a gathering", () => {
+    for (const guide of RINK_GUIDES)
+      expect(eventRinkGuide(guide.name), guide.id).toBe(guide);
+    for (const place of [
+      "Kirkland Grill",
+      "Lynnwood",
+      "Kent Valley Park",
+      "Everett Community Center",
+      "Renton Community Center",
+      "Snoqualmie Falls",
+      "Kraken",
+      "Angel",
+      null,
+    ])
+      expect(eventRinkGuide(place), place ?? "missing").toBeUndefined();
+    expect(eventRinkGuide("KCI · 32 Bar & Grill")?.id).toBe("iceplex");
+    expect(eventRinkGuide("Renton · Small Ice")?.id).toBe("renton");
+    expect(eventRinkGuide("Snoqualmie Rink B")?.id).toBe("snoqualmie");
+    expect(eventRinkGuide("Sno-King Kirkland · Lobby")?.id).toBe("kirkland");
+    expect(eventRinkGuide("Everett Main Rink")?.id).toBe("angel");
+  });
+
   it("keeps room values out of public links and uses the signed game route for team guides", () => {
     expect(publicRinkPath("iceplex", 2)).toBe("/rinks/iceplex?sheet=2");
     for (const n of [-1, 0, 1.2, 4, Number.NaN])

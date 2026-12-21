@@ -152,11 +152,14 @@ export function withdrawSkates(
   // Keep the account's drills, favorites and history. Clear the whole selection
   // so another player never inherits the goalie slot. A staff owner can share
   // without skating, so expire their outstanding confirmation too.
-  const affected = `EXISTS (SELECT 1 FROM json_each(hone_practice.data,'$.plan.participants') WHERE value IN (?1,?2))`;
+  const affected = (key: string) =>
+    `EXISTS (SELECT 1 FROM json_each(hone_practice.data,'$.${key}.participants') WHERE value IN (?1,?2))`;
+  const clear = (key: string, value: string) =>
+    `CASE WHEN ${affected(key)} THEN json_set(${value},'$.${key}.participants',json_array()) ELSE ${value} END`;
   sql.exec(
     `UPDATE hone_practice SET revision=revision+1,
-       data=CASE WHEN ${affected} THEN json_set(data,'$.plan.participants',json_array()) ELSE data END
-     WHERE ${affected} OR owner=?3`,
+       data=${clear("otherPlan", clear("plan", "data"))}
+     WHERE ${affected("plan")} OR ${affected("otherPlan")} OR owner=?3`,
     ...changed,
     discordId || null,
   );

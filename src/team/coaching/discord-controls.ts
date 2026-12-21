@@ -13,6 +13,7 @@ import type { MessageRows } from "../../protocol";
 import type { TeamContext } from "../discord";
 import { applyPractice } from "./practice";
 import type { PracticeChange } from "./practice-api";
+import { positionView } from "./practice-reads";
 import { keyOf } from "./report-key";
 import { challenge } from "./service";
 import type { Metric } from "./topics";
@@ -64,7 +65,10 @@ export class Training {
     readonly actor: CoachingActor,
     readonly captain: boolean,
   ) {
-    this.data = honeView(context.core.storage.sql, actor);
+    this.data = positionView(
+      honeView(context.core.storage.sql, actor),
+      actor.staff,
+    );
     this.arg = context.target.arg ?? "";
     this.value = context.i.data?.values?.[0];
   }
@@ -134,8 +138,9 @@ export class Training {
       | { session: number | string }
       | { scrimmage: string; number?: number; replay?: number }
       | "replays"
-      | { away: string }
+      | { away: string; role?: "goalie" | "skater" }
       | "goalies"
+      | "camera"
       | "watch"
       | "coaching"
       | "library"
@@ -202,6 +207,7 @@ export class Training {
     } else if ("away" in section) {
       url.searchParams.set("section", "away");
       url.searchParams.set("detail", section.away);
+      if (section.role) url.searchParams.set("role", section.role);
     } else if ("scrimmage" in section) {
       url.searchParams.set("section", "scrimmages");
       url.searchParams.set("game", section.scrimmage);
@@ -270,11 +276,13 @@ export class Training {
         change,
       );
     });
+    if (change.op === "position")
+      this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   update(write: () => void) {
     this.once(write);
-    this.data = honeView(this.sql, this.actor);
+    this.data = positionView(honeView(this.sql, this.actor), this.staff);
   }
 
   dispute(game: string) {

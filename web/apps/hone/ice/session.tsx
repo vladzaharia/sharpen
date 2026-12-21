@@ -17,6 +17,7 @@ import {
   iceHighlights,
   iceJumps,
 } from "../../../../src/team/coaching/ice-api";
+import { RinkPlace } from "../../../rinks/place";
 import { plural } from "../../../team/format";
 import { replayClock } from "../replay/clock";
 import { outcome } from "../video/status";
@@ -241,7 +242,13 @@ export function Session(props: Details) {
       </div>
       <p>{time}</p>
       <p className="hi-info">
-        {rink}
+        {busy ? (
+          rink
+        ) : (
+          <RinkPlace rink={event.venue} surface={event.surface}>
+            {rink}
+          </RinkPlace>
+        )}
         {event.going && ` · ${GOING}`}
       </p>
       {summary && <p>{summary}</p>}

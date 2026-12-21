@@ -88,7 +88,10 @@ function usable({ key, hits, seen }: Pick<Finding, "key" | "hits" | "seen">) {
 
 // Recount only the dates that can inform a group decision. Keep the original
 // report intact for date-specific coaching, including sessions and expired film.
-function competitiveReads(findings: Finding[], kind: "own" | "scout") {
+function competitiveReads(
+  findings: Finding[],
+  kind: "own" | "goalie" | "scout",
+) {
   return findings.flatMap((f) => {
     if (topics[f.key].kind !== kind) return [];
     const games = f.games.filter(
@@ -122,8 +125,11 @@ function competitiveReads(findings: Finding[], kind: "own" | "scout") {
   });
 }
 
-export function teamReads(findings: Finding[]): Finding[] {
-  return competitiveReads(findings, "own");
+export function teamReads(
+  findings: Finding[],
+  position: "goalie" | "skater" = "skater",
+): Finding[] {
+  return competitiveReads(findings, position === "goalie" ? "goalie" : "own");
 }
 
 // The server can distinguish private observations before combining counts.
@@ -180,6 +186,8 @@ const calls: Partial<Record<Metric, string>> = {
   scout13:
     "Bank it back behind the net only if your partner calls and the lane is clear.",
   scout14: "Scan on the turnover. Stay between the deepest wing and our net.",
+  scout16: "Wait inside the far outlet when their goalie stops the rim.",
+  scout17: "Cut to a free patch in the middle. Stop if the goalie covers.",
   scout15: "Keep the carrier in front. Protect the middle until the whistle.",
 } satisfies Record<Extract<Metric, `scout${number}`>, string>;
 
@@ -187,8 +195,22 @@ export function benchCall(key: Metric) {
   return calls[key] ?? topics[key].action;
 }
 
-export function benchReads(team: Finding[], opponent?: ScoutProfile) {
-  const ours = teamReads(team);
+// Only a current group projection has had individual decisions removed
+// across cameras. Legacy totals cannot supply goalie cues for the bench.
+export function staffReads(report: HoneData["evidence"], game?: string) {
+  const group = forGame(groupFindings(report), game);
+  const ours = teamReads(group);
+  const goalie = report?.group && teamReads(group, "goalie")[0];
+  if (goalie) ours.splice(1, 0, goalie);
+  return ours;
+}
+
+export function benchReads(
+  report: HoneData["evidence"],
+  opponent?: ScoutProfile,
+  game?: string,
+) {
+  const ours = staffReads(report, game);
   const theirs = scoutReads(sharedCounters(opponent));
   const result: {
     subject: { kind: "team" } | { kind: "scout"; id: string };
@@ -257,11 +279,51 @@ export function firstShift(game: Shift, personal: Finding[], own: Recap[]) {
   };
 }
 
-// Goalie counters are tied to the four reviewed situations that have a
+// Goalie counters are tied to reviewed situations that have a
 // distinct in-net response. The rink comparison still shows the skaters.
 export const goalieCounters: Partial<
   Record<Metric, { action: string; drill: number }>
 > = {
+  scout7: {
+    drill: 50,
+    action:
+      "Call for a rim only if you have time. Check both shoulders and leave the crease only with an open route back.",
+  },
+  scout10: {
+    drill: 59,
+    action:
+      "Match the carrier’s speed. Brake as they slow and hold depth until the next push.",
+  },
+  scout11: {
+    drill: 67,
+    action:
+      "Check the far stick, then return to the puck. Push across only when the pass leaves the blade.",
+  },
+  scout12: {
+    drill: 65,
+    action:
+      "Follow the pass up to the point. Move out on the puck line while it travels.",
+  },
+  scout13: {
+    drill: 69,
+    action:
+      "Scan both corners before playing a rim. Look away from the pressure for the open stick.",
+  },
+  scout14: {
+    drill: 47,
+    action:
+      "Check the high attacker on a turnover. Set your depth before matching their speed.",
+  },
+  scout16: {
+    drill: 69,
+    action:
+      "Check the forecheck before leaving your crease. Pass only to a visible open stick.",
+  },
+  scout17: {
+    drill: 60,
+    action:
+      "Track the first contact and angle a loose puck away from the slot.",
+  },
   scout1: {
     action:
       "Stay square to the puck on wide drives. Scan for the second skater.",
@@ -345,6 +407,13 @@ export function briefing(
   const self = staff
     ? undefined
     : firstShift(next, evidence?.personal ?? [], own ?? []);
+  if (
+    !staff &&
+    practice?.position &&
+    self?.role &&
+    practice.position !== self.role
+  )
+    return;
   const eligible = next.kind === "game" || next.kind === "playoff";
   const scout =
     eligible && next.opponent && (staff || self?.role)
@@ -354,8 +423,13 @@ export function briefing(
     (f) => !self?.goalie || goalieCounters[f.key],
   );
   const counter = against[0];
-  const team =
-    staff || self?.role === "skater" ? teamReads(groupFindings(evidence)) : [];
+  const team = staff
+    ? staffReads(evidence)
+    : self?.role === "skater"
+      ? teamReads(groupFindings(evidence))
+      : self?.goalie && evidence?.group
+        ? teamReads(evidence.group, "goalie")
+        : [];
   // A member's own decision or recap takes priority over a group cue.
   const focus = staff
     ? (counter ?? team[0])

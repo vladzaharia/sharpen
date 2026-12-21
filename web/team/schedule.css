@@ -1,4 +1,15 @@
 @layer features {
+  .game-rink-guide {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 0;
+    color: var(--accent-ink);
+    text-wrap: balance;
+  }
+  .game-rink-guide:hover {
+    text-decoration-thickness: 2px;
+  }
   .office-games {
     container: game-list / inline-size;
     display: grid;

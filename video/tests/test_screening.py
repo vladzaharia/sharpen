@@ -152,7 +152,7 @@ class RoutingTests(TestCase):
             {
                 0: ScreenHint(0, 450000, 0, "rink"),
                 1: ScreenHint(1, 8450000, 1, "rink"),
-                3: ScreenHint(4, 25450000, 1, "rink", paired=True),
+                3: ScreenHint(4, 25450000, 1, "rink", paired=True, crease=True),
                 8: ScreenHint(3, 70450000, 0, "rink", off_puck=True),
             },
         )
@@ -322,6 +322,32 @@ class RoutingTests(TestCase):
                         validate(
                             {**job, "maxClips": clips + 1, "openaiMicros": budget + 69_000}
                         )
+
+    def test_net_camera_funds_only_its_visible_game_clock(self) -> None:
+        feed = {"offset": 7, "angle": "goalie", "seconds": 10}
+        goalie = {"number": 35, "goalie": True}
+        job = order(screenWindows=3, feeds=[feed], numbers=[goalie])
+        validate(job)
+        for start in (-3, 54):
+            validate(
+                {
+                    **job,
+                    "feeds": [dict(feed, offset=start)],
+                    "screenWindows": 1 if start < 0 else 2,
+                }
+            )
+        bad: Record
+        for bad in (
+            {"screenWindows": 2},
+            {"screenWindows": 4},
+            {"numbers": []},
+            {"numbers": [dict(goalie, goalie=False)]},
+            {"archiveFirst": True},
+            {"feeds": [dict(feed, angle="rink")]},
+            {"feeds": [feed, dict(feed, offset=12)]},
+        ):
+            with self.assertRaises(JobError):
+                validate({**job, **bad})
 
     def test_overlaps_are_not_added_twice_and_abstentions_count(self) -> None:
         spans = [(1.2, 9.2), (2.24, 10.6), (10.6, 10.9), (17, 17.2), (30, 35)]
@@ -494,6 +520,47 @@ class ScreenedHTTPTests(Offline):
                     {"state", "error", "committed", "uncertain", "downloads", "openaiMicros"},
                 )
             return result
+
+    def test_goalie_only_review_uses_the_game_clock_without_a_second_replay(self) -> None:
+        def goalie(url: str, headers: dict[str, str], body: Record) -> Record:
+            prompt = json.dumps(body)
+            self.assertIn("postSeal", prompt)
+            self.assertIn("goalieSet", prompt)
+            self.assertNotIn("scout16", prompt)
+            result = answer(url, headers, body)
+            if url == COUNT:
+                return result
+            self.assertEqual(url, OPENAI)
+            block = result["output"][0]["content"][0]
+            vote = json.loads(block["text"])
+            vote["reads"][0]["metric"] = "goalieSet"
+            block["text"] = json.dumps(vote)
+            return result
+
+        self.review.side_effect = partial(review, transport=goalie)
+        result = self.run_job(
+            feeds=[{"offset": 33, "angle": "goalie", "seconds": 4}],
+            numbers=[{"number": 35, "goalie": True}],
+            screenWindows=1,
+            profile="detailed",
+            openaiMicros=99_000,
+        )
+        self.assertEqual(result["state"], "complete", result)
+        self.assertEqual(result["reviewed"], 1)
+        self.assertEqual(result["screening"]["windows"], 1)
+        self.assertEqual(result["openaiMicros"], 2845 + 5700)
+        self.assertEqual(result["verificationMicros"], 1900)
+        self.assertEqual(result["screening"]["wideMicros"], 1445)
+        self.assertNotIn("replay", result)
+        self.assertFalse(result["cache"])
+        (clip,) = result["clips"]
+        self.assertEqual(clip["angle"], "goalie")
+        self.assertLessEqual(33, clip["start"])
+        self.assertLessEqual(clip["end"], 37)
+        (read,) = clip["reads"]
+        self.assertEqual(read["metric"], "goalieSet")
+        # Neither the uploader nor a routing vote can prove the jersey.
+        self.assertNotIn("number", read)
 
     def test_two_screeners_precede_both_strong_reviews_in_a_real_decode(self) -> None:
         for profile, models, reserve, action, wide in (

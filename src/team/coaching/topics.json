@@ -2,6 +2,7 @@
   "scout0": {
     "name": "Weak-side exits",
     "scheme": "scout0",
+    "read": "pressured breakout|D passes from wall to far wing",
     "denom": "breakout attempts under pressure",
     "action": "Let the first forward press. Check over your shoulder and stay inside the far wing.",
     "observed": "Under pressure on one wall, their defender passes across to the far wing.",
@@ -12,6 +13,7 @@
   "scout1": {
     "name": "Wide entries",
     "scheme": "scout1",
+    "read": "rush|carrier enters outside dots",
     "denom": "rush entries",
     "action": "Use short backward pushes on your inside edges. Let your partner take the second attacker.",
     "observed": "Their carrier crosses the blue line outside the dots.",
@@ -22,6 +24,7 @@
   "scout2": {
     "name": "Passes back to the point",
     "scheme": "scout2",
+    "read": "low possession, point open|pass below dot back to point",
     "denom": "possessions below the dots with a point option",
     "action": "With the slot covered, close from inside on the pass. Keep your blade in the shot lane.",
     "observed": "They pass from below the dot back to a defender near the blue line.",
@@ -32,6 +35,7 @@
   "scout3": {
     "name": "Near-post looks",
     "scheme": "scout3",
+    "read": "behind net|carrier takes puck to near post",
     "denom": "plays from behind the net",
     "action": "Guard the pass into the slot with your blade down. Leave the near post to the goalie.",
     "observed": "Their carrier brings the puck from behind the net to the near post.",
@@ -42,6 +46,7 @@
   "scout4": {
     "name": "Inside pressure",
     "scheme": "scout4",
+    "read": "retrieval, both checkers seen|first closes on retriever, second cuts off defending centre",
     "denom": "retrievals with a second forechecker in view",
     "action": "Check up the wall over your shoulder. Curl below the hash marks and call if open.",
     "observed": "Their first forechecker closes on the retriever while the second cuts off the defending centre.",
@@ -52,6 +57,7 @@
   "scout5": {
     "name": "Blue-line pressure",
     "scheme": "scout5",
+    "read": "entry attempt|D steps up at blue line, leaves gap behind on wall",
     "denom": "entry attempts at their blue line",
     "action": "Chip softly behind the defender only if the wing can follow the puck over the line at speed.",
     "observed": "Their defender steps up at the blue line and leaves room behind along the wall.",
@@ -62,6 +68,7 @@
   "scout6": {
     "name": "First to the rebound",
     "scheme": "scout6",
+    "read": "loose slot rebound|far forward cuts in for first touch",
     "denom": "loose rebounds in the slot",
     "action": "Get inside with your blade down. Clear wide while your partner guards the other forward.",
     "observed": "Their far forward cuts to the slot and gets the first touch on loose rebounds.",
@@ -72,6 +79,7 @@
   "scout7": {
     "name": "Long clears",
     "scheme": "scout7",
+    "read": "clear, both ends seen|from own half deep into attacking end",
     "denom": "clear attempts with the release and destination in view",
     "action": "Stay above both defenders until recovery or a whistle. Give the retriever an outlet.",
     "observed": "They send the puck from their half deep into the attacking end.",
@@ -82,6 +90,7 @@
   "scout8": {
     "name": "High forechecker",
     "scheme": "scout8",
+    "read": "opponent retrieval|one forechecker high near blue line, other closes on wall",
     "denom": "retrievals against their forecheck",
     "action": "Check over your shoulder before pickup. Pass low to our centre if the lane is clear.",
     "observed": "One forechecker stays high near the blue line while the other closes on the wall.",
@@ -92,6 +101,7 @@
   "scout9": {
     "name": "Low centre support",
     "scheme": "scout9",
+    "read": "retrieval|centre curls below dot for short outlet",
     "denom": "their puck retrievals",
     "action": "Let our first forward pressure the puck. Keep your blade flat across the pass to their centre.",
     "observed": "Their centre curls below the faceoff dot to offer a short pass on retrievals.",
@@ -102,6 +112,7 @@
   "scout10": {
     "name": "Delayed entries",
     "scheme": "scout10",
+    "read": "entry attempt|carrier slows just before line as teammate catches up",
     "denom": "entry attempts",
     "action": "Shorten your backward pushes as they slow. Hold the inside lane and call out the trailer.",
     "observed": "Their carrier slows just before entering the zone while a second skater catches up.",
@@ -112,6 +123,7 @@
   "scout11": {
     "name": "Cross-slot passes",
     "scheme": "scout11",
+    "read": "wide rush|pass across slot as other wing cuts in",
     "denom": "wide rushes",
     "action": "Check over your shoulder for the far wing. Stay goal side with your blade in the passing lane.",
     "observed": "Their wide carrier sends the puck across the slot as the other wing cuts in.",
@@ -122,6 +134,7 @@
   "scout12": {
     "name": "Quick point shots",
     "scheme": "scout12",
+    "read": "visible point reception|D shoots on first touch",
     "denom": "visible receptions at the point",
     "action": "Push out from inside as the pass leaves the wall. Stay balanced with your stick down.",
     "observed": "Their defender shoots on the first touch of a pass back to the point.",
@@ -132,6 +145,7 @@
   "scout13": {
     "name": "Two on the wall",
     "scheme": "scout13",
+    "read": "rim|two forecheckers pursue to same corner",
     "denom": "pucks sent around the end boards",
     "action": "Shoulder-check behind the net. Bank it back only if your partner calls and the lane is clear.",
     "observed": "Two forecheckers chase the puck around the boards toward the same corner.",
@@ -142,6 +156,7 @@
   "scout14": {
     "name": "Early stretch routes",
     "scheme": "scout14",
+    "read": "possession won|far wing immediately takes off up ice",
     "denom": "their changes of possession",
     "action": "Scan across on the turnover. Match the deepest wing from the inside, between them and our net.",
     "observed": "Their far wing takes off up the ice as soon as their team wins possession.",
@@ -152,6 +167,7 @@
   "scout15": {
     "name": "Offside risk",
     "scheme": "scout15",
+    "read": "entry, skates and puck seen|wing stays inside ahead of puck as carrier slows",
     "denom": "entries with the puck and skates visible at the line",
     "action": "Keep the puck carrier in front of you. Cover the inside lane and play to the whistle.",
     "observed": "Their wing stays in the attacking zone ahead of the puck as the carrier slows.",
@@ -199,9 +215,65 @@
     "drill": 38,
     "kind": "own"
   },
+  "postSeal": {
+    "name": "Near-post coverage",
+    "scheme": "postSeal",
+    "read": "tight approach, puck/post/pad seen|pad seals near post as puck reaches goal line",
+    "denom": "tight approaches with the puck, near post and pad visible",
+    "action": "Stay connected to the post while the puck is tight. Look across before moving off it.",
+    "observed": "The pad closes the gap to the near post as the puck reaches the goal line.",
+    "more": "Check the post and the puck together. A goal alone cannot tell you where the gap was.",
+    "drill": 62,
+    "kind": "goalie"
+  },
+  "steer": {
+    "name": "Rebounds out of the slot",
+    "scheme": "steer",
+    "read": "low save, rebound seen|puck leaves slot before next touch",
+    "denom": "low saves with a visible rebound path",
+    "action": "Set the blade ahead of the pads. Follow the rebound to the side and turn toward the new angle.",
+    "observed": "The rebound travels outside the slot before the next touch.",
+    "more": "Count only rebounds you can follow. Leave covered shots and hidden pucks out.",
+    "drill": 60,
+    "kind": "goalie"
+  },
+  "goaliePass": {
+    "name": "Goalie outlets",
+    "scheme": "goaliePass",
+    "read": "goalie pass, first touch seen|teammate controls before opponent touches",
+    "denom": "goalie passes with a visible first touch",
+    "action": "Look to both sides before passing. Choose the open blade and return square to the play.",
+    "observed": "A teammate controls the goalie’s pass before an opponent touches it.",
+    "more": "Check the passing lane at release. A deflection on its own says little about the choice.",
+    "drill": 69,
+    "kind": "goalie"
+  },
+  "scout16": {
+    "name": "Goalie stops on rims",
+    "scheme": "scout16",
+    "read": "visible rim behind net|goalie leaves crease to stop it behind net",
+    "denom": "rims passing behind their net in view",
+    "action": "Hold the middle and take away the far outlet while a teammate approaches under control.",
+    "observed": "Their goalie leaves the crease and stops the rim behind the net.",
+    "more": "If the puck rolls through, stay inside the far wing.",
+    "drill": 32,
+    "kind": "scout"
+  },
+  "scout17": {
+    "name": "Goalie rebounds to the middle",
+    "scheme": "scout17",
+    "read": "visible loose rebound off goalie|puck back between dots in front",
+    "denom": "visible loose rebounds off their goalie",
+    "action": "After passing, cut to open ice inside the dots. Keep your stick down and stop on a cover.",
+    "observed": "The loose puck returns between the dots in front of their net.",
+    "more": "If it goes wide, stay available for a return pass.",
+    "drill": 24,
+    "kind": "scout"
+  },
   "goalieSet": {
     "name": "Set at release",
     "scheme": "goalieSet",
+    "read": "release with time and goalie visible|set square and balanced before shot",
     "denom": "visible releases with time to set and the goalie’s movement visible",
     "action": "Track the pass and brake on the new angle if time permits.",
     "observed": "The goalie arrives balanced and square before the shot.",
@@ -212,6 +284,7 @@
   "hold": {
     "name": "Pucks held",
     "scheme": "hold",
+    "read": "reachable, controllable shot|goalie visibly secures without loose rebound",
     "denom": "controllable shots in reach",
     "action": "Track into the glove or body. Follow any loose puck immediately.",
     "observed": "The goalie visibly secures the shot without a loose rebound.",
@@ -222,6 +295,7 @@
   "reset": {
     "name": "Second efforts",
     "scheme": "reset",
+    "read": "second release with time after save|goalie resets to rebound before shot",
     "denom": "visible second releases with time to recover after the first save",
     "action": "Locate the rebound first. Turn to it and recover toward the new shot line.",
     "observed": "The goalie resets to the rebound before the next shot.",

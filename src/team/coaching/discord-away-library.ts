@@ -7,6 +7,7 @@ import { counted, TRAINING_TITLES } from "../../copy";
 import { modalValue } from "../../discord-ui";
 import type { MessageRows } from "../../protocol";
 import type { Exercise } from "../../training/away/catalog";
+import { exerciseLabel } from "../../training/away/positions";
 import { workouts } from "../../training/away/presets";
 import {
   equipmentLabel,
@@ -98,20 +99,25 @@ export function movements(
   parent?: string,
 ): MessageRows {
   const menus: MessageRows = [];
-  for (let i = 0; i < xs.length; i += 15) {
-    const part = xs.slice(i, i + 15);
+  const pageSize = 25;
+  for (let i = 0; i < xs.length; i += pageSize) {
+    const part = xs.slice(i, i + pageSize);
     menus.push(
       c.select(
         "away-show",
-        xs.length <= 15
+        xs.length <= pageSize
           ? "Choose an exercise"
           : `Exercises ${i + 1} to ${i + part.length}`,
         part.map((x) => ({
           label: x.title,
           value: x.id,
-          description: `${workload(x)} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
+          description: `${exerciseLabel(x)} · ${workload(x)} · ${ratingText(exerciseRating(x))} · ${equipmentLabel(x.equipment)}`,
         })),
-        parent ?? i,
+        parent
+          ? i
+            ? `more.${i}.${parent}`
+            : parent
+          : `moves.${part[0]?.role}.${i}`,
       ),
     );
   }
@@ -156,7 +162,9 @@ export function browse(c: Training, mode: Search, action: string) {
   const all = action === "away";
   const filters = action === "away-find" ? filtered(c, mode) : {};
   const rows: MessageRows = [];
-  if (all || mode === "workouts") {
+  if (all && mode !== "workouts" && c.practice.position)
+    rows.push(...workoutMenu(c, mode, filters));
+  else if (all || mode === "workouts") {
     rows.push(
       ...workoutMenu(c, "skater", filters),
       ...workoutMenu(c, "goalie", filters),
@@ -236,14 +244,16 @@ function skills(c: Training) {
       c.select(
         "away-skill",
         "Choose a skill",
-        awaySkills.map((s) => ({
-          value: s.id,
-          label: s.title,
-          description: `${positionName(s.role)} · ${counted(s.moves.length, "exercise")}`,
-        })),
+        awaySkills
+          .filter((s) => !c.practice.position || s.role === c.practice.position)
+          .map((s) => ({
+            value: s.id,
+            label: s.title,
+            description: `${positionName(s.role)} · ${counted(s.moves.length, "exercise")}`,
+          })),
       ),
       row(
-        c.button("away", "TrainAway", "skater"),
+        c.button("away", "TrainAway", c.practice.position ?? "skater"),
         c.button("away-plan", "My plan"),
       ),
     ],

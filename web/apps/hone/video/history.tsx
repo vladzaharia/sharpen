@@ -22,7 +22,7 @@ import { type Desk, failure, path } from "./api";
 import { Relay } from "./relay";
 import { levels, outcome } from "./status";
 
-export const inProgress = (job: VideoJob) =>
+export const inProgress = (job: Pick<VideoJob, "state">) =>
   job.state === "running" || job.state === "reserved";
 
 function coverageSummary({
@@ -47,13 +47,14 @@ function coverageSummary({
       </span>
     );
   const { frames, reviewed, reviewedSeconds } = coverage.screening;
+  const span = coverage.seconds;
+  const duration =
+    span >= 60 && span % 60 === 0
+      ? `${span / 60} min`
+      : sampleTime(span * 1000);
   return (
     <>
-      <span>
-        {frames.toLocaleString("en-US")} {frames === 1 ? "frame" : "frames"}{" "}
-        screened
-        {frames > 0 && ` across ${sampleTime(coverage.seconds * 1000)}`}
-      </span>
+      <span>{frames > 0 ? `${duration} screened` : "No video screened"}</span>
       <span>
         {plural(reviewed, "clip")} reviewed
         {reviewed > 0 && ` (${sampleTime(reviewedSeconds * 1000)})`} ·{" "}
@@ -68,7 +69,7 @@ function Summary({ job }: { job: VideoJob }) {
     <>
       <span className="hv-job-info">
         <span>{stamp(job.startsAt)} PT</span>
-        <span>{levels[job.level]}</span>
+        <span>{job.goalieCamera ? "Behind the net" : levels[job.level]}</span>
       </span>
       {job.replayOnly && <span>Replay only</span>}
       {coverageSummary(job)}
@@ -111,6 +112,20 @@ export function History({ desk }: { desk: Desk }) {
         />
       );
     if (job.state !== "complete") return;
+    if (job.goalieCamera) {
+      if (!job.gameId) return;
+      return (
+        <Link
+          to="/apps/gameday/team/$view"
+          params={{ view: "hone" }}
+          search={scopedSearch(search, guild, {
+            team: data.team,
+            section: "camera",
+            game: job.gameId,
+          })}
+        />
+      );
+    }
     const game = job.gameId ?? job.id;
     const review = rallyReview(data, game, job.gameId === null);
     if (!review) return;

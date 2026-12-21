@@ -1,4 +1,5 @@
 import { GOING, KIND_NAMES } from "../../../../src/copy";
+import type { IceSession as CalendarSession } from "../../../../src/player/views";
 import type {
   IceAction,
   IceCatalog,
@@ -219,4 +220,32 @@ export function approval(
     number,
     color,
   };
+}
+
+// The calendar key is a listing, never a media grant. The team's current
+// catalog supplies the opaque review id or no action at all.
+export function openIceId(
+  team: string,
+  session: Pick<CalendarSession, "key" | "kind" | "startsAt" | "endsAt">,
+  catalog: IceCatalog,
+) {
+  if (!session.key || catalog.teamId !== team) return;
+  const matches = catalog.events.filter((e) => e.calendarKey === session.key);
+  const event = matches[0];
+  if (
+    !event?.id ||
+    matches.length !== 1 ||
+    event.kind !== session.kind ||
+    event.startsAt !== session.startsAt ||
+    event.endsAt !== session.endsAt ||
+    event.status === "withdrawn"
+  )
+    return;
+  if (
+    event.replay ||
+    event.status === "complete" ||
+    active(event) ||
+    canStart(event)
+  )
+    return event.id;
 }

@@ -2,9 +2,8 @@ import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
 import {
   benchCall,
   goalieCounters,
-  groupFindings,
   sharedCounters,
-  teamReads,
+  staffReads,
 } from "../../../../src/team/coaching/reads";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
@@ -24,7 +23,7 @@ import {
   type Surface,
   scout,
 } from "./model";
-import { GamePicker } from "./personal";
+import { GamePicker, GameRink } from "./personal";
 import { ReviewedPlays, ScrimmageFilm } from "./scrimmage-film";
 import { DrillLink, Plays, type Read, role, ScoutStyles } from "./tactics";
 
@@ -102,12 +101,11 @@ export function Brief({
   const competitive = game?.kind === "game" || game?.kind === "playoff";
   const opponent = competitive ? scout(data, game.opponent) : undefined;
   const filter = after ? game?.id : undefined;
-  const team = forGame(groupFindings(evidence), filter);
   const side = opponent && {
     ...opponent,
     group: forGame(sharedCounters(opponent), filter),
   };
-  const cues = benchReads(team, side).map((row) => ({
+  const cues = benchReads(evidence, side, filter).map((row) => ({
     ...row,
     subject:
       row.subject.kind === "team"
@@ -142,6 +140,7 @@ export function Brief({
             <Bench surface={surface} items={cues} />
           )}
           <div className="hs-links">
+            <GameRink data={data} game={game.id} />
             {after && (
               <Button onClick={() => open({ name: "team", game: game.id })}>
                 Team findings
@@ -191,8 +190,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
   const { data, staff, open, select } = surface;
   const all = data.evidence?.team ?? [];
   const items = forGame(all, game);
-  const focus =
-    staff && teamReads(forGame(groupFindings(data.evidence), game))[0];
+  const focus = staff && staffReads(data.evidence, game)[0];
   const notes = staff ? (data.notes ?? []) : [];
   const dates = gameDates(all);
   const sessions = data.scrimmages?.sessions ?? [];
@@ -233,6 +231,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
             change={(id) => select({ name: "team", game: id })}
           />
         )}
+        {game && available && <GameRink data={data} game={game} />}
         {game && <GameCues surface={surface} game={game} />}
         <Control times={data.evidence?.times} game={game} />
       </div>
