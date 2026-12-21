@@ -137,13 +137,14 @@ function deliver(
   clips: ReviewedClip[],
   own = true,
   skatersOnly = false,
+  side: Side = "home",
 ) {
   return saveEvidence(
     sql,
     {
       job: id,
       maxClips: 20,
-      side: own ? "home" : null,
+      side: own ? side : null,
       seconds: 3600,
       skatersOnly,
     },
@@ -1010,5 +1011,275 @@ describe("Hone+ reviewed observations", () => {
       expect(() =>
         session(sql, "file", [{ ...clip(0, [read("touch")]), id: "../../a" }]),
       ).toThrow();
+    }));
+});
+
+describe("opponent evidence in the visible report", () => {
+  const club = JSON.stringify(["p", "l", "s", "visitor"]);
+  const us = JSON.stringify(["local", "t"]);
+  const scout = (
+    metric: Metric,
+    observed: boolean | null = true,
+    side: Side = "away",
+  ) => read(metric, { observed, number: null, unit: undefined }, side);
+  const meeting = (day: number) => ({
+    id: `game-${day}`,
+    title: "Wolves",
+    at: now - day * 86400,
+  });
+
+  function direct(
+    sql: SqlStorage,
+    day: number,
+    clips: ReviewedClip[],
+    side: Side = "home",
+  ) {
+    const { id, at } = meeting(day);
+    const job = `job-${day}`;
+    const kind = side === "home" ? "game" : "playoff";
+    seedGame(sql, "t", id, day, {});
+    sql.exec(
+      "UPDATE games SET source='league',season_ref='s',opponent_ref='visitor',home=?,kind=? WHERE id=?",
+      Number(side === "home"),
+      kind,
+      id,
+    );
+    sql.exec(
+      `INSERT INTO hone_jobs(id,team_id,game_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,
+        home_ref,away_ref,home_name,away_name,our_side,request,quote,active)
+       VALUES(?,'t',?,?,'own',?,'a','complete',0,0,?,?,?,?,?,?,?,'{}','{}',1)`,
+      job,
+      id,
+      job,
+      kind,
+      at,
+      at + 3600,
+      side === "home" ? us : club,
+      side === "home" ? club : us,
+      side === "home" ? "Our team" : "Wolves",
+      side === "home" ? "Wolves" : "Our team",
+      side,
+    );
+    deliver(sql, job, clips, true, false, side);
+  }
+
+  it("ranks a repeated scout read above a one-off with two unclear dates, preserving own order and history", () =>
+    run((sql) => {
+      for (const day of [1, 2, 3]) {
+        const one = day === 1;
+        const clips = [
+          clip(0, [
+            scout("scout1", one ? true : null),
+            read("touch", { observed: one ? false : null }),
+          ]),
+        ];
+        if (day < 3)
+          for (const i of [10, 20, 30, 40])
+            clips.push(
+              clip(i, [
+                scout("scout4", i === 10),
+                read("finish", { observed: i !== 10 }),
+              ]),
+            );
+        session(sql, `day-${day}`, clips, true, day);
+      }
+      for (const staff of [false, true]) {
+        const view = report(sql, staff);
+        expect(view.team.map((f) => f.key)).toEqual(["touch", "finish"]);
+        expect(
+          view.scouts[0]?.findings.map(
+            ({ key, hits, seen, unclear, games }) => [
+              key,
+              hits,
+              seen,
+              unclear,
+              games.length,
+            ],
+          ),
+        ).toEqual([
+          ["scout4", 2, 8, 0, 2],
+          ["scout1", 1, 1, 2, 3],
+        ]);
+      }
+    }));
+
+  it.each([false, true])(
+    "keeps a newly promoted topic outside its former film grant (staff %s)",
+    (staff) =>
+      run((sql) => {
+        const limit = staff ? 10 : 3;
+        for (const day of [1, 2, 3]) {
+          const clips = [clip(0, [scout("scout0", day === 1 ? true : null)])];
+          if (day < 3) {
+            // These topics clear either cutoff. The last slot changes from
+            // the one-off to the two-game observation when unclear dates drop.
+            clips.push(
+              clip(
+                10,
+                Array.from({ length: limit - 1 }, (_, i) =>
+                  scout(`scout${i + 1}` as Metric),
+                ),
+              ),
+            );
+            for (const i of [20, 30, 40, 50])
+              clips.push(clip(i, [scout("scout10", i === 20)]));
+          }
+          // A private cut on an established topic also creates a shared projection.
+          if (day === 1) clips.push(clip(60, [read("touch"), scout("scout1")]));
+          session(sql, `scope-${day}`, clips, true, day);
+        }
+        const id = sql
+          .exec<{ id: string }>(
+            "SELECT id FROM hone_clips WHERE job='scope-1' AND source='clip-20'",
+          )
+          .one().id;
+        const side = report(sql, staff).scouts[0];
+        const promoted = side?.findings.find((f) => f.key === "scout10");
+        expect(promoted).toMatchObject({ hits: 2, seen: 8 });
+        expect(clipLocation(sql, "t", now, "t-a", staff, rival, id)).toBeNull();
+        expect(promoted?.games.flatMap((g) => g.clips)).toEqual([]);
+        expect(
+          side?.group
+            ?.find((f) => f.key === "scout10")
+            ?.games.flatMap((g) => g.clips),
+        ).toEqual([]);
+        expect(side?.findings[0]?.games[0]?.clips.map((c) => c.at)).toEqual([
+          14, 64,
+        ]);
+        expect(side?.group?.[0]?.games[0]?.clips.map((c) => c.at)).toEqual([
+          14,
+        ]);
+      }),
+  );
+
+  it("adds only the missing direct dates, including a classified miss and an away playoff", () =>
+    run((sql) => {
+      direct(sql, 1, [clip(0, [scout("scout1"), scout("scout4")])]);
+      direct(sql, 3, [clip(0, [scout("scout1", false, "home")])], "away");
+      direct(sql, 4, [clip(0, [scout("scout1", null)])]);
+      const match = {
+        id: club,
+        name: "Wolves",
+        findings: [],
+        units: [],
+        meetings: [meeting(1), meeting(3)],
+      };
+      expect(report(sql, true).matchups).toStrictEqual([match]);
+      expect(evidence(sql, "t", now, "t-a", false, club).matchups).toEqual([]);
+      direct(sql, 2, [
+        clip(0, [
+          scout("scout1"),
+          read("touch", { number: null, unit: undefined }),
+        ]),
+      ]);
+      const current = report(sql, true);
+      expect(current.matchups).toStrictEqual([
+        { ...match, findings: current.team },
+      ]);
+      expect(current.team[0]?.games.map((g) => g.id)).toEqual(["game-2"]);
+      sql.exec("UPDATE hone_clips SET expires=0");
+      expect(report(sql, true).matchups[0]?.meetings).toStrictEqual(
+        match.meetings,
+      );
+      sql.exec("UPDATE team_hone SET plus_granted=0");
+      expect(report(sql, true).matchups).toEqual([]);
+    }));
+
+  it("requires a confirmed club or league identity, even for identical names, times or team labels", () =>
+    run((sql) => {
+      const plays = [clip(0, [scout("scout4")])];
+      session(sql, "manual", plays, true, 1);
+      session(sql, "external", plays, false, 1);
+      sql.exec(
+        "UPDATE hone_jobs SET home_ref=?,home_name='Our team',away_ref=? WHERE id='external'",
+        us,
+        club,
+      );
+      expect(report(sql, true).scouts).toHaveLength(2);
+      expect(report(sql, true).matchups).toEqual([]);
+      sql.exec("UPDATE teams SET name='Wolves' WHERE id='u'");
+      sql.exec("UPDATE games SET opponent_team_id='u' WHERE id='manual'");
+      const local = JSON.stringify(["club", "u"]);
+      sql.exec("UPDATE hone_jobs SET away_ref=? WHERE id='manual'", local);
+      expect(report(sql, true).matchups).toStrictEqual([
+        {
+          id: local,
+          name: "Wolves",
+          findings: [],
+          units: [],
+          meetings: [{ ...meeting(1), id: "manual" }],
+        },
+      ]);
+      sql.exec("UPDATE teams SET archived_at=1 WHERE id='u'");
+      expect(report(sql, true).matchups).toEqual([]);
+    }));
+
+  it("withholds dates outside the visible metric and game limits, with no new film grants", () =>
+    run((sql) => {
+      direct(sql, 11, [clip(0, [scout("scout9")])]);
+      direct(sql, 12, [clip(0, [scout("scout10")])]);
+      const withheld = sql
+        .exec<{ id: string }>("SELECT id FROM hone_clips")
+        .toArray();
+      for (let day = 1; day <= 10; day++)
+        direct(sql, day, [
+          clip(
+            0,
+            Array.from({ length: 10 }, (_, i) => scout(`scout${i}` as Metric)),
+          ),
+        ]);
+      const view = report(sql, true);
+      expect(view.scouts[0]?.findings).toHaveLength(10);
+      for (const { id } of withheld)
+        expect(
+          clipLocation(sql, "t", now, undefined, true, club, id),
+        ).toBeNull();
+      expect(view.matchups[0]?.meetings).toStrictEqual(
+        Array.from({ length: 10 }, (_, i) => meeting(i + 1)),
+      );
+    }));
+
+  it.each([
+    "UPDATE games SET home=0 WHERE id='game-1'",
+    "UPDATE games SET opponent_ref='same-name' WHERE id='game-1'",
+    "UPDATE games SET team_id='u' WHERE id='game-1'",
+    "UPDATE games SET archived_at=1 WHERE id='game-1'",
+    "UPDATE hone_jobs SET home_ref='u'",
+    "UPDATE hone_jobs SET our_side=NULL",
+    "UPDATE hone_jobs SET active=0",
+    "UPDATE hone_jobs SET team_id='u'",
+    "UPDATE hone_jobs SET state='failed'",
+    "UPDATE hone_reads SET observed=NULL",
+  ])("withdraws a meeting after %s", (change) =>
+    run((sql) => {
+      direct(sql, 1, [clip(0, [scout("scout2")])]);
+      expect(report(sql, true).matchups).toHaveLength(1);
+      sql.exec(change);
+      expect(report(sql, true).matchups).toEqual([]);
+    }),
+  );
+
+  it("excludes our own league identity, noncompetitive sessions and ambiguous game IDs", () =>
+    run((sql) => {
+      const clips = [clip(0, [scout("scout4")])];
+      for (const day of [1, 2, 3, 4]) direct(sql, day, clips);
+      sql.exec("UPDATE games SET opponent_ref='mine-t' WHERE id='game-1'");
+      sql.exec(
+        "UPDATE hone_jobs SET away_ref=? WHERE id='job-1'",
+        JSON.stringify(["p", "l", "s", "mine-t"]),
+      );
+      for (const [i, kind] of ["practice", "scrimmage"].entries()) {
+        sql.exec("UPDATE games SET kind=? WHERE id=?", kind, `game-${i + 2}`);
+        sql.exec(
+          "UPDATE hone_jobs SET kind=? WHERE id=?",
+          kind,
+          `job-${i + 2}`,
+        );
+      }
+      // A standalone job's display ID can collide with a different scheduled game.
+      session(sql, "game-4", clips, false, 4);
+      sql.exec("UPDATE hone_jobs SET away_ref=? WHERE id='game-4'", club);
+      expect(report(sql, true).scouts[0]?.findings[0]?.seen).toBe(2);
+      expect(report(sql, true).matchups).toEqual([]);
     }));
 });

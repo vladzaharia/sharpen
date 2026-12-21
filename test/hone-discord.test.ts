@@ -6,8 +6,10 @@ import { internalPath, publicUrl } from "../src/hosts";
 import { parseLocalTime } from "../src/local-time";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Interaction, Message, ModalComponent } from "../src/protocol";
+import { keyOf } from "../src/team/coaching/discord-controls";
 import { practiceState } from "../src/team/coaching/practice";
 import type { ScrimmageReport } from "../src/team/coaching/scrimmage-types";
+import { topics } from "../src/team/coaching/topics";
 import { parseTeamId } from "../src/team/discord";
 import { leagueSources } from "../src/team/league/source";
 import { teamModule } from "../src/team/module";
@@ -932,6 +934,397 @@ function film(sql: SqlStorage, kind: "game" | "scrimmage" = "game") {
   }
 }
 
+const clubKey = (name: string) => JSON.stringify(["name", name.toLowerCase()]);
+const wolves = keyOf(clubKey("Wolves"));
+const rallyHone = "/apps/gameday/team/hone";
+
+// Both clubs can have the same observation on the very same scouting clip.
+function scoutingFixture(
+  sql: SqlStorage,
+  id: string,
+  home: string,
+  away: string,
+  at: number,
+) {
+  sql.exec(
+    `INSERT INTO hone_jobs(id,team_id,fixture,level,kind,owner,state,created,updated,starts_at,ends_at,home_ref,away_ref,home_name,away_name,request,quote,active)
+     VALUES(?1,?2,?1,'medium','game','staff','complete',0,0,?3,?3+3600,?4,?5,?6,?7,'{}','{}',1)`,
+    id,
+    team,
+    at,
+    clubKey(home),
+    clubKey(away),
+    home,
+    away,
+  );
+  sql.exec(
+    `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+     VALUES(?1,?2,'source','rink',10,18,14,95,?3)`,
+    `marker-${id}`,
+    id,
+    current() + 86400,
+  );
+  sql.exec(
+    `INSERT INTO hone_reads(clip,side,metric,observed,confidence,at)
+     VALUES(?1,'home','scout1',1,0.95,14),(?1,'away','scout1',1,0.95,14)`,
+    `marker-${id}`,
+  );
+}
+
+describe("Private scouting", () => {
+  it("keeps the club, finding and game through both Rally links and separates our own reads", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      scoutingFixture(
+        sql,
+        "other-game",
+        "Wolves",
+        "Ice Owls",
+        current() - 86400 + 7200,
+      );
+      sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,at)
+        VALUES('marker-other-game','home','scout4',1,0.95,14)`);
+    });
+    const report = await click(`${staff}-scout`, captain);
+    appLink(report, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${wolves}.scout1`,
+    });
+    appLink(report, "Head to head", rallyHone, {
+      section: "matchups",
+      detail: wolves,
+    });
+    expect(report.text).toContain("2 of 2");
+    expect(report.text).toContain("2 games");
+    expect(report.text).toContain("Use short backward pushes");
+    expect(report.text).not.toContain("Check up the wall");
+    expect(report.text).toContain("Goalie");
+    expect(report.text).toContain("Head to head");
+    expect(report.has("Bench cues")).toBe(true);
+    expect(report.has("Game focus")).toBe(false);
+    const dates = report.control("Choose a game").options ?? [];
+    expect(dates).toHaveLength(3);
+    expect(dates.slice(1).map((o) => o.label)).toEqual([
+      expect.stringMatching(/6:00.*AM/),
+      expect.stringMatching(/4:00.*AM/),
+    ]);
+    const past = await choose(
+      report,
+      "Choose a game",
+      alternate,
+      keyOf("past"),
+    );
+    appLink(past, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${wolves}.scout1`,
+      game: "past",
+    });
+    appLink(past, "Head to head", rallyHone, {
+      section: "matchups",
+      detail: wolves,
+      game: "past",
+    });
+    expect(past.text).toContain("1 of 1");
+    expect(past.text).toContain("Wall receptions");
+    const other = await choose(
+      report,
+      "Choose a game",
+      captain,
+      keyOf("other-game"),
+    );
+    appLink(other, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${wolves}.scout1`,
+      game: "other-game",
+    });
+    expect(other.text).not.toMatch(/Wall receptions|Shots on target/);
+    expect(other.text).toContain("Ice Owls");
+    expect(other.has("Head to head")).toBe(false);
+    const inside = await choose(
+      report,
+      "Choose a finding",
+      alternate,
+      "scout4",
+    );
+    expect(inside.text).toContain("Check up the wall");
+    expect(inside.text).not.toContain("Use short backward pushes");
+    expect(inside.control("Practice a drill").options?.[0]?.value).toBe("2.2s");
+    appLink(inside, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${wolves}.scout4`,
+    });
+    const dated = await choose(
+      inside,
+      "Choose a game",
+      alternate,
+      keyOf("other-game"),
+    );
+    appLink(dated, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${wolves}.scout4`,
+      game: "other-game",
+    });
+    const focus = keyOf(["opponent", "scout4", null, clubKey("Wolves"), false]);
+    appLink(inside, "Game focus", rallyHone, {
+      section: "focus",
+      detail: focus,
+    });
+    appLink(dated, "Game focus", rallyHone, {
+      section: "focus",
+      detail: focus,
+      game: "other-game",
+    });
+    const switched = await choose(
+      other,
+      "Choose a finding",
+      alternate,
+      "scout4",
+    );
+    expect(switched.url("Full scouting").href).toBe(
+      dated.url("Full scouting").href,
+    );
+    expect(switched.text).toBe(dated.text);
+    const overall = await choose(dated, "Choose a game", alternate, "all");
+    expect(overall.url("Full scouting").href).toBe(
+      inside.url("Full scouting").href,
+    );
+    const owls = await choose(
+      report,
+      "Choose an opponent",
+      captain,
+      keyOf(clubKey("Ice Owls")),
+    );
+    appLink(owls, "Full scouting", rallyHone, {
+      section: "scouting",
+      detail: `${keyOf(clubKey("Ice Owls"))}.scout1`,
+    });
+    expect(owls.has("Bench cues")).toBe(false);
+    expect(owls.has("Head to head")).toBe(false);
+    expect(owls.has("Game focus")).toBe(false);
+    for (const page of [report, past, other, dated, inside, owls]) {
+      expect(page.type).toBe(7);
+      expect(JSON.stringify(page.data)).not.toMatch(
+        /marker-other-game|shared-example|private-marker|private-source|section=example|section=replays|…/,
+      );
+    }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("dates a direct meeting with only opponent evidence without inventing our response", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`DELETE FROM hone_reads WHERE side='home';
+        UPDATE teams SET name='Wolves' WHERE id='other';
+        UPDATE games SET opponent_team_id='other' WHERE id='past';
+        UPDATE hone_jobs SET away_ref=json_array('club','other') WHERE game_id='past'`);
+    });
+    const club = keyOf(JSON.stringify(["club", "other"]));
+    const page = await click(`${staff}-scout:${club}`, alternate);
+    const past = await choose(page, "Choose a game", captain, keyOf("past"));
+    appLink(past, "Head to head", rallyHone, {
+      section: "matchups",
+      detail: club,
+      game: "past",
+    });
+    expect(past.text).toContain("1 matching clip");
+    expect(past.text).not.toMatch(/Our plays|Wall receptions|Shots on target/);
+    expect(
+      past.control("Practice a drill").options?.map((o) => o.value),
+    ).toEqual(page.control("Practice a drill").options?.map((o) => o.value));
+  });
+
+  it("keeps expired hits in the count, separates other looks and excludes unclear reads", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      sql.exec(`UPDATE hone_clips SET expires=0 WHERE id='shared-example';
+        INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          SELECT 'miss',job,'miss-source',angle,91,99,95,score,expires FROM hone_clips WHERE id='private-marker';
+        INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires)
+          SELECT 'uncertain',job,'uncertain-source',angle,111,119,115,score,expires FROM hone_clips WHERE id='private-marker';
+        INSERT INTO hone_reads(clip,side,metric,observed,confidence,at) VALUES
+          ('miss','away','scout1',0,0.95,95),('uncertain','away','scout1',NULL,0.95,115)`);
+    });
+    const page = await click(`${staff}-scout`, alternate);
+    const past = await choose(page, "Choose a game", captain, keyOf("past"));
+    expect(past.text).toContain("1 of 2");
+    expect(past.text).toContain("1 unclear, excluded");
+    expect(past.text).toContain("No matching clips · 1 other look");
+    expect(page.control("Choose a game").options?.[1]?.description).toContain(
+      "1 of 2 · 1 unclear · No matching clips · 1 other look",
+    );
+    await db((sql) => {
+      sql.exec("UPDATE hone_clips SET expires=0");
+    });
+    const expired = await choose(page, "Choose a game", captain, keyOf("past"));
+    expect(expired.text).toContain("1 of 2");
+    expect(expired.text).toContain("No clips available");
+    expect(expired.has("Full scouting")).toBe(true);
+    expect(expired.text).not.toContain("other look");
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("does not claim a tendency or prescribe its counter on a date with only misses", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      scoutingFixture(sql, "different", "Wolves", "Ice Owls", current() - 7200);
+      sql.exec(
+        "UPDATE hone_reads SET observed=0 WHERE clip='marker-different' AND side='home'",
+      );
+    });
+    const page = await click(`${staff}-scout`, captain);
+    const misses = await choose(
+      page,
+      "Choose a game",
+      captain,
+      keyOf("different"),
+    );
+    expect(misses.text).toContain("0 of 1");
+    expect(misses.text).toContain("No matching clips · 1 other look");
+    expect(misses.text).not.toContain(topics.scout1.observed);
+    expect(misses.text).not.toContain(topics.scout1.action);
+    expect(misses.has("Practice a drill")).toBe(false);
+    expect(misses.has("Game focus")).toBe(false);
+    expect(misses.has("Head to head")).toBe(false);
+  });
+
+  it("rechecks the exact club, game, role and bench target after eviction", async () => {
+    await seed();
+    await db((sql) => {
+      film(sql);
+      scoutingFixture(sql, "second", "Ice Owls", "Wolves", current() - 7200);
+      sql.exec(`INSERT INTO hone_reads(clip,side,metric,observed,confidence,at)
+        VALUES('marker-second','away','scout4',1,0.95,14)`);
+    });
+    const report = await click(`${staff}-scout`, captain);
+    const bench = report.id("Bench cues");
+    expect((await click(bench, alternate)).text).toContain("Wide entries");
+    const pick = report.id("Choose a finding");
+    const game = report.id("Choose a game");
+    const selected = await choose(
+      report,
+      "Choose a finding",
+      captain,
+      "scout4",
+    );
+    const expiredDate = await click(
+      selected.id("Choose a game"),
+      captain,
+      keyOf("past"),
+    );
+    expect(expiredDate.text).toContain("Game unavailable");
+    await evictDurableObject(workshop());
+    await db((sql) => {
+      sql.exec("UPDATE games SET opponent='Ice Owls' WHERE id='upcoming'");
+    });
+    const changed = await click(bench, captain);
+    expect(changed.text).toContain("Game changed");
+    expect(changed.has("Manage game")).toBe(false);
+    const currentClub = await click(`${staff}-scout`, captain);
+    expect(currentClub.url("Full scouting").searchParams.get("detail")).toBe(
+      `${keyOf(clubKey("Ice Owls"))}.scout1`,
+    );
+    expect(currentClub.has("Bench cues")).toBe(true);
+    const prior = await click(pick, alternate, "scout4");
+    expect(prior.url("Full scouting").href).toBe(
+      selected.url("Full scouting").href,
+    );
+    expect(prior.has("Bench cues")).toBe(false);
+    expect(prior.has("Game focus")).toBe(false);
+    for (const invalid of [
+      await click(pick, me, "scout4"),
+      await click(pick.replace(":group-", ":train-"), captain, "scout4"),
+      await click(pick, captain, "support"),
+      await click(pick, captain),
+      await click(`${pick}..x`, captain, "scout1"),
+      await click(game, captain, keyOf("upcoming")),
+      await click(game, captain, "past"),
+    ]) {
+      expect(invalid.has("Full scouting")).toBe(false);
+      expect(invalid.text).not.toMatch(
+        /Wolves|Ice Owls|Inside pressure|Wide entries/,
+      );
+    }
+    await db((sql) => {
+      sql.exec("UPDATE hone_jobs SET active=0 WHERE id='second'");
+    });
+    expect((await click(pick, alternate, "scout4")).text).toContain(
+      "Finding unavailable",
+    );
+    expect((await click(game, alternate, keyOf("second"))).text).toContain(
+      "Game unavailable",
+    );
+    expect(
+      (
+        await click(
+          currentClub.id("Choose an opponent"),
+          captain,
+          keyOf(clubKey("Ice Owls")),
+        )
+      ).text,
+    ).toContain("Report unavailable");
+    await db((sql) => {
+      sql.exec("UPDATE team_hone SET plus_enabled=0");
+    });
+    expect((await click(game, alternate, keyOf("past"))).text).toContain(
+      "Scouting unavailable",
+    );
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
+  it("keeps opponent pages, double-digit samples and private controls within Discord limits", async () => {
+    await seed();
+    const club = (i: number) => `Ice Owls ${"western ".repeat(13)}slot ${i}`;
+    await db((sql) => {
+      film(sql);
+      for (let i = 1; i <= 27; i++)
+        scoutingFixture(
+          sql,
+          `date-${i}`,
+          "Wolves",
+          club(i),
+          current() - i * 86400 - 7200,
+        );
+    });
+    const page = await click(`${staff}-scout`, alternate);
+    const dates = page.control("Choose a game").options ?? [];
+    expect(dates).toHaveLength(11);
+    expect(dates.at(-1)?.description).toContain("slot 9 · 1 of 1");
+    expect(page.text).toContain(club(1));
+    expect(page.text).toContain("10 of 10");
+    expect(page.text).toContain("10 matching clips");
+    expect(page.text).not.toContain("…");
+    expect(page.control("Choose an opponent").options).toHaveLength(25);
+    const next = await click(page.id("Next"), captain);
+    expect(next.control("Choose an opponent").options).toHaveLength(3);
+    const lastClub = next.control("Choose an opponent").options?.at(-1);
+    expect(lastClub?.description).toContain("slot 27 · 1 game");
+    expect(lastClub?.value).toBe(keyOf(clubKey(club(27))));
+    expect(next.text).toContain(club(25));
+    expect(next.has("Next")).toBe(false);
+    expect(next.has("Bench cues")).toBe(false);
+    expect(next.has("Head to head")).toBe(false);
+    const prev = await click(next.id("Previous"), alternate);
+    expect(prev.control("Choose an opponent").options).toEqual(
+      page.control("Choose an opponent").options,
+    );
+    const last = await choose(page, "Choose a game", captain, keyOf("date-9"));
+    expect(last.url("Full scouting").searchParams.get("game")).toBe("date-9");
+    for (const p of [page, next, prev, last])
+      for (const item of p.items) {
+        expect(item.custom_id?.length ?? 0).toBeLessThanOrEqual(100);
+        for (const o of item.options ?? []) {
+          expect(o.label.length).toBeLessThanOrEqual(100);
+          expect(o.description?.length ?? 0).toBeLessThanOrEqual(100);
+        }
+      }
+    expect(outbound).not.toHaveBeenCalled();
+  });
+});
+
 describe("Review and game prep", () => {
   it("links only the selected game’s own replay and never promotes a scouting clip", async () => {
     await seed();
@@ -1213,6 +1606,22 @@ describe("Review and game prep", () => {
     expect(options).toEqual(
       expect.arrayContaining(["1.2s", "1.3s", "7.3g", "35.1s", "38.2s"]),
     );
+    const findings = page.control("Choose a finding").options ?? [];
+    expect(findings).toHaveLength(10);
+    for (const { value } of findings) {
+      const chosen = await choose(page, "Choose a finding", alternate, value);
+      const topic = topics[value as keyof typeof topics];
+      expect(chosen.text).toContain(`**Counter** · ${topic.action}`);
+      expect(chosen.text).not.toContain("…");
+      expect(chosen.url("Full scouting").searchParams.get("detail")).toBe(
+        `${wolves}.${value}`,
+      );
+      expect(
+        new Set(
+          chosen.control("Practice a drill").options?.map((o) => o.value),
+        ),
+      ).toEqual(new Set(options));
+    }
   });
   it("links an attributed finding to a drill and authenticated review, then disputes only that person's identity", async () => {
     await seed();
@@ -1343,6 +1752,9 @@ describe("Review and game prep", () => {
     expect(page.id("Manage game")).toBe("tm:game:upcoming:manage");
     const prep = await click(page.id("Bench cues"), alternate);
     expect(prep.text).toContain("Wide entries");
+    expect(prep.text).toContain(
+      "Match the carrier’s speed. Keep them outside.",
+    );
     expect(prep.text).toContain("If your partner falls behind");
     const scout = await click(page.id("Scouting"), captain);
     expect(scout.text).toContain("Wolves");

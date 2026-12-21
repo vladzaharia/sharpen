@@ -16,15 +16,20 @@ import {
 } from "./discord-controls";
 import { gameCues } from "./discord-focus";
 import { drillOption } from "./discord-library";
+import { recordingDates } from "./practice-reads";
 import {
+  benchCall,
   benchReads,
   briefing,
   count,
+  directGames,
+  forGame,
   goalieCounters,
   groupFindings,
+  sampleLabel,
   teachingSetup,
 } from "./reads";
-import { type Finding, topics } from "./topics";
+import { type EvidenceGame, type Finding, topics } from "./topics";
 import { nextGame } from "./view";
 
 type Setup = ReturnType<typeof teachingSetup>;
@@ -59,7 +64,7 @@ function staffCue(
   lines.push(
     observation(f),
     f.hits ? t.observed : "",
-    shown?.has(t.action) ? "" : t.action,
+    shown?.has(t.action) ? "" : benchCall(f.key),
     t.more ?? "",
   );
   setups.push(teachingSetup(f.key));
@@ -108,11 +113,29 @@ function standings(c: Training) {
   return lines;
 }
 
+function nextOpponent(c: Training) {
+  const { hone, plus, next, evidence } = c.data;
+  if (
+    hone &&
+    plus &&
+    next?.opponent &&
+    (next.kind === "game" || next.kind === "playoff")
+  )
+    return evidence?.scouts.find((s) => s.id === next.opponent);
+}
+
 export function prep(c: Training) {
   const { next, draft, evidence, reviews } = c.data;
   const plus = c.data.hone && c.data.plus;
   if (!next)
     return c.page("Game prep", ["No upcoming game"], [row(c.home, c.plan)]);
+  const opponent = nextOpponent(c);
+  // An old opponent report must not silently switch to a new fixture.
+  if (c.arg)
+    check(
+      c.staff && opponent && c.arg === keyOf([next.id, opponent.id]),
+      "Game changed. Open scouting again.",
+    );
   const saved = gameCues(c, next.id);
   const lines = [
     `${textEmoji("game")} ${escapeMarkdown(next.title)} · <t:${next.startsAt}:f>`,
@@ -122,10 +145,6 @@ export function prep(c: Training) {
   const rows: MessageRows = [];
   const setups: Setup[] = [...saved.setups];
   let reportDrill: number | undefined;
-  const opponent =
-    plus && next.opponent && (next.kind === "game" || next.kind === "playoff")
-      ? evidence?.scouts.find((s) => s.id === next.opponent)
-      : undefined;
   if (c.staff) {
     if (draft) lines.push(...draft.highlights, ...draft.tradeoffs);
     if (plus) {
@@ -193,12 +212,119 @@ export function prep(c: Training) {
   return c.page(c.staff && plus ? "Bench cues" : "Game prep", lines, rows);
 }
 
+function clips(games: EvidenceGame[]) {
+  let matches = 0,
+    other = 0;
+  for (const game of games)
+    for (const clip of game.clips)
+      if (clip.matched) matches++;
+      else other++;
+  if (!matches && !other) return "No clips available";
+  return [
+    matches ? counted(matches, "matching clip") : "No matching clips",
+    other && counted(other, "other look"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function sample(game: EvidenceGame) {
+  return [
+    game.seen ? count(game) : "",
+    game.unclear ? `${game.unclear} unclear` : "",
+    clips([game]),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// The club label can be 120 characters. Keep its distinguishing suffix
+// on the second line of a Discord option, even on a doubleheader.
+function namedOption(label: string, description: string, short = description) {
+  if (label.length <= 100) return { label, description };
+  const first = label.slice(0, 100).replace(/\p{Cs}$/u, "");
+  const space = first.lastIndexOf(" ");
+  const at = space >= 80 ? space : first.length;
+  const rest = label.slice(at).trimStart();
+  const detail =
+    rest.length + 3 + description.length <= 100 ? description : short;
+  return { label: first.slice(0, at), description: `${rest} · ${detail}` };
+}
+
+// Plain side keys still open old buttons and opponent menus. The two
+// scoped menus pin the other choice, so a reordered report can't retarget it.
+function scoutingSelection(c: Training) {
+  const [club, mode, pin, extra] = c.arg.split(".");
+  const values = c.context.i.data?.values;
+  check(!values || (values.length === 1 && c.value));
+  if (mode === undefined) {
+    check(!club || !values);
+    return { club: club || c.value };
+  }
+  check(club && c.value && extra === undefined && pin !== "");
+  if (mode === "f") return { club, key: c.value, dateKey: pin };
+  check(mode === "d" && pin);
+  return { club, key: pin, dateKey: c.value === "all" ? undefined : c.value };
+}
+
+function counter(name: string, focus: Finding, game?: EvidenceGame) {
+  const topic = topics[focus.key];
+  const only = game ?? (focus.games.length === 1 ? focus.games[0] : undefined);
+  const lines = [
+    only
+      ? `**${escapeMarkdown(name)}** vs ${escapeMarkdown(only.title)} · <t:${only.at}:f>`
+      : `**${escapeMarkdown(name)}**`,
+    `**${topic.name}** · ${count(focus)} · ${topic.denom}`,
+  ];
+  if (focus.hits) {
+    lines.push(`**Counter** · ${topic.action}`, topic.more ?? "");
+    const goalie = goalieCounters[focus.key];
+    if (goalie) lines.push(`**Goalie** · ${goalie.action}`);
+    lines.push(topic.observed);
+  } else {
+    lines.push("No matching plays in this game.");
+  }
+  lines.push(
+    [
+      !game && sampleLabel(focus),
+      focus.unclear && `${focus.unclear} unclear, excluded`,
+      clips(focus.games),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  if (!only) {
+    lines.push("**Recent games**");
+    for (const g of focus.games.slice(0, 3))
+      lines.push(`<t:${g.at}:f> vs ${escapeMarkdown(g.title)} · ${sample(g)}`);
+  }
+  return lines;
+}
+
+// Only the upcoming opponent has team focus cards. A single read can
+// produce separate skater and goalie lessons. Never guess between them.
+function opponentFocus(c: Training, focus: Finding) {
+  if (c.actor.review || !focus.hits) return;
+  const cards = c.data.learning?.cards.filter(
+    (o) => o.source === "opponent" && o.key === focus.key,
+  );
+  if (cards?.length !== 1) return;
+  const card = cards[0];
+  if (
+    card?.samples.some(
+      (s) =>
+        s.count?.hits && focus.games.some((g) => g.id === s.game && g.hits),
+    )
+  )
+    return card;
+}
+
 export function scouting(c: Training) {
-  check(c.staff && c.data.plus, "Scouting unavailable.");
+  check(c.staff && c.data.hone && c.data.plus, "Scouting unavailable.");
   const scouts = c.data.evidence?.scouts ?? [];
-  const requested = c.value ?? c.arg;
-  const index = requested
-    ? scouts.findIndex((s) => keyOf(s.id) === requested)
+  const { club, key, dateKey } = scoutingSelection(c);
+  const index = club
+    ? scouts.findIndex((s) => keyOf(s.id) === club)
     : Math.max(
         0,
         scouts.findIndex((s) => s.id === c.data.next?.opponent),
@@ -207,20 +333,19 @@ export function scouting(c: Training) {
   if (!side)
     return c.page(
       "Scouting",
-      [requested ? "Report unavailable" : "No scouting reports yet"],
+      [club ? "Report unavailable" : "No scouting reports yet"],
       [row(c.home, c.plan)],
     );
-  const lines = [
-    `${escapeMarkdown(side.name)} · ${counted(side.played, "game")} · <t:${side.last}:D>`,
-  ];
-  const setups: Setup[] = [];
-  for (const f of side.findings) staffCue(f, lines, setups);
-  const direct = c.data.evidence?.matchups.find((m) => m.id === side.id);
-  if (direct?.findings.length) {
-    const meetings = direct.findings.slice(0, 3);
-    lines.push("**Head to head**", ...meetings.map(observation));
-    setups.push(...meetings.map((f) => teachingSetup(f.key)));
-  }
+  const selected = key
+    ? side.findings.find((f) => f.key === key)
+    : side.findings[0];
+  check(selected, "Finding unavailable.");
+  const dates = selected.games.filter((g) => g.seen > 0);
+  const game = dateKey ? dates.find((g) => keyOf(g.id) === dateKey) : undefined;
+  check(!dateKey || game, "Game unavailable.");
+  const findings = forGame(side.findings, game?.id);
+  const focus = findings.find((f) => f.key === selected.key);
+  check(focus, "Finding unavailable.");
   const rows: MessageRows = [];
   const page = Math.floor(index / 25) * 25;
   const previous = scouts[page - 25],
@@ -231,25 +356,82 @@ export function scouting(c: Training) {
         "scout",
         "Choose an opponent",
         scouts.slice(page, page + 25).map((s) => ({
-          label: s.name,
+          ...namedOption(s.name, counted(s.played, "game")),
           value: keyOf(s.id),
-          description: counted(s.played, "game"),
           default: side === s,
         })),
       ),
     );
+  const token = keyOf(side.id);
+  if (findings.length > 1)
+    rows.push(
+      c.select(
+        "scout",
+        "Choose a finding",
+        findings.map((f) => ({
+          label: topics[f.key].name,
+          value: f.key,
+          description: `${count(f)} · ${topics[f.key].denom}`,
+          default: f === focus,
+        })),
+        `${token}.f${dateKey ? `.${dateKey}` : ""}`,
+      ),
+    );
+  const when = recordingDates(dates.map((g) => g.at));
+  rows.push(
+    c.select(
+      "scout",
+      "Choose a game",
+      [
+        { label: "All games", value: "all", default: !game },
+        ...dates.map((g) => ({
+          ...namedOption(`${when(g.at)} · vs ${g.title}`, sample(g), count(g)),
+          value: keyOf(g.id),
+          default: g === game,
+        })),
+      ],
+      `${token}.d.${focus.key}`,
+    ),
+  );
+  const upcoming = c.data.next;
+  const bench = upcoming && nextOpponent(c)?.id === side.id;
+  const lines = counter(side.name, focus, game);
+  const setups: Setup[] = [];
+  for (const f of [focus, ...findings.filter((f) => f !== focus)]) {
+    if (!f.hits) continue;
+    setups.push(teachingSetup(f.key), teachingSetup(f.key, true));
+  }
+  const direct = c.data.evidence?.matchups.find((m) => m.id === side.id);
+  const headToHead =
+    direct && directGames(direct).some((d) => !game || d.id === game.id);
+  const ours = forGame(direct?.findings ?? [], game?.id).slice(0, 3);
+  if (ours.length) {
+    lines.push("**Head to head** · Our plays");
+    for (const f of ours) {
+      lines.push(observation(f) + (game ? "" : ` · ${sampleLabel(f)}`));
+      setups.push(teachingSetup(f.key));
+    }
+  }
   rows.push(...drillLinks(c, setups));
+  const card = bench && opponentFocus(c, focus);
   rows.push(
     row(
       ...(previous ? [c.button("scout", "Previous", keyOf(previous.id))] : []),
       ...(next ? [c.button("scout", "Next", keyOf(next.id))] : []),
-      ...(c.data.next ? [c.button("prep", "Bench cues")] : []),
+      ...(bench
+        ? [c.button("prep", "Bench cues", keyOf([upcoming.id, side.id]))]
+        : []),
       c.plan,
       c.home,
     ),
     row(
-      c.open("Full scouting", "scouting"),
-      ...(direct ? [c.open("Head to head", "matchups")] : []),
+      c.open("Full scouting", { scout: side.id, key: focus.key }, game?.id),
+      ...(headToHead
+        ? [c.open("Head to head", { matchup: side.id }, game?.id)]
+        : []),
+      ...(card
+        ? [c.open("Game focus", { focus: card.id, recording: game?.id })]
+        : []),
     ),
   );
   return c.page("Scouting", lines, rows);
