@@ -134,6 +134,67 @@ const enable = () =>
   });
 
 describe("Coaching on the authenticated team routes", () => {
+  it("limits net camera access to the active team and keeps player uploads separate from film management", async () => {
+    const { call, as, session } = await setup();
+    await enable();
+    const path = `${player}/goalie`,
+      staff = `${rally}/goalie`;
+    await db((sql) => {
+      const at = Math.floor(Date.now() / 1000) - 7200;
+      sql.exec(
+        `INSERT INTO games(id,team_id,starts_at,ends_at,time_zone,local_date,local_time,opponent,source,status,created_at,updated_at)
+        VALUES('game','t',?,?,'America/Los_Angeles','2030-01-01','12:00','Wolves','manual','final',0,0)`,
+        at,
+        at + 3600,
+      );
+    });
+    expect((await call(staff)).status).toBe(403);
+    expect((await call(`${office}/goalie`)).status).toBe(404);
+    expect((await call(`${player}/upload`)).status).toBe(404);
+    expect((await call(`${player}/video`)).status).toBe(404);
+    expect(await (await call(path)).json()).toMatchObject({
+      upload: false,
+      games: [],
+      clips: [],
+    });
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+      ),
+    );
+    const options = await (await call(path)).json();
+    expect(options).toMatchObject({ self: "p", games: [{ id: "game" }] });
+    expect(JSON.stringify(options)).not.toMatch(
+      /micros|finance|allowance|policy|budget/i,
+    );
+    expect((await call(`${path}?team=u`)).status).toBe(403);
+    expect((await call(path, { action: "start" }, "bad")).status).toBe(403);
+    expect((await call(path, { action: "part" })).status).toBe(400);
+    const binary = new URL(path, origin);
+    binary.searchParams.set("guild", guildId);
+    binary.searchParams.set("team", "t");
+    for (const token of ["bad", session.csrf]) {
+      const res = await SELF.fetch(binary.toString(), {
+        method: "POST",
+        headers: {
+          Cookie: session.cookie,
+          Origin: origin,
+          "Content-Type": "application/octet-stream",
+          "X-CSRF-Token": token,
+        },
+        body: new Uint8Array(1024),
+      });
+      expect(res.status).toBe(token === "bad" ? 403 : 400);
+    }
+    as(member, alternate);
+    expect(await (await call(staff)).json()).toMatchObject({
+      upload: false,
+      games: [{ id: "game" }],
+    });
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    for (const route of [path, staff])
+      expect((await call(route)).ok).toBe(false);
+  });
   it("preserves old Rally records during group edits and shows only past sessions to their owner in Stride", async () => {
     const { call, as, refresh, practice } = await setup();
     await enable();

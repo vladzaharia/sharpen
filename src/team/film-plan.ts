@@ -84,7 +84,42 @@ const recovery: Coaching = {
     "On each rebound B controls, check that you stop on the new angle before calling for the shot.",
 };
 
-const goaliePlans = { goalieSet: angle, hold, reset: recovery };
+const goaliePlans = {
+  goalieSet: angle,
+  hold,
+  reset: recovery,
+  postSeal: {
+    before: "Find both posts with your skates before warm-up.",
+    during: topics.postSeal.action,
+    after:
+      "Pause as the puck reaches the goal line. Is there space between your pad and the short-side post?",
+    drill:
+      "Start on the post. Have a partner carry up from the goal line and take one low shot on your call. Check the post before changing sides.",
+    measure:
+      "Close the gap before release on four of five approaches per side.",
+  },
+  steer: {
+    before: "Agree which defender will collect a rebound on each side.",
+    during: topics.steer.action,
+    after: "Where does the puck go after it hits your blade or pad?",
+    drill:
+      "Mark a gate to one side. Angle a slow feed along the ice toward it and turn to face the puck.",
+    measure: "Guide four of five feeds through the gate on each side.",
+  },
+  goaliePass: {
+    before:
+      "Ask your defenders to show an open blade when they can take a pass.",
+    during: topics.goaliePass.action,
+    after:
+      "Compare the open lanes before the pass with the first controlled touch.",
+    drill:
+      "After a slow feed, look to both sides and pass to the player with a stick on the ice. Wait if neither is open.",
+    measure: "Choose the available blade on five of six feeds.",
+  },
+} satisfies Record<string, Coaching>;
+export function isGoaliePlan(key?: string): key is keyof typeof goaliePlans {
+  return !!key && Object.hasOwn(goaliePlans, key);
+}
 
 export function timedShifts(r: Review) {
   return (
@@ -176,8 +211,8 @@ export function filmDrill(plan: Plan) {
   if (plan.drill === changes.drill) return 38;
   if (plan.drill === breakout.drill) return 1;
   if (plan.drill === attack.drill) return 6;
-  if (plan.drill === angle.drill) return topics.goalieSet.drill;
-  if (plan.drill === hold.drill) return topics.hold.drill;
-  if (plan.drill === recovery.drill) return topics.reset.drill;
+  for (const [key, details] of Object.entries(goaliePlans))
+    if (details.drill === plan.drill && isGoaliePlan(key))
+      return topics[key].drill;
   return 1;
 }

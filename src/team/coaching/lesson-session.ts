@@ -98,12 +98,21 @@ const setups: Record<string, Sequences> = {
     44: quickSessions[18],
     45: sequence("Stay square to the puck", 29, 45),
     47: sequence("Match the approach", 28, 45, 47),
+    59: quickSessions[27],
+    60: quickSessions[28],
+    62: sequence("Close the short side", 40, 46, 62),
   },
   "3g": {
     7: sequence("Hold the post until release", 40, 46, 7),
     31: sequence("Set after a cross-ice pass", 45, 7, 31),
     48: sequence("Find the puck through traffic", 45, 48),
+    50: sequence("Read the rim and pass", 40, 46, 50),
     51: sequence("Set for the second shot", 45, 30, 51),
+    64: sequence("Stop on the return pass", 45, 65, 64),
+    65: sequence("Move from low to high", 45, 65),
+    66: sequence("Find a lane to the point", 45, 65, 66),
+    67: sequence("Read the far side", 45, 64, 67),
+    69: sequence("Call and play the outlet", 63, 50, 69),
   },
 };
 
@@ -146,6 +155,13 @@ const presets: Partial<Record<ExerciseId, string>> = {
   "bridge-march": "crease-control",
   "bird-dog": "tracking-reset",
   shuffle: "crease-control",
+  "wall-push-up": "glove-blocker",
+  "crease-step": "crease-basics",
+  "post-close": "post-travel",
+  "return-track": "post-travel",
+  "screen-peek": "screen-check",
+  "low-sweep": "puck-options",
+  "outlet-turn": "puck-options",
 };
 
 export function lessonWorkout({

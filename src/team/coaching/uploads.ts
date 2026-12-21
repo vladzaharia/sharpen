@@ -1,8 +1,14 @@
 import { isMutationId } from "../../core/ledger";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
-import { BudgetError, debitStaging } from "./budget";
+import { BudgetError, debitStaging, quoteBudget } from "./budget";
 import { expectVideo } from "./evidence";
+import {
+  type Camera,
+  cameraBudget,
+  cameraInput,
+  cameraPermission,
+} from "./goalie-camera";
 import { allocation, mediaPermission, uploadPath } from "./resources";
 import { PART_SIZE, SOURCE_LIMIT } from "./staging";
 import type { RunRequest } from "./video-api";
@@ -24,6 +30,7 @@ type Row = {
   bytes: number;
   upload: string | null;
   parts: string;
+  goalie_camera: string | null;
   completed: number | null;
   job: string | null;
   level: RunRequest["level"] | null;
@@ -56,11 +63,17 @@ function transition(sql: Sql, id: string, from: State, to: State) {
   if (!changed.rowsWritten) throw new BudgetError("conflict");
 }
 
-function current(sql: Sql, a: CoachingActor, id: unknown) {
+function current(
+  sql: Sql,
+  a: CoachingActor,
+  id: unknown,
+  camera = false,
+  receipt = false,
+) {
   expectVideo(isMutationId(id));
   const row = sql
     .exec<Row>(
-      `SELECT u.id,u.bytes,u.upload,u.parts,u.completed,u.job,s.level,s.state
+      `SELECT u.id,u.bytes,u.upload,u.parts,u.completed,u.job,u.goalie_camera,s.level,s.state
        FROM hone_uploads u LEFT JOIN hone_budget_staging s ON s.id=u.id AND s.team_id=u.team_id
        WHERE u.id=? AND u.team_id=? AND u.owner=? AND u.created>=?`,
       id,
@@ -69,7 +82,20 @@ function current(sql: Sql, a: CoachingActor, id: unknown) {
       a.now - SOURCE_AGE,
     )
     .toArray()[0];
-  expectVideo(row && !row.job, "Upload unavailable.");
+  expectVideo(
+    row &&
+      (!row.job || (camera && receipt && row.job === id)) &&
+      !!row.goalie_camera === camera,
+    "Upload unavailable.",
+  );
+  if (row.goalie_camera) {
+    cameraPermission(sql, a);
+    const source = JSON.parse(row.goalie_camera) as Camera;
+    expectVideo(
+      source.staff === a.staff && (a.staff || source.personId === a.personId),
+      "Upload unavailable.",
+    );
+  }
   return row;
 }
 
@@ -78,8 +104,9 @@ export function checkedBytes(
   a: CoachingActor,
   id: unknown,
   level: RunRequest["level"],
+  camera = false,
 ) {
-  const row = current(sql, a, id);
+  const row = current(sql, a, id, camera);
   expectVideo(row.completed, "Finish uploading first.");
   if (row.level && (row.level === "own") !== (level === "own"))
     throw new BudgetError("conflict");
@@ -92,8 +119,9 @@ export function acceptPart(
   id: unknown,
   part: number,
   bytes: number,
+  camera = false,
 ): Ticket {
-  const row = current(sql, a, id);
+  const row = current(sql, a, id, camera);
   expectVideo(row.upload && !row.completed);
   const pieces = JSON.parse(row.parts) as R2UploadedPart[];
   expectVideo(
@@ -116,8 +144,9 @@ export function receivedPart(
   a: CoachingActor,
   id: string,
   part: R2UploadedPart,
+  camera = false,
 ) {
-  const row = current(sql, a, id);
+  const row = current(sql, a, id, camera);
   const pieces = JSON.parse(row.parts) as R2UploadedPart[];
   expectVideo(
     !row.completed &&
@@ -140,6 +169,7 @@ function prepare(
   a: CoachingActor,
   env: Env,
   body: Record<string, unknown>,
+  camera = false,
 ): { reply: Start; stale?: Stale[] } {
   const { bytes, level, id: requestId, ceiling } = body;
   const { teamId, guildId, now, userId } = a;
@@ -155,6 +185,9 @@ function prepare(
       bytes >= 1024 &&
       bytes <= SOURCE_LIMIT,
   );
+  expectVideo(camera ? level === "own" : body.camera === undefined);
+  const source = camera ? cameraInput(sql, a, body.camera) : undefined;
+  const metadata = source ? JSON.stringify(source) : null;
   const prior = sql
     .exec<{ id: string; micros: number }>(
       "SELECT id,micros FROM hone_budget_staging WHERE team_id=? AND request_id=?",
@@ -163,7 +196,8 @@ function prepare(
     )
     .toArray()[0];
   if (prior) {
-    const row = current(sql, a, prior.id);
+    const row = current(sql, a, prior.id, camera);
+    if (row.goalie_camera !== metadata) throw new BudgetError("conflict");
     if (row.bytes !== bytes || (row.level === "own") !== (level === "own"))
       throw new BudgetError("conflict");
     if (ceiling !== undefined && prior.micros > ceiling)
@@ -199,13 +233,23 @@ function prepare(
     now,
     allocation(env, guildId, teamId, now),
   );
+  // Check the whole review before asking for any bytes. Admission checks
+  // again at completion, since another game may have spent capacity.
+  if (source)
+    quoteBudget(
+      sql,
+      cameraBudget(a, id, source),
+      now,
+      allocation(env, guildId, teamId, now),
+    );
   sql.exec(
-    "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts) VALUES(?,?,?,?,?,'[]')",
+    "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts,goalie_camera) VALUES(?,?,?,?,?,'[]',?)",
     id,
     teamId,
     userId,
     now,
     bytes,
+    metadata,
   );
 
   // Leave claimed objects to the runner. Claim a bounded batch of expired
@@ -245,10 +289,11 @@ async function start(
   a: CoachingActor,
   env: Env,
   body: Record<string, unknown>,
+  camera = false,
 ) {
   const { sql } = storage;
   const { reply, stale } = storage.transactionSync(() =>
-    prepare(sql, a, env, body),
+    prepare(sql, a, env, body, camera),
   );
   if (!stale) return reply;
   const { id } = reply;
@@ -283,11 +328,13 @@ export async function uploadOperation(
   a: CoachingActor,
   env: Env,
   body: Record<string, unknown>,
+  camera = false,
 ): Promise<UploadReply> {
   const sql = storage.sql;
-  mediaPermission(sql, a);
+  if (camera) cameraPermission(sql, a);
+  else mediaPermission(sql, a);
   const { action, id } = body;
-  if (action === "start") return start(storage, a, env, body);
+  if (action === "start") return start(storage, a, env, body, camera);
   if (action === "part") {
     return storage.transactionSync(() => {
       const ticket = acceptPart(
@@ -296,6 +343,7 @@ export async function uploadOperation(
         id,
         Number(body.part),
         Number(body.bytes),
+        camera,
       );
       // A lost receipt cannot be distinguished from an attempted R2 write.
       // Never reissue the same ticket. Abort or expiry handles the upload.
@@ -304,7 +352,7 @@ export async function uploadOperation(
     });
   }
   expectVideo(action === "finish" || action === "abort");
-  const row = current(sql, a, id);
+  const row = current(sql, a, id, camera, action === "finish");
   if (
     (row.completed && action === "finish") ||
     (row.state === "aborted" && action === "abort")

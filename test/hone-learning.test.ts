@@ -9,11 +9,16 @@ import {
   it,
 } from "vitest";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import { development, startingSkills } from "../src/team/coaching/development";
 import { clipLocation, saveEvidence } from "../src/team/coaching/evidence";
 import { currentFocus, gameFocus } from "../src/team/coaching/focus-cues";
 import type { Opportunity } from "../src/team/coaching/learning-types";
 import { applyPractice } from "../src/team/coaching/practice";
 import type { PracticeChange } from "../src/team/coaching/practice-api";
+import {
+  positionView,
+  trainingPosition,
+} from "../src/team/coaching/practice-reads";
 import { validReplayManifest } from "../src/team/coaching/replay-format";
 import { validHighlights } from "../src/team/coaching/replay-highlights";
 import { replayLocation } from "../src/team/coaching/replays";
@@ -519,6 +524,175 @@ describe("Practice against a focus", () => {
     ]);
     expect(forgotten.learning?.personal?.practice).toEqual({ ice: 0, away: 0 });
     expect(await ranking()).toEqual(snapshot);
+  });
+});
+
+describe("Two-position players", () => {
+  const mutate = async (
+    change: PracticeChange,
+    data?: HoneData,
+    owner: CoachingActor = player,
+  ) =>
+    write(owner, {
+      action: "practice",
+      requestId: crypto.randomUUID(),
+      change,
+      revision: (data ?? (await read(owner))).practice.revision,
+    });
+  it("separates earlier mixed saves when choosing a view for the first time", async () => {
+    const setup = {
+      people: 1,
+      goalie: false,
+      minutes: 30,
+      basics: false,
+      small: false,
+    };
+    await mutate({ op: "edit", setup, participants: [], drills: [16] });
+    await mutate({ op: "strength", move: "add", key: "crease-step" });
+    const skater = await mutate({ op: "position", position: "skater" });
+    expect(skater.practice.plan?.drills).toEqual([16]);
+    expect(skater.practice.strength?.plan).toBeUndefined();
+    const net = await mutate({ op: "position", position: "goalie" });
+    expect(net.practice.plan).toBeNull();
+    expect(net.practice.strength?.plan).toEqual(["crease-step"]);
+    const again = await mutate({ op: "position", position: "skater" });
+    expect(again.practice.plan?.drills).toEqual([16]);
+    expect(again.practice.strength?.plan).toBeUndefined();
+  });
+  it("keeps each role's own focus, history, skill and plans after a restart without changing the lineup", async () => {
+    await db((sql) => {
+      schedule(sql);
+      review(sql, "skate", 4, [["touch", false, 0]]);
+      review(sql, "net", 1, [["postSeal", false, 31]]);
+      sql.exec("DELETE FROM hone_numbers WHERE job='job-net' AND number=0");
+      sql.exec(
+        "UPDATE hone_numbers SET person_id='t-a' WHERE job='job-net' AND number=31",
+      );
+    });
+    const before = await read();
+    const position = async (position: "skater" | "goalie") =>
+      mutate({ op: "position", position });
+    const skater = await position("skater");
+    const s = card(skater, "personal", "touch");
+    const saved = await write(player, pick(skater, s));
+    expect(
+      positionView(saved, false).learning?.cards.every(
+        (c) => c.role === "skater",
+      ),
+    ).toBe(true);
+    const setup = {
+      people: 1,
+      goalie: false,
+      minutes: 30,
+      basics: false,
+      small: false,
+    };
+    await mutate({ op: "edit", setup, participants: [], drills: [16] });
+    await mutate({ op: "strength", move: "add", key: "squat" });
+    await mutate({ op: "goal", position: "skater", skill: "turns" });
+    const inNet = await position("goalie");
+    const view = positionView(inNet, false);
+    expect(view.evidence?.personal.map((f) => f.key)).toEqual(["postSeal"]);
+    expect(view.practice.plan).toBeNull();
+    expect(view.practice.strength?.plan).toBeUndefined();
+    expect(view.learning?.personal).toBeUndefined();
+    expect(view.learning?.cards.every((c) => c.role === "goalie")).toBe(true);
+    expect(trainingPosition(view, false)).toBe("goalie");
+    const g = card(inNet, "personal", "postSeal");
+    await write(player, pick(inNet, g));
+    await mutate({
+      op: "edit",
+      setup: { ...setup, goalie: true },
+      participants: [],
+      drills: [52],
+    });
+    await mutate({ op: "strength", move: "add", key: "crease-step" });
+    await mutate({ op: "goal", position: "goalie", skill: "g-sightline" });
+    await evictDurableObject(workshop());
+    const back = await position("skater");
+    expect(back.practice.plan?.drills).toEqual([16]);
+    expect(back.practice.strength?.plan).toEqual(["squat"]);
+    expect(back.practice.goals).toEqual({
+      goalie: "g-sightline",
+      skater: "turns",
+    });
+    expect(back.learning?.personal?.id).toBe(s.id);
+    expect(
+      positionView(back, false).evidence?.personal.map((f) => f.key),
+    ).toEqual(["touch"]);
+    expect(
+      (await write(player, pick(back, null))).learning?.personal,
+    ).toBeUndefined();
+    const again = await position("goalie");
+    expect(again.learning?.personal?.id).toBe(g.id);
+    expect(again.practice.plan?.drills).toEqual([52]);
+    expect(again.practice.strength?.plan).toEqual(["crease-step"]);
+    expect(again.next).toEqual(before.next);
+    expect((await read(goalie)).practice.position).toBeUndefined();
+    expect((await read(captain)).practice.position).toBeUndefined();
+    expect(
+      await db((sql) => sql.exec("SELECT * FROM player_kinds").toArray()),
+    ).toEqual([]);
+  });
+  it("starts without evidence, advances on the exact drill setup, and protects each player's choices", async () => {
+    for (const position of ["goalie", "skater"] as const) {
+      const options = startingSkills(position);
+      expect(options).toHaveLength(8);
+      for (const { skill } of options) {
+        const plan = development(
+          { goals: { [position]: skill.id }, log: [] },
+          position,
+        );
+        expect(plan?.step).toMatchObject({
+          count: 1,
+          net: position === "goalie",
+          done: false,
+        });
+      }
+    }
+    const base = await read();
+    expect(development(base.practice, "goalie")?.step.i).toBe(52);
+    const body = {
+      action: "practice",
+      revision: 0,
+      change: { op: "position", position: "goalie" },
+      requestId: crypto.randomUUID(),
+    };
+    const [first, second] = await Promise.all([
+      write(player, body),
+      write(player, body),
+    ]);
+    expect(first.practice).toEqual(second.practice);
+    await expect(
+      mutate({ op: "position", position: "skater" }, base),
+    ).rejects.toThrow("changed");
+    await expect(
+      mutate({ op: "goal", position: "goalie", skill: "turns" }),
+    ).rejects.toThrow("skill");
+    const logged = await mutate({
+      op: "complete",
+      drills: [52],
+      people: 1,
+      goalie: true,
+    });
+    expect(development(logged.practice, "goalie")).toMatchObject({
+      count: 1,
+      step: { i: 54 },
+    });
+    expect(development(logged.practice, "skater")?.count).toBe(0);
+    expect(development((await read(goalie)).practice, "goalie")?.count).toBe(0);
+    const entry = logged.practice.log[0];
+    if (!entry) throw new Error("Missing practice");
+    const removed = await mutate({ op: "forget", id: entry.id });
+    expect(development(removed.practice, "goalie")?.count).toBe(0);
+    await expect(
+      mutate({ op: "position", position: "goalie" }, undefined, captain),
+    ).rejects.toThrow("Stride");
+    await db((sql) => sql.exec("UPDATE team_hone SET plus_granted=0"));
+    expect((await read()).practice.position).toBeUndefined();
+    await expect(
+      mutate({ op: "position", position: "skater" }),
+    ).rejects.toThrow("unavailable");
   });
 });
 

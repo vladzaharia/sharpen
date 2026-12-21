@@ -3,6 +3,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PlayerGameRow } from "../../../src/player/views";
+import { positionView } from "../../../src/team/coaching/practice-reads";
 import {
   briefing,
   count,
@@ -90,7 +91,7 @@ export function useCurrentFilmAccess(team: string, staff: boolean) {
     data.team !== team
   )
     return null;
-  return data;
+  return data.practice ? positionView(data, staff) : data;
 }
 
 export function HoneFooter({

@@ -1174,5 +1174,401 @@
     "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=30",
     "video": "shcjEMjH4BI",
     "seconds": 7
+  },
+  {
+    "id": "crease-compass",
+    "summary": {
+      "title": "Find center from either post",
+      "skill": "Centering without a glance",
+      "minutes": 5,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 1 cone, full goalie gear",
+      "steps": [
+        "Keep your eyes on the cone and shuffle toward the middle. Stop when you think the posts are equally far away.",
+        "Hold the stance and check each post over your shoulder without moving your skates.",
+        "Look up, correct the gap if needed and finish at the other post. Make four trips each way."
+      ],
+      "target": "Land within a skate length of center on 6 of 8 first stops."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=18",
+    "video": "2QpJV8xrLYc",
+    "seconds": 385
+  },
+  {
+    "id": "depth-ladder",
+    "summary": {
+      "title": "Three depths on one line",
+      "skill": "Changing depth in stages",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 2 cones, full goalie gear",
+      "steps": [
+        "C-cut forward and stop level with the first cone. Keep the blade down.",
+        "Push to the top and freeze again. Look straight up the slot.",
+        "Back out in the same two stages. Take four trips, changing the side of the markers halfway."
+      ],
+      "target": "Keep your body lined up with the middle of the net at all four stops on 3 of 4 trips."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=8",
+    "video": "EAfEG6HyjyA",
+    "seconds": 138
+  },
+  {
+    "id": "inside-arc",
+    "summary": {
+      "title": "Follow the crease arc",
+      "skill": "Short angle changes",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 3 cones, full goalie gear",
+      "steps": [
+        "Turn your eyes to the middle cone. Shuffle along the arc and stop facing it.",
+        "Take the far cone in the same way, with your stick ahead of both skates.",
+        "Reverse the route. Rest after each round trip and repeat three times."
+      ],
+      "target": "Finish 10 of 12 stops facing the right cone with both skates inside the crease."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/shuffle-progression",
+    "video": "ki2MZ1MNRrg",
+    "seconds": 195
+  },
+  {
+    "id": "post-triangle",
+    "summary": {
+      "title": "Post, top and opposite post",
+      "skill": "Changing direction in the crease",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 1 cone, full goalie gear",
+      "steps": [
+        "Look up the slot and lead with the inside skate. Push diagonally to the top of the crease.",
+        "Brake square to the cone. Hold for a count, then look to the far post.",
+        "Back in diagonally and settle against that post. Switch directions for six trips."
+      ],
+      "target": "Complete 5 of 6 trips with a still stop at the top and a light touch on the far post."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=9",
+    "video": "13QYyg7ld0A",
+    "seconds": 169
+  },
+  {
+    "id": "butterfly-square",
+    "summary": {
+      "title": "Recover straight ahead",
+      "skill": "Centered butterfly recovery",
+      "minutes": 5,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 1 cone, full goalie gear",
+      "steps": [
+        "Make one controlled butterfly. Keep the blade in front and both hands off the ice.",
+        "Plant one skate under you and stand. Stay on the same line to the cone.",
+        "Move out a small C-cut and set again. Alternate the first foot for four reps with a rest between them."
+      ],
+      "target": "Stay centered and rise without planting a glove on all four reps."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=13",
+    "video": "ACKUqcMOwuM",
+    "seconds": 2
+  },
+  {
+    "id": "goalie-backhand",
+    "summary": {
+      "title": "Backhand through a gate",
+      "skill": "Short backhand outlets",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 1,
+      "max": 1,
+      "goalie": true,
+      "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+      "steps": [
+        "Check the gate. Shift the puck to the backhand in front of your pads.",
+        "Slide your blocker hand up the shaft and sweep a flat pass through the gate.",
+        "Return your hand to the paddle and set in the crease. Retrieve after the puck stops. Take six passes."
+      ],
+      "target": "Send 4 of 6 passes flat through the gate and reset your grip after every pass."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=27",
+    "video": "XiNHG4gD8sU",
+    "seconds": 313
+  },
+  {
+    "id": "blade-patience",
+    "summary": {
+      "title": "Wait out the stick fake",
+      "skill": "Separating the blade from the puck",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "On G’s call, A sweeps the blade past the puck without moving it.",
+        "G holds the middle until the puck moves. A then pulls it one stick length to either side.",
+        "G shuffles to the new line and calls the side. Reset for eight pulls, four each way."
+      ],
+      "target": "Stay still through the fake and stop square to the puck on 6 of 8 pulls."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=17",
+    "video": "Gw5mAFS0Bmo",
+    "seconds": 12
+  },
+  {
+    "id": "rush-pause",
+    "summary": {
+      "title": "Stop with the carrier",
+      "skill": "Matching a stop and restart",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+      "steps": [
+        "A glides straight in at walking speed. G matches the approach with small backward C-cuts.",
+        "A stops at the first cone. G stops too, with the stick down.",
+        "On eye contact, A continues and stops at the second cone. G finishes inside the crease. Repeat six times."
+      ],
+      "target": "Stop with A twice on 5 of 6 approaches without backing into the goal."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=26",
+    "video": "15iNl-OICv0",
+    "seconds": 6
+  },
+  {
+    "id": "stick-steer",
+    "summary": {
+      "title": "Steer through the side gate",
+      "skill": "Stick saves along the ice",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+      "steps": [
+        "On “ready”, A slides a slow pass just to the gate side of G’s stick.",
+        "G moves the blade a few inches to meet it. Angle the face so the puck leaves toward the gate.",
+        "Follow the puck with eyes and shoulders. Stop, collect on G’s call and change sides after four feeds."
+      ],
+      "target": "Guide 6 of 8 reachable feeds outside the slot. Count how many go through the gate."
+    },
+    "guide": "https://www.icehockeysystems.com/hockey-drills/stick-save-progression",
+    "video": "jIeLkfO2ZfE",
+    "seconds": 102
+  },
+  {
+    "id": "glove-decision",
+    "summary": {
+      "title": "Cover or steer wide",
+      "skill": "Choosing what to freeze",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "On G’s signal, A sends a slow pass either at the blade or just outside the pads.",
+        "G cushions a central puck and covers it if within easy reach. Keep a wide puck moving toward the corner with the stick.",
+        "Call “covered” or “wide” after checking the puck. Reset fully between eight feeds."
+      ],
+      "target": "Call the actual outcome on every feed and keep 6 of 8 pucks out of the middle."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=24",
+    "video": "MAPyDmbxSy8",
+    "seconds": 8
+  },
+  {
+    "id": "short-side-line",
+    "summary": {
+      "title": "Guard the short side",
+      "skill": "Finding the near post on a sharp angle",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "G tracks A’s blade, closes the space along the ice and calls “ready” only when balanced.",
+        "A sends one gentle low shot along the ice toward the near post. G keeps the blade down and follows the puck.",
+        "End on the first save. Collect only on G’s call. Take three shots from each side."
+      ],
+      "target": "Keep the gap at the near post closed on 5 of 6 releases. Note where the puck finishes."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=18",
+    "video": "2QpJV8xrLYc",
+    "seconds": 385
+  },
+  {
+    "id": "outlet-echo",
+    "summary": {
+      "title": "Call for the return",
+      "skill": "Receiving a pass in the crease",
+      "minutes": 6,
+      "category": "Goalie",
+      "min": 2,
+      "max": 2,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "G passes flat to A and moves back half a stride to get set.",
+        "G calls “back” with the blade on the ice. A returns a soft pass to the blade.",
+        "G cushions the puck within a stick length, looks up and starts again. Change sides after three returns."
+      ],
+      "target": "Control 5 of 6 playable returns without chasing the puck or looking down for a second touch."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=27",
+    "video": "XiNHG4gD8sU",
+    "seconds": 313
+  },
+  {
+    "id": "crease-relay",
+    "summary": {
+      "title": "Follow the return pass",
+      "skill": "Braking on a give and go",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "A passes to B. G looks to the far blade, pushes across and stops square.",
+        "G calls “set”. B passes back to A only on that call.",
+        "G stops again and calls “set”. Start with the other passer. Make six round trips."
+      ],
+      "target": "Stop on the first push at both catches on 4 of 6 trips."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=9",
+    "video": "13QYyg7ld0A",
+    "seconds": 169
+  },
+  {
+    "id": "corner-to-point",
+    "summary": {
+      "title": "Corner to point",
+      "skill": "Gaining depth on a pass out",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "On G’s call, A passes up the boards to B.",
+        "G turns toward B, leaves the post and gains depth along the line from goal center to the puck.",
+        "B holds and checks the angle. G returns to the post. Make three passes on each side."
+      ],
+      "target": "Reach the crease edge on line and stop without an extra shuffle on 5 of 6 passes."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=8",
+    "video": "EAfEG6HyjyA",
+    "seconds": 138
+  },
+  {
+    "id": "screen-return",
+    "summary": {
+      "title": "Find the puck after a screen",
+      "skill": "Reacquiring the release point",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "B glides across the lane once at walking speed. G looks around B while staying on the shooting line.",
+        "As B passes, A shifts the puck left or right by half a stick length.",
+        "G calls the side and makes one small correction. A confirms. Change B’s direction for six crossings."
+      ],
+      "target": "Call the right side before B clears the slot on 5 of 6 crossings."
+    },
+    "guide": "https://www.hockeycanada.ca/en-ca/news/seven-coaching-principles-goaltending-2024-ncw",
+    "video": "YczR7EDRADk",
+    "seconds": 8
+  },
+  {
+    "id": "weak-side-check",
+    "summary": {
+      "title": "Check the back door",
+      "skill": "Locating a weak-side option",
+      "minutes": 8,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, 2 cones, full goalie gear",
+      "steps": [
+        "A pauses with the puck still. G glances across, calls “high” or “low” and finds A’s blade again.",
+        "On eye contact A either keeps the puck or passes to B. G holds on a fake and turns only on a real pass.",
+        "B checks the call. End at the catch or hold. Take four reads from each flank."
+      ],
+      "target": "Locate B and stay on A’s angle until the puck moves on 6 of 8 reads."
+    },
+    "guide": "https://www.usahockey.com/goaltendingplans",
+    "video": "xl1kqkHyQcU",
+    "seconds": 4
+  },
+  {
+    "id": "pass-back-save",
+    "summary": {
+      "title": "Set on the pass back",
+      "skill": "Reading a delayed release",
+      "minutes": 8,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "A passes to B. G pushes across, stops and calls “back”. B returns the puck and stays wide.",
+        "A traps the return and waits for G to get square and call “ready”. A sends one gentle low shot.",
+        "G follows the puck to the finish. Collect on G’s call and switch the starting side after three shots."
+      ],
+      "target": "On 5 of 6 returns, stop square before the shot signal. Count rushed or extra steps separately."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=9",
+    "video": "13QYyg7ld0A",
+    "seconds": 169
+  },
+  {
+    "id": "outlet-fork",
+    "summary": {
+      "title": "Choose the open outlet",
+      "skill": "Reading a teammate’s stick",
+      "minutes": 7,
+      "category": "Goalie",
+      "min": 3,
+      "max": 3,
+      "goalie": true,
+      "gear": "1 net, 1 puck, full goalie gear",
+      "steps": [
+        "On G’s call, A passes gently to G’s stick. G cushions the puck in front of the pads.",
+        "Only the open skater puts a blade down and calls. G looks to both sides and passes flat to the open blade.",
+        "G returns to stance facing up ice. Swap the first pass after three reps. Take six feeds."
+      ],
+      "target": "Find the right blade on all six reads and deliver at least four passes within reach."
+    },
+    "guide": "https://hockeysask.ca/pub/Coaching/goaltending-1_reference-material_2021-en.pdf#page=27",
+    "video": "XiNHG4gD8sU",
+    "seconds": 313
   }
 ]

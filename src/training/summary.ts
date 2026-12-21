@@ -81,9 +81,14 @@ export function netReq(i: number) {
 // Classify the in-net version only. Never assume a new lesson permits
 // sightline work without shots until its instructions have been reviewed.
 export function goaliePace(i: number) {
-  if (i === 44) return "Slow feeds";
-  if ([6, 30, 31, 51].includes(i)) return "Low shots";
-  if ([7, 28, 29, 40, 41, 42, 43, 45, 46, 47, 48, 49, 50].includes(i))
+  if ([44, 60, 61, 63, 69].includes(i)) return "Slow feeds";
+  if ([6, 30, 31, 51, 62, 68].includes(i)) return "Low shots";
+  if (
+    [
+      7, 28, 29, 40, 41, 42, 43, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57,
+      58, 59, 64, 65, 66, 67,
+    ].includes(i)
+  )
     return "No shots";
 }
 
@@ -201,9 +206,12 @@ function firstDrills({
   // Give partners an active job. A two-person drill in a trio rotates the
   // skaters, while solo crease work would leave both watching.
   if (goalie) {
-    if (people === 1) return [40, 28, 41, 29, 7, 42, 43];
-    if (basics) return [45, 44, 29, 40, 41, 7, 6];
-    return people === 2 ? [45, 44, 46, 30, 47, 7] : [7, 50, 48, 49, 31, 51];
+    if (people === 1)
+      return [40, 52, 53, 28, 41, 54, 55, 29, 7, 42, 56, 43, 57];
+    if (basics) return [45, 44, 58, 63, 29, 40, 41, 7, 6];
+    return people === 2
+      ? [45, 58, 60, 44, 61, 46, 30, 47, 59, 62, 63, 7]
+      : [7, 64, 65, 50, 48, 66, 49, 67, 31, 51, 68, 69];
   }
   if (basics) {
     return people === 1

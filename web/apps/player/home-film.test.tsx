@@ -203,13 +203,33 @@ describe("Stride Home scrimmage report", () => {
   });
 
   it("links only to training without a private read for a training-only team", () => {
-    expect(
-      home({ identity: { teams: [{ ...team, hone: "training" }] } }).reads,
-    ).toEqual([]);
+    const { html, reads } = home({
+      identity: { teams: [{ ...team, hone: "training" }] },
+    });
+    expect(reads).toEqual([]);
+    expect(html).toContain("Goalie training");
     expect(links.map(({ team, section }) => [team, section])).toEqual([
       [team.id, "onice"],
       [team.id, "goalies"],
     ]);
+  });
+
+  it("honors the coaching view on Home for players who also play in net", () => {
+    const identity = { kind: "goalie" };
+    const film = (position: string) => ({
+      practice: {
+        position,
+        usual: "goalie",
+        self: { id: "self" },
+        priorities: [],
+      },
+    });
+    expect(home({ identity, film: film("skater") }).html).toContain(
+      "Latest scrimmage",
+    );
+    expect(
+      home({ identity: { kind: "skater" }, film: film("goalie") }).html,
+    ).not.toContain("Latest scrimmage");
   });
 
   it("offers a personal review only for the matching date, player and jersey", () => {
@@ -275,13 +295,16 @@ describe("Stride Home scrimmage report", () => {
       return renderToStaticMarkup(<Practice data={data} goalie={goalie} />);
     };
     expect(render(false)).toContain("OnIce Training");
-    expect(links.map((l) => l.section)).toEqual(["8", "onice", "away"]);
-    expect(render(true)).toContain("Shuffle and set");
+    expect(links.map((l) => l.section)).toEqual(["16", "onice", "away"]);
+    expect(render(true)).toContain("Find center from either post");
     expect(links.map((l) => [l.section, l.detail])).toEqual([
-      ["29", "1g"],
+      ["52", "1g"],
       ["goalies", undefined],
       ["away", "goalie"],
     ]);
+    data.practice.goals = { goalie: "g-depth" };
+    expect(render(true)).toContain("Goalie training");
+    expect(links[0]).toMatchObject({ section: "53", detail: "1g" });
     data.practice.plan = {
       people: 1,
       minutes: 24,

@@ -88,7 +88,7 @@ def validate(job: Record) -> Scope:
         require(
             not job["upgrade"]
             and integer(count, 1800)
-            and count == (job["endsAt"] - job["startsAt"] + 7) // 8
+            and count > 0
         )
         screening = ((count + 3) // 4) * PROVIDER_LIMIT
     require(
@@ -162,6 +162,23 @@ def validate(job: Record) -> Scope:
         )
     else:
         require(job["downloads"] == 0 and feeds, "invalid_input")
+    if "screenWindows" in job:
+        # A dedicated net camera can fund just its intersection with the
+        # eight-second game clock. Mixed sources must fund the whole clock.
+        full = (seconds + 7) // 8
+        if job["screenWindows"] != full:
+            require(
+                not recording
+                and len(feeds) == 1
+                and feeds[0]["angle"] == "goalie"
+                and not job.get("archiveFirst")
+                and len(scope.links) == 1
+                and all(scope.links.values())
+                and type(feeds[0]["offset"]) is int
+            )
+            offset = feeds[0]["offset"]
+            end = min(seconds, offset + feeds[0]["seconds"])
+            require(job["screenWindows"] == (end + 7) // 8 - max(0, offset) // 8)
     total = sum(f["seconds"] for f in feeds) + (seconds if recording else 0)
     require(total <= job["footageMinutes"] * 60, "input_limit")
     return scope

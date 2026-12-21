@@ -178,6 +178,10 @@ def topics() -> dict[str, Record]:
                 and isinstance(row, dict)
                 and row.get("kind") in ("own", "goalie", "scout")
                 and all(isinstance(row.get(k), str) and row[k] for k in ("denom", "observed"))
+                and (
+                    "read" not in row
+                    or (isinstance(row["read"], str) and row["read"].count("|") == 1)
+                )
                 for key, row in data.items()
             )
         ):

@@ -2416,11 +2416,24 @@ export class Workshop extends DurableObject<Env> {
   ) {
     let denied = true;
     try {
-      this.pauseRefusal();
-      const who = this.honeActor(actor, surface, team);
-      denied = false;
+      const access = () => {
+        this.pauseRefusal();
+        const who = this.honeActor(actor, surface, team);
+        denied = false;
+        return who;
+      };
       return {
-        result: await mediaOperation(this.ctx.storage, this.env, who, task),
+        result: await mediaOperation(
+          this.ctx.storage,
+          this.env,
+          access(),
+          task,
+          {
+            ctx: this.ctx,
+            schedule: () => this.schedule(),
+            access,
+          },
+        ),
       } as const;
     } catch (error) {
       if (error instanceof InputError)

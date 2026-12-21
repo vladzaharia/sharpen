@@ -1,11 +1,14 @@
+import type { GoalieInput } from "../../../src/team/coaching/video-api";
 import { endpoint, post, request } from "../../client";
 
-const path = "/api/gameday/hone/upload";
+export const cameraPath = (staff: boolean) =>
+  staff ? "/api/gameday/hone/goalie" : "/api/player/hone/goalie";
 type FileUpload = {
   guild: string;
   team: string;
   csrf: string;
   level: "own" | "medium" | "deep";
+  camera?: { staff: boolean; input: GoalieInput };
   file: File;
   signal: AbortSignal;
   progress: (percent: number) => void;
@@ -19,7 +22,9 @@ export async function uploadVideo({
   file,
   signal,
   progress,
+  camera,
 }: FileUpload) {
+  const path = camera ? cameraPath(camera.staff) : "/api/gameday/hone/upload";
   const { id, chunk } = await post<{ id: string; chunk: number }>(
     path,
     guild,
@@ -29,6 +34,7 @@ export async function uploadVideo({
       action: "start",
       id: crypto.randomUUID(),
       level,
+      ...(camera && { camera: camera.input }),
       bytes: file.size,
     },
     signal,

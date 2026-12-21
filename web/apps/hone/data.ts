@@ -8,7 +8,13 @@ import type { FilmExample, ReviewReturn } from "./review/model";
 
 export { honeEntry } from "./links";
 
-export type LearnPage = "goalies" | "path" | "findings" | "coaching" | "watch";
+export type LearnPage =
+  | "development"
+  | "goalies"
+  | "path"
+  | "findings"
+  | "coaching"
+  | "watch";
 export type Screen =
   | LearnPage
   | "onice"
@@ -32,6 +38,7 @@ export type Screen =
   | "library"
   | "shared"
   | "video"
+  | "camera"
   | number;
 
 // Only the position and opaque selection go in navigation history. Resolve

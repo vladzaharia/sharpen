@@ -1,6 +1,8 @@
 import { ChevronRight } from "lucide-react";
-import { TRAINING_TITLES } from "../../../src/copy";
-import { groupLabel } from "../../../src/training/practice";
+import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
+import { development } from "../../../src/team/coaching/development";
+import { trainingPosition } from "../../../src/team/coaching/practice-reads";
+import { groupLabel, previewDrill } from "../../../src/training/practice";
 import type { HubData } from "../hone/data";
 import { HoneLink } from "../hone/entry";
 import { DrillJerseys } from "../hone/lesson/jersey";
@@ -15,11 +17,19 @@ export default function Practice({
   goalie: boolean;
 }) {
   const { team, practice } = data;
-  const { lead } = choices(data, false, goalie ? "goalie" : undefined);
+  const position =
+    practice.position ?? (goalie ? "goalie" : trainingPosition(data, false));
+  const selection = choices(data, false, position);
   const { plan, self, strength } = practice;
   const planned = !!plan?.drills.length;
   const active = strength?.active;
-  const net = goalie || lead?.x.goalie;
+  const step =
+    !planned && !selection.paired && !data.scrimmages?.sessions.length
+      ? development(practice, position)?.step
+      : undefined;
+  const x = step && previewDrill(step.i, step);
+  const lead = step && x ? { i: step.i, x } : selection.lead;
+  const net = position === "goalie" || lead?.x.goalie;
   return (
     <section className="player-board__section player-board__practice">
       <h2>Practice</h2>
@@ -49,11 +59,7 @@ export default function Practice({
           team={team}
           section={planned ? "plan" : net ? "goalies" : "onice"}
         >
-          {planned
-            ? "My plan"
-            : net
-              ? "Hone+ for Goalies"
-              : TRAINING_TITLES.onice}
+          {planned ? "My plan" : net ? GOALIE_TRAINING : TRAINING_TITLES.onice}
         </HoneLink>
         <HoneLink
           className={

@@ -1,7 +1,7 @@
 import { focusManager } from "@tanstack/react-query";
 import { ChevronRight, Play } from "lucide-react";
 import { lazy, Suspense, useSyncExternalStore } from "react";
-import { dateLabel, TRAINING_TITLES } from "../../../src/copy";
+import { dateLabel, GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
 import { reviewHistory } from "../../../src/team/coaching/review-summary";
 import { scoring } from "../../../src/team/coaching/scrimmage-review";
 import {
@@ -61,7 +61,7 @@ export function HomeFilm({
           section="goalies"
           className="button button--secondary"
         >
-          Goalies
+          {GOALIE_TRAINING}
         </HoneLink>
       </div>
     </section>
@@ -81,12 +81,15 @@ function TeamFilm({
   if (data === undefined) return <Pending page />;
   if (!data || (data.practice?.self && data.practice.self.id !== person))
     return null;
+  const net = data.practice?.position
+    ? data.practice.position === "goalie"
+    : goalie;
   return (
     <>
-      <LatestScrimmage data={data} />
+      {!net && <LatestScrimmage data={data} />}
       {data.practice?.self && (
         <Suspense fallback={<Pending page />}>
-          <Practice data={data} goalie={goalie} />
+          <Practice data={data} goalie={net} />
         </Suspense>
       )}
     </>

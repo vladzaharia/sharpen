@@ -22,7 +22,7 @@ import { type Desk, failure, path } from "./api";
 import { Relay } from "./relay";
 import { levels, outcome } from "./status";
 
-export const inProgress = (job: VideoJob) =>
+export const inProgress = (job: Pick<VideoJob, "state">) =>
   job.state === "running" || job.state === "reserved";
 
 function coverageSummary({
@@ -68,7 +68,7 @@ function Summary({ job }: { job: VideoJob }) {
     <>
       <span className="hv-job-info">
         <span>{stamp(job.startsAt)} PT</span>
-        <span>{levels[job.level]}</span>
+        <span>{job.goalieCamera ? "Behind the net" : levels[job.level]}</span>
       </span>
       {job.replayOnly && <span>Replay only</span>}
       {coverageSummary(job)}
@@ -111,6 +111,17 @@ export function History({ desk }: { desk: Desk }) {
         />
       );
     if (job.state !== "complete") return;
+    if (job.goalieCamera)
+      return (
+        <Link
+          to="/apps/gameday/team/$view"
+          params={{ view: "hone" }}
+          search={scopedSearch(search, guild, {
+            team: data.team,
+            section: "camera",
+          })}
+        />
+      );
     const game = job.gameId ?? job.id;
     const review = rallyReview(data, game, job.gameId === null);
     if (!review) return;

@@ -1,8 +1,6 @@
-import { gameDateTime } from "../../core/game-clock";
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
 import { InputError } from "../../errors";
-import { DEFAULT_TIMEZONE } from "../../zones";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { filmDateAgrees } from "../smartmatch/evidence";
@@ -16,6 +14,12 @@ import {
 } from "./budget";
 import { expectVideo } from "./evidence";
 import { visiblePlayers } from "./game-jerseys";
+import {
+  type Camera,
+  cameraBudget,
+  cameraRequest,
+  remainingGames,
+} from "./goalie-camera";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
@@ -195,7 +199,7 @@ function assignment(
     input.numbers.map((n) => n?.personId),
   );
   const used = new Set<number>();
-  const numbers = input.numbers.map((n) => {
+  const numbers: Assignment["numbers"] = input.numbers.map((n) => {
     expectVideo(
       n &&
         int(n.number, 0, 99) &&
@@ -215,6 +219,35 @@ function assignment(
     expectVideo(validColor(n.color), "Confirm each player’s sweater color.");
     return { ...link, color: n.color };
   });
+  if (game.id && game.kind !== "scrimmage") {
+    // A secondary view has its own receipt. Do not silently change the
+    // goalie or reuse their sweater when the rink recording arrives later.
+    for (const p of sql.exec<{
+      person: string;
+      number: number;
+      color: number;
+      side: string;
+      disputed: number;
+    }>(
+      `SELECT n.person_id person,n.number,n.color,j.our_side side,n.disputed
+       FROM hone_jobs j JOIN hone_numbers n ON n.job=j.id
+       WHERE j.game_id=? AND j.team_id=? AND j.request->>'$.goalieCamera' IS NOT NULL
+       AND j.state IN('reserved','running','complete','uncertain')`,
+      game.id,
+      a.teamId,
+    )) {
+      expectVideo(
+        p.side === expectedSide &&
+          numbers.every((n) => {
+            const same = n.number === p.number && (n.color ?? 0) === p.color;
+            return n.personId === p.person
+              ? same && n.goalie && !p.disputed
+              : !same;
+          }),
+        "Check the goalie and jersey on the existing review.",
+      );
+    }
+  }
   // A number-only report cannot decide between two sweaters. The
   // captain must confirm its owner in the very same assignment.
   for (const p of prior) {
@@ -258,6 +291,7 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
     const existing = sql
       .exec<{ fixture: string }>(
         `SELECT fixture FROM hone_jobs WHERE team_id=? AND game_id=?
+      AND (request->>'$.goalieCamera') IS NULL
       AND state IN ('complete','reserved','running','uncertain')
       ORDER BY (state='uncertain') DESC,created DESC LIMIT 1`,
         a.teamId,
@@ -317,7 +351,42 @@ export function admit(
   ceiling?: unknown,
 ): Decision {
   mediaPermission(sql, a);
-  const input = raw as RunRequest;
+  return consider(sql, a, env, raw as RunRequest, teams, commit, ceiling);
+}
+
+// Only server-built, single-angle requests can use automatic admission.
+export function admitCamera(
+  sql: Sql,
+  a: CoachingActor,
+  env: Runtime,
+  id: unknown,
+) {
+  const input = cameraRequest(sql, a, id);
+  if (!input) return;
+  const { dispatch } = consider(
+    sql,
+    a,
+    env,
+    input.request,
+    [],
+    true,
+    undefined,
+    input.camera,
+  );
+  expectVideo(dispatch, "This clip has already been submitted.");
+  return dispatch;
+}
+
+function consider(
+  sql: Sql,
+  a: CoachingActor,
+  env: Runtime,
+  input: RunRequest,
+  teams: TeamRef[],
+  commit: boolean,
+  ceiling: unknown,
+  camera?: Camera,
+): Decision {
   expectVideo(
     input &&
       isMutationId(input.id) &&
@@ -337,7 +406,8 @@ export function admit(
       game.startsAt >= a.now - 180 * 86400,
     "Choose a completed game from the last 180 days.",
   );
-  const fixture = fixtureId(sql, a, game);
+  const clip = camera && cameraBudget(a, input.id, camera);
+  const fixture = clip?.fixtureId ?? fixtureId(sql, a, game);
   const scope = assignment(sql, a, game, input.assignment);
   const key = { teamId: a.teamId, jobId: input.id };
   const alias = priorAlias(sql, key, fixture, input.level);
@@ -422,7 +492,7 @@ export function admit(
     );
     ids.add(f.id);
     duration += f.seconds;
-    size += checkedBytes(sql, a, f.id, input.level);
+    size += checkedBytes(sql, a, f.id, input.level, !!camera);
     return {
       id: f.id,
       offset: f.offset,
@@ -439,18 +509,12 @@ export function admit(
     "Choose up to four hours of footage.",
   );
   const level = input.level;
-  const date = gameDateTime(a.now, DEFAULT_TIMEZONE);
-  const remaining = Math.max(
-    1,
-    Math.ceil(
-      ((date.daysInMonth - date.day + 1) / 7) * (level === "own" ? 1 : 3.5),
-    ),
-  );
   // The Workshop keeps the account mapping solely in hone_numbers. Private
   // sessions need an independent record of the color confirmed for each role.
   const request: VideoDispatch["request"] = {
     id: input.id,
     level,
+    ...(camera && { goalieCamera: camera.staff ? "gameday" : "player" }),
     feeds,
     recording,
     assignment: {
@@ -475,7 +539,7 @@ export function admit(
   };
   // Sum the actual feed lengths, including partial blocks. The ledger's
   // duration is in ceil minutes. Every downloaded block counts separately.
-  const billing: BudgetRequest = {
+  const billing: BudgetRequest = clip ?? {
     teamId: a.teamId,
     jobId: input.id,
     fixtureId: fixture,
@@ -483,7 +547,7 @@ export function admit(
     downloads,
     minutes: Math.max(1, Math.ceil(duration / 60)),
     feeds: 1,
-    gamesRemaining: remaining,
+    gamesRemaining: remainingGames(a.now, level === "own"),
     // One shared clock, even when camera feeds overlap. A cached upgrade
     // can examine only the retained cuts from the previous pass.
     ...(!old && { screenWindows: Math.ceil(seconds / 8) }),
@@ -504,9 +568,10 @@ export function admit(
   if (!commit) return { quote, game };
   if (quote.duplicate || quote.state !== "held") return { quote };
   expectVideo(
-    typeof ceiling === "number" &&
-      Number.isSafeInteger(ceiling) &&
-      quote.totalMicros <= ceiling,
+    camera ||
+      (typeof ceiling === "number" &&
+        Number.isSafeInteger(ceiling) &&
+        quote.totalMicros <= ceiling),
     "Availability changed. Check the video again.",
   );
   const { teamId, guildId } = a;

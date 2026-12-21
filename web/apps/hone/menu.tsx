@@ -8,7 +8,7 @@ import {
   Shield,
 } from "lucide-react";
 import { useCallback, useRef } from "react";
-import { TRAINING_TITLES } from "../../../src/copy";
+import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HeaderMenuPanel, moveFocus, useHeaderMenu } from "../header-menu";
@@ -22,9 +22,12 @@ const overview = [
 const training = [
   ["onice", TRAINING_TITLES.onice, Route],
   ["away", TRAINING_TITLES.away, Dumbbell],
-  ["goalies", "Hone+ for Goalies", Shield],
+  ["goalies", GOALIE_TRAINING, Shield],
 ] as const;
-const practice = [["onice", "OnIce practice", Route], training[2]] as const;
+const practice = [
+  ["onice", "OnIce practice", Route],
+  ["goalies", "Goalie practice", Shield],
+] as const;
 const title = honeTitle("plus");
 
 export function HoneMenu({

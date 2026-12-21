@@ -61,7 +61,24 @@ class ScreenSelectionTests(unittest.TestCase):
         self.assertEqual(select(pool, 0, None, screen=_hints(4)), [])
         self.assertEqual(select(pool, 4, None, review_limit=5, screen=_hints(4)), [])
 
-    def test_priority_routes_clear_candidates_without_changing_scores_or_evidence(self) -> None:
+    def test_net_look_gets_a_ranked_slot_without_inventing_evidence(self) -> None:
+        pool = [_cut(i, i * 8 * US, quality=95 - i) for i in range(6)]
+        screen = _hints(4, 4, 4, 4, 4, 3)
+        screen[5] = replace(screen[5], crease=True)
+        for side in ("home", None):
+            baseline = select(pool, 2, side, screen=screen, include_goalies=False)
+            self.assertNotIn(pool[5], [p.item for p in baseline if p.route == "ranked"])
+            picks = select(pool, 2, side, screen=screen)
+            self.assertEqual(len(picks), 2)
+            ranked = next(p for p in picks if p.route == "ranked")
+            self.assertIs(ranked.item, pool[5])
+            self.assertEqual(ranked.focus_us, screen[5].at_us)
+        pool[5].quality = 64
+        self.assertNotIn(pool[5], [p.item for p in select(pool, 2, "home", screen=screen)])
+
+    def test_priority_routes_clear_candidates_without_changing_scores_or_evidence(
+        self,
+    ) -> None:
         pool = [_cut(i, i * 8 * US, quality=100 - i * 8) for i in range(5)]
         before = [p.evidence("home", False) for p in pool]
         for peak in (2, 3, 4):

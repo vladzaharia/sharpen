@@ -121,6 +121,7 @@ export type ScreenReceipt = Omit<
 > &
   Pick<BudgetUsage, "openaiMicros" | "anthropicMicros">;
 export type VideoJob = {
+  goalieCamera?: true;
   replayOnly?: true;
   additionalReviews?: number;
   id: string;
@@ -182,6 +183,32 @@ export type VideoOptions = VideoUsage & {
   teams: { id: string; name: string }[];
   jobs: VideoJob[];
 };
+export type GoalieInput = {
+  gameId: string;
+  offset: number;
+  seconds: number;
+  expectedSide: Side;
+  colors?: JerseyColors;
+  personId: string;
+  number: number;
+  color?: number;
+};
+export type GoalieOptions = {
+  teamId: string;
+  upload: boolean;
+  self?: string;
+  games: VideoOptions["games"];
+  colors?: JerseyColors;
+  clips: {
+    id: string;
+    gameId: string;
+    personId: string;
+    offset: number;
+    seconds: number;
+    state: RunStatus;
+    reviewed: boolean;
+  }[];
+};
 export type VideoDispatch = {
   teamId: string;
   guildId: string;
@@ -191,6 +218,8 @@ export type VideoDispatch = {
   endsAt: number;
   level: RunRequest["level"];
   request: Omit<RunRequest, "assignment"> & {
+    /** Surface authenticated at upload and again before reservation. */
+    goalieCamera?: "player" | "gameday";
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

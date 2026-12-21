@@ -26,14 +26,19 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|goalie))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
   const surface = match[1] as HoneSurface,
     resource = match[2];
   const playback = resource === "clip" || resource === "replay";
-  if (resource && (playback ? surface === "team" : surface !== "gameday"))
+  const camera = resource === "goalie";
+  const upload = camera || resource === "upload";
+  if (
+    resource &&
+    (playback || camera ? surface === "team" : surface !== "gameday")
+  )
     return bad("Unavailable.", 404);
   const method = request.method;
   if (
@@ -47,7 +52,8 @@ export async function coachingRoute(
   if (resource && session.audience === "review")
     return bad("Game film is unavailable.", 403);
   const binary =
-    resource === "upload" &&
+    upload &&
+    method === "POST" &&
     request.headers.get("Content-Type") === "application/octet-stream";
   let body: Record<string, unknown> | undefined;
   if (binary) {
@@ -72,8 +78,7 @@ export async function coachingRoute(
     } catch (e) {
       return bad(e instanceof InputError ? e.message : "Check the request.");
     }
-    if (resource === "upload" && body.action === "part")
-      return bad("Choose a recording.");
+    if (upload && body.action === "part") return bad("Choose a recording.");
   }
   const team = body ? body.team : url.searchParams.get("team");
   const workshop = sessionWorkshop(env, session, guildId);
@@ -122,11 +127,14 @@ export async function coachingRoute(
     if (reply.error) return bad(reply.error, reply.denied ? 403 : 400);
     return success(reply.result);
   }
-  if (resource === "upload" && body) {
-    const reply = await workshop.honeMedia(actor, surface, team, {
-      kind: "upload",
-      body,
-    });
+  if (upload) {
+    if (!camera && !body) return bad("Choose a recording.");
+    const reply = await workshop.honeMedia(
+      actor,
+      surface,
+      team,
+      body && !camera ? { kind: "upload", body } : { kind: "goalie", body },
+    );
     if (!reply.result) return bad(reply.error, reply.denied ? 403 : 400);
     if ("ticket" in reply.result) {
       if (!binary || !request.body) return bad("Choose a recording.");
@@ -137,7 +145,7 @@ export async function coachingRoute(
       );
       const part = await pending.uploadPart(ticket.part, request.body);
       const confirm = await workshop.honeMedia(actor, surface, team, {
-        kind: "receipt",
+        kind: camera ? "goalieReceipt" : "receipt",
         id: ticket.id,
         part,
       });

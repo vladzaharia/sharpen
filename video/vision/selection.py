@@ -320,6 +320,7 @@ def select(
     *,
     review_limit: int | None = None,
     screen: dict[int, ScreenHint] | None = None,
+    include_goalies: bool = True,
 ) -> list[Pick]:
     """Use observed time bands and views as strata. Periods and identities are unknown."""
     review = limit if review_limit is None else review_limit
@@ -413,17 +414,18 @@ def select(
         for p in initial
         if routing and expected is None and review >= 5 and (end_focus := _end_focus(p))
     }
-    support_due = end_due = False
+    support_due = end_due = crease_due = False
 
     def rank(
         p: Proposal,
-    ) -> tuple[bool, bool, bool, float, int, int, bool, bool, bool, float, float, bytes]:
+    ) -> tuple[bool, bool, bool, bool, float, int, int, bool, bool, bool, float, float, bytes]:
         grade = score(p, counts)
         level, context, paired, direct, near = (
             routing[p.token].rank if routing else (0, 0, False, False, False)
         )
         return (
             grade < 40,
+            crease_due and not routing[p.token].crease,
             bool(routing) and bands[p.token] in counts.seen,
             support_due and not routing[p.token].off_puck,
             -ends[p.token][0] if end_due and p.token in ends else 0.0,
@@ -466,7 +468,12 @@ def select(
         )
 
     def take(cap: int) -> None:
-        nonlocal pool, support_due, end_due
+        nonlocal pool, support_due, end_due, crease_due
+        crease = (
+            sum(row.route == "ranked" and routing[row.item.token].crease for row in out)
+            if routing
+            else 0
+        )
         ranked = sum(row.route == "ranked" for row in out)
         end_reads = sum(row.item.token in ends for row in out)
         support = (
@@ -479,6 +486,9 @@ def select(
             route = "audit" if first_audit <= len(out) < first_audit + audit else "ranked"
             # Give at least every fourth ranked opportunity to play away
             # from the puck when represented in an eligible time band.
+            # Include a clear net sequence in the paid pass, including scouting
+            # and practice. Preserve the audit draw, grade and exposure limits.
+            crease_due = bool(routing) and include_goalies and ranked // 6 >= crease
             support_due = bool(routing) and (ranked + 1) // 4 > support
             end_due = bool(ends) and (ranked + 1) // 2 > end_reads
             choice = min(eligible, key=draw if route == "audit" else rank)
@@ -493,6 +503,7 @@ def select(
                 if route == "ranked":
                     ranked += 1
                     support += int(routing[choice.token].off_puck)
+                    crease += int(routing[choice.token].crease)
             counts.add(choice, groups, bands)
             pool = remaining(pool, choice)
 

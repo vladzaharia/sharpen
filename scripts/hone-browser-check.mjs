@@ -14,6 +14,7 @@ import {
 } from "./gameday-harness.mjs";
 import { mockHone, teamColor, teamKits } from "./hone-browser-fixture.mjs";
 import { checkDesk } from "./hone-desk-check.mjs";
+import { checkGoalie } from "./hone-goalie-check.mjs";
 import { checkLearning, checkTeaching } from "./hone-learning-check.mjs";
 import { visitHone } from "./hone-menu.mjs";
 import {
@@ -201,7 +202,7 @@ async function enter(t, options) {
       ...(staff
         ? ["OnIce practice"]
         : ["OnIce Training", "TrainAway Training"]),
-      "Hone+ for Goalies",
+      staff ? "Goalie practice" : "Goalie training",
     ]);
     await links.first().click();
     await popup.waitFor({ state: "hidden" });
@@ -227,6 +228,17 @@ async function enter(t, options) {
   }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
   assert.equal(await link.getAttribute("aria-current"), "page");
+  if (options.starter && !staff) {
+    await heading(page, "What to watch for");
+    await button(page, "Open drill").waitFor();
+    assert.equal(
+      await page.getByRole("heading", { name: /^(Games|Film room)$/ }).count(),
+      0,
+    );
+    assert.equal(await button(page, "My review").count(), 0);
+    assert.equal(await button(page, "Manage film").count(), 0);
+    return;
+  }
   if (!options.archive || options.learning) {
     const opener = button(
       page,
@@ -409,7 +421,7 @@ async function practice(t, traffic) {
     goalie: false,
   });
   await button(page, "Sessions").click();
-  await heading(page, "22 sessions");
+  await heading(page, "34 sessions");
   const [header, catalog] = await Promise.all([
     page.locator(".hp-heading").boundingBox(),
     page.locator(".hp-catalog").boundingBox(),
@@ -1277,7 +1289,7 @@ async function checkWatch(staff) {
     );
     await installPhone(page, origin, "iOS", agenda, true, true);
     await page.goto(staff ? url() : playerUrl(origin));
-    await visitHone(page, "Hone+ for Goalies");
+    await visitHone(page, staff ? "Goalie practice" : "Goalie training");
     await button(page, "Skills").click();
     await button(page, "Post play").click();
     await heading(page, "Post play");
@@ -1699,6 +1711,23 @@ async function skatingReview(t, traffic) {
 }
 
 async function runChecks() {
+  if (process.argv.includes("--training")) return checkTraining();
+  if (process.argv.includes("--goalie") || process.argv.length === 2) {
+    for (const size of sizes) {
+      await check(
+        size,
+        { tier: "plus", starter: true, goalie: true, scenario: "quiet-ice" },
+        checkGoalie(capture),
+      );
+      if (size[0] === "tablet")
+        await check(
+          size,
+          { tier: "plus", starter: true, staff: true, goalie: true },
+          checkGoalie(capture),
+        );
+    }
+    if (process.argv.includes("--goalie")) return;
+  }
   if (process.argv.includes("--skating")) {
     for (const size of sizes)
       await check(
@@ -1794,6 +1823,10 @@ async function runChecks() {
     );
   }
   if (replayOnly) return checkAccess();
+  return checkTraining();
+}
+
+async function checkTraining() {
   for (const [i, size] of sizes.entries()) {
     const staff = i === 1;
     await check(size, { tier: "plus", staff }, trainingLinks);

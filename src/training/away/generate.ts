@@ -1,5 +1,6 @@
 import { type Position, positionName, type Rank } from "../platform.ts";
-import { type Exercise, exercises } from "./catalog.ts";
+import type { Exercise } from "./catalog.ts";
+import { movementsFor } from "./positions.ts";
 import { exerciseRating } from "./session.ts";
 import {
   limits,
@@ -44,9 +45,8 @@ export function plannedMinutes(sheet: Workout) {
   );
 }
 export function eligible(r: Request) {
-  return exercises.filter(
+  return movementsFor(r.role).filter(
     (x) =>
-      x.role === r.role &&
       (x.place === "Both" || x.place === r.place) &&
       (x.equipment === "None" ||
         r.equipment === "Any" ||

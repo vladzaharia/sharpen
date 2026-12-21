@@ -139,9 +139,16 @@ function standalone(j: Job) {
     (JSON.parse(j.coverage) as { replayOnly?: boolean })?.replayOnly === true
   );
 }
+function cameraJob(j: Job) {
+  return (
+    j.level === "own" &&
+    !!(JSON.parse(j.request) as Dispatch["request"]).goalieCamera
+  );
+}
 function archivedCopy(j: Job, saved?: ReplayStored) {
   if (
     !saved ||
+    cameraJob(j) ||
     !j.game_id ||
     j.level !== "own" ||
     !["game", "playoff", "scrimmage"].includes(j.kind)
@@ -193,6 +200,7 @@ export function jobs(sql: Sql, teamId: string) {
         : r.our_side === "away"
           ? r.home_name
           : `${r.away_name} at ${r.home_name}`,
+    ...(cameraJob(r) && { goalieCamera: true as const }),
     ...(standalone(r) && { replayOnly: true as const }),
     coverage:
       r.coverage && r.state === "complete"
@@ -224,6 +232,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       seen,
       additionalReviews,
       replayOnly,
+      goalieCamera,
       coverage,
       error,
     }) => ({
@@ -238,6 +247,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       seen,
       ...(additionalReviews !== undefined && { additionalReviews }),
       ...(replayOnly && { replayOnly }),
+      ...(goalieCamera && { goalieCamera }),
       coverage,
       error:
         state === "uncertain"
@@ -458,10 +468,12 @@ export function lifecycle(
       ...(standalone(j) && { archived: true as const }),
     };
   const quote = JSON.parse(j.quote) as BudgetQuote;
+  const camera = cameraJob(j);
   const allowed =
     enabled &&
     lineupSettings(sql, j.team_id).honePlusEnabled &&
     linked(sql, j) &&
+    (!camera || dispatchNumbers(sql, j).some((n) => n.goalie)) &&
     !!sql
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
@@ -544,6 +556,12 @@ export function lifecycle(
   const state = usable ? "complete" : allowed ? "failed" : "cancelled";
   let coverage: Coverage | null = null;
   if (usable) {
+    expectVideo(
+      !camera ||
+        (!update.replay &&
+          Array.isArray(result.clips) &&
+          result.clips.every((c) => c?.angle === "goalie")),
+    );
     const dispatch =
       quote.upgrade && j.ends_at !== null
         ? undefined
@@ -566,6 +584,7 @@ export function lifecycle(
         side: j.our_side,
         skatersOnly: j.kind === "scrimmage",
         practice: j.kind === "practice",
+        goalieCamera: camera,
       },
       result,
       now,

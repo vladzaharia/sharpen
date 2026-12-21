@@ -21,6 +21,8 @@ import {
   settleBudget,
 } from "../src/team/coaching/budget";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
+import { evidence } from "../src/team/coaching/evidence";
+import { lifecycle, videoJobs } from "../src/team/coaching/jobs";
 import { uploadPath } from "../src/team/coaching/resources";
 import {
   PART_SIZE,
@@ -33,7 +35,12 @@ import {
   SOURCE_AGE,
   uploadOperation,
 } from "../src/team/coaching/uploads";
+import type {
+  AnalysisResult,
+  GoalieInput,
+} from "../src/team/coaching/video-api";
 import { mediaOperation } from "../src/team/coaching/video-service";
+import type { CoachingActor } from "../src/team/coaching/view";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
 import { outbound } from "./setup";
@@ -626,5 +633,377 @@ describe("Upload lifecycle", () => {
       });
       expect(getBudget(sql, teamId, next.now, fresh).spentMicros).toBe(0);
       expect(mock.createMultipartUpload).toHaveBeenCalledOnce();
+    }));
+});
+
+describe("Behind-net reviews", () => {
+  const colors = {
+    home: { primary: "#123456", secondary: "#fefefe" },
+    away: { primary: "#654321", secondary: "#fefefe" },
+  };
+  const camera: GoalieInput = {
+    gameId: "game",
+    personId: "t-a",
+    number: 35,
+    expectedSide: "home",
+    colors,
+    seconds: 20,
+    offset: 7,
+  };
+  const goalie = { ...actor, staff: false, personId: "t-a" };
+  const user = { ...goalie, userId: "other", personId: "t-b" };
+  const slot = (sql: SqlStorage, seat: string) =>
+    sql.exec(
+      "UPDATE rosters SET published_slots=? WHERE game_id='game'",
+      JSON.stringify([
+        { personId: goalie.personId, slot: seat },
+        { personId: "t-b", slot: "L1C" },
+      ]),
+    );
+  function setup(storage: DurableObjectStorage) {
+    const { sql } = storage;
+    seedGame(sql, "t", "game", 1, {});
+    sql.exec(
+      "UPDATE games SET starts_at=?,ends_at=?,home=1 WHERE id='game'",
+      now - 7200,
+      now - 3600,
+    );
+    slot(sql, "G1");
+    const mock = mockBucket();
+    const dispatch = vi.fn(async () => {});
+    const service = Object.assign(runtime(mock.bucket), {
+      HONE_RUNNERS: { getByName: () => ({ start: dispatch }) },
+    });
+    const schedule = vi.fn(async () => {});
+    const ctx = { waitUntil: vi.fn() };
+    const submit = (
+      who: CoachingActor,
+      body?: Record<string, unknown>,
+      access = () => who,
+    ) =>
+      mediaOperation(
+        storage,
+        service,
+        who,
+        { kind: "goalie", body },
+        { ctx, schedule, access },
+      );
+    async function staged(who: CoachingActor, input = camera) {
+      const body = { ...start(), camera: input };
+      const open = await submit(who, body);
+      if (!("chunk" in open) || !open.id)
+        throw new Error("Expected a goalie upload");
+      const { id } = open;
+      expect(open).toStrictEqual({ id, chunk: PART_SIZE });
+      expect(await submit(who, body)).toStrictEqual(open);
+      await expect(
+        submit(who, { ...body, camera: { ...input, seconds: 12 } }),
+      ).rejects.toThrow(InputError);
+      await expect(
+        submit({ ...who, staff: !who.staff }, part(id)),
+      ).rejects.toThrow(InputError);
+      await expect(send(storage, part(id), service)).rejects.toThrow(
+        InputError,
+      );
+      const reply = await submit(who, part(id));
+      expect(reply).toMatchObject({ ticket: { part: 1, id } });
+      const receipt = { partNumber: 1, etag: "test" };
+      expect(() => receivedPart(sql, who, id, receipt)).toThrow(InputError);
+      await mediaOperation(storage, service, who, {
+        kind: "goalieReceipt",
+        id,
+        part: receipt,
+      });
+      return id;
+    }
+    return { submit, staged, mock, dispatch, schedule, service };
+  }
+  it.each([false, true])(
+    "automatically starts one private review on finish, even on retries (staff %s)",
+    (staff) =>
+      run(async (storage) => {
+        const { sql } = storage;
+        const { submit, staged, mock, dispatch, schedule, service } =
+          setup(storage);
+        const who = staff ? actor : goalie;
+        const options = await submit(who);
+        expect(options).toMatchObject({
+          upload: true,
+          games: [{ id: "game", opponent: "Wolves" }],
+          clips: [],
+        });
+        expect(JSON.stringify(options)).not.toMatch(
+          /micros|budget|t-b|userId/i,
+        );
+        const id = await staged(who);
+        expect(schedule).not.toHaveBeenCalled();
+        expect(await submit(who, finish(id))).toEqual({ ok: true });
+        expect(await submit(who, finish(id))).toEqual({ ok: true });
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith({
+          teamId,
+          guildId,
+          id,
+        });
+        expect(schedule).toHaveBeenCalledTimes(1);
+        expect(mock.complete).toHaveBeenCalledTimes(1);
+        await expect(
+          submit(who, { ...start(), camera: { ...camera, offset: 21 } }),
+        ).rejects.toThrow("already covers");
+        expect(await submit(goalie)).toMatchObject({
+          clips: [
+            {
+              gameId: "game",
+              offset: 7,
+              seconds: 20,
+              reviewed: false,
+              state: "reserved",
+            },
+          ],
+        });
+        expect(await submit(user)).toMatchObject({ games: [], clips: [] });
+        expect(videoJobs(sql, teamId)).toMatchObject([
+          { goalieCamera: true, id, level: "own" },
+        ]);
+        const ticket = { id, guildId, teamId };
+        const job = storage.transactionSync(() =>
+          lifecycle(sql, ticket, service, now, true, { action: "begin" }),
+        ).dispatch;
+        if (!job) throw new Error("Missing camera job");
+        expect(job.request).toMatchObject({
+          goalieCamera: staff ? "gameday" : "player",
+          feeds: [{ angle: "goalie", offset: 7, seconds: 20 }],
+          assignment: { numbers: [{ number: 35, goalie: true }] },
+        });
+        expect(JSON.stringify(job)).not.toContain("t-a");
+        const q = job.quote;
+        expect(q).toMatchObject({
+          screenWindows: 4,
+          clips: 4,
+          downloads: 0,
+          footageMinutes: 1,
+        });
+        const result: AnalysisResult = {
+          usage: {
+            ...emptyUsage(),
+            processingMicros: q.processingMicros,
+            attemptMicros: q.attemptMicros,
+            openaiMicros: 12400,
+            anthropicMicros: 1800,
+            footageMinutes: 1,
+          },
+          reviewed: 1,
+          coverage: {
+            mode: "clips",
+            complete: false,
+            seconds: 20,
+            intervals: [{ start: 7, end: 27 }],
+            sampledFrames: 100,
+          },
+          screening: {
+            windows: 4,
+            frames: 20,
+            reviewedFrames: 6,
+            reviewedSeconds: 12,
+            audited: 0,
+            openaiMicros: 400,
+            anthropicMicros: 600,
+          },
+          clips: [
+            {
+              id: "save",
+              angle: "goalie",
+              start: 10,
+              at: 16,
+              end: 22,
+              score: 90,
+              reads: [
+                {
+                  metric: "postSeal",
+                  side: "home",
+                  at: 16,
+                  observed: true,
+                  confidence: 0.95,
+                  sideConfidence: 0.95,
+                  number: 35,
+                  numberConfidence: 0.99,
+                },
+                {
+                  metric: "reset",
+                  side: "home",
+                  at: 18,
+                  observed: false,
+                  confidence: 0.95,
+                  sideConfidence: 0.95,
+                },
+              ],
+            },
+          ],
+        };
+        const done = { action: "complete" as const, result, cache: false };
+        expect(() =>
+          storage.transactionSync(() =>
+            lifecycle(sql, ticket, service, now, true, {
+              ...done,
+              replay: { parts: 1, mapped: false },
+            }),
+          ),
+        ).toThrow(InputError);
+        expect(
+          storage.transactionSync(() =>
+            lifecycle(sql, ticket, service, now, true, done),
+          ),
+        ).toEqual({ state: "complete" });
+        expect(await submit(goalie)).toMatchObject({
+          clips: [{ reviewed: true, state: "complete" }],
+        });
+        expect(
+          sql.exec("SELECT metric,jersey FROM hone_reads").toArray(),
+        ).toEqual([{ metric: "postSeal", jersey: 35 }]);
+        expect(JSON.stringify(evidence(sql, "t", now, "t-a", false))).toContain(
+          "postSeal",
+        );
+        expect(
+          JSON.stringify(evidence(sql, "t", now, "t-b", false)),
+        ).not.toContain("postSeal");
+        // A later primary recording can still be admitted for the same game.
+        const rink = await create(storage, start(), service);
+        sql.exec(
+          "UPDATE hone_uploads SET completed=? WHERE id=?",
+          now,
+          rink.id,
+        );
+        const primary = {
+          ...start(),
+          gameId: "game",
+          feeds: [{ id: rink.id, angle: "rink", offset: 0, seconds: 60 }],
+          assignment: {
+            expectedSide: "home",
+            colors,
+            numbers: [{ number: 35, goalie: true, personId: "t-a" }],
+          },
+        };
+        expect(
+          admit(sql, actor, service, primary, [], false).quote.duplicate,
+        ).toBe(false);
+        primary.assignment.numbers = [
+          { personId: "t-b", number: 35, goalie: true },
+        ];
+        expect(() => admit(sql, actor, service, primary, [], false)).toThrow(
+          "existing review",
+        );
+      }),
+  );
+  it("keeps the confirmed team side even when the first review had no assigned sweaters", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { service, submit } = setup(storage);
+      sql.exec("UPDATE games SET home=NULL WHERE id='game'");
+      const rink = await create(storage, start(), service);
+      sql.exec("UPDATE hone_uploads SET completed=? WHERE id=?", now, rink.id);
+      const primary = {
+        ...start(),
+        gameId: "game",
+        feeds: [{ id: rink.id, angle: "rink", offset: 0, seconds: 60 }],
+        assignment: { expectedSide: "home", colors, numbers: [] },
+      };
+      const { quote } = admit(sql, actor, service, primary, [], false);
+      expect(
+        storage.transactionSync(() =>
+          admit(sql, actor, service, primary, [], true, quote.totalMicros),
+        ).dispatch,
+      ).toBeDefined();
+      await expect(
+        submit(goalie, {
+          ...start(),
+          camera: { ...camera, expectedSide: "away" },
+        }),
+      ).rejects.toThrow("existing review");
+      expect(await submit(goalie, { ...start(), camera })).toMatchObject({
+        chunk: PART_SIZE,
+      });
+    }));
+  it("rejects unauthorized players, position conflicts, wrong targets, and staff payloads before staging", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, mock } = setup(storage);
+      const body = { ...start(), camera };
+      for (const bad of [
+        user,
+        { ...goalie, admin: true },
+        { ...goalie, review: true },
+        { ...goalie, readOnly: true },
+        { ...goalie, teamId: "u" },
+      ])
+        await expect(submit(bad, body)).rejects.toThrow(InputError);
+      for (const patch of [
+        { personId: "t-b" },
+        { gameId: "other" },
+        { expectedSide: "away" },
+        { offset: -20 },
+        { seconds: 40000 },
+        { number: 36.1 },
+        { color: 4 },
+        { colors: null },
+      ])
+        await expect(
+          submit(goalie, { ...body, camera: { ...camera, ...patch } }),
+        ).rejects.toThrow(InputError);
+      await expect(
+        submit(actor, { ...body, camera: { ...camera, personId: "u-a" } }),
+      ).rejects.toThrow(InputError);
+      await expect(
+        submit(goalie, { ...body, level: "medium" }),
+      ).rejects.toThrow(InputError);
+      await expect(
+        submit(actor, { ...body, camera: { ...camera, personId: "t-b" } }),
+      ).rejects.toThrow(InputError);
+      slot(sql, "L2C");
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      );
+      await expect(submit(goalie, body)).rejects.toThrow(InputError);
+      sql.exec("UPDATE games SET kind='scrimmage'");
+      expect(await submit(actor)).toMatchObject({ games: [] });
+      expect(mock.createMultipartUpload).not.toHaveBeenCalled();
+    }));
+  it("rechecks practice eligibility across a delayed write and cancels disputed dispatches", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged, mock, dispatch, service } = setup(storage);
+      sql.exec("UPDATE games SET kind='practice'");
+      sql.exec("DELETE FROM rosters");
+      expect(await submit(goalie)).toMatchObject({ games: [] });
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      );
+      expect(await submit(goalie)).toMatchObject({
+        games: [{ kind: "practice" }],
+      });
+      const id = await staged(goalie, {
+        ...camera,
+        colors: undefined,
+        color: 4,
+      });
+      mock.complete.mockImplementationOnce(async () => {
+        sql.exec("DELETE FROM player_kinds");
+        return { size: bytes };
+      });
+      await expect(submit(goalie, finish(id))).rejects.toThrow(InputError);
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',2)",
+      );
+      await submit(goalie, finish(id));
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(mock.complete).toHaveBeenCalledTimes(1);
+      sql.exec("UPDATE hone_numbers SET disputed=1 WHERE job=?", id);
+      expect(
+        storage.transactionSync(() =>
+          lifecycle(sql, { id, guildId, teamId }, service, now, true, {
+            action: "begin",
+          }),
+        ),
+      ).toEqual({ state: "cancelled" });
     }));
 });

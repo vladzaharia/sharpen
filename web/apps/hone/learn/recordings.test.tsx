@@ -588,7 +588,9 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("No goalie footage reviewed.");
     p.page = "goalies";
     expect(html(p)).toContain("<h1>Goalie review</h1>");
-    expect(html(p)).not.toMatch(/Watch|Team film|video estimates/i);
+    expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
+    expect(html(p)).toContain("What to watch for");
+    expect(html(p)).toContain("Upload goalie clip");
   });
 
   it("keeps a skater’s other games out of the dedicated goalie review", () => {

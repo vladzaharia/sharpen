@@ -10,12 +10,14 @@ import type { VideoOptions } from "../../../../src/team/coaching/video-api";
 import { maxBytes, maxFeeds } from "./media";
 import { type Draft, type Edit, liveBarn, type Target } from "./model";
 
-function Files({
+export function Files({
   angle,
   draft,
   edit,
+  single = false,
 }: {
   angle: Angle;
+  single?: boolean;
   draft: Draft;
   edit: Edit;
 }) {
@@ -30,8 +32,8 @@ function Files({
       <FileInput
         label={`${label} · MP4 or MOV`}
         accept=".mp4,.mov"
-        multiple
-        maxFiles={Math.max(1, limit)}
+        multiple={!single}
+        maxFiles={single ? 1 : Math.max(1, limit)}
         maxBytes={maxBytes}
         files={same.map((s) => s.file)}
         onFilesChange={(files) =>
@@ -59,7 +61,16 @@ function Files({
                 key={JSON.stringify([file.name, file.lastModified, file.size])}
                 className="hv-line"
               >
-                <Field label={<span>{file.name} · Offset (seconds)</span>}>
+                <Field
+                  label={
+                    <span>
+                      {file.name} ·{" "}
+                      {single
+                        ? "Seconds from scheduled start"
+                        : "Offset (seconds)"}
+                    </span>
+                  }
+                >
                   <input
                     type="number"
                     min={-1800}

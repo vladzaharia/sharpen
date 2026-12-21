@@ -57,7 +57,7 @@ export function checkPlan(capture) {
       .waitFor();
     await edit("Glute bridge", "Remove from plan");
     await button("Add exercises · 3/12").click();
-    await heading("72 exercises");
+    await heading("84 exercises");
     await page
       .getByRole("searchbox", { name: "Search exercises" })
       .fill("wall sit");
@@ -458,9 +458,9 @@ export function checkNet(capture) {
     const { page } = t;
     const { button, heading, select, back } = controls(t);
     const id = staff ? "rally" : "stride";
-    await visitHone(page, "Hone+ for Goalies");
+    await visitHone(page, staff ? "Goalie practice" : "Goalie training");
     await heading(staff ? "Goalie practice" : "Goalie training");
-    await heading("9 sessions");
+    await heading("21 sessions");
     await button("Goalie review").click();
     await heading("Goalie review");
     await heading("In net");
@@ -516,19 +516,19 @@ export function checkNet(capture) {
     await filters(t);
     await select("Group").click();
     await page.getByRole("option", { name: "Trio", exact: true }).click();
-    await heading("3 sessions");
+    await heading("7 sessions");
     await button("Drills").click();
-    await heading("18 drills");
+    await heading("36 drills");
     await button("Cover a slow feed").click();
     await heading("Cover a slow feed");
     await page.getByText(/full goalie gear · Slow feeds/).waitFor();
     await back(staff ? "Goalie practice" : "Goalie training");
     await button("Skills").click();
-    await heading("30 skills");
+    await heading("42 skills");
     await button("Post play").click();
     await heading("Post play");
     await back(staff ? "Goalie practice" : "Goalie training");
-    await heading("30 skills");
+    await heading("42 skills");
     if (staff) assert.equal(await button("Log").count(), 0);
     else await button("Log").click();
     await button("Sessions").click();
@@ -536,7 +536,7 @@ export function checkNet(capture) {
     else {
       await button("TrainAway").click();
       await heading("Goalie TrainAway");
-      await heading("14 workouts");
+      await heading("20 workouts");
       await back("Goalie training");
     }
     await back(staff ? "Team coaching" : "My coaching");
@@ -584,11 +584,14 @@ export function checkAway(capture) {
         .getByRole("list", { name: "Workouts" })
         .getByRole("button")
         .count(),
-      28,
+      34,
     );
     const roles = await page.locator(".hp-position").allTextContents();
     for (const role of ["Skater", "Goalie"])
-      assert.equal(roles.filter((r) => r === role).length, 14);
+      assert.equal(
+        roles.filter((r) => r === role).length,
+        role === "Goalie" ? 20 : 14,
+      );
     if (t.size[0] === "phone") {
       await capture(t, `${name}-large-workouts`);
       assert.ok(
@@ -596,7 +599,7 @@ export function checkAway(capture) {
           .getByText("My plan", { exact: true })
           .isVisible(),
       );
-      assert.equal(await page.locator(".hp-minutes:visible").count(), 28);
+      assert.equal(await page.locator(".hp-minutes:visible").count(), 34);
       await page.evaluate(() =>
         document.documentElement.style.removeProperty("font-size"),
       );
@@ -627,7 +630,7 @@ export function checkAway(capture) {
     await back(workouts);
     assert.equal(traffic.writes.length, beforeGuide);
     await button("Skills").click();
-    await heading("11 skills");
+    await heading("13 skills");
     await capture(t, `${name}-away-skills`);
     await button("Tracking").click();
     await heading("Tracking");
@@ -640,7 +643,7 @@ export function checkAway(capture) {
     await back(workouts);
     assert.equal(await button("Skills").getAttribute("aria-pressed"), "true");
     await button("Exercises").click();
-    await heading("72 exercises");
+    await heading("84 exercises");
     await capture(t, `${name}-exercises`);
     await filters(t);
     assert.equal(await button("Goalie").count(), 0);
@@ -649,7 +652,7 @@ export function checkAway(capture) {
     await page
       .getByRole("option", { name: "No equipment", exact: true })
       .click();
-    await heading("36 exercises");
+    await heading("48 exercises");
     await page
       .getByRole("searchbox", { name: "Search exercises" })
       .fill("bird");
@@ -731,7 +734,7 @@ export function checkAway(capture) {
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("No workouts logged.").waitFor();
     await button("Workouts").click();
-    await heading("28 workouts");
+    await heading("34 workouts");
     await filters(t);
     await select("Difficulty").click();
     await page.getByRole("option", { name: "Advanced", exact: true }).click();
