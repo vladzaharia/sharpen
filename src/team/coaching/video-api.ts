@@ -205,6 +205,8 @@ export type GoalieInput = (
   | { sessionId: string; gameId?: never }
 ) & {
   offset: number;
+  /** Presentation correction to the processor's whole-second source clock. */
+  syncMs?: number;
   seconds: number;
   expectedSide: Side;
   colors?: JerseyColors;
@@ -249,6 +251,7 @@ export type VideoDispatch = {
     goalieCamera?: "player" | "gameday";
     /** Private net feed. No provider recording, Going choice or skater match. */
     cameraSession?: CameraSession;
+    cameraSyncMs?: number;
     assignment: Omit<Assignment, "numbers"> & { numbers: NumberHint[] };
   };
   quote: BudgetQuote;

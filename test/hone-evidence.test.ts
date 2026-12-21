@@ -278,6 +278,17 @@ describe("group coaching across camera angles", () => {
         ]);
         expect(e.team).toEqual([]);
       }
+      sql.exec("UPDATE hone_clips SET score=78 WHERE job='second'");
+      for (const staff of [true, false]) {
+        const e = report(sql, staff, "t-c");
+        const f = staff ? e.players[0]?.findings[0] : e.personal[0];
+        expect(f).toMatchObject({ key: "goalieSet", seen: 2, hits: 2 });
+        expect(
+          f?.games[0]?.clips.find((c) => c.angle === "goalie")?.net,
+        ).toEqual({ start: 2, end: 11 });
+        expect(e.team).toEqual([]);
+      }
+      expect(JSON.stringify(report(sql, false, "t-a"))).not.toContain('"net":');
       sql.exec(
         "UPDATE hone_numbers SET disputed=1 WHERE job='second' AND number=99",
       );
@@ -286,6 +297,30 @@ describe("group coaching across camera angles", () => {
           (c) => c.angle,
         ),
       ).toEqual(["rink", "rink"]);
+    }));
+
+  it("deduplicates a near-simultaneous decision using the corrected camera clock", () =>
+    run((sql) => {
+      const shot = (i: number) =>
+        clip(i, [read("goalieSet", { number: 99, unit: undefined })]);
+      session(sql, "primary", [shot(1)]);
+      session(sql, "second", [{ ...shot(3), angle: "goalie", score: 99 }]);
+      sql.exec(
+        "UPDATE hone_jobs SET game_id='primary', request=json_object('goalieCamera','player','cameraSyncMs',-250) WHERE id='second'",
+      );
+      const review = report(sql, false, "t-c").personal[0];
+      expect(review).toMatchObject({ hits: 1, seen: 1 });
+      expect(review?.games[0]?.clips[0]).toMatchObject({
+        at: 6.75,
+        net: { start: 2.75, end: 11.75 },
+      });
+      sql.exec(
+        "UPDATE hone_jobs SET request=json_set(request,'$.cameraSyncMs',0) WHERE id='second'",
+      );
+      expect(report(sql, false, "t-c").personal[0]).toMatchObject({
+        hits: 2,
+        seen: 2,
+      });
     }));
 
   it("preserves the goalie's own review and staff access until dispute", () =>

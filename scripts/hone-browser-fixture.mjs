@@ -973,6 +973,24 @@ export async function mockHone(
     }
     data.reviews = [];
   }
+  if (starter) {
+    const rinkReplay = data.replays?.[0];
+    assert.ok(rinkReplay);
+    if (!staff)
+      Object.assign(rinkReplay, {
+        sessionId: dropIn.id,
+        game: "ice-rink",
+        kind: "scrimmage",
+      });
+    for (const finding of data.evidence?.personal ?? []) {
+      const [first, second] = finding.games[0]?.clips ?? [];
+      if (first && second) {
+        first.net = { start: 33.25, end: 37.25 };
+        first.matched = second.matched;
+        second.matched = true;
+      }
+    }
+  }
   const afterReview = {
     replays: data.replays,
     next: data.next,
@@ -1200,6 +1218,7 @@ export async function mockHone(
             assert.equal(body.camera.personId, self.id);
             assert.equal(body.camera.number, 35);
             assert.equal(body.camera.offset, 33);
+            assert.equal(body.camera.syncMs, 250);
             assert.ok(body.camera.seconds > 0);
             assert.equal(body.camera.expectedSide, "home");
             if (staff)

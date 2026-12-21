@@ -8,6 +8,7 @@ import { attendanceAgrees, seatOf } from "../smartmatch/evidence";
 import { lineupSettings } from "../smartmatch/method";
 import { teamMarks } from "../team-marks";
 import type { BudgetRequest } from "./budget";
+import { inSession } from "./camera-clock";
 import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { gameJerseys, jerseyRecords, visiblePlayers } from "./game-jerseys";
@@ -270,14 +271,11 @@ export function cameraInput(
   const { startsAt, endsAt } = source;
   const duration = endsAt - startsAt;
   expectVideo(
-    Number.isSafeInteger(offset) &&
-      offset >= -1800 &&
-      offset < duration &&
-      Number.isSafeInteger(seconds) &&
-      seconds > 0 &&
-      seconds <= 14400 &&
-      seconds + offset > 0 &&
-      seconds + offset <= duration + 1800,
+    (input.syncMs === undefined ||
+      (Number.isSafeInteger(input.syncMs) && Math.abs(input.syncMs) <= 500)) &&
+      Number.isSafeInteger(offset) &&
+      inSession(offset, seconds, duration) &&
+      inSession(offset + (input.syncMs ?? 0) / 1000, seconds, duration),
     "Check the clip start and duration.",
   );
   const practice = !!session || g?.kind === "practice";
@@ -316,6 +314,7 @@ export function cameraInput(
   const camera: Camera = {
     staff: a.staff,
     ...source,
+    ...(input.syncMs && { syncMs: input.syncMs }),
     personId,
     offset,
     seconds,

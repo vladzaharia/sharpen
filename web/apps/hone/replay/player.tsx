@@ -45,7 +45,9 @@ import {
 import { IceMap } from "./ice-map";
 import { JerseyFrames, jerseyFrames, personalJersey } from "./jersey-frames";
 import { Advice, Decision } from "./moments";
+import { useNetView } from "./net-view";
 import { Overview } from "./overview";
+import { activeCut } from "./paired";
 import {
   Breakdown,
   Chapters,
@@ -101,15 +103,34 @@ function Timeline({
   now,
   seek,
   sightings,
+  net,
+  scrub,
   log,
 }: {
   log: Log;
+  net?: Window[];
+  scrub?: {
+    playing: boolean;
+    pause: () => void;
+    play: () => void;
+    frame: (at: number) => void;
+  };
   list: Window[];
   sightings?: number[];
   now: number;
   seek: (t: number) => void;
 }) {
-  const dragging = useRef(false);
+  const dragging = useRef<{ at: number; resume: boolean } | undefined>(
+    undefined,
+  );
+  function finish(at?: number) {
+    const start = dragging.current;
+    if (!start) return;
+    dragging.current = undefined;
+    preview(undefined);
+    if (at !== undefined || scrub) seek(at ?? start.at);
+    if (start.resume && !document.hidden) scrub?.play();
+  }
   const [draft, preview] = useState<number>();
   const lo = list[0]?.start ?? 0;
   const hi = list.at(-1)?.end ?? lo;
@@ -149,6 +170,20 @@ function Timeline({
             </span>
           ))}
         </div>
+        {net?.length &&
+        !(net.length === 1 && net[0]?.start === lo && net[0]?.end === hi) ? (
+          <div className="rp-net-marks" aria-hidden>
+            {net.map((c) => (
+              <i
+                key={c.start}
+                style={{
+                  left: percent(c.start),
+                  right: `${(100 * (hi - c.end)) / (hi - lo)}%`,
+                }}
+              />
+            ))}
+          </div>
+        ) : null}
         {dots.length > 0 && (
           <div className="rp-event-marks" aria-hidden>
             {dots.map((e) => (
@@ -204,24 +239,19 @@ function Timeline({
           step="any"
           value={value}
           onPointerDown={(e) => {
-            dragging.current = true;
+            if (!e.isPrimary) return;
+            dragging.current = { at: now, resume: !!scrub?.playing };
+            scrub?.pause();
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
-          onPointerCancel={() => {
-            dragging.current = false;
-            preview(undefined);
-          }}
-          onLostPointerCapture={(e) => {
-            if (dragging.current) {
-              dragging.current = false;
-              seek(e.currentTarget.valueAsNumber);
-              preview(undefined);
-            }
-          }}
+          onPointerCancel={() => finish()}
+          onLostPointerCapture={(e) => finish(e.currentTarget.valueAsNumber)}
           onChange={(e) => {
             const at = e.currentTarget.valueAsNumber;
-            if (dragging.current) preview(at);
-            else seek(at);
+            if (dragging.current) {
+              preview(at);
+              scrub?.frame(at);
+            } else seek(at);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -245,6 +275,7 @@ export function Player({
   load,
   index,
   clip,
+  netId,
   review,
   session,
   openIce,
@@ -738,7 +769,7 @@ export function Player({
   // A new replay starts at its requested time. A saved frame from a drill
   // or a teaching stop must still be there when the skater comes back.
   const autoplay =
-    !bookmark?.paused && (fromStart || bookmark?.step === undefined);
+    !netId && !bookmark?.paused && (fromStart || bookmark?.step === undefined);
   useLayoutEffect(() => {
     const d = new Deck({
       index,
@@ -1119,6 +1150,10 @@ export function Player({
     deck.current?.cue(first, last);
     deck.current?.play();
   }
+  const net = useNetView(id, netId, state, Number(rate), spans, (t) =>
+    go(t, true),
+  );
+  const lockedCamera = fixed || !!net?.netOnly;
   const side = !!(log.entries.length || study || showPlayer || report);
   const lens = index.lens;
   return (
@@ -1154,7 +1189,7 @@ export function Player({
               onJerseyPick={own ? pickJersey : undefined}
               focus={step ?? witness}
             />
-            {following && view === "auto" && (
+            {following && !net?.netOnly && view === "auto" && (
               <div
                 className="rp-follow"
                 data-searching={searching !== undefined || undefined}
@@ -1209,6 +1244,7 @@ export function Player({
                 )}
               </div>
             )}
+            {net?.movie}
             {state.loading && (
               <div className="rp-wait">
                 <InFlight>Loading video</InFlight>
@@ -1222,6 +1258,31 @@ export function Player({
                 log={clockLog}
                 now={state.seconds}
                 seek={go}
+                net={net?.cuts}
+                scrub={
+                  net
+                    ? {
+                        playing: state.playing,
+                        play: () => deck.current?.play(),
+                        pause: () => deck.current?.pause(),
+                        frame: (t) => {
+                          // Scrub the loaded video directly. Crossing an asset boundary
+                          // waits for release so a drag cannot download a whole game.
+                          if (
+                            activeCut(net.cuts, t) === net.cut &&
+                            index.parts.some(
+                              (p) =>
+                                p.start <= state.seconds &&
+                                state.seconds < p.start + p.seconds &&
+                                t >= p.start &&
+                                t < p.start + p.seconds,
+                            )
+                          )
+                            go(t, true);
+                        },
+                      }
+                    : undefined
+                }
                 sightings={times}
               />
               {jersey && (
@@ -1240,6 +1301,7 @@ export function Player({
                 />
               )}
             </div>
+            {net?.controls}
             {stops && (
               <ReviewStops
                 stops={stops}
@@ -1267,7 +1329,13 @@ export function Player({
               }}
               camera={
                 lens
-                  ? { view, angle, fixed, reset: manual || following, image }
+                  ? {
+                      view,
+                      angle,
+                      fixed: lockedCamera,
+                      reset: manual || following,
+                      image,
+                    }
                   : undefined
               }
               playerView={
@@ -1289,8 +1357,8 @@ export function Player({
               <div>
                 <Switch
                   label="Mark skaters"
-                  disabled={fixed}
-                  checked={!fixed && overlay}
+                  disabled={lockedCamera}
+                  checked={!lockedCamera && overlay}
                   onCheckedChange={(enabled) => {
                     target.current = undefined;
                     choose(undefined);
@@ -1311,7 +1379,7 @@ export function Player({
                     title="Estimated jersey numbers and colors"
                     empty="Follow #"
                     value=""
-                    disabled={!choices.length}
+                    disabled={net?.netOnly || !choices.length}
                     options={choices}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
@@ -1328,7 +1396,7 @@ export function Player({
                 {own && (!overlay || !paused) && (
                   <Button
                     className="rp-jersey"
-                    disabled={!canPick}
+                    disabled={net?.netOnly || !canPick}
                     onClick={() => {
                       focusPicker.current = true;
                       preparePick();
@@ -1343,7 +1411,7 @@ export function Player({
                   <Switch
                     label="Skater trail"
                     checked={line && overlay}
-                    disabled={fixed || (!line && !canPick)}
+                    disabled={lockedCamera || (!line && !canPick)}
                     onCheckedChange={(on) => {
                       trail(on);
                       if (on && !following) preparePick();
@@ -1355,6 +1423,7 @@ export function Player({
                 <div>
                   <Switch
                     label="Puck trail"
+                    disabled={net?.netOnly}
                     checked={puck}
                     onCheckedChange={showPuck}
                   />
