@@ -1739,14 +1739,6 @@ async function checkScrimmages(size) {
 }
 
 async function runChecks() {
-  assert.ok(
-    ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
-    "Use a local preview.",
-  );
-  if (process.argv.includes("--scrimmages")) {
-    for (const size of sizes) await checkScrimmages(size);
-    return;
-  }
   if (process.argv.includes("--skating")) {
     for (const size of sizes)
       await check(
@@ -1909,7 +1901,13 @@ async function checkAccess() {
 }
 
 try {
-  await runChecks();
+  assert.ok(
+    ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
+    "Use a local preview.",
+  );
+  if (process.argv.includes("--scrimmages")) {
+    for (const size of sizes) await checkScrimmages(size);
+  } else await runChecks();
 } finally {
   await browser.close();
 }
