@@ -66,7 +66,7 @@ import {
   type Surface,
   scout,
 } from "./model";
-import { Overall } from "./overall";
+import { myOpenIce, Overall } from "./overall";
 import styles from "./personal.css?url";
 import { opponentCues } from "./preparation";
 import { ScrimmageFilm } from "./scrimmage-film";
@@ -588,6 +588,15 @@ export function PlayerReview({
     );
   }
   const date = game ? dates.find((d) => d.id === game) : dates[0];
+  const openIce = !game && !reviewed.length ? myOpenIce(surface) : null;
+  if (!date && openIce)
+    return (
+      <div className="hr-grid hr-personal">
+        <PersonalStyles />
+        {reports?.picker}
+        {openIce}
+      </div>
+    );
   if (!date)
     return (
       <Empty>
@@ -681,6 +690,7 @@ export function PlayerReview({
         )}
       </div>
       <div className="hr-stack hr-skating">
+        {openIce}
         {chart && review && facts && session && (
           <>
             <Measured review={review} facts={facts} chart />

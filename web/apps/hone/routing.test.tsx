@@ -473,3 +473,48 @@ describe("Back from a review drill", () => {
       expect(render({ ...changed, resume })).not.toMatch(/Film room|Robin/);
   });
 });
+
+it("opens the exact ice session or jersey clip while keeping viewer identity separate", async () => {
+  const { iceSelection } = await import("./replay");
+  const sessionId = "c".repeat(32);
+  const chosen: Visit = { page: "ice", detail: sessionId };
+  const link: Visit = {
+    page: "replays",
+    game: "game-one",
+    detail: "0.4",
+    playerView: true,
+    at: 0,
+  };
+  expect(honeEntry(honeSearch(chosen))).toEqual(chosen);
+  expect(honeEntry(honeSearch(link))).toEqual(link);
+  expect(honeHistory([chosen], link)).toEqual([chosen, link]);
+  const game = {
+    id: "game-one",
+    game: "one",
+    opponent: "Drop in",
+    seconds: 1800,
+    startsAt: 1,
+    sessionId,
+    myNumber: 0,
+    myColor: 14,
+  };
+  expect(iceSelection(game, link.detail)).toEqual({
+    wearer: { number: 0, color: 14 },
+    selected: 400,
+  });
+  expect(
+    iceSelection({ ...game, sessionId: undefined }, "0.4"),
+  ).toBeUndefined();
+  for (const bad of [
+    "0",
+    "0.0",
+    "0.17",
+    "00.14",
+    "100.13",
+    "-1.8",
+    "0.1.2",
+    "0x10.5",
+  ]) {
+    expect(iceSelection(game, bad)?.selected).toBeUndefined();
+  }
+});

@@ -2,6 +2,7 @@ import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
+import { rememberIceEvents } from "./film-calendar";
 import {
   interestRevision,
   registerInterest,
@@ -51,9 +52,9 @@ export async function stickPuckTick(core: Core): Promise<void> {
   if (!canPull(core)) return;
   if (pack)
     await runModuleStep(core.storage, "stick-puck", "tick:prune", async () => {
-      const current = mondayOf(
-        localDate(Math.floor(Date.now() / 1000), pack.timeZone),
-      );
+      const now = Math.floor(Date.now() / 1000);
+      const current = mondayOf(localDate(now, pack.timeZone));
+      rememberIceEvents(core, current, now);
       for (const table of ["sp_weeks", "sp_arenas", "sp_going"])
         core.storage.sql.exec(
           `DELETE FROM ${table} WHERE week_start < ?`,

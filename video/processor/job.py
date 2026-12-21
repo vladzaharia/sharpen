@@ -17,7 +17,15 @@ from reviewer.frames import eligible
 
 from . import cache
 from .citations import annotate
-from .contract import EXTRA, REVIEW_FIELDS, VISION_FIELDS, JobError, require, validate
+from .contract import (
+    EXTRA,
+    REVIEW_FIELDS,
+    VISION_FIELDS,
+    JobError,
+    own_replay,
+    require,
+    validate,
+)
 from .director import Observation
 from .media import RecordingGate, Usage, acquire
 from .moments import replay_moments
@@ -40,7 +48,11 @@ def _review_until(
         # No footage has been selected yet. Allow for the first successful
         # review. Reserve each additional interval only when it can be kept.
         reserve += 2 * min(job["endsAt"] - job["startsAt"], 180)
-    elif not archive.index and not job["upgrade"] and job["kind"] != "practice":
+    elif (
+        not archive.index
+        and not job["upgrade"]
+        and (job["kind"] != "practice" or own_replay(job))
+    ):
         reserve += min(2 * job["footageMinutes"] * 60, 2 * clips * 180)
     return deadline - reserve
 
@@ -107,7 +119,7 @@ def _candidates(
         receipt = screening.receipt
     else:
         proposal = vision.process(inputs, work, options, **hooks)
-    if pano and scope.level == "own" and scope.kind in ("game", "playoff", "scrimmage"):
+    if pano and own_replay(job):
         planes = proposal.get("icePlanes")
         if isinstance(planes, list):
             archive.planes = frozenset(i for i in planes if type(i) is int and i in pano)
@@ -144,9 +156,7 @@ def _run(
             clip["id"] not in seen
             and within(clip, report)
             and timed_evidence(clip)
-            and (
-                clip["angle"] == "rink" or (scope.level == "own" and scope.kind != "scrimmage")
-            ),
+            and (clip["angle"] == "rink" or scope.goalies),
             "invalid_clip",
         )
         seen.add(clip["id"])

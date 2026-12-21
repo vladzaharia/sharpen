@@ -15,7 +15,7 @@ from vision.index import master_priority
 from vision.media import _LOCAL, MAX_BYTES, MAX_FEED_MS, Source, probe
 from vision.selection import SCOUT_CONTEXT_SECONDS
 
-from .contract import JobError, require
+from .contract import JobError, own_replay, require
 from .media import _local
 
 US = 1_000_000
@@ -158,7 +158,7 @@ def _clocks(inputs: list[Record], job: Record) -> list[Clock]:
 def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:
     level, kind = job.get("level"), job.get("kind")
     stop = math.floor(Fraction(str(seconds)) * US)
-    if level == "own" and kind in ("game", "playoff", "scrimmage"):
+    if own_replay(job):
         return [(0, stop)]
     if level not in ("medium", "deep") or kind not in ("game", "playoff"):
         return []

@@ -160,12 +160,14 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
     kind: j.kind,
     level: j.level,
     ...(windowSeconds !== undefined && { windowSeconds }),
-    ...(j.level === "own" && j.kind !== "practice" && { archiveFirst: true }),
+    ...(j.level === "own" &&
+      (j.kind !== "practice" || j.request.sessionId) && { archiveFirst: true }),
+    ...(j.request.sessionId && { openIce: true }),
     startsAt: j.startsAt,
     endsAt: j.endsAt,
     expectedSide: assignment.expectedSide,
     numbers:
-      j.level === "own"
+      j.level === "own" && !j.request.sessionId
         ? assignment.numbers.flatMap(({ number, goalie, color }) => {
             if (!session) return [{ number, goalie }];
             return validColor(color) ? [{ number, goalie, color }] : [];
@@ -747,6 +749,8 @@ export class HoneRunner extends DurableObject<Env> {
       cache: cachedClips > 0,
       ...(cachedClips && { cachedClips }),
       ...(replay && { replay: { parts: replay.parts, mapped: replay.mapped } }),
+      ...(replay?.ice && { ice: replay.ice }),
+      ...(replay?.iceConflicts && { iceConflicts: replay.iceConflicts }),
       result: {
         coverage: result.coverage,
         clips: result.clips,

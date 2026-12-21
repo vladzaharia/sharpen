@@ -35,7 +35,7 @@ def paired(
     cited: set[float] | None = None,
 ) -> set[float]:
     """A single possible wearer, with simultaneous local digit and kit readings."""
-    if not scope.assigned(number, goalie, sweater):
+    if not scope.permits_print(number, goalie, sweater):
         return set()
     # A second track with no color proof still competes, even if it was
     # occluded at the decision. Never combine fragments from different people.
@@ -113,7 +113,7 @@ def batch_scope(scope: Scope, clips: list[Record]) -> Scope:
         return scope
     disputed = set(scope.disputed)
     for clip in clips:
-        if not eligible(clip) or (scope.kind == "scrimmage" and clip["angle"] == "goalie"):
+        if not eligible(clip) or (not scope.goalies and clip["angle"] == "goalie"):
             continue
         proven = [
             t
@@ -190,7 +190,7 @@ def _identity(
         if scope.session:
             identity["sweater"] = sweater
 
-    if goalie:
+    if goalie or scope.open_ice:
         return identity
     for row in (a, b):
         unit = row.get("unit")
@@ -325,6 +325,15 @@ def consensus(
         observed = None
         if confidence >= 80 and a["observed"] == b["observed"] and a["observed"] != "unknown":
             observed = a["observed"] == "yes"
+        identity: Record = {}
+        if observed is not None and side == scope.side:
+            identity = _identity(
+                scope, frames, actors, a, b, topics[metric]["kind"] == "goalie", at
+            )
+        if scope.open_ice and "seenAt" not in identity:
+            # An unverified action cannot become a team outcome on open ice.
+            observed = None
+            identity = {}
         read: Record = {
             "side": side,
             "metric": metric,
@@ -332,6 +341,7 @@ def consensus(
             "observed": observed,
             "confidence": confidence / 100,
             "sideConfidence": min(a["sideConfidence"], b["sideConfidence"]) / 100,
+            **identity,
         }
         # The decision already agrees. Resolve the other two citations only
         # against the submitted packet, which may omit some source frames.
@@ -340,10 +350,6 @@ def consensus(
             after = frames[a["after"] - 1].at
             if 0 <= clip["start"] <= before < at < after < clip["end"]:
                 read["sequence"] = {"before": before, "after": after}
-        if observed is not None and side == scope.side:
-            read.update(
-                _identity(scope, frames, actors, a, b, topics[metric]["kind"] == "goalie", at)
-            )
         agreed[side, metric] = read
     # Recheck after uncertain identities have been removed. Unverified digits
     # cannot distinguish two supporting skaters on an otherwise conflicting entry.

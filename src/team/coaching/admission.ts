@@ -1,6 +1,7 @@
 import { fixtureSide, jerseyColors } from "../../core/jerseys";
 import { isMutationId } from "../../core/ledger";
 import { InputError } from "../../errors";
+import type { IceEvent } from "../../stick-puck/film-calendar";
 import { filmPeople } from "../film";
 import type { GameRow } from "../games";
 import { filmDateAgrees } from "../smartmatch/evidence";
@@ -15,6 +16,7 @@ import {
 import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
+import { iceAccess, iceFixture, iceRequest } from "./ice-source";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
@@ -40,6 +42,7 @@ type Sql = Pick<SqlStorage, "exec">;
 type TeamRef = { id: string; name: string };
 type Fixture = {
   id?: string;
+  sessionId?: string;
   key?: string;
   rink?: string;
   startsAt: number;
@@ -82,6 +85,7 @@ function event(
   a: CoachingActor,
   request: RunRequest,
   teams: TeamRef[],
+  ice?: IceEvent,
 ): Fixture {
   const team = sql
     .exec<{ name: string }>(
@@ -89,6 +93,7 @@ function event(
       a.teamId,
     )
     .one();
+  if (ice) return iceFixture(ice, a.teamId, team.name);
   if (request.level === "own") {
     expectVideo(typeof request.gameId === "string" && !request.fixture);
     const g = sql
@@ -265,11 +270,11 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
       .toArray()[0];
     if (existing) return existing.fixture;
   }
-  if (!g.id) {
+  if (!g.id && !g.sessionId) {
     const prior = sql
       .exec<{ fixture: string }>(
         `SELECT fixture FROM hone_jobs WHERE team_id=?1 AND game_id IS NULL
-      AND state IN('complete','reserved','running','uncertain')
+      AND level IN('medium','deep') AND state IN('complete','reserved','running','uncertain')
       AND ((?2 IS NOT NULL AND json_extract(request,'$.fixture.key')=?2)
         OR (starts_at=?3 AND ((home_ref=?4 AND away_ref=?5) OR (home_ref=?5 AND away_ref=?4))))
       ORDER BY (state='uncertain') DESC,created DESC LIMIT 1`,
@@ -284,11 +289,13 @@ function fixtureId(sql: Sql, a: CoachingActor, g: Fixture) {
   }
   // Level and requesting side never identify a distinct recording.
   const base = JSON.stringify(
-    g.id
-      ? ["game", g.id]
-      : g.key
-        ? ["league", g.key]
-        : ["scout", g.startsAt, ...[g.home.id, g.away.id].sort()],
+    g.sessionId
+      ? ["ice", g.sessionId]
+      : g.id
+        ? ["game", g.id]
+        : g.key
+          ? ["league", g.key]
+          : ["scout", g.startsAt, ...[g.home.id, g.away.id].sort()],
   );
   const revisions = sql
     .exec<{ n: number }>(
@@ -314,9 +321,27 @@ export function admit(
   teams: TeamRef[],
   commit: boolean,
   ceiling?: unknown,
+  ice?: IceEvent,
 ): Decision {
-  mediaPermission(sql, a);
+  if (ice) iceAccess(sql, a);
+  else mediaPermission(sql, a);
   const input = raw as RunRequest;
+  if (ice) {
+    expectVideo(
+      input &&
+        /^[a-f0-9]{32}$/.test(ice.id) &&
+        (ice.kind === "stick-puck" || ice.kind === "drop-in") &&
+        JSON.stringify(input) === JSON.stringify(iceRequest(input.id, ice)),
+    );
+  } else {
+    expectVideo(
+      input &&
+        typeof input === "object" &&
+        !["sessionId", "sessionKind", "personal", "openIce"].some((key) =>
+          Object.hasOwn(input, key),
+        ),
+    );
+  }
   expectVideo(
     input &&
       isMutationId(input.id) &&
@@ -328,7 +353,7 @@ export function admit(
   );
   const config = allocation(env, a.guildId, a.teamId, a.now);
   expectVideo(config, "Video processing is unavailable.");
-  const game = event(sql, a, input, teams);
+  const game = event(sql, a, input, teams, ice);
   expectVideo(
     input.skills === undefined ||
       (input.skills === true &&
@@ -339,11 +364,13 @@ export function admit(
     filmPlans[
       input.level !== "own"
         ? input.level
-        : input.skills
-          ? "skills"
-          : game.kind === "scrimmage" || game.kind === "practice"
-            ? game.kind
-            : "game"
+        : ice?.kind === "drop-in"
+          ? "game"
+          : input.skills
+            ? "skills"
+            : game.kind === "scrimmage" || game.kind === "practice"
+              ? game.kind
+              : "game"
     ];
   const seconds = game.endsAt - game.startsAt;
   expectVideo(
@@ -470,17 +497,25 @@ export function admit(
         ...(color !== undefined && { color }),
       })),
     },
-    ...(game.id
-      ? { gameId: game.id }
-      : {
-          fixture: {
-            ...(game.key && { key: game.key }),
-            home: game.home.id,
-            away: game.away.id,
-            startsAt: game.startsAt,
-            minutes: seconds / 60,
-          },
-        }),
+    ...(ice
+      ? {
+          sessionId: ice.id,
+          sessionKind: ice.kind,
+          sessionStart: ice.startsAt,
+          sessionEnd: ice.endsAt,
+          ...(!a.staff && { personal: true as const }),
+        }
+      : game.id
+        ? { gameId: game.id }
+        : {
+            fixture: {
+              ...(game.key && { key: game.key }),
+              home: game.home.id,
+              away: game.away.id,
+              startsAt: game.startsAt,
+              minutes: seconds / 60,
+            },
+          }),
   };
   // Sum the actual feed lengths, including partial blocks. The ledger's
   // duration is in ceil minutes. Every downloaded block counts separately.

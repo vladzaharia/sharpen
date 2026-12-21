@@ -34,6 +34,7 @@ export type ViewProps = {
   id: string;
   at: number;
   session?: Scrimmage;
+  openIce?: { wearer?: { number: number; color: number }; selected?: number };
   number?: string;
   playerView?: boolean;
   recap?: Film;

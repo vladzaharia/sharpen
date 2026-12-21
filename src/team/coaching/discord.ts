@@ -19,6 +19,7 @@ import {
   trainingButton,
 } from "./discord-controls";
 import { focusAction, focusButton, focusOptions } from "./discord-focus";
+import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
 import { libraryAction } from "./discord-library";
 import { planAction, sessionMenu } from "./discord-plan";
@@ -107,6 +108,7 @@ function hub(c: Training, picker: MessageRows) {
       ...(plus && c.data.scrimmages?.sessions.length
         ? [c.button("scrimmages", "Scrimmages")]
         : []),
+      ...(plus && !c.actor.review ? [c.button("ice", "Open ice")] : []),
     ),
   ];
   const game = [];
@@ -150,6 +152,15 @@ export function training(
   const rank = who.rank(teamId);
   const captain = rank === "captain" || rank === "alternate";
   const staff = target.action?.startsWith("group") === true;
+  const action = target.action?.slice(6) ?? "";
+  const ice = action === "ice" || action.startsWith("ice-");
+  function refuse(title: string, rows: MessageRows) {
+    const reply = privateReply(title, rows);
+    // Retire an expired confirmation or recording link in its private panel.
+    return ice && (i.message?.flags ?? 0) & 64
+      ? { type: 7, data: reply.data }
+      : reply;
+  }
   if (
     !isSnowflake(guildId) ||
     guildId !== core.storage.kv.get("guild-id") ||
@@ -157,7 +168,7 @@ export function training(
     !rank ||
     (staff && !captain)
   )
-    return privateReply("Training unavailable", [myGamesRow()]);
+    return refuse("Training unavailable", [myGamesRow()]);
   let c: Training | undefined;
   try {
     coachingAccess(sql, who, staff ? "gameday" : "player", teamId, false);
@@ -177,9 +188,7 @@ export function training(
       },
       captain,
     );
-    if (!c.practice.self)
-      return privateReply("Training unavailable", [myGamesRow()]);
-    const action = target.action?.slice(6) ?? "";
+    if (!c.practice.self) return refuse("Training unavailable", [myGamesRow()]);
     // Older private group messages can still have personal workout buttons.
     // Never replay the action against the player's separate plan.
     if (
@@ -214,6 +223,7 @@ export function training(
         ].includes(action),
     );
     if (!action) return hub(c, picker);
+    if (ice) return iceAction(c, action);
     const response =
       focusAction(c, action) ??
       awayAction(c, action) ??
@@ -226,7 +236,16 @@ export function training(
     return response;
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    return privateReply(
+    if (ice && c)
+      return refuse(error.discord ?? error.message, [
+        row(
+          ...(c.data.plus && !c.actor.review
+            ? [c.button("ice", "Open ice")]
+            : []),
+          c.home,
+        ),
+      ]);
+    return refuse(
       error.discord ?? error.message,
       c ? [row(c.home, c.plan)] : [myGamesRow()],
     );

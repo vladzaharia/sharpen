@@ -100,6 +100,54 @@ function surface(personal = [entry], role: Recap["role"] = "skater"): Surface {
 }
 
 describe("game film from a review", () => {
+  it("opens a matched jersey without counting it as a reviewed game or a shift", () => {
+    const p = surface([]);
+    p.data.reviews = [];
+    p.visit = vi.fn();
+    const row = {
+      id: "game-job",
+      game: "ice-job",
+      sessionId: "a".repeat(32),
+      startsAt: recent.at,
+      seconds: 3600,
+      opponent: "Drop in · West",
+      myNumber: 0,
+      myColor: 9,
+    };
+    p.data.replays = [row];
+    const html = () => renderToStaticMarkup(<PlayerReview surface={p} />);
+    expect(html()).toContain("My open ice");
+    expect(html()).toContain("#0 · Blue");
+    expect(html()).not.toMatch(/No games|Shift|Game review|Total ice/);
+    const combined = surface();
+    const total = () =>
+      renderToStaticMarkup(<PlayerReview surface={combined} />);
+    const baseline = total();
+    combined.visit = p.visit;
+    combined.data.replays = [row];
+    expect(total()).toContain("My open ice");
+    expect(total()).toContain("Overall");
+    expect(total().match(/\d+ shifts?/gi)).toEqual(
+      baseline.match(/\d+ shifts?/gi),
+    );
+    for (const entry of [
+      { myColor: 0 },
+      { myNumber: 100 },
+      { myNumber: -1 },
+      { sessionId: "" },
+    ]) {
+      p.data.replays = [{ ...row, ...entry }];
+      expect(html()).not.toContain("My open ice");
+    }
+    p.data.replays = [row];
+    p.data.plus = false;
+    expect(html()).not.toContain("My open ice");
+    p.data.plus = true;
+    p.staff = true;
+    expect(
+      renderToStaticMarkup(<PlayerReview surface={p} player={self.id} />),
+    ).not.toContain("My open ice");
+  });
   it("opens the single replay listed for that game only while access is enabled", () => {
     const props = surface();
     const data = props.data;

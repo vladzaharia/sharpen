@@ -188,6 +188,7 @@ export type AnswerSaved = {
   offer: SharpeningOffer | null;
 };
 export type IcePicked = {
+  jersey?: true;
   going: boolean;
   goalies: number;
   mine: boolean;

@@ -14,7 +14,15 @@ from vision import MAX_INPUTS
 
 NAME = re.compile(r"[a-zA-Z0-9_-]{1,80}")
 EXTRA = 40
-VISION_FIELDS = {"kind", "level", "expectedSide", "numbers", "jerseyColors", "maxClips"}
+VISION_FIELDS = {
+    "kind",
+    "level",
+    "expectedSide",
+    "numbers",
+    "jerseyColors",
+    "maxClips",
+    "openIce",
+}
 REVIEW_FIELDS = VISION_FIELDS | {"openaiMicros", "openaiKey"}
 JOB_FIELDS = REVIEW_FIELDS | {
     "screenWindows",
@@ -60,18 +68,30 @@ def decode(body: bytes) -> Record:
     return result
 
 
+def own_replay(job: Record) -> bool:
+    kind = job.get("kind")
+    return job.get("level") == "own" and (
+        kind in ("game", "playoff", "scrimmage")
+        or (kind == "practice" and job.get("openIce") is True)
+    )
+
+
 def validate(job: Record) -> Scope:
     require(job.keys() <= JOB_FIELDS)
     scope = settings(job)
+    recording = job.get("recording")
+    if scope.open_ice:
+        require(
+            job.get("archiveFirst") is True
+            and "screenWindows" in job
+            and job.get("feeds") == []
+            and isinstance(recording, dict)
+            and recording.get("view") == "pano"
+        )
     if "windowSeconds" in job:
         require(integer(job["windowSeconds"], 86400) and job["windowSeconds"] > 0)
     if "archiveFirst" in job:
-        require(
-            job["archiveFirst"] is True
-            and scope.level == "own"
-            and scope.kind in ("game", "playoff", "scrimmage")
-            and job.get("upgrade") is False
-        )
+        require(job["archiveFirst"] is True and own_replay(job) and job.get("upgrade") is False)
     credentials(job)
     topics()
     limit = job["maxClips"]
@@ -129,14 +149,7 @@ def validate(job: Record) -> Scope:
             and (
                 "panorama" not in feed or (feed["angle"] == "rink" and feed["panorama"] is True)
             )
-            and (
-                feed["angle"] == "rink"
-                or (
-                    feed["angle"] == "goalie"
-                    and scope.kind != "scrimmage"
-                    and scope.level == "own"
-                )
-            )
+            and (feed["angle"] == "rink" or (feed["angle"] == "goalie" and scope.goalies))
             and numeric(feed["offset"], -1800, seconds)
             and integer(feed["seconds"], 14400)
             and feed["seconds"] > 0
@@ -152,7 +165,6 @@ def validate(job: Record) -> Scope:
         )
         return scope
 
-    recording = job.get("recording")
     if recording is not None:
         require(
             isinstance(recording, dict)

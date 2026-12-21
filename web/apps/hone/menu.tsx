@@ -1,5 +1,6 @@
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import {
+  CalendarClock,
   ChartNoAxesColumn,
   ClipboardList,
   Dumbbell,
@@ -18,6 +19,7 @@ const overview = [
   ["hub", "Overview", LayoutDashboard],
   ["findings", "Findings", ChartNoAxesColumn],
   ["coaching", "Coaching", ClipboardList],
+  ["ice", "Open ice", CalendarClock],
 ] as const;
 const training = [
   ["onice", TRAINING_TITLES.onice, Route],

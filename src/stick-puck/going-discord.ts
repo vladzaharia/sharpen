@@ -10,6 +10,7 @@ import {
   GOING_GONE,
   GOING_STARTED,
   goingTo,
+  ICE_JERSEY,
   KIND_NAMES,
   NOT_GOING,
   PICKS_UNCHANGED,
@@ -22,6 +23,7 @@ import { escapeMarkdown, keepOrder } from "../discord-layout";
 import { privateMessage, privateReply, richMessage } from "../discord-ui";
 import { componentEmoji, textEmoji } from "../emojis";
 import type { Interaction, Message, MessageRows } from "../protocol";
+import { suggestSweater } from "../team/coaching/ice-source";
 import { refusalRows } from "../team/dm";
 import { type ArenaWeek, pickState } from "./arena-week";
 import {
@@ -75,6 +77,7 @@ export function goingMessage(
   date?: string,
   notice?: string,
   kind: SessionKind = "stick-puck",
+  member?: Pick<Interaction, "guild_id" | "member">,
 ): Message {
   const prefix = PREFIX[kind];
   const area = spSettings(core.storage.sql).area;
@@ -166,7 +169,13 @@ export function goingMessage(
   const line = mine.size
     ? `${textEmoji("answer_in")} ${goingTo(mine.size)}`.trim()
     : NOT_GOING;
-  const message = richMessage(name, [line], keepOrder(rows));
+  const lines = [line];
+  if (
+    mine.size > goalies.size &&
+    suggestSweater(core, member?.guild_id, userId, member?.member?.roles)
+  )
+    lines.push(ICE_JERSEY);
+  const message = richMessage(name, lines, keepOrder(rows));
   return kind === "drop-in" ? labelRoleSelects(message) : message;
 }
 
@@ -248,7 +257,7 @@ export function routeGoing(core: Core, i: Interaction, userId: string): object {
     return refuse(i, gate.refusal, gate.rinkId, kind, area);
   const { week, options } = gate;
   const open = (day?: string, notice?: string) =>
-    goingMessage(core, monday, rinkId, userId, now, day, notice, kind);
+    goingMessage(core, monday, rinkId, userId, now, day, notice, kind, i);
   if (opens) return privateMessage(open());
   const values = i.data?.values ?? [];
   if (action === "going-day" || action === "dropin-day")

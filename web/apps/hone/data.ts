@@ -18,6 +18,7 @@ export type Screen =
   | "example"
   | "prep"
   | "scrimmages"
+  | "ice"
   | "replays"
   | "review"
   | "players"

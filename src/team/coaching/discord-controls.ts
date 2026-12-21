@@ -125,7 +125,12 @@ export class Training {
       | { scout: string; key: Metric }
       | { matchup: string }
       | { example: string; key: string }
-      | { reel: string; replay: number }
+      | { ice: string }
+      | {
+          reel: string;
+          replay: number;
+          jersey?: { number: number; color: number };
+        }
       | { session: number | string }
       | { scrimmage: string; number?: number; replay?: number }
       | "replays"
@@ -176,10 +181,20 @@ export class Training {
       url.searchParams.set("section", "example");
       url.searchParams.set("game", section.example);
       url.searchParams.set("detail", section.key);
+    } else if ("ice" in section) {
+      check(this.data.plus && !this.actor.review);
+      url.searchParams.set("section", "ice");
+      url.searchParams.set("detail", section.ice);
     } else if ("reel" in section) {
       url.searchParams.set("section", "replays");
       url.searchParams.set("game", section.reel);
       url.searchParams.set("replay", String(section.replay));
+      if (section.jersey) {
+        check(this.data.plus && !this.actor.review);
+        const { number, color } = section.jersey;
+        url.searchParams.set("perspective", "player");
+        url.searchParams.set("detail", `${number}.${color}`);
+      }
     } else if ("focus" in section) {
       url.searchParams.set("section", "focus");
       url.searchParams.set("detail", section.focus);
@@ -227,7 +242,7 @@ export class Training {
 
   // Workshop.handle wraps the entire press. The nested ledger protects a
   // duplicate delivery without caching a roster, plan, review or old grant.
-  private once(write: () => void) {
+  once(write: () => void) {
     const { teamId, userId, staff } = this.actor;
     const { core, i } = this.context;
     runMutation(

@@ -11,6 +11,7 @@ import { lineupSettings } from "../smartmatch/method";
 import { type DraftRoster, draftLabels } from "../smartmatch/reasons";
 import { type GameLine, gameLines } from "../stats";
 import { type Evidence, reviewEvidence } from "./evidence";
+import { iceReviewSql } from "./ice-sql";
 import { linkedFixture, resolvedOpponent } from "./identity";
 import { learningState, practiceOrder } from "./learning";
 import type { Learning, StudyKits } from "./learning-types";
@@ -389,14 +390,23 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
       const kits = kitChoices(sql, a);
       if (kits.length) data.studyKits = kits;
     }
-    if (report && !a.staff && a.personId)
+    if (report && !a.staff && a.personId) {
+      // A released and later reclaimed jersey can produce identical findings.
+      // Never allow a stale confirmation to remove the newer match.
+      const dates = gameDates(report.personal, reviews).map((g) => g.id);
+      const sessions = dates.filter((id) => id.startsWith("ice-"));
+      if (sessions.length) {
+        for (const row of sql.exec<{ game: string; revision: number }>(
+          `SELECT ${iceReviewSql} game,j.revision FROM hone_jobs j
+           WHERE j.team_id=? AND j.level='own' AND j.game_id IS NULL
+             AND j.id IN (SELECT substr(value,5) FROM json_each(?))`,
+          a.teamId,
+          JSON.stringify(sessions),
+        ))
+          snapshots.set(row.game, [row.revision]);
+      }
       data.reviewVersions = Object.fromEntries(
-        [
-          ...new Set([
-            ...gameDates(report.personal, reviews).map((g) => g.id),
-            ...snapshots.keys(),
-          ]),
-        ].map((id) => [
+        [...new Set([...dates, ...snapshots.keys()])].map((id) => [
           id,
           sha256Hex(
             new TextEncoder().encode(
@@ -414,6 +424,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
           ).slice(0, 24),
         ]),
       );
+    }
     if (a.staff) {
       data.notes = sql
         .exec<{ game: string; title: string; at: number; note: string }>(

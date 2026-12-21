@@ -28,7 +28,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, skating?:boolean, scouting?:boolean, openIce?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -425,6 +425,7 @@ export async function mockHone(
     archive,
     skating,
     scouting,
+    openIce,
     legacyLogs,
     learning,
     goalie,
@@ -651,6 +652,19 @@ export async function mockHone(
         seconds: final.endsAt - final.startsAt,
       },
     ];
+  }
+  if (openIce && !staff && data.plus) {
+    data.replays?.push({
+      id: "game-10000000-0000-4000-8000-000000000002",
+      game: "ice-10000000-0000-4000-8000-000000000002",
+      kind: "practice",
+      opponent: "Stick and Puck · Paper Lake Arena",
+      sessionId: "a".repeat(32),
+      myNumber: 85,
+      myColor: 14,
+      startsAt: now - 10800,
+      seconds: 3600,
+    });
   }
   if (learning && archive) {
     const s = data.scrimmages?.sessions[0];

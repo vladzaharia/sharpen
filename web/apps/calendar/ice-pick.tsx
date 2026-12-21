@@ -8,7 +8,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { FULL, GOALIES_FULL, IM_GOING, SKATERS_FULL } from "../../../src/copy";
+import {
+  FULL,
+  GOALIES_FULL,
+  ICE_JERSEY,
+  IM_GOING,
+  SKATERS_FULL,
+} from "../../../src/copy";
 import {
   gameSheet,
   publicRinkPath,
@@ -150,11 +156,13 @@ function PickSheet({
     // read as the other app, and useAct retains the request id for Retry.
     if (result.ok) {
       onClose();
+      const reminder =
+        result.data.mine && result.data.jersey ? ` · ${ICE_JERSEY}` : "";
       toast(
         result.data.mine
           ? result.data.as
-            ? `Going · ${iceRole(result.data.as)}`
-            : "Going"
+            ? `Going · ${iceRole(result.data.as)}${reminder}`
+            : `Going${reminder}`
           : "Pick removed",
         "neutral",
         scope,

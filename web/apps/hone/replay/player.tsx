@@ -247,6 +247,7 @@ export function Player({
   clip,
   review,
   session,
+  openIce,
   number,
   playerView,
   recap,
@@ -494,8 +495,14 @@ export function Player({
     unavailable,
   );
   const skater = session?.skaters.find((s) => String(s.number) === number);
-  const mine = own ? (session ? session.myNumber : recap?.number) : undefined;
-  const myColor = session?.myColor;
+  const mine = own
+    ? session
+      ? session.myNumber
+      : openIce
+        ? openIce.wearer?.number
+        : recap?.number
+    : undefined;
+  const myColor = session?.myColor ?? openIce?.wearer?.color;
   const viewer = useMemo(
     () => (mine === undefined ? undefined : { number: mine, color: myColor }),
     [mine, myColor],
@@ -506,10 +513,10 @@ export function Player({
       personalJersey(
         list,
         catalog,
-        report?.number,
-        session ? viewer : undefined,
+        openIce ? mine : report?.number,
+        session || openIce ? viewer : undefined,
       ),
-    [list, catalog, report?.number, session, viewer],
+    [list, catalog, report?.number, session, viewer, openIce, mine],
   );
   // A return from practice restores only an available choice. Initial
   // resolution must never seek, interrupt playback or override a manual pick.
@@ -521,8 +528,12 @@ export function Player({
         catalog.has(saved)
         ? saved
         : undefined;
-    return playerView ? grounded : undefined;
-  }, [bookmark?.chart?.selection, catalog, playerView, grounded]);
+    if (playerView && openIce?.selected !== undefined)
+      return catalog.get(openIce.selected)?.length
+        ? openIce.selected
+        : undefined;
+    return playerView || openIce ? grounded : undefined;
+  }, [bookmark?.chart?.selection, catalog, playerView, grounded, openIce]);
   const shirt = selection === undefined ? suggested : (selection ?? undefined);
   const [picked, choose] = useState<{ number: number; local: number }>();
   const pickJersey = useCallback(
