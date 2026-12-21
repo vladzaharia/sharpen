@@ -58,6 +58,15 @@ export type Coverage = {
   sampledFrames: number;
   mode: "full" | "clips";
   intervals: { start: number; end: number }[];
+  /** A timed sample is never a continuous census, even with a full recording. */
+  screening?: {
+    windows: number;
+    frames: number;
+    reviewed: number;
+    reviewedFrames: number;
+    reviewedSeconds: number;
+    audited: number;
+  };
 };
 export type Read = {
   side: Side;
@@ -100,10 +109,20 @@ export type AnalysisResult = {
   coverage: Coverage;
   clips: ReviewedClip[];
   reviewed: number;
+  /** Independent checks, omitted when every primary review was checked. */
+  crossChecks?: number;
   usage: BudgetUsage;
+  screening?: ScreenReceipt;
 };
+/** Internal settlement only. The public coverage projection excludes both meters. */
+export type ScreenReceipt = Omit<
+  NonNullable<Coverage["screening"]>,
+  "reviewed"
+> &
+  Pick<BudgetUsage, "openaiMicros" | "anthropicMicros">;
 export type VideoJob = {
   replayOnly?: true;
+  additionalReviews?: number;
   id: string;
   gameId: string | null;
   title: string;

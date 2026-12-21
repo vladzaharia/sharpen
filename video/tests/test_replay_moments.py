@@ -106,7 +106,10 @@ class ReplayMoments(unittest.TestCase):
         saved = deepcopy(result)
         self.assertEqual(self.export(result, v.clip), [self.expected])
         self.assertEqual((result, v.clip), (saved, original))
-        self.assertEqual([c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
+        self.assertEqual(
+            [c[0] for c in v.calls],
+            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+        )
 
         # Agreeing on the coaching decision cannot resolve a disputed exposure.
         v.answers(vote(cue, event=event), vote(cue, event=dict(event, frames=[2, 4, 5])))
@@ -120,7 +123,7 @@ class ReplayMoments(unittest.TestCase):
         pictures(v.root, self.clip)
         skipped = dict(proposal("dark"), quality=64, inputIndex=0)
         options = request(
-            kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=72000
+            kind="scrimmage", maxClips=2, openaiMicros=36000, anthropicMicros=3600
         )
         self.scope = settings(options)
         offered = [skipped, self.clip]
@@ -149,7 +152,8 @@ class ReplayMoments(unittest.TestCase):
                     replay_moments(paid, offered, self.scope, self.replay, [0, 0, 0]), []
                 )
                 self.assertEqual(
-                    [c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+                    [c[0] for c in v.calls],
+                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
                 )
 
     def test_game_playoff_and_scrimmage_landmarks_need_no_actor_or_read(self) -> None:
@@ -162,6 +166,20 @@ class ReplayMoments(unittest.TestCase):
             with self.subTest(level=level, kind=kind):
                 self.scope = settings(request(level=level, kind=kind))
                 self.assertEqual(self.export(self.paid, self.clip), [])
+
+    def test_one_check_can_support_a_read_and_highlight_only_on_the_same_cut(self) -> None:
+        other = proposal("other")
+        result = dict(self.paid, reviewed=2, crossChecks=1, clips=[{"id": "cut"}])
+        self.assertEqual(self.export(result, self.clip, other), [self.expected])
+        result["clips"] = [{"id": "other"}]
+        self.assertEqual(self.export(result, self.clip, other), [])
+        self.assertEqual(
+            self.export(dict(result, crossChecks=2), self.clip, other), [self.expected]
+        )
+        for invalid in (0, True, None, 0.5, 3):
+            with self.subTest(invalid=invalid):
+                changed = dict(self.paid, reviewed=2, crossChecks=invalid)
+                self.assertEqual(self.export(changed, self.clip, other), [])
 
     def test_only_one_anonymous_landmark_per_paid_original(self) -> None:
         other = proposal("other")
@@ -288,8 +306,10 @@ class GeneratedLandmarks(unittest.TestCase):
                     done = execute(root, job)
                 self.assertEqual(done["state"], "complete", done)
                 self.assertEqual((done["reviewed"], done["clips"]), (1, []))
+                self.assertNotIn("crossChecks", done)
                 self.assertEqual(
-                    [c[0] for c in v.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+                    [c[0] for c in v.calls],
+                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
                 )
                 export.assert_called_once()
                 reviewed, (clip,), _, replay, sources = export.call_args.args

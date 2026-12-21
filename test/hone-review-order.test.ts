@@ -11,6 +11,7 @@ import {
 import type { Core } from "../src/core/module";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
+import { getBudget } from "../src/team/coaching/budget";
 import { lifecycle } from "../src/team/coaching/jobs";
 import type { Runtime } from "../src/team/coaching/resources";
 import { reviewOrder } from "../src/team/coaching/review-order";
@@ -40,14 +41,14 @@ const clubs = [
   { id: '["club","south"]', name: "South" },
 ] as const;
 
-function runtime(downloads = 32): Runtime {
+function runtime(downloads = 32, fixedMicros = 0): Runtime {
   const rules = ["t", "u"].flatMap((teamId) =>
     ["2030-01", "2030-02"].map((month) => ({
       guildId,
       teamId,
       month,
       verified: true,
-      fixedMicros: 0,
+      fixedMicros,
       subscriptionMicros: 0,
       perGameMicros: 10_000,
       perDownloadMicros: 2_000,
@@ -225,6 +226,53 @@ it("keeps prices inside the Workshop for the full captain flow with a funded tea
     });
   });
 });
+
+it("funds one detailed pair in each pool right up to the protected monthly reserve", () =>
+  run(({ sql, submit, receipts }) => {
+    // One hour, two recording blocks, one attempt and 113 batches per provider.
+    const base = 615_000 + 14_000 + 112_500 + 2 * 113 * 1_500;
+    const perGame = base + 18_000 + 1_800;
+    const fixed = 80_000_000 - 2 * perGame;
+    const team = own();
+    const opponent = scout(1);
+    for (const request of [team, opponent]) {
+      // Two more in fixed costs leave each pool one microdollar short.
+      expect(() =>
+        submit([request], undefined, captain, runtime(32, fixed + 2)),
+      ).toThrowError(expect.objectContaining({ code: "budget" }));
+    }
+    receipts();
+    const env = runtime(32, fixed);
+    for (const request of [team, opponent]) {
+      const { result } = submit([request], undefined, captain, env);
+      expect(result.games).toMatchObject([{ clips: 1 }]);
+      const { dispatch } = submit([request], result.confirmation, captain, env);
+      expect(dispatch).toMatchObject([
+        {
+          quote: {
+            clips: 1,
+            screenWindows: 450,
+            openaiMicros: 187_500,
+            anthropicMicros: 171_300,
+            totalMicros: 1_100_300,
+          },
+        },
+      ]);
+    }
+    expect(getBudget(sql, captain.teamId, now)).toMatchObject({
+      limitMicros: 100_000_000,
+      reserveMicros: 20_000_000,
+      spentMicros: fixed,
+      heldMicros: 2 * perGame,
+      availableMicros: 0,
+      own: { availableMicros: 0 },
+      scout: { availableMicros: 0 },
+    });
+    expect(() => submit([scout(2)], undefined, captain, env)).toThrowError(
+      expect.objectContaining({ code: "budget" }),
+    );
+    receipts(team.id, opponent.id);
+  }));
 
 it("previews one team game without a hold and dispatches once across Workshop restarts", async () => {
   const request = own();

@@ -12,7 +12,7 @@ from typing import Any
 from unittest.mock import patch
 
 from reviewer import ReviewError, review
-from reviewer.providers import ANTHROPIC, OPENAI, SONNET, TERRA
+from reviewer.providers import ANTHROPIC, HAIKU, OPENAI, TERRA
 
 Record = dict[str, Any]
 
@@ -64,11 +64,11 @@ def vote(*reads: Record, **changes: object) -> Record:
 
 class ReviewerTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.enterContext(
-            patch("socket.create_connection", side_effect=AssertionError("network"))
-        )
+        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Match the processor's canonical directory even if TMPDIR itself
+        # is a symlink. Relative frame and clip paths still reject symlinks.
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.options: Record = {
             "openaiKey": "test-openai",
             "anthropicKey": "test-anthropic",
@@ -86,7 +86,7 @@ class ReviewerTests(unittest.TestCase):
             ],
             "maxClips": 1,
             "openaiMicros": 18000,
-            "anthropicMicros": 36000,
+            "anthropicMicros": 1800,
         }
         self.clip: Record = {
             "id": "private-clip",
@@ -109,15 +109,14 @@ class ReviewerTests(unittest.TestCase):
                     "side": "home",
                     "sideEvidence": [-1, 1],
                     "numberEvidence": [-1, 1],
-                    "observations": [
-                        {"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)
-                    ],
+                    "observations": [{"at": t, "box": [0.1, 0.1, 0.1, 0.2]} for t in (-1, 0, 1)],
                 }
             )
         self.images([-1, 0, 1])
         self.calls: list[tuple[str, dict[str, str], Record]] = []
         self.responses: dict[str, Record] = {
             OPENAI + "/input_tokens": {"object": "response.input_tokens", "input_tokens": 2431},
+            ANTHROPIC + "/count_tokens": {"input_tokens": 2340},
             OPENAI: {
                 "model": TERRA,
                 "status": "completed",
@@ -125,7 +124,7 @@ class ReviewerTests(unittest.TestCase):
                 "output": [{"type": "message", "content": [{"type": "output_text"}]}],
             },
             ANTHROPIC: {
-                "model": SONNET,
+                "model": HAIKU,
                 "stop_reason": "end_turn",
                 "usage": {"input_tokens": 2340, "output_tokens": 240},
                 "content": [{"type": "text"}],
@@ -161,11 +160,21 @@ class ReviewerTests(unittest.TestCase):
         )
         result = self.run_review()
         self.assertEqual(
-            [c[0] for c in self.calls], [OPENAI + "/input_tokens", OPENAI, ANTHROPIC]
+            [c[0] for c in self.calls],
+            [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
         )
-        count, oa, ant = self.calls
+        count, oa, check, ant = self.calls
         self.assertEqual(oa[2]["model"], TERRA)
-        self.assertEqual(ant[2]["model"], SONNET)
+        self.assertEqual(ant[2]["model"], HAIKU)
+        self.assertEqual(ant[2]["thinking"], {"type": "disabled"})
+        self.assertEqual(ant[2]["speed"], "standard")
+        self.assertEqual(ant[2]["service_tier"], "standard_only")
+        self.assertEqual(ant[2]["inference_geo"], "global")
+        self.assertEqual(check[1], ant[1])
+        self.assertEqual(
+            check[2],
+            {k: ant[2][k] for k in ("model", "messages", "thinking", "output_config")},
+        )
         self.assertFalse(oa[2]["store"])
         self.assertEqual(oa[2]["prompt_cache_options"], {"mode": "explicit"})
         self.assertEqual(oa[2]["max_output_tokens"], 600)
@@ -201,7 +210,7 @@ class ReviewerTests(unittest.TestCase):
             {
                 "reviewed": 1,
                 "openaiMicros": 3931,
-                "anthropicMicros": 7080,
+                "anthropicMicros": 354,
                 "clips": [
                     {
                         "id": "private-clip",
@@ -231,9 +240,9 @@ class ReviewerTests(unittest.TestCase):
     def test_only_attributable_competitive_evidence(self) -> None:
         for key in ("jerseyColors",):
             self.assertFalse(
-                review(
-                    [self.clip], self.root, {**self.options, key: None}, transport=self.send
-                )["reviewed"]
+                review([self.clip], self.root, {**self.options, key: None}, transport=self.send)[
+                    "reviewed"
+                ]
             )
         self.options["jerseyColors"]["away"] = self.options["jerseyColors"]["home"]
         self.assertFalse(self.run_review()["reviewed"])
@@ -349,7 +358,7 @@ class ReviewerTests(unittest.TestCase):
             ({"openaiKey": ""}, "missing_key"),
             ({"anthropicKey": "bad\nsecret"}, "missing_key"),
             ({"openaiMicros": 17999}, "insufficient_budget"),
-            ({"anthropicMicros": 35999}, "insufficient_budget"),
+            ({"anthropicMicros": 1799}, "insufficient_budget"),
             ({"openaiMicros": True}, "invalid_options"),
             ({"jerseyColors": {"home": "private-address"}}, "invalid_colors"),
             ({"maxClips": 193}, "invalid_options"),
@@ -392,7 +401,7 @@ class ReviewerTests(unittest.TestCase):
         self.images([-1, -0.75, -0.5, 0, 0.25, 0.5, 1, 1.5], 1280, 720)
         self.clip["quality"] = 65
         self.run_review()
-        body = self.calls[2][2]
+        body = self.calls[3][2]
         content = body["messages"][0]["content"]
         self.assertGreaterEqual(len(content) - 1, 4)
         self.assertLess(len(content) - 1, 8)
@@ -407,15 +416,15 @@ class ReviewerTests(unittest.TestCase):
         self.assertLessEqual(len(text) + 1024 + (46 * 26 + 32) * (len(content) - 1), 15000)
 
     def test_exact_limits_and_duplicate_clip(self) -> None:
-        self.options.update(maxClips=2, openaiMicros=36000, anthropicMicros=72000)
+        self.options.update(maxClips=2, openaiMicros=36000, anthropicMicros=3600)
         self.responses[OPENAI + "/input_tokens"]["input_tokens"] = 15000
         for provider in (OPENAI, ANTHROPIC):
             self.responses[provider]["usage"] = {"input_tokens": 15000, "output_tokens": 600}
         result = review([self.clip, self.clip], self.root, self.options, transport=self.send)
         self.assertEqual(result["openaiMicros"], 18000)
-        self.assertEqual(result["anthropicMicros"], 36000)
+        self.assertEqual(result["anthropicMicros"], 1800)
         self.assertEqual(result["reviewed"], 1)
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
 
     def test_count_overflow_stops_before_generation(self) -> None:
         self.responses[OPENAI + "/input_tokens"]["input_tokens"] = 15001
@@ -426,7 +435,9 @@ class ReviewerTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
 
     def test_timeout_keeps_hold_and_never_retries(self) -> None:
-        for index, url in enumerate((OPENAI + "/input_tokens", OPENAI, ANTHROPIC)):
+        for index, url in enumerate(
+            (OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC)
+        ):
             self.calls.clear()
 
             def failing(
@@ -440,9 +451,9 @@ class ReviewerTests(unittest.TestCase):
             with self.subTest(provider=url), self.assertRaises(ReviewError) as caught:
                 review([self.clip], self.root, self.options, transport=failing)
             error = caught.exception
-            self.assertEqual(error.uncertain, index != 0)
-            self.assertEqual(error.code, "unknown_debit" if index else "preflight_failed")
-            self.assertEqual(error.openaiMicros, 3931 if index == 2 else 0)
+            self.assertEqual(error.uncertain, url in (OPENAI, ANTHROPIC))
+            self.assertEqual(error.code, "unknown_debit" if index % 2 else "preflight_failed")
+            self.assertEqual(error.openaiMicros, 3931 if index >= 2 else 0)
             self.assertEqual(error.anthropicMicros, 0)
             self.assertNotIn("private", str(error))
             self.assertEqual(len(self.calls), index + 1)
@@ -455,11 +466,19 @@ class ReviewerTests(unittest.TestCase):
             (ANTHROPIC, {"stop_reason": "refusal"}),
         ):
             with self.subTest(url=url), patch.dict(self.responses[url], change):
+                self.calls.clear()
                 result = self.run_review()
                 self.assertEqual(
                     result,
-                    {"clips": [], "reviewed": 1, "openaiMicros": 3931, "anthropicMicros": 7080},
+                    {
+                        "clips": [],
+                        "reviewed": 1,
+                        **({"crossChecks": 0} if url == OPENAI else {}),
+                        "openaiMicros": 3931,
+                        "anthropicMicros": 0 if url == OPENAI else 354,
+                    },
                 )
+                self.assertEqual(len(self.calls), 2 if url == OPENAI else 4)
 
     def test_unverifiable_or_excess_usage_is_uncertain(self) -> None:
         for url, change in (
@@ -494,7 +513,7 @@ class ReviewerTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "invalid_response")
         self.assertFalse(caught.exception.uncertain)
         self.assertEqual(caught.exception.openaiMicros, 3931)
-        self.assertEqual(caught.exception.anthropicMicros, 7080)
+        self.assertEqual(caught.exception.anthropicMicros, 354)
 
     def test_no_redirect_or_retry_on_network_error(self) -> None:
         with patch("http.client.HTTPSConnection") as https:
@@ -503,7 +522,7 @@ class ReviewerTests(unittest.TestCase):
             with self.assertRaises(ReviewError) as caught:
                 review([self.clip], self.root, self.options)
             self.assertEqual(caught.exception.code, "preflight_failed")
-            https.assert_called_once_with("api.openai.com", timeout=60)
+            https.assert_called_once_with("api.openai.com", timeout=30)
             conn.request.assert_called_once()
             conn.close.assert_called_once()
 
@@ -512,10 +531,10 @@ class ReviewerTests(unittest.TestCase):
         self.assertEqual([r["metric"] for r in self.reads()], ["touch"])
 
     def test_prior_meters_survive_an_uncertain_second_packet(self) -> None:
-        self.options.update(maxClips=2, openaiMicros=36000, anthropicMicros=72000)
+        self.options.update(maxClips=2, openaiMicros=36000, anthropicMicros=3600)
 
         def send(url: str, headers: dict[str, str], body: Record) -> Record:
-            if len(self.calls) == 5:
+            if len(self.calls) == 7:
                 raise ReviewError("private-transport-detail")
             return self.send(url, headers, body)
 
@@ -530,4 +549,4 @@ class ReviewerTests(unittest.TestCase):
         self.assertTrue(error.uncertain)
         self.assertEqual(error.code, "unknown_debit")
         self.assertEqual(error.openaiMicros, 7862)
-        self.assertEqual(error.anthropicMicros, 7080)
+        self.assertEqual(error.anthropicMicros, 354)

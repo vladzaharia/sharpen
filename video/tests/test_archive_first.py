@@ -8,6 +8,11 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import DEFAULT, Mock, patch
 
+from test_panorama import _movie
+from test_processor import FEED, START, Local, Offline, answer, request
+from test_processor_charges import authorize, pending, quoted, recording
+from test_replay_encoder import decode, inspect, synthetic
+
 import vision
 from livebarn import Quote, Recording
 from processor.contract import JobError
@@ -18,10 +23,6 @@ from processor.report import publish
 from reviewer import review
 from reviewer.contract import Record, Scope
 from reviewer.providers import ANTHROPIC, OPENAI, Transport
-from test_panorama import _movie
-from test_processor import FEED, START, Local, Offline, answer, request
-from test_processor_charges import authorize, pending, quoted, recording
-from test_replay_encoder import decode, inspect, synthetic
 from vision.index import coverage
 
 PANO = {**FEED, "panorama": True}
@@ -190,12 +191,18 @@ class ArchiveFirstTests(Offline):
                     ],
                 )
                 self.assertEqual(result["reviewed"], 1)
-                self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (1900, 3800))
+                # A home-side read is out of scope in a skater-only scrimmage.
+                self.assertEqual(
+                    (result["openaiMicros"], result["anthropicMicros"]),
+                    (1900, 0 if kind == "scrimmage" else 190),
+                )
                 self.assertFalse(result["coverage"]["complete"])
                 self.assertEqual(result["coverage"]["intervals"], [{"start": 0, "end": 4}])
                 if kind == "scrimmage":
+                    self.assertEqual(result["crossChecks"], 0)
                     self.assertEqual(result["clips"], [])
                 else:
+                    self.assertNotIn("crossChecks", result)
                     (clip,) = result["clips"]
                     self.assertEqual(api.call("GET", "/clip/" + clip["id"])[0], 200)
                 self.assertEqual(api.run(job), 202)
@@ -225,7 +232,9 @@ class ArchiveFirstTests(Offline):
             self.client.return_value.download.assert_called_once()
             self.review.assert_not_called()
 
-    def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(self) -> None:
+    def test_uploaded_pano_preserves_only_the_scheduled_exposures_without_findings(
+        self,
+    ) -> None:
         job = request(
             archiveFirst=True,
             endsAt=START + 2,
@@ -270,7 +279,7 @@ class ArchiveFirstTests(Offline):
                     "unknown_debit" if uncertain else "invalid_response",
                     downloads=1,
                     first=1900,
-                    second=0 if uncertain else 3800,
+                    second=0 if uncertain else 190,
                     uncertain=uncertain,
                 )
                 self.assert_replay(api, result, mapped=True, duration=4)
@@ -278,12 +287,17 @@ class ArchiveFirstTests(Offline):
                 self.assertEqual(api.status(), result)
                 self.client.return_value.download.assert_called_once()
                 calls = [call.args[0] for call in transport.call_args_list]
-                self.assertEqual(calls, [OPENAI + "/input_tokens", OPENAI, ANTHROPIC])
+                self.assertEqual(
+                    calls,
+                    [OPENAI + "/input_tokens", OPENAI, ANTHROPIC + "/count_tokens", ANTHROPIC],
+                )
 
     def test_interrupted_map_write_leaves_only_the_silent_master(self) -> None:
         snapshots = []
 
-        def interrupt(index: Record, rows: list[Observation], dest: Path, *, pano: bool) -> None:
+        def interrupt(
+            index: Record, rows: list[Observation], dest: Path, *, pano: bool
+        ) -> None:
             (dest / "0.json").write_bytes(b"[")
             snapshots.append(playback(api))
             raise OSError("private map error")
@@ -306,13 +320,15 @@ class ArchiveFirstTests(Offline):
             result: Record, offered: list[Record], root: Path, out: Path, scope: Scope
         ) -> None:
             (clip,) = publish(result, offered, root, out, scope)
-            staged.append(((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"])))
+            staged.append(
+                ((out / clip["id"]).is_file(), api.call("GET", "/clip/" + clip["id"]))
+            )
             raise OSError("private publish error")
 
         with self.service() as api, patch("processor.job.publish", side_effect=interrupt):
             result = self.upload(api, request(archiveFirst=True), self.film)
             self.assertEqual(staged, [(True, (404, b""))])
-            self.assert_failed(api, result, "processing_failed", first=1900, second=3800)
+            self.assert_failed(api, result, "processing_failed", first=1900, second=190)
             self.assert_replay(api, result, mapped=False)
 
     def test_first_pair_deadline_reserves_delivery_before_even_token_preflight(self) -> None:
@@ -345,22 +361,22 @@ class ArchiveFirstTests(Offline):
             feeds=[FEED, {**PANO, "offset": 15}],
             maxClips=2,
             openaiMicros=36000,
-            anthropicMicros=72000,
+            anthropicMicros=3600,
         )
         with (
             self.service() as api,
             patch("processor.job.monotonic", return_value=1000),
-            patch("reviewer.monotonic", side_effect=[1055, 1056]) as clock,
+            patch("reviewer.monotonic", side_effect=[1055, 1055, 1055, 1055, 1056]) as clock,
         ):
             transport = self.use_transport()
             self.assertEqual(api.call("PUT", "/input/1", self.pano), (204, b""))
             result = self.upload(api, job, self.film)
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(len(self.review.call_args.args[0]), 2)
-            self.assertEqual(clock.call_count, 2)
-            self.assertEqual(transport.call_count, 3)
+            self.assertEqual(clock.call_count, 5)
+            self.assertEqual(transport.call_count, 4)
             self.assertEqual((result["reviewed"], len(result["clips"])), (1, 1))
-            self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (1900, 3800))
+            self.assertEqual((result["openaiMicros"], result["anthropicMicros"]), (1900, 190))
             self.assertEqual(
                 result["replay"]["parts"],
                 [{"start": 0, "seconds": 4, "plain": True}, {"start": 15, "seconds": 4}],
@@ -388,7 +404,9 @@ class ArchiveFirstTests(Offline):
             self.assertEqual((result["reviewed"], result["clips"]), (0, []))
             self.assert_replay(api, result, mapped=False)
 
-    def test_archive_rejects_scouting_practice_or_malformed_options_before_analysis(self) -> None:
+    def test_archive_rejects_scouting_practice_or_malformed_options_before_analysis(
+        self,
+    ) -> None:
         jobs = [
             request(archiveFirst=True, kind="practice"),
             request(archiveFirst=True, level="medium"),
@@ -401,7 +419,9 @@ class ArchiveFirstTests(Offline):
             for i, job in enumerate(jobs):
                 with self.subTest(case=i), self.service() as api:
                     result = self.upload(api, job, self.film)
-                    self.assert_failed(api, result, "invalid_job", archived=False, committed=False)
+                    self.assert_failed(
+                        api, result, "invalid_job", archived=False, committed=False
+                    )
             scan.assert_not_called()
             self.client.assert_not_called()
             self.review.assert_not_called()
@@ -420,7 +440,9 @@ class ArchiveFirstTests(Offline):
         with patch("vision.process") as scan:
             with self.service() as api:
                 result = self.upload(api, job, self.pano[:32])
-                self.assert_failed(api, result, "invalid_video", archived=False, committed=False)
+                self.assert_failed(
+                    api, result, "invalid_video", archived=False, committed=False
+                )
             with self.service() as api, patch("processor.replay._verify", side_effect=reject):
                 split = request(archiveFirst=True, feeds=[PANO, {**FEED, "offset": 10}])
                 self.assertEqual(api.call("PUT", "/input/1", self.film), (204, b""))
@@ -444,7 +466,9 @@ class ArchiveFirstTests(Offline):
                 patch("vision.process", wraps=vision.process, side_effect=observe),
             ):
                 snapshots.clear()
-                job = request(archiveFirst=True, endsAt=START + 4, feeds=[feed], jerseyColors=None)
+                job = request(
+                    archiveFirst=True, endsAt=START + 4, feeds=[feed], jerseyColors=None
+                )
                 result = self.upload(api, job, self.film)
                 self.assertEqual(snapshots, [({"state": "running"}, (404, b""), (404, b""))])
                 self.assertEqual(result["state"], "complete", result)

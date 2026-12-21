@@ -18,13 +18,17 @@ from pathlib import Path
 from threading import Event, Thread
 from unittest.mock import patch
 
+from test_panorama import _movie
+
 import reviewer
 import vision
 from processor.server import Server
+from reviewer import review
 from reviewer.contract import Record
-from reviewer.providers import ANTHROPIC, OPENAI, SONNET, TERRA
+from reviewer.providers import ANTHROPIC, HAIKU, OPENAI, TERRA
 
 START = 1_800_000_000
+EMPTY = {"state": "empty", "protocol": 2}
 AUTH = "Bearer processor-test"
 FEED = {"offset": 0, "angle": "rink", "seconds": 4}
 
@@ -47,7 +51,7 @@ def request(**fields: object) -> Record:
         "downloads": 0,
         "upgrade": False,
         "openaiMicros": 18000,
-        "anthropicMicros": 36000,
+        "anthropicMicros": 1800,
         "openaiKey": "mock-first",
         "anthropicKey": "mock-second",
         **fields,
@@ -90,7 +94,7 @@ def synthetic(path: Path, rate: str = "10") -> bytes:
 
 
 def answer(url: str, headers: dict[str, str], body: Record) -> Record:
-    if url == OPENAI + "/input_tokens":
+    if url in (OPENAI + "/input_tokens", ANTHROPIC + "/count_tokens"):
         return {"input_tokens": 1400}
     metric = "scout0" if "Own side is none" in json.dumps(body) else "touch"
     text = json.dumps(
@@ -125,7 +129,7 @@ def answer(url: str, headers: dict[str, str], body: Record) -> Record:
         return {
             "usage": usage,
             "stop_reason": "end_turn",
-            "model": SONNET,
+            "model": HAIKU,
             "content": [{"type": "text", "text": text}],
         }
     raise AssertionError("unexpected transport")
@@ -177,8 +181,12 @@ class Offline(unittest.TestCase):
 
     def setUp(self) -> None:
         self.enterContext(patch.dict(os.environ, {"HONE_YOLOX_PATH": ""}))
+        # HTTPServer.server_bind otherwise does a reverse DNS lookup even for loopback.
+        self.enterContext(patch("socket.getfqdn", return_value="localhost"))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("network")))
-        self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
+        self.enterContext(
+            patch("socket.create_connection", side_effect=AssertionError("network"))
+        )
         self.login = self.enterContext(
             patch("processor.media.sign_in", return_value="test-session")
         )
@@ -215,14 +223,15 @@ class Offline(unittest.TestCase):
 class HTTPTests(Offline):
     def test_real_vision_and_reviewer_mute_the_clip_and_strip_private_fields(self) -> None:
         with self.service() as api:
-            self.assertEqual(api.status(), {"state": "empty"})
+            self.assertEqual(api.status(), EMPTY)
             self.assertEqual(api.call("PUT", "/input/0", self.film)[0], 204)
             self.assertEqual(api.run(request()), 202)
             result = api.finish()
             self.assertEqual(result["state"], "complete", result)
             self.assertEqual(result["reviewed"], 1, result)
+            self.assertNotIn("crossChecks", result)
             self.assertEqual(result["openaiMicros"], 1900)
-            self.assertEqual(result["anthropicMicros"], 3800)
+            self.assertEqual(result["anthropicMicros"], 190)
             self.assertFalse(result["cache"])
             self.assertEqual(result["coverage"]["seconds"], 4)
             self.assertFalse(result["coverage"]["complete"])
@@ -250,6 +259,68 @@ class HTTPTests(Offline):
             )
             self.assertEqual(api.call("GET", "/cache")[0], 404)
 
+    def test_only_candidates_get_a_second_count_and_paid_review(self) -> None:
+        calls: list[str] = []
+
+        def send(url: str, headers: dict[str, str], body: Record, *, outcome: str) -> Record:
+            calls.append(url)
+            reply = answer(url, headers, body)
+            if url == OPENAI and calls.count(OPENAI) == 1:
+                block = reply["output"][0]["content"][0]
+                if outcome == "refusal":
+                    block["type"] = "refusal"
+                elif outcome == "malformed":
+                    block["text"] = "{"
+                else:
+                    block["text"] = json.dumps({**json.loads(block["text"]), "reads": []})
+            return reply
+
+        # Shifted copies of one feed are deduplicated before review.
+        with tempfile.TemporaryDirectory() as directory:
+            other = Path(directory) / "second.mp4"
+            _movie(other, size="640:320", count=40)
+            films = [self.film, other.read_bytes()]
+        for outcome, count in (("empty", 1), ("refusal", 1), ("malformed", 1), ("empty", 2)):
+            with self.subTest(outcome=outcome, count=count), self.service() as api:
+                calls.clear()
+                self.review.side_effect = partial(
+                    review, transport=partial(send, outcome=outcome)
+                )
+                job = request(
+                    feeds=[{**FEED, "offset": 15 * i} for i in range(count)],
+                    maxClips=count,
+                    openaiMicros=18000 * count,
+                    anthropicMicros=1800 * count,
+                )
+                for i in range(count):
+                    self.assertEqual(api.call("PUT", f"/input/{i}", films[i])[0], 204)
+                self.assertEqual(api.run(job), 202)
+                result = api.finish()
+                expected = [OPENAI + "/input_tokens", OPENAI] * count
+                if count == 2:
+                    expected.extend([ANTHROPIC + "/count_tokens", ANTHROPIC])
+                self.assertEqual(calls, expected)
+                self.assertEqual(result["openaiMicros"], 1900 * count)
+                self.assertEqual(result["anthropicMicros"], 190 * (count - 1))
+                if outcome == "malformed":
+                    self.assertEqual(
+                        (result["state"], result["error"]), ("failed", "invalid_response")
+                    )
+                    self.assertFalse(result["uncertain"])
+                    continue
+                self.assertEqual(result["state"], "complete", result)
+                self.assertEqual(result["reviewed"], count)
+                self.assertEqual(result["crossChecks"], count - 1)
+                self.assertNotIn("highlights", result)
+                offered = self.review.call_args.args[0]
+                self.assertEqual(len(offered), count)
+                self.assertEqual(
+                    [c["id"] for c in result["clips"]], [c["id"] for c in offered[1:]]
+                )
+                self.assertEqual(api.run(job), 202)
+                self.assertEqual(api.status(), result)
+                self.assertEqual(calls, expected)
+
     def test_authentication_and_no_request_logs(self) -> None:
         output = io.StringIO()
         with self.service() as api, redirect_stderr(output):
@@ -267,7 +338,7 @@ class HTTPTests(Offline):
                 )
             for path in ("/clip/../cache", "/clip/%2F", "/clip/" + "a" * 81, "/status?private"):
                 self.assertEqual(api.call("GET", path)[0], 404)
-            self.assertEqual(api.status(), {"state": "empty"})
+            self.assertEqual(api.status(), EMPTY)
         self.assertEqual(output.getvalue(), "")
 
     def test_rejects_bad_lengths_indices_and_json_without_starting(self) -> None:
@@ -278,7 +349,8 @@ class HTTPTests(Offline):
                 api.call("PUT", "/cache", b"", **{"Content-Length": str(257 * 1024**2)})[0], 413
             )
             self.assertEqual(
-                api.call("PUT", "/input/0", b"", **{"Content-Length": str(8 * 1024**3 + 1)})[0], 413
+                api.call("PUT", "/input/0", b"", **{"Content-Length": str(8 * 1024**3 + 1)})[0],
+                413,
             )
             self.assertEqual(
                 api.call("PUT", "/input/0", b"", **{"Transfer-Encoding": "chunked"})[0], 400

@@ -7,12 +7,13 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+from test_processor import FEED, START, Local, Offline, request, synthetic
+
 import reviewer
 import vision
 from livebarn import Block, LiveBarnError, Quote, Recording, plan_blocks
 from processor.job import execute
 from reviewer.contract import Record
-from test_processor import FEED, START, Local, Offline, request, synthetic
 from vision.media import probe
 
 
@@ -61,7 +62,7 @@ class ChargeTests(Offline):
             recording(downloads=0),
             recording(startsAt=START - 1),
             recording(openaiMicros=17999),
-            recording(anthropicMicros=35999),
+            recording(anthropicMicros=1799),
             recording(openaiKey="bad key"),
             recording(upgrade=True),
             recording(kind="scrimmage", numbers=[{"number": 1, "goalie": True}]),
@@ -262,10 +263,10 @@ class ChargeTests(Offline):
         failed = reviewer.ReviewError("unknown_debit", uncertain=True)
         failed.openaiMicros = 1900
         known = reviewer.ReviewError("invalid_response")
-        known.openaiMicros, known.anthropicMicros = 1200, 2000
+        known.openaiMicros, known.anthropicMicros = 1200, 100
         for error, first, second, uncertain in (
             (failed, 1900, 0, True),
-            (known, 1200, 2000, False),
+            (known, 1200, 100, False),
             (RuntimeError("private input"), 0, 0, True),
         ):
             self.review.side_effect = error

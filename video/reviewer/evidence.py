@@ -284,6 +284,20 @@ def _index(
     return _consistent(result, scope.session)
 
 
+def candidates(
+    answer: Record, scope: Scope, topics: dict[str, Record], angle: str, count: int
+) -> dict[tuple[str, str], Record]:
+    if (
+        answer.get("phase") != ("drill" if scope.kind == "practice" else "live")
+        or not integer(answer.get("quality"), 100)
+        or answer["quality"] < 65
+        or not integer(answer.get("relevance"), 100)
+        or answer["relevance"] < 75
+    ):
+        return {}
+    return _index(answer, scope, topics, angle, count)
+
+
 def consensus(
     scope: Scope,
     clip: Record,
@@ -295,17 +309,8 @@ def consensus(
 ) -> Record | None:
     if first is None or second is None:
         return None
-    for answer in (first, second):
-        if (
-            answer.get("phase") != ("drill" if scope.kind == "practice" else "live")
-            or not integer(answer.get("quality"), 100)
-            or answer["quality"] < 65
-            or not integer(answer.get("relevance"), 100)
-            or answer["relevance"] < 75
-        ):
-            return None
-    left = _index(first, scope, topics, clip["angle"], len(frames))
-    right = _index(second, scope, topics, clip["angle"], len(frames))
+    left = candidates(first, scope, topics, clip["angle"], len(frames))
+    right = candidates(second, scope, topics, clip["angle"], len(frames))
     agreed: dict[tuple[str, str], Record] = {}
     for (side, metric), a in left.items():
         b = right.get((side, metric))

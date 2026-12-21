@@ -484,6 +484,9 @@ export function admit(
     minutes: Math.max(1, Math.ceil(duration / 60)),
     feeds: 1,
     gamesRemaining: remaining,
+    // One shared clock, even when camera feeds overlap. A cached upgrade
+    // can examine only the retained cuts from the previous pass.
+    ...(!old && { screenWindows: Math.ceil(seconds / 8) }),
     // The ledger subtracts already reviewed clips from this fixture total.
     // Only count extras the processor actually saved in the private packet.
     ...(old && {

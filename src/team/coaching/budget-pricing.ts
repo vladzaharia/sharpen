@@ -93,8 +93,23 @@ export function checkedConfig(
 
 const ceilings = { quick: 0, medium: 40, deep: 60, own: 192 } as const;
 const blockMinutes = 30;
-const openaiPacket = 18_000;
-const anthropicPacket = 36_000;
+// Reserve 15,000 input and 600 output tokens for Terra and a possible
+// independent Haiku check. Issued holds keep their original totals.
+export const openaiPacket = 18_000;
+export const anthropicPacket = 1_800;
+export const previousPacket = 36_000;
+// Each provider gets up to 12,000 input and 600 output tokens per four windows.
+export const screeningBatch = 1_500;
+
+// Only an already issued, unscreened reservation can use the former tariff.
+// Determine this from the original server-side hold, never the processor.
+export function legacyFilmHold(quote: BudgetQuote) {
+  return (
+    quote.screenWindows === undefined &&
+    quote.clips > 0 &&
+    quote.anthropicMicros === quote.clips * previousPacket
+  );
+}
 
 export function checkedRequest(r: BudgetRequest): BudgetRequest {
   checkId(r.teamId);
@@ -103,10 +118,19 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
   if (typeof r.level !== "string" || !Object.hasOwn(ceilings, r.level))
     throw new BudgetError("invalid");
   const { teamId, jobId, fixtureId, level, minutes, feeds, downloads } = r;
-  const { rankedClips = ceilings[level], gamesRemaining = 1 } = r;
+  const {
+    rankedClips = ceilings[level],
+    gamesRemaining = 1,
+    screenWindows,
+  } = r;
   for (const count of [minutes, feeds, downloads, rankedClips, gamesRemaining])
     checkNumber(count, 1_000_000);
   if (!gamesRemaining || minutes * feeds > 1_000_000)
+    throw new BudgetError("invalid");
+  if (
+    screenWindows !== undefined &&
+    (!whole(screenWindows, 1800) || !screenWindows)
+  )
     throw new BudgetError("invalid");
   return {
     teamId,
@@ -118,6 +142,7 @@ export function checkedRequest(r: BudgetRequest): BudgetRequest {
     downloads,
     rankedClips,
     gamesRemaining,
+    ...(screenWindows !== undefined && { screenWindows }),
   };
 }
 
@@ -206,19 +231,37 @@ export function priceBudget(
   const recordingMicros = recordingCost(config, downloads);
   const pool = own ? budget.own : budget.scout;
   const perGame = Math.floor(pool.availableMicros / gamesRemaining);
-  const room = perGame - processingMicros - attemptMicros - recordingMicros;
-  if (room < 0) throw new BudgetError("budget");
+  // Reserve the full game for both screeners before sizing detailed reviews.
+  const screenWindows = upgrade ? undefined : request.screenWindows;
+  const screening =
+    screenWindows === undefined
+      ? 0
+      : Math.ceil(screenWindows / 4) * screeningBatch;
+  const room =
+    perGame -
+    processingMicros -
+    attemptMicros -
+    recordingMicros -
+    2 * screening;
+  const openai = Math.floor(left.openaiMicros / gamesRemaining) - screening;
+  const anthropic =
+    Math.floor(left.anthropicMicros / gamesRemaining) - screening;
+  if (room < 0 || openai < 0 || anthropic < 0) throw new BudgetError("budget");
 
-  // One synthesis per fixture. Both providers review the same ranked decisions.
-  const openai = Math.floor(left.openaiMicros / gamesRemaining);
-  const anthropic = Math.floor(left.anthropicMicros / gamesRemaining);
-  const fixed = upgrade && reuse.summary ? 0 : own ? 350_000 : 65_000;
+  // Only legacy fixtures reserve synthesis. A screened Medium already routed
+  // every candidate in its cache, even when it reviewed no strong clips.
+  const fixed =
+    screening || reuse?.screenWindows || reuse?.summary
+      ? 0
+      : own
+        ? 350_000
+        : 65_000;
   const eligible = Math.max(
     0,
     Math.min(ceilings[level], request.rankedClips ?? ceilings[level]) -
       (reuse?.clips ?? 0),
   );
-  if (upgrade && !eligible) throw new BudgetError("evidence");
+  if ((upgrade || screening) && !eligible) throw new BudgetError("evidence");
   const funded = eligible > 0 && room >= fixed && openai >= fixed;
   const clips = funded
     ? Math.min(
@@ -228,15 +271,15 @@ export function priceBudget(
         Math.floor(anthropic / anthropicPacket),
       )
     : 0;
-  // No new acquisition or processing is needed for a cached fixture.
-  if (upgrade && !clips) throw new BudgetError("budget");
+  // A routing pass alone cannot produce a review.
+  if ((upgrade || screening) && !clips) throw new BudgetError("budget");
   const summary = funded && fixed > 0;
   const usage = {
     processingMicros,
     recordingMicros,
     attemptMicros,
-    openaiMicros: (summary ? fixed : 0) + clips * openaiPacket,
-    anthropicMicros: clips * anthropicPacket,
+    openaiMicros: screening + (summary ? fixed : 0) + clips * openaiPacket,
+    anthropicMicros: screening + clips * anthropicPacket,
     footageMinutes,
     downloads,
     downloadMinutes,
@@ -250,6 +293,7 @@ export function priceBudget(
     ...usage,
     totalMicros: totalCost(usage),
     clips,
+    ...(screenWindows !== undefined && { screenWindows }),
     summary,
     upgrade,
     duplicate: false,

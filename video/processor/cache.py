@@ -112,12 +112,16 @@ def _exposures(row: Record, start: int, at: int, end: int) -> None:
             and movie.parent.name == row["id"]
             and movie.name == "clip.mp4"
             and all(
-                f["path"] == str(movie.with_name(f"frame-{i}.jpg")) for i, f in enumerate(stills, 1)
+                f["path"] == str(movie.with_name(f"frame-{i}.jpg"))
+                for i, f in enumerate(stills, 1)
             )
         )
     times = [_micros(frame["at"]) for frame in stills]
     require(
-        start <= times[0] and times[-1] < end and times == sorted(set(times)) and at in times[1:-1]
+        start <= times[0]
+        and times[-1] < end
+        and times == sorted(set(times))
+        and at in times[1:-1]
     )
     if "timeBase" in row or any("pts" in f for f in stills):
         # Vision trims the movie on the first selected PTS. Compare relative
@@ -126,7 +130,9 @@ def _exposures(row: Record, start: int, at: int, end: int) -> None:
         require(isinstance(base, str) and re.fullmatch(r"[1-9]\d{0,9}(/[1-9]\d{0,9})?", base))
         tick = Fraction(base) * US
         pts = [frame["pts"] for frame in stills]
-        require(times[0] == start and all(type(p) is int for p in pts) and pts == sorted(set(pts)))
+        require(
+            times[0] == start and all(type(p) is int for p in pts) and pts == sorted(set(pts))
+        )
         for p, t in zip(pts, times, strict=True):
             native = start + (p - pts[0]) * tick
             # Subtracting two millisecond-rounded stamps costs at most 1ms.
@@ -151,7 +157,9 @@ def retained_candidates(
     try:
         stop, spans = _retained(replay, sources)
         originals = {c["id"]: c for c in offered}
-        if len(originals) != len(offered) or len({c["id"] for c in published}) != len(published):
+        if len(originals) != len(offered) or len({c["id"] for c in published}) != len(
+            published
+        ):
             return []
         contexts: list[_Span] = []
         for clip in published:
@@ -164,7 +172,8 @@ def retained_candidates(
                 and (
                     "inputIndex" not in clip
                     or (
-                        integer(clip["inputIndex"], MAX_INPUTS - 1) and clip["inputIndex"] == source
+                        integer(clip["inputIndex"], MAX_INPUTS - 1)
+                        and clip["inputIndex"] == source
                     )
                 )
                 and ("reads" not in clip or (isinstance(clip["reads"], list) and clip["reads"]))
@@ -174,7 +183,9 @@ def retained_candidates(
     except (JobError, KeyError, TypeError):
         return []
 
-    ids = Counter(c["id"] for c in pending if isinstance(c, dict) and isinstance(c.get("id"), str))
+    ids = Counter(
+        c["id"] for c in pending if isinstance(c, dict) and isinstance(c.get("id"), str)
+    )
     result = []
     for candidate in pending:
         try:
@@ -199,7 +210,14 @@ def retained_candidates(
 
 def _binding(job: Record, scope: Scope) -> str:
     # Legacy suffixes were packed before replay permissions were known.
-    fields = ["retained-v1", job["startsAt"], job["endsAt"], scope.kind, scope.side, scope.colors]
+    fields = [
+        "retained-v1",
+        job["startsAt"],
+        job["endsAt"],
+        scope.kind,
+        scope.side,
+        scope.colors,
+    ]
     return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()
 
 
@@ -290,6 +308,14 @@ def pack(
             continue
         row = {k: clip[k] for k in CLIP_FIELDS}
         row.update(quality=clip["quality"], times=times, kits=kits)
+        # Only nominate an existing, validated still. Never cache a screening clock or vote.
+        screen = clip.get("screenAt")
+        if (
+            clip.get("route") == "ranked"
+            and numeric(screen, times[0], times[-1])
+            and screen in times
+        ):
+            row["rankedFrame"] = times.index(screen)
         rows.append(row)
         files.update(parts)
         room -= size
@@ -312,7 +338,9 @@ def _directory(path: Path) -> int:
     with path.open("rb") as stream:
         stream.seek(-_DIRECTORY.size - 20, 2)
         require(not stream.read(20).startswith(b"PK\x06\x07"))
-        tag, disk, start, count, total, length, offset, comment = _DIRECTORY.unpack(stream.read())
+        tag, disk, start, count, total, length, offset, comment = _DIRECTORY.unpack(
+            stream.read()
+        )
     require(
         tag == b"PK\x05\x06"
         and disk == start == comment == 0
@@ -402,7 +430,10 @@ def _unpack(path: Path, root: Path, job: Record, scope: Scope) -> tuple[Record, 
                     }
                 )
             _check_movie(folder / "clip.mp4", row)
-            frames(clip, root)
+            stills = frames(clip, root)
+            index = row.get("rankedFrame")
+            if integer(index, len(stills) - 1):
+                clip.update(route="ranked", screenAt=stills[index].at)
             clips.append(clip)
         require(not names)
         return report, clips

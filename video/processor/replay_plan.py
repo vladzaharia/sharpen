@@ -183,6 +183,16 @@ def _windows(job: Record, clips: list[Record], seconds: float) -> list[Span]:
     return windows
 
 
+def context_seconds(job: Record, clips: list[Record]) -> float:
+    """Maximum footage to encode, using the exact replay authorization rules."""
+    seconds = job["endsAt"] - job["startsAt"]
+    total = stop = 0
+    for start, end in sorted(_windows(job, clips, seconds)):
+        total += max(0, end - max(start, stop))
+        stop = max(stop, end)
+    return total / US
+
+
 def _split(clock: Clock, start: int, end: int) -> list[Part]:
     times = clock.times
     first = max(clock.lower_bound(start), bisect_left(times, start))
@@ -223,7 +233,12 @@ def plan(inputs: list[Record], job: Record, clips: list[Record]) -> tuple[float,
             continue
         for clock in clocks:
             if any(a <= lo and hi <= b for a, b in clock.coverage):
-                if ranges and lo not in edges and ranges[-1][0] is clock and ranges[-1][2] == lo:
+                if (
+                    ranges
+                    and lo not in edges
+                    and ranges[-1][0] is clock
+                    and ranges[-1][2] == lo
+                ):
                     lo = ranges.pop()[1]
                 ranges.append((clock, lo, hi))
                 require(len(ranges) <= MAX_PARTS, "output_limit")

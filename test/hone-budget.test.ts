@@ -156,8 +156,8 @@ describe("Hone+ monthly commitments", () => {
         clips: 7,
         summary: true,
         openaiMicros: 476_000,
-        anthropicMicros: 252_000,
-        totalMicros: 2_217_725,
+        anthropicMicros: 12_600,
+        totalMicros: 1_978_325,
       });
       expect(getBudget(sql, teamId, now, rates)).toMatchObject({
         heldMicros: 0,
@@ -188,17 +188,18 @@ describe("Hone+ monthly commitments", () => {
       expect(quote({ level: "own", rankedClips: 900 }).clips).toBe(192);
       expect(quote({ level: "medium" }).clips).toBe(40);
       expect(quote({ level: "deep" }).clips).toBe(60);
-      expect(quote({ level: "own", gamesRemaining: 5 }).clips).toBe(127);
-      expect(quote({ level: "deep", gamesRemaining: 20 }).clips).toBe(21);
-      expect(quote({ level: "own", gamesRemaining: 5, feeds: 2 }).clips).toBe(
-        116,
+      expect(quote({ level: "own", gamesRemaining: 5 }).clips).toBe(192);
+      expect(quote({ level: "own", gamesRemaining: 10 }).clips).toBe(146);
+      expect(quote({ level: "deep", gamesRemaining: 20 }).clips).toBe(59);
+      expect(quote({ level: "own", gamesRemaining: 10, feeds: 2 }).clips).toBe(
+        114,
       );
       expect(quote({ rankedClips: 4 })).toMatchObject({
         clips: 4,
         openaiMicros: 137_000,
-        anthropicMicros: 144_000,
+        anthropicMicros: 7_200,
       });
-      expect(quote({}, { ...config, anthropicMicros: 71_999 }).clips).toBe(1);
+      expect(quote({}, { ...config, anthropicMicros: 3_599 }).clips).toBe(1);
       expect(quote({}, { ...config, openaiMicros: 100_999 }).clips).toBe(1);
       expect(quote({}, { ...config, openaiMicros: 64_999 })).toMatchObject({
         clips: 0,
@@ -296,7 +297,7 @@ describe("Workshop budget ledger", () => {
       const rates = {
         ...config,
         openaiMicros: 469_000,
-        anthropicMicros: 108_000,
+        anthropicMicros: 5_400,
       };
       const first = holdBudget(
         sql,
@@ -306,12 +307,12 @@ describe("Workshop budget ledger", () => {
       );
       expect(first).toMatchObject({
         openaiMicros: 386_000,
-        anthropicMicros: 72_000,
+        anthropicMicros: 3_600,
       });
       expect(holdBudget(sql, other, now, rates)).toMatchObject({
         clips: 1,
         openaiMicros: 83_000,
-        anthropicMicros: 36_000,
+        anthropicMicros: 1_800,
       });
       const next = { ...job, jobId: "next", fixtureId: "third" };
       expect(quoteBudget(sql, next, now, rates)).toMatchObject({
@@ -324,13 +325,13 @@ describe("Workshop budget ledger", () => {
           ...job,
           completed: true,
           clips: 1,
-          actual: { ...first, openaiMicros: 200_000, anthropicMicros: 36_000 },
+          actual: { ...first, openaiMicros: 200_000, anthropicMicros: 1_800 },
         },
         now,
       );
       expect(getBudget(sql, teamId, now, rates).remaining).toMatchObject({
         openaiMicros: 186_000,
-        anthropicMicros: 36_000,
+        anthropicMicros: 1_800,
       });
       expect(quoteBudget(sql, next, now, rates)).toMatchObject({
         summary: true,
@@ -541,8 +542,8 @@ describe("Workshop budget ledger", () => {
         recordingMicros: 0,
         processingMicros: 0,
         openaiMicros: 360_000,
-        anthropicMicros: 720_000,
-        totalMicros: 1_192_500,
+        anthropicMicros: 36_000,
+        totalMicros: 508_500,
       });
       expect(
         holdBudget(sql, { ...deep, jobId: "reverse" }, now, rates),
@@ -735,13 +736,13 @@ describe("Hone+ meter reconciliation", () => {
         sql,
         {
           ...job,
-          actual: { ...held, openaiMicros: 100_000, anthropicMicros: 200_000 },
+          actual: { ...held, openaiMicros: 100_000, anthropicMicros: 10_000 },
           completed: true,
           clips: 8,
         },
         now,
       );
-      expect(receipt).toMatchObject({ clips: 8, totalMicros: 1_054_640 });
+      expect(receipt).toMatchObject({ clips: 8, totalMicros: 864_640 });
       const deeper = holdBudget(
         sql,
         { ...job, jobId: "deep", level: "deep", rankedClips: 13 },

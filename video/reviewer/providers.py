@@ -1,4 +1,4 @@
-"""One bounded Responses request and one Messages request per admitted packet."""
+"""One Responses review and, only for candidates, an independent Messages check."""
 
 from __future__ import annotations
 
@@ -15,10 +15,17 @@ from .packet import INPUT_LIMIT, OUTPUT_LIMIT, Packet, encode
 OPENAI = "https://api.openai.com/v1/responses"
 ANTHROPIC = "https://api.anthropic.com/v1/messages"
 TERRA = "gpt-6.1-terra"
-SONNET = "claude-sonnet-5-5"
+HAIKU = "claude-haiku-5-5"
+
+
+def economy_cost(inputs: int, outputs: int) -> int:
+    # Standard short context at $0.10/$0.50 per million. Round up once per call.
+    return (inputs + 5 * outputs + 9) // 10
+
+
 # Standard, uncached USD millionths per token, including image and reasoning tokens.
 OPENAI_LIMIT = INPUT_LIMIT + OUTPUT_LIMIT * 5
-ANTHROPIC_LIMIT = INPUT_LIMIT * 2 + OUTPUT_LIMIT * 10
+ANTHROPIC_LIMIT = economy_cost(INPUT_LIMIT, OUTPUT_LIMIT)
 Transport = Callable[[str, dict[str, str], Record], Record]
 
 
@@ -33,7 +40,8 @@ def post(url: str, headers: dict[str, str], body: Record) -> Record:
     # Fixed first-party HTTPS destinations. One request, no proxy, redirects,
     # SDK retries, files, persisted assistant state or credential discovery.
     target = urlsplit(url)
-    connection = http.client.HTTPSConnection(target.netloc, timeout=60)
+    timeout = 30 if url in (OPENAI + "/input_tokens", ANTHROPIC + "/count_tokens") else 60
+    connection = http.client.HTTPSConnection(target.netloc, timeout=timeout)
     try:
         connection.request("POST", target.path, encode(body), headers)
         response = connection.getresponse()
@@ -98,18 +106,62 @@ def _requests(packet: Packet) -> tuple[Record, Record]:
             "text": {"format": dict(fmt, name="hockey", strict=True)},
         },
         {
-            "model": SONNET,
+            "model": HAIKU,
             "messages": [{"role": "user", "content": ant_content}],
-            "max_tokens": OUTPUT_LIMIT,
-            "service_tier": "standard_only",
-            "thinking": {"type": "between_tools"},
-            "output_config": {"effort": "high", "format": fmt},
+            "thinking": {"type": "disabled"},
+            "output_config": {"format": fmt},
         },
     )
 
 
+def check_count(result: Record, model: str, limit: int) -> None:
+    if (
+        not isinstance(result, dict)
+        or result.get("model", model) != model
+        or result.get("error") is not None
+        or "input_tokens" not in result
+    ):
+        raise ReviewError("preflight_failed")
+    count = result["input_tokens"]
+    if not integer(count, limit) or not count:
+        raise ReviewError("packet_limit")
+
+
+def _zeros(fields: Record) -> bool:
+    return isinstance(fields, dict) and all(integer(n, 0) for n in fields.values())
+
+
+def standard_usage(usage: Record, *, openai: bool) -> None:
+    total = usage["input_tokens"] + usage["output_tokens"]
+    if (
+        type(usage.get("total_tokens", total)) is not int
+        or usage.get("total_tokens", total) != total
+    ):
+        raise ValueError
+    if openai:
+        details = usage.get("input_tokens_details", {})
+        if (
+            not integer(details.get("cached_tokens", 0), 0)
+            or not integer(details.get("cache_write_tokens", 0), 0)
+            or not _zeros(details.get("cache_write_tokens_details", {}))
+        ):
+            raise ValueError
+    elif (
+        usage.get("service_tier", "standard") != "standard"
+        or usage.get("speed", "standard") != "standard"
+        or usage.get("inference_geo", "global") != "global"
+        or not integer(usage.get("cache_read_input_tokens", 0), 0)
+        or not integer(usage.get("cache_creation_input_tokens", 0), 0)
+        or not _zeros(usage.get("cache_creation", {}))
+        or not _zeros(usage.get("server_tool_use", {}))
+    ):
+        raise ValueError
+
+
 def _meter(response: Record, model: str) -> int:
     usage = response["usage"]
+    if model not in (TERRA, HAIKU):
+        raise ValueError
     if response.get("model") != model and not (
         model == TERRA and response["model"].startswith(TERRA + "-")
     ):
@@ -117,18 +169,12 @@ def _meter(response: Record, model: str) -> int:
     inputs, outputs = usage["input_tokens"], usage["output_tokens"]
     if not integer(inputs, INPUT_LIMIT) or not inputs or not integer(outputs, OUTPUT_LIMIT):
         raise ReviewError("usage_exceeded", uncertain=True)
+    standard_usage(usage, openai=model == TERRA)
     if model == TERRA:
-        details = usage.get("input_tokens_details", {})
-        if details.get("cached_tokens", 0) or details.get("cache_write_tokens", 0):
-            raise ValueError
         if response.get("service_tier", "default") != "default":
             raise ValueError
         return inputs + 5 * outputs
-    if usage.get("cache_read_input_tokens", 0) or usage.get("cache_creation_input_tokens", 0):
-        raise ValueError
-    if usage.get("service_tier", "standard") != "standard":
-        raise ValueError
-    return 2 * inputs + 10 * outputs
+    return economy_cost(inputs, outputs)
 
 
 def _answer(response: Record, model: str) -> Record | None:
@@ -156,9 +202,15 @@ def _answer(response: Record, model: str) -> Record | None:
 class Meters:
     openai: int = 0
     anthropic: int = 0
+    checks: int = 0
 
     def ask(
-        self, packet: Packet, options: Record, send: Transport
+        self,
+        packet: Packet,
+        options: Record,
+        send: Transport,
+        remaining: Callable[[int], None],
+        candidate: Callable[[Record], bool],
     ) -> tuple[Record | None, Record | None]:
         if (
             self.openai + OPENAI_LIMIT > options["openaiMicros"]
@@ -169,14 +221,17 @@ class Meters:
             raise ReviewError("packet_limit")
         first, second = credentials(options)
         oa, ant = _requests(packet)
-        # Do not extrapolate Terra pricing from another model's patch multiplier.
-        # Count the identical multimodal input and schema before either generation.
-        try:
-            count = send(OPENAI + "/input_tokens", first, oa)["input_tokens"]
-        except Exception:  # noqa: BLE001 - hide any provider transport details
-            raise ReviewError("preflight_failed") from None
-        if not integer(count, INPUT_LIMIT) or not count:
-            raise ReviewError("packet_limit")
+
+        # Count the exact images, instructions and schema before each generation.
+        # Neither reader sees screening votes or the other reader's answer.
+        def count(url: str, headers: dict[str, str], body: Record) -> None:
+            try:
+                reply = send(url, headers, body)
+            except Exception:  # noqa: BLE001 - hide any provider transport details
+                raise ReviewError("preflight_failed") from None
+            check_count(reply, body["model"], INPUT_LIMIT)
+
+        count(OPENAI + "/input_tokens", first, oa)
         # Explicit mode with no breakpoints avoids the separate cache-write fee.
         request = dict(
             oa,
@@ -185,16 +240,51 @@ class Meters:
             service_tier="default",
             prompt_cache_options={"mode": "explicit"},
         )
+
+        def paid(
+            url: str, headers: dict[str, str], body: Record, model: str
+        ) -> tuple[Record, int]:
+            try:
+                response = send(url, headers, body)
+                return response, _meter(response, model)
+            except Exception as exc:
+                if (
+                    isinstance(exc, ReviewError)
+                    and exc.code == "usage_exceeded"
+                    and exc.uncertain
+                ):
+                    raise
+                raise ReviewError("unknown_debit", uncertain=True) from None
+
+        # Check outside the transport exception guard. Expiring between
+        # requests is a known partial charge, never a missing receipt.
+        remaining(162)
+        a, charge = paid(OPENAI, first, request, TERRA)
+        self.openai += charge
         try:
-            a = send(OPENAI, first, request)
-            self.openai += _meter(a, TERRA)
-            b = send(ANTHROPIC, second, ant)
-            self.anthropic += _meter(b, SONNET)
-        except Exception as exc:
-            if isinstance(exc, ReviewError) and exc.code == "usage_exceeded" and exc.uncertain:
-                raise
-            raise ReviewError("unknown_debit", uncertain=True) from None
+            primary = _answer(a, TERRA)
+        except (KeyError, IndexError, ValueError, TypeError, RecursionError):
+            raise ReviewError("invalid_response") from None
+        # No second request (even a token count) when no independent answer
+        # could support publication. Do not treat silence as agreement.
+        if options.get("pairedReview") is not True and (
+            primary is None or not candidate(primary)
+        ):
+            return primary, None
+        remaining(98)
+        count(ANTHROPIC + "/count_tokens", second, ant)
+        remaining(65)
+        check = dict(
+            ant,
+            max_tokens=OUTPUT_LIMIT,
+            service_tier="standard_only",
+            speed="standard",
+            inference_geo="global",
+        )
+        b, charge = paid(ANTHROPIC, second, check, HAIKU)
+        self.anthropic += charge
+        self.checks += 1
         try:
-            return _answer(a, TERRA), _answer(b, SONNET)
+            return primary, _answer(b, HAIKU)
         except (KeyError, IndexError, ValueError, TypeError, RecursionError):
             raise ReviewError("invalid_response") from None

@@ -269,7 +269,7 @@ class Publication(unittest.TestCase):
             "upgrade": False,
             "maxClips": 1,
             "openaiMicros": 18_000,
-            "anthropicMicros": 36_000,
+            "anthropicMicros": 1_800,
         }
         if early:
             job["archiveFirst"] = True

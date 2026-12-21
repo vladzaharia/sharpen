@@ -18,13 +18,15 @@ def replay_moments(
 ) -> list[Record]:
     """Only an own-team replay gets team-level markers, even when there was no coaching read."""
     raw = result.get("highlights")
+    checks = result.get("crossChecks", result.get("reviewed"))
     if (
         scope.level != "own"
         or scope.kind == "practice"
         or not isinstance(raw, list)
         or not raw
         or not integer(result.get("reviewed"), len(offered))
-        or len(raw) > result["reviewed"]
+        or not integer(checks, result["reviewed"])
+        or len(raw) > checks
     ):
         return []
     try:
@@ -32,6 +34,7 @@ def replay_moments(
         sources_by_id = {row["id"]: row for row in offered}
         if len(sources_by_id) != len(offered):
             return []
+        reported = {row["id"] for row in result.get("clips", [])}
         clips: set[str] = set()
         hits: list[Record] = []
         for h in raw:
@@ -41,6 +44,8 @@ def replay_moments(
             if not isinstance(key, str) or key in clips or h["kind"] not in KINDS:
                 return []
             clips.add(key)
+            if len(clips | reported) > checks:
+                return []
             original = sources_by_id[key]
             src = original["inputIndex"]
             if not integer(src, MAX_INPUTS - 1):

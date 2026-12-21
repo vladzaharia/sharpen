@@ -253,11 +253,14 @@
     flex-wrap: wrap;
     column-gap: var(--space);
   }
-  .hone-video .hv-history .list-row {
-    padding-inline: 0;
+  .hone-video .hv-history .list-rows {
+    margin-inline: calc(-1 * var(--space-sm));
   }
   .hone-video .hv-history .list-row__end {
     justify-content: space-between;
+  }
+  .hone-video .hv-history .list-row__action {
+    margin-inline-start: auto;
   }
   .hone-video .hv-running {
     display: inline-flex;
