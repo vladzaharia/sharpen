@@ -9,20 +9,20 @@ import { staffProfile } from "./staff-fixture.mjs";
 /** @typedef {import("../src/team/coaching/video-api").VideoOptions} VideoOptions */
 /** @typedef {{page:import("playwright").Page, origin:string, guildId:string, team:{id:string,name:string}, screenshot:(name:string)=>Promise<void>}} Context */
 
-/** A previously funded month still shows committed usage after approval lapses.
- * @param {string} teamId @param {boolean} funded
+/** Turning off new reviews still leaves recorded usage visible.
+ * @param {string} teamId @param {boolean} processing
  * @returns {{usage:import("../src/team/coaching/video-api").VideoUsage,jobs:VideoOptions["jobs"]}}
  */
-function usage(teamId, funded) {
+function usage(teamId, processing) {
   return {
     usage: {
       teamId,
       month: "2030-01",
-      enabled: funded,
-      upload: funded,
-      livebarn: funded,
+      enabled: processing,
+      upload: processing,
+      livebarn: processing,
       used: { footageMinutes: 120, downloads: 4, downloadMinutes: 120 },
-      remaining: { footageMinutes: 480, downloads: 6, downloadMinutes: 180 },
+      remaining: null,
     },
     jobs: [
       {
@@ -67,7 +67,7 @@ export async function checkOfficeHone({
   let disabled = [];
   let revision = 0,
     reads = 0,
-    funded = false;
+    processing = false;
   const ids = new Set();
   const stale = "Settings changed. Refresh and try again.";
   /** @param {import("playwright").Route} route */
@@ -172,7 +172,7 @@ export async function checkOfficeHone({
         plus,
         revision,
         disabled: disabled.filter((id) => plus || !premiumFactor(id)),
-        ...(plus && usage(team.id, funded)),
+        ...(plus && usage(team.id, processing)),
       },
     });
   };
@@ -315,7 +315,7 @@ export async function checkOfficeHone({
     await sheet.getByText("Video analysis is off.").waitFor();
     assert.equal(await sheet.getByText("Video sources").count(), 0);
     const refresh = sheet.getByRole("button", { name: "Refresh" });
-    funded = true;
+    processing = true;
     await refresh.click();
     await sheet.getByText("Uploads and LiveBarn").waitFor();
     await sheet.getByRole("heading", { name: "January 2030 · PT" }).waitFor();

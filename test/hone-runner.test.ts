@@ -93,7 +93,6 @@ const rates: BudgetConfig = {
   perIngestMicros: 5000,
   perAttemptMicros: 75000,
   perFeedHourMicros: 400000,
-  openaiMicros: 50000000,
   downloads: 12,
   downloadMinutes: 360,
   footageMinutes: 480,
@@ -1427,7 +1426,7 @@ async function stageMaster(h: Harness, master = manifest(false)) {
 }
 
 describe("Hone+ analysis allowances", () => {
-  it("keeps Quick read-only and refuses a paid launch one micro short of one full pair", async () => {
+  it("keeps Quick read-only and runs the full review with no monthly policy", async () => {
     const before = await balance();
     const quick = await db((sql) =>
       holdBudget(
@@ -1453,24 +1452,15 @@ describe("Hone+ analysis allowances", () => {
     });
     expect(quick).not.toHaveProperty("protocol");
     expect(quick).not.toHaveProperty("profile");
-    // The full remaining balance must cover screening and a blind check,
-    // even when the soft per-game allocation would fund no reviews.
-    const policy = (openaiMicros: number) => ({
-      ...runtime,
-      HONE_VIDEO_POLICY: JSON.stringify([{ ...rates, guildId, openaiMicros }]),
-    });
-    const req = request();
-    const minimum = routingCost(450, "detailed") + pairCost;
-    await expect(
-      db((sql) =>
-        admit(sql, actor, policy(minimum - 1), req, [], true, minimum),
-      ),
-    ).rejects.toMatchObject({ code: "budget" });
     expect(await db((sql) => jobs(sql, teamId))).toEqual([]);
     expect(await balance()).toEqual(before);
-
-    const h = await setup(req, policy(minimum));
-    expect(h.quote.clips).toBe(1);
+    const h = await setup(request(), { ...runtime, HONE_VIDEO_POLICY: "" });
+    expect(h.quote).toMatchObject({
+      clips: 384,
+      providerMetered: true,
+      processingMicros: 0,
+      attemptMicros: 0,
+    });
     expect((await billing(h)).request).toMatchObject({
       gamesRemaining: 1,
       profile: "detailed",
@@ -1478,8 +1468,8 @@ describe("Hone+ analysis allowances", () => {
     });
     await launch(h);
     expect(h.posts()[0]).toMatchObject({
-      maxClips: 1,
-      openaiMicros: minimum,
+      maxClips: 384,
+      openaiMicros: routingCost(450, "detailed") + 384 * pairCost,
     });
     h.host.status = complete();
     await h.step();
@@ -3807,7 +3797,7 @@ describe("Hone+ replay highlights", () => {
   );
 
   it.each([
-    ["unfunded count", { reviewed: 2, highlights: [pass, save] }],
+    ["over the clip ceiling", { reviewed: 385, highlights: [pass, save] }],
     ["missing count", { reviewed: undefined }],
     ["missing OpenAI debit", { openaiMicros: 0 }],
     ["missing verification debit", { verificationMicros: 0 }],
@@ -3815,18 +3805,8 @@ describe("Hone+ replay highlights", () => {
   ] as const)(
     "keeps unverified highlights off the team recording (%s)",
     async (_, changes) => {
-      // Fund exactly 113 screening batches and one strong pair.
-      const h = await setup(request(), {
-        ...runtime,
-        HONE_VIDEO_POLICY: JSON.stringify([
-          {
-            ...rates,
-            guildId,
-            openaiMicros: routingCost(450, "detailed") + pairCost,
-          },
-        ]),
-      });
-      expect(h.quote.clips).toBe(1);
+      const h = await setup(request());
+      expect(h.quote.clips).toBe(384);
       await launch(h);
       h.host.status = {
         ...complete(),

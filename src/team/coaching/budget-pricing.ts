@@ -3,19 +3,14 @@ import type {
   BudgetConfig,
   BudgetQuote,
   BudgetRequest,
-  BudgetSnapshot,
   BudgetUsage,
+  RecordingUse,
 } from "./budget";
 import { filmLimits as ceilings, type FilmProfile } from "./film-limits";
-
-export const limitMicros = 100_000_000;
-export const reserveMicros = 20_000_000;
 
 const refusals = {
   configuration: "Video analysis is unavailable.",
   invalid: "Check the recording details.",
-  budget:
-    "Not enough analysis capacity this month. Choose fewer games or a shorter recording.",
   evidence: "No new clips qualify for review.",
   allowance: "Not enough recording time or downloads remain.",
   conflict: "This analysis has already changed.",
@@ -48,19 +43,38 @@ export function checkNumber(value: number, max: number) {
   if (!whole(value, max)) throw new BudgetError("invalid");
 }
 
-// Use only independently allocated provider balances and verified prices.
-// Do not persist additional input fields from settings or dispatch envelopes.
+// No optional rate card means provider receipts only. Do not invent a
+// subscription price, recording quota or an estimate of the OpenAI balance.
+export function providerRates(teamId: string, month: string): BudgetConfig {
+  return {
+    teamId,
+    month,
+    verified: false,
+    source: "provider",
+    fixedMicros: 0,
+    subscriptionMicros: 0,
+    perGameMicros: 0,
+    perDownloadMicros: 0,
+    perFeedHourMicros: 0,
+    perIngestMicros: 0,
+    perAttemptMicros: 0,
+  };
+}
+
+// Copy only metering rates and physical recording limits. Old rows may
+// contain monthly dollar limits or provider balances. Neither is spendable.
 export function checkedConfig(
   c: BudgetConfig | undefined,
   teamId: string,
   month: string,
 ): BudgetConfig {
-  if (c?.verified !== true || c.month !== month || c.teamId !== teamId)
+  if (!c || c.month !== month || c.teamId !== teamId)
     throw new BudgetError("configuration");
-  const ceiling =
-    c.monthlyLimitMicros === undefined ? limitMicros : c.monthlyLimitMicros;
-  if (!whole(ceiling, Number.MAX_SAFE_INTEGER) || ceiling < reserveMicros)
+  if (c.verified !== true) {
+    if (c.verified === false && c.source === "provider")
+      return providerRates(teamId, month);
     throw new BudgetError("configuration");
+  }
   const rates = {
     fixedMicros: c.fixedMicros,
     subscriptionMicros: c.subscriptionMicros,
@@ -69,41 +83,25 @@ export function checkedConfig(
     perFeedHourMicros: c.perFeedHourMicros,
     perIngestMicros: c.perIngestMicros,
     perAttemptMicros: c.perAttemptMicros,
-    openaiMicros: c.openaiMicros,
-    anthropicMicros: c.anthropicMicros === undefined ? 0 : c.anthropicMicros,
     footageMinutes: c.footageMinutes,
     downloads: c.downloads,
     downloadMinutes: c.downloadMinutes,
   };
   if (
-    // Keep individual rates and recording quantities bounded. The monthly
-    // fees share the verified ceiling below. Provider balances may span teams.
-    Object.entries(rates).some(([key, value]) => {
-      const monthly =
-        key === "openaiMicros" ||
-        key === "anthropicMicros" ||
-        key === "fixedMicros" ||
-        key === "subscriptionMicros";
-      return !whole(value, monthly ? Number.MAX_SAFE_INTEGER : limitMicros);
-    }) ||
+    Object.values(rates).some(
+      (value) => !whole(value, Number.MAX_SAFE_INTEGER),
+    ) ||
+    !Number.isSafeInteger(rates.fixedMicros + rates.subscriptionMicros) ||
     !rates.perFeedHourMicros ||
     !rates.perIngestMicros ||
-    !rates.perAttemptMicros ||
-    rates.fixedMicros + rates.subscriptionMicros > ceiling - reserveMicros
+    !rates.perAttemptMicros
   )
     throw new BudgetError("configuration");
-  // Keep the serialized pre-credit policy stable across deploys.
-  return {
-    teamId,
-    month,
-    verified: true,
-    ...rates,
-    ...(ceiling !== limitMicros && { monthlyLimitMicros: ceiling }),
-  };
+  return { teamId, month, verified: true, ...rates };
 }
 
 const blockMinutes = 30;
-// Protocol 3. Both passes share a single allocation. Include reasoning
+// Protocol 3. Both passes use the same provider. Include reasoning
 // in the output limits and reserve a blind check for every selected cut.
 export const openaiPacket = 46_000;
 export const verificationPacket = 23_000;
@@ -252,7 +250,7 @@ export function checkedUsage(
  */
 export function priceBudget(
   request: BudgetRequest,
-  budget: BudgetSnapshot,
+  left: RecordingUse | null,
   config: BudgetConfig,
   reuse?: BudgetQuote,
 ): BudgetQuote {
@@ -263,44 +261,39 @@ export function priceBudget(
   const downloads = upgrade ? 0 : request.downloads;
   const downloadMinutes = downloads * blockMinutes;
   const footageMinutes = upgrade ? 0 : request.feeds * request.minutes;
-  const left = budget.remaining;
   if (
-    footageMinutes > left.footageMinutes ||
-    downloads > left.downloads ||
-    downloadMinutes > left.downloadMinutes
+    left &&
+    (footageMinutes > left.footageMinutes ||
+      downloads > left.downloads ||
+      downloadMinutes > left.downloadMinutes)
   )
     throw new BudgetError("allowance");
   const analysis = Math.ceil((footageMinutes * config.perFeedHourMicros) / 60);
   const ingest = downloads * config.perIngestMicros;
   const processingMicros = Math.ceil(((analysis + ingest) * 3) / 2);
   const recordingMicros = recordingCost(config, downloads);
-  // Reserve the full game for both screeners before sizing detailed reviews.
+  // Both views cover the full recording, independent of the clip count.
   const screenWindows = upgrade ? undefined : request.screenWindows;
   const profile = upgrade ? undefined : request.profile;
   // A low feed rate must not authorize a job that would time out before
   // the first review. Allow a minute for startup and staging.
   const minimum = minimumRunSeconds({ level, screenWindows, upgrade });
-  const attemptMicros = Math.max(
-    Math.ceil((config.perAttemptMicros * 3) / 2),
-    upgrade || screenWindows !== undefined
-      ? (minimum + shutdownSeconds + 60) * computeMicrosPerSecond -
-          processingMicros
-      : 0,
-  );
+  const attemptMicros = config.verified
+    ? Math.max(
+        Math.ceil((config.perAttemptMicros * 3) / 2),
+        upgrade || screenWindows !== undefined
+          ? (minimum + shutdownSeconds + 60) * computeMicrosPerSecond -
+              processingMicros
+          : 0,
+      )
+    : 0;
   const rates = screenRates(profile);
   const screening =
     screenWindows === undefined
       ? 0
       : Math.ceil(screenWindows / 4) * (rates.action + rates.wide);
-  const base = processingMicros + attemptMicros + recordingMicros + screening;
-  // Price the requested film against actual service capacity. Never ration
-  // its detail by calendar date, use by other players or a forecast of games.
-  const pair = openaiPacket + verificationPacket;
-  const room = budget.availableMicros - base;
-  const openai = left.openaiMicros - screening;
-  if (room < 0 || openai < 0) throw new BudgetError("budget");
-
-  const eligible = Math.min(
+  // Detail follows the chosen analysis and the evidence still available.
+  const clips = Math.min(
     upgrade ? ceilings.deep - ceilings.medium : ceilings[level],
     Math.max(
       0,
@@ -308,10 +301,7 @@ export function priceBudget(
         (reuse?.clips ?? 0),
     ),
   );
-  if ((upgrade || screening) && !eligible) throw new BudgetError("evidence");
-  const clips = Math.min(eligible, Math.floor(Math.min(room, openai) / pair));
-  // A routing pass alone cannot produce a review.
-  if ((upgrade || screening) && !clips) throw new BudgetError("budget");
+  if ((upgrade || screening) && !clips) throw new BudgetError("evidence");
   const usage = {
     processingMicros,
     recordingMicros,
@@ -322,18 +312,21 @@ export function priceBudget(
     downloads,
     downloadMinutes,
   };
+  if (!Number.isSafeInteger(totalCost(usage)))
+    throw new BudgetError("configuration");
   return {
     teamId,
     jobId,
     fixtureId,
     level,
-    month: budget.month,
+    month: config.month,
     ...usage,
     totalMicros: totalCost(usage),
     clips,
     ...(screenWindows !== undefined && { screenWindows }),
     ...(profile !== undefined && { profile }),
     protocol: filmProtocol,
+    ...(!config.verified && { providerMetered: true as const }),
     summary: false,
     upgrade,
     duplicate: false,

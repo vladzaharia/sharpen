@@ -31,6 +31,7 @@ import {
   monthConfig,
   settleBudget,
 } from "../src/team/coaching/budget";
+import { providerRates } from "../src/team/coaching/budget-pricing";
 import { filmPlans } from "../src/team/coaching/film-limits";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
@@ -81,26 +82,10 @@ beforeEach(async () => {
 });
 afterEach(() => expect(outbound).not.toHaveBeenCalled());
 
-it("holds a fully funded month across personal and team jobs and reconciles each receipt", () =>
+it("holds a full month of team and player reviews without a dollar allocation and reconciles each receipt", () =>
   run((sql) => {
     const { teamId } = team;
-    const rates: BudgetConfig = {
-      teamId,
-      month: creditMonth(now),
-      verified: true,
-      monthlyLimitMicros: 600_000_000,
-      openaiMicros: 560_000_000,
-      fixedMicros: 0,
-      subscriptionMicros: 0,
-      perGameMicros: 10_000,
-      perDownloadMicros: 2_000,
-      perFeedHourMicros: 413_390,
-      perIngestMicros: 4_901,
-      perAttemptMicros: 75_000,
-      footageMinutes: 3000,
-      downloads: 100,
-      downloadMinutes: 3000,
-    };
+    const rates = providerRates(teamId, creditMonth(now));
     const staff = { teamId, userId, now, staff: true };
     const player = { ...staff, staff: false };
     const jobs = [];
@@ -160,22 +145,14 @@ it("holds a fully funded month across personal and team jobs and reconciles each
       total: 0,
     });
     const frozen = monthConfig(sql, teamId, rates.month);
-    if (!frozen) throw new Error("Expected a frozen allocation.");
+    if (!frozen) throw new Error("Missing monthly receipt rates.");
     const costs = (config?: BudgetConfig) =>
       platformCredits(sql, now, { teamId }, () => config).report?.costs;
-    expect(costs(frozen)).not.toHaveProperty("fundingIssue");
-    expect(costs()).toMatchObject({
-      fundingIssue: "unavailable",
-      funding: { limit: rates.monthlyLimitMicros },
-      held: total,
-    });
-    expect(costs({ ...frozen, monthlyLimitMicros: 900_000_000 })).toMatchObject(
-      {
-        fundingIssue: "changed",
-        funding: { limit: rates.monthlyLimitMicros },
-        held: total,
-      },
-    );
+    expect(total).toBeGreaterThan(100_000_000);
+    expect(costs(frozen)).not.toHaveProperty("funding");
+    expect(costs(frozen)).not.toHaveProperty("analysisUnavailable");
+    expect(costs(frozen)).toMatchObject({ priced: false, held: total });
+    expect(costs()).toMatchObject({ analysisUnavailable: true, held: total });
     for (const jobId of jobs) {
       settleBudget(sql, { teamId, jobId, completed: true }, now);
       settleCredits(sql, teamId, filmReference(jobId), true, now);
@@ -584,11 +561,6 @@ it("reports costs independently of credits, including uploads, failed runs, outs
       openai: 2_002_468,
       held: row.totalMicros,
       total: 2 * row.totalMicros + 1233,
-      funding: {
-        limit: 100_000_000,
-        reserve: 20_000_000,
-        uncommitted: 80_000_000 - 3 * row.totalMicros - 1233,
-      },
     });
     expect(report?.entries[0]).toMatchObject({
       state: "released",
@@ -600,8 +572,8 @@ it("reports costs independently of credits, including uploads, failed runs, outs
       0,
     );
     expect(
-      platformCredits(sql, now, { teamId: "u" }).report?.costs.funding,
-    ).toBeNull();
+      platformCredits(sql, now, { teamId: "u" }).report?.costs,
+    ).not.toHaveProperty("funding");
     const historic = platformCredits(
       sql,
       now + 1,

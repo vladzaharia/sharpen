@@ -208,21 +208,17 @@ export async function checkGrants(page, origin, guild, path) {
             granted: grants.length >= 2 ? 42 : 0,
           },
           costs: {
-            total: 14424001,
+            total: unavailable ? 14424001 : 14224001,
             openai: 14120001,
             anthropic: 0,
             staging: 104000,
-            processing: 200000,
+            processing: unavailable ? 200000 : 0,
             fixed: 0,
             attempts: 0,
             recording: 0,
             held: 8100000,
-            ...(unavailable && { fundingIssue: "unavailable" }),
-            funding: {
-              limit: 450000000,
-              reserve: 20000000,
-              uncommitted: 407475999,
-            },
+            priced: unavailable,
+            ...(unavailable && { analysisUnavailable: true }),
           },
           entries: [
             !extra
@@ -259,10 +255,25 @@ export async function checkGrants(page, origin, guild, path) {
   await page
     .getByRole("menuitem", { name: "Extra Usage", exact: true })
     .click();
-  await page.getByText("$14.424001", { exact: true }).waitFor();
-  await page.getByText("$407.475999", { exact: true }).waitFor();
+  await page.getByText("$14.224001", { exact: true }).waitFor();
+  const total = page.getByText("Recorded total", { exact: true });
+  await total.waitFor();
+  await page.getByText("Upload estimate", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Fixed fees", { exact: true }).count(), 0);
+  assert.equal(
+    await page
+      .getByText(/^(?:Film funding|Monthly limit|Reserve|Uncommitted)$/)
+      .count(),
+    0,
+  );
   await button("Show more").click();
   await page.getByText("$8.10 on hold", { exact: false }).waitFor();
+  const center = (row) =>
+    row.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+  await center(total);
+  assert.ok(await total.isVisible());
   await page.screenshot({ path: `${path}.png` });
   const input = page.getByRole("spinbutton", { name: "Credits" });
   const dialog = page.getByRole("dialog");
@@ -300,16 +311,18 @@ export async function checkGrants(page, origin, guild, path) {
   assert.equal(grants[2].userId, account);
   assert.equal(grants[2].amount, 20);
   assert.notEqual(grants[0].requestId, grants[2].requestId);
-  const funding = page.getByText("Film funding", { exact: true });
-  assert.equal(await funding.count(), 0);
+  const analysis = page.getByText("Video analysis", { exact: true });
+  assert.equal(await analysis.count(), 0);
   unavailable = true;
   await page.evaluate(() =>
     window.dispatchEvent(new Event("visibilitychange")),
   );
-  await funding.waitFor();
+  await analysis.waitFor();
   await page.getByText("Unavailable", { exact: true }).waitFor();
-  await page.getByText("$407.475999", { exact: true }).waitFor();
-  await page.screenshot({ path: `${path}-funding.png` });
+  await page.getByText("Fixed fees", { exact: true }).waitFor();
+  await page.getByText("$14.424001", { exact: true }).waitFor();
+  await center(analysis);
+  await page.screenshot({ path: `${path}-unavailable.png` });
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

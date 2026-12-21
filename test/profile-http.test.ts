@@ -659,6 +659,7 @@ describe("profile and label HTTP boundaries", () => {
       }),
     );
     await registerPlayer("100000000000000077");
+    const { cookie } = await signedIn({ id: userId, name: "Skater" });
     const read = async (roles: string[], path: string, status = 200) => {
       vi.setSystemTime(Date.now() + 61_000);
       outbound.mockImplementation(async (input) => {
@@ -673,8 +674,6 @@ describe("profile and label HTTP boundaries", () => {
           return Response.json({ owner_id: "100000000000000099" });
         throw new Error(`Unexpected network request ${url}`);
       });
-      session = await signedIn({ id: userId, name: "Skater" });
-      const cookie = session.cookie;
       const response = await SELF.fetch(
         `https://sharpen.example${path}${path.includes("?") ? "&" : "?"}guild=${guildId}`,
         { headers: { Cookie: cookie } },

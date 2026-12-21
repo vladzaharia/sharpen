@@ -4,6 +4,7 @@ import { setModule } from "../src/core/module-registry";
 import { type CreditStatement, MAX_GRANT } from "../src/credits/catalog";
 import { giveCredits } from "../src/credits/grants";
 import type { PlatformCredits } from "../src/credits/report";
+import type { Env } from "../src/env";
 import { teamModule } from "../src/team/module";
 import { guildId, namespace, userId, workshop } from "./helpers";
 import { signedIn } from "./session";
@@ -210,9 +211,23 @@ it("serves raw costs and idempotent grants only on the authenticated platform su
   });
   expect(report?.costs).toMatchObject({
     total: 0,
-    funding: null,
-    fundingIssue: "unavailable",
+    priced: false,
+    analysisUnavailable: true,
   });
+  expect(report?.costs).not.toHaveProperty("funding");
+  await runInDurableObject(workshop(), (server) => {
+    const target = server as unknown as { env: Env };
+    target.env = {
+      ...target.env,
+      HONE_PROCESSING: "on",
+      HONE_OPENAI_API_KEY: "test-only",
+      HONE_VIDEO_POLICY: "",
+    };
+  });
+  const active = await (await get("?team=t")).json<PlatformCredits>();
+  expect(active.report?.costs).not.toHaveProperty("analysisUnavailable");
+  expect(active.report?.costs).toMatchObject({ total: 0, held: 0, openai: 0 });
+  expect(active.report?.balance).toEqual(report?.balance);
   // Module switches leave the platform ledger accessible, but a broken
   // schema must never receive grants or expose a partial report.
   await runInDurableObject(workshop(), (_, state) =>

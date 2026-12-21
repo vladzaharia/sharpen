@@ -25,7 +25,7 @@ import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
 import { printKey, validColor } from "./replay-print";
 import {
-  allocation,
+  filmRates,
   liveBarnAccess,
   mediaPermission,
   type Runtime,
@@ -442,7 +442,7 @@ function consider(
       Array.isArray(input.feeds) &&
       input.feeds.length <= 12,
   );
-  const config = allocation(env, a.guildId, a.teamId, a.now);
+  const config = filmRates(env, a.guildId, a.teamId, a.now);
   expectVideo(config, "Video processing is unavailable.");
   const game = event(sql, a, input, teams, ice ?? camera?.session);
   expectVideo(
@@ -647,7 +647,7 @@ function consider(
     a.now,
     config,
   );
-  expectVideo(quote.clips > 0, "Not enough analysis capacity this month.");
+  expectVideo(quote.clips > 0, "No new clips qualify for review.");
   expectVideo(!old || (quote.upgrade && quote.clips <= old.cache));
   if (quote.duplicate) return { quote };
   const charge = filmCharge(a, quote, {
