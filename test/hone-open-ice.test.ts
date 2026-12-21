@@ -5,6 +5,7 @@ import { creditBalance, reserveCredits } from "../src/credits/ledger";
 import type { Env } from "../src/env";
 import { InputError } from "../src/errors";
 import { icePick } from "../src/stick-puck/going";
+import { saveSpSettings } from "../src/stick-puck/settings";
 import { sessionKey } from "../src/stick-puck/types";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
 import { evidence } from "../src/team/coaching/evidence";
@@ -303,6 +304,60 @@ it("links a completed session privately to each Going player without assigning a
       myNumber: red.number,
     });
   }));
+
+it("keeps a listed sheet without a recording match unavailable even on a direct request", async () => {
+  await inside(({ sql, list, preview }) => {
+    saveSpSettings(sql, { area: "vancouver" }, "test", iceNow * 1000);
+    saveSpSettings(
+      sql,
+      { follow: { all: false, regions: ["vancouver"], rinks: [] } },
+      "test",
+      iceNow * 1000,
+    );
+    const from = "2026-12-14";
+    const rinkId = "ubc-thunderbird";
+    const snapshot = {
+      from,
+      version: "2",
+      sessions: [
+        {
+          kind: "stick-puck",
+          ref: "ubc",
+          rinkId,
+          surface: "Father Bauer Arena",
+          startsAt: iceNow - 6300,
+          endsAt: iceNow - 2700,
+        },
+      ],
+      rinks: [
+        {
+          id: rinkId,
+          kind: "stick-puck",
+          fetchedAt: iceNow * 1000,
+          stale: false,
+        },
+      ],
+    };
+    sql.exec(
+      "INSERT INTO sp_weeks VALUES (?,?,?,?,?)",
+      "vancouver",
+      from,
+      JSON.stringify(snapshot),
+      snapshot.version,
+      iceNow * 1000,
+    );
+    expect(list().events).toMatchObject([
+      { surface: "Father Bauer Arena", requestable: false },
+    ]);
+    for (const actor of [player, staff]) {
+      expect(() => preview(actor)).toThrow(
+        "Recording unavailable for this rink.",
+      );
+    }
+    expect(sql.exec("SELECT 1 FROM hone_budget_jobs").toArray()).toEqual([]);
+    expect(sql.exec("SELECT 1 FROM credit_entries").toArray()).toEqual([]);
+  });
+});
 
 it("offers a single shared review to any member with no RSVP or staff approval", async () => {
   const order = await inside(({ list, preview, run, sql }) => {

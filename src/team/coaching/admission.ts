@@ -19,6 +19,7 @@ import { expectVideo } from "./evidence";
 import { filmPlans } from "./film-limits";
 import { visiblePlayers } from "./game-jerseys";
 import { type Camera, cameraBudget, cameraRequest } from "./goalie-camera";
+import { iceRink } from "./ice-rinks";
 import { iceAccess, iceFixture, iceRequest } from "./ice-source";
 import { resolvedOpponent } from "./identity";
 import { scoutCacheLimit } from "./replay-format";
@@ -361,6 +362,7 @@ export function admit(
   else mediaPermission(sql, a);
   const input = raw as RunRequest;
   if (ice) {
+    expectVideo(iceRink(ice), "Recording unavailable for this rink.");
     expectVideo(
       input &&
         /^[a-f0-9]{32}$/.test(ice.id) &&

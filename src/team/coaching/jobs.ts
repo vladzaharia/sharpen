@@ -22,6 +22,7 @@ import { expectVideo, jobKey, saveEvidence } from "./evidence";
 import { filmLimits } from "./film-limits";
 import { gameJerseys, visiblePlayers } from "./game-jerseys";
 import { settleIcePrints } from "./ice-prints";
+import { iceRink } from "./ice-rinks";
 import { assignedNumbers, linked } from "./identity";
 import {
   cachedClipCount,
@@ -480,7 +481,8 @@ function scheduledIce(
       e.startsAt === j.starts_at &&
       e.endsAt === j.ends_at &&
       e.venue === recording?.venue &&
-      e.surface === recording.surface,
+      e.surface === recording.surface &&
+      !!iceRink(e),
   );
 }
 

@@ -277,7 +277,12 @@ export function Fixtures({
   const { options, data, guild, busy } = desk;
   const search = useSearch({ strict: false });
   const ready = available(options);
-  const canScout = ready || !!data.evidence?.scouts.length;
+  // A direct Scouting visit still explains the levels when the team has
+  // neither a saved report nor an available video source.
+  const canScout =
+    ready ||
+    !!data.evidence?.scouts.length ||
+    (initialScout && gameId === undefined);
   const [first] = useState(options.games[0]?.id);
   // Back can change the requested game while this panel is still mounted.
   const [scoutFor, scout] = useState<{ gameId?: string } | null>(

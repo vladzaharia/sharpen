@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "../../env";
 import { sha256Hex } from "../../sha256";
+import { iceRink } from "./ice-rinks";
 import type { Dispatch } from "./jobs";
 
 export const processorSlots = 2;
@@ -15,6 +16,15 @@ export type RecordingQuote = {
 
 export function canonicalBlocks(job: Dispatch, quote: RecordingQuote) {
   const recording = job.request.recording;
+  if (job.request.sessionId) {
+    const sheet = recording && iceRink(recording);
+    if (
+      !sheet ||
+      sheet.venueId !== quote.venue ||
+      sheet.surfaceId !== quote.surface
+    )
+      return [];
+  }
   const start = Math.floor(job.startsAt / 1800) * 1800;
   if (
     !recording ||
