@@ -1,6 +1,7 @@
 import { gameDateTime } from "../../core/game-clock";
 import { DEFAULT_TIMEZONE } from "../../zones";
 import {
+  anthropicPacket,
   BudgetError,
   checkedConfig,
   checkedRequest,
@@ -9,8 +10,10 @@ import {
   checkNumber,
   emptyUsage,
   limitMicros,
+  openaiPacket,
   priceBudget,
   reserveMicros,
+  screeningBatch,
   totalCost,
 } from "./budget-pricing";
 import { stagingMicros } from "./staging";
@@ -69,6 +72,8 @@ export type BudgetRequest = JobKey & {
   rankedClips?: number;
   /** Including this game, in the same pool. */
   gamesRemaining?: number;
+  /** Started eight-second windows on the game clock for a fresh screening. */
+  screenWindows?: number;
 };
 
 export type BudgetQuote = JobKey &
@@ -78,6 +83,8 @@ export type BudgetQuote = JobKey &
     level: BudgetLevel;
     totalMicros: number;
     clips: number;
+    /** Authorized timeline pass. Absent on legacy jobs, Quick and cache upgrades. */
+    screenWindows?: number;
     summary: boolean;
     upgrade: boolean;
     duplicate: boolean;
@@ -314,8 +321,8 @@ export function debitStaging(
   const left = budget.remaining;
   if (
     !left.footageMinutes ||
-    left.openaiMicros < 18_000 ||
-    left.anthropicMicros < 36_000
+    left.openaiMicros < openaiPacket + screeningBatch ||
+    left.anthropicMicros < anthropicPacket + screeningBatch
   )
     throw new BudgetError("allowance");
   const micros = stagingMicros(bytes, rates.perIngestMicros);

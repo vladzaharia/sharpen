@@ -31,7 +31,8 @@ import {
 } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import { cachePath, clipPath, type Runtime } from "./resources";
-import type { Coverage, ReviewedClip } from "./video-api";
+import { checkedScreening } from "./screening";
+import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 
 type Debits = {
   openaiMicros: number;
@@ -40,6 +41,7 @@ type Debits = {
 };
 type Complete = Debits & {
   state: "complete";
+  screening?: ScreenReceipt;
   reviewed: number;
   clips: ReviewedClip[];
   highlights?: ReplayHighlight[];
@@ -77,6 +79,7 @@ type Run = {
   receipt?: Update;
   admitted?: boolean;
   recorded?: number;
+  partial?: Debits;
   known?: BudgetUsage;
 };
 const SECOND = 1000;
@@ -160,6 +163,9 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
         })),
     recording: upgrade ? undefined : recording,
     maxClips,
+    ...(j.quote.screenWindows !== undefined && {
+      screenWindows: j.quote.screenWindows,
+    }),
     openaiMicros,
     anthropicMicros,
     footageMinutes,
@@ -217,7 +223,15 @@ export class HoneRunner extends DurableObject<Env> {
     return this.env.HONE_COORDINATOR.getByName("installation");
   }
   private async checkpoint(run: Run, usage: BudgetUsage) {
-    await this.call(run, { action: "meter", usage });
+    const status = await this.call(run, { action: "meter", usage });
+    expectVideo(status.state === "running");
+  }
+  private async confirm(run: Run, usage: BudgetUsage) {
+    // A prior alarm may already have recorded a larger partial debit.
+    // Never persist a final receipt until Workshop accepts the checkpoint.
+    await this.checkpoint(run, usage);
+    run.known = usage;
+    this.ctx.storage.kv.put("run", run);
   }
   private async finish(run: Run, receipt: Update) {
     if (receipt.action === "failed" && receipt.uncertain && run.known)
@@ -452,24 +466,40 @@ export class HoneRunner extends DurableObject<Env> {
     }
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
+    const prior = run.known;
+    if (
+      prior &&
+      (prior.downloads !== result.downloads ||
+        prior.openaiMicros !== result.openaiMicros ||
+        prior.anthropicMicros !== result.anthropicMicros ||
+        (result.state === "failed" && result.uncertain !== false))
+    ) {
+      // Conflicting terminal replies invalidate the final debit. Workshop
+      // retains its last accepted checkpoint for reconciliation.
+      delete run.known;
+      return this.finish(run, unconfirmed);
+    }
     if (run.recorded !== undefined)
       expectVideo(result.downloads === run.recorded);
+    if (run.partial)
+      expectVideo(
+        result.downloads >= run.partial.downloads &&
+          result.openaiMicros >= run.partial.openaiMicros &&
+          result.anthropicMicros >= run.partial.anthropicMicros,
+      );
     if (result.state === "failed") {
-      if (run.known)
-        expectVideo(
-          JSON.stringify(meter(job, result)) === JSON.stringify(run.known),
-        );
-      if (result.uncertain === true)
-        await this.checkpoint(run, meter(job, result));
+      if (result.uncertain === true) {
+        const usage = meter(job, result);
+        await this.checkpoint(run, usage);
+        run.partial = usage;
+      }
       if (result.replay) {
         expectVideo(
           job.level === "own" && result.downloads === job.quote.downloads,
         );
         const usage = meter(job, result);
-        if (!result.uncertain && !run.known) {
-          run.known = usage;
-          await this.checkpoint(run, usage);
-        }
+        if (result.uncertain === false && !run.known)
+          await this.confirm(run, usage);
         const replay = startTransfer(
           job,
           { replay: result.replay, clips: [] },
@@ -506,17 +536,22 @@ export class HoneRunner extends DurableObject<Env> {
             },
       );
     }
-    expectVideo(
-      result.state === "complete" &&
-        Array.isArray(result.clips) &&
-        result.clips.length <= job.quote.clips,
-    );
+    expectVideo(result.state === "complete");
     const usage = meter(job, result);
-    if (!run.known) {
-      run.known = usage;
-      this.ctx.storage.kv.put("run", run);
-      await this.checkpoint(run, usage);
-    } else expectVideo(JSON.stringify(usage) === JSON.stringify(run.known));
+    if (!run.known) await this.confirm(run, usage);
+    expectVideo(
+      Array.isArray(result.clips) &&
+        result.clips.length <= job.quote.clips &&
+        (job.quote.screenWindows === undefined ||
+          result.clips.length <= result.reviewed),
+    );
+    checkedScreening(
+      job.quote,
+      job.endsAt - job.startsAt,
+      result,
+      usage,
+      job.request,
+    );
     // Bind even clip-only and cache-only deliveries across alarms. Neither
     // the retained set nor its ordering can change after partial transfer.
     const version = sha256Hex(
@@ -526,6 +561,9 @@ export class HoneRunner extends DurableObject<Env> {
           result.clips,
           result.reviewed,
           result.cache,
+          ...(result.screening === undefined
+            ? []
+            : ["screening", result.screening]),
           ...(result.highlights === undefined
             ? []
             : ["highlights", result.highlights]),
@@ -657,6 +695,7 @@ export class HoneRunner extends DurableObject<Env> {
         coverage: result.coverage,
         clips: result.clips,
         reviewed: result.reviewed,
+        ...(result.screening && { screening: result.screening }),
         usage,
       },
     });

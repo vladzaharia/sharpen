@@ -189,6 +189,7 @@ function settle(
   clips: ReviewedClip[],
   replay?: typeof mapped,
 ) {
+  const reviewed = q.level === "medium" ? q.clips : clips.length;
   const done: Update = {
     action: "complete",
     cache: q.level === "medium",
@@ -199,10 +200,21 @@ function settle(
         complete: false,
         mode: "clips",
         seconds: 3600,
-        sampledFrames: 0,
-        intervals: [],
+        sampledFrames: 18000,
+        intervals: [{ start: 0, end: 3600 }],
       },
-      reviewed: q.level === "medium" ? q.clips : clips.length,
+      reviewed,
+      ...(!q.upgrade && {
+        screening: {
+          windows: 450,
+          frames: 3600,
+          audited: 0,
+          reviewedFrames: 5 * reviewed,
+          reviewedSeconds: 10 * reviewed,
+          openaiMicros: 10000,
+          anthropicMicros: 10000,
+        },
+      }),
       clips,
       usage: {
         downloads: q.downloads,
@@ -284,14 +296,19 @@ describe("Mapped scouting upgrades", () => {
       expect(resumed.dispatch?.request).not.toHaveProperty("previous");
       const [clip] = settle(sql, deep, now, [cut(190, 200)], mapped);
       if (!clip) throw Error("Missing reviewed clip");
-      expect(
-        videoJobs(sql, teamId).find((j) => j.id === deep.jobId)?.coverage,
-      ).toEqual({
+      const history = videoJobs(sql, teamId);
+      expect(history.find((j) => j.id === deep.jobId)?.additionalReviews).toBe(
+        1,
+      );
+      expect(history.find((j) => j.id === medium)).not.toHaveProperty(
+        "additionalReviews",
+      );
+      expect(history.find((j) => j.id === deep.jobId)?.coverage).toEqual({
         complete: false,
         mode: "clips",
-        sampledFrames: 0,
+        sampledFrames: 18000,
         seconds: 3600,
-        intervals: [],
+        intervals: [{ start: 0, end: 3600 }],
       });
       expect(gameReplays(sql, actor)).toEqual([]);
       for (const job of [medium, deep.jobId]) {
