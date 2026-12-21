@@ -355,6 +355,9 @@ it("paginates one payer's activity without giving team staff personal transactio
       giveCredits(sql, grant(me, 1), operator, now);
     giveCredits(sql, grant(team, 12), operator, now);
     const first = creditStatement(sql, me, now);
+    // Interleaved team and personal requests must never expose each other's
+    // transaction counts or shift an existing cursor.
+    giveCredits(sql, grant(me, 2), operator, now);
     const next = creditStatement(sql, me, now, {
       before: first.entries.at(-1)?.id,
     });
@@ -364,7 +367,9 @@ it("paginates one payer's activity without giving team staff personal transactio
     expect(next.more).toBe(false);
     const group = creditStatement(sql, team, now);
     expect(group.entries).toHaveLength(1);
-    expect(group.entries[0]?.amount).toBe(12);
+    expect(group.entries[0]).toMatchObject({ id: 1, amount: 12 });
+    expect(next.entries[0]?.id).toBe(1);
+    expect(creditStatement(sql, me, now).entries[0]?.id).toBe(pageSize + 2);
     expect(JSON.stringify([group, first])).not.toMatch(
       /operator|micros|userId|reference|requestId|cost|usd/i,
     );

@@ -231,10 +231,16 @@ export function creditStatement(
   const month = page.month ?? balance.month;
   if (!months.includes(month))
     throw new InputError("Choose a month with activity.");
+  // An append-only receipt number within this account and month is stable
+  // as new entries arrive. The server-wide row id would reveal other activity.
   const entries = sql
     .exec<CreditEntry>(
-      `SELECT id,created_at AS at,amount,feature,state FROM credit_entries
-      WHERE team_id=? AND account=? AND month=? AND id<? ORDER BY id DESC LIMIT ?`,
+      `WITH activity AS (
+        SELECT row_number() OVER (ORDER BY id) receipt,created_at AS at,amount,feature,state
+        FROM credit_entries WHERE team_id=? AND account=? AND month=?
+      )
+      SELECT receipt AS id,at,amount,feature,state FROM activity
+      WHERE receipt<? ORDER BY receipt DESC LIMIT ?`,
       ...scope,
       month,
       page.before ?? Number.MAX_SAFE_INTEGER,
