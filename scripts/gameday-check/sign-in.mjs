@@ -15,6 +15,8 @@ export async function run({ open, url, shot }, size) {
   try {
     const game = new URL(`${url("/g1")}&tab=roll`);
     await t.page.goto(game.href);
+    game.searchParams.set("team", "t1");
+    await t.page.waitForURL(game.href);
     await t.page.getByRole("button", { name: /Kim Lee: not marked/ }).click();
     const signIn = t.page
       .getByRole("alert")
