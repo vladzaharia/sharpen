@@ -1,26 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Link,
-  useNavigate,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { CalendarDays, Disc3, Goal, House, Settings } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
-import { appsQuery, embedded, rememberServer } from "../../client";
 import { appWindow } from "../../hosts";
 import { ProductIcon } from "../../product-icon";
 import { playerPaths } from "../../routes";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import type { TeamPicker } from "../account-center";
 import { HoneNav } from "../hone/mark";
 import { HoneMenu } from "../hone/menu";
 import { HoneStyles } from "../hone/styles";
-import { ServerChoice } from "../server-choice";
 import {
-  AccountLink,
   AppHeader,
   AppNav,
   AppPage,
@@ -31,6 +24,7 @@ import {
 } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import styles from "./player.css?url";
+import { PlayerAccount, usePreferredTeam } from "./quick-settings";
 import { profileTeams } from "./shared";
 
 // The header and the player’s spot belong to the same registration. A row
@@ -38,6 +32,7 @@ import { profileTeams } from "./shared";
 const PlayerIdentity = createContext<{
   data: Read<PlayerMe> | undefined;
   isLoading: boolean;
+  preferredTeamId?: string;
 }>({ data: undefined, isLoading: false });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
@@ -62,36 +57,15 @@ function PlayerTeam({
   me?: PlayerMe;
   loading: boolean;
 }) {
-  const { guild, server } = useWorkspace();
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false });
-  const { data, isLoading } = useQuery(appsQuery());
-  if (loading || (!embedded && isLoading)) return null;
+  const { server } = useWorkspace();
+  if (loading) return null;
   const teams = me ? profileTeams(me) : [];
   const team =
     teams.find((entry) => entry.id === selected?.id) ??
     selected ??
     (teams.length === 1 ? teams[0] : undefined) ??
     (server && { name: server.name, logo: server.icon });
-  if (!team) return null;
-  const clubs = data?.apps.find((app) => app.id === "player")?.servers;
-  const label = <HeaderTeamLabel team={team} />;
-  if (embedded || !clubs || clubs.length < 2) return label;
-  return (
-    <ServerChoice
-      servers={clubs}
-      selected={clubs.find((club) => club.guildId === guild)}
-      label={label}
-      teamName={team.name}
-      onChange={(id) => {
-        rememberServer(id);
-        void navigate({
-          to: playerPaths.home,
-          search: scopedSearch(search, id),
-        });
-      }}
-    />
-  );
+  return team ? <HeaderTeamLabel team={team} /> : null;
 }
 
 function registrationPlan(me?: PlayerMe) {
@@ -130,6 +104,7 @@ export function PlayerApp({
   back,
   children,
   team: selected,
+  teamPicker,
   themeTeamId,
   teamLoading,
   fullBleed,
@@ -140,6 +115,7 @@ export function PlayerApp({
   back?: GameBack;
   children: ReactNode;
   team?: Team;
+  teamPicker?: TeamPicker;
   themeTeamId?: string | null;
   teamLoading?: boolean;
   fullBleed?: boolean;
@@ -157,13 +133,6 @@ export function PlayerApp({
   const me =
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
-      : undefined;
-  const number =
-    me?.numeral &&
-    !profileTeams(me).some(
-      (team) => team.numeral && team.numeral !== me.numeral,
-    )
-      ? me.numeral
       : undefined;
   const current = useSearch({ strict: false });
   const search = scopedSearch(current, guild);
@@ -199,10 +168,28 @@ export function PlayerApp({
       : selectedPage === playerPaths.person
         ? playerPaths.profile
         : selectedPage;
+  const onHone = page === playerPaths.hone;
+  const contextual = me?.teams.find(
+    (t) =>
+      t.id ===
+      (themeTeamId ?? selected?.id ?? (onHone ? current.team : undefined)),
+  );
+  const preference = usePreferredTeam(me);
+  const preferred =
+    !onHone && !teamPicker && page !== playerPaths.game
+      ? preference.preferred
+      : undefined;
   const honeTeam =
-    me?.teams.find(
-      (t) => t.id === (themeTeamId ?? selected?.id ?? current.team),
-    ) ?? (me?.teams.length === 1 ? me.teams[0] : undefined);
+    contextual ??
+    preferred ??
+    (!onHone && me?.teams.length === 1 ? me.teams[0] : undefined);
+  const memberships = me ? profileTeams(me) : [];
+  const number =
+    memberships.find((team) => team.id === honeTeam?.id)?.numeral ||
+    (me?.numeral &&
+    !memberships.some((team) => team.numeral && team.numeral !== me.numeral)
+      ? me.numeral
+      : undefined);
   const tabs = TABS.filter(({ to }) =>
     to === playerPaths.games || to === playerPaths.hone
       ? teamOn
@@ -221,7 +208,11 @@ export function PlayerApp({
           themeTeams={
             teamOn && !teamLoading && identity.isSuccess && me ? me.teams : []
           }
-          themeTeamId={themeTeamId === undefined ? selected?.id : themeTeamId}
+          themeTeamId={
+            themeTeamId === undefined
+              ? (selected?.id ?? preferred?.id)
+              : themeTeamId
+          }
           back={back}
           nav={
             <AppNav label={APP_NAMES.player}>
@@ -260,13 +251,21 @@ export function PlayerApp({
           }
           context={
             <PlayerTeam
-              selected={selected}
+              selected={selected ?? preferred}
               me={me}
               loading={teamLoading || identity.isLoading}
             />
           }
           identity={
-            <AccountLink profile={playerPaths.profile} number={number} local />
+            <PlayerAccount
+              me={me}
+              number={number}
+              current={honeTeam}
+              onTeam={preference.select}
+              teamPicker={teamPicker}
+              onHone={onHone}
+              inGame={page === playerPaths.game}
+            />
           }
         >
           {teamOn && me?.gameDay && !appWindow() && (
@@ -299,7 +298,11 @@ export function PlayerApp({
             <h1>{title}</h1>
           ))}
         <PlayerIdentity.Provider
-          value={{ data: me, isLoading: identity.isLoading }}
+          value={{
+            data: me,
+            isLoading: identity.isLoading,
+            preferredTeamId: preferred?.id,
+          }}
         >
           {children}
         </PlayerIdentity.Provider>

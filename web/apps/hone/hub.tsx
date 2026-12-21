@@ -1,6 +1,6 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../src/copy";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
@@ -58,7 +58,6 @@ export type HomeProps = {
   visit?: (target: Visit) => void;
   send: (change: PracticeChange) => Promise<boolean>;
   busy: boolean;
-  picker?: ReactNode;
   origin?: Origin;
 };
 type Selected = HomeProps & { selection: ReturnType<typeof choices> };
@@ -743,7 +742,7 @@ function Practice({
 }
 
 export function Hub(props: HomeProps) {
-  const { data, staff, picker, go } = props;
+  const { data, staff, go } = props;
   const selection = choices(data, staff);
   const plus = data.plus && data.hone;
   const plan = !!data.practice.plan?.drills.length;
@@ -786,7 +785,6 @@ export function Hub(props: HomeProps) {
               ? "Team practice"
               : "Training"}
         </h1>
-        {picker}
         {plus && !staff && data.practice.strength?.active && (
           <Button variant="primary" onClick={() => go("away", "active")}>
             Resume workout

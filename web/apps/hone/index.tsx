@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "@tanstack/react-router";
 import {
   lazy,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -70,7 +69,6 @@ type Props = {
   guild: string;
   team: string;
   staff: boolean;
-  picker?: ReactNode;
 };
 
 export function Hone(props: Props) {
@@ -83,7 +81,7 @@ export function Hone(props: Props) {
   );
 }
 
-function Workspace({ guild, team, staff, picker }: Props) {
+function Workspace({ guild, team, staff }: Props) {
   const options = honeQuery(guild, team, staff);
   const query = useQuery(options);
   const client = useQueryClient();
@@ -244,7 +242,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
       navigate({ page: "review", example });
     },
   };
-  const home = <Hub {...shared} picker={picker} />;
+  const home = <Hub {...shared} />;
   const plus = data.plus && data.hone;
   const usual = query.data?.practice.position ?? query.data?.practice.usual;
   const reviewPositions =

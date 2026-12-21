@@ -25,7 +25,7 @@ import { ChoiceDialog } from "./choice-dialog";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
-    themePicker?: true;
+    themePicker?: true | "account";
   }
 }
 
@@ -36,15 +36,18 @@ const title = "Theme picker";
 export function ThemeButton({
   theme,
   settings = false,
+  account = false,
 }: {
   theme: ProductTheme;
   settings?: boolean;
+  account?: boolean;
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const selection = useId();
   const router = useRouter();
+  const owner = account ? "account" : true;
   const open = useLocation({
-    select: (location) => location.state.themePicker,
+    select: (location) => location.state.themePicker === owner,
   });
   const { app, team, choice, icon, setPreview } = theme;
   const [field, setField] = useState<Preference>("theme");
@@ -124,7 +127,7 @@ export function ThemeButton({
         to: ".",
         search: true,
         hash: true,
-        state: (state) => ({ ...state, themePicker: true }),
+        state: (state) => ({ ...state, themePicker: owner }),
         resetScroll: false,
         hashScrollIntoView: false,
       }),

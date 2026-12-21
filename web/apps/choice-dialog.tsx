@@ -108,6 +108,9 @@ export function ChoiceDialog({
         panel.querySelector<HTMLElement>(
           'li a, li button, input[type="radio"]:enabled, .failure button, .empty button',
         ) ??
+        panel.querySelector<HTMLElement>(
+          ".account-controls :is(button:enabled, a[href], select:enabled, input:enabled)",
+        ) ??
         panel.querySelector<HTMLElement>(".choice-heading button"),
     );
   }, [focusKey]);

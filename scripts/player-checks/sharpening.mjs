@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openAccount } from "../account-controls.mjs";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   mockPlayer,
@@ -430,7 +431,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(saved[0].changeConfirmed, true);
     assert.equal(state.sharpening.reservations.length, 1);
     await next.getByText("Sat 2:58 AM EST").waitFor();
-    await page.locator(".app-identity a").click();
+    await (await openAccount(page))
+      .getByRole("link", { name: "My profile" })
+      .click();
     const booking = page
       .getByRole("list", { name: "Reservations", exact: true })
       .getByRole("listitem")

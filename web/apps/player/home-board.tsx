@@ -13,7 +13,6 @@ import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { HomeFilm } from "./home-film";
 import { LastGames, Stats, statsFor } from "./season";
 import { dateShort, GameResult, GameStatusBadge, myLineWords } from "./shared";
-import { SubAvailability } from "./sub-availability";
 
 function OpenIce({ data, now }: { data: PlayerHome; now: number }) {
   const scope = useWorkspace();
@@ -156,7 +155,7 @@ export function HomeBoard({
   return (
     <div className="player-board">
       {children}
-      {!featured && <HomeFilm teams={data.teams} me={me} />}
+      {!featured && <HomeFilm teams={data.teams} />}
       {last && <LastResult row={last} />}
       {me?.registered && me.personId && (
         <Results
@@ -167,13 +166,6 @@ export function HomeBoard({
         />
       )}
       <OpenIce data={data} now={now} />
-      {!featured &&
-        me?.registered &&
-        me.personId &&
-        me.prefs &&
-        me.prefs.subRequests !== "off" && (
-          <SubAvailability key={me.personId} data={me} />
-        )}
     </div>
   );
 }

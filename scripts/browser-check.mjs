@@ -4,6 +4,7 @@ import { chromium } from "playwright";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
+import { openAccount, openServers } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -481,10 +482,20 @@ try {
         .count(),
       1,
     );
-    const account = page.getByRole("link", { name: "Account", exact: true });
+    const panel = await openAccount(page);
+    const account = panel.getByRole("link", { name: "Account", exact: true });
+    await panel
+      .getByRole("link", { name: "Server settings", exact: true })
+      .waitFor();
+    await panel
+      .getByRole("link", { name: "My profile", exact: true })
+      .waitFor();
+    await page.screenshot({ path: `${output}/office-account-${name}.png` });
     const url = new URL(await account.getAttribute("href"), origin);
     assert.equal(url.pathname, "/account");
     assert.equal(url.searchParams.get("guild"), "100000000000000002");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
     // The app chooser resumes the same page. Group links are genuine URLs
     // and clear unrelated filters when moving to server-wide work.
     await page.getByRole("link", { name: "Front Office, Switch apps" }).click();
@@ -561,11 +572,7 @@ try {
     await openStaffActions(page);
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
-    const serverPicker = page.getByRole("button", {
-      name: "Switch server, North Shore",
-    });
-    await serverPicker.click();
-    const servers = page.getByRole("dialog", { name: "Switch server" });
+    const servers = await openServers(page, "North Shore");
     await servers
       .getByRole("button", { name: "North Shore", pressed: true })
       .waitFor();

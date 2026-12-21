@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openAccount } from "../account-controls.mjs";
 import {
   accountControls,
   button,
@@ -156,7 +157,16 @@ export async function run(h, size) {
       .getByRole("link", { name: "Settings" })
       .click();
     await button(page, "Team schedule").waitFor();
-    assert.equal(await page.locator(".app-identity a").count(), 0);
+    const panel = await openAccount(page);
+    assert.equal(
+      await panel.getByRole("link", { name: /My apps|Account|Back/ }).count(),
+      0,
+    );
+    await panel.getByRole("link", { name: "Notifications" }).waitFor();
+    await panel.getByRole("link", { name: "Calendar sync" }).waitFor();
+    await h.shot(t, "rally-mobile-account");
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
     assert.equal(
       await page
         .getByRole("link", { name: /Switch apps|My apps|Account|Back/ })
@@ -215,13 +225,19 @@ export async function run(h, size) {
     await button(sheet, "Add to calendar").click();
     assert.equal((await command(page, "save")).plan, plan.id);
     await page.keyboard.press("Escape");
-    await button(page, "Notifications").click();
+    await button(page, "Notifications").waitFor();
+    await (await openAccount(page))
+      .getByRole("link", { name: "Notifications" })
+      .click();
     await sheet
       .getByRole("switch", { name: "Schedule alerts", exact: true })
       .waitFor();
     assert.equal(await sheet.getByText(/leave|trip/i).count(), 0);
     await page.keyboard.press("Escape");
-    await button(page, "Calendar sync").click();
+    await button(page, "Calendar sync").waitFor();
+    await (await openAccount(page))
+      .getByRole("link", { name: "Calendar sync" })
+      .click();
     await button(sheet, "Calendar choices").click();
     await button(sheet, "Save calendar choices").waitFor();
     for (const kind of ["Games", "Practices", "Team events"])
@@ -303,7 +319,17 @@ export async function run(h, size) {
         }),
       );
       await page.goto(h.url(""));
-      await button(page, "Sign out").waitFor();
+      await page
+        .getByText("Captains and Alternates only", { exact: true })
+        .waitFor();
+      const expired = await openAccount(page);
+      await button(expired, "Sign out").waitFor();
+      assert.equal(
+        await expired
+          .getByRole("link", { name: /Settings|Notifications|Calendar sync/ })
+          .count(),
+        0,
+      );
       assert.equal(
         await page.getByRole("link", { name: /My apps|Account|Back/ }).count(),
         0,
@@ -401,6 +427,15 @@ export async function run(h, size) {
       assert.equal(await button(web.page, "Upcoming trips").count(), 0);
       await button(web.page, "Link Apple").waitFor();
       assert.equal(await button(web.page, "Calendar sync").count(), 0);
+      const webControls = await openAccount(web.page);
+      assert.equal(
+        await webControls
+          .getByRole("link", { name: /Notifications|Calendar sync/ })
+          .count(),
+        0,
+      );
+      await web.page.keyboard.press("Escape");
+      await webControls.waitFor({ state: "hidden" });
       // Resize across the 42rem content threshold one pixel at a time. The
       // heading menu and section list must switch together in both directions.
       const desktop = web.page.viewportSize();

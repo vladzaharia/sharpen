@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTeams } from "../account-controls.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -14,7 +15,7 @@ export async function run(h, size) {
   const back = (page) => page.getByRole("link", { name: "Back", exact: true });
   const home = (team) => `${url()}&team=${team}`;
   const switchTo = async (page, name) => {
-    await page.locator(".gd-team-chip").click();
+    await openTeams(page);
     await page.getByRole("radio", { name }).click();
   };
 
@@ -61,7 +62,7 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.getByRole("button", { name: "Team: Red Team" });
+    const red = page.locator(".header-team").getByText("Red Team");
     await page.getByText("Hawks", { exact: true }).waitFor();
     await red.waitFor();
     assert.deepEqual(

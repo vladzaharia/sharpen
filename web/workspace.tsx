@@ -30,16 +30,11 @@ import { entryApp } from "../src/core/sweater";
 import { deviceScope as phoneScope } from "../src/mobile/model";
 import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
+import { StaffAccount } from "./apps/account-center";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
 import { clearQueues } from "./apps/queue";
-import {
-  AppHeader,
-  AppPending,
-  StaffIdentity,
-  StaffServer,
-} from "./apps/shell";
-import { Crest, clubCrest } from "./brand";
+import { AppHeader, AppPending, StaffServer } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
   ApiError,
@@ -1152,63 +1147,6 @@ export function useTeamScope(): { ready: boolean; team: "all" | string } {
   };
 }
 
-/** All teams, or one team; shown only when the server has more than one. */
-export function TeamControl({ teams }: { teams: AppTeam[] }) {
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const { team: scope } = useTeamScope();
-  if (teams.length < 2) return null;
-  const everyone = (
-    <span className="actions">
-      <span className="crest-stack">
-        {teams.slice(0, 3).map((team) => (
-          <Crest key={team.id} team={clubCrest(team)} size={22} decorative />
-        ))}
-      </span>
-      All teams
-    </span>
-  );
-  const one = (team: AppTeam | undefined) =>
-    team && (
-      <span className="actions">
-        <Crest team={clubCrest(team)} size={22} decorative />
-        {team.name}
-      </span>
-    );
-  return (
-    <SelectField
-      className="team-control"
-      label="Team"
-      hideLabel
-      value={scope}
-      onValueChange={(value) => {
-        void navigate({
-          to: pathname,
-          search: {
-            ...search,
-            team: value && value !== "all" ? value : undefined,
-          },
-          resetScroll: false,
-        });
-      }}
-      options={[
-        { value: "all", label: "All teams", content: everyone },
-        ...teams.map((team) => ({
-          value: team.id,
-          label: team.name,
-          content: one(team),
-        })),
-      ]}
-      renderValue={(value) =>
-        value === "all"
-          ? everyone
-          : one(teams.find((team) => team.id === value) ?? teams[0])
-      }
-    />
-  );
-}
-
 function DashboardShell({
   servers,
   children,
@@ -1228,6 +1166,7 @@ function DashboardShell({
     rememberServer(id);
     void navigate({
       to: switchedPage(pathname, search),
+      replace: true,
       search: scopedSearch(search, id),
     });
   };
@@ -1236,21 +1175,22 @@ function DashboardShell({
     (isCurrent("/dashboard", pathname) ||
       (pathname.startsWith("/games/") && moduleOn(scope, "team")) ||
       (pathname.startsWith("/events/") && moduleOn(scope, "sharpening")));
-  const serverPicker = (
-    <StaffServer servers={servers} onSelect={selectServer} />
-  );
   return (
     <div className={shell ? "office" : "office office-member"}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
       {shell ? (
-        <OfficeHeader context={serverPicker} viewer={viewer} />
+        <OfficeHeader
+          servers={servers}
+          onSelect={selectServer}
+          viewer={viewer}
+        />
       ) : (
         <AppHeader
           app="player"
-          context={serverPicker}
-          identity={<StaffIdentity />}
+          context={<StaffServer servers={servers} />}
+          identity={<StaffAccount servers={servers} onSelect={selectServer} />}
         >
           {!embedded && (
             <IconButton

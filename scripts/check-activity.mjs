@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { publicUrl } from "../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../src/origin.ts";
+import { openAccount } from "./account-controls.mjs";
 import { avatarHash, fixtureMedia, serverIcon } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
@@ -466,7 +467,14 @@ window.addEventListener('message', (event) => {
     await frame
       .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
-    await frame.getByRole("link", { name: "My profile", exact: true }).click();
+    const controls = await openAccount(frame);
+    assert.equal(
+      await controls.getByRole("button", { name: /^Switch server/ }).count(),
+      0,
+    );
+    await controls
+      .getByRole("link", { name: "My profile", exact: true })
+      .click();
     await frame
       .getByRole("region", { name: "My profile", exact: true })
       .getByRole("heading", { name: own.person.name, exact: true })
@@ -561,10 +569,17 @@ window.addEventListener('message', (event) => {
         .count(),
       0,
     );
+    const memberControls = await openAccount(frame);
     assert.equal(
-      await frame.getByRole("button", { name: /^Switch server/ }).count(),
+      await memberControls
+        .getByRole("button", { name: /^Switch server/ })
+        .count(),
       0,
     );
+    await memberControls
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await memberControls.waitFor({ state: "hidden" });
     await frame
       .getByRole("link", { name: "Stride, Switch apps", exact: true })
       .click();

@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import {
+  accountTrigger,
+  openAccount,
+  openTeams,
+} from "../account-controls.mjs";
 import { checkKeyboardDraft, checkRail } from "../native-browser-check.mjs";
 
 const HOUR = 3600;
@@ -244,13 +249,25 @@ export async function run(h, size) {
     );
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
+    const panel = await openAccount(t.page);
+    assert.equal(
+      await panel.getByRole("button", { name: /^Switch team/ }).count(),
+      0,
+    );
+    assert.equal(
+      await panel.getByRole("switch", { name: /sub|Goalies/ }).count(),
+      0,
+    );
+    await panel.getByRole("link", { name: "Settings", exact: true }).waitFor();
+    await shot(t, "rally-account");
+    await t.page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     if (name === "phone") {
       await checkRail(t.page, 6);
       await t.page.getByRole("button", { name: "Add announcement" }).tap();
       await checkKeyboardDraft(t.page);
     }
-    assert.equal(await t.page.locator(".gd-team-chip").count(), 0);
-    assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     await t.context.close();
   }
   {
@@ -282,7 +299,7 @@ export async function run(h, size) {
     );
     await t.page.goto(url(), { waitUntil: "domcontentloaded" });
     await Promise.all([apps, loading]);
-    const account = t.page.locator(".app-header .app-identity a");
+    const account = accountTrigger(t.page);
     await account.waitFor();
     await t.page.evaluate(() => document.fonts.ready);
     const box = await account.boundingBox();
@@ -292,21 +309,19 @@ export async function run(h, size) {
       "No provisional club in the team selector",
     );
     membership.resolve();
-    const choice = (name) =>
-      t.page.getByRole("button", { name: `Team: ${name}` });
-    await choice("Blue Team").waitFor();
+    await t.page.locator(".header-team").getByText("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
     await shot(t, "team-blue");
-    await choice("Blue Team").click();
+    await openTeams(t.page, "Blue Team");
     await t.page.getByRole("radio", { name: /Red Team/ }).click();
     await t.page.waitForURL(/team=t2/);
     assert.match(t.page.url(), /team=t2/);
     await t.page.getByText("Hawks", { exact: true }).waitFor();
     await shot(t, "team-red");
     await t.page.goto(url());
-    await choice("Red Team").click();
+    await openTeams(t.page, "Red Team");
     assert.equal(
       await t.page.getByRole("radio", { name: /Red Team/ }).isChecked(),
       true,

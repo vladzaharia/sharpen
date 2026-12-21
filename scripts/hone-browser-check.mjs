@@ -1,8 +1,9 @@
 // @ts-check
 
-// The two real apps share coaching screens but never share player and staff API grants.
 import assert from "node:assert/strict";
 import { productPalette } from "../src/core/theme.ts";
+// The two real apps share coaching screens but never share player and staff API grants.
+import { openAccount } from "./account-controls.mjs";
 import { assertReadable, assertTouchLink } from "./browser-media.mjs";
 import {
   browser,
@@ -123,7 +124,12 @@ async function enter(t, options) {
     } finally {
       filmRead.resolve(undefined);
     }
+    await page.locator(".player-board > .pending").waitFor({ state: "hidden" });
+    assert.equal(await available.count(), 0);
+    const account = await openAccount(page);
     await available.waitFor();
+    await page.keyboard.press("Escape");
+    await account.waitFor({ state: "hidden" });
     const film = page.getByRole("link", {
       name: /Against .+ · #0 · Light blue.*Video score/,
     });

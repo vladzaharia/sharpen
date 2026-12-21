@@ -1,3 +1,4 @@
+import { openAccount } from "../account-controls.mjs";
 import { registration } from "../player-checks/fixture.mjs";
 import { teams } from "./cast.mjs";
 import { at, button, dialog, focus, kim, scene } from "./player-club.mjs";
@@ -155,9 +156,14 @@ export async function run(browser, kinds) {
     { me: { prefs } },
     async (page, shot) => {
       await page.getByText(/can see your availability\./).waitFor();
-      const selector = ".settings-availability";
-      await focus(page, selector);
-      await shot("availability", { selector });
+      const panel = await openAccount(page);
+      await panel
+        .getByRole("switch", { name: "Available to sub", checked: true })
+        .waitFor();
+      await shot("availability", {
+        selector: 'dialog[aria-label="My account"]',
+        pad: 0,
+      });
     },
   );
   await open(["positions"], "/settings", {}, async (page, shot) => {

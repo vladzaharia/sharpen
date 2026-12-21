@@ -8,13 +8,56 @@ import { usePhone } from "../device/context";
 import { honeQuery } from "../hone/data";
 import { meQuery, type PlayerMe, type Read } from "./api";
 
-export function CoachingSetting({
+const name = "Hone+ for Goalies";
+
+export function CoachingSettings({
+  data,
+  quick,
+}: {
+  data: Read<PlayerMe>;
+  quick?: { team?: string };
+}) {
+  const eligible = data.teams.filter(
+    (team) =>
+      team.hone === "plus" &&
+      team.coachingView &&
+      (!quick?.team || team.id === quick.team),
+  );
+  const grouped = !!quick && eligible.length > 1;
+  const switches = eligible.map(
+    (team) =>
+      team.coachingView && (
+        <CoachingSetting
+          key={team.id}
+          data={data}
+          team={team}
+          view={team.coachingView}
+          quick={quick}
+          grouped={grouped}
+        />
+      ),
+  );
+  return grouped ? (
+    <fieldset className="account-goalies">
+      <legend>{name}</legend>
+      {switches}
+    </fieldset>
+  ) : (
+    switches
+  );
+}
+
+function CoachingSetting({
   data,
   team,
   view,
+  quick,
+  grouped,
 }: {
   data: Read<PlayerMe>;
   team: MyTeam;
+  quick?: { team?: string };
+  grouped: boolean;
   view: NonNullable<MyTeam["coachingView"]>;
 }) {
   const id = useId();
@@ -34,7 +77,9 @@ export function CoachingSetting({
         change: { op: "position", position: goalie ? "goalie" : "skater" },
       });
     },
-    onError: (error) => toast(error.message, "error"),
+    onError: (error) => {
+      if (!quick) toast(error.message, "error");
+    },
     onSuccess: () => {
       if (phone?.native) phone.refresh();
     },
@@ -47,9 +92,36 @@ export function CoachingSetting({
       ]);
     },
   });
-  const name = "Hone+ for Goalies";
   const club = data.teams.length > 1 ? team.name : undefined;
   const label = club ? `${name} · ${club}` : name;
+  const control = (
+    <Switch
+      id={id}
+      label={label}
+      hideLabel
+      aria-label={label}
+      checked={save.isPending ? save.variables : view.position === "goalie"}
+      pending={save.isPending}
+      onCheckedChange={(on) => save.mutate(on)}
+    />
+  );
+  if (quick)
+    return (
+      <div>
+        <div className="account-toggle">
+          <label htmlFor={id}>
+            {grouped ? team.name : name}
+            {club && !grouped && !quick.team && <small>{club}</small>}
+          </label>
+          {control}
+        </div>
+        {save.error && (
+          <p className="field-error" role="alert">
+            {save.error.message}
+          </p>
+        )}
+      </div>
+    );
   return (
     <ListRow
       lead={<Shield size={21} aria-hidden />}
@@ -60,17 +132,7 @@ export function CoachingSetting({
         </label>
       }
       meta={club}
-      menu={
-        <Switch
-          id={id}
-          label={label}
-          hideLabel
-          aria-label={label}
-          checked={save.isPending ? save.variables : view.position === "goalie"}
-          pending={save.isPending}
-          onCheckedChange={(on) => save.mutate(on)}
-        />
-      }
+      menu={control}
     />
   );
 }

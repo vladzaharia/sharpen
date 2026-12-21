@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { interfaceMarkPath } from "../../src/core/app-names.ts";
+import { accountTrigger, openAccount } from "../account-controls.mjs";
 import {
   assertAppHeader,
   assertTouchLink,
@@ -218,7 +219,11 @@ async function checkBetweenGames(browser, origin, output) {
       0,
     );
     const signal = page.getByRole("switch", { name: "Available to sub" });
-    assert.equal(await signal.isChecked(), false);
+    assert.equal(
+      await signal.count(),
+      0,
+      "Home does not duplicate the account controls",
+    );
     await settle(page);
     await noOverflow(page, "Home between games");
     await page.screenshot({ path: `${output}/home-between-games.png` });
@@ -241,6 +246,13 @@ async function checkBetweenGames(browser, origin, output) {
     await page.setViewportSize(viewport);
     await settle(page);
     assert.deepEqual(state.actions, []);
+    const controls = await openAccount(page);
+    assert.equal(await signal.isChecked(), false);
+    const cutoff = controls.getByRole("combobox", { name: "Puck drop before" });
+    await cutoff.selectOption({ index: 1 });
+    const selected = Number(await cutoff.inputValue());
+    assert.deepEqual(state.actions, []);
+    await page.screenshot({ path: `${output}/home-account.png` });
     for (const enabled of [true, false]) {
       const done = actionDone(page, (body) => !!body.subWindow);
       await signal.click();
@@ -250,9 +262,12 @@ async function checkBetweenGames(browser, origin, output) {
         .waitFor();
       const window = state.actions.at(-1).subWindow;
       assert.equal(window.expectedVersion, enabled ? 0 : 1);
-      if (enabled) assert.ok(window.until > now);
+      if (enabled) assert.equal(window.until, selected);
       else assert.equal(window.until, null);
     }
+    await page.keyboard.press("Escape");
+    await controls.waitFor({ state: "hidden" });
+    await accountTrigger(page).and(page.locator(":focus")).waitFor();
     const rink = openings.getByRole("button", { name: /Kraken.*Rink guide/ });
     await rink.click();
     await page.locator(".rg-map").waitFor();
@@ -574,26 +589,33 @@ export default async function ({ browser, origin, output }) {
         assert.equal(target.pathname, "/apps");
         assert.equal(target.searchParams.get("guild"), guildId);
         assert.equal(target.searchParams.get("from"), "app");
-        const account = page.locator(".app-identity").getByRole("link", {
-          name: `My profile Jersey ${multipleApps ? "19" : "00"}`,
+        const account = page.locator(".app-identity").getByRole("button", {
+          name: `My account Jersey ${multipleApps ? "19" : "00"}`,
           exact: true,
         });
-        const url = new URL(await account.getAttribute("href"), origin);
+        await account.waitFor();
+        const controls = await openAccount(page);
+        const url = new URL(
+          await controls
+            .getByRole("link", { name: "My profile", exact: true })
+            .getAttribute("href"),
+          origin,
+        );
+        if (!multipleApps)
+          await controls
+            .getByRole("button", { name: "Switch server, Ice Owls" })
+            .waitFor();
+        await page.keyboard.press("Escape");
+        await controls.waitFor({ state: "hidden" });
         assert.equal(url.pathname, "/apps/player/profile");
         assert.equal(url.searchParams.get("guild"), guildId);
         if (!multipleApps) {
           await page
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
-          const server = page.getByRole("button", {
-            name: "Switch server, Ice Owls, Blue Team",
-            exact: true,
-          });
-          assert.equal(await server.getAttribute("aria-haspopup"), "dialog");
+          assert.equal(await account.getAttribute("aria-haspopup"), "dialog");
           assert.equal(
-            await server
-              .locator(".header-team > span:not(.crest)")
-              .textContent(),
+            await page.locator(".header-team > span:not(.crest)").textContent(),
             "Blue Team",
           );
           assert.equal(

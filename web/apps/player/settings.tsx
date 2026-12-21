@@ -38,7 +38,7 @@ import { rememberRun, runKey, storedRun } from "../run";
 import { SettingsLayout } from "../settings-layout";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { PlayerApp } from "./app";
-import { CoachingSetting } from "./coaching-setting";
+import { CoachingSettings } from "./coaching-setting";
 import {
   PlayerEmpty,
   PlayerLoading,
@@ -558,16 +558,7 @@ function Body({ data }: { data: Read<PlayerMe> }) {
           cells={{ lead: true, last: true }}
         >
           <PositionsRow data={data} />
-          {data.teams.map((team) =>
-            team.hone === "plus" && team.coachingView ? (
-              <CoachingSetting
-                key={team.id}
-                data={data}
-                team={team}
-                view={team.coachingView}
-              />
-            ) : null,
-          )}
+          <CoachingSettings data={data} />
           <PhoneRow data={data} />
         </RowList>
       </section>

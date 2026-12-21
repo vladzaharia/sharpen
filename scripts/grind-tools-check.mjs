@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../src/hosts.ts";
+import { openServers } from "./account-controls.mjs";
 import { checkGrindLabels } from "./grind-labels-check.mjs";
 import { checkGrindReports } from "./grind-reports-check.mjs";
 import { checkGrindStock } from "./grind-stock-check.mjs";
@@ -437,7 +438,7 @@ export async function checkGrindTools(browser, origin, fixture) {
 
     await page.goto(url("schedule"));
     await field("description", form).fill("Draft in North Shore");
-    await by("button", "Switch server, North Shore").click();
+    await openServers(page, "North Shore");
     await by("button", "Blue Ice", by("dialog", "Switch server")).click();
     await page.waitForURL(
       (target) => target.searchParams.get("guild") === other,

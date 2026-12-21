@@ -78,7 +78,7 @@ export function useHeaderMenu() {
         search: true,
         hash: true,
         state: (previous) => ({ ...previous, headerMenu: { label, owner } }),
-        replace: !!active,
+        replace: !!router.history.location.state.headerMenu,
         resetScroll: false,
         hashScrollIntoView: false,
       });

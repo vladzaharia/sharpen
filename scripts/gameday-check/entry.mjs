@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTeams } from "../account-controls.mjs";
 import { assertAppHeader } from "../browser-media.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
@@ -18,8 +19,10 @@ export async function run(h, size) {
       const switcher = page.getByRole("link", { name: "Rally, Switch apps" });
       const picker = page.getByRole("dialog", { name: "Switch apps" });
       await switcher.waitFor();
-      const links = await page.locator(".app-header a").elementHandles();
-      assert.equal(links.length, 3, "Only Back, Switch apps and Account");
+      const links = await page
+        .locator(".app-header a, .app-identity button")
+        .elementHandles();
+      assert.equal(links.length, 3, "Only Back, Switch apps and My account");
       assert.equal(
         await page.locator(".app-nav, .app-dock, .game-hero").count(),
         0,
@@ -92,13 +95,13 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    await t.page.getByRole("button", { name: "Team: Blue Team" }).click();
+    await openTeams(t.page, "Blue Team");
     const red = t.page.getByRole("radio", { name: /Red Team/ });
     await red.waitFor();
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
-    await t.page.getByRole("button", { name: "Team: Red Team" }).waitFor();
+    await t.page.locator(".header-team").getByText("Red Team").waitFor();
     await t.page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -107,7 +110,7 @@ export async function run(h, size) {
     assert.ok(
       (await t.page.locator(".game-hero__top").textContent()).includes(day),
     );
-    await t.page.getByRole("button", { name: "Team: Red Team" }).click();
+    await openTeams(t.page, "Red Team");
     assert.ok(await red.isChecked());
     await t.context.close();
   }
