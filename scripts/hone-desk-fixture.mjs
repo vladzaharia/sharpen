@@ -51,6 +51,15 @@ export const games = [
   };
 });
 
+/** @param {Order} order */
+function credits(order) {
+  if (order.level === "medium") return 3;
+  if (order.level === "deep") return 7;
+  if (order.gameId === "paper-scrimmage") return 4;
+  if (order.gameId === "paper-practice") return order.skills ? 3 : 6;
+  return 15;
+}
+
 export const recordingLimit = "Not enough recording time or downloads remain.";
 export const stalePreview = "Availability changed. Check the video again.";
 export const sample = {
@@ -308,6 +317,7 @@ export async function mockDesk(page, origin) {
       assert.equal(new Set(requests.map(key)).size, requests.length);
       preview = {
         teamId: team,
+        payer: "team",
         confirmation: `20000000-0000-4000-8000-${String(state.previews.length + 1).padStart(12, "0")}`,
         games: requests.map((r) => {
           assert.match(r.id, uuid);
@@ -321,6 +331,7 @@ export async function mockDesk(page, origin) {
           return {
             id: r.id,
             level: r.level,
+            credits: duplicate ? 0 : credits(r),
             duplicate,
             upgrade: false,
             clips: duplicate ? 0 : clips,

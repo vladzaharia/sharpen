@@ -8,6 +8,7 @@ import {
   fixtureMedia,
   serverIcon,
 } from "./browser-media.mjs";
+import { checkGrants } from "./credit-checks.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -176,6 +177,7 @@ for (const [platform, unknown] of [
   ["/platform/accounts", "/nothing-here"],
   ["/platform/accounts/100000000000000061", "/nothing-here"],
   ["/api/platform/servers", "/api/nothing-here"],
+  ["/api/platform/servers/100000000000000009/credits", "/api/nothing-here"],
   ["/api/platform/accounts", "/api/nothing-here"],
   ["/api/platform/accounts/100000000000000061", "/api/nothing-here"],
 ]) {
@@ -568,6 +570,12 @@ try {
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
     await page.getByText("Problems", { exact: true }).waitFor();
+    await checkGrants(
+      page,
+      origin,
+      servers[0].id,
+      `${output}/platform-credits-${name}`,
+    );
     await page.getByText("Metro league requests today").waitFor();
     // Modules on is one row: the label and the names side by side, the names from the registry.
     const modules = page.locator(".record--pair", { hasText: "Modules on" });

@@ -205,6 +205,10 @@ import {
   tourById,
   toursFor,
 } from "./core/tours";
+import type { CreditGrant } from "./credits/catalog";
+import { checkGrant, type GrantResult, giveCredits } from "./credits/grants";
+import { type CreditPage, creditStatement } from "./credits/ledger";
+import { platformCredits, type ReportPage } from "./credits/report";
 import { DiscordError, discordRequest, type RateInfo } from "./discord";
 import {
   COMPONENTS_V2,
@@ -383,7 +387,7 @@ import {
   drainReplayCleanup,
   replayCleanupWake,
 } from "./team/coaching/replay-cleanup";
-import { videoUsage } from "./team/coaching/resources";
+import { allocation, videoUsage } from "./team/coaching/resources";
 import {
   coachingAccess,
   coachingPanel,
@@ -1253,6 +1257,49 @@ export class Workshop extends DurableObject<Env> {
       suspended: this.suspended(),
       honeEnabled: serverHoneEnabled(this.ctx.storage.sql),
     };
+  }
+  platformCredits(page: ReportPage) {
+    const { storage } = this.ctx;
+    if (this.review || teamBroken({ storage })) return null;
+    const now = Math.floor(Date.now() / 1000);
+    return platformCredits(storage.sql, now, page, (teamId) =>
+      allocation(this.env, this.serverId(), teamId, now),
+    );
+  }
+  async platformGrant(
+    grant: CreditGrant,
+    operatorId: string,
+  ): Promise<GrantResult> {
+    const { storage } = this.ctx;
+    return this.ctx.blockConcurrencyWhile(async (): Promise<GrantResult> => {
+      if (this.review || teamBroken({ storage })) return "unavailable";
+      const status = checkGrant(storage.sql, grant, operatorId);
+      if (status !== "new") return status;
+      const guildId = this.serverId();
+      // The directory keeps only a server audit. The receipt identifying a
+      // player belongs in that server's Workshop.
+      await this.env.WORKSHOPS.getByName(
+        "member-directory",
+      ).recordPlatformAction({
+        operatorId,
+        action: "credit-grant",
+        guildId,
+        requestId: JSON.stringify([guildId, grant.requestId]),
+        detail: JSON.stringify([
+          grant.teamId,
+          grant.userId ? "player" : "team",
+          grant.amount,
+        ]),
+      });
+      return storage.transactionSync(() =>
+        giveCredits(
+          storage.sql,
+          grant,
+          operatorId,
+          Math.floor(Date.now() / 1000),
+        ),
+      );
+    });
   }
   platformFilmCharges(jobId?: string) {
     const { storage } = this.ctx;
@@ -2384,6 +2431,33 @@ export class Workshop extends DurableObject<Env> {
       now: Math.floor(Date.now() / 1000),
       review: isReviewGuild(guildId),
     };
+  }
+  extraUsage(
+    actor: Actor,
+    surface: "player" | "gameday",
+    team: unknown,
+    page: CreditPage,
+  ) {
+    let status = 403;
+    try {
+      const who = this.honeActor(actor, surface, team);
+      if (who.review || who.admin) throw new InputError("Usage unavailable.");
+      status = 400;
+      return {
+        result: creditStatement(
+          this.ctx.storage.sql,
+          {
+            teamId: who.teamId,
+            userId: who.staff ? null : who.userId,
+          },
+          who.now,
+          page,
+        ),
+      };
+    } catch (error) {
+      if (error instanceof InputError) return { error: error.message, status };
+      throw error;
+    }
   }
   async honePanel(
     actor: Actor,

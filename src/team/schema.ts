@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Migration } from "../core/migrations";
+import { initCredits } from "../credits/ledger";
 import { initBudget } from "./coaching/budget";
 import { initPractice } from "./coaching/practice";
 import {
@@ -2037,4 +2038,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
         );
     },
   },
+  { name: "team-0067-usage-credits", run: initCredits },
 ];

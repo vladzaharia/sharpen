@@ -80,7 +80,12 @@ export function iceAction(scope: Scope) {
         post<T>(address(scope), guild, hub.csrf, { team, ...action });
       if (action.action === "preview") {
         return {
-          preview: verifyPreview(team, action, await send<IcePreview>()),
+          preview: verifyPreview(
+            team,
+            action,
+            await send<IcePreview>(),
+            scope.staff,
+          ),
         };
       }
       return { saved: catalog(await send<IceCatalog>(), team) };

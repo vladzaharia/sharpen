@@ -65,11 +65,17 @@ const published = `j.team_id=?1 AND ( (j.state='complete' AND j.active=1) OR
       AND CASE WHEN json_valid(j.coverage) THEN json_type(j.coverage,'$.replayOnly')='true' ELSE 0 END))
  AND ${publishedReplay("?2")} AND ${linkedFixture}`;
 
-export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
+export type GoingSessions = () => ReadonlySet<string>;
+
+export function gameReplays(
+  sql: Sql,
+  a: CoachingActor,
+  going?: GoingSessions,
+): ReplayListing[] {
   if (!enabled(sql, a)) return [];
-  return sql
-    .exec<ReplayListing>(
-      `SELECT 'game-'||j.id id,coalesce(g.id,${iceReviewSql}) game,j.kind kind,j.starts_at startsAt,
+  const rows = sql
+    .exec<Omit<ReplayListing, "going"> & { active: number }>(
+      `SELECT 'game-'||j.id id,coalesce(g.id,${iceReviewSql}) game,j.kind kind,j.starts_at startsAt,j.active,
         CASE WHEN g.id IS NULL THEN j.away_name||' · '||json_extract(j.request,'$.recording.venue') ELSE g.opponent END opponent,
         j.ends_at-j.starts_at seconds,CASE WHEN j.game_id IS NULL THEN json_extract(j.request,'$.sessionId') END sessionId,
         own.number%100 myNumber,cast(own.number/100 AS INTEGER) myColor
@@ -81,12 +87,26 @@ export function gameReplays(sql: Sql, a: CoachingActor): ReplayListing[] {
       a.now,
       a.personId ?? null,
     )
-    .toArray()
-    .map(({ sessionId, myNumber, myColor, ...game }) => ({
-      ...game,
-      ...(sessionId && { sessionId }),
-      ...(sessionId && myNumber != null && myColor && { myNumber, myColor }),
-    }));
+    .toArray();
+  // Link a finished review to every attendee's personal view, even when
+  // no sweater was readable. A replay-only failure is never a review.
+  const picks =
+    !a.staff &&
+    !a.admin &&
+    !a.review &&
+    a.personId &&
+    rows.some((r) => r.active && r.sessionId && r.myNumber == null)
+      ? going?.()
+      : undefined;
+  return rows.map(({ sessionId, myNumber, myColor, active, ...game }) => ({
+    ...game,
+    ...(sessionId && { sessionId }),
+    ...(sessionId &&
+      active &&
+      myNumber == null &&
+      picks?.has(sessionId) && { going: true as const }),
+    ...(sessionId && myNumber != null && myColor && { myNumber, myColor }),
+  }));
 }
 
 export function replayLocation(

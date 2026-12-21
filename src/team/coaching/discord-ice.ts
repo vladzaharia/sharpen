@@ -1,5 +1,6 @@
 import { counted, GOING, KIND_NAMES } from "../../copy";
 import { clock, dayLabel } from "../../core/game-clock";
+import { creditWords } from "../../credits/catalog";
 import { escapeMarkdown } from "../../discord-layout";
 import { textEmoji } from "../../emojis";
 import type { MessageRows } from "../../protocol";
@@ -313,6 +314,7 @@ function preview(c: Training, s: IceSession) {
     "Request a review?",
     [
       ...details(s),
+      `${creditWords(request.credits)} from ${request.payer === "team" ? "the team" : "your balance"}`,
       `${request.minutes} min of video · Up to ${counted(request.clips, "clip")}`,
       "The whole team can watch the recording and see the shared review.",
       "Only you, Captains and Alternates can see your personal coaching.",

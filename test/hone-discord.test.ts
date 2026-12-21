@@ -1,6 +1,7 @@
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
+import { giveCredits } from "../src/credits/grants";
 import { linkEmoji, messageSize } from "../src/discord-layout";
 import { internalPath, publicUrl } from "../src/hosts";
 import { parseLocalTime } from "../src/local-time";
@@ -248,6 +249,59 @@ function choose(page: Page, label: string, member = me, value?: string) {
 const drillMenus = (page: Page) =>
   page.items.filter((n) => n.custom_id?.includes("-drill:"));
 describe("Private training in Discord", () => {
+  it("keeps Extra Usage private to the player or the current coaching seat on every press", async () => {
+    await seed();
+    await db((sql) => {
+      sql.exec(
+        "INSERT INTO team_hone(team_id,plus_enabled,plus_granted) VALUES(?,1,1)",
+        team,
+      );
+      for (const [recipient, amount] of [
+        [userId, 3],
+        [peer.user.id, 17],
+        [null, 25],
+      ] as const) {
+        expect(
+          giveCredits(
+            sql,
+            {
+              teamId: team,
+              userId: recipient,
+              amount,
+              requestId: crypto.randomUUID(),
+            },
+            other.user.id,
+            current(),
+          ),
+        ).toBe("granted");
+      }
+    });
+    const playerButton = (await click(personal)).id("Extra usage");
+    const self = await click(playerButton, me, undefined, 0);
+    expect(self.type).toBe(4);
+    expect(self.text).toContain("My credits");
+    expect(self.text).toContain("33 credits available");
+    expect(self.text).not.toMatch(/17 credits|25 credits|Team credits|USD|\$/);
+    expect(self.url("Open settings").searchParams.get("tab")).toBe(
+      "extra-usage",
+    );
+    expect((await click(playerButton, peer)).text).toContain(
+      "47 credits available",
+    );
+    const teamButton = (await click(staff, captain)).id("Extra usage");
+    const group = await click(teamButton, alternate);
+    expect(group.text).toContain("Team credits");
+    expect(group.text).toContain("325 credits available");
+    expect(group.text).not.toMatch(/My credits|17 credits|USD|\$/);
+    expect(group.url("Open settings").searchParams.get("team")).toBe(team);
+    expect((await click(teamButton, me)).text).toContain(
+      "Training unavailable",
+    );
+    expect((await click(playerButton, actor(userId, []))).text).toContain(
+      "Training unavailable",
+    );
+  });
+
   it("enters through the team and profile, rechecking live team, guild, staff and feature grants", async () => {
     await seed();
     const command = await handle(

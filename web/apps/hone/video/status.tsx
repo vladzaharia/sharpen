@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { Badge, InFlight } from "../../../../packages/ui/src";
+import { features } from "../../../../src/credits/catalog";
 import type { VideoJob } from "../../../../src/team/coaching/video-api";
 import { outcome as resultLabel } from "../../../../src/team/coaching/video-status";
 
 export const levels = {
   own: "Team film",
-  medium: "Basic scouting",
-  deep: "Deep scouting",
-  quick: "Quick scouting",
+  medium: features.basic.name,
+  deep: features.deep.name,
+  quick: features.quick.name,
 };
 export function outcome(state: VideoJob["state"], mark?: ReactNode) {
   const label = resultLabel(state);

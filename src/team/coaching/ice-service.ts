@@ -398,6 +398,8 @@ export function iceChange(
     id: input.id,
     confirmation: result.confirmation,
     clips: game.clips,
+    credits: game.credits,
+    payer: result.payer,
     minutes: Math.ceil((event.endsAt - event.startsAt) / 60),
     duplicate: game.duplicate,
   };

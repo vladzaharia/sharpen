@@ -1,4 +1,5 @@
 import { Button, ListRow, Panel, RowList } from "../../../../packages/ui/src";
+import { GOING } from "../../../../src/copy";
 import { spacingReview } from "../../../../src/team/coaching/position-review";
 import {
   exampleFor,
@@ -172,26 +173,27 @@ function ByGame({
   );
 }
 
-// A linked jersey is enough to revisit a recording, even if there is no
-// coaching verdict. These sessions stay out of the game and shift totals.
+// Both a linked jersey and a private Going choice open the session.
+// Neither the session nor its status changes the game and shift totals.
 export function myOpenIce({ data, visit, staff, reports }: Surface) {
   if (staff || reports?.goalies || !data.hone || !data.plus || !visit)
     return null;
   const sessions = data.replays
-    ?.flatMap(({ sessionId, myNumber, myColor, opponent, startsAt }) => {
-      if (
-        !sessionId ||
-        !/^[a-f0-9]{32}$/.test(sessionId) ||
-        myNumber == null ||
-        !Number.isInteger(myNumber) ||
-        myNumber < 0 ||
-        myNumber > 99 ||
-        !validColor(myColor)
+    ?.flatMap(({ sessionId, myNumber, myColor, going, opponent, startsAt }) => {
+      if (!sessionId || !/^[a-f0-9]{32}$/.test(sessionId)) return [];
+      let label: string;
+      if (going === true && myNumber == null && myColor == null) label = GOING;
+      else if (
+        myNumber != null &&
+        Number.isInteger(myNumber) &&
+        myNumber >= 0 &&
+        myNumber <= 99 &&
+        validColor(myColor)
       )
-        return [];
-      const jersey = printLabel(printKey(myNumber, myColor));
+        label = printLabel(printKey(myNumber, myColor));
+      else return [];
       return [
-        { sessionId, name: opponent, meta: `${stamp(startsAt)} · ${jersey}` },
+        { sessionId, name: opponent, meta: `${stamp(startsAt)} · ${label}` },
       ];
     })
     .slice(0, 3);

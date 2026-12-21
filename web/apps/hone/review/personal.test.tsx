@@ -177,6 +177,16 @@ describe("game film from a review", () => {
     expect(html()).toContain("My open ice");
     expect(html()).toContain("#0 · Blue");
     expect(html()).not.toMatch(/No games|Shift|Game review|Total ice/);
+    const { myColor, myNumber, ...session } = row;
+    p.data.replays = [session];
+    expect(html()).not.toContain("My open ice");
+    p.data.replays = [{ ...session, going: true }];
+    expect(html()).toContain("My open ice");
+    expect(html()).toContain("Going");
+    expect(html()).not.toContain("#0 · Blue");
+    p.data.replays = [{ ...session, going: true, myColor, myNumber }];
+    expect(html()).toContain("#0 · Blue");
+    expect(html()).not.toContain(" · Going");
     const combined = surface();
     const total = () =>
       renderToStaticMarkup(<PlayerReview surface={combined} />);

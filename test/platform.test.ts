@@ -587,6 +587,7 @@ describe("a paused server", () => {
     gamedayRules: "read",
     gamedayDiscipline: "read",
     player: "read",
+    extraUsage: "read of the signed-in payer's credit activity",
     gamedayDuties: "read",
     gamedaySubs: "read",
     gamedayWaitlist: "read",
@@ -641,6 +642,9 @@ describe("a paused server", () => {
     platformRemoved: "platform: the directory's write",
     platformSuspend: "platform: an operator must be able to resume",
     platformHone: "platform: an operator can set server access while paused",
+    platformCredits: "platform: read of credit usage and charges",
+    platformGrant:
+      "platform: an operator can fund an account without starting work",
     platformFilmCharges: "platform: read of unresolved holds",
     platformReconcileFilm:
       "platform: closes a failed charge without starting work",

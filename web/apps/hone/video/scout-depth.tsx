@@ -5,6 +5,7 @@ import {
   RadioGroup,
   SelectField,
 } from "../../../../packages/ui/src";
+import { creditRate } from "../../../../src/credits/catalog";
 import { filmPlans } from "../../../../src/team/coaching/film-limits";
 import { plural } from "../../../team/format";
 import type { Desk } from "./api";
@@ -16,7 +17,7 @@ const levels = [
   {
     level: "quick",
     title: "Quick",
-    scope: "Saved reports",
+    scope: `Saved reports · ${creditRate("quick")}`,
     points: [
       "Check what to tell your lines before puck drop.",
       "Use saved findings and clips. No new film.",
@@ -25,7 +26,7 @@ const levels = [
   {
     level: "medium",
     title: "Basic",
-    scope: `Up to ${filmPlans.medium.clips} clips per game`,
+    scope: `Up to ${filmPlans.medium.clips} clips · ${creditRate("basic")}`,
     points: [
       "Look for breakouts, zone entries and forechecks.",
       "See examples and ways to counter repeated plays.",
@@ -34,7 +35,7 @@ const levels = [
   {
     level: "deep",
     title: "Deep",
-    scope: `Up to ${filmPlans.deep.clips} clips per game`,
+    scope: `Up to ${filmPlans.deep.clips} clips · ${creditRate("deep")}`,
     points: [
       "Check more plays and movement away from the puck.",
       "Look for patterns across the games you choose.",

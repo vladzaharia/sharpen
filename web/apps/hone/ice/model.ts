@@ -136,12 +136,16 @@ export function verifyPreview(
   team: string,
   action: Extract<IceAction, { action: "preview" }>,
   reply: IcePreview,
+  staff: boolean,
 ) {
   if (
     reply?.teamId !== team ||
     reply.id !== action.id ||
     reply.sessionId !== action.sessionId ||
     typeof reply.duplicate !== "boolean" ||
+    reply.payer !== (staff ? "team" : "player") ||
+    !Number.isSafeInteger(reply.credits) ||
+    (reply.duplicate ? reply.credits !== 0 : reply.credits < 1) ||
     !Number.isSafeInteger(reply.clips) ||
     reply.clips < 0 ||
     !Number.isSafeInteger(reply.minutes) ||

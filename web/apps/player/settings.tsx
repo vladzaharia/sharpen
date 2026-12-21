@@ -32,6 +32,7 @@ import { serverNowMs, useSessionClock } from "../../session-clock";
 import { Button, Failure, Panel, SelectField, Switch } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { AppPreferences } from "../device/app-preferences";
+import { ExtraUsage } from "../extra-usage";
 import { RulebookLink } from "../rulebook-link";
 import { rememberRun, runKey, storedRun } from "../run";
 import { SettingsLayout } from "../settings-layout";
@@ -571,6 +572,22 @@ function Body({ data }: { data: Read<PlayerMe> }) {
         }}
       />
       {data.prefs && <Messages data={data} />}
+      {data.personId && (
+        <ExtraUsage
+          surface="player"
+          personId={data.personId}
+          guild={data.guildId}
+          team={dutyTeam ?? data.teams[0]?.id ?? ""}
+          teams={data.teams}
+          select={(team) => {
+            void navigate({
+              to: ".",
+              search: { ...search, tab: "extra-usage", team },
+              resetScroll: false,
+            });
+          }}
+        />
+      )}
     </AppPreferences>
   );
 }

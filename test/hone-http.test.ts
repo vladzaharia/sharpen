@@ -230,11 +230,16 @@ describe("Open ice on the authenticated team routes", () => {
           id: body.id,
           sessionId: session.id,
           minutes: session.kind === "stick-puck" ? 60 : 75,
+          credits: session.kind === "stick-puck" ? 6 : 15,
+          payer: path === stride ? "player" : "team",
           clips: expect.any(Number),
           duplicate: false,
           confirmation: expect.stringMatching(/^[a-f0-9-]{36}$/),
         });
       }
+      expect(
+        await db((sql) => sql.exec("SELECT id FROM credit_entries").toArray()),
+      ).toEqual([]);
       expect(
         await db((sql) => sql.exec("SELECT id FROM hone_jobs").toArray()),
       ).toEqual([]);

@@ -20,6 +20,7 @@ import {
   Training,
   trainingButton,
 } from "./discord-controls";
+import { usagePage } from "./discord-credits";
 import { focusAction, focusButton, focusOptions } from "./discord-focus";
 import { iceAction } from "./discord-ice";
 import { learnAction } from "./discord-learn";
@@ -144,6 +145,7 @@ function hub(c: Training, picker: MessageRows) {
         ? [c.open("Upload goalie clip", "camera")]
         : []),
       c.plan,
+      ...(!c.actor.review ? [c.button("usage", "Extra usage")] : []),
     ),
     row(
       c.button("shared", "Shared plans"),
@@ -277,6 +279,8 @@ export function training(
     }
     if (!action) return hub(c, picker);
     if (ice) return iceAction(c, action);
+    if (action === "usage" || action === "usage-month")
+      return usagePage(c, action === "usage-month");
     const response =
       focusAction(c, action) ??
       awayAction(c, action) ??
