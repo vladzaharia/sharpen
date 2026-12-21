@@ -682,13 +682,13 @@ describe("Player API reads", () => {
       ...extra,
     });
     const mine = session(2);
-    const first = session(4);
+    const first = session(4, { surface: "Rink 1" });
     const sessions = [
       session(7),
       session(6, { kind: "drop-in" }),
       session(5),
       first,
-      session(4, { surface: "Other sheet" }),
+      session(4, { surface: "Rink 2" }),
       session(3.5, { rinkId: "lynnwood" }),
       session(3, { spots: { left: 0, capacity: 10 } }),
       mine,
@@ -764,6 +764,7 @@ describe("Player API reads", () => {
       kindName: expect.any(String),
       rinkId: "kraken",
       rinkName: expect.any(String),
+      surface: "Rink 1",
       group: null,
       startsAt: at(4),
       endsAt: at(5),

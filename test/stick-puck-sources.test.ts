@@ -116,7 +116,7 @@ describe("daysmart adapter", () => {
     return doc;
   };
 
-  it("Kraken sample gives two ice sessions and drops the locker room", () => {
+  it("keeps the Iceplex practice requirements and skips the unrelated room", () => {
     expect(parseKraken(krakenDoc())).toEqual([
       {
         rinkId: "kraken",
@@ -125,6 +125,7 @@ describe("daysmart adapter", () => {
         startsAt: 1796306400,
         endsAt: 1796310900,
         surface: "Rink 1",
+        posting: { fullGear: true, bringPucks: true },
       },
       {
         rinkId: "kraken",
@@ -133,8 +134,93 @@ describe("daysmart adapter", () => {
         startsAt: 1796331600,
         endsAt: 1796337000,
         surface: "Rink 2",
+        posting: { fullGear: true, bringPucks: true },
       },
     ]);
+  });
+
+  const practiceDoc = (name: string, description: string) => {
+    const doc = cloneOf("1", {}, name);
+    const team = doc.included.find((i) => i.type === "teams");
+    if (!team) throw new Error("fixture");
+    Object.assign(team.attributes, { best_description: null, description });
+    return doc;
+  };
+
+  it("keeps the age conflict on a family booking, never the HTML, contact or rates", () => {
+    const title = "LTP Family Stick & Puck (14 and under)";
+    const plain = parseKraken(practiceDoc(title, ""))[0];
+    const doc = practiceDoc(
+      title,
+      '<p><span>For children under the age of 14. Players must be in full hockey gear. No coaches are present.&nbsp;</span>$20. <a href="https://example.com/">staff@example.com</a></p>',
+    );
+    const session = parseKraken(doc)[0];
+    expect(session?.posting).toEqual({
+      audience: "ltp-family",
+      confirmAge: 14,
+      fullGear: true,
+    });
+    expect(session?.group).toBe("youth-family");
+    expect(JSON.stringify(session)).not.toMatch(/example|coaches|\$20|<span>/);
+    if (!session || !plain) throw new Error("fixture");
+    expect(sessionKey(session)).toBe(sessionKey(plain));
+    expect(plain.posting).toEqual({ audience: "ltp-family" });
+    expect(
+      parseKraken(practiceDoc(title, "For children under 16."))[0]?.posting,
+    ).toEqual({ audience: "ltp-family" });
+  });
+
+  it("uses the inclusive audience only when the program explicitly includes nonbinary players", () => {
+    const title = "Stick & Puck (Female only)";
+    const doc = practiceDoc(
+      title,
+      "Stick &amp; Puck for female and non-binary identifying players only.",
+    );
+    expect(parseKraken(doc)[0]).toMatchObject({
+      group: "female",
+      posting: { audience: "women-nonbinary" },
+    });
+    for (const other of [
+      "Non-binary players may attend other sessions.",
+      "A different program is for female and non-binary identifying players only.",
+    ])
+      expect(parseKraken(practiceDoc(title, other))[0]).not.toHaveProperty(
+        "posting",
+      );
+  });
+
+  it("does not infer mandatory gear from recommendations or apply Seattle facts in another pack", () => {
+    const doc = practiceDoc(
+      "Stick & Puck",
+      "Full hockey gear recommended. Children must wear full hockey gear. Pucks are provided.",
+    );
+    expect(parseKraken(doc)[0]).not.toHaveProperty("posting");
+    const sessions = daysmart.parse(
+      kraken,
+      JSON.stringify(krakenDoc()),
+      { ...SEATTLE, id: "elsewhere" },
+      SP,
+    );
+    expect(sessions.every((s) => !s.posting && !s.lockerRooms)).toBe(true);
+  });
+
+  it("keeps the exact practice room without treating it as a session or changing its key", () => {
+    const doc = krakenDoc();
+    const base = doc.data.find((e) => e.id === "405263");
+    const child = doc.data.find((e) => e.id === "406014");
+    if (!base || !child) throw new Error("fixture");
+    const [before] = parseKraken(doc);
+    Object.assign(child.attributes, {
+      parent_event_id: 405263,
+      start: base.attributes.start,
+      end: base.attributes.end,
+    });
+    const result = parseKraken(doc);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toEqual({ ...before, lockerRooms: "17" });
+    expect(result[1]).not.toHaveProperty("lockerRooms");
+    if (!before || !result[0]) throw new Error("fixture");
+    expect(sessionKey(result[0])).toBe(sessionKey(before));
   });
 
   describe("spots", () => {

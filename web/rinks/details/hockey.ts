@@ -6,6 +6,7 @@ import {
   type Detail,
   email,
   everett,
+  everettPunch,
   type GuideLink,
   ice,
   kent,
@@ -167,6 +168,11 @@ const iceplex: Activities = [
         link("Drop-in rates", ice.hockey),
       ],
       [
+        "Novice drop-in",
+        "Novice skater spots are for Division 6 or lower. Check the listing for your position.",
+        link("Session bookings", ice.bookings),
+      ],
+      [
         "Goalie cancellation",
         "Email the Iceplex at least 24 hours ahead to avoid the full fee.",
         email("Email the Iceplex", "krakencommunityiceplex@seattlekraken.com"),
@@ -177,28 +183,29 @@ const iceplex: Activities = [
   {
     kind: "stick-puck",
     title: "Stick & Puck",
-    summary: "Individual practice · All ages",
+    summary: "Individual practice",
     action: iceBook,
-    bag: [
-      "Stick and pucks",
-      "Helmet, gloves and skates",
-      "Full gear for anyone under 18",
-      "Water bottle",
-    ],
+    bag: practice,
     arrival: iceCheck,
     details: [
       [
         "On the ice",
-        "Work on individual skills. No scrimmages, private lessons or drills. Skaters and goalies paid $21.80 plus tax in December 2026.",
+        "Work on individual skills. No scrimmages, private lessons or drills.",
         link("Session details", ice.hockey),
       ],
       [
         "Gear",
-        "Under 18 requires full gear. Adults need a helmet, gloves and skates. Bring your own stick and pucks.",
+        "Wear full hockey gear and bring your own pucks. Check your booking for equipment requirements.",
+        link("Session bookings", ice.bookings),
+      ],
+      [
+        "Family sessions",
+        "Confirm the age cutoff and the fee for an accompanying parent or guardian with Guest Services before booking.",
+        callRink("iceplex", "Guest Services"),
       ],
       [
         "Other sessions",
-        "Look for separate family sessions and sessions for women, girls and nonbinary players.",
+        "Look for separate sessions for women, girls and nonbinary players.",
       ],
       iceChanges,
     ],
@@ -385,7 +392,7 @@ const olympicview: Activities = [
     details: [
       [
         "Public access",
-        "The calendar includes private bookings. Check the listing for access, age limits and gear requirements.",
+        "Confirm public access, age limits and gear requirements. For long blocks, ask how much ice time one ticket covers.",
         callRink("olympicview", "Confirm with arena"),
       ],
       [
@@ -464,8 +471,27 @@ const lynnwood: Activities = [
   },
 ];
 
-const counter =
-  "Check in and pay at the community skate counter before taking the ice.";
+const counter = "Check in and pay at the front desk before taking the ice.";
+const everettPractice: Activity = {
+  kind: "stick-puck",
+  title: "Stick & Puck",
+  summary: "Individual practice",
+  action: link("Ice calendar", everett.calendar),
+  bag: [...practiceGear, "Payment or punch card"],
+  arrival: counter,
+  details: [
+    [
+      "Rates",
+      `December 2026 prices were $18 for 60 minutes, $22 for 90 and $26 for two hours. ${everettPunch}`,
+      link("Rates and equipment", everett.adult),
+    ],
+    [
+      "Gear",
+      "Wear full hockey gear through age 18. Adults must wear helmets. Bring full game equipment.",
+    ],
+    skills,
+  ],
+};
 const everettIce: Activities = [
   league("everett"),
   {
@@ -487,26 +513,7 @@ const everettIce: Activities = [
       ],
     ],
   },
-  {
-    kind: "stick-puck",
-    title: "Stick & Puck",
-    summary: "Pay at the skate counter",
-    action: link("Ice calendar", everett.calendar),
-    bag: [...practiceGear, "Payment or punch card"],
-    arrival: counter,
-    details: [
-      [
-        "Rates",
-        "December 2026 prices were $18 for 60 minutes, $22 for 90 and $26 for two hours. A punch covers up to two hours.",
-        link("Rates and equipment", everett.adult),
-      ],
-      [
-        "Gear",
-        "Wear full hockey gear through age 18. Adults must wear helmets. Bring full game equipment.",
-      ],
-      skills,
-    ],
-  },
+  { ...everettPractice, arrival: `Use the Broadway entrance. ${counter}` },
   youthHockey(
     "Everett Youth Hockey",
     "https://www.everettyouthhockey.com/",
@@ -597,7 +604,20 @@ export const activities: Record<RinkGuideId, Activities> = {
   olympicview,
   lynnwood,
   everett: everettIce,
-  angel: [league("angel")],
+  angel: [
+    league("angel"),
+    {
+      ...everettPractice,
+      details: [
+        [
+          "Main Rink entrance",
+          "Call the community skate counter to confirm the player entrance before you travel. The Oakes doors serve the public lobby. Don’t count on an indoor shortcut.",
+          callRink("everett", "Skate counter"),
+        ],
+        ...everettPractice.details,
+      ],
+    },
+  ],
   "kent-valley": kentValley,
   showare: [league("showare")],
 };

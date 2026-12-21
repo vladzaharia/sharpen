@@ -64,7 +64,8 @@ export const RINK_GUIDES = [
     name: "Angel of the Winds Arena",
     address: "2000 Hewitt Ave, Everett, WA 98201",
     phone: "+14253222600",
-    checkIn: "Check the screens and confirm player access with your organizer.",
+    checkIn:
+      "Check the screens or ask the skate counter about Main Rink access.",
     sheets: ["Main Rink"],
   },
   {

@@ -6,7 +6,11 @@
       "kind": "stick-puck",
       "startsAt": 1796306400,
       "endsAt": 1796310900,
-      "surface": "Rink 1"
+      "surface": "Rink 1",
+      "posting": {
+        "fullGear": true,
+        "bringPucks": true
+      }
     },
     {
       "rinkId": "kraken",
@@ -14,7 +18,11 @@
       "kind": "stick-puck",
       "startsAt": 1796331600,
       "endsAt": 1796337000,
-      "surface": "Rink 2"
+      "surface": "Rink 2",
+      "posting": {
+        "fullGear": true,
+        "bringPucks": true
+      }
     }
   ],
   "kraken|drop-in": [],
@@ -60,7 +68,8 @@
       "spots": {
         "left": 0,
         "capacity": 20
-      }
+      },
+      "lockerRooms": "5"
     },
     {
       "rinkId": "kraken",
@@ -139,7 +148,8 @@
         "left": 0,
         "capacity": 2
       },
-      "name": "Novice"
+      "name": "Novice",
+      "lockerRooms": "5"
     },
     {
       "rinkId": "kraken",
@@ -185,6 +195,9 @@
       "spots": {
         "left": 0,
         "capacity": 20
+      },
+      "posting": {
+        "audience": "invite-only"
       }
     },
     {
@@ -197,6 +210,9 @@
       "spots": {
         "left": 1,
         "capacity": 2
+      },
+      "posting": {
+        "audience": "invite-only"
       }
     },
     {
@@ -321,7 +337,10 @@
         "capacity": 2
       },
       "group": "45-plus",
-      "name": "SOG 45+"
+      "name": "SOG 45+",
+      "posting": {
+        "audience": "invite-only"
+      }
     },
     {
       "rinkId": "snoking-renton",
@@ -396,6 +415,9 @@
       "spots": {
         "left": 0,
         "capacity": 20
+      },
+      "posting": {
+        "audience": "invite-only"
       }
     },
     {
@@ -408,6 +430,9 @@
       "spots": {
         "left": 1,
         "capacity": 2
+      },
+      "posting": {
+        "audience": "invite-only"
       }
     },
     {
@@ -532,7 +557,10 @@
         "capacity": 2
       },
       "group": "45-plus",
-      "name": "SOG 45+"
+      "name": "SOG 45+",
+      "posting": {
+        "audience": "invite-only"
+      }
     },
     {
       "rinkId": "snoking-renton",

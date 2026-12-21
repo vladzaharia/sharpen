@@ -34,7 +34,7 @@ const by = (sessions: Session[], ref: string) =>
   sessions.find((s) => s.ref === ref);
 
 describe("Kraken drop-ins", () => {
-  it("pairs Kraken skater and goalie events and drops the locker room", () => {
+  it("pairs the registrations and attaches the public locker to their session", () => {
     const sessions = parseKraken(krakenDropInDoc());
     expect(sessions).toHaveLength(3);
     expect(by(sessions, "398760")).toEqual({
@@ -42,6 +42,7 @@ describe("Kraken drop-ins", () => {
       kind: "drop-in",
       rinkId: "kraken",
       surface: "Rink 2",
+      lockerRooms: "5",
       name: "Novice",
       spots: { left: 0, capacity: 20 },
       goalies: { left: 0, capacity: 2 },
@@ -62,6 +63,126 @@ describe("Kraken drop-ins", () => {
     });
     for (const ref of ["398792", "398851", "407137"])
       expect(by(sessions, ref)).toBeUndefined();
+  });
+
+  const roomDoc = () => {
+    const doc = krakenDropInDoc();
+    const child = doc.data.find((e) => e.id === "407137");
+    if (!child) throw new Error("fixture");
+    const add = (name: string, attributes = {}) => {
+      const id = 80 + doc.data.length;
+      doc.included.push({
+        type: "resources",
+        id: String(id),
+        attributes: { name, facility_id: 1 },
+      });
+      doc.data.unshift({
+        ...child,
+        id: String(id + 1000),
+        attributes: { ...child.attributes, resource_id: id, ...attributes },
+      });
+    };
+    return { doc, child: child.attributes, add };
+  };
+
+  it("reads the novice division only from an explicit skater posting", () => {
+    const doc = krakenDropInDoc();
+    const team = (name: string) => {
+      const item = doc.included.find(
+        (i) => i.type === "teams" && i.attributes?.name === name,
+      );
+      if (!item?.attributes) throw new Error("fixture");
+      return item.attributes;
+    };
+    const notice = "<p>Beginner Drop-in at KCI! Division 6 or lower.&nbsp;</p>";
+    const skaters = team("Novice Drop-In Skater");
+    const goalies = team("Novice Drop-In Goalie");
+    Object.assign(goalies, { best_description: notice });
+    const novice = () => by(parseKraken(doc), "398760");
+    expect(novice()?.posting).toBeUndefined();
+    Object.assign(skaters, { best_description: notice });
+    expect(novice()?.posting).toEqual({ skaterDivision: 6 });
+    Object.assign(skaters, { best_description: "No Division 6 or lower." });
+    expect(novice()?.posting).toBeUndefined();
+  });
+
+  it("deduplicates and orders two rooms on the exact booking without changing a pick", () => {
+    const { doc, add } = roomDoc();
+    const withRoom = by(parseKraken(doc), "398760");
+    add("LR7");
+    add("Locker Room 5");
+    const result = parseKraken(doc);
+    expect(result).toHaveLength(3);
+    const posted = by(result, "398760");
+    expect(posted).toEqual({ ...withRoom, lockerRooms: "5 & 7" });
+    expect(result.filter((s) => s.lockerRooms)).toHaveLength(1);
+    if (!withRoom || !posted) throw new Error("fixture");
+    expect(sessionKey(posted)).toBe(sessionKey(withRoom));
+    add("LR12");
+    expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+  });
+
+  it("does not combine different postings on the skater and goalie registrations", () => {
+    const { doc, add } = roomDoc();
+    const goalie = { parent_event_id: 398792, hteam_id: 14102 };
+    add("LR5", goalie);
+    expect(by(parseKraken(doc), "398760")?.lockerRooms).toBe("5");
+    add("LR7", goalie);
+    expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+  });
+
+  it("does not turn two revisions of one child event into a room pair", () => {
+    const { doc, add } = roomDoc();
+    add("LR7");
+    const newest = doc.data[0];
+    if (!newest) throw new Error("fixture");
+    newest.id = "407137";
+    expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+  });
+
+  it("requires an exact time match before using a paired goalie's posting", () => {
+    const { doc, child } = roomDoc();
+    child.parent_event_id = 398792;
+    child.hteam_id = 14102;
+    const goalie = doc.data.find((e) => e.id === "398792");
+    if (!goalie) throw new Error("fixture");
+    expect(by(parseKraken(doc), "398760")?.lockerRooms).toBe("5");
+    goalie.attributes.end = child.end = "2026-12-10T13:30:00";
+    expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+  });
+
+  it.each([
+    { publish: false },
+    { publish: undefined },
+    { is_private: true },
+    { vteam_id: 12345 },
+    { parent_event_id: 398835 },
+    { hteam_id: 14102 },
+    { event_type_id: "k" },
+    { start: "2026-12-10T12:00:00" },
+    { end: "2026-12-10T13:30:00" },
+    { resource_id: 2 },
+    { resource_id: 999 },
+  ])("ignores a nonpublic or mismatched locker event %j", (change) => {
+    const { doc, child } = roomDoc();
+    Object.assign(child, change);
+    expect(parseKraken(doc).some((s) => s.lockerRooms)).toBe(false);
+  });
+
+  it("refuses an ambiguous room number, missing facility or another building", () => {
+    const { doc } = roomDoc();
+    const resource = doc.included.find(
+      (i) => i.type === "resources" && i.id === "20",
+    );
+    if (!resource) throw new Error("fixture");
+    for (const name of ["LR0", "LR101", "LR5 & 7", "LR5 home", "5", "Rink 5"]) {
+      resource.attributes = { name, facility_id: 1 };
+      expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+    }
+    for (const facility_id of [undefined, 2]) {
+      resource.attributes = { name: "LR5", facility_id };
+      expect(by(parseKraken(doc), "398760")).not.toHaveProperty("lockerRooms");
+    }
   });
 
   it("an unpaired goalie is dropped; a skater alone has no goalies", () => {
@@ -118,6 +239,7 @@ describe("Sno-King drop-ins", () => {
       rinkId: "snoking-snoqualmie",
       group: "45-plus",
       name: "SOG 45+",
+      posting: { audience: "invite-only" },
       goalies: { left: 1, capacity: 2 },
     });
     const chill = by(sessions, "475420");
@@ -157,6 +279,52 @@ describe("Sno-King drop-ins", () => {
     const sessions = parseSnoking(snokingDropInWithLocker());
     expect(sessions).toHaveLength(5);
     expect(by(sessions, "527291")).toBeUndefined();
+    expect(by(sessions, "475494")).not.toHaveProperty("lockerRooms");
+  });
+
+  it("retains an age-limited invitation from either the title or goalie status", () => {
+    const doc = snokingDropInDoc();
+    const setTitle = (suffix: string) => {
+      for (const item of doc.included) {
+        if (
+          item.type !== "teams" ||
+          !item.attributes ||
+          !["26127", "26125"].includes(item.id)
+        )
+          continue;
+        item.attributes.name = `${item.id === "26127" ? "Skater" : "Goalie"} - SOG 60+${suffix}`;
+      }
+    };
+    setTitle(" (Invite Only) - Mon 2:15pm");
+    const named = by(parseSnoking(doc), "475172");
+    expect(named).toMatchObject({
+      name: "SOG 60+",
+      group: "45-plus",
+      posting: { audience: "invite-only" },
+    });
+    setTitle("");
+    const plain = by(parseSnoking(doc), "475172");
+    expect(plain).not.toHaveProperty("posting");
+    const goalie = doc.included.find(
+      (i) => i.type === "event-summaries" && i.id === "475187",
+    );
+    if (!goalie?.attributes || !named || !plain) throw new Error("fixture");
+    goalie.attributes.registration_status = "invite-only";
+    const restricted = by(parseSnoking(doc), "475172");
+    expect(restricted).toMatchObject({
+      group: "45-plus",
+      posting: { audience: "invite-only" },
+    });
+    expect(restricted).not.toHaveProperty("goalies");
+    expect(sessionKey(named)).toBe(sessionKey(plain));
+    const lunch = doc.included.find(
+      (i) => i.type === "event-summaries" && i.id === "475278",
+    );
+    if (!lunch?.attributes) throw new Error("fixture");
+    lunch.attributes.registration_status = "invite-only";
+    const invite = by(parseSnoking(doc), "475278");
+    expect(invite?.group).toBe("invite-only");
+    expect(invite).not.toHaveProperty("posting");
   });
 
   it("an unknown team or resource still throws", () => {

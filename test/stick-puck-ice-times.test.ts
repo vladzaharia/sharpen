@@ -188,6 +188,64 @@ describe("iceTimes", () => {
     }
   });
 
+  it("preserves public room and eligibility notices without overriding club filters", async () => {
+    const start = Date.parse("2026-12-26T14:00:00Z") / 1000;
+    const drop: Session = {
+      rinkId: "kraken",
+      ref: "drop",
+      kind: "drop-in",
+      startsAt: start,
+      endsAt: start + 3600,
+      surface: "Rink 1",
+      lockerRooms: "5 & 7",
+    };
+    const family: Session = {
+      ...drop,
+      ref: "family",
+      kind: "stick-puck",
+      surface: "Rink 2",
+      lockerRooms: undefined,
+      group: "youth-family",
+      posting: { audience: "ltp-family", confirmAge: 14, fullGear: true },
+    };
+    const invited: Session = {
+      ...drop,
+      rinkId: "snoking-snoqualmie",
+      ref: "invited",
+      surface: "Rink A",
+      lockerRooms: undefined,
+      name: "SOG 60+",
+      group: "45-plus",
+      posting: { audience: "invite-only" },
+    };
+    await store({ monday: NEXT, sessions: [drop, family, invited] });
+    const visits = async (now: number) => {
+      const result = await read({ from: NEXT, to: "2026-12-27" }, now * 1000);
+      return result.arenas.flatMap((arena) =>
+        arena.sessions.map((s) => iceSession(arena, s, "skater", result.area)),
+      );
+    };
+    expect(await visits(start - 60)).toMatchObject([
+      { key: sessionKey(drop), lockerRooms: "5 & 7" },
+    ]);
+    await configure({ groups: ["stick-puck:youth-family", "drop-in:45-plus"] });
+    for (const now of [start - 60, start + 3700]) {
+      const events = await visits(now);
+      expect(events).toHaveLength(3);
+      expect(events.find((s) => s.key === sessionKey(drop))?.lockerRooms).toBe(
+        "5 & 7",
+      );
+      expect(events.find((s) => s.key === sessionKey(invited))).toMatchObject({
+        name: "SOG 60+",
+        group: "Invite only",
+      });
+      const practice = events.find((s) => s.key === sessionKey(family));
+      expect(practice?.lockerRooms).toBeUndefined();
+      expect(practice?.group).toContain("Age 14?");
+      expect(practice?.gear).toBe("Full gear");
+    }
+  });
+
   it("returns both kinds by arena with going and mine", async () => {
     const stick = sessions("kraken")[0] as Session;
     const drop = dropInWeek("kraken", 0).sessions[0] as Session;

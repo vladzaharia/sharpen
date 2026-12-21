@@ -119,6 +119,7 @@ type SessionRow = {
   ends_at: number;
   surface: string | null;
   locker_rooms: string | null;
+  posting: string | null;
   spots_left: number | null;
   spots_capacity: number | null;
   kind: SessionKind;
@@ -196,6 +197,7 @@ export class RinkFeed extends DurableObject<Env> {
       ["goalies_left", "INTEGER"],
       ["goalies_capacity", "INTEGER"],
       ["locker_rooms", "TEXT"],
+      ["posting", "TEXT"],
     ] as const)
       if (!columns.includes(column))
         ctx.storage.sql.exec(
@@ -450,6 +452,9 @@ export class RinkFeed extends DurableObject<Env> {
         endsAt: row.ends_at,
         ...(row.surface === null ? {} : { surface: row.surface }),
         ...(row.locker_rooms && { lockerRooms: row.locker_rooms }),
+        ...(row.posting && {
+          posting: JSON.parse(row.posting) as Session["posting"],
+        }),
         ...(row.spots_left === null
           ? {}
           : {
@@ -517,6 +522,7 @@ export class RinkFeed extends DurableObject<Env> {
             s.group ?? null,
             s.goalies ? [s.goalies.left, s.goalies.capacity ?? null] : null,
             ...(s.lockerRooms ? [s.lockerRooms] : []),
+            ...(s.posting ? [s.posting] : []),
           ]),
           rinks.map((r) => [
             r.id,
@@ -1330,7 +1336,7 @@ export class RinkFeed extends DurableObject<Env> {
       for (const s of sessions)
         if (s.startsAt >= lo && s.startsAt < hi)
           this.sql.exec(
-            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity, kind, name, session_group, goalies_left, goalies_capacity, locker_rooms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO sessions (rink_id, ref, starts_at, ends_at, surface, spots_left, spots_capacity, kind, name, session_group, goalies_left, goalies_capacity, locker_rooms, posting) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             s.rinkId,
             s.ref,
             s.startsAt,
@@ -1344,6 +1350,7 @@ export class RinkFeed extends DurableObject<Env> {
             s.goalies?.left ?? null,
             s.goalies?.capacity ?? null,
             s.lockerRooms ?? null,
+            s.posting ? JSON.stringify(s.posting) : null,
           );
       this.dropCursor(cursor.request.key);
     });
