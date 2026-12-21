@@ -22,11 +22,11 @@ import {
 import { type CardGame, GAME_SQL, gameName, versus } from "./card";
 import { refusalRows } from "./dm";
 import { spotLine } from "./dm-messages";
-import { placeLine } from "./place";
 import { dmBlocked } from "./profile";
 import type { Rank } from "./ranks";
 import { reminderLevel } from "./reminders";
-import { roomEntry } from "./rink/room-controls";
+import { teamRooms } from "./rink/room";
+import { privatePlaceLine, roomEntry } from "./rink/room-controls";
 import { publishedSpot } from "./roster";
 
 /** Two games this close are a clash (design 8.6). */
@@ -174,6 +174,24 @@ const onATeam = (sql: Sql, rank: (teamId: string) => Rank | null) =>
     .toArray()
     .some((team) => rank(team.id));
 
+/** A duplicate press acknowledges the answers it saved. Re-read the games,
+ * membership and rooms each time so the receipt contains no room reports. */
+export function myGamesReceipt(sql: Sql, personId: string, ids: string[]) {
+  const saved = answersOf(
+    sql,
+    personId,
+    ids.map((id) => ({ id })),
+  );
+  return {
+    myGamesFor: personId,
+    answers: [...saved.values()].map(({ game_id, status, timing }) => ({
+      game_id,
+      status,
+      timing,
+    })),
+  };
+}
+
 /** My Games (design 8.8): the next five games across the player's teams, each with its answer and the controls to change it. Answering edits this message in place. */
 export function myGamesMessage(
   sql: Sql,
@@ -181,9 +199,15 @@ export function myGamesMessage(
   rank: (teamId: string) => Rank | null,
   where: Where,
   now: number,
+  saved: ReturnType<typeof myGamesReceipt>["answers"] = [],
 ): Message {
   const games = upcomingGames(sql, rank, now, MY_GAMES);
   const mine = answersOf(sql, personId, games);
+  const rooms = teamRooms(
+    sql,
+    games.map((game) => game.id),
+    now,
+  );
   const container = new ContainerBuilder().setAccentColor(0x28a07c);
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
@@ -191,7 +215,7 @@ export function myGamesMessage(
     ),
   );
   for (const game of games) {
-    const row = mine.get(game.id);
+    const row = saved.find((r) => r.game_id === game.id) ?? mine.get(game.id);
     const [emoji, word] = row
       ? STATE[row.status]
       : (["answer_none", "No answer yet"] as const);
@@ -206,7 +230,7 @@ export function myGamesMessage(
     // A player placed in the published lineup sees the spot in place of the answer word.
     const spot =
       row?.status === "out" ? null : publishedSpot(sql, game.id, personId);
-    const place = placeLine(game);
+    const place = privatePlaceLine(game, rooms.get(game.id));
     const lines = [
       `**${gameName(game)}** · <t:${game.starts_at}:f>`,
       ...(place ? [place] : []),

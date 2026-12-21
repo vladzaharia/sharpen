@@ -132,17 +132,21 @@ const venues: [RinkGuideId, RegExp][] = [
   ["kent-valley", /^(?:kent valley|kvic)(?: |$)/],
   ["showare", /^(?:accesso )?sho ?ware(?: |$)|^show$/],
 ];
+/** A schedule's stable ID may be a bare city. A manually entered city can
+ * be ambiguous, especially when two sheets share a street address. */
+export function scheduleRinkGuide(id: string, surface?: string | null) {
+  const known = guideId(
+    id === "kraken" ? "iceplex" : id.replace(/^snoking-/, ""),
+  );
+  return known ? rinkGuideFor(rinkGuide(known).name, surface) : undefined;
+}
 export function rinkGuideFor(
   rink: string | null | undefined,
   sheet?: string | null,
 ): RinkGuide | undefined {
   if (!rink?.trim()) return;
   const name = key(rink);
-  if (
-    /^(?:everett|angel of the winds(?: arena)?|everett community ice rink)(?: |$)/.test(
-      name,
-    )
-  ) {
+  if (/^(?:everett|evt comm|angel of the winds(?: arena)?)(?: |$)/.test(name)) {
     const ice = key(sheet?.trim() || rink.split(",").at(-1) || rink);
     if (/\bmain (?:arena|rink|ice)\b/.test(ice) || ice === "main")
       return rinkGuide("angel");
@@ -150,7 +154,6 @@ export function rinkGuideFor(
       return rinkGuide("everett");
     if (/\bangel\b/.test(ice)) return rinkGuide("angel");
   }
-  if (rink === "everett") return rinkGuide("everett");
   if (name === "kraken") return rinkGuide("iceplex");
   const match = venues.find(([, pattern]) => pattern.test(name));
   return match && rinkGuide(match[0]);

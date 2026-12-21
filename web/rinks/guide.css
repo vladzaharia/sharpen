@@ -502,23 +502,22 @@
       display: none;
     }
     .rg-banner {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) 28%;
+      grid-template-areas: "name entrance" "address entrance" "contact contact";
     }
     .rg-name {
-      z-index: 1;
-      padding: var(--space-sm) 0 0;
+      display: contents;
     }
-    .rg-name h1,
+    .rg-name h1 {
+      grid-area: name;
+      padding-block-start: var(--space-sm);
+    }
     .rg-name p {
-      padding-inline-end: 26%;
+      grid-area: address;
     }
     .rg-entrance {
-      position: absolute;
-      inset-block: 0;
-      inset-inline-end: 0;
-      inline-size: 28%;
-      block-size: calc(100% - var(--control-height) - var(--space));
-      z-index: 2;
+      grid-area: entrance;
+      margin-block-end: var(--space-sm);
     }
     .rg-entrance span {
       font-size: 0;
@@ -532,6 +531,7 @@
       background: transparent;
     }
     .rg-contact {
+      grid-area: contact;
       margin-block-end: var(--space-sm);
     }
     .rg-tabs {
@@ -580,6 +580,20 @@
     .rg-caption {
       font-size: var(--text-xs);
       padding: var(--space-sm);
+    }
+  }
+  @container guide (max-width: 17rem) {
+    .rg-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rg-tabs button {
+      justify-content: center;
+      min-inline-size: 0;
+      text-align: center;
+    }
+    .rg-contact .button {
+      flex-basis: 100%;
     }
   }
   @container guide (max-width: 345px) {

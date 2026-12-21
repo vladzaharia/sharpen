@@ -19,7 +19,15 @@ import {
   takeStoredPenalties,
 } from "../penalties";
 import { playoffAlerts } from "../playoff";
-import { ANSWER_SECONDS, AT, BY, type Field, seen } from "../rink/provenance";
+import { currentPosting } from "../rink/assignment";
+import {
+  ANSWER_SECONDS,
+  AT,
+  BY,
+  type Field,
+  questionSubject,
+  seen,
+} from "../rink/provenance";
 import { gameSettings } from "../settings";
 import {
   ACTIVE_FROM,
@@ -1554,6 +1562,30 @@ function allowDecision(who: Who, row: ReviewRow, teamId: string | null) {
   );
 }
 
+function staleRoom(sql: Sql, row: ReviewRow, detail: Detail) {
+  return (
+    row.kind === "edited" &&
+    row.field === "locker_room" &&
+    detail.source === "rink" &&
+    (!row.game_id ||
+      !detail.value ||
+      currentPosting(sql, row.game_id, row.team_id) !==
+        String(detail.value).trim())
+  );
+}
+
+/** Withdrawal of a posting doesn't withdraw a separate venue or time change. */
+export function closeStaleRoomReview(sql: Sql, gameId: string, now: number) {
+  const row = openRow(
+    sql,
+    "edited",
+    questionSubject(gameId, "rink"),
+    "locker_room",
+  );
+  if (row && staleRoom(sql, row, JSON.parse(row.detail) as Detail))
+    closeRow({ sql, now }, row, "rink");
+}
+
 function updateGame(
   sql: Sql,
   game: GameRow,
@@ -1737,6 +1769,10 @@ export function settleDueReviews(sql: Sql, now: number): number {
   const taken = new Set<string>();
   for (const row of rows) {
     const detail = JSON.parse(row.detail) as Detail;
+    if (staleRoom(sql, row, detail)) {
+      closeRow({ sql, now }, row, "rink");
+      continue;
+    }
     if (answerAt(row.starts_at, row.field, detail.key) > now) continue;
     if (row.field === "time" && Number(detail.key) <= now) continue;
     const slot = `${row.game_id}:${row.field}`;
@@ -1914,8 +1950,9 @@ export function decideReview(
   const detail = JSON.parse(row.detail) as Detail;
   // An answer says what it saw: a question about a source's value is rewritten when that value changes.
   if (
-    (detail.source !== undefined || seenAt !== undefined) &&
-    detail.seenAt !== seenAt
+    ((detail.source !== undefined || seenAt !== undefined) &&
+      detail.seenAt !== seenAt) ||
+    staleRoom(sql, row, detail)
   )
     throw new InputError("That changed. Look again.");
   if (decision === "apply") {

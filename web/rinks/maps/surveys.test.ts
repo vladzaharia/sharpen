@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { RINK_GUIDES, rinkGuide } from "../../../src/core/rink-guides";
-import { mapDirections, target } from "../navigation";
+import {
+  chosenSite,
+  mapDirections,
+  target,
+  travelMode,
+  tripFor,
+} from "../navigation";
 import { pinLabel } from "./model";
 import { roomDestination, roomMarker } from "./rooms";
 import { surveys } from "./surveys";
@@ -11,6 +17,21 @@ describe("rink and arrival maps", () => {
     ({ id, sheets }) => {
       const survey = surveys[id];
       const layouts = [survey.floor, survey.upper];
+      for (const site of Object.keys(survey.trips)) {
+        const mode = travelMode(site);
+        expect(tripFor(survey, `${mode}.${site}`)).toEqual({ mode, site });
+      }
+      for (const mode of ["drive", "walk", "transit", "bike"] as const) {
+        const site = chosenSite(mode, survey);
+        expect(tripFor(survey, `${mode}.${site}`)).toEqual({ mode, site });
+      }
+      for (const topic of [
+        "bike.constructor",
+        "transit.lot",
+        "room.12",
+        "drive.unknown",
+      ])
+        expect(tripFor(survey, topic)).toEqual(tripFor(survey));
       if (survey.campus) layouts.push(survey.campus);
       for (const trip of Object.values(survey.trips)) {
         expect(survey.doors, trip.name).toContain(trip.entrance);

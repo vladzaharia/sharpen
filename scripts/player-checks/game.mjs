@@ -926,7 +926,15 @@ async function assertReports(browser, origin, output) {
       .count(),
     0,
   );
-  assert.equal(await page.locator(".pgame a").count(), 0);
+  const guestLinks = page.locator(".pgame a");
+  assert.deepEqual(await guestLinks.allTextContents(), ["Rink guide"]);
+  const guide = new URL(await guestLinks.getAttribute("href"), origin);
+  assert.equal(guide.pathname, new URL(url(origin)).pathname);
+  assert.equal(guide.searchParams.get("tab"), "rink");
+  assert.equal(
+    await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
+    0,
+  );
   assert.equal(await page.locator(".pgame-return").count(), 0);
   await page.screenshot({ path: `${output}/game-guest.png` });
   await context.close();

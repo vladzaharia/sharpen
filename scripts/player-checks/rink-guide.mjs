@@ -75,6 +75,33 @@ async function publicPages({ browser, origin, output }) {
         await dialog.getByRole("searchbox").fill("LR17");
         await dialog.getByRole("button", { name: /Guest Services/ }).click();
         await map.locator('[data-place="desk"][aria-pressed="true"]').waitFor();
+        assert.equal(new URL(page.url()).search, "");
+        await page.goto(`${href}?sheet=2`);
+        await map
+          .locator('[data-place="r2"][data-sheet][aria-pressed="true"]')
+          .waitFor();
+        await click(page, "Find a place");
+        await dialog.getByRole("searchbox").fill("transit");
+        assert.equal(await dialog.locator(".rg-list button").count(), 2);
+        await dialog.getByRole("button", { name: /Northgate Station/ }).click();
+        await map.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
+        await page.reload();
+        await map.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
+        await click(page, "Map");
+        await map.locator('[data-place="r2"][data-sheet]').waitFor();
+        await page
+          .locator(".rg-route")
+          .getByText(/West boardwalk/)
+          .first()
+          .waitFor();
+      } else if (slug === "renton") {
+        await page.goto(`${href}?sheet=3`);
+        await map.locator('[data-place="desk"][aria-pressed="true"]').waitFor();
+        assert.equal(await map.locator("[data-sheet]").count(), 0);
+        await page
+          .locator(".rg-route")
+          .getByText(/Check the screens/i)
+          .waitFor();
       } else {
         await page.getByRole("radio", { name: "Aerial", exact: true }).check();
         await page.locator(".rg-aerial").waitFor();
@@ -102,6 +129,22 @@ async function publicPages({ browser, origin, output }) {
       await page.getByRole("dialog").waitFor({ state: "detached" });
       await click(page, "Hockey");
       await page.locator(".rg-details-stack").first().waitFor();
+      if (slug === "iceplex") {
+        await page.getByRole("radio", { name: "Stick & Puck" }).check();
+        const item = page.getByRole("checkbox").first();
+        await item.check();
+        await click(page, "Services");
+        await page.goBack();
+        await page
+          .getByRole("radio", { name: "Stick & Puck", checked: true })
+          .waitFor();
+        assert.ok(await item.isChecked());
+        await page.reload();
+        await page
+          .getByRole("radio", { name: "Stick & Puck", checked: true })
+          .waitFor();
+        assert.ok(!(await item.isChecked()));
+      }
       await click(page, "Services");
       await page.getByText("Accessibility", { exact: true }).waitFor();
     }
@@ -189,11 +232,15 @@ async function gamePage({ browser, origin, output }) {
       await dialog.getByText(/Blue Team will see/).waitFor();
       await dialog.getByRole("button", { name: label, exact: true }).click();
     };
+    // Even if we were looking at another door, a new report takes us to ours.
+    await page.locator('[data-place="l6"]').click();
+    await page.locator('[data-place="l6"][aria-pressed=true]').waitFor();
     await submit("Share room", "8");
     await page.getByText("Shared by Kim Lee").waitFor();
     await page.locator('[data-place="l8"][aria-pressed="true"]').waitFor();
     await page.locator('[data-place="r2"][data-sheet]').waitFor();
     await capture(page, output, "reported", 820);
+    await page.getByRole("radio", { name: "Level 2" }).check();
     await submit("Update room", "10");
     await page.locator(".rg-game").getByText("Posted by the rink").waitFor();
     const dialog = page.getByRole("dialog");
@@ -217,6 +264,18 @@ async function gamePage({ browser, origin, output }) {
     );
     assert.ok(posted.every((p) => p.requestId));
     await capture(page, output, "official", 1366);
+    await click(page, "Getting here");
+    await page.getByRole("radio", { name: "Transit" }).check();
+    await page.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
+    const url = new URL(page.url());
+    assert.equal(url.searchParams.get("section"), "arrival");
+    assert.equal(url.searchParams.get("topic"), "transit.rail");
+    assert.equal(url.searchParams.get("guild"), guildId);
+    assert.doesNotMatch(url.search, /LR11|Kim|room|revision/i);
+    await page.goBack();
+    await page.getByRole("radio", { name: "Drive", checked: true }).waitFor();
+    await page.goBack();
+    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
     await page.getByRole("link", { name: "Public rink guide" }).click();
     await page.locator(".rg-map").waitFor();
     assert.equal(new URL(page.url()).pathname, "/rinks/iceplex");
@@ -227,7 +286,31 @@ async function gamePage({ browser, origin, output }) {
   }
 }
 
+async function guestPage({ browser, origin, output }) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+  try {
+    await mockPlayer(page, origin);
+    const game = payload("guest", PINNED_NOW);
+    await page.route(`${origin}/api/player/games/*`, (route) =>
+      route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
+    );
+    await page.goto(playerUrl(origin, "/games/g1"));
+    await page.getByRole("link", { name: "Rink guide" }).click();
+    await page.locator('[data-place="l3"][aria-pressed=true]').waitFor();
+    await page.locator(".rg-game").getByText("Locker room 3").waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
+      0,
+    );
+    assert.equal(await page.locator(".rg-game-status").count(), 0);
+    await capture(page, output, "guest", 390);
+  } finally {
+    await page.context().close();
+  }
+}
+
 export default async function check(harness) {
   await publicPages(harness);
   await gamePage(harness);
+  await guestPage(harness);
 }

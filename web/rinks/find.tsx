@@ -35,7 +35,11 @@ export function Finder({
     ? [
         ...numbered,
         ...general.filter(([k]) =>
-          ["roomArea", "desk", "corridor"].includes(k),
+          [
+            "roomArea",
+            guide.id === "angel" ? "arena" : "desk",
+            "corridor",
+          ].includes(k),
         ),
       ]
     : [...general, ...numbered];

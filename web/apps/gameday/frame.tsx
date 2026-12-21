@@ -265,6 +265,7 @@ export function rallyRoom(game: ScreenProps["game"], guild: string) {
     team: game.team?.name ?? "",
     csrf: game.csrf,
     room: game.room,
+    scheduleRoom: game.scheduleRoom,
     refresh: [gameKey(guild, game.id), todayKey(guild)],
   };
 }

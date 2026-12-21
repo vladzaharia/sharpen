@@ -24,10 +24,10 @@ import {
 import { dutyLine } from "./duties-discord";
 import { IMAGE_EXTENSION, type ImageMime } from "./league/images";
 import { buildLineup, type LineupPlayer } from "./lineup";
-import { gameKitLine, placeLine } from "./place";
+import { gameKitLine } from "./place";
 import { lineupRanks, POSITIONS, type Position } from "./positions";
 import { effectiveRank } from "./ranks";
-import { roomEntry } from "./rink/room-controls";
+import { roomEntry, sharedPlaceLine } from "./rink/room-controls";
 import {
   openSlots,
   type Roster,
@@ -444,7 +444,7 @@ export function cardMessage(core: Core, game: CardGame, now: number): Message {
     lines.push(
       `${textEmoji("game_moved")} Moved from <t:${game.previous_starts_at}:f>`,
     );
-  const detail = [placeLine(game), gameKitLine(game)]
+  const detail = [sharedPlaceLine(sql, game), gameKitLine(game)]
     .filter(Boolean)
     .join(" · ");
   if (detail) lines.push(detail);

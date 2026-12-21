@@ -7,7 +7,6 @@ import type { TeamRoom } from "../../src/team/rink/room";
 import { ApiError } from "../client";
 import { Button, Form, Modal, TextField, toast } from "../ui";
 import { useMutationPost } from "../use-write";
-import reportStyles from "./report.css?url";
 import { currentRoomName, roomOrigin } from "./room";
 
 export type RoomContext = {
@@ -16,6 +15,7 @@ export type RoomContext = {
   team: string;
   csrf: string;
   room?: TeamRoom;
+  scheduleRoom?: string | null;
   refresh: QueryKey[];
 };
 
@@ -81,7 +81,6 @@ function RoomForm({
   }
   return (
     <Modal title={label} onClose={close} busy={pending} initialFocus={field}>
-      <link rel="stylesheet" href={reportStyles} precedence="room" />
       <Form onSubmit={save} className="rg-report-form">
         <TextField
           label="Room number or name"
@@ -97,7 +96,9 @@ function RoomForm({
           }}
           error={stale ? undefined : error}
         />
-        <p>{team || "Your team"} will see this room for this game.</p>
+        <p>
+          {team || "Your team"} will see this room and your name for this game.
+        </p>
         {stale && (
           <p role="status">
             {roomOrigin(room) || "Room changed"} · {currentRoomName(room)}
@@ -166,7 +167,6 @@ export function RinkActions({
   if (!guide && !report) return null;
   return (
     <div className="rg-game-actions">
-      <link rel="stylesheet" href={reportStyles} precedence="room" />
       {guide && link}
       {room && (
         <span aria-live="polite">

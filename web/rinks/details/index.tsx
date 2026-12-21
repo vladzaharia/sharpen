@@ -92,10 +92,15 @@ function atRink(id: RinkGuideId, { arrival, kind }: Activity): Detail[] {
   return rows;
 }
 
-function ActivityGuide({ id }: GuideProps) {
+type HockeyProps = GuideProps & {
+  active?: boolean;
+  selected?: string;
+  select: (value: string) => void;
+};
+function ActivityGuide({ id, active = true, selected, select }: HockeyProps) {
   const options = activities[id];
-  const [selected, select] = useState<string>(options[0].kind);
   const [packed, setPacked] = useState<Record<string, string[]>>({});
+  if (!active) return null;
   const activity = options.find((item) => item.kind === selected) ?? options[0];
   return (
     <div className="rg-details-stack">
@@ -141,8 +146,8 @@ function ActivityGuide({ id }: GuideProps) {
   );
 }
 
-export function Hockey({ id }: GuideProps) {
-  return <ActivityGuide key={id} id={id} />;
+export function Hockey(props: HockeyProps) {
+  return <ActivityGuide key={props.id} {...props} />;
 }
 
 export function Services({ id }: GuideProps) {

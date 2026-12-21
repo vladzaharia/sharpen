@@ -1818,7 +1818,7 @@ describe("offer messages", () => {
     expect((await offers())[0]?.outcome).toBeNull();
     const edited = await inside((storage) => {
       storage.sql.exec(
-        "UPDATE games SET locker_room='LR7', locker_by='rink' WHERE id=?",
+        "UPDATE games SET locker_room='LR7', locker_by='league' WHERE id=?",
         s.gameId,
       );
       queueGameDayEdits(storage.sql, s.gameId);

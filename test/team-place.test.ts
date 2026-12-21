@@ -99,13 +99,14 @@ describe("rink and locker room on Discord surfaces", () => {
   const both = (game: DmGame) => ({ ...game, locker_room: "LR5" });
 
   it("shows both on the team card, and no locker room when empty", () =>
-    inServer(({ core, game }) => {
-      const shown = text(cardMessage(core, both(game), NOW));
-      expect(shown).toContain("Kraken Iceplex");
-      expect(shown).toContain("Locker room 5");
+    inServer(({ core, sql, game }) => {
       const bare = text(cardMessage(core, game, NOW));
       expect(bare).toContain("Kraken Iceplex");
       expect(bare).not.toContain("Locker room");
+      editGame(sql, manager, NOW, game.id, { lockerRoom: "LR5" });
+      const shown = text(cardMessage(core, game, NOW));
+      expect(shown).toContain("Kraken Iceplex");
+      expect(shown).toContain("Locker room 5");
     }));
 
   it("shows both in the game-day DM, and no locker room when empty", () =>

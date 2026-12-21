@@ -161,14 +161,15 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
         team ? teamPicker(teams, team, arg, "train") : [],
       );
     }
-    const handler = ME_HANDLERS[action];
+    // Game actions also import modules that load this router. Resolve them
+    // when pressed, like the shared game card, regardless of import order.
+    const handler = ME_HANDLERS[action] ?? ME_GAME_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
-  ...ME_GAME_HANDLERS,
   ...PREFS_HANDLERS,
   ...APPEAL_HANDLERS,
   ranks: meRanks,
@@ -188,7 +189,6 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
-  ...DM_GAME_HANDLERS,
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
@@ -444,11 +444,12 @@ export function routeTeam(
     DM_ID.exec(i.data?.custom_id ?? "")?.[1] === i.guild_id;
   if (!target || ((target.scope === "dm") !== dm && !phoneControl))
     throw unknownControl();
+  const action = target.action ?? "";
   const handler =
     target.scope === "dm"
-      ? target.action?.startsWith("rule-")
+      ? action.startsWith("rule-")
         ? rulesComponent
-        : DM_HANDLERS[target.action ?? ""]
+        : (DM_HANDLERS[action] ?? DM_GAME_HANDLERS[action])
       : SCOPE_HANDLERS[target.scope];
   if (!handler) throw unknownControl();
   return handler({ core, i, actor, access, dm, target });

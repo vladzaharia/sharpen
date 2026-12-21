@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { APP_NAMES } from "../../src/core/app-names";
-import { guideId, rinkGuide } from "../../src/core/rink-guides";
+import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
@@ -9,6 +10,13 @@ import { Guide, GuideStyles } from "./guide";
 export default function RinkPage() {
   useProductTheme("player");
   const id = guideId(location.pathname.split("/")[2]);
+  const [params, update] = useState(() => new URLSearchParams(location.search));
+  useEffect(() => {
+    const restore = () => update(new URLSearchParams(location.search));
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  const sheet = Number(params.get("sheet"));
   const brand = (
     <a
       className="rg-brand display"
@@ -24,9 +32,22 @@ export default function RinkPage() {
         <Guide
           guide={rinkGuide(id)}
           brand={brand}
-          initialSheet={Number(
-            new URLSearchParams(location.search).get("sheet"),
-          )}
+          initialSheet={sheet}
+          navigation={{
+            section: params.get("section") ?? undefined,
+            topic: params.get("topic") ?? undefined,
+            show(section, topic) {
+              const url = new URL(
+                publicUrl(publicRinkPath(id, sheet), location.origin),
+                location.origin,
+              );
+              if (section !== "map") url.searchParams.set("section", section);
+              if (topic) url.searchParams.set("topic", topic);
+              if (url.href === location.href) return;
+              history.pushState(null, "", url);
+              update(url.searchParams);
+            },
+          }}
         />
       ) : (
         <div className="rg rg-index">

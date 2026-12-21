@@ -1,7 +1,11 @@
 import { lockerRoomName } from "../../src/copy";
 import type { TeamRoom } from "../../src/team/rink/room";
 
-export function roomOrigin(room: TeamRoom) {
+/** Guest schedules can locate a door without exposing a member or a report. */
+export type DisplayRoom = Pick<TeamRoom, "label"> &
+  Partial<Pick<TeamRoom, "source" | "reportedBy">>;
+
+export function roomOrigin(room: DisplayRoom) {
   switch (room.source) {
     case "official":
       return "Posted by the rink";
@@ -15,5 +19,5 @@ export function roomOrigin(room: TeamRoom) {
       return "";
   }
 }
-export const currentRoomName = (room: TeamRoom) =>
+export const currentRoomName = (room: DisplayRoom) =>
   room.label ? lockerRoomName(room.label) : "Check the screens";

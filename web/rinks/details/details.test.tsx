@@ -55,7 +55,7 @@ describe("Seattle player guides", () => {
   });
   it("renders every guide with packing controls, operating hours and a transit reference", () => {
     for (const { id } of RINK_GUIDES) {
-      const hockey = renderToStaticMarkup(<Hockey id={id} />);
+      const hockey = renderToStaticMarkup(<Hockey id={id} select={() => {}} />);
       expect(hockey).toContain('type="checkbox"');
       expect(hockey.includes('type="radio"')).toBe(activities[id].length > 1);
       expect(hockey).toContain(activities[id][0].action.href);

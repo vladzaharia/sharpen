@@ -65,6 +65,11 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
+    await page.getByRole("button", { name: "Services" }).click();
+    await page.getByText("Accessibility", { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("section"), "services");
+    await page.goBack();
+    await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
     await page.goBack();
     await page
       .locator(".rg-game-actions")

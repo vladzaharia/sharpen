@@ -18,7 +18,7 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
-import { publicRinkPath, rinkGuideFor } from "../core/rink-guides";
+import { publicRinkPath, scheduleRinkGuide } from "../core/rink-guides";
 import { escapeMarkdown, linkedMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
@@ -226,7 +226,7 @@ export function arenaMessage(
   };
   const lowest = part === 1;
   // Arena schedules are public. A guide here never names a game or server.
-  const guide = rinkGuideFor(week.rink.id);
+  const guide = scheduleRinkGuide(week.rink.id);
   const rows = guide
     ? [
         {

@@ -12,6 +12,7 @@ import {
   RINK_GUIDES,
   rinkGuide,
   rinkGuideFor,
+  scheduleRinkGuide,
 } from "../src/core/rink-guides";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
@@ -21,7 +22,7 @@ import { SEATTLE } from "../src/stick-puck/packs";
 describe("Seattle guide selection", () => {
   it("matches every supported public schedule, including the surface names from the rink", () => {
     for (const rink of SEATTLE.rinks) {
-      const guide = rinkGuideFor(rink.id);
+      const guide = scheduleRinkGuide(rink.id);
       expect(guide?.name, rink.id).toEqual(rink.name);
       expect(rinkGuideFor(rink.name)).toBe(guide);
       if (!guide) throw new Error(rink.name);
@@ -74,6 +75,7 @@ describe("Seattle guide selection", () => {
     expect(gameSheet(rinkGuide("iceplex"), "KCI", "2")).toBe(2);
     for (const name of [
       "Everett",
+      "everett",
       "Kent",
       "Rink B",
       "SHOW UP EARLY",

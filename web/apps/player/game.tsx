@@ -64,6 +64,8 @@ function roomContext(data: Read<PlayerGame>) {
     team: data.game.teamName,
     csrf: data.csrf,
     room: data.room,
+    scheduleRoom:
+      data.game.guest?.state === "accepted" ? data.lockerRoom : undefined,
     refresh: [playerKey(data.guildId)],
   };
 }
@@ -743,6 +745,8 @@ function GameBody({
             search={(current) => ({
               ...current,
               tab: "rink",
+              section: undefined,
+              topic: undefined,
               detail: undefined,
             })}
           >
@@ -843,7 +847,12 @@ export function GamePage() {
               label: "Game details",
               to: playerPaths.game,
               params: { gameId },
-              search: { ...current, tab: undefined },
+              search: {
+                ...current,
+                tab: undefined,
+                section: undefined,
+                topic: undefined,
+              },
               replace: true,
             }
           : back

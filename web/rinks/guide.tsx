@@ -20,7 +20,6 @@ import {
   publicRinkPath,
 } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
-import type { TeamRoom } from "../../src/team/rink/room";
 import { Button, Modal, SelectField, Sheet } from "../ui";
 import { AerialCredit, Credits, PhotoCredit, StreetCredit } from "./credits";
 import { Hockey, Hours, Services, Travel } from "./details";
@@ -33,8 +32,14 @@ import { InteractiveMap } from "./maps/canvas";
 import { media, pinLabel, type Survey, stopAt, type Way } from "./maps/model";
 import { roomDestination, roomMarker } from "./maps/rooms";
 import { surveys } from "./maps/surveys";
-import { travelMode } from "./navigation";
-import { currentRoomName, roomOrigin } from "./room";
+import {
+  chosenSite,
+  type GuideNavigation,
+  type GuideSection,
+  travelMode,
+  tripFor,
+} from "./navigation";
+import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
 export function GuideStyles() {
   return <link rel="stylesheet" href={guideStyles} precedence="rink-guide" />;
 }
@@ -42,12 +47,13 @@ export function GuideStyles() {
 export type GameVisit = {
   title: string;
   sheet?: number;
-  room?: TeamRoom;
+  room?: DisplayRoom;
   report?: ReactNode;
 };
 type GuideProps = {
   guide: Facility;
   initialSheet?: number;
+  navigation: GuideNavigation;
   game?: GameVisit;
   brand?: ReactNode;
 };
@@ -57,7 +63,7 @@ const tabs = [
   ["hockey", "Hockey", Shirt],
   ["services", "Services", ShoppingBag],
 ] as const;
-type Page = (typeof tabs)[number][0];
+
 const panels = {
   hours: "Hours",
   rooms: "Locker rooms",
@@ -131,10 +137,12 @@ function GameStops({
             <DoorClosed size={18} aria-hidden="true" />
             {currentRoomName(room)}
           </button>
-          <div className="rg-game-status">
-            <span aria-live="polite">{roomOrigin(room)}</span>
-            {game.report}
-          </div>
+          {(room.source || game.report) && (
+            <div className="rg-game-status">
+              <span aria-live="polite">{roomOrigin(room)}</span>
+              {game.report}
+            </div>
+          )}
           {room.label && !roomId.startsWith("l") && (
             <p>Confirm the door with rink staff.</p>
           )}
@@ -150,24 +158,28 @@ function photoName(survey: Survey, ice: boolean) {
     : stopAt(survey.places, survey.doors[0]).name;
 }
 
-function chosenSite(mode: TravelMode, survey: Survey) {
-  if (mode === "transit") return survey.campus ? "rail" : "bus";
-  if (mode === "drive") return survey.campus ? "3" : "lot";
-  if (survey.campus) return mode === "walk" ? "drop" : "bike";
-  return "foot";
-}
-
-export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
+export function Guide({
+  guide,
+  game,
+  brand,
+  initialSheet,
+  navigation,
+}: GuideProps) {
   const { id } = guide,
     survey = surveys[id];
-  const [page, showPage] = useState<Page>("map");
+  const { section, topic, show } = navigation;
+  const page = tabs.find(([key]) => key === section)?.[0] ?? "map";
+  const arrival = page === "arrival";
+  const [previousTrip, rememberTrip] = useState<{
+    mode: TravelMode;
+    site: string;
+  }>(() => tripFor(survey));
+  const { mode, site } = arrival ? tripFor(survey, topic) : previousTrip;
   const [panel, open] = useState<Panel>();
   const [photo, showPhoto] = useState<"front" | "ice">();
   const [selected, setSelected] = useState<string>();
   const [layer, setLayer] = useState<"floor" | "upper">();
   const [from, setFrom] = useState(survey.doors[0]);
-  const [mode, setMode] = useState<TravelMode>("drive");
-  const [site, setSite] = useState(() => chosenSite("drive", survey));
   const map = useRef<HTMLDivElement>(null);
   const roomId = roomDestination(id, survey, game?.room?.label);
   const sheet = game?.sheet ?? initialSheet;
@@ -179,13 +191,22 @@ export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
     ? roomId
     : (sheetId ??
       (id === "angel" ? "r2" : guide.sheets.length === 1 ? "r1" : "roomArea"));
+  // A new assignment replaces even a manually selected door. Leave the
+  // report form mounted so an open edit can show the updated posting.
+  const assignment = game?.room?.label;
+  const [lastAssignment, rememberAssignment] = useState(assignment);
+  if (lastAssignment !== assignment) {
+    rememberAssignment(assignment);
+    setSelected(undefined);
+    setLayer(undefined);
+  }
   const dest = selected ?? defaultStop;
   const place = stopAt(survey.places, dest);
   const leg =
     from === survey.doors[1] && place.alternate ? place.alternate : place.way;
   const floor = place.upstairs ? "upper" : "floor";
   const level = layer ?? floor;
-  const arrival = page === "arrival";
+
   const aerial = !arrival && id !== "iceplex" && level === "upper";
   const stop = stopAt(survey.trips, site);
   const drawing = arrival ? (survey.campus ?? stop.route) : survey[level];
@@ -213,22 +234,28 @@ export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
       : place.hint;
   const isIce = photo === "ice";
   const close = () => open(undefined);
-  function visit(key: string) {
-    setSite(key);
+  function showPage(next: GuideSection) {
+    if (page === next) return;
+    if (arrival) {
+      rememberTrip({ mode, site });
+      setFrom(stop.entrance);
+    }
+    show(next, next === "arrival" ? `${mode}.${site}` : undefined);
+  }
+  function visit(key: string, nextMode = mode, openMap = arrival) {
+    rememberTrip({ mode: nextMode, site: key });
     setFrom(stopAt(survey.trips, key).entrance);
+    if (openMap) show("arrival", `${nextMode}.${key}`);
   }
   function choose(mode: TravelMode) {
-    setMode(mode);
-    visit(chosenSite(mode, survey));
+    visit(chosenSite(mode, survey), mode);
   }
   function pick(key: string) {
     close();
     setLayer(undefined);
     if (key.startsWith("@")) {
       const next = key.slice(1);
-      showPage("arrival");
-      setMode(travelMode(next));
-      visit(next);
+      visit(next, travelMode(next), true);
     } else {
       if (arrival || aerial) {
         if (survey.doors.includes(key)) {
@@ -242,7 +269,7 @@ export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
           key = key === "arena" ? "r2" : "r1";
         }
       }
-      showPage("map");
+      if (page !== "map") show("map");
       setSelected(key === defaultStop ? undefined : key);
     }
   }
@@ -350,7 +377,12 @@ export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
           </button>
         ))}
       </nav>
-      {page === "hockey" && <Hockey id={id} />}
+      <Hockey
+        id={id}
+        active={page === "hockey"}
+        selected={topic}
+        select={(next) => show("hockey", next)}
+      />
       {page === "services" && <Services id={id} />}
       {drawing && (arrival || page === "map") && (
         <div
@@ -462,7 +494,7 @@ export function Guide({ guide, game, brand, initialSheet }: GuideProps) {
                   <SelectField
                     label="From"
                     value={site}
-                    onValueChange={visit}
+                    onValueChange={(value) => visit(value)}
                     options={origins.map(([value, x]) => ({
                       value,
                       label: x.name,

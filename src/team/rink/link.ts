@@ -22,10 +22,10 @@ import {
   type ReviewRow,
   settleDueReviews,
 } from "../league/sync";
-import { applyRinkGames } from "./apply";
+import { applyRinkGames, officialRoomChanged } from "./apply";
+import { currentPosting } from "./assignment";
 import { packCompanies } from "./company-names";
 import { applyRinkEvents } from "./events";
-import { officialRoomChanged } from "./room";
 
 /**
  * A team's link to its rink schedule (league cadence design 4.1): the manager looks the team up at a company,
@@ -282,7 +282,8 @@ function drop(
       )
       .toArray()) {
       games.push(event.game_id);
-      if (event.posted) posted.add(event.game_id);
+      if (event.posted && currentPosting(sql, event.game_id))
+        posted.add(event.game_id);
     }
     sql.exec(
       "DELETE FROM team_rink_teams WHERE team_id = ? AND company = ? AND rink_team_id = ?",
@@ -393,8 +394,8 @@ export function pickRinkGame(
   return core.storage.transactionSync(() => {
     const sql = core.storage.sql;
     const event = sql
-      .exec<{ game_id: string | null; locker_room: string | null }>(
-        "SELECT game_id, locker_room FROM game_rink_events WHERE team_id = ? AND event_id = ? AND gone_at IS NULL",
+      .exec<{ game_id: string | null }>(
+        "SELECT game_id FROM game_rink_events WHERE team_id = ? AND event_id = ? AND gone_at IS NULL",
         input.teamId,
         input.eventId,
       )
@@ -417,16 +418,16 @@ export function pickRinkGame(
       )
       .toArray();
     if (held.length) throw new InputError("That game already has a match.");
+    const previous = event.game_id && currentPosting(sql, event.game_id);
     sql.exec(
       "UPDATE game_rink_events SET game_id = ?, matched = 'person', tie = NULL WHERE team_id = ? AND event_id = ?",
       input.gameId,
       input.teamId,
       input.eventId,
     );
-    if (event.locker_room?.trim()) {
-      if (event.game_id) officialRoomChanged(sql, event.game_id);
+    if (event.game_id && previous) officialRoomChanged(sql, event.game_id);
+    if (currentPosting(sql, input.gameId))
       officialRoomChanged(sql, input.gameId);
-    }
     return true;
   });
 }

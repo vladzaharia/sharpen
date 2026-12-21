@@ -13,6 +13,7 @@ import {
   gameSheet,
   publicRinkPath,
   rinkGuideFor,
+  scheduleRinkGuide,
 } from "../../../src/core/rink-guides";
 import { publicUrl } from "../../../src/hosts";
 import { useChangeMotion } from "../../brand";
@@ -95,7 +96,7 @@ function PickSheet({
   const { kind, source, monday, key, rinkId, startsAt, mine } = session;
   const facility =
     rinkGuideFor(session.rinkName, session.surface) ??
-    rinkGuideFor(rinkId, session.surface);
+    scheduleRinkGuide(rinkId, session.surface);
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =

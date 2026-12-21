@@ -3,6 +3,7 @@ import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { queueGameDayEdits } from "../nudges";
 import { teamAccount } from "../ranks";
+import { postedRoom } from "./assignment";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -23,7 +24,8 @@ type RoomRow = {
   status: string;
   locker_room: string;
   locker_by: string;
-  matched: number;
+  event_rink: string | null;
+  sheet: string | null;
   posted: string | null;
   label: string | null;
   name: string | null;
@@ -38,7 +40,7 @@ function rows(sql: Sql, ids: readonly string[]) {
   return sql
     .exec<RoomRow>(
       `SELECT g.id, g.team_id, g.rink, g.ends_at, g.status, g.locker_room, g.locker_by,
-            e.game_id IS NOT NULL AS matched, e.locker_room AS posted, r.label, r.reported_at, r.version, p.name
+            e.rink AS event_rink, e.sheet, e.locker_room AS posted, r.label, r.reported_at, r.version, p.name
        FROM games g JOIN teams t ON t.id=g.team_id AND t.archived_at IS NULL
        LEFT JOIN game_rink_events e ON e.game_id=g.id AND e.team_id=g.team_id AND e.gone_at IS NULL
        LEFT JOIN game_room_reports r ON r.game_id=g.id
@@ -49,15 +51,33 @@ function rows(sql: Sql, ids: readonly string[]) {
     .toArray();
 }
 
-function roomOf(row: RoomRow, now: number): TeamRoom {
-  // A fresh match that no longer lists a room supersedes the rink value
-  // retained in the editable schedule. Other schedule sources still apply.
-  const scheduled =
-    row.matched && row.locker_by === "rink"
-      ? null
-      : row.locker_room.trim() || null;
+function scheduleOf(row: RoomRow) {
+  // The schedule keeps its last rink value as history. Only the live match
+  // can still vouch for a room from that source.
+  const stored = row.locker_room.trim() || null;
+  const scheduled = row.locker_by === "person" ? stored : null;
   const official =
-    row.posted?.trim() || (row.locker_by === "person" ? null : scheduled);
+    postedRoom(row.rink, row.event_rink, row.sheet, row.posted) ??
+    (row.locker_by === "league" ? stored : null);
+  return { official, scheduled };
+}
+
+/** Public schedule labels never include a team report or an attribution. */
+export function scheduleRooms(sql: Sql, ids: readonly string[]) {
+  return new Map(
+    rows(sql, ids).map((row) => {
+      const { official, scheduled } = scheduleOf(row);
+      return [row.id, official ?? scheduled] as const;
+    }),
+  );
+}
+
+export function scheduleRoom(sql: Sql, gameId: string) {
+  return scheduleRooms(sql, [gameId]).get(gameId) ?? null;
+}
+
+function roomOf(row: RoomRow, now: number): TeamRoom {
+  const { official, scheduled } = scheduleOf(row);
   const canReport =
     !official &&
     row.status === "scheduled" &&
@@ -82,11 +102,13 @@ function roomOf(row: RoomRow, now: number): TeamRoom {
         ? name
         : null,
     reportedAt: team ? row.reported_at : null,
-    revision: sha256Hex(
-      new TextEncoder().encode(
-        JSON.stringify([row.team_id, row.id, row.version, official]),
-      ),
-    ).slice(0, 20),
+    revision: canReport
+      ? sha256Hex(
+          new TextEncoder().encode(
+            JSON.stringify([row.team_id, row.id, row.version]),
+          ),
+        ).slice(0, 20)
+      : "",
     canReport,
   };
 }
@@ -115,22 +137,12 @@ export function memberRoom(
   return roomOf(row, now);
 }
 
-function refresh(sql: Sql, gameId: string) {
+export function refreshRoom(sql: Sql, gameId: string) {
   sql.exec(
     "UPDATE games SET gameday_revision=gameday_revision+1 WHERE id=?",
     gameId,
   );
   queueGameDayEdits(sql, gameId);
-}
-
-/** The live match can change without changing the staff-editable game fields. */
-export function officialRoomChanged(sql: Sql, gameId: string) {
-  sql.exec(
-    `INSERT INTO game_room_reports (game_id) SELECT id FROM games WHERE id=?
-     ON CONFLICT(game_id) DO UPDATE SET version=version+1, label=NULL, reported_by=NULL, reported_at=NULL`,
-    gameId,
-  );
-  refresh(sql, gameId);
 }
 
 /** Called inside the Workshop transaction by the private Discord and web forms. */
@@ -175,6 +187,6 @@ export function reportRoom(
     personId,
     now,
   );
-  refresh(sql, gameId);
+  refreshRoom(sql, gameId);
   return memberRoom(sql, gameId, personId, now, roles);
 }

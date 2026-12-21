@@ -237,8 +237,8 @@ function queue(
   const sql = core.storage.sql;
   const guildId = guildOf(core);
   if (!guildId) return 0;
-  const room = kind === "gameday" ? teamRoom(sql, game.id, now) : undefined;
-  if (kind === "gameday" && !room) return 0;
+  const room = teamRoom(sql, game.id, now);
+  if (!room) return 0;
   let queued = 0;
   for (const { who, mine } of recipients(sql, game, kind, only)) {
     if (kind === "nudge" && by !== AUTO && cannotContact(sql, by, who.personId))
@@ -253,7 +253,7 @@ function queue(
       at: at * 1000,
       message:
         kind === "nudge"
-          ? nudgeMessage(game, guildId, mine)
+          ? nudgeMessage(game, guildId, mine, room)
           : gameDayMessage(
               game,
               guildId,
@@ -763,14 +763,15 @@ export function noticeReady(
     return "drop";
   if (kind === "nudge" && by === AUTO && !settings.nudge) return "drop";
   if (kind === "gameday" && settings.gameday === "off") return "drop";
-  const room = kind === "gameday" ? teamRoom(sql, game.id, now) : undefined;
-  if (kind === "gameday" && !room) return "drop";
-  if (room) core.storage.kv.put(`gdplace:${noticeId}`, placeKey(game, room));
+  const room = teamRoom(sql, game.id, now);
+  if (!room) return "drop";
+  if (kind === "gameday")
+    core.storage.kv.put(`gdplace:${noticeId}`, placeKey(game, room));
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
       kind === "nudge"
-        ? nudgeMessage(game, guildId, mine)
+        ? nudgeMessage(game, guildId, mine, room)
         : gameDayMessage(
             game,
             guildId,
@@ -993,6 +994,8 @@ function movedUpReady(
     mine.moved_up_at !== Number(at)
   )
     return "drop";
+  const room = teamRoom(sql, game.id, Math.floor(nowMs / 1000));
+  if (!room) return "drop";
   sql.exec(
     "UPDATE notices SET message = ? WHERE id = ?",
     JSON.stringify(
@@ -1001,6 +1004,7 @@ function movedUpReady(
         guildId,
         cardUrl(core, guildId, game.id),
         publishedSpot(sql, game.id, who.personId),
+        room,
       ),
     ),
     noticeId,
@@ -1257,12 +1261,13 @@ onGameMerged(
   },
   { tables: ["nudges"] },
 );
-// A game-day message already sent stays editable under the surviving game; where both games sent one to a person, the survivor's stays.
+// Refresh inherited buttons and links even if the time and place did not change.
+// Where both games sent a DM to one person, the survivor's message stays.
 onGameMerged(
   "gameday_dms",
   (sql, from, to) => {
     sql.exec(
-      "UPDATE OR IGNORE gameday_dms SET game_id = ? WHERE game_id = ?",
+      "UPDATE OR IGNORE gameday_dms SET game_id = ?, place = '' WHERE game_id = ?",
       to,
       from,
     );

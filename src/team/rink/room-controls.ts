@@ -6,7 +6,7 @@ import { textEmoji } from "../../emojis";
 import { isSnowflake, type MessageRows } from "../../protocol";
 import type { CardGame } from "../card";
 import { placeLine } from "../place";
-import type { TeamRoom } from "./room";
+import { scheduleRoom, type TeamRoom } from "./room";
 
 type Game = Pick<CardGame, "id" | "rink" | "locker_room" | "status">;
 
@@ -35,6 +35,14 @@ export function roomEntry(game: Game, guild: string, dm = false) {
 
 export const checkIn = (game: Game) =>
   rinkGuideFor(game.rink)?.checkIn ?? "Check the screens or ask at the desk.";
+
+/** Channel messages can show the current posting or schedule, never a private report. */
+export function sharedPlaceLine(sql: Pick<SqlStorage, "exec">, game: Game) {
+  return placeLine({
+    rink: game.rink,
+    locker_room: scheduleRoom(sql, game.id),
+  });
+}
 
 /** The line saved with an editable DM includes the source. A posting can confirm the same number. */
 export function privatePlaceLine(game: Game, room?: TeamRoom) {

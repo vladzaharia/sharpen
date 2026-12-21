@@ -134,7 +134,7 @@ const card = () =>
 const post = (room: string) =>
   inServer((sql) => {
     sql.exec(
-      "UPDATE games SET locker_by='rink',locker_room=? WHERE id='g1'",
+      "UPDATE games SET locker_by='league',locker_room=? WHERE id='g1'",
       room,
     );
     queueGameDayEdits(sql, "g1");

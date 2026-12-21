@@ -10,7 +10,7 @@ export const angel: Survey = {
   evidence:
     "The facilities guide shows the sheets end to end. The public entrances are on opposite corners. No published plan locates numbered locker doors or confirms a public indoor shortcut.",
   rooms:
-    "Confirm your sheet before looking for your room. Ask the community skate counter or your Main Rink organizer for the correct player entrance.",
+    "Check the screens and confirm the player entrance with your Main Rink organizer. The Broadway skate counter serves the Community Rink.",
   floor: everett.floor,
   upper: {
     wide: {

@@ -30,7 +30,7 @@ import type { Duty } from "./duties";
 import { dutyWord } from "./duties-discord";
 import { myGamesId } from "./my-games";
 import { phoneChangeRow, phoneClearRow } from "./phone-controls";
-import { gameKitLine, placeLine } from "./place";
+import { gameKitLine } from "./place";
 import { reminderIds } from "./reminders";
 import type { TeamRoom } from "./rink/room";
 import { privatePlaceLine, roomButtons, roomEntry } from "./rink/room-controls";
@@ -199,6 +199,7 @@ export function nudgeMessage(
     AnswerRow,
     "status" | "timing" | "note" | "running_late_minutes"
   > | null,
+  room?: TeamRoom,
 ): Message {
   const [emoji, state] = mine
     ? STATES[mine.status]
@@ -219,7 +220,7 @@ export function nudgeMessage(
     ...(flags.length ? [flags.join(" · ")] : []),
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
-  const where = placeLine(game);
+  const where = privatePlaceLine(game, room);
   if (where) lines.push(where);
   return richMessage(
     title(game),
@@ -408,13 +409,14 @@ export function movedUpMessage(
   guildId: string,
   cardUrl: string | undefined,
   spot?: Spot,
+  room?: TeamRoom,
 ): Message {
   const lines = [
     `${textEmoji("answer_in")} You're in`,
     `${textEmoji("waitlist")} Moved up from the waitlist`,
     `${textEmoji("game")} Game <t:${game.starts_at}:F> · <t:${game.starts_at}:R>`,
   ];
-  const where = placeLine(game);
+  const where = privatePlaceLine(game, room);
   if (where) lines.push(where);
   if (spot !== undefined) lines.push(spotLine(spot));
   return richMessage(
@@ -430,6 +432,7 @@ export function movedUpMessage(
             label: "Can't make it",
             custom_id: dmId(guildId, game.id, "out"),
           },
+          ...(room ? roomEntry(game, guildId, true) : []),
         ],
       },
       ...cardLink(cardUrl),

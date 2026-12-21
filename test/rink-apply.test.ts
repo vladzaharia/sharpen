@@ -10,6 +10,7 @@ import {
 import { teamModule } from "../src/team/module";
 import type { Rank } from "../src/team/ranks";
 import { applyRinkGames } from "../src/team/rink/apply";
+import { postedRoom } from "../src/team/rink/assignment";
 import { rinkCovers } from "../src/team/rink/provenance";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
@@ -293,6 +294,49 @@ describe("a rink schedule sets a game", () => {
         undefined,
       );
       expect(reviews().find((r) => r.id === row.id)?.decision).toBe("apply");
+    });
+  });
+
+  it("distinguishes Everett venues by the named sheet and leaves unfamiliar aliases alone", () => {
+    expect(
+      postedRoom("EVT COMM", "Angel of the Winds Arena", "Main Rink", "LL1"),
+    ).toBeNull();
+    expect(
+      postedRoom(
+        "EVT COMM",
+        "Angel of the Winds Arena",
+        "Community Rink",
+        "LL1",
+      ),
+    ).toBe("LL1");
+    expect(postedRoom("South arena", "KCI", "Rink 2", "LR15")).toBe("LR15");
+  });
+
+  it("refuses an orphaned room decision and closes only that review on withdrawal", async () => {
+    await inServer(({ sql, game, event, read, reviews }) => {
+      const mine = game();
+      event(mine);
+      applyRinkGames(sql, NOW);
+      const room = reviews().find((row) => row.field === "locker_room");
+      if (!room) throw new Error("Missing room review");
+      sql.exec(
+        "UPDATE game_rink_events SET locker_room=NULL WHERE game_id=?",
+        mine.id,
+      );
+      expect(() =>
+        decideReview(sql, manager, NOW + 5, room.id, "apply"),
+      ).toThrow("That changed");
+      applyRinkGames(sql, NOW + 6);
+      expect(
+        reviews()
+          .filter((row) => !row.decision)
+          .map((row) => row.field)
+          .sort(),
+      ).toEqual(["rink", "time"]);
+      expect(reviews().find((row) => row.id === room.id)?.decision).toBe(
+        "closed",
+      );
+      expect(read(mine).locker_room).toBe("Room 1");
     });
   });
 

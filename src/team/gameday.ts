@@ -52,7 +52,7 @@ import { filmView } from "./film";
 import { leagueLinked } from "./league/active";
 import { isSkaterSlot } from "./lineup-slots";
 import type { Rank } from "./ranks";
-import { type TeamRoom, teamRoom } from "./rink/room";
+import { scheduleRoom, type TeamRoom, teamRoom } from "./rink/room";
 import {
   type LateChange,
   lateOccurrences,
@@ -345,8 +345,8 @@ function privateAudience(
 ) {
   const stamp = plus && seat ? `film-${contact ?? "team"}` : contact;
   // A former member can still have manager access. Force a full snapshot
-  // when that change (or game end) removes a private room from their view.
-  return room?.source === "team" ? `room-${stamp ?? "team"}` : stamp;
+  // when that change or the end of ice closes sharing, even for an empty room.
+  return room?.canReport ? `room-${stamp ?? "team"}` : stamp;
 }
 
 /** How the caller may open a team: through a seat, or as a manager acting without one. */
@@ -1391,6 +1391,7 @@ export function gamedaySnapshot(
     note: game.note,
     lockerRoom: game.locker_room,
     ...(room && { room }),
+    ...(!room && { scheduleRoom: scheduleRoom(sql, gameId) }),
     ...(game.dress_minutes != null && { dressMinutes: game.dress_minutes }),
     jersey: game.jersey,
     result: resultView(sql, gameId),
