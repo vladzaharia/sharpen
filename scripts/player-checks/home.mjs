@@ -8,8 +8,10 @@ import {
 import {
   actionDone,
   assertDuty,
+  calendarIcePayload,
   guildId,
   homePayload,
+  meFields,
   mockPlayer,
   PINNED_NOW,
   person,
@@ -148,7 +150,118 @@ async function checkOfferExpiry(browser, origin) {
   }
 }
 
+async function checkBetweenGames(browser, origin, output) {
+  const now = PINNED_NOW;
+  const ice = calendarIcePayload({ now }).sessions.find(
+    (s) => s.startsAt > now && s.state === "open",
+  );
+  assert.ok(ice);
+  const section = {
+    teamId: teams[0].id,
+    teamName: teams[0].name,
+    line: {
+      games: 5,
+      goals: 1,
+      assists: 3,
+      points: 4,
+      goalieGames: 0,
+      saves: 0,
+      shotsAgainst: 0,
+      goalsAgainst: 0,
+      savePct: null,
+      shutouts: 0,
+    },
+  };
+  const { page, state, context } = await open(browser, origin, 820, {
+    empty: true,
+    homeTeams: [teams[0]],
+    meFields: meFields(now, {
+      stats: [section],
+      lastGames: meFields(now).lastGames.map((game, i) =>
+        i ? game : { ...game, rink: "KCI Smrt" },
+      ),
+      nextGame: null,
+      teams: [teams[0]],
+    }),
+    availableIce: [
+      { ...ice, startsAt: now - 1, rinkName: "Past session" },
+      ice,
+    ],
+    iceSessions: [ice],
+  });
+  try {
+    await page.goto(playerUrl(origin));
+    await page.getByRole("heading", { name: "My stats" }).waitFor();
+    const games = page.getByRole("list", { name: "Recent games" });
+    const results = games.locator("a.profile-last");
+    assert.equal(await results.count(), 3);
+    const venue = new URL(
+      await games
+        .getByRole("link", { name: "Rink guide, KCI Smrt" })
+        .getAttribute("href"),
+      origin,
+    );
+    assert.match(venue.pathname, /\/lg1$/);
+    assert.equal(venue.searchParams.get("origin"), "home");
+    assert.equal(venue.searchParams.get("tab"), "rink");
+    const game = new URL(await results.first().getAttribute("href"), origin);
+    assert.match(game.pathname, /\/lg1$/);
+    assert.equal(game.searchParams.get("origin"), "home");
+    const openings = page.getByRole("list", { name: "Find ice" });
+    assert.equal(await openings.getByRole("link").count(), 1);
+    assert.equal(await page.getByText("Past session").count(), 0);
+    assert.equal(
+      await page.getByRole("list", { name: "Coming up" }).count(),
+      0,
+    );
+    const signal = page.getByRole("switch", { name: "Available to sub" });
+    assert.equal(await signal.isChecked(), false);
+    await settle(page);
+    await noOverflow(page, "Home between games");
+    await page.screenshot({ path: `${output}/home-between-games.png` });
+    assert.deepEqual(state.actions, []);
+    for (const enabled of [true, false]) {
+      const done = actionDone(page, (body) => !!body.subWindow);
+      await signal.click();
+      await done;
+      await page
+        .getByRole("switch", { name: "Available to sub", checked: enabled })
+        .waitFor();
+      const window = state.actions.at(-1).subWindow;
+      assert.equal(window.expectedVersion, enabled ? 0 : 1);
+      if (enabled) assert.ok(window.until > now);
+      else assert.equal(window.until, null);
+    }
+    const rink = openings.getByRole("button", { name: /Kraken.*Rink guide/ });
+    await rink.click();
+    await page.locator(".rg-map").waitFor();
+    const guide = new URL(page.url()).searchParams;
+    assert.equal(guide.get("venue"), "iceplex");
+    assert.equal(guide.get("pad"), null);
+    await page.goBack();
+    await page.locator(".rg-map").waitFor({ state: "hidden" });
+    const iceLink = openings.getByRole("link");
+    await iceLink.click();
+    await page.getByRole("heading", { level: 1, name: "Calendar" }).waitFor();
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get("rinks"), ice.rinkId);
+    assert.equal(params.get("types"), ice.kind);
+    assert.equal(params.get("day"), "2026-12-12");
+    assert.equal(params.get("view"), "agenda");
+    assert.equal(params.get("mode"), "all");
+    await page
+      .locator(".calendar-row")
+      .filter({ hasText: ice.rinkName })
+      .first()
+      .waitFor();
+    assert.equal(state.actions.length, 2, "Viewing the listing never joins it");
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function ({ browser, origin, output }) {
+  await checkBetweenGames(browser, origin, output);
   await checkOfferExpiry(browser, origin);
   // A starter has no line mates. Only show the section when it has useful rows.
   for (const width of widths) {

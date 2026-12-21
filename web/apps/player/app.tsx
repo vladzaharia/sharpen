@@ -29,14 +29,14 @@ import {
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
-import { meQuery, type PlayerMe } from "./api";
+import { meQuery, type PlayerMe, type Read } from "./api";
 import styles from "./player.css?url";
 import { profileTeams } from "./shared";
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
 const PlayerIdentity = createContext<{
-  data: PlayerMe | undefined;
+  data: Read<PlayerMe> | undefined;
   isLoading: boolean;
 }>({ data: undefined, isLoading: false });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);

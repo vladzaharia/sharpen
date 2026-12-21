@@ -78,6 +78,9 @@ export function useCurrentFilmAccess(team: string, staff: boolean) {
   const { guild } = useWorkspace();
   const q = useQuery(honeQuery(guild, team, staff));
   const data = q.data;
+  // A pending access check is distinct from an unavailable report. Never
+  // expose a cached report while the current viewer is being checked.
+  if (!q.isFetchedAfterMount && q.isFetching && !q.error) return undefined;
   if (
     !data?.plus ||
     !data.hone ||

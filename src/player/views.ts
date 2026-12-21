@@ -270,9 +270,16 @@ export type StreamItem =
   | { kind: "ice"; actBy: null; startsAt: number; session: IceSession }
   | { kind: "event"; actBy: null; startsAt: number; event: TeamEvent };
 
+/** A public listing to open in Calendar. It isn't a Going response. */
+export type HomeIce = Pick<
+  IceSession,
+  "kind" | "kindName" | "rinkId" | "rinkName" | "group" | "startsAt" | "endsAt"
+>;
+
 export type PlayerHome = GameDayFlag & {
   hero: Hero | null;
   stream: StreamItem[];
+  availableIce?: HomeIce[];
   lastGame: PlayerGameRow | null;
   /** My open sharpening offers, soonest first. */
   sharpening: SharpeningOffer[];

@@ -3,20 +3,13 @@ import { Check, ChevronDown, Pencil, Settings } from "lucide-react";
 import { useRef, useState } from "react";
 import { MY_PROFILE, POSITION_NAMES } from "../../../src/copy";
 import { Crest, clubCrest, LineDiagram } from "../../brand";
-import { GameFigures, skaterLine } from "../../brand/game-figures";
 import { HockeySweater } from "../../entry-sweater";
 import { playerPaths } from "../../routes";
 import { Button, Modal, Sheet } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { BlockButton } from "../people-blocks";
-import type {
-  MyTeam,
-  PlayerMe,
-  PlayerProfile,
-  PlayerTeam,
-  Read,
-  StatsLine,
-} from "./api";
+import type { MyTeam, PlayerMe, PlayerProfile, PlayerTeam, Read } from "./api";
+import { compact, Stats, statsFor } from "./season";
 import {
   playerSearch,
   plural,
@@ -31,43 +24,6 @@ export type ProfileTarget =
   | { mine: false; person: PlayerProfile; onEdit?: never };
 type Person = PlayerMe | PlayerProfile;
 type Club = PlayerTeam & Partial<MyTeam>;
-
-const total = (lines: StatsLine[]): StatsLine => {
-  const sum = (pick: (line: StatsLine) => number) =>
-    lines.reduce((all, line) => all + pick(line), 0);
-  const saves = sum((line) => line.saves);
-  const shotsAgainst = sum((line) => line.shotsAgainst);
-  return {
-    games: sum((line) => line.games),
-    goals: sum((line) => line.goals),
-    assists: sum((line) => line.assists),
-    points: sum((line) => line.points),
-    goalieGames: sum((line) => line.goalieGames),
-    saves,
-    shotsAgainst,
-    goalsAgainst: sum((line) => line.goalsAgainst),
-    savePct:
-      lines.length === 1
-        ? (lines[0]?.savePct ?? null)
-        : shotsAgainst
-          ? (saves / shotsAgainst).toFixed(3).replace(/^0/, "")
-          : null,
-    shutouts: sum((line) => line.shutouts),
-  };
-};
-
-export const played = (line: StatsLine) =>
-  line.games > 0 || line.goalieGames > 0;
-const inGoal = (person: Person, line: StatsLine) =>
-  person.kind === "goalie" ||
-  (person.kind === null &&
-    line.goalieGames > 0 &&
-    line.goalieGames >= line.games);
-
-const compact = (person: Person, line: StatsLine) =>
-  inGoal(person, line)
-    ? `${line.goalieGames} in goal · ${line.savePct ?? "–"} · ${plural(line.shutouts, "shutout")}`
-    : `${plural(line.games, "game")} · ${plural(line.goals, "goal")} · ${plural(line.assists, "assist")} · ${plural(line.points, "point")}`;
 
 export function clubsOf({ mine, person }: ProfileTarget): Club[] {
   const clubs: Club[] = mine
@@ -121,15 +77,6 @@ function TeamName({ team }: { team: Club }) {
       {role && <span>{role}</span>}
     </span>
   );
-}
-
-function statsFor(person: Person, team?: Club) {
-  if (!person.personId) return null;
-  const lines = person.stats
-    .filter((entry) => !team || entry.teamId === team.id)
-    .map((entry) => entry.line)
-    .filter(played);
-  return lines.length ? total(lines) : null;
 }
 
 function TeamPicker({
@@ -193,32 +140,6 @@ function Position({ person }: { person: Person }) {
       <LineDiagram position={goalie ? "G" : person.positions[0]} />
       <span>{role}</span>
     </p>
-  );
-}
-
-function Stats({ person, line }: { person: Person; line: StatsLine }) {
-  return (
-    <GameFigures
-      items={
-        inGoal(person, line)
-          ? [
-              {
-                label:
-                  line.goalieGames === 1 ? "Game in goal" : "Games in goal",
-                value: line.goalieGames,
-              },
-              { label: "Save %", value: line.savePct ?? "–" },
-              {
-                label: line.shutouts === 1 ? "Shutout" : "Shutouts",
-                value: line.shutouts,
-              },
-            ]
-          : [
-              { label: line.games === 1 ? "Game" : "Games", value: line.games },
-              ...skaterLine(line.goals, line.assists, line.points),
-            ]
-      }
-    />
   );
 }
 
