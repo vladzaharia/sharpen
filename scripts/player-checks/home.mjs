@@ -12,6 +12,7 @@ import {
   PINNED_NOW,
   person,
   playerUrl,
+  setTextScale,
   settle,
   sharpeningPayload,
   teams,
@@ -148,6 +149,7 @@ async function checkOfferExpiry(browser, origin) {
 
 async function checkBetweenGames(browser, origin, output) {
   const now = PINNED_NOW;
+  const name = "Alexandra Fredrickson";
   const ice = calendarIcePayload({ now }).sessions.find(
     (s) => s.startsAt > now && s.state === "open",
   );
@@ -172,6 +174,7 @@ async function checkBetweenGames(browser, origin, output) {
     empty: true,
     homeTeams: [teams[0]],
     meFields: meFields(now, {
+      name,
       stats: [section],
       nextGame: null,
       teams: [teams[0]],
@@ -205,6 +208,24 @@ async function checkBetweenGames(browser, origin, output) {
     await settle(page);
     await noOverflow(page, "Home between games");
     await page.screenshot({ path: `${output}/home-between-games.png` });
+    const viewport = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 844 });
+    await setTextScale(page, 200);
+    await settle(page);
+    await noOverflow(page, "Home with enlarged text");
+    const lines = await page
+      .getByRole("heading", { name, exact: true })
+      .evaluate((heading) => {
+        const range = document.createRange();
+        range.selectNodeContents(heading);
+        return new Set([...range.getClientRects()].map((rect) => rect.top))
+          .size;
+      });
+    assert.ok(lines > 0 && lines <= 2, "Each name fits on its own line");
+    await page.screenshot({ path: `${output}/home-large-name.png` });
+    await setTextScale(page, null);
+    await page.setViewportSize(viewport);
+    await settle(page);
     assert.deepEqual(state.actions, []);
     for (const enabled of [true, false]) {
       const done = actionDone(page, (body) => !!body.subWindow);
