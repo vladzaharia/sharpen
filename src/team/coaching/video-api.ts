@@ -1,10 +1,5 @@
 import type { JerseyColors } from "../../core/jerseys";
-import type {
-  BudgetLevel,
-  BudgetQuote,
-  BudgetUsage,
-  RecordingUse,
-} from "./budget";
+import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
 import type {
   Angle,
   JerseyPoints,
@@ -152,7 +147,10 @@ export type VideoJob = {
 };
 // The browser only receives film and recording quantities. All monetary
 // estimates, provider meters and prices stay in the Workshop.
-export type VideoMeters = RecordingUse;
+export type VideoMeters = Pick<
+  BudgetUsage,
+  "footageMinutes" | "downloadMinutes" | "downloads"
+>;
 export type VideoUsage = {
   teamId: string;
   month: string;

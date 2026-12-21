@@ -26,21 +26,18 @@ type Sql = Pick<SqlStorage, "exec">;
 // A Workshop belongs to one server. Money is integer millionths of a US dollar.
 // All times are Unix seconds. Hold and settle in the job's transactionSync.
 export type BudgetLevel = "quick" | "medium" | "deep" | "own";
-export type BudgetUsage = {
+export type RecordingUse = {
+  footageMinutes: number;
+  downloads: number;
+  downloadMinutes: number;
+};
+export type BudgetUsage = RecordingUse & {
   processingMicros: number;
   recordingMicros: number;
   attemptMicros: number;
   openaiMicros: number;
   anthropicMicros: number;
-  footageMinutes: number;
-  downloads: number;
-  downloadMinutes: number;
 };
-
-export type RecordingUse = Pick<
-  BudgetUsage,
-  "footageMinutes" | "downloads" | "downloadMinutes"
->;
 
 // Optional operator rates and recording allowances. Without them the provider
 // meters the job directly. Never treat a provider balance as a team allowance.
