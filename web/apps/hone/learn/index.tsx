@@ -3,6 +3,7 @@ import { Button } from "../../../../packages/ui/src";
 import { MANAGE_FILM } from "../../../../src/copy";
 import { sample } from "../../../../src/team/coaching/practice-reads";
 import { skills } from "../../../../src/training/skills";
+import { Development } from "../development";
 import { Heading } from "../practice/drill";
 import practice from "../practice/practice.css?url";
 import { useOrigin } from "../return";
@@ -53,6 +54,7 @@ export function Learn({
   }
   const title = {
     goalies: "Goalie review",
+    development: "Skill plan",
     path: skill?.title ?? "Skills",
     findings:
       !staff &&
@@ -60,7 +62,7 @@ export function Learn({
       !props.filters.game &&
       !props.filters.topic
         ? "Team film"
-        : "Findings",
+        : "Reviews",
     coaching: "What to practice",
     watch: "Reviewed clips",
   }[page];
@@ -85,6 +87,11 @@ export function Learn({
         <Video {...props} heading={heading} />
       ) : (
         heading
+      )}
+      {page === "development" && plus && !staff && (
+        <div className="hone-column">
+          <Development {...props} />
+        </div>
       )}
       {page === "path" && <SkillDetail {...props} skill={skill} />}
     </div>

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Empty, IconButton } from "../../../../packages/ui/src";
+import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import type { KitChange } from "../../../../src/team/coaching/learning-types";
 import { Failure, Pending } from "../../../ui";
 import type { HubData } from "../data";
@@ -20,6 +20,7 @@ type Props = {
   busy: boolean;
   onBack: () => void;
   refresh: () => void;
+  camera?: () => void;
 };
 export function VideoDesk(props: Props) {
   return (
@@ -37,6 +38,7 @@ function Workspace({
   data,
   onBack,
   refresh,
+  camera,
   save,
   busy: writing,
 }: Props) {
@@ -95,7 +97,12 @@ function Workspace({
     };
     return (
       <div className="hv-grid">
-        <div className="hv-fixtures">
+        <div className="hv-fixtures hv-stack">
+          {!scouting && options.upload && camera && (
+            <Button disabled={busy} onClick={camera}>
+              Upload goalie clip
+            </Button>
+          )}
           <Fixtures
             scouting={scouting}
             key={JSON.stringify([

@@ -45,7 +45,7 @@ type RecordRow = {
 
 // Include unlinked lines when checking for a second wearer. A sheet from
 // the other club cannot supply a role or claim one of our numbers.
-function records(sql: Sql, teamId: string, games: string) {
+export function jerseyRecords(sql: Sql, teamId: string, games: string) {
   const rows = sql.exec<RecordRow>(
     `${fixtures}
     SELECT g.id game,f.person_id person,
@@ -183,7 +183,7 @@ export function gameJerseys(
   const visible = visiblePlayers(sql, who.userId, [
     ...new Set(rows.map((r) => r.person)),
   ]);
-  const byGame = records(sql, who.teamId, games);
+  const byGame = jerseyRecords(sql, who.teamId, games);
   for (const row of rows) {
     if (!visible.has(row.person)) continue;
     const role = roleFor(row, byGame.get(row.game) ?? []);

@@ -475,7 +475,7 @@ describe("Findings and coaching from team film", () => {
       ];
       const screen = html(p);
       expect(screen).toContain(
-        staff ? "<h1>Findings</h1>" : "<h1>Team film</h1>",
+        staff ? "<h1>Reviews</h1>" : "<h1>Team film</h1>",
       );
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
@@ -588,7 +588,9 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).toContain("No goalie footage reviewed.");
     p.page = "goalies";
     expect(html(p)).toContain("<h1>Goalie review</h1>");
-    expect(html(p)).not.toMatch(/Watch|Team film|video estimates/i);
+    expect(html(p)).not.toMatch(/>Watch|Team film|video estimates/i);
+    expect(html(p)).toContain("What to watch for");
+    expect(html(p)).toContain("Upload goalie clip");
   });
 
   it("keeps a skater’s other games out of the dedicated goalie review", () => {

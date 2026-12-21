@@ -1,7 +1,7 @@
 import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { recordWatchSets } from "../../training/away/actions";
-import { currentSet } from "../../training/away/session";
+import { currentSet, exercise } from "../../training/away/session";
 import {
   fitsSession,
   selectSession,
@@ -12,9 +12,11 @@ import { healthWorkout, maxWorkoutSeconds } from "../../training/timing";
 import { watchWindow } from "../../training/watch";
 import { contactLimits } from "../contact";
 import { teamMembership } from "../league/matching";
+import { playerKind } from "../positions";
 import { effectiveRank, type Rank } from "../ranks";
 import { honeTier, lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
+import { startingSkills } from "./development";
 import type {
   IcePlan,
   IceSetup,
@@ -33,6 +35,10 @@ type Sql = Pick<SqlStorage, "exec">;
 type Owner = Pick<PracticeActor, "teamId" | "userId" | "staff" | "personId">;
 type StoredPlan = IceSetup & { participants: string[]; drills: number[] };
 type Stored = {
+  position?: PracticeState["position"];
+  goals?: PracticeState["goals"];
+  otherPlan?: StoredPlan | null;
+  otherWorkout?: NonNullable<PracticeState["strength"]>["plan"];
   strength?: PracticeState["strength"];
   revision: number;
   favorites: number[];
@@ -404,15 +410,21 @@ export function practiceState(
     };
   const roster = available(sql, a, numberFor ?? teamNumbers(sql, a.teamId));
   const sessions = shared(sql, a, roster);
-  const { revision, favorites, plan, log, strength } = read(sql, a);
+  const { revision, favorites, plan, log, strength, position, goals } = read(
+    sql,
+    a,
+  );
+  const personal = !a.staff && lineupSettings(sql, a.teamId).honePlusEnabled;
+  const usual = personal && a.personId && playerKind(sql, a.personId, a.teamId);
   return {
     revision,
     favorites,
     plan: plan ? hydrate(plan, roster) : null,
     log: a.staff ? [] : log,
-    ...(!a.staff &&
-      strength &&
-      lineupSettings(sql, a.teamId).honePlusEnabled && { strength }),
+    ...(personal && strength && { strength }),
+    ...(personal && position && { position }),
+    ...(personal && goals && { goals }),
+    ...(usual && { usual }),
     roster: viewerFirst([...roster.values()], (p) => p.id === a.personId),
     self: roster.get(a.personId ?? "") ?? null,
     shared: sessions,
@@ -594,6 +606,46 @@ export function applyPractice(
     "Your plan changed. Refresh and try again.",
   );
   switch (change.op) {
+    case "goal":
+    case "position": {
+      const { position } = change;
+      check(
+        !a.staff &&
+          lineupSettings(sql, a.teamId).honePlusEnabled &&
+          (position === "skater" || position === "goalie"),
+        "Training view unavailable.",
+      );
+      if (change.op === "goal") {
+        check(
+          startingSkills(position).some((o) => o.skill.id === change.skill),
+          "Choose a skill.",
+        );
+        state.goals = { ...state.goals, [position]: change.skill };
+        break;
+      }
+      // Keep the two plans independently. A workout that is already running,
+      // personal logs, favorites and shared sessions stay with their owner.
+      // Earlier saves have no preference. A keeper can already have a
+      // goalie workout and a skater learn-to-play plan, or the reverse.
+      const ice = state.position ?? (state.plan?.goalie ? "goalie" : "skater");
+      const roles = new Set(
+        state.strength?.plan?.map((id) => exercise(id)?.role),
+      );
+      const away =
+        state.position ??
+        (roles.size === 1
+          ? roles.values().next().value
+          : (a.personId && playerKind(sql, a.personId, a.teamId)) || ice);
+      if (ice !== position)
+        [state.plan, state.otherPlan] = [state.otherPlan ?? null, state.plan];
+      if (state.strength && away !== position)
+        [state.strength.plan, state.otherWorkout] = [
+          state.otherWorkout,
+          state.strength.plan,
+        ];
+      state.position = position;
+      break;
+    }
     case "watch": {
       const result = change.result;
       check(
@@ -763,13 +815,31 @@ export function applyPractice(
     default:
       throw new InputError("Choose a training action.");
   }
-  const { favorites, plan, log, strength } = state;
+  const {
+    favorites,
+    plan,
+    log,
+    strength,
+    position,
+    goals,
+    otherPlan,
+    otherWorkout,
+  } = state;
   sql.exec(
     `INSERT INTO hone_practice(team_id,owner,staff,revision,data) VALUES (?,?,?,?,?)
     ON CONFLICT(team_id,owner,staff) DO UPDATE SET revision=excluded.revision,data=excluded.data`,
     ...keys(a),
     state.revision + 1,
-    JSON.stringify({ favorites, plan, log, strength }),
+    JSON.stringify({
+      favorites,
+      plan,
+      log,
+      strength,
+      position,
+      goals,
+      otherPlan,
+      otherWorkout,
+    }),
   );
   return practiceState(sql, a);
 }

@@ -70,6 +70,24 @@ const alias: Record<number, string> = {
   49: "backdoor pass short side near post",
   50: "stickhandling breakout outlet dump in",
   51: "rebound second shot reset recovery",
+  52: "net awareness recenter post middle",
+  53: "c cuts depth telescope retreat",
+  54: "crease shuffle semicircle angles",
+  55: "triangle t push post retreat",
+  56: "butterfly recover five hole stand up",
+  57: "backhand outlet passing stickhandling breakout",
+  58: "fake deke patience tracking release",
+  59: "rush breakaway speed stop patience retreat",
+  60: "stick save rebound steering control corners",
+  61: "loose puck cover freeze glove rebound choice",
+  62: "post seal sharp angle save near side",
+  63: "goalie catch passing return outlet stick control",
+  64: "slot lateral pass return t push brake",
+  65: "high low cycle point pass challenge angle",
+  66: "traffic sight line screen eyes reacquire",
+  67: "backdoor pass slot scan weak side seam",
+  68: "delay one timer lateral pass low save",
+  69: "outlet breakout communication pass rim options",
 };
 
 export function appearsFor(x: Activity, query: string) {
@@ -116,7 +134,7 @@ export function appearsFor(x: Activity, query: string) {
 
 export const fundamentalOrder = [
   8, 12, 14, 9, 16, 17, 6, 2, 19, 21, 1, 5, 7, 28, 29, 40, 41, 45, 44, 32, 34,
-  35, 38,
+  35, 38, 52, 53, 58, 63,
 ];
 
 function basicRank(i: number) {

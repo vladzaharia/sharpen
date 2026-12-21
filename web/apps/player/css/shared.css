@@ -244,26 +244,59 @@
   .player-quiet {
     display: grid;
     gap: 1.25rem;
-    inline-size: min(100%, 42rem);
-    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr);
     overflow-wrap: anywhere;
+  }
+  .player-quiet__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    align-items: center;
+  }
+  .player-quiet__head .button {
+    padding-inline: var(--space-sm);
+  }
+  @container player (min-width: 42rem) {
+    .player-quiet__head {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .player-quiet__head .player-actions > .button {
+      flex-basis: auto;
+      padding-inline: 1.25rem;
+    }
   }
   .player-quiet__identity {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.875rem;
+    gap: var(--space-sm) 0.875rem;
   }
   .player-quiet__identity > div {
+    flex: 1 1 min-content;
     min-inline-size: 0;
   }
-  .player-quiet__identity h2 {
+  /* Let the longest word move the name below the jersey before breaking it. */
+  .player-quiet__identity :is(h2, p) {
     margin: 0;
+    overflow-wrap: break-word;
+  }
+  .player-quiet__identity h2 {
     font-size: var(--text-xl);
     line-height: var(--leading-tight);
   }
   .player-quiet__identity p {
-    margin: 0;
     color: var(--muted);
+    text-wrap: balance;
+  }
+  @container player (width < 21rem) {
+    .player-quiet__identity p > span {
+      display: block;
+    }
+  }
+  @container player (min-width: 21rem) {
+    .player-quiet__identity p > span + span::before {
+      content: "· ";
+    }
   }
   .player-quiet .profile-teams,
   .player-quiet .profile-claims {

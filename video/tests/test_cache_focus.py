@@ -187,7 +187,9 @@ class CacheFocusTests(unittest.TestCase):
         stills = frames(clip, root)
         actors = tracks(clip, self.deep)
         result = packet(self.deep, clip, stills, topics(), actors)
-        self.assertEqual([f.at for f in result.frames], [0, 1, 3, 4, self.times[6], 7])
+        # The compact scouting packet also fits the adjacent frame at 2s.
+        # Retain both kit pairs and the ranked view within the same input bound.
+        self.assertEqual([f.at for f in result.frames], [0, 1, 2, 3, 4, self.times[6], 7])
         self.assertLessEqual(result.input_bound(), INPUT_LIMIT)
         plain = packet(self.deep, self.clip, result.frames, topics(), actors)
         self.assertEqual(result, plain)

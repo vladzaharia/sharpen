@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { recordStrength } from "../src/team/coaching/strength";
 import { exerciseIds, exercises } from "../src/training/away/catalog";
+import {
+  exerciseLabel,
+  forPosition,
+  movementsFor,
+} from "../src/training/away/positions";
 import { workouts } from "../src/training/away/presets";
 import {
   currentSet,
@@ -70,10 +75,31 @@ describe("Training libraries", () => {
     }
   });
 
-  it("gives each exercise one skill with a workout and an on-ice progression for that role", () => {
-    expect(awaySkills.flatMap((s) => s.moves.map((x) => x.id)).sort()).toEqual(
-      [...exerciseIds].sort(),
-    );
+  it("gives each supported position one skill per exercise, a workout and an on-ice progression", () => {
+    for (const role of ["goalie", "skater"] as const) {
+      expect(
+        awaySkills
+          .filter((s) => s.role === role)
+          .flatMap((s) => s.moves.map((x) => x.id))
+          .sort(),
+      ).toEqual(
+        movementsFor(role)
+          .map((m) => m.id)
+          .sort(),
+      );
+    }
+    expect(movementsFor().map((m) => m.id)).toEqual([...exerciseIds]);
+    expect(movementsFor("goalie").length).toBe(70);
+    expect(movementsFor("skater").length).toBe(58);
+    expect(selectExercises({ query: "Skaters and goalies" })).toHaveLength(44);
+    for (const move of movementsFor("goalie")) {
+      const skater = forPosition(move, "skater");
+      if (skater) {
+        expect(exerciseLabel(skater)).toBe("Skaters and goalies");
+        expect(skater.focus).not.toBe(move.focus);
+        expect(forPosition(skater, "goalie")).toEqual(move);
+      }
+    }
     for (const s of awaySkills) {
       expect(awaySkill(s.id)).toBe(s);
       expect(s.moves.length).toBeGreaterThan(0);
@@ -265,7 +291,9 @@ describe("TrainAway", () => {
         query: "squat bodyweight",
       }).map((x) => x.id),
     ).toEqual(["squat"]);
-    expect(selectExercises({ role: "goalie", saved: saved.saved })).toEqual([]);
+    expect(
+      selectExercises({ role: "goalie", saved: saved.saved }),
+    ).toMatchObject([{ id: "squat", role: "goalie", focus: "Stance" }]);
     for (const x of exercises) {
       const group = selectExercises({
         role: x.role,

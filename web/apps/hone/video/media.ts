@@ -83,6 +83,44 @@ export async function feedsFor(
   progress: (percent: number) => void,
   inspect = duration,
 ) {
+  const checked = await inspectSources(
+    sources,
+    gameSeconds,
+    blocks,
+    cache,
+    signal,
+    inspect,
+  );
+  const bytes = sources.reduce((sum, s) => sum + s.file.size, 0);
+  let complete = 0;
+  const feeds: VideoFeed[] = [];
+  for (const { file, ...feed } of checked) {
+    signal.throwIfAborted();
+    const report = (percent: number) =>
+      progress(Math.floor((100 * complete + percent * file.size) / bytes));
+    report(0);
+    const id = cache.get(file)?.id ?? (await upload(file, report));
+    signal.throwIfAborted();
+    if (!id)
+      throw new FilmError(
+        "source",
+        "The video didn’t upload. Choose it again.",
+      );
+    cache.set(file, { id, seconds: feed.seconds });
+    feeds.push({ ...feed, id });
+    complete += file.size;
+  }
+  return feeds;
+}
+
+export async function inspectSources(
+  sources: Source[],
+  gameSeconds: number,
+  blocks: number,
+  cache: WeakMap<File, Pick<VideoFeed, "id" | "seconds">> | undefined,
+  signal: AbortSignal,
+  inspect = duration,
+) {
   validateSources(sources, blocks);
   // Inspect every angle before the first transfer.
   let totalSeconds = blocks ? gameSeconds : 0;
@@ -90,7 +128,7 @@ export async function feedsFor(
   for (const source of sources) {
     signal.throwIfAborted();
     const { angle, file } = source;
-    const seconds = cache.get(file)?.seconds ?? (await inspect(file, signal));
+    const seconds = cache?.get(file)?.seconds ?? (await inspect(file, signal));
     const offset = Number(source.offset);
     if (
       !source.offset.trim() ||
@@ -117,24 +155,5 @@ export async function feedsFor(
       ...(angle === "rink" && source.panorama && { panorama: true as const }),
     });
   }
-  const bytes = sources.reduce((sum, s) => sum + s.file.size, 0);
-  let complete = 0;
-  const feeds: VideoFeed[] = [];
-  for (const { file, ...feed } of checked) {
-    signal.throwIfAborted();
-    const report = (percent: number) =>
-      progress(Math.floor((100 * complete + percent * file.size) / bytes));
-    report(0);
-    const id = cache.get(file)?.id ?? (await upload(file, report));
-    signal.throwIfAborted();
-    if (!id)
-      throw new FilmError(
-        "source",
-        "The video didn’t upload. Choose it again.",
-      );
-    cache.set(file, { id, seconds: feed.seconds });
-    feeds.push({ ...feed, id });
-    complete += file.size;
-  }
-  return feeds;
+  return checked;
 }

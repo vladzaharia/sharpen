@@ -185,7 +185,7 @@ describe("Training home", () => {
       expect(choices(data, staff).coach).toBeUndefined();
       const html = render(data, staff);
       expect(html).toContain("View all 36");
-      expect(html).toContain("View all 22");
+      expect(html).toContain("View all 34");
       expect(html).not.toMatch(
         /On-time entries|Near-post looks|Personal coaching|hone-plus|History and examples|Manage film|Game film/,
       );

@@ -213,6 +213,8 @@ export function honeEntry(
     case "basics":
     case "log":
     case "shared":
+    case "camera":
+    case "development":
       return { page: section };
     case "video":
       return { page: section, ...(detail === "scouting" && { detail }) };

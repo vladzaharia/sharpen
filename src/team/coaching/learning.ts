@@ -60,6 +60,59 @@ function loadTeam(sql: Sql, team: string, game: HoneGame | null) {
       .toArray()[0];
 }
 
+type Choice = Pick<Stored, "selection" | "at">;
+type Choices = Partial<Record<Opportunity["role"], Choice>>;
+function personalChoices(sql: Sql, a: CoachingActor) {
+  const row =
+    !a.staff && a.personId
+      ? sql
+          .exec<Stored>(
+            "SELECT revision,selection,at FROM hone_focus WHERE team_id=? AND owner=?",
+            a.teamId,
+            a.userId,
+          )
+          .toArray()[0]
+      : undefined;
+  const roles: Choices | undefined = row?.selection
+    ? JSON.parse(row.selection).roles
+    : undefined;
+  return { row, roles };
+}
+
+// Keep legacy single choices intact on read. When a second position is
+// selected, recover the old role from its signed card or decision key.
+function remember(
+  sql: Sql,
+  a: CoachingActor,
+  data: HoneData,
+  scope: Scope,
+  item: Opportunity | undefined,
+  selection: string | null,
+) {
+  const { row, roles } = personalChoices(sql, a);
+  const choices: Choices = roles ?? {};
+  if (row?.selection && !roles) {
+    const old = JSON.parse(row.selection) as {
+      choice: string;
+      decision?: { goalie: boolean };
+    };
+    const role =
+      data.learning?.cards.find((c) => key(scope, c) === old.choice)?.role ??
+      (old.decision?.goalie ? "goalie" : "skater");
+    choices[role] = { selection: row.selection, at: row.at };
+  }
+  const position =
+    item?.role ??
+    data.learning?.cards.find((c) => c.id === data.learning?.personal?.id)
+      ?.role ??
+    trainingPosition(data, false);
+  if (selection) choices[position] = { selection, at: a.now };
+  else delete choices[position];
+  return choices.skater || choices.goalie
+    ? JSON.stringify({ roles: choices })
+    : null;
+}
+
 function selected(
   cards: Opportunity[],
   scope: Scope | undefined,
@@ -201,16 +254,18 @@ export function learningState(
   if (!data.plus || !data.hone || a.admin || a.review) return;
   const teamRow = loadTeam(sql, a.teamId, data.next);
   const prior = loadTeam(sql, a.teamId, data.last);
-  const personalRow =
-    !a.staff && a.personId
-      ? sql
-          .exec<Stored>(
-            "SELECT revision,selection,at FROM hone_focus WHERE team_id=? AND owner=?",
-            a.teamId,
-            a.userId,
-          )
-          .toArray()[0]
-      : undefined;
+  const { row, roles } = personalChoices(sql, a);
+  const position = trainingPosition(data, a.staff);
+  const current =
+    roles?.[position] ??
+    (!data.practice.position && roles
+      ? (roles.skater ?? roles.goalie)
+      : undefined);
+  const personalRow = roles
+    ? current && row
+      ? { ...current, revision: row.revision }
+      : undefined
+    : row;
   const keep = new Map<string, Set<string>>();
   for (const row of [teamRow, prior, personalRow]) {
     if (!row?.selection) continue;
@@ -263,7 +318,7 @@ export function learningState(
       : undefined;
   if (!cards.length && !recap) return;
   const scope = writable(a, data);
-  const revision = (a.staff ? teamRow : personalRow)?.revision ?? 0;
+  const revision = (a.staff ? teamRow : row)?.revision ?? 0;
   const version = scope
     ? digest([
         a.guildId,
@@ -271,6 +326,7 @@ export function learningState(
         a.userId,
         a.personId,
         binding(scope),
+        position,
         revision,
         cards,
       ])
@@ -357,7 +413,7 @@ export function applyFocus(
       ON CONFLICT(team_id,owner) DO UPDATE SET revision=revision+1,selection=excluded.selection,at=excluded.at`,
       a.teamId,
       a.userId,
-      selection,
+      remember(sql, a, data, scope, item, selection),
       a.now,
     );
   }

@@ -303,6 +303,7 @@ type BaseRow = {
   choose: () => void;
 };
 export type RatedRow = BaseRow & {
+  audience?: string;
   rating: Rating;
   minutes?: number;
   menu?: ReactNode;
@@ -336,7 +337,9 @@ export function TrainingList({
             <>
               <span className="hp-drill-meta">
                 {!singleRole && (
-                  <span className="hp-position">{positionName(r.role)}</span>
+                  <span className="hp-position">
+                    {r.audience ?? positionName(r.role)}
+                  </span>
                 )}
                 {r.minutes !== undefined && (
                   <strong className="hp-minutes">{r.minutes} min</strong>

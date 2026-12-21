@@ -130,22 +130,34 @@ function proposedPlayers(
   });
 }
 
+export function teamDraft(game: Game | undefined, ours?: JerseyColors): Draft {
+  const side = internal(game) ? undefined : game?.side;
+  return {
+    level: game ? "own" : "medium",
+    home: "",
+    away: "",
+    date: "",
+    time: "",
+    minutes: "",
+    side,
+    colors: kits(side, ours),
+    kitsConfirmed: false,
+    players: [],
+    playersConfirmed: false,
+    sources: [],
+  };
+}
+
 export function initial(
   { game, recent, depth }: Target,
   options: VideoOptions,
   roster: PracticePerson[] = [],
 ): Draft {
-  const side = internal(game) ? undefined : game?.side;
   return {
+    ...teamDraft(game, options.colors),
     level: game ? "own" : (depth ?? "medium"),
     home: recent?.homeName ?? "",
     away: recent?.awayName ?? "",
-    date: "",
-    time: "",
-    minutes: "",
-    side,
-    colors: kits(side, options.colors),
-    kitsConfirmed: false,
     players:
       game && !recent && available(options)
         ? proposedPlayers(game, options, roster)
@@ -155,7 +167,6 @@ export function initial(
       options.livebarn && (recent || !options.upload)
         ? liveBarn({ game, recent })
         : undefined,
-    sources: [],
   };
 }
 export function liveBarn({ game, recent }: Target): Recording {

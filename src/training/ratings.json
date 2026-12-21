@@ -408,5 +408,95 @@
     "intensity": 2,
     "difficulty": 3,
     "basic": false
+  },
+  "d52": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d53": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d54": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d55": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d56": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d57": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d58": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d59": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d60": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d61": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d62": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d63": {
+    "intensity": 1,
+    "difficulty": 1,
+    "basic": true
+  },
+  "d64": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d65": {
+    "intensity": 2,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d66": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
+  },
+  "d67": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d68": {
+    "intensity": 2,
+    "difficulty": 3,
+    "basic": false
+  },
+  "d69": {
+    "intensity": 1,
+    "difficulty": 2,
+    "basic": false
   }
 }

@@ -1,7 +1,7 @@
 import { sha256Hex } from "../../sha256";
 import { seated } from "../availability";
 import { playerFilm } from "../film";
-import { filmDrill, filmPlan } from "../film-plan";
+import { filmDrill, filmPlan, isGoaliePlan } from "../film-plan";
 import type { Plan, Review } from "../film-types";
 import type { GameRow } from "../games";
 import { gameDaySlotOrder, slotKind, slotLine } from "../lineup-slots";
@@ -16,15 +16,14 @@ import { learningState, practiceOrder } from "./learning";
 import type { Learning, StudyKits } from "./learning-types";
 import { practiceState } from "./practice";
 import type { PracticeActor, PracticeState } from "./practice-api";
+import { trainingPosition } from "./practice-reads";
 import {
-  firstShift,
   forGame,
   gameDates,
   goalieCounters,
-  groupFindings,
   roleOf,
   sharedCounters,
-  teamReads,
+  staffReads,
 } from "./reads";
 import type { ReplayListing } from "./replay-format";
 import { gameReplays } from "./replays";
@@ -242,8 +241,14 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
       );
       // Include every linked archive date in the player's current history.
       // Use the unfiltered index for the plan as of each recording.
+      const shown = { skater: 0, goalie: 0 };
       return list.flatMap((r, i) => {
-        if (a.staff && i >= 3 && !r.gameId.startsWith("scrimmage-")) return [];
+        if (
+          a.staff &&
+          ++shown[r.role] > 3 &&
+          !r.gameId.startsWith("scrimmage-")
+        )
+          return [];
         const game = games.find((g) => g.id === r.gameId);
         const known = a.staff
           ? report.players.find((p) => p.id === id)?.findings
@@ -253,9 +258,7 @@ function sessionHistory(sql: Sql, a: CoachingActor, report: Evidence): Recap[] {
         )?.key;
         const plan = filmPlan(
           list.slice(i),
-          focus === "reset" || focus === "hold" || focus === "goalieSet"
-            ? focus
-            : undefined,
+          isGoaliePlan(focus) ? focus : undefined,
         );
         const line = lines.get(r.gameId);
         return {
@@ -310,21 +313,39 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
     : undefined;
   const report = review?.report;
   const reviews = report ? sessionHistory(sql, a, report) : undefined;
+  const practice = practiceState(sql, { ...a, priorities: [] }, numberFor);
+  const data: HoneData = {
+    team: a.teamId,
+    name,
+    now: a.now,
+    hone: options.honeEnabled,
+    plus,
+    practice,
+    next,
+    last,
+  };
   const eligible =
-    next && !a.staff && report
-      ? firstShift(next, report.personal, reviews ?? []).role
+    !a.staff && report
+      ? trainingPosition({ ...data, evidence: report, reviews }, false)
       : undefined;
-  const reviewed = reviews?.filter((r) => !eligible || r.role === eligible);
+  // Keep a dated skater recommendation available to a registered goalie
+  // until a specific view is chosen. A profile is not a historical assignment.
+  const reviewed = reviews?.filter(
+    (r) => !practice.position || r.role === practice.position,
+  );
   const personal =
     report?.personal.filter((f) => !eligible || roleOf(f) === eligible) ?? [];
   const priorities = report
     ? [
         ...new Set([
-          ...recommendation(
-            a.staff ? teamReads(groupFindings(report)) : personal,
-          ),
+          ...recommendation(a.staff ? staffReads(report) : personal),
           ...(a.staff ? [] : (reviewed ?? []))
-            .filter((r) => next?.kind !== "scrimmage" || r.role === "skater")
+            .filter(
+              (r) =>
+                practice.position ||
+                next?.kind !== "scrimmage" ||
+                r.role === "skater",
+            )
             .slice(0, a.staff ? 4 : 1)
             .map((r) => r.drill),
           ...sharedCounters(report.scouts.find((s) => s.id === next?.opponent))
@@ -340,17 +361,7 @@ export function honeView(sql: Sql, a: CoachingActor): HoneData {
         ]),
       ]
     : [];
-  const practice = practiceState(sql, { ...a, priorities }, numberFor);
-  const data: HoneData = {
-    team: a.teamId,
-    name,
-    now: a.now,
-    hone: options.honeEnabled,
-    plus,
-    practice,
-    next,
-    last,
-  };
+  if (practice.self) practice.priorities = priorities;
   if (a.staff && options.honeEnabled && next)
     data.draft = draftInsights(sql, a.teamId, next.id, a.now, report);
   if (plus) {

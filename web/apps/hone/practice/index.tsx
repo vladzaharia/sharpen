@@ -5,6 +5,7 @@ import {
   Empty,
   toast,
 } from "../../../../packages/ui/src";
+import { GOALIE_TRAINING } from "../../../../src/copy";
 import type { Learning } from "../../../../src/team/coaching/learning-types";
 import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
@@ -369,7 +370,7 @@ function Workspace(props: Props) {
                   ? "Goalie practice"
                   : "OnIce practice"
                 : goalie
-                  ? "Goalie training"
+                  ? GOALIE_TRAINING
                   : undefined
             }
             tab={page}

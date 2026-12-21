@@ -8,12 +8,8 @@ import {
   positionName,
   type Rating,
 } from "../platform.ts";
-import {
-  type Exercise,
-  type ExerciseId,
-  exerciseIds,
-  exercises,
-} from "./catalog.ts";
+import { type Exercise, type ExerciseId, exerciseIds } from "./catalog.ts";
+import { exerciseLabel, movementsFor, otherPosition } from "./positions.ts";
 import { workouts } from "./presets.ts";
 import {
   type ActiveWorkout,
@@ -110,9 +106,11 @@ export function routine(key: string) {
   const gear = [...equipment].join(" · ") || "No equipment";
   const rating = peakRating(moves.map(exerciseRating));
   const level = levels[rating.difficulty];
-  const position = moves.every((x) => x.role === first.role)
-    ? positionName(first.role)
-    : "Skater + goalie";
+  const position = single
+    ? exerciseLabel(single)
+    : moves.every((x) => x.role === first.role)
+      ? positionName(first.role)
+      : "Skater + goalie";
   return {
     key,
     title: single?.title ?? preset?.title ?? "My workout",
@@ -196,7 +194,7 @@ export function equipmentLabel(equipment: string) {
   return equipment === "None" ? "No equipment" : equipment;
 }
 export function trainingOptions(role?: Position) {
-  const moves = exercises.filter((x) => !role || x.role === role);
+  const moves = movementsFor(role);
   const muscles = moves.flatMap((x) => x.muscles.toLowerCase().split(", "));
   return {
     equipment: [...new Set(moves.map((x) => x.equipment))].sort((a, b) =>
@@ -222,7 +220,10 @@ export type TrainingFilter = {
 };
 
 export function movementWords(x: Exercise) {
+  const other = otherPosition(x);
   return [
+    exerciseLabel(x),
+    ...(other ? [other.focus, other.why] : []),
     x.title,
     x.focus,
     x.equipment === "None" ? "bodyweight no equipment" : x.equipment,
@@ -268,9 +269,8 @@ export function matchesWorkout(plan: Routine, filters: TrainingFilter) {
 export function selectExercises(filters: TrainingFilter) {
   const { role, query, place, equipment, level, intensity, muscle, saved } =
     filters;
-  return exercises.filter(
+  return movementsFor(role).filter(
     (x) =>
-      (!role || x.role === role) &&
       (!saved || saved.includes(x.id)) &&
       (!place || x.place === "Both" || x.place === place) &&
       (!equipment || equipment === x.equipment) &&

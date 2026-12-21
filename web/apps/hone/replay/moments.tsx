@@ -1,5 +1,6 @@
 import { ArrowRight, ChevronLeft, Pause, Play } from "lucide-react";
 import { Button, IconButton, Panel } from "../../../../packages/ui/src";
+import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions";
 import { goalieCounters, roleOf } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
@@ -126,9 +127,9 @@ const focus: Partial<Record<Metric, string>> = {
     "Check the first stride after the catch. Is the puck still within stick reach?",
   returning: "At the top of the circle, who has the inside lane to the net?",
   change: "As the replacement steps on, who protects the middle?",
-  goalieSet: "At release, check the goalie’s feet and angle to the puck.",
-  hold: "After contact, watch whether the puck stays covered or kicks out.",
-  reset: "Before the next shot, check which way the goalie’s chest faces.",
+  ...goalieQuestions,
+  scout16: "Where is their goalie when the puck reaches the end boards?",
+  scout17: "Where is the second attacker when the rebound comes loose?",
   press1:
     "Watch the forechecker’s route. Is there an open outlet before the blue line?",
   press2: "Watch the second forechecker. Which passing lane stays open?",

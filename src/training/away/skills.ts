@@ -1,5 +1,5 @@
 import type { Position } from "../platform.ts";
-import { exercises } from "./catalog.ts";
+import { movementsFor } from "./positions.ts";
 import { exerciseRating } from "./session.ts";
 
 function skill(
@@ -10,8 +10,8 @@ function skill(
   workout: string,
   onIce: string,
 ) {
-  const moves = exercises
-    .filter((x) => x.role === role && x.focus === title)
+  const moves = movementsFor(role)
+    .filter((x) => x.focus === title)
     .sort(
       (a, b) =>
         exerciseRating(a).difficulty - exerciseRating(b).difficulty ||
@@ -108,6 +108,22 @@ export const awaySkills = [
     "Keep both hands in view and your shoulders down. Return to the same ready position after each reach.",
     "glove-height",
     "rebound",
+  ),
+  skill(
+    "crease",
+    "goalie",
+    "Crease footwork",
+    "Lead toward the target. Stop on two feet without narrowing your stance.",
+    "crease-basics",
+    "g-triangle",
+  ),
+  skill(
+    "puck",
+    "goalie",
+    "Puck handling",
+    "Find the passing lane before turning your hands. Return to the middle after the pass.",
+    "puck-options",
+    "g-backhand",
   ),
 ];
 export type AwaySkill = (typeof awaySkills)[number];

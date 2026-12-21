@@ -2,7 +2,10 @@ import type { MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "../../../../packages/ui/src";
-import { studyCards } from "../../../../src/team/coaching/learning-options";
+import {
+  opportunities,
+  studyCards,
+} from "../../../../src/team/coaching/learning-options";
 import type { Opportunity } from "../../../../src/team/coaching/learning-types";
 import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
@@ -424,6 +427,51 @@ describe("Practice from an authorized replay", () => {
     const other = data(competition.filter((c) => c.id !== selected.id));
     expect(render(position, other, true).html).not.toContain("Across and set");
   });
+
+  it.each(["skater", "goalie"] as const)(
+    "keeps a full recording of passes available in the %s view",
+    (position) => {
+      const input = data([]);
+      input.practice.position = position;
+      const passes: ReplayHighlight[] = Array.from({ length: 104 }, (_, i) => ({
+        kind: "pass",
+        before: i * 5 + 3,
+        at: i * 5 + 4,
+        after: i * 5 + 5,
+      }));
+      const cards = opportunities(input, false, [
+        {
+          ...book,
+          source: game.id,
+          game: game.game,
+          session: undefined,
+          plays: [],
+          highlights: passes,
+        },
+      ]);
+      expect(cards).toHaveLength(passes.length);
+      expect(cards.every((c) => c.role === position)).toBe(true);
+      const lessons = replayLessons(
+        { ...input, learning: { cards } },
+        false,
+        game.id,
+        game,
+      );
+      const last = passes.at(-1);
+      expect.assert(last);
+      expect(filmPractice(last, lessons)).toMatchObject({
+        ice: {
+          net: position === "goalie",
+          ...(position === "goalie" && { i: 64, detail: "3g" }),
+        },
+        focus: cards.at(-1)?.id,
+      });
+      if (position === "goalie") {
+        const wrong = { ...last, at: last.at + 0.5 };
+        expect(filmPractice(wrong, lessons)).toBeUndefined();
+      }
+    },
+  );
 
   it("opens the correct role and excludes cards from other games or recordings", () => {
     const input = data(competition);

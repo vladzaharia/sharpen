@@ -55,6 +55,11 @@ const topicsToPractice: Record<Metric, Target> = {
   retrieval: [1, "2s", "single-leg-hinge"],
   finish: [6, "2s", "split-squat"],
   support: [1, "3s", "single-leg-hinge"],
+  postSeal: [62, "2g", "post-close"],
+  steer: [60, "2g", "low-sweep"],
+  goaliePass: [69, "3g", "outlet-turn"],
+  scout16: [32, "2s", "shoulder-tap"],
+  scout17: [24, "2s", "band-press"],
   goalieSet: [31, "3g", "wide-squat"],
   hold: [44, "2g", "band-rotation"],
   reset: [51, "3g", "bridge-march"],
@@ -77,6 +82,14 @@ const topicsToPractice: Record<Metric, Target> = {
 };
 
 const counters: Partial<Record<Metric, Target>> = {
+  scout7: [50, "3g", "wall-push-up"],
+  scout10: [59, "2g", "crease-step"],
+  scout11: [67, "3g", "post-close"],
+  scout12: [65, "3g", "screen-peek"],
+  scout13: [69, "3g", "outlet-turn"],
+  scout14: [47, "2g", "shuffle"],
+  scout16: [69, "3g", "outlet-turn"],
+  scout17: [60, "2g", "low-sweep"],
   scout1: [29, "1g", "wide-squat"],
   scout2: [48, "3g", "bird-dog"],
   scout3: [7, "3g", "band-abduction"],
@@ -253,6 +266,9 @@ const skater: Record<HighlightKind, Target> = {
   recovery: [1, "2s", "single-leg-hinge"],
 };
 const inNet: Partial<Record<HighlightKind, Target>> = {
+  pass: [64, "3g", "return-track"],
+  block: [66, "3g", "screen-peek"],
+  recovery: [69, "3g", "outlet-turn"],
   goal: [31, "3g", "wide-squat"],
   save: [30, "2g", "band-rotation"],
   shot: [45, "2g", "wide-squat"],

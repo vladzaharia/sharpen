@@ -1,7 +1,8 @@
 import { counted } from "../../copy";
 import { escapeMarkdown } from "../../discord-layout";
 import type { MessageRows } from "../../protocol";
-import { exercises } from "../../training/away/catalog";
+import { exerciseLabel, movementsFor } from "../../training/away/positions";
+
 import {
   activeSheet,
   equipmentLabel,
@@ -40,10 +41,11 @@ export function editRow(c: Training, sheet: Workout) {
 }
 
 function choose(c: Training, sheet: Workout, index?: number) {
-  const list = exercises.filter((x) => !sheet.lines.some((l) => l.id === x.id));
   const rows: MessageRows = [];
   for (const role of ["skater", "goalie"] as const) {
-    const group = list.filter((x) => x.role === role);
+    const group = movementsFor(role).filter(
+      (x) => !sheet.lines.some((l) => l.id === x.id),
+    );
     for (let i = 0; i < group.length; i += 25) {
       rows.push(
         c.select(
@@ -52,7 +54,7 @@ function choose(c: Training, sheet: Workout, index?: number) {
           group.slice(i, i + 25).map((x) => ({
             label: x.title,
             value: x.id,
-            description: `${x.focus} · ${equipmentLabel(x.equipment)}`,
+            description: `${exerciseLabel(x)} · ${x.focus} · ${equipmentLabel(x.equipment)}`,
           })),
           c.stamp(`${index ?? "new"}.${rows.length}`),
         ),

@@ -2,9 +2,8 @@ import { Button, Empty, ListRow, RowList } from "../../../../packages/ui/src";
 import {
   benchCall,
   goalieCounters,
-  groupFindings,
   sharedCounters,
-  teamReads,
+  staffReads,
 } from "../../../../src/team/coaching/reads";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
@@ -102,12 +101,11 @@ export function Brief({
   const competitive = game?.kind === "game" || game?.kind === "playoff";
   const opponent = competitive ? scout(data, game.opponent) : undefined;
   const filter = after ? game?.id : undefined;
-  const team = forGame(groupFindings(evidence), filter);
   const side = opponent && {
     ...opponent,
     group: forGame(sharedCounters(opponent), filter),
   };
-  const cues = benchReads(team, side).map((row) => ({
+  const cues = benchReads(evidence, side, filter).map((row) => ({
     ...row,
     subject:
       row.subject.kind === "team"
@@ -191,8 +189,7 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
   const { data, staff, open, select } = surface;
   const all = data.evidence?.team ?? [];
   const items = forGame(all, game);
-  const focus =
-    staff && teamReads(forGame(groupFindings(data.evidence), game))[0];
+  const focus = staff && staffReads(data.evidence, game)[0];
   const notes = staff ? (data.notes ?? []) : [];
   const dates = gameDates(all);
   const sessions = data.scrimmages?.sessions ?? [];
