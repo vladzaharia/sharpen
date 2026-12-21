@@ -182,11 +182,13 @@ export function jobs(sql: Sql, teamId: string) {
         error: string | null;
         paid: number | null;
         additional: number | null;
+        camera_session: string | null;
         clips: number;
         seen: number;
       }
     >(
       `SELECT j.*,json_extract(b.actual,'$.totalMicros') paid,
+      CASE WHEN j.game_id IS NULL AND j.level='own' THEN j.request->>'$.cameraSession.id' END camera_session,
       CASE WHEN j.level='deep' AND j.state='complete' AND b.completed=1
         AND json_type(b.actual,'$.upgrade')='true'
         AND json_type(b.actual,'$.clips')='integer'
@@ -212,6 +214,7 @@ export function jobs(sql: Sql, teamId: string) {
           ? r.home_name
           : `${r.away_name} at ${r.home_name}`,
     ...(cameraJob(r) && { goalieCamera: true as const }),
+    ...(r.camera_session && { cameraSessionId: r.camera_session }),
     ...(standalone(r) && { replayOnly: true as const }),
     coverage:
       r.coverage && r.state === "complete"
@@ -244,6 +247,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       additionalReviews,
       replayOnly,
       goalieCamera,
+      cameraSessionId,
       coverage,
       error,
     }) => ({
@@ -259,6 +263,7 @@ export function videoJobs(sql: Sql, teamId: string): VideoJob[] {
       ...(additionalReviews !== undefined && { additionalReviews }),
       ...(replayOnly && { replayOnly }),
       ...(goalieCamera && { goalieCamera }),
+      ...(cameraSessionId && { cameraSessionId }),
       coverage,
       error:
         state === "uncertain"
@@ -382,7 +387,7 @@ function restore(sql: Sql, t: Ticket, j: Job, quote: BudgetQuote): Dispatch {
           j.game_id,
         )
         .one().ends_at
-    : request.sessionId && j.ends_at !== null
+    : (request.sessionId || request.cameraSession) && j.ends_at !== null
       ? j.ends_at
       : j.starts_at + 60 * (request.fixture?.minutes ?? 0);
   const rates = monthConfig(sql, t.teamId, quote.month);
@@ -471,18 +476,18 @@ function scheduledIce(
 ) {
   if (j.level !== "own" || j.game_id !== null) return true;
   if (!storage) return false;
-  const { sessionId, sessionKind, recording } = JSON.parse(
+  const { sessionId, sessionKind, recording, cameraSession } = JSON.parse(
     j.request,
   ) as VideoDispatch["request"];
   return iceEvents({ storage }, j.owner, now).some(
     (e) =>
-      e.id === sessionId &&
-      e.kind === sessionKind &&
+      e.id === (cameraSession?.id ?? sessionId) &&
+      e.kind === (cameraSession?.kind ?? sessionKind) &&
       e.startsAt === j.starts_at &&
       e.endsAt === j.ends_at &&
-      e.venue === recording?.venue &&
-      e.surface === recording.surface &&
-      !!iceRink(e),
+      e.venue === (cameraSession ?? recording)?.venue &&
+      e.surface === (cameraSession ?? recording)?.surface &&
+      (!!cameraSession || !!iceRink(e)),
   );
 }
 
@@ -654,8 +659,8 @@ export function lifecycle(
         maxClips: quote.clips,
         seconds: end - j.starts_at,
         side: j.our_side,
-        skatersOnly: j.kind === "scrimmage",
-        practice: j.kind === "practice",
+        skatersOnly: j.kind === "scrimmage" && !camera,
+        practice: j.kind === "practice" || !!dispatch?.request.cameraSession,
         icePrints,
         goalieCamera: camera,
       },

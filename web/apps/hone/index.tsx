@@ -431,6 +431,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
           team={team}
           staff={staff}
           session={detail}
+          camera={(detail) => navigate({ page: "camera", detail })}
           select={(detail) => select({ page: "ice", detail }, "replace")}
           refresh={async () => {
             await query.refetch({ throwOnError: true });
@@ -506,7 +507,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
         <Camera
           guild={guild}
           gameId={game}
-          select={(game) => select({ page: "camera", game })}
+          sessionId={detail}
           visit={navigate}
           data={data}
           staff={staff}

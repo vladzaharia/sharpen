@@ -164,7 +164,9 @@ export function envelope(j: Dispatch, env: Runtime, windowSeconds?: number) {
         }
     : {};
   return {
-    kind: j.kind,
+    // A net feed at open ice follows one assigned goalie, even for a
+    // drop-in whose shared rink recording would track skaters only.
+    kind: j.request.cameraSession ? "practice" : j.kind,
     level: j.level,
     ...(windowSeconds !== undefined && { windowSeconds }),
     ...(j.level === "own" &&

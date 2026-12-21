@@ -2,7 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button, ListRow, Panel, RowList } from "../../../packages/ui/src";
-import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../../src/copy";
+import { MANAGE_FILM } from "../../../src/copy";
 import type { LearningJump } from "../../../src/team/coaching/learning-types";
 import type { PracticeChange } from "../../../src/team/coaching/practice-api";
 import {
@@ -824,16 +824,11 @@ export function Hub(props: HomeProps) {
             {archive && <ScrimmageList {...props} extended={archiveFirst} />}
           </div>
           <div className="hone-column hone-film-links">
-            {(staff || goalie) && (
+            {(staff || goalie) && profiles(data, staff, true).length > 0 && (
               <div className="hone-feature-actions">
-                <Button onClick={() => go("camera")}>
-                  {UPLOAD_GOALIE_CLIP}
+                <Button onClick={() => go("goalies", "findings")}>
+                  Goalie review
                 </Button>
-                {profiles(data, staff, true).length > 0 && (
-                  <Button onClick={() => go("goalies", "findings")}>
-                    Goalie review
-                  </Button>
-                )}
               </div>
             )}
             {start && practice}

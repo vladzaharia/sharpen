@@ -275,6 +275,7 @@ export function openIceId(
   )
     return;
   if (
+    event.goalieCamera ||
     event.replay ||
     event.status === "complete" ||
     active(event) ||

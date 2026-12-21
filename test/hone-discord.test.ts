@@ -2644,14 +2644,13 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect(net.text).toContain("Finding center");
     expect(net.has("Practice sessions")).toBe(false);
     expect(net.control("Goalie sessions").options).toHaveLength(21);
-    appLink(net, "Upload goalie clip", "/apps/player/hone", {
-      section: "camera",
-    });
+    expect(net.has("Upload goalie clip")).toBe(false);
     const away = await click(net.id("TrainAway"));
     expect(away.has("Skater workouts")).toBe(false);
     expect(away.has("Goalie workouts")).toBe(true);
     const plan = await click(net.id("Skill plan"));
     expect(plan.text).toContain("What to watch for");
+    expect(plan.has("Upload goalie clip")).toBe(false);
     const next = await choose(plan, "Skill to build", me, "g-short-side");
     expect(next.text).toContain("Short-side seal");
     expect(next.text).toContain("0 of 3 drills practiced");
@@ -2667,9 +2666,7 @@ describe("Skills, coaching and TrainAway in private messages", () => {
     expect((await state()).goals).toEqual({ goalie: "g-short-side" });
     const group = await click(staff, captain);
     expect(group.has("Coaching view")).toBe(false);
-    appLink(group, "Upload goalie clip", "/apps/gameday/team/hone", {
-      section: "camera",
-    });
+    expect(group.has("Upload goalie clip")).toBe(false);
     expect((await choose(home, "Coaching view", me, "goalie")).text).toContain(
       "changed",
     );

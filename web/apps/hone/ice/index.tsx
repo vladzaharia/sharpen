@@ -31,6 +31,7 @@ import { Confirm, Session, Sessions } from "./session";
 
 type Props = Scope & {
   session?: string;
+  camera: (sessionId: string) => void;
   select: (sessionId: string) => void;
   refresh: () => Promise<void>;
   watch: (
@@ -263,6 +264,7 @@ function Workspace(props: Props) {
               busy={busy}
               checking={stage === "preview"}
               analyze={() => void act("preview")}
+              camera={() => props.camera(event.id)}
               play={(print, start) => void act("watch", print, start)}
               match={(print) => {
                 if (locked.current || review || !currentPage()) return;

@@ -10,7 +10,7 @@ import {
   RowList,
   SearchField,
 } from "../../../../packages/ui/src";
-import { GOING } from "../../../../src/copy";
+import { GOING, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import { creditWords } from "../../../../src/credits/catalog";
 import {
   type IcePrint,
@@ -134,6 +134,7 @@ type Details = {
   busy: boolean;
   checking: boolean;
   analyze: () => void;
+  camera: () => void;
   match: (print: IcePrint) => void;
   play: (print?: IcePrint, start?: number) => void;
 };
@@ -143,7 +144,7 @@ function Jersey({
   busy,
   match,
   play,
-}: Omit<Details, "analyze" | "checking">) {
+}: Omit<Details, "analyze" | "checking" | "camera">) {
   const prints = jerseys(event);
   const mine = prints.find((p) => p.mine);
   const [choice, choose] = useState("");
@@ -253,16 +254,18 @@ export function Session(props: Details) {
         {event.going && ` · ${GOING}`}
       </p>
       {summary && <p>{summary}</p>}
-      {!requestable && !event.replay && !event.status && (
-        <p className="hi-info">Analysis unavailable.</p>
-      )}
+      {!requestable &&
+        !event.replay &&
+        !event.status &&
+        !event.goalieCamera && <p className="hi-info">Analysis unavailable.</p>}
       <div className="hi-actions">
         {event.replay && (
           <Button variant="primary" disabled={busy} onClick={() => play()}>
             Watch replay
           </Button>
         )}
-        {(requestable || (!event.status && !event.replay)) && (
+        {(requestable ||
+          (!event.status && !event.replay && !event.goalieCamera)) && (
           <Button
             variant={event.replay ? "secondary" : "primary"}
             aria-haspopup="dialog"
@@ -270,6 +273,13 @@ export function Session(props: Details) {
             onClick={analyze}
           >
             Analyze session
+          </Button>
+        )}
+        {event.goalieCamera && (
+          <Button disabled={busy} onClick={props.camera}>
+            {event.goalieCamera === "upload"
+              ? UPLOAD_GOALIE_CLIP
+              : "Goalie clips"}
           </Button>
         )}
       </div>

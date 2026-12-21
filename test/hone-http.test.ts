@@ -184,6 +184,53 @@ describe("Open ice on the authenticated team routes", () => {
     return { ...auth, list, preview, first, denied };
   }
 
+  it("scopes each goalie camera read to one current sheet and the viewer’s role", async () => {
+    const { call, list, as } = await openIce();
+    const path = `${player}/goalie`;
+    const { events } = await list(stride);
+    const [session] = events;
+    if (!session) throw Error("Missing open ice");
+    const url = `${path}?session=${session.id}`;
+    expect(await (await call(url)).json()).toEqual({
+      teamId: "t",
+      self: "p",
+      upload: false,
+      games: [],
+      clips: [],
+    });
+    await db((sql) =>
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('p','t','goalie','self','me',1)",
+      ),
+    );
+    for (const { id, kind, startsAt, endsAt, venue, surface } of events) {
+      const read = await call(`${path}?session=${id}`);
+      expect(read.status).toBe(200);
+      expect(read.headers.get("Cache-Control")).toContain("no-store");
+      expect(await read.json()).toEqual({
+        teamId: "t",
+        self: "p",
+        upload: true,
+        session: { id, kind, startsAt, endsAt, venue, surface },
+        games: [],
+        clips: [],
+      });
+    }
+    expect((await call(`${url}&game=any`)).status).toBe(400);
+    expect(
+      await (await call(`${path}?session=${"f".repeat(32)}`)).json(),
+    ).toMatchObject({ upload: false, games: [], clips: [] });
+    as(member, captain);
+    expect(
+      await (await call(`${rally}/goalie?session=${session.id}`)).json(),
+    ).toMatchObject({
+      upload: true,
+      session: { id: session.id },
+      games: [],
+      clips: [],
+    });
+  });
+
   it.each([
     ["player", stride, member],
     ["captain", staff, captain],
@@ -200,6 +247,7 @@ describe("Open ice on the authenticated team routes", () => {
         surface: "Rink 2",
         going: false,
         requestable: true,
+        ...(role !== member && { goalieCamera: "upload" }),
       };
       expect(catalog).toEqual({
         teamId: "t",
@@ -476,6 +524,12 @@ describe("Coaching on the authenticated team routes", () => {
     );
     const options = await (await call(path)).json();
     expect(options).toMatchObject({ self: "p", games: [{ id: "game" }] });
+    expect(await (await call(`${path}?game=game`)).json()).toEqual(options);
+    expect(await (await call(`${path}?game=missing`)).json()).toMatchObject({
+      upload: false,
+      games: [],
+      clips: [],
+    });
     expect(JSON.stringify(options)).not.toMatch(
       /micros|finance|allowance|policy|budget/i,
     );

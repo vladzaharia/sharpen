@@ -39,6 +39,7 @@ describe("From a public listing to team film", () => {
     expect(get(first, { ...event, replay: "ready" })).toBe(event.id);
     expect(get(first)).toBeUndefined();
     expect(get({ ...event, going: true })).toBeUndefined();
+    expect(get({ ...event, goalieCamera: "upload" })).toBe(event.id);
   });
   it("requires the current team and a single exact eligible event", () => {
     const match = { ...event, requestable: true };

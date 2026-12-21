@@ -40,6 +40,7 @@ export function iceJumps(
 }
 
 export type IceSession = IceEvent & {
+  goalieCamera?: "upload" | "clips";
   requestable: boolean;
   status?: RunStatus;
   replay?: string;

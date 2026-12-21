@@ -187,10 +187,12 @@ async function checkEntry(h, t, staff) {
   await sheet.locator(".rg-preview-plan [data-sheet]").waitFor();
   await h.shot(t, `calendar-${section}`);
   await link.click();
-  const picker = page.getByRole("combobox", {
-    name: staff ? "Game" : "Game or practice",
-    exact: true,
-  });
+  const selected = page
+    .locator(".hv-fixtures h2")
+    .filter({ hasText: item.opponent });
+  const picker = staff
+    ? page.getByRole("combobox", { name: "Game", exact: true })
+    : selected;
   await picker.filter({ hasText: item.opponent }).waitFor();
   assert.ok(reads.length);
   assert.equal(new URL(page.url()).searchParams.get("game"), id);
@@ -221,23 +223,35 @@ async function checkEntry(h, t, staff) {
       await camera.click();
       await page.waitForURL((u) => u.searchParams.get("section") === "camera");
       assert.equal(new URL(page.url()).searchParams.get("game"), id);
-      await page
-        .getByRole("combobox", { name: "Game or practice", exact: true })
-        .filter({ hasText: item.opponent })
-        .waitFor();
+      await selected.waitFor();
+      assert.equal(
+        await page.getByRole("combobox", { name: "Game or practice" }).count(),
+        0,
+      );
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await picker.filter({ hasText: item.opponent }).waitFor();
-    } else assert.equal(await number.inputValue(), "35");
-    await picker.click();
-    await page.getByRole("option", { name: /Orcas/ }).click();
-    await page.waitForURL((u) => u.searchParams.get("game") === other.id);
-    await picker.filter({ hasText: other.opponent }).waitFor();
+      await picker.click();
+      await page.getByRole("option", { name: /Orcas/ }).click();
+      await page.waitForURL((u) => u.searchParams.get("game") === other.id);
+      await picker.filter({ hasText: other.opponent }).waitFor();
+    } else {
+      assert.equal(await number.inputValue(), "35");
+      assert.equal(
+        await page.getByRole("combobox", { name: "Game or practice" }).count(),
+        0,
+      );
+      assert.equal(
+        await page.locator(".hv-fixtures").getByText("Orcas").count(),
+        0,
+      );
+    }
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await link.waitFor();
     assert.equal(new URL(page.url()).searchParams.get("replyGame"), id);
     games = [other];
     await page.goto(path.href);
-    await picker.filter({ hasText: "Game unavailable" }).waitFor();
+    if (staff) await picker.filter({ hasText: "Game unavailable" }).waitFor();
+    else await page.getByText("Game unavailable.", { exact: true }).waitFor();
     assert.equal(await page.locator('input[type="file"]').count(), 0);
     assert.equal(
       await page.getByRole("button", { name: UPLOAD_GOALIE_CLIP }).count(),

@@ -168,7 +168,10 @@ export function honeEntry(
       : {};
   switch (section) {
     case "camera":
-      return { page: section, game };
+      if (game && detail === undefined) return { page: section, game };
+      if (game === undefined && detail && /^[a-f0-9]{32}$/.test(detail))
+        return { page: section, detail };
+      return { page: "hub" };
     case "example":
       return { page: section, game, detail };
     case "film":
