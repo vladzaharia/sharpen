@@ -15,7 +15,7 @@ import type {
   TeamCandidate,
 } from "../../stick-puck/types";
 import { DEFAULT_TIMEZONE } from "../../zones";
-import { teamBroken, teamOn } from "../discord";
+import { teamBroken, teamOn } from "../discord-controls";
 import {
   answerAt,
   closeRow,

@@ -253,6 +253,7 @@ function Canvas({ props, expand }: { props: MapProps; expand?: () => void }) {
   const trace =
     (narrow ? props.narrowPath : undefined) ?? props.path ?? drawing.path;
   const { width, height } = drawing;
+  const aspectRatio = `${width} / ${height}`;
   const pan = useRef<{
     id: number;
     x: number;
@@ -297,6 +298,18 @@ function Canvas({ props, expand }: { props: MapProps; expand?: () => void }) {
     );
     anchor.current = null;
   }, [zoom]);
+  // A search result, a new assignment or an orientation change can put the
+  // destination outside a panned map. Keep the zoom and track the new pin.
+  useLayoutEffect(() => {
+    const el = view.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const pin = drawing.pins.find((p) => p.id === active);
+    if (!pin) return;
+    el.scrollTo(
+      (pin.x / drawing.width) * el.scrollWidth - el.clientWidth / 2,
+      (pin.y / drawing.height) * el.scrollHeight - el.clientHeight / 2,
+    );
+  }, [active, drawing]);
   // Keep native one-finger scrolling and browser zoom available on touch.
   function begin(e: PointerEvent<HTMLDivElement>) {
     pan.current = null;
@@ -363,6 +376,7 @@ function Canvas({ props, expand }: { props: MapProps; expand?: () => void }) {
       </div>
       <div
         className="rg-map-window"
+        style={{ aspectRatio }}
         ref={view}
         data-zoom={zoom > 0 || undefined}
         onPointerDown={begin}
@@ -380,7 +394,7 @@ function Canvas({ props, expand }: { props: MapProps; expand?: () => void }) {
           data-portrait={narrow || undefined}
           data-iceplex={drawing.image?.startsWith("iceplex-") || undefined}
           style={{
-            aspectRatio: `${width} / ${height}`,
+            aspectRatio,
             width: `${100 * (stops[zoom] ?? 1)}%`,
           }}
         >

@@ -2,10 +2,8 @@ import { ButtonBuilder, StringSelectMenuBuilder } from "@discordjs/builders";
 import { TEAMS_OFF, TEAMS_UNAVAILABLE } from "../copy";
 import type { Access } from "../core/access";
 import type { Core } from "../core/module";
-import { moduleOn, modulesOf } from "../core/module-registry";
 import { escapeMarkdown, richMessage, webUrl } from "../discord-layout";
 import { privateMessage, privateReply } from "../discord-ui";
-import { InputError } from "../errors";
 import type { Interaction, MessageRows } from "../protocol";
 import type { Actor } from "../settings";
 import { alertLate, alertManage, alertRetry, alertSheet } from "./alerts";
@@ -26,6 +24,15 @@ import {
   dmAppeals,
   dmRules,
 } from "./discipline-alerts";
+import {
+  parseTeamId,
+  type TeamContext,
+  type TeamHandler,
+  type TeamScope,
+  teamBroken,
+  teamOn,
+  unknownControl,
+} from "./discord-controls";
 import { DM_ID, dmRows, refusalRows } from "./dm";
 import {
   addGameButton,
@@ -73,31 +80,16 @@ import { scheduleAlert } from "./schedule-alerts";
 import { filmHandler, leadersHandler, statsHandler } from "./stats-discord";
 import { DM_SUB_HANDLERS, SUB_HANDLERS } from "./subs-discord";
 
-/**
- * Server components: `tm:<scope>:<subject>[:<action>[:<arg>]]` (design 8.9).
- * The grammar is fixed from T06 on; later packages only register handlers.
- */
-export const TEAM_SCOPES = ["game", "alert", "rules", "offer", "me"] as const;
-export type TeamScope = (typeof TEAM_SCOPES)[number];
-export const TEAM_ID =
-  /^(?=.{1,100}$)tm:([a-z]{1,20}):([0-9a-z._-]{1,40})(?::([a-z-]{1,20})(?::([0-9a-z._-]{1,40}))?)?$/;
+export {
+  parseTeamId,
+  TEAM_ID,
+  TEAM_SCOPES,
+  type TeamContext,
+  type TeamHandler,
+  type TeamScope,
+  type TeamTarget,
+} from "./discord-controls";
 
-export type TeamTarget = {
-  scope: TeamScope | "dm";
-  subject: string;
-  action?: string;
-  arg?: string;
-};
-export type TeamContext = {
-  core: Core;
-  i: Interaction;
-  actor: Actor;
-  access: Access;
-  /** In a direct message: no Open Profile row, and the DM updates in place. */
-  dm: boolean;
-  target: TeamTarget;
-};
-export type TeamHandler = (context: TeamContext) => object;
 /** Server scope handlers, one per package. */
 export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
   game: (context) => {
@@ -161,15 +153,14 @@ export const SCOPE_HANDLERS: Partial<Record<TeamScope, TeamHandler>> = {
         team ? teamPicker(teams, team, arg, "train") : [],
       );
     }
-    // Game actions also import modules that load this router. Resolve them
-    // when pressed, like the shared game card, regardless of import order.
-    const handler = ME_HANDLERS[action] ?? ME_GAME_HANDLERS[action];
+    const handler = ME_HANDLERS[action];
     if (!handler) throw unknownControl();
     return handler(context);
   },
 };
 /** The member's own controls, `tm:me:<subject>:<action>`, by action. */
 export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...ME_GAME_HANDLERS,
   ...PREFS_HANDLERS,
   ...APPEAL_HANDLERS,
   ranks: meRanks,
@@ -189,6 +180,7 @@ export const ME_HANDLERS: Partial<Record<string, TeamHandler>> = {
 };
 /** Direct-message handlers, by the action at the end of `tm:dm:<guildId>:<subject>:<action>`. */
 export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
+  ...DM_GAME_HANDLERS,
   ...ROOM_HANDLERS,
   ...DM_SUB_HANDLERS,
   ...PREFS_HANDLERS,
@@ -208,38 +200,6 @@ export const DM_HANDLERS: Partial<Record<string, TeamHandler>> = {
   appeals: dmAppeals,
   "appeal-sent": dmAppealSent,
 };
-
-export function parseTeamId(customId: string): TeamTarget | null {
-  const dm = DM_ID.exec(customId);
-  if (dm) return { scope: "dm", subject: dm[2] ?? "", action: dm[3] };
-  const match = TEAM_ID.exec(customId);
-  if (!match || !TEAM_SCOPES.includes(match[1] as TeamScope)) return null;
-  return {
-    scope: match[1] as TeamScope,
-    subject: match[2] ?? "",
-    action: match[3],
-    arg: match[4],
-  };
-}
-
-/** The Workshop's own reply for a control it does not know. */
-export const unknownControl = () =>
-  new InputError(
-    "This control is no longer available.",
-    undefined,
-    "This button expired",
-  );
-
-export const teamOwns = (i: Interaction) =>
-  ((i.type === 2 || i.type === 4) && i.data?.name === "rules") ||
-  (i.type === 2 && i.data?.name === "team") ||
-  ((i.type === 3 || i.type === 5) &&
-    (i.data?.custom_id ?? "").startsWith("tm:"));
-
-/** Whether this server has Teams on (kv `modules`; on unless a manager turned it off). */
-export const teamOn = (core: Core) => moduleOn(modulesOf(core.storage), "team");
-export const teamBroken = (core: Core) =>
-  core.storage.kv.get("module-broken:team") !== undefined;
 
 type MemberTeam = {
   id: string;
@@ -449,7 +409,7 @@ export function routeTeam(
     target.scope === "dm"
       ? action.startsWith("rule-")
         ? rulesComponent
-        : (DM_HANDLERS[action] ?? DM_GAME_HANDLERS[action])
+        : DM_HANDLERS[action]
       : SCOPE_HANDLERS[target.scope];
   if (!handler) throw unknownControl();
   return handler({ core, i, actor, access, dm, target });

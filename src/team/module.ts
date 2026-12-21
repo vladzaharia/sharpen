@@ -16,7 +16,8 @@ import {
   disciplineWakes,
   isDisciplineNotice,
 } from "./discipline-alerts";
-import { routeTeam, teamBroken, teamOn, teamOwns } from "./discord";
+import { routeTeam } from "./discord";
+import { teamBroken, teamOn, teamOwns } from "./discord-controls";
 import { gamedayWake, pruneGamedayOps } from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";

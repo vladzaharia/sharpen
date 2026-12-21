@@ -58,7 +58,11 @@ import {
 } from "./card";
 import type { SuspensionChange } from "./discipline";
 import { DISCIPLINE_KINDS, disciplineRows } from "./discipline-rows";
-import { parseTeamId, type TeamContext, type TeamHandler } from "./discord";
+import {
+  parseTeamId,
+  type TeamContext,
+  type TeamHandler,
+} from "./discord-controls";
 import { refusalRows } from "./dm";
 import {
   type IssueKind,

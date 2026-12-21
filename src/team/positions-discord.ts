@@ -15,7 +15,7 @@ import { modalValue, privateMessage, privateReply } from "../discord-ui";
 import { InputError } from "../errors";
 import { Profiles } from "../profiles";
 import type { MessageRows } from "../protocol";
-import { type TeamContext, teamBroken, teamOn } from "./discord";
+import { type TeamContext, teamBroken, teamOn } from "./discord-controls";
 import { dmRows } from "./dm";
 import {
   PLAYER_KINDS,

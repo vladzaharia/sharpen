@@ -35,6 +35,8 @@
     block-size: 19px;
   }
   .rg-map-window {
+    inline-size: 100%;
+    min-block-size: 0;
     overflow: hidden;
     position: relative;
     background: #181e22;

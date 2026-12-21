@@ -246,11 +246,15 @@
     background: var(--selected);
   }
   .rg-game-status {
+    min-block-size: var(--control-height);
     justify-content: space-between;
     color: var(--muted);
     font-size: var(--text-sm);
     gap: var(--space-sm);
     flex-wrap: wrap;
+  }
+  .rg-game-status:has(> span:empty):not(:has(> button)) {
+    display: none;
   }
   .rg-game p {
     color: var(--muted);

@@ -403,7 +403,7 @@ import {
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
-import { teamBroken, teamOn } from "./team/discord";
+import { teamBroken, teamOn } from "./team/discord-controls";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
 import { memberEvent } from "./team/event-answers";

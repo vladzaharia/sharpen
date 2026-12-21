@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RINK_GUIDES } from "../../../src/core/rink-guides";
 import { SEATTLE } from "../../../src/stick-puck/packs/seattle";
 import { scheduleLink } from "../league";
+import { sources } from "../sources";
 import { activities } from "./hockey";
 import { Hockey, Hours, Services, Travel } from "./index";
 import { travel } from "./travel";
@@ -44,6 +45,16 @@ describe("Seattle player guides", () => {
       expect(activities[id]).toMatchObject([
         { kind: "game", action: { href: scheduleLink } },
       ]);
+    }
+  });
+  it("distinguishes sources in each section, including the two Everett league listings", () => {
+    for (const { id } of RINK_GUIDES) {
+      const headings = sources[id].map(([heading]) => heading);
+      expect(new Set(headings).size, id).toBe(headings.length);
+      for (const [heading, references] of sources[id]) {
+        const labels = references.map(([label]) => label);
+        expect(new Set(labels).size, `${id} ${heading}`).toBe(labels.length);
+      }
     }
   });
   it("takes players to the correct end of the Everett complex by every mode", () => {

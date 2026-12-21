@@ -49,6 +49,19 @@ export async function run(h, size) {
     assert.equal(reports[0].action, "report-room");
     await h.noOverflow(t, "Rink guide");
     await h.shot(t, "rally-rink");
+    const frame = page.locator(".rg-map-window");
+    const bounds = () =>
+      frame.evaluate((el) => ({
+        height: el.clientHeight,
+        top:
+          el.getBoundingClientRect().top -
+          el.closest(".rg-layout").getBoundingClientRect().top,
+      }));
+    const before = await bounds();
+    const zoom = page.getByRole("button", { name: "Zoom in" });
+    for (let step = 0; step < 3; step++) await zoom.click();
+    assert.deepEqual(await bounds(), before);
+    await frame.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
     game.room = {
       ...game.room,
       label: "11",
@@ -61,6 +74,26 @@ export async function run(h, size) {
     await t.advance(11_000);
     await page.getByText("Posted by the rink").waitFor();
     await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+    assert.deepEqual(await bounds(), before);
+    assert.ok(
+      await frame.evaluate((el) => {
+        const pin = el
+          .querySelector("[aria-pressed=true]")
+          .getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const x = pin.left + pin.width / 2;
+        const y = pin.top + pin.height / 2;
+        return (
+          el.scrollHeight > 2 * el.clientHeight &&
+          el.scrollWidth > 2 * el.clientWidth &&
+          x >= box.left &&
+          x <= box.right &&
+          y >= box.top &&
+          y <= box.bottom
+        );
+      }),
+      "The zoomed map follows the new official room",
+    );
     assert.equal(
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
