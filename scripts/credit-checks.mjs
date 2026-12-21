@@ -102,7 +102,7 @@ export async function checkUsage(page, player, path) {
   const activity = block.getByRole("button", { name: "Activity" });
   await activity.click();
   await dialog
-    .getByText(player ? "Drop-in" : "Goalie video", { exact: true })
+    .getByText(player ? "Drop in" : "Goalie video", { exact: true })
     .waitFor();
   await dialog.getByText("Reserved 6 credits").waitFor();
   await dialog
@@ -126,7 +126,7 @@ export async function checkUsage(page, player, path) {
   await close.click();
   await dialog.waitFor({ state: "hidden" });
   await block.getByRole("button", { name: "Credit rates" }).click();
-  await dialog.getByText("Stick & Puck").waitFor();
+  await dialog.getByText("Stick and Puck").waitFor();
   if (!player) {
     await dialog.getByText("Basic scouting").waitFor();
     await dialog.getByText("1 credit per 5 min").waitFor();

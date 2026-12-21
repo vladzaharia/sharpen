@@ -1,3 +1,5 @@
+import { KIND_NAMES } from "../copy";
+
 /** Only the product price is shared with members. Provider rates and actual
  * charges stay in the operator report, even when a review is unsuccessful. */
 export const plans = {
@@ -15,8 +17,8 @@ export const features = {
   scrimmage: { name: "Scrimmage", credits: 4 },
   practice: { name: "Team practice", credits: 6 },
   skills: { name: "Skills review", credits: 3 },
-  stickPuck: { name: "Stick & Puck", credits: 6 },
-  dropIn: { name: "Drop-in", credits: 15 },
+  stickPuck: { name: KIND_NAMES["stick-puck"], credits: 6 },
+  dropIn: { name: KIND_NAMES["drop-in"], credits: 15 },
   quick: { name: "Quick scouting", credits: 0 },
   basic: { name: "Basic scouting", credits: 3 },
   deep: { name: "Deep scouting", credits: 7 },
