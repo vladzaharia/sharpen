@@ -33,8 +33,8 @@ const teamId = "t";
 const member = (who: string): CoachingActor => ({
   guildId,
   teamId,
-  userId: "account-t-" + who,
-  personId: "t-" + who,
+  userId: `account-t-${who}`,
+  personId: `t-${who}`,
   now: iceNow,
   admin: false,
   review: false,
@@ -159,7 +159,7 @@ function receipt(d: Dispatch): AnalysisResult {
       anthropicMicros: 0,
     },
     clips: cuts.map(({ at, number, color }, i) => ({
-      id: "move-" + i,
+      id: `move-${i}`,
       angle: "rink",
       start: at - 6,
       end: at + 5,
@@ -394,6 +394,21 @@ it("links a replay only to its current unambiguous pick without binding the orde
     );
     const { calendarKey: _, ...withoutLink } = replay ?? {};
     expect(list().events[0]).toEqual(withoutLink);
+    // A teammate using the alternate sheet name reuses the completed
+    // session. No team hold and no second personal charge.
+    const repeat = preview(staff, 0, other);
+    expect(repeat).toMatchObject({
+      sessionId: original.id,
+      duplicate: true,
+      credits: 0,
+    });
+    run(staff, repeat);
+    expect(
+      sql.exec("SELECT account,amount,state FROM credit_entries").toArray(),
+    ).toEqual([{ account: player.userId, amount: 6, state: "used" }]);
+    expect(sql.exec("SELECT job_id FROM hone_budget_jobs").toArray()).toEqual([
+      { job_id: id },
+    ]);
     sql.exec("DELETE FROM sp_weeks");
     expect(list().events).toEqual([withoutLink]);
   }));
@@ -460,7 +475,7 @@ it.each([0, 1])(
         observations: 2,
         reviewed: 2,
         reviewedSeconds: 22,
-        replay: "game-" + id,
+        replay: `game-${id}`,
       });
       expect(mine?.prints).toContainEqual({ ...sky, mine: "auto", at: 0 });
       expect(mine?.patterns).toEqual([
@@ -478,8 +493,8 @@ it.each([0, 1])(
         /account-t-|t-a|Micros|credits/i,
       );
       expect(gameReplays(sql, guest)[0]).toMatchObject({
-        id: "game-" + id,
-        game: "ice-" + id,
+        id: `game-${id}`,
+        game: `ice-${id}`,
         sessionId: mine?.id,
       });
       expect(gameReplays(sql, player)[0]).toMatchObject({
@@ -491,7 +506,7 @@ it.each([0, 1])(
       expect(report().personal[0]?.games[0]?.clips[0]).toMatchObject({
         at: 10,
         print: sky,
-        reel: "game-" + id,
+        reel: `game-${id}`,
         replay: { start: 4, end: 15 },
       });
       expect(report().personal[0]?.games[0]?.id).toBe(`ice-${id}`);
@@ -561,7 +576,7 @@ it.each([0, 1])(
   (i) =>
     inside(({ begin, finish, core, sql, list, change, link, report }) => {
       finish(begin(player, i));
-      const game = "ice-" + id;
+      const game = `ice-${id}`;
       const version = honeView(sql, player).reviewVersions?.[game];
       expect(version).toBeTruthy();
       const dispute = {
