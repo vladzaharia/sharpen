@@ -31,7 +31,7 @@ export const everett: Survey = {
       width: 908,
       height: 604,
       pins: [
-        pin("r2", "rink", 322, 299, 337, 139, "Main Rink Arena"),
+        pin("r2", "rink", 322, 299, 337, 139, "Main Rink"),
         pin("r1", "rink", 666, 300, 263, 110, "Community Rink"),
         pin("main", "door", 716, 136, 207, 52, "Broadway doors", "DoorOpen"),
         pin("desk", "service", 651, 206, 190, 52, "Skate counter", "Info"),
@@ -142,7 +142,8 @@ export const everett: Survey = {
     arena: {
       name: "Oakes lobby",
       hint: "Hewitt and Oakes · Public lobby",
-      terms: "main arena spectator northwest Silvertips Oakes",
+      terms:
+        "Angel of the Winds Arena main rink spectator northwest Silvertips Oakes",
       way: {
         steps: [mainRink, oakes],
         tips: ["An indoor route between the two sheets is unconfirmed."],

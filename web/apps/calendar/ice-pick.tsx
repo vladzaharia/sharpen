@@ -69,6 +69,12 @@ function RinkSpots({ spots }: { spots: string }) {
 const place = ({ rinkName, surface }: IceSession) =>
   surface ? `${rinkName} · ${surface}` : rinkName;
 
+const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
+  rink: rinkName,
+  rinkId,
+  surface,
+});
+
 function PickSheet({
   session,
   timeZone,
@@ -95,6 +101,8 @@ function PickSheet({
   const { kind, source, monday, key, rinkId, startsAt, mine } = session;
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const { title, subtitle } = iceLabels(session);
+  const venue = iceVenue(session);
+  const checkIn = expired !== "Ended" && eventVenue(venue)?.checkIn;
   const current = mine ? (session.as ?? "going") : null;
   const choices: Exclude<Choice, "remove">[] =
     kind === "drop-in"
@@ -256,12 +264,16 @@ function PickSheet({
             </dd>
           </>
         )}
+        {checkIn && (
+          <>
+            <dt>Locker room</dt>
+            <dd>{checkIn}</dd>
+          </>
+        )}
       </dl>
       <EventRink
         compact
-        rink={session.rinkName}
-        rinkId={session.rinkId}
-        surface={session.surface}
+        {...venue}
         site={source && <RinkSite url={source.url} label={session.rinkName} />}
       />
       {tripTimes ??
@@ -294,11 +306,7 @@ export function IceRow({
     select: ({ preference }) => preference === "ice",
   });
   const open = pick.value === session.key && finding === !!tripTimes;
-  const venue = {
-    rink: session.rinkName,
-    rinkId: session.rinkId,
-    surface: session.surface,
-  };
+  const venue = iceVenue(session);
   const connected = useIceOnline();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
   const { startsAt, endsAt, mine, spots, as } = session;

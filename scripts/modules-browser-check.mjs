@@ -1045,7 +1045,16 @@ try {
           );
           await page.getByText("Locker room 3").waitFor();
           await page.getByText("Dark jersey").waitFor();
-          await page.getByText("Home · Kirkland Rink 2").waitFor();
+          const hero = page.locator(".game-hero");
+          await hero.getByText("Home ·", { exact: true }).waitFor();
+          const guide = hero.getByRole("link", {
+            name: "Rink guide, Kirkland Rink 2",
+          });
+          await guide.waitFor();
+          const href = new URL(await guide.getAttribute("href"), origin);
+          assert.equal(href.pathname, "/rinks/kirkland");
+          assert.equal(href.search, "");
+          assert.equal(href.hash, "");
           assert.doesNotMatch(
             await page.locator(".game-toolbar").textContent(),
             /\b(Home|Away)\b/,

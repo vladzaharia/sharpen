@@ -465,11 +465,16 @@ async function publicIce(browser, origin, output) {
   await dialog.getByText("Ended", { exact: true }).waitFor();
   await dialog.locator(".rg-preview-plan").waitFor();
   assert.equal(await dialog.locator("fieldset, .ice-choices").count(), 0);
+  assert.equal(await dialog.getByText(/Check the screens/).count(), 0);
   await page.goBack();
   await dialog.waitFor({ state: "hidden" });
   await action(row(page, "Small Ice")).click();
   await button(dialog, "I’m going").waitFor();
   assert.equal(await dialog.getByText(/Visible to/).count(), 0);
+  await dialog
+    .getByText("Check the screens or ask at the information window.")
+    .waitFor();
+  assert.equal(await button(dialog, "Share room").count(), 0);
   assert.equal(await dialog.getByText("0 players").count(), 0);
   const floor = dialog.locator(".rg-preview-plan");
   await floor

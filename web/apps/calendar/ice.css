@@ -26,6 +26,7 @@
   }
   .ice-facts dd {
     margin: 0;
+    text-wrap: balance;
   }
   .ice-full {
     color: var(--warning);

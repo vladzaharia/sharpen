@@ -165,7 +165,7 @@ export function GameHero(props: GameHeroProps) {
           <>
             {badge}
             <MapPin aria-hidden />
-            {side && <span>{side} ·</span>}
+            {side && <span>{side} · </span>}
             {props.rinkAction}
           </>
         ) : (

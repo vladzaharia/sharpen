@@ -1674,7 +1674,7 @@ export function SubReply({
         </span>
       </div>
       {game ? (
-        <div>
+        <div className="player-ask__details">
           <GameDetailsLink
             className="player-ask__game"
             origin="home"

@@ -303,6 +303,8 @@ export default async function ({ browser, origin, output }) {
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width === 320 ? 568 : 844 },
+      // The tablet shows the extra local time for a travelling player.
+      timezoneId: width === 820 ? "UTC" : "America/Los_Angeles",
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
@@ -393,6 +395,8 @@ export default async function ({ browser, origin, output }) {
       }),
       "No goalie stays together on small phones",
     );
+    if (width === 820)
+      await page.locator(".player-ask .calendar-visitor").first().waitFor();
     const bottom =
       width >= 1024 ? page.viewportSize().height : (await dock.boundingBox()).y;
     for (const controls of [
@@ -402,7 +406,7 @@ export default async function ({ browser, origin, output }) {
       const bounds = await controls.boundingBox();
       assert.ok(
         bounds.y + bounds.height <= bottom,
-        `Visible decisions at ${width}`,
+        `Visible decisions at ${width}, bottom ${bounds.y + bounds.height} above ${bottom}`,
       );
     }
     const launch = header.getByRole("link", {

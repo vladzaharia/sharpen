@@ -5012,11 +5012,17 @@ try {
     await page.getByText("No lineup yet.").waitFor();
     await page.goto(`${origin}/games/g-next?guild=${guildId}`);
     // The rink and the locker room are separate facts under the crests.
-    await page
-      .locator(".facts-row__item", {
-        hasText: /^Home · Kraken Iceplex, Rink 2$/,
-      })
-      .waitFor();
+    const rinkFact = page.locator(".facts-row__item", {
+      hasText: /^Home · Kraken Iceplex, Rink 2$/,
+    });
+    const rinkGuide = rinkFact.getByRole("link", {
+      name: "Rink guide, Kraken Iceplex, Rink 2",
+    });
+    await rinkGuide.waitFor();
+    const rinkUrl = new URL(await rinkGuide.getAttribute("href"), origin);
+    assert.equal(rinkUrl.pathname, "/rinks/iceplex");
+    assert.equal(rinkUrl.search, "?sheet=2");
+    assert.equal(rinkUrl.hash, "");
     await page
       .locator(".facts-row__item", { hasText: /^Locker room 5$/ })
       .waitFor();

@@ -565,6 +565,17 @@
     font-weight: var(--label-weight);
     text-wrap: balance;
   }
+  .player-ask__details {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-sm);
+  }
+  .player-ask__game {
+    flex: 1 1 15rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
   .player-ask__game,
   .player-ask__position {
     display: flex;
@@ -582,7 +593,8 @@
     color: var(--muted);
   }
   .player-ask__venue {
-    padding-inline-start: 44px;
+    max-inline-size: 100%;
+    margin-inline-start: auto;
     font-size: var(--text-sm);
   }
   .player-guest {
