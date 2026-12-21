@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { authUrl, publicUrl } from "../src/hosts.ts";
+import { openAccount } from "./account-controls.mjs";
 import { assertToastClear, fixtureMedia } from "./browser-media.mjs";
 import { guildId, mockPlayer, PINNED_NOW } from "./player-checks/fixture.mjs";
 
@@ -487,11 +488,21 @@ export async function checkNative(browser, origin) {
         0,
       );
       assert.equal(new URL(await logo.getAttribute("href"), host).origin, host);
-      const identity = page.locator(".app-identity a");
+      const panel = await openAccount(page);
+      const identity = panel.getByRole("link", {
+        name: "My profile",
+        exact: true,
+      });
       assert.equal(
         new URL(await identity.getAttribute("href"), host).origin,
         host,
       );
+      assert.equal(
+        await panel.getByRole("link", { name: /Account|Rally/ }).count(),
+        0,
+      );
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await panel.waitFor({ state: "hidden" });
       const update = page.getByRole("link", {
         name: "Check for updates",
         exact: true,

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTeams } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
@@ -129,13 +130,9 @@ export default async function ({ browser, origin, output }) {
       (await page.locator(".segmented").boundingBox()).y,
   );
   await skipButton.click({ trial: true });
-  // The segmented control is as tall as the selects beside it.
+  // Team choice lives in My account. Season still aligns with the segments on Results.
   const segmentedBox = await page.locator(".segmented").boundingBox();
-  const selectBox = await page.getByRole("combobox").first().boundingBox();
-  assert.ok(
-    Math.abs(segmentedBox.height - selectBox.height) <= 1,
-    `segmented ${segmentedBox.height} against select ${selectBox.height}`,
-  );
+  assert.equal(await page.getByRole("combobox", { name: "Team" }).count(), 0);
   assert.ok(segmentedBox.height >= 48);
   const segments = page.locator(".segmented .button");
   assert.ok(
@@ -214,8 +211,8 @@ export default async function ({ browser, origin, output }) {
       ),
   );
   // A range applies to this team alone, and individual games can be excluded.
-  await page.getByRole("combobox", { name: "Team" }).click();
-  await page.getByRole("option", { name: "Blue Team" }).click();
+  await openTeams(page);
+  await page.getByRole("radio", { name: "Blue Team" }).click();
   await page.getByRole("button", { name: "Skip games" }).click();
   const from = page.getByLabel("From");
   const to = page.getByLabel("To");
@@ -262,8 +259,8 @@ export default async function ({ browser, origin, output }) {
     skip.expected.map((game) => game.published),
     [true, false],
   );
-  await page.getByRole("combobox", { name: "Team" }).click();
-  await page.getByRole("option", { name: "All teams" }).click();
+  await openTeams(page);
+  await page.getByRole("radio", { name: "All teams" }).click();
   await page.locator(".player-game", { hasText: "Wolves" }).waitFor();
   // The listing shows both crests: a logo is plain, the opponent without one is lettered.
   assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
@@ -279,9 +276,16 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
-  await page.getByRole("combobox", { name: "Team" }).click();
-  await page.getByRole("option", { name: "Blue Team" }).click();
+  await openTeams(page);
+  await page.getByRole("radio", { name: "Blue Team" }).click();
   await page.getByText("Lost 2–4").waitFor({ state: "hidden" });
+  const selectBox = await page
+    .getByRole("combobox", { name: "Season" })
+    .boundingBox();
+  assert.ok(
+    Math.abs(segmentedBox.height - selectBox.height) <= 1,
+    `segmented ${segmentedBox.height} against select ${selectBox.height}`,
+  );
   await page.getByRole("combobox", { name: "Season" }).click();
   const seasonRead = page.waitForResponse((r) => r.url().includes("season=s1"));
   await page.getByRole("option", { name: "Fall 2026" }).click();
@@ -315,10 +319,7 @@ export default async function ({ browser, origin, output }) {
         .getAttribute("aria-pressed"),
       "true",
     );
-    assert.match(
-      await page.getByRole("combobox", { name: "Team" }).textContent(),
-      /Blue Team/,
-    );
+    assert.match(await page.locator(".header-team").textContent(), /Blue Team/);
     assert.match(
       await page.getByRole("combobox", { name: "Season" }).textContent(),
       /Fall 2026/,

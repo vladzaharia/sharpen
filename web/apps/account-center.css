@@ -1,0 +1,228 @@
+@layer features {
+  .app-identity > button[aria-expanded="true"] {
+    background: var(--well);
+  }
+  .account-controls {
+    padding-inline: 6px;
+    font-size: var(--text-action);
+    overflow-wrap: anywhere;
+  }
+  .account-controls > :not(:first-child) {
+    border-block-start: 1px solid var(--line);
+  }
+  .account-row,
+  .account-action,
+  .account-toggle,
+  .account-until {
+    display: flex;
+    gap: var(--control-gap);
+    align-items: center;
+    min-block-size: max(52px, var(--control-height));
+    padding-block: var(--space-xs);
+    inline-size: 100%;
+    background: transparent;
+    border: 0;
+    color: var(--ink);
+    text-decoration: none;
+    font: inherit;
+    font-weight: var(--label-weight);
+    text-align: start;
+    outline-offset: -2px;
+  }
+  .account-controls
+    :is(.account-action, button, .account-toggle label, select):not(:disabled) {
+    cursor: pointer;
+  }
+  .account-row strong,
+  .account-action strong {
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+  .account-label {
+    flex: none;
+    inline-size: 4.5em;
+    color: var(--muted);
+  }
+  .account-row {
+    padding-inline: 0;
+  }
+  .account-row > svg:where(:not(.crest)) {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--muted);
+  }
+  .account-action > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .account-action strong {
+    margin-inline-start: auto;
+    max-inline-size: 56%;
+    text-align: end;
+    font-size: var(--text-sm);
+    color: var(--muted);
+  }
+  .account-toggle > label {
+    display: grid;
+    align-content: center;
+    flex: 1;
+    min-block-size: var(--control-height);
+  }
+  .account-toggle small {
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: var(--weight-regular);
+  }
+  .account-availability .settings-any {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-sm);
+    line-height: var(--leading);
+  }
+  .account-until {
+    flex-wrap: wrap;
+    font-size: var(--text-sm);
+    justify-content: space-between;
+    gap: var(--space-xs);
+    padding-block: var(--space-xs) var(--space-sm);
+  }
+  .account-time {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--control-gap);
+    padding-inline: var(--space-sm);
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    border-radius: var(--radius-control);
+    background: var(--raised);
+    color: var(--ink);
+  }
+  .account-time > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  /* Native choices stay inside the active modal. The visible value can wrap
+     at large text sizes, including the day and time zone. */
+  .account-time > select {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    font-size: max(1rem, 16px);
+    opacity: 0;
+  }
+  .account-time:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .account-time:has(:disabled) {
+    opacity: 0.5;
+  }
+  @media (forced-colors: active) {
+    .account-time:not(:has(:focus-visible)) {
+      outline: 1px solid ButtonText;
+    }
+    .account-time > svg,
+    .account-row > svg:where(:not(.crest)),
+    .account-action > svg {
+      color: inherit;
+    }
+  }
+  .account-goalies {
+    padding-block-start: var(--space-sm);
+    margin: 0;
+    min-inline-size: 0;
+    border: 0;
+    padding-inline: 0;
+  }
+  .account-goalies > legend {
+    float: left;
+    inline-size: 100%;
+    font-weight: var(--weight-strong);
+  }
+  .account-goalies .account-toggle {
+    color: var(--muted);
+  }
+  .choice-heading .account-picker-name {
+    flex: 1;
+    display: -webkit-box;
+    min-inline-size: 0;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .account-teams {
+    flex-direction: column;
+    gap: 0;
+    padding-block-end: var(--space-sm);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .account-teams .work-option-label {
+    display: grid;
+    min-inline-size: 0;
+  }
+  .account-teams .work-option {
+    flex: none;
+    padding: 10px 14px;
+    min-block-size: max(var(--choice-row), var(--control-height));
+    gap: 14px;
+    border-radius: var(--radius);
+    background: none;
+    border: 0;
+    outline-offset: -3px;
+  }
+  .account-teams .work-option + .work-option {
+    border-block-start: 1px solid var(--line);
+  }
+  .account-teams .work-option > input {
+    order: 1;
+    margin-inline-start: auto;
+    flex: none;
+  }
+  .account-teams .work-option:has(:checked) {
+    background: var(--raised);
+  }
+  @media (hover: hover) {
+    .account-teams .work-option:hover {
+      background: var(--well);
+    }
+    .account-controls :is(button.account-row, .account-action):hover,
+    .account-toggle > label:hover {
+      color: var(--accent);
+    }
+  }
+  @container chooser (inline-size < 16rem) {
+    .choice-heading:has(+ .account-controls) h1,
+    .choice-heading .account-picker-name {
+      font-size: var(--text-lg);
+    }
+    .account-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      padding-block: var(--space-sm);
+    }
+    .account-label {
+      grid-column: 1 / -1;
+      font-size: var(--text-sm);
+    }
+    .account-row > strong {
+      grid-column-end: 3;
+    }
+    .account-action {
+      flex-wrap: wrap;
+    }
+    .account-action strong {
+      text-align: start;
+      margin-inline-start: 0;
+      max-inline-size: 100%;
+    }
+    .account-time {
+      inline-size: 100%;
+    }
+  }
+}

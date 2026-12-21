@@ -11,7 +11,6 @@ import { createContext, type ReactNode, useContext, useState } from "react";
 import { Portal } from "../../../packages/ui/src";
 import { SUBS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
-import { appWindow } from "../../hosts";
 import { GuideLabel, RinkActions } from "../../rinks/report";
 import { serverNowMs } from "../../server-clock";
 import { useTourTeam } from "../../tour/context";
@@ -25,9 +24,8 @@ import {
   AppNav,
   AppPage,
   AppShell,
-  AppSignOut,
   type GameBack,
-  StaffIdentity,
+  HeaderTeamLabel,
 } from "../shell";
 import { useGameAlerts } from "./alerts";
 import { calendarLink } from "./calendar-search";
@@ -55,7 +53,7 @@ import {
   Steps,
   type useGameTime,
 } from "./steps";
-import { TeamSwitch } from "./team";
+import { RallyAccount } from "./team";
 
 export type ScreenProps = {
   home?: boolean;
@@ -191,21 +189,14 @@ export function GameHeader({
           </AppNav>
         )
       }
-      context={
-        (!gameId || team) && (
-          <TeamSwitch
-            team={team}
-            today={roster}
-            loading={teamLoading || list.isLoading}
-          />
-        )
-      }
+      context={team && <HeaderTeamLabel team={team} />}
       identity={
-        appWindow() ? (
-          !team && !teamLoading && <AppSignOut />
-        ) : (
-          <StaffIdentity />
-        )
+        <RallyAccount
+          team={team}
+          today={roster}
+          loading={teamLoading || list.isLoading}
+          refused={!!gameId && !team}
+        />
       }
     >
       {children}

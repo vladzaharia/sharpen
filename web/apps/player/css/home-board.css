@@ -113,25 +113,7 @@
       grid-area: 1 / 2 / span 2;
     }
   }
-  .player-board > .settings-availability .settings-any {
-    margin: 0;
-    line-height: var(--leading);
-  }
   @container player (min-width: 46rem) {
-    .player-board > .settings-availability:last-child:nth-child(odd) {
-      grid-column: 1 / -1;
-      grid-template-columns: minmax(0, 1fr) minmax(12rem, 30%);
-      column-gap: var(--space);
-      align-items: center;
-    }
-    .player-board > .settings-availability:last-child:nth-child(odd) > .field {
-      grid-area: 1 / 2 / span 2;
-    }
-    .player-board
-      > .settings-availability:last-child:nth-child(odd)
-      > .panel-heading {
-      justify-content: start;
-    }
     .player-board
       > .player-board__film:first-child:has(+ .player-board__practice),
     .player-board > .player-board__film:first-child + .player-board__practice {

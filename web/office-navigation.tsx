@@ -1,24 +1,38 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useSearch } from "@tanstack/react-router";
-import { CircleUser, Ellipsis, LogOut, RotateCw } from "lucide-react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  CircleUser,
+  Ellipsis,
+  IdCard,
+  LogOut,
+  RotateCw,
+  Settings,
+} from "lucide-react";
 import {
   cloneElement,
-  type ReactNode,
   type RefObject,
   useEffect,
   useRef,
   useState,
 } from "react";
 import { MODULE_NAMES, MY_PROFILE } from "../src/copy";
+import { officeAccess } from "../src/core/office";
 import { publicUrl } from "../src/hosts";
+import { ACCOUNT_TITLE, StaffAccount } from "./apps/account-center";
 import { HeaderMenuPanel, moveFocus, useHeaderMenu } from "./apps/header-menu";
-import { AppHeader, AppNav, StaffIdentity } from "./apps/shell";
+import { AppHeader, AppNav, StaffServer } from "./apps/shell";
 import {
   appHref,
   embedded,
   type ProfileContext,
   profileAccessKey,
   profileQuery,
+  type Server,
   workspaceKey,
 } from "./client";
 import {
@@ -27,6 +41,7 @@ import {
   type NavGroup,
   type NavItem,
   officeNavigation,
+  teamScoped,
 } from "./navigation";
 import { ownProfilePath } from "./own-profile";
 import { Avatar, Button, IconButton, toast } from "./ui";
@@ -342,21 +357,36 @@ function OfficeMenu({
 }
 
 export function OfficeHeader({
-  context,
+  servers,
+  onSelect,
   viewer,
 }: {
-  context: ReactNode;
+  servers: Server[];
+  onSelect: (id: string) => void;
   viewer: ProfileContext;
 }) {
   const scope = useWorkspace();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const search = useSearch({ strict: false });
   const navigationMenu = useHeaderMenu();
+  const navigate = useNavigate();
+  const workList = teamScoped(pathname) && officeAccess(scope).teams;
+  const inAccount = state.headerMenu?.label === ACCOUNT_TITLE;
   const { observe, active } = navigationMenu;
   const teams = useTeamOverview(
     scope.guild,
-    active === MODULE_NAMES.team || pathname.startsWith("/league"),
+    active === MODULE_NAMES.team ||
+      pathname.startsWith("/league") ||
+      (workList && inAccount),
   );
+  const choices = workList && teams.isSuccess ? teams.data.teams : [];
+  const all = { id: "all", name: "All teams" };
+  const unassigned = { id: "none", name: "No team" };
+  const list = [
+    all,
+    ...choices,
+    ...(pathname === "/players" ? [unassigned] : []),
+  ];
   const navigation = officeNavigation(
     scope,
     teams.isSuccess ? teams.data : undefined,
@@ -370,8 +400,56 @@ export function OfficeHeader({
   return (
     <AppHeader
       app="dashboard"
-      context={context}
-      identity={<StaffIdentity />}
+      context={<StaffServer servers={servers} />}
+      identity={
+        <StaffAccount
+          servers={servers}
+          onSelect={onSelect}
+          teams={
+            choices.length > 1
+              ? {
+                  current: list.find((item) => item.id === search.team) ?? all,
+                  choices: list,
+                  select: (value) =>
+                    void navigate({
+                      to: pathname,
+                      search: {
+                        ...search,
+                        team: value === "all" ? undefined : value,
+                        page: undefined,
+                      },
+                      replace: true,
+                      resetScroll: false,
+                    }),
+                }
+              : undefined
+          }
+        >
+          {officeAccess(scope).server && (
+            <Link
+              className="account-action"
+              to="/settings"
+              replace
+              search={scopedSearch(search, scope.guild)}
+            >
+              <Settings size={20} aria-hidden />
+              Server settings
+            </Link>
+          )}
+          {!embedded && (
+            <Link
+              className="account-action"
+              to={ownProfilePath(viewer.player)}
+              search={scopedSearch(search, scope.guild)}
+              replace
+              preload={false}
+            >
+              <IdCard size={20} aria-hidden />
+              {MY_PROFILE}
+            </Link>
+          )}
+        </StaffAccount>
+      }
       nav={
         <AppNav label="Dashboard">
           {navigation.direct && (

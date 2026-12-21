@@ -1011,11 +1011,14 @@ export const SUB_REQUEST_WORDS: Record<keyof typeof SUB_REQUESTS, string> = {
 export const SUB_AT_ANY = "Sub at any position.";
 export const SUB_AVAILABLE = "Available to sub";
 export const SUB_BEFORE = "Puck drop before";
-export function subAudience(scope: "teams" | "any", active: boolean) {
-  const audience =
-    scope === "teams"
-      ? "Captains and alternates who list you as a sub"
-      : "Captains and alternates on this server";
+export function subAudience(
+  scope: "teams" | "any",
+  active: boolean,
+  compact = false,
+) {
+  const group = scope === "teams" ? "who list you as a sub" : "on this server";
+  if (compact) return `For captains and alternates ${group}`;
+  const audience = `Captains and alternates ${group}`;
   return active
     ? `${audience} can see your availability.`
     : `${audience} will see your availability if you share it.`;

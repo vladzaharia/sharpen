@@ -1,6 +1,7 @@
 @layer tokens, base, components, layout, features, print;
 @import "./office-shell.css";
 @import "./apps/native.css";
+@import "./apps/account-center.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
 @import "./setup/style.css";
@@ -717,9 +718,6 @@
     text-align: start;
     line-height: 1.2;
   }
-  .header-team > :last-child:is(svg) {
-    color: var(--silver);
-  }
   .header-team > span {
     min-inline-size: 0;
   }
@@ -732,9 +730,6 @@
     font-weight: var(--weight-strong);
     text-align: start;
     overflow-wrap: anywhere;
-  }
-  .app-context > .server-switch {
-    min-inline-size: 0;
   }
   .server-switch > svg {
     color: var(--silver);
@@ -1474,10 +1469,6 @@
     .app-switcher {
       --mark-pad: var(--space-sm);
     }
-    .app-context > .server-switch {
-      min-inline-size: 44px;
-      gap: 4px;
-    }
   }
   @container app-header (max-width: 20rem) {
     .header-team > .crest {
@@ -1518,9 +1509,6 @@
     .header-team {
       gap: 3px;
       line-height: 1.12;
-    }
-    .header-team > svg:last-child {
-      inline-size: 12px;
     }
   }
 
@@ -3323,27 +3311,6 @@
     inline-size: var(--rail-width);
     border-radius: 0 var(--rail-width) var(--rail-width) 0;
     background: var(--accent);
-  }
-  .team-control {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .team-control .select-trigger {
-    min-inline-size: min(100%, 11rem);
-    background: var(--surface);
-    font-weight: var(--weight-strong);
-  }
-  .team-control .select-trigger .actions {
-    flex-wrap: nowrap;
-    line-height: 1.15;
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
-  }
-  .crest-stack {
-    display: inline-flex;
-  }
-  .crest-stack > .crest + .crest {
-    margin-inline-start: -0.35rem;
   }
 }
 

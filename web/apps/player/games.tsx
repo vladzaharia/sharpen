@@ -39,6 +39,7 @@ import { PlayerApp } from "./app";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { gamesParams, gamesSearch } from "./game-search";
 import { NoGames } from "./no-games";
+import { ALL_TEAMS } from "./quick-settings";
 import {
   AnswerBlock,
   addDays,
@@ -74,7 +75,7 @@ const SEGMENTS: { value: GamesSegment; label: string }[] = [
   { value: "results", label: "Results" },
   { value: "leaders", label: "Leaders" },
 ];
-const ALL = "all";
+const ALL = ALL_TEAMS.id;
 
 function SkipGames({
   games,
@@ -628,7 +629,7 @@ export function GamesPage() {
   const params = gamesParams(search);
   const { segment, team, season } = params;
   const [skipping, setSkipping] = useState(false);
-  const select = (selection: GamesParams) => {
+  const select = (selection: GamesParams, replace = false) => {
     if (
       selection.segment === segment &&
       selection.team === team &&
@@ -638,6 +639,7 @@ export function GamesPage() {
     void navigate({
       to: playerPaths.games,
       search: scopedSearch(search, guild, gamesSearch(selection)),
+      replace,
       resetScroll: false,
     });
   };
@@ -696,6 +698,20 @@ export function GamesPage() {
     <PlayerApp
       title="Games"
       team={selected}
+      teamPicker={
+        teams.length
+          ? {
+              current: selected ?? (teams.length === 1 ? teams[0] : ALL_TEAMS),
+              choices:
+                leaders || teams.length === 1 ? teams : [ALL_TEAMS, ...teams],
+              select: (next) =>
+                select(
+                  { segment, team: next === ALL ? undefined : next },
+                  true,
+                ),
+            }
+          : undefined
+      }
       teamLoading={games.isLoading && !known.current}
       actions={
         segment === "upcoming" &&
@@ -722,24 +738,6 @@ export function GamesPage() {
               </Button>
             ))}
           </Segmented>
-          {teams.length > 1 ? (
-            <SelectField
-              label="Team"
-              hideLabel
-              className="player-games__team"
-              value={selected?.id ?? ALL}
-              onValueChange={(next) =>
-                select({ segment, team: next === ALL ? undefined : next })
-              }
-              options={[
-                ...(leaders ? [] : [{ value: ALL, label: "All teams" }]),
-                ...teams.map((entry) => ({
-                  value: entry.id,
-                  label: entry.name,
-                })),
-              ]}
-            />
-          ) : null}
           {seasons.length > (leaders ? 1 : 0) ? (
             <SelectField
               label="Season"

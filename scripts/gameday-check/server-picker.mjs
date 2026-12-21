@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import {
+  accountTrigger,
+  openAccount,
+  openServers,
+} from "../account-controls.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 import { setTextScale } from "../player-checks/fixture.mjs";
 
@@ -36,7 +41,7 @@ export async function run(h, size) {
   const button = (name) => page.getByRole("button", { name });
   const dialog = page.getByRole("dialog");
   const team = (name) => dialog.getByRole("radio", { name });
-  const entry = button(/Switch server, Pacific Hockey, Blue Team/);
+  const trigger = accountTrigger(page);
   const awayButton = button(/Cedar Club/);
   const saved = () =>
     page.evaluate(() => localStorage.getItem("sharpen-server"));
@@ -115,7 +120,14 @@ export async function run(h, size) {
     await page.goto(start);
     await page.locator('.calendar-events[aria-busy="false"]').waitFor();
     const previous = await saved();
-    await entry.click();
+    const center = await openAccount(page);
+    await center
+      .getByRole("button", { name: "Switch team, Blue Team" })
+      .waitFor();
+    await h.shot(t, "rally-account-servers");
+    await center
+      .getByRole("button", { name: "Switch server, Pacific Hockey" })
+      .click();
     await dialog.getByRole("heading", { name: "Switch server" }).waitFor();
     assert.equal(await dialog.getByText("Player only").count(), 0);
     assert.equal(await dialog.getByRole("radio").count(), 0);
@@ -126,8 +138,8 @@ export async function run(h, size) {
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
     assert.equal(new URL(page.url()).searchParams.get("view"), "month");
 
-    const trigger = button(/Switch server, Pacific Hockey, Red Team/);
-    await trigger.click();
+    await page.locator(".header-team").getByText("Red Team").waitFor();
+    await openServers(page, "Pacific Hockey");
     await awayButton.click();
     await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
     assert.equal(await team("Timber Wolves").isChecked(), false);
@@ -153,7 +165,7 @@ export async function run(h, size) {
     assert.equal(await saved(), previous);
 
     // The same server was just viewed. Reconfirm before showing any names.
-    await trigger.click();
+    await openServers(page, "Pacific Hockey");
     failure = 403;
     await awayButton.click();
     await dialog.getByText("No teams available.").waitFor();
@@ -174,7 +186,12 @@ export async function run(h, size) {
     });
     assert.equal(await saved(), away.guildId);
     assert.deepEqual([...new Set(destinations)], ["t1"]);
-    await button(/Switch server, Cedar Club.*, Cedar Rapids/).waitFor();
+    await page.locator(".header-team").getByText("Cedar Rapids").waitFor();
+    await openAccount(page);
+    await button(/Switch server, Cedar Club/).waitFor();
+    await button(/Switch team, Cedar Rapids/).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
     await h.noOverflow(t, "Rally server change");
     assert.deepEqual(t.errors, []);
     assert.deepEqual(t.writes, []);

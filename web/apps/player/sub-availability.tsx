@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   SUB_AVAILABLE,
@@ -13,8 +14,16 @@ import { Button, Panel, SelectField, Switch } from "../../ui";
 import type { PlayerMe, Read } from "./api";
 import { useProfileWrite } from "./shared";
 
-export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
+export function SubAvailability({
+  data,
+  compact = false,
+}: {
+  data: Read<PlayerMe>;
+  compact?: boolean;
+}) {
+  const id = useId();
   const [message, announce] = useState("");
+  const [failure, fail] = useState("");
   const { isBusy, write } = useProfileWrite();
   const [picked, pick] = useState<number>();
   const [waiting, wait] = useState<SubWindow | null>(null);
@@ -33,13 +42,22 @@ export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
   const until = choices[0]?.until;
   const send = useCallback(
     async (subWindow: SubWindow) => {
+      fail("");
       const outcome = await write(
         "sub-window",
         "settings-save",
         { subWindow },
-        { waitForRead: true, recheck: true },
+        {
+          waitForRead: true,
+          recheck: true,
+          inlineFailure: compact,
+          saysChanged: compact,
+        },
       );
-      if (!outcome.ok) return;
+      if (!outcome.ok) {
+        if (compact) fail(outcome.message);
+        return;
+      }
       pick(undefined);
       const end = subWindow.until;
       const time =
@@ -50,7 +68,7 @@ export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
       if (time) announce(subUntil(time.label));
       else if (!end) announce("Availability hidden.");
     },
-    [write, data.serverClock, zone],
+    [write, data.serverClock, zone, compact],
   );
 
   // Hold only on this account's open form. Never grant a stale audience,
@@ -86,39 +104,64 @@ export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
   const prefs = data.prefs;
   if (!prefs || prefs.subRequests === "off" || !until) return null;
   const pending = isBusy("sub-window") || !!waiting;
-  return (
-    <Panel
-      title={SUB_AVAILABLE}
-      className="settings-panel settings-availability"
-      actions={
-        <Switch
-          label={SUB_AVAILABLE}
-          hideLabel
-          aria-describedby={audience}
-          checked={!!active}
-          pending={pending}
-          onCheckedChange={(enabled) => change(enabled ? until : null)}
-        />
-      }
-    >
+  const toggle = (
+    <Switch
+      id={id}
+      label={SUB_AVAILABLE}
+      hideLabel
+      aria-label={SUB_AVAILABLE}
+      aria-describedby={audience}
+      checked={!!active}
+      pending={pending}
+      onCheckedChange={(enabled) => change(enabled ? until : null)}
+    />
+  );
+  const select = (value: string) =>
+    active ? change(Number(value)) : pick(Number(value));
+  const contents = (
+    <>
       <span className="sr-only" role="status">
         {message}
       </span>
       <p className="settings-any" id={audience}>
-        {subAudience(prefs.subRequests, !!active)}
+        {subAudience(prefs.subRequests, !!active, compact)}
       </p>
-      <SelectField
-        label={SUB_BEFORE}
-        value={String(until)}
-        options={choices.map((choice) => ({
-          value: String(choice.until),
-          label: choice.label,
-        }))}
-        disabled={pending}
-        onValueChange={(value) =>
-          active ? change(Number(value)) : pick(Number(value))
-        }
-      />
+      {compact ? (
+        <label className="account-until">
+          <span>{SUB_BEFORE}</span>
+          <span className="account-time">
+            <span aria-hidden>{choices[0]?.label}</span>
+            <ChevronDown size={16} aria-hidden />
+            <select
+              value={String(until)}
+              disabled={pending}
+              onChange={(event) => select(event.currentTarget.value)}
+            >
+              {choices.map((choice) => (
+                <option key={choice.until} value={String(choice.until)}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+      ) : (
+        <SelectField
+          label={SUB_BEFORE}
+          value={String(until)}
+          options={choices.map((choice) => ({
+            value: String(choice.until),
+            label: choice.label,
+          }))}
+          disabled={pending}
+          onValueChange={select}
+        />
+      )}
+      {failure && (
+        <p className="field-error" role="alert">
+          {failure}
+        </p>
+      )}
       {waiting && (
         <div className="settings-row">
           <span className="settings-grow" role="status">
@@ -127,6 +170,23 @@ export function SubAvailability({ data }: { data: Read<PlayerMe> }) {
           <Button onClick={() => wait(null)}>Cancel</Button>
         </div>
       )}
+    </>
+  );
+  return compact ? (
+    <div className="account-availability">
+      <div className="account-toggle">
+        <label htmlFor={id}>{SUB_AVAILABLE}</label>
+        {toggle}
+      </div>
+      {contents}
+    </div>
+  ) : (
+    <Panel
+      title={SUB_AVAILABLE}
+      className="settings-panel settings-availability"
+      actions={toggle}
+    >
+      {contents}
     </Panel>
   );
 }

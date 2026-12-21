@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openAccount } from "../account-controls.mjs";
 import { assertStyleOrder, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
@@ -450,10 +451,10 @@ export default async function ({ browser, origin, output }) {
         await page.locator("h1").textContent(),
         kind === "goalie" ? "Dee Moss" : "Sam Ortiz",
       );
-      await page
-        .locator(".app-identity")
-        .getByRole("link", { name: /My profile/ })
-        .waitFor();
+      const account = await openAccount(page);
+      await account.getByRole("link", { name: "My profile" }).waitFor();
+      await page.keyboard.press("Escape");
+      await account.waitFor({ state: "hidden" });
       // A teammate's page never shows penalty minutes, reliability or settings.
       for (const word of [
         "Penalty minutes",

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { openServers } from "./account-controls.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
   closeOfficeMenu,
@@ -541,7 +542,7 @@ try {
             await page.evaluate(() => window.scrollTo(0, 0));
           }
           const club = page.locator(
-            ".server-switch .header-team > span:not(.crest)",
+            ".app-context .header-team > span:not(.crest)",
           );
           assert.equal(await club.textContent(), "North Shore");
           assert.ok(
@@ -610,9 +611,7 @@ try {
           await shot("receipt");
           assert.equal(await input("description").inputValue(), "");
           await input("description").fill("North Shore practice");
-          await page
-            .getByRole("button", { name: "Switch server, North Shore" })
-            .click();
+          await openServers(page, "North Shore");
           await page
             .getByRole("dialog", { name: "Switch server" })
             .getByRole("button", { name: second.name })
@@ -621,7 +620,8 @@ try {
             (url) => url.searchParams.get("guild") === second.id,
           );
           await page
-            .getByRole("button", { name: "Switch server, Harbor Hockey" })
+            .locator(".header-team")
+            .getByText("Harbor Hockey")
             .waitFor();
           await form.waitFor();
           assert.equal(await input("description").inputValue(), "");

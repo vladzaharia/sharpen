@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../../src/hosts.ts";
+import { openAccount, openTeams } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
@@ -170,11 +171,11 @@ export async function run(h, size) {
   assert.equal(await page.getByText("Announcement posted.").count(), 0);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
-  await button(page, "Team: Blue Team").click();
+  await openTeams(page, "Blue Team");
   await page.getByRole("radio", { name: /Red Team/ }).click();
   await page.getByText("Hawks", { exact: true }).waitFor();
   assert.equal(await page.getByText(first, { exact: true }).count(), 0);
-  await button(page, "Team: Red Team").click();
+  await openTeams(page, "Red Team");
   await page.getByRole("radio", { name: /Blue Team/ }).click();
   await notice.shows(first);
   assert.deepEqual(acknowledgements, []);
@@ -195,9 +196,14 @@ export async function run(h, size) {
   await menu(page, first).waitFor();
   const alternate = await device("Kim Lee", "p2", false);
   const other = alternate.page;
-  await other
-    .locator(multipleServers ? ".gd-server-switch" : ".gd-team-chip")
+  const account = await openAccount(other);
+  await account
+    .getByRole("button", {
+      name: multipleServers ? /^Switch server/ : /^Switch team/,
+    })
     .waitFor();
+  await other.keyboard.press("Escape");
+  await account.waitFor({ state: "hidden" });
   const section = other.locator(".game-announcements");
   await section.getByText("Sam Ortiz").waitFor();
   assert.ok(!(await section.textContent()).includes(game.note));
@@ -319,7 +325,7 @@ export async function run(h, size) {
   assert.equal(
     await other
       .locator(
-        '.app-nav, .app-dock, .game-hero, .gd-team-chip, .gd-server-switch, [data-tour="gd-alerts"]',
+        '.app-nav, .app-dock, .game-hero, .header-team, [data-tour="gd-alerts"]',
       )
       .count(),
     0,

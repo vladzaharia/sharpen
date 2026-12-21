@@ -1341,7 +1341,7 @@ async function checkThemeAccess() {
       // An SVG with explicit silver ink can disappear on a white system surface.
       for (const control of [
         ".app-header .app-wordmark",
-        ".app-header .server-switch",
+        ".choice-heading .server-switch",
         ".select-trigger",
       ]) {
         const icon = page.locator(`${control} .lucide`);
@@ -1389,7 +1389,7 @@ async function checkThemeAccess() {
   await themeFill(page, "#ffbc64");
   state.meFields.teams = [{ ...team, color: null }];
   await page.reload();
-  await page.locator(".app-header .server-switch").waitFor();
+  await page.locator(".app-header .header-team").waitFor();
   await themeFill(page, "#14d6ff");
 
   // Only the active, authorized team wins on a multi-team account.
@@ -1410,7 +1410,7 @@ async function checkThemeAccess() {
   state.meFields.teams = state.meFields.teams.slice(0, 1);
   await page.reload();
   await page.locator(".game-hero").first().waitFor();
-  await page.locator(".app-header .server-switch").waitFor();
+  await page.locator(".app-header .header-team").waitFor();
   await themeFill(page, "#14d6ff");
   await page.goto(`${origin}/apps?from=app&guild=${first}`);
   await page.locator(".launcher-screen .app-row").first().waitFor();

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openServers } from "./account-controls.mjs";
 import { assertLayerFits } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { openStaffActions } from "./office-navigation.mjs";
@@ -239,9 +240,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     live = administrator;
     await refresh();
     await result.waitFor();
-    await page
-      .getByRole("button", { name: "Switch server, North Shore" })
-      .click();
+    await openServers(page, "North Shore");
     await page
       .getByRole("dialog", { name: "Switch server" })
       .getByRole("button", { name: "Harbor Hockey" })

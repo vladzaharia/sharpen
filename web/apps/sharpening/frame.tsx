@@ -26,14 +26,8 @@ import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { Sheet } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import {
-  AppHeader,
-  AppNav,
-  AppPage,
-  AppShell,
-  StaffIdentity,
-  StaffServer,
-} from "../shell";
+import { StaffAccount } from "../account-center";
+import { AppHeader, AppNav, AppPage, AppShell, StaffServer } from "../shell";
 import styles from "./grind.css?url";
 import { GrindPlans } from "./work-tours";
 
@@ -90,19 +84,43 @@ export function GrindHeader({
       <link rel="stylesheet" href={styles} precedence="grind" />
       <AppHeader
         app="sharpening"
-        context={
-          <StaffServer
+        context={<StaffServer servers={direct ? [] : servers} />}
+        identity={
+          <StaffAccount
             servers={direct ? [] : servers}
             onSelect={(id) => {
               rememberServer(id);
               void navigate({
                 to: switchingTo,
+                replace: true,
                 search: scopedSearch(search, id),
               });
             }}
-          />
+          >
+            {!direct && !camera && (
+              <>
+                <Link
+                  className="account-action"
+                  to={grindPaths.hollows}
+                  search={link}
+                  replace
+                >
+                  <Disc3 size={20} aria-hidden />
+                  Hollows
+                </Link>
+                <Link
+                  className="account-action"
+                  to={grindPaths.labels}
+                  search={link}
+                  replace
+                >
+                  <Tags size={20} aria-hidden />
+                  Labels
+                </Link>
+              </>
+            )}
+          </StaffAccount>
         }
-        identity={<StaffIdentity />}
         nav={
           !direct &&
           !camera && (

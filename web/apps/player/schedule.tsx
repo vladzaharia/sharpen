@@ -25,6 +25,7 @@ import type {
   CalendarRange,
 } from "../calendar/model";
 import { CalendarEntry, CalendarRow } from "../calendar/row";
+import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { CalendarStyles } from "../calendar/styles";
 import { calendarIce } from "../device/ice-trips";
@@ -33,6 +34,7 @@ import { FindIceButton } from "../device/phone";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerApp } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
+import { ALL_TEAMS } from "./quick-settings";
 import { GameClock, PlayerLoading, playerSearch, TeamEventRow } from "./shared";
 
 function personalRows(
@@ -210,6 +212,35 @@ function StrideCalendar({ home }: { home: boolean }) {
       title="Calendar"
       customHeading
       team={selected}
+      teamPicker={
+        teams.length > 1
+          ? {
+              current:
+                selected ??
+                (!filters.teams.length || filters.teams.length === teams.length
+                  ? ALL_TEAMS
+                  : undefined),
+              choices: [ALL_TEAMS, ...teams],
+              select: (id) => {
+                const { types } = filters;
+                const selection = calendarSearch(range, {
+                  ...filters,
+                  types:
+                    types.length && !types.includes("team")
+                      ? [...types, "team"]
+                      : types,
+                  teams: id === ALL_TEAMS.id ? [] : [id],
+                });
+                void navigate({
+                  to: playerPaths.schedule,
+                  search: scopedSearch(search, guild, selection),
+                  replace: true,
+                  resetScroll: false,
+                });
+              },
+            }
+          : undefined
+      }
       teamLoading={loading}
       themeTeamId={selected?.id ?? null}
     >

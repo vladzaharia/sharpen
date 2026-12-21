@@ -1,6 +1,7 @@
 // @ts-check
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { openAccount } from "./account-controls.mjs";
 import { origin } from "./gameday-harness.mjs";
 import { setGoalie, visitHone } from "./hone-menu.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
@@ -88,7 +89,28 @@ export function checkGoalie(capture) {
         await visitHone(page, "TrainAway Training");
         await heading("Skater TrainAway");
       }
-      await setGoalie(page, true);
+      const quick = await openAccount(page);
+      const goalies = quick.getByRole("switch", {
+        name: "Hone+ for Goalies",
+        exact: true,
+      });
+      assert.equal(await goalies.isChecked(), false);
+      const here = page.url();
+      await capture(t, "goalie-account");
+      await goalies.press("Space");
+      await goalies
+        .and(page.locator('input:checked:not([aria-busy="true"])'))
+        .waitFor();
+      assert.equal(page.url(), here);
+      await page.keyboard.press("Escape");
+      await quick.waitFor({ state: "hidden" });
+      await page
+        .locator(".app-nav")
+        .getByRole("link", { name: "Settings" })
+        .click();
+      await page
+        .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
+        .waitFor();
       await visitHone(page, "Overview");
       await skill.filter({ hasText: choice }).waitFor();
       assert.deepEqual(

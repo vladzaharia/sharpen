@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { openTeams } from "../account-controls.mjs";
 
 const teams = [
   { id: "t1", name: "Blue Team", logo: null },
@@ -119,7 +120,7 @@ async function subs(h, size) {
   });
   const sub = (name) => page.locator(".gd-sub-name", { hasText: name });
   const switchTo = async (name, player) => {
-    await page.locator(".gd-team-chip").click();
+    await openTeams(page);
     await page.getByRole("radio", { name }).click();
     await sub(player).waitFor();
   };

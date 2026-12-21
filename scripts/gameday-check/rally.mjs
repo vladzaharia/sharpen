@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openServers } from "../account-controls.mjs";
 
 /** The day board is interactive, with the same game, player and server as the focused views. */
 export async function run(h, size) {
@@ -109,13 +110,10 @@ export async function run(h, size) {
     const tactics = p.getByRole("region", { name: "Lineup", exact: true });
     await board.getByText("0 of 6 here").waitFor();
     await p
-      .getByRole("link", { name: "Account Jersey 19", exact: true })
+      .getByRole("button", { name: "My account Jersey 19", exact: true })
       .getByRole("img", { name: "Jersey 19" })
       .waitFor();
-    await p
-      .getByRole("button", { name: "Switch server, Pacific Hockey" })
-      .click();
-    const servers = p.getByRole("dialog", { name: "Switch server" });
+    const servers = await openServers(p, "Pacific Hockey");
     await servers.getByText("Kim Lee #19").waitFor();
     await servers.getByText("Kim Lee #88").waitFor();
     assert.equal(await servers.getByText("Player only").count(), 0);

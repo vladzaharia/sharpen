@@ -12,32 +12,31 @@ import { GameFigures } from "../../brand/game-figures";
 import { Pending } from "../../ui";
 import { clock, type HubData } from "../hone/data";
 import { HoneLink, useCurrentFilmAccess } from "../hone/entry";
-import type { PlayerHome, PlayerMe } from "./api";
+import type { PlayerHome } from "./api";
+import { usePlayerIdentity } from "./app";
 
 const visible = () => focusManager.isFocused();
 // The drill catalogue and diagram code are only needed with a practice read.
 const Practice = lazy(() => import("./home-practice"));
 
-export function HomeFilm({
-  teams,
-  me,
-}: {
-  teams: PlayerHome["teams"];
-  me?: PlayerMe;
-}) {
+export function HomeFilm({ teams }: { teams: PlayerHome["teams"] }) {
+  const { data: me, preferredTeamId } = usePlayerIdentity();
   const shown = useSyncExternalStore(focusManager.subscribe, visible, visible);
   if (!shown || !me?.registered || !me.personId) return null;
   // Both reads are scoped to the current server. Profile-only memberships
   // and access requests must never trigger a private team read.
   const clubs = me.teams.filter(
-    (t) => t.hone && teams.some((team) => team.id === t.id),
+    (t) =>
+      t.hone &&
+      (!preferredTeamId || t.id === preferredTeamId) &&
+      teams.some((team) => team.id === t.id),
   );
   const matches = clubs.filter((t) => t.hone === "plus");
   const team = matches.length === 1 && matches[0]?.id;
   if (team)
     return (
       <TeamFilm
-        key={me.personId}
+        key={JSON.stringify([me.personId, team])}
         team={team}
         person={me.personId}
         goalie={me.kind === "goalie"}

@@ -8,7 +8,6 @@ import {
 import {
   ChevronDown,
   ChevronLeft,
-  CircleUserRound,
   Compass,
   LogOut,
   RefreshCw,
@@ -33,15 +32,14 @@ import {
   Portal,
   RowList,
 } from "../../packages/ui/src";
-import { MY_PROFILE, TOUR_COPY } from "../../src/copy";
+import { TOUR_COPY } from "../../src/copy";
 import { APP_NAMES, type AppId } from "../../src/core/app-names";
 import { nativeUpdateHref } from "../../src/core/native-client";
 import { activeTeam, type TeamColor } from "../../src/core/theme";
 import { AccountActions } from "../account-actions";
-import { Crest, clubCrest, JerseyDisc } from "../brand";
+import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
-import { accountHref, appWindow } from "../hosts";
-import { useOwnProfilePath } from "../own-profile";
+import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessLost } from "../query-client";
 import type { playerPaths } from "../routes";
@@ -55,6 +53,7 @@ import {
   useSignOut,
   useWorkspace,
 } from "../workspace";
+import { AccountTheme } from "./account-center";
 import { ChoiceDialog } from "./choice-dialog";
 import {
   AppLinks,
@@ -114,110 +113,21 @@ declare module "@tanstack/react-router" {
 
 export { AppNav, FramePage as AppPage } from "../../packages/ui/src";
 
-/** Put inside a context button or link when the user can change the selection. */
-export function HeaderTeamLabel({
-  team,
-  switchable = false,
-}: {
-  team: HeaderTeam;
-  switchable?: boolean;
-}) {
+export function HeaderTeamLabel({ team }: { team: HeaderTeam }) {
   return (
     <span className="header-team" title={team.name}>
       <Crest team={clubCrest(team)} size={22} decorative />
       <span>{team.name}</span>
-      {switchable && <ChevronDown size={15} aria-hidden />}
     </span>
   );
 }
 
-/** The account trigger owns its accessible name and destination. */
-export function HeaderIdentity({ number }: { number?: string | null }) {
-  return number ? (
-    <JerseyDisc number={number} size={32} />
-  ) : (
-    <CircleUserRound size={22} aria-hidden />
-  );
-}
-
-/** Server-wide surfaces use the number agreed across current teams. */
-function useRegistrations() {
-  const { data } = useQuery(appsQuery());
-  return data?.apps.find((app) => app.id === "player")?.servers;
-}
-
-/** Voice control can use the destination or the exact jersey shown. */
-export function AccountLink({
-  number,
-  profile,
-  local = false,
-}: {
-  local?: boolean;
-  number?: string | null;
-  profile: ReturnType<typeof useOwnProfilePath>;
-}) {
-  const { guild } = useWorkspace();
-  const search = useSearch({ strict: false });
-  const destination = local || embedded ? MY_PROFILE : "Account";
-  const identity = (
-    <>
-      <span className="sr-only">{destination}</span>
-      <HeaderIdentity number={number} />
-    </>
-  );
-  return local || embedded ? (
-    <Link
-      title={destination}
-      to={profile}
-      activeProps={{ "aria-current": "page" }}
-      search={scopedSearch(search, guild)}
-    >
-      {identity}
-    </Link>
-  ) : (
-    <a title={destination} href={accountHref(guild)}>
-      {identity}
-    </a>
-  );
-}
-
-export function StaffIdentity() {
-  const { guild } = useWorkspace();
-  const profile = useOwnProfilePath(guild);
-  const selected = useRegistrations()?.find((item) => item.guildId === guild);
-  return <AccountLink profile={profile} number={selected?.identity?.number} />;
-}
-
-/** The caller supplies only servers this workspace admits, never all player memberships. */
-export function StaffServer({
-  servers,
-  onSelect,
-}: {
-  servers: readonly Server[];
-  onSelect: (id: string) => void;
-}) {
+export function StaffServer({ servers }: { servers: readonly Server[] }) {
   const { guild, server } = useWorkspace();
-  const registrations = useRegistrations();
   const current = server ?? servers.find((item) => item.id === guild);
-  if (!current) return null;
-  const label = (
+  return current ? (
     <HeaderTeamLabel team={{ name: current.name, logo: current.icon }} />
-  );
-  if (embedded || servers.length < 2) return label;
-  const choices = servers.map(({ id, name, icon }) => ({
-    guildId: id,
-    name,
-    icon: icon ?? null,
-    identity: registrations?.find((item) => item.guildId === id)?.identity,
-  }));
-  return (
-    <ServerChoice
-      servers={choices}
-      selected={choices.find((item) => item.guildId === guild)}
-      label={label}
-      onChange={onSelect}
-    />
-  );
+  ) : null;
 }
 
 const appName = (app: Interface) =>
@@ -724,7 +634,11 @@ export function AppHeader({
         </>
       )}
       {children}
-      {identity && <div className="app-identity">{identity}</div>}
+      {identity && (
+        <AccountTheme.Provider value={theme}>
+          <div className="app-identity">{identity}</div>
+        </AccountTheme.Provider>
+      )}
     </FrameHeader>
   );
 }

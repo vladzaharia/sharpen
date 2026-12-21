@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { openAccount, openServers } from "./account-controls.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -152,7 +153,16 @@ try {
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await heading(current);
-  await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
+  await by("img", "Jersey 00", by("button", "My account Jersey 00")).waitFor();
+  const controls = await openAccount(page);
+  await controls.getByRole("link", { name: "Hollows", exact: true }).waitFor();
+  await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
+  assert.equal(
+    await controls.getByRole("link", { name: "Server settings" }).count(),
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await controls.waitFor({ state: "hidden" });
   assert.equal(await page.getByRole("dialog").count(), 0);
   assert.equal(
     await page.evaluate(() =>
@@ -208,11 +218,11 @@ try {
   await click("Open session");
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
-  await click("Switch server, North Shore");
+  await openServers(page, "North Shore");
   await by("dialog", "Switch server")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
-  await by("img", "Jersey 0", by("link", "Account Jersey 0")).waitFor();
+  await by("img", "Jersey 0", by("button", "My account Jersey 0")).waitFor();
   await page.getByText("No upcoming sessions.", { exact: true }).waitFor();
   const switched = new URL(page.url()).searchParams;
   assert.equal(switched.get("guild"), other);
@@ -224,7 +234,7 @@ try {
   );
   await page.goBack();
   await heading(next);
-  await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
+  await by("img", "Jersey 00", by("button", "My account Jersey 00")).waitFor();
   // A shift board stays open overnight in the rink's time zone. At midnight,
   // pick the first eligible shift, but preserve an explicit choice and search.
   gone = false;
@@ -394,7 +404,11 @@ try {
     }
     await page.goBack();
     await heading(current);
-    await by("img", "Jersey 00", by("link", "Account Jersey 00")).waitFor();
+    await by(
+      "img",
+      "Jersey 00",
+      by("button", "My account Jersey 00"),
+    ).waitFor();
   }
   // A direct scheduling path cannot make a read on behalf of a non-scheduler.
   const privateReads = [];

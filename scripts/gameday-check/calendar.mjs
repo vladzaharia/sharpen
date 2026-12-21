@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openTeams } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
@@ -329,7 +330,7 @@ export async function run(h, size) {
   assert.deepEqual(params(page), { ...selection, team: "t2" });
   assert.equal(await game.count(), 0);
   assert.equal(await gathering.count(), 0);
-  await page.getByRole("button", { name: "Team: Evergreens" }).click();
+  await openTeams(page, "Evergreens");
   await sheet.getByRole("radio", { name: /Ice Owls/ }).click();
   await link.waitFor();
   assert.deepEqual(params(page), selection);

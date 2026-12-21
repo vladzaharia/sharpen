@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import {
+  accountTrigger,
+  openAccount,
+  openTeams,
+} from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   guildId,
@@ -131,17 +136,14 @@ async function switchClub(browser, origin, output) {
   );
   const positions = () =>
     header
-      .locator(".app-wordmark, .app-identity a")
+      .locator(".app-wordmark, .app-identity button")
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getBoundingClientRect().toJSON()),
       );
   const before = await positions();
   assert.equal(before.length, 2);
   identity.resolve();
-  const trigger = page.getByRole("button", {
-    name: "Switch server, Ice Owls, Blue Team",
-    exact: true,
-  });
+  const trigger = accountTrigger(page);
   await header.getByRole("link", { name: "Rally" }).waitFor();
   await page.locator(".pgame .player-place").waitFor();
   await settle(page);
@@ -153,7 +155,7 @@ async function switchClub(browser, origin, output) {
   );
   for (const text of [
     header.locator(".app-wordmark > strong"),
-    trigger.locator(".header-team > span:not(.crest)"),
+    header.locator(".header-team > span:not(.crest)"),
   ])
     assert.ok(
       await text.evaluate(
@@ -164,7 +166,7 @@ async function switchClub(browser, origin, output) {
       ),
       "Both Stride and club name fit at 390px with the two shortcuts",
     );
-  assert.ok(await trigger.locator(".crest").isVisible());
+  assert.ok(await header.locator(".header-team .crest").isVisible());
   const controls = await header
     .locator("button, a")
     .evaluateAll((nodes) =>
@@ -176,6 +178,10 @@ async function switchClub(browser, origin, output) {
   await page.screenshot({ path: `${output}/player-header-390.png` });
   await trigger.focus();
   await page.keyboard.press("Enter");
+  const panel = page.getByRole("dialog", { name: "My account" });
+  const server = panel.getByRole("button", { name: "Switch server, Ice Owls" });
+  await server.and(page.locator(":focus")).waitFor();
+  await server.press("Enter");
   const picker = page.getByRole("dialog", { name: "Switch server" });
   await picker.waitFor();
   await picker
@@ -207,13 +213,7 @@ async function switchClub(browser, origin, output) {
     "00",
   );
   assert.equal(
-    await page
-      .getByRole("button", {
-        name: "Switch server, Northshore, Surge",
-        exact: true,
-      })
-      .locator(".header-team > span:not(.crest)")
-      .textContent(),
+    await page.locator(".header-team > span:not(.crest)").textContent(),
     "Surge",
   );
   assert.equal(
@@ -243,6 +243,104 @@ async function switchClub(browser, origin, output) {
     JSON.stringify(reads),
   );
   await context.close();
+}
+
+async function teamShortcuts(browser, origin, output) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const roster = teams.map((team, i) => ({
+    ...team,
+    numeral: i ? "00" : "0",
+    logo: null,
+    role: null,
+    hone: "plus",
+    coachingView: { position: i ? "goalie" : "skater", revision: 1 },
+  }));
+  await fixtureMedia(page);
+  const state = await mockPlayer(page, origin, {
+    empty: true,
+    homeTeams: roster,
+    meFields: { teams: roster, nextGame: null, gameDay: false },
+  });
+  const reads = [];
+  const film = `${origin}/api/player/hone?*`;
+  await page.route(film, (route) => {
+    const team = new URL(route.request().url()).searchParams.get("team");
+    reads.push(team);
+    return route.fulfill({ json: { guildId, team, hone: true, plus: true } });
+  });
+  await page.goto(playerUrl(origin));
+  const panel = await openAccount(page);
+  const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
+  await goalies
+    .getByRole("switch", { name: /Blue Team/, checked: false })
+    .waitFor();
+  await goalies
+    .getByRole("switch", { name: /Purple Team/, checked: true })
+    .waitFor();
+  assert.equal(await accountTrigger(page).locator(".jersey-disc").count(), 0);
+  assert.deepEqual(reads, []);
+  await panel.getByRole("button", { name: "Switch team, All teams" }).click();
+  await Promise.all([
+    page.waitForResponse(film),
+    page.getByRole("radio", { name: "Purple Team" }).click(),
+  ]);
+  await panel.waitFor({ state: "hidden" });
+  await accountTrigger(page).getByRole("img", { name: "Jersey 00" }).waitFor();
+  await page.reload();
+  await page.locator(".header-team").getByText("Purple Team").waitFor();
+  await openAccount(page);
+  assert.deepEqual([...new Set(reads)], ["t2"]);
+  await panel
+    .getByRole("switch", { name: /Purple Team/, checked: true })
+    .waitFor();
+  assert.equal(
+    await panel.getByRole("switch", { name: /Blue Team/ }).count(),
+    0,
+  );
+  await panel.getByRole("link", { name: "Settings", exact: true }).click();
+  await panel.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  await openAccount(page);
+  const theme = panel.getByRole("button", { name: "Theme picker" });
+  await theme.click();
+  const picker = page.getByRole("dialog", { name: "Theme picker" });
+  await picker.waitFor();
+  await page.goBack();
+  await picker.waitFor({ state: "hidden" });
+  await theme.and(page.locator(":focus")).waitFor();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  const choices = await openTeams(page, "Purple Team");
+  await choices.getByRole("radio", { name: "All teams" }).click();
+  await choices.waitFor({ state: "hidden" });
+  await openAccount(page);
+  await goalies.waitFor();
+  await page.screenshot({ path: `${output}/player-account-teams.png` });
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.ok(
+    await panel.locator(".account-time").evaluate((field) => {
+      const icon = field.querySelector("svg");
+      return (
+        getComputedStyle(field).outlineStyle !== "none" &&
+        getComputedStyle(icon).stroke === getComputedStyle(field).color
+      );
+    }),
+    "The time picker stays visible in high contrast",
+  );
+  await page.emulateMedia({ forcedColors: "none" });
+  // Closing a pending offer must not share availability after reconnecting.
+  await page.context().setOffline(true);
+  await panel.getByRole("switch", { name: "Available to sub" }).click();
+  await panel.getByText("Waiting for connection").waitFor();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.context().setOffline(false);
+  await openAccount(page);
+  await panel
+    .getByRole("switch", { name: "Available to sub", checked: false })
+    .waitFor();
+  assert.deepEqual(state.actions, []);
+  await page.context().close();
 }
 
 async function pendingTabs(browser, origin) {
@@ -298,6 +396,7 @@ async function pendingTabs(browser, origin) {
 }
 
 export default async function ({ browser, origin, output }) {
+  await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
   for (const width of [320, 390, 820, 1440]) {
@@ -416,8 +515,8 @@ export default async function ({ browser, origin, output }) {
     for (const trigger of [
       launch,
       dock.getByRole("link", { name: "Settings" }),
-      header.getByRole("link", {
-        name: `My profile Jersey ${numeral}`,
+      header.getByRole("button", {
+        name: `My account Jersey ${numeral}`,
         exact: true,
       }),
     ]) {
@@ -465,7 +564,7 @@ export default async function ({ browser, origin, output }) {
       assert.equal(requests, 1);
       assert.equal(await ice.locator(".jersey-disc").count(), 0);
       await header
-        .getByRole("link", { name: "My profile", exact: true })
+        .getByRole("button", { name: "My account", exact: true })
         .waitFor();
     }
     if (width === 390) {

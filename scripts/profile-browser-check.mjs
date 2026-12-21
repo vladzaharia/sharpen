@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
+import { openAccount, openTeams } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -1768,7 +1769,10 @@ try {
           : teamsOn
             ? route.fulfill({
                 json: {
-                  teams: [],
+                  teams:
+                    new URL(page.url()).pathname === "/players"
+                      ? playersFixture.teams
+                      : [],
                   manager: teamsManager,
                   players: playersNav,
                   league: leagueOffered,
@@ -2363,10 +2367,15 @@ try {
         await page
           .getByRole("button", { name: "Change hollow", exact: true })
           .waitFor();
+        const controls = await openAccount(page);
         assert.equal(
-          await page.getByRole("button", { name: /^Switch server/ }).count(),
+          await controls
+            .getByRole("button", { name: /^Switch server/ })
+            .count(),
           0,
         );
+        await page.keyboard.press("Escape");
+        await controls.waitFor({ state: "hidden" });
         assert.deepEqual(
           await page.locator(".staff-hollows dt").allTextContents(),
           ["On skates", "Preferred hollow"],
@@ -3268,6 +3277,16 @@ try {
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
+    for (const [from, to, id] of [
+      ["All teams", "Blue Team", "blue"],
+      ["Blue Team", "All teams", null],
+    ]) {
+      const picker = await openTeams(page, from);
+      await picker.getByRole("radio", { name: to }).click();
+      await picker.waitFor({ state: "hidden" });
+      assert.equal(new URL(page.url()).searchParams.get("team"), id);
+      await players.waitFor();
+    }
     // A number plate doubles with the text and must stay inside its own cell.
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";

@@ -79,7 +79,9 @@ export async function capturePages(kinds, screens) {
         await setup?.(page, kind);
         await page.goto(url.href, { waitUntil: "domcontentloaded" });
         if (role !== "operator")
-          await page.getByRole("link", { name: "Account Jersey 22" }).waitFor();
+          await page
+            .getByRole("button", { name: "My account Jersey 22" })
+            .waitFor();
         await ready?.(page, kind);
         await act?.(page, kind);
         await page.evaluate(async () => {

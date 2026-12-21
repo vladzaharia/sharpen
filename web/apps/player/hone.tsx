@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { SelectField } from "../../../packages/ui/src";
+import { Link, useLocation, useSearch } from "@tanstack/react-router";
 import { playerPaths } from "../../routes";
 import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
@@ -9,6 +8,7 @@ import { Hone } from "../hone";
 import { honeTitle } from "../hone/mark";
 import { meQuery } from "./api";
 import { PlayerApp } from "./app";
+import { preferredTeam } from "./quick-settings";
 
 export function HonePage() {
   const { guild } = useWorkspace();
@@ -20,26 +20,15 @@ export function HonePage() {
       location.pathname.replace(/\/$/, "") === playerPaths.hone,
   });
   const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const teams = identity.data?.guildId === guild ? identity.data.teams : [];
+  const me =
+    identity.isSuccess && identity.data.guildId === guild
+      ? identity.data
+      : undefined;
+  const teams = me?.teams ?? [];
   const active = search.team
     ? teams.find((t) => t.id === search.team)
-    : teams[0];
+    : (preferredTeam(me) ?? teams[0]);
   usePageDefaults({ guild, team: active?.id });
-  const picker = teams.length > 1 && (
-    <SelectField
-      label="Team"
-      hideLabel
-      options={teams.map((t) => ({ value: t.id, label: t.name }))}
-      value={active?.id ?? ""}
-      onValueChange={(team) =>
-        void navigate({
-          to: playerPaths.hone,
-          search: scopedSearch(search, guild, { team }),
-        })
-      }
-    />
-  );
   return (
     <PlayerApp
       title={honeTitle(active?.hone)}
@@ -52,9 +41,21 @@ export function HonePage() {
       ) : identity.isPending ? (
         <Pending />
       ) : active ? (
-        <Hone team={active.id} guild={guild} staff={false} picker={picker} />
+        <Hone team={active.id} guild={guild} staff={false} />
       ) : (
-        <Empty action={picker || undefined}>No team selected.</Empty>
+        <Empty
+          action={
+            <Link
+              className="button button--secondary"
+              to={teams.length ? playerPaths.hone : playerPaths.profile}
+              search={scopedSearch(search, guild, { team: teams[0]?.id })}
+            >
+              {teams[0]?.name ?? "My profile"}
+            </Link>
+          }
+        >
+          No team selected.
+        </Empty>
       )}
     </PlayerApp>
   );

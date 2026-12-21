@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openAccount, openTeams } from "../account-controls.mjs";
 import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
@@ -228,6 +229,19 @@ async function agenda(browser, origin, output, width) {
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   assert.equal(await page.locator(".calendar-row").count(), 1);
+  const originalDay = query(page).get("day");
+  for (const [from, to, id] of [
+    ["Blue Team", "Purple Team", "t2"],
+    ["Purple Team", "All teams", null],
+    ["All teams", "Blue Team", "t1"],
+  ]) {
+    const picker = await openTeams(page, from);
+    await picker.getByRole("radio", { name: to }).click();
+    await picker.waitFor({ state: "hidden" });
+    assert.equal(query(page).get("teams"), id);
+    assert.equal(query(page).get("include"), "game");
+    assert.equal(query(page).get("day"), originalDay);
+  }
   await group(page, "types");
   await include.selectOption("practice");
   await apply(page);
@@ -1057,7 +1071,9 @@ async function access(browser, origin, output) {
         0,
       );
     }
-    await page.locator(".app-identity a").click();
+    await (await openAccount(page))
+      .getByRole("link", { name: "My profile" })
+      .click();
     await button(page, sharp ? "Edit profile" : "Set up profile").click();
     const editor = sheet(page);
     await editor.getByLabel("Name", { exact: true }).waitFor();

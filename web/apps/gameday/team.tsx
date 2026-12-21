@@ -1,22 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ChevronsUpDown } from "lucide-react";
-import { type RefObject, useCallback, useMemo, useRef, useState } from "react";
-import { Crest, clubCrest } from "../../brand";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import { Bell, BookOpen, CalendarSync, Settings } from "lucide-react";
+import { useCallback, useLayoutEffect, useMemo } from "react";
+import { RULEBOOK } from "../../../src/copy";
 import {
   appsQuery,
   embedded,
   rememberServer,
   serversQuery,
 } from "../../client";
+import { appWindow } from "../../hosts";
 import { accessLost } from "../../query-client";
 import { stamp } from "../../team/format";
-import { Empty, Failure, IconButton, Pending } from "../../ui";
+import { Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { ChoiceDialog } from "../choice-dialog";
+import { AccountCenter, TeamChoices } from "../account-center";
+import { usePhone } from "../device/context";
+import { menu } from "../device/phone";
 import { rememberRun, runKey, storedRun } from "../run";
-import { type Server, ServerChoices } from "../server-choice";
-import { HeaderTeamLabel } from "../shell";
+import type { Server } from "../server-choice";
+import { AppSignOut } from "../shell";
 import { rallySelection } from "./calendar-search";
 import { todayQuery } from "./data";
 import type { Today } from "./ops";
@@ -58,6 +66,7 @@ export function useTeam(
       rememberRun(key, { teamId: next }, timeZone);
       void navigate({
         // A seat belongs to one game. Choose the next game from the new team's Home.
+        replace: true,
         to: gameId || view === "find-sub" ? "/apps/gameday" : ".",
         search: scopedSearch(search, guild, {
           ...(view === "calendar" && rallySelection(search)),
@@ -105,136 +114,157 @@ function useRallyServers(today?: Today) {
       name: server.name,
       icon: server.icon ?? null,
     });
-  const players = directory.find((app) => app.id === "player")?.servers;
+  const players = apps.isSuccess
+    ? apps.data.apps.find((app) => app.id === "player")?.servers
+    : undefined;
   const servers = Array.from(clubs.values(), (item) => ({
     ...item,
     identity: players?.find((player) => player.guildId === item.guildId)
       ?.identity,
   }));
-  return { servers, loading: !embedded && apps.isLoading };
+  return {
+    servers,
+    identity: players?.find((item) => item.guildId === guild)?.identity,
+  };
 }
 
-export function TeamSwitch({
-  team,
-  today,
-  loading,
-}: {
-  team?: Team;
-  today?: Today;
-  loading: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const anchor = useRef<HTMLButtonElement>(null);
-  const { guild, server } = useWorkspace();
-  const directory = useRallyServers(today);
-  const { teams, select } = useTeam(today?.teams, guild, today?.timeZone);
-  if (loading || directory.loading) return null;
-  const servers = directory.servers;
-  const active = servers.find((item) => item.guildId === guild);
-  const multiple = servers.some((item) => item.guildId !== guild);
-  const current = active ?? server;
-  const label = team ?? (current && { name: current.name, logo: current.icon });
-  if (!multiple && teams.length < 2)
-    return label && <HeaderTeamLabel team={label} />;
+function nextGame(today: Today, team: string) {
+  const next = today.games
+    .filter((game) => game.teamId === team && game.status === "scheduled")
+    .sort((a, b) => a.startsAt - b.startsAt)[0];
+  return next && stamp(next.startsAt, today.timeZone);
+}
 
+function RallySettings({ team, today }: { team: Team; today?: Today }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const phone = usePhone();
+  const device =
+    today?.canPlanTrips && phone?.native && !phone.unavailable
+      ? phone
+      : undefined;
+  function action(label: string, Icon: typeof Bell, preference?: string) {
+    return (
+      <Link
+        className="account-action"
+        to="/apps/gameday/team/$view"
+        params={{ view: "settings" }}
+        replace
+        search={scopedSearch(search, guild, { team: team.id, preference })}
+        onClick={preference ? () => phone?.refresh() : undefined}
+      >
+        <Icon size={20} aria-hidden />
+        {label}
+      </Link>
+    );
+  }
   return (
     <>
-      <button
-        ref={anchor}
-        type="button"
-        className={multiple ? "server-switch gd-server-switch" : "gd-team-chip"}
-        aria-label={
-          multiple
-            ? ["Switch server", active?.name, team?.name]
-                .filter(Boolean)
-                .join(", ")
-            : team
-              ? `Team: ${team.name}`
-              : "Choose team"
-        }
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
+      {device?.supports("calendar") &&
+        action(menu.calendar, CalendarSync, "calendar")}
+      {(device?.supports("alerts") || device?.supports("reminders")) &&
+        action(menu.alerts, Bell, "alerts")}
+      <Link
+        className="account-action"
+        to="/apps/gameday/team/$view"
+        params={{ view: "rules" }}
+        search={scopedSearch(search, guild, { team: team.id })}
+        replace
       >
-        {multiple ? (
-          <>
-            {label && <Crest team={clubCrest(label)} size={22} decorative />}
-            <span>
-              {active && team && active.name !== team.name && (
-                <small>{active.name}</small>
-              )}
-              {label?.name ?? "Choose server"}
-            </span>
-            <ChevronsUpDown size={16} aria-hidden />
-          </>
-        ) : (
-          label && <HeaderTeamLabel team={label} switchable />
-        )}
-      </button>
-      {open && (
-        <TeamPicker
-          anchor={anchor}
-          servers={multiple ? servers : []}
-          today={today}
-          team={team}
-          select={select}
-          close={() => setOpen(false)}
-        />
-      )}
+        <BookOpen size={20} aria-hidden />
+        {RULEBOOK}
+      </Link>
+      {action("Settings", Settings)}
     </>
   );
 }
 
-function TeamPicker({
-  anchor,
-  servers,
-  today,
+export function RallyAccount({
   team,
-  select,
-  close,
+  today,
+  loading,
+  refused,
 }: {
-  anchor: RefObject<HTMLButtonElement | null>;
-  servers: Server[];
-  today?: Today;
   team?: Team;
-  select: (team: string) => void;
-  close: () => void;
+  today?: Today;
+  loading: boolean;
+  refused: boolean;
 }) {
   const { guild } = useWorkspace();
+  const { servers, identity } = useRallyServers(today);
+  const { teams, select } = useTeam(today?.teams, guild, today?.timeZone);
+  const roster =
+    !loading && !refused && today?.guildId === guild ? today : undefined;
+  const choices = {
+    current: team,
+    choices: roster ? teams : [],
+    select,
+    next: (id: string) => roster && nextGame(roster, id),
+  };
+  return (
+    <AccountCenter
+      app="gameday"
+      name={identity?.name}
+      number={identity?.number}
+      servers={loading || refused ? [] : servers}
+      teams={!refused ? choices : undefined}
+      preview={(target, close, report) =>
+        target.guildId === guild ? (
+          <TeamChoices {...choices} close={close} />
+        ) : (
+          <TeamPreview
+            key={target.guildId}
+            report={report}
+            target={target}
+            today={roster}
+            close={close}
+          />
+        )
+      }
+    >
+      {team ? (
+        <RallySettings team={team} today={roster} />
+      ) : (
+        !loading && appWindow() && <AppSignOut />
+      )}
+    </AccountCenter>
+  );
+}
+
+function TeamPreview({
+  report,
+  target,
+  today,
+  close,
+}: {
+  report: (pending: boolean) => void;
+  target: Server;
+  today?: Today;
+  close: () => void;
+}) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
-  const [choice, choose] = useState<string>();
-  const [previous, returnTo] = useState<string>();
-  const target = servers.find((item) => item.guildId === choice);
-  const showServers = servers.length > 0 && !target;
-  const away = target && target.guildId !== guild;
   // Recheck access on every visit, including Back and an immediate re-open.
   // A preview must not populate the active workspace's game cache.
-  const preview = todayQuery(target?.guildId ?? guild);
+  const preview = todayQuery(target.guildId);
   const read = useQuery({
     ...preview,
     queryKey: [...preview.queryKey, "team-picker"],
-    enabled: !!away,
     staleTime: 0,
     gcTime: 0,
   });
   const pending =
-    away && !read.isPaused && (read.isPending || !read.isFetchedAfterMount);
-  const roster = away
-    ? read.isSuccess &&
-      read.isFetchedAfterMount &&
-      !read.isPaused &&
-      read.data.guildId === target.guildId &&
-      (!today || read.data.viewer.discordId === today.viewer.discordId)
+    !read.isPaused && (read.isPending || !read.isFetchedAfterMount);
+  useLayoutEffect(() => report(pending), [pending, report]);
+  const roster =
+    read.isSuccess &&
+    read.isFetchedAfterMount &&
+    !read.isPaused &&
+    read.data.guildId === target.guildId &&
+    (!today || read.data.viewer.discordId === today.viewer.discordId)
       ? read.data
-      : undefined
-    : today;
+      : undefined;
   function change(roster: Today, id: string) {
-    close();
-    if (roster.guildId === guild) {
-      if (id !== team?.id) select(id);
-      return;
-    }
     // Choosing a server only previews its teams. Commit both choices together.
     rememberServer(roster.guildId);
     rememberRun(
@@ -244,87 +274,25 @@ function TeamPicker({
     );
     void navigate({
       to: "/apps/gameday",
+      replace: true,
       search: scopedSearch(search, roster.guildId, { team: id }),
     });
   }
+  if (pending) return <Pending />;
+  if (read.isPaused || (read.error && !accessLost(read.error)))
+    return (
+      <Failure
+        error={new Error("Couldn’t load teams.")}
+        retry={() => void read.refetch()}
+      />
+    );
+  if (!roster?.teams.length) return <Empty>No teams available.</Empty>;
   return (
-    <ChoiceDialog
-      title={showServers ? "Switch server" : "Team"}
-      anchor={anchor}
-      end
-      onClose={close}
-      focusKey={showServers ? "servers" : pending ? "pending" : "teams"}
-      heading={
-        target && (
-          <>
-            <IconButton
-              label="Back to servers"
-              variant="quiet"
-              onClick={() => {
-                returnTo(choice);
-                choose(undefined);
-              }}
-            >
-              <ArrowLeft size={19} aria-hidden />
-            </IconButton>
-            <h1 className="gd-picker-name" title={target.name}>
-              {target.name}
-            </h1>
-          </>
-        )
-      }
-    >
-      {showServers ? (
-        <ServerChoices
-          servers={servers}
-          current={guild}
-          onSelect={choose}
-          drillDown
-          returnTo={previous}
-        />
-      ) : pending ? (
-        <Pending />
-      ) : away && (read.isPaused || (read.error && !accessLost(read.error))) ? (
-        <Failure
-          error={new Error("Couldn’t load teams.")}
-          retry={() => void read.refetch()}
-        />
-      ) : !roster?.teams.length ? (
-        <Empty>No teams available.</Empty>
-      ) : (
-        <fieldset className="work-choice work-choice--list pick-list choice-list gd-team-choices">
-          <legend className="sr-only">Team</legend>
-          {roster.teams.map((item) => {
-            // Managers can open teams without personal seat games.
-            const next = roster.games
-              .filter(
-                (game) =>
-                  game.teamId === item.id && game.status === "scheduled",
-              )
-              .sort((a, b) => a.startsAt - b.startsAt)[0];
-            const current = !away && team?.id === item.id;
-            return (
-              <label className="work-option" key={item.id}>
-                <input
-                  type="radio"
-                  name="team"
-                  value={item.id}
-                  checked={current}
-                  onChange={() => change(roster, item.id)}
-                  onClick={current ? close : undefined}
-                />
-                <Crest team={clubCrest(item)} size={32} decorative />
-                <span className="work-option-label">
-                  <strong>{item.name}</strong>
-                  {next && (
-                    <small>{stamp(next.startsAt, roster.timeZone)}</small>
-                  )}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-      )}
-    </ChoiceDialog>
+    <TeamChoices
+      choices={roster.teams}
+      select={(id) => change(roster, id)}
+      next={(id) => nextGame(roster, id)}
+      close={close}
+    />
   );
 }
