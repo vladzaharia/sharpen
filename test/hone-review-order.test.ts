@@ -187,7 +187,7 @@ afterEach(() => {
   expect(outbound).not.toHaveBeenCalled();
 });
 
-it("keeps prices inside the Workshop for the full captain flow with a funded team", async () => {
+it("keeps prices private for the captain flow without a monthly policy", async () => {
   await runInDurableObject(workshop(), async (_, ctx) => {
     const start = vi.fn(async () => {});
     const schedule = vi.fn(async () => {});
@@ -198,6 +198,7 @@ it("keeps prices inside the Workshop for the full captain flow with a funded tea
       schedule,
       env: {
         ...runtime(),
+        HONE_VIDEO_POLICY: "",
         HONE_RUNNERS: { getByName: () => ({ start }) },
       } as unknown as Env,
     };
@@ -211,6 +212,7 @@ it("keeps prices inside the Workshop for the full captain flow with a funded tea
     };
     expect(await submit()).toMatchObject({
       enabled: true,
+      remaining: null,
       livebarn: true,
       jobs: [],
     });
@@ -248,53 +250,53 @@ it("keeps prices inside the Workshop for the full captain flow with a funded tea
 });
 
 it.each(["own", "deep"] as const)(
-  "lets %s use the last detailed pair above the protected monthly reserve",
+  "reserves a full %s review above the previous dollar ceiling",
   (level) =>
     run(({ sql, submit, receipts }) => {
-      const perGame = recording + screening + pair;
-      const fixed = 80_000_000 - perGame;
+      const clips = level === "own" ? 384 : 120;
+      const perGame = recording + screening + clips * pair;
+      const fixed = 500_000_000;
       const request = level === "own" ? own() : { ...scout(1), level };
-      expect(() =>
-        submit([request], undefined, captain, runtime(32, fixed + 1)),
-      ).toThrowError(expect.objectContaining({ code: "budget" }));
       receipts();
       const env = runtime(32, fixed);
       const { result } = submit([request], undefined, captain, env);
-      expect(result.games).toMatchObject([{ clips: 1 }]);
+      expect(result.games).toMatchObject([{ clips }]);
       const { dispatch } = submit([request], result.confirmation, captain, env);
       expect(dispatch).toMatchObject([
         {
           quote: {
             protocol: 3,
             profile: "detailed",
-            clips: 1,
+            clips,
             summary: false,
             screenWindows: 450,
-            openaiMicros: screening + pair,
+            openaiMicros: screening + clips * pair,
             anthropicMicros: 0,
             totalMicros: perGame,
           },
         },
       ]);
       expect(getBudget(sql, captain.teamId, now)).toMatchObject({
-        limitMicros: 100_000_000,
-        reserveMicros: 20_000_000,
         spentMicros: fixed,
         heldMicros: perGame,
-        availableMicros: 0,
         own: { heldMicros: level === "own" ? perGame : 0, spentMicros: 0 },
         scout: { heldMicros: level === "deep" ? perGame : 0, spentMicros: 0 },
       });
       const other = level === "own" ? scout(2) : own();
-      expect(() => submit([other], undefined, captain, env)).toThrowError(
-        expect.objectContaining({ code: "budget" }),
-      );
+      expect(
+        submit([other], undefined, captain, env).result.games[0]?.clips,
+      ).toBe(level === "own" ? 48 : 384);
       receipts(request.id);
     }),
 );
 
-it("checks the complete batch twice and can use a team grant without changing a player balance", () =>
-  run(({ sql, submit, receipts }) => {
+it("checks the complete batch twice and can use a team grant without a provider allocation", () =>
+  run(({ sql, submit: order, receipts }) => {
+    const submit = (requests: RunRequest[], confirmation?: string) =>
+      order(requests, confirmation, captain, {
+        ...runtime(),
+        HONE_VIDEO_POLICY: "",
+      });
     const team = { teamId: captain.teamId, userId: null };
     const batch = [scout(1), scout(2)];
     const preview = submit(batch).result;
@@ -601,7 +603,7 @@ it("rechecks staff access, team opt-in and recording availability at confirmatio
     receipts();
   }));
 
-it("prices ten Medium games identically on the first and last Pacific day and commits only the full order", () =>
+it("prices ten Basic games identically on the first and last Pacific day and commits only the full order", () =>
   run(({ sql, submit, receipts }) => {
     const requests = Array.from({ length: 10 }, (_, i) => scout(i + 32));
     for (const bad of [
@@ -616,13 +618,7 @@ it("prices ten Medium games identically on the first and last Pacific day and co
       now: Date.parse("2030-01-01T00:00:00-08:00") / 1000,
     };
     const total = 10 * mediumCost;
-    const exact = runtime(32, 80_000_000 - total);
-    const short = runtime(32, 80_000_000 - total + 1);
-    for (const who of [first, captain]) {
-      expect(() => submit(requests, undefined, who, short)).toThrowError(
-        expect.objectContaining({ code: "budget" }),
-      );
-    }
+    const exact = runtime(32, 100_000_000, 0);
     const early = submit(requests, undefined, first, exact).result;
     const { confirmation, games } = submit(
       requests,
@@ -632,9 +628,7 @@ it("prices ten Medium games identically on the first and last Pacific day and co
     ).result;
     expect(games).toStrictEqual(early.games);
     expect(games.map((g) => g.clips)).toEqual(Array(10).fill(48));
-    expect(() => submit(requests, confirmation, captain, short)).toThrowError(
-      expect.objectContaining({ code: "budget" }),
-    );
+    expect(games.map((g) => g.credits)).toEqual(Array(10).fill(3));
     receipts();
     const { dispatch } = submit(requests, confirmation, captain, exact);
     expect(dispatch.map((d) => d.id)).toEqual(requests.map((r) => r.id));
@@ -645,7 +639,7 @@ it("prices ten Medium games identically on the first and last Pacific day and co
         totalMicros: mediumCost,
       });
     expect(getBudget(sql, captain.teamId, now)).toMatchObject({
-      availableMicros: 0,
+      spentMicros: 100_000_000,
       heldMicros: total,
       own: { heldMicros: 0, spentMicros: 0 },
       scout: { heldMicros: total, spentMicros: 0 },
@@ -700,26 +694,19 @@ it("checks combined recording use even when each game would fit on its own", () 
     receipts();
   }));
 
-it("includes both checks for each Deep clip before committing the combined OpenAI balance", () =>
+it("includes both checks per Deep clip even when the obsolete provider balance is zero", () =>
   run(({ sql, submit, receipts }) => {
     const requests = [scout(1), scout(2)].map((r) => ({
       ...r,
       level: "deep" as const,
     }));
     const perGame = screening + 120 * pair;
-    const short = runtime(32, 0, 2 * perGame - 1);
+    const exact = runtime(32, 0, 0);
     for (const request of requests) {
-      const preview = submit([request], undefined, captain, short);
+      const preview = submit([request], undefined, captain, exact);
       expect(preview.result.games[0]?.clips).toBe(120);
     }
-    expect(() => submit(requests, undefined, captain, short)).toThrowError(
-      expect.objectContaining({ code: "budget" }),
-    );
-    const exact = runtime(32, 0, 2 * perGame);
     const { confirmation } = submit(requests, undefined, captain, exact).result;
-    expect(() => submit(requests, confirmation, captain, short)).toThrowError(
-      expect.objectContaining({ code: "budget" }),
-    );
     receipts();
     const { dispatch } = submit(requests, confirmation, captain, exact);
     expect(dispatch).toHaveLength(2);
@@ -735,7 +722,7 @@ it("includes both checks for each Deep clip before committing the combined OpenA
     receipts(...requests.map((r) => r.id));
     expect(getBudget(sql, captain.teamId, now)).toMatchObject({
       held: { openaiMicros: 2 * perGame, anthropicMicros: 0 },
-      remaining: { openaiMicros: 0, anthropicMicros: 0 },
+      remaining: { downloads: 28, downloadMinutes: 840, footageMinutes: 840 },
     });
   }));
 
@@ -754,7 +741,7 @@ it("rolls back the whole batch when another captain takes part of the available 
     receipts(single.id);
   }));
 
-it("requires a new preview if scouting leaves a team game one microdollar short of its approved clips", async () => {
+it("preserves a team preview across eviction when scouting uses separate credits", async () => {
   const team = own();
   const opponent = scout(20);
   const earlier = {
@@ -763,7 +750,7 @@ it("requires a new preview if scouting leaves a team game one microdollar short 
   };
   const other = { ...earlier, userId: nextId() };
   const teamCost = recording + screening + 384 * pair;
-  const env = runtime(32, 80_000_000 - teamCost - mediumCost + 1);
+  const env = runtime(32, 100_000_000, 0);
   const confirmation = await run(({ submit, receipts, sql }) => {
     const preview = submit([team], undefined, earlier, env).result;
     expect(preview.games[0]?.clips).toBe(384);
@@ -771,25 +758,17 @@ it("requires a new preview if scouting leaves a team game one microdollar short 
     expect(
       submit([opponent], scouting.confirmation, other, env).dispatch,
     ).toMatchObject([{ quote: { clips: 48, totalMicros: mediumCost } }]);
-    expect(getBudget(sql, captain.teamId, earlier.now).availableMicros).toBe(
-      teamCost - 1,
+    expect(getBudget(sql, captain.teamId, earlier.now).heldMicros).toBe(
+      mediumCost,
     );
     receipts(opponent.id);
     return preview.confirmation;
   });
   await evictDurableObject(workshop());
   await run(({ submit, receipts, sql }) => {
-    const before = getBudget(sql, captain.teamId, earlier.now);
-    expect(() => submit([team], confirmation, earlier, env)).toThrow(
-      /changed/i,
-    );
-    expect(getBudget(sql, captain.teamId, earlier.now)).toStrictEqual(before);
-    receipts(opponent.id);
-    const fresh = submit([team], undefined, earlier, env).result;
-    expect(fresh.games[0]?.clips).toBe(383);
-    const held = submit([team], fresh.confirmation, earlier, env);
+    const held = submit([team], confirmation, earlier, env);
     expect(held.dispatch).toMatchObject([
-      { quote: { clips: 383, totalMicros: teamCost - pair } },
+      { quote: { clips: 384, totalMicros: teamCost } },
     ]);
     expect(
       sql
@@ -799,8 +778,7 @@ it("requires a new preview if scouting leaves a team game one microdollar short 
         .toArray(),
     ).toEqual([{ forecast: 1 }, { forecast: 1 }]);
     expect(getBudget(sql, captain.teamId, earlier.now)).toMatchObject({
-      availableMicros: pair - 1,
-      own: { heldMicros: teamCost - pair },
+      own: { heldMicros: teamCost },
       scout: { heldMicros: mediumCost },
     });
     receipts(opponent.id, team.id);

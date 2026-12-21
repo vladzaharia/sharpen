@@ -11,7 +11,7 @@ import { type Item, preview, runApproved, totals } from "./review";
 
 vi.mock("../../../client", () => ({ get: vi.fn() }));
 
-const options: VideoOptions = {
+const options = {
   teamId: "team",
   month: "2026-12",
   enabled: true,
@@ -22,7 +22,7 @@ const options: VideoOptions = {
   teams: [],
   used: { downloads: 0, downloadMinutes: 0, footageMinutes: 0 },
   remaining: { downloads: 4, downloadMinutes: 120, footageMinutes: 120 },
-};
+} satisfies VideoOptions;
 const confirmation = "80000000-0000-4000-8000-000000000001";
 function scout(id: string): Item {
   return {
@@ -92,6 +92,17 @@ describe("Video review", () => {
     }
     vi.mocked(get).mockResolvedValueOnce(options);
     await expect(load()).resolves.toEqual(options);
+  });
+  it("previews a full order when recording availability is checked directly with the provider", async () => {
+    const direct = { ...options, remaining: null };
+    vi.mocked(get).mockResolvedValueOnce(direct);
+    await expect(
+      readOptions("guild", "team", new AbortController().signal),
+    ).resolves.toEqual(direct);
+    const batch = [scout("one"), scout("two"), scout("three")];
+    const reply = response(...batch.map((item) => game(item)));
+    const checked = await preview(direct, batch, async () => reply);
+    expect(checked.review).toEqual(reply);
   });
   it("previews a team upload without starting it and passes the exact confirmation on run", async () => {
     const send = vi.fn(async () => response(game(own)));

@@ -148,7 +148,7 @@ export type VideoJob = {
   error: string | null;
 };
 // The browser only receives film and recording quantities. All monetary
-// allocations, provider meters and prices stay in the Workshop.
+// estimates, provider meters and prices stay in the Workshop.
 export type VideoMeters = Pick<
   BudgetUsage,
   "footageMinutes" | "downloadMinutes" | "downloads"
@@ -159,7 +159,8 @@ export type VideoUsage = {
   enabled: boolean;
   livebarn: boolean;
   upload: boolean;
-  remaining: VideoMeters;
+  /** Null when recording availability is checked directly with the provider. */
+  remaining: VideoMeters | null;
   used: VideoMeters;
 };
 export type VideoCheck = VideoMeters & {

@@ -10,7 +10,7 @@ import {
   cameraInput,
   cameraPermission,
 } from "./goalie-camera";
-import { allocation, mediaPermission, uploadPath } from "./resources";
+import { filmRates, mediaPermission, uploadPath } from "./resources";
 import { PART_SIZE, SOURCE_LIMIT } from "./staging";
 import type { RunRequest } from "./video-api";
 import type { CoachingActor } from "./view";
@@ -233,7 +233,7 @@ function prepare(
     sql,
     { teamId, requestId, id, level, bytes, ceiling },
     now,
-    allocation(env, guildId, teamId, now),
+    filmRates(env, guildId, teamId, now),
   );
   // Check the whole review before asking for any bytes. Admission checks
   // again at completion, since another game may have spent capacity.
@@ -242,7 +242,7 @@ function prepare(
       sql,
       cameraBudget(a, id, source),
       now,
-      allocation(env, guildId, teamId, now),
+      filmRates(env, guildId, teamId, now),
     );
     checkFilmCredits(
       sql,

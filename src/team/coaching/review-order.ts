@@ -94,21 +94,17 @@ function capacity(
   quotes: BudgetQuote[],
   budget: ReturnType<typeof allowances>["budget"],
 ) {
-  const active = quotes.filter((q) => !q.duplicate);
-  const sum = (key: keyof typeof budget.remaining | "totalMicros") =>
-    active.reduce((n, q) => n + q[key], 0);
   const remaining = budget.remaining;
+  if (!remaining) return;
+  const active = quotes.filter((q) => !q.duplicate);
+  const sum = (key: keyof typeof remaining) =>
+    active.reduce((n, q) => n + q[key], 0);
   if (
     sum("downloads") > remaining.downloads ||
     sum("downloadMinutes") > remaining.downloadMinutes ||
     sum("footageMinutes") > remaining.footageMinutes
   )
     throw new BudgetError("allowance");
-  if (
-    sum("totalMicros") > budget.availableMicros ||
-    sum("openaiMicros") > remaining.openaiMicros
-  )
-    throw new BudgetError("budget");
 }
 
 /** Run inside the Workshop transaction. Only a random confirmation and the

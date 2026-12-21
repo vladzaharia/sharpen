@@ -47,8 +47,6 @@ const config: BudgetConfig = {
   perFeedHourMicros: 413390,
   perIngestMicros: 4901,
   perAttemptMicros: 75000,
-  openaiMicros: 100000000,
-  anthropicMicros: 100000000,
   footageMinutes: 600,
   downloads: 20,
   downloadMinutes: 600,
@@ -143,7 +141,6 @@ describe("analysis reconciliation", () => {
         spent: before.held,
         spentMicros: before.heldMicros,
         remaining: before.remaining,
-        availableMicros: before.availableMicros,
       });
       expect(getBudget(sql, teamId, later)).toEqual(next);
       expect(jobs(sql, teamId)).toEqual([

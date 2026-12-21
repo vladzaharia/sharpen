@@ -70,18 +70,14 @@ export const sample = {
   ),
 };
 
-/** @param {boolean} enabled @param {number} downloads @returns {Options} */
-function options(enabled, downloads) {
+/** @param {boolean} enabled @returns {Options} */
+function options(enabled) {
   return {
     teamId: team,
     month,
     enabled,
     used: { downloads: 2, downloadMinutes: 60, footageMinutes: 75 },
-    remaining: {
-      downloads: enabled ? downloads : 0,
-      downloadMinutes: enabled ? downloads * 30 : 0,
-      footageMinutes: enabled ? 600 : 0,
-    },
+    remaining: null,
     livebarn: enabled,
     upload: enabled,
     colors: jerseys,
@@ -293,7 +289,7 @@ export async function mockDesk(page, origin) {
       assert.equal(url.searchParams.get("team"), team);
       if (!url.searchParams.has("opponent")) {
         state.reads++;
-        return options(state.enabled, state.downloads);
+        return options(state.enabled);
       }
       assert.ok(state.enabled);
       assert.equal(url.searchParams.get("opponent"), cranes.id);

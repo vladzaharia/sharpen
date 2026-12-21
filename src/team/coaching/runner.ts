@@ -98,10 +98,13 @@ const IDLE = 45 * SECOND;
 // cursors after eviction. Real full-size reviews use well under 1 MiB.
 const maxReceiptBytes = 2 * 1024 ** 2;
 export function processingWindow(q: BudgetQuote) {
+  // A missing compute tariff must not turn into a zero-second deadline.
+  const maximum = 6 * 3600;
+  if (q.providerMetered) return maximum * SECOND;
   const seconds = Math.floor(
     (q.processingMicros + q.attemptMicros) / computeMicrosPerSecond,
   );
-  return Math.max(0, Math.min(6 * 3600, seconds - shutdownSeconds)) * SECOND;
+  return Math.max(0, Math.min(maximum, seconds - shutdownSeconds)) * SECOND;
 }
 export function meter(
   { quote: q, perDownloadMicros }: Dispatch,

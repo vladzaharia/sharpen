@@ -10,12 +10,9 @@ import {
   checkNumber,
   emptyUsage,
   legacyFilmHold,
-  limitMicros,
   openaiPacket,
   originalPacket,
   priceBudget,
-  reserveMicros,
-  screenRates,
   totalCost,
   verificationPacket,
 } from "./budget-pricing";
@@ -29,26 +26,24 @@ type Sql = Pick<SqlStorage, "exec">;
 // A Workshop belongs to one server. Money is integer millionths of a US dollar.
 // All times are Unix seconds. Hold and settle in the job's transactionSync.
 export type BudgetLevel = "quick" | "medium" | "deep" | "own";
-export type BudgetUsage = {
+export type RecordingUse = {
+  footageMinutes: number;
+  downloads: number;
+  downloadMinutes: number;
+};
+export type BudgetUsage = RecordingUse & {
   processingMicros: number;
   recordingMicros: number;
   attemptMicros: number;
   openaiMicros: number;
   anthropicMicros: number;
-  footageMinutes: number;
-  downloads: number;
-  downloadMinutes: number;
 };
 
-/** Server-only allocations for a single Pacific month. Verification includes
- * recording fees and limits, benchmarked processing and allocated balances
- * for each model provider. Never accept this object from a job requester. */
+// Optional operator rates and recording allowances. Without them the provider
+// meters the job directly. Never treat a provider balance as a team allowance.
 export type BudgetConfig = {
   teamId: string;
   month: string;
-  verified: true;
-  /** Explicit operator funding. Never derive this from plan or grant credits. */
-  monthlyLimitMicros?: number;
   fixedMicros: number;
   subscriptionMicros: number;
   perGameMicros: number;
@@ -56,13 +51,10 @@ export type BudgetConfig = {
   perFeedHourMicros: number;
   perIngestMicros: number;
   perAttemptMicros: number;
-  openaiMicros: number;
-  /** Historic allocation only. New jobs never draw from this balance. */
-  anthropicMicros?: number;
-  footageMinutes: number;
-  downloads: number;
-  downloadMinutes: number;
-};
+} & (
+  | ({ verified: true } & RecordingUse)
+  | { verified: false; source: "provider" }
+);
 
 type JobKey = { teamId: string; jobId: string };
 export type BudgetRequest = JobKey & {
@@ -88,6 +80,7 @@ export type BudgetQuote = JobKey &
   BudgetUsage & {
     /** Absent on reservations issued before all film processing moved to OpenAI. */
     protocol?: 3;
+    providerMetered?: true;
     profile?: FilmProfile;
     fixtureId: string;
     month: string;
@@ -119,27 +112,16 @@ type Attribution = {
 };
 
 export type BudgetSnapshot = Attribution & {
-  limitMicros: number;
-  availableMicros: number;
   month: string;
   teamId: string;
   configured: boolean;
-  perIngestMicros?: number;
-  reserveMicros: number;
   fixedMicros: number;
   subscriptionMicros: number;
   own: Attribution;
   scout: Attribution;
   spent: BudgetUsage;
   held: BudgetUsage;
-  remaining: Pick<
-    BudgetUsage,
-    | "openaiMicros"
-    | "anthropicMicros"
-    | "footageMinutes"
-    | "downloads"
-    | "downloadMinutes"
-  >;
+  remaining: RecordingUse | null;
 };
 
 const checkTime = (now: number) => checkNumber(now, 253_402_300_799);
@@ -205,15 +187,17 @@ export function monthConfig(sql: Sql, teamId: string, month: string) {
   return row ? (JSON.parse(row.config) as BudgetConfig) : undefined;
 }
 
-// Reports and admission must agree on whether today's verified allocation
-// still matches the one frozen on this month's first debit. Retiring the
-// old provider must preserve its allocation for outstanding receipts.
-export function matchesAllocation(stored: BudgetConfig, current: BudgetConfig) {
-  const comparable =
-    current.anthropicMicros === 0
-      ? { ...current, anthropicMicros: stored.anthropicMicros }
-      : current;
-  return JSON.stringify(stored) === JSON.stringify(comparable);
+// Freeze rates on first use. A later edit cannot reset recording allowances,
+// reprice old work or revive a retired provider balance.
+function jobRates(
+  sql: Sql,
+  teamId: string,
+  month: string,
+  config?: BudgetConfig,
+) {
+  const current = checkedConfig(config, teamId, month);
+  const stored = monthConfig(sql, teamId, month);
+  return stored ? checkedConfig(stored, teamId, month) : current;
 }
 
 /** Fixed services and subscription share are included exactly once in total spent. */
@@ -227,16 +211,10 @@ export function getBudget(
   const month = budgetMonth(now);
   const stored = monthConfig(sql, teamId, month);
   const current = config && checkedConfig(config, teamId, month);
-  // A settings edit cannot reset this month's provider or recording limits.
-  if (stored && current && !matchesAllocation(stored, current))
-    throw new BudgetError("configuration");
-  const rates = stored ?? current;
+  const rates = stored ? checkedConfig(stored, teamId, month) : current;
   const fixedMicros = rates?.fixedMicros ?? 0;
   const subscriptionMicros = rates?.subscriptionMicros ?? 0;
   const fixed = fixedMicros + subscriptionMicros;
-  const ceiling = rates?.monthlyLimitMicros ?? limitMicros;
-  const regular = rates ? ceiling - reserveMicros - fixed : 0;
-  // Attribute usage by source while protecting a single service balance.
   const own = { spentMicros: 0, heldMicros: 0 };
   const scout = { spentMicros: 0, heldMicros: 0 };
   const held = emptyUsage(),
@@ -280,32 +258,27 @@ export function getBudget(
     side.spentMicros += row.micros;
     spent.processingMicros += row.micros;
   }
-  function left(key: keyof BudgetSnapshot["remaining"]) {
-    return (rates?.[key] ?? 0) - held[key] - spent[key];
-  }
+  const left = (key: keyof RecordingUse) =>
+    Math.max(0, (rates?.verified ? rates[key] : 0) - held[key] - spent[key]);
   return {
     teamId,
     month,
     configured: !!current,
-    ...(current && { perIngestMicros: current.perIngestMicros }),
-    limitMicros: ceiling,
-    reserveMicros,
     fixedMicros,
     subscriptionMicros,
     spentMicros: fixed + totalCost(spent),
     heldMicros: totalCost(held),
-    availableMicros: regular - totalCost(spent) - totalCost(held),
     own,
     scout,
     spent,
     held,
-    remaining: {
-      openaiMicros: left("openaiMicros"),
-      anthropicMicros: left("anthropicMicros"),
-      footageMinutes: left("footageMinutes"),
-      downloads: left("downloads"),
-      downloadMinutes: left("downloadMinutes"),
-    },
+    remaining: rates?.verified
+      ? {
+          footageMinutes: left("footageMinutes"),
+          downloads: left("downloads"),
+          downloadMinutes: left("downloadMinutes"),
+        }
+      : null,
   };
 }
 
@@ -333,21 +306,16 @@ export function debitStaging(
   config?: BudgetConfig,
 ) {
   const { teamId, requestId, id, level, bytes } = input;
-  const rates = checkedConfig(config, teamId, budgetMonth(now));
-  const budget = getBudget(sql, teamId, now, rates);
-  const left = budget.remaining;
-  // Either source can fund a Balanced review. Do not charge for an
-  // upload if even one batch plus a single reviewed clip would be impossible.
-  const { action, wide } = screenRates("balanced");
+  const rates = jobRates(sql, teamId, budgetMonth(now), config);
   if (
-    !left.footageMinutes ||
-    left.openaiMicros < openaiPacket + verificationPacket + action + wide
+    rates.verified &&
+    !getBudget(sql, teamId, now, rates).remaining?.footageMinutes
   )
     throw new BudgetError("allowance");
   const micros = stagingMicros(bytes, rates.perIngestMicros);
+  if (!Number.isSafeInteger(micros)) throw new BudgetError("configuration");
   if (input.ceiling !== undefined && micros > input.ceiling)
     throw new BudgetError("exceeded");
-  if (micros > budget.availableMicros) throw new BudgetError("budget");
   freezeMonth(sql, rates);
   sql.exec(
     `INSERT INTO hone_budget_staging(id,team_id,month,request_id,level,micros,state)
@@ -500,8 +468,11 @@ export function quoteBudget(
       return { ...reuse, duplicate: true };
     if (reuse.state === "held") throw new BudgetError("pending");
   }
-  const rates = checkedConfig(config, teamId, month);
-  const budget = getBudget(sql, teamId, now, rates);
+  const rates = jobRates(sql, teamId, month, config);
+  // Only an explicit recording allowance needs a monthly usage lookup.
+  const remaining = rates.verified
+    ? getBudget(sql, teamId, now, rates).remaining
+    : null;
   // An interrupted acquisition may have already paid the per-game fee.
   // Never waive a block fee or reuse an unconfirmed debit.
   if (
@@ -523,7 +494,7 @@ export function quoteBudget(
       .toArray().length
   )
     rates.perGameMicros = 0;
-  return priceBudget(request, budget, rates, reuse);
+  return priceBudget(request, remaining, rates, reuse);
 }
 
 /** Call inside the same transactionSync that creates the dispatchable job. */
@@ -549,8 +520,8 @@ export function holdBudget(
       );
     return quote;
   }
-  const rates = checkedConfig(config, teamId, month);
-  freezeMonth(sql, rates);
+  // INSERT OR IGNORE preserves the rates already used by quoteBudget.
+  freezeMonth(sql, checkedConfig(config, teamId, month));
   const hold: BudgetQuote = { ...quote, state: "held" };
   sql.exec(
     `INSERT INTO hone_budget_jobs(team_id,job_id,month,fixture_id,level,request,held,created_at)
