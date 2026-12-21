@@ -1,6 +1,7 @@
 import type { Film } from "../film-types";
 import { viewerFirst } from "../viewer-first.ts";
 import { printKey, printLabel } from "./replay-print.ts";
+import type { SkatingRead } from "./study-skating";
 
 export type ScrimmageVideo = { id: string; start: number };
 export type ScrimmageSkater = Film & {
@@ -29,6 +30,7 @@ export type ScrimmageReport = {
   skaters: ScrimmageSkater[];
 };
 export type Scrimmage = Omit<ScrimmageReport, "video"> & {
+  routes?: SkatingRead[];
   /** Chapters in the complete replay, including those outside the recent picker. */
   study?: { plays: number; highlights: number };
   myNumber?: number;
@@ -62,6 +64,17 @@ export type ScrimmageChange = {
   | { person: string; dates: [string]; sweater: number | null; confirmed: true }
 );
 export const scrimmageKey = (date: string) => `scrimmage-${date}`;
+
+// A shift is context for a team play. It never attributes the play.
+export function reportedShift(s: Scrimmage, number: number, at: number) {
+  const skater = s.skaters.find((p) => p.number === number);
+  if (!skater) return;
+  const windows = skater.shiftStarts.flatMap((start, i) => {
+    const duration = skater.shiftSeconds[i];
+    return duration && start <= at && at < start + duration ? [i + 1] : [];
+  });
+  return windows.length === 1 ? windows[0] : undefined;
+}
 
 export function sessionJersey(session: Scrimmage, number: number) {
   return printLabel(

@@ -11,8 +11,8 @@ import type { Learning } from "../../../../src/team/coaching/learning-types";
 import {
   chapterCount,
   type ScrimmageResource,
-  scrimmageResources,
 } from "../../../../src/team/coaching/scrimmage-resources";
+import { teamExamples } from "../../../../src/team/coaching/scrimmage-review";
 import type { Scrimmage } from "../../../../src/team/coaching/scrimmage-types";
 import { exerciseIds } from "../../../../src/training/away/catalog";
 import { exercise } from "../../../../src/training/away/session";
@@ -54,8 +54,13 @@ export function Resources({
     onChoose?.(id);
   }
   if (!openResource) return null;
-  const items = scrimmageResources(session, guide);
-  const recommended = items[0];
+  const { items, lead, story } = teamExamples(session, guide);
+  // A jersey picker is only a filter. Respect the viewer's shift supplied
+  // with the example, including when the team has no personal link.
+  const showShift = !staff && (!number || number === String(session.myNumber));
+  const recommended = showShift
+    ? (items.find((item) => item.shift !== undefined) ?? lead)
+    : lead;
   if (!recommended) {
     const count = chapterCount(session.study);
     return count ? <div className="hsc-meta">{count}</div> : null;
@@ -90,6 +95,7 @@ export function Resources({
           {chapterCount(total)}
         </span>
       </div>
+      <p>{story.text}</p>
       <div className="hsc-film-body">
         <div className="hsc-stack">
           {(items.length > 1 || !item) && (
@@ -129,12 +135,7 @@ export function Resources({
             </div>
           )}
           {actions ? (
-            <Example
-              {...actions}
-              showShift={
-                !staff && (!number || number === String(session.myNumber))
-              }
-            />
+            <Example {...actions} showShift={showShift} />
           ) : (
             <Empty>Example unavailable.</Empty>
           )}
@@ -159,7 +160,12 @@ function Example({
         {showShift && shift !== undefined && (
           <span className="hsc-meta">During your shift {shift}</span>
         )}
-        <p>{card.lesson.cue}</p>
+        {card.scene && <p>{card.scene.read}</p>}
+        <p>
+          {card.scene && <strong>Next time · </strong>}
+          {card.lesson.cue}
+        </p>
+        {card.scene?.limit && <p className="hsc-meta">{card.scene.limit}</p>}
       </div>
       <div className="hsc-actions">
         <Button

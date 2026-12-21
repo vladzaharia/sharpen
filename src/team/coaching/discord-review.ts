@@ -20,7 +20,9 @@ import {
 import { printKey, printLabel } from "./replay-print";
 import { overallReview } from "./review-coach";
 import { personalSession, reviewHistory } from "./review-summary";
+import { teamExamples } from "./scrimmage-review";
 import { scrimmageKey } from "./scrimmage-types";
+import { skatingReview } from "./skating-review";
 import { sampleTime } from "./time";
 import { topics } from "./topics";
 import type { Recap } from "./view";
@@ -70,7 +72,11 @@ export function discordFilmFacts(
   return { lines, chart, flags: chart ? SUPPRESS_EMBEDS : 0 };
 }
 
-function recapLines(review: Recap, facts: string[]) {
+function recapLines(
+  review: Recap,
+  facts: string[],
+  skating?: ReturnType<typeof skatingReview>,
+) {
   const { plan, official, role, number, goalsFor, goalsAgainst } = review;
   return [
     official
@@ -82,11 +88,19 @@ function recapLines(review: Recap, facts: string[]) {
       : "",
     `**On ice** · ${role === "goalie" ? "Goalie" : "Skater"} #${number} · ${goalsFor} for · ${goalsAgainst} against`,
     ...facts,
-    plan.strength,
-    `**Before** ${escapeMarkdown(plan.before)}`,
-    `**During** ${plan.during}`,
-    `**After** ${plan.after}`,
-    `**Track** ${plan.measure}`,
+    ...(skating
+      ? [
+          `**${skating.cue.title}** · ${skating.summary}`,
+          `**What to watch** · ${skating.cue.question}`,
+          `**Next shift** · ${skating.cue.next}`,
+        ]
+      : [
+          plan.strength,
+          `**Before** ${escapeMarkdown(plan.before)}`,
+          `**During** ${plan.during}`,
+          `**After** ${plan.after}`,
+          `**Track** ${plan.measure}`,
+        ]),
   ];
 }
 
@@ -102,6 +116,12 @@ function history(c: Training) {
     (c.staff ? evidence?.team : evidence?.personal) ?? [],
     recaps,
   );
+  if (c.staff)
+    for (const s of c.data.scrimmages?.sessions ?? []) {
+      const id = scrimmageKey(s.date);
+      if (!dates.some((d) => d.id === id))
+        dates.push({ id, at: s.startsAt, title: "Scrimmage" });
+    }
   const overall = !c.staff && dates.length > 1;
   // A player may have chosen a team decision privately. The comparison
   // belongs to that fixture, without creating an individual observation.
@@ -152,10 +172,11 @@ function review(c: Training, action: string) {
   // Only the player's private menu offers the multi-game view. Bookmarks,
   // saved cues and corrections keep their original game.
   if (action === "review" && key === "overall") {
-    const advice = overall && overallReview(source, recaps).advice;
-    if (!advice)
+    const result = overall ? overallReview(source, recaps, c) : undefined;
+    if (!result?.advice)
       return c.page(title, ["Review unavailable"], [row(c.home, c.plan)]);
-    const { notes, next, goalie, topic, drill } = advice;
+    const { notes, next, goalie, topic, drill } = result.advice;
+    const example = result.skating?.first;
     return c.page(
       title,
       [
@@ -169,7 +190,20 @@ function review(c: Training, action: string) {
           topic ? [teachingSetup(topic)] : [],
           topic ? undefined : drill,
         ),
-        row(c.open("Full review", "review"), c.home, c.plan),
+        row(
+          ...(example
+            ? [
+                c.open(`Watch ${filmClock(Math.floor(example.route.at))}`, {
+                  scrimmage: example.session.date,
+                  number: example.route.number,
+                  replay: example.route.at,
+                }),
+              ]
+            : []),
+          c.open("Full review", "review"),
+          c.home,
+          c.plan,
+        ),
       ],
     );
   }
@@ -257,14 +291,42 @@ function review(c: Training, action: string) {
   )
     lines.push(resultLineOf(c.sql, date.id) ?? "");
   // Only the same dated, confirmed jersey can link a recap to its shifts.
-  const session = recap && personalSession(c, recap);
-  const jersey = session && {
-    scrimmage: session.date,
-    number: session.myNumber,
-  };
+  const session = c.staff
+    ? c.data.scrimmages?.sessions.find((s) => scrimmageKey(s.date) === date.id)
+    : recap && personalSession(c, recap);
+  const skating =
+    session && recap && !scoped.length ? skatingReview(c, [recap]) : undefined;
+  const jersey =
+    session && !c.staff
+      ? {
+          scrimmage: session.date,
+          number: session.myNumber,
+        }
+      : undefined;
   const facts =
     recap && discordFilmFacts(recap, jersey && c.open("Shift chart", jersey));
-  if (recap && facts) lines.push(...recapLines(recap, facts.lines));
+  if (recap && facts) lines.push(...recapLines(recap, facts.lines, skating));
+  const film =
+    session &&
+    teamExamples(
+      session,
+      c.data.learning,
+      c.staff ? undefined : session.myNumber,
+    );
+  if (film) {
+    const { story, lead } = film;
+    lines.push(
+      `**Team film · ${story.score}** · ${escapeMarkdown(story.text)}`,
+    );
+    if (lead?.card.scene) {
+      const { card, jump, shift } = lead;
+      lines.push(
+        `**${filmClock(Math.floor(jump.at))} · ${escapeMarkdown(card.title)}**${shift !== undefined ? ` · During your reported shift ${shift}` : ""}`,
+        escapeMarkdown(lead.card.scene.read),
+        `**Team cue** · ${escapeMarkdown(card.lesson.cue)}`,
+      );
+    }
+  }
   const times = c.data.evidence?.times?.find((t) => t.id === date.id);
   const player = times?.players.find((p) => p.id === c.actor.personId);
   if (c.staff && times?.side && !times.practice)
@@ -305,7 +367,7 @@ function review(c: Training, action: string) {
         `Across ${sampleLabel(overall)} · ${overall.hits} of ${overall.seen}`,
       );
   }
-  if (!recap && !focus && !saved.lines.length)
+  if (!recap && !focus && !saved.lines.length && !film)
     lines.push("No clear observations");
   const rows: MessageRows = [];
   const from = Math.floor(index / 25) * 25;
@@ -329,8 +391,13 @@ function review(c: Training, action: string) {
   rows.push(
     ...drillLinks(
       c,
-      [practice?.setup ?? (focus && teachingSetup(focus.key)), ...saved.setups],
-      recap?.drill === practice?.setup.i ? undefined : recap?.drill,
+      [
+        practice?.setup ?? (focus && teachingSetup(focus.key)),
+        film?.lead?.card.lesson.ice,
+        ...saved.setups,
+      ],
+      skating?.cue.drill ??
+        (recap?.drill === practice?.setup.i ? undefined : recap?.drill),
     ),
   );
   if (saved.buttons.length) rows.push(row(...saved.buttons));
@@ -346,15 +413,44 @@ function review(c: Training, action: string) {
   rows.push(row(...nav, c.home, c.plan));
   const links = [];
   if (overall) links.push(c.button("review", "Overall", "overall"));
-  if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
+  if (film && c.staff) links.push(c.open("Full review", "team", date.id));
+  else if (scoped.some((f) => f.games.some((g) => g.clips.length)) || recap)
     links.push(c.open("Full review", "review", date.id));
   if (links.length) rows.push(row(...links));
   const replay = c.data.replays?.find((r) => r.game === date.id);
-  if (jersey) rows.push(row(c.open("Watch replay", { ...jersey, replay: 0 })));
-  else if (replay) rows.push(row(c.open("Watch replay", "replays", replay.id)));
+  if (session) {
+    const start = skating?.first.route.at;
+    const at = film?.lead?.jump.at;
+    rows.push(
+      row(
+        c.open("Watch replay", {
+          scrimmage: session.date,
+          ...(jersey && { number: jersey.number }),
+          replay: 0,
+        }),
+        ...(jersey && start !== undefined
+          ? [
+              c.open(`Skating · ${filmClock(Math.floor(start))}`, {
+                ...jersey,
+                replay: start,
+              }),
+            ]
+          : []),
+        ...(at !== undefined
+          ? [
+              c.open(`Team · ${filmClock(Math.floor(at))}`, {
+                scrimmage: session.date,
+                replay: at,
+              }),
+            ]
+          : []),
+      ),
+    );
+  } else if (replay)
+    rows.push(row(c.open("Watch replay", "replays", replay.id)));
   if (facts?.chart) rows.push(row(facts.chart));
   const reply = c.page(title, lines, rows);
-  reply.data.flags |= replay ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);
+  reply.data.flags |= replay || session ? SUPPRESS_EMBEDS : (facts?.flags ?? 0);
   return reply;
 }
 

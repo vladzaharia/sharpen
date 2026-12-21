@@ -18,7 +18,9 @@ import { recordingFocus } from "./discord-focus";
 import { lesson } from "./discord-library";
 import { discordFilmFacts } from "./discord-review";
 import { shirtColors } from "./replay-print";
+import { reviewHistory } from "./review-summary";
 import { chapterCount, scrimmageResources } from "./scrimmage-resources";
+import { teamStory } from "./scrimmage-review";
 import type { Scrimmage, ScrimmageSkater } from "./scrimmage-types";
 import {
   onIceJerseys,
@@ -188,7 +190,9 @@ function resources(
     [
       `**${escapeMarkdown(card.title)}** · ${option.description}`,
       during ? `During your reported shift ${shift}` : "",
+      card.scene ? escapeMarkdown(card.scene.read) : "",
       `**Cue** ${escapeMarkdown(cue)}`,
+      card.scene ? escapeMarkdown(card.scene.limit) : "",
       `**OnIce** · ${drill.title} · ${drill.minutes} min · ${drill.players}`,
       escapeMarkdown(target),
       move ? `**TrainAway** · ${move.title} · ${awayFocus}` : "",
@@ -240,6 +244,7 @@ function scrimmage(
     `${textEmoji("rink")} ${escapeMarkdown(s.rink)} · ${clock(s.startsAt)} to ${clock(s.endsAt)} Pacific`,
     `${textEmoji("pos_s")} ${counted(s.skaters.length, "skater")} · ${filmClock(s.endsAt - s.startsAt)} of play · ${s.offensive}% of skater time in the offensive zone`,
     `${textEmoji("stat_goal")} **Video score** vs ${escapeMarkdown(s.opponent)} · ${scored} for · ${goals.length - scored} against`,
+    !selected ? escapeMarkdown(teamStory(s).text) : "",
     study.summary,
     selected
       ? `**${selected.label}** · ${selected.description}`
@@ -280,7 +285,8 @@ function scrimmage(
       c.home,
     ),
   ];
-  if (replay) rows.push(row(replay));
+  if (replay)
+    rows.push(row(replay, c.open("Team review", "team", scrimmageKey(s.date))));
   const page = c.page(`Scrimmage · ${day(s)}`, lines, rows);
   if (replay) page.data.flags |= SUPPRESS_EMBEDS;
   return page;
@@ -321,6 +327,12 @@ function skater(
   const name =
     person && c.data.scrimmages?.roster?.find((r) => r.id === person)?.name;
   const mine = !c.staff && s.myNumber === p.number;
+  const review =
+    mine &&
+    reviewHistory(c.data, false)?.find(
+      (r) =>
+        r.gameId === scrimmageKey(s.date) && r.personId === c.actor.personId,
+    );
   const version = mine && c.data.reviewVersions?.[scrimmageKey(s.date)];
   const color = mine && s.myColor !== undefined && shirtColors[s.myColor];
   const facts = discordFilmFacts(p, undefined, s.myNumber);
@@ -378,6 +390,9 @@ function skater(
         scrimmage: s.date,
         number: p.number,
       }),
+      ...(review
+        ? [c.button("review", "My review", keyOf(review.gameId))]
+        : []),
     ),
   ];
   const page = c.page(`Skater #${number} · ${day(s)}`, lines, rows);

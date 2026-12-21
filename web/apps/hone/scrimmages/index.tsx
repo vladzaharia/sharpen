@@ -24,6 +24,7 @@ import {
   scrimmageKey,
   skaterChoices,
 } from "../../../../src/team/coaching/scrimmage-types";
+import type { Recap } from "../../../../src/team/coaching/view";
 import { dateLabel } from "../../../team/format";
 import { useHonePages } from "../pages";
 import { type Origin, useOrigin } from "../return";
@@ -49,6 +50,7 @@ type Props = Pick<ResourceProps, "guide" | "resource"> & {
   versions?: Record<string, string>;
   dispute?: ReviewProps["dispute"];
   history: ScrimmageHistory;
+  reviews?: Recap[];
   guild?: string;
   origin?: Origin;
   initialDate?: string;
@@ -121,6 +123,7 @@ export function Scrimmages(props: Props) {
 
 function Workspace({
   history,
+  reviews,
   guild,
   origin,
   guide,
@@ -227,6 +230,21 @@ function Workspace({
     const number = String(skater?.number ?? "");
     const mine = skater !== undefined && session.myNumber === skater.number;
     const id = scrimmageKey(session.date);
+    const player = staff
+      ? session.links?.find(
+          (link) => !link.withheld && link.number === skater?.number,
+        )?.personId
+      : undefined;
+    const personal =
+      (staff ? !!player : mine) &&
+      reviews?.some(
+        (r) =>
+          r.gameId === id &&
+          r.startsAt === session.startsAt &&
+          r.role === "skater" &&
+          r.number === skater?.number &&
+          (!staff || r.personId === player),
+      );
     const version = versions?.[id];
     const review =
       mine && !staff && version && dispute
@@ -341,7 +359,30 @@ function Workspace({
               score={score}
               target={goalHeading}
               {...playback}
-            />
+            >
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  openResource(
+                    {
+                      game: session.date,
+                      detail: number,
+                      followMine: selected.followMine,
+                      resource: selected.resource,
+                    },
+                    personal
+                      ? { page: "review", game: id, player }
+                      : { page: "team", game: id },
+                  )
+                }
+              >
+                {personal
+                  ? staff
+                    ? "Player review"
+                    : "My review"
+                  : "Team review"}
+              </Button>
+            </SessionSummary>
             {skater && (
               <div
                 className="hsc-columns hsc-personal"

@@ -6,6 +6,8 @@ import {
   sharedCounters,
   teamReads,
 } from "../../../../src/team/coaching/reads";
+import { scoring } from "../../../../src/team/coaching/scrimmage-review";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { type Metric, topics } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
 import { ToggleGroup } from "../lesson";
@@ -22,6 +24,7 @@ import {
   scout,
 } from "./model";
 import { GamePicker } from "./personal";
+import { ReviewedPlays, ScrimmageFilm } from "./scrimmage-film";
 import { DrillLink, Plays, type Read, role, ScoutStyles } from "./tactics";
 
 function Bench({ surface, items }: { surface: Surface; items: Read[] }) {
@@ -191,6 +194,17 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
     staff && teamReads(forGame(groupFindings(data.evidence), game))[0];
   const notes = staff ? (data.notes ?? []) : [];
   const dates = gameDates(all);
+  const sessions = data.scrimmages?.sessions ?? [];
+  for (const s of sessions) {
+    const id = scrimmageKey(s.date);
+    if (!dates.some((d) => d.id === id))
+      dates.push({ id, title: "Scrimmage", at: s.startsAt });
+  }
+  const session = game
+    ? sessions.find((s) => scrimmageKey(s.date) === game)
+    : !items.length
+      ? sessions[0]
+      : undefined;
   for (const row of notes)
     if (!dates.some((d) => d.id === row.game))
       dates.push({ id: row.game, title: row.title, at: row.at });
@@ -239,6 +253,8 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
             game={game}
             open={open}
           />
+        ) : session ? (
+          <ScrimmageFilm surface={surface} session={session} showDate={!game} />
         ) : (
           <Empty>No team observations {game ? "for this game." : "yet."}</Empty>
         )}
@@ -247,6 +263,34 @@ export function Team({ surface, game }: { surface: Surface; game?: string }) {
         )}
       </div>
       <div className="hr-stack hs-related">
+        {game && session && (
+          <ReviewedPlays session={session} surface={surface} />
+        )}
+        {!game && sessions.length > 0 && (
+          <section className="hr-tight">
+            <h2>Scrimmage reviews</h2>
+            <RowList
+              label="Scrimmage reviews"
+              cells={{ lead: true, last: true }}
+            >
+              {sessions.map((s) => (
+                <ListRow
+                  key={s.date}
+                  name={`${dayLabel(s.startsAt)} · vs ${s.opponent}`}
+                  lead={<strong>{scoring(s).score}</strong>}
+                  open={
+                    <button
+                      type="button"
+                      onClick={() =>
+                        open({ name: "team", game: scrimmageKey(s.date) })
+                      }
+                    />
+                  }
+                />
+              ))}
+            </RowList>
+          </section>
+        )}
         {selected.length > 0 && (
           <section className="hr-tight">
             <h2>Game notes</h2>

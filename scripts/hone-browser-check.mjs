@@ -189,7 +189,11 @@ async function enter(t, options) {
   if (!options.archive || options.learning) {
     const opener = button(
       page,
-      options.archive && options.learning ? "Watch play" : "Open drill",
+      options.skating
+        ? "My review"
+        : options.archive && options.learning
+          ? "Watch play"
+          : "Open drill",
     );
     await opener.waitFor();
     assert.equal(
@@ -1507,7 +1511,80 @@ async function savedInRally(t, traffic) {
   assert.deepEqual(t.errors, []);
 }
 
+/** @param {Harness} t @param {Traffic} traffic */
+async function skatingReview(t, traffic) {
+  const { page } = t;
+  const back = button(page, "Back");
+  await page
+    .getByText(/toward the middle on 3 shifts across 3 scrimmages/)
+    .waitFor();
+  await page.getByRole("img", { name: /#85 · Cut inside/ }).waitFor();
+  await capture(t, "skating-home");
+  await button(page, "My review").click();
+  await heading(page, "Compare shifts");
+  await capture(t, "skating-overall");
+  const reads = button(page, "Choose a skating read");
+  await reads.click();
+  await page
+    .getByRole("menuitem", { name: "Creating width · 3 shifts" })
+    .click();
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  await button(page, "Watch 0:05").waitFor();
+  await page.getByText(/out toward the boards on 3 shifts across/).waitFor();
+  const gallery = page.getByRole("list", { name: "Recent scrimmages" });
+  await gallery.getByRole("button", { name: /Jan 12/ }).click();
+  await heading(page, "Shifts");
+  await page.getByText("The defender closes on the wall.").waitFor();
+  await capture(t, "skating-date");
+  await reads.click();
+  await page
+    .getByRole("menuitem", { name: "Creating width · 1 shift", exact: true })
+    .click();
+  assert.deepEqual(traffic.replays, []);
+  await button(page, "Watch 0:05").click();
+  await checkAutoplay(page, 5.2);
+  assert.ok(traffic.replays.every((e) => e.id === `scrimmage-${dates[0]}`));
+  await back.click();
+  await heading(page, "Shifts");
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  await button(page, "Team review").click();
+  await heading(page, "Team findings");
+  await page.getByText("The defender closes on the wall.").waitFor();
+  await capture(t, "skating-team");
+  await button(page, "Skaters and goals").click();
+  await heading(page, "Scrimmages");
+  const jersey = page.getByRole("combobox", { name: "Jersey" });
+  assert.equal(await jersey.inputValue(), "");
+  await back.click();
+  await heading(page, "Team findings");
+  await back.click();
+  await heading(page, "Shifts");
+  await back.click();
+  await heading(page, "Compare shifts");
+  await page.getByRole("img", { name: /#85 · Moved wide/ }).waitFor();
+  await back.click();
+  await page
+    .getByRole("list", { name: "My scrimmages" })
+    .getByRole("button", { name: /Jan 12/ })
+    .click();
+  await heading(page, "My review");
+  await button(page, "Report a wrong jersey").click();
+  await button(page, "Hide observations").click();
+  await page.locator(".hone-skate-line").waitFor({ state: "detached" });
+  assert.equal(traffic.writes[0]?.action, "dispute");
+  assert.deepEqual(t.errors, []);
+}
+
 async function runChecks() {
+  if (process.argv.includes("--skating")) {
+    for (const size of sizes)
+      await check(
+        size,
+        { tier: "plus", archive: true, learning: true, skating: true },
+        skatingReview,
+      );
+    return;
+  }
   await check(sizes[0], { tier: "plus", legacyLogs: true }, savedInRally);
   await checkWatch(false);
   await checkWatch(true);
@@ -1521,6 +1598,11 @@ async function runChecks() {
     "Use a local preview.",
   );
   if (!replayOnly) {
+    await check(
+      sizes[2],
+      { tier: "plus", archive: true, learning: true, skating: true },
+      skatingReview,
+    );
     const studyOnly = process.argv.includes("--study");
     for (const size of sizes)
       for (const staff of [false, true])

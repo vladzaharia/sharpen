@@ -225,7 +225,16 @@ function Workspace({ guild, team, staff, picker }: Props) {
       navigate({ page: "review", example });
     },
   };
-  const home = <Hub {...shared} picker={picker} />;
+  const home = (
+    <Hub
+      {...shared}
+      picker={picker}
+      visit={(target) => {
+        leave();
+        navigate(target);
+      }}
+    />
+  );
   const plus = data.plus && data.hone;
   const review = (
     target: Pick<
@@ -397,6 +406,7 @@ function Workspace({ guild, team, staff, picker }: Props) {
       return (
         <Scrimmages
           history={data.scrimmages}
+          reviews={data.reviews}
           guild={data.guildId}
           origin={origin}
           initialFollow={followMine}

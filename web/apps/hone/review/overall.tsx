@@ -8,9 +8,15 @@ import {
   type DateRow,
   forGame,
 } from "../../../../src/team/coaching/reads";
+import {
+  printKey,
+  printLabel,
+} from "../../../../src/team/coaching/replay-print";
 import { overallReview } from "../../../../src/team/coaching/review-coach";
-import { personalSession } from "../../../../src/team/coaching/review-summary";
-import { sessionJersey } from "../../../../src/team/coaching/scrimmage-types";
+import {
+  linkedSession,
+  reviewColor,
+} from "../../../../src/team/coaching/skating-review";
 import {
   type Finding,
   type Metric,
@@ -21,9 +27,11 @@ import { filmFacts } from "../../../../src/team/film-facts";
 import { GameFigures } from "../../../brand/game-figures";
 import { plural } from "../../../team/format";
 import { sampleScope } from "../card";
+import { scoring } from "../scrimmages/score";
 import { drillFor } from "../training-choice";
 import { Drill } from "./findings";
 import type { Subject, Surface } from "./model";
+import { CompareShifts, SkatingAdvice, skatingChoice } from "./skating";
 
 function Trend({
   finding,
@@ -90,10 +98,15 @@ function ByGame({
   const player = subject.kind === "player" ? subject.id : undefined;
   const row = (date: DateRow) => {
     const review = reviews.find((r) => r.gameId === date.id);
-    const session = review && personalSession(surface, review);
+    const session = review && linkedSession(surface, review);
     const jersey =
       review &&
-      (session ? sessionJersey(session, review.number) : `#${review.number}`);
+      printLabel(
+        printKey(
+          review.number,
+          session && reviewColor(surface, session, review),
+        ),
+      );
     const facts = review && filmFacts(review);
     const samples = forGame(findings, date.id);
     const focus = samples.find((f) => f.key === topic) ?? samples[0];
@@ -109,7 +122,8 @@ function ByGame({
             !decision &&
               review.role === "skater" &&
               plural(review.shifts, "shift"),
-            !decision &&
+            !session &&
+              !decision &&
               review.role === "skater" &&
               review.shifts > 1 &&
               facts.longest &&
@@ -118,7 +132,12 @@ function ByGame({
             .filter(Boolean)
             .join(" · ")
         : decision;
-    const name = [when(date.at), !allSessions && date.title]
+    const name = [
+      when(date.at),
+      session
+        ? `vs ${session.opponent} · ${scoring(session).score}`
+        : !allSessions && date.title,
+    ]
       .filter(Boolean)
       .join(" · ");
     const open = () => surface.open({ name: "review", game: date.id, player });
@@ -152,28 +171,37 @@ function ByGame({
 
 export function Overall(props: Props) {
   const { findings, subject, surface, reviews } = props;
-  const { advice, groups } = overallReview(findings, reviews);
+  const {
+    advice,
+    groups,
+    skating: review,
+  } = overallReview(findings, reviews, surface);
+  const skating = skatingChoice(review, surface);
   return (
     <section className="hr-grid hr-overall" aria-label="Overall review">
       <div className="hr-stack">
-        {advice && (
-          <Panel className="hr-advice">
-            {advice.notes.map((note) => (
-              <div key={note.heading} className="hr-tight">
-                <h2>{note.heading}</h2>
-                <p>{note.text}</p>
+        {skating ? (
+          <SkatingAdvice skating={skating} surface={surface} />
+        ) : (
+          advice && (
+            <Panel className="hr-advice">
+              {advice.notes.map((note) => (
+                <div key={note.heading} className="hr-tight">
+                  <h2>{note.heading}</h2>
+                  <p>{note.text}</p>
+                </div>
+              ))}
+              <div className="hr-tight hr-rule">
+                <h2>{advice.goalie ? "Next shot" : "Next shift"}</h2>
+                <p>{advice.next}</p>
+                <Drill
+                  drill={advice.drill}
+                  practice={surface.practice}
+                  setup={advice.topic && drillFor(advice.topic)}
+                />
               </div>
-            ))}
-            <div className="hr-tight hr-rule">
-              <h2>{advice.goalie ? "Next shot" : "Next shift"}</h2>
-              <p>{advice.next}</p>
-              <Drill
-                drill={advice.drill}
-                practice={surface.practice}
-                setup={advice.topic && drillFor(advice.topic)}
-              />
-            </div>
-          </Panel>
+            </Panel>
+          )
         )}
         {findings.length > 0 && (
           <section className="hr-tight">
@@ -230,6 +258,7 @@ export function Overall(props: Props) {
             />
           ))}
         <ByGame {...props} topic={advice?.topic} />
+        {skating && <CompareShifts skating={skating} surface={surface} />}
       </div>
     </section>
   );

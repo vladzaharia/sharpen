@@ -1,5 +1,5 @@
 import { ArrowDown, Play } from "lucide-react";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Button } from "../../../../packages/ui/src";
 import type {
   Scrimmage,
@@ -125,7 +125,9 @@ export function SessionSummary({
   target,
   watch,
   busy,
+  children,
 }: Playback & {
+  children?: ReactNode;
   session: Scrimmage;
   score: string;
   target: GoalTarget;
@@ -162,6 +164,7 @@ export function SessionSummary({
           <Play size={17} aria-hidden />
           Watch replay
         </Button>
+        {children}
         {session.goals.length > 0 && (
           <Button
             aria-label="Jump to goals"

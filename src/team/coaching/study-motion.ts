@@ -11,8 +11,16 @@ import { continuous, type LocatedPoint, onSheet } from "./replay-motion";
 import { printColor, printKey, printNumber } from "./replay-print";
 
 import type { PairCoverage } from "./study-shifts";
+import {
+  observeRoute,
+  type Passage,
+  type Reads,
+  type SkatingRead,
+  type WindowFor,
+} from "./study-skating";
 
 export type StudyMotion = {
+  routes?: SkatingRead[];
   jerseys: { number: number; color: number; seconds: number; at: number }[];
   pairs: { a: number; b: number; color: number; seconds: number; at: number }[];
 };
@@ -21,7 +29,12 @@ export const MIN_CONNECTED_SECONDS = 20;
 const second = 1_000_000;
 const jerseyLimit = 160;
 const pairLimit = 1500;
-type Run = { key: number; start: number; last: LocatedPoint };
+type Run = {
+  key: number;
+  start: number;
+  last: LocatedPoint;
+  passage?: Passage;
+};
 type Total = [covered: number, longest: number, midpoint: number];
 type Totals = { size: number; rows: Record<number, Total> };
 
@@ -31,6 +44,7 @@ export type MotionAccumulator = {
   next: number;
   end: number;
   live: Run[];
+  reads?: Reads;
   jerseys: Totals;
   pairs: Totals;
 };
@@ -143,10 +157,13 @@ function advance(
   live: Map<number, Run>,
   found: Map<number, LocatedPoint>,
   coverage?: PairCoverage,
+  window?: WindowFor,
 ) {
+  if (window) state.reads ??= {};
   for (const [key, run] of live) {
     const point = found.get(key);
     if (point && connects(run.last, point)) {
+      if (window && state.reads) observeRoute(state.reads, run, point, window);
       const threshold = run.start + second;
       if (run.last[0] < threshold && point[0] >= threshold)
         qualify(state, run, live);
@@ -159,7 +176,9 @@ function advance(
   }
   // Admit simultaneous starts in a stable order regardless of box order.
   for (const [key, last] of [...found].sort(([a], [b]) => a - b)) {
-    live.set(key, { key, start: last[0], last });
+    const run = { key, start: last[0], last };
+    if (window && state.reads) observeRoute(state.reads, run, last, window);
+    live.set(key, run);
   }
 }
 
@@ -182,6 +201,7 @@ export function addMotion(
   part: ReplayPart,
   ticks: ReplayTick[],
   coverage?: PairCoverage,
+  window?: WindowFor,
 ): void {
   if (part.index < state.next) return;
   if (!state.next && !fullIndex(index)) return;
@@ -209,7 +229,7 @@ export function addMotion(
     for (const [i, tick] of ticks.entries()) {
       const at = start + (tick[5] ?? i * 200_000);
       if (at >= limit || at >= state.end) break;
-      advance(state, live, points(tick[4], at), coverage);
+      advance(state, live, points(tick[4], at), coverage, window);
     }
     if (!following || following.plain || state.end !== limit)
       advance(state, live, new Map(), coverage);
@@ -242,7 +262,9 @@ export function finishMotion(
       coverage,
     );
   }
+  const routes = Object.values(state.reads ?? {});
   return {
+    ...(routes.length && { routes }),
     jerseys: results(state.jerseys).map(({ key, ...time }) => ({
       number: printNumber(key),
       color: printColor(key),

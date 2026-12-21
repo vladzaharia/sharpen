@@ -1,6 +1,7 @@
 import { ArrowRight, ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
+import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
@@ -225,10 +226,25 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     ? (target) => props.openVisit?.(target, leave())
     : undefined;
   const team = reports?.team;
+  const teamDate =
+    allowed &&
+    page.name === "review" &&
+    !reports?.goalies &&
+    !staff &&
+    data.scrimmages?.sessions.some((s) => scrimmageKey(s.date) === page.game)
+      ? page.game
+      : undefined;
   const surface: Surface = {
     data,
     staff,
     reports,
+    skating:
+      page.name === "review"
+        ? {
+            move: page.move,
+            choose: (move) => show({ page: { ...page, move }, top: -1 }),
+          }
+        : undefined,
     busy: props.busy,
     visit,
     replay: visit,
@@ -302,17 +318,31 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
               Coaching <ArrowRight size={16} aria-hidden />
             </Button>
           )}
-          {team && visit && (
+          {teamDate ? (
             <Button
               className="hr-team-link"
               variant="quiet"
-              aria-label={team === "recordings" ? "Team film" : "Team findings"}
-              onClick={() =>
-                visit({ page: "findings", filters: { subject: team } })
-              }
+              aria-label="Team review"
+              onClick={() => open({ name: "team", game: teamDate })}
             >
               Team <ArrowRight size={16} aria-hidden />
             </Button>
+          ) : (
+            team &&
+            visit && (
+              <Button
+                className="hr-team-link"
+                variant="quiet"
+                aria-label={
+                  team === "recordings" ? "Team film" : "Team findings"
+                }
+                onClick={() =>
+                  visit({ page: "findings", filters: { subject: team } })
+                }
+              >
+                Team <ArrowRight size={16} aria-hidden />
+              </Button>
+            )
           )}
         </header>
         {allowed ? (
