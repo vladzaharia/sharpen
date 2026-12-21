@@ -42,7 +42,10 @@ const full = [
   player("a7", "Lee", "21", ["D"], { suspended: true }),
   player("a8", "Jo", "44", ["D"]),
   player("a9", "Dee", "31", ["G"]),
-  player("b1", "Max", "35", ["G"], { hasContact: false, suspended: true }),
+  player("b1", "Max Eichenberger-Hill", "35", ["G"], {
+    hasContact: false,
+    suspended: true,
+  }),
   player("b2", "Ned", "", []),
 ];
 
@@ -132,6 +135,18 @@ export async function run(h, size) {
   await t.page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
   assert.equal(new URL(t.page.url()).searchParams.has("player"), false);
+  await t.page.getByRole("button", { name: /Max Eichenberger-Hill/ }).click();
+  const marked = t.page.getByRole("dialog", { name: "Max Eichenberger-Hill" });
+  await marked.getByRole("button", { name: "Share link" }).waitFor();
+  await marked.getByText("No contact").waitFor();
+  await marked.getByText("Suspended").waitFor();
+  assert.ok(
+    await marked
+      .locator(".gd-sheet-who")
+      .evaluate((who) => who.scrollWidth <= who.clientWidth),
+    "The name and both badges leave room for Share and Close",
+  );
+  await shot(t, "players-shared-marks");
   await t.context.close();
 
   const empty = await open(size);

@@ -133,5 +133,8 @@ export function openInApp(here: URL, userAgent: string) {
     return;
   const app = page.app === "player" ? "stride" : "rally";
   const target = new URL(page.href);
-  return `intent://${target.host}${target.pathname}${target.search}#Intent;scheme=https;package=here.sharpen.${app};S.browser_fallback_url=${encodeURIComponent(page.href)};end`;
+  return {
+    app: page.app,
+    href: `intent://${target.host}${target.pathname}${target.search}#Intent;scheme=https;package=here.sharpen.${app};S.browser_fallback_url=${encodeURIComponent(page.href)};end`,
+  };
 }

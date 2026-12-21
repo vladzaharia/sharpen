@@ -8,15 +8,25 @@ import { appWindow } from "../hosts";
 import { IconButton, Modal, Sheet, toast } from "../ui";
 import { useCurrentPage } from "../use-current-page";
 
+function usePagePath() {
+  const { pathname, searchStr } = useLocation();
+  return pathname + searchStr;
+}
+
 /** A browser on the app's own domain may keep a universal link in the tab. */
+function useHandoff() {
+  const path = usePagePath();
+  if (typeof window === "undefined" || embedded || appWindow()) return;
+  const link = openInApp(new URL(path, location.origin), navigator.userAgent);
+  if (link) return { href: link.href, label: `Open in ${APP_NAMES[link.app]}` };
+}
+
 export function OpenInApp() {
-  const here = new URL(location.href);
-  const page = devicePage(here);
-  const href = openInApp(here, navigator.userAgent);
-  if (!page || !href) return null;
+  const link = useHandoff();
+  if (!link) return null;
   return (
-    <a className="open-in-app" href={href} referrerPolicy="no-referrer">
-      <Smartphone size={16} aria-hidden /> Open in {APP_NAMES[page.app]}
+    <a className="open-in-app" href={link.href} referrerPolicy="no-referrer">
+      <Smartphone size={16} aria-hidden /> {link.label}
     </a>
   );
 }
@@ -24,8 +34,7 @@ export function OpenInApp() {
 /** Installed windows have no address bar. Share only the public destination,
  * even when this install is still using an old app origin. */
 export function SharePage() {
-  const { pathname, searchStr } = useLocation();
-  const page = devicePage(new URL(pathname + searchStr, location.origin));
+  const page = devicePage(new URL(usePagePath(), location.origin));
   const current = useCurrentPage();
   const [manual, setManual] = useState(false);
   if (!page) return null;
@@ -71,25 +80,38 @@ export function SharePage() {
   );
 }
 
-/** A page opened as a sheet covers the app's normal Share button. */
+/** A sheet covers both the installed Share button and the browser app switcher. */
 export function PageSheet({
   as: Layer = Sheet,
   titleContent,
   ...props
 }: ComponentProps<typeof Sheet> & { as?: typeof Sheet }) {
   const installed = typeof window !== "undefined" && !embedded && appWindow();
+  const link = useHandoff();
   return (
     <Layer
       {...props}
       titleContent={
-        installed ? (
+        installed || link ? (
           <div className="page-sheet-title">
             {titleContent || (
               <span className="display" aria-hidden>
                 {props.title}
               </span>
             )}
-            <SharePage />
+            {link ? (
+              <a
+                className="button button--quiet icon-button"
+                href={link.href}
+                aria-label={link.label}
+                title={link.label}
+                referrerPolicy="no-referrer"
+              >
+                <Smartphone size={18} aria-hidden />
+              </a>
+            ) : (
+              <SharePage />
+            )}
           </div>
         ) : (
           titleContent

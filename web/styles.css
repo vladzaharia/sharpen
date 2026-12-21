@@ -1235,6 +1235,11 @@
     min-inline-size: 0;
     gap: var(--space-sm);
   }
+  @container layer-screen (max-width: 16rem) {
+    .page-sheet-title > .icon-button {
+      align-self: start;
+    }
+  }
   .sheet-back-title {
     display: flex;
     align-items: center;

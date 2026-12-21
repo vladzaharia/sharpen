@@ -68,7 +68,8 @@ describe("verified app domains", () => {
       expect(devicePage(here)).toMatchObject({ href, next });
       expect(nativeDestination(app, next)).toBe(next);
       const android = openInApp(here, "Android");
-      expect(android).toBe(
+      expect(android?.app).toBe(app === "stride" ? "player" : "gameday");
+      expect(android?.href).toBe(
         `intent://${href.slice(8)}#Intent;scheme=https;package=here.sharpen.${app};S.browser_fallback_url=${encodeURIComponent(href)};end`,
       );
       // The Safari banner opens the public HTTPS URL itself.

@@ -40,6 +40,10 @@ vi.mock("../../workspace", async (load) => ({
 }));
 vi.mock("@tanstack/react-router", async (load) => ({
   ...(await load<typeof import("@tanstack/react-router")>()),
+  useLocation: () => ({
+    pathname: "/apps/gameday/team/players",
+    searchStr: "?player=old",
+  }),
   useSearch: () => ({
     player: "old",
     game: "old",
