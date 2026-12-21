@@ -14,6 +14,7 @@ import {
   type StudyMotion,
 } from "../src/team/coaching/study-motion";
 import { shiftCoverage } from "../src/team/coaching/study-shifts";
+import { shiftWindow } from "../src/team/coaching/study-skating";
 
 type Mark = Extract<ReplaySpot, { length: 15 }>;
 function mark(
@@ -82,6 +83,146 @@ function study(index: ReplayIndex, maps: ReplayTick[][]) {
   }
   return finishMotion(state);
 }
+describe("Filmed skating routes", () => {
+  const index = replay([
+    { start: 0, seconds: 1 },
+    { start: 1, seconds: 1 },
+  ]);
+  const chart = { number: 0, shiftStarts: [0], shiftSeconds: [2] };
+  const inside = [320, 310, 300, 260, 220, 180, 140, 100, 90, 80];
+  function run(
+    draw: (i: number, p: Mark) => ReplaySpot[] = (_, p) => [p],
+    rows = [chart],
+  ) {
+    let state = newMotion();
+    const window = shiftWindow(rows);
+    for (const part of index.parts) {
+      const map = series(5, (j) => {
+        const i = part.index * 5 + j;
+        const p = mark();
+        p[6] = inside[i] ?? 0;
+        return draw(i, p);
+      });
+      expect(validReplayMap(map, part)).toBe(true);
+      addMotion(state, index, part, map, undefined, window);
+      state = restore(state);
+    }
+    return finishMotion(state);
+  }
+
+  it("keeps the exact consecutive positions of #0 across a part and a restart without affecting pair totals", () => {
+    expect(run()).toMatchObject({
+      routes: [
+        {
+          number: 0,
+          color: 14,
+          at: 0,
+          end: 1.8,
+          shift: 1,
+          move: "inside",
+          line: inside.map((y) => [0, y]),
+        },
+      ],
+      pairs: [],
+      jerseys: [{ seconds: 1.8 }],
+    });
+    expect(
+      run((i, p) => {
+        p[6] = -(inside[9 - i] ?? 0);
+        return [p];
+      }).routes?.[0]?.move,
+    ).toBe("wide");
+    expect(
+      run((i, p) => {
+        p[6] = 0;
+        p[5] = Math.max(-299, Math.min(299, (i - 4.5) * 83));
+        return [p];
+      }).routes,
+    ).toBeUndefined();
+    // A complete crossing of the neutral zone requires sustained endpoints.
+    const [part] = replay([{ start: 0, seconds: 3 }]).parts;
+    expect.assert(part);
+    const state = newMotion();
+    addMotion(
+      state,
+      replay([part]),
+      part,
+      series(15, (i) => {
+        const p = mark();
+        p[5] = Math.max(-315, Math.min(315, (i - 7) * 68));
+        return [p];
+      }),
+      undefined,
+      shiftWindow([{ ...chart, shiftSeconds: [3] }]),
+    );
+    expect(finishMotion(state).routes).toMatchObject([
+      { move: "through", color: 14, number: 0 },
+    ]);
+  });
+
+  it("rejects a gap, a changed tracking id, one-way link, ambiguous digits, an uncertain color, an unlocated skate or a teleport", () => {
+    const failures: ((p: Mark) => ReplaySpot[])[] = [
+      (p) => {
+        p[14] = null;
+        return [p];
+      },
+      (p) => {
+        p[9] = 0;
+        p[12] = 0;
+        return [p];
+      },
+      (p) => [p, mark(0, 14, 2, 0, 0)],
+      (p) => [p, mark(0, 0, 2, 0, 0)],
+      (p) => {
+        p[7] = 1;
+        return [p];
+      },
+      (p) => {
+        p[6] = null;
+        p[5] = null;
+        return [p];
+      },
+      (p) => {
+        p[5] = 900;
+        return [p];
+      },
+    ];
+    for (const change of failures)
+      expect(run((i, p) => (i === 5 ? change(p) : [p])).routes).toBeUndefined();
+    expect(
+      run((i, p) => {
+        if (i >= 5) p[0] = 3;
+        return [p];
+      }).routes,
+    ).toBeUndefined();
+    expect(
+      run((i, p) => {
+        if (i === 4) p[13] = 0;
+        return [p];
+      }).routes,
+    ).toBeUndefined();
+    expect(run((_, p) => [p, mark(0, 4, 2)]).routes?.length).toBe(1);
+    expect(
+      run((i, p) => {
+        if (i === 2) p[6] = 265;
+        return [p];
+      }).routes,
+    ).toBeUndefined();
+  });
+
+  it("never combines intervals or attributes an endpoint at a shift change", () => {
+    for (const rows of [
+      [],
+      [chart, chart],
+      [{ ...chart, shiftSeconds: [1.8] }],
+      [{ ...chart, shiftStarts: [0.1] }],
+      [{ number: 0, shiftStarts: [0, 1], shiftSeconds: [1, 1] }],
+      [{ number: 0, shiftStarts: [0, 1], shiftSeconds: [2, 1] }],
+      [{ number: 0, shiftStarts: [0, 1], shiftSeconds: [2] }],
+    ])
+      expect(run(undefined, rows).routes).toBeUndefined();
+  });
+});
 describe("Shift boundaries on simultaneous sightings", () => {
   const index = replay([
     { start: 0, seconds: 10 },

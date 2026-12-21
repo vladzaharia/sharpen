@@ -15,7 +15,7 @@ import {
   initReviewedFrames,
   initSweaterColors,
 } from "./coaching/storage";
-import { initStudies } from "./coaching/study-store";
+import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -1986,4 +1986,5 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       sql.exec(confirmedScrimmages(scrimmageEligible, "scrimmage_assignments"));
     },
   },
+  { name: "team-0063-scrimmage-reviews", run: refreshScrimmageReviews },
 ];

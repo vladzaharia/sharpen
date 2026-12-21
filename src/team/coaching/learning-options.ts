@@ -8,6 +8,7 @@ import { highlightLesson, playLesson, topicLesson } from "./lessons";
 import { decisionExample, lessons, trainingPosition } from "./practice-reads";
 import { groupFindings, scoutReads, sharedCounters, teamReads } from "./reads";
 import { highlightNames } from "./replay-highlights";
+import { reportedShift } from "./scrimmage-types";
 import type { Book } from "./study-library";
 import { digest } from "./study-library";
 import { type ClipMarker, type Finding, isRisk, topics } from "./topics";
@@ -128,13 +129,7 @@ function report(r: Recap): Opportunity | undefined {
 function onShift(book: Book, at: number, staff: boolean) {
   const s = book.session;
   if (staff || !s || s.myNumber === undefined) return;
-  const skater = s.skaters.find((p) => p.number === s.myNumber);
-  if (!skater) return;
-  const windows = skater.shiftStarts.flatMap((start, i) => {
-    const duration = skater.shiftSeconds[i];
-    return duration && start <= at && at < start + duration ? [i + 1] : [];
-  });
-  return windows.length === 1 ? windows[0] : undefined;
+  return reportedShift(s, s.myNumber, at);
 }
 
 export function studyCards(book: Book, staff: boolean) {
@@ -174,6 +169,7 @@ function* studyMoments(book: Book, staff: boolean): Generator<Opportunity> {
         yield {
           id: keyOf(id, edition, "play", p.index, p.at),
           source: "play",
+          ...(p.scene && { scene: p.scene }),
           title: p.title,
           role: "skater",
           lesson,

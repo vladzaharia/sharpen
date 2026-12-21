@@ -1,6 +1,7 @@
 import { directReplay } from "./replay-parent";
 import { recordingChanged } from "./scrimmage-sweaters";
 import { hasRecording } from "./storage";
+import { newMotion } from "./study-motion";
 
 type Sql = Pick<SqlStorage, "exec">;
 
@@ -85,6 +86,17 @@ const accessible = `FROM hone_studies s JOIN team_hone h ON h.team_id=s.team_id
   WHERE h.enabled=1 AND h.plus_enabled=1 AND h.plus_granted=1
     AND NOT EXISTS (SELECT 1 FROM server_hone WHERE id=1 AND enabled=0)`;
 export const activeStudy = `${accessible} AND s.status='queued'`;
+// Upgrade only the dated archive. Keep the current edition, cues, colors
+// and pairs available until its next complete, inventory-checked snapshot.
+export function refreshScrimmageReviews(sql: Sql) {
+  sql.exec(
+    `UPDATE hone_studies SET cursor=0, progress=?, check_at=1, lease=lease+1
+      WHERE status='ready' AND source LIKE 'scrimmage-%' AND inventory IS NOT NULL`,
+    JSON.stringify(newMotion()),
+  );
+  sql.exec(`UPDATE hone_studies SET cursor=0, progress=NULL, lease=lease+1
+    WHERE status='queued' AND source LIKE 'scrimmage-%' AND cursor>0`);
+}
 export const checkStudy = `${accessible} AND s.check_at IS NOT NULL AND s.status IN ('ready','skipped')`;
 export function hasStudies(sql: Sql) {
   return (

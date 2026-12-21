@@ -206,7 +206,7 @@ async function handle(request: Interaction): Promise<Page> {
       handle(press(user, id(label), options(label)[index]?.value)),
   };
 }
-async function archive(id = userId) {
+async function training(id = userId) {
   const staff = id === captain || id === alternate;
   const command = await handle(
     interaction({
@@ -215,8 +215,10 @@ async function archive(id = userId) {
     }),
   );
   const hub = await command.click("Training");
-  const view = staff ? await hub.click("Group ice") : hub;
-  return view.click("Scrimmages");
+  return staff ? hub.click("Group ice") : hub;
+}
+async function archive(id = userId) {
+  return (await training(id)).click("Scrimmages");
 }
 function link(
   page: Page,
@@ -246,6 +248,47 @@ function refused(page: Page) {
 }
 
 describe("Team resources from private Discord scrimmages", () => {
+  it("shows a dated review and keeps team plays separate from the player's own shifts", async () => {
+    const scene = {
+      focus: "Check the middle",
+      read: "There is an outlet below the puck.",
+      limit: "The next pass is off camera.",
+    };
+    await db((sql) =>
+      publish(sql, date, { plays: [{ ...play, scene }], highlights: [] }),
+    );
+    for (const id of [userId, captain, alternate]) {
+      const staff = id !== userId;
+      const hub = await training(id);
+      const review = await hub.click(staff ? "Team review" : "My review");
+      expect(review.text).toContain(scene.read);
+      expect(review.text).toContain(play.cue);
+      expect(review.text).toContain("Team film · 1–0");
+      expect(review.text).not.toMatch(/No clear observations|Other date/);
+      expect(review.text.includes("During your reported shift 1")).toBe(!staff);
+      link(review, "Team · 0:31", staff, {
+        section: "scrimmages",
+        game: date,
+        replay: "31.625",
+      });
+      link(review, "Full review", staff, {
+        section: staff ? "team" : "review",
+        game: `scrimmage-${date}`,
+      });
+      if (staff) {
+        const earlierReview = await review.choose(1, "Choose a game");
+        expect(earlierReview.text).not.toContain(scene.read);
+        expect(earlierReview.url("Watch replay").searchParams.get("game")).toBe(
+          earlier,
+        );
+      }
+    }
+    const chart = await archive();
+    const mine = await chart.choose(0, "Choose a jersey");
+    expect((await mine.click("My review")).text).toContain(scene.read);
+    expect((await training(peer)).has("My review")).toBe(false);
+  });
+
   for (const [role, id] of [
     ["player", userId],
     ["captain", captain],
