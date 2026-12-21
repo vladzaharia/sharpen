@@ -15,6 +15,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.provider.AlarmClock;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.widget.TextView;
@@ -280,8 +281,21 @@ public class DeviceBridgeTest {
         scenario = ActivityScenario.launch(MainActivity.class);
         scenario.onActivity(activity -> shell = (Shell) activity);
         assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
-        scenario.onActivity(activity -> activity.rendererGone(activity.findViewById(R.id.web)));
-        drain();
+        // Rally updates the legacy copy on its first read. The change listener
+        // can schedule a second read after drain's marker, so wait for the card.
+        CountDownLatch rendered = new CountDownLatch(1);
+        scenario.onActivity(activity -> {
+            View card = activity.findViewById(R.id.offline_game);
+            card.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override public void onGlobalLayout() {
+                    if (!card.isShown()) return;
+                    card.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    rendered.countDown();
+                }
+            });
+            activity.rendererGone(activity.findViewById(R.id.web));
+        });
+        assertTrue(rendered.await(15, TimeUnit.SECONDS));
         scenario.onActivity(activity -> {
             assertTrue(activity.findViewById(R.id.offline_game).isShown());
             assertFalse(activity.findViewById(R.id.problem).isShown());
