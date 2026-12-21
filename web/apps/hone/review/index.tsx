@@ -1,6 +1,6 @@
-import { ChevronLeft } from "lucide-react";
+import { ArrowRight, ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Empty, IconButton } from "../../../../packages/ui/src";
+import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { stopPlayback } from "../lesson";
 import { Film } from "./findings";
 import { JerseyDispute } from "./jersey-dispute";
@@ -128,6 +128,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
   );
   const [pending, ask] = useState<ReturnType<typeof personalGame>>();
   const { page } = view;
+  const reports = allowed && page.name === "review" ? props.reports : undefined;
 
   useLayoutEffect(() => {
     const element = root.current;
@@ -162,7 +163,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         ? Array.from(buttons).indexOf(document.activeElement)
         : undefined;
     return {
-      page: returnPage(page, data, staff),
+      page: returnPage(page),
       top: element?.closest(".app-page")?.scrollTop ?? 0,
       focus,
     };
@@ -194,55 +195,96 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     };
   }
 
+  function leave() {
+    stopPlayback();
+    return {
+      scope: reviewScope(props),
+      history: stack.current,
+      current: capture(),
+    };
+  }
+  const visit: Surface["visit"] = props.openVisit
+    ? (target) => props.openVisit?.(target, leave())
+    : undefined;
+  const team = reports?.team;
   const surface: Surface = {
     data,
-    learn: props.openFocus
-      ? (detail) => {
-          stopPlayback();
-          props.openFocus?.(detail, {
-            scope: reviewScope(props),
-            history: stack.current,
-            current: capture(),
-          });
-        }
-      : undefined,
     staff,
-    replay: props.openReplay
-      ? (target) => {
-          stopPlayback();
-          props.openReplay?.(target, {
-            scope: reviewScope(props),
-            history: stack.current,
-            current: capture(),
-          });
-        }
-      : undefined,
-    practice: (drill, detail) => {
-      stopPlayback();
-      practice(drill, detail, {
-        scope: reviewScope(props),
-        history: stack.current,
-        current: capture(),
-      });
-    },
+    reports,
+    busy: props.busy,
+    visit,
+    replay: visit,
+    learn: visit ? (detail) => visit({ page: "focus", detail }) : undefined,
+    practice: (drill, detail) => practice(drill, detail, leave()),
     open,
     report,
-    select: (page) => show({ page, top: -1 }),
+    select(next) {
+      // The game picker can return to the overview that opened this row.
+      // Keep focus on the picker and avoid a second copy of that visit.
+      const prior = stack.current.at(-1)?.page;
+      if (
+        next.name === "review" &&
+        prior?.name === "review" &&
+        prior.player === next.player &&
+        prior.game === next.game
+      )
+        stack.current = stack.current.slice(0, -1);
+      show({ page: next, top: -1 });
+    },
   };
   return (
     <div className="app-content hone-review" ref={root} tabIndex={-1}>
       <link rel="stylesheet" href={styles} precedence="hone-review" />
-      <header className="hr-heading">
-        <IconButton label="Back" variant="quiet" onClick={back}>
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
-        <h1>{allowed ? title(page, staff) : "Game review"}</h1>
-      </header>
-      {allowed ? (
-        screen(page, surface, clip)
-      ) : (
-        <Empty>Review unavailable</Empty>
-      )}
+      <fieldset className="hr-content" disabled={props.busy}>
+        <header className="hr-heading">
+          <IconButton label="Back" variant="quiet" onClick={back}>
+            <ChevronLeft size={22} aria-hidden />
+          </IconButton>
+          <h1>
+            {reports?.goalies
+              ? "Goalie review"
+              : allowed
+                ? title(page, staff)
+                : "Game review"}
+          </h1>
+          {reports?.goalies && page.name === "review" && visit && (
+            <Button
+              className="hr-team-link"
+              variant="quiet"
+              aria-label="Goalie coaching"
+              onClick={() =>
+                visit({
+                  page: "coaching",
+                  detail: "goalie",
+                  filters: {
+                    subject: page.player ? `player-${page.player}` : "personal",
+                    game: page.game,
+                  },
+                })
+              }
+            >
+              Coaching <ArrowRight size={16} aria-hidden />
+            </Button>
+          )}
+          {team && visit && (
+            <Button
+              className="hr-team-link"
+              variant="quiet"
+              aria-label={team === "recordings" ? "Team film" : "Team findings"}
+              onClick={() =>
+                visit({ page: "findings", filters: { subject: team } })
+              }
+            >
+              Team <ArrowRight size={16} aria-hidden />
+            </Button>
+          )}
+        </header>
+        {allowed ? (
+          screen(page, surface, clip)
+        ) : (
+          <Empty>Review unavailable</Empty>
+        )}
+      </fieldset>
       {pending && (
         <JerseyDispute
           pending={pending}

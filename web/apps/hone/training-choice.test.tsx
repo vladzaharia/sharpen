@@ -161,7 +161,6 @@ describe("Training home", () => {
           send={noSave}
           filters={filters}
           change={nothing}
-          coach={nothing}
           onBack={nothing}
         />,
       );

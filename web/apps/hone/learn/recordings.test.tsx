@@ -7,7 +7,8 @@ import {
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { Finding } from "../../../../src/team/coaching/topics";
 import { filmDrill, filmPlan } from "../../../../src/team/film-plan";
-import { Reports } from "./reports";
+import { ReviewSurface } from "../review";
+import { Learn } from "./index";
 import type { Props } from "./types";
 
 vi.hoisted(() => {
@@ -102,7 +103,6 @@ function props(sessions: Scrimmage[], staff = false): Props {
     onBack: vi.fn(),
     examples: vi.fn(),
     change: vi.fn(),
-    coach: vi.fn(),
     send: vi.fn(),
     data: {
       team: "t",
@@ -130,8 +130,30 @@ function props(sessions: Scrimmage[], staff = false): Props {
   };
 }
 
+vi.mock("./learn.css?url", () => ({ default: "/learn.css" }));
+vi.mock("../practice/practice.css?url", () => ({ default: "/practice.css" }));
+vi.mock("../review/review.css?url", () => ({ default: "/review.css" }));
+vi.mock("../lesson/lesson.css?url", () => ({ default: "/lesson.css" }));
+
 function html(p: Props) {
-  return renderToStaticMarkup(<Reports {...p} heading={<h1>Title</h1>} />);
+  return renderToStaticMarkup(
+    <Learn
+      {...p}
+      review={(target) => (
+        <ReviewSurface
+          {...target}
+          start="review"
+          busy={p.busy}
+          staff={p.staff}
+          onBack={p.onBack}
+          openVisit={vi.fn()}
+          practice={vi.fn()}
+          clip={vi.fn()}
+          dispute={vi.fn()}
+        />
+      )}
+    />,
+  );
 }
 
 describe("Findings and coaching from team film", () => {
@@ -152,7 +174,9 @@ describe("Findings and coaching from team film", () => {
         },
       ];
       const screen = html(p);
-      expect(screen).toContain("<h1>Title</h1>");
+      expect(screen).toContain(
+        staff ? "<h1>Findings</h1>" : "<h1>Team film</h1>",
+      );
       expect(screen).toContain('aria-label="Scrimmages"');
       expect(screen.indexOf("Jan 6")).toBeLessThan(screen.indexOf("Jan 1"));
       expect(screen.match(/7 teaching plays · 6 highlights/g)).toHaveLength(6);
@@ -196,7 +220,14 @@ describe("Findings and coaching from team film", () => {
       p.data.reviews = [recap(b), recap(a)];
       p.filters = { subject: "personal", game: scrimmageKey(a.date) };
       const screen = html(p);
-      expect(screen).toContain("#0 · 1:20 on ice · 2 shifts");
+      if (page === "coaching")
+        expect(screen).toContain("#0 · 1:20 on ice · 2 shifts");
+      else {
+        expect(screen).toContain("Jersey 0");
+        expect(screen).toContain("Video estimates");
+        expect(screen).toContain("1:20");
+        expect(screen).not.toContain("Overall review");
+      }
       expect(screen).toContain("My review");
       expect(screen).toContain("Team film");
       expect(screen).toContain("During your shift 1");
@@ -230,7 +261,16 @@ describe("Findings and coaching from team film", () => {
         );
       }
       expect(screen).not.toContain("Jan 11");
-      expect(screen).toContain("Jan 13 · Outlet on 2030-01-13");
+      if (page === "coaching")
+        expect(screen).toContain("Jan 13 · Outlet on 2030-01-13");
+      else {
+        expect(screen).toContain("Overall review");
+        expect(screen).toContain("Recent scrimmages");
+        expect(screen).toContain("2:40");
+        expect(screen).not.toMatch(
+          /Video estimates|Outlet on|During your shift|Watch 0:12/,
+        );
+      }
     },
   );
   it("keeps an expired subject, recording or goalie selection out of team film", () => {
@@ -247,9 +287,38 @@ describe("Findings and coaching from team film", () => {
     p.page = "coaching";
     expect(html(p)).toContain("No goalie footage reviewed.");
     p.page = "goalies";
-    expect(html(p)).toBe("<h1>Title</h1>");
+    expect(html(p)).toContain("<h1>Goalie review</h1>");
+    expect(html(p)).not.toMatch(/Watch|Team film|video estimates/i);
   });
 
+  it("keeps a skater’s other games out of the dedicated goalie review", () => {
+    const skater = scrimmage(6, 0);
+    const p = props([skater]);
+    const r = recap(skater);
+    const goalie = {
+      ...r,
+      kind: "game",
+      gameId: "net",
+      title: "Owls",
+      role: "goalie" as const,
+      number: 12,
+      seconds: 1854,
+    };
+    const plan = filmPlan([goalie]);
+    p.data.reviews = [r, { ...goalie, plan, drill: filmDrill(plan) }];
+    p.page = "goalies";
+    const all = html(p);
+    expect(all).toContain("Goalie review");
+    expect(all).toContain("Overall review");
+    expect(all).toContain("30:54");
+    expect(all).not.toMatch(/1:20|Scrimmage|Next shift|Shift chart|Jersey 0/);
+    p.filters = { game: r.gameId };
+    expect(html(p)).toContain("Recording unavailable.");
+    p.filters = { game: "net" };
+    const selected = html(p);
+    expect(selected).toContain("Jersey 12");
+    expect(selected).not.toMatch(/Overall review|Jersey 0|Shift chart/);
+  });
   it("offers the team archive first in Rally without applying a roster or viewer number", () => {
     const s = scrimmage(6, 0);
     const p = props([s], true);
@@ -352,7 +421,9 @@ describe("Findings and coaching from team film", () => {
     expect(html(p)).not.toContain("Replay ·");
     for (const key of ["plus", "hone"] as const) {
       p.data[key] = false;
-      expect(html(p)).toBe("<h1>Title</h1>");
+      expect(html(p)).not.toMatch(
+        /Overall|Watch|Team film|7 teaching plays|Replay ·|My review/,
+      );
       p.data[key] = true;
     }
     p.data.scrimmages = undefined;
@@ -369,7 +440,10 @@ describe("Findings and coaching from team film", () => {
         p.data.reviews = reviews;
         const controls = html(p).match(/<(?:button|select)\b[^>]*>/g) ?? [];
         expect(controls.length).toBeGreaterThan(0);
-        for (const control of controls) expect(control).toContain("disabled");
+        if (page === "findings" && reviews.length)
+          expect(html(p)).toMatch(/<fieldset class="hr-content" disabled/);
+        else
+          for (const control of controls) expect(control).toContain("disabled");
       }
     }
   });

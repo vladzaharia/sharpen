@@ -160,6 +160,38 @@ export function checkTeaching(capture) {
     if (!staff) {
       for (const screen of ["Findings", "Coaching"]) {
         await visitHone(page, screen);
+        if (screen === "Findings") {
+          const summary = page.getByRole("region", { name: "Overall review" });
+          await summary.getByText("10:21", { exact: true }).waitFor();
+          assert.match((await summary.textContent()) ?? "", /all 3 scrimmages/);
+          await capture(t, "stride-archive-overall");
+          const picker = page.getByRole("combobox", {
+            name: "Game",
+            exact: true,
+          });
+          await picker.click();
+          await page.getByRole("option", { name: /Jan 12/ }).click();
+          await page
+            .getByRole("heading", { name: "Video estimates" })
+            .waitFor();
+          assert.equal(await summary.count(), 0);
+          assert.match(
+            (await page.locator(".hr-identity").textContent()) ?? "",
+            /Light blue/,
+          );
+          await page
+            .getByRole("button", { name: "Shift chart", exact: true })
+            .click();
+          await page
+            .getByRole("heading", { name: "Scrimmages", exact: true })
+            .waitFor();
+          assert.equal(await jersey.inputValue(), "0");
+          await page.getByRole("button", { name: "Back", exact: true }).click();
+          await page
+            .getByRole("heading", { name: "My review", exact: true })
+            .waitFor();
+          assert.match((await picker.textContent()) ?? "", /Jan 12/);
+        }
         await page
           .getByRole("heading", { name: "Team film", exact: true })
           .waitFor();

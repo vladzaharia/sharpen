@@ -9,6 +9,9 @@
     --review-gap: calc(var(--space-sm) + var(--space-xs));
     font-variant-numeric: tabular-nums;
   }
+  .hone-review .hr-content {
+    display: contents;
+  }
   .hone-review:focus {
     outline: none;
   }
@@ -309,7 +312,7 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: clamp(var(--space), 3cqi, calc(1.5 * var(--space)));
     }
-    .hone-review > .hone-options {
+    .hone-review .hr-content > .hone-options {
       max-inline-size: 32rem;
     }
   }

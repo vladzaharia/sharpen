@@ -86,6 +86,22 @@ const recovery: Coaching = {
 
 const goaliePlans = { goalieSet: angle, hold, reset: recovery };
 
+export function timedShifts(r: Review) {
+  return (
+    r.role === "skater" && !r.estimatedEdges && r.shifts >= 2 && r.seconds > 0
+  );
+}
+
+export function zoneLean({ located, defensive, offensive }: Review) {
+  if (
+    (located === undefined || located >= 50) &&
+    defensive !== undefined &&
+    offensive !== undefined &&
+    Math.abs(defensive - offensive) >= 10
+  )
+    return defensive > offensive ? "defensive" : "offensive";
+}
+
 /** Newest first. On-ice goals describe the unit, never individual saves or mistakes. */
 export function filmPlan(
   history: Review[],
@@ -110,18 +126,12 @@ export function filmPlan(
     );
   }
 
-  const timed = recent.filter(
-    (r) => !r.estimatedEdges && r.shifts >= 2 && r.seconds > 0,
-  );
+  const timed = recent.filter(timedShifts);
   const typical = (r: Review) => Math.round(r.seconds / r.shifts);
   // Timed scrimmage and practice rotations say nothing about missed changes.
   const game =
     !latest.kind || latest.kind === "game" || latest.kind === "playoff";
-  const zones =
-    (latest.located === undefined || latest.located >= 50) &&
-    defensive !== undefined &&
-    offensive !== undefined &&
-    Math.abs(defensive - offensive) >= 10;
+  const zones = zoneLean(latest);
   if (
     game &&
     !latest.estimatedEdges &&
@@ -140,7 +150,7 @@ export function filmPlan(
   }
 
   if (zones) {
-    return defensive > offensive
+    return zones === "defensive"
       ? plan(
           `You spent ${defensive}% of your located time in your end. Look for a chance to start the breakout.`,
           breakout,

@@ -28,7 +28,7 @@ import {
 const rink = fileURLToPath(
   new URL("../public/sharpen-ui-media/breakout.webm", import.meta.url),
 );
-/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
+/** @typedef {{staff?: boolean, tier?: "training" | "plus", theme?: "team" | "app" | "team-light" | "team-dark", archive?:boolean, legacyLogs?:boolean, learning?:boolean, goalie?:boolean, progress?:boolean, jerseyFrames?: boolean, scenario?: "day" | "final" | "quiet-ice"}} Scenario */
 /** @typedef {Awaited<ReturnType<typeof import("./gameday-harness.mjs").open>>} Harness */
 /** @typedef {import("../src/team/coaching/view").HoneData & {guildId:string, csrf:string}} Hub */
 /** @typedef {import("../src/team/coaching/practice-api").PracticeChange} Change */
@@ -234,6 +234,7 @@ function fixture(team, staff, jerseyFrames = false) {
   };
   const review = {
     gameId: recent.id,
+    kind: "game",
     startsAt: recent.at,
     title: recent.title,
     personId: self.id,
@@ -424,6 +425,7 @@ export async function mockHone(
     legacyLogs,
     learning,
     goalie,
+    progress,
     jerseyFrames,
     theme = "app",
     scenario = "day",
@@ -529,6 +531,65 @@ export async function mockHone(
     const plan = filmPlan([r], "goalieSet");
     data.reviews = [{ ...r, plan, drill: filmDrill(plan) }];
   }
+  if (data.plus && progress) {
+    const review = data.reviews?.[0];
+    const latest = data.evidence?.personal[0]?.games[0];
+    assert.ok(review && latest && data.evidence);
+    const games = [
+      latest.title,
+      "Falcons",
+      "Hawks",
+      "Cranes",
+      "Bears",
+      "Wolves",
+    ].map((title, i) => ({
+      ...latest,
+      title,
+      id: i ? `round-${i}` : latest.id,
+      at: latest.at - i * 7 * 86400,
+      seen: 5,
+      unclear: 0,
+      clips: i ? [] : latest.clips,
+    }));
+    const keys = goalie
+      ? /** @type {const} */ (["goalieSet", "hold"])
+      : /** @type {const} */ (["onTime", "touch"]);
+    const reads = keys.map((key, k) => {
+      const rows = games.map((g, i) => {
+        const hits = (k ? [3, 2, 3, 4, 5, 4] : [4, 5, 4, 2, 1, 2])[i] ?? 0;
+        return {
+          ...g,
+          hits,
+          clips: k ? [] : g.clips,
+        };
+      });
+      return {
+        key,
+        games: rows,
+        seen: 30,
+        hits: rows.reduce((sum, g) => sum + g.hits, 0),
+        unclear: 0,
+      };
+    });
+    data.evidence.personal = reads;
+    if (staff)
+      data.evidence.players = [{ id: review.personId, findings: reads }];
+    // Rally receives the three most recent ice-time reports. Older
+    // reviewed decisions can still open the corresponding game.
+    const timed = staff ? games.slice(0, 3) : games;
+    data.reviews = timed.map(({ title, id, at }, i) => {
+      const r = {
+        ...review,
+        title,
+        gameId: id,
+        startsAt: at,
+        seconds: review.seconds + i * 7,
+        official: i ? null : review.official,
+      };
+      const plan = filmPlan([r]);
+      return { ...r, plan, drill: filmDrill(plan) };
+    });
+  }
   if (data.plus && archive) {
     data.next = null;
     data.last = null;
@@ -587,6 +648,7 @@ export async function mockHone(
           personId: self.id,
           name: self.name,
           gameId,
+          kind: "scrimmage",
           title: "Scrimmage",
           startsAt: session.startsAt,
           official: null,

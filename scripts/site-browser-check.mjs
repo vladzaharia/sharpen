@@ -308,9 +308,16 @@ async function checkLinks(page) {
       const heading = (
         section.querySelector("h2") ?? section
       ).getBoundingClientRect();
-      const content = document
-        .getElementById("app-content")
-        .getBoundingClientRect();
+      const scroller = document.getElementById("app-content");
+      const content = scroller.getBoundingClientRect();
+      // A heading can enter the viewport while the previous smooth scroll
+      // still has hundreds of pixels to go. Check the anchor's actual stop
+      // before another click can interrupt it or scroll a link into view.
+      const inset =
+        Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) +
+        Number.parseFloat(getComputedStyle(section).scrollMarginTop);
+      const top = section.getBoundingClientRect().top - content.top;
+      if (Math.abs(top - inset) > 1) return false;
       if (selector === "#mobile-apps") {
         const count = document
           .querySelector("#top .headcount")
