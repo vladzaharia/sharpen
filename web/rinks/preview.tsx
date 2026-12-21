@@ -1,0 +1,155 @@
+import { DoorOpen, Monitor, Shirt } from "lucide-react";
+import { useState } from "react";
+import type { RinkGuide } from "../../src/core/rink-guides";
+import { Route } from "./maps/canvas";
+import { media, type Pin, stopAt } from "./maps/model";
+import { roomDestination, roomMarker, sheetDestination } from "./maps/rooms";
+import { surveys } from "./maps/surveys";
+import { currentRoomName, type DisplayRoom } from "./room";
+
+function rinkLabel(guide: RinkGuide, pin: Pin) {
+  if (guide.id === "iceplex")
+    return (
+      <span>
+        <span className="rg-preview-prefix">Rink </span>
+        {pin.id.slice(1)}
+      </span>
+    );
+  if (guide.id === "everett" || guide.id === "angel")
+    return pin.id === "r2" ? (
+      "Arena"
+    ) : (
+      <span>
+        Comm<span className="rg-preview-prefix">unity</span>
+      </span>
+    );
+  if (guide.sheets.length === 1)
+    return (
+      <span>
+        Ice<span className="rg-preview-prefix"> rink</span>
+      </span>
+    );
+  return pin.text.replace(/ (NHL|200 × 100 ft)$/, "");
+}
+
+/** On the smaller plan keep only the destinations that matter to this visit.
+ * Use the original survey coordinates, including when a route is unknown. */
+export default function Preview({
+  guide,
+  sheet,
+  room,
+  game,
+}: {
+  guide: RinkGuide;
+  sheet?: number;
+  room?: DisplayRoom;
+  game: boolean;
+}) {
+  const { id } = guide;
+  const survey = surveys[id];
+  const drawing = survey.floor.wide;
+  const { width, height, pins, image } = drawing;
+  const door = survey.doors[0];
+  const pad = sheetDestination(guide, sheet);
+  const locker = room && roomDestination(id, survey, room.label);
+  const [pick, select] = useState(locker || pad || door);
+  const place = stopAt(survey.places, pick);
+  const instruction =
+    pick === door ? place.way.steps[0]?.[1] : place.way.steps.at(-1)?.[1];
+  // The adjacent event details already name the assigned room and sheet.
+  // Use the map to locate them. Other targets still show their own name.
+  const locator =
+    pick === locker && /^l\d+$/.test(pick)
+      ? place.hint
+      : pick === pad
+        ? id === "iceplex"
+          ? place.way.steps[0]?.[0]
+          : place.hint
+        : undefined;
+  const roomPin = locker && roomMarker(id, locker);
+  const selected = roomMarker(id, pick);
+  const markers = pins.filter(
+    (p) => p.style === "rink" || p.id === door || p.id === roomPin,
+  );
+  const roomPins = markers.filter((pin) => pin.id === roomPin);
+  // At thumbnail size, prioritize the assigned door or screen when its
+  // touch target would cover the entrance. The full guide keeps both.
+  const crowded = (pin: Pin) =>
+    pin.id === door &&
+    roomPins.some(
+      (other) =>
+        other !== pin &&
+        Math.hypot(pin.x - other.x, pin.y - other.y) < width * 0.2,
+    );
+  return (
+    <figure className="rg-preview" aria-label={`${guide.name} map`}>
+      <div
+        className="rg-preview-plan"
+        style={{ aspectRatio: `${width} / ${height}` }}
+      >
+        {image && <img src={media(image)} alt="" draggable={false} />}
+        <Route drawing={drawing} trace={place.way.path} active={selected} />
+        {markers.map((pin) => {
+          const ice = pin.style === "rink";
+          const assignment = pin.id === roomPin && pin.id !== door;
+          const target = assignment && locker ? locker : pin.id;
+          const name =
+            assignment && room
+              ? currentRoomName(room)
+              : stopAt(survey.places, target).name;
+          return (
+            <button
+              key={`${pin.id}-${pin.x}`}
+              type="button"
+              aria-pressed={pin.id === selected}
+              aria-label={assignment && !room?.label ? pin.label || name : name}
+              data-place={pin.id}
+              data-near-room={crowded(pin) || undefined}
+              data-other-screen={
+                (roomPins.length > 1 &&
+                  assignment &&
+                  pin !== roomPins[sheet === 3 ? 1 : 0]) ||
+                undefined
+              }
+              data-sheet={pad === pin.id || undefined}
+              data-ice={ice || undefined}
+              style={{
+                left: `clamp(var(--edge), ${(pin.x / width) * 100}%, 100% - var(--edge))`,
+                top: `clamp(var(--edge), ${(pin.y / height) * 100}%, 100% - var(--edge))`,
+                width: ice ? `${(pin.width / width) * 100}%` : undefined,
+                height: ice ? `${(pin.height / height) * 100}%` : undefined,
+              }}
+              onClick={() => select(target)}
+            >
+              {ice ? (
+                rinkLabel(guide, pin)
+              ) : assignment ? (
+                pin.style === "room" ? (
+                  pin.text
+                ) : room?.label ? (
+                  <Shirt />
+                ) : (
+                  <Monitor />
+                )
+              ) : (
+                <DoorOpen />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <figcaption className="rg-preview-caption" aria-live="polite">
+        {game && locator ? (
+          <strong>{locator}</strong>
+        ) : game || !instruction ? (
+          <>
+            <strong>{place.name}</strong>
+            {place.hint && <span> · {place.hint}</span>}
+          </>
+        ) : (
+          instruction
+        )}
+      </figcaption>
+    </figure>
+  );
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import {
   matchupName,
   OPPONENT_FALLBACK,
@@ -6,10 +6,17 @@ import {
 } from "../../../src/copy";
 import { gameDateTime } from "../../../src/core/game-clock";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
-import { Sheet } from "../../ui";
-import { CalendarRow, CalendarTime } from "../calendar/row";
-import type { PlayerGameRow } from "./api";
-import { GameDetailsLink } from "./game-link";
+import { gameMatchup } from "../../brand";
+import { GuideLabel } from "../../rinks/report";
+import { usePageDetail } from "../../use-page-search";
+import { useWorkspace } from "../../workspace";
+import { GameOverview } from "../calendar/game-overview";
+import { CalendarRow } from "../calendar/row";
+import { TrainingLink } from "../calendar/training";
+import { CalendarTrip } from "../device/calendar-trip";
+import { PlayerCoach } from "../hone/entry";
+import { type PlayerGameRow, playerKey } from "./api";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   ANSWER_WORDS,
   ClashLine,
@@ -18,6 +25,7 @@ import {
   GuestGame,
   LateControl,
   opponentTeam,
+  ownTeam,
   previousTime,
   ReplyButton,
   ReplyChoices,
@@ -28,9 +36,23 @@ import {
 export const gameMarker = (row: PlayerGameRow) =>
   row.kind === "practice" ? null : opponentTeam(row);
 
-function CalendarGameReply({ row, now }: { row: PlayerGameRow; now: number }) {
-  const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+function CalendarGameReply({
+  row,
+  now,
+  csrf,
+  origin,
+}: {
+  row: PlayerGameRow;
+  now: number;
+  csrf: string;
+  origin: "schedule" | "home";
+}) {
+  const reply = usePageDetail("replyGame");
+  const { close } = reply;
+  const { guild } = useWorkspace();
+  const scheduled = row.state === "scheduled" && row.startsAt > now;
+  const active = scheduled || row.state === "started";
+  const cancelled = row.state === "cancelled" || row.state === "postponed";
   const { value, busy, answer, stillIn, runningLate, onTime, dialog } =
     useAnswerer(row, "toast", close);
   const local = gameDateTime(now, row.timeZone);
@@ -53,40 +75,81 @@ function CalendarGameReply({ row, now }: { row: PlayerGameRow; now: number }) {
   return (
     <>
       <ReplyButton
-        text={status}
+        text={scheduled ? status : "Details"}
         late={!!late}
         label={`${subject}, ${date}`}
-        open={() => setOpen(true)}
+        open={() => reply.open(row.id)}
       />
-      {open && (
-        <Sheet title={subject} busy={busy !== null} onClose={close}>
-          <div>
-            <strong>{date}</strong>
-            <CalendarTime
+      {reply.value === row.id && (
+        <GameOverview
+          kind={row.kind}
+          matchup={gameMatchup({
+            team: ownTeam(row),
+            opponent: gameMarker(row),
+            home: row.home,
+            status: row.state,
+            result: row.result,
+          })}
+          clock={{
+            startsAt: row.startsAt,
+            endsAt: row.endsAt,
+            timeZone: row.timeZone,
+          }}
+          now={now}
+          jersey={row.jersey}
+          rink={row.rink}
+          place={row.place}
+          busy={busy !== null}
+          close={close}
+          context={{
+            guild,
+            gameId: row.id,
+            team: row.teamName,
+            csrf,
+            room: row.room,
+            scheduleRoom: active ? null : undefined,
+            refresh: [playerKey(guild)],
+          }}
+          guide={
+            <GameDetailsLink
+              gameId={row.id}
+              origin={origin}
+              venue
+              className="button button--secondary"
+            >
+              <GuideLabel />
+            </GameDetailsLink>
+          }
+          footer={
+            scheduled && (
+              <ReplyChoices
+                value={value}
+                busy={busy !== null}
+                reconfirm={row.reconfirm}
+                answer={(status) =>
+                  void (row.reconfirm && value === status && status !== "out"
+                    ? stillIn()
+                    : answer(status))
+                }
+              />
+            )
+          }
+        >
+          {scheduled && (
+            <CalendarTrip
+              gameId={row.id}
               startsAt={row.startsAt}
               endsAt={row.endsAt}
-              timeZone={row.timeZone}
             />
-            {row.place && <p>{row.place}</p>}
-          </div>
-          {row.reconfirm && (
+          )}
+          {row.reconfirm && scheduled && (
             <span>
               <GameStatusBadge row={row} />
             </span>
           )}
-          <WaitlistLine row={row} />
-          <ClashLine row={row} />
-          <ReplyChoices
-            value={value}
-            busy={busy !== null}
-            reconfirm={row.reconfirm}
-            answer={(status) =>
-              void (row.reconfirm && value === status && status !== "out"
-                ? stillIn()
-                : answer(status))
-            }
-          />
-          {lateOpen && (
+          {active && <WaitlistLine row={row} />}
+          {scheduled && <ClashLine row={row} />}
+          {scheduled && lateOpen && (
             <LateControl
               row={row}
               busy={busy !== null}
@@ -94,8 +157,25 @@ function CalendarGameReply({ row, now }: { row: PlayerGameRow; now: number }) {
               onTime={onTime}
             />
           )}
+          <div className="calendar-options">
+            <GameDetailsLink
+              className="calendar-next"
+              gameId={row.id}
+              origin={origin}
+            >
+              <span>
+                {row.kind === "practice" ? "Practice details" : "Game details"}
+                {row.spot && <small>{row.spot}</small>}
+              </span>
+              <ChevronRight size={17} aria-hidden />
+            </GameDetailsLink>
+            {!cancelled && <PlayerCoach row={row} />}
+            {!cancelled && row.kind === "practice" && (
+              <TrainingLink teamId={row.teamId} ended={!active} />
+            )}
+          </div>
           {dialog}
-        </Sheet>
+        </GameOverview>
       )}
     </>
   );
@@ -104,10 +184,12 @@ function CalendarGameReply({ row, now }: { row: PlayerGameRow; now: number }) {
 export function CalendarGame({
   row,
   now,
+  csrf,
   origin = "schedule",
 }: {
   row: PlayerGameRow;
   now: number;
+  csrf: string;
   origin?: "home" | "schedule";
 }) {
   const practice = row.kind === "practice";
@@ -122,6 +204,7 @@ export function CalendarGame({
       team={row.teamName}
       marker={gameMarker(row)}
       place={row.place}
+      placeAction={gamePlaceLink(row, origin)}
       now={now}
       link={(contents) => (
         <GameDetailsLink gameId={row.id} origin={origin}>
@@ -129,7 +212,9 @@ export function CalendarGame({
         </GameDetailsLink>
       )}
       action={
-        scheduled && !row.guest && <CalendarGameReply row={row} now={now} />
+        !row.guest && (
+          <CalendarGameReply row={row} now={now} csrf={csrf} origin={origin} />
+        )
       }
     >
       {row.previousStartsAt && <s>{previousTime(row)}</s>}

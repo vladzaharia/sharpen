@@ -245,7 +245,7 @@ async function gamePage({ browser, origin, output }) {
       .getByText(/Check the screens/)
       .first()
       .waitFor();
-    await page.getByRole("link", { name: "Rink guide" }).click();
+    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
     await page
       .locator('.rg-map-pin[data-place="roomArea"][aria-pressed="true"]')
       .first()
@@ -304,11 +304,21 @@ async function gamePage({ browser, origin, output }) {
     await page.getByRole("radio", { name: "Drive", checked: true }).waitFor();
     await page.goBack();
     await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
-    await page.getByRole("link", { name: "Public rink guide" }).click();
-    await page.locator(".rg-map").waitFor();
-    assert.equal(new URL(page.url()).pathname, "/rinks/iceplex");
-    assert.equal(new URL(page.url()).search, "");
-    assert.equal(await page.locator(".rg-game").count(), 0);
+    await click(page, "All Seattle rinks");
+    const browse = page.locator(".rg-browser");
+    await browse
+      .locator(".rg-directory-list")
+      .getByRole("button", { name: /Sno-King Renton/ })
+      .click();
+    await browse.locator(".rg-map").waitFor();
+    const selected = new URL(page.url());
+    assert.equal(selected.pathname, "/apps/player/games/g1");
+    assert.equal(selected.searchParams.get("venue"), "renton");
+    assert.doesNotMatch(selected.search, /LR11|Kim|room|revision/i);
+    assert.equal(await browse.locator(".rg-game").count(), 0);
+    await page.keyboard.press("Escape");
+    await browse.waitFor({ state: "hidden" });
+    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
   } finally {
     await context.close();
   }
@@ -323,7 +333,7 @@ async function guestPage({ browser, origin, output }) {
       route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
     );
     await page.goto(playerUrl(origin, "/games/g1"));
-    await page.getByRole("link", { name: "Rink guide" }).click();
+    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
     await page.locator('[data-place="l3"][aria-pressed=true]').waitFor();
     await page.locator(".rg-game").getByText("Locker room 3").waitFor();
     assert.equal(

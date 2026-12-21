@@ -348,6 +348,10 @@ export function gameRow(
     ...(guest ? { guest } : {}),
     reconfirm,
     rink: row.rink,
+    ...(!guest &&
+      (row.jersey === "dark" || row.jersey === "light") && {
+        jersey: row.jersey,
+      }),
     ...(room && { room }),
     place: playerPlace(row, room, facts.scheduled.get(row.id)),
     // The player still needs their own answer and version to confirm or change it.

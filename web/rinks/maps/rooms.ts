@@ -1,5 +1,10 @@
-import type { RinkGuideId } from "../../../src/core/rink-guides";
+import type { RinkGuide, RinkGuideId } from "../../../src/core/rink-guides";
 import type { Place, Step, Survey } from "./model";
+
+export const sheetDestination = (guide: RinkGuide, sheet?: number) =>
+  sheet && guide.sheets[sheet - 1]
+    ? `r${guide.id === "angel" ? 2 : sheet}`
+    : undefined;
 
 /** Only turn a complete room label into a door. Never pick the first number
  * out of a range, a named room, a sheet or a season. */

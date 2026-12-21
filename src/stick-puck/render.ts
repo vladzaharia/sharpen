@@ -18,7 +18,12 @@ import {
   skaterSpotsLeft,
   spotsLeftShort,
 } from "../copy";
-import { publicRinkPath, scheduleRinkGuide } from "../core/rink-guides";
+import {
+  gameSheet,
+  publicRinkPath,
+  type RinkGuide,
+  scheduleRinkGuide,
+} from "../core/rink-guides";
 import { escapeMarkdown, linkedMessage, webUrl } from "../discord-layout";
 import { textEmoji } from "../emojis";
 import type { Message } from "../protocol";
@@ -110,8 +115,32 @@ export function dropInSpotsLabel(
 }
 
 /** The arena name, with the kind in front when the server gets both kinds in one channel. */
-export const arenaHeading = (week: ArenaWeek) =>
-  week.titled ? `${KIND_NAMES[week.kind]} · ${week.rink.name}` : week.rink.name;
+export const arenaHeading = (week: ArenaWeek, name = week.rink.name) =>
+  week.titled ? `${KIND_NAMES[week.kind]} · ${name}` : name;
+
+/** Everett's two sheets have different entrances even on a one-sheet day. */
+export const showSurface = (rinkId: string, count: number) =>
+  rinkId === "everett" || count > 1;
+
+/** Resolve only the sessions on this part of the post or page of the picker.
+ * Several sheets at one entrance share a guide, with no sheet preselected. */
+export function arenaVenues(week: ArenaWeek, surfaces: (string | undefined)[]) {
+  const guides = new Map<RinkGuide, number | undefined>();
+  for (const surface of new Set(surfaces.length ? surfaces : [undefined])) {
+    const guide = scheduleRinkGuide(week.rink.id, surface);
+    if (!guide) continue;
+    const sheet = gameSheet(guide, week.rink.name, surface);
+    guides.set(
+      guide,
+      guides.has(guide) && guides.get(guide) !== sheet ? undefined : sheet,
+    );
+  }
+  const name =
+    week.rink.id === "everett" && guides.size > 1
+      ? "Everett"
+      : (guides.keys().next().value?.name ?? week.rink.name);
+  return { name, guides };
+}
 
 /** "17 left", "1 left" or "Full"; null without spots. The one place these words are built. */
 export const spotsLabel = (session: Pick<Session, "spots">): string | null =>
@@ -141,7 +170,12 @@ function goingLine(users: string[], goalies: string[] = []): string {
 }
 
 export const BUDGET = { text: 3900, components: 40 } as const;
-type DayBlock = { date: string; key: string; text: string };
+type DayBlock = {
+  date: string;
+  key: string;
+  text: string;
+  surfaces: Set<string | undefined>;
+};
 /** Keep a session together with its spots and names, repeating the date on a continuation. */
 export function dayBlocks(week: ArenaWeek): DayBlock[] {
   if (!loaded(week)) return [];
@@ -166,11 +200,17 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
     const surfaces = new Set(sessions.map((s) => s.surface ?? ""));
     const blocks: DayBlock[] = [];
     const heading = `**${dayLabel(date)}**`;
-    let block = { date, key: date, text: heading };
+    const start = (key: string): DayBlock => ({
+      date,
+      key,
+      text: heading,
+      surfaces: new Set(),
+    });
+    let block = start(date);
     for (const session of sessions) {
       const lines: string[] = [];
       const surface =
-        surfaces.size > 1 && session.surface
+        showSurface(week.rink.id, surfaces.size) && session.surface
           ? ` · ${escapeMarkdown(session.surface)}`
           : "";
       const started = session.startsAt * 1000 <= week.now;
@@ -198,8 +238,9 @@ export function dayBlocks(week: ArenaWeek): DayBlock[] {
         block.text.length + 1 + entry.length > maxText
       ) {
         blocks.push(block);
-        block = { date, key: `${date}/${blocks.length + 1}`, text: heading };
+        block = start(`${date}/${blocks.length + 1}`);
       }
+      block.surfaces.add(session.surface);
       block.text += `\n${entry}`;
     }
     blocks.push(block);
@@ -216,7 +257,12 @@ export function arenaMessage(
   days: string[],
   blocks = dayBlocks(week),
 ): Message | null {
-  const name = escapeMarkdown(arenaHeading(week));
+  const shown = blocks.filter((b) => days.includes(b.key));
+  const venues = arenaVenues(
+    week,
+    shown.flatMap((b) => [...b.surfaces]),
+  );
+  const name = escapeMarkdown(arenaHeading(week, venues.name));
   const link = {
     label: ARENA_SITE,
     url:
@@ -226,18 +272,21 @@ export function arenaMessage(
   };
   const lowest = part === 1;
   // Arena schedules are public. A guide here never names a game or server.
-  const guide = scheduleRinkGuide(week.rink.id);
-  const rows = guide
+  const rows = venues.guides.size
     ? [
         {
           type: 1 as const,
-          components: [
+          components: [...venues.guides].map(([guide, sheet]) =>
             new ButtonBuilder()
               .setStyle(5)
-              .setLabel("Rink guide")
-              .setURL(webUrl(publicRinkPath(guide.id), ""))
+              .setLabel(
+                venues.guides.size > 1
+                  ? `${guide.sheets[0]} guide`
+                  : "Rink guide",
+              )
+              .setURL(webUrl(publicRinkPath(guide.id, sheet), ""))
               .toJSON(),
-          ],
+          ),
         },
       ]
     : [];
@@ -268,7 +317,6 @@ export function arenaMessage(
           GREY,
         )
       : null;
-  const shown = blocks.filter((b) => days.includes(b.key));
   const first = shown[0];
   const last = shown.at(-1);
   if (!first || !last) return null;

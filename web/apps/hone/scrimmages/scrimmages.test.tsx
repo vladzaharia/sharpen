@@ -8,6 +8,7 @@ import type {
   ScrimmageSkater,
 } from "../../../../src/team/coaching/scrimmage-types";
 import { scrimmageFixture } from "../../../../test/scrimmage-fixture";
+import { EventRink } from "../../../rinks/event";
 import { Scrimmages } from "./index";
 
 vi.hoisted(() => {
@@ -33,6 +34,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 
 vi.mock("./scrimmages.css?url", () => ({ default: "/scrimmages.css" }));
 vi.mock("./link.css?url", () => ({ default: "/link.css" }));
+vi.mock("../../../rinks/event", () => ({ EventRink: vi.fn(() => null) }));
 vi.mock("../../../../packages/ui/src", async (original) => {
   const ui = await original<typeof import("../../../../packages/ui/src")>();
   return { ...ui, Button: vi.fn(ui.Button) };
@@ -141,6 +143,36 @@ function watch(label: string) {
 }
 
 describe("Scrimmage reports", () => {
+  it.each([false, true])(
+    "passes only the selected report's verified venue and sheet to the guide (staff %s)",
+    (staff) => {
+      const verified = {
+        ...session("2030-02-10"),
+        venue: "Kraken Community Iceplex",
+        rink: "Virginia Mason Franciscan Health Rink",
+      };
+      const other = session("2030-02-03");
+      const history = { ...fixture(), sessions: [verified, other] };
+      const map = vi.mocked(EventRink);
+      map.mockClear();
+      const html = render({ history, staff, initialDate: verified.date });
+      expect(map).toHaveBeenCalledOnce();
+      expect(map.mock.calls[0]?.[0]).toEqual({
+        rink: verified.venue,
+        surface: verified.rink,
+      });
+      expect(html).not.toContain(verified.rink);
+      map.mockClear();
+      expect(render({ history, staff, initialDate: other.date })).toContain(
+        other.rink,
+      );
+      expect(render({ history, staff, initialDate: "2032-01-04" })).toContain(
+        "Scrimmage unavailable.",
+      );
+      expect(map).not.toHaveBeenCalled();
+    },
+  );
+
   it("opens the viewer's existing profile match without carrying film or team selections", () => {
     const history = { ...fixture(), reviewRoster: true as const };
     const html = render({ history, guild: "server" });

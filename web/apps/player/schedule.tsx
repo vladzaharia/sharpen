@@ -39,6 +39,7 @@ function personalRows(
   zone: string,
   now: number,
   guild: string,
+  csrf: string,
 ) {
   const rows: CalendarItem[] = [];
   for (const item of items) {
@@ -64,7 +65,7 @@ function personalRows(
             : undefined,
         teamId: game.teamId,
         marker: gameMarker(game),
-        row: <CalendarGame row={game} now={now} />,
+        row: <CalendarGame row={game} now={now} csrf={csrf} />,
       });
     } else if (item.type === "event") {
       const { event } = item;
@@ -146,7 +147,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     query.data?.guildId === guild
       ? query.data
       : undefined;
-  const ice = useCalendarIce(guild, { from, to });
+  const ice = useCalendarIce(guild, { from, to }, !home);
   const zone = read?.timeZone ?? ice.timeZone ?? profileZone;
   const clock = read?.serverClock ?? ice.serverClock;
   const entries = read?.items ?? [];
@@ -165,7 +166,7 @@ function StrideCalendar({ home }: { home: boolean }) {
   useLayoutEffect(() => {
     if (clock && today !== serverDay) setToday(serverDay);
   }, [today, serverDay, clock]);
-  const items = personalRows(entries, zone, now, guild);
+  const items = personalRows(entries, zone, now, guild, read?.csrf ?? "");
   const teams = read?.teams ?? [];
   const filters = calendarFilters(search, { items, teams, ice, sharpening });
   const selected =

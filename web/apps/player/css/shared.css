@@ -152,6 +152,14 @@
     color: var(--muted);
     font-size: var(--text-sm);
   }
+  .player-game-place {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-sm);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
   .player-fact {
     position: relative;
     padding-inline-start: 0.9rem;
@@ -544,6 +552,10 @@
   .player-ask__game > span > span {
     font-size: var(--text-sm);
     color: var(--muted);
+  }
+  .player-ask__venue {
+    padding-inline-start: 44px;
+    font-size: var(--text-sm);
   }
   .player-guest {
     font-size: var(--text-lg);

@@ -21,8 +21,7 @@
     gap: var(--space-xs) var(--space);
     font-size: var(--text-sm);
   }
-  .ice-facts dt,
-  .ice-pick legend {
+  .ice-facts dt {
     color: var(--muted);
   }
   .ice-facts dd {
@@ -37,14 +36,8 @@
     border: 0;
     min-inline-size: 0;
   }
-  .ice-pick legend {
-    padding: 0;
-    margin-block-end: var(--space-sm);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-  }
-  .ice-pick > div,
-  .ice-actions {
+
+  .ice-pick > div {
     display: flex;
     flex-wrap: wrap;
     gap: var(--control-gap);
@@ -52,16 +45,121 @@
   .ice-pick .button {
     flex: 1 1 7rem;
   }
-  .ice-actions .ice-remove {
+  .ice-choices {
+    display: grid;
+    gap: var(--space-sm);
+    inline-size: 100%;
+  }
+  .ice-choices .ice-remove {
     color: var(--danger);
   }
-  .ice-actions .button {
-    padding-inline: 0;
-  }
-  .ice-actions a {
-    margin-inline-start: auto;
+  .ice-site.button {
+    justify-self: start;
+    color: var(--accent);
+    font-size: var(--text-sm);
+    padding-inline: var(--space-xs);
   }
   .ice-facts:empty {
     display: none;
+  }
+}
+
+@layer features {
+  .calendar-next {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: var(--label-weight);
+    text-decoration: none;
+    text-align: start;
+    cursor: pointer;
+  }
+  .calendar-next > span {
+    min-inline-size: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .calendar-next > svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .calendar-next > .hone-mark,
+  .calendar-next:hover {
+    color: var(--accent);
+  }
+  .calendar-next + .calendar-next {
+    border-block-start: 1px solid var(--line);
+  }
+}
+
+@layer features {
+  .calendar-details {
+    overflow-wrap: anywhere;
+  }
+  .calendar-match .game-hero {
+    border-radius: var(--radius);
+    overflow: clip;
+  }
+  .calendar-details .player-pair,
+  .calendar-manage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--control-gap);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
+  .calendar-details :is(.player-pair, .calendar-manage) > .button {
+    padding-inline: var(--space-sm);
+    flex: 1 1 4.5rem;
+  }
+  .calendar-options {
+    display: grid;
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .calendar-next small {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--muted);
+    font-weight: var(--body-weight);
+  }
+  .calendar-options .hone-footer {
+    background: transparent;
+    border-radius: 0;
+  }
+  .calendar-options :is(.hone-footer-report, .hone-footer-replay) {
+    padding-inline: 0;
+  }
+  .calendar-overview {
+    display: flex;
+    justify-self: start;
+    gap: var(--space-xs);
+    align-items: center;
+    padding-block: var(--space-sm);
+    padding-inline: 0;
+    min-block-size: var(--control-height);
+    text-align: start;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .calendar-overview svg {
+    flex: none;
+    color: var(--muted);
+  }
+  .calendar-overview:hover {
+    color: var(--accent);
   }
 }

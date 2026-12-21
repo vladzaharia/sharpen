@@ -1,6 +1,9 @@
 @import "./maps/canvas.css";
 @import "./details/details.css";
 @layer features {
+  .rg-browser.modal {
+    inline-size: min(100%, 74rem);
+  }
   .rg-public {
     --rg-gutter: clamp(12px, 4vw, 60px);
     inline-size: min(100%, calc(1220px + 2 * var(--rg-gutter)));
@@ -70,6 +73,9 @@
     padding-block: var(--space-sm);
     min-block-size: calc(var(--control-height) + 16px);
     border-block-end: 1px solid var(--line);
+  }
+  .rg-browser .rg-top {
+    padding-block-start: 0;
   }
   .rg-brand {
     font-size: var(--text-xl);
@@ -397,7 +403,10 @@
     inline-size: 100%;
     block-size: auto;
   }
-  .rg-city-map a {
+  .rg-city-map :is(a, button) {
+    cursor: pointer;
+    padding: 0;
+    font-family: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -413,7 +422,7 @@
     border: max(1px, 0.35cqi) solid #b8cdd8;
     border-radius: 1.6cqi;
   }
-  .rg-city-map a:is(:hover, :focus-visible, [aria-current]) {
+  .rg-city-map :is(a, button):is(:hover, :focus-visible, [aria-current]) {
     background: #14d6ff;
     color: #102328;
     border-color: #14d6ff;

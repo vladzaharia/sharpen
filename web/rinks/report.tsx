@@ -1,5 +1,5 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { Map as MapIcon } from "lucide-react";
+import { DoorOpen, Map as MapIcon } from "lucide-react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import { ROOM_MAX } from "../../src/copy";
 import { rinkGuideFor } from "../../src/core/rink-guides";
@@ -7,7 +7,8 @@ import type { TeamRoom } from "../../src/team/rink/room";
 import { ApiError } from "../client";
 import { Button, Form, Modal, TextField, toast } from "../ui";
 import { useMutationPost } from "../use-write";
-import { currentRoomName, roomOrigin } from "./room";
+import { EventRink } from "./event";
+import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
 
 export type RoomContext = {
   guild: string;
@@ -144,6 +145,16 @@ export function RoomReport({ context }: { context: RoomContext }) {
   );
 }
 
+/** Past games can still have a posted assignment. Only ask someone
+ * arriving for a current game to look at the screens. */
+export function displayRoom({
+  room,
+  scheduleRoom,
+}: RoomContext): DisplayRoom | undefined {
+  if (room) return room.label || room.canReport ? room : undefined;
+  if (scheduleRoom !== undefined) return { label: scheduleRoom };
+}
+
 export function GuideLabel() {
   return (
     <>
@@ -156,28 +167,41 @@ export function RinkActions({
   context,
   rink,
   link,
+  compact = false,
 }: {
   context: RoomContext;
   rink?: string | null;
   link: ReactNode;
+  compact?: boolean;
 }) {
   const guide = rinkGuideFor(rink);
-  const room = context.room;
-  const report = room && (room.canReport || room.source);
-  if (!guide && !report) return null;
+  const room = displayRoom(context);
+  const origin = room?.label ? roomOrigin(room) : "";
+  const report = room &&
+    (compact || origin || !room.label || context.room?.canReport) && (
+      <div className="rg-game-actions">
+        {compact ? (
+          <>
+            <DoorOpen size={18} aria-hidden />
+            <span aria-live="polite">
+              <strong>{currentRoomName(room)}</strong>
+              {origin && <span>{origin}</span>}
+            </span>
+          </>
+        ) : (
+          <span aria-live="polite">
+            {room.label ? origin : (guide?.checkIn ?? "Check the screens.")}
+          </span>
+        )}
+        <RoomReport context={context} />
+      </div>
+    );
+  if (!guide || !rink) return report;
+  if (compact)
+    return <EventRink compact rink={rink} game={{ room, report, link }} />;
   return (
-    <div className="rg-game-actions">
-      {guide && link}
-      {room && (
-        <span aria-live="polite">
-          {room.label
-            ? roomOrigin(room)
-            : room.canReport
-              ? (guide?.checkIn ?? "Check the screens.")
-              : null}
-        </span>
-      )}
-      <RoomReport context={context} />
+    <div className="app-content rg-game-venue">
+      <EventRink rink={rink} game={{ room, report, link }} />
     </div>
   );
 }

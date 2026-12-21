@@ -20,8 +20,10 @@ import { calendarDay, calendarRange } from "../../calendar/dates";
 import { useCalendarIce } from "../../calendar/ice";
 import type { CalendarItem } from "../../calendar/model";
 import { CalendarRow } from "../../calendar/row";
+import { PracticeTeam } from "../../calendar/training";
 import { rememberRun, runKey } from "../../run";
 import { RallyEventRow } from "../calendar-event";
+import { CalendarGameSummary } from "../calendar-game";
 import { rallySelection } from "../calendar-search";
 import { type CalendarRead, todayKey, useCalendarGames } from "../data";
 import { useTeamEvents } from "../events";
@@ -32,7 +34,7 @@ import {
   RestoreButton,
 } from "../game-actions";
 import { gameOutcome, lineupWords } from "../game-facts";
-import { gameLink } from "../game-links";
+import { gameLink, rallyPlaceLink } from "../game-links";
 import { useOnline, type ViewProps } from "../gameday";
 import { useSyncNow } from "../team-ops";
 
@@ -47,6 +49,7 @@ type Context = Pick<ViewProps, "guild" | "team"> & {
 
 function gameItem(
   game: CalendarGame,
+  data: CalendarRead,
   { guild, team, search, zone }: Context,
   now: number,
   online: boolean,
@@ -65,6 +68,20 @@ function gameItem(
   const timeZone = game.timeZone || zone;
   const context = `${practice ? "practice" : `game vs ${opponent}`} · ${dayLabel(startsAt, timeZone)}`;
   const target = { id, teamId: team.id };
+  const summary = (
+    <CalendarGameSummary
+      game={game}
+      data={data}
+      now={now}
+      online={online}
+      edit={edit}
+      label={
+        standing
+          ? `${plural(standing.in, "player")} in${standing.noReply ? ` · ${standing.noReply} no reply` : ""}`
+          : gameOutcome(game, team, now, timeZone)
+      }
+    />
+  );
   const off = game.status === "cancelled" || game.status === "postponed";
   const action = off ? (
     game.restorable && (
@@ -123,6 +140,7 @@ function gameItem(
         team={team.name}
         marker={marker}
         place={game.rink}
+        placeAction={rallyPlaceLink(guild, team.id, game, "calendar")}
         link={(children) => (
           <Link {...gameLink(search, guild, target, "game", true)}>
             {children}
@@ -138,10 +156,7 @@ function gameItem(
           </span>
         ) : standing ? (
           <>
-            <span>
-              {plural(standing.in, "player")} in
-              {!!standing.noReply && ` · ${standing.noReply} no reply`}
-            </span>
+            {summary}
             <span>
               {standing.lineupEnabled !== false && lineupWords(standing.lineup)}
               {!standing.hasGoalie && (
@@ -154,7 +169,7 @@ function gameItem(
             </span>
           </>
         ) : (
-          <span>{gameOutcome(game, team, now, timeZone)}</span>
+          summary
         )}
       </CalendarRow>
     ),
@@ -215,11 +230,11 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
   const items = denied
     ? []
     : [
-        ...(data?.games ?? []).map((game) =>
-          gameItem(game, context, now, online, () =>
+        ...(data?.games.map((game) =>
+          gameItem(game, data, context, now, online && !gameError, () =>
             setLayer({ kind: "edit", id: game.id }),
           ),
-        ),
+        ) ?? []),
         ...events.rows.map(
           (row): CalendarItem => ({
             key: `event-${row.event.id}`,
@@ -243,45 +258,51 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
 
   return (
     <>
-      <Calendar
-        guild={guild}
-        search={search}
-        range={range}
-        timeZone={zone}
-        now={now}
-        teamId={team.id}
-        teams={today.teams}
-        items={items}
-        ice={ice}
-        onChange={change}
-        busy={waiting || events.busy}
-        unavailable={!!gameError || !!events.failure}
-        notice={
-          <>
-            {gameError && (
-              <Failure
-                error={
-                  denied && games.error
-                    ? games.error
-                    : new Error(
-                        online
-                          ? "Couldn’t load games."
-                          : "Games unavailable offline.",
-                      )
-                }
-                retry={() => void games.refetch()}
-              />
-            )}
-            {events.failure}
-            {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
-          </>
+      <PracticeTeam
+        value={
+          data && !gameError && data.team.coaching !== false ? data.team : null
         }
-        actions={
-          <Button disabled={denied} onClick={() => setLayer("add")}>
-            <Plus size={16} aria-hidden /> Add
-          </Button>
-        }
-      />
+      >
+        <Calendar
+          guild={guild}
+          search={search}
+          range={range}
+          timeZone={zone}
+          now={now}
+          teamId={team.id}
+          teams={today.teams}
+          items={items}
+          ice={ice}
+          onChange={change}
+          busy={waiting || events.busy}
+          unavailable={!!gameError || !!events.failure}
+          notice={
+            <>
+              {gameError && (
+                <Failure
+                  error={
+                    denied && games.error
+                      ? games.error
+                      : new Error(
+                          online
+                            ? "Couldn’t load games."
+                            : "Games unavailable offline.",
+                        )
+                  }
+                  retry={() => void games.refetch()}
+                />
+              )}
+              {events.failure}
+              {sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
+            </>
+          }
+          actions={
+            <Button disabled={denied} onClick={() => setLayer("add")}>
+              <Plus size={16} aria-hidden /> Add
+            </Button>
+          }
+        />
+      </PracticeTeam>
       {!denied && (
         <>
           {events.layers}

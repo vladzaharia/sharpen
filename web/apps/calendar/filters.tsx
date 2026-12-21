@@ -1,13 +1,8 @@
 import { ArrowLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { ActionLink } from "../../../packages/ui/src";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
-import {
-  publicRinkPath,
-  rinkGuideFor,
-  scheduleRinkGuide,
-} from "../../../src/core/rink-guides";
-import { publicUrl } from "../../../src/hosts";
+import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
+import { useRinkBrowser } from "../../rinks/browse";
 import { Button, Empty, Field, IconButton, Sheet } from "../../ui";
 import { calendarDay, calendarWindow } from "./dates";
 import { periodLabel } from "./days";
@@ -173,6 +168,7 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
   const { ice } = choices;
   const { rinks, region, types } = filters;
   const [query, setQuery] = useState("");
+  const browser = useRinkBrowser();
   const kinds = types.filter(isIce);
   const regions = listedRegions(ice, kinds);
   const list = visibleRinks(ice, region, query, kinds);
@@ -274,13 +270,9 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
         {!list.length && <Empty>No matching rinks.</Empty>}
       </fieldset>
       {guides && (
-        <ActionLink
-          href={publicUrl(publicRinkPath(), location.origin)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <Button aria-haspopup="dialog" onClick={() => browser.show()}>
           Seattle rink guides
-        </ActionLink>
+        </Button>
       )}
     </>
   );

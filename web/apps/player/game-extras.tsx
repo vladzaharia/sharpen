@@ -68,6 +68,7 @@ export function GameExtras({
               <TeamEventRow
                 key={event.id}
                 event={event}
+                origin={home ? "home" : undefined}
                 timeZone={game.timeZone}
                 now={now}
               />

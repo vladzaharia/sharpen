@@ -29,7 +29,7 @@ async function openCalendar(h, size) {
         date: day,
         startsAt,
         endsAt,
-        rink: "Kirkland · Rink 2",
+        rink: "Sno-King Kirkland",
         nudgeable: ["p2"],
       }),
       h.game("g2", {
@@ -47,6 +47,7 @@ async function openCalendar(h, size) {
         endsAt: at("2026-12-13", "13:00"),
         opponent: "",
         kind: "practice",
+        rink: "Sno-King Snoqualmie B",
         nudgeable: [],
       }),
     ];
@@ -173,6 +174,9 @@ export async function run(h, size) {
     ],
   );
   await link.getByText("Northshore", { exact: true }).waitFor();
+  await row(page, "game-g3")
+    .locator('a.rink-place-link[href*="/g3?"][href*="tab=rink"]')
+    .waitFor();
   await gathering.getByText("7 players in").waitFor();
   await gathering.getByText(/Sat 12:20\sAM/).waitFor();
   await noOverflow(t, "Calendar agenda");
@@ -248,6 +252,42 @@ export async function run(h, size) {
   assert.equal(await pick.count(), 1);
   await noOverflow(t, "Filtered Calendar month");
   await shot(t, "calendar-month");
+  const overview = game.locator(".calendar-overview");
+  await overview.click();
+  const details = page.locator(".calendar-details");
+  await details.locator(".rg-preview-plan").waitFor();
+  await button(details, "Edit").waitFor();
+  await details.getByRole("link", { name: "Roll call" }).waitFor();
+  await noOverflow(t, "Game overview");
+  await shot(t, "calendar-overview");
+  await details.getByRole("link", { name: "Rink guide" }).click();
+  await page.locator(".rg-map").waitFor();
+  assert.deepEqual(params(page), {
+    ...selection,
+    origin: "schedule",
+    tab: "rink",
+    entry: "venue",
+    replyGame: "g1",
+  });
+  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await details.getByRole("link", { name: "Rink guide" }).waitFor();
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "hidden" });
+  assert.deepEqual(params(page), selection);
+  const venue = game.locator(".rink-place-link");
+  await venue.focus();
+  await page.keyboard.press("Enter");
+  await page.locator(".rg-map").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/apps/gameday/g1");
+  assert.deepEqual(params(page), {
+    ...selection,
+    origin: "schedule",
+    tab: "rink",
+    entry: "venue",
+  });
+  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await game.locator(".rink-place-link:focus").waitFor();
+  assert.deepEqual(params(page), selection);
   await link.focus();
   await page.keyboard.press("Enter");
   await page.locator(".gd-information").waitFor();

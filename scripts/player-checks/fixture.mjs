@@ -106,6 +106,7 @@ export function game(id, now, o = {}) {
     state: "scheduled",
     previousStartsAt: null,
     reconfirm: false,
+    rink: "Iceplex Rink 2",
     place: "Iceplex Rink 2",
     mine: {
       status: "in",

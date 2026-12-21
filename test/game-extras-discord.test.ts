@@ -1,6 +1,7 @@
 import { evictDurableObject } from "cloudflare:test";
 import { assert, describe, expect, it, vi } from "vitest";
 import { TEAMS_OFF } from "../src/copy";
+import { publicRinkPath } from "../src/core/rink-guides";
 import { COMPONENTS_V2, messageSize, webUrl } from "../src/discord-layout";
 import { jerseyEmoji } from "../src/emojis";
 import type { Interaction, Message } from "../src/protocol";
@@ -223,6 +224,39 @@ const details = (who = people.player, id = "g1") =>
 const nextGame = (who: Actor, id: string) =>
   panel(press(who, `tm:game:${id}:gameday:${guildId}`));
 describe("The private game panel", () => {
+  it("links only the selected gathering's public rink and sheet, independently of the game", async () => {
+    await inServer((sql) => {
+      sql.exec("UPDATE games SET rink='KCI, Rink 1' WHERE id='g1'");
+    });
+    const before = await card();
+    await write(
+      people.cap,
+      gathering({
+        gameId: "g1",
+        place: "Sno-King Renton, Small Ice",
+        note: "West entrance",
+      }),
+    );
+    await write(
+      people.cap,
+      gathering({ gameId: "g1", place: "Kirkland Grill", start: "20:00" }),
+    );
+    expect(await card()).toEqual(before);
+    for (const who of [people.player, people.alt]) {
+      const viewer = await open(who);
+      expect(
+        viewer.controls.filter((control) => control.label === "Rink guide"),
+      ).toEqual([
+        expect.objectContaining({
+          style: 5,
+          url: webUrl(publicRinkPath("renton", 2), ""),
+        }),
+      ]);
+      const next = await panel(press(who, viewer.id("Next event")));
+      expect(next.text).toContain("Kirkland Grill");
+      expect(next.labels).not.toContain("Rink guide");
+    }
+  });
   it("posts no private text, venue, count, author or link on any shared game card", async () => {
     await inServer((sql) => {
       sql.exec("UPDATE people SET number='0' WHERE id='player'");
@@ -275,7 +309,7 @@ describe("The private game panel", () => {
     });
   });
   it("keeps invited and confirmed substitutes, other teams and managers outside the team conversation", async () => {
-    const event = gathering({ gameId: "g1" });
+    const event = gathering({ gameId: "g1", place: "KCI, Rink 1" });
     await write(people.alt, notice("North entrance"));
     await write(people.cap, event);
     const openId = await entry();
@@ -314,6 +348,7 @@ describe("The private game panel", () => {
         submit(who, compose.custom_id, "Tried"),
       ]) {
         const refused = await panel(i);
+        expect(refused.labels).not.toContain("Rink guide");
         expect(refused.text).toContain("Game unavailable");
         expect(JSON.stringify(refused)).not.toMatch(
           /North entrance|Private|Drinks|Sam|Blue|Rally/,

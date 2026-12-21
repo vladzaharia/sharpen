@@ -1,3 +1,5 @@
+@import "./event.css";
+
 @layer features {
   .rg-game-actions,
   .rg-report-form > div:last-child {
@@ -14,6 +16,20 @@
     padding-inline: var(--space);
     text-align: center;
     overflow-wrap: anywhere;
+  }
+  .rg-game-venue {
+    max-inline-size: 49rem;
+    margin-inline: auto;
+    padding-block: var(--space);
+  }
+  .rg-game-venue .rg-game-actions {
+    justify-content: start;
+    padding: 0;
+    margin: 0;
+    text-align: start;
+  }
+  .rg-game-venue .rg-game-actions span {
+    flex: 1 1 8rem;
   }
   .rg-game-actions span:empty {
     display: none;

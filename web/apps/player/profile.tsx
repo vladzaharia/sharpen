@@ -25,7 +25,7 @@ import {
 } from "./api";
 import { PlayerApp } from "./app";
 import { Claims, PlayerTeams } from "./claims";
-import { GameDetailsLink } from "./game-link";
+import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   clubsOf,
   ProfileIdentity,
@@ -103,6 +103,7 @@ function LastGames({ person, clubs }: { person: Person; clubs: Clubs }) {
                 </span>
                 <ChevronRight aria-hidden size={18} />
               </GameDetailsLink>
+              {gamePlaceLink({ id: game.gameId, rink: game.rink }, "profile")}
             </li>
           );
         })}
@@ -173,7 +174,9 @@ function NextGame({
               vs {theirTeam.name}
             </b>
           )}
-          {game.place && <span>{game.place}</span>}
+          {game.place && (
+            <span>{gamePlaceLink(game, "profile") ?? game.place}</span>
+          )}
         </div>
         <div className="profile-answer">
           <span>{mine ? "My answer" : person.name}</span>

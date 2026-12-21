@@ -428,6 +428,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
     <div className="player-home">
       <div className="player-hero">
         <Matchup
+          home
           row={row}
           stage={hero?.stage}
           lockerRoom={hero?.lockerRoom}

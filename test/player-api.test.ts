@@ -1946,6 +1946,7 @@ describe("Player API routes", () => {
       outsideAfter: "2027-11-08T05:00:00Z",
     },
   ])("fits the entire $day calendar day in $zone", async (boundary) => {
+    vi.setSystemTime(Date.parse(boundary.start));
     await workshop().bootstrap(guildId);
     await seed();
     const { zone, day, outsideBefore, start, last, outsideAfter } = boundary;

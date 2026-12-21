@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useState } from "react";
 import { SearchField, Segmented } from "../../packages/ui/src";
 import {
   publicRinkPath,
@@ -31,15 +31,38 @@ const mapNames = new Map(
 );
 const rinkLink = (id: RinkGuideId) =>
   publicUrl(publicRinkPath(id), location.origin);
-function Region({ active }: { active?: RinkGuideId }) {
+type DirectoryProps = {
+  active?: RinkGuideId;
+  browse?: (id: RinkGuideId) => void;
+};
+
+function Venue({
+  id,
+  browse,
+  ...props
+}: Pick<DirectoryProps, "browse"> & {
+  id: RinkGuideId;
+} & Pick<
+    ComponentProps<"a">,
+    "children" | "aria-current" | "aria-label" | "style"
+  >) {
+  return browse ? (
+    <button type="button" onClick={() => browse(id)} {...props} />
+  ) : (
+    <a href={rinkLink(id)} {...props} />
+  );
+}
+
+function Region({ active, browse }: DirectoryProps) {
   return (
     <div className="rg-region">
       <div className="rg-city-map">
         <img width="800" height="1000" src={media("seattle.svg")} alt="" />
         {region.map(([id, name, x, y, width]) => (
-          <a
+          <Venue
             key={id}
-            href={rinkLink(id)}
+            id={id}
+            browse={browse}
             aria-label={mapNames.get(id)}
             aria-current={active === id ? "page" : undefined}
             style={{
@@ -49,7 +72,7 @@ function Region({ active }: { active?: RinkGuideId }) {
             }}
           >
             {name}
-          </a>
+          </Venue>
         ))}
       </div>
       <a
@@ -62,7 +85,7 @@ function Region({ active }: { active?: RinkGuideId }) {
   );
 }
 
-export function Directory({ active }: { active?: RinkGuideId }) {
+export function Directory({ active, browse }: DirectoryProps) {
   const [view, setView] = useState("list");
   const [query, search] = useState("");
   const items = RINK_GUIDES.filter((g) =>
@@ -117,10 +140,11 @@ export function Directory({ active }: { active?: RinkGuideId }) {
         ) : (
           <nav className="rg-list" aria-label="Seattle rinks">
             {items.map((g) => (
-              <a
+              <Venue
                 key={g.id}
                 aria-current={g.id === active ? "page" : undefined}
-                href={rinkLink(g.id)}
+                id={g.id}
+                browse={browse}
               >
                 <span>
                   <strong>{g.name}</strong>
@@ -133,12 +157,12 @@ export function Directory({ active }: { active?: RinkGuideId }) {
                   </span>
                 </span>
                 <ChevronRight aria-hidden="true" size={17} />
-              </a>
+              </Venue>
             ))}
           </nav>
         )}
       </div>
-      <Region active={active} />
+      <Region active={active} browse={browse} />
     </div>
   );
 }

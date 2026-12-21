@@ -659,6 +659,37 @@ async function finalReview(t, traffic) {
   assert.equal(await button(page, "History and examples").count(), 0);
 }
 
+/** @param {Page} page */
+async function scrimmageRink(page) {
+  const place = page.getByRole("region", { name: "Rink", exact: true });
+  const map = place.getByRole("figure", {
+    name: "Kraken Community Iceplex map",
+  });
+  await map.getByRole("button", { name: "Rink 3", pressed: true }).waitFor();
+  await place
+    .getByText("Kraken Community Iceplex · Rink 3 · VMFH", { exact: true })
+    .waitFor();
+  const edit = { name: /Share room|Update room/ };
+  assert.equal(await place.getByRole("button", edit).count(), 0);
+  const report = new URL(page.url());
+  await place.getByRole("button", { name: "Rink guide" }).click();
+  const guide = page.getByRole("dialog", { name: "Rink guide" });
+  await guide
+    .getByRole("button", {
+      name: "Rink 3 · Virginia Mason Franciscan Health",
+      pressed: true,
+    })
+    .waitFor();
+  assert.equal(await guide.getByRole("button", edit).count(), 0);
+  const opened = new URL(page.url());
+  assert.equal(opened.pathname, report.pathname);
+  assert.equal(opened.searchParams.get("venue"), "iceplex");
+  assert.equal(opened.searchParams.get("pad"), "3");
+  await page.keyboard.press("Escape");
+  await guide.waitFor({ state: "hidden" });
+  assert.equal(page.url(), report.href);
+}
+
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 async function scrimmages(t, traffic, { staff }) {
   const { page } = t;
@@ -687,6 +718,7 @@ async function scrimmages(t, traffic, { staff }) {
       .evaluateAll((items) => items.map((item) => item.getAttribute("value"))),
     dates,
   );
+  await scrimmageRink(page);
   assert.equal(await date.inputValue(), "2025-01-12");
   assert.equal(await jersey.inputValue(), "");
   const scores = page.getByRole("list", { name: "Scores by date" });
@@ -811,6 +843,8 @@ async function scrimmages(t, traffic, { staff }) {
   await heading(page, "Shifts");
   assert.equal(await date.inputValue(), "2025-01-05");
   assert.equal(await jersey.inputValue(), "8");
+  await page.getByText(/Practice ice ·/).waitFor();
+  assert.equal(await button(page, "Rink guide").count(), 0);
   await privateScreen(page, staff ? undefined : playerUrl(origin, "/profile"));
   const profile = page.getByRole("link", { name: "Review my roster match" });
   if (staff) assert.equal(await profile.count(), 0);
@@ -1652,7 +1686,21 @@ async function skatingReview(t, traffic) {
   assert.deepEqual(t.errors, []);
 }
 
+/** @param {typeof sizes[number]} size */
+async function checkScrimmages(size) {
+  for (const staff of [false, true])
+    await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
+}
+
 async function runChecks() {
+  assert.ok(
+    ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
+    "Use a local preview.",
+  );
+  if (process.argv.includes("--scrimmages")) {
+    for (const size of sizes) await checkScrimmages(size);
+    return;
+  }
   if (process.argv.includes("--skating")) {
     for (const size of sizes)
       await check(
@@ -1670,10 +1718,6 @@ async function runChecks() {
     await checkHealth("Android", staff);
   }
   const replayOnly = process.argv.includes("--replay");
-  assert.ok(
-    ["127.0.0.1", "localhost", "[::1]"].includes(new URL(origin).hostname),
-    "Use a local preview.",
-  );
   if (!replayOnly) {
     await check(
       sizes[2],
@@ -1715,8 +1759,7 @@ async function runChecks() {
     if (process.argv.includes("--learning")) return;
   }
   for (const size of sizes) {
-    for (const staff of [false, true])
-      await check(size, { archive: true, staff, tier: "plus" }, scrimmages);
+    await checkScrimmages(size);
     if (replayOnly) {
       for (const staff of [false, true])
         await check(

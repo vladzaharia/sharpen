@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { interfaceMarkPath } from "../../src/core/app-names.ts";
-import { assertAppHeader, fixtureMedia } from "../browser-media.mjs";
+import {
+  assertAppHeader,
+  assertTouchLink,
+  fixtureMedia,
+} from "../browser-media.mjs";
 import {
   actionDone,
   assertDuty,
@@ -151,6 +155,9 @@ export default async function ({ browser, origin, output }) {
     const { page, context } = await open(browser, origin, width);
     const payload = homePayload("day", PINNED_NOW);
     const { hero } = payload;
+    hero.game.place = `${hero.game.rink} · Locker room 3`;
+    payload.lastGame.rink = "Sno-King Snoqualmie B";
+    payload.lastGame.place = payload.lastGame.rink;
     payload.stream = payload.stream.filter((item) => item.kind !== "ask");
     hero.lineup = { slot: "G1", label: "G1", mates: [], goalie: person };
     hero.counts.goalies.in = 1;
@@ -185,6 +192,44 @@ export default async function ({ browser, origin, output }) {
       .getByText("Starter", { exact: true })
       .waitFor();
     await page.getByRole("heading", { name: "Coming up" }).waitFor();
+
+    const venue = page.locator(".game-hero .rink-place-link");
+    await assertTouchLink(venue);
+    assert.equal(await venue.textContent(), hero.game.rink);
+    assert.match(
+      await page
+        .locator(".player-home__recent .rink-place-link")
+        .getAttribute("href"),
+      /\/games\/g-last\?.*tab=rink/,
+    );
+    if (width === 390) {
+      await page.route(`${origin}/api/player/games/g-hero*`, (route) =>
+        route.fulfill({
+          json: {
+            guildId,
+            csrf: "csrf",
+            now: payload.now,
+            game: hero.game,
+            rink: hero.game.rink,
+            room: { label: "3", source: "official", canReport: false },
+          },
+        }),
+      );
+      await venue.click();
+      await page
+        .locator('.rg-map-pin[data-place="l3"][aria-pressed="true"]')
+        .waitFor();
+      const url = new URL(page.url());
+      assert.equal(url.pathname, "/apps/player/games/g-hero");
+      assert.deepEqual(Object.fromEntries(url.searchParams), {
+        guild: guildId,
+        origin: "home",
+        tab: "rink",
+        entry: "venue",
+      });
+      await page.goBack();
+      await page.locator(".game-hero .rink-place-link:focus").waitFor();
+    }
 
     hero.game.duties = ["beer"];
     await view("duty");

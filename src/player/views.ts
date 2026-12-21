@@ -63,6 +63,7 @@ export type PlayerGameRow = {
   id: string;
   rink?: string;
   room?: TeamRoom;
+  jersey?: "dark" | "light";
   teamId: string;
   teamName: string;
   opponent: string;
@@ -441,6 +442,7 @@ export type PlayerProfile = GameDayFlag & {
   stats: { teamId: string; teamName: string; line: StatsLine }[];
   lastGames: {
     gameId: string;
+    rink?: string;
     teamId: string;
     startsAt: number;
     opponent: string;

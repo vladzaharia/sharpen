@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { startShort } from "../../../src/copy";
 import { clubCrest, GameHero, gameMatchup } from "../../brand";
 import { useSessionClock } from "../../session-clock";
@@ -10,7 +10,6 @@ type HeroGame = Pick<
   Game,
   | "id"
   | "serverClock"
-  | "team"
   | "opponent"
   | "opponentLogo"
   | "opponentColor"
@@ -19,8 +18,7 @@ type HeroGame = Pick<
   | "endsAt"
   | "timeZone"
   | "rink"
-> &
-  Partial<
+> & { team?: Parameters<typeof clubCrest>[0] | null } & Partial<
     Pick<
       Game,
       | "status"
@@ -52,10 +50,12 @@ export const heroMatchup = (game: HeroGame) =>
 /** The facts, score and countdown all belong to this game. */
 export function Hero({
   game,
+  rinkAction,
   showEnd,
   replies,
 }: {
   game: HeroGame;
+  rinkAction?: ReactNode;
   showEnd?: boolean;
   replies?: { nudge: { count: number } };
 }) {
@@ -90,6 +90,7 @@ export function Hero({
       showEnd={showEnd}
       timeZone={game.timeZone}
       rink={game.rink}
+      rinkAction={rinkAction}
       lockerRoom={
         game.room
           ? game.room.label

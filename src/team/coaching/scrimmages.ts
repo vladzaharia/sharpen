@@ -2,6 +2,7 @@ import { InputError } from "../../errors";
 import { sha256Hex } from "../../sha256";
 import { refreshHone } from "../hone";
 import { teamMembership } from "../league/matching";
+import { scrimmageSource } from "../scrimmage-source";
 import { lineupSettings } from "../smartmatch/method";
 import { viewerFirst } from "../viewer-first";
 import { chartColors } from "./chart-colors";
@@ -142,6 +143,7 @@ export function scrimmageHistory(
       startsAt,
       endsAt,
       rink,
+      ...(rink === scrimmageSource.rink && { venue: scrimmageSource.venue }),
       opponent,
       offensive,
       goals,

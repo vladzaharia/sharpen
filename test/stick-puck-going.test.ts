@@ -469,6 +469,29 @@ describe("the private Going message", () => {
     expect(await rows()).toEqual([]);
   });
 
+  it("names the Everett entrance in each pick and excludes past sheets from the heading", async () => {
+    feed.sessions = feed.sessions.map((s) =>
+      s.rinkId === "everett"
+        ? {
+            ...s,
+            surface:
+              s.startsAt * 1000 <= Date.now() ? "Community Rink" : "Main Rink",
+          }
+        : s,
+    );
+    feed.version++;
+    await pass();
+    const reply = await handled(press(BUTTON("everett"), MAYA));
+    expectRich(reply.data as never);
+    expect(words(reply)).toContain("Angel of the Winds Arena");
+    const options = selects(reply)[0]?.options ?? [];
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options) {
+      expect(option.label).toContain(" · Main Rink");
+      expect(option.label.length).toBeLessThanOrEqual(100);
+    }
+  });
+
   it("answers a stale arena with the arena's site", async () => {
     feed.stale = ["kraken"];
     feed.version++;

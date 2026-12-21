@@ -47,6 +47,8 @@ type RowProps = CalendarTimeProps & {
   team?: string | null;
   marker?: CrestTeam | null;
   place?: ReactNode;
+  /** A venue control is a sibling of the row's main link or button. */
+  placeAction?: ReactNode;
   link?: (contents: ReactNode) => ReactNode;
   action?: ReactNode;
   footer?: ReactNode;
@@ -61,6 +63,7 @@ export function CalendarRow({
   team,
   marker,
   place,
+  placeAction,
   link,
   action,
   footer,
@@ -97,7 +100,7 @@ export function CalendarRow({
         {!start.equals(date) && `${weekday(start)} `}
         {local}
       </span>
-      {place && <span className="calendar-place">{place}</span>}
+      {!placeAction && place && <span className="calendar-place">{place}</span>}
       {visitor && <span className="calendar-visitor">{visitor}</span>}
     </span>
   );
@@ -112,6 +115,7 @@ export function CalendarRow({
       </time>
       <div className="calendar-body">
         {link ? <div className="calendar-link">{link(body)}</div> : body}
+        {placeAction && <div className="calendar-place">{placeAction}</div>}
         {children}
       </div>
       {action && <div className="calendar-action">{action}</div>}
