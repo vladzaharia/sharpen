@@ -267,8 +267,28 @@ export async function checkGrindTools(browser, origin, fixture) {
     await upcoming.getByRole("button", { name: /^Friday practice,/ }).click();
     const details = by("dialog", "Friday practice");
     await details.waitFor();
+    const selected = page.url();
+    assert.equal(new URL(selected).searchParams.get("session"), session.id);
+    await page.goBack();
+    await details.waitFor({ state: "hidden" });
+    await page.goForward();
+    await details.waitFor();
+    assert.equal(page.url(), selected);
+    await page.addInitScript((address) => {
+      if (location.href !== address) return;
+      Object.defineProperties(navigator, {
+        standalone: { value: true },
+        share: {
+          value: async ({ url }) => {
+            window.sharedSession = url;
+          },
+        },
+      });
+    }, selected);
     await page.reload();
     await details.waitFor();
+    await by("button", "Share link", details).click();
+    assert.equal(await page.evaluate(() => window.sharedSession), selected);
     const open = by("link", "Open session", details);
     const bench = new URL(await open.getAttribute("href"), page.url());
     assert.equal(bench.origin, new URL(page.url()).origin);

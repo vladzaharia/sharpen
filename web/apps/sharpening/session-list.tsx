@@ -1,10 +1,4 @@
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useRouter,
-  useSearch,
-} from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, X } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { OPEN_IN_DISCORD, WALK_IN } from "../../../src/copy";
@@ -28,11 +22,12 @@ import {
   focusAfterDialog,
   IconButton,
   Notice,
-  Sheet,
   StatusBadge,
   when,
 } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { ExternalLink, scopedSearch, useWorkspace } from "../../workspace";
+import { PageSheet } from "../page-actions";
 import {
   booked,
   PostIssue,
@@ -42,17 +37,10 @@ import {
   SessionState,
 } from "./session-status";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    sessionDetail?: string;
-  }
-}
-
 type Props = {
   data: Dashboard;
   now: number;
   busy: boolean;
-  history: boolean;
   onChange: (change: SessionChange) => void;
   onRepost: (session: Session) => void;
   refused?: { session?: Session; message: string };
@@ -280,6 +268,7 @@ export function SessionList({
   upcoming,
   past,
   filters,
+  term,
   empty,
   ...props
 }: Props & {
@@ -287,22 +276,13 @@ export function SessionList({
   upcoming: Session[];
   past: Session[];
   filters: ReactNode;
+  term: string;
   empty: ReactNode;
   officeDetail?: (session: Session) => ReactNode;
 }) {
-  const { data, history, busy, now, onChange } = props;
-  const { guild } = useWorkspace();
-  const route = officeDetail
-    ? "/sessions"
-    : history
-      ? grindPaths.history
-      : grindPaths.sessions;
+  const { data, busy, now, onChange } = props;
   const search = useSearch({ strict: false });
-  const own = useLocation({
-    select: (location) => location.state.sessionDetail === guild,
-  });
-  const navigate = useNavigate();
-  const router = useRouter();
+  const detail = usePageDetail("session");
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLElement>(null);
   const editor = useRef<HTMLElement>(null);
@@ -340,14 +320,7 @@ export function SessionList({
   const zone = data.settings.timeZone ?? DEFAULT_TIMEZONE;
   function close() {
     setDismissed(true);
-    if (own) router.history.back();
-    else
-      void navigate({
-        to: route,
-        search: scopedSearch(search, guild, { range: search.range }),
-        replace: true,
-        resetScroll: false,
-      });
+    detail.close();
   }
   useLayoutEffect(() => {
     // Back, Escape and a closed desktop column all return to the chosen row.
@@ -415,16 +388,7 @@ export function SessionList({
                     return;
                   }
                   focus.current = true;
-                  void navigate({
-                    to: route,
-                    search: scopedSearch(search, guild, {
-                      range: search.range,
-                      session: session.id,
-                    }),
-                    state: (prev) => ({ ...prev, sessionDetail: guild }),
-                    replace: own,
-                    resetScroll: false,
-                  });
+                  detail.open(session.id, { q: term || undefined });
                 }}
               />
             }
@@ -554,9 +518,9 @@ export function SessionList({
           </section>
         ) : (
           wide === false && (
-            <Sheet title={current.description} onClose={close} busy={busy}>
+            <PageSheet title={current.description} onClose={close} busy={busy}>
               {details}
-            </Sheet>
+            </PageSheet>
           )
         ))}
     </div>

@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { SelectField } from "../../../packages/ui/src";
 import { playerPaths } from "../../routes";
 import { Empty, Failure, Pending } from "../../ui";
+import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
 import { honeTitle } from "../hone/mark";
@@ -18,6 +19,7 @@ export function HonePage() {
   const active = search.team
     ? teams.find((t) => t.id === search.team)
     : teams[0];
+  usePageDefaults({ guild, team: active?.id });
   const picker = teams.length > 1 && (
     <SelectField
       label="Team"

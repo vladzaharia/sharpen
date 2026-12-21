@@ -120,7 +120,12 @@ export const fieldById = (id: string): SectionField | undefined => {
 /** Whether a step is settled: done, or skipped. */
 export const settled = (step: StepView) => step.status !== "todo";
 
-/** The first page with a step still to do: where a reload resumes. */
-export const resumeAt = (pages: Page[]): PageKey =>
-  pages.find((page) => page.steps.some((step) => !settled(step)))?.key ??
-  "finish";
+/** A link can revisit an offered step, up to the first unfinished page.
+ * Never use a URL to skip an outstanding choice or add an admin-only page. */
+export function resumeAt(pages: Page[], requested?: string): PageKey {
+  for (const page of pages) {
+    if (page.key === requested || page.steps.some((step) => !settled(step)))
+      return page.key;
+  }
+  return "finish";
+}

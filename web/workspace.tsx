@@ -87,6 +87,8 @@ import {
   SelectField,
   toast,
 } from "./ui";
+import { useCurrentPage } from "./use-current-page";
+import { usePageDefaults } from "./use-page-search";
 
 const MemberProfile = lazy(async () => ({
   default: (await import("./people")).PlayerProfile,
@@ -605,26 +607,39 @@ function GamedayRedirect({
 }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
-  const redirected = useRef(false);
+  const isCurrent = useCurrentPage();
   useEffect(() => {
-    if (redirected.current) return;
-    redirected.current = true;
-    const scoped = scopedSearch(search, guild);
-    const home = () =>
-      void navigate({ to: "/apps/gameday", search: scoped, replace: true });
+    if (!isCurrent()) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const home = () => {
+      if (!signal.aborted && isCurrent())
+        void navigate({
+          to: "/apps/gameday",
+          search: scopedSearch(search, guild),
+          replace: true,
+        });
+    };
     if (!gameId) return home();
     // An old link names a game of any team; Game Day opens it only when it is the person's own.
-    get("/api/gameday/game", { guild, values: { id: gameId } }).then(
-      () =>
-        void navigate({
-          to: "/apps/gameday/$gameId",
-          params: { gameId },
-          search: scoped,
-          replace: true,
+    void get<{ teamId: string }>("/api/gameday/game", {
+      guild,
+      values: { id: gameId },
+      signal,
+    }).then(({ teamId }) => {
+      if (signal.aborted || !isCurrent()) return;
+      void navigate({
+        to: "/apps/gameday/$gameId",
+        params: { gameId },
+        search: scopedSearch(search, guild, {
+          team: teamId,
+          tab: search.part === "lineup" ? "lineup" : undefined,
         }),
-      home,
-    );
-  }, [guild, gameId, navigate, search]);
+        replace: true,
+      });
+    }, home);
+    return () => controller.abort();
+  }, [guild, gameId, navigate, search, isCurrent]);
   return <Pending page />;
 }
 
@@ -734,6 +749,10 @@ function WorkspaceScope() {
   // An already-open game keeps its offline queue mounted through a network outage.
   // A fresh denial or a different server always goes through access recovery.
   const verified = useRef("");
+  usePageDefaults({
+    guild:
+      !embedded && !directScan && own.isSuccess && guild ? guild : undefined,
+  });
   useEffect(() => {
     if (!gameday || !guild) verified.current = "";
     else if (own.isSuccess && !own.isFetching) verified.current = guild;
@@ -981,7 +1000,19 @@ function WorkspaceScope() {
                   : "gameday"
             }
             guild={guild}
-            link={search.kit === "bag" || search.kit === "rink"}
+            link={
+              search.kit === "bag" ||
+              search.kit === "rink" ||
+              (pathname === playerPaths.settings &&
+                (search.preference === "trips" ||
+                  search.preference === "trips.drive" ||
+                  search.preference === "trips.times")) ||
+              ((pathname === playerPaths.settings ||
+                pathname === playerPaths.schedule) &&
+                moduleOn(scope, "stick-puck") &&
+                (search.preference === "ice" ||
+                  search.preference === "ice.times"))
+            }
             preferences={
               !embedded &&
               (pathname === playerPaths.settings ||

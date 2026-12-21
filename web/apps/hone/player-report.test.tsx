@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../../../src/team/coaching/topics";
 import type { Recap } from "../../../src/team/coaching/view";
 import type { GamedayPlayer } from "../../../src/team/gameday-home";
+import { usePageDetail } from "../../use-page-search";
 import type { Today } from "../gameday/ops";
 import Players from "../gameday/views/players";
 import { type HubData, honeEntry } from "./data";
@@ -15,10 +16,6 @@ import { type HubData, honeEntry } from "./data";
 const { query, queues, linked, online } = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
   return { query: vi.fn(), queues: vi.fn(), linked: vi.fn(), online: vi.fn() };
-});
-vi.mock("react", async (load) => {
-  const react = await load<typeof import("react")>();
-  return { ...react, useState: vi.fn(react.useState) };
 });
 vi.mock("../../ui", async (load) => ({
   ...(await load<typeof import("../../ui")>()),
@@ -28,6 +25,7 @@ vi.mock("../gameday/gameday", () => ({ useOnline: online }));
 vi.mock("../gameday/queues", () => ({ useRallyQueues: queues }));
 vi.mock("../gameday/phone", () => ({ PhoneRow: () => "Contact" }));
 vi.mock("../gameday/views/add-player", () => ({ AddPlayer: () => "Adding" }));
+vi.mock("../../use-page-search", () => ({ usePageDetail: vi.fn() }));
 vi.mock("@tanstack/react-query", async (load) => ({
   ...(await load<typeof import("@tanstack/react-query")>()),
   useQuery: query,
@@ -38,6 +36,10 @@ vi.mock("../../workspace", async (load) => ({
 }));
 vi.mock("@tanstack/react-router", async (load) => ({
   ...(await load<typeof import("@tanstack/react-router")>()),
+  useLocation: () => ({
+    pathname: "/apps/gameday/team/players",
+    searchStr: "?player=old",
+  }),
   useSearch: () => ({
     player: "old",
     game: "old",
@@ -222,8 +224,13 @@ function fixture(rank: "captain" | "alternate" = "captain") {
     access.mockClear();
     linked.mockClear();
     // Seed just the roster selection. Render the real sheet body and staff query.
-    vi.mocked(useState).mockReturnValueOnce([id, vi.fn()]);
-    if (adding) vi.mocked(useState).mockReturnValueOnce([true, vi.fn()]);
+    vi.mocked(usePageDetail).mockImplementation((field) => ({
+      value:
+        field === "player" ? (id ?? undefined) : adding ? "add" : undefined,
+      open: vi.fn(),
+      close: vi.fn(),
+      back: vi.fn(),
+    }));
     return renderToStaticMarkup(
       <Players guild="server" team={team} today={today} />,
     );

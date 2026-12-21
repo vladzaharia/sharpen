@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import {
   factorKeys,
   factors,
@@ -7,11 +6,12 @@ import {
 } from "../../src/team/coaching/factors";
 import type { AdminState } from "../../src/team/coaching/service";
 import type { VideoJob, VideoUsage } from "../../src/team/coaching/video-api";
+import { PageSheet } from "../apps/page-actions";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryFailure } from "../dashboard";
 import { useRosterDenial } from "../office-roster";
 import { accessLost } from "../query-client";
-import { Button, Empty, Pending, Sheet, Switch, toast } from "../ui";
+import { Button, Empty, Pending, Switch, toast } from "../ui";
 import { useMutationPost } from "../use-write";
 import styles from "./hone.css?url";
 import { HoneUsage } from "./hone-usage";
@@ -53,15 +53,19 @@ export function checkedSettings(data: Settings, guild: string, team: string) {
 /** The team page mounts these actions only for an administrator with effective Hone access. */
 export function HoneSettings({
   disabled,
+  detail,
   ...scope
-}: Scope & { disabled: boolean }) {
-  const [view, setView] = useState<View>();
+}: Scope & {
+  disabled: boolean;
+  detail: { value?: string; open: (view: View) => void; close: () => void };
+}) {
+  const view = detail.value;
   return (
     <div className="actions">
       <Button
         disabled={disabled}
         aria-haspopup="dialog"
-        onClick={() => setView("sources")}
+        onClick={() => detail.open("sources")}
       >
         {views.sources}
       </Button>
@@ -69,17 +73,13 @@ export function HoneSettings({
         <Button
           disabled={disabled}
           aria-haspopup="dialog"
-          onClick={() => setView("usage")}
+          onClick={() => detail.open("usage")}
         >
           {views.usage}
         </Button>
       )}
-      {view && (view !== "usage" || scope.plus) && (
-        <SettingsSheet
-          {...scope}
-          view={view}
-          close={() => setView(undefined)}
-        />
+      {(view === "sources" || (view === "usage" && scope.plus)) && (
+        <SettingsSheet {...scope} view={view} close={detail.close} />
       )}
     </div>
   );
@@ -227,9 +227,9 @@ function SettingsSheet({
   }
 
   return (
-    <Sheet title={views[view]} busy={write.isPending} onClose={close}>
+    <PageSheet title={views[view]} busy={write.isPending} onClose={close}>
       <link rel="stylesheet" href={styles} precedence="office-hone" />
       {content()}
-    </Sheet>
+    </PageSheet>
   );
 }

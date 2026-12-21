@@ -318,18 +318,24 @@ const METHOD_TEXT = /\bsmart\b|smart ?match|\btraditional\b/i;
 const OTHER_REASONS = [/\.post\.reason$/, /^\$\.members\[\*\]\.reason$/];
 const flat = (path: string) => path.replace(/\[\d+\]/g, "[*]");
 
+// All outputs for a stage are checked against the same stored numbers.
+const storedValues = (numbers: number[]) => ({
+  numbers,
+  strings: numbers.flatMap((n) => [String(n), n.toFixed(4)]),
+});
+type StoredValues = ReturnType<typeof storedValues>;
 type Finding = string;
 /** Walks one output and names every forbidden key, text, method name and hidden number found in it. */
 function scan(
   value: unknown,
-  secrets: number[],
+  secrets: StoredValues,
   methodAllowedAt: readonly string[],
   methodTextAllowed: boolean,
   path = "$",
   found: Finding[] = [],
 ): Finding[] {
   if (typeof value === "number") {
-    for (const secret of secrets)
+    for (const secret of secrets.numbers)
       if (Math.abs(value - secret) < 1e-6)
         found.push(`${path}: the number ${value} is a stored rating value`);
   } else if (typeof value === "string") {
@@ -337,10 +343,9 @@ function scan(
       found.push(`${path}: forbidden text in "${value.slice(0, 80)}"`);
     if (!methodTextAllowed && METHOD_TEXT.test(value))
       found.push(`${path}: a method name in "${value.slice(0, 80)}"`);
-    for (const secret of secrets)
-      for (const text of [String(secret), secret.toFixed(4)])
-        if (value.includes(text))
-          found.push(`${path}: the text ${text} is a stored rating value`);
+    for (const text of secrets.strings)
+      if (value.includes(text))
+        found.push(`${path}: the text ${text} is a stored rating value`);
   } else if (Array.isArray(value)) {
     value.forEach((item, at) => {
       scan(
@@ -409,15 +414,16 @@ const click = (customId: string, who: Who, extra: { values?: string[] } = {}) =>
     },
   });
 
-const reply = (gameId: string, personId: string, status: "in" | "out") =>
-  inServer((sql) =>
-    answer(
-      sql,
-      { personId, rank: () => "player", onTeam: () => true },
-      nowSeconds(),
-      { gameId, status },
-    ),
-  );
+const reply = (gameId: string, people: string[], status: "in" | "out") =>
+  inServer((sql) => {
+    for (const personId of people)
+      answer(
+        sql,
+        { personId, rank: () => "player", onTeam: () => true },
+        nowSeconds(),
+        { gameId, status },
+      );
+  });
 const roster = (gameId: string) => inServer((sql) => readRoster(sql, gameId));
 
 const game = (startsAt: number) =>
@@ -534,7 +540,7 @@ async function readsOf(
 }
 
 /** The method's name is a Captain's, an Alternate's and a manager's, and only where a read names it. */
-const decide = (output: Output, secrets: number[]) =>
+const decide = (output: Output, secrets: StoredValues) =>
   scan(
     output.value,
     secrets,
@@ -550,7 +556,7 @@ const op = (who: Who, body: Record<string, unknown>) =>
 
 describe("the scan", () => {
   it("names a forbidden key, a method name for the wrong reader and a stored rating", () => {
-    const secrets = [0.48372615];
+    const secrets = storedValues([0.48372615]);
     expect(scan({ a: { band: 2 } }, secrets, [], false)).toEqual([
       "$.a.band: forbidden key",
     ]);
@@ -629,7 +635,7 @@ async function lifeUnder(start: Method, until: Stage) {
   const press = async (label: string, id: string, who = captain) =>
     discord(label, who, await workshop().handle(click(id, who)));
   const g = await game(nowSeconds() + DAY);
-  for (const id of ids) await reply(g, id, "in");
+  await reply(g, ids, "in");
   const setMethod = (who: Who, method: Method) =>
     op(who, { action: "lineup-method", teamId: "t1", method, gameId: g });
   const take = async (label: string) => {
@@ -707,7 +713,7 @@ async function lifeUnder(start: Method, until: Stage) {
   if (until === "published") return finish();
 
   // Someone drops out of a published lineup: a late alert and the staged change.
-  await reply(g, ids[2] as string, "out");
+  await reply(g, [ids[2] as string], "out");
   await inServer((_sql, core) => detectAlerts(core, nowSeconds()));
   await take("late out");
   if (until === "late out") return finish();
@@ -828,7 +834,7 @@ async function lifeUnder(start: Method, until: Stage) {
 
   // A game close to its start: the game-day message with the player's place in it.
   const soon = await game(nowSeconds() + 3 * 3600);
-  for (const id of ids) await reply(soon, id, "in");
+  await reply(soon, ids, "in");
   await press(
     "publish soon",
     `tm:game:${soon}:publish:${(await roster(soon))?.revision}`,
@@ -852,10 +858,11 @@ describe.each(["smart", "traditional"] as const)(
           secrets.filter((n) => !Number.isInteger(n)).length,
         ).toBeGreaterThan(8);
         expect(secrets.some((n) => Number.isInteger(n))).toBe(true);
+        const values = storedValues(secrets);
         const problems = [
           ...new Set(
             collected.flatMap((output) =>
-              decide(output, secrets).map(
+              decide(output, values).map(
                 (finding) =>
                   `${output.kind} ${output.label.replace(/^\S+: /, "").replace(/^.*? (player|team|gameday)/, "$1")} ${finding.replace(/\[\d+\]/g, "[*]")}`,
               ),

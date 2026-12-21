@@ -17,7 +17,9 @@ import {
   undoMergeBody,
   undoMergeTitle,
 } from "../../src/copy";
+import { keyOf } from "../../src/team/coaching/report-key";
 import type { PlayerRow, playersView, Status } from "../../src/team/players";
+import { PageSheet } from "../apps/page-actions";
 import { JerseyDisc, useChangeMotion } from "../brand";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryFailure } from "../dashboard";
@@ -45,11 +47,11 @@ import {
   Notice,
   Pending,
   SelectField,
-  Sheet,
   StatusBadge,
   toast,
   when,
 } from "../ui";
+import { usePageDetail, usePageQuery } from "../use-page-search";
 import { useWrite } from "../use-write";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { AddPlayer } from "./add-player";
@@ -64,6 +66,10 @@ type View = NonNullable<ReturnType<typeof playersView>> & {
   guildId: string;
 };
 type Suggestion = PlayerRow["suggestions"][number];
+// League-only keys can contain a name. Resolve their opaque reference
+// against this viewer's granted rows, including rows beyond Show more.
+const playerRef = (row: PlayerRow) =>
+  row.personId ?? `league-${keyOf(row.key)}`;
 type LeaguePlayer = PlayerRow["links"][number];
 type TeamRef = View["teams"][number];
 type Account = View["accounts"][number];
@@ -258,7 +264,6 @@ export function PlayersPage() {
           }
           team={team}
           status={status}
-          q={q}
           apply={apply}
         />
       )}
@@ -271,14 +276,12 @@ function Players({
   data,
   team,
   status,
-  q,
   apply,
 }: {
   data: View;
   filtering: boolean;
   team: string;
   status: string;
-  q: string;
   apply: (
     team: string,
     status: string,
@@ -291,17 +294,9 @@ function Players({
   const client = useQueryClient();
   const denied = useRosterDenial(guild, "team-players");
   const write = useWrite(guild, data.csrf, "team");
-  const [draft, setDraft] = useState({ q, text: q });
-  if (draft.q !== q) setDraft({ q, text: q });
-  const search = draft.text;
-  const setSearch = (text: string) => setDraft({ q, text });
-  useEffect(() => {
-    if (search === q) return;
-    const timer = setTimeout(() => apply(team, status, search, true), 250);
-    return () => clearTimeout(timer);
-  }, [search, q, team, status, apply]);
+  const { text: search, change: setSearch } = usePageQuery();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<string | null>(null);
+  const detail = usePageDetail("player");
   const [batch, setBatch] = useState<Batch>();
   const [importing, setImporting] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -365,12 +360,14 @@ function Players({
       else next.add(key);
       return next;
     });
-  const openRow = visible.find((row) => row.key === open);
+  const openRow =
+    !filtering &&
+    detail.value &&
+    data.players.find((row) => playerRef(row) === detail.value);
   const joinRow = visible.find((row) => row.key === joining);
   useEffect(() => {
-    if (!openRow && open) setOpen(null);
     if (!joinRow && joining) setJoining(null);
-  }, [open, openRow, joining, joinRow]);
+  }, [joining, joinRow]);
   const teamName = (id: string) => teams.get(id)?.name ?? "";
   const canMatch = chosen.some((row) => row.suggestions.length > 0);
   const review = data.matchReview?.matches.length
@@ -585,7 +582,7 @@ function Players({
                   onToggle={() => toggle(selectionKey(row))}
                   onOpen={() => {
                     write.reset();
-                    setOpen(row.key);
+                    detail.open(playerRef(row), { q: search || undefined });
                   }}
                   onJoin={
                     data.manager && row.personId
@@ -655,7 +652,7 @@ function Players({
           teams={teams}
           busy={write.isPending}
           run={run}
-          onClose={() => setOpen(null)}
+          onClose={detail.close}
         />
       )}
     </>
@@ -1106,7 +1103,7 @@ function PlayerSheet({
   const moving = intent?.kind === "move" ? intent.suggestion : undefined;
   const replaces = moving && !!(moving.holder || previousLink(moving));
   return (
-    <Sheet
+    <PageSheet
       title={name}
       onClose={onClose}
       busy={busy}
@@ -1483,7 +1480,7 @@ function PlayerSheet({
           </dl>
         </ConfirmDialog>
       )}
-    </Sheet>
+    </PageSheet>
   );
 }
 

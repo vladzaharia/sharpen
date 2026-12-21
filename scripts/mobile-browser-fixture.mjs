@@ -115,6 +115,24 @@ export async function accountControls(page, shot) {
     .getByRole("heading", { name: "Account", exact: true })
     .and(page.locator(":focus"))
     .waitFor();
+  // Share the current subpage, even after navigating inside the same WebView.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: async (data) => {
+        window.sharedPage = data;
+      },
+    });
+  });
+  await button(page, "Share link").click();
+  assert.equal(new URL(page.url()).searchParams.get("tab"), "account");
+  assert.deepEqual(await page.evaluate(() => window.sharedPage), {
+    url: page.url(),
+  });
+  await page.evaluate(() => {
+    delete navigator.share;
+  });
+  assert.equal(await page.getByRole("link", { name: /^Open in / }).count(), 0);
   const origin = new URL(page.url()).origin;
   for (const [name, path] of [
     ["Report a user or content", "/signin?report=abuse"],
@@ -176,6 +194,8 @@ export async function accountControls(page, shot) {
       assert.equal((await widgetCalls()).length, before.length + i);
       const size = page.viewportSize();
       if (action === "widgetTraining" && size.width >= 1100) {
+        // Let the desktop popup finish closing before switching to a phone.
+        await page.locator(".select-positioner").waitFor({ state: "hidden" });
         try {
           await page.setViewportSize({ width: 390, height: 844 });
           await shot("widget-training");
@@ -363,6 +383,11 @@ async function linkControls(page, shot) {
   // Only the visible, trusted tap may leave Settings. An automatic click
   // has no user activation in either native shell.
   const here = new URL(page.url());
+  // The native link check accepts only the exact issuing Settings URL,
+  // with server and Rally team. A jump to a section must not break it.
+  here.searchParams.delete("tab");
+  if (here.pathname === "/apps/player/settings")
+    here.searchParams.delete("team");
   await page.evaluate(() => {
     window.phoneLinkTaps = [];
     document.addEventListener(
@@ -391,6 +416,7 @@ async function linkControls(page, shot) {
     if (name === "Apple") await button(modal, "Retry").click();
     const proceed = modal.getByRole("link", { name: "Continue", exact: true });
     await proceed.waitFor();
+    assert.equal(page.url(), here.href);
     assert.equal((await taps()).length, count);
     const expected = new URL(
       `/auth/link/${name.toLowerCase()}/${linkTicket}`,

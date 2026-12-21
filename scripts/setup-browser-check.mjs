@@ -505,10 +505,24 @@ try {
         await page.getByRole("button", { name: "Retry", exact: true }).click();
       }
       await step("Choose modules", "1-modules");
+      await page.waitForURL(
+        (url) => url.searchParams.get("step") === "switches",
+      );
+      const modules = page.url();
       assert.equal(await page.getByRole("switch").count(), 3);
       await assertTapTargets(page.getByRole("switch"));
       await next("Continue").click();
       await step("Server basics", "2-basics");
+      const basics = page.url();
+      assert.equal(new URL(basics).searchParams.get("step"), "basics");
+      const saved = kept.writes.length;
+      await page.goBack();
+      await heading("Choose modules");
+      assert.equal(page.url(), modules);
+      await page.goForward();
+      await heading("Server basics");
+      assert.equal(page.url(), basics);
+      assert.equal(kept.writes.length, saved);
       await next("Continue").click();
       await step("Teams", "3-teams");
       await page

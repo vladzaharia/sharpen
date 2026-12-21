@@ -750,10 +750,20 @@ async function assertRink(browser, origin, output) {
   assert.equal(await lineup.getByText("Ann Wu").count(), 0);
   await line(1).click();
   await lineup.getByText("15 minutes late").waitFor();
+  const selectedLine = page.url();
+  assert.equal(new URL(selectedLine).searchParams.get("line"), "1");
   await full.focus();
   await page.keyboard.press("Enter");
   const details = page.getByRole("dialog", { name: "Full lineup" });
   await details.waitFor();
+  const lineupUrl = page.url();
+  assert.equal(new URL(lineupUrl).searchParams.get("detail"), "lineup");
+  await page.goBack();
+  await details.waitFor({ state: "hidden" });
+  assert.equal(page.url(), selectedLine);
+  await page.goForward();
+  await details.waitFor();
+  assert.equal(page.url(), lineupUrl);
   assert.deepEqual(await details.locator("h3").allTextContents(), [
     "Goalie",
     "Line 1",
@@ -773,6 +783,7 @@ async function assertRink(browser, origin, output) {
   await replies.click();
   const attendance = page.getByRole("dialog", { name: "All replies" });
   await attendance.waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("detail"), "replies");
   for (const name of [
     "Max Pell",
     "Sam Ortiz",

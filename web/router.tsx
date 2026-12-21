@@ -364,7 +364,8 @@ export const router = createRouter({
   defaultErrorComponent: Crashed,
   defaultPendingComponent: WorkspacePending,
   defaultPreload: "intent",
-  scrollRestoration: true,
+  // Each setup step focuses its heading and brings the first choice into view.
+  scrollRestoration: ({ location }) => location.pathname !== "/setup",
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 

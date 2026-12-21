@@ -19,6 +19,7 @@ import { awaySkill } from "../../../../src/training/away/skills";
 import type { Workout } from "../../../../src/training/away/workout";
 import type { HubData } from "../data";
 import { stopPlayback } from "../lesson";
+import { useHonePages } from "../pages";
 import {
   LibraryStyles,
   TrainingHeader,
@@ -49,6 +50,7 @@ type Props = {
   receivedAt: number;
   busy: boolean;
   detail?: string;
+  role?: "goalie" | "skater";
   send: (change: PracticeChange) => Promise<boolean>;
   onBack: () => void;
   resume?: AwayReturn;
@@ -80,6 +82,7 @@ function initial(detail?: string): View {
 export function TrainAway({
   data,
   detail,
+  role = detail === "goalie" || detail === "skater" ? detail : undefined,
   busy,
   send,
   onBack,
@@ -93,8 +96,6 @@ export function TrainAway({
   const active = state.active;
   const [draft, editSheet] = useState<RoutineDraft>();
   const [filters, changeFilters] = useState<Record<Tab, Filters>>(() => {
-    const role =
-      detail === "skater" || detail === "goalie" ? detail : undefined;
     return (
       resume?.filters ?? {
         sessions: { role },
@@ -107,8 +108,9 @@ export function TrainAway({
     request: { ...defaultRequest, role: filters.sessions.role ?? "skater" },
     variant: 0,
   });
-  const [view, set] = useState<View>(() => resume?.view ?? initial(detail));
-  const history = useRef<View[]>(resume?.history.slice() ?? []);
+  const pages = useHonePages();
+  const [start] = useState<View>(() => resume?.view ?? initial(detail));
+  const view = pages?.current?.away ?? start;
   const root = useRef<HTMLDivElement>(null);
   const { key, tab } = view;
   const edit = key === "plan";
@@ -120,29 +122,39 @@ export function TrainAway({
   function snapshot() {
     return { key, tab, ...saveOrigin(root.current) };
   }
-  function open(to: string) {
+  function show(next: View, mode: "push" | "tab" | "replace" = "push") {
     stopPlayback();
-    const previous = history.current.findIndex((item) => item.key === to);
-    if (previous < 0) history.current.push(snapshot());
-    else history.current.splice(previous);
-    set({ key: to, tab, top: 0 });
+    const to =
+      next.key === "editor"
+        ? "routines"
+        : (next.key ??
+          (next.tab === "library"
+            ? "exercises"
+            : next.tab === "sessions"
+              ? undefined
+              : next.tab));
+    pages?.open(
+      { page: "away", detail: to, role },
+      { away: next },
+      { away: snapshot() },
+      mode,
+    );
+  }
+  function open(to: string) {
+    if (to === key) return;
+    if (pages?.previous?.away?.key === to) return back();
+    show({ key: to, tab, top: 0 });
   }
   function browse(tab: TrainingPage) {
-    stopPlayback();
-    history.current = [];
-    set({ tab, top: 0 });
+    show({ tab, top: 0 }, "tab");
   }
   function library() {
-    stopPlayback();
     changeFilters((all) => ({ ...all, library: {} }));
-    history.current.push(snapshot());
-    set({ tab: "library", top: 0 });
+    show({ tab: "library", top: 0 });
   }
   function back() {
     stopPlayback();
-    const prior = history.current.pop();
-    if (prior) set(prior);
-    else onBack();
+    onBack();
   }
   function change(move: StrengthChange["move"], key: string) {
     return send({ op: "strength", move, key });
@@ -182,9 +194,8 @@ export function TrainAway({
           now={data.now}
           done={(where) => {
             if (where === "routines") {
-              history.current = [{ tab: "sessions", top: 0 }];
-              set({ key: "routines", tab: "sessions", top: 0 });
-            } else browse(where);
+              show({ key: "routines", tab: "sessions", top: 0 }, "replace");
+            } else show({ tab: where, top: 0 }, "replace");
           }}
         />
       );
@@ -221,7 +232,7 @@ export function TrainAway({
             ice={(id) =>
               ice(id, {
                 view: snapshot(),
-                history: history.current.slice(),
+                history: [],
                 filters,
               })
             }
@@ -285,9 +296,9 @@ export function TrainAway({
         <TrainingHeader
           surface="away"
           title={
-            detail === "goalie"
+            role === "goalie"
               ? "Goalie TrainAway"
-              : detail === "skater"
+              : role === "skater"
                 ? "Skater TrainAway"
                 : undefined
           }

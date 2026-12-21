@@ -115,7 +115,7 @@ export function GameHeader({
   const current =
     view === "find-sub"
       ? "subs"
-      : view === "discipline" || view === "add-player"
+      : view === "discipline"
         ? "players"
         : back?.to === "/apps/gameday/team/$view"
           ? back.params.view

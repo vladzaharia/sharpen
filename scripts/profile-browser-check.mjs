@@ -4905,8 +4905,18 @@ try {
         1,
       );
       assert.equal(new URL(page.url()).searchParams.get("part"), "lineup");
+      assert.equal(new URL(page.url()).searchParams.get("line"), "all");
+      await page.goBack();
+      await rink.locator('[data-place="RW"][data-open]').waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("line"), "2");
+      await page.goBack();
+      await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
       await page.goBack();
       await whosIn.waitFor();
+      await page.goForward();
+      await rink.locator('[data-place="C"]').getByText("Kim Lee").waitFor();
+      await page.goForward();
+      await rink.locator('[data-place="RW"][data-open]').waitFor();
       await page.goForward();
       await ice.locator(".game-seat--open").waitFor();
     }
@@ -6332,6 +6342,24 @@ try {
           : page.getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
+    const officeGame = new URL(
+      publicUrl(`/games/g-next?guild=${guildId}&part=lineup`, origin),
+      origin,
+    );
+    await page.goto(officeGame.href);
+    await page.waitForURL(
+      (url) =>
+        url.pathname === "/apps/gameday/g-next" &&
+        url.searchParams.get("team") === captainTeam.id &&
+        url.searchParams.get("tab") === "lineup",
+    );
+    await page
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 1 })
+      .waitFor();
+    await page.goBack();
+    await page
+      .getByRole("heading", { name: "Games", level: 2, exact: true })
+      .waitFor();
     await screenshot("captain-gameday");
     captainOnly = false;
     // A manager with no Sharpener role keeps Games and Players.

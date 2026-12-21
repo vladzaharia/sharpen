@@ -4,6 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import type { MethodRow } from "../src/accounts/directory";
 import { LINK_TICKET_SECONDS } from "../src/accounts/lifetimes";
@@ -172,8 +173,19 @@ function LinkProvider({
   disabled: boolean;
 }) {
   const here = new URL(location.href);
-  const next = internalPath(here) + here.search;
+  const path = internalPath(here);
   if (inApp) {
+    // Installed versions compare a trusted provider tap with the exact
+    // Settings origin, server and (in Rally) team. Section and duty filters
+    // are page choices, outside that account-link contract.
+    if (
+      path === "/apps/player/settings" ||
+      path === "/apps/gameday/team/settings"
+    ) {
+      here.searchParams.delete("tab");
+      if (path === "/apps/player/settings") here.searchParams.delete("team");
+    }
+    const next = path + here.search;
     return (
       <PhoneLink
         key={next}
@@ -184,6 +196,7 @@ function LinkProvider({
       />
     );
   }
+  const next = path + here.search;
   return (
     <form
       method="post"
@@ -213,6 +226,7 @@ function PhoneLink({
   disabled: boolean;
   next: string;
 }) {
+  const navigate = useNavigate();
   const [expired, setExpired] = useState(false);
   const start = useMutation({
     gcTime: 0,
@@ -232,6 +246,15 @@ function PhoneLink({
     },
   });
   const ask = () => {
+    const here = new URL(location.href);
+    if (internalPath(here) + here.search !== next) {
+      void navigate({
+        to: ".",
+        search: Object.fromEntries(new URL(next, here).searchParams),
+        replace: true,
+        resetScroll: false,
+      });
+    }
     setExpired(false);
     start.mutate();
   };

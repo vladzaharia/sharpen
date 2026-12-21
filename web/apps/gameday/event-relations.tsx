@@ -4,6 +4,7 @@ import type { TeamEvent } from "../../../src/team/events";
 import { dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Notice, Sheet } from "../../ui";
 import { CalendarTime } from "../calendar/row";
+import { PageSheet } from "../page-actions";
 import type { EventRow, ListedEvent, Saved } from "./event-model";
 import { fixtureLabel } from "./event-sheet";
 import { GameContext } from "./game-announcements";
@@ -138,7 +139,7 @@ export function EventReplies({
 }) {
   const answers = listing?.answers;
   return (
-    <Sheet title="Event replies" onClose={onClose}>
+    <PageSheet title="Event replies" onClose={onClose}>
       <div className="stack">
         <EventContext event={listing ?? event} zone={zone} />
         {failure ??
@@ -169,6 +170,6 @@ export function EventReplies({
             </>
           ))}
       </div>
-    </Sheet>
+    </PageSheet>
   );
 }

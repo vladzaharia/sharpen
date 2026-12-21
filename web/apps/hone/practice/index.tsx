@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -10,10 +10,13 @@ import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
+import type { Visit } from "../data";
 import { IceSkills } from "../learn/ice";
 import { stopPlayback } from "../lesson";
 import { DrillJerseys } from "../lesson/jersey";
+import { type Nested, useHonePages } from "../pages";
 import { type Origin, restoreOrigin, saveOrigin } from "../return";
+import { setupCode } from "../training-choice";
 import { type Selection, TrainingHeader, type TrainingPage } from "./catalog";
 import { Detail, Heading } from "./drill";
 import { Log, Shared } from "./history";
@@ -44,7 +47,28 @@ type Page =
   | DrillChoice
   | Skate;
 
-type View = { page: Page; top?: number; focus?: string };
+export type PracticeView = { page: Page; top?: number; focus?: string };
+
+function destination(page: Page, goalie: boolean, detail?: string): Visit {
+  if (typeof page === "object") {
+    if ("i" in page) return { page: page.i, detail: setupCode(page.x) };
+    if ("preset" in page)
+      return {
+        page: "sessions",
+        detail: page.preset === "focus" ? detail : String(page.preset),
+      };
+    // Starting a timer belongs to the person who pressed Start.
+    return { page: "plan" };
+  }
+  if (page === "sessions" || page === "skills")
+    return {
+      page: goalie ? "goalies" : "onice",
+      detail: page === "skills" ? "skills" : undefined,
+    };
+  if (page === "library" || page === "missing")
+    return { page: "library", detail: goalie ? "goalie" : undefined };
+  return { page, role: goalie ? "goalie" : undefined };
+}
 
 type Props = PracticeProps & {
   learning?: Learning;
@@ -111,13 +135,51 @@ export function Practice(props: Props) {
   );
 }
 
+function ProtectPlan({ block }: { block: Nested["protectPlan"] }) {
+  const [answer, setAnswer] = useState<{ finish: (cancel: boolean) => void }>();
+  useEffect(() => {
+    let pending: ((cancel: boolean) => void) | undefined;
+    const unblock = block(
+      () =>
+        new Promise<boolean>((resolve) => {
+          if (pending) return resolve(true);
+          pending = resolve;
+          setAnswer({
+            finish(cancel) {
+              pending = undefined;
+              setAnswer(undefined);
+              resolve(cancel);
+            },
+          });
+        }),
+    );
+    return () => {
+      unblock();
+      pending?.(true);
+    };
+  }, [block]);
+  return (
+    answer && (
+      <ConfirmDialog
+        title="Discard unsaved changes?"
+        confirm="Discard"
+        tone="danger"
+        onConfirm={() => answer.finish(false)}
+        onClose={() => answer.finish(true)}
+      />
+    )
+  );
+}
+
 function Workspace(props: Props) {
   const { staff, state, onBack } = props;
-  const [view, setView] = useState<View>(() => ({
+  const pages = useHonePages();
+  const [initial] = useState<PracticeView>(() => ({
     page: firstPage(props),
     top: 0,
     ...props.origin,
   }));
+  const view = pages?.current?.practice ?? initial;
   const { page } = view;
   const [filters, changeFilters] = useState(() =>
     props.start === "basics" ? { ...allDrills, category: "Basics" } : allDrills,
@@ -125,11 +187,9 @@ function Workspace(props: Props) {
   const [filter, filterSessions] = useState<SessionFilters>({});
   const [skills, filterSkills] = useState<Selection>(props.skills ?? {});
   const [draft, stage] = useState<{ base: Draft; next: Draft }>();
-  const [leaving, ask] = useState(false);
   const [saving, save] = useState(false);
   const locked = useRef(false);
   const root = useRef<HTMLDivElement>(null);
-  const history = useRef<View[]>([]);
 
   const session =
     typeof page === "object" && "preset" in page
@@ -163,7 +223,7 @@ function Workspace(props: Props) {
     restoreOrigin(root.current, { top: view.top, focus: view.focus });
   }, [view]);
 
-  function go(next: Page, replace = false) {
+  function go(next: Page, mode: "push" | "tab" | "replace" = "push") {
     if (next === page) return;
     if (next === "library" && page === "plan" && plan.setup.goalie !== goalie) {
       setGoalie(plan.setup.goalie);
@@ -172,23 +232,21 @@ function Workspace(props: Props) {
       filterSessions({});
     }
     stopPlayback();
-    const stack = history.current;
-    const prior = stack.findIndex((entry) => entry.page === next);
-    if (prior >= 0) stack.splice(prior);
-    else if (!replace)
-      stack.push({
-        page,
-        ...saveOrigin(root.current),
-      });
-    setView({ page: next, top: 0 });
+    if (mode === "push" && pages?.previous?.practice?.page === next)
+      return onBack();
+    const to = typeof next === "object" && "drills" in next ? page : next;
+    const net =
+      next === "library" && page === "plan" ? plan.setup.goalie : goalie;
+    pages?.open(
+      destination(to, net, props.detail),
+      { practice: { page: next, top: 0 } },
+      { practice: { page, ...saveOrigin(root.current) } },
+      mode,
+    );
   }
   function back() {
     stopPlayback();
-    const previous = history.current.pop();
-    if (previous) {
-      setView(previous);
-    } else if (dirty) ask(true);
-    else onBack();
+    onBack();
   }
   const viewPlan = () => go("plan");
   function change(next: Draft) {
@@ -262,7 +320,14 @@ function Workspace(props: Props) {
         return (
           <Detail
             choice={page}
-            select={(choice) => setView({ page: choice })}
+            select={(choice) =>
+              pages?.open(
+                destination(choice, goalie),
+                { practice: { page: choice } },
+                { practice: view },
+                "replace",
+              )
+            }
             actions={actions}
             editor={editor}
             back={back}
@@ -275,7 +340,7 @@ function Workspace(props: Props) {
           skate={page}
           editor={editor}
           back={back}
-          logged={() => go("log", true)}
+          logged={() => go("log", "replace")}
         />
       );
     }
@@ -313,7 +378,7 @@ function Workspace(props: Props) {
             plan={planName}
             count={plan.drills.length}
             viewPlan={viewPlan}
-            browse={(next) => go(next, true)}
+            browse={(next) => go(next, "tab")}
           />
         )}
         {page === "skills" && (
@@ -421,15 +486,7 @@ function Workspace(props: Props) {
       >
         {screen()}
       </DrillJerseys.Provider>
-      {leaving && (
-        <ConfirmDialog
-          title="Discard unsaved changes?"
-          confirm="Discard"
-          tone="danger"
-          onConfirm={onBack}
-          onClose={() => ask(false)}
-        />
-      )}
+      {dirty && pages && <ProtectPlan block={pages.protectPlan} />}
     </div>
   );
 }

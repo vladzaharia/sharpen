@@ -88,7 +88,6 @@ function PlayerTeam({
         void navigate({
           to: playerPaths.home,
           search: scopedSearch(search, id),
-          replace: true,
         });
       }}
     />

@@ -12,6 +12,7 @@ import {
   IconButton,
   Sheet,
 } from "../../ui";
+import { usePageChange } from "../../use-page-search";
 import { RallyActions } from "../device/phone";
 import { useAttendance } from "./attendance";
 import { type DockLine, DockStatus } from "./dock";
@@ -54,7 +55,11 @@ export function RollCall(props: ScreenProps) {
   const { game, guild, online, send, sendInOrder, change } = props;
   const search = useSearch({ strict: false });
   const [review, setReview] = useState(false);
-  const [filter, setFilter] = useState<Filter>("all");
+  const update = usePageChange();
+  const filter =
+    FILTERS.find(
+      ([id]) => id === search.attendance && (!props.home || id !== "late"),
+    )?.[0] ?? "all";
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -328,7 +333,9 @@ export function RollCall(props: ScreenProps) {
                       : undefined
                   }
                   aria-pressed={filter === value}
-                  onClick={() => setFilter(value)}
+                  onClick={() =>
+                    update({ attendance: value === "all" ? undefined : value })
+                  }
                 >
                   {props.home && value === "missing" ? "Expected" : label}{" "}
                   {!props.home && (

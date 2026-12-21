@@ -234,6 +234,14 @@ async function responsiveSections(browser, origin) {
     await last.click();
     await focused(page.getByRole("heading", { name: "Sign-in methods" }));
     await last.and(nav.locator('[aria-current="location"]')).waitFor();
+    const link = page.url();
+    assert.equal(new URL(link).searchParams.get("tab"), "sign-in-methods");
+    await page.goBack();
+    await focused(page.getByRole("heading", { name: "Sub requests" }));
+    assert.equal(new URL(page.url()).searchParams.get("tab"), "subs");
+    await page.goForward();
+    await focused(page.getByRole("heading", { name: "Sign-in methods" }));
+    assert.equal(page.url(), link);
     await page.setViewportSize({ width: 390, height: 844 });
     await jump.waitFor();
     assert.equal(await nav.count(), 0);

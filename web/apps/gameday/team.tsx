@@ -63,7 +63,6 @@ export function useTeam(
           ...(view === "calendar" && rallySelection(search)),
           team: next,
         }),
-        replace: true,
       } as never);
     },
     [guild, key, navigate, search, timeZone, view, gameId],
@@ -246,7 +245,6 @@ function TeamPicker({
     void navigate({
       to: "/apps/gameday",
       search: scopedSearch(search, roster.guildId, { team: id }),
-      replace: true,
     });
   }
   return (

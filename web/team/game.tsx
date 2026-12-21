@@ -47,6 +47,7 @@ import {
   StatusBadge,
   toast,
 } from "../ui";
+import { usePageChange } from "../use-page-search";
 import { scopedSearch, useWorkspace } from "../workspace";
 import { calledOffKey, dayLabel, stamp } from "./format";
 import { EditGameForm, type ScheduleError } from "./game-form";
@@ -174,6 +175,7 @@ const opponentName = (data: Game) =>
 
 function GameView({ data, now }: { data: Game; now: number }) {
   const { guild } = useWorkspace();
+  const change = usePageChange();
   const navigate = useNavigate();
   const search = useSearch({ strict: false });
   const list = gameSearch(search, guild);
@@ -408,7 +410,14 @@ function GameView({ data, now }: { data: Game; now: number }) {
           <WhosIn roster={data.roster} counts={data.counts} open={live} />
           <div className="game-side">
             {data.lineup ? (
-              <LineupSheet lineup={data.lineup} roster={data.roster} />
+              <LineupSheet
+                lineup={data.lineup}
+                roster={data.roster}
+                selection={{
+                  line: search.line,
+                  choose: (line) => change({ part: "lineup", line }),
+                }}
+              />
             ) : cancelled || data.status === "final" ? null : (
               <LineupEmpty />
             )}

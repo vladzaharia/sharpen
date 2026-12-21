@@ -64,6 +64,7 @@ import {
   when,
 } from "./ui";
 import { useCurrentPage } from "./use-current-page";
+import { usePageQuery } from "./use-page-search";
 import { useWrite } from "./use-write";
 import { scopedSearch, useWorkspace } from "./workspace";
 
@@ -129,10 +130,10 @@ function SharpeningReports({ data }: { data: Dashboard }) {
   const navigate = useNavigate();
   const byPerson = search.by === "people";
   function setByPerson(people: boolean) {
+    if (people === byPerson) return;
     void navigate({
       to: ".",
       search: (previous) => ({ ...previous, by: people ? "people" : "hollow" }),
-      replace: true,
       resetScroll: false,
     });
   }
@@ -402,7 +403,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
           : active
             ? { kind: change.kind, session: active }
             : undefined;
-  const [term, setTerm] = useState("");
+  const { text: term, change: setTerm } = usePageQuery();
   const range = history
     ? "past"
     : search.range === "past" || search.range === "upcoming"
@@ -653,8 +654,8 @@ function SessionsContent({ data }: { data: Dashboard }) {
                   to: grind ? grindPaths.sessions : "/sessions",
                   search: scopedSearch(search, guild, {
                     range: value === "all" ? undefined : value,
+                    q: term || undefined,
                   }),
-                  replace: true,
                   resetScroll: false,
                 }),
               options: [
@@ -768,7 +769,7 @@ function SessionsContent({ data }: { data: Dashboard }) {
             covered={!!requested}
             data={data}
             now={now}
-            history={history}
+            term={term}
             upcoming={upcoming}
             past={past}
             filters={filters}

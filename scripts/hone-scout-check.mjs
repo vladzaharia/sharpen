@@ -54,7 +54,18 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
 
   await button(/^Inside pressure.*1 of 2/).click();
   await watch.waitFor();
+  const report = new URL(page.url());
+  assert.equal(report.searchParams.get("section"), "scouting");
+  assert.equal(report.searchParams.get("game"), "scouting-game");
+  assert.ok(report.searchParams.get("detail")?.startsWith(keyOf("hogs")));
   await button("History and examples · Inside pressure · Ice Hogs").click();
+  await heading("Teaching example");
+  const film = new URL(page.url());
+  assert.equal(film.searchParams.get("section"), "film");
+  assert.equal(film.searchParams.get("game"), "scouting-game");
+  assert.ok(film.searchParams.get("subject")?.startsWith("scout-"));
+  assert.doesNotMatch(film.href, /hogs|clip|watch/i);
+  await page.reload();
   await heading("Teaching example");
   assert.equal(await button("Counter").getAttribute("aria-pressed"), "true");
   assert.equal(
@@ -63,6 +74,7 @@ export async function checkScouting(t, traffic, { staff, tier, scouting }) {
   );
   await button("Back").click();
   await watch.waitFor();
+  assert.equal(page.url(), report.href);
 
   // A late row has separate skater and goalie setups for the same play.
   const post = button(/^Near-post looks.*1 of 3/);

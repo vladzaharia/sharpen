@@ -226,6 +226,20 @@ export async function run(h, size) {
       origin: "schedule",
       tab: "after",
     });
+    await p.goBack();
+    await step(t, "lineup").and(p.locator('[aria-current="step"]')).waitFor();
+    assert.deepEqual(params(p), {
+      ...selection,
+      origin: "schedule",
+      tab: "lineup",
+    });
+    await p.goForward();
+    await step(t, "after").and(p.locator('[aria-current="step"]')).waitFor();
+    assert.deepEqual(params(p), {
+      ...selection,
+      origin: "schedule",
+      tab: "after",
+    });
     await p.getByRole("button", { name: "Options" }).click();
     await p.getByRole("link", { name: "Change game" }).click();
     await row.waitFor();
