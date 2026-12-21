@@ -466,6 +466,7 @@ export class HoneRunner extends DurableObject<Env> {
     }
     // The processor has already reported the transfer. A reset or stale
     // terminal response cannot lower that checkpoint, even after eviction.
+    expectVideo(result.state === "complete" || result.state === "failed");
     const prior = run.known;
     if (
       prior &&
@@ -536,7 +537,6 @@ export class HoneRunner extends DurableObject<Env> {
             },
       );
     }
-    expectVideo(result.state === "complete");
     const usage = meter(job, result);
     if (!run.known) await this.confirm(run, usage);
     expectVideo(
