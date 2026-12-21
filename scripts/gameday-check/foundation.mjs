@@ -218,9 +218,13 @@ export async function run(h, size) {
         .count(),
       1,
     );
-    await shot(t, `state-${path.split("/").pop()}`);
-    await t.page.getByRole("link", { name: "Back to Game day" }).click();
-    await t.page.waitForURL(url());
+    await shot(t, path === "/nope" ? "missing-game" : "missing-page");
+    const home = t.page.getByRole("link", { name: "Back to Game day" });
+    assert.equal(new URL(await home.getAttribute("href"), origin).href, url());
+    await home.click();
+    // Home immediately resolves the only team and replaces the server-only URL.
+    await t.page.waitForURL(`${url()}&team=t1`);
+    await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     await t.context.close();
   }
 
