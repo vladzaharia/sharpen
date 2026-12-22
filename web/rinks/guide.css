@@ -183,6 +183,16 @@
     display: none;
   }
 
+  /* A game's room actions come and go with the room. Every label holds two
+     lines, so the plan above keeps its size. */
+  .rinks-guide
+    [data-job="game"]
+    .rinks-guide__way
+    .ui-actions-row__item
+    > span {
+    min-block-size: 2lh;
+  }
+
   .rinks-guide__goto {
     display: flex;
     flex-wrap: wrap;

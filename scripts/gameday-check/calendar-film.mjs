@@ -207,8 +207,8 @@ async function checkEntry(h, t, staff) {
     const number = page.getByRole("textbox", { name: "My goalie number" });
     if (!staff) await number.fill("35");
     await venue.click();
-    const guide = page.locator(".rg-browser");
-    await guide.locator('[data-place="r2"][data-sheet]').waitFor();
+    const guide = page.getByRole("region", { name: "Plan" });
+    await h.planMark(page, "r2");
     assert.equal(new URL(page.url()).searchParams.get("game"), id);
     await page.goBack();
     await guide.waitFor({ state: "hidden" });

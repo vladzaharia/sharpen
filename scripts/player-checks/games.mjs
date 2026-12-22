@@ -291,7 +291,10 @@ export default async function ({ browser, origin, output }) {
   });
   await venue.focus();
   await page.keyboard.press("Enter");
-  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await page
+    .getByRole("region", { name: "Plan" })
+    .locator('.rinks-plan__view:not([data-old]) [data-pin="r2"][data-lit]')
+    .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),
     origin: "games",

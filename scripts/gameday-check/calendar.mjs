@@ -290,7 +290,7 @@ export async function run(h, size) {
   await details.getByText("Shared by Kim Lee").waitFor();
   await details.locator('[data-place="l3"][aria-pressed="true"]').waitFor();
   await details.getByRole("link", { name: "Rink guide" }).click();
-  await page.locator(".rg-map").waitFor();
+  await h.planMark(page, "r2");
   assert.deepEqual(params(page), {
     ...selection,
     origin: "schedule",
@@ -306,7 +306,7 @@ export async function run(h, size) {
   const venue = game.locator(".rink-place-link");
   await venue.focus();
   await page.keyboard.press("Enter");
-  await page.locator(".rg-map").waitFor();
+  await h.planMark(page, "r2");
   assert.equal(new URL(page.url()).pathname, "/apps/gameday/g1");
   assert.deepEqual(params(page), {
     ...selection,
