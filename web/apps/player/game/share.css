@@ -11,6 +11,8 @@
     min-width: 0;
   }
   .stride-share__pick {
+    /* The height a card may take: what the sheet's title and controls leave. */
+    --room: max(120px, 100dvh - 505px);
     position: relative;
     display: flex;
     gap: 12px;
@@ -31,7 +33,7 @@
     flex: none;
     gap: 8px;
     justify-items: center;
-    width: min(56vw, 20dvh);
+    width: min(56vw, 20dvh, var(--room) * 9 / 16);
     padding: 0;
     border: 0;
     background: none;
@@ -40,11 +42,19 @@
     scroll-snap-align: center;
   }
   .stride-share__pick[data-shape="square"] button {
-    width: min(68vw, 42dvh);
+    width: min(68vw, 42dvh, var(--room));
   }
   @media (min-width: 1100px) {
     .stride-share__pick:not([data-shape="square"]) button {
-      width: min(56vw, 24.4dvh);
+      width: min(56vw, 24.4dvh, var(--room) * 9 / 16);
+    }
+  }
+  @media (max-height: 700px) {
+    .stride-share__pick {
+      padding-block: 0;
+    }
+    .stride-share__pick button {
+      gap: 2px;
     }
   }
   .stride-share__pick span {
