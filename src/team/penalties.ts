@@ -213,7 +213,7 @@ function penaltyRows(
     .toArray();
   // An uploaded row names only somebody who is in that game; the league's and a person's rows name whom they name.
   const inGame = new Map<string, Set<string>>();
-  return rows.map((row) => {
+  const named = rows.map((row) => {
     if (row.pen_source !== "upload" || !row.by_link || !row.person) return row;
     let people = inGame.get(row.game_id);
     if (!people) {
@@ -224,6 +224,8 @@ function penaltyRows(
     }
     return people.has(row.person) ? row : { ...row, person: null };
   });
+  // Asked for one person, a row that does not name them is not theirs.
+  return where.person === undefined ? named : named.filter((row) => row.person);
 }
 
 const peopleOf = (rows: PenaltyRow[]) => [

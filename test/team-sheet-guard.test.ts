@@ -6,7 +6,7 @@ import { Profiles } from "../src/profiles";
 import { addGame, type Who } from "../src/team/games";
 import { uploadFile } from "../src/team/league/jobs";
 import { teamModule } from "../src/team/module";
-import { gamePeople } from "../src/team/penalties";
+import { evaluateLinked, gamePeople } from "../src/team/penalties";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { namespace } from "./helpers";
 import { useTeamModule } from "./team-stub";
@@ -214,15 +214,25 @@ describe("an uploaded game sheet", () => {
 
   it("gives no penalty to somebody who is not in the game", async () => {
     await inServer((ctx) => {
-      upload(ctx, ctx.home, ["penalty,Pat Poe,1,5:00,Hooking,2"]);
+      upload(ctx, ctx.home, ["penalty,Pat Poe,1,5:00,Hooking,5"]);
+      ctx.sql.exec(
+        "UPDATE games SET provider = 'khl', league_ref = '9941', season_ref = 'S1' WHERE id = ?",
+        ctx.game,
+      );
+      // A match penalty is an event on its own, under any rules.
+      ctx.sql.exec("UPDATE penalties SET class = 'match'");
       ctx.sql.exec(
         "INSERT INTO people (id, name, created_at) VALUES ('pat', 'Pat Elsewhere', 0)",
       );
       ctx.sql.exec(
-        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('pat', 'team', ?, 'name:pat poe', 'm', 0)",
-        ctx.home,
+        "INSERT INTO player_league_links (person_id, provider, league_ref, player_ref, confirmed_by, confirmed_at) VALUES ('pat', 'khl', '9941', 'name:pat poe', 'm', 0)",
       );
       expect(gamePeople(ctx.sql, ctx.game)).toEqual([]);
+      evaluateLinked(ctx.sql, "khl", "9941", "name:pat poe", PLAYED);
+      expect(
+        ctx.sql.exec("SELECT person_id FROM discipline_events").toArray(),
+      ).toEqual([]);
+      ctx.sql.exec("UPDATE games SET provider = NULL, league_ref = NULL");
       linked(ctx, ctx.home, "ann", "Ann Lee", "name:ann lee");
       upload(ctx, ctx.home, ["penalty,Ann Lee,1,5:00,Hooking,2"]);
       expect(gamePeople(ctx.sql, ctx.game)).toEqual(["ann"]);
