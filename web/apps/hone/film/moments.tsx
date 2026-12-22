@@ -12,8 +12,14 @@ export type MomentPart = (typeof parts)[number][0];
 /** The three seconds of one moment. */
 export type FilmMoment = Record<MomentPart, number>;
 
-/** Within a fifth of a second it is still the decision. */
-export function partAt({ decision }: FilmMoment, seconds: number): MomentPart {
+/** Within a fifth of a second it is still the decision, but for a film that
+ * stands on one of the frames beside it. */
+export function partAt(
+  { before, decision, after }: FilmMoment,
+  seconds: number,
+): MomentPart {
+  if (Math.abs(seconds - before) < 1e-3) return "before";
+  if (Math.abs(seconds - after) < 1e-3) return "after";
   if (seconds < decision - 0.2) return "before";
   return seconds > decision + 0.2 ? "after" : "decision";
 }
@@ -25,6 +31,8 @@ export function FilmMoments({
   moment,
   pictures,
   label = "The moment",
+  middle,
+  times,
   onPick,
 }: {
   film: Playhead;
@@ -33,6 +41,10 @@ export function FilmMoments({
    * once somebody has opened it. */
   pictures?: Partial<Record<MomentPart, string>>;
   label?: string;
+  /** What the frame between the others is, where nothing is decided. */
+  middle?: string;
+  /** The clock under each frame. */
+  times?: readonly string[];
   onPick?(part: MomentPart): void;
 }) {
   const now = useFilmValue(film, ({ seconds }) => partAt(moment, seconds));
@@ -41,7 +53,7 @@ export function FilmMoments({
     <fieldset className="hone-moments" aria-label={label}>
       <FilmStyles href={href} />
       <div className="hone-moments__row">
-        {parts.map(([part, name]) => (
+        {parts.map(([part, name], i) => (
           <button
             key={part}
             type="button"
@@ -59,7 +71,8 @@ export function FilmMoments({
                 opened && <Frame film={film} at={moment[part]} />
               )}
             </span>
-            <b>{name}</b>
+            <b>{(part === "decision" && middle) || name}</b>
+            {times && <small>{times[i]}</small>}
           </button>
         ))}
       </div>

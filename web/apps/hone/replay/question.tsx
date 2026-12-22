@@ -1,15 +1,16 @@
-import { ArrowRight, Check, ChevronLeft } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useState } from "react";
-import { Button, Climb, IconButton, Poster } from "../../../../packages/ui/src";
+import { Button, Climb, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { topics } from "../../../../src/team/coaching/topics";
 import { FilmMoments, momentStills, partAt, useStills } from "../film";
 import { Answer } from "./answer";
 import type { Asked } from "./asked";
+import { stamps } from "./clock";
 import { JerseyFrames } from "./jersey-frames";
 import { stack } from "./lines";
 import { type Moment, Next, Seen } from "./moments";
-import { Breakdown, Highlight } from "./plays";
+import { Breakdown, Highlight, Name } from "./plays";
 import { questions } from "./stops";
 import type { Desk } from "./use-desk";
 import { usePlayhead } from "./use-playhead";
@@ -31,7 +32,7 @@ export function Question({
   /** It stands inside another page, without the ways to watch. */
   embedded: boolean;
 }) {
-  const { study, moment, highlight, state } = desk;
+  const { study, moment, highlight } = desk;
   return (
     <section aria-label="Question" ref={desk.detailPanel}>
       {study ? (
@@ -39,7 +40,7 @@ export function Question({
           study={study}
           index={desk.plays.indexOf(study.play)}
           onStep={desk.onStep}
-          back={desk.back}
+          back={embedded ? desk.back : undefined}
           {...desk.training}
           run={desk.watch}
         />
@@ -47,16 +48,11 @@ export function Question({
         <Ask key={moment.id} {...{ desk, moment, asked, slots, embedded }} />
       ) : highlight ? (
         <Highlight
+          key={highlight.at}
           item={highlight}
+          desk={desk}
+          back={embedded ? desk.back : undefined}
           {...desk.training}
-          back={desk.back}
-          now={
-            desk.paused || (!state.playing && !state.loading && !state.ended)
-              ? state.seconds
-              : undefined
-          }
-          freeze={desk.freeze}
-          watch={desk.watch}
         />
       ) : null}
     </section>
@@ -111,12 +107,9 @@ function Ask({
   return (
     <div className="hone-question" ref={near}>
       {embedded && (
-        <header className="hone-question__name">
-          <IconButton label="All moments" variant="quiet" onClick={desk.back}>
-            <ChevronLeft aria-hidden />
-          </IconButton>
-          <span>{topics[moment.key].name}</span>
-        </header>
+        <Name label="All moments" back={desk.back}>
+          {topics[moment.key].name}
+        </Name>
       )}
       {open ? (
         <>
@@ -185,6 +178,7 @@ function Ask({
           film={film}
           moment={times}
           pictures={pictures}
+          times={stamps(Object.values(times))}
           onPick={() => turn("film")}
         />
       )}

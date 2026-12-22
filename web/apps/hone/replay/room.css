@@ -1,4 +1,14 @@
 @layer screens {
+  .hone-room {
+    container-name: replay;
+    align-content: start;
+    gap: var(--space-sm);
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-room :where(p) {
+    margin: 0;
+  }
   .hone-room__block-body {
     display: flex;
     flex-direction: column;
@@ -105,9 +115,29 @@
     opacity: 0.85;
     font-variant-numeric: tabular-nums;
   }
-  .hone-room__row[aria-current] {
-    box-shadow: inset 4px 0 0 var(--accent);
-    padding-inline-start: 12px;
+  /* The mark of the current row stands beside it: nothing makes room. */
+  .hone-room__row,
+  .hone-room__games button {
+    position: relative;
+  }
+  .hone-room__row::before,
+  .hone-room__games button::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -12px;
+    border-inline-start: 4px solid var(--accent);
+    scale: 1 0;
+  }
+  .hone-room__row[aria-current]::before,
+  .hone-room__games button[aria-current]::before {
+    scale: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hone-room__row::before,
+    .hone-room__games button::before {
+      transition: scale 200ms var(--ease);
+    }
   }
   .hone-room__games {
     margin: 0;
@@ -129,10 +159,6 @@
   }
   .hone-room__games li + li {
     border-top: 1px solid var(--rule);
-  }
-  .hone-room__games button[aria-current] {
-    box-shadow: inset 4px 0 0 var(--accent);
-    padding-inline-start: 14px;
   }
   @media (hover: hover) {
     .hone-room__row:hover,
@@ -505,7 +531,7 @@
     }
     /* As wide as the pane that the frame lays over it. */
     .hone-room {
-      --across: calc(clamp(400px, 31vw, 560px) + var(--lean));
+      --across: calc(var(--aside-width) + var(--lean));
     }
     .hone-room,
     .hone-room[data-view] {

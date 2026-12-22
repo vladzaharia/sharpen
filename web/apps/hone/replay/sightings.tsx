@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import { IconButton, Options } from "../../../../packages/ui/src";
+import { IconButton } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   printColor,
@@ -17,7 +17,7 @@ import {
 import type { ScrimmageSkater } from "../../../../src/team/coaching/scrimmage-types";
 import type { ReadReplay } from "./access";
 import type { JerseyList } from "./surface";
-import { replayClock } from "./timeline";
+import { replayClock, type Window } from "./timeline";
 
 type Catalog = Map<number, number[]>;
 
@@ -166,66 +166,71 @@ export function nearby(times: number[], now: number) {
   };
 }
 
+/** One jersey in the film: every time it was seen, and the way through them. */
 export function Sightings({
   number,
   times,
   now,
+  range,
   jump,
 }: {
   number: number;
   times: number[];
   now: number;
+  /** The shift that is looked at. The others are a step away. */
+  range?: Window;
   jump: (seconds: number) => void;
 }) {
   const label = sightingLabel(number);
   const { previous, current, next } = nearby(times, now);
-  const options = useMemo(
-    () =>
-      times.map((t) => ({
-        id: String(t),
-        name: replayClock(t),
-      })),
-    [times],
-  );
+  const listed = range
+    ? times.filter((t) => t >= range.start && t <= range.end)
+    : times;
   return (
-    <section
-      className="rp-line rp-sightings"
-      aria-label={`Sightings of ${label}`}
-    >
-      <strong>
-        <span>{label}</span>
-        <span className="hone-room__meta">
-          {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
-        </span>
-      </strong>
-      <div className="rp-line">
+    <section className="hone-rink__seen" aria-label={`Sightings of ${label}`}>
+      <div className="hone-rink__bar">
         <IconButton
           label="Previous sighting"
           variant="quiet"
           disabled={previous === undefined}
           onClick={() => previous !== undefined && jump(previous)}
         >
-          <ChevronLeft size={19} aria-hidden />
+          <ChevronLeft size={22} aria-hidden />
         </IconButton>
-        <Options
-          aria-label={`Jump to ${label}`}
-          value={current === undefined ? "" : String(current)}
-          empty="Jump to"
-          options={options}
-          onChange={(e) => {
-            const time = times.find((t) => String(t) === e.currentTarget.value);
-            if (time !== undefined) jump(time);
-          }}
-        />
+        <p role="status">
+          <b>{label}</b>{" "}
+          <span>
+            {current !== undefined
+              ? `Sighting ${times.indexOf(current) + 1} of ${times.length}`
+              : times.length === 1
+                ? "1 sighting"
+                : `${times.length} sightings`}
+          </span>
+        </p>
         <IconButton
           label="Next sighting"
           variant="quiet"
           disabled={next === undefined}
           onClick={() => next !== undefined && jump(next)}
         >
-          <ChevronRight size={19} aria-hidden />
+          <ChevronRight size={22} aria-hidden />
         </IconButton>
       </div>
+      {!!listed.length && (
+        <ol className="hone-rink__times" aria-label={`Jump to ${label}`}>
+          {listed.map((t) => (
+            <li key={t}>
+              <button
+                type="button"
+                aria-pressed={t === current}
+                onClick={() => jump(t)}
+              >
+                {replayClock(t)}
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }

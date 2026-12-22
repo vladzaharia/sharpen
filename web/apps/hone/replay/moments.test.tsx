@@ -10,10 +10,13 @@ import { honeHistory } from "../data";
 import { answerWords } from "./answer-words";
 import { advice, type Moment, moments, Next, Seen } from "./moments";
 import { questions, ReviewStops, reviewStops } from "./stops";
+import type { Desk } from "./use-desk";
 
 vi.hoisted(() =>
   vi.stubGlobal("location", new URL("https://sharpen.example/")),
 );
+vi.mock("../film/plus.css?url", () => ({ default: "/plus.css" }));
+vi.mock("../film/moments.css?url", () => ({ default: "/moments.css" }));
 const movie = {
   game: "g",
   id: "game-a",
@@ -259,23 +262,17 @@ describe("Cited views", () => {
     const stops = reviewStops(reel, spans);
     expect(stops?.times).toEqual([35.75, 35.78, 35.95]);
     if (!stops) throw new Error();
-    for (const [i, current] of [
-      35.75,
-      35.78,
-      35.95,
-      35.8,
-      undefined,
-    ].entries()) {
+    for (const [i, seconds] of [35.75, 35.78, 35.95, 35.8].entries()) {
+      const desk = { id: "game-a", state: { seconds } } as Desk;
       const html = renderToStaticMarkup(
-        <ReviewStops stops={stops} current={current} freeze={() => {}} />,
-      );
-      expect(html.match(/aria-current="step"/g)?.length ?? 0).toBe(
-        i < 3 ? 1 : 0,
+        <ReviewStops stops={stops} desk={desk} />,
       );
       expect(html).toContain("0:35.75");
       expect(html).toContain("0:35.78");
       expect(html).toContain("0:35.95");
-      expect(html).toContain(questions.support[i < 3 ? i : 1]);
+      expect(html.match(/<p>([^<]+)<\/p>/g)).toEqual([
+        `<p>${questions.support[i < 3 ? i : 1]}</p>`,
+      ]);
     }
   });
   it("hides partial and gapped footage even in the extended player", () => {

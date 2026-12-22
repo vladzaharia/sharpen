@@ -96,7 +96,6 @@ vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
 vi.mock("../../../offline/signal", () => ({
   useSignal: () => ({ on: true }),
 }));
-vi.mock("./replay.css?url", () => ({ default: "/replay.css" }));
 vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
 const opens = vi.hoisted((): { way: Way } => ({ way: "film" }));
 vi.mock("./way", async (original) => ({

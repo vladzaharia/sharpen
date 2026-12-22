@@ -12,10 +12,14 @@ import { filmClock } from "../../../../src/team/film-facts";
 import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
+import momentsStyles from "../film/moments.css?url";
+import stillStyles from "../film/still.css?url";
+import { momentStills } from "../film/stills";
 import { FilmStyles } from "../film/styles";
 import { PlusMark } from "../mark";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
+import answerStyles from "./answer.css?url";
 import type { AnswerSide } from "./answer-paint";
 import { useAsked } from "./asked";
 import { ClipsList } from "./clips-list";
@@ -29,6 +33,7 @@ import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
 import { IceMap } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
+import jerseyStyles from "./jersey-frames.css?url";
 import { angleName, Keys, MiniBar } from "./keys";
 import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
@@ -36,7 +41,6 @@ import knobsStyles from "./knobs.css?url";
 import { Overview } from "./overview";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
-import legacy from "./replay.css?url";
 import { RestingKeys, RestingWays } from "./resting";
 import rinkStyles from "./rink.css?url";
 import roomStyles from "./room.css?url";
@@ -70,6 +74,8 @@ export type Heading = {
   select?(id: string): void;
 };
 
+// All of them come with the room. A sheet that is new later holds back the
+// whole room until it is there, and the film would start over.
 const sheets = [
   standStyles,
   roomStyles,
@@ -81,6 +87,10 @@ const sheets = [
   questionStyles,
   rinkStyles,
   eventsStyles,
+  momentsStyles,
+  answerStyles,
+  jerseyStyles,
+  stillStyles,
 ];
 
 type View =
@@ -173,7 +183,6 @@ export function Frame({
       data-drawn={(view === "answer" && side === "do") || undefined}
       onKeyDown={onKeyDown}
     >
-      <link rel="stylesheet" href={legacy} precedence="features" />
       {sheets.map((href) => (
         <FilmStyles key={href} href={href} />
       ))}
@@ -464,6 +473,16 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
 
   const range = desk.range ?? { start: 0, end: index.seconds };
   const strip = stripWindow(range, now);
+  // The open question reads its three frames anyway.
+  const more: Partial<Record<number, string>> = {};
+  if (desk.moment?.clip && desk.stops) {
+    const { clip, stills } = desk.moment;
+    const names = momentStills({ id: clip, stills });
+    const [before, decision, after] = desk.stops.times;
+    if (names.before) more[before] = names.before;
+    if (names.decision) more[decision] = names.decision;
+    if (names.after) more[after] = names.after;
+  }
   const word = happened(log.entries, now);
   // Between two things the film shows, the nearest one stands with its time.
   const near =
@@ -575,6 +594,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
                   number={desk.selected}
                   times={desk.times}
                   now={now}
+                  range={desk.range}
                   jump={(t) =>
                     desk.selected !== undefined &&
                     desk.findJersey(desk.selected, t)
@@ -625,9 +645,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           )}
           {desk.stops && !desk.moment && (
             <ReviewStops
+              key={desk.stops.times[1]}
               stops={desk.stops}
-              current={frozenAt(desk)}
-              freeze={desk.freeze}
+              desk={desk}
             />
           )}
           {desk.clip && (
@@ -661,7 +681,10 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           <FilmStrip
             range={range}
             now={now}
-            entries={log.entries}
+            id={desk.id}
+            log={log}
+            highlights={desk.highlights}
+            more={more}
             passed={desk.passed}
             seek={desk.go}
             hold={desk.hold}

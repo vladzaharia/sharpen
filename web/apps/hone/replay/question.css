@@ -77,6 +77,81 @@
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 84%;
   }
+  .hone-question__steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    --line: color-mix(in srgb, var(--ink) 22%, var(--block));
+    border-block: 1px solid var(--line);
+  }
+  .hone-question__steps > li + li {
+    border-top: 1px solid var(--line);
+  }
+  .hone-question__step {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    width: calc(100% + 24px);
+    min-height: 64px;
+    margin-inline: -12px;
+    padding: 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: -2px;
+  }
+  .hone-question__step-n {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--ink);
+    font: 900 1.125rem / 1 var(--heading);
+  }
+  .hone-question__step[aria-current] .hone-question__step-n {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow: none;
+  }
+  .hone-question__step-words {
+    display: grid;
+    gap: 4px;
+    padding-top: 5px;
+    --soft: color-mix(in srgb, var(--ink) 80%, var(--block));
+    color: var(--soft);
+    font: 600 var(--t-small) / 1.3 var(--body);
+  }
+  .hone-question__step-words > b {
+    color: var(--ink);
+    font: 800 1.0625rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .hone-question__people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    color: var(--ink);
+  }
+  .hone-question__people i {
+    font-style: normal;
+    font-weight: 900;
+  }
+  .hone-question__step > time {
+    padding-top: 5px;
+    font: 850 1.0625rem / 1.1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (hover: hover) {
+    .hone-question__step:hover {
+      --over: color-mix(in srgb, currentcolor 9%, transparent);
+      background: var(--over);
+    }
+  }
   .hone-question__often:is(.hone-question *) {
     display: flex;
     align-items: center;

@@ -1,116 +1,103 @@
-import { ChevronLeft, Play } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
-import { Button, IconButton, Panel } from "../../../../packages/ui/src";
+import { ChevronLeft } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
+import { IconButton, Poster } from "../../../../packages/ui/src";
 import type { ReplayHighlight } from "../../../../src/team/coaching/replay-highlights";
 import { highlightNames } from "../../../../src/team/coaching/replay-highlights";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
-import { scrollerOf, viewOf } from "../../scroller";
-import { sameExposure, stamp } from "./clock";
-import { FilmPractice, type PracticeActions } from "./film-practice";
+import { FilmMoments } from "../film";
+import { highlightStill, useStills } from "../film/stills";
+import { stamps } from "./clock";
+import {
+  Drill,
+  Learn,
+  type PracticeActions,
+  usePractice,
+} from "./film-practice";
+import { stack } from "./lines";
 import { replayClock } from "./timeline";
+import type { Desk } from "./use-desk";
+import { usePlayhead } from "./use-playhead";
+import { useWide } from "./use-wide";
 
 export type Study = { play: ReplayPlay; step?: number };
 
+/** What is open and the way back, where no page around it has them. */
+export function Name({
+  label,
+  back,
+  children,
+}: {
+  label: string;
+  back(): void;
+  children: ReactNode;
+}) {
+  return (
+    <header className="hone-question__name">
+      <IconButton label={label} variant="quiet" onClick={back}>
+        <ChevronLeft aria-hidden />
+      </IconButton>
+      <span>{children}</span>
+    </header>
+  );
+}
+
+/** What to watch for, as large as it fits. */
+function Cue({ children }: { children: string }) {
+  const wide = useWide();
+  const lines = useMemo(
+    () => (wide ? stack(children, 350, 230) : stack(children, 358, 118)),
+    [wide, children],
+  );
+  return <Poster as="h2" lines={lines} cap={wide ? 0.2 : 0.12} />;
+}
+
 export function Highlight({
   item,
-  now,
+  desk,
   back,
-  watch,
-  freeze,
   ...actions
 }: PracticeActions & {
   item: ReplayHighlight;
-  now?: number;
-  back: () => void;
-  watch: () => void;
-  freeze: (seconds: number) => void;
+  desk: Desk;
+  back?: () => void;
 }) {
-  const stops = [
-    ["Before", item.before],
-    ["Play", item.at],
-    ["After", item.after],
-  ] as const;
-  const digits = stops.every(([, t]) => Number.isInteger(t))
-    ? 0
-    : ([1, 2, 3].find(
-        (n) => new Set(stops.map(([, t]) => stamp(t, n))).size === 3,
-      ) ?? 3);
+  const { before, at, after } = item;
+  const times = [before, at, after];
+  const film = usePlayhead(desk, { start: before, end: after });
+  const { near, pictures } = useStills({
+    decision: highlightStill(desk.id, desk.highlights?.indexOf(item) ?? 0, "l")
+      .picture,
+  });
+  const activity = usePractice(item, actions);
   return (
-    <section className="rp-stack">
-      <header className="rp-line">
-        <IconButton label="Back to timeline" variant="quiet" onClick={back}>
-          <ChevronLeft size={21} aria-hidden />
-        </IconButton>
-        <h2>{highlightNames[item.kind]}</h2>
-      </header>
-      <Panel className="rp-study">
-        <Button variant="primary" onClick={watch}>
-          <Play size={17} aria-hidden />
-          Watch highlight
-        </Button>
-        <ol className="rp-steps" aria-label="Highlight frames">
-          {stops.map(([name, t]) => (
-            <li key={name}>
-              <Button
-                aria-pressed={now !== undefined && sameExposure(t, now)}
-                onClick={() => freeze(t)}
-              >
-                {name}
-                <span className="rp-time">{stamp(t, digits)}</span>
-              </Button>
-            </li>
-          ))}
-        </ol>
-      </Panel>
-      <FilmPractice target={item} {...actions} />
-    </section>
+    <div className="hone-question" ref={near}>
+      {back && (
+        <Name label="Back to timeline" back={back}>
+          {highlightNames[item.kind]}
+        </Name>
+      )}
+      {activity?.cue && <Cue>{activity.cue}</Cue>}
+      <Drill
+        activity={activity}
+        practice={actions.practice}
+        watch={desk.watch}
+        label="Watch highlight"
+      />
+      <FilmMoments
+        film={film}
+        moment={{ before, decision: at, after }}
+        pictures={pictures}
+        label="Highlight frames"
+        middle="Play"
+        times={stamps(times)}
+      />
+      <Learn activity={activity} learn={actions.learn} />
+    </div>
   );
-}
-
-// The pinned picture can leave half a control visible after the new cue
-// expands. Align the next whole row once, without snapping manual scroll.
-function revealStep(row: HTMLLIElement) {
-  row.scrollIntoView({ block: "nearest", behavior: "instant" });
-  const layout = row.closest(".rp-split");
-  const picture = layout?.querySelector(".rp-image");
-  if (!layout || !picture || getComputedStyle(picture).position !== "sticky")
-    return;
-  const edge = (
-    picture.querySelector(".rp-pin-control") ?? picture
-  ).getBoundingClientRect().bottom;
-  const rows = Array.from(
-    layout.querySelectorAll<HTMLElement>(
-      ".rp-console > *, .rp-stack > header, .rp-study > p:first-child, .rp-study > button, .rp-steps > li",
-    ),
-  );
-  for (const [i, item] of rows.entries()) {
-    const { top, bottom } = item.getBoundingClientRect();
-    if (top >= edge) return;
-    if (bottom > edge || item === row) {
-      const page = scrollerOf(layout);
-      if (!page) return;
-      // Keep the full action when it fits above the expanded step.
-      const room = viewOf(page).bottom - edge;
-      const fits = row.getBoundingClientRect().bottom - top <= room;
-      const next = item === row || fits ? item : rows[i + 1];
-      if (next) {
-        const start = next.getBoundingClientRect().top;
-        const previous = rows[rows.indexOf(next) - 1];
-        const before = previous?.getBoundingClientRect().bottom ?? start;
-        const spare = room - (row.getBoundingClientRect().bottom - start);
-        const gap = Math.max(0, Math.min(start - before, spare));
-        page.scrollBy({
-          top: Math.floor(start - edge - gap),
-          behavior: "instant",
-        });
-      }
-      return;
-    }
-  }
 }
 
 export function Breakdown({
-  study,
+  study: { play, step },
   onStep,
   run,
   back,
@@ -121,64 +108,58 @@ export function Breakdown({
   index?: number;
   onStep: (n: number) => void;
   run: () => void;
-  back: () => void;
+  back?: () => void;
 }) {
-  const { step, play: p } = study;
-  const at = step !== undefined ? p.steps[step] : undefined;
-  const selected = useRef<HTMLLIElement>(null);
-  useLayoutEffect(() => {
-    if (study.step !== undefined && selected.current)
-      revealStep(selected.current);
-  }, [study]);
+  const activity = usePractice(play, actions, index);
   return (
-    <section className="rp-stack">
-      <header className="rp-line">
-        <IconButton label="All plays" variant="quiet" onClick={back}>
-          <ChevronLeft size={21} aria-hidden />
-        </IconButton>
-        <h2>{p.title}</h2>
-      </header>
-      <Panel className="rp-study">
-        <p>{p.cue}</p>
-        <Button variant="primary" onClick={run}>
-          <Play size={17} aria-hidden />
-          Watch play
-        </Button>
-        <ol className="rp-steps">
-          {p.steps.map((s, i) => (
-            <li key={s.seconds} ref={step === i ? selected : undefined}>
-              <Button
-                variant="quiet"
-                aria-pressed={step === i}
-                onClick={() => onStep(i)}
-              >
-                <span className="rp-time">{replayClock(s.seconds)}</span>
-                {s.title}
-              </Button>
-              {s === at && (
-                <>
-                  {!!s.marks.length && (
-                    <ol className="rp-marks">
-                      {s.marks.map((m, j) => (
-                        <li key={m.name + m.x}>
-                          <span>{j + 1}</span>
-                          {m.name}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                  <p>{s.read}</p>
-                  <p>{s.action}</p>
-                </>
-              )}
-            </li>
-          ))}
-        </ol>
-        <p className="hone-room__meta">{p.limit}</p>
-      </Panel>
-      <h2>Next time</h2>
-      <p>{p.counter}</p>
-      <FilmPractice target={p} index={index} {...actions} />
-    </section>
+    <div className="hone-question">
+      {back && (
+        <Name label="All plays" back={back}>
+          {play.title}
+        </Name>
+      )}
+      <Cue>{play.cue}</Cue>
+      <Drill
+        activity={activity}
+        practice={actions.practice}
+        watch={run}
+        label="Watch play"
+      />
+      <ol className="hone-question__steps">
+        {play.steps.map((s, i) => (
+          <li key={s.seconds}>
+            <button
+              type="button"
+              className="hone-question__step"
+              aria-current={step === i ? "step" : undefined}
+              onClick={() => onStep(i)}
+            >
+              <span className="hone-question__step-n">{i + 1}</span>
+              <span className="hone-question__step-words">
+                <b>{s.title}</b>
+                {!!s.marks.length && (
+                  <span className="hone-question__people">
+                    {s.marks.map((m, j) => (
+                      <span key={m.name + m.x}>
+                        <i>{j + 1}</i> {m.name}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                <span>{s.read}</span>
+                <span>{s.action}</span>
+              </span>
+              <time>{replayClock(s.seconds)}</time>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="hone-room__meta">{play.limit}</p>
+      <p>
+        <b>Next time</b> {play.counter}
+      </p>
+      {activity?.rep && <p>{activity.rep}</p>}
+      <Learn activity={activity} learn={actions.learn} />
+    </div>
   );
 }

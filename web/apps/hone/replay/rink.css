@@ -303,6 +303,53 @@
   .hone-rink__bar > .button:last-child:not(.button--icon) {
     margin-left: auto;
   }
+  .hone-rink__seen {
+    display: grid;
+    gap: 4px;
+  }
+  .hone-rink__seen .hone-rink__bar p {
+    flex: 1;
+    text-align: center;
+    font: 700 var(--t-body) / 1.2 var(--body);
+  }
+  .hone-rink__seen .hone-rink__bar b {
+    font-weight: 900;
+    margin-right: 6px;
+  }
+  .hone-rink__seen .hone-rink__bar p span {
+    opacity: 1;
+  }
+  .hone-rink__times {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+    margin: 0 -8px;
+    padding: 0;
+    list-style: none;
+  }
+  .hone-rink__times button {
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 80%;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    outline-offset: -3px;
+  }
+  .hone-rink__times button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--block);
+    --focus: var(--block);
+  }
+  @media (hover: hover) {
+    .hone-rink__times button:not([aria-pressed="true"]):hover {
+      --over: color-mix(in srgb, var(--ink) 12%, transparent);
+      background: var(--over);
+    }
+  }
   .hone-rink__step > span {
     min-width: 9rem;
     text-align: center;
@@ -364,6 +411,9 @@
   .hone-rink__span[aria-current] i,
   .hone-rink__span:hover i {
     background: var(--accent);
+  }
+  .hone-rink__figures {
+    margin-block: 14px 22px;
   }
   .hone-rink__figures :is(h2, h3) {
     margin: 0 0 8px;

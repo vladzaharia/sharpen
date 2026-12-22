@@ -33,6 +33,18 @@
     block-size: var(--frame);
     background: var(--film-empty);
   }
+  /* A second without a picture is bare ice, with its line. */
+  .hone-moments__frame:empty {
+    --bare: color-mix(in srgb, var(--film-ink) 14%, var(--film-empty));
+    background: var(--bare);
+  }
+  .hone-moments__frame:empty::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(50% - 2px);
+    border-inline-start: 4px solid var(--film-blue);
+  }
   /* The strip climbs, what is in it stands upright. */
   .hone-moments__frame > :is(img, .hone-shot, .hone-reel__side) {
     position: absolute;
@@ -60,6 +72,19 @@
     color: var(--dim);
     font: 700 min(0.9375rem, 5.4cqi) / 1.1 var(--heading);
     font-stretch: 88%;
+  }
+  .hone-moments__row small {
+    padding: 0 4px 4px;
+    color: var(--dim);
+    font: 600 var(--t-small) / 1 var(--body);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-moments__row > button:has(small) > b {
+    min-block-size: 0;
+    padding-block-end: 5px;
+  }
+  .hone-moments__row > [aria-pressed="true"] > small {
+    color: inherit;
   }
   .hone-moments__row b::before {
     content: "";
