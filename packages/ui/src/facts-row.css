@@ -1,0 +1,25 @@
+@layer components {
+  .facts-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .facts-row__item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .facts-row__item svg {
+    flex: none;
+    inline-size: 1.23em;
+    block-size: 1.23em;
+  }
+}

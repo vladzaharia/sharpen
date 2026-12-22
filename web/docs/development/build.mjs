@@ -20,10 +20,11 @@ import {
   componentLinks,
   resources,
 } from "../../../packages/ui/llms.mjs";
+import { bundledStyles, foundation } from "../../../scripts/ui-styles.ts";
 import { publicUrl } from "../../../src/hosts.ts";
 import { CANONICAL_ORIGIN } from "../../../src/origin.ts";
 import { articles, groups, hasRootBookmark, names } from "./catalog.ts";
-import { topics } from "./components.ts";
+import { listed, topics } from "./components.ts";
 import { directoryTerms, searchTerms } from "./search-terms.ts";
 import { buildStarter } from "./starter.mjs";
 
@@ -197,28 +198,15 @@ async function client(options, ui, key) {
     alias: { ...options.alias, "@sharpen/ui": ui.directory },
     metafile: true,
   });
-  // Follow the packed barrels into the actual browser bundle. A group can
-  // appear on another page, for example a table in a hockey example.
-  const { inputs, outputs } = browser.metafile;
-  const [{ inputs: included }] = Object.values(outputs);
-  // Buttons, forms, layout, dialogs and receipts also power the Guide itself.
-  // Their rules live in styles.css. Following them into their whole public
-  // groups would pull unrelated sliders, tours and lists onto every page.
-  const foundation =
-    /\/@sharpen\/ui\/dist\/(buttons|forms|layers|feedback|flow|layout|motion|palette)\.js$/;
-  const usesGroupStyles = (file) =>
-    included[file]?.bytesInOutput && !foundation.test(file);
-  const used = new Set([key]);
-  for (const [file, entry] of Object.entries(inputs)) {
-    const match = /\/@sharpen\/ui\/dist\/([a-z-]+)\.js$/.exec(file);
-    if (!match || !groups.some((group) => group.key === match[1])) continue;
-    if (
-      usesGroupStyles(file) ||
-      entry.imports.some(({ path }) => usesGroupStyles(path))
-    )
-      used.add(match[1]);
-  }
-  return { code: browser.outputFiles[0].contents, styles: ui.stylesFor(used) };
+  return {
+    code: browser.outputFiles[0].contents,
+    // The header of every Guide page is written in its template.
+    styles: ui.stylesFor([
+      ...foundation,
+      "frame",
+      ...bundledStyles(browser.metafile),
+    ]),
+  };
 }
 
 // A simple table is introduced in a hockey example but listed with other tables.
@@ -235,7 +223,7 @@ async function directoryLinks(ui) {
   const links = {};
   for (const { key } of groups) {
     const module = await import(
-      pathToFileURL(join(ui.directory, "dist", `${key}.js`))
+      pathToFileURL(join(ui.directory, "dist/groups", `${key}.js`))
     );
     const entries = Object.keys(module).sort((a, b) =>
       a.localeCompare(b, "en"),
@@ -244,7 +232,7 @@ async function directoryLinks(ui) {
       const path = documented.get(name);
       assert(path, `Missing or repeated API entry: ${name}`);
       documented.delete(name);
-      return /^[A-Z]/.test(name) ? [{ name, path }] : [];
+      return listed(name) ? [{ name, path }] : [];
     });
   }
   assert.equal(documented.size, 0, "Every public value belongs to a module");

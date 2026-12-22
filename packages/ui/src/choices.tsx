@@ -1,7 +1,7 @@
 import { type ComponentProps, useId, useLayoutEffect, useState } from "react";
-import { InFlight } from "./feedback.js";
 import { Field, type SelectOption } from "./forms.js";
 import { useChoice, useControlRef, useFormReset } from "./input-state.js";
+import { InFlight } from "./states.js";
 
 export type ChoiceOption = SelectOption & { disabled?: boolean };
 

@@ -60,7 +60,7 @@ for (const path of ["AGENTS.md", "llms.txt"]) {
 }
 for (const path of Object.keys(metafile.inputs)) {
   if (allowed.includes(path)) continue;
-  assert.match(path, /^dist\/[a-z-]+\.js$/);
+  assert.match(path, /^dist\/(groups\/)?[a-z-]+\.js$/);
   allowed.push(path, path.replace(/\.js$/, ".d.ts"));
 }
 const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })

@@ -1,0 +1,23 @@
+@layer components {
+  .crest {
+    flex: none;
+    display: block;
+    object-fit: contain;
+    aspect-ratio: 1;
+  }
+  .crest__initials {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-stretch: 76%;
+    text-anchor: middle;
+  }
+
+  @media (forced-colors: active) {
+    .crest path {
+      fill: CanvasText;
+    }
+    .crest__initials {
+      fill: Canvas;
+    }
+  }
+}

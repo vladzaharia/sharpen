@@ -1,0 +1,46 @@
+@layer components {
+  .nr-capacity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .nr-capacity b {
+    color: var(--ink);
+    font-weight: var(--weight-strong);
+  }
+  .nr-capacity__ticks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .nr-capacity__ticks i {
+    inline-size: 5px;
+    block-size: 16px;
+    border-radius: 1px;
+    background: var(--line);
+  }
+  .nr-capacity__ticks i.on {
+    background: var(--ink);
+  }
+  .nr-capacity__ticks i {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .nr-capacity__ticks i {
+      transition: background-color var(--motion-count) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .nr-capacity__ticks i {
+      border: 1px solid CanvasText;
+    }
+    .nr-capacity__ticks i.on {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
+  }
+}

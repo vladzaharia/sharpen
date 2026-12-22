@@ -1,0 +1,22 @@
+@layer components {
+  .nr-day {
+    display: inline-grid;
+    justify-items: center;
+    align-content: center;
+    flex: none;
+    min-inline-size: 2.625rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: 680;
+    line-height: 1.2;
+  }
+  .nr-day b {
+    color: var(--ink);
+    font: 820 1.6rem / 1.05 var(--font-display);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+  }
+  .nr-day--today b {
+    color: var(--accent-ink);
+  }
+}

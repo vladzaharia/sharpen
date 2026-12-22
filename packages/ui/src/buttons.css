@@ -1,0 +1,92 @@
+@layer components {
+  /* Content can wrap, while one-line controls share a common target size. */
+  .button,
+  .select-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--control-gap);
+    min-inline-size: min(100%, 44px);
+    max-inline-size: 100%;
+    min-block-size: var(--control-height);
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background: var(--well);
+    color: var(--ink);
+    padding: var(--control-padding);
+    font: inherit;
+    font-size: var(--text-action);
+    font-weight: var(--weight-strong);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--body-tracking);
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .button--primary {
+    background: var(--primary);
+    border-color: var(--primary-edge, transparent);
+    color: var(--primary-ink);
+  }
+  .button--ink {
+    background: var(--frost);
+    color: var(--inverse);
+  }
+  .button--quiet {
+    background: transparent;
+  }
+  .button--danger {
+    background: var(--danger-fill);
+    color: var(--danger-ink);
+  }
+  .button--compact {
+    justify-self: start;
+  }
+  .icon-button {
+    flex: none;
+    inline-size: var(--control-height);
+    padding: 0;
+  }
+  @media (hover: hover) {
+    .button--secondary:where(:not(:disabled, [aria-disabled="true"])):hover {
+      background: var(--secondary-hover);
+    }
+    .button--primary:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--primary-hover);
+    }
+    .button--ink:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--snow);
+    }
+    .button--quiet:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--raised);
+    }
+    .button--danger:not(:disabled, [aria-disabled="true"]):hover {
+      background: var(--danger-fill-hover);
+    }
+  }
+  .button:where(:not(:disabled, [aria-disabled="true"])):active {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+  }
+  .button:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: not-allowed;
+    background: var(--raised);
+    color: var(--muted);
+    opacity: 1;
+    border: 1px dashed var(--line-strong);
+  }
+  .button[aria-busy="true"] {
+    cursor: progress;
+  }
+  @media (forced-colors: active) {
+    :root .button--primary:not(:disabled, [aria-disabled="true"]) {
+      border: 3px double ButtonText;
+    }
+    :root .button[aria-pressed="true"] {
+      border-color: Highlight;
+      text-decoration: underline;
+    }
+  }
+}
