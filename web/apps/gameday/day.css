@@ -1,0 +1,229 @@
+@layer screens {
+  /* The black line across the block: what the lineup lacks, and the way to mend it. */
+  .rally-next__trouble {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1) 12px
+      calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--ground);
+    color: var(--text);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-next__trouble > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--warning);
+  }
+  .rally-next__trouble > span {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .rally-next__trouble > a {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-inline-end: -12px;
+    padding-inline: 12px;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+  }
+  @media (max-width: 379px) {
+    .rally-next__trouble {
+      column-gap: 4px;
+    }
+    .rally-next__trouble > a {
+      padding-inline: 8px;
+    }
+  }
+  /* The place in a row of facts is as tall as a finger and moves nothing. */
+  .rally-next__place > a,
+  a.rally-next__place {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block: -8px;
+    /* The leaning poster above must not take the top of the press area. */
+    position: relative;
+    z-index: 1;
+    color: inherit;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+  }
+  .rally-next__at > a {
+    color: inherit;
+  }
+  /* Facts on the left, the sweater up into the poster on the right. */
+  .rally-next__beside {
+    position: relative;
+    flex: 1 1 150px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 57cqi;
+    align-items: end;
+    min-block-size: 0;
+  }
+  .rally-next__beside > .ui-facts {
+    grid-template-columns: minmax(0, 1fr);
+    align-self: center;
+    white-space: nowrap;
+  }
+  .rally-next__beside > .ui-sweater {
+    --sweater: 100%;
+    inline-size: 100%;
+    margin: -14cqi -10px -6px 0;
+  }
+  .rally-next__star {
+    grid-template-columns: minmax(0, 1fr) 58cqi;
+    min-block-size: 56cqi;
+  }
+  .rally-next__star > .ui-sweater {
+    margin: -6cqi -14px 0 0;
+    rotate: 3deg;
+  }
+  .rally-next__climb {
+    margin: 0;
+    font: 850 var(--t-title) / 1.12 var(--heading);
+    font-stretch: 78%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .rally-next__sweater {
+    --sweater: 100%;
+    inline-size: clamp(112px, 34cqi, 210px);
+  }
+  .rally-next__ticks {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+  }
+  .rally-next__ticks i {
+    block-size: 14px;
+    background: var(--steel);
+  }
+  .rally-next__ticks i[data-on] {
+    background: var(--accent);
+  }
+  .rally-next__line {
+    display: grid;
+    flex: 1 1 200px;
+    align-content: center;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* The same line over the side pane runs up to the slope of its head. */
+  .rally-next__ice {
+    margin: calc(
+        -1 *
+        (var(--head-room, 14px) + (100% + 2 * var(--pad)) * var(--tan))
+      )
+      calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+  }
+  .rally-next__tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+  }
+  .rally-next__edit {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-block-size: 44px;
+    margin-inline-start: auto;
+    color: inherit;
+    font-weight: 700;
+  }
+  .rally-next__edit > svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .rally-next__menu {
+    display: grid;
+    gap: 8px;
+  }
+  .rally-next__names {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .rally-next__say {
+    margin: 12px 0 0;
+    font-weight: 600;
+  }
+  /* The one word of a page that cannot show a game, and what is on the ice meanwhile. */
+  .rally-next__word {
+    margin-block-start: 12px;
+  }
+  .rally-next__word[data-busy] {
+    opacity: 0.6;
+  }
+  .rally-next__word + .ui-facts {
+    margin-block-start: 16px;
+  }
+  .rally-next__call {
+    flex: 1 1 0;
+    display: grid;
+    align-items: center;
+    justify-items: end;
+    min-block-size: 0;
+    container: rally-call / size;
+  }
+  .rally-next__call > svg {
+    --size: min(100cqb, 60cqi, 420px);
+    inline-size: var(--size);
+    block-size: var(--size);
+    rotate: -8deg;
+  }
+  @container rally-call (height < 48px) {
+    .rally-next__call > svg {
+      display: none;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .rally-next__trouble {
+      inline-size: 62%;
+      padding-inline-end: 40px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+    }
+    .rally-next__trouble > span {
+      flex: 0 1 auto;
+    }
+    .rally-next__trouble > a {
+      margin-inline-end: 0;
+    }
+    .rally-next__beside {
+      grid-template-columns: minmax(0, 1fr) min(46cqi, 340px);
+    }
+    .rally-next__star {
+      grid-template-columns: minmax(0, 1fr) min(52cqi, 36dvh);
+      min-block-size: min(48cqi, 33dvh);
+    }
+    .rally-next__ice {
+      margin: calc((var(--head) + var(--safe-top) + 8px) * -1)
+        calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
+    }
+    /* Clear of the bell. */
+    .rally-next__word {
+      padding-inline-end: 15%;
+    }
+    .rally-next__call {
+      position: absolute;
+      inset: 24% 5cqi auto auto;
+      inline-size: 44%;
+      block-size: 58%;
+    }
+    .rally-next__call > svg {
+      --size: min(100cqb, 90cqi, 480px);
+    }
+  }
+}

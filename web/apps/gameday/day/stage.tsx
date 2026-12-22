@@ -1,0 +1,88 @@
+import type { ReactElement } from "react";
+import { Block, type BlockProps } from "../../../../packages/ui/src";
+import { Next } from "../../../shell/next";
+import type { RallyJob } from "../jobs";
+import {
+  DutyBody,
+  dutyLook,
+  ReplyBody,
+  replyLook,
+  WatchBody,
+  watchLook,
+} from "./chase";
+import { Clear } from "./clear";
+import { type Look, useDay } from "./context";
+import { GoalieBody, goalieLook } from "./goalie";
+import {
+  AcceptedBody,
+  acceptedLook,
+  ReadyBody,
+  RollBody,
+  readyLook,
+  rollLook,
+  TroubleBody,
+  troubleLook,
+  WrapBody,
+  wrapLook,
+} from "./moments";
+import { WeekBody, weekLook } from "./week";
+import { apart } from "./words";
+
+/** Every kind of job and the block that draws it. A kind without one does not compile. */
+export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
+  const day = useDay();
+  let above: Look["paint"] | undefined;
+  /** Two fields of one paint never meet. */
+  const block = (
+    job: RallyJob,
+    look: Look,
+    body: ReactElement,
+  ): ReactElement<BlockProps> => {
+    above = apart(look.paint, above);
+    return (
+      <Block key={job.id} id={job.id} {...look} paint={above}>
+        {body}
+      </Block>
+    );
+  };
+  return (
+    <Next<RallyJob>
+      jobs={jobs}
+      rest={<Clear />}
+      render={{
+        goalie: (job, turn) =>
+          block(
+            job,
+            goalieLook(job, day),
+            <GoalieBody job={job} turn={turn} />,
+          ),
+        accepted: (job, turn) =>
+          block(
+            job,
+            acceptedLook(job, day),
+            <AcceptedBody job={job} turn={turn} />,
+          ),
+        trouble: (job, turn) =>
+          block(
+            job,
+            troubleLook(job, day),
+            <TroubleBody job={job} turn={turn} />,
+          ),
+        reply: (job, turn) =>
+          block(job, replyLook(job, day), <ReplyBody job={job} turn={turn} />),
+        duty: (job, turn) =>
+          block(job, dutyLook(job, day), <DutyBody job={job} turn={turn} />),
+        watch: (job, turn) =>
+          block(job, watchLook(job, day), <WatchBody job={job} turn={turn} />),
+        roll: (job, turn) =>
+          block(job, rollLook(job, day), <RollBody job={job} turn={turn} />),
+        ready: (job, turn) =>
+          block(job, readyLook(job, day), <ReadyBody job={job} turn={turn} />),
+        wrap: (job, turn) =>
+          block(job, wrapLook(job, day), <WrapBody job={job} turn={turn} />),
+        week: (job, turn) =>
+          block(job, weekLook(job, day), <WeekBody job={job} turn={turn} />),
+      }}
+    />
+  );
+}

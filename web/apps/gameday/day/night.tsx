@@ -1,0 +1,227 @@
+import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { Button, Foot } from "../../../../packages/ui/src";
+import { findWho } from "../../../../src/copy";
+import { useLayer } from "../../../shell/layers";
+import { Task } from "../../../shell/side";
+import { clock } from "../../../team/format";
+import { Pending, Sheet } from "../../../ui";
+import type { AnnouncementChange } from "../announcement-queue";
+import { useRollRows } from "../attendance";
+import type { Home } from "../data";
+import { dutyName, useDuties } from "../duties";
+import type { ScreenProps } from "../frame";
+import { useGameActions } from "../game-actions";
+import { Composer } from "../game-announcements";
+import { type DayGame, rallyJobs } from "../jobs";
+import { FillSlot, PlayerSheet } from "../lineup";
+import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
+import type { GameStep } from "../steps";
+import { useGamePlace } from "../tactics";
+import { useGoalieAsk } from "./ask";
+import { DutyBoard } from "./chase";
+import { type Day, DayProvider, type Night } from "./context";
+import { ourPaint } from "./parts";
+import { RallyNext } from "./stage";
+
+const FindSubPanel = lazy(() =>
+  import("../views/find-sub").then((module) => ({
+    default: module.FindSubPanel,
+  })),
+);
+
+/** The day of a game: what is known of it, what comes first, and each layer once. */
+export function GameNight({
+  home,
+  game,
+  props,
+  step,
+}: {
+  home: Home;
+  game: DayGame;
+  props: ScreenProps;
+  step: GameStep;
+}) {
+  const { guild, online, ops, time } = props;
+  const now = Math.floor(time.nowMs / 1000);
+  const finding = useLayer("find-goalie");
+  const [message, setMessage] = useState<AnnouncementChange>();
+  const [duty, setDuty] = useState<string>();
+  const acts = useGameActions(props);
+  const ask = useGoalieAsk(game, time.beforeStart);
+  const duties = useDuties({
+    guild,
+    team: game.teamId,
+    gameId: game.id,
+    people: game.people,
+  });
+  const rows = useRollRows(props);
+  const here = rows.ids.filter((id) => rows.statusOf(id) === "here").length;
+  const roll = {
+    here,
+    total: rows.ids.length,
+    missing: rows.missing.length,
+  };
+  const answers = useMemo(() => effectiveAnswers(game, ops), [game, ops]);
+  const replied = useMemo(
+    () =>
+      new Set(
+        [...answers].flatMap(([id, { status }]) =>
+          status === "in" || status === "out" ? [id] : [],
+        ),
+      ),
+    [answers],
+  );
+  const jobs = rallyJobs({
+    now,
+    step,
+    today: game,
+    upcoming: home.upcoming,
+    played: home.played,
+    minDressed: home.team.minDressed,
+    duties: duties.duties,
+    roll,
+    replied,
+  });
+  const night: Night = {
+    props,
+    game,
+    roll,
+    duties,
+    ask,
+    acts,
+    findGoalie: finding.show,
+    announce: setMessage,
+    give: setDuty,
+    mark: (person, status) =>
+      void props.send({
+        action: "availability-for",
+        gameId: game.id,
+        personId: person,
+        status,
+        expectedVersion: answers.get(person)?.version ?? null,
+      }),
+  };
+  const day: Day = {
+    home,
+    guild,
+    online,
+    now,
+    zone: home.timeZone,
+    plus: home.team.hone === "plus",
+    night,
+  };
+  const held = duties.duties?.find((one) => one.duty === duty);
+  return (
+    <DayProvider value={day}>
+      <RallyNext jobs={jobs} />
+      {finding.open && (
+        <Suspense
+          fallback={
+            <Sheet title={findWho("goalie", null)} onClose={finding.close}>
+              <Pending />
+            </Sheet>
+          }
+        >
+          <FindSubPanel
+            onClose={finding.close}
+            guild={guild}
+            team={game.teamId}
+            gameId={game.id}
+            lineupEnabled={game.lineupEnabled}
+            startsAt={game.startsAt}
+            serverClock={game.serverClock}
+            kind="goalie"
+            position={null}
+          />
+        </Suspense>
+      )}
+      {message && (
+        <Composer
+          game={game}
+          now={now}
+          change={message}
+          onClose={() => setMessage(undefined)}
+        />
+      )}
+      {held && (
+        <Task
+          title={dutyName(held.duty)}
+          paint={ourPaint(home)}
+          fact={clock(game.startsAt, home.timeZone)}
+          onClose={() => setDuty(undefined)}
+          footer={
+            <Foot>
+              <Button
+                disabled={!held.holder}
+                onClick={() => void duties.send(held, null)}
+              >
+                Clear
+              </Button>
+            </Foot>
+          }
+        >
+          <DutyBoard duty={held.duty} big />
+        </Task>
+      )}
+      <PlaceLayer props={props} />
+      {acts.layers}
+    </DayProvider>
+  );
+}
+
+/** A player of the lineup, or a place that nobody has, by the address. */
+function PlaceLayer({ props }: { props: ScreenProps }): ReactNode {
+  const { game, ops, send, online, time } = props;
+  const { player, fill, close } = useGamePlace();
+  if (!player && !fill) return null;
+  const lineup = effectiveLineup(game, ops).groups;
+  const row = lineup
+    .flatMap((group) => group.rows)
+    .find((one) =>
+      player ? one.personId === player : one.slot === fill && !one.personId,
+    );
+  if (!row) return null;
+  const answers = effectiveAnswers(game, ops);
+  const people = new Map(game.people.map((person) => [person.id, person]));
+  const person = row.personId ? people.get(row.personId) : undefined;
+  const move = (from: string, to: string) => {
+    if (time.lineupOpen) void send(moveOp(game, from, to));
+    close();
+  };
+  if (person)
+    return (
+      <PlayerSheet
+        game={game}
+        ops={ops}
+        lineup={lineup}
+        people={people}
+        answers={answers}
+        person={person}
+        slot={row.slot}
+        frozen={!time.lineupOpen}
+        send={send}
+        online={online}
+        onAnswer={(status) =>
+          void send({
+            action: "availability-for",
+            gameId: game.id,
+            personId: person.id,
+            status,
+            expectedVersion: answers.get(person.id)?.version ?? null,
+          })
+        }
+        onMove={move}
+        onClose={close}
+      />
+    );
+  return time.beforeStart ? (
+    <FillSlot
+      game={game}
+      people={people}
+      lineup={lineup}
+      fill={row.slot}
+      move={time.lineupOpen ? move : undefined}
+      onClose={close}
+    />
+  ) : null;
+}
