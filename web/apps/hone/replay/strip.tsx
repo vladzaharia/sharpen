@@ -97,12 +97,12 @@ export function FilmStrip({
   );
   return (
     <div
-      className="replay-tape"
+      className="hone-keys__tape"
       style={{ "--now": at } as React.CSSProperties}
       data-off={disabled || undefined}
     >
       <div
-        className="replay-tape__film"
+        className="hone-keys__tape-film"
         ref={drag.ref}
         onPointerDown={drag.onPointerDown}
       >
@@ -120,7 +120,7 @@ export function FilmStrip({
             </span>
           );
         })}
-        <i className="replay-tape__ahead" />
+        <i className="hone-keys__tape-ahead" />
         {entries
           .filter(
             (entry) =>
@@ -131,7 +131,7 @@ export function FilmStrip({
           .map((entry) => (
             <i
               key={`${atEvent(entry)} ${entry.name}`}
-              className="replay-tape__mark"
+              className="hone-keys__tape-mark"
               data-mine={
                 entry.moment || (entry.goal && entry.forTeam) || undefined
               }
@@ -139,10 +139,10 @@ export function FilmStrip({
               style={{ left: `${part(atEvent(entry)) * 100}%` }}
             />
           ))}
-        <i className="replay-tape__at" />
+        <i className="hone-keys__tape-at" />
       </div>
       {drag.at !== undefined && (
-        <output className="replay-tape__say">
+        <output className="hone-keys__tape-say">
           {replayClock(start + drag.at * span)}
         </output>
       )}

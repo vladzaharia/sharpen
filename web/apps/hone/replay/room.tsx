@@ -15,13 +15,11 @@ import { PlusMark } from "../mark";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
 import { ClipsList } from "./clips-list";
-import eventsStyles from "./events.css?url";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
 import { Stage } from "./glass";
 import glassStyles from "./glass.css?url";
-import heatStyles from "./heat.css?url";
 import { IceMap } from "./ice-map";
 import { JerseyFrames } from "./jersey-frames";
 import { angleName, Keys, MiniBar } from "./keys";
@@ -34,8 +32,6 @@ import { Question } from "./question";
 import questionStyles from "./question.css?url";
 import legacy from "./replay.css?url";
 import roomStyles from "./room.css?url";
-import seenStyles from "./seen.css?url";
-import shiftsStyles from "./shifts.css?url";
 import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
 import { ReviewStops } from "./stops";
@@ -72,10 +68,6 @@ const sheets = [
   anglesStyles,
   knobsStyles,
   questionStyles,
-  shiftsStyles,
-  seenStyles,
-  heatStyles,
-  eventsStyles,
 ];
 
 type View =
@@ -136,7 +128,7 @@ export function Frame({
   return (
     <section
       {...paintProps(paint, quiet)}
-      className="replay"
+      className="hone-room hone-stand"
       aria-label="Film"
       ref={room}
       data-view={view}
@@ -154,10 +146,10 @@ export function Frame({
       {heading && (
         <>
           <Top paint={paint} quiet={quiet} />
-          <div className="replay-name">
+          <div className="hone-room__name">
             <button
               type="button"
-              className="replay-name__press"
+              className="hone-room__name-press"
               aria-haspopup="dialog"
               onClick={() => choose(true)}
             >
@@ -170,7 +162,7 @@ export function Frame({
             </button>
             <button
               type="button"
-              className="replay-name__up"
+              className="hone-room__name-up"
               aria-label="Back to Hone+"
               onClick={heading.back}
             >
@@ -188,7 +180,7 @@ export function Frame({
 function Games({ heading, close }: { heading: Heading; close(): void }) {
   return (
     <Sheet title="Game film" paint="plus" onClose={close}>
-      <ul className="replay-games">
+      <ul className="hone-room__games">
         {heading.games.map((game) => (
           <li key={game.id}>
             <button
@@ -221,19 +213,19 @@ export function NoFilm({
   const others = heading?.games.filter((game) => game.id !== heading.game);
   return (
     <Frame view={view} heading={heading}>
-      <div className="replay-view">
-        <div className="replay-stage">
-          <div className="replay-wait">{children}</div>
+      <div className="hone-room__view">
+        <div className="hone-glass__stage">
+          <div className="hone-glass__wait">{children}</div>
         </div>
       </div>
       {view !== "loading" && !!others?.length && (
-        <div className="replay-block__body">
+        <div className="hone-room__block-body">
           <section
-            className="replay-panel replay-panel--games"
+            className="hone-room__panel hone-room__panel--games"
             aria-label="Other games"
           >
-            <h3 className="replay-panel__head">Other games</h3>
-            <ul className="replay-games">
+            <h3 className="hone-room__panel-head">Other games</h3>
+            <ul className="hone-room__games">
               {others.map((game) => (
                 <li key={game.id}>
                   <button
@@ -342,7 +334,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     if (target.closest("input, select, textarea, dialog, [role=dialog]"))
       return;
     const button = target.closest("button, a, [role=slider], [role=radio]");
-    if (key === " " && button && !button.classList.contains("replay-pane"))
+    if (key === " " && button && !button.classList.contains("hone-room__pane"))
       return;
     if (key.startsWith("Arrow") && (event.shiftKey || button)) return;
     const { image, lockedCamera } = desk;
@@ -443,10 +435,10 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       open={open}
       onKeyDown={press}
     >
-      <div className="replay-view">
+      <div className="hone-room__view">
         <Stage desk={desk} recenter={open === "settings"} />
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
-        <div className="replay-console" role="group" aria-label="Playback">
+        <div className="hone-keys__console" role="group" aria-label="Playback">
           <FilmStrip
             range={range}
             now={now}
@@ -474,14 +466,14 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           <Angles desk={desk} close={() => set(undefined)} />
         )}
       </div>
-      <div className="replay-block__body">
+      <div className="hone-room__block-body">
         {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
         <section
-          className="replay-panel replay-panel--live"
+          className="hone-room__panel hone-room__panel--live"
           aria-label="On the film now"
         >
           <p
-            className="replay-word"
+            className="hone-room__word"
             data-past={(!opened && !word && !desk.control) || undefined}
             style={
               {
@@ -491,7 +483,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           >
             {live}
           </p>
-          <p className="replay-live__who">{beside}</p>
+          <p className="hone-room__live-who">{beside}</p>
         </section>
         {heading && (
           <Ways
@@ -505,9 +497,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             }}
           />
         )}
-        <div className={`replay-panel replay-panel--${panels[way]}`}>
+        <div className={`hone-room__panel hone-room__panel--${panels[way]}`}>
           {(desk.clip || desk.jersey || (desk.stops && !desk.moment)) && (
-            <div className="replay-stops">
+            <div className="hone-room__stops">
               {desk.jersey && (
                 <JerseyFrames
                   frames={desk.jersey}

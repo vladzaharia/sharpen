@@ -184,7 +184,7 @@ export function Advice({
           </h2>
           <p>{counter?.action ?? topic.action}</p>
           {!counter && topic.more && (
-            <p className="replay-meta">{topic.more}</p>
+            <p className="hone-room__meta">{topic.more}</p>
           )}
         </>
       )}
@@ -213,7 +213,7 @@ export function Decision({
   const { key, matched, decision, scope, hits, seen } = moment;
   const topic = topics[key];
   return (
-    <div className="replay-answer">
+    <div className="hone-question__answer">
       <strong>
         {scope} · {teaching(key, matched)}
       </strong>
@@ -234,7 +234,7 @@ export function Decision({
           Freeze at {replayClock(decision)}
         </Button>
       )}
-      <p className="replay-meta">
+      <p className="hone-room__meta">
         Seen in {hits} of {seen} reviewed {seen === 1 ? "play" : "plays"}
         {moment.unclear > 0 && ` · ${moment.unclear} unclear, excluded`}
         <br />

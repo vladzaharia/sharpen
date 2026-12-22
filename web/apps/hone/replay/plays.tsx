@@ -204,7 +204,7 @@ export function Chapters({
         </div>
       )}
       {!!estimates && (byShift || !!scope || during) && (
-        <span className="replay-meta">
+        <span className="hone-room__meta">
           {estimates === 1
             ? "1 estimated start or end"
             : `${estimates} estimated starts or ends`}
@@ -259,7 +259,7 @@ export function Chapters({
           ))}
         </RowList>
       ) : (
-        <p className="replay-meta">
+        <p className="hone-room__meta">
           {filterNow?.id === "visible"
             ? "No events with this jersey in view."
             : during
@@ -434,7 +434,7 @@ export function Breakdown({
             </li>
           ))}
         </ol>
-        <p className="replay-meta">{p.limit}</p>
+        <p className="hone-room__meta">{p.limit}</p>
       </Panel>
       <h2>Next time</h2>
       <p>{p.counter}</p>

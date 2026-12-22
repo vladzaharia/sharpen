@@ -1,5 +1,83 @@
 @layer screens {
-  .replay-console {
+  @media (max-width: 47.99em) {
+    .hone-keys__mini:is(.hone-room[data-view="heat"] *) {
+      display: none;
+    }
+  }
+  .hone-keys__tape {
+    position: relative;
+    height: calc(var(--k-play-strip) + 4px);
+  }
+  .hone-keys__tape-film {
+    position: absolute;
+    inset: 4px 0 0;
+    overflow: clip;
+    background: var(--film-empty);
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  .hone-keys__tape-film > span {
+    position: absolute;
+    inset-block: 0;
+    overflow: clip;
+    box-shadow: inset -1px 0 0 var(--film);
+  }
+  .hone-keys__tape-film canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .hone-keys__tape-ahead {
+    position: absolute;
+    inset: 0 0 0 calc(var(--now) * 100%);
+    --veil: color-mix(in srgb, var(--film) 55%, transparent);
+    background: var(--veil);
+  }
+  .hone-keys__tape-mark {
+    position: absolute;
+    bottom: 0;
+    width: 3px;
+    height: 12px;
+    margin-left: -1.5px;
+    background: var(--film-ink);
+  }
+  .hone-keys__tape-mark[data-mine] {
+    background: var(--hone);
+  }
+  .hone-keys__tape-mark[data-tall] {
+    height: 20px;
+  }
+  .hone-keys__tape-at {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--now) * 100%);
+    width: 4px;
+    margin-left: -2px;
+    background: var(--hone);
+    pointer-events: none;
+  }
+  .hone-keys__tape-say {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 6px);
+    left: clamp(28px, var(--now) * 100%, 100% - 28px);
+    padding: 5px 8px;
+    translate: -50% 0;
+    background: var(--film);
+    color: var(--film-ink);
+    font: 800 var(--t-small) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+  .hone-keys__console:is(
+    .hone-room[data-full] .hone-room__view:has([data-awake]) *
+  ) {
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+    transition-timing-function: linear, var(--spring-settle);
+  }
+  .hone-keys__console {
     --ink: var(--film-ink);
     --block: var(--film);
     --digits: normal;
@@ -11,23 +89,23 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .replay-console button {
+  .hone-keys__console button {
     outline-offset: -4px;
   }
-  .replay-tape {
+  .hone-keys__tape {
     position: relative;
     padding: 4px 0 0;
     --radius: 0px;
     --k-play-strip: 44px;
     --k-play-ahead: color-mix(in srgb, var(--film) 63%, transparent);
   }
-  .replay-keys {
+  .hone-keys {
     display: flex;
     align-items: center;
     height: 50px;
     padding: 0 var(--edge) 6px;
   }
-  .replay-keys button {
+  .hone-keys button {
     flex: none;
     display: grid;
     place-items: center;
@@ -38,17 +116,16 @@
     color: inherit;
     transition: scale 120ms var(--ease);
   }
-  .replay-keys button:active {
+  .hone-keys button:active {
     scale: 0.93;
   }
-  .replay-keys button:disabled,
-  .replay-gamebar button:disabled {
+  .hone-keys button:disabled {
     opacity: 0.36;
   }
-  .replay-keys [data-jump] svg {
+  .hone-keys [data-jump] svg {
     --icon-fill: currentColor;
   }
-  .replay-keys__play {
+  .hone-keys__play {
     position: relative;
     isolation: isolate;
     width: 62px;
@@ -56,7 +133,7 @@
     --focus: var(--film);
     --icon-size: 24px;
   }
-  .replay-keys__play::before {
+  .hone-keys__play::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -69,30 +146,30 @@
       0 100%
     );
   }
-  .replay-keys__play svg {
+  .hone-keys__play svg {
     --icon-fill: currentColor;
   }
-  .replay-keys__play .lucide-rotate-ccw {
+  .hone-keys__play .lucide-rotate-ccw {
     --icon-fill: none;
     --icon-stroke: 3;
   }
-  .replay-keys__clock {
+  .hone-keys__clock {
     margin-left: 9px;
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  .replay-keys__clock small {
+  .hone-keys__clock small {
     margin-left: 7px;
     font: 700 0.9375rem / 1 var(--heading);
     font-stretch: 82%;
     color: var(--film-dim);
   }
-  .replay-keys__room {
+  .hone-keys__room {
     flex: 1;
   }
-  .replay-keys button.replay-keys__word {
+  .hone-keys__word:is(.hone-keys *):is(button) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -102,21 +179,19 @@
     font-stretch: 82%;
     white-space: nowrap;
   }
-  .replay-keys__word > svg:last-child {
+  .hone-keys__word > svg:last-child {
     --icon-size: 15px;
     --icon-stroke: 3.2;
   }
-  .replay-keys button[aria-pressed="true"],
-  .replay-keys button[aria-expanded="true"] {
+  .hone-keys button[aria-pressed="true"],
+  .hone-keys button[aria-expanded="true"] {
     position: relative;
     isolation: isolate;
     color: var(--film);
     --focus: var(--film);
   }
-  :is(
-    .replay-keys button[aria-pressed="true"],
-    .replay-keys button[aria-expanded="true"]
-  )::before {
+  .hone-keys button[aria-pressed="true"]::before,
+  .hone-keys button[aria-expanded="true"]::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -130,47 +205,48 @@
     );
   }
   @media (hover: hover) {
-    .replay-keys__play:hover::before {
-      background: color-mix(in srgb, var(--accent) 80%, var(--film-ink));
+    .hone-keys__play:hover::before {
+      --over: color-mix(in srgb, var(--accent) 80%, var(--film-ink));
+      background: var(--over);
     }
   }
   @media (min-width: 48em) {
-    .replay-tape {
+    .hone-keys__tape {
       --k-play-strip: 56px;
     }
-    .replay-keys {
+    .hone-keys {
       height: 56px;
       padding-bottom: 10px;
     }
-    .replay-keys__play {
+    .hone-keys__play {
       width: 76px;
     }
-    .replay-keys__clock {
+    .hone-keys__clock {
       margin-left: 14px;
       font-size: 1.5rem;
     }
-    .replay-keys button.replay-keys__word {
+    .hone-keys__word:is(.hone-keys *):is(button) {
       gap: 8px;
       padding-inline: 13px;
     }
-    .replay-keys__word > svg:first-child {
+    .hone-keys__word > svg:first-child {
       --icon-size: 21px;
     }
   }
-  .replay[data-off] .replay-console {
+  .hone-keys__console:is(.hone-room[data-off] *) {
     color: var(--film-off);
   }
-  .replay[data-off]
-    :is(.replay-tape, .replay-gamebar__fan, .replay-game, .replay-keys__clock) {
+  .hone-keys__tape:is(.hone-room[data-off] *),
+  .hone-keys__clock:is(.hone-room[data-off] *) {
     visibility: hidden;
   }
-  .replay[data-off] :is(.replay-keys, .replay-gamebar) {
+  .hone-keys:is(.hone-room[data-off] *) {
     opacity: 0.4;
   }
-  .replay[data-off] .replay-keys__play::before {
+  .hone-keys__play:is(.hone-room[data-off] *)::before {
     background: var(--film-off);
   }
-  .replay-mini {
+  .hone-keys__mini {
     position: fixed;
     z-index: 8;
     top: 0;
@@ -191,16 +267,16 @@
       translate: 0 -100%;
     }
   }
-  .replay-mini[hidden] {
+  .hone-keys__mini[hidden] {
     display: none;
   }
-  .replay-mini .replay-keys__play {
+  .hone-keys__play:is(.hone-keys__mini *) {
     display: grid;
     place-items: center;
     height: 44px;
     --icon-size: 24px;
   }
-  .replay-mini__up {
+  .hone-keys__mini-up {
     flex: 1;
     display: flex;
     align-items: center;
@@ -214,18 +290,18 @@
     --icon-size: 20px;
     --icon-stroke: 3;
   }
-  .replay-mini__up svg {
+  .hone-keys__mini-up svg {
     margin-left: auto;
     color: var(--film-ink);
   }
-  .replay-mini__clock {
+  .hone-keys__mini-clock {
     font: 850 1.375rem / 1 var(--heading);
     font-stretch: 78%;
     font-variant-numeric: tabular-nums;
     color: var(--film-ink);
     min-width: 3.6ch;
   }
-  .replay[data-full] .replay-console {
+  .hone-keys__console:is(.hone-room[data-full] *) {
     position: absolute;
     inset: auto 0 0;
     padding-bottom: var(--safe-bottom);
@@ -236,104 +312,112 @@
       opacity 180ms,
       translate 240ms var(--ease);
   }
-  .replay[data-full]:is([data-view="moment"], [data-view="answer"]):not(
-      [data-set],
-      [data-playing]
-    )
-    .replay-console {
+  .hone-keys__console:is(
+    .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
+        [data-set],
+        [data-playing]
+      )
+      *
+  ) {
     opacity: 1;
     translate: none;
     pointer-events: auto;
   }
   @media (max-height: 500px) {
-    .replay[data-full] .replay-tape,
-    .replay[data-full] .replay-gamebar__fan {
+    .hone-keys__tape:is(.hone-room[data-full] *) {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .replay[data-full] .replay-console {
+    .hone-keys__console:is(.hone-room[data-full] *) {
       translate: none;
       transition: none;
     }
   }
   @media (min-width: 68.75em) {
-    .replay-console {
+    .hone-keys__console {
       --short: calc(var(--from-cut) - 100cqi * var(--tan) * var(--tan));
     }
-    .replay-tape {
+    .hone-keys__tape {
       padding-right: var(--short);
     }
-    .replay-keys,
-    .replay-angles {
+    .hone-keys {
       padding-right: calc(var(--from-cut) + 6px + var(--edge));
     }
-    .replay[data-full] .replay-tape,
-    .replay[data-full] .replay-gamebar,
-    .replay[data-full] .replay-keys,
-    .replay[data-full] .replay-angles {
+    .hone-keys__tape:is(.hone-room[data-full] *),
+    .hone-keys:is(.hone-room[data-full] *) {
       padding-right: var(--edge);
     }
-    .replay[data-full] .replay-tape {
+    .hone-keys__tape:is(.hone-room[data-full] *) {
       padding-right: 0;
     }
-    .replay[data-full] .replay-console {
+    .hone-keys__console:is(.hone-room[data-full] *) {
       --short: 0px;
     }
   }
   @container (max-width: 700px) {
-    .replay-keys .replay-keys__of,
-    .replay-keys [data-playerview] span {
+    .hone-keys__of:is(.hone-keys *),
+    .hone-keys [data-playerview] span {
       display: none;
     }
   }
   @container (max-width: 500px) {
-    .replay-keys button.replay-keys__word[data-playerview] {
+    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
       display: none;
     }
   }
   @media (min-width: 68.75em) and (max-width: 1259px) {
-    .replay-keys button.replay-keys__word[data-playerview] {
+    .hone-keys__word:is(.hone-keys *):is(button)[data-playerview] {
       display: none;
     }
   }
   @media (max-width: 379px) {
-    .replay-keys {
+    .hone-keys {
       padding-inline: 3px;
     }
-    .replay-keys__play {
+    .hone-keys__play {
       width: 52px;
     }
-    .replay-keys button.replay-keys__word {
+    .hone-keys__word:is(.hone-keys *):is(button) {
       padding-inline: 3px;
       gap: 1px;
       font-size: 1rem;
     }
-    .replay-keys__clock {
+    .hone-keys__clock {
       margin-left: 4px;
       font-size: 1.125rem;
     }
   }
-  .replay-keys__clock {
+  .hone-keys__clock {
     font-size: min(1.375rem, 25px);
   }
-  .replay-keys button.replay-keys__word {
+  .hone-keys__word:is(.hone-keys *):is(button) {
     font-size: min(1.0625rem, 20px);
   }
   @media (max-width: 379px) {
-    .replay-keys__clock {
+    .hone-keys__clock {
       font-size: min(1.125rem, 18px);
     }
-    .replay-keys button.replay-keys__word {
+    .hone-keys__word:is(.hone-keys *):is(button) {
       font-size: min(1rem, 17px);
     }
-    .replay-keys button.replay-keys__word svg {
+    .hone-keys__word:is(.hone-keys *):is(button) svg {
       --icon-size: 13px;
     }
   }
   @media (min-width: 48em) {
-    .replay-keys__clock {
+    .hone-keys__clock {
       font-size: min(1.5rem, 28px);
+    }
+  }
+  @media (hover: hover) {
+    .hone-keys
+      button:not(
+        .hone-keys__play,
+        [aria-pressed="true"],
+        [aria-expanded="true"]
+      ):hover:not(:disabled) {
+      background: var(--film-key);
     }
   }
 }

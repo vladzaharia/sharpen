@@ -29,7 +29,7 @@ export function Stage({
   const follows = following && !net?.netOnly && view === "auto";
   return (
     <div
-      className="replay-stage"
+      className="hone-glass__stage"
       ref={desk.box}
       data-angle={
         net?.movie ? (net.selected === "both" ? "both" : "net") : undefined
@@ -47,7 +47,7 @@ export function Stage({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
       <div
-        className="replay-film"
+        className="hone-glass__film"
         ref={desk.picture}
         hidden={net?.netOnly || undefined}
         onClick={(event) => {
@@ -89,7 +89,7 @@ export function Stage({
       </div>
       {net?.movie}
       {net?.unavailable && (
-        <div className="replay-wait" role="alert">
+        <div className="hone-glass__wait" role="alert">
           <p>Goalie clip unavailable</p>
           <button type="button" className="button" onClick={net.retry}>
             Try again
@@ -99,21 +99,21 @@ export function Stage({
       {state.loading &&
         !net?.unavailable &&
         (!net?.netOnly || state.playing) && (
-          <div className="replay-wait">
+          <div className="hone-glass__wait">
             <InFlight>Loading video</InFlight>
           </div>
         )}
-      <div className="replay-glass">
+      <div className="hone-glass">
         <button
           type="button"
-          className="replay-pane"
+          className="hone-room__pane"
           aria-label={state.playing ? "Pause the picture" : "Play the picture"}
           aria-keyshortcuts="Space K J L , . A M S F + - 0"
           onClick={desk.toggle}
         />
         {!!desk.session && <Score desk={desk} />}
-        <div className="replay-foot">
-          <p className="replay-looking" role="status">
+        <div className="hone-glass__foot">
+          <p className="hone-glass__looking" role="status">
             {follows && searching !== undefined && (
               <>
                 <Search aria-hidden />
@@ -125,7 +125,7 @@ export function Stage({
           </p>
           <button
             type="button"
-            className="replay-unfollow replay-face"
+            className="hone-glass__unfollow hone-glass__face"
             hidden={!follows}
             onClick={() => image.current?.reset()}
           >
@@ -134,7 +134,7 @@ export function Stage({
           </button>
           <button
             type="button"
-            className="replay-backto"
+            className="hone-glass__backto"
             aria-label="Center the picture"
             title="Center the picture"
             hidden={!desk.manual || follows || desk.lockedCamera}
@@ -155,11 +155,11 @@ function Score({ desk: { session, state } }: { desk: Desk }) {
   );
   const us = before.filter((goal) => goal.forTeam).length;
   return (
-    <p className="replay-bug replay-face">
-      <span className="replay-bug__side" data-us>
+    <p className="hone-glass__bug hone-glass__face">
+      <span className="hone-glass__bug-side" data-us>
         <small>Us</small> <b>{us}</b>
       </span>
-      <span className="replay-bug__side" data-them>
+      <span className="hone-glass__bug-side" data-them>
         <small>{session.opponent}</small> <b>{before.length - us}</b>
       </span>
     </p>

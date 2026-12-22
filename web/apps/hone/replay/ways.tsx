@@ -25,7 +25,7 @@ export function Ways({
   off: Partial<Record<Way, boolean>>;
 }) {
   return (
-    <nav className="replay-modes" aria-label="Ways to watch">
+    <nav className="hone-room__modes" aria-label="Ways to watch">
       {ways.map(({ way: id, name, Sign }) => (
         <button
           key={id}

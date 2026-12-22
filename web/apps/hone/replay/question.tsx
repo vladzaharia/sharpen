@@ -69,14 +69,14 @@ function Asked({ desk, moment }: { desk: Desk; moment: Moment }) {
   };
   const part = times && partAt(times, desk.state.seconds);
   return (
-    <div className="replay-asked" ref={near}>
-      <header className="replay-asked__name">
+    <div className="hone-question" ref={near}>
+      <header className="hone-question__name">
         <IconButton label="All moments" variant="quiet" onClick={desk.back}>
           <ChevronLeft aria-hidden />
         </IconButton>
         <span>{topics[moment.key].name}</span>
       </header>
-      <h2 className="replay-asked__question">{decision}</h2>
+      <h2 className="hone-question__question">{decision}</h2>
       {said === undefined ? (
         plain.test(decision) ? (
           <Slab
@@ -90,12 +90,12 @@ function Asked({ desk, moment }: { desk: Desk; moment: Moment }) {
           <Button onClick={() => say("")}>Show the answer</Button>
         )
       ) : (
-        said && <p className="replay-asked__said">You said {said}</p>
+        said && <p className="hone-question__said">You said {said}</p>
       )}
       {times && (
         <>
           <FilmMoments film={film} moment={times} pictures={pictures} />
-          <div className="replay-asked__look" aria-live="polite">
+          <div className="hone-question__look" aria-live="polite">
             {[before, after].map((line, i) => (
               <p
                 key={line}
@@ -118,7 +118,7 @@ function Asked({ desk, moment }: { desk: Desk; moment: Moment }) {
       {next && (
         <button
           type="button"
-          className="replay-asked__next"
+          className="hone-question__next"
           onClick={() => desk.pick(next)}
         >
           Next question

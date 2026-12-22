@@ -44,12 +44,12 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
   ];
   return (
     // biome-ignore lint/a11y/useSemanticElements: buttons, not a form
-    <div className="replay-angles" role="group" aria-label="Angle">
+    <div className="hone-angles" role="group" aria-label="Angle">
       {list.map(({ name, press, off }) => (
         <button
           key={name}
           type="button"
-          className="replay-angle"
+          className="hone-angles__angle"
           aria-pressed={chosen === name}
           disabled={off}
           onClick={() => {
@@ -57,7 +57,7 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
             close();
           }}
         >
-          <span className="replay-angle__pic" aria-hidden>
+          <span className="hone-angles__angle-pic" aria-hidden>
             {picture && !name.startsWith("G") && <Frame picture={picture} />}
           </span>
           {name}
@@ -66,7 +66,7 @@ export function Angles({ desk, close }: { desk: Desk; close(): void }) {
       {net?.at !== undefined && (
         <button
           type="button"
-          className="button replay-angles__cam"
+          className="button hone-angles__cam"
           onClick={() => {
             net.jump();
             close();

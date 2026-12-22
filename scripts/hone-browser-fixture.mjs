@@ -1247,6 +1247,9 @@ export async function mockHone(
         assert.equal(searchParams.get("team"), team.id);
         if (pathname === `${base}/replay`)
           return await serveReplay(route, data, traffic.replays);
+        // No pictures here: every still falls back to its dark field.
+        if (pathname === `${base}/stills`)
+          return route.fulfill({ status: 200, body: "" });
         if (pathname === `${base}/clip`) {
           const id = searchParams.get("id");
           assert.ok(data.plus && id && ["first", "second"].includes(id));

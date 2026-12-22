@@ -106,7 +106,7 @@ export function NetMovie({
   return (
     <>
       <video
-        className="replay-net"
+        className="hone-glass__net"
         ref={video}
         aria-label="Behind the net"
         muted
@@ -119,7 +119,7 @@ export function NetMovie({
         hidden={!ready}
       />
       {!ready && (
-        <div className="replay-wait">
+        <div className="hone-glass__wait">
           <InFlight>Loading goalie clip</InFlight>
         </div>
       )}

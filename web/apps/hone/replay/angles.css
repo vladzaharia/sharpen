@@ -1,5 +1,13 @@
 @layer screens {
-  .replay-angles {
+  @media (min-width: 68.75em) {
+    .hone-angles {
+      padding-right: calc(var(--from-cut) + 6px + var(--edge));
+    }
+    .hone-angles:is(.hone-room[data-full] *) {
+      padding-right: var(--edge);
+    }
+  }
+  .hone-angles {
     position: absolute;
     z-index: 2;
     inset: 100% 0 auto;
@@ -12,14 +20,14 @@
     padding: 6px var(--pad) 16px;
     background: var(--film);
   }
-  .replay-angles[hidden] {
+  .hone-angles[hidden] {
     display: none;
   }
-  .replay-angles[data-docked] {
+  .hone-angles[data-docked] {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .replay-angle {
+  .hone-angles__angle {
     position: relative;
     width: calc((100% - 2 * var(--between)) / 3);
     max-width: 172px;
@@ -31,21 +39,21 @@
     color: var(--film-dim);
     outline-offset: 2px;
   }
-  .replay-angle__pic {
+  .hone-angles__angle-pic {
     position: relative;
     display: block;
     aspect-ratio: 16 / 10;
     overflow: clip;
     background: var(--film-empty);
   }
-  .replay-angle__pic :is(.hone-still, .hone-replay-surface) {
+  .hone-angles__angle-pic :is(.hone-still, .hone-replay-surface) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     aspect-ratio: auto;
   }
-  .replay-angle__pic .hone-still + .hone-still {
+  .hone-angles__angle-pic .hone-still + .hone-still {
     clip-path: polygon(
       0 calc(50% + 6px),
       100% calc(50% - 4px),
@@ -53,11 +61,13 @@
       0 100%
     );
   }
-  .replay-angle__pic:has(.hone-still + .hone-still)::after {
+  .hone-angles__angle-pic::after {
+    background: var(--film);
+  }
+  .hone-angles__angle-pic:has(.hone-still + .hone-still)::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: var(--film);
     clip-path: polygon(
       0 calc(50% + 4px),
       100% calc(50% - 6px),
@@ -65,7 +75,7 @@
       0 calc(50% + 7px)
     );
   }
-  .replay-angle::after {
+  .hone-angles__angle::after {
     content: "";
     position: absolute;
     left: 0;
@@ -77,23 +87,23 @@
     transform-origin: 0 50%;
     transition: transform 200ms var(--spring-settle);
   }
-  .replay-angle[aria-pressed="true"] {
+  .hone-angles__angle[aria-pressed="true"] {
     color: var(--film-ink);
   }
-  .replay-angle[aria-pressed="true"]::after {
+  .hone-angles__angle[aria-pressed="true"]::after {
     transform: none;
   }
-  .replay-angle small {
+  .hone-angles__angle small {
     font: inherit;
     color: var(--film-dim);
   }
   @media (min-width: 48em) {
-    .replay-angles {
+    .hone-angles {
       --between: 12px;
     }
   }
   @media (min-width: 68.75em) {
-    .replay-angle__pic .hone-still + .hone-still {
+    .hone-angles__angle-pic .hone-still + .hone-still {
       clip-path: polygon(
         calc(50% + 5px) 0,
         100% 0,
@@ -101,7 +111,7 @@
         calc(50% - 4px) 100%
       );
     }
-    .replay-angle__pic:has(.hone-still + .hone-still)::after {
+    .hone-angles__angle-pic:has(.hone-still + .hone-still)::after {
       clip-path: polygon(
         calc(50% + 3px) 0,
         calc(50% + 6px) 0,
@@ -111,53 +121,45 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .replay-angle::after,
-    .replay-game__shift {
+    .hone-angles__angle::after {
       transition: none;
     }
   }
   @media (max-width: 47.99em) {
-    .replay-angles:not([data-docked] *):has(
-      > .replay-angle:nth-child(4):last-child
+    .hone-angles:not([data-docked] *):has(
+      > .hone-angles__angle:nth-child(4):last-child
     ) {
       --between: 6px;
     }
-    .replay-angles > .replay-angle:first-child:nth-last-child(4),
-    .replay-angles
-      > .replay-angle:first-child:nth-last-child(4)
-      ~ .replay-angle {
+    .hone-angles__angle:is(.hone-angles > *):first-child:nth-last-child(4),
+    .hone-angles__angle:is(
+      .hone-angles > .hone-angles__angle:first-child:nth-last-child(4) ~ *
+    ) {
       width: calc((100% - 3 * var(--between)) / 4);
       font-size: min(0.875rem, 15px);
     }
   }
-  .replay[data-full] .replay-angles {
+  .hone-angles:is(.hone-room[data-full] *) {
     inset: auto 0 100% auto;
     padding: 14px var(--pad) 12px;
     width: 100%;
   }
   @media (min-width: 560px) {
-    .replay[data-full] .replay-angles {
+    .hone-angles:is(.hone-room[data-full] *) {
       flex-wrap: nowrap;
       align-items: center;
       width: max-content;
     }
-    .replay[data-full] .replay-angle {
+    .hone-angles__angle:is(.hone-room[data-full] *) {
       width: 150px;
     }
-    .replay[data-full] .replay-angles__cam {
+    .hone-angles__cam:is(.hone-room[data-full] *) {
       flex-direction: column;
     }
   }
   @media (min-width: 68.75em) {
-    .replay[data-full] .replay-angles {
+    .hone-angles:is(.hone-room[data-full] *) {
       padding-right: var(--pad);
-    }
-  }
-  @media (max-width: 68.74em) {
-    .replay:has(.replay-angles:not([hidden]))
-      > .replay-block__body
-      > :not(.replay-knobs) {
-      opacity: 0;
     }
   }
 }

@@ -1,7 +1,14 @@
 @layer tokens, base, components, layout, features, print;
 @layer features {
+  /* The page brings its own top, back and sides. */
+  .old-page:has(.hone-room:not([data-clip])) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.hone-room:not([data-clip])) {
+    padding-block: 0;
+  }
   .replay-room,
-  .replay,
+  .hone-room,
   .rp-layout,
   .rp-stage,
   .rp-stack,
@@ -22,11 +29,11 @@
     gap: var(--space);
     grid-auto-rows: max-content;
   }
-  .replay {
+  .hone-room {
     container: replay / inline-size;
   }
   .replay-room :is(h1, h2, h3, p),
-  .replay p {
+  .hone-room p {
     margin: 0;
   }
   .replay-header,

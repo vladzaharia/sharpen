@@ -78,10 +78,10 @@ export function GameLine({
   }
   return (
     <div
-      className="replay-gamebar"
+      className="hone-game-line__gamebar"
       style={{ "--now": at, "--strip": strip } as React.CSSProperties}
     >
-      <span className="replay-gamebar__fan" aria-hidden />
+      <span className="hone-game-line__gamebar-fan" aria-hidden />
       <button
         type="button"
         aria-label="Back to the last moment"
@@ -93,7 +93,7 @@ export function GameLine({
       </button>
       <div
         ref={drag.ref}
-        className="replay-game"
+        className="hone-game-line"
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
@@ -115,7 +115,7 @@ export function GameLine({
         {spans.map(({ start, end }) => (
           <i
             key={start}
-            className="replay-game__rail"
+            className="hone-game-line__rail"
             style={
               {
                 "--p": start / total,
@@ -127,7 +127,7 @@ export function GameLine({
         {log.shifts.map((shift) => (
           <i
             key={shift.at}
-            className="replay-game__shift"
+            className="hone-game-line__shift"
             style={
               {
                 "--p": shift.at / total,
@@ -139,14 +139,16 @@ export function GameLine({
         {missing.map(({ start }) => (
           <i
             key={start}
-            className="replay-game__gap"
+            className="hone-game-line__gap"
             style={{ "--p": start / total } as React.CSSProperties}
           />
         ))}
         {stops.map((entry) => (
           <i
             key={`${atEvent(entry)} ${entry.name}`}
-            className={entry.goal ? "replay-game__goal" : "replay-game__shot"}
+            className={
+              entry.goal ? "hone-game-line__goal" : "hone-game-line__shot"
+            }
             data-us={(!entry.goal && entry.forTeam) || undefined}
             data-mine={(entry.goal && entry.forTeam) || undefined}
             data-them={(entry.goal && !entry.forTeam) || undefined}
@@ -156,7 +158,7 @@ export function GameLine({
         {cuts.map((cut) => (
           <i
             key={cut.start}
-            className="replay-game__net"
+            className="hone-game-line__net"
             style={{ "--p": cut.start / total } as React.CSSProperties}
           >
             {net}
@@ -165,13 +167,13 @@ export function GameLine({
         {sightings?.map((seen) => (
           <i
             key={seen}
-            className="replay-game__sight"
+            className="hone-game-line__sight"
             style={{ "--p": seen / total } as React.CSSProperties}
           />
         ))}
-        <i className="replay-game__at" />
+        <i className="hone-game-line__at" />
         <span
-          className="replay-game__say"
+          className="hone-game-line__say"
           hidden={say === undefined}
           style={{ "--aim": say ?? 0 } as React.CSSProperties}
           aria-hidden

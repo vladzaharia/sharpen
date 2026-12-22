@@ -264,7 +264,7 @@ function RoutePanel({
   if (!total)
     return (
       <>
-        <p className="replay-meta">
+        <p className="hone-room__meta">
           {rows.length
             ? "No rink positions for this view."
             : "No sightings in this window."}
@@ -480,7 +480,7 @@ export function IceMap({
       ) : loading ? (
         <InFlight>Loading jerseys</InFlight>
       ) : !options.length ? (
-        <p className="replay-meta">No jersey colors in view.</p>
+        <p className="hone-room__meta">No jersey colors in view.</p>
       ) : matches.length > 0 && matches.length <= 3 ? (
         <fieldset className="rp-line rp-matches" aria-label="Matching jerseys">
           {matches.map(({ id, name }) => (
@@ -494,7 +494,7 @@ export function IceMap({
           ))}
         </fieldset>
       ) : hint !== undefined && !matches.length ? (
-        <p className="replay-meta">No positions for #{hint}.</p>
+        <p className="hone-room__meta">No positions for #{hint}.</p>
       ) : null}
     </section>
   );

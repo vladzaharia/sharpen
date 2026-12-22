@@ -13,15 +13,15 @@ export function ClipsList({ desk }: { desk: Desk }) {
   if (!list.length) return null;
   return (
     <section aria-label="Clips">
-      <h3 className="replay-panel__head">
+      <h3 className="hone-room__panel-head">
         Clips <span>{list.length}</span>
       </h3>
-      <ol className="replay-rows">
+      <ol className="hone-room__rows">
         {list.map((entry) => (
           <li key={jumpId(entry)}>
             <button
               type="button"
-              className="replay-row"
+              className="hone-room__row"
               aria-current={current === jumpId(entry) || undefined}
               onClick={() => desk.pick(entry)}
             >
@@ -30,7 +30,7 @@ export function ClipsList({ desk }: { desk: Desk }) {
                 at={atEvent(entry)}
                 name={picture(entry, id, highlights)}
               />
-              <span className="replay-row__words">
+              <span className="hone-room__row-words">
                 <b>{entry.name}</b>
                 {entry.detail && <small>{entry.detail}</small>}
               </span>
@@ -64,7 +64,7 @@ function Still({
 }) {
   const { near, pictures } = useStills({ still: name });
   return (
-    <span className="replay-row__still" ref={near}>
+    <span className="hone-room__row-still" ref={near}>
       <FilmStill {...still} picture={pictures.still} follows />
     </span>
   );

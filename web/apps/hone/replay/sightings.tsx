@@ -194,7 +194,7 @@ export function Sightings({
     >
       <strong>
         <span>{label}</span>
-        <span className="replay-meta">
+        <span className="hone-room__meta">
           {times.length === 1 ? "1 sighting" : `${times.length} sightings`}
         </span>
       </strong>

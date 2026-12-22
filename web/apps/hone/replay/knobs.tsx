@@ -25,9 +25,9 @@ export function Knobs({
   const { state, first, last, go, image, net, lockedCamera, own, nextPath } =
     desk;
   return (
-    <section className="replay-panel replay-knobs" aria-label="Settings">
-      <h3 className="replay-knobs__name">Settings</h3>
-      <div className="replay-knobs__set">
+    <section className="hone-room__panel hone-knobs" aria-label="Settings">
+      <h3 className="hone-knobs__name">Settings</h3>
+      <div className="hone-knobs__set">
         <Slab
           label="Speed"
           options={speedNames}
@@ -37,7 +37,7 @@ export function Knobs({
             desk.deck.current?.speed(Number(rate));
           }}
         />
-        <div className="replay-nudge">
+        <div className="hone-knobs__nudge">
           <b>Step</b>
           <div>
             <button
@@ -62,7 +62,7 @@ export function Knobs({
           </div>
         </div>
         {desk.index.lens && (
-          <div className="replay-nudge">
+          <div className="hone-knobs__nudge">
             <b>Zoom</b>
             <button
               type="button"
@@ -95,7 +95,7 @@ export function Knobs({
           </div>
         )}
         {net?.selected === "both" && (
-          <div className="replay-nudge">
+          <div className="hone-knobs__nudge">
             <b>Rink camera</b>
             <Slab
               label="Rink camera"
@@ -110,7 +110,7 @@ export function Knobs({
           </div>
         )}
         {playerView && (
-          <div className="replay-nudge" data-spare>
+          <div className="hone-knobs__nudge" data-spare>
             <Switch
               label="Player view"
               checked={playerView.on}
@@ -119,7 +119,7 @@ export function Knobs({
           </div>
         )}
         {desk.index.lens && (
-          <div className="replay-nudge">
+          <div className="hone-knobs__nudge">
             <Switch
               label="Mark skaters"
               disabled={lockedCamera}
@@ -130,7 +130,7 @@ export function Knobs({
         )}
         {own && desk.index.lens && <Follow desk={desk} />}
         {own && desk.index.lens && (
-          <div className="replay-nudge">
+          <div className="hone-knobs__nudge">
             <Switch
               label="Skater trail"
               checked={desk.line && desk.overlay}
@@ -143,7 +143,7 @@ export function Knobs({
           </div>
         )}
         {nextPath !== undefined && (
-          <div className="replay-nudge">
+          <div className="hone-knobs__nudge">
             <Switch
               label="Puck trail"
               disabled={net?.netOnly}
@@ -156,7 +156,7 @@ export function Knobs({
           </div>
         )}
         {!!desk.log.controls.length && (
-          <div className="replay-nudge replay-nudge--puck">
+          <div className="hone-knobs__nudge hone-knobs__nudge--puck">
             <b>Puck</b>
             <span>
               {!state.loading && desk.control
@@ -174,7 +174,7 @@ export function Knobs({
 export function Follow({ desk }: { desk: Desk }) {
   const { net, overlay, paused, choices, following, readings, image } = desk;
   return (
-    <div className="replay-nudge">
+    <div className="hone-knobs__nudge">
       <b>Follow</b>
       {following && (
         <button type="button" onClick={() => image.current?.reset()}>

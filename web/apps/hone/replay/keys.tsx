@@ -28,7 +28,7 @@ function PlayKey({ desk }: { desk: Desk }) {
   return (
     <button
       type="button"
-      className="replay-keys__play"
+      className="hone-keys__play"
       aria-label={label}
       title={label}
       disabled={loading && !playing}
@@ -56,7 +56,7 @@ export function Keys({
   const full = wide ? "Exit full screen" : "Full screen";
   const angles = desk.index.lens || desk.net || desk.fixed;
   return (
-    <div className="replay-keys">
+    <div className="hone-keys">
       <button
         type="button"
         data-jump
@@ -78,18 +78,18 @@ export function Keys({
       >
         <FastForward aria-hidden />
       </button>
-      <p className="replay-keys__clock">
+      <p className="hone-keys__clock">
         {replayClock(state.seconds)}{" "}
-        <small className="replay-keys__of">
+        <small className="hone-keys__of">
           <span className="sr-only">of </span>
           {replayClock(desk.index.seconds)}
         </small>
       </p>
-      <span className="replay-keys__room" />
+      <span className="hone-keys__room" />
       {angles && (
         <button
           type="button"
-          className="replay-keys__word"
+          className="hone-keys__word"
           aria-expanded={open === "angle"}
           aria-label={`Angle, ${angleName(desk)}`}
           onClick={() => set(open === "angle" ? undefined : "angle")}
@@ -101,7 +101,7 @@ export function Keys({
       {playerView && (
         <button
           type="button"
-          className="replay-keys__word"
+          className="hone-keys__word"
           data-playerview
           aria-label="Player view"
           title="Player view"
@@ -170,14 +170,14 @@ export function MiniBar({
     return () => seen.disconnect();
   }, [under]);
   return (
-    <div className="replay-mini" hidden={!away}>
+    <div className="hone-keys__mini" hidden={!away}>
       <PlayKey desk={desk} />
-      <span className="replay-mini__clock">
+      <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>
       <button
         type="button"
-        className="replay-mini__up"
+        className="hone-keys__mini-up"
         onClick={() => under.current?.scrollIntoView({ block: "center" })}
       >
         Back to the film

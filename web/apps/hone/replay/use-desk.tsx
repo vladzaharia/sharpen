@@ -650,6 +650,17 @@ export function useDesk({
     document.addEventListener("fullscreenchange", change);
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
+  // Where the browser gives no full screen to a page, it stands over the rest.
+  useLayoutEffect(() => {
+    const page = room.current;
+    if (!wide || !page?.showPopover || document.fullscreenElement === page)
+      return;
+    page.popover = "manual";
+    page.showPopover();
+    return () => {
+      page.popover = null;
+    };
+  }, [wide]);
   function fullscreen() {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => expand(false));
@@ -777,7 +788,7 @@ export function useDesk({
     if (!studying && (jump.play || jump.moment || jump.highlight)) {
       const el = document.activeElement;
       returnTarget.current =
-        el instanceof HTMLElement && el.closest(".replay-block__body")
+        el instanceof HTMLElement && el.closest(".hone-room__block-body")
           ? el
           : null;
     }
