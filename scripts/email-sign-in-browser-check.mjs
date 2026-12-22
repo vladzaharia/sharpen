@@ -483,6 +483,95 @@ try {
     "The email field has no edge in forced colors",
   );
   await forced.close();
+
+  // The pages behind sign-in: large text, no signal and no scripts.
+  await freshLimits();
+  const walker = `walker-${run}@example.com`;
+  await sql(
+    'insert into "user" ("id", "name", "email", "emailVerified", "createdAt", "updatedAt", "discordId", "kind") values (?, ?, ?, 1, ?, ?, ?, \'person\')',
+    [
+      randomUUID(),
+      "Skater",
+      walker,
+      now,
+      now,
+      String(BigInt(`0x${run}`) * 10000n + 7n).padStart(17, "2"),
+    ],
+  );
+  const signed = await browser.newContext({
+    viewport: { width: 320, height: 640 },
+    reducedMotion: "reduce",
+  });
+  const walk = await signed.newPage();
+  await walk.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+  await walk.getByRole("textbox", { name: "Email" }).fill(walker);
+  await walk.getByRole("button", { name: "Continue", exact: true }).click();
+  const walkCode = /\b\d{8}\b/.exec(await delivered(walker, 1))[0];
+  await walk.getByRole("textbox", { name: "Code" }).fill(walkCode);
+  await walk.getByRole("textbox", { name: "Code" }).press("Enter");
+  await walk.waitForURL((url) => !url.pathname.startsWith("/signin"), {
+    waitUntil: "commit",
+  });
+
+  await walk.goto(`${origin}/signin?delete=account`);
+  await walk.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  assert.deepEqual(
+    await walk.locator(".me-acts > *").evaluateAll((actions) =>
+      actions.flatMap((action) => {
+        const words = document.createTreeWalker(action, NodeFilter.SHOW_TEXT);
+        const broken = [];
+        for (let text = words.nextNode(); text; text = words.nextNode())
+          for (const word of text.data.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(text, word.index);
+            range.setEnd(text, word.index + word[0].length);
+            if (range.getClientRects().length > 1) broken.push(word[0]);
+          }
+        return broken;
+      }),
+    ),
+    [],
+    "A button's word is broken with large text",
+  );
+
+  await walk.goto(`${origin}/signin?report=abuse`);
+  await walk.locator("#subject").fill("Someone");
+  await walk.locator("#context").fill("Club");
+  await walk.locator("#details").fill("What happened");
+  await signed.setOffline(true);
+  const report = walk.getByRole("button", { name: "Send report" });
+  await report.click();
+  await walk.getByText("You are offline.").waitFor();
+  assert.equal(
+    await walk.locator("#details").inputValue(),
+    "What happened",
+    "A press without a signal lost what was typed",
+  );
+  await signed.setOffline(false);
+  await report.click();
+  await walk.getByRole("heading", { name: "Report received" }).waitFor();
+
+  const plain = await browser.newContext({
+    javaScriptEnabled: false,
+    reducedMotion: "reduce",
+    storageState: await signed.storageState(),
+  });
+  const still = await plain.newPage();
+  await still.goto(`${origin}/signin?report=abuse`);
+  await still.locator("#subject").fill("Someone");
+  await still.locator("#context").fill("Club");
+  await still.locator("#details").fill("What happened");
+  await still.getByRole("button", { name: "Send report" }).click();
+  await still.locator("[data-copy]").waitFor({ state: "attached" });
+  assert.equal(
+    await still.locator("[data-copy]:visible").count(),
+    0,
+    "A control that needs a script is shown without one",
+  );
+  await plain.close();
+  await signed.close();
 } finally {
   await browser.close();
   await stopPreview();

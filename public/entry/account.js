@@ -67,7 +67,10 @@
         ? { answer }
         : { error: answer.error, status: response.status };
     } catch {
-      return { error: "No connection. Try again.", status: 0 };
+      const error = navigator.onLine
+        ? "No connection. Try again."
+        : "You are offline.";
+      return { error, status: 0 };
     }
   };
   /** One request to a button: a second press waits for the first answer. */

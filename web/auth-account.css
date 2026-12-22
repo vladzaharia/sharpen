@@ -200,10 +200,14 @@
   cursor: not-allowed;
 }
 .me-acts {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
+}
+/* A pair shares the row until a label would break inside a word, as it does with
+ * large text. Then each takes a row of its own. */
+.me-acts > * {
+  flex: 1 1 8rem;
 }
 
 /* ---------- Rows ---------- */
@@ -1045,5 +1049,14 @@ li.me-row {
 @media (560px <= width < 768px) and (height <= 420px) {
   .auth-stage .auth-back {
     padding-block-start: 88px;
+  }
+}
+
+/* Without scripts these three do nothing, so they are not shown. */
+@media (scripting: none) {
+  [data-turn],
+  [data-copy],
+  [data-remove] {
+    display: none !important;
   }
 }

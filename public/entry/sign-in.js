@@ -3,6 +3,22 @@
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
+  // With no signal a post would leave for the browser's error page and take what was
+  // typed with it. It stays here instead, before any other handler sees it.
+  addEventListener(
+    "submit",
+    (event) => {
+      if (navigator.onLine || event.target.getAttribute("method") === "dialog")
+        return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dispatchEvent(
+        new CustomEvent("sharpen:said", { detail: "You are offline." }),
+      );
+    },
+    true,
+  );
+
   // One press, one request. The button stays a button: it only says that it is busy.
   let going;
   const rest = () => {
