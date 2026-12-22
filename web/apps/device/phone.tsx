@@ -14,7 +14,6 @@ import { tabletMedia } from "../../use-tablet-up";
 import type { Game } from "../gameday/ops";
 import { type Feature, failureText, type Reply } from "./bridge";
 import { type Phone, usePhone } from "./context";
-import type { IceSearch } from "./ice-trips";
 import { canFollow, followLabel } from "./plans";
 
 export const PhoneSettings = lazy(() => import("./settings"));
@@ -37,13 +36,11 @@ export function PreferenceSheet({
   phone,
   page,
   chosen,
-  search,
   close,
 }: {
   phone: Phone;
   page: PreferencePage;
   chosen?: string;
-  search?: IceSearch;
   close: () => void;
 }) {
   // Keep the same layer while it's open so rotating or resizing keeps drafts.
@@ -62,7 +59,6 @@ export function PreferenceSheet({
           phone={phone}
           initial={page}
           chosen={chosen}
-          search={search}
           close={close}
         />
       </Suspense>
@@ -70,32 +66,22 @@ export function PreferenceSheet({
   );
 }
 
-export function FindIceButton({ search }: { search: IceSearch }) {
+export function FindIceButton() {
   const phone = usePhone();
   const detail = usePageDetail("preference");
   if (!phone || phone.unavailable) return null;
   return (
-    <>
-      <Button
-        variant="primary"
-        aria-haspopup="dialog"
-        onClick={() => {
-          phone.refresh();
-          detail.open("ice");
-        }}
-      >
-        <Compass size={18} aria-hidden />
-        {menu.ice}
-      </Button>
-      {detail.value?.split(".")[0] === "ice" && (
-        <PreferenceSheet
-          phone={phone}
-          page="ice"
-          search={search}
-          close={detail.close}
-        />
-      )}
-    </>
+    <Button
+      variant="primary"
+      data-find-ice=""
+      onClick={() => {
+        phone.refresh();
+        detail.open("ice");
+      }}
+    >
+      <Compass size={18} aria-hidden />
+      {menu.ice}
+    </Button>
   );
 }
 

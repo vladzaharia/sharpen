@@ -24,13 +24,15 @@
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);
   }
   /* Black in the field, with the accent on what is chosen. */
-  .calendar-results__hero[data-record] .calendar-results__hero-slab {
+  .calendar-results__hero:is([data-record], [data-leaders])
+    .calendar-results__hero-slab {
     --off: var(--ground);
     --off-ink: var(--snow);
     --on: var(--accent);
     --block: var(--on-accent);
   }
-  .calendar-results__hero:not([data-record]) .calendar-results__hero-slab {
+  .calendar-results__hero:not([data-record], [data-leaders])
+    .calendar-results__hero-slab {
     max-inline-size: 36rem;
     margin-block-end: 8px;
   }

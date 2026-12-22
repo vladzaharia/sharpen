@@ -208,7 +208,7 @@ export function stridePlaces(
       "ice",
       "icon:compass",
       "Find ice",
-      link(playerPaths.schedule, { mode: "all" }),
+      link(playerPaths.schedule, { preference: "ice" }),
       "drop in stick and puck open public",
     );
   if (now.team || now.ice)

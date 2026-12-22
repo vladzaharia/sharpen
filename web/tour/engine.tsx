@@ -410,7 +410,8 @@ export default function TourEngine({
         !event.shiftKey &&
         event.target instanceof Element &&
         !event.target.closest(".coach") &&
-        event.target.closest(selector)
+        // A way through to the anchor, such as the button of its sheet, is not its use.
+        event.target.closest(selector)?.matches(":not([data-tour-through])")
       )
         dispatch({ type: "used" });
     };

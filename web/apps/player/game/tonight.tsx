@@ -220,7 +220,6 @@ export function TonightBody() {
             {team && (
               <Action
                 data-tour="player-game-replies"
-                data-tour-control="button"
                 sign={<Users aria-hidden />}
                 aria-haspopup="dialog"
                 onClick={() => detail.open("replies")}
