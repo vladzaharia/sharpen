@@ -845,6 +845,11 @@ async function failedInstall(browser) {
     type: "text/plain",
     body: "",
   });
+  // A file that is already saved and compares right is not asked for again.
+  await page.evaluate(
+    async (name) => (await caches.open(name)).delete("/asset-guard.js"),
+    cache,
+  );
   const states = page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -863,7 +868,7 @@ async function failedInstall(browser) {
   net.overrides.clear();
   assert.equal(
     await size(page, cache),
-    files.length + 1,
+    files.length,
     "a failed install keeps the files in use",
   );
   await context.close();
