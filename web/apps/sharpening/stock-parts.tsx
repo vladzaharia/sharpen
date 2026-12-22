@@ -1,0 +1,274 @@
+import { CircleAlert, Minus, Plus, TriangleAlert } from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useId,
+} from "react";
+import { Button, IconButton, Sheet } from "../../../packages/ui/src";
+import { feel } from "../../../packages/ui/src/feel";
+import { counted, cyclesLeft } from "../../../src/copy";
+import { hollowLabel } from "../../../src/hollows";
+import type { Dashboard } from "../../client";
+import { edgeLine, hollowSize, hollowWords, isFire } from "../../hollows/blade";
+import { Ring as Drawn } from "../../hollows/ring";
+import { FrameContext } from "../../shell/frame";
+import { Place } from "../../shell/place";
+import { Task } from "../../shell/side";
+import { PageHeading } from "../../ui";
+import { life, type Ring } from "./stock";
+
+/** A page under its name on a tab. Outside the frame it has the heading of the old pages. */
+export function StockPlace({
+  id,
+  title,
+  sign,
+  fact,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  sign: ReactElement;
+  fact?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  if (useContext(FrameContext))
+    return (
+      <div className="grind-rings-page__place">
+        <Place
+          id={id}
+          title={title}
+          paint="accent"
+          low
+          wide
+          sign={sign}
+          fact={fact}
+          action={action}
+        >
+          {children}
+        </Place>
+      </div>
+    );
+  return (
+    <>
+      <PageHeading title={title}>{action}</PageHeading>
+      {children}
+    </>
+  );
+}
+
+type PaneProps = {
+  title: string;
+  onClose: () => void;
+  fact?: ReactNode;
+  footer?: ReactNode;
+  busy?: boolean;
+  children: ReactNode;
+};
+
+/** Something to do on these pages: beside the page in the frame, else a sheet. */
+export function Pane({ fact, ...props }: PaneProps) {
+  if (useContext(FrameContext))
+    return <Task className="grind-rings-page__pane" fact={fact} {...props} />;
+  return <Sheet {...props} />;
+}
+
+/** The hollow as it is said, with FIRE smaller behind the size. */
+export function Cut({ id }: { id: string }) {
+  const label = hollowLabel(id);
+  return (
+    <span className="grind-rings-page__cut">
+      {hollowSize(label)}
+      {isFire(label) && <small> FIRE</small>}
+    </span>
+  );
+}
+
+export const cutWords = (id: string) => hollowWords(hollowLabel(id));
+
+const ROUND = 2 * Math.PI * 56;
+
+/** The drawn ring in a track of what it still cuts. The words beside it say the numbers. */
+export function RingLife({
+  ring,
+  settings,
+  figures,
+}: {
+  ring: Ring;
+  settings: Dashboard["settings"];
+  figures?: boolean;
+}) {
+  const { left, full, held } = life(ring, settings);
+  const dash = (cycles: number) => `${(cycles / full) * ROUND} ${ROUND}`;
+  return (
+    <span className="grind-rings-page__life" key={ring.generation}>
+      <svg viewBox="0 0 124 124" aria-hidden="true">
+        <circle cx="62" cy="62" r="56" />
+        {held > 0 && (
+          <circle
+            cx="62"
+            cy="62"
+            r="56"
+            data-part="held"
+            strokeDasharray={dash(left)}
+          />
+        )}
+        {left > held && (
+          <circle
+            cx="62"
+            cy="62"
+            r="56"
+            data-part="left"
+            strokeDasharray={dash(left - held)}
+          />
+        )}
+      </svg>
+      <Drawn id={ring.id} figures={figures} />
+    </span>
+  );
+}
+
+/** Cycles in a bar: what is free, what is set aside, and what the work on the screen takes. */
+export function LifeBar({
+  label,
+  left,
+  full,
+  held = 0,
+  taken = 0,
+  tall,
+}: {
+  label: string;
+  left: number;
+  full: number;
+  held?: number;
+  taken?: number;
+  tall?: boolean;
+}) {
+  const share = (cycles: number) =>
+    ({ flexBasis: `${(cycles / full) * 100}%` }) as CSSProperties;
+  const used = Math.min(left, taken);
+  const aside = Math.min(left - used, held);
+  const free = left - used - aside;
+  return (
+    <span
+      className="grind-rings-page__bar"
+      data-tall={tall || undefined}
+      role="img"
+      aria-label={`${label}, ${cyclesLeft(left - used)}`}
+    >
+      {free > 0 && <i data-part="left" style={share(free)} />}
+      {aside > 0 && <i data-part="held" style={share(aside)} />}
+      {used > 0 && <i data-part="taken" style={share(used)} />}
+      {left - used < full && <i />}
+    </span>
+  );
+}
+
+/** The foot of a blade with this hollow. */
+export function BladeFoot({ id }: { id: string }) {
+  const edge = edgeLine(hollowLabel(id));
+  return (
+    <svg
+      className="grind-rings-page__foot"
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d={`M0 0L${edge}L100 0Z`} />
+      <path data-part="edge" d={`M${edge}`} />
+    </svg>
+  );
+}
+
+/** A whole number between two buttons. */
+export function Count({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  by = 1,
+  after,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  min: number;
+  max: number;
+  by?: number;
+  after?: ReactNode;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const now = Number(value);
+  const step = (to: number) => {
+    feel("tick");
+    onChange(String(Math.min(max, Math.max(min, to))));
+  };
+  return (
+    <div className="grind-rings-page__count">
+      <label htmlFor={id}>{label}</label>
+      <div>
+        <IconButton
+          label={`Decrease ${label}`}
+          disabled={disabled || now <= min}
+          onClick={() => step(now - by)}
+        >
+          <Minus size={20} aria-hidden />
+        </IconButton>
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={value}
+          disabled={disabled}
+          aria-invalid={!whole(value, min, max) || undefined}
+          onChange={(event) =>
+            onChange(event.target.value.replace(/\D/g, "").slice(0, 5))
+          }
+        />
+        <IconButton
+          label={`Increase ${label}`}
+          disabled={disabled || now >= max}
+          onClick={() => step(now + by)}
+        >
+          <Plus size={20} aria-hidden />
+        </IconButton>
+        {after && <span>{after}</span>}
+      </div>
+    </div>
+  );
+}
+
+export const whole = (value: string, min: number, max: number) =>
+  value !== "" && Number(value) >= min && Number(value) <= max;
+
+/** Why a task was not saved, over its button. */
+export function Refusal({ children }: { children: ReactNode }) {
+  return (
+    <p className="grind-rings-page__refusal" role="alert">
+      <CircleAlert size={20} aria-hidden /> <span>{children}</span>
+    </p>
+  );
+}
+
+/** A page that could not be read. */
+export function Unread({ said, retry }: { said: string; retry: () => void }) {
+  return (
+    <div className="grind-rings-page__unread" role="alert">
+      <TriangleAlert size={22} aria-hidden />
+      <strong>{said}</strong>
+      <Button variant="quiet" onClick={retry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+export const reserved = (count: number) => `${count} reserved`;
+export const pairsLeft = (count: number) => counted(count, "pair");

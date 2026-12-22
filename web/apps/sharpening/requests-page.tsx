@@ -1,0 +1,393 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { CircleMinus, Ellipsis, Inbox, Send } from "lucide-react";
+import { useState } from "react";
+import {
+  Button,
+  Chips,
+  ConfirmDialog,
+  IconButton,
+  Menu,
+  MenuItem,
+  SearchField,
+  Table,
+  toast,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { hollowLabel } from "../../../src/hollows";
+import { ApiError, type Dashboard } from "../../client";
+import { hollowSize, isFire } from "../../hollows/blade";
+import { Ring as Drawn } from "../../hollows/ring";
+import { grindPaths } from "../../routes";
+import { Place } from "../../shell/place";
+import { Styles } from "../../shell/styles";
+import { useWrite } from "../../use-write";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { useDashboardRefresh } from "./dialog";
+import asks from "./requests-page.css?url";
+import { day, useStock } from "./ring-panes";
+import { StockGate, useGrind } from "./rings-page";
+import css from "./rings-page.css?url";
+import {
+  available,
+  type HollowRequest,
+  searched,
+  type Wish,
+  wishes,
+} from "./stock";
+import { Cut, cutWords, Refusal, StockPlace } from "./stock-parts";
+
+const SIGN = <Inbox aria-hidden />;
+const TITLE = "Hollow requests";
+/** The server sends no more than this many. */
+const KEPT = 200;
+const PAGE = 50;
+
+type Decision = { request: HollowRequest; outcome: "resolved" | "dismissed" };
+
+export function Requests() {
+  const { guild } = useWorkspace();
+  return (
+    <StockGate title={TITLE} sign={SIGN} unread="Couldn’t load requests.">
+      {(data) => <Asked key={guild} data={data} />}
+    </StockGate>
+  );
+}
+
+const want = (count: number) =>
+  count === 1 ? "1 wants it" : `${count} want it`;
+const same = (a: HollowRequest, b: HollowRequest) =>
+  a.user_id === b.user_id && a.hollow_id === b.hollow_id;
+
+function Asked({ data }: { data: Dashboard }) {
+  const grind = useGrind();
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const { choose: stock, pane, beside } = useStock(data, grind);
+  const resolve = useWrite(guild, data.csrf);
+  const [decision, setDecision] = useState<Decision>();
+  const wants = wishes(data.hollows, data.requests);
+  const first = grind && wants[0]?.open === false ? wants[0] : undefined;
+  const rest = first ? wants.slice(1) : wants;
+  const decide = (next?: Decision) => {
+    resolve.reset();
+    setDecision(next);
+  };
+  const offer = (wish: Wish) => stock({ kind: "offer", add: wish.ring.id });
+  const act = (wish: Wish) => {
+    const oldest = wish.requests[0];
+    return wish.open && oldest ? (
+      <Button onClick={() => decide({ request: oldest, outcome: "resolved" })}>
+        Tell {oldest.name}
+      </Button>
+    ) : (
+      <Button aria-haspopup="dialog" onClick={() => offer(wish)}>
+        Offer {cutWords(wish.ring.id)}
+      </Button>
+    );
+  };
+  const body = (
+    <>
+      <Styles href={css} />
+      <Styles href={asks} />
+      {!wants.length && (
+        <div className="grind-rings-page__none">
+          <h2>No requests</h2>
+          <Link
+            className={buttonClass({ variant: "secondary" })}
+            to={grind ? grindPaths.hollows : "/hollows"}
+            search={scopedSearch(search, guild)}
+            data-tour="grind-request-stock"
+          >
+            Rings
+          </Link>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <ul className="grind-requests-page__lanes">
+          {rest.map((wish) => (
+            <li key={wish.ring.id}>
+              <Drawn id={wish.ring.id} />
+              <p>
+                <Cut id={wish.ring.id} />
+                <span data-open={wish.open || undefined}>
+                  {wish.open ? "On offer now" : want(wish.requests.length)}
+                </span>
+              </p>
+              <span className="grind-requests-page__lanes-who">
+                {wish.requests
+                  .slice(0, 4)
+                  .map((request) => request.name)
+                  .join(", ")}
+                {wish.requests.length > 4 &&
+                  ` and ${wish.requests.length - 4} more`}
+              </span>
+              {act(wish)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {wants.length > 0 && <List data={data} wants={wants} onDecide={decide} />}
+      {pane}
+      {decision && (
+        <Decide
+          key={`${decision.request.user_id}:${decision.request.created_at}`}
+          data={data}
+          decision={decision}
+          resolve={resolve}
+          close={() => decide()}
+        />
+      )}
+    </>
+  );
+  if (!first)
+    return (
+      <StockPlace
+        id={TITLE}
+        title={TITLE}
+        sign={SIGN}
+        fact={data.requests.length || undefined}
+      >
+        <div className="grind-rings-page__stock">{body}</div>
+      </StockPlace>
+    );
+  const label = hollowLabel(first.ring.id);
+  return (
+    <Place id={TITLE} title={TITLE} paint="accent" bare>
+      <section
+        className="grind-requests-page__want"
+        data-beside={beside || undefined}
+      >
+        <div data-paint="accent">
+          <p className="grind-requests-page__want-name" aria-hidden="true">
+            {SIGN} <span>{TITLE}</span>
+          </p>
+          <h2>
+            <span>{hollowSize(label)}</span>
+            {isFire(label) && <small> FIRE</small>}
+          </h2>
+          <figure>
+            <Drawn id={first.ring.id} figures />
+            <figcaption>{want(first.requests.length)}</figcaption>
+          </figure>
+          <Button
+            variant="ink"
+            size="big"
+            wide
+            aria-haspopup="dialog"
+            onClick={() => offer(first)}
+          >
+            Offer {cutWords(first.ring.id)}
+          </Button>
+        </div>
+      </section>
+      <div
+        className="grind-rings-page__stock grind-requests-page__under"
+        data-beside={beside || undefined}
+      >
+        {body}
+      </div>
+    </Place>
+  );
+}
+
+function List({
+  data,
+  wants,
+  onDecide,
+}: {
+  data: Dashboard;
+  wants: Wish[];
+  onDecide: (next: Decision) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState("");
+  const [count, setCount] = useState(PAGE);
+  const rings = new Map(data.hollows.map((ring) => [ring.id, ring]));
+  // The one who has waited longest stands first.
+  const found = data.requests
+    .filter((request) => searched(request, rings.get(request.hollow_id), query))
+    .sort((a, b) => a.created_at - b.created_at);
+  const hollow = wants.some((wish) => wish.ring.id === picked) ? picked : "";
+  const shown = found.filter(
+    (request) => !hollow || request.hollow_id === hollow,
+  );
+  const all = data.requests.length === KEPT;
+  const narrowed = Boolean(query.trim() || hollow);
+  const clear = () => {
+    setQuery("");
+    setPicked("");
+  };
+  const zone = data.settings.timeZone;
+  return (
+    <div
+      className="grind-requests-page__asks"
+      data-one={wants.length === 1 || undefined}
+      data-tour="requests-list"
+    >
+      <SearchField
+        label="Search requests"
+        hideLabel
+        placeholder="Search requests"
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
+      {wants.length > 1 && (
+        <Chips
+          single
+          label="Hollow"
+          value={[hollow]}
+          onChange={([value = ""]) => setPicked(value)}
+          options={[
+            { value: "", label: `All ${found.length}` },
+            ...wants.map(({ ring }) => ({
+              value: ring.id,
+              label: `${cutWords(ring.id)} ${found.filter((request) => request.hollow_id === ring.id).length}`,
+            })),
+          ]}
+        />
+      )}
+      {all && (
+        <p className="grind-requests-page__asks-kept">
+          {narrowed ? `Of the latest ${KEPT}` : `Latest ${KEPT} requests`}
+        </p>
+      )}
+      {shown.length > 0 ? (
+        <Table
+          label={TITLE}
+          headers={["Player", "Hollow", "Note", "Asked", ""]}
+          rows={shown.slice(0, count).map((request, index) => ({
+            key: `${request.user_id}:${request.hollow_id}:${request.created_at}`,
+            cells: [
+              <span key="player" className="grind-requests-page__asks-player">
+                <strong>{request.name}</strong>
+                {request.note && <small>{request.note}</small>}
+              </span>,
+              <Cut key="hollow" id={request.hollow_id} />,
+              request.note,
+              day(request.created_at, zone),
+              <Menu
+                key="menu"
+                label={`${request.name}, ${cutWords(request.hollow_id)}`}
+                trigger={
+                  <IconButton
+                    variant="quiet"
+                    label={`Actions for ${request.name}, ${cutWords(request.hollow_id)}`}
+                    data-tour={index ? undefined : "grind-request-notify"}
+                  >
+                    <Ellipsis size={20} aria-hidden />
+                  </IconButton>
+                }
+              >
+                <MenuItem
+                  onClick={() => onDecide({ request, outcome: "resolved" })}
+                >
+                  Mark done
+                </MenuItem>
+                <MenuItem
+                  onClick={() => onDecide({ request, outcome: "dismissed" })}
+                >
+                  Dismiss
+                </MenuItem>
+              </Menu>,
+            ],
+          }))}
+        />
+      ) : (
+        <div className="grind-rings-page__none">
+          <h2>No matching requests</h2>
+          <Button onClick={clear}>Clear filter</Button>
+        </div>
+      )}
+      {shown.length > count && (
+        <Button wide onClick={() => setCount(count + PAGE)}>
+          {`Show ${Math.min(PAGE, shown.length - count)} more`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Decide({
+  data,
+  decision,
+  resolve,
+  close,
+}: {
+  data: Dashboard;
+  decision: Decision;
+  resolve: ReturnType<typeof useWrite>;
+  close: () => void;
+}) {
+  const { request, outcome } = decision;
+  const dismiss = outcome === "dismissed";
+  const refresh = useDashboardRefresh(close);
+  const stale =
+    !resolve.isPending &&
+    ((resolve.error instanceof ApiError &&
+      resolve.error.field === "expectedCreatedAt") ||
+      !data.requests.some(
+        (item) =>
+          same(item, request) &&
+          item.created_at === request.created_at &&
+          item.note === request.note,
+      ));
+  const open = available(
+    data.hollows.find((ring) => ring.id === request.hollow_id),
+  );
+  const cut = cutWords(request.hollow_id);
+  async function settle() {
+    if (stale) return void refresh();
+    if (resolve.isPending) return;
+    try {
+      await resolve.mutateAsync({
+        action: "request-resolve",
+        outcome,
+        userId: request.user_id,
+        hollow: request.hollow_id,
+        expectedCreatedAt: request.created_at,
+      });
+      toast(dismiss ? "Request dismissed." : "Request done.");
+      close();
+    } catch {}
+  }
+  return (
+    <ConfirmDialog
+      title={
+        dismiss
+          ? `Dismiss ${request.name}’s request?`
+          : `Mark ${request.name}’s request done?`
+      }
+      confirm={stale ? "Refresh" : dismiss ? "Dismiss" : "Mark done"}
+      cancel="Keep it"
+      busy={resolve.isPending}
+      error={stale ? null : resolve.error}
+      onClose={close}
+      onConfirm={() => void settle()}
+    >
+      <ul className="grind-requests-page__told">
+        {!open && !dismiss && (
+          <li>
+            <CircleMinus size={20} aria-hidden />
+            {cut} stays unavailable for booking.
+          </li>
+        )}
+        <li>
+          <Send size={20} aria-hidden />
+          {request.name} gets a message that it is{" "}
+          {dismiss ? "dismissed" : "done"}.
+        </li>
+      </ul>
+      <div className="grind-requests-page__record">
+        <Drawn id={request.hollow_id} />
+        <p>
+          <strong>{request.name}</strong>
+          <span>
+            {cut}, asked {day(request.created_at, data.settings.timeZone)}
+          </span>
+          {request.note && <span>{request.note}</span>}
+        </p>
+      </div>
+      {stale && <Refusal>This request was updated or closed.</Refusal>}
+    </ConfirmDialog>
+  );
+}

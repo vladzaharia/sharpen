@@ -78,12 +78,18 @@ const sessions = createRoute({
 const hollows = createRoute({
   getParentRoute: () => root,
   path: "/hollows",
-  component: gated(nested(async () => (await import("./equipment")).Hollows)),
+  component: gated(
+    nested(async () => (await import("./apps/sharpening/rings-page")).Rings),
+  ),
 });
 const requests = createRoute({
   getParentRoute: () => root,
   path: "/requests",
-  component: gated(nested(async () => (await import("./equipment")).Requests)),
+  component: gated(
+    nested(
+      async () => (await import("./apps/sharpening/requests-page")).Requests,
+    ),
+  ),
 });
 const settings = createRoute({
   getParentRoute: () => root,
