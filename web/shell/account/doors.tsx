@@ -8,7 +8,7 @@ import { useOwnProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useSignOut } from "../../workspace";
 import { useRoom } from "./context";
-import { usePhoneRows } from "./phone";
+import { needsSignal, usePhoneRows } from "./phone";
 import { deviceName } from "./words";
 
 export const door = "shell-account__door";
@@ -92,7 +92,11 @@ export function AccountPageDoor({
       </Link>
     ) : null;
   return (
-    <a className={door} href={accountHref(guild)}>
+    <a
+      className={door}
+      href={accountHref(guild)}
+      onClick={needsSignal("Account needs a signal")}
+    >
       {face}
     </a>
   );
