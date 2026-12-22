@@ -159,6 +159,7 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
       return home;
     },
     enabled: Boolean(team),
+    meta: { team: (shown) => (shown ? team : undefined) },
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchInterval: ({ state }) => {
@@ -225,6 +226,7 @@ export function useGameRead(
     refetchOnMount: fromHome ? false : "always",
     refetchOnWindowFocus: fromHome ? false : "always",
     queryKey: key,
+    meta: { team: (shown) => (shown as Game | undefined)?.teamId },
     queryFn: async (query) => {
       const { signal } = query;
       const stamp = clockForRead(query);

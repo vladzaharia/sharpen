@@ -1,10 +1,12 @@
 import { type Query, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ACCESS_ERRORS } from "../src/copy";
+import { clearDevice } from "./apps/device/bridge";
 import { clearQueues, dropQueues } from "./apps/queue";
 import { ApiError, embedded, retireProfileReads } from "./client";
 import { createOffline, type Offline, type Verdict } from "./offline/client";
 import { openShelf, removeShelves } from "./offline/database";
 import { currentMarker } from "./offline/marker";
+import { beingReplaced, removeWorker } from "./offline/register";
 
 /** What a failed request says about access: only Sharpen's own answers take any away. */
 export function verdictOn(error: unknown): Verdict {
@@ -47,7 +49,10 @@ export function buildQueryClient(offline: Offline) {
             ? guild
             : undefined;
         if (own) retireProfileReads(client, own, "denied");
-        void offline.denied(query, error, own);
+        void offline.denied(query, error, {
+          server: own,
+          team: query.meta?.team?.(query.state.data),
+        });
         // A network failure after a denial must not revive the last good read.
         // Preserve the error and observers so recovery remains an explicit retry.
         // Also applies to memberships and platform pages outside a workshop.
@@ -83,6 +88,9 @@ export const offline = createOffline({
   visible: () =>
     typeof document !== "undefined" && document.visibilityState === "visible",
   queue: { clear: clearQueues, drop: dropQueues },
+  files: removeWorker,
+  device: () => clearDevice({ otherPerson: true }),
+  outdated: beingReplaced,
   judge: verdictOn,
   onLeft: () => leaveSession(queryClient),
 });

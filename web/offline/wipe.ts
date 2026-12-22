@@ -13,8 +13,10 @@ type Dependencies = {
   /** Deletes every database of saved answers but the one of `keep`. */
   removeShelves(keep: () => string | undefined, known?: string): Promise<void>;
   queue: Queue;
-  /** Removes the service worker and its files, where the page has one. */
-  files?: () => Promise<void>;
+  /** Removes the service worker and its files. */
+  files(): Promise<void>;
+  /** The phone app drops what it holds of the page and its plans, where the page runs in one. */
+  device(): Promise<void>;
   /** Runs before anything is deleted, so an answer on its way is not saved again. */
   onWipe(): void;
 };
@@ -26,6 +28,7 @@ export function createWipe({
   removeShelves,
   queue,
   files,
+  device,
   onWipe,
 }: Dependencies) {
   const all = async (steps: (Promise<void> | undefined)[]) => {
@@ -46,9 +49,15 @@ export function createWipe({
     const holder = person.holder();
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }
+  /** Signed out on purpose in this app, which tells the phone itself. */
+  const signedOut = () => all([answers(true), queue.clear(), files()]);
   return {
-    /** Signed out on purpose, here or on another Sharpen site, or somebody else signed in. */
-    signedOut: () => all([answers(true), queue.clear(), files?.()]),
+    signedOut,
+    /** Signed out on another Sharpen site, or somebody else signed in. The phone app comes last: it reaches less than the page does. */
+    async replaced() {
+      await signedOut();
+      await all([device()]);
+    },
     ended,
     /** A server, or one team of it, no longer lets the person in. */
     lost: (server: string, team?: string) =>

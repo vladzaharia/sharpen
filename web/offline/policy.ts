@@ -13,24 +13,29 @@ type Opens<Data> = {
   servers?(data: Data): string[];
 };
 
+type Stored<Data, Fields> = Whose<Data> & {
+  /** Whether it names other people: it goes when somebody is blocked. */
+  names: boolean;
+  /** Raised when the shape of `Fields` changes; an older record is ignored and deleted. */
+  version: number;
+  /** What is written. A field that is not named here is not written. */
+  fields(data: Data): Fields;
+  /** When it ends, in epoch ms. `confirmed` is when the server last confirmed the person. */
+  until(data: Data, confirmed: number): number;
+};
+export type Kept<Data, Fields = unknown> = Stored<Data, Fields> & {
+  /** Back to what the screen reads. Left-out facts are absent, never invented. */
+  restore(kept: Fields): Data;
+  /** Set on what a page needs before it can open: the server is asked first, and the saved copy stands in when it fails or is slow. */
+  opens?: Opens<Data>;
+};
 /** How long and which part of an answer may stay on the phone. */
-export type Keep<Data, Kept = unknown> =
-  | "never"
-  | (Whose<Data> & {
-      /** Whether it names other people: it goes when somebody is blocked. */
-      names: boolean;
-      /** Raised when the shape of `Kept` changes; an older record is ignored and deleted. */
-      version: number;
-      /** What is written. A field that is not named here is not written. */
-      fields(data: Data): Kept;
-      /** Back to what the screen reads. Left-out facts are absent, never invented. */
-      restore(kept: Kept): Data;
-      /** When it ends, in epoch ms. `confirmed` is when the server last confirmed the person. */
-      until(data: Data, confirmed: number): number;
-      /** Set on what a page needs before it can open: the server is asked first, and the saved copy stands in when it fails or is slow. */
-      opens?: Opens<Data>;
-    });
-export type Kept<Data, Fields = unknown> = Exclude<Keep<Data, Fields>, "never">;
+export type Keep<Data, Fields = unknown> = "never" | Kept<Data, Fields>;
+/** Kept for a part of the screen alone, in that part's own type. The rest of the screen waits for the server. */
+export type KeptPart<Data, Part, Fields = unknown> = Stored<Data, Fields> & {
+  restore(kept: Fields): Part;
+  opens?: undefined;
+};
 
 /** Whether a write waits for a signal. "waits": through the queue; "needs": the control is disabled without one. */
 export type WriteMode = "waits" | "needs";

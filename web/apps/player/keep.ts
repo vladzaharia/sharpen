@@ -16,12 +16,14 @@ import type { WhosIn } from "../../../src/team/whos-in";
 import { keptClock } from "../../keep";
 import {
   type Keep,
+  type KeptPart,
   pick,
   untilOthersInGame,
   untilOwn,
   withoutIds,
 } from "../../offline/policy";
-import type { Read } from "./api";
+import type { MyTeam, PlayerMe, Read } from "./api";
+import { headerOf, type PlayerHeader } from "./header";
 
 /*
  * The fields of Stride's reads that stay on the phone. People are named by the
@@ -471,4 +473,38 @@ export const keepGame: Keep<Read<PlayerGame>, ReturnType<typeof gameFields>> = {
   restore: (kept) => ({ ...kept, ...token }),
   until: ({ game }, confirmed) =>
     Math.min(untilOwn(confirmed), untilOthersInGame(game.endsAt)),
+};
+
+const ownTeam = (value: MyTeam) =>
+  pick(value, [
+    "id",
+    "name",
+    "numeral",
+    "logo",
+    "color",
+    "jerseyColors",
+    "role",
+    "hone",
+  ]);
+const headerFields = (me: Read<PlayerMe>) => {
+  const header = headerOf(me);
+  return {
+    ...envelope(header),
+    ...pick(header, ["personId", "name", "numeral", "timeZone"]),
+    teams: each(header.teams, ownTeam),
+    memberships: each(header.memberships, ownTeam),
+  };
+};
+/** Who the reader is, as Stride's header says it. The rest of their registration, with their number, waits for the server. */
+export const keepHeader: KeptPart<
+  Read<PlayerMe>,
+  Read<PlayerHeader>,
+  ReturnType<typeof headerFields>
+> = {
+  of: "person",
+  names: false,
+  version: 1,
+  fields: headerFields,
+  restore: (kept) => ({ ...kept, ...token }),
+  until: (_, confirmed) => untilOwn(confirmed),
 };

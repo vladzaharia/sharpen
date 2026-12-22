@@ -18,10 +18,10 @@ import type {
 import type { Duty } from "../../../src/team/duties";
 import type { SubWindow } from "../../../src/team/player-prefs";
 import { ApiError, get, workspaceKey } from "../../client";
-import { read } from "../../offline/read";
+import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
-import { keepGame, keepHome, keepSchedule } from "./keep";
+import { keepGame, keepHeader, keepHome, keepSchedule } from "./keep";
 
 export type * from "../../../src/player/views";
 
@@ -97,14 +97,18 @@ export const personQuery = (guild: string, id: string) =>
       ).then(remember),
   });
 
-export const meQuery = (guild: string) =>
-  queryOptions({
+const ownRead = (guild: string) =>
+  readPart({
+    keep: keepHeader,
     queryKey: [...root(guild), "me"],
     queryFn: (query) =>
       get<Read<PlayerMe>>("/api/player/me", { guild, signal: query.signal })
         .then(remember)
         .then(clockForRead(query)),
   });
+export const meQuery = (guild: string) => ownRead(guild).whole;
+/** What the header shows of it while the server has not answered. */
+export const savedHeaderQuery = (guild: string) => ownRead(guild).saved;
 
 export type ScheduleParams = {
   from?: string;

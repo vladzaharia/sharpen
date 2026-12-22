@@ -30,6 +30,10 @@ export function registerWorker() {
   else addEventListener("load", idle, { once: true });
 }
 
+let replacing = false;
+/** True once the server asked for a newer build than this page. */
+export const beingReplaced = () => replacing;
+
 /**
  * Reloads a page older than the API's minimum build, without the saved copy. True while it does;
  * it reloads once for each minimum, so a server ahead of its own page cannot loop.
@@ -44,6 +48,7 @@ export async function replaceStalePage(headers: Headers) {
   } catch {
     return false;
   }
+  replacing = true;
   await removeWorker();
   location.reload();
   return true;

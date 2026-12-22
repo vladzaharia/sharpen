@@ -260,13 +260,12 @@ export function DeviceScope({
   children: ReactNode;
 }) {
   const native = !!app && installed(app);
-  const prior = useRef({ scope: "", actor });
+  const prior = useRef("");
   useEffect(() => {
     const current = native && app ? deviceScope(guild, actor) : "";
-    const was = prior.current;
-    if (native && was.scope && was.scope !== current)
-      void clearDevice({ otherPerson: was.actor !== actor });
-    prior.current = { scope: current, actor };
+    if (native && prior.current && prior.current !== current)
+      void clearDevice();
+    prior.current = current;
   }, [guild, actor, native, app]);
   if (!app || (!native && !link && !preferences)) return <>{children}</>;
   return (

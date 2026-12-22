@@ -217,11 +217,10 @@ export function useSignOut() {
       }
     }
     queryClient.clear();
-    // Nothing one person read or queued meets the next person's session.
-    await Promise.all([
-      offlineOf(queryClient)?.signedOut(),
-      clearDevice({ signedOut: true }),
-    ]);
+    // Nothing one person read or queued meets the next person's session. The
+    // page goes first: the phone app cannot reach its worker and their files.
+    await offlineOf(queryClient)?.signedOut();
+    await clearDevice({ signedOut: true });
     const installed = appWindow();
     const href = signedOutHref(location, installed);
     if (installed) location.replace(href);

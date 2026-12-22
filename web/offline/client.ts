@@ -7,7 +7,7 @@ import {
 import { attach } from "./attached";
 import { restoredUnder } from "./marker";
 import { createPerson, type Holder, type Notes } from "./person";
-import type { Kept } from "./policy";
+import type { Kept, KeptPart } from "./policy";
 import { createSaved, type SavedRecord, type Shelf } from "./saved";
 import { createSignal } from "./signal";
 import { createWipe, type Queue } from "./wipe";
@@ -31,7 +31,10 @@ export type Dependencies = {
   after(ms: number, run: () => void): () => void;
   visible(): boolean;
   queue: Queue;
-  files?: () => Promise<void>;
+  files(): Promise<void>;
+  device(): Promise<void>;
+  /** Whether this page is about to be replaced by a newer build. */
+  outdated(): boolean;
   judge(error: unknown): Verdict;
   /** Another session is open in the browser than the one this page read with: nothing it holds is shown any longer. */
   onLeft(): void;
@@ -118,6 +121,10 @@ export function createOffline(dependencies: Dependencies) {
     signal.forget();
     return clear(wipe.signedOut);
   };
+  const replaced = () => {
+    signal.forget();
+    return clear(wipe.replaced);
+  };
 
   let started = false;
   /** Compares the phone with the session that is open now. */
@@ -125,7 +132,7 @@ export function createOffline(dependencies: Dependencies) {
     const standing = person.standing();
     if (standing === "left" || standing === "changed") {
       const other = person.holder()?.marker !== marker();
-      void (standing === "left" ? signedOut() : ended());
+      void (standing === "left" ? replaced() : ended());
       if (started && other) dependencies.onLeft();
     }
     if (!started) {
@@ -139,8 +146,14 @@ export function createOffline(dependencies: Dependencies) {
   const held = () =>
     person.standing() === "held" ? person.holder() : undefined;
 
-  async function lookup<Data, Fields>(
-    { keep, queryKey }: Omit<Asking<Data, Fields>, "ask">,
+  async function lookup<Shown, Fields>(
+    {
+      keep,
+      queryKey,
+    }: {
+      keep: { version: number; restore(kept: Fields): Shown };
+      queryKey: QueryKey;
+    },
     holder: Holder | undefined = held(),
   ) {
     if (!holder) return undefined;
@@ -162,7 +175,7 @@ export function createOffline(dependencies: Dependencies) {
 
   /** What an answer says about who is signed in, before anything is drawn with it. */
   async function opened<Data, Fields>(
-    asking: Asking<Data, Fields>,
+    asking: Omit<Asking<Data, Fields>, "ask">,
     data: Data,
     current: string,
   ) {
@@ -170,7 +183,7 @@ export function createOffline(dependencies: Dependencies) {
     const server = serverOf(asking.queryKey);
     if (opens?.person) {
       const id = opens.person(data);
-      if (person.isOther(id)) await signedOut();
+      if (person.isOther(id)) await replaced();
       person.confirm(id, current, server);
     }
     const holder = held();
@@ -210,10 +223,13 @@ export function createOffline(dependencies: Dependencies) {
   }
 
   /** Asks the server once, and keeps what it answers. */
-  async function fresh<Data, Fields>(
-    asking: Asking<Data, Fields>,
-  ): Promise<Data> {
-    const { keep, queryKey, ask } = asking;
+  async function fresh<Data, Fields>({
+    keep,
+    queryKey,
+    ask,
+  }: Omit<Asking<Data, Fields>, "keep"> & {
+    keep: Kept<Data, Fields> | KeptPart<Data, unknown, Fields>;
+  }): Promise<Data> {
     const key = hashKey(queryKey);
     const before = marker();
     const turn = Symbol();
@@ -238,7 +254,7 @@ export function createOffline(dependencies: Dependencies) {
     if (!before || marker() !== before) return data;
     try {
       if (keep.opens) {
-        await opened(asking, data, before);
+        await opened({ keep, queryKey }, data, before);
         asked = round;
       }
       const holder = person.holder();
@@ -311,7 +327,8 @@ export function createOffline(dependencies: Dependencies) {
     if (
       (first && ("data" in first || isLost(first.error))) ||
       marker() !== current ||
-      turns.get(query) !== turn
+      turns.get(query) !== turn ||
+      dependencies.outdated()
     )
       return arrived();
     session.set(query, current);
@@ -359,20 +376,28 @@ export function createOffline(dependencies: Dependencies) {
     show();
   }
 
-  /** The server took access away: what it covered goes from the phone. `server` when it is the whole server. */
+  /**
+   * The server took access away: what it covered goes from the phone. `server`
+   * when it is the whole server, `team` when a read that is not kept names one.
+   */
   function denied(
     query: Pick<Query, "queryKey">,
     error: unknown,
-    server?: string,
+    { server, team: shown }: { server?: string; team?: string } = {},
   ): Promise<void> {
     const verdict = judge(error);
     if (verdict === "over") return ended();
     if (server) return clear(() => wipe.lost(server));
     const key = hashKey(query.queryKey);
+    const scope = serverOf(query.queryKey);
     return clear(async () => {
       const holder = person.holder();
       const record = holder && (await saved.find(holder, key));
-      if (!record) return;
+      if (!record) {
+        if (scope && shown && verdict === "refused")
+          await wipe.lost(scope, shown);
+        return;
+      }
       const { server: of, team } = record;
       // A game that was taken down is a 404 too: changes to the rest of the team still wait.
       if (of && team)

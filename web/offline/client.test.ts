@@ -1,7 +1,13 @@
 import { QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerGameRow } from "../../src/player/views";
-import { gameQuery, homeQuery, scheduleQuery } from "../apps/player/api";
+import {
+  gameQuery,
+  homeQuery,
+  meQuery,
+  savedHeaderQuery,
+  scheduleQuery,
+} from "../apps/player/api";
 import { ApiError, profileQuery, serversQuery } from "../client";
 import { fill, type Get } from "./fill";
 import { testPhone } from "./test-phone";
@@ -92,6 +98,19 @@ function reply(url: URL) {
       arenas: [],
       regions: [],
       timeZone: "America/Los_Angeles",
+    };
+  if (url.pathname === "/api/player/me")
+    return {
+      ...token(guild),
+      personId: "p1",
+      name: "Kim",
+      numeral: "19",
+      teams: [{ id: "blue", name: "Blue", numeral: "19", coachingView: {} }],
+      registration: { number: "19", memberships: [] },
+      accessAsks: [],
+      phone: "+12065550142",
+      discipline: { suspended: true },
+      stats: [{ reliability: { noShows: 3 } }],
     };
   const id = url.pathname.split("/").at(-1) ?? "";
   const game = row(id, id.startsWith("p") ? "purple" : "blue");
@@ -276,6 +295,17 @@ describe("what was read", () => {
     stop();
   });
 
+  it("is not drawn by a page that a newer build is about to replace", async () => {
+    (await open()).close();
+    // The server asked for a newer build: the answer is held back until the reload.
+    phone.outdated = true;
+    server.reach = "hanging";
+    const app = await open();
+    await tick(2_000);
+    expect(drawn(app.profile).data).toBeUndefined();
+    expect(spot(app)).toBeUndefined();
+  });
+
   it("is shown before the server answers, then replaced", async () => {
     (await open()).close();
     server.title = "second";
@@ -356,6 +386,35 @@ describe("what was read", () => {
     expect(spot(app)).toBe("second");
   });
 
+  it("gives the header its part of a read that is not kept whole", async () => {
+    const both = async () => {
+      const app = await open();
+      const me = look<{ phone: string }>(app.tab, meQuery(ICE));
+      const saved = look<{ name: string }>(app.tab, savedHeaderQuery(ICE));
+      const stops = [me, saved].map((read) =>
+        (read as QueryObserver<unknown>).subscribe(() => {}),
+      );
+      await tick(1);
+      app.close();
+      for (const stop of stops) stop();
+      return { me: drawn(me), saved: drawn(saved) };
+    };
+    expect((await both()).me.data).toMatchObject({ phone: "+12065550142" });
+    for (const secret of ["+12065550142", "noShows", "suspended", "coaching"])
+      expect(phone.text()).not.toContain(secret);
+    server.reach = "down";
+    const later = await both();
+    expect(later.me.data).toBeUndefined();
+    expect(later.saved.data).toMatchObject({
+      name: "Kim",
+      numeral: "19",
+      teams: [{ id: "blue", name: "Blue" }],
+      memberships: [{ id: "blue" }],
+    });
+    phone.marker = "marker-of-b";
+    expect((await both()).saved.data).toBeNull();
+  });
+
   it("does nothing, and breaks nothing, where the browser keeps nothing", async () => {
     phone.broken = true;
     const app = await open();
@@ -430,7 +489,8 @@ describe("the way out", () => {
     expect(phone.shelves.size).toBe(0);
     expect(phone.notes.size).toBe(0);
     expect(phone.queue).toEqual([]);
-    expect(phone.filesRemoved).toBe(1);
+    // The screen that signs out tells the phone app itself.
+    expect(phone.removed).toEqual(["files"]);
   });
 
   it.each(["up", "down"] as const)(
@@ -451,6 +511,7 @@ describe("the way out", () => {
       expect(phone.records()).toEqual([]);
       expect(phone.queue).toEqual([]);
       expect(phone.notes.size).toBe(0);
+      expect(phone.removed).toEqual(["files", "device"]);
     },
   );
 
@@ -464,6 +525,8 @@ describe("the way out", () => {
     expect(phone.records()).toEqual([]);
     expect(app.offline.person.holder()).toBeUndefined();
     expect(phone.queue).toHaveLength(3);
+    // The app's own files name nobody, and unsent changes may live in the phone app's storage.
+    expect(phone.removed).toEqual([]);
     app.close();
     // A network failure does not bring anything back.
     server.reach = "down";
@@ -477,6 +540,7 @@ describe("the way out", () => {
     (await open()).close();
     expect(phone.queue).toHaveLength(3);
     expect(phone.records()).not.toEqual([]);
+    expect(phone.removed).toEqual([]);
   });
 
   it("another person after an ended session finds no unsent change", async () => {
@@ -491,6 +555,7 @@ describe("the way out", () => {
     server.person = LEE;
     await open();
     expect(phone.queue).toEqual([]);
+    expect(phone.removed).toEqual(["files", "device"]);
   });
 
   it.each(["up", "down", "hanging"] as const)(
@@ -513,6 +578,7 @@ describe("the way out", () => {
         reach === "up" ? "of the second person" : undefined,
       );
       expect(phone.queue).toHaveLength(reach === "up" ? 0 : 3);
+      expect(phone.removed).toEqual(reach === "up" ? ["files", "device"] : []);
     },
   );
 
@@ -593,6 +659,34 @@ describe("the way out", () => {
     ]);
     for (const stop of stops) stop();
   });
+
+  it.each([
+    ["was on the page", 403, true, ["purple"]],
+    ["was never shown", 403, false, ["blue", "purple"]],
+    ["is gone while the team stays", 404, true, ["blue", "purple"]],
+  ])(
+    "a refused read that keeps nothing drops its team's changes when it %s",
+    async (_, status, shown, left) => {
+      const app = await open();
+      waiting();
+      const queryKey = ["workshop", ICE, "rally-game", "g1"];
+      const stop = new QueryObserver(app.client, {
+        queryKey,
+        retry: false,
+        staleTime: 0,
+        ...(shown && { initialData: { teamId: "blue" } }),
+        meta: {
+          team: (data) => (data as { teamId: string } | undefined)?.teamId,
+        },
+        queryFn: () => Promise.reject(new ApiError("No.", status)),
+      }).subscribe(() => {});
+      await tick(1);
+      expect(
+        phone.queue.filter((op) => op.server === ICE).map(({ team }) => team),
+      ).toEqual(left);
+      stop();
+    },
+  );
 
   it("a game that was taken down leaves the team's unsent changes", async () => {
     const app = await open();

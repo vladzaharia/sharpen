@@ -15,7 +15,10 @@ export function testPhone() {
     /** Set to make the database fail, as a full or blocked one does. */
     broken: false,
     left: 0,
-    filesRemoved: 0,
+    /** What was removed beside the answers, in order. */
+    removed: [] as ("files" | "device")[],
+    /** Set once the server asked for a newer build. */
+    outdated: false,
     records: () =>
       [...shelves.values()].flatMap((shelf) => [...shelf.values()]),
     text: () =>
@@ -74,7 +77,9 @@ export function testPhone() {
               ),
             ),
         },
-        files: async () => void phone.filesRemoved++,
+        files: async () => void phone.removed.push("files"),
+        device: async () => void phone.removed.push("device"),
+        outdated: () => phone.outdated,
         judge: verdictOn,
         onLeft: () => void phone.left++,
       });

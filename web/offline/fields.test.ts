@@ -16,9 +16,9 @@ import { signedIn } from "../../test/session";
 import { outbound } from "../../test/setup";
 import { useTeamModule } from "../../test/team-stub";
 import { gameQuery, homeQuery, scheduleQuery } from "../apps/player/api";
-import { keepGame } from "../apps/player/keep";
+import { keepGame, keepHeader } from "../apps/player/keep";
 import { profileQuery, serversQuery } from "../client";
-import type { Kept } from "./policy";
+import type { Kept, KeptPart } from "./policy";
 import type { Ahead } from "./read";
 
 /*
@@ -137,6 +137,16 @@ function paths(value: unknown, at = ""): string[] {
     paths(item, at ? `${at}.${key}` : key),
   );
 }
+const HEADER = [
+  ..."guildId serverClock.serverSeconds serverClock.receivedAtMs personId name numeral timeZone".split(
+    " ",
+  ),
+  ...["teams", "memberships"].flatMap((list) =>
+    "id name numeral logo color role hone jerseyColors.home jerseyColors.away jerseyColors.light jerseyColors.dark"
+      .split(" ")
+      .map((field) => `${list}.${field}`),
+  ),
+];
 const NEW = "a field nobody listed";
 /** The same answer from a later server that says more in every object. */
 function grown(value: unknown): unknown {
@@ -152,12 +162,15 @@ function grown(value: unknown): unknown {
   };
 }
 
-function keptOf<Data, Fields>(keep: Kept<Data, Fields>, answer: unknown) {
+type Fielded<Data, Fields> =
+  | Kept<Data, Fields>
+  | KeptPart<Data, unknown, Fields>;
+function keptOf<Data, Fields>(keep: Fielded<Data, Fields>, answer: unknown) {
   // Dates and undefined are gone, as in the database.
   return JSON.parse(JSON.stringify(keep.fields(answer as Data))) as unknown;
 }
 function check<Data, Fields>(
-  keep: Kept<Data, Fields>,
+  keep: Fielded<Data, Fields>,
   answer: unknown,
   allowed: string[],
 ) {
@@ -275,6 +288,11 @@ it("keeps only listed fields of what the server really answers", async () => {
       ALLOWED.game,
     ),
   ];
+  const me = (await get("/api/player/me")) as Parameters<
+    typeof keepHeader.fields
+  >[0];
+  expect(me).toMatchObject({ phone: PHONES.cap, stats: expect.any(Array) });
+  stored.push(check(keepHeader, me, HEADER));
   const text = stored.join("\n");
   // The answers had something to say.
   for (const shown of ["Bo", "Wolves", "Drinks", "My own note"])
