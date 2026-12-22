@@ -151,7 +151,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
         .filter({ has: page.getByRole("heading", { name: HEADING }) });
     const rows = async () =>
       panel()
-        .locator(".my-methods > div")
+        .locator(".my-methods > li")
         .evaluateAll((nodes) =>
           nodes.map((node) => Math.round(node.getBoundingClientRect().height)),
         );

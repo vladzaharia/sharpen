@@ -6,8 +6,9 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
-import type { MethodRow } from "../src/accounts/directory";
-import { LINK_TICKET_SECONDS } from "../src/accounts/lifetimes";
+import { ListRow, RowList } from "../../../packages/ui/src";
+import type { MethodRow } from "../../../src/accounts/directory";
+import { LINK_TICKET_SECONDS } from "../../../src/accounts/lifetimes";
 import {
   ADD,
   ADD_EMAIL,
@@ -33,14 +34,12 @@ import {
   SEND_AGAIN,
   SEND_CODE,
   SIGN_IN_METHODS_HEADING,
-} from "../src/copy";
-import { nativeClient } from "../src/core/native-client";
-import { internalPath, publicUrl } from "../src/hosts";
-import { get, post } from "./client";
-import styles from "./my-sign-in.css?url";
-import { ProfileFormStyles } from "./profile-form";
-import { MethodList } from "./sign-in-methods";
-import staffStyles from "./staff-profile.css?url";
+} from "../../../src/copy";
+import { nativeClient } from "../../../src/core/native-client";
+import { internalPath, publicUrl } from "../../../src/hosts";
+import { get, post } from "../../client";
+import { ProfileFormStyles } from "../../profile-form";
+import staffStyles from "../../staff-profile.css?url";
 import {
   Button,
   ConfirmDialog,
@@ -51,7 +50,8 @@ import {
   Notice,
   Pending,
   toast,
-} from "./ui";
+} from "../../ui";
+import styles from "./sign-in.css?url";
 
 type OwnMethod = MethodRow & { action: "add" | "remove" | null };
 export type OwnMethods = {
@@ -70,7 +70,12 @@ export function MySignInMethods() {
       get<OwnMethods>("/api/account/methods", { signal }),
   });
   if (read.isError)
-    return <Failure error={read.error} retry={() => void read.refetch()} />;
+    return (
+      <section className="staff-section">
+        <h2>{SIGN_IN_METHODS_HEADING}</h2>
+        <Failure error={read.error} retry={() => void read.refetch()} />
+      </section>
+    );
   if (read.isPending || !read.data.methods.length) return null;
   return <Panel data={read.data} />;
 }
@@ -95,13 +100,25 @@ export function Panel({ data }: { data: OwnMethods }) {
       <link rel="stylesheet" href={styles} precedence="my-sign-in" />
       <ProfileFormStyles />
       <h2>{SIGN_IN_METHODS_HEADING}</h2>
-      <MethodList
+      <RowList
         className="my-methods"
-        methods={methods}
-        action={(method) =>
-          method.action && (
-            <dd className="method-action">
-              {method.action === "add" && isProvider(method) ? (
+        label={SIGN_IN_METHODS_HEADING}
+        cells={{ action: true }}
+      >
+        {methods.map((method) => (
+          <ListRow
+            key={`${method.id}:${method.identity}`}
+            name={method.label}
+            meta={
+              method.identity && (
+                <span className="method-value" title={method.identity}>
+                  {method.identity}
+                </span>
+              )
+            }
+            action={
+              method.action &&
+              (method.action === "add" && isProvider(method) ? (
                 <LinkProvider
                   inApp={!!client}
                   method={method}
@@ -114,7 +131,7 @@ export function Panel({ data }: { data: OwnMethods }) {
                   aria-label={
                     method.action === "remove"
                       ? `${REMOVE} ${method.id === "email" ? "email" : method.label}`
-                      : undefined
+                      : ADD_EMAIL
                   }
                   onClick={() =>
                     isProvider(method)
@@ -122,13 +139,13 @@ export function Panel({ data }: { data: OwnMethods }) {
                       : setDialog(method.action === "add" ? "add" : "remove")
                   }
                 >
-                  {method.action === "add" ? ADD_EMAIL : REMOVE}
+                  {method.action === "add" ? ADD : REMOVE}
                 </Button>
-              )}
-            </dd>
-          )
-        }
-      />
+              ))
+            }
+          />
+        ))}
+      </RowList>
       <p className="staff-audience">
         {locked ? CHANGE_NEEDS_DISCORD : METHODS_WHO_SEES}
       </p>
