@@ -290,6 +290,7 @@ export function GamesPage() {
       {skipping && skip.length > 0 && !leaders ? (
         <SkipGames
           games={skip}
+          rows={(segment === "upcoming" ? data : coming.data)?.games ?? []}
           teams={data?.teams ?? []}
           team={picked}
           onClose={() => setSkipping(false)}

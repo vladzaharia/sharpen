@@ -5,23 +5,33 @@ import {
   DateField,
   Form,
 } from "../../../packages/ui/src";
-import { matchupName } from "../../../src/copy";
+import { matchupName, OPPONENT_FALLBACK } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
-import type { PlayerTeam, SkipGame } from "./api";
+import type { PlayerGameRow, PlayerTeam, SkipGame } from "./api";
 import { ALL_TEAMS } from "./quick-settings";
-import { clock, dateShort, dayKey, plural, useWrite } from "./shared";
+import {
+  clock,
+  dateShort,
+  dayKey,
+  opponentTeam,
+  plural,
+  useWrite,
+} from "./shared";
 import styles from "./skip-games.css?url";
 
 /** The games of some dates that a player will not be at, skipped in one go. */
 export function SkipGames({
   games,
+  rows,
   teams,
   team,
   onClose,
 }: {
   games: SkipGame[];
+  /** The games of the list, which know the opponents' crests. */
+  rows: PlayerGameRow[];
   teams: PlayerTeam[];
   team: string;
   onClose: () => void;
@@ -33,6 +43,7 @@ export function SkipGames({
   const candidates = games.filter(
     (game) => team === ALL_TEAMS.id || game.teamId === team,
   );
+  const several = new Set(candidates.map(({ teamId }) => teamId)).size > 1;
   const within = ({ from, to }: typeof range) =>
     candidates.filter((game) => {
       const date = dayKey(game.startsAt, game.timeZone);
@@ -154,17 +165,29 @@ export function SkipGames({
             >
               <legend className="sr-only">Games</legend>
               {shown.map((game) => {
+                const practice = game.kind === "practice";
+                const row = rows.find(({ id }) => id === game.id);
+                const opponent = game.opponent.trim() || OPPONENT_FALLBACK;
                 const club = teams.find(({ id }) => id === game.teamId);
                 return (
                   <label key={game.id} data-away={game.away || undefined}>
                     <Crest
-                      team={clubCrest(club ?? { name: game.teamName })}
+                      team={
+                        practice
+                          ? clubCrest(club ?? { name: game.teamName })
+                          : row
+                            ? opponentTeam(row)
+                            : { name: opponent }
+                      }
                       size={28}
                       decorative
                     />
                     <span>
-                      <b>{matchupName(game.teamName, game)}</b>
+                      <b>
+                        {practice ? matchupName(game.teamName, game) : opponent}
+                      </b>
                       <small>
+                        {several && !practice ? `${game.teamName} · ` : ""}
                         {when(game)}
                         {game.away
                           ? " · Already skipped"
