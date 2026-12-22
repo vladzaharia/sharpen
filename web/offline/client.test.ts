@@ -1060,6 +1060,17 @@ describe("the way out", () => {
     },
   );
 
+  it("a server that fails to say who is here neither empties nor uncovers", async () => {
+    const app = await open();
+    phone.marker = "marker-of-b";
+    for (const path of ["profile", "player", "player/games/g1"])
+      server.refusals.set(`/api/${path}`, () => refuse(503));
+    phone.returned();
+    await tick(2_000);
+    expect(app.offline.cover.get()).toBe(true);
+    expect(phone.left).toBe(0);
+  });
+
   it("a refused session empties the page it was covered for", async () => {
     const app = await open();
     phone.marker = undefined;

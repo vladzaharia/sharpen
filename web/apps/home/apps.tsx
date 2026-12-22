@@ -132,6 +132,12 @@ export function MyApps() {
             ? "unavailable"
             : "none";
 
+  // Sharpen's own words about what went wrong, never a network page's.
+  const said =
+    state === "error" && error instanceof ApiError && !error.foreign
+      ? error.message
+      : undefined;
+
   // What did not load for want of a signal loads when there is one.
   const failed = state === "error";
   const held = useRef(false);
@@ -250,6 +256,7 @@ export function MyApps() {
         {sharing?.dialog}
         <Page
           state={state}
+          said={said}
           club={selected}
           guest={!!guest}
           requested={requested}
@@ -264,6 +271,7 @@ export function MyApps() {
 
 function Page({
   state,
+  said,
   club,
   guest,
   requested,
@@ -272,6 +280,7 @@ function Page({
   retry,
 }: {
   state: State;
+  said?: string;
   club?: Club;
   guest: boolean;
   requested?: string;
@@ -282,6 +291,8 @@ function Page({
   const root: { current: HTMLDivElement | null } = useArrival("apps", MY_APPS);
   const busy = useIsFetching({ queryKey: ["apps"] }) > 0;
   const poster = POSTERS[state];
+  // Inside Discord a link to another host opens outside, as the footer's do.
+  const Join = embedded ? ExternalLink : "a";
   // The answer to "Try again" is where the reader goes on: the first app, or the words that stayed.
   const asked = useRef<"pressed" | "sent">(undefined);
   useEffect(() => {
@@ -336,7 +347,7 @@ function Page({
           </p>
         )}
         {guest && club && (
-          <a
+          <Join
             className={buttonClass(
               { variant: "primary", size: "big" },
               "home-apps__join",
@@ -347,7 +358,7 @@ function Page({
             onClick={needsSignal("Registering needs a signal")}
           >
             Register
-          </a>
+          </Join>
         )}
         {state === "apps" && club ? (
           <Hem key={club.guildId} club={club} />
@@ -362,6 +373,7 @@ function Page({
       {poster && (
         <Foot
           state={state}
+          said={said}
           requested={requested}
           choice={choice}
           installUrl={installUrl}
@@ -515,6 +527,7 @@ function Waiting({ context }: { context: string }) {
 /** What can be done when there is no app to open. */
 function Foot({
   state,
+  said,
   requested,
   choice,
   installUrl,
@@ -522,6 +535,7 @@ function Foot({
   again,
 }: {
   state: State;
+  said?: string;
   requested?: string;
   choice: boolean;
   installUrl?: string;
@@ -541,11 +555,14 @@ function Foot({
       ? "Ask your captain or manager for a role in Discord."
       : waiting
         ? ACCESS_ERRORS.limited
-        : undefined;
+        : said;
   return (
     <div className="home-apps__foot" data-why={why ? "" : undefined}>
       {why && (
-        <p className="home-apps__why" role={waiting ? "alert" : undefined}>
+        <p
+          className="home-apps__why"
+          role={waiting || said ? "alert" : undefined}
+        >
           {why}
         </p>
       )}

@@ -882,7 +882,7 @@ async function route(
       try {
         if (url.searchParams.get("refresh") === "1")
           await forgetServers(session, env);
-        list = await listApps(session, env);
+        list = await listApps(session, env, undefined, true);
       } catch {
         return accessUnavailable("apps");
       }

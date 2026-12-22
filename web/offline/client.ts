@@ -423,7 +423,9 @@ export function createOffline(dependencies: Dependencies) {
       if (!(error instanceof Error && error.name === "AbortError")) {
         // A server that answers is a signal, also when what it says is that it failed.
         const failed = ((error as { status?: number }).status ?? 0) >= 500;
-        if (judge(error) === "silent" && !failed) lost();
+        // Under the cover it still has not said who is here: nothing is emptied or uncovered.
+        const unsaid = failed && keep.opens?.person && cover.get();
+        if (judge(error) === "silent" && (!failed || unsaid)) lost();
         else {
           signal.answered();
           const told = keep.opens?.person || judge(error) === "over";
