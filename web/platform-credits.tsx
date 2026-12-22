@@ -24,7 +24,7 @@ import {
 import styles from "./credits.css?url";
 import { ListRow, RowList } from "./list";
 import { PrivateRead } from "./platform-read";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import {
   Button,
   ConfirmDialog,
@@ -97,7 +97,7 @@ function Grant({
       void client.invalidateQueries({ queryKey: ["platform", "audit"] });
     },
     onError: async (error) => {
-      if (accessLost(error)) {
+      if (accessRefused(error)) {
         close();
         await client.resetQueries({ queryKey: ["platform", "server", guild] });
       }

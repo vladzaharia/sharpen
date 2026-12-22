@@ -19,7 +19,9 @@ phones=[d for os in sorted(devices,reverse=True) if "iOS-27-" in os for d in dev
         if d["name"].startswith("iPhone") and d["isAvailable"]]
 print(min(phones,key=lambda d: d["name"] != "iPhone 18 Pro")["udid"])')"
 for app in Stride Rally; do
+  # A test that waits for a system service for ever fails with its name instead of using up the job.
   xcodebuild -quiet -project ios/Sharpen.xcodeproj -scheme "$app" -destination "platform=iOS Simulator,id=$udid" \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 180 \
     -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO test
 
   # An unsigned simulator app can run the tests, but iOS rejects its HTTPS

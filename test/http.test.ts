@@ -334,6 +334,7 @@ describe("dashboard authentication", () => {
     expect(await denied.json()).toEqual({
       error:
         "You don’t have access to this server. Check your Discord account or ask a server admin.",
+      code: "not-member",
     });
   });
   it("revokes dashboard access when an operator loses their Discord role", async () => {
@@ -586,20 +587,86 @@ describe("dashboard access control", () => {
     });
     const timedOut = await dashboard({ Cookie: cookie });
     expect(timedOut.status).toBe(403);
-    expect(await timedOut.json()).toEqual({
-      error:
-        "You don’t have access to this server. Check your Discord account or ask a server admin.",
-    });
-    expect((await profile()).status).toBe(403);
+    const muted = {
+      error: "You’re timed out in this server. Try again when it ends.",
+      code: "timed-out",
+    };
+    expect(await timedOut.json()).toEqual(muted);
+    const own = await profile();
+    expect(own.status).toBe(403);
+    expect(await own.json()).toEqual(muted);
     membership([], true, { pending: true });
-    expect((await dashboard({ Cookie: cookie })).status).toBe(403);
-    expect((await profile()).status).toBe(403);
+    for (const response of [
+      await dashboard({ Cookie: cookie }),
+      await profile(),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "Finish joining this server in Discord, then try again.",
+        code: "screening",
+      });
+    }
+    // A bot, and somebody who is gone, have no way back in.
+    membership([], true, { pending: true, user: { username: "A", bot: true } });
+    expect(await (await profile()).json()).toMatchObject({
+      code: "not-member",
+    });
     membership([], true, {
       pending: false,
       communication_disabled_until: new Date(Date.now() - 1000).toISOString(),
     });
     expect((await dashboard({ Cookie: cookie })).status).toBe(200);
   });
+  it.each([
+    [
+      "timed-out",
+      () => ({
+        communication_disabled_until: new Date(
+          Date.now() + 60_000,
+        ).toISOString(),
+      }),
+    ],
+    ["screening", () => ({ pending: true })],
+  ])(
+    "keeps a %s member out of every list and write, and says the server is still theirs",
+    async (code, member) => {
+      const cookie = await operatorCookie();
+      membership([], true, member());
+      const list = async (path: string) =>
+        (
+          await SELF.fetch(`https://sharpen.example${path}`, {
+            headers: { Cookie: cookie },
+          })
+        ).json();
+      // The second answer comes from the list the session keeps for a moment.
+      for (const _ of [1, 2])
+        expect(await list("/api/profile-servers")).toEqual({
+          servers: [],
+          paused: [guildId],
+          installUrl: expect.any(String),
+        });
+      expect(await list("/api/servers")).toMatchObject({ servers: [] });
+      expect(await list("/api/apps")).not.toMatchObject({
+        apps: expect.arrayContaining([
+          expect.objectContaining({
+            servers: [expect.objectContaining({ guildId })],
+          }),
+        ]),
+      });
+      const response = await write(
+        { Cookie: cookie },
+        { action: "usage", hollow: "radius-1_2", uses: 1 },
+      );
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code });
+      expect((await workshop().dashboard(admin)).stats.ringUses).toBe(0);
+      membership([], true);
+      expect(await list("/api/profile-servers?refresh=1")).toEqual({
+        servers: [{ id: guildId, name: "First team", icon: null }],
+        installUrl: expect.any(String),
+      });
+    },
+  );
   it("rechecks Discord role permissions before recording equipment usage", async () => {
     const cookie = await operatorCookie();
     membership([], true);

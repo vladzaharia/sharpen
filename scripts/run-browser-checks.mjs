@@ -27,6 +27,7 @@ const suites = [
   "sharpen-ui-browser-check",
   "shell-history-check",
   "motion-parts-check",
+  "offline-browser-check",
   "parts-shots --check",
 ];
 

@@ -14,7 +14,8 @@ import {
 } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
-import { profileTeams, useProfileWrite, useTabletUp } from "./shared";
+import { useProfileWrite, useTabletUp } from "./shared";
+import { profileTeams } from "./teams";
 
 const CUSTOM = "custom";
 const NONE = "none";

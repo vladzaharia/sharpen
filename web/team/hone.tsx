@@ -10,7 +10,7 @@ import { PageSheet } from "../apps/page-actions";
 import { ApiError, get, workspaceKey } from "../client";
 import { QueryFailure } from "../dashboard";
 import { useRosterDenial } from "../office-roster";
-import { accessLost } from "../query-client";
+import { accessRefused } from "../query-client";
 import { Button, Empty, Pending, Switch, toast } from "../ui";
 import { useMutationPost } from "../use-write";
 import styles from "./hone.css?url";
@@ -166,7 +166,7 @@ function SettingsSheet({
         <QueryFailure
           error={query.error}
           retry={
-            accessLost(query.error) ? undefined : () => void query.refetch()
+            accessRefused(query.error) ? undefined : () => void query.refetch()
           }
         />
       );

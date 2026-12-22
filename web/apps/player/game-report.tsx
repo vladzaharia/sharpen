@@ -7,13 +7,8 @@ import { GoalTimeline } from "../../brand/goal-timeline";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
 import type { PlayerGame, PlayerMe } from "./api";
-import {
-  NoShowBadge,
-  opponentTeam,
-  playerSearch,
-  plural,
-  profileTeams,
-} from "./shared";
+import { NoShowBadge, opponentTeam, playerSearch, plural } from "./shared";
+import { profileTeams } from "./teams";
 
 type Person = {
   personId?: string | null;

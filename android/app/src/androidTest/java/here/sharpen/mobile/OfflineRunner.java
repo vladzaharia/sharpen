@@ -15,6 +15,7 @@ import androidx.core.app.ActivityOptionsCompat;
 import androidx.test.runner.AndroidJUnitRunner;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 
 /** Use the production Activity, WebView and navigation guards with a local document for every URL. */
@@ -26,6 +27,8 @@ public final class OfflineRunner extends AndroidJUnitRunner {
     }
 
     public static final class Shell extends MainActivity {
+        /** A script for the owed clear of the next start, in place of the real one. */
+        static volatile String owedClear;
         final LinkedBlockingQueue<String> loaded = new LinkedBlockingQueue<>();
         final LinkedBlockingQueue<String> answers = new LinkedBlockingQueue<>();
         volatile String exchangeMethod;
@@ -40,6 +43,10 @@ public final class OfflineRunner extends AndroidJUnitRunner {
             if (AlarmClock.ACTION_SET_ALARM.equals(intent.getAction())
                     || AlarmClock.ACTION_SHOW_ALARMS.equals(intent.getAction())) clocks.add(intent);
             else super.startActivity(intent);
+        }
+
+        @Override CompletableFuture<Void> clearOwed() {
+            return owedClear == null ? super.clearOwed() : SiteData.clear(this, owedClear);
         }
 
         @Override void flushWebSession() {

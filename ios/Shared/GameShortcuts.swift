@@ -19,7 +19,7 @@ struct HockeyGame: AppEntity {
 
     static func selection(_ game: HockeyGame?) throws -> (PhonePlan, String) {
         let device = Date().milliseconds
-        guard let card = PhoneStore.current.card(at: device) else { throw GameLookupError.empty }
+        guard let card = PhoneStore.current.shown(at: device) else { throw GameLookupError.empty }
         let schedule = card.schedule
         let plans = choices(schedule, now: card.time(at: device))
         let selected =
@@ -36,7 +36,7 @@ struct HockeyGames: EntityQuery {
 
     func suggestedEntities() async throws -> [HockeyGame] {
         let device = Date().milliseconds
-        guard let card = PhoneStore.current.card(at: device) else { return [] }
+        guard let card = PhoneStore.current.shown(at: device) else { return [] }
         return HockeyGame.choices(card.schedule, now: card.time(at: device)).map { plan in
             HockeyGame(
                 id: card.schedule.key(plan.id),
@@ -106,7 +106,7 @@ enum GameLookupError: LocalizedError {
         }
 
         func suggestedEntities() async throws -> [SkatePair] {
-            guard let schedule = PhoneStore.current.card()?.schedule else { return [] }
+            guard let schedule = PhoneStore.current.shown()?.schedule else { return [] }
             return (schedule.skates ?? []).map { pair in
                 SkatePair(id: schedule.key("pair:\(pair.id)"), name: pair.name)
             }
@@ -123,7 +123,7 @@ enum GameLookupError: LocalizedError {
 
         @MainActor
         func perform() async throws -> some IntentResult {
-            let schedule = PhoneStore.current.card()?.schedule
+            let schedule = PhoneStore.current.shown()?.schedule
             var selected: String?
             if let pair {
                 guard let schedule,

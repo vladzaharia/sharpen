@@ -451,6 +451,22 @@ public class DeviceBridgeTest {
         shell.getSharedPreferences("browser-mode", Context.MODE_PRIVATE).edit().clear().apply();
     }
 
+    @Test public void aPausedPlanIsHiddenAndKeptUntilItsOwnExpiry() throws Exception {
+        PlanStore store = new PlanStore(shell);
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        new HockeyDevice(shell).pause();
+        assertNull(store.shown());
+        assertEquals(SCOPE, store.read().snapshot().scope());
+        assertTrue(send(snapshot(SCOPE, NOW)).getBoolean("ok"));
+        assertNull(store.shown());
+        assertTrue(send(snapshot(SCOPE, NOW + 1)).getBoolean("ok"));
+        assertEquals(SCOPE, store.shown().snapshot().scope());
+        new HockeyDevice(shell).pause();
+        shell.getSharedPreferences("hockey", Context.MODE_PRIVATE).edit().putInt("boot", -2)
+                .putLong("wall", System.currentTimeMillis() - DeviceMessage.DAY).commit();
+        assertNull(store.read());
+    }
+
     @Test public void repeatedWebMessagesNeverRestartTheOfflineLifetime() throws Exception {
         JSONObject message = snapshot(SCOPE, NOW);
         assertTrue(send(message).getBoolean("ok"));

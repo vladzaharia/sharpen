@@ -37,10 +37,10 @@ import {
   PlayerEmpty,
   PlayerLoading,
   playerSearch,
-  profileTeams,
   useProfileWrite,
   WaitlistLine,
 } from "./shared";
+import { profileTeams } from "./teams";
 
 function NextGame({
   person,

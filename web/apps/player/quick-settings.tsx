@@ -9,15 +9,20 @@ import { AccountCenter, type TeamPicker } from "../account-center";
 import { rememberRun, runKey, storedRun } from "../run";
 import type { MyTeam, PlayerMe, Read } from "./api";
 import { CoachingSettings } from "./coaching-setting";
+import type { PlayerHeader } from "./header";
 import { SubAvailability } from "./sub-availability";
 
-const teamKey = (me: Read<PlayerMe>) =>
+type Owner = Pick<
+  Read<PlayerMe>,
+  "personId" | "guildId" | "teams" | "timeZone" | "serverClock"
+>;
+const teamKey = (me: Pick<Owner, "personId" | "guildId">) =>
   runKey("player", `club-${me.personId}`, me.guildId);
 
 export const ALL_TEAMS = { id: "all", name: "All teams" };
 
 /** The default for team tools never hides a commitment from Home. */
-export function preferredTeam(me?: Read<PlayerMe>) {
+export function preferredTeam(me?: Owner) {
   return me?.personId
     ? storedRun(
         teamKey(me),
@@ -28,7 +33,7 @@ export function preferredTeam(me?: Read<PlayerMe>) {
     : undefined;
 }
 
-export function usePreferredTeam(me?: Read<PlayerMe>) {
+export function usePreferredTeam(me?: Owner) {
   const key = me?.personId ? teamKey(me) : undefined;
   const stored = useMemo(() => preferredTeam(me), [me]);
   // The selection also works when this window disallows storage.
@@ -48,6 +53,7 @@ export function usePreferredTeam(me?: Read<PlayerMe>) {
 
 export function PlayerAccount({
   me,
+  header,
   number,
   current,
   onTeam,
@@ -56,6 +62,7 @@ export function PlayerAccount({
   inGame,
 }: {
   me?: Read<PlayerMe>;
+  header?: PlayerHeader;
   number?: string;
   current?: MyTeam;
   onTeam: (id?: string) => void;
@@ -72,13 +79,13 @@ export function PlayerAccount({
       ? apps.data.apps.find((app) => app.id === "player")?.servers
       : undefined;
   const ready = me?.registered && me.personId;
-  const combined = !onHone && !inGame && (me?.teams.length ?? 0) > 1;
+  const combined = !onHone && !inGame && (header?.teams.length ?? 0) > 1;
   const teams =
     teamPicker ??
-    (me?.teams.length
+    (header?.teams.length
       ? {
           current: current ?? (combined ? ALL_TEAMS : undefined),
-          choices: combined ? [ALL_TEAMS, ...me.teams] : me.teams,
+          choices: combined ? [ALL_TEAMS, ...header.teams] : header.teams,
           select(id: string, close: () => void) {
             onTeam(id === ALL_TEAMS.id ? undefined : id);
             if (!onHone && !inGame) {
@@ -96,7 +103,7 @@ export function PlayerAccount({
   return (
     <AccountCenter
       app="player"
-      name={me?.name}
+      name={header?.name}
       number={number}
       servers={clubs ?? []}
       teams={teams}

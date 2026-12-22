@@ -40,7 +40,7 @@ status = int(sys.argv[1])
 reports = Path("app/build/outputs/androidTest-results/connected/debug/flavors")
 common = [
     "ShellTest", "GameAlertsTest", "DeviceBridgeTest", "CalendarProviderTest",
-    "WidgetIntegrationTest", "LockWidgetTest",
+    "WidgetIntegrationTest", "LockWidgetTest", "SiteDataTest",
 ]
 for flavor, suites in (
     ("strideDirect", [*common, "InstallerTest"]),

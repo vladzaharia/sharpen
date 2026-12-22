@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import javax.net.ssl.HttpsURLConnection;
@@ -173,7 +174,7 @@ public final class PlanRefreshService extends JobService {
         try {
             String cookie = browserCookie(url);
             if (cookie == null) {
-                result(params, requested, null, false);
+                result(params, requested, null, Answer.EXPIRED);
                 return;
             }
             connection = (HttpsURLConnection) new URL(url).openConnection();
@@ -194,11 +195,12 @@ public final class PlanRefreshService extends JobService {
                 output.write(payload);
             }
             int status = connection.getResponseCode();
-            if (status == 401 || status == 403 || status == 404) {
-                result(params, requested, null, status != 401);
+            Answer answer = answer(status, connection.getErrorStream());
+            if (answer == Answer.EXPIRED || answer == Answer.LOST || answer == Answer.PAUSED) {
+                result(params, requested, null, answer);
                 return;
             }
-            if (status != 200) {
+            if (answer != Answer.READ) {
                 finish(params);
                 return;
             }
@@ -206,12 +208,12 @@ public final class PlanRefreshService extends JobService {
                 JSONObject object = DeviceMessage.read(readBody(input));
                 if (!requested.scope().equals(object.getString("scope"))
                         || !requested.guild().equals(object.getString("guild"))) {
-                    result(params, requested, null, false);
+                    result(params, requested, null, Answer.EXPIRED);
                     return;
                 }
                 // Skate counts are local. A network response cannot replace them.
                 object.put("skates", DeviceMessage.read(requested.json()).optJSONArray("skates"));
-                result(params, requested, DeviceMessage.snapshot(object, routes), false);
+                result(params, requested, DeviceMessage.snapshot(object, routes), Answer.READ);
             }
         } catch (IOException | JSONException | RuntimeException failed) {
             // No network, malformed data or a temporary provider failure. Retain the last good copy.
@@ -219,6 +221,26 @@ public final class PlanRefreshService extends JobService {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /** What a refresh's status says about the plan the phone holds. */
+    enum Answer { READ, EXPIRED, LOST, PAUSED, LATER }
+
+    /** The same list as {@code LOST} in web/refusals.ts, minus what a phone never receives. */
+    private static final Set<String> CODES_THAT_CLEAR = Set.of("not-member", "rally-seat", "not-yours");
+
+    /** A refusal without our code, such as a proxy's page, says nothing about the plan. */
+    static Answer answer(int status, InputStream refusal) {
+        if (status == 401) return Answer.EXPIRED;
+        if (status == 200) return Answer.READ;
+        if ((status != 403 && status != 404) || refusal == null) return Answer.LATER;
+        try {
+            Object code = new JSONObject(readBody(refusal)).opt("code");
+            if (code instanceof String) return CODES_THAT_CLEAR.contains(code) ? Answer.LOST : Answer.PAUSED;
+        } catch (IOException | JSONException unreadable) {
+            // Not our error shape.
+        }
+        return Answer.LATER;
     }
 
     static String readBody(InputStream input) throws IOException {
@@ -237,14 +259,15 @@ public final class PlanRefreshService extends JobService {
                 && requested.skates().equals(active.skates());
     }
 
-    private void result(JobParameters params, Snapshot requested, Snapshot response, boolean revoked) {
+    private void result(JobParameters params, Snapshot requested, Snapshot response, Answer answer) {
         PlanStore.SERIAL.execute(() -> {
             try {
                 if (running != params || !enabled(this, requested)) return;
                 HockeyDevice device = new HockeyDevice(this);
                 Sample active = device.store.read();
                 if (active == null || !same(requested, active.snapshot())) return;
-                if (response == null) device.clear(false, revoked, requested.scope());
+                if (answer == Answer.PAUSED) device.pause();
+                else if (response == null) device.clear(false, answer == Answer.LOST, requested.scope());
                 else if (response.at() > requested.at()) device.sync(response);
             } finally {
                 finish(params);

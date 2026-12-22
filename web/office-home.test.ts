@@ -126,7 +126,7 @@ describe("Front Office queries", () => {
         ["/api/profiles", { guild: "one", offset: "0" }],
       ]);
       expect(client.getQueryData(home.queryKey)).toEqual({ registered: 2 });
-      retireProfileReads(client, manager.guild, "grants");
+      retireProfileReads(client, manager.guild);
       for (const { queryKey } of [home, sync, filtered, all])
         expect(client.getQueryData(queryKey)).toBeUndefined();
     } finally {

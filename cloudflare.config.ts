@@ -47,6 +47,7 @@ export default defineConfig({
         "/apple-touch-icon-precomposed.png",
         "/robots.txt",
         "/sitemap.xml",
+        "/sw-*.js",
       ],
     },
     exports: {

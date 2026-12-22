@@ -37,6 +37,8 @@ export type QueueDeps<R> = {
   setTimer(run: () => void, ms: number): unknown;
   clearTimer(handle: unknown): void;
   newId(): string;
+  /** Whose team a change belongs to, where its payload does not say. */
+  team?(payload: object): string | undefined;
   onChange(state: QueueState): void;
   /** Nothing is sent while this is false (credentials or the person not known yet). */
   ready?(): boolean;
@@ -340,7 +342,8 @@ export function createQueue<R>(deps: QueueDeps<R>) {
 
   /** Stores the operation; it is shown at once and sent in turn. */
   async function enqueue(payload: object, opId = deps.newId()): Promise<Op> {
-    const op = { opId, at: deps.now(), payload };
+    const team = deps.team?.(payload);
+    const op = { opId, at: deps.now(), payload, ...(team ? { team } : {}) };
     mine.add(opId);
     adding = [...adding, op];
     emit();

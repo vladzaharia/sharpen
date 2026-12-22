@@ -36,6 +36,33 @@ public class PlanRefreshTest {
         assertEquals(Routes.publicUrl(rally.host, "/api/gameday/device"), PlanRefreshService.endpoint(rally));
     }
 
+    private static PlanRefreshService.Answer answer(int status, String body) {
+        return PlanRefreshService.answer(status,
+                body == null ? null : new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test public void onlyAListedRefusalClearsThePlan() {
+        for (int status : new int[]{403, 404}) {
+            for (String code : new String[]{"not-member", "rally-seat", "not-yours"}) {
+                assertEquals(PlanRefreshService.Answer.LOST, answer(status, "{\"code\":\"" + code + "\"}"));
+            }
+            for (String code : new String[]{"timed-out", "screening", "teams-off", "unheard-of"}) {
+                assertEquals(PlanRefreshService.Answer.PAUSED,
+                        answer(status, "{\"error\":\"No.\",\"code\":\"" + code + "\"}"));
+            }
+            for (String body : new String[]{"{\"error\":\"Calendar unavailable.\"}", "<html>not-member</html>",
+                    "", null}) {
+                assertEquals(PlanRefreshService.Answer.LATER, answer(status, body));
+            }
+        }
+        String lost = "{\"code\":\"not-member\"}";
+        assertEquals(PlanRefreshService.Answer.EXPIRED, answer(401, lost));
+        for (int status : new int[]{302, 429, 500, 503}) {
+            assertEquals(PlanRefreshService.Answer.LATER, answer(status, lost));
+        }
+        assertEquals(PlanRefreshService.Answer.READ, answer(200, null));
+    }
+
     @Test public void onlyPlannerChoicesAreSubmittedAndAChangedReadFailsTheRaceCheck() throws Exception {
         var original = DeviceMessage.snapshot(data(), stride);
         JSONObject request = new JSONObject(new String(PlanRefreshService.body(original), StandardCharsets.UTF_8));

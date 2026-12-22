@@ -105,7 +105,7 @@ public final class GameLookupActivity extends ComponentActivity {
         int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
         int current = ++revision;
         PlanStore.SERIAL.execute(() -> {
-            Sample copy = store.read();
+            Sample copy = store.shown();
             var destination = copy == null || (data == null && !LOCK.equals(action)) ? null : switch (action) {
                 case LOCK -> LockWidget.destination(this, id, copy.snapshot(), copy.now());
                 case CONTROL -> HockeyTile.destination(key, copy.snapshot(), copy.now());
@@ -216,7 +216,7 @@ public final class GameLookupActivity extends ComponentActivity {
         reset();
         int current = revision;
         PlanStore.SERIAL.execute(() -> {
-            Sample copy = store.read();
+            Sample copy = store.shown();
             List<Item> found = GameFinder.available(this, copy);
             runOnUiThread(() -> {
                 if (current != revision || copy == null || !copy.valid()) return;
@@ -231,7 +231,7 @@ public final class GameLookupActivity extends ComponentActivity {
         // Re-read authorization and the exact result. A disabled book or a club switch invalidates an old tap.
         int current = revision;
         PlanStore.SERIAL.execute(() -> {
-            Sample copy = store.read();
+            Sample copy = store.shown();
             Item item = GameFinder.available(this, copy).stream().filter(row -> key.equals(row.key()))
                     .findFirst().orElse(null);
             runOnUiThread(() -> {
