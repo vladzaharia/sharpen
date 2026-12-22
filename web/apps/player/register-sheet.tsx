@@ -137,6 +137,13 @@ export function RegisterDialog({
         className={`stride-register ${stale ? "stride-register--stale" : ""}`}
         onClose={onClose}
         busy={working}
+        unsaved={
+          name !== saved.name ||
+          number !== saved.number ||
+          team !== (saved.teamId ?? CUSTOM) ||
+          custom !== saved.customTeam ||
+          hollow !== (saved.hollow ?? NONE)
+        }
         footer={
           stale ? (
             <>

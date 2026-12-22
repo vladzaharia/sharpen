@@ -15,6 +15,7 @@ import {
   playerKey,
   useAct,
 } from "./api";
+import { passing } from "./calendar-look";
 import { useGameBack } from "./game-link";
 import { useNeedsSignal } from "./next/signal";
 import { subDeadline } from "./next/sub-words";
@@ -38,6 +39,18 @@ export function Until({
   );
 }
 
+const replyKey = (guild: string, askId?: string) => [
+  ...playerKey(guild),
+  "sub-reply",
+  askId,
+];
+
+/** An answer to this invitation is on its way. */
+export function useReplying(askId?: string) {
+  const { guild } = useWorkspace();
+  return useIsMutating({ mutationKey: replyKey(guild, askId) }) > 0;
+}
+
 /** I'm in or Can't play, for a spot on another team. Somebody else may have
  * been faster. Passing on it is asked about first. */
 export function SubAnswer({
@@ -51,8 +64,8 @@ export function SubAnswer({
   ask: Pick<PlayerAsk, "askId" | "until" | "closesAt">;
   game: Pick<PlayerGameRow, "id" | "startsAt" | "timeZone">;
   now: number;
-  /** Somebody else has the spot, or the invitation is over. */
-  onEnd(how: "taken" | "closed"): void;
+  /** Somebody else has the spot, or the invitation is over. Null: the spot is mine after all. */
+  onEnd(how: "taken" | "closed" | null): void;
   /** What is shown before the words that the spot is theirs. */
   joined?(): unknown;
   /** Leaves a page that passing closes. True when nothing is to be read again. */
@@ -66,17 +79,18 @@ export function SubAnswer({
   const act = useAct(guild);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const [sure, setSure] = useState(false);
-  const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
-  const busy = useIsMutating({ mutationKey }) > 0;
+  const mutationKey = replyKey(guild, ask.askId);
+  const busy = useReplying(ask.askId);
+  const won = useRef<string>(undefined);
   const passed = now >= ask.until;
-  const closed = now >= ask.closesAt;
+  const { read, end: closed } = passing(now, ask, { busy, won: won.current });
   const end = useRef(onEnd);
   end.current = onEnd;
   useEffect(() => {
-    if (!passed) return;
+    if (!read) return;
     if (closed) end.current("closed");
     void client.invalidateQueries({ queryKey: playerKey(guild) });
-  }, [passed, closed, client, guild]);
+  }, [read, closed, client, guild]);
   const reply = useMutation({
     mutationKey,
     retry: false,
@@ -98,7 +112,11 @@ export function SubAnswer({
       const open = state !== "subbing" && detail?.isActive();
       if (state === "taken" || state === "closed") end.current(state);
       else {
-        if (state === "subbing") await joined?.();
+        if (state === "subbing") {
+          won.current = ask.askId;
+          end.current(null);
+          await joined?.();
+        }
         toast(
           state === "subbing" ? `You’re in for ${day}.` : `${day} passed on.`,
           "success",

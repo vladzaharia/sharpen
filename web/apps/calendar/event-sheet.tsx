@@ -25,6 +25,8 @@ import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
 import { ANSWER_WORDS, playerSearch, useEventAnswerer } from "../player/shared";
+import { untilWords } from "./dates";
+import { hereFact } from "./here";
 import type { DayLook } from "./model";
 import { eventCountsWords, linkedGameWords } from "./words";
 
@@ -106,12 +108,15 @@ export function EventDay({
                   : undefined
           }
           lines={[day]}
+          width={0.6}
+          aside={untilWords(event.endsAt, zone)}
         />
       )}
       <Facts
         items={[
           ...(event.place ? [eventPlace(event.place)] : []),
           ...(who ? [{ icon: Users, text: who }] : []),
+          ...(event.cancelled ? [] : hereFact(event.startsAt, zone)),
         ]}
       />
       {event.note && <p className="calendar-schedule__note">{event.note}</p>}

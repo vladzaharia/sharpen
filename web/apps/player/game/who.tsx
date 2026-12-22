@@ -18,10 +18,13 @@ import { playerPaths } from "../../../routes";
 import { useWorkspace } from "../../../workspace";
 import { ROW } from "../rows";
 import { ordinal, playerSearch, plural } from "../shared";
+import { Named } from "./named";
 import { useView } from "./view";
 import { replyGroups } from "./words";
 
 type Row = WhosIn["groups"][number]["rows"][number];
+/** Groups that do not say a position by their name. */
+const UNPLACED = ["Waitlist", "Maybe", "No reply", "Out"];
 const factsOf = (row: Row) =>
   [
     row.sub && "Sub",
@@ -45,9 +48,13 @@ export function Who({ onClose }: { onClose(): void }) {
   const count = (name: string) =>
     replyGroups(who).find((group) => group.name === name)?.rows.length ?? 0;
   const open = skaters.max ? skaters.max - skaters.in : 0;
-  const counts: [string, number][] = [
+  const net = data.hero.counts?.goalies.max;
+  const counts: [string, number | string][] = [
     ["Skaters", skaters.in],
-    [goalies === 1 ? "Goalie" : "Goalies", goalies],
+    [
+      (net || goalies) === 1 ? "Goalie" : "Goalies",
+      net ? `${goalies} of ${net}` : goalies,
+    ],
     ["Maybe", count("Maybe")],
     ["Out", count("Out")],
     ["No reply", count("No reply")],
@@ -102,7 +109,12 @@ export function Who({ onClose }: { onClose(): void }) {
                       state={row.late ? "late" : undefined}
                     />
                   }
-                  name={mine ? "You" : row.name}
+                  name={
+                    <Named
+                      name={mine ? "You" : row.name}
+                      code={UNPLACED.includes(name) ? row.position : undefined}
+                    />
+                  }
                   meta={
                     row.place
                       ? [

@@ -86,6 +86,7 @@ export function SkateForm({
     };
   });
   const [removing, setRemoving] = useState(false);
+  const [first] = useState({ pair, when });
   const { busy, error, run } = useSaving();
   const cut = entry?.kind === "cut";
   const row = cut
@@ -100,6 +101,12 @@ export function SkateForm({
         title={title}
         onClose={onClose}
         busy={busy}
+        unsaved={
+          pair !== first.pair ||
+          which !== OTHER ||
+          when.date !== first.when.date ||
+          when.time !== first.when.time
+        }
         footer={
           <>
             <Button
@@ -261,6 +268,7 @@ export function LinkForm({
       title="Link sharpening"
       onClose={onClose}
       busy={busy}
+      unsaved={!!picked}
       footer={
         <Button
           type="submit"

@@ -33,7 +33,7 @@ import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
 import { TeamRail, useMates } from "./season-team";
-import { playerSearch, plural, useNow } from "./shared";
+import { playerSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
 
 const refused = (error: unknown) =>
@@ -74,11 +74,17 @@ export function SeasonPage() {
   );
 }
 
-function FailedStrip({ retry }: { retry: () => void }) {
+export function FailedStrip({
+  retry,
+  words = "Couldn’t load your season.",
+}: {
+  retry: () => void;
+  words?: string;
+}) {
   return (
     <div className="stride-season__trouble" role="alert">
       <TriangleAlert aria-hidden />
-      <span>Couldn’t load your season.</span>
+      <span>{words}</span>
       <button type="button" onClick={retry}>
         Try again
       </button>
@@ -137,6 +143,8 @@ function Ready({
   const none = fresh || (!line && !season.waiting);
   const several = teams.length > 1 || season.seasons.length > 1;
   const best = season.season ? undefined : games[bestAt(games)];
+  const numeral =
+    teams.find(({ id }) => id === season.team)?.numeral || person.numeral;
   const retry = failed ?? (season.error ? season.retry : undefined);
   const beside = (
     <Beside
@@ -176,7 +184,7 @@ function Ready({
         under={none && !inTeam ? beside : undefined}
         line={
           inTeam ? (
-            <p>{mates.read.data && plural(mates.mates.length, "player")}</p>
+            <p>{mates.read.data && "Played this season"}</p>
           ) : fresh || lone ? undefined : (
             <>
               {several ? (
@@ -229,10 +237,7 @@ function Ready({
                 look={look}
                 season={season}
                 line={line}
-                numeral={
-                  teams.find(({ id }) => id === season.team)?.numeral ||
-                  person.numeral
-                }
+                numeral={numeral}
                 onShare={() => setTask("share")}
               />
             ) : (
@@ -259,6 +264,7 @@ function Ready({
       {task === "share" && line && person.personId && (
         <ShareSeason
           season={season.name}
+          numeral={numeral}
           person={{ ...person, personId: person.personId }}
           team={team}
           line={line}

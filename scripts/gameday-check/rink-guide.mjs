@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openBeside, openLine, settled } from "../calendar-lines.mjs";
 import { mockHone } from "../hone-browser-fixture.mjs";
 import { gameId } from "../hone-replay-fixture.mjs";
 import { hero, PINNED_NOW } from "../player-checks/fixture.mjs";
@@ -67,9 +68,11 @@ export async function run(h, size) {
           el.getBoundingClientRect().top -
           el.closest(".rinks-guide").getBoundingClientRect().top,
       }));
+    await settled(page);
     const before = await bounds();
     const zoom = page.getByRole("button", { name: "Zoom in" });
     for (let step = 0; step < 3; step++) await zoom.click();
+    await settled(page);
     assert.deepEqual(await bounds(), before);
     await frame.evaluate((el) => el.scrollTo(el.scrollWidth, 0));
     game.room = {
@@ -164,17 +167,17 @@ async function completedScrimmage(h, size) {
     await page.goto(
       `${h.url("/team/calendar")}&team=${team.id}&day=${date}&mode=all&view=agenda&types=team`,
     );
-    await page
-      .locator(`[data-calendar-key="game-${id}"] .calendar-overview`)
-      .click();
-    const overview = page.locator(".calendar-details");
+    const line = await openLine(page, new RegExp(opponent));
     const replay = '[href*="section=replays"]';
     const target = (a) => new URL(a, h.origin).searchParams.get("game");
+    const beside = await openBeside(page);
     assert.equal(
-      target(await overview.locator(replay).getAttribute("href")),
+      target(await beside.locator(replay).getAttribute("href")),
       gameId,
     );
-    await overview.getByRole("link", { name: "Game details" }).click();
+    // From 1100 px the touches stand beside the line; below, their sheet closes first.
+    if (page.viewportSize().width < 1100) await page.keyboard.press("Escape");
+    await line.getByRole("link", { name: "Game details", exact: true }).click();
     await page.locator(".gd-information").waitFor();
     await page
       .locator('.rg-game-venue [data-place="r2"][data-sheet]')

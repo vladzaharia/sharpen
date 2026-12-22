@@ -1,4 +1,8 @@
-import type { RinkGuide } from "../../src/core/rink-guides";
+import {
+  publicRinkPath,
+  type RinkGuide,
+  type RinkGuideId,
+} from "../../src/core/rink-guides";
 import type { TravelMode } from "./details/guide";
 import type { Survey } from "./maps/model";
 
@@ -15,6 +19,11 @@ export function target(guide: RinkGuide) {
   return ["lynnwood", "kent-valley", "showare"].includes(guide.id)
     ? `${guide.name}, ${guide.address}`
     : guide.address;
+}
+/** The address as Copy takes it: what leads, then the rest. */
+export function printedAddress(guide: RinkGuide): [string, string] {
+  const [first = "", ...rest] = target(guide).split(", ");
+  return [first, rest.join(", ")];
 }
 export function mapDirections(
   guide: RinkGuide,
@@ -41,6 +50,25 @@ export type GuideNavigation = {
   topic?: string;
   show: (page: GuideSection, topic?: string) => void;
 };
+
+/** The sheet an address names, only one the rink has. */
+export function publicSheet(guide: RinkGuide, value: string | null) {
+  return value && /^[1-9]$/.test(value) && guide.sheets[Number(value) - 1]
+    ? Number(value)
+    : undefined;
+}
+
+/** A shared way here, with the sheet that is open. */
+export function sharePath(
+  id: RinkGuideId,
+  sheet: number | undefined,
+  mode: TravelMode,
+  site: string,
+) {
+  const path = publicRinkPath(id, sheet);
+  const join = path.includes("?") ? "&" : "?";
+  return `${path}${join}section=arrival&topic=${mode}.${site}`;
+}
 
 export function chosenSite(mode: TravelMode, survey: Survey) {
   if (mode === "transit") return survey.campus ? "rail" : "bus";

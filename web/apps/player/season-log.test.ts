@@ -150,3 +150,9 @@ it("puts the last games of a person in order", () => {
     lastGamesOf([last("new", 2), last("old", 1)], "UTC").map(({ id }) => id),
   ).toEqual(["old", "new"]);
 });
+
+it("says every game only when it saw every game played", () => {
+  const five = [1, 2, 3, 4, 5].map((at) => game(at, 1, 0));
+  expect(streakOf(five, 12)?.words).toBe("5 straight");
+  expect(streakOf(five, 5)?.words).toBe("Points in every game");
+});

@@ -3,7 +3,7 @@ import type { TourDescriptor, TourStep } from "../tours";
 const home = "/apps/player";
 const details = "/apps/player/games/$gameId";
 const gameViews = [
-  "apps/player/next/answer.tsx",
+  "apps/player/game-answer.tsx",
   "apps/player/sub-answer.tsx",
   "apps/player/shared.tsx",
   "apps/player/game-link.tsx",

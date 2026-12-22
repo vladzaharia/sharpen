@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openBeside, openLine } from "../calendar-lines.mjs";
 import { mockHone } from "../hone-browser-fixture.mjs";
 import {
   calendarIcePayload,
@@ -137,10 +138,17 @@ async function openIce(h, t, staff) {
     ? `${h.url("/team/calendar")}&team=${team}`
     : playerUrl(h.origin, "/schedule");
   await page.goto(`${url}&day=${date}&view=agenda&mode=all&types=stick-puck`);
-  const row = page.locator(`[data-calendar-key="ice-${key}"]`);
-  await row.locator(".calendar-action > button").click();
-  const sheet = page.locator(".ice-sheet");
-  const offer = sheet.locator('[href*="section=ice"]');
+  const line = await openLine(page, /Stick and Puck/);
+  // Where it is stays on the open line, linked to the rink's guide.
+  await line
+    .getByRole("button", {
+      name: /Kraken Community Iceplex Rink 2 · Rink guide/,
+    })
+    .waitFor();
+  const sheet = await openBeside(page);
+  const offer = sheet.getByRole("link", {
+    name: multiple ? "Open ice · Blue Team" : /^Open ice/,
+  });
   await offer.waitFor();
   assert.equal(
     new URL(await offer.getAttribute("href"), h.origin).searchParams.get(
@@ -148,7 +156,6 @@ async function openIce(h, t, staff) {
     ),
     team,
   );
-  if (multiple) assert.match(await offer.textContent(), /Blue Team/);
   assert.equal(
     new URL(await offer.getAttribute("href"), h.origin).searchParams.get(
       "detail",
@@ -156,7 +163,6 @@ async function openIce(h, t, staff) {
     id,
   );
   const role = staff ? "rally" : "stride";
-  await sheet.locator('[data-place="r2"][data-sheet]').waitFor();
   await h.shot(t, `calendar-open-${role}`);
   await offer.click();
   const details = page.locator(".hi-details");
@@ -184,9 +190,14 @@ async function openIce(h, t, staff) {
     );
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await returned;
-    await sheet.waitFor();
+    await openLine(page, /Stick and Puck/);
     assert.equal(new URL(page.url()).searchParams.get("iceTime"), key);
-    assert.equal(await offer.count(), 0);
+    const details = page.getByRole("button", { name: "Details", exact: true });
+    if (await details.count()) await details.click();
+    assert.equal(
+      await page.getByRole("link", { name: /^Open ice/ }).count(),
+      0,
+    );
   }
   assert.deepEqual(asked, new Set(multiple ? [team, "red"] : [team]));
   assert.deepEqual(traffic.writes, []);

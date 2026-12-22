@@ -16,10 +16,12 @@ import { profileQuery } from "../../client";
 import { roomRefresh } from "../../rinks/room";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
+import { Styles } from "../../shell/styles";
 import { Empty, Failure, focusAfterDialog } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
+import opened from "../calendar/day.css?url";
 import {
   EventDay,
   eventLook,
@@ -33,6 +35,7 @@ import type {
   CalendarRange,
 } from "../calendar/model";
 import { Calendar } from "../calendar/schedule";
+import strips from "../calendar/schedule.css?url";
 import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { calendarIce } from "../device/ice-trips";
@@ -74,6 +77,7 @@ function personalRows(
         key: `game-${game.id}`,
         kind: game.kind === "practice" ? "practice" : "game",
         startsAt,
+        timeZone: game.timeZone,
         endsAt:
           game.state === "scheduled" || game.state === "started"
             ? game.endsAt
@@ -91,6 +95,7 @@ function personalRows(
         key: `event-${event.id}`,
         kind: "event",
         startsAt,
+        timeZone: event.timeZone ?? zone,
         teamId: event.teamId,
         endsAt: event.cancelled ? undefined : event.endsAt,
         asks:
@@ -279,6 +284,8 @@ function StrideCalendar({ home }: { home: boolean }) {
                 }),
               }),
               replace,
+              // Filling in an address keeps what its entry says of the open plan.
+              state: replace || undefined,
               resetScroll: false,
             })
           }
@@ -333,6 +340,8 @@ function PersonalAgenda({
       : ice.unavailable;
   return (
     <div className="player-home__side">
+      <Styles href={strips} />
+      <Styles href={opened} />
       <section className="player-home__stream">
         <div className="player-stream-heading">
           <h2>Coming up</h2>

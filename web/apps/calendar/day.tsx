@@ -2,6 +2,7 @@ import { CalendarX } from "lucide-react";
 import { Block, Clock } from "../../../packages/ui/src";
 import type { Paint } from "../../../packages/ui/src/paint";
 import { apart, timeParts } from "../player/next/words";
+import { awayZone } from "./dates";
 import type { CalendarItem } from "./model";
 import { dayParts, dayWords, shortPlace } from "./words";
 
@@ -62,7 +63,9 @@ function dayBlock(
 ) {
   const { look, startsAt } = item;
   const { weekday, number } = dayParts(day);
-  const time = timeParts(startsAt, zone);
+  const there = item.timeZone ?? zone;
+  const time = timeParts(startsAt, there);
+  const away = awayZone(startsAt, there);
   const at = new Date(startsAt * 1000).toISOString();
   const sign = look.off ? <CalendarX aria-hidden /> : look.sign;
   const states = [
@@ -117,7 +120,10 @@ function dayBlock(
                 <span className="calendar-schedule__day-when">
                   <time dateTime={at}>
                     {time.time}
-                    <small>{time.suffix}</small>
+                    <small>
+                      {time.suffix}
+                      {away && ` ${away}`}
+                    </small>
                   </time>
                   {look.place && <span>{place(look.place)}</span>}
                 </span>

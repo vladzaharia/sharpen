@@ -197,15 +197,18 @@ export function bestAt(games: SeasonGame[]) {
   return best;
 }
 
-/** Games in a row with a point, up to the last one. Two are no streak. */
-export function streakOf(games: SeasonGame[]) {
+/** Games in a row with a point, up to the last one. Two are no streak.
+ * `played` is how many there were, where `games` are only the latest. */
+export function streakOf(games: SeasonGame[], played = games.length) {
   const end = games.toReversed().findIndex((game) => game.points === 0);
   const count = end < 0 ? games.length : end;
   if (count < 3 || games.some(({ goalie }) => goalie)) return null;
   return {
     count,
     words:
-      count === games.length ? "Points in every game" : `${count} straight`,
+      count === games.length && played <= count
+        ? "Points in every game"
+        : `${count} straight`,
   };
 }
 

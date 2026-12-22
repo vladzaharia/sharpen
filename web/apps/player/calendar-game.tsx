@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import {
   AlarmClock,
   Check,
+  Clock3,
   Compass,
   Globe,
   Hourglass,
@@ -16,6 +17,7 @@ import {
   Actions,
   Button,
   Climb,
+  type Fact,
   Facts,
   Foot,
   type LateMinutes,
@@ -33,12 +35,20 @@ import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { untilWords } from "../calendar/dates";
 import { FindIceMain, useFindIce } from "../calendar/find-ice";
+import { hereFact } from "../calendar/here";
 import { Puck } from "../calendar/signs";
-import { hereTime } from "../calendar/words";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
-import { calledOff, inviteOver, isAhead, isOver } from "./calendar-look";
+import {
+  calledOff,
+  endedFor,
+  inviteOver,
+  isAhead,
+  isOver,
+  withDuties,
+} from "./calendar-look";
 import { CalendarGamePane } from "./calendar-pane";
 import { dutySign } from "./duties";
 import { GameAnswer } from "./game-answer";
@@ -74,7 +84,7 @@ import {
   subSeat,
   useAnswerer,
 } from "./shared";
-import { SubAnswer, Until } from "./sub-answer";
+import { SubAnswer, Until, useReplying } from "./sub-answer";
 import { useTripOf } from "./trip";
 
 const PLACE = {
@@ -95,13 +105,6 @@ export function CalendarGame({ row, now, near }: Props) {
   if (isOver(row, now)) return <Done row={row} now={now} />;
   if (row.guest) return <Guest row={row} now={now} near={near} />;
   return <Ahead row={row} now={now} near={near} />;
-}
-
-/** The hour where the reader is, while they are away from the rink's zone. */
-function hereFact({ startsAt, timeZone }: PlayerGameRow) {
-  const { timeZone: reader } = Intl.DateTimeFormat().resolvedOptions();
-  const text = hereTime(startsAt, timeZone, reader);
-  return text ? [{ icon: Globe, text }] : [];
 }
 
 const detailsWords = (row: PlayerGameRow) =>
@@ -168,7 +171,15 @@ function Done({ row, now }: Props) {
           />
         </div>
       )}
-      {!score && <Poster lede={lede} lines={lines} cap={0.15} />}
+      {!score && (
+        <Poster
+          lede={lede}
+          lines={lines}
+          cap={0.15}
+          width={0.6}
+          aside={untilWords(row.endsAt, row.timeZone)}
+        />
+      )}
       {say && <Climb>{say}</Climb>}
       {row.mark && <NoShowBadge />}
       <Facts
@@ -177,6 +188,9 @@ function Done({ row, now }: Props) {
             ? [{ sign: <Puck />, text: lines.join(", ") }]
             : []),
           ...placeFacts({ game: row }, PLACE),
+          ...(score
+            ? [{ icon: Clock3, text: untilWords(row.endsAt, row.timeZone) }]
+            : []),
         ]}
       />
       <Foot className="cal-foot">
@@ -208,9 +222,16 @@ const sameLines = (words: string): string[] => words.split(" ");
 function Guest({ row, now, near }: Props) {
   const { close } = usePageDetail("replyGame");
   const findIce = useFindIce();
-  const [gone, setGone] = useState<"taken" | "closed" | null>(null);
+  const [gone, setGone] = useState<{
+    askId: string;
+    how: "taken" | "closed";
+  } | null>(null);
   const { guest, startsAt, timeZone } = row;
-  const ended = gone ?? (guest && inviteOver(guest, now) ? "closed" : null);
+  const askId = guest?.state === "asked" ? guest.askId : undefined;
+  const replying = useReplying(askId);
+  const ended =
+    endedFor(gone, askId) ??
+    (guest && !replying && inviteOver(guest, now) ? "closed" : null);
   if (!guest) return null;
   if (ended)
     return (
@@ -244,9 +265,16 @@ function Guest({ row, now, near }: Props) {
             )
           }
           lines={SUB_ASKED}
+          width={0.6}
+          aside={untilWords(row.endsAt, timeZone)}
         />
       ) : (
-        <Poster lede="Subbing" lines={[dayWord(startsAt, now, timeZone)]} />
+        <Poster
+          lede="Subbing"
+          lines={[dayWord(startsAt, now, timeZone)]}
+          width={0.6}
+          aside={untilWords(row.endsAt, timeZone)}
+        />
       )}
       {asked?.turnEnded && (
         <Climb>Your turn ended. The spot is still open.</Climb>
@@ -259,7 +287,7 @@ function Guest({ row, now, near }: Props) {
             ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
             : []),
           ...(here ? [{ icon: Globe, text: here }] : []),
-          ...hereFact(row),
+          ...hereFact(row.startsAt, row.timeZone),
         ]}
       />
       <Foot className="cal-foot">
@@ -268,7 +296,7 @@ function Guest({ row, now, near }: Props) {
             ask={asked}
             game={row}
             now={now}
-            onEnd={setGone}
+            onEnd={(how) => setGone(how && { askId: asked.askId, how })}
             joined={close}
           />
         )}
@@ -349,23 +377,29 @@ function Ahead({ row: game, now, near }: Props) {
       {hero && open && !out && !isPractice(game) && openNet(hero) && (
         <Notice tone="error">{NO_GOALIE} yet</Notice>
       )}
-      <Poster {...lead(row, now)} />
+      <Poster
+        {...lead(row, now)}
+        width={0.6}
+        aside={untilWords(row.endsAt, row.timeZone)}
+      />
       <Facts
-        items={[
-          ...placeFacts(
-            { game: row, hero },
-            { ...PLACE, arrive: out ? undefined : trip?.arrive },
-          ),
-          ...hereFact(row),
-          ...(out ? [] : spotFact(row)),
-          ...whoFact({ game: row, hero }),
-          ...(out
+        items={withDuties<Fact>(
+          [
+            ...placeFacts(
+              { game: row, hero },
+              { ...PLACE, arrive: out ? undefined : trip?.arrive },
+            ),
+            ...hereFact(row.startsAt, row.timeZone),
+            ...(out ? [] : spotFact(row)),
+          ],
+          out
             ? []
             : row.duties.map((duty) => ({
                 sign: dutySign(duty),
                 text: dutyWords(duty),
-              }))),
-        ].slice(0, 6)}
+              })),
+          whoFact({ game: row, hero }),
+        )}
       />
       <Foot className="cal-foot">
         {panel === "late" ? (

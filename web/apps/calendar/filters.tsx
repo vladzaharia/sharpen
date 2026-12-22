@@ -15,7 +15,7 @@ import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
 import { calendarDay, calendarWindow } from "./dates";
-import { kindFilters, pickedKinds, type What } from "./kinds";
+import { addsIce, kindFilters, pickedKinds, type What } from "./kinds";
 import type { CalendarFilters, CalendarMode, CalendarRange } from "./model";
 import {
   type Choices,
@@ -46,6 +46,33 @@ const WHAT: Record<What, { label: string; sign: ReactElement }> = {
   sharpening: { label: "Sharpening", sign: <Stone size={20} /> },
   event: { label: "Team events", sign: <Ticket size={20} aria-hidden /> },
 };
+
+const MODES: Record<CalendarMode, string> = {
+  all: "All events",
+  mine: "My plans",
+  asks: "No reply",
+};
+
+/** What is set, in words: the list first, then what narrows it. */
+export function filterWords(
+  filters: CalendarFilters,
+  { ice, teams }: Choices,
+  teamId?: string,
+) {
+  return [
+    MODES[filters.mode],
+    ...pickedKinds(filters).map((what) => WHAT[what].label),
+    ...teams
+      .filter((team) => (teamId ? false : filters.teams.includes(team.id)))
+      .map((team) => team.name),
+    ...ice.regions
+      .filter((area) => area.id === filters.region)
+      .map((area) => area.name),
+    ...ice.arenas
+      .filter((arena) => filters.rinks.includes(arena.rinkId))
+      .map((arena) => arena.name),
+  ].join(", ");
+}
 
 type Props = {
   filters: CalendarFilters;
@@ -86,9 +113,7 @@ export function CalendarFilter({
   const picked = pickedKinds(filters);
   function pick(next: What[]) {
     const { types, include } = kindFilters(next);
-    const added = types.some(
-      (type) => isIce(type) && !filters.types.includes(type),
-    );
+    const added = addsIce(picked.length ? picked : possible, next);
     const kinds = types.filter(isIce);
     const rinks = listedRinks(ice, kinds);
     const regions = listedRegions(ice, kinds);
@@ -105,13 +130,14 @@ export function CalendarFilter({
   return (
     <Sheet
       title="Filter"
+      fact={filterWords(filters, choices, teamId)}
       paint="snow"
       onClose={close}
       footer={
         <>
           <Button
             onClick={() => {
-              update(cleared("mine"));
+              update(cleared(filters.mode));
               setTeamId(choices.teamId);
             }}
           >

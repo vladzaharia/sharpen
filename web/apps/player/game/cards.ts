@@ -2,6 +2,7 @@ import type { CrestTeam } from "../../../../packages/ui/src";
 import { goalsOf, pointsOf } from "../../../../src/copy";
 import type { PlayerGameRow, PlayerProfile } from "../api";
 import { plural } from "../shared";
+import { sharedWords } from "./final";
 import { type GoalStep, periodWords } from "./goals";
 import { moodOf } from "./lead";
 
@@ -11,6 +12,9 @@ export type Facts = {
   them: CrestTeam;
   score: { home: number; away: number };
   date: string;
+  unofficial?: boolean;
+  /** Overtime or a shootout; nothing for regulation. */
+  decidedIn?: string;
   /** Every goal of the night, or none when some are missing. */
   steps: GoalStep[];
   /** Our scorers, each once. */
@@ -136,7 +140,10 @@ export function pagesOf(facts: Facts): StoryPage[] {
     {
       kind: "score",
       ms: 4200,
-      says: `${scoreWord(facts).word}, ${score.home}–${score.away}`,
+      says: sharedWords(
+        `${scoreWord(facts).word}, ${score.home}–${score.away}`,
+        facts,
+      ).replace(". ", ", "),
     },
   ];
   if (steps.length)

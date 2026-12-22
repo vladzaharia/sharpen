@@ -133,6 +133,30 @@ const states = [
 ];
 
 export default async function ({ browser, origin, output }) {
+  // With Teams off, Next is the two personal feeds, as the calendar's day lines.
+  for (const width of [390, 1440]) {
+    const { page, context, errors, main } = await open(browser, origin, width, {
+      mock: {
+        enabledModules: ["sharpening", "stick-puck"],
+        scheduleSharpening: true,
+      },
+    });
+    await main.getByRole("heading", { name: "Coming up" }).waitFor();
+    const line = main.locator(".calendar-schedule__day").first();
+    await line.waitFor();
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector(".calendar-schedule__day"))
+          .display !== "inline",
+    );
+    await settle(page);
+    await assertFits(page, `Teams off at ${width}`);
+    await page.screenshot({
+      path: `${output}/teams-off-${width}.png`,
+    });
+    assert.deepEqual(errors, [], `Teams off at ${width}: no page errors`);
+    await context.close();
+  }
   for (const [name, { scenario, edit, shows, hides = [] }] of states)
     for (const width of [320, 390, 820, 1440]) {
       const label = `${name} at ${width}`;

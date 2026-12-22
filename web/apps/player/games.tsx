@@ -24,7 +24,7 @@ import styles from "../calendar/results.css?url";
 import strips from "../calendar/schedule.css?url";
 import { type GamesParams, type GamesSegment, gamesQuery } from "./api";
 import { PlayerPage } from "./app";
-import { gamesParams, gamesSearch } from "./game-search";
+import { gamesParams, gamesSearch, keptResults } from "./game-search";
 import { Leaders } from "./games-leaders";
 import { SkipGames, Upcoming } from "./games-upcoming";
 import { teamPaint } from "./next/words";
@@ -118,7 +118,7 @@ export function GamesPage() {
       </PlayerPage>
     );
   const shown = results
-    ? (data ?? (known.current?.segment === "results" ? known.current : null))
+    ? keptResults(data, known.current, games.isPending)
     : null;
   const club =
     picked === ALL
@@ -264,31 +264,35 @@ export function GamesPage() {
         )}
         <DetailsPlace />
       </div>
-      {results && (
+      {results && (coming.data || coming.isError) && (
         <Touches of="results" title="Next" paint="black">
-          <ComingGames
-            games={coming.data?.games ?? []}
-            now={coming.data?.now ?? 0}
-            guild={guild}
-            action={
-              <Link
-                className={buttonClass({})}
-                to={playerPaths.schedule}
-                search={playerSearch(guild)}
-              >
-                Calendar
-              </Link>
-            }
-          >
-            {skip.length > 0 && (
-              <Group name="Away" fact={away ? plural(away, "game") : "None"}>
-                <Button wide onClick={() => setSkipping(true)}>
-                  <CalendarX2 aria-hidden />
-                  Skip games
-                </Button>
-              </Group>
-            )}
-          </ComingGames>
+          {coming.data ? (
+            <ComingGames
+              games={coming.data.games}
+              now={coming.data.now}
+              guild={guild}
+              action={
+                <Link
+                  className={buttonClass({})}
+                  to={playerPaths.schedule}
+                  search={playerSearch(guild)}
+                >
+                  Calendar
+                </Link>
+              }
+            >
+              {skip.length > 0 && (
+                <Group name="Away" fact={away ? plural(away, "game") : "None"}>
+                  <Button wide onClick={() => setSkipping(true)}>
+                    <CalendarX2 aria-hidden />
+                    Skip games
+                  </Button>
+                </Group>
+              )}
+            </ComingGames>
+          ) : (
+            <Failure error={coming.error} retry={() => void coming.refetch()} />
+          )}
         </Touches>
       )}
       {skipping && skip.length > 0 && !leaders ? (

@@ -332,6 +332,17 @@
     gap: 6px;
   }
 
+  .rinks-guide__from {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+
+  .rinks-guide__from > select {
+    color: var(--snow);
+  }
+
   .rinks-guide__way[data-turns="later"]
     > .rinks-guide__steps:not([data-walking]) {
     display: none;

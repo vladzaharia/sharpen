@@ -24,6 +24,7 @@ export function CalendarHead({
   choose,
   show,
   filters,
+  set,
   onFilter,
   children,
 }: {
@@ -32,6 +33,8 @@ export function CalendarHead({
   show(view: CalendarView): void;
   /** How many filters are set. */
   filters: number;
+  /** What is set, in words. */
+  set: string;
   onFilter?(): void;
   children?: ReactNode;
 }) {
@@ -94,7 +97,7 @@ export function CalendarHead({
             data-tour={filters ? "player-ice-filtered" : "player-ice-filter"}
           >
             <IconButton
-              label={filters ? `Filter, ${filters} set` : "Filter"}
+              label={`Filter, ${set}`}
               aria-haspopup="dialog"
               onClick={onFilter}
             >

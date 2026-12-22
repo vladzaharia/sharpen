@@ -26,7 +26,9 @@ import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
+import { endedFor } from "./calendar-look";
 import { GameFace, ON_ICE, SeamClock } from "./game/face";
+import { forfeitWords } from "./game/final";
 import { LineBody } from "./game/line";
 import { ThemBody } from "./game/them";
 import { DetailsAction, PlaceFacts, TonightBody } from "./game/tonight";
@@ -70,12 +72,13 @@ export function Before() {
   const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
     return <Blocks chosen={chosen} parts={afterwards(view)} />;
-  if (ended)
+  const how = endedFor(
+    ended && { askId: ended.ask.askId, how: ended.how },
+    ask?.askId,
+  );
+  if (ended && how)
     return (
-      <Blocks
-        chosen={chosen}
-        parts={[subPart(view, ended.ask, poster, ended.how)]}
-      />
+      <Blocks chosen={chosen} parts={[subPart(view, ended.ask, poster, how)]} />
     );
   if (ask)
     return (
@@ -87,7 +90,7 @@ export function Before() {
             ask,
             poster,
             undefined,
-            (how) => setEnded({ ask, how }),
+            (how) => setEnded(how ? { ask, how } : undefined),
             left,
           ),
         ]}
@@ -393,7 +396,7 @@ function calledOff(view: GameView): Part {
           {off
             ? `${state === "postponed" ? "Postponed" : "Cancelled"}. No ice that night.`
             : forfeit
-              ? forfeitWords(game)
+              ? forfeitWords(game.result)
               : practice
                 ? "Practice is over"
                 : state === "ended"
@@ -411,11 +414,6 @@ function calledOff(view: GameView): Part {
       </div>
     ),
   };
-}
-function forfeitWords({ result }: PlayerGameRow) {
-  const { goalsFor: ours, goalsAgainst: theirs } = result ?? {};
-  if (ours == null || theirs == null || ours === theirs) return "By forfeit";
-  return `${ours > theirs ? "Won" : "Lost"} ${ours}–${theirs} by forfeit`;
 }
 
 export function ToResults() {

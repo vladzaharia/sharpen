@@ -54,6 +54,7 @@ import {
 } from "./api";
 import { headerOf } from "./header";
 import { strideJobs } from "./jobs";
+import { useJobsRead, useKept } from "./next/data";
 import { strideFacts } from "./notices";
 import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
@@ -226,9 +227,11 @@ export function StrideFrame() {
   const read = teamOn && home?.guildId === guild ? home : undefined;
   const games = useMemo(() => gamesAhead(read), [read]);
   // The slats of the bar: how many things wait. Film and drills are no duty.
+  const next = useJobsRead(read, answers.ops);
+  const [held] = useKept();
   const jobs = useMemo(
-    () => (read ? strideJobs(read, {}, read.now) : undefined),
-    [read],
+    () => (next.read ? strideJobs(next.read, held, next.now) : undefined),
+    [next.read, held, next.now],
   );
   const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
   const [noticesOpen, setNoticesOpen] = useState(false);
