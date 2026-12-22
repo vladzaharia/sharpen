@@ -724,6 +724,7 @@ const session = (
   status: sessionStatus({ startsAt }, pinned),
   reservations,
   walkups,
+  walkIns: [],
 });
 const skates = (name, hollow_id) => ({
   ...jersey(name),

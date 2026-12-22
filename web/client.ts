@@ -19,6 +19,15 @@ export type SharpeningEvents = {
   events: Rpc<"sharpeningSessions">;
 };
 export type EventRoster = Rpc<"eventRoster">;
+type BenchPair = { requestId: string; profileId: string; sessionId: string };
+/** `POST /api/profile-action`, what the bench does besides recording work. The note is at most 200 characters. */
+export type BenchAction = BenchPair &
+  (
+    | { action: "profile-undo"; completedAt: number }
+    | { action: "walkin-add"; hollow: string; note?: string }
+    | { action: "walkin-remove" }
+    | { action: "reservation-cancel"; slot: number }
+  );
 export type Server = Choice &
   Partial<StaffGrants> & {
     icon?: string | null;
