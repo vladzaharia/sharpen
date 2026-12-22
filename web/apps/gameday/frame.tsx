@@ -229,7 +229,7 @@ export function GameFrame({
           )}
         </div>
         {!information && (
-          <div className="app-dock gd-dock" data-tour-clear="">
+          <div className="app-dock gd-dock" data-tour-clear="" data-docked="">
             <Dock
               sync={sync}
               status={status}
