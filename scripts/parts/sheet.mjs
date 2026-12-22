@@ -145,6 +145,14 @@ export async function check({ page }) {
   const { width, height } = page.viewportSize();
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
 
+  // A layer that says no to Back has not closed.
+  await button(page, "Open sheet that stays").click();
+  const stays = dialog(page, "Stays");
+  await button(stays, "Press back").click();
+  await stays.getByRole("status").getByText("false", { exact: true }).waitFor();
+  await button(stays, "Done").click();
+  await gone(page);
+
   // Focus goes in, stays in and comes back.
   const more = button(page, "Open sheet with more on it");
   await more.press("Enter");
