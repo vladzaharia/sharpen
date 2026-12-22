@@ -156,7 +156,7 @@ async function checkGuideSearch(drawer) {
     ["Modal", "/docs/development/sharpen-ui/overlays#Modal"],
     ["DateField", "/docs/development/sharpen-ui/dates#DateField"],
     ["LayerProps"],
-    ["useChangeMotion"],
+    ["useChangeMotion", "/docs/development/sharpen-ui/motion#useChangeMotion"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
     ["drawer", "/docs/development/sharpen-ui/overlays#Sheet"],

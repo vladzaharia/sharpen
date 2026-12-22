@@ -210,8 +210,8 @@ async function client(options, ui, key) {
 }
 
 // A simple table is introduced in a hockey example but listed with other tables.
-// Group the runtime components by their packed module. Props, types, hooks
-// and utility functions stay in the full reference and in old bookmarks.
+// Group components and hooks by their packed module. Props, types and utility
+// functions stay in the full reference and in old bookmarks.
 async function directoryLinks(ui) {
   const documented = new Map(
     articles.flatMap(({ key, examples }) =>
