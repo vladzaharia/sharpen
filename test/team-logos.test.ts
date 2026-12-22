@@ -3,8 +3,8 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LEAGUE_NOT_OFFERED } from "../src/copy";
 import {
-  effectiveLogo,
   EMOJI_PLACES,
+  effectiveLogo,
   LOGO_UPLOADS_PER_DAY,
   type LogoPorts,
   TEAM_LOGOS_PER_SERVER,
@@ -12,7 +12,7 @@ import {
   uploadTeamLogo,
 } from "../src/core/team-logos";
 import type { Env } from "../src/env";
-import type { Actor } from "../src/model";
+import type { Actor } from "../src/settings";
 import { storeImage } from "../src/team/league/images";
 import { teamModule } from "../src/team/module";
 import type { Workshop } from "../src/workshop";
@@ -472,13 +472,9 @@ describe("team logo tiles", () => {
 });
 
 describe("logo places", () => {
-  const ports = (
-    instance: Workshop,
-    actor: Actor = admin,
-  ): LogoPorts => ({
+  const ports = (instance: Workshop, actor: Actor = admin): LogoPorts => ({
     state: async (teamId) => instance.logoState(actor, teamId),
-    store: (hash, bytes, mime) =>
-      instance.logoStore(actor, hash, bytes, mime),
+    store: (hash, bytes, mime) => instance.logoStore(actor, hash, bytes, mime),
     image: async (hash) => instance.logoImage(actor, hash),
     leagueImage: async () => null,
     used: async () => instance.logoUsed(actor),

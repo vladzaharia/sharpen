@@ -195,11 +195,11 @@ import {
   verifiedChannels,
 } from "./core/slots";
 import {
-  TeamLogos,
   freePlace,
   holdPlace,
   releaseLogo,
   reserveLogo,
+  TeamLogos,
 } from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
@@ -922,8 +922,7 @@ export class Workshop extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() =>
       labels.map(({ code, labelId }) => {
         let claimed = this.claim(code, guildId, labelId);
-        while (!claimed)
-          claimed = this.claim(newLabelCode(), guildId, labelId);
+        while (!claimed) claimed = this.claim(newLabelCode(), guildId, labelId);
         return claimed;
       }),
     );
@@ -5167,11 +5166,50 @@ export class Workshop extends DurableObject<Env> {
           },
     );
     if (poolId !== this.equipmentId()) return this.syncEquipment(guildId);
+    if (initial.removed) {
+      await this.leaveRemovedPool(guildId, poolId);
+      return this.syncEquipment(guildId);
+    }
     this.ctx.storage.kv.put("equipment-opened", poolId);
     if (!this.ctx.storage.kv.get("private-equipment-pool"))
       this.ctx.storage.kv.put("private-equipment-pool", poolId);
     await this.requireEquipmentDelivery();
     this.installEquipment(poolId, initial);
+  }
+  /** A pool of this server's own: the one it had, or an empty one when that is taken. */
+  private async ownPool(guildId: string, fresh: string, exclusive: boolean) {
+    const own =
+      this.ctx.storage.kv.get<string>("private-equipment-pool") ??
+      `private:${guildId}`;
+    if (
+      await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(guildId, exclusive)
+    )
+      return own;
+    const to = `equipment:${guildId}:${fresh}`;
+    await this.env.EQUIPMENT_POOLS.getByName(to).open(
+      guildId,
+      freshEquipment(false),
+    );
+    await this.env.EQUIPMENT_POOLS.getByName(to).claimOwn(guildId, exclusive);
+    return to;
+  }
+  /** The pool's owner disconnected this server. */
+  private async leaveRemovedPool(guildId: string, from: string) {
+    const to = await this.ownPool(guildId, crypto.randomUUID(), false);
+    // Another request may have started a move while the pool answered.
+    if (
+      from === this.equipmentId() &&
+      !this.ctx.storage.kv.get("equipment-link")
+    )
+      this.ctx.storage.kv.put("equipment-link", {
+        from,
+        to,
+        guildId,
+        sourceGuildId: guildId,
+        own: true,
+        phase: "attach",
+      });
+    await this.resumeEquipmentLink();
   }
   private async resumeEquipmentLink(): Promise<void> {
     const link = this.ctx.storage.kv.get<{
@@ -5188,15 +5226,19 @@ export class Workshop extends DurableObject<Env> {
     if (link.phase === "attach") {
       // A move persisted by an older Workshop may still have work in the departing pool.
       await this.requireEquipmentDelivery();
-      if (
-        !(await this.env.EQUIPMENT_POOLS.getByName(link.to).attach(
-          link.sourceGuildId,
-          link.guildId,
-        ))
-      ) {
+      const departing = this.env.EQUIPMENT_POOLS.getByName(link.from);
+      if (link.from !== link.to) await departing.leaving(link.guildId);
+      const joined = await this.env.EQUIPMENT_POOLS.getByName(link.to).attach(
+        link.sourceGuildId,
+        link.guildId,
+      );
+      if (joined !== true) {
+        if (link.from !== link.to) await departing.stay(link.guildId);
         this.ctx.storage.kv.delete("equipment-link");
         throw new InputError(
-          "The source server changed equipment pools. Choose it again.",
+          joined === "member"
+            ? "Choose the server that owns that equipment."
+            : "The source server changed equipment pools. Choose it again.",
         );
       }
       this.ctx.storage.transactionSync(() => {
@@ -5300,30 +5342,8 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "Confirm permanently leaving the shared equipment pool.",
           );
-        let to = source?.id;
-        if (!to) {
-          const own =
-            this.ctx.storage.kv.get<string>("private-equipment-pool") ??
-            `private:${guildId}`;
-          if (
-            await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(
-              guildId,
-              leaving,
-            )
-          )
-            to = own;
-          else {
-            to = `equipment:${guildId}:${requestId}`;
-            await this.env.EQUIPMENT_POOLS.getByName(to).open(
-              guildId,
-              freshEquipment(false),
-            );
-            await this.env.EQUIPMENT_POOLS.getByName(to).claimOwn(
-              guildId,
-              leaving,
-            );
-          }
-        }
+        const to =
+          source?.id ?? (await this.ownPool(guildId, requestId, leaving));
         if (from !== to) {
           this.ctx.storage.kv.put("equipment-link", {
             from,
@@ -5351,6 +5371,33 @@ export class Workshop extends DurableObject<Env> {
       }
     });
     if (result.error) throw new InputError(result.error);
+    return { saved: true };
+  }
+  /** The other servers using equipment this one owns, with their names, for its administrators. */
+  private async equipmentServers(actor: Actor, guildId?: string) {
+    if (!guildId || !isAdmin(actor, this.settings())) return [];
+    const ids = await this.env.EQUIPMENT_POOLS.getByName(
+      this.equipmentId(),
+    ).servers(guildId);
+    return Promise.all(
+      ids.map(async (id) => ({
+        id,
+        name:
+          (await this.env.WORKSHOPS.getByName(id).serverBrand())?.name ?? id,
+      })),
+    );
+  }
+  async detachEquipmentServer(actor: Actor, guildId: string, target: unknown) {
+    this.pauseRefusal();
+    if (!isAdmin(actor, this.settings()))
+      throw new InputError("Only server managers can connect equipment pools.");
+    if (typeof target !== "string" || !isSnowflake(target))
+      throw new InputError("Choose a connected server.");
+    await this.syncEquipment(guildId);
+    await this.env.EQUIPMENT_POOLS.getByName(this.equipmentId()).remove(
+      guildId,
+      target,
+    );
     return { saved: true };
   }
   async refreshEquipment(): Promise<void> {
@@ -8589,11 +8636,7 @@ export class Workshop extends DurableObject<Env> {
           access.administrator && setup.finished_at
             ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
             : [],
-        ...this.settingsFields(
-          actor,
-          settings,
-          await this.assignableRoles(guildId),
-        ),
+        ...(await this.managerFields(actor, guildId, settings)),
       };
     }
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
@@ -9377,6 +9420,24 @@ export class Workshop extends DurableObject<Env> {
         }
       }),
     ) as OwnValues;
+  }
+  private async managerFields(
+    actor: Actor,
+    guildId: string | undefined,
+    settings: Settings,
+  ) {
+    const fields = this.settingsFields(
+      actor,
+      settings,
+      await this.assignableRoles(guildId),
+    );
+    return {
+      ...fields,
+      equipment: {
+        ...fields.equipment,
+        connected: await this.equipmentServers(actor, guildId),
+      },
+    };
   }
   private settingsFields(
     actor: Actor,

@@ -1,11 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import {
-  LABELS_PER_DAY,
-  LABELS_PER_SERVER,
-  Profiles,
-} from "../src/profiles";
-import { guildId, workshop } from "./helpers";
+import { LABELS_PER_DAY, LABELS_PER_SERVER, Profiles } from "../src/profiles";
+import { guildId, namespace, workshop } from "./helpers";
 
 const seed = (sql: SqlStorage, count: number, createdAt: number) =>
   sql.exec(
@@ -36,7 +32,7 @@ describe("label limits", () => {
   });
 
   it("claims a batch in one call and keeps a code another server holds apart", async () => {
-    const registry = workshop("label-directory");
+    const registry = namespace().getByName("label-directory");
     const first = crypto.randomUUID();
     const second = crypto.randomUUID();
     const held = "0123456789AB";
@@ -49,6 +45,6 @@ describe("label limits", () => {
       { code: held, labelId: second },
     ]);
     expect(code).not.toBe(held);
-    expect(await registry.resolveLabel(code)).toBe(guildId);
+    expect(await registry.resolveLabel(code!)).toBe(guildId);
   });
 });
