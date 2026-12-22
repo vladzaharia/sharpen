@@ -20,6 +20,7 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
+import { MARKER_HEADER, markSession, startsSession } from "./accounts/marker";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
@@ -28,6 +29,7 @@ import { selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
+  heldSession,
   isDoubled,
   renewedCookies,
   type SignedIn,
@@ -1248,15 +1250,16 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    if (
-      response.status < 400 &&
-      secured.headers
-        .getSetCookie()
-        .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
-    ) {
+    if (response.status < 400 && startsSession(secured.headers)) {
       await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
     }
+    if (response.status !== 403)
+      markSession(
+        request.url,
+        secured.headers,
+        request.headers.has(MARKER_HEADER) && heldSession(request),
+      );
     // A refused request sets no cookie at all.
     renewedCookies(
       request,
@@ -1286,7 +1289,7 @@ export default {
     if (
       secured.headers
         .getSetCookie()
-        .some((c) => /^(?:__Secure-)?sharpen[._]session/.test(c)) &&
+        .some((c) => /^(?:__Secure-)?sharpen[._](?:session|marker)/.test(c)) &&
       !/(?=.*\bprivate\b)(?=.*\bno-store\b)/.test(
         secured.headers.get("Cache-Control") ?? "",
       )
