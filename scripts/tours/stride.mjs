@@ -303,8 +303,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await shot("reserve");
   await target(page, "player-reserve").click();
   await checkCue(page, "player-slot-time", "2 of 3");
-  const sheet = page.getByRole("dialog", { name: "Reserve slot", exact: true });
-  assert.equal(await sheet.locator(".coach").count(), 1);
+  assert.equal(await page.locator(".coach").count(), 1);
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await shot("hollow");
@@ -313,7 +312,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await finish(page);
-  await button(sheet, "Go back").click();
+  await button(page, "Go back").click();
 
   if (width === 390) {
     player.sharpening = sharpeningPayload(PINNED_NOW);

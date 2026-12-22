@@ -1,0 +1,544 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { History } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  Action,
+  Actions,
+  Button,
+  ConfirmDialog,
+  Failure,
+} from "../../../packages/ui/src";
+import { moduleOn } from "../../../src/core/module-registry";
+import { HOLLOW_CATALOG } from "../../../src/hollows";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import { playerPaths } from "../../routes";
+import { useFrame } from "../../shell/frame";
+import { useBackCloses } from "../../shell/layers";
+import { Place } from "../../shell/place";
+import { Touches } from "../../shell/side";
+import { Styles } from "../../shell/styles";
+import { useTourPlan } from "../../tour/context";
+import { usePageDetail } from "../../use-page-search";
+import { useWorkspace } from "../../workspace";
+import {
+  homeQuery,
+  type PlayerSharpening,
+  type Read,
+  type SharpeningReservation,
+  sharpeningQuery,
+} from "./api";
+import {
+  clock,
+  dayNumber,
+  GameClock,
+  monthName,
+  playerSearch,
+  useNow,
+  useWrite,
+  weekday,
+} from "./shared";
+import { SkateLogView } from "./skate-log-view";
+import { ChangeDeck } from "./skates/change";
+import {
+  bookable,
+  type Deck,
+  type Refusal,
+  type Sheet,
+  type Skates,
+  SkatesProvider,
+} from "./skates/context";
+import { Elsewhere, FormRefused } from "./skates/deck-parts";
+import { Bare, Hero } from "./skates/hero";
+import { HomeDeck } from "./skates/home";
+import { firstAsk, RequestDeck } from "./skates/request";
+import { ReserveDeck } from "./skates/reserve";
+import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
+import { type LogState, useSkateLog } from "./skates/use-skate-log";
+import styles from "./skates.css?url";
+import rest from "./skates-rest.css?url";
+
+const TITLE = "My skates";
+
+/** Below 1100 px the page itself holds all of it, and no "Details" is needed. */
+function Beside({ children }: { children: ReactNode }) {
+  const { pane } = useFrame();
+  if (!pane) return null;
+  return (
+    <Touches of="skates" title={TITLE}>
+      {children}
+    </Touches>
+  );
+}
+
+export function SharpeningPage() {
+  const { guild } = useWorkspace();
+  const query = useQuery({ ...sharpeningQuery(guild), retry: false });
+  const { data } = query;
+  return (
+    <>
+      <Styles href={styles} />
+      <Styles href={rest} />
+      {data ? (
+        <GameClock value={data.serverClock}>
+          <Loaded key={guild} data={data} />
+        </GameClock>
+      ) : query.isError ? (
+        <Unread
+          key={guild}
+          error={query.error}
+          retry={() => void query.refetch()}
+        />
+      ) : (
+        <>
+          <Place id="skates" title={TITLE} paint="steel" bare>
+            <Waiting />
+          </Place>
+          <Beside>
+            <EmptyStall />
+          </Beside>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The first read: the page's own shape, without its facts. */
+function Waiting() {
+  return (
+    <div className="stride-skates" role="status" aria-label="Loading">
+      <Bare paint="steel" />
+      <div className="stride-skates__deck is-home">
+        <ol className="stride-skates__laps" aria-hidden>
+          {["a", "b", "c", "d", "e", "f"].map((id) => (
+            <li key={id}>
+              <span>
+                <i />
+              </span>
+            </li>
+          ))}
+        </ol>
+        <i className="stride-skates__ghost is-line" />
+        <i className="stride-skates__ghost is-button" />
+      </div>
+    </div>
+  );
+}
+
+/** Cancels a slot. What the shop says no to stays in the question. */
+function CancelSlot({
+  slot,
+  open,
+  zone,
+  onClose,
+}: {
+  slot: SharpeningReservation;
+  /** The last read still lets me cancel it. */
+  open: boolean;
+  zone: string;
+  onClose: () => void;
+}) {
+  const { write, isBusy } = useWrite();
+  const [error, setError] = useState<Error>();
+  const at = slot.at ?? slot.startsAt;
+  const day = `${weekday(at, zone)} ${monthName(at, zone)} ${dayNumber(at, zone)}`;
+  const time = slot.at === null ? "" : `, ${clock(slot.at, zone)}`;
+  return (
+    <ConfirmDialog
+      title="Cancel your slot?"
+      confirm="Cancel slot"
+      cancel="Keep slot"
+      paint="snow"
+      busy={isBusy("cancel")}
+      disabled={!open}
+      onClose={onClose}
+      onConfirm={async () => {
+        setError(undefined);
+        const outcome = await write(
+          "cancel",
+          "cancel-reservation",
+          { sessionId: slot.sessionId, slot: slot.slot },
+          { inlineFailure: true, recheck: true, waitForRead: true },
+        );
+        if (outcome.ok) {
+          onClose();
+          outcome.notify("Slot cancelled");
+        } else if (outcome.kind === "failed" || outcome.kind === "changed")
+          setError(new Error(outcome.message));
+      }}
+    >
+      <p>
+        Slot {slot.slot}, {day}
+        {time}
+      </p>
+      {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
+      <FormRefused error={error} />
+    </ConfirmDialog>
+  );
+}
+
+/** Refusals that a fresh read does not show, by the words the shop answers with. */
+const ENDED: Record<string, string> = {
+  "Your sharpening for this event is already recorded.": "Sharpened",
+  "Offer ended": "Offer ended",
+};
+
+/** The log and its forms over the page. A shortcut names what is to be opened,
+    and the open list has an address, so Back and Forward find it. */
+function useLogLayer(log: LogState) {
+  const { guild } = useWorkspace();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const detail = usePageDetail("skates");
+  const search = useSearch({ strict: false }) as {
+    skates?: string;
+    pair?: string;
+  };
+  const navigate = useNavigate();
+  const shortcut: Sheet | null =
+    search.skates === "history"
+      ? { is: "log" }
+      : search.skates === "log"
+        ? log.log?.pairs.length
+          ? { is: "skate", pairId: search.pair }
+          : { is: "pair", next: "skate" }
+        : null;
+  return {
+    shown: sheet ?? (log.status === "ready" ? shortcut : null),
+    open: (next: Sheet) => {
+      if (next.is !== "log") return setSheet(next);
+      setSheet(null);
+      detail.open("history");
+    },
+    /** A form saved: back to the list it was opened from, or closed. */
+    done: () => (search.skates === "history" ? setSheet(null) : close()),
+    close,
+  };
+  function close() {
+    setSheet(null);
+    if (!search.skates) return;
+    if (search.skates === "history") detail.close();
+    else
+      void navigate({
+        to: playerPaths.sharpening,
+        search: playerSearch(guild),
+        replace: true,
+        resetScroll: false,
+      });
+  }
+}
+
+/** The first read failed. The log is on this device, so it stays usable. */
+function Unread({ retry, error }: { retry: () => void; error: Error }) {
+  const { guild } = useWorkspace();
+  const log = useSkateLog();
+  const layer = useLogLayer(log);
+  const [held, hold] = useState<string>();
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const pairs = log.log?.pairs ?? [];
+  const pairId = (pairs.find(({ id }) => id === held) ?? pairs[0])?.id;
+  const nothing = () => {};
+  const skates: Skates = {
+    data: {
+      csrf: "",
+      guildId: guild,
+      viewer: { discordId: "" },
+      registered: true,
+      saved: null,
+      current: null,
+      hollows: [],
+      sessions: [],
+      reservations: [],
+      requests: [],
+      history: [],
+      timeZone: DEFAULT_TIMEZONE,
+      now,
+    },
+    now,
+    zone: DEFAULT_TIMEZONE,
+    log,
+    pairId,
+    hold,
+    booked: [],
+    sessions: [],
+    available: [],
+    onSkates: null,
+    want: "",
+    setWant: nothing,
+    told: "",
+    setTold: nothing,
+    games: new Map(),
+    deck: { is: "home" },
+    go: nothing,
+    refusal: null,
+    setRefusal: nothing,
+    open: layer.open,
+    cancel: nothing,
+  };
+  return (
+    <SkatesProvider value={skates}>
+      <Place id="skates" title={TITLE} paint="accent" bare>
+        <div className="stride-skates">
+          <Bare paint="accent" />
+          <Failure error={error} retry={retry} />
+          {log.log && (
+            <>
+              <div className="stride-skates__deck is-home">
+                <Button
+                  variant="primary"
+                  size="big"
+                  wide
+                  onClick={() =>
+                    layer.open(
+                      pairs.length
+                        ? { is: "skate" }
+                        : { is: "pair", next: "skate" },
+                    )
+                  }
+                >
+                  Log a skate
+                </Button>
+                <Actions>
+                  <Action
+                    sign={<History aria-hidden />}
+                    onClick={() => layer.open({ is: "log" })}
+                  >
+                    Skate log
+                  </Action>
+                </Actions>
+              </div>
+              <div className="stride-skates__page">
+                <EverythingElse />
+              </div>
+            </>
+          )}
+        </div>
+      </Place>
+      <Beside>
+        <Stall />
+        {log.log && <EverythingElse />}
+      </Beside>
+      {layer.shown && log.log && (
+        <SkateLogView {...layer} sheet={layer.shown} />
+      )}
+    </SkatesProvider>
+  );
+}
+
+function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
+  const [ended, setEnded] = useState<Record<string, string>>({});
+  const data = useMemo(
+    () => ({
+      ...read,
+      sessions: read.sessions.map((session) => ({
+        ...session,
+        ended: ended[session.id],
+      })),
+    }),
+    [read, ended],
+  );
+  const { guild } = useWorkspace();
+  const teamOn = moduleOn(useWorkspace(), "team");
+  const now = useNow(data.serverClock, 30_000);
+  const zone = data.timeZone;
+  const log = useSkateLog(read);
+  const layer = useLogLayer(log);
+  const home = useQuery({
+    ...homeQuery(guild),
+    retry: false,
+    enabled: teamOn,
+  }).data;
+  const [held, hold] = useState<string>();
+  const [deck, setDeck] = useState<Deck>({ is: "home" });
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
+    null,
+  );
+  const current = data.current?.id ?? null;
+  const [picked, setWant] = useState<string>();
+  const [told, setTold] = useState("");
+  const [asked, setAsking] = useState("");
+  const available = useMemo(
+    () =>
+      HOLLOW_CATALOG.filter(({ id }) =>
+        data.hollows.some((hollow) => hollow.available && hollow.id === id),
+      ),
+    [data.hollows],
+  );
+  const booked = [...data.reservations].sort(
+    (a, b) => (a.at ?? a.startsAt) - (b.at ?? b.startsAt),
+  );
+  const sessions = data.sessions
+    .map((session) => (teamOn ? session : { ...session, game: null }))
+    .filter(
+      ({ id, mine }) =>
+        !mine && !booked.some(({ sessionId }) => sessionId === id),
+    )
+    .sort((a, b) => a.startsAt - b.startsAt);
+  const games = useMemo(
+    () =>
+      new Map(
+        [
+          home?.lastGame,
+          home?.hero?.game,
+          ...(home?.stream ?? []).map((item) =>
+            item.kind === "game" ? item.game : null,
+          ),
+        ]
+          .filter((game) => !!game)
+          .map((game) => [game.id, game]),
+      ),
+    [home],
+  );
+  const pairs = log.log?.pairs ?? [];
+  const pairId = (pairs.find(({ id }) => id === held) ?? pairs[0])?.id;
+
+  const go = useCallback((next: Deck) => setDeck(next), []);
+  // Each deck begins at the blade it is about.
+  useLayoutEffect(() => {
+    if (deck.is !== "home") window.scrollTo(0, 0);
+  }, [deck.is]);
+  useBackCloses(deck.is !== "home", () => go({ is: "home" }));
+
+  const skates: Skates = {
+    data: teamOn
+      ? data
+      : {
+          ...data,
+          sessions: data.sessions.map((session) => ({
+            ...session,
+            game: null,
+          })),
+        },
+    now,
+    zone,
+    log,
+    pairId,
+    hold,
+    booked,
+    sessions,
+    available,
+    onSkates: current,
+    want: picked ?? data.saved?.id ?? current ?? "",
+    setWant,
+    told,
+    setTold,
+    games,
+    deck,
+    go: (next) => {
+      // A slot that is changed starts from its own hollow.
+      if (next.is === "change" && next.slot) setWant(next.slot.hollowId);
+      if (next.is === "home") setWant(undefined);
+      setRefusal(null);
+      go(next);
+    },
+    refusal,
+    setRefusal: (next) => {
+      const why = next && ENDED[next.words];
+      if (why && next.session)
+        setEnded((was) => ({ ...was, [next.session as string]: why }));
+      setRefusal(next);
+    },
+    open: layer.open,
+    cancel: setCancelling,
+  };
+  const asking = asked || firstAsk(skates);
+
+  const existing = data.reservations.find(
+    ({ canChange, canCancel }) => canChange || canCancel,
+  );
+  const opening =
+    !existing && available.length
+      ? sessions.find((session) => bookable(session, now))
+      : undefined;
+  useTourPlan(
+    "strideSlot",
+    !data.registered
+      ? { steps: [] }
+      : existing
+        ? {
+            subject: existing.sessionId,
+            steps: [
+              existing.canChange && existing.canCancel
+                ? "player-reservation"
+                : existing.canChange
+                  ? "player-change-only"
+                  : "player-cancel-only",
+            ],
+          }
+        : opening && (deck.is !== "reserve" || deck.sessionId === opening.id)
+          ? {
+              subject: opening.id,
+              steps: [
+                "player-reserve",
+                "player-slot-time",
+                "player-slot-hollow",
+              ],
+            }
+          : { steps: [] },
+  );
+
+  // What the shop says now, when a refusal brought a fresh read.
+  const mine =
+    cancelling &&
+    booked.find(
+      ({ sessionId, slot }) =>
+        sessionId === cancelling.sessionId && slot === cancelling.slot,
+    );
+  return (
+    <SkatesProvider value={skates}>
+      <Place id="skates" title={TITLE} paint="accent" bare>
+        <div className="stride-skates">
+          <Hero asking={asking} />
+          {deck.is === "home" &&
+            (log.status === "broken" || log.status === "stale") && (
+              <Failure
+                error={
+                  new Error(
+                    log.status === "broken"
+                      ? "Can’t open the skate log on this device."
+                      : "Couldn’t update the skate log.",
+                  )
+                }
+                retry={log.retry}
+              />
+            )}
+          {deck.is === "home" && <HomeDeck />}
+          {deck.is === "reserve" && <ReserveDeck sessionId={deck.sessionId} />}
+          {deck.is === "change" && (
+            <ChangeDeck sessionId={deck.sessionId} slot={deck.slot} />
+          )}
+          {deck.is === "request" && (
+            <RequestDeck hollow={asking} setHollow={setAsking} />
+          )}
+          {deck.is === "home" && (
+            <div className="stride-skates__page">
+              <PageRows />
+              <EverythingElse />
+            </div>
+          )}
+        </div>
+      </Place>
+      <Beside>
+        <Stall />
+        <EverythingElse />
+      </Beside>
+      {cancelling && (
+        <CancelSlot
+          slot={mine ?? cancelling}
+          open={Boolean(mine?.canCancel)}
+          zone={zone}
+          onClose={() => setCancelling(null)}
+        />
+      )}
+      {layer.shown && log.log && (
+        <SkateLogView {...layer} sheet={layer.shown} />
+      )}
+    </SkatesProvider>
+  );
+}
