@@ -383,6 +383,40 @@ try {
       `The confirm page is wider than the viewport at ${width}`,
     );
     await shot("link-confirm");
+    // The address is what is being agreed to: none of it may be cut off.
+    const endless = `${"skater".repeat(10)}@${"rink".repeat(12)}.${"club".repeat(12)}.example.com`;
+    const agreed = await linkConfirmPage(
+      endless,
+      "Skater",
+      "check",
+      NEXT,
+      origin,
+    ).text();
+    await page.route(`${origin}/auth/link`, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: agreed }),
+    );
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`${origin}/auth/link`);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    assert.deepEqual(
+      await page.locator(".auth-about bdi").evaluate((address) => {
+        const box = address.parentElement;
+        const cut = [...address.getClientRects()].some(
+          (line) => line.left < 0 || line.right > innerWidth,
+        );
+        return {
+          cut,
+          clipped:
+            box.scrollWidth > box.clientWidth ||
+            box.scrollHeight > box.clientHeight,
+        };
+      }),
+      { cut: false, clipped: false },
+      "Part of the address is hidden",
+    );
+    await page.setViewportSize({ width, height: 900 });
     await page.unroute(`${origin}/auth/link`);
     await context.clearCookies();
 

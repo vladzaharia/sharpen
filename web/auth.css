@@ -101,9 +101,21 @@
   letter-spacing: -0.02em;
   text-decoration: none;
 }
-.auth .site-lockup > img {
+.auth .site-lockup > svg {
   inline-size: 26px;
   block-size: 26px;
+}
+.auth .site-lockup path:last-child {
+  fill: var(--cloth);
+}
+/* On a light page the header is already the cloth. */
+[data-scheme="light"] .auth .site-lockup path:last-child {
+  fill: currentColor;
+}
+@media (forced-colors: active) {
+  .auth .site-lockup path:last-child {
+    fill: currentColor;
+  }
 }
 .auth .site-top .theme-trigger {
   flex: none;
@@ -840,12 +852,10 @@
   background: var(--raised);
 }
 .auth-about {
-  overflow: hidden;
   margin: 0;
   color: var(--muted);
   text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 /* What else you can do here: a sign over its word. */
 .auth-acts {
@@ -947,7 +957,7 @@
   .auth .site-lockup {
     font-size: 1.375rem;
   }
-  .auth .site-lockup > img {
+  .auth .site-lockup > svg {
     inline-size: 28px;
     block-size: 28px;
   }

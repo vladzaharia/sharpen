@@ -578,7 +578,9 @@ describe("script-free theme picker", () => {
     expect(html).toContain(
       'type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg"',
     );
-    expect(html).toContain(`<img src="${interfaceMark("auth", "team-light")}"`);
+    expect(html).toContain(
+      '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">',
+    );
     expect(html).toContain(emblem({ app: "gameday" }));
     expect(html).not.toContain("/app-icons/gameday/editions/");
     expect(html.match(/<script[^>]*>/g)).toEqual([

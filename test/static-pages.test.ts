@@ -65,9 +65,13 @@ describe("static and access pages", () => {
       );
       const entry = html === signIn;
       const header = entry ? "site-top" : "app-header";
-      const mark = entry ? "auth" : "launcher";
       expect(html).toContain(`<header class="${header}">`);
-      expect(html).toContain(`href="/"><img src="/app-icons/${mark}/snow.svg"`);
+      // The sign-in lock is drawn in the page, so it can take the cloth's colour.
+      expect(html).toContain(
+        entry
+          ? 'href="/"><svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
+          : 'href="/"><img src="/app-icons/launcher/snow.svg"',
+      );
       if (!entry) {
         expect(html).toContain('href="/docs"');
         expect(html).toMatch(/<title>[^<]+ · Sharpen<\/title>/);
@@ -114,7 +118,10 @@ describe("demo account sign-in", () => {
     async (path, host, action) => {
       const next = `${path}?view=all&filter=">`;
       const html = await signInPage(next, undefined, host).text();
-      expect(html).not.toContain("<script");
+      // The form posts by itself; the one script only adds to it.
+      expect(html.match(/<script[^>]*>/g)).toEqual([
+        '<script defer src="/entry/sign-in.js">',
+      ]);
       expect(html).toMatch(
         /Continue with Discord[\s\S]+<form class="stack sign-in-form"/,
       );
@@ -138,8 +145,8 @@ describe("demo account sign-in", () => {
     expect(html).toMatch(
       /type="password" name="password" autocomplete="current-password"[^>]* required/,
     );
-    expect(html).toContain(
-      'id="sign-in-error" role="alert">Incorrect email or password.',
+    expect(html).toMatch(
+      /id="sign-in-error" role="alert">(<svg[\s\S]*?<\/svg>)?<span>Incorrect email or password\./,
     );
     expect(html).not.toMatch(/<input [^>]*type="password"[^>]*value=/);
     expect(html).toContain(`action="${auth}/signin"`);

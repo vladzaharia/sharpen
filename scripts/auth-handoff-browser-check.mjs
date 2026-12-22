@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { interfaceMark } from "../src/core/app-icons.ts";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { authUrl, publicUrl } from "../src/hosts.ts";
 import { handoffPage } from "../src/web-routes.ts";
@@ -59,13 +58,26 @@ async function checkEntry(browser, origin) {
       assert.ok(await drawn());
       const screen = await page.evaluate(() => ({
         title: document.querySelector("h1").textContent.trim(),
-        mark: document.querySelector(".site-lockup img").getAttribute("src"),
+        mark: (() => {
+          const lock = document.querySelector(".site-lockup");
+          const probe = lock.appendChild(document.createElement("i"));
+          probe.style.color =
+            document.documentElement.dataset.scheme === "light"
+              ? "inherit"
+              : "var(--cloth)";
+          const worn = getComputedStyle(probe).color;
+          probe.remove();
+          return getComputedStyle(lock.querySelector("path:last-child"))
+            .fill === worn
+            ? "worn"
+            : "not worn";
+        })(),
         app: document.documentElement.dataset.app,
         theme: document.documentElement.dataset.theme,
       }));
       assert.deepEqual(screen, {
         title: `Sign in to ${APP_NAMES[app]}`,
-        mark: interfaceMark("auth", choice),
+        mark: "worn",
         app,
         theme: choice,
       });
@@ -89,7 +101,14 @@ export async function checkAuthHandoff(browser, origin) {
   const target = new URL(next, origin).href;
   const entry = `${origin}/signin?next=${encodeURIComponent(next)}`;
   const handoff = `${origin}/auth/continue`;
-  for (const mode of ["sewn", "continue", "reduce", "no script", "blocked"]) {
+  for (const mode of [
+    "sewn",
+    "continue",
+    "reduce",
+    "no script",
+    "blocked",
+    "theme",
+  ]) {
     const small = mode === "continue";
     const body = await handoffPage(
       {
@@ -146,7 +165,21 @@ export async function checkAuthHandoff(browser, origin) {
       policy = response.headers()["content-security-policy"];
       assert.match(policy, /script-src 'self'/);
       await page.goto(handoff, { waitUntil: "commit" });
-      if (mode === "sewn") {
+      const theme = page.getByRole("button", { name: "Theme picker" });
+      if (mode === "no script" || mode === "blocked")
+        assert.equal(await theme.isVisible(), false);
+      if (mode === "theme") {
+        await theme.click();
+        await page.clock.fastForward(5000);
+        assert.equal(page.url(), handoff, "The open picker did not hold");
+        await page.locator('#theme-picker [value="lime"]').click();
+        // A refused post would leave no cookie behind.
+        await page.waitForURL(target);
+        const cookies = await page.context().cookies();
+        assert.ok(cookies.some(({ value }) => value === "lime"));
+      } else if (mode === "sewn") {
+        // The sheet holds the animations, so wait for it before reading them.
+        await page.waitForLoadState("load");
         await page.locator(".auth-back .twill-thread").last().waitFor();
         const frames = await page.evaluate(() => {
           const sewn = document.querySelector(".auth-back");

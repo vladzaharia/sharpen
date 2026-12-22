@@ -51,6 +51,7 @@ import {
   APP_NAMES,
   type Product,
 } from "./core/app-names.ts";
+import { markPaths } from "./core/clean-mark.ts";
 import {
   availableEditions,
   editionNames,
@@ -225,8 +226,7 @@ export function shell({
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
   // A step that went wrong keeps the header it had.
-  const settings =
-    customize && !onward && (status === 200 || themeAction !== undefined);
+  const settings = customize && (status === 200 || themeAction !== undefined);
   const hint = art.identity?.jersey ?? jerseyHint;
   const jersey = chooseJersey(hint);
   const team = jersey
@@ -262,7 +262,7 @@ export function shell({
     brand === "auth" && !stage
       ? 'Sharpen <span class="entry-auth">Auth</span>'
       : "Sharpen";
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}</span></a>${stage ? "" : entryServer(server)}${settings ? themeButton : ""}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}">${stage ? stageLock : `<img src="${logo}" alt="" width="30" height="30">`}<span>${name}</span></a>${stage ? "" : entryServer(server)}${settings ? (onward ? waitingThemeButton : themeButton) : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
   const body = stage
@@ -340,6 +340,10 @@ function accessPalettes() {
 export const accessThemeStyles = accessPalettes();
 
 const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("shirt")}<span>Theme</span></button>`;
+/** It opens once handoff.js can save a choice; until then the page only leaves. */
+const waitingThemeButton = themeButton.replace("<button ", "<button hidden ");
+/** The lock, drawn in the page so its shackle can take the cloth's colour. */
+const stageLock = `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">${markPaths("auth", "currentColor", "currentColor")}</svg>`;
 
 function themePicker(theme: Theme, action?: string) {
   const button = (value: Theme) => {
@@ -810,6 +814,7 @@ export function handoffPage(
     theme,
     identity,
     onward,
+    themeAction: publicUrl("/signin", origin),
     stage: {
       step: "handoff",
       lines: [],

@@ -111,7 +111,12 @@ describe("brand mark", () => {
         ).text(),
       ],
     ] as const) {
-      expect(html).toContain(`src="${interfaceMarkPath(app, "snow")}"`);
+      // The sign-in stage draws its lock in the page; the older frame links it.
+      expect(html).toContain(
+        html.includes('class="auth-stage"')
+          ? '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
+          : `src="${interfaceMarkPath(app, "snow")}"`,
+      );
       expect(html).toContain(`href="/app-icons/${app}/favicon.svg"`);
       expect(html).toContain(`href="/app-icons/${app}/16.png"`);
       expect(html).toContain(`href="/app-icons/${app}/32.png"`);

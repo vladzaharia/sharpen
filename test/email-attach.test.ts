@@ -5,6 +5,7 @@ import { LINK_COOKIE } from "../src/accounts/link";
 import { addEmail } from "../src/accounts/self-routes";
 import { HANDOFF_PATH } from "../src/auth";
 import { EMAIL_ALREADY, EMAIL_TAKEN, LINK_EXPIRED } from "../src/copy";
+import { linkEmailTitle } from "../src/copy.ts";
 import type { Env } from "../src/env";
 import { fakeDiscord } from "./fakes/discord";
 import { fakeMail } from "./fakes/mail";
@@ -217,7 +218,7 @@ describe("attaching an unknown email after Discord", () => {
     const confirm = await fetchAuth("/auth/link", asked.jar);
     const html = await confirm.text();
     expect(confirm.status).toBe(200);
-    expect(html).toContain(`Link ${address} to skater?`);
+    expect(html).toContain(linkEmailTitle(address, "skater"));
     expect(confirm.headers.get("Cache-Control")).toContain("no-store");
     const csrf = hidden(html, "csrf");
     expect(csrf).not.toBe("");

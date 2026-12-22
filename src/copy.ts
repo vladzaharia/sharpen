@@ -1784,7 +1784,7 @@ export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
 export const EMAIL_INVALID = "Enter an email address.";
-export const CODE_WRONG = "That code didn’t work.";
+export const CODE_WRONG = "That code didn’t work. Check it.";
 export const CODE_EXPIRED = "That code has expired.";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";

@@ -528,7 +528,9 @@ describe("sign-in screen", () => {
       `<h1 class="auth-big"><span>Sign in</span> <span>to ${name}</span></h1>`,
     );
     expect(html).toContain('class="site-lockup"');
-    expect(html).toContain('src="/app-icons/auth/snow.svg"');
+    expect(html).toContain(
+      '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">',
+    );
     expect(html).toContain(`data-app="${app}"`);
     expect(html).toContain(
       `href="/auth/discord?next=${encodeURIComponent(path)}"`,
@@ -589,9 +591,12 @@ describe("sign-in screen", () => {
     expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
     expect(html).not.toContain("Sign in to Sharpen");
     const links = [
-      ...html.matchAll(
-        /<a [^>]*href="([^"]+)"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g,
-      ),
+      // The header's lockup is checked with the header.
+      ...html
+        .replace(/<a class="site-lockup"[\s\S]*?<\/a>/, "")
+        .matchAll(
+          /<a [^>]*href="([^"]+)"[^>]*>(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g,
+        ),
     ].map((match) => [match[2], match[1]]);
     expect(links).toEqual([
       ["Skip to content", "#main"],
