@@ -46,7 +46,7 @@ export const examples = [
       Stack:
         "Pass label, open, onOpen and Blocks. onOpen receives the id of the pressed line, or null when the open one is pressed. Set leaving to say how the open job goes.",
       Block:
-        "Set id, paint, shut and children. opened replaces its line while it is open. pinned keeps it above the open job. The last child stands at the foot.",
+        "Set id, paint, shut and children. opened replaces its line while it is open. pinned keeps it above the open job. cover puts a picture under its line. The last child stands at the foot.",
       Poster:
         "lines holds one or two short lines, which fill the width. Add lede above, aside in the corner, cap for a share of the screen height or width for a share of the block.",
       Fill: "Set ratio to the width of the drawing divided by its height. Set small when it still reads at 110 pixels. It is left out when there is no room.",
@@ -58,6 +58,24 @@ export const examples = [
       Line: "The words of a line: name, with an optional sign, fact and art.",
       PosterProps: "Props for Poster.",
       StackProps: "Props for Stack.",
+    },
+  },
+  {
+    id: "game-picture",
+    title: "Two teams and a net",
+    file: "GamePicture.tsx",
+    usage:
+      "Give a Block a picture with cover: its line then lies over the picture in white. The rest of the block follows below.",
+    api: {
+      FaceOff:
+        "Pass home, away and what stands on the seam as children: a Clock, a score or a word. White is written on both halves, so a team in a light color wears its second one. Set fresh when the game was not there before.",
+      Net: "Pass what is in the net as children: a paragraph with a number in b, a Clock or a Sweater. ice holds one link or line in front of it. The net takes the height that is left in its block.",
+    },
+    types: {
+      FaceOffProps: "Props for FaceOff.",
+      FaceOffTeam:
+        "A name, one or two six-digit hex colors as team and second, and a crest.",
+      NetProps: "Props for Net.",
     },
   },
   {
