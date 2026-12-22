@@ -203,6 +203,19 @@ function seat(viewport: HTMLElement) {
       viewport.toggleAttribute("data-above", above);
     }
   }
+  // A page's own actions stay reachable: the receipt stands on top of them.
+  const dock = document.querySelector(".app-dock")?.getBoundingClientRect();
+  if (
+    !viewport.style.insetBlockEnd &&
+    dock?.height &&
+    dock.top < rest.bottom &&
+    dock.bottom > rest.top &&
+    dock.left < rest.right &&
+    dock.right > rest.left
+  ) {
+    bottom = dock.top;
+    viewport.style.insetBlockEnd = `${Math.max(0, innerHeight - bottom)}px`;
+  }
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
