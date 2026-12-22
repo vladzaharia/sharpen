@@ -933,7 +933,7 @@ export const motion: Record<string, Pair> = {
       asset: "scout4-avoid",
     },
     watch:
-      "Their first forechecker closes on the retriever while the second cuts off the defending centre.",
+      "Their first forechecker closes on the retriever while the second cuts off the defending center.",
     counter:
       "Check up the wall over your shoulder. Curl below the hash marks and call if open.",
     fallback: "If both lanes close, the retriever turns back.",
@@ -1476,19 +1476,19 @@ export const motion: Record<string, Pair> = {
       duration: 6,
       beats: [
         "Their defender has the puck deep with a forward moving up the wall.",
-        "The high forward slows at centre while the puck is still moving.",
+        "The high forward slows at center while the puck is still moving.",
         "Both defenders are deep and their high outlet is still in neutral ice.",
       ],
       markerScale: 0.86,
       asset: "scout7-avoid",
     },
     watch:
-      "Their defender clears from their side of centre and sends a forward after the puck.",
+      "Their defender clears from their side of center and sends a forward after the puck.",
     counter:
       "Stay above both defenders until recovery or a whistle. Give the retriever an outlet.",
     fallback:
       "Stay in support until the puck is recovered or you hear a whistle.",
-    opportunity: "long clears from behind centre",
+    opportunity: "long clears from behind center",
     drill: 1,
     transfer:
       "Practise the outlet after recovery. Use the short pass when clear.",
@@ -1548,7 +1548,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "A carries below the goal line as B moves to the far side of the slot.",
         "Hold the near post until the puck leaves A’s stick.",
-        "Stop between the puck on B’s blade and net centre.",
+        "Stop between the puck on B’s blade and net center.",
       ],
       asset: "d7-show",
     },
@@ -1739,7 +1739,7 @@ export const motion: Record<string, Pair> = {
         ],
       },
       beats: [
-        "Line up between the upper cone and net centre.",
+        "Line up between the upper cone and net center.",
         "Stop on the lower cone’s line at the same depth.",
         "Return along the same track to the first angle.",
       ],
@@ -1791,7 +1791,7 @@ export const motion: Record<string, Pair> = {
         ],
       },
       beats: [
-        "Line up between the upper cone and net centre.",
+        "Line up between the upper cone and net center.",
         "G drifts back toward the goal line on the way across.",
         "G finishes two and a half feet closer to the goal line.",
       ],
@@ -1843,7 +1843,7 @@ export const motion: Record<string, Pair> = {
         ],
       },
       beats: [
-        "A has one puck in the high slot with G centred at the crease edge.",
+        "A has one puck in the high slot with G centered at the crease edge.",
         "Steer the rebound wide toward the near corner.",
         "Follow the puck toward the corner. Seal the near post only when it goes below the line.",
       ],
@@ -1887,7 +1887,7 @@ export const motion: Record<string, Pair> = {
         ],
       },
       beats: [
-        "A has one puck in the high slot with G centred at the crease edge.",
+        "A has one puck in the high slot with G centered at the crease edge.",
         "The rebound heads back toward the shooter.",
         "The puck stays loose in the slot between G and A.",
       ],
@@ -2049,7 +2049,7 @@ export const motion: Record<string, Pair> = {
       ],
       decision: 75,
       duration: 5,
-      title: "Bring each touch back to centre",
+      title: "Bring each touch back to center",
       tracks: {
         A: [59, 29.85],
         p: [
@@ -2078,7 +2078,7 @@ export const motion: Record<string, Pair> = {
       },
       beats: [
         "Start the puck midway between the cones and move it left.",
-        "After crossing centre, turn the puck back just inside the right cone.",
+        "After crossing center, turn the puck back just inside the right cone.",
         "Finish at the starting point with both skates still.",
       ],
       puckTrail: 31,
@@ -2118,7 +2118,7 @@ export const motion: Record<string, Pair> = {
         ],
       },
       beats: [
-        "Start at centre and take the puck left first.",
+        "Start at center and take the puck left first.",
         "The next push sends the puck past the right cone.",
         "The puck keeps sliding away from the starting point.",
       ],
@@ -2372,7 +2372,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Start between the cones and circle the left one.",
         "The puck turns back inside the right cone.",
-        "The puck returns to centre after circling only one cone.",
+        "The puck returns to center after circling only one cone.",
       ],
       puckTrail: 55,
       asset: "d9-avoid",
@@ -2927,7 +2927,7 @@ export const motion: Record<string, Pair> = {
       },
       beats: [
         "Start with the puck beside you in line with the gap.",
-        "Send the puck through the centre of the gate.",
+        "Send the puck through the center of the gate.",
         "Let the pass travel into the clear lane beyond the gate.",
       ],
       asset: "d12-show",
@@ -2957,7 +2957,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Start from the same spot beside the puck.",
         "The pass travels outside the left cone.",
-        "The puck keeps moving away from the centre of the lane.",
+        "The puck keeps moving away from the center of the lane.",
       ],
       asset: "d12-avoid",
     },
@@ -3213,8 +3213,8 @@ export const motion: Record<string, Pair> = {
     watch:
       "One forechecker stays high near the blue line while the other closes on the wall.",
     counter:
-      "Check over your shoulder before pickup. Pass low to our centre if the lane is clear.",
-    fallback: "If they cover the centre, use the wall only when it opens.",
+      "Check over your shoulder before pickup. Pass low to our center if the lane is clear.",
+    fallback: "If they cover the center, use the wall only when it opens.",
     opportunity: "retrievals against a high forechecker",
     drill: 1,
     transfer: "Play A. Pass when B curls into a clear lane.",
@@ -3287,8 +3287,8 @@ export const motion: Record<string, Pair> = {
       title: "Pass below the high checker",
       beats: [
         "One checker holds near the blue line as the other cuts toward the wall.",
-        "Our centre curls below the dot into a clear passing lane.",
-        "The centre takes the pass in stride and turns toward the open wall.",
+        "Our center curls below the dot into a clear passing lane.",
+        "The center takes the pass in stride and turns toward the open wall.",
       ],
       asset: "scout8-show",
     },
@@ -3369,9 +3369,9 @@ export const motion: Record<string, Pair> = {
   },
   scout9: {
     watch:
-      "Their centre curls below the faceoff dot to offer a short pass on retrievals.",
+      "Their center curls below the faceoff dot to offer a short pass on retrievals.",
     counter:
-      "Let our first forward pressure the puck. Keep your blade flat across the pass to their centre.",
+      "Let our first forward pressure the puck. Keep your blade flat across the pass to their center.",
     fallback: "Shift wide once the pass goes to the wall.",
     opportunity: "opponent puck retrievals",
     drill: 32,
@@ -3449,9 +3449,9 @@ export const motion: Record<string, Pair> = {
       },
       title: "Cover the low pass",
       beats: [
-        "Their centre swings low as the defender turns out of the corner.",
+        "Their center swings low as the defender turns out of the corner.",
         "Hold between the dots as the first forward angles toward the boards.",
-        "Our second forward cuts off the pass before it reaches the centre.",
+        "Our second forward cuts off the pass before it reaches the center.",
       ],
       asset: "scout9-show",
     },
@@ -3528,14 +3528,14 @@ export const motion: Record<string, Pair> = {
       },
       title: "Send both forwards to the wall",
       beats: [
-        "Their centre swings low as the defender turns out of the corner.",
+        "Their center swings low as the defender turns out of the corner.",
         "Our second forward follows the first toward the wall.",
-        "Their centre receives between the circles with both forwards wide.",
+        "Their center receives between the circles with both forwards wide.",
       ],
       asset: "scout9-avoid",
     },
     transfer:
-      "Move the gate to the low centre’s lane. B stays still to pass. A waits for release, then steps toward the gate.",
+      "Move the gate to the low center’s lane. B stays still to pass. A waits for release, then steps toward the gate.",
   },
   scout10: {
     watch:
@@ -3543,7 +3543,7 @@ export const motion: Record<string, Pair> = {
     counter:
       "Shorten your backward pushes as they slow. Hold the inside lane and call out the trailer.",
     fallback:
-      "If our centre cannot cover the trailer, protect the middle and let the carrier stay wide.",
+      "If our center cannot cover the trailer, protect the middle and let the carrier stay wide.",
     opportunity: "entry attempts",
     drill: 25,
     show: {
@@ -3608,7 +3608,7 @@ export const motion: Record<string, Pair> = {
       title: "Match the delay",
       beats: [
         "The wide carrier slows near the blue line as the trailer comes up the middle.",
-        "Slow your retreat as our centre picks up the trailer.",
+        "Slow your retreat as our center picks up the trailer.",
         "Stay inside the carrier as the rush speeds up again.",
       ],
       asset: "scout10-show",
@@ -4101,7 +4101,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Two forecheckers head for one corner as the puck runs around the boards.",
         "With both checkers committed, use the clear lane behind the net on a call.",
-        "Our partner collects on the far side while our centre covers the front.",
+        "Our partner collects on the far side while our center covers the front.",
       ],
       asset: "scout13-show",
     },
@@ -4296,7 +4296,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Their far wing starts up ice as their defender cuts across our pass.",
         "Stay inside the far wing as their defender releases the long pass.",
-        "Our defender stays between the receiver and our net across centre ice.",
+        "Our defender stays between the receiver and our net across center ice.",
       ],
       asset: "scout14-show",
     },
@@ -4937,7 +4937,7 @@ export const motion: Record<string, Pair> = {
       },
       title: "Change with cover behind you",
       beats: [
-        "Call for a change. Stay in support while C carries through centre.",
+        "Call for a change. Stay in support while C carries through center.",
         "C controls deep and D covers the middle. Now W can turn for the bench.",
         "W leaves play at the bench. Wait until you’re out before the next skater joins.",
       ],
@@ -5123,7 +5123,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Look for a shot you can hold.",
         "The puck comes back out in front. Track the rebound immediately.",
-        "Call it loose. Re-centre on the puck instead of looking for the shooter.",
+        "Call it loose. Re-center on the puck instead of looking for the shooter.",
       ],
       asset: "hold-avoid",
     },
@@ -5349,7 +5349,7 @@ export const motion: Record<string, Pair> = {
       },
       title: "Give the carrier a wall outlet",
       beats: [
-        "Check the second skater as your centre drops low.",
+        "Check the second skater as your center drops low.",
         "Both checkers are inside. Slide toward the boards and show your blade.",
         "Take the pass across blue with control. Count the catch and exit separately.",
       ],
@@ -5447,7 +5447,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "You have time to look up. Locate the open wing before clearing.",
         "The short lane is clear. Lead your wing toward open ice.",
-        "The wing takes control before centre. Check pressure before the next pass.",
+        "The wing takes control before center. Check pressure before the next pass.",
       ],
       markerScale: 0.86,
       asset: "ownClear-show",
@@ -5490,7 +5490,7 @@ export const motion: Record<string, Pair> = {
       title: "A long send skips the outlet",
       beats: [
         "Look up at the available wing and the pressure behind.",
-        "The puck leaves from your side of centre with no target deep.",
+        "The puck leaves from your side of center with no target deep.",
         "The puck passes the goal line. Keep skating until a whistle.",
       ],
       markerScale: 0.86,
@@ -6259,7 +6259,7 @@ export const motion: Record<string, Pair> = {
       beats: [
         "Start the same left turn from halfway.",
         "The first loop carries A below the start point.",
-        "The return path crosses the first loop off centre.",
+        "The return path crosses the first loop off center.",
       ],
       asset: "d18-avoid",
     },
