@@ -247,7 +247,7 @@ export function shell({
     ),
   ];
   const style = nonce
-    ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}
+    ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}.auth{--shackle:var(--auth-mark)}
     @media screen and (forced-colors:none) {
       ${worn.map((mode) => `:root[data-app][data-theme="${mode}"]{${themeCss(app, mode, team)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}`).join("")}
       ${settings && jersey ? `.me-theme{--team:${jersey.secondary};--team-cloth:${jersey.primary}}` : ""}

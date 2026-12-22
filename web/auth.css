@@ -105,8 +105,9 @@
   inline-size: 26px;
   block-size: 26px;
 }
+/* On a club's shoulders it keeps its own colour: their cloth can be as dark. */
 .auth .site-lockup path:last-child {
-  fill: var(--cloth);
+  fill: var(--shackle, var(--cloth));
 }
 /* On a light page the header is already the cloth. */
 [data-scheme="light"] .auth .site-lockup path:last-child {
