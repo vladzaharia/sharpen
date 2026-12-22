@@ -49,6 +49,7 @@
     "../test/settings-fields.test.ts",
     "../test/client-hosts.test.ts",
     "../test/shell-history.test.ts",
+    "../test/shell-moves.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

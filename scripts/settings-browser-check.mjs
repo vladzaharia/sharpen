@@ -941,6 +941,7 @@ try {
       await written(() =>
         stop.getByRole("button", { name: "Stop syncing" }).click(),
       );
+      await dialog.waitFor({ state: "hidden" });
       await page.reload();
       await leagues.waitFor();
       assert.equal(

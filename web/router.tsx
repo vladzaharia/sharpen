@@ -17,6 +17,9 @@ import {
 } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
+import { browserHistory } from "./shell/history";
+import { connectLayers } from "./shell/layers";
+import { pageMoves } from "./shell/moves";
 import { Crashed } from "./ui";
 import {
   NotFound,
@@ -312,7 +315,10 @@ const playerSettings = playerRoute(
   "SettingsPage",
 );
 
+const history = browserHistory();
+
 export const router = createRouter({
+  history,
   routeTree: root.addChildren([
     overview,
     dashboard,
@@ -366,8 +372,11 @@ export const router = createRouter({
   defaultPreload: "intent",
   // Each setup step focuses its heading and brings the first choice into view.
   scrollRestoration: ({ location }) => location.pathname !== "/setup",
+  defaultViewTransition: pageMoves(history.lastMove),
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
+
+connectLayers(history, router);
 
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {
