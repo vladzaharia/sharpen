@@ -173,6 +173,7 @@ export function themeVariables(
   const accent = tokens["--ground"]
     ? tokens["--accent"]
     : tokens["--primary-edge"];
+  const field = tokens["--field"] ?? tokens["--primary"];
   const own = {
     ground: tokens["--ground"],
     surface: tokens["--surface"],
@@ -198,12 +199,14 @@ export function themeVariables(
     Record<string, string | undefined>;
   return {
     // Only tokens-old.css reads these.
+    "--theme-primary": tokens["--primary"],
+    "--theme-primary-ink": accentColors(tokens["--primary"]).ink,
     "--theme-primary-hover": tokens["--primary-hover"],
     "--theme-selected-hover": tokens["--selected-hover"],
     "--theme-accent": accent,
     "--theme-on-accent": paintColors(accent).ink,
     "--theme-accent-tint": tokens["--selected"],
-    ...paintVariables(accentColors(tokens["--primary"]), "--theme-paint"),
+    ...paintVariables(accentColors(field), "--theme-paint"),
     ...Object.fromEntries(
       Object.entries(own).flatMap(([name, value]) =>
         value ? [[`--theme-${name}`, value]] : [],

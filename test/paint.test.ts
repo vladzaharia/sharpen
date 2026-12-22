@@ -382,6 +382,26 @@ describe("paint", () => {
     expect(computed([root, both])("block")).toBe(volumes.calm.neutrals.ground);
   });
 
+  it("fills a light page's field with the club's own color", () => {
+    const { attributes, style } = page(["launcher", "team-light"], "loud");
+    const value = computed([{ attributes, style }]);
+    const field = (color: string) =>
+      page(["player", "team-light", color], "loud").style["--theme-paint"];
+    expect(style["--theme-paint"]).toBe("#c9fa3d");
+    expect(field("#ffd700")).toBe("#ffd700");
+    // A line, and the pages that are still old, keep the darker tone.
+    for (const line of [value("accent"), style["--theme-primary"] ?? ""])
+      expect(contrast(line, value("ground"))).toBeGreaterThanOrEqual(3);
+    // Nearly white or grey, the field would be lost on the page.
+    for (const color of ["#ffffff", "#f5f5dc", "#c3e8de"]) {
+      const { style: pale } = page(["player", "team-light", color], "loud");
+      expect(pale["--theme-paint"]).toBe(pale["--theme-primary"]);
+      expect(
+        contrast(pale["--theme-paint"] ?? "", pale["--theme-ground"] ?? ""),
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("never changes the field, and gives up an ink that cannot be read", () => {
     for (const color of teams) expect(paintColors(color).paint).toBe(color);
     expect(paintColors("#7fd6f7", "#04182e").ink).toBe("#04182e");

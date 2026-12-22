@@ -19,10 +19,10 @@
     --brand: var(--accent);
     --action: var(--accent);
     --accent-ink: var(--accent);
-    --primary: var(--theme-paint, #c9fa3d);
+    --primary: var(--theme-primary, #c9fa3d);
     --primary-edge: var(--accent);
     --primary-hover: var(--theme-primary-hover, #b1dc36);
-    --primary-ink: var(--theme-paint-ink, #000);
+    --primary-ink: var(--theme-primary-ink, #000);
     --secondary-hover: var(--segment-active);
     --danger-fill: var(--danger);
     --danger-fill-hover: var(--theme-danger-fill-hover, #ffa099);

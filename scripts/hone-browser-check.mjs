@@ -177,7 +177,7 @@ async function enter(t, options) {
     color: teamColor,
     jerseyColors: teamKits,
   });
-  const primary = colors["--theme-paint"];
+  const primary = colors["--theme-primary"];
   assert.equal(await link.locator(".hone-plus").count(), Number(plus));
   // The bar and the side are black in every theme, a light team theme among them.
   const frame = phone ? ".shell-bar" : ".shell-everything";
