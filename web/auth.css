@@ -490,6 +490,12 @@
     translate: 2px 4px;
   }
 }
+/* On a short page the hanging mark keeps clear of the words. */
+@container emblem (block-size <= 220px) {
+  .auth-back:has(.is-loose) {
+    padding-block-end: 36px;
+  }
+}
 .is-loose .twill-holes,
 .is-bare .twill-holes {
   opacity: 0.9;
@@ -876,6 +882,11 @@
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The address being linked is read whole before it is agreed to. */
+.auth-panel[data-step="say"] .auth-about {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 /* What else you can do here: a sign over its word. */
 .auth-acts {
