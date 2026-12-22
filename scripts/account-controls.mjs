@@ -52,15 +52,22 @@ export async function openClubs(page, club) {
   return choices;
 }
 
-/** @param {import("playwright").Page} page @param {string} [team] */
+/** Rally's teams stand on the card itself; elsewhere the team's patch opens them.
+ * @param {import("playwright").Page} page @param {string} [team] The one shown now. */
 export async function openTeams(page, team) {
   const panel = await openAccount(page);
-  await panel
-    .getByRole("button", {
-      name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
-      exact: !!team,
-    })
-    .click();
+  const patch = panel.getByRole("button", {
+    name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
+    exact: !!team,
+  });
+  const card = panel.getByRole("group", { name: "Team", exact: true });
+  await patch.or(card).first().waitFor();
+  if (await card.count()) {
+    if (team)
+      await card.getByRole("button", { name: team, pressed: true }).waitFor();
+    return card;
+  }
+  await patch.click();
   const choices = panel.getByRole("region", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
@@ -84,7 +91,22 @@ export async function closeAccount(page) {
 export async function pickTeam(page, name, from) {
   const choices = await openTeams(page, from);
   await teamChoice(page, name).click();
-  await choices.waitFor({ state: "hidden" });
+  // The patch's choice shuts on a press; the card's stays and marks the new team.
+  await choices
+    .getByRole("button", { name, pressed: true })
+    .or(accountPanel(page).getByRole("button", { name: /^Switch team/ }))
+    .first()
+    .waitFor();
+  await closeAccount(page);
+}
+
+/** Front Office narrows the page it is on: its teams stand on the card itself.
+ * @param {import("playwright").Page} page @param {string} on @param {string} name */
+export async function showTeam(page, on, name) {
+  const panel = await openAccount(page);
+  const shown = panel.getByRole("region", { name: `Show on ${on}` });
+  await shown.getByRole("button", { name }).click();
+  await shown.getByRole("button", { name, pressed: true }).waitFor();
   await closeAccount(page);
 }
 
