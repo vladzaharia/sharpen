@@ -168,35 +168,57 @@ export function tell(text, undo) {
   wait(undo ? 8000 : 3500);
 }
 
+/** The dialog that is open. */
+let front;
+/** A closed dialog's step back is still on its way. */
+let leaving = false;
+/** Puts the focus where it was before the last dialog. */
+let settle;
+
+const stand = () =>
+  requestAnimationFrame(() => {
+    if (front) return;
+    history.scrollRestoration = "auto";
+    settle();
+  });
+const stepBack = () => {
+  leaving = true;
+  history.back();
+};
+addEventListener("popstate", () => {
+  if (!leaving) return front?.close("");
+  leaving = false;
+  const over = history.state?.over;
+  // The step was an earlier dialog's: one opened since stays, with its own.
+  if (front) {
+    if (!over) history.pushState({ over: true }, "");
+  } else if (over) stepBack();
+  else stand();
+});
+
 /** Opens a dialog that Back closes too. After it the page stands where it
  * stood, with the focus where it was. */
 function open(dialog) {
   const from = document.activeElement;
   document.body.append(dialog);
   dialog.showModal();
+  front = dialog;
   // The step back would otherwise go to the part named in the address.
   history.scrollRestoration = "manual";
   history.pushState({ over: true }, "");
-  const back = () => dialog.close("");
-  addEventListener("popstate", back);
   dialog.addEventListener("close", () => {
-    removeEventListener("popstate", back);
+    if (front === dialog) front = undefined;
     dialog.remove();
     // The picture it was opened from may have gone behind another meanwhile.
-    const settle = () =>
+    settle = () =>
       (from?.getAttribute?.("aria-hidden") === "true"
         ? $('[aria-hidden="false"]', from.parentElement)
         : from
       )?.focus?.({ preventScroll: true });
-    const stand = () =>
-      requestAnimationFrame(() => {
-        history.scrollRestoration = "auto";
-        settle();
-      });
     settle();
-    if (!history.state?.over) return stand();
-    addEventListener("popstate", stand, { once: true });
-    history.back();
+    if (leaving) return;
+    if (history.state?.over) stepBack();
+    else stand();
   });
 }
 
