@@ -90,6 +90,8 @@ public class MainActivity extends ComponentActivity {
     private WebView web;
     private ProgressBar progress;
     private View recovery;
+    private final StartRetry startRetry = new StartRetry();
+    private Runnable again;
     private OfflineGame offline;
     private DeviceBridge device;
     private Updates updates;
@@ -408,6 +410,7 @@ public class MainActivity extends ComponentActivity {
         if (web == null) createWebView();
         offline.hide();
         recovery.setVisibility(View.GONE);
+        cancelRetry();
         progress.setVisibility(View.VISIBLE);
         web.setVisibility(View.INVISIBLE);
         frame.removeCallbacks(timeout);
@@ -429,7 +432,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     void loaded(WebView current, String url) {
-        if (web != current || recovery.getVisibility() == View.VISIBLE || !routes.page(Routes.https(url))) return;
+        // The engine's own error page also finishes while a second try is on its way.
+        if (web != current || again != null || recovery.getVisibility() == View.VISIBLE
+                || !routes.page(Routes.https(url))) return;
+        startRetry.finish();
         URI page = Routes.https(url);
         boolean inApp = routes.app(page);
         // The Account form confirms sign-out with a 303 to the bare auth root.
@@ -463,7 +469,26 @@ public class MainActivity extends ComponentActivity {
     }
 
     void problem(int message, String failed) {
+    void unreachable(String url) {
+        if (web == null || !routes.app(Routes.https(url)) || !startRetry.take()) {
+            problem(R.string.cant_open, url);
+            return;
+        }
+        again = () -> {
+            again = null;
+            if (web != null) web.loadUrl(url);
+        };
+        frame.postDelayed(again, 1000);
+    }
+
+    private void cancelRetry() {
+        if (again != null) frame.removeCallbacks(again);
+        again = null;
+    }
+
         signingOut = false;
+        startRetry.finish();
+        cancelRetry();
         boolean app = message == R.string.cant_open && routes.app(Routes.https(failed));
         if (app) destination = failed;
         frame.removeCallbacks(timeout);
@@ -554,6 +579,7 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         offline.hide();
         frame.removeCallbacks(timeout);
+        cancelRetry();
         if (updates != null) updates.close();
         discardWebView();
         super.onDestroy();

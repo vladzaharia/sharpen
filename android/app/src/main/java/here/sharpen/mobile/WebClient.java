@@ -65,7 +65,7 @@ class WebClient extends WebViewClient {
     }
 
     @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-        if (request.isForMainFrame()) activity.problem(R.string.cant_open, request.getUrl().toString());
+        if (request.isForMainFrame()) activity.unreachable(request.getUrl().toString());
     }
 
     @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse error) {
