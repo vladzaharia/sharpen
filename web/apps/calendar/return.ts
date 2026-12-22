@@ -43,6 +43,16 @@ function previous(scope: string): Position | undefined {
   }
 }
 
+/** The plan that the reader left from, while the way back is still to be taken. */
+export function leftFrom() {
+  try {
+    const value = sessionStorage.getItem(storageKey);
+    return value ? (JSON.parse(value) as Position).row : fallback?.row;
+  } catch {
+    return fallback?.row;
+  }
+}
+
 function getRow(target: Element | null) {
   return target?.closest<HTMLElement>("[data-job]")?.dataset.job;
 }

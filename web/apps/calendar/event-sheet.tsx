@@ -3,6 +3,7 @@ import {
   Check,
   CircleQuestionMark,
   Disc3,
+  Globe,
   Hourglass,
   Info,
   Layers,
@@ -26,7 +27,14 @@ import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
 import { ANSWER_WORDS, playerSearch, useEventAnswerer } from "../player/shared";
 import type { DayLook } from "./model";
-import { eventCountsWords, linkedGameWords } from "./words";
+import { eventCountsWords, hereTime, linkedGameWords } from "./words";
+
+/** The hour where the reader is, while they are away from the club's zone. */
+function hereFacts(startsAt: number, zone: string) {
+  const { timeZone: reader } = Intl.DateTimeFormat().resolvedOptions();
+  const text = hereTime(startsAt, zone, reader);
+  return text ? [{ icon: Globe, text }] : [];
+}
 
 type Answer = "in" | "maybe" | "out";
 const SAID: Record<Answer, ReactElement> = {
@@ -112,6 +120,7 @@ export function EventDay({
         items={[
           ...(event.place ? [eventPlace(event.place)] : []),
           ...(who ? [{ icon: Users, text: who }] : []),
+          ...hereFacts(event.startsAt, zone),
         ]}
       />
       {event.note && <p className="calendar-schedule__note">{event.note}</p>}
@@ -186,6 +195,7 @@ export function SharpeningDay({
           { icon: Layers, text: slot.hollow },
           { icon: Ticket, text: `Slot ${slot.slot}` },
           ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
+          ...hereFacts(slot.startsAt, timeZone),
         ]}
       />
       <Foot className="calendar-schedule__foot">
