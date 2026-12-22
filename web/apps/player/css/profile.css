@@ -472,7 +472,8 @@
     flex: 1 1 6rem;
   }
   .profile-team > :is(.button, .profile-team__state) {
-    flex: 0 0 min(100%, 12rem);
+    flex: 0 0 auto;
+    min-inline-size: min(100%, 12rem);
     display: inline-flex;
     justify-content: center;
     align-items: center;

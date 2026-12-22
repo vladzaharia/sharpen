@@ -56,7 +56,9 @@
   .segmented--fill > .button {
     flex: 1 1 max-content;
   }
-  .segmented > .button[aria-pressed="true"] {
+  .segmented > .button[aria-pressed="true"],
+  /* A main button keeps its accent on hover, which this ink cannot be read on. */
+  .segmented > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
     background: var(--segment-active);
     color: var(--ink);
   }

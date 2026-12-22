@@ -635,6 +635,8 @@ export const SCHEDULE_NOT_AVAILABLE = "Schedule not available";
 export const NOT_LISTED_YET = "Not listed yet";
 export const listedThrough = (day: string) => `Listed through ${day}`;
 export const GOING = "Going";
+/** The place, or the pair on it, is no longer what the open form shows. */
+export const RESERVATION_CHANGED = "This reservation changed. Reopen it.";
 /** A web request that does not match what the server expects. */
 export const REQUEST_OUT_OF_DATE = "This request is out of date.";
 export const IM_GOING = "I’m going";

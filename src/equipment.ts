@@ -319,12 +319,20 @@ export class EquipmentPool extends DurableObject<Env> {
           error: "This server is no longer connected to that equipment.",
           snapshot: this.read(),
         };
+      const { kind, payload } = operation;
+      const reading = `reading:${payload.hollow}`;
+      // A reading by hand, from any server, already counts the cycles before it.
+      const counted =
+        (kind === "usage" || kind === "unusage") &&
+        Number(payload.at) <= (this.ctx.storage.kv.get<number>(reading) ?? 0);
       const error = applyRingChange(
         this.ctx.storage.sql,
         "pool",
-        operation.kind,
-        operation.payload,
+        kind,
+        counted ? { ...payload, cycles: 0 } : payload,
       );
+      if (kind === "remaining" && !error)
+        this.ctx.storage.kv.put(reading, Date.now());
       if (!error) this.changed(operation.guildId);
       this.ctx.storage.sql.exec(
         "INSERT INTO operations VALUES (?,?)",

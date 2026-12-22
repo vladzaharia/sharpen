@@ -26,6 +26,7 @@ import {
   officeMenu,
   openOfficeGroup,
   openStaffActions,
+  targetSize,
 } from "./office-navigation.mjs";
 import { checkOfficeService } from "./office-service-check.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
@@ -459,6 +460,7 @@ try {
         );
       }
     }
+    const size = await targetSize(page);
     const tabs = await tabBar.locator("a,button").all();
     assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
       "Home",
@@ -469,7 +471,7 @@ try {
     ]);
     for (const tab of tabs) {
       const box = await tab.boundingBox();
-      assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");
+      assert.ok(box.height >= size && box.width >= size, "tab tap target");
     }
     assert.equal(
       await tabBar.locator("[aria-current='page']").count(),

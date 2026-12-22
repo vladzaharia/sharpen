@@ -28,6 +28,8 @@
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
     display: grid;
+    /* A centring parent would shrink it to its words. */
+    justify-self: stretch;
     box-sizing: border-box;
     min-inline-size: 0;
     margin-inline: calc(var(--bleed, 0px) * var(--lip, 1) * -1);

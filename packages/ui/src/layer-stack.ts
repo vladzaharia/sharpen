@@ -69,6 +69,8 @@ export function rememberPlace(node: Element | null): Place {
           (item): item is HTMLElement =>
             item instanceof HTMLElement &&
             item.matches(FOCUSABLE) &&
+            // It shows itself over the page when it has focus.
+            !item.matches(".skip-link") &&
             usable(item),
         );
         if (found) return found;

@@ -207,6 +207,7 @@ describe("reservations and ring usage", () => {
       action: "complete",
       sessionId: create.id,
       slot: 0,
+      profileId: userId,
     });
     expect(
       await failure((i) =>
@@ -215,6 +216,7 @@ describe("reservations and ring usage", () => {
           action: "complete",
           sessionId: create.id,
           slot: 0,
+          profileId: userId,
         }),
       ),
     ).toContain("already recorded");

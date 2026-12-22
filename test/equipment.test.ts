@@ -18,6 +18,7 @@ import {
   nextId,
   registeredHandle,
   registerPlayer,
+  userId,
   workshop,
 } from "./helpers";
 
@@ -221,7 +222,7 @@ describe("shared and separate equipment", () => {
       type: 5,
       member: { user: { id: admin.id }, roles: [], permissions: "32" },
       data: {
-        custom_id: `sharpen:finish:${session.id}:0`,
+        custom_id: `sharpen:finish:${session.id}:${userId}`,
         components: [
           {
             type: 18,
@@ -489,7 +490,7 @@ describe("shared and separate equipment", () => {
         type: 5,
         member: { user: { id: admin.id }, roles: [], permissions: "32" },
         data: {
-          custom_id: `sharpen:finish:${session.id}:0`,
+          custom_id: `sharpen:finish:${session.id}:${userId}`,
           components: [
             {
               type: 18,
