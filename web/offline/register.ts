@@ -3,7 +3,7 @@ import {
   MINIMUM_BUILD,
   MINIMUM_BUILD_HEADER,
 } from "../../src/core/minimum-build.ts";
-import { CACHE_PREFIX, pageApp, scopeOf, workerPath } from "./files.ts";
+import { pageApp, scopeOf, workerPath } from "./files.ts";
 
 export function registerWorker() {
   const app = pageApp(new URL(location.href));
@@ -34,17 +34,39 @@ let replacing = false;
 /** True once the server asked for a newer build than this page. */
 export const beingReplaced = () => replacing;
 
+let attempt: Promise<boolean> | null = null;
+
 /**
  * Reloads a page older than the API's minimum build, without the saved copy. True while it does;
  * it reloads once for each minimum, so a server ahead of its own page cannot loop.
  */
-export async function replaceStalePage(headers: Headers) {
+export function replaceStalePage(headers: Headers) {
   const minimum = Number(headers.get(MINIMUM_BUILD_HEADER));
-  if (!(minimum > MINIMUM_BUILD)) return false;
+  if (!(minimum > MINIMUM_BUILD)) return Promise.resolve(false);
+  // Answers that arrive together share one attempt; a failed one is tried again later.
+  attempt ??= replace(String(minimum)).then((reloading) => {
+    if (!reloading) attempt = null;
+    return reloading;
+  });
+  return attempt;
+}
+
+/** Whether the page to reload can be had now. */
+const reachable = () =>
+  fetch(location.href, { cache: "no-store" }).then(
+    (response) =>
+      response.ok &&
+      /^text\/html\b/i.test(response.headers.get("Content-Type") ?? ""),
+    () => false,
+  );
+
+async function replace(minimum: string) {
   const asked = "sharpen:reloaded-for-build";
   try {
-    if (sessionStorage.getItem(asked) === String(minimum)) return false;
-    sessionStorage.setItem(asked, String(minimum));
+    if (sessionStorage.getItem(asked) === minimum) return false;
+    // Without the new page, removing the saved one would leave nothing to open.
+    if (!(await reachable())) return false;
+    sessionStorage.setItem(asked, minimum);
   } catch {
     return false;
   }
@@ -54,14 +76,13 @@ export async function replaceStalePage(headers: Headers) {
   return true;
 }
 
-/** Unregisters this origin's workers and deletes what they saved. */
+/** Unregisters this origin's workers and deletes every cache of the origin. */
 export async function removeWorker() {
   try {
     for (const registration of (await navigator.serviceWorker?.getRegistrations()) ??
       [])
       await registration.unregister();
-    for (const name of await caches.keys())
-      if (name.startsWith(CACHE_PREFIX)) await caches.delete(name);
+    for (const name of await caches.keys()) await caches.delete(name);
   } catch {
     // Storage that cannot be read holds nothing to remove.
   }
