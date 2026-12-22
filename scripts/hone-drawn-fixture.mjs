@@ -1,0 +1,101 @@
+// A drawn game for looking at the replay page: pass `drawn: true` to mockHone.
+// The films are rendered from the design mockup. Checks keep the flat film.
+import { readFileSync } from "node:fs";
+
+const file = (name) =>
+  readFileSync(new URL(`fixtures/${name}`, import.meta.url));
+const svg = (body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`;
+const owl = svg(
+  '<path fill="#5db8e8" d="M6 8l18 8h16l18-8-4 28c-4 14-14 20-22 22-8-2-18-8-22-22z"/><circle cx="22" cy="30" r="8" fill="#fff"/><circle cx="42" cy="30" r="8" fill="#fff"/><circle cx="22" cy="30" r="3"/><circle cx="42" cy="30" r="3"/><path fill="#f2b33d" d="M28 38h8l-4 8z"/>',
+);
+const wolf = svg(
+  '<path fill="#8a93a6" d="M8 4l14 14h20L56 4l-2 28-12 18-10 10-10-10-12-18z"/><path fill="#fff" d="M20 36l12 8 12-8-4 16-8 8-8-8z"/><path d="M19 28l9 3-7 3zM45 28l-9 3 7 3zM27 46h10l-5 6z"/>',
+);
+const logos = {
+  team: "/drawn-logos/ice-owls.svg",
+  opponent: "/drawn-logos/wolves.svg",
+};
+
+const parts = [0, 1, 2, 3, 4].map((i) => file(`replay-rink-${i}.mp4`));
+/** @type {{ tilt: number, parts: any[][][] }} */
+const track = JSON.parse(String(file("replay-rink.json")));
+const spot = (tick) => tick[4].find((s) => s[14] === 8);
+
+// The goal falls at 0:37 of every fifty seconds.
+const highlights = [
+  ["pass", 1.5],
+  ["shot", 8],
+  ["contact", 14],
+  ["shot", 24],
+  ["pass", 31.8],
+  ["pass", 35.3],
+  ["shot", 36.7],
+  ["contact", 44],
+  ["pass", 47],
+].map(([kind, at]) => ({ kind, before: at - 1, at, after: at + 1 }));
+
+export const drawn = {
+  net: file("replay-net.mp4"),
+  highlights,
+  lens: [0, track.tilt, 0],
+  movie: (part) => parts[part % parts.length],
+  ticks: (part) => track.parts[part % parts.length],
+  // Where number 8 skates, for the trail and the heat map.
+  rows(first, count) {
+    return Array.from({ length: count }, (_, i) => i + first).flatMap((part) =>
+      this.ticks(part).flatMap((tick, i) => {
+        const s = spot(tick);
+        return s
+          ? [[(part * 50 + i) * 200000, s[8], s[5], s[6], s[12], s[13]]]
+          : [];
+      }),
+    );
+  },
+  sightings: (seconds) =>
+    Array.from({ length: seconds / 10 }, (_, i) => [i * 1000 + 100, 8, 2]),
+  stills: (ids) =>
+    Object.fromEntries(
+      ids.map((id, i) => [
+        id,
+        file(`replay-still-${i % 3}.jpg`).toString("base64"),
+      ]),
+    ),
+  async logos(page) {
+    for (const [path, body] of [
+      [logos.team, owl],
+      [logos.opponent, wolf],
+    ])
+      await page.route(`**${path}`, (route) =>
+        route.fulfill({ body, contentType: "image/svg+xml" }),
+      );
+  },
+  // Name the two teams everywhere, and give a scrimmage a 4–2 game.
+  dress(data) {
+    const walk = (value) => {
+      if (!value || typeof value !== "object") return;
+      if (typeof value.opponent === "string") {
+        value.opponent = "Wolves";
+        value.opponentTeamLogo = logos.opponent;
+        value.teamLogo = logos.team;
+      }
+      Object.values(value).forEach(walk);
+    };
+    walk(data);
+    for (const session of data.scrimmages?.sessions ?? []) {
+      const start = session.startsAt;
+      session.goals = [4, 12, 17, 27, 37, 46].map((at, i) => ({
+        at: start + at,
+        forTeam: i !== 1 && i !== 3,
+      }));
+      session.myNumber = 8;
+      session.myColor = 2;
+      const me = session.skaters?.[0];
+      if (me) {
+        me.number = 8;
+        me.shiftStarts = [start + 2, start + 30, start + 70, start + 120];
+        me.shiftSeconds = [22, 18, 25, 20];
+      }
+    }
+  },
+};

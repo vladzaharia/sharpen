@@ -7,6 +7,7 @@ import { scrimmageSource } from "../src/team/scrimmage-source.ts";
 import catalog from "../src/training/catalog.json" with { type: "json" };
 import { selectSession } from "../src/training/summary.ts";
 import { game, people, slots } from "./gameday-fixture.mjs";
+import { drawn } from "./hone-drawn-fixture.mjs";
 import { filmPractice, focusChange } from "./hone-learning-fixture.mjs";
 import {
   gameId,
@@ -439,6 +440,7 @@ export async function mockHone(
     starter,
     progress,
     jerseyFrames,
+    drawn: draw,
     theme = "app",
     scenario = "day",
   },
@@ -453,6 +455,11 @@ export async function mockHone(
     hone: tier,
   };
   const data = fixture(team, staff, jerseyFrames);
+  const film = draw ? drawn : undefined;
+  if (film) {
+    team.name = "Ice Owls";
+    team.logo = "/drawn-logos/ice-owls.svg";
+  }
   if (scouting) {
     const side = data.evidence?.scouts[0];
     const [recent, earlier] = side?.findings[0]?.games ?? [];
@@ -1111,6 +1118,7 @@ export async function mockHone(
       },
     });
   // Other API paths fall back to the app harness, which also mocks unknown calls.
+  film?.dress(data);
   await page.route("**/*", async (route) => {
     const req = route.request();
     const { origin: host, pathname, searchParams } = new URL(req.url());
@@ -1246,12 +1254,24 @@ export async function mockHone(
         assert.equal(req.method(), "GET");
         assert.equal(searchParams.get("team"), team.id);
         if (pathname === `${base}/replay`)
-          return await serveReplay(route, data, traffic.replays);
+          return await serveReplay(route, data, traffic.replays, film);
         // No pictures here: every still falls back to its dark field.
         if (pathname === `${base}/stills`)
-          return route.fulfill({ status: 200, body: "" });
+          return route.fulfill(
+            film
+              ? {
+                  json: {
+                    pictures: film.stills(
+                      searchParams.get("ids")?.split(",") ?? [],
+                    ),
+                  },
+                }
+              : { status: 200, body: "" },
+          );
         if (pathname === `${base}/clip`) {
           const id = searchParams.get("id");
+          if (film)
+            return route.fulfill({ body: film.net, contentType: "video/mp4" });
           assert.ok(data.plus && id && ["first", "second"].includes(id));
           traffic.clips.push(id);
           return route.fulfill({ path: rink, contentType: "video/webm" });
@@ -1269,5 +1289,6 @@ export async function mockHone(
       });
     }
   });
+  if (film) await film.logos(page);
   return traffic;
 }
