@@ -172,7 +172,7 @@ export function SeasonCard(part: Part) {
     [
       ...(runs.length ? [run] : []),
       lineItem(line.split(", ")),
-      signItem(us, facts.date, part, deep.fill),
+      signItem(us, season.name ?? facts.date, part, deep.fill),
     ],
     { tall, pad: square ? 11 : 17, gap: square ? 3.6 : 6 },
   );

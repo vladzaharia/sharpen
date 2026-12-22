@@ -138,47 +138,56 @@ const browser = await chromium.launch();
 const failed = [];
 try {
   const { port } = server.httpServer.address();
-  for (const part of parts)
-    for (const { name, volume, width, text, ...media } of views) {
-      const touch = width < 1440;
-      const context = await browser.newContext({
-        viewport: { width, height: 844 },
-        hasTouch: touch,
-        ...media,
-      });
-      const page = await context.newPage();
-      const problems = [];
-      page.on("pageerror", (error) => problems.push(error.message));
-      page.on("console", (message) => {
-        if (message.type() === "error") problems.push(message.text());
-      });
-      await page.goto(
-        `http://127.0.0.1:${port}/web/parts/index.html?part=${part}&volume=${volume}`,
+  const waiting = parts.flatMap((part) =>
+    views.map((view) => ({ part, view })),
+  );
+  // Every page has a browser context of its own, so two share the time and nothing else.
+  async function take() {
+    for (let next = waiting.shift(); next; next = waiting.shift())
+      await look(next.part, next.view);
+  }
+  /** @param {string} part */
+  async function look(part, { name, volume, width, text, ...media }) {
+    const touch = width < 1440;
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      hasTouch: touch,
+      ...media,
+    });
+    const page = await context.newPage();
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") problems.push(message.text());
+    });
+    await page.goto(
+      `http://127.0.0.1:${port}/web/parts/index.html?part=${part}&volume=${volume}`,
+    );
+    await page.locator("main").waitFor();
+    if (text)
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, text);
+    await page.evaluate(() => document.fonts.ready);
+    if (check) {
+      problems.push(
+        ...(await page.evaluate(layoutProblems, touch)),
+        ...(await unnamed(page)),
+        ...(await checkFocus(page)),
       );
-      await page.locator("main").waitFor();
-      if (text)
-        await page.evaluate((size) => {
-          document.documentElement.style.fontSize = size;
-        }, text);
-      await page.evaluate(() => document.fonts.ready);
-      if (check) {
-        problems.push(
-          ...(await page.evaluate(layoutProblems, touch)),
-          ...(await unnamed(page)),
-          ...(await checkFocus(page)),
-        );
-        const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
-        if (existsSync(drive))
-          await (await import(pathToFileURL(drive).href)).check({ page });
-      } else
-        await page.screenshot({
-          path: join(output, `${part}-${name}.png`),
-          fullPage: true,
-          animations: "disabled",
-        });
-      failed.push(...problems.map((text) => `${part} ${name}: ${text}`));
-      await context.close();
-    }
+      const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
+      if (existsSync(drive))
+        await (await import(pathToFileURL(drive).href)).check({ page });
+    } else
+      await page.screenshot({
+        path: join(output, `${part}-${name}.png`),
+        fullPage: true,
+        animations: "disabled",
+      });
+    failed.push(...problems.map((text) => `${part} ${name}: ${text}`));
+    await context.close();
+  }
+  await Promise.all([take(), take()]);
 } finally {
   await browser.close();
   await server.close();

@@ -32,6 +32,8 @@
   }
   .stride-share__pick button {
     display: grid;
+    /* Large text widens the picture before it breaks its name. */
+    min-width: max-content;
     flex: none;
     gap: 8px;
     justify-items: center;
@@ -61,6 +63,8 @@
   }
   .stride-share__pick span {
     display: block;
+    /* The picture adds nothing to that: only the name can widen it. */
+    contain: inline-size;
     width: 100%;
     aspect-ratio: 9 / 16;
     background: var(--paint);
@@ -72,6 +76,7 @@
   }
   .stride-share__pick b {
     position: relative;
+    white-space: nowrap;
     padding: 4px 2px 8px;
     font: 800 var(--t-body) / 1.2 var(--heading);
     font-stretch: 84%;

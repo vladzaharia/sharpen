@@ -284,12 +284,19 @@
     color: var(--on-accent);
     z-index: 3;
   }
+  /* A ring, not a shadow, and apart from the focus outline, which it keeps. */
   .rinks-plan__pin[data-kind="rink"]:is(
     [data-picked],
     [data-lit],
     [data-ours]
-  ) {
-    box-shadow: 0 0 0 max(calc(6 * var(--u)), 4px) var(--accent);
+  )::after {
+    --ring: max(calc(6 * var(--u)), 4px);
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--ring));
+    border: var(--ring) solid var(--accent);
+    border-radius: calc(52 * var(--u) + var(--ring));
+    pointer-events: none;
   }
   .rinks-plan__pin[data-kind="town"] {
     min-height: 34px;
@@ -313,8 +320,13 @@
   .rinks-plan__pin:empty:empty:empty {
     background: none;
   }
-  .rinks-plan__pin:empty[data-picked] {
-    box-shadow: 0 0 0 4px var(--accent);
+  .rinks-plan__pin:empty[data-picked]::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border: 4px solid var(--accent);
+    border-radius: inherit;
+    pointer-events: none;
   }
   .rinks-plan__pin[data-dim][data-dim] {
     background: var(--ground);

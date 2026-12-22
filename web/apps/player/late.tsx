@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Button,
   Foot,
@@ -10,6 +10,21 @@ import type { PlayerGameRow } from "./api";
 import type { useAnswerer } from "./shared";
 
 export const lateNow = (row: PlayerGameRow) => row.mine?.runningLate != null;
+
+/** The minutes take the place of the control that opened them, so Done cannot hand focus
+ * back to it: the control that comes back takes it. */
+export function useReturnFocus() {
+  const wanted = useRef(false);
+  const want = useCallback(() => {
+    wanted.current = true;
+  }, []);
+  const opener = useCallback((node: HTMLElement | null) => {
+    if (!node || !wanted.current) return;
+    wanted.current = false;
+    node.focus({ preventScroll: true });
+  }, []);
+  return { opener, want };
+}
 
 /** A press is the answer. The minutes stand in the place of the answer until Done. */
 export function Late({

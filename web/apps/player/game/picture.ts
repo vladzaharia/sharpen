@@ -1,4 +1,4 @@
-import { inlined } from "./facts";
+import { inlined } from "./use-pictures";
 
 const COPIED = [
   "fill",

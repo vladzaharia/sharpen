@@ -55,7 +55,10 @@ export function RegisterDialog({
   const [name, setName] = useState(saved.name);
   const [number, setNumber] = useState(saved.number);
   const [team, setTeam] = useState(saved.teamId ?? CUSTOM);
-  const selected = saved.teams.some((row) => row.id === team) ? team : CUSTOM;
+  // A team that is gone leaves the choice empty rather than turning into Other.
+  const gone =
+    needsTeam && team !== CUSTOM && !saved.teams.some((row) => row.id === team);
+  const selected = gone ? "" : team;
   const [custom, setCustom] = useState(saved.customTeam);
   const [hollow, setHollow] = useState(saved.hollow ?? NONE);
   const [failure, setFailure] = useState<string>();
@@ -70,7 +73,7 @@ export function RegisterDialog({
     (numberField.current ?? nameField.current)?.focus();
   };
   const save = async () => {
-    if (working || stale) return;
+    if (working || stale || gone) return;
     setFailure(undefined);
     const outcome = await write(
       "register",
@@ -206,6 +209,7 @@ export function RegisterDialog({
                   disabled={working}
                   onValueChange={setTeam}
                   required
+                  empty="Choose"
                 />
               </div>
             </div>
@@ -234,6 +238,12 @@ export function RegisterDialog({
                 ))}
               {needsNumber && numberInput}
             </div>
+          )}
+          {gone && (
+            <p className="field-error" role="alert">
+              <CircleAlert size={15} aria-hidden />
+              Choose a team again.
+            </p>
           )}
           {needsTeam && selected === CUSTOM && (
             <TextField

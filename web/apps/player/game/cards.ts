@@ -24,6 +24,8 @@ export type Facts = {
     savePct?: string | null;
   };
   season?: {
+    /** Signs the picture in place of the night's date. */
+    name?: string;
     line: PlayerProfile["stats"][number]["line"];
     games: Pick<
       PlayerProfile["lastGames"][number],

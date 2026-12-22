@@ -14,7 +14,7 @@ async function checkNoteLayout(page) {
   const original = page.viewportSize();
   await page.setViewportSize({ width: 883, height: 370 });
   await page
-    .locator(".pgame-mine")
+    .getByRole("main")
     .getByRole("button", { name: "Add note" })
     .click();
   const sheet = page.getByRole("dialog");
@@ -30,8 +30,10 @@ async function checkNoteLayout(page) {
     const { height } = page.viewportSize();
     await page.waitForFunction(
       (target) =>
-        document.querySelector(".modal-viewport")?.getBoundingClientRect()
-          .bottom === target,
+        Math.abs(
+          document.querySelector("[role=dialog]").getBoundingClientRect()
+            .bottom - target,
+        ) < 0.5,
       height,
     );
     await settle(page);
@@ -86,6 +88,8 @@ export default async function decisions({ browser, origin, output }) {
   // The detail fixture deliberately includes a legacy Discord place. The
   // current Worker sends plain text on Home.
   row.place = detail.rink;
+  // No published spot: leaving one is asked about first, which the game and home checks prove.
+  row.spot = null;
   const initial = { ...row.mine };
   row.startsAt = now + 300;
   row.endsAt = row.startsAt + 3600;
@@ -156,60 +160,81 @@ export default async function decisions({ browser, origin, output }) {
   const goto = async (path = "") =>
     page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
   const button = (name) => page.getByRole("button", { name, exact: true });
-  const radio = (name) =>
-    page.locator(".pgame-mine").getByRole("radio", { name, exact: true });
+  const main = page.getByRole("main");
+  const answers = main.getByRole("group", { name: /^Your answer for / });
+  const choice = (name) => answers.getByRole("button", { name, exact: true });
+  const chosen = (name) =>
+    answers.getByRole("button", { name, exact: true, pressed: true });
+  const settled = async (name) => {
+    await chosen(name).waitFor();
+    await answers.and(page.locator(":not([aria-busy])")).waitFor();
+  };
+  // A duty and the way to pass it on stand with the rest of the night, under Details.
+  const passDuty = async () => {
+    await button("Can’t do it, Beer").click();
+    await page
+      .getByRole("alertdialog")
+      .or(page.getByRole("dialog"))
+      .getByRole("button", { name: "Can’t do it", exact: true })
+      .click();
+  };
   await goto();
-  await page.locator(".player-hero__game").click();
+  await page.getByRole("link", { name: "Game details" }).first().click();
   await page.waitForURL(`${playerUrl(origin, "/games/g1")}&origin=home`);
   await checkNoteLayout(page);
   const pending = Promise.withResolvers();
   state.hold = pending.promise;
-  await page.locator(".pgame-mine").waitFor();
-  const answerBar = page.locator(".pgame-mine__bar");
-  const targets = () =>
-    answerBar.locator("label,button").evaluateAll((controls) =>
-      controls.map((el) => {
-        const box = el.getBoundingClientRect();
-        const parent = el.closest(".pgame-mine").getBoundingClientRect();
-        return [box.x - parent.x, box.y - parent.y, box.width, box.height].map(
+  await answers.waitFor();
+  // Where the answers and the note stand on the page, wherever it has scrolled to.
+  // Running late and Directions take each other's place, so they are not among them.
+  const targets = async () => {
+    const origin = await main.boundingBox();
+    return Promise.all(
+      [
+        ...(await answers.getByRole("button").all()),
+        ...(await main
+          .getByRole("button", { name: /^(Add|Edit) note$/ })
+          .all()),
+      ].map(async (control) => {
+        const box = await control.boundingBox();
+        return [box.x - origin.x, box.y - origin.y, box.width, box.height].map(
           Math.round,
         );
       }),
     );
+  };
   await page.evaluate(() => document.fonts.ready);
+  await settle(page);
   const before = await targets();
-  await radio("In").focus();
+  assert.equal(before.length, 4);
+  await choice("In").focus();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Space");
-  await page.locator('.player-answer[aria-disabled="true"]').waitFor();
+  await answers.and(page.locator('[aria-busy="true"]')).waitFor();
   assert.ok(
-    await radio("Maybe").evaluate((el) => el === document.activeElement),
+    await choice("Maybe").evaluate((el) => el === document.activeElement),
   );
+  await settle(page);
   assert.deepEqual(await targets(), before);
-  // The choice moves at once; what is saved stays checked until the answer.
+  // The choice moves at once and reads as pressed, as a kept answer does: busy and
+  // the waiting mark are what say that it is not saved yet.
+  assert.equal(await answers.locator("[data-on]").innerText(), "Maybe");
+  await chosen("Maybe").waitFor();
+  assert.equal(await answers.locator('[aria-pressed="true"]').count(), 1);
+  assert.equal(await answers.locator(".ui-slab__wait").count(), 1);
   assert.equal(
-    await answerBar.locator("[data-on] input").inputValue(),
-    "maybe",
-  );
-  assert.equal(await answerBar.locator("input:checked").inputValue(), "in");
-  assert.equal(await answerBar.locator(".ui-slab__wait").count(), 1);
-  assert.equal(
-    await answerBar
-      .locator(".player-answer")
-      .evaluate((el) => getComputedStyle(el).opacity),
+    await answers.evaluate((el) => getComputedStyle(el).opacity),
     "1",
   );
   pending.resolve();
-  await page
-    .locator('.player-answer[aria-disabled="false"] input[value=maybe]:checked')
-    .waitFor();
+  await settled("Maybe");
+  await settle(page);
   assert.deepEqual(await targets(), before);
-  assert.equal(await answerBar.locator(".ui-slab__wait").count(), 0);
+  assert.equal(await answers.locator(".ui-slab__wait").count(), 0);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Space");
-  await page
-    .locator('.player-answer[aria-disabled="false"] input[value=out]:checked')
-    .waitFor();
+  await settled("Out");
+  await settle(page);
   assert.deepEqual(await targets(), before);
   assert.deepEqual(
     state.actions.map((a) => [a.status, a.expectedVersion]),
@@ -223,12 +248,14 @@ export default async function decisions({ browser, origin, output }) {
   assert.equal(await page.getByRole("dialog").getByRole("combobox").count(), 0);
   await button("Save").click();
   await button("Edit note").waitFor();
+  await page.getByText("Note saved.").first().waitFor();
   assert.equal(state.actions.at(-1).note.length, 60);
   assert.equal("timing" in state.actions.at(-1), false);
   state.refuse = true;
-  await button("Can’t do it").click();
+  await page.getByRole("button", { name: /^Details/ }).click();
+  await passDuty();
   await page.getByText("Couldn’t pass that duty.").waitFor();
-  await button("Can’t do it").click();
+  await passDuty();
   await page
     .locator(".toast--success")
     .getByText(/passed\./)
@@ -236,11 +263,18 @@ export default async function decisions({ browser, origin, output }) {
   await page.clock.fastForward(6000);
   await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
   assert.equal(await page.locator(".toast--error:visible").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   row.previousStartsAt = row.startsAt - 86400;
   row.mine = { ...initial, status: "maybe", version: 4 };
   row.reconfirm = true;
   await page.reload();
-  await page.getByText(/was Wed Dec 9/).waitFor();
+  // The old time is struck out, the new one stands beside it.
+  await main.getByText("The time moved").waitFor();
+  await main
+    .getByRole("deletion")
+    .filter({ hasText: /Wed Dec 9/ })
+    .waitFor();
   await button("Still maybe").click();
   await page.getByText("Maybe for Thursday.").first().waitFor();
   assert.equal(state.actions.at(-1).action, "still-in");
@@ -250,22 +284,29 @@ export default async function decisions({ browser, origin, output }) {
   state.waiting = true;
   await page.setViewportSize({ width: 320, height: 568 });
   await page.reload();
-  await answerBar.waitFor();
+  await answers.waitFor();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
     return document.fonts.ready;
   });
   // Answers that do not fit side by side stand up in the next frame.
-  await answerBar.locator(".answer-control[data-tall]").waitFor();
-  const stacked = await targets();
-  await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
+  await answers.and(page.locator("[data-tall]")).waitFor();
+  await settle(page);
+  // What matters here is the place under the finger: bring the answers on screen first.
+  const onScreen = async () =>
+    Promise.all(
+      (await answers.getByRole("button").all()).map(async (control) =>
+        Object.values(await control.boundingBox()).map(Math.round),
+      ),
+    );
+  await choice("Out").scrollIntoViewIfNeeded();
+  const held = await onScreen();
+  await choice("In").click();
+  await settled("In");
   await page.getByText(/3rd on the skater waitlist/).waitFor();
   await button("Running late").waitFor();
-  assert.deepEqual(
-    await targets(),
-    stacked,
-    "new context follows the answer targets",
-  );
+  await settle(page);
+  assert.deepEqual(await onScreen(), held, "the answers stay under the finger");
   await page.evaluate(() =>
     document.documentElement.style.removeProperty("font-size"),
   );
@@ -281,7 +322,7 @@ export default async function decisions({ browser, origin, output }) {
   await page.getByText("Moved in.").waitFor();
   assert.equal(
     await page
-      .locator(".pgame-mine")
+      .getByRole("main")
       .getByText(/waitlist/i)
       .count(),
     0,
@@ -303,11 +344,9 @@ export default async function decisions({ browser, origin, output }) {
   row.state = "started";
   detail.hero.stage = "started";
   await page.clock.fastForward(260000);
-  await page
-    .locator(".player-hero")
-    .getByText("In progress", { exact: true })
-    .waitFor();
+  // The puck has dropped: Next leads to the game, and nothing is answered any more.
+  await main.getByText("Open game", { exact: true }).waitFor();
   assert.equal(await button("Running late").count(), 0);
-  assert.equal(await page.locator(".player-ice").getByRole("radio").count(), 0);
+  assert.equal(await answers.count(), 0);
   await context.close();
 }

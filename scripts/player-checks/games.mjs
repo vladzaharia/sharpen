@@ -147,7 +147,7 @@ export default async function ({ browser, origin, output }) {
   assert.ok(slab.height >= 48);
   // Each segment's target is the whole of its label.
   const targets = segments(page).getByRole("radio");
-  assert.equal(await targets.count(), 3);
+  assert.equal(await targets.count(), 5);
   assert.ok(
     await targets.evaluateAll((inputs) =>
       inputs.every(
@@ -291,7 +291,10 @@ export default async function ({ browser, origin, output }) {
   });
   await venue.focus();
   await page.keyboard.press("Enter");
-  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await page
+    .getByRole("region", { name: "Plan" })
+    .locator('.rinks-plan__view:not([data-old]) [data-pin="r2"][data-lit]')
+    .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),
     origin: "games",
@@ -394,8 +397,17 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Remy has 2 shutouts.").waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
   await page.getByText("Dana Cruz").waitFor();
-  // A row opens the game.
-  await show(page, "Upcoming");
+  // Me and Team are on the season page; a row of All games opens the game.
+  const all = new URL(page.url());
+  for (const view of ["Me", "Team"]) {
+    // The season page takes over, so the tab is pressed, not checked.
+    await segments(page).getByRole("radio", { name: view }).click();
+    await page.waitForURL(/\/apps\/player\/profile/);
+    await page.goBack();
+    await segments(page).waitFor();
+  }
+  all.searchParams.delete("segment");
+  await page.goto(all.href);
   await upcoming(page, "Ice Hogs")
     .getByRole("link", { name: /Ice Hogs/ })
     .click();

@@ -14,6 +14,9 @@
     --tone-error: var(--theme-tone-error, #402422);
     --scrim: #000000b8;
     --ice-red: #e2384a;
+    --black: #000000;
+    --white: #ffffff;
+    --tile: #20272b;
     --shadow-overlay: 0 6px 24px #0005;
     --shadow-sheet: 0 18px 60px #0007;
     --heading: Archivo, system-ui, sans-serif;

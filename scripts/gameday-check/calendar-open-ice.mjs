@@ -173,8 +173,8 @@ async function openIce(h, t, staff) {
   await h.noOverflow(t, "Selected public session");
   if (t.size[0] === "phone") {
     await rink.click();
-    const guide = page.locator(".rg-browser");
-    await guide.locator('[data-place="r2"][data-sheet]').waitFor();
+    const guide = page.getByRole("region", { name: "Plan" });
+    await h.planMark(page, "r2");
     await page.goBack();
     await guide.waitFor({ state: "hidden" });
     await rink.waitFor();
