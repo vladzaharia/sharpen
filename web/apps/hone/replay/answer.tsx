@@ -147,7 +147,11 @@ function Says({
   hidden: boolean;
   children: ReactNode;
 }) {
-  const column = useSyncExternalStore(onWide, () => matchMedia(wide).matches);
+  const column = useSyncExternalStore(
+    onWide,
+    () => matchMedia(wide).matches,
+    () => false,
+  );
   return (
     <div data-hidden={hidden || undefined}>
       <Poster
@@ -197,14 +201,13 @@ function Both({
   const [now, on, half, place] = useSyncExternalStore(
     clock.subscribe,
     read,
+    read,
   ).split(" ");
   const step = Number(now);
   const playing = on === "true";
   const slow = half === "true";
-  const trouble = useSyncExternalStore(
-    film.subscribe,
-    () => film.state.trouble,
-  );
+  const failed = () => film.state.trouble;
+  const trouble = useSyncExternalStore(film.subscribe, failed, failed);
 
   const start = useCallback(() => clock.toggle(still), [clock, still]);
   useImperativeHandle(play, () => ({ toggle: start }), [start]);

@@ -7,7 +7,8 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { honeHistory } from "../data";
-import { Advice, Decision, type Moment, moments } from "./moments";
+import { answerWords } from "./answer-words";
+import { advice, type Moment, moments, Next, Seen } from "./moments";
 import { questions, ReviewStops, reviewStops } from "./stops";
 
 vi.hoisted(() =>
@@ -89,11 +90,8 @@ describe("Game review", () => {
     ] as const) {
       const moment = jumps[i]?.moment;
       if (!moment) throw Error("Missing moment");
-      const answer = renderToStaticMarkup(
-        <Decision moment={moment} watch={vi.fn()} />,
-      );
-      expect(answer).toContain(`<strong>${whose}`);
-      expect(answer).toContain("<h2>Next time</h2>");
+      const answer = renderToStaticMarkup(<Seen moment={moment} />);
+      expect(answer).toContain(`<h3>${whose}`);
     }
   });
   it("withholds unrelated people, missing grants, other films and out-of-bounds events", () => {
@@ -164,16 +162,18 @@ describe("Game review", () => {
     ).toBe(false);
     const render = (moment: Moment) =>
       renderToStaticMarkup(
-        <Decision moment={moment} watch={vi.fn()} practice={vi.fn()} />,
+        <>
+          <Next moment={moment} watch={vi.fn()} practice={vi.fn()} />
+          <Seen moment={moment} />
+        </>,
       );
-    expect(render(bench)).toContain("How to counter");
-    expect(render(goalie)).toContain("In net");
+    expect(advice(bench).action).toBe(topics.scout2.action);
+    expect(advice(goalie).action).not.toBe(topics.scout2.action);
     const noCounter = render({ ...goalie, key: "scout4" });
     expect(noCounter).toContain("For our skaters");
-    expect(noCounter).not.toMatch(/How to counter|In net|Catch in stride/);
+    expect(noCounter).not.toMatch(/Catch in stride/);
     const otherLook = render({ ...goalie, matched: false });
-    expect(otherLook).toContain(questions.scout2[1]);
-    expect(otherLook).not.toMatch(/For our skaters|In net|How to counter/);
+    expect(otherLook).not.toMatch(/For our skaters/);
   });
   it("re-resolves the correct game and camera instant when returning from a drill", () => {
     const mark = { game: "game-a", at: 35.7, read: "c/onTime" };
@@ -217,29 +217,26 @@ describe("Game review", () => {
         };
         const noop = () => {};
         const markup = renderToStaticMarkup(
-          <Decision
-            moment={moment}
-            watch={noop}
-            freeze={noop}
-            practice={noop}
-          />,
+          <>
+            <Next moment={moment} watch={noop} freeze={noop} practice={noop} />
+            <Seen moment={moment} />
+          </>,
         );
         expect(markup).toContain("Freeze at 0:35");
-        expect(markup).toContain("1 of 2 reviewed plays · 2 unclear, excluded");
-        expect(markup).toContain(
-          t.kind === "scout"
-            ? matched
-              ? "How to counter"
-              : "What changed?"
-            : "Next time",
+        expect(markup).toContain("<b>1 of 2</b>");
+        expect(markup).toContain("reviewed plays · 2 unclear, excluded");
+        // What to do is drawn beside the film, and never without a sighting.
+        expect(!!answerWords(moment, false).play).toBe(
+          (t.kind !== "scout" || matched) &&
+            teaching(key, matched) !== "Repeat",
         );
-        if (matched) expect(markup).toContain(t.observed);
+        const { asks } = answerWords(moment, false);
+        if (matched) expect(markup + asks).toContain(t.observed);
         else {
           expect(markup).not.toContain(t.observed);
           if (t.kind === "scout") {
-            expect(markup).not.toContain("How to counter");
+            expect(markup).not.toContain("min</em>");
             expect(markup).not.toContain(t.action);
-            expect(markup).toContain(questions[key][1]);
           }
         }
         expect(markup).not.toMatch(

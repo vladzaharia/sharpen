@@ -799,4 +799,30 @@
   .hone-room__panel--events .ui-slab {
     margin-top: 8px;
   }
+  /* The drawn play stands where the film's own keys were. */
+  .hone-room__drawn {
+    position: absolute;
+    z-index: 7;
+    inset: auto 0 0;
+    height: var(--under);
+    display: flex;
+    flex-direction: column;
+    background: var(--film);
+    color: var(--film-ink);
+    clip-path: polygon(0 0, 100% calc(-1 * var(--r)), 100% 100%, 0 100%);
+  }
+  .hone-room__drawn[hidden] {
+    display: none;
+  }
+  .hone-room__drawn > :first-child {
+    flex: 1;
+    display: grid;
+    min-height: 0;
+  }
+  .hone-room__drawn .hone-answer__steps {
+    block-size: 100%;
+  }
+  .hone-keys__console:is(.hone-room[data-drawn] *) {
+    visibility: hidden;
+  }
 }

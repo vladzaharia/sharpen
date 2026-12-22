@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import { isValidElement, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "../../../../packages/ui/src";
@@ -178,9 +178,15 @@ function render(bookmark: ReplayReturn, input: HubData, staff = false) {
   const click = (name: string) => {
     const matches = vi
       .mocked(Button)
-      .mock.calls.filter(
-        ([{ children }]) =>
-          (Array.isArray(children) ? children[0] : children) === name,
+      .mock.calls.filter(([{ children }]) =>
+        [children]
+          .flat()
+          .some(
+            (part) =>
+              part === name ||
+              (isValidElement<{ children?: unknown }>(part) &&
+                part.props.children === name),
+          ),
       );
     expect(matches, name).toHaveLength(1);
     matches[0]?.[0].onClick?.({} as MouseEvent<HTMLButtonElement>);
@@ -390,7 +396,7 @@ describe("Practice from an authorized replay", () => {
     };
     const position = { game: game.id, at: shot.at, read: `${clip.id}/support` };
     const { click, practice, html } = render(position, input);
-    expect(html).toContain("All moments");
+    expect(html).toContain("reviewed plays");
     expect(html).not.toMatch(
       /Practice from film|Watch highlight|Low sweep shot/,
     );

@@ -14,6 +14,8 @@ import { FilmStyles } from "../film/styles";
 import { PlusMark } from "../mark";
 import { Angles } from "./angles";
 import anglesStyles from "./angles.css?url";
+import type { AnswerSide } from "./answer-paint";
+import { useAsked } from "./asked";
 import { ClipsList } from "./clips-list";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
@@ -28,7 +30,7 @@ import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { Overview } from "./overview";
 import { Chapters } from "./plays";
-import { Question } from "./question";
+import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
 import legacy from "./replay.css?url";
 import { RestingKeys, RestingWays } from "./resting";
@@ -39,6 +41,7 @@ import { ReviewStops } from "./stops";
 import { FilmStrip } from "./strip";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
+import { useWide } from "./use-wide";
 import {
   firstWay,
   happened,
@@ -81,6 +84,7 @@ type View =
   | "follow"
   | "heat"
   | "moment"
+  | "answer"
   | "goalie";
 
 const panels: Record<Way, string> = {
@@ -91,12 +95,17 @@ const panels: Record<Way, string> = {
   events: "events",
 };
 
-const paintOf = (view: View): [Paint, boolean] =>
+const paintOf = (view: View, side: AnswerSide): [Paint, boolean] =>
   view === "moment"
     ? ["snow", false]
     : view === "events"
       ? ["black", false]
-      : ["plus", view === "follow" || view === "heat"];
+      : [
+          "plus",
+          view === "follow" ||
+            view === "heat" ||
+            (view === "answer" && side === "film"),
+        ];
 
 function Top({ paint, quiet }: { paint: Paint; quiet: boolean }) {
   useTop(paint, quiet);
@@ -111,9 +120,12 @@ export function Frame({
   room,
   desk,
   open,
+  side = "film",
   onKeyDown,
 }: {
   view: View;
+  /** Which side of an answer stands. */
+  side?: AnswerSide;
   /** Without one the film stands inside another page. */
   heading?: Heading;
   children: ReactNode;
@@ -122,7 +134,7 @@ export function Frame({
   open?: "angle" | "settings";
   onKeyDown?: (event: React.KeyboardEvent) => void;
 }) {
-  const [paint, quiet] = paintOf(view);
+  const [paint, quiet] = paintOf(view, side);
   const [choosing, choose] = useState(false);
   const goals = desk?.session?.goals;
   const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
@@ -138,6 +150,7 @@ export function Frame({
       data-set={open === "settings" || undefined}
       data-playing={desk?.state.playing || undefined}
       data-off={desk ? undefined : ""}
+      data-drawn={(view === "answer" && side === "do") || undefined}
       onKeyDown={onKeyDown}
     >
       <link rel="stylesheet" href={legacy} precedence="features" />
@@ -253,6 +266,11 @@ export function NoFilm({
 /** The film page: the picture, what controls it, and the ways to watch. */
 export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const { state, net, log, session, bookmark, own, index, studying } = desk;
+  const asked = useAsked(desk);
+  const [steps, setSteps] = useState<HTMLElement | null>(null);
+  const [names, setNames] = useState<HTMLElement | null>(null);
+  const [row, setRow] = useState<HTMLElement | null>(null);
+  const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
     firstWay(bookmark?.chart ?? undefined, desk.map, studying),
@@ -295,7 +313,9 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     : undefined;
   const view: View =
     way === "question" && stop
-      ? "moment"
+      ? desk.moment && asked.said !== undefined
+        ? "answer"
+        : "moment"
       : way === "line"
         ? "follow"
         : way === "heat"
@@ -305,6 +325,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             : net && net.selected !== "rink"
               ? "goalie"
               : "default";
+  const drawn = view === "answer" && asked.side === "do";
   const skip = (direction: 1 | -1) => {
     const entry = neighbor(log.entries, now, direction);
     if (entry) desk.pick(entry);
@@ -344,40 +365,48 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       return;
     if (key.startsWith("Arrow") && (event.shiftKey || button)) return;
     const { image, lockedCamera } = desk;
-    const does: Record<string, (() => void) | false | undefined> = {
-      " ": desk.toggle,
-      k: desk.toggle,
-      j: () => desk.go(now - 5),
-      ArrowLeft: () => desk.go(now - 5),
-      l: () => desk.go(now + 5),
-      ArrowRight: () => desk.go(now + 5),
-      ",": () => desk.go(now - 0.2, true),
-      ".": () => desk.go(now + 0.2, true),
-      PageUp: () => skip(-1),
-      PageDown: () => skip(1),
-      "+": !lockedCamera && (() => image.current?.zoom(1)),
-      "=": !lockedCamera && (() => image.current?.zoom(1)),
-      "-": !lockedCamera && (() => image.current?.zoom(-1)),
-      "0": !lockedCamera && (() => image.current?.reset()),
-      a: angles.length > 1 && nextAngle,
-      m: !lockedCamera && (() => desk.markSkaters(!desk.overlay)),
-      s:
-        own &&
-        !net?.netOnly &&
-        (desk.following
-          ? () => image.current?.reset()
-          : () => {
-              set("settings");
-              desk.focusPicker.current = true;
-              desk.preparePick();
-            }),
-      f: desk.fullscreen,
-      Escape: open
-        ? () => set(undefined)
-        : desk.wide && !document.fullscreenElement
-          ? () => desk.expand(false)
-          : undefined,
-    };
+    const toggle = () => asked.play.current?.toggle();
+    // While the drawn play has the picture, the film's own keys rest.
+    const does: Record<string, (() => void) | false | undefined> = drawn
+      ? {
+          " ": toggle,
+          k: toggle,
+          Escape: desk.wide && (() => desk.expand(false)),
+        }
+      : {
+          " ": desk.toggle,
+          k: desk.toggle,
+          j: () => desk.go(now - 5),
+          ArrowLeft: () => desk.go(now - 5),
+          l: () => desk.go(now + 5),
+          ArrowRight: () => desk.go(now + 5),
+          ",": () => desk.go(now - 0.2, true),
+          ".": () => desk.go(now + 0.2, true),
+          PageUp: () => skip(-1),
+          PageDown: () => skip(1),
+          "+": !lockedCamera && (() => image.current?.zoom(1)),
+          "=": !lockedCamera && (() => image.current?.zoom(1)),
+          "-": !lockedCamera && (() => image.current?.zoom(-1)),
+          "0": !lockedCamera && (() => image.current?.reset()),
+          a: angles.length > 1 && nextAngle,
+          m: !lockedCamera && (() => desk.markSkaters(!desk.overlay)),
+          s:
+            own &&
+            !net?.netOnly &&
+            (desk.following
+              ? () => image.current?.reset()
+              : () => {
+                  set("settings");
+                  desk.focusPicker.current = true;
+                  desk.preparePick();
+                }),
+          f: desk.fullscreen,
+          Escape: open
+            ? () => set(undefined)
+            : desk.wide && !document.fullscreenElement
+              ? () => desk.expand(false)
+              : undefined,
+        };
     const action = does[key.length === 1 ? key.toLowerCase() : key];
     if (!action) return;
     event.preventDefault();
@@ -432,6 +461,143 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     (opened ? replayClock(atEvent(opened)) : word?.detail) ??
     (!word && !desk.control && near ? replayClock(atEvent(near)) : undefined);
   const report = !!desk.report && !studying;
+  // Under the film, what was asked for comes before the other ways to watch.
+  const first = !aside && way === "question";
+  const ways = heading && (
+    <Ways
+      key="ways"
+      way={way}
+      set={go}
+      off={{
+        question: !study && !stop,
+        line: !charts,
+        heat: !charts,
+        events: !log.entries.length && !log.shifts.length,
+      }}
+    />
+  );
+  const panel = (
+    <div
+      key="panel"
+      className={`hone-room__panel hone-room__panel--${panels[way]}`}
+    >
+      {way === "film" && <ClipsList desk={desk} />}
+      {way === "film" && report && desk.report && (
+        <section aria-label="Figures">
+          <Overview
+            report={desk.report}
+            grounded={desk.grounded}
+            comparing={undefined}
+            scope={desk.scope}
+            shift={desk.shift}
+            goals={session?.goals}
+          />
+        </section>
+      )}
+      {way === "question" && stop && (
+        <Question
+          desk={desk}
+          asked={asked}
+          slots={{ strip: steps, names, row }}
+          embedded={!heading}
+        />
+      )}
+      {(way === "line" || way === "heat") && desk.showPlayer && (
+        <section aria-label={way === "line" ? "Skate line" : "Heat map"}>
+          <IceMap
+            seconds={index.seconds}
+            points={desk.points}
+            scope={desk.range}
+            log={desk.mapLog}
+            paths={desk.paths}
+            showPuck={desk.showTrail && !state.loading && !state.ended}
+            findPuck={desk.findPuck}
+            shirt={desk.shirt}
+            viewer={desk.viewer}
+            hint={desk.skater?.number ?? desk.report?.number}
+            choose={desk.chooseMapJersey}
+            catalog={desk.catalog}
+            loading={desk.loadingJerseys}
+            mode={desk.mode}
+            setMode={(mode) => go(mode === "line" ? "line" : "heat")}
+            now={now}
+            seek={desk.findPosition}
+            pick={(jump) => desk.pick(jump, true)}
+          />
+          {desk.report && (
+            <Overview
+              report={desk.report}
+              grounded={desk.grounded}
+              comparing={desk.shirt ?? desk.picked?.number}
+              scope={desk.scope}
+              shift={desk.shift}
+              goals={session?.goals}
+            />
+          )}
+          {desk.selected !== undefined && !!desk.times?.length && (
+            <Sightings
+              number={desk.selected}
+              times={desk.times}
+              now={now}
+              jump={(t) =>
+                desk.selected !== undefined && desk.findJersey(desk.selected, t)
+              }
+            />
+          )}
+        </section>
+      )}
+      {way === "events" && (
+        <section aria-label="Events">
+          <Chapters
+            groups={desk.groups}
+            log={log}
+            scope={desk.scope}
+            filter={desk.eventFilter}
+            onFilterChange={desk.setEventFilter}
+            select={desk.pick}
+            current={desk.current}
+            observations={desk.showPlayer ? desk.observations : undefined}
+            shirt={desk.showPlayer ? desk.shirt : undefined}
+            shift={desk.shift}
+            shiftNumber={desk.skater?.number}
+            watchAll={
+              desk.sequenceKey ? () => desk.chooseShift(0, true) : undefined
+            }
+            stopAfter={
+              desk.running ? () => desk.setQueue(undefined) : undefined
+            }
+            choose={desk.chooseShift}
+            watch={desk.watch}
+          />
+        </section>
+      )}
+      {(desk.clip ||
+        (desk.jersey && !desk.moment) ||
+        (desk.stops && !desk.moment)) && (
+        <div className="hone-room__stops">
+          {desk.jersey && !desk.moment && (
+            <JerseyFrames
+              frames={desk.jersey}
+              current={frozenAt(desk)}
+              freeze={desk.showJersey}
+            />
+          )}
+          {desk.stops && !desk.moment && (
+            <ReviewStops
+              stops={desk.stops}
+              current={frozenAt(desk)}
+              freeze={desk.freeze}
+            />
+          )}
+          {desk.clip && (
+            <button type="button" className="button" onClick={desk.swap}>
+              {desk.extended ? "Back to the clip" : "Watch in the game"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
   return (
     <Frame
       view={view}
@@ -439,12 +605,18 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       room={desk.room}
       desk={desk}
       open={open}
+      side={asked.side}
       onKeyDown={press}
     >
       <div className="hone-room__view">
         <Stage desk={desk} recenter={open === "settings"} />
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
-        <div className="hone-keys__console" role="group" aria-label="Playback">
+        <div
+          className="hone-keys__console"
+          role="group"
+          aria-label="Playback"
+          inert={drawn}
+        >
           <FilmStrip
             range={range}
             now={now}
@@ -468,6 +640,19 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           />
           <Keys desk={desk} open={open} set={set} playerView={playerView} />
         </div>
+        {view === "answer" && (
+          // biome-ignore lint/a11y/useSemanticElements: buttons, not a form
+          <div
+            className="hone-room__drawn"
+            role="group"
+            aria-label="Drawn play"
+            hidden={!drawn}
+          >
+            <div ref={setSteps} />
+            <div ref={setNames} />
+            <div ref={setRow} />
+          </div>
+        )}
         {open === "angle" && (
           <Angles desk={desk} close={() => set(undefined)} />
         )}
@@ -491,139 +676,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           </p>
           <p className="hone-room__live-who">{beside}</p>
         </section>
-        {heading && (
-          <Ways
-            way={way}
-            set={go}
-            off={{
-              question: !study && !stop,
-              line: !charts,
-              heat: !charts,
-              events: !log.entries.length && !log.shifts.length,
-            }}
-          />
-        )}
-        <div className={`hone-room__panel hone-room__panel--${panels[way]}`}>
-          {(desk.clip || desk.jersey || (desk.stops && !desk.moment)) && (
-            <div className="hone-room__stops">
-              {desk.jersey && (
-                <JerseyFrames
-                  frames={desk.jersey}
-                  current={
-                    state.playing || state.loading || state.ended
-                      ? undefined
-                      : now
-                  }
-                  freeze={(time) => {
-                    desk.freeze(time);
-                    desk.inspect({ id: desk.witnessId, time });
-                    desk.image.current?.reset();
-                  }}
-                />
-              )}
-              {desk.stops && !desk.moment && (
-                <ReviewStops
-                  stops={desk.stops}
-                  current={
-                    state.playing || state.loading || state.ended
-                      ? undefined
-                      : now
-                  }
-                  freeze={desk.freeze}
-                />
-              )}
-              {desk.clip && (
-                <button type="button" className="button" onClick={desk.swap}>
-                  {desk.extended ? "Back to the clip" : "Watch in the game"}
-                </button>
-              )}
-            </div>
-          )}
-          {way === "film" && <ClipsList desk={desk} />}
-          {way === "film" && report && desk.report && (
-            <section aria-label="Figures">
-              <Overview
-                report={desk.report}
-                grounded={desk.grounded}
-                comparing={undefined}
-                scope={desk.scope}
-                shift={desk.shift}
-                goals={session?.goals}
-              />
-            </section>
-          )}
-          {way === "question" && stop && <Question desk={desk} />}
-          {(way === "line" || way === "heat") && desk.showPlayer && (
-            <section aria-label={way === "line" ? "Skate line" : "Heat map"}>
-              <IceMap
-                seconds={index.seconds}
-                points={desk.points}
-                scope={desk.range}
-                log={desk.mapLog}
-                paths={desk.paths}
-                showPuck={desk.showTrail && !state.loading && !state.ended}
-                findPuck={desk.findPuck}
-                shirt={desk.shirt}
-                viewer={desk.viewer}
-                hint={desk.skater?.number ?? desk.report?.number}
-                choose={desk.chooseMapJersey}
-                catalog={desk.catalog}
-                loading={desk.loadingJerseys}
-                mode={desk.mode}
-                setMode={(mode) => go(mode === "line" ? "line" : "heat")}
-                now={now}
-                seek={desk.findPosition}
-                pick={(jump) => desk.pick(jump, true)}
-              />
-              {desk.report && (
-                <Overview
-                  report={desk.report}
-                  grounded={desk.grounded}
-                  comparing={desk.shirt ?? desk.picked?.number}
-                  scope={desk.scope}
-                  shift={desk.shift}
-                  goals={session?.goals}
-                />
-              )}
-              {desk.selected !== undefined && !!desk.times?.length && (
-                <Sightings
-                  number={desk.selected}
-                  times={desk.times}
-                  now={now}
-                  jump={(t) =>
-                    desk.selected !== undefined &&
-                    desk.findJersey(desk.selected, t)
-                  }
-                />
-              )}
-            </section>
-          )}
-          {way === "events" && (
-            <section aria-label="Events">
-              <Chapters
-                groups={desk.groups}
-                log={log}
-                scope={desk.scope}
-                filter={desk.eventFilter}
-                onFilterChange={desk.setEventFilter}
-                select={desk.pick}
-                current={desk.current}
-                observations={desk.showPlayer ? desk.observations : undefined}
-                shirt={desk.showPlayer ? desk.shirt : undefined}
-                shift={desk.shift}
-                shiftNumber={desk.skater?.number}
-                watchAll={
-                  desk.sequenceKey ? () => desk.chooseShift(0, true) : undefined
-                }
-                stopAfter={
-                  desk.running ? () => desk.setQueue(undefined) : undefined
-                }
-                choose={desk.chooseShift}
-                watch={desk.watch}
-              />
-            </section>
-          )}
-        </div>
+        {first ? [panel, ways] : [ways, panel]}
       </div>
       {heading && <MiniBar desk={desk} under={desk.box} />}
     </Frame>

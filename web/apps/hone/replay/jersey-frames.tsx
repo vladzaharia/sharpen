@@ -10,6 +10,7 @@ import {
   sightingTimes,
   validJerseyPoints,
 } from "../../../../src/team/coaching/topics";
+import { FilmStyles } from "../film/styles";
 import { sameExposure, stamp } from "./clock";
 import styles from "./jersey-frames.css?url";
 import type { Window } from "./timeline";
@@ -91,26 +92,24 @@ export function JerseyFrames({
 }) {
   const digits = frames.times.every(Number.isInteger) ? 0 : 1;
   return (
-    <>
-      {styles && <link rel="stylesheet" href={styles} />}
-      <fieldset className="rp-print" aria-label="Jersey frames">
-        <span>Jersey {frames.label}</span>
-        {frames.times.map((t) => {
-          const at = stamp(t, digits);
-          const selected = current !== undefined && sameExposure(current, t);
-          return (
-            <Button
-              key={t}
-              variant={selected ? "primary" : "secondary"}
-              aria-label={`Show ${frames.label} at ${at}`}
-              aria-current={selected ? "step" : undefined}
-              onClick={() => freeze(t)}
-            >
-              {at}
-            </Button>
-          );
-        })}
-      </fieldset>
-    </>
+    <fieldset className="hone-jersey" aria-label="Jersey frames">
+      <FilmStyles href={styles} />
+      <span>Jersey {frames.label}</span>
+      {frames.times.map((t) => {
+        const at = stamp(t, digits);
+        const selected = current !== undefined && sameExposure(current, t);
+        return (
+          <Button
+            key={t}
+            variant="quiet"
+            aria-label={`Show ${frames.label} at ${at}`}
+            aria-current={selected ? "step" : undefined}
+            onClick={() => freeze(t)}
+          >
+            {at}
+          </Button>
+        );
+      })}
+    </fieldset>
   );
 }

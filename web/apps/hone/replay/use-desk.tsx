@@ -967,7 +967,14 @@ export function useDesk({
   const lockedCamera = fixed || !!net?.netOnly;
   const side = !!(log.entries.length || study || showPlayer || report);
   const lens = index.lens;
+  /** Stops where a jersey was read, and marks who wears it. */
+  function showJersey(time: number) {
+    freeze(time);
+    inspect({ id: witnessId, time });
+    image.current?.reset();
+  }
   return {
+    showJersey,
     id,
     index,
     clip,

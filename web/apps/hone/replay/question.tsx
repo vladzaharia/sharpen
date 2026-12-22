@@ -1,17 +1,36 @@
-import { ArrowRight, ChevronLeft } from "lucide-react";
-import { useState } from "react";
-import { Button, IconButton } from "../../../../packages/ui/src";
+import { ArrowRight, Check, ChevronLeft } from "lucide-react";
+import { useLayoutEffect, useMemo, useState } from "react";
+import { Button, Climb, IconButton, Poster } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
 import { topics } from "../../../../src/team/coaching/topics";
 import { FilmMoments, momentStills, partAt, useStills } from "../film";
-import { Decision, type Moment } from "./moments";
+import { Answer } from "./answer";
+import type { Asked } from "./asked";
+import { JerseyFrames } from "./jersey-frames";
+import { stack } from "./lines";
+import { type Moment, Next, Seen } from "./moments";
 import { Breakdown, Highlight } from "./plays";
 import { questions } from "./stops";
 import type { Desk } from "./use-desk";
 import { usePlayhead } from "./use-playhead";
+import { useWide } from "./use-wide";
+
+/** Where the drawn play puts its steps, their words and its play button. */
+export type Slots = Record<"strip" | "names" | "row", HTMLElement | null>;
 
 /** One stop in the film: what is asked there, and what it teaches. */
-export function Question({ desk }: { desk: Desk }) {
+export function Question({
+  desk,
+  asked,
+  slots,
+  embedded,
+}: {
+  desk: Desk;
+  asked: Asked;
+  slots: Slots;
+  /** It stands inside another page, without the ways to watch. */
+  embedded: boolean;
+}) {
   const { study, moment, highlight, state } = desk;
   return (
     <section aria-label="Question" ref={desk.detailPanel}>
@@ -25,7 +44,7 @@ export function Question({ desk }: { desk: Desk }) {
           run={desk.watch}
         />
       ) : moment ? (
-        <Asked key={moment.id} desk={desk} moment={moment} />
+        <Ask key={moment.id} {...{ desk, moment, asked, slots, embedded }} />
       ) : highlight ? (
         <Highlight
           item={highlight}
@@ -51,70 +70,147 @@ const replies = [
 /** "Which way does the puck go?" has no yes or no. */
 const plain = /(^|, )(is|are|do|does|did|can)\b/i;
 
-function Asked({ desk, moment }: { desk: Desk; moment: Moment }) {
+/** Now, unless the film is moving: the second a frame stands at. */
+export const frozenAt = ({ state }: Desk) =>
+  state.playing || state.loading || state.ended ? undefined : state.seconds;
+
+function Ask({
+  desk,
+  moment,
+  asked,
+  slots,
+  embedded,
+}: {
+  desk: Desk;
+  moment: Moment;
+  asked: Asked;
+  slots: Slots;
+  embedded: boolean;
+}) {
   const { next, stops } = desk;
+  const { said, say, side, turn } = asked;
   const [before, decision, after] = questions[moment.key];
-  // Back from a drill, the answer is still open.
-  const [said, say] = useState<string | undefined>(
-    desk.bookmark?.read === moment.id ? "" : undefined,
+  const wide = useWide();
+  const lines = useMemo(
+    () => (wide ? stack(decision, 350, 230) : stack(decision, 358, 118)),
+    [wide, decision],
   );
   const film = usePlayhead(desk, moment);
   const { near, pictures } = useStills(
     moment.clip ? momentStills({ id: moment.clip, stills: moment.stills }) : {},
   );
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setStage(desk.box.current), [desk.box]);
   const times = stops && {
     before: stops.times[0],
     decision: stops.times[1],
     after: stops.times[2],
   };
   const part = times && partAt(times, desk.state.seconds);
+  const open = said !== undefined;
   return (
     <div className="hone-question" ref={near}>
-      <header className="hone-question__name">
-        <IconButton label="All moments" variant="quiet" onClick={desk.back}>
-          <ChevronLeft aria-hidden />
-        </IconButton>
-        <span>{topics[moment.key].name}</span>
-      </header>
-      <h2 className="hone-question__question">{decision}</h2>
-      {said === undefined ? (
-        plain.test(decision) ? (
-          <Slab
-            label="Your answer"
-            answer
-            options={replies}
-            value={null}
-            onChange={say}
-          />
-        ) : (
-          <Button onClick={() => say("")}>Show the answer</Button>
-        )
-      ) : (
-        said && <p className="hone-question__said">You said {said}</p>
+      {embedded && (
+        <header className="hone-question__name">
+          <IconButton label="All moments" variant="quiet" onClick={desk.back}>
+            <ChevronLeft aria-hidden />
+          </IconButton>
+          <span>{topics[moment.key].name}</span>
+        </header>
       )}
-      {times && (
+      {open ? (
         <>
-          <FilmMoments film={film} moment={times} pictures={pictures} />
-          <div className="hone-question__look" aria-live="polite">
-            {[before, after].map((line, i) => (
-              <p
-                key={line}
-                aria-hidden={part !== (i ? "after" : "before") || undefined}
-              >
-                {line}
-              </p>
-            ))}
-          </div>
+          {said && (
+            <div className="hone-question__said">
+              <Climb>
+                <Check aria-hidden />
+                You said {said}
+              </Climb>
+            </div>
+          )}
+          <Answer
+            moment={moment}
+            film={film}
+            goalie={moment.goalie}
+            side={side}
+            onSide={turn}
+            stage={stage}
+            play={asked.play}
+            {...slots}
+          />
+          <Next
+            moment={moment}
+            watch={() => {
+              turn("film");
+              desk.watch();
+            }}
+            freeze={
+              stops
+                ? undefined
+                : () => {
+                    turn("film");
+                    desk.freeze(moment.decision);
+                  }
+            }
+            practice={
+              desk.training.practice &&
+              ((...drill) => {
+                turn("do");
+                desk.training.practice?.(...drill);
+              })
+            }
+          />
+          <h2 className="hone-question__again">{decision}</h2>
+        </>
+      ) : (
+        <>
+          <Poster as="h2" lines={lines} cap={wide ? 0.3 : 0.15} />
+          {plain.test(decision) ? (
+            <Slab
+              label="Your answer"
+              answer
+              options={replies}
+              value={null}
+              onChange={say}
+            />
+          ) : (
+            <Button variant="primary" onClick={() => say("")}>
+              Show the answer
+            </Button>
+          )}
         </>
       )}
-      {said !== undefined && (
-        <Decision
-          moment={moment}
-          watch={desk.watch}
-          freeze={stops ? undefined : () => desk.freeze(moment.decision)}
-          practice={desk.training.practice}
+      {times && (
+        <FilmMoments
+          film={film}
+          moment={times}
+          pictures={pictures}
+          onPick={() => turn("film")}
         />
       )}
+      {times && (
+        <div className="hone-question__look" aria-live="polite">
+          {[before, after].map((line, i) => (
+            <p
+              key={line}
+              aria-hidden={part !== (i ? "after" : "before") || undefined}
+            >
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      {desk.jersey && (
+        <JerseyFrames
+          frames={desk.jersey}
+          current={frozenAt(desk)}
+          freeze={(time) => {
+            turn("film");
+            desk.showJersey(time);
+          }}
+        />
+      )}
+      {open && <Seen moment={moment} />}
       {next && (
         <button
           type="button"
