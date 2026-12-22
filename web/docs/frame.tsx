@@ -63,9 +63,15 @@ export function symbols(markup: string) {
       .filter(([name]) => markup.includes(`href="#i-${name}"`))
       .map(([name, Icon]) =>
         renderToStaticMarkup(<Icon id={`i-${name}`} />)
-          .replace("<svg ", "<symbol ")
-          // The page sets an icon's size and weight where it uses it.
-          .replace(/ (?:width|height|stroke-width|class|xmlns)="[^"]*"/g, "")
+          // The page sets an icon's size and weight where it uses it. The shapes inside keep theirs.
+          .replace(/^<svg [^>]*>/, (tag) =>
+            tag
+              .replace("<svg ", "<symbol ")
+              .replace(
+                / (?:width|height|stroke-width|class|xmlns)="[^"]*"/g,
+                "",
+              ),
+          )
           .replace("</svg>", "</symbol>"),
       ),
   ].join("");

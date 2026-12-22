@@ -204,8 +204,14 @@
     }
     const here = $(".rail38 [aria-current]");
     const rail = $(".rail38");
-    if (here && wide.matches)
-      rail.scrollTop = here.offsetTop - rail.clientHeight / 2;
+    if (here && wide.matches) {
+      // The list starts below the title, so only its upper part is in view.
+      const seen = Math.min(
+        rail.clientHeight,
+        innerHeight - rail.getBoundingClientRect().top,
+      );
+      rail.scrollTop = here.offsetTop - Math.max(seen / 2, 140);
+    }
   }
 
   function contents() {
