@@ -11,13 +11,21 @@ Find a component in the directory or the package’s `llms.txt`. Open Source and
 - Import components and types from `@sharpen/ui` and load `@sharpen/ui/styles.css` once. Preserve the stylesheet’s relative font URLs.
 - Set `data-sharpen-ui` on the document’s root element. Use one React root and one `ComponentProvider` per page. Multiple providers duplicate notifications.
 - To render in another part of the page, use `createPortal` from `react-dom` inside the provider.
-- Use one `Frame` per app page. Pair `FrameHeader` and `FramePage` with a labelled `AppNav`. Give the current link `aria-current="page"` and keep the skip link’s target in the page.
+- Choose a volume and set it as `data-volume` on the root: `loud` for what a player does, `working` where hands are busy, `calm` for administration and settings. A part inside another volume may only be quieter. Never restyle a part to get another volume.
+- Use one `Frame` per app page with a labelled `AppNav`. Give the current link `aria-current="page"` and keep the skip link’s target in the page.
+- Open a place with a `Band` and put its `Group`s on a `Page`. A list, a table or settings takes a low band. Keep one `h1` and do not skip heading levels.
+- A `Group` is a heading and its content without a box. Do not put a border round a single row.
+- Take color from a paint, a tone or the volume, never from a hex value. Pass a team’s hex to `paintProps`; neighboring fields never share a paint.
+- Give every part a sign or a word, not both twice. A sign beside its words is decorative.
 
 ## Compose controls
 
 - Use the public exports and their TypeScript declarations. Keep shared behavior in the component. Keep network requests and application state in the caller.
 - Give each action a clear label. Supply `label` to `IconButton` and mark its icon decorative. Keep the action’s name while it is disabled.
 - Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed `AnswerControl` value separate from a pending answer.
+- `Empty` is one line that states the fact, with an action the reader can take.
+- `Pending` is for a first load only and has the shape of what comes. Keep content that is already shown.
+- `Failure` stands above the content and never replaces it. Pass `since` when the content is older and `retry` to read again.
 - Show failures with a recovery action. Reuse a toast scope for a request and its retry. Preserve focus on dismissal and put the safe action first in destructive confirmations.
 - Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties to the document root so portalled overlays inherit the same palette.
 - Attach `useChangeMotion` to the changed detail. Keep controls stationary and respect reduced motion and forced colors.
