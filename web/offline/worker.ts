@@ -58,6 +58,8 @@ const IMAGES = `${own}images`;
 const MEDIA = `${own}media:${config.mediaVersion}`;
 const SHELL = shellOf(config.app);
 const SLOW_MS = 1500;
+/** How long one file may take after the install: a new version waits while this one still saves. */
+const FILE_MS = 20_000;
 const ANY_VARIANT = { ignoreVary: true };
 
 const hex = (bytes: ArrayBuffer) =>
@@ -104,6 +106,9 @@ async function kept(url: string, first: string | null) {
   }
 }
 
+const within = (limit?: number) =>
+  limit ? { signal: AbortSignal.timeout(limit) } : {};
+
 /**
  * A listed file from the server, asked for once more past the browser's own copy when the bytes
  * are wrong. `good` is there only for the right bytes.
@@ -112,9 +117,10 @@ async function fetched(
   input: Request | string,
   path: string,
   init?: RequestInit,
+  limit?: number,
 ) {
   const ask = async (options?: RequestInit) => {
-    const response = await fetch(input, options);
+    const response = await fetch(input, { ...options, ...within(limit) });
     const good = storable(response, "file")
       ? await checked(response.clone(), path)
       : undefined;
@@ -132,20 +138,21 @@ const unaddressed = (response: Response) =>
     headers: response.headers,
   });
 
-async function save(cache: Cache, path: string) {
+async function save(cache: Cache, path: string, limit?: number) {
   // What an install that failed had compared is not asked for again.
   const there = await cache.match(path, ANY_VARIANT);
   if (there && (await checked(there, path))) return;
   const hashed = path.startsWith("/assets/");
   const file =
     (hashed ? await kept(path, null) : undefined) ??
-    (await fetched(path, path, hashed ? {} : { cache: "no-cache" })).good;
+    (await fetched(path, path, hashed ? {} : { cache: "no-cache" }, limit))
+      .good;
   if (!file) throw new Error(path);
   await cache.put(path, file);
 }
 
-async function saveShell(cache: Cache) {
-  const shell = await fetch(SHELL, { cache: "no-cache" });
+async function saveShell(cache: Cache, limit?: number) {
+  const shell = await fetch(SHELL, { cache: "no-cache", ...within(limit) });
   if (!storable(shell, "page") || !complete(await shell.clone().text(), config))
     throw new Error(SHELL);
   await cache.put(SHELL, unaddressed(shell));
@@ -171,11 +178,11 @@ async function refill() {
   await Promise.all(
     config.files.map(async (path) => {
       if (!(await cache.match(path, ANY_VARIANT)))
-        await save(cache, path).catch(() => {});
+        await save(cache, path, FILE_MS).catch(() => {});
     }),
   );
   if (!(await cache.match(SHELL, ANY_VARIANT)))
-    await saveShell(cache).catch(() => {});
+    await saveShell(cache, FILE_MS).catch(() => {});
 }
 
 /** An install is over once it has saved the app's page. */
@@ -328,8 +335,9 @@ async function savedFirst(event: Fetching, name: string | null) {
 async function media() {
   const cache = await caches.open(MEDIA);
   for (const path of config.media) {
+    if (worker.registration.waiting) return;
     if (await cache.match(path, ANY_VARIANT)) continue;
-    await save(cache, path).catch(() => {});
+    await save(cache, path, FILE_MS).catch(() => {});
   }
   for (const name of madeBefore(await caches.keys(), MEDIA))
     await caches.delete(name);
