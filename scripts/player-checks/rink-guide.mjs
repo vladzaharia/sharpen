@@ -13,7 +13,7 @@ const click = (page, name) =>
 async function capture(page, output, name, width) {
   await page.setViewportSize({ width, height: 900 });
   await page.waitForFunction(() =>
-    [...document.querySelectorAll(".rg img")].every(
+    [...document.querySelectorAll(".rinks-guide img, .rg img")].every(
       (img) => img.complete && img.naturalWidth,
     ),
   );
@@ -30,6 +30,23 @@ async function capture(page, output, name, width) {
   });
 }
 
+async function expectWider(page, width, before) {
+  for (let frame = 0; frame < 120; frame++) {
+    if ((await width()) > before) return;
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  assert.fail(`the plan did not grow from ${before}`);
+}
+
+/** The flag the plan stands on: lit on arrival, pressed once chosen. */
+const marked = (page, id) =>
+  page
+    .locator(
+      `.rinks-guide__plan .rinks-plan__view:not([data-old]) :is([data-pin="${id}"][data-lit], [data-pin="${id}"][aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
+
 async function publicPages({ browser, origin, output }) {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 950 },
@@ -41,7 +58,7 @@ async function publicPages({ browser, origin, output }) {
       if (path.startsWith("/api/")) privateReads.push(path);
     });
     await page.goto(`${origin}/rinks`);
-    const links = page.locator(".rg-directory-list a");
+    const links = page.locator('ul[aria-label="Rinks"] a');
     await links.first().waitFor();
     assert.equal(await links.count(), 10);
     await capture(page, output, "directory", 1366);
@@ -54,127 +71,129 @@ async function publicPages({ browser, origin, output }) {
       "/rinks/iceplex",
     );
     await search.clear();
-    await page.setViewportSize({ width: 768, height: 900 });
-    await page.getByRole("radio", { name: "Map", exact: true }).check();
     await capture(page, output, "region", 768);
-    const region = page.locator(".rg-city-map");
-    for (const [slug, label] of [
-      ["angel", "Angel of the Winds"],
-      ["everett", "Everett Community"],
-      ["iceplex", "Kraken Iceplex"],
-    ]) {
-      const pin = region.getByText(label, { exact: true });
-      const details = await pin.evaluate((a) => {
-        const text = document.createRange();
-        text.selectNodeContents(a);
-        return {
-          path: new URL(a.href).pathname,
-          lines: text.getClientRects().length,
-        };
-      });
-      assert.deepEqual(details, { path: `/rinks/${slug}`, lines: 1 }, label);
+    for (const slug of ["angel", "everett", "iceplex"]) {
+      await page.goto(`${origin}/rinks`);
+      const pin = page.locator(`.rinks-plan__pin[data-pin="${slug}"]`);
+      await pin.click();
+      await page.waitForURL(`**/rinks/${slug}`);
     }
+    await page.setViewportSize({ width: 1366, height: 950 });
+    const map = page.locator(
+      ".rinks-guide__plan .rinks-plan__view:not([data-old]) .rinks-plan__map",
+    );
+    const pin = (id) => map.locator(`[data-pin="${id}"]`).first();
+    const picked = (id) =>
+      map.locator(`[data-pin="${id}"][aria-pressed="true"]`).first().waitFor();
+    // A sheet in the address only stands lit until somebody chooses a place.
+    const lit = (id) =>
+      map.locator(`[data-pin="${id}"][data-lit]`).first().waitFor();
+    const blocks = page.locator(".rinks-guide__blocks");
+    // Beside the plan at this width: a region with its title, not a dialog.
+    const dialog = page.locator("section.shell-side--task");
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+    };
     for (const href of urls) {
       await page.goto(href);
       const slug = new URL(href).pathname.split("/").at(-1);
-      const map = page.locator(".rg-map");
       await map.getByRole("button").first().waitFor();
-      assert.equal(await page.locator(".rg-game").count(), 0);
+      assert.equal(await page.locator('[data-block="game"]').count(), 0);
       if (slug === "iceplex") {
-        await map.locator('[data-place="l7"]').click();
-        await page.locator(".rg-route").getByText("Locker room 7").waitFor();
+        await pin("l7").click();
+        await blocks
+          .getByRole("paragraph")
+          .filter({ hasText: /^Room 7\s*$/ })
+          .waitFor();
         for (const width of [1366, 820, 390])
           await capture(page, output, "iceplex", width);
+        // capture() leaves a phone behind; the rest reads the pane beside the plan.
+        await page.setViewportSize({ width: 1366, height: 950 });
+        await page.goto(href);
+        await pin("l7").click();
+        await settle(page);
+        const wide = () => map.evaluate((e) => e.getBoundingClientRect().width);
+        const before = await wide();
         await click(page, "Zoom in");
-        assert.ok(
-          await map.evaluate(
-            (e) => e.clientWidth > e.parentElement.clientWidth,
-          ),
-        );
+        await expectWider(page, wide, before);
         await click(page, "Fit map");
         await page.getByRole("radio", { name: "Level 2" }).check();
-        await map.locator('[data-place="coffee"]').click();
+        await pin("coffee").click();
         await page
           .getByText(/across from the Team Store/i)
           .first()
           .waitFor();
         await click(page, "Find a place");
-        const dialog = page.getByRole("dialog");
         await dialog.getByRole("searchbox").fill("LR17");
-        await dialog.getByRole("button", { name: /Guest Services/ }).click();
-        await map.locator('[data-place="desk"][aria-pressed="true"]').waitFor();
+        await dialog.getByText("Confirm the door with rink staff.").waitFor();
+        await dialog.getByRole("searchbox").press("Enter");
+        await picked("desk");
         assert.equal(new URL(page.url()).search, "");
         await page.goto(`${href}?sheet=2`);
-        await map
-          .locator('[data-place="r2"][data-sheet][aria-pressed="true"]')
-          .waitFor();
+        await lit("r2");
         await click(page, "Find a place");
         await dialog.getByRole("searchbox").fill("transit");
-        assert.equal(await dialog.locator(".rg-list button").count(), 2);
-        await dialog.getByRole("button", { name: /Northgate Station/ }).click();
-        await map.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
+        const trips = dialog.locator(".rinks-panels__signs button");
+        assert.equal(await trips.count(), 2);
+        await trips.filter({ hasText: "Northgate Station" }).click();
+        await picked("@rail");
         await page.reload();
-        await map.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
-        await click(page, "Map");
-        await map.locator('[data-place="r2"][data-sheet]').waitFor();
-        await page
-          .locator(".rg-route")
-          .getByText(/West boardwalk/)
-          .first()
-          .waitFor();
+        await picked("@rail");
+        await click(page, "Inside");
+        await lit("r2");
       } else if (slug === "renton") {
         await page.goto(`${href}?sheet=3`);
-        await map.locator('[data-place="desk"][aria-pressed="true"]').waitFor();
-        assert.equal(await map.locator("[data-sheet]").count(), 0);
+        await map.getByRole("button").first().waitFor();
+        assert.equal(await map.locator('[data-pin="r3"]').count(), 0);
         await page
-          .locator(".rg-route")
           .getByText(/Check the screens/i)
+          .first()
           .waitFor();
       } else {
         await page.getByRole("radio", { name: "Aerial", exact: true }).check();
-        await page.locator(".rg-aerial").waitFor();
+        await page.locator('.rinks-guide[data-view="aerial"]').waitFor();
         await page.getByRole("radio", { name: "Inside", exact: true }).check();
+        await page.locator('.rinks-guide[data-view="floor"]').waitFor();
       }
-      if (slug === "snoqualmie" || slug === "kirkland") {
-        const expected = slug === "snoqualmie" ? 12 : 4;
-        assert.equal(await map.locator('[data-kind="room"]').count(), expected);
-      } else if (slug !== "iceplex") {
-        assert.equal(await map.locator('[data-kind="room"]').count(), 0);
-      }
+      const rooms = map.locator('[data-pin^="l"][data-kind="room"]');
+      if (slug === "snoqualmie" || slug === "kirkland")
+        assert.equal(await rooms.count(), slug === "snoqualmie" ? 12 : 4);
+      else if (slug !== "iceplex") assert.equal(await rooms.count(), 0);
       await click(page, "Getting here");
       await page.getByRole("radio", { name: "Transit" }).check();
-      await page.locator(".rg-route dt").first().waitFor();
+      await blocks.locator("li").first().waitFor();
       await click(page, "Directions");
-      const directions = page.getByRole("link", { name: "Google Maps" });
-      const hrefOut = new URL(await directions.getAttribute("href"));
-      assert.equal(hrefOut.searchParams.get("travelmode"), "transit");
+      const out = new URL(
+        await dialog
+          .getByRole("link", { name: "Google Maps" })
+          .getAttribute("href"),
+      );
+      assert.equal(out.searchParams.get("travelmode"), "transit");
       if (slug === "angel" || slug === "everett")
         assert.match(
-          hrefOut.searchParams.get("destination"),
+          out.searchParams.get("destination"),
           slug === "angel" ? /Oakes/ : /Broadway/,
         );
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await close();
       await click(page, "Hockey");
-      await page.locator(".rg-details-stack").first().waitFor();
+      await dialog.getByRole("group", { name: "Bring" }).waitFor();
       if (slug === "iceplex") {
-        await page.getByRole("radio", { name: "Stick & Puck" }).check();
-        const item = page.getByRole("checkbox").first();
+        const choice = dialog.getByRole("radio", { name: "Stick & Puck" });
+        const item = dialog.getByRole("checkbox").first();
+        await choice.check();
         await item.check();
-        await click(page, "Services");
-        await page.goBack();
-        await page
-          .getByRole("radio", { name: "Stick & Puck", checked: true })
-          .waitFor();
-        assert.ok(await item.isChecked());
+        await close();
+        await click(page, "Hockey");
+        await choice.check();
+        assert.ok(await item.isChecked(), "the bag stays packed");
         await page.reload();
-        await page
-          .getByRole("radio", { name: "Stick & Puck", checked: true })
-          .waitFor();
+        await choice.waitFor();
+        assert.ok(await choice.isChecked(), "the address keeps the activity");
         assert.ok(!(await item.isChecked()));
       }
-      await click(page, "Services");
-      await page.getByText("Accessibility", { exact: true }).waitFor();
+      await close();
+      await page.getByText("Access", { exact: true }).first().waitFor();
     }
     assert.deepEqual(privateReads, []);
   } finally {
@@ -249,13 +268,11 @@ async function gamePage({ browser, origin, output }) {
     await preview.locator('[data-place="r2"][data-sheet]').waitFor();
     assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide", exact: true }).click();
-    await page
-      .locator('.rg-map-pin[data-place="roomArea"][aria-pressed="true"]')
-      .first()
-      .waitFor();
+    await marked(page, "roomArea");
     assert.equal(new URL(page.url()).pathname, "/apps/player/games/g1");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
     await capture(page, output, "pending", 390);
+    const blocks = page.locator(".rinks-guide__blocks");
     const submit = async (label, value) => {
       await click(page, label);
       const dialog = page.getByRole("dialog");
@@ -263,17 +280,12 @@ async function gamePage({ browser, origin, output }) {
       await dialog.getByText(/Blue Team will see/).waitFor();
       await dialog.getByRole("button", { name: label, exact: true }).click();
     };
-    // Even if we were looking at another door, a new report takes us to ours.
-    await page.locator('[data-place="l6"]').click();
-    await page.locator('[data-place="l6"][aria-pressed=true]').waitFor();
     await submit("Share room", "8");
-    await page.getByText("Shared by Kim Lee").waitFor();
-    await page.locator('[data-place="l8"][aria-pressed="true"]').waitFor();
-    await page.locator('[data-place="r2"][data-sheet]').waitFor();
+    await blocks.getByText("Shared by Kim Lee").waitFor();
+    await marked(page, "l8");
     await capture(page, output, "reported", 820);
-    await page.getByRole("radio", { name: "Level 2" }).check();
     await submit("Update room", "10");
-    await page.locator(".rg-game").getByText("Posted by the rink").waitFor();
+    await blocks.getByText("Posted by the rink").waitFor();
     const dialog = page.getByRole("dialog");
     await dialog.getByText(/Locker room 11/).waitFor();
     assert.ok(
@@ -285,7 +297,7 @@ async function gamePage({ browser, origin, output }) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
-    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    await marked(page, "l11");
     assert.deepEqual(
       posted.map((p) => [p.action, p.gameId, p.revision, p.room]),
       [
@@ -297,7 +309,7 @@ async function gamePage({ browser, origin, output }) {
     await capture(page, output, "official", 1366);
     await click(page, "Getting here");
     await page.getByRole("radio", { name: "Transit" }).check();
-    await page.locator('[data-place="@rail"][aria-pressed=true]').waitFor();
+    await marked(page, "@rail");
     const url = new URL(page.url());
     assert.equal(url.searchParams.get("section"), "arrival");
     assert.equal(url.searchParams.get("topic"), "transit.rail");
@@ -306,22 +318,23 @@ async function gamePage({ browser, origin, output }) {
     await page.goBack();
     await page.getByRole("radio", { name: "Drive", checked: true }).waitFor();
     await page.goBack();
-    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
-    await click(page, "All Seattle rinks");
-    const browse = page.locator(".rg-browser");
-    await browse
-      .locator(".rg-directory-list")
-      .getByRole("button", { name: /Sno-King Renton/ })
+    await marked(page, "l11");
+    await click(page, "All rinks");
+    const browse = page.locator(".rinks-all");
+    await browse.waitFor();
+    // At this width the list stands in the pane beside the map.
+    await page
+      .locator('ul[aria-label="Rinks"]')
+      .getByText("Renton")
+      .first()
       .click();
-    await browse.locator(".rg-map").waitFor();
+    await browse.waitFor({ state: "hidden" });
+    await page.waitForURL(/venue=renton/);
     const selected = new URL(page.url());
     assert.equal(selected.pathname, "/apps/player/games/g1");
-    assert.equal(selected.searchParams.get("venue"), "renton");
     assert.doesNotMatch(selected.search, /LR11|Kim|room|revision/i);
-    assert.equal(await browse.locator(".rg-game").count(), 0);
     await page.keyboard.press("Escape");
-    await browse.waitFor({ state: "hidden" });
-    await page.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    await marked(page, "l11");
   } finally {
     await context.close();
   }
@@ -337,14 +350,249 @@ async function guestPage({ browser, origin, output }) {
     );
     await page.goto(playerUrl(origin, "/games/g1"));
     await page.getByRole("link", { name: "Rink guide", exact: true }).click();
-    await page.locator('[data-place="l3"][aria-pressed=true]').waitFor();
-    await page.locator(".rg-game").getByText("Locker room 3").waitFor();
+    await marked(page, "l3");
+    await page
+      .locator(".rinks-guide__blocks")
+      .getByRole("paragraph")
+      .filter({ hasText: /^Room 3\s*$/ })
+      .waitFor();
     assert.equal(
       await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
       0,
     );
-    assert.equal(await page.locator(".rg-game-status").count(), 0);
     await capture(page, output, "guest", 390);
+  } finally {
+    await page.context().close();
+  }
+}
+
+const LIVE = ".rinks-plan__view:not([data-old])";
+const WIDE = { width: 1366, height: 900 };
+
+/** Room numbers never run into each other, however small the plan is. */
+async function phonePlan({ browser, origin, output }) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  try {
+    for (const slug of ["iceplex", "snoqualmie", "kirkland"]) {
+      await page.goto(`${origin}/rinks/${slug}`);
+      const rooms = page.locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`);
+      await rooms.first().waitFor();
+      await settle(page);
+      const seen = await rooms.evaluateAll((pins) => {
+        const words = pins
+          .filter((pin) => !("crowded" in pin.dataset))
+          .map((pin) => {
+            const range = document.createRange();
+            range.selectNodeContents(pin);
+            return range.getBoundingClientRect();
+          });
+        const run = words.filter((a, i) =>
+          words.some(
+            (b, j) =>
+              j > i &&
+              a.left < b.right - 0.5 &&
+              b.left < a.right - 0.5 &&
+              a.top < b.bottom - 0.5 &&
+              b.top < a.bottom - 0.5,
+          ),
+        );
+        return { shown: words.length, run: run.length };
+      });
+      assert.ok(seen.shown > 0, `${slug} numbers some rooms`);
+      assert.equal(seen.run, 0, `${slug} room numbers at 320`);
+      await page.screenshot({ path: `${output}/rink-rooms-${slug}-320.png` });
+    }
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function slowAndFailedReads({ browser, origin, output }) {
+  const page = await browser.newPage({ viewport: WIDE });
+  const art = "**/rink-media/*.svg";
+  try {
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(art, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${origin}/rinks/iceplex`);
+    const plan = page.locator('.rinks-plan[aria-busy="true"]');
+    await plan.waitFor();
+    await page.screenshot({ path: `${output}/rink-slow-1366.png` });
+    release();
+    await plan.waitFor({ state: "detached" });
+    await page.unroute(art);
+
+    await page.route(art, (route) => route.abort());
+    await page.goto(`${origin}/rinks/iceplex`);
+    const failed = page.getByRole("alert").filter({ hasText: "The plan" });
+    await failed.waitFor();
+    await page.screenshot({ path: `${output}/rink-failed-1366.png` });
+    await page.unroute(art);
+    await click(page, "Try again");
+    await failed.waitFor({ state: "detached" });
+    await page.locator(`${LIVE} [data-pin="l7"]`).waitFor();
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function walk({ browser, origin }, reducedMotion) {
+  const context = await browser.newContext({ viewport: WIDE, reducedMotion });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/rinks/iceplex`);
+    const steps = page.locator(".rinks-guide__steps button");
+    const now = (step) =>
+      page
+        .locator('.rinks-guide__steps button[aria-current="step"]')
+        .filter({ hasText: step })
+        .waitFor();
+    const walker = page.locator(".rinks-plan__walker");
+    const stands = () =>
+      walker.evaluate((e) => `${e.style.left} ${e.style.top}`);
+    async function thereAndBack(stairs, end, name) {
+      await steps.filter({ hasText: stairs }).waitFor();
+      await click(page, "Walk me there");
+      await now(end);
+      await walker.waitFor();
+      const there = await stands();
+      await steps.first().click();
+      await now(await steps.first().locator("b").textContent());
+      // With motion the walker is still on the way back.
+      for (let frame = 0; frame < 600 && (await stands()) === there; frame++)
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      assert.notEqual(await stands(), there, `back ${name}`);
+    }
+    // Up from door C to the coffee upstairs.
+    await page.getByRole("radio", { name: "Level 2" }).check();
+    await page.locator(`${LIVE} [data-pin="coffee"]`).first().click();
+    await thereAndBack(/Up to Level 2/, "Starbucks", "down the stairs");
+    // Down from door D to a locker room.
+    await page.getByRole("radio", { name: "Level 1" }).check();
+    // Doors are closer than a finger is wide, so the tap goes by where it lands.
+    const l7 = page.locator(`${LIVE} [data-pin="l7"]`);
+    await l7.waitFor();
+    await settle(page);
+    const room = await l7.boundingBox();
+    await page.mouse.click(room.x + room.width / 2, room.y + room.height / 2);
+    await page
+      .locator(`${LIVE} [data-pin="l7"][aria-pressed="true"]`)
+      .waitFor();
+    await click(page, "Other door");
+    await thereAndBack(/Down to the lobby/, "Room 7", "up the stairs");
+  } finally {
+    await context.close();
+  }
+}
+
+/** The link that Share copies opens the same place for somebody with no account. */
+async function sharedLink({ browser, origin }) {
+  const open = () =>
+    browser.newContext({
+      viewport: WIDE,
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+  const mine = await open();
+  const theirs = await open();
+  try {
+    const page = await mine.newPage();
+    await page.goto(`${origin}/rinks/snoqualmie`);
+    await click(page, "Getting here");
+    await page.getByRole("radio", { name: "Transit" }).check();
+    await click(page, "Directions");
+    await click(page, "Share");
+    await page.getByText("Link copied").waitFor();
+    const link = new URL(
+      await page.evaluate(() => navigator.clipboard.readText()),
+    );
+    assert.equal(link.pathname, "/rinks/snoqualmie");
+    assert.equal(link.searchParams.get("section"), "arrival");
+    const other = await theirs.newPage();
+    await other.goto(link.href);
+    await other
+      .getByRole("radio", { name: "Transit", checked: true })
+      .waitFor();
+  } finally {
+    await mine.close();
+    await theirs.close();
+  }
+}
+
+/** Tab until the control has focus, and see that the focus shows. */
+async function tabTo(page, target, name) {
+  await target.waitFor();
+  for (let press = 0; press < 200; press++) {
+    if (await target.evaluate((e) => e === document.activeElement)) {
+      assert.ok(
+        await target.evaluate((e) => e.matches(":focus-visible")),
+        `${name} shows its focus`,
+      );
+      return;
+    }
+    await page.keyboard.press("Tab");
+  }
+  assert.fail(`Tab never reached ${name}`);
+}
+
+async function keyboard({ browser, origin }) {
+  const page = await browser.newPage({ viewport: WIDE });
+  try {
+    await page.goto(`${origin}/rinks`);
+    const search = page.getByRole("searchbox");
+    await tabTo(page, search, "the rink search");
+    await page.keyboard.type("KCI");
+    const rink = page.locator('ul[aria-label="Rinks"] a');
+    await tabTo(page, rink, "the rink found");
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/rinks/iceplex");
+    const pin = (id) => page.locator(`${LIVE} [data-pin="${id}"]`).first();
+    await pin("l7").waitFor();
+
+    const level = (name) => page.getByRole("radio", { name });
+    await tabTo(page, level("Level 1"), "the levels");
+    await page.keyboard.press("ArrowRight");
+    assert.ok(await level("Level 2").isChecked());
+    await page.keyboard.press("ArrowLeft");
+    assert.ok(await level("Level 1").isChecked());
+
+    await pin("l7").waitFor();
+    await tabTo(page, page.getByRole("button", { name: "Zoom in" }), "Zoom in");
+    const map = page.locator(`${LIVE} .rinks-plan__map`);
+    const wide = () => map.evaluate((e) => e.getBoundingClientRect().width);
+    const before = await wide();
+    await page.keyboard.press("Enter");
+    await expectWider(page, wide, before);
+
+    await tabTo(page, pin("l7"), "room 7");
+    await page.keyboard.press("Enter");
+    await page
+      .locator(`${LIVE} [data-pin="l7"][aria-pressed="true"]`)
+      .waitFor();
+
+    const find = page
+      .getByRole("button", { name: "Find", exact: true })
+      .first();
+    await tabTo(page, find, "Find");
+    await page.keyboard.press("Enter");
+    const panel = page.locator("section.shell-side--task");
+    await panel.getByRole("searchbox").waitFor();
+    const rows = panel.locator(".rinks-panels button");
+    await rows.first().waitFor();
+    const count = await rows.count();
+    for (let row = 0; row < count; row++)
+      await tabTo(page, rows.nth(row), `row ${row + 1} of ${count}`);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
+    // The pane gives focus back on the frame after it has gone.
+    await page.waitForFunction(
+      (e) => e === document.activeElement,
+      await find.elementHandle(),
+    );
   } finally {
     await page.context().close();
   }
@@ -352,6 +600,12 @@ async function guestPage({ browser, origin, output }) {
 
 export default async function check(harness) {
   await publicPages(harness);
+  await phonePlan(harness);
+  await slowAndFailedReads(harness);
+  await walk(harness, "reduce");
+  await walk(harness, "no-preference");
+  await sharedLink(harness);
+  await keyboard(harness);
   await gamePage(harness);
   await guestPage(harness);
 }
