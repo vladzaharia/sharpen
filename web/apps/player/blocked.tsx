@@ -10,6 +10,7 @@ export function BlockedPage() {
       title={BLOCKED_PEOPLE}
       sign="blocked"
       paint="steel"
+      wide
       fact={useBlockedCount(guild)}
     >
       <BlockedPeople key={guild} guild={guild} />

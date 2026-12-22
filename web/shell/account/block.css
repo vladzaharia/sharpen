@@ -3,12 +3,13 @@
     --list-inset: 0px;
     outline: 0;
     max-width: 1096px;
+    padding-block-start: 28px;
     /* Searching never moves the field under the thumb. */
     min-height: 70dvh;
     min-width: 0;
   }
   .shell-block section > h2 {
-    margin: 26px 0 10px;
+    margin: 42px 0 10px;
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 74%;
     transform: skewY(var(--cut));

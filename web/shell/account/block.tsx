@@ -19,7 +19,6 @@ import type {
   BlockSource,
   PersonBlock,
 } from "../../../src/team/blocks";
-import { JerseyDisc } from "../../brand";
 import { get, post, profileQuery, workspaceKey } from "../../client";
 import { offlineOf } from "../../offline/attached";
 import {
@@ -341,7 +340,6 @@ const MARKS = {
 type Shown = Pick<BlockList["players"][number], "number" | "mark">;
 
 function Jersey({ number, mark }: Shown) {
-  if (!number && !mark) return <JerseyDisc size={40} />;
   const own = mark && MARKS[mark];
   return (
     <Plate

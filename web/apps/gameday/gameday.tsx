@@ -247,6 +247,7 @@ function TeamView({ view }: { view: string }) {
       {...(view === "blocked" && {
         sign: <Ban />,
         paint: "steel" as const,
+        wide: true,
         fact: blocked,
       })}
       team={team}
