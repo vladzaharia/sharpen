@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  accountTrigger,
-  appSwitch,
-  openTeams,
-} from "../account-controls.mjs";
+import { accountTrigger, appSwitch, openTeams } from "../account-controls.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
