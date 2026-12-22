@@ -220,7 +220,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
     range,
     onSaved: reveal,
   });
-  const sync = useSyncNow(guild, today.csrf, team.id);
+  const sync = useSyncNow(guild, team.id);
   const denied =
     events.denied ||
     (games.error instanceof ApiError &&

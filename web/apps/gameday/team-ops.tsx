@@ -11,18 +11,18 @@ import {
   SYNC_CHECKING,
   SYNC_NOW,
 } from "../../../src/copy";
-import { post } from "../../client";
+import { ApiError } from "../../client";
 import { RowMenuItem } from "../../row-menu";
 import { Button, ConfirmDialog, InFlight, toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
-import { useToday } from "./data";
 import { todayKey } from "./game-actions";
 import { useOnline } from "./gameday";
-import { classifyGameday, sendFresh } from "./ops";
+import { classifyGameday } from "./ops";
+import { useRallyQueues } from "./queues";
 
 type Answer = { saved?: boolean; conflict?: unknown };
 type TeamOp =
-  | { action: "player-remove"; team: string; personId: string; name: string }
+  | { action: "player-remove"; team: string; personId: string }
   | { action: "sync-now"; team: string };
 
 const PATH = {
@@ -36,33 +36,23 @@ const PATH = {
  */
 function useTeamOp(
   guild: string,
-  csrf: string,
   scope: string,
   listeners: {
     onSaved: (payload: TeamOp) => void;
   },
 ) {
-  const today = useToday(guild);
-  const viewer = today.data?.viewer?.discordId ?? "";
+  const { viewer, post } = useRallyQueues();
   const client = useQueryClient();
   const offline = useOfflineQueue<Answer>(
     "gameday",
-    `${guild}:${viewer}:${scope}`,
+    `${guild}:${viewer.discordId}:${scope}`,
     (payload, opId, signal) => {
+      // Changes stored by an earlier page also carried the name.
       const { name: _name, ...wire } = payload as TeamOp & { name?: string };
-      return sendFresh(
-        () =>
-          post<Answer>(
-            PATH[(payload as TeamOp).action],
-            guild,
-            current.csrf,
-            { ...wire, requestId: opId },
-            signal,
-          ),
-        async () => {
-          const fresh = await today.refetch();
-          if (fresh.data?.csrf) current.csrf = fresh.data.csrf;
-        },
+      return post<Answer>(
+        PATH[(payload as TeamOp).action],
+        { ...wire, requestId: opId },
+        signal,
       );
     },
     {
@@ -76,13 +66,13 @@ function useTeamOp(
       },
       onHold(op, error) {
         toast((error as Error).message, "error");
-        void offline.queue.remove([op.opId]);
+        // Signed out: the change waits for the same person.
+        if (!(error instanceof ApiError && error.status === 401))
+          void offline.queue.remove([op.opId]);
       },
     },
-    Boolean(csrf && viewer),
+    Boolean(viewer.discordId),
   );
-  const current = useState({ csrf })[0];
-  current.csrf = csrf;
   const waiting = offline.ops.length > 0;
   return {
     waiting,
@@ -105,14 +95,12 @@ function Waiting({ online, saving }: { online: boolean; saving: string }) {
 /** Remove from team, in a player sheet's footer, for a player the read says is removable. */
 export function RemovePlayer({
   guild,
-  csrf,
   team,
   personId,
   name,
   onRemoved,
 }: {
   guild: string;
-  csrf: string;
   team: string;
   personId: string;
   name: string;
@@ -121,7 +109,7 @@ export function RemovePlayer({
   const client = useQueryClient();
   const online = useOnline();
   const [asking, setAsking] = useState(false);
-  const op = useTeamOp(guild, csrf, `remove:${personId}`, {
+  const op = useTeamOp(guild, `remove:${personId}`, {
     onSaved: () => {
       toast(playerRemoved(name));
       void client.invalidateQueries({
@@ -148,7 +136,7 @@ export function RemovePlayer({
           onClose={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
-            op.send({ action: "player-remove", team, personId, name });
+            op.send({ action: "player-remove", team, personId });
           }}
         >
           <p>{REMOVE_PLAYER_NOTE}</p>
@@ -159,10 +147,10 @@ export function RemovePlayer({
 }
 
 /** Sync now, for a team with a league: the same limits as Discord's button, said in the server's words. */
-export function useSyncNow(guild: string, csrf: string, team: string) {
+export function useSyncNow(guild: string, team: string) {
   const client = useQueryClient();
   const online = useOnline();
-  const op = useTeamOp(guild, csrf, `sync:${team}`, {
+  const op = useTeamOp(guild, `sync:${team}`, {
     onSaved: () => {
       toast(SYNC_CHECKING);
       void client.invalidateQueries({ queryKey: todayKey(guild) });

@@ -78,9 +78,7 @@ export async function startProvider(
           errorCallbackURL: finish,
           disableRedirect: true,
           additionalParams:
-            method === "discord" && ask
-              ? { prompt: "consent" }
-              : undefined,
+            method === "discord" && ask ? { prompt: "consent" } : undefined,
         }),
       }),
     )
