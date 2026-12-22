@@ -1,8 +1,8 @@
 import { Sweater } from "../../../../packages/ui/src";
+import { rinkInks } from "../../../shell/inks";
 import type { PlayerGameRow } from "../api";
 import { ordinal } from "../shared";
 import { useHome } from "./context";
-import { rinkInks } from "./crease";
 import { kitOf, numberOf } from "./parts";
 
 /** The door in the boards, who goes through it right before me, and I. */

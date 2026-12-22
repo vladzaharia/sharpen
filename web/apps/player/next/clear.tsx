@@ -12,13 +12,13 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { moduleOn } from "../../../../src/core/module-registry";
 import { playerPaths } from "../../../routes";
+import { Floor } from "../../../shell/floor";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
 import { clock, dateShort, playerSearch } from "../shared";
 import { useHome } from "./context";
-import { Floor } from "./floor";
 import { ComingUp, LastGame } from "./night";
 import { ACTION, crestOf, inAction } from "./parts";
 import { dayWord, nameOf } from "./words";
@@ -49,7 +49,7 @@ export function FindIce({
 
 /** Nothing needs the person: what is ahead, and ice to fill the evening with. */
 export function Clear() {
-  const { ahead, now, data } = useHome();
+  const { ahead, now, data, me } = useHome();
   const { guild } = useWorkspace();
   const search = playerSearch(guild);
   return (
@@ -78,7 +78,7 @@ export function Clear() {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Floor />
+      <Floor colors={me?.teams[0]?.jerseyColors?.home} />
       <Touches of="clear" title="Coming up" paint="snow">
         <ComingUp rows={ahead} />
         <IceNear />
