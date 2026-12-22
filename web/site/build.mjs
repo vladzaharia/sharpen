@@ -272,7 +272,8 @@ for (const [name, page] of [
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
 ]) {
-  const kb = Buffer.byteLength(page) / 1024;
+  const script = name === "site" ? asset.bytes : 0;
+  const kb = (Buffer.byteLength(page) + script) / 1024;
   if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(

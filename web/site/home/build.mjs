@@ -206,6 +206,7 @@ export async function buildHome(emojis, metadata) {
   const address = writeAsset(script, "js");
   const integrity = `sha384-${digest(script, "sha384", "base64")}`;
   const asset = {
+    bytes: Buffer.byteLength(script),
     integrity,
     tag: `<script defer src="${address}" integrity="${integrity}"></script>`,
   };
