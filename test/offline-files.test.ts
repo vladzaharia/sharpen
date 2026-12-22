@@ -74,6 +74,7 @@ describe("what the worker answers", () => {
   it.each([
     "/api",
     "/api/config",
+    "/api/player/hone/stills?ids=a.0.s",
     "/API/config",
     "/auth/callback",
     "/go",

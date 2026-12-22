@@ -14,3 +14,12 @@ export { DrillReel, Reel } from "./reel";
 export { DrillRuler, FilmRuler } from "./ruler";
 export type { Mark } from "./ruler-state";
 export { FilmStill } from "./still";
+export {
+  clipStill,
+  highlightStill,
+  momentStills,
+  StillBook,
+  StillsContext,
+  useStillBook,
+  useStills,
+} from "./stills";

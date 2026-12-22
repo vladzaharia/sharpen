@@ -1,9 +1,10 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Block, Button, Sheet, Steps } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
 import webm from "../../scripts/fixtures/breakout.webm?url";
 import { activity } from "../../src/training/practice";
 import {
+  clipStill,
   DrillReel,
   DrillRow,
   DrillRuler,
@@ -11,10 +12,14 @@ import {
   FilmMoments,
   FilmRuler,
   FilmStill,
+  momentStills,
   plusPaint,
   Reel,
+  StillBook,
+  StillsContext,
   TimeGap,
   useFilm,
+  useStills,
 } from "../apps/hone/film";
 import { DrillJerseys } from "../apps/hone/lesson/jersey";
 import { phaseAt, usePlayback } from "../apps/hone/lesson/playback";
@@ -127,6 +132,99 @@ function Trouble({ id, name }: { id: string; name: string }) {
   );
 }
 
+/** Pictures of the sample film, cut here as the server would send them. One of
+ * them never comes. */
+const seconds = [2, 1, 3, 0.8, 3.2];
+async function cutStills(ids: string[], signal: AbortSignal) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.src = webm;
+  await new Promise((ready, failed) => {
+    video.onloadeddata = ready;
+    video.onerror = failed;
+  });
+  const pictures: Record<string, string> = {};
+  for (const id of ids) {
+    signal.throwIfAborted();
+    const [, place, size] = id.split(".");
+    const second = seconds[Number(place)];
+    if (second === undefined) continue;
+    await new Promise((ready) => {
+      video.onseeked = ready;
+      video.currentTime = second;
+    });
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = size === "l" ? [1280, 720] : [384, 216];
+    canvas
+      .getContext("2d")
+      ?.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const [, data] = canvas.toDataURL("image/jpeg", 0.8).split(",");
+    if (data) pictures[id] = data;
+  }
+  return pictures;
+}
+
+const clips = [
+  {
+    at: 2,
+    name: "2:28",
+    row: "Beat Bears",
+    stills: { at: 0, before: 3, after: 4 },
+  },
+  { at: 1, name: "0:52", row: "Beat Hawks", stills: { at: 1 } },
+  { at: 3, name: "1:12", row: "Beat Owls", stills: { at: 9 } },
+  { at: 3, name: "3:04", row: "Beat Foxes" },
+];
+function PicturedRow({ clip }: { clip: (typeof clips)[number] }) {
+  const { near, pictures } = useStills(clipStill({ id: "sunday", ...clip }));
+  return (
+    <a
+      ref={near}
+      href="#clip"
+      style={{ display: "flex", gap: 12, minHeight: 72 }}
+    >
+      <FilmStill film={film} at={clip.at} follows {...pictures}>
+        {clip.name}
+      </FilmStill>
+      {clip.row}
+    </a>
+  );
+}
+function PicturedMoment({ stills }: { stills?: (typeof clips)[0]["stills"] }) {
+  const head = useFilm({ ...film, start: 0, end: SECONDS }, moment.decision);
+  const { near, pictures } = useStills(momentStills({ id: "sunday", stills }));
+  return (
+    <div ref={near}>
+      <Reel
+        film={head}
+        label={stills ? "Tuesday, your assist" : "Tuesday, your shift"}
+        bleed
+        picture={pictures.decision}
+      />
+      <FilmRuler
+        film={head}
+        label={stills ? "Time of the assist" : "Time of the shift"}
+        bleed
+      />
+      <FilmMoments
+        film={head}
+        moment={moment}
+        pictures={pictures}
+        label={stills ? "The assist" : "The shift"}
+      />
+    </div>
+  );
+}
+function Pictured({ children }: { children: ReactNode }) {
+  const [book] = useState(() => new StillBook(cutStills, "sample"));
+  useEffect(() => () => book.clear(), [book]);
+  return (
+    <Film>
+      <StillsContext value={book}>{children}</StillsContext>
+    </Film>
+  );
+}
+
 const entry = activity(0, 2, false);
 const drills = [0, 1, 2].map((number) => activity(number, 2, false));
 function Drill() {
@@ -210,6 +308,23 @@ export const states: States = {
         </a>
       </div>
     </Film>
+  ),
+  "Stills with pictures": () => (
+    <Pictured>
+      {clips.map((clip) => (
+        <PicturedRow key={clip.name} clip={clip} />
+      ))}
+    </Pictured>
+  ),
+  "Moment with pictures": () => (
+    <Pictured>
+      <PicturedMoment stills={clips[0]?.stills} />
+    </Pictured>
+  ),
+  "Moment without pictures": () => (
+    <Pictured>
+      <PicturedMoment />
+    </Pictured>
   ),
   "Waits to be wanted": () => <Trouble id="waiting" name="Not opened yet" />,
   Loading: () => <Trouble id="slow" name="On its way" />,

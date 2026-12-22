@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
  * it, and it stops when it cannot be seen. */
 export async function check({ page }) {
   const button = (name) => page.getByRole("button", { name, exact: true });
+  const moment = (name, label = "The moment") =>
+    page
+      .getByRole("group", { name: label, exact: true })
+      .getByRole("button", { name, exact: true });
   const reel = (name) => page.getByRole("region", { name, exact: true });
   const picture = (name) => reel(name).locator(".hone-reel__cut[data-shown]");
   const time = page.getByRole("slider", { name: "Time", exact: true });
@@ -50,12 +54,12 @@ export async function check({ page }) {
   await page.mouse.up();
 
   // The moments share the playhead.
-  await button("After").click();
+  await moment("After").click();
   assert.equal(await at(), 3.2);
-  assert.equal(await button("After").getAttribute("aria-pressed"), "true");
+  assert.equal(await moment("After").getAttribute("aria-pressed"), "true");
 
   // Another one that plays stops it.
-  await button("Before").click();
+  await moment("Before").click();
   await go("Play").click();
   await go("Pause").waitFor();
   await page.evaluate(() => {
@@ -117,4 +121,24 @@ export async function check({ page }) {
   await reel("Not opened yet").getByText("Film needs a signal").waitFor();
   await page.context().setOffline(false);
   await reel("Not opened yet").getByRole("button").waitFor();
+
+  // Pictures come where the clip has them, and play still leads to the film.
+  const row = (name) => page.getByRole("link", { name }).locator("img");
+  await page.getByRole("link", { name: "Beat Foxes" }).scrollIntoViewIfNeeded();
+  await row("Beat Bears").waitFor();
+  await row("Beat Hawks").waitFor();
+  assert.equal(await row("Beat Owls").count(), 0);
+  assert.equal(await row("Beat Foxes").count(), 0);
+  await moment("After", "The assist").scrollIntoViewIfNeeded();
+  for (const name of ["Before", "Decision", "After"])
+    await moment(name, "The assist").locator("img").waitFor();
+  await reel("Tuesday, your assist").locator(".hone-reel__still").waitFor();
+  assert.equal(await moment("After", "The shift").locator("img").count(), 0);
+  await moment("After", "The assist").click();
+  assert.equal(
+    await page
+      .getByRole("slider", { name: "Time of the assist" })
+      .getAttribute("value"),
+    "3.2",
+  );
 }
