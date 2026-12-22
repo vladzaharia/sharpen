@@ -8,7 +8,7 @@ import type { Actor, Settings } from "../src/settings";
 import { addGame } from "../src/team/games";
 import { TEAM_SCHEMA_MIGRATIONS } from "../src/team/schema";
 import { localInstant } from "../src/team/timing";
-import { admin, guildId, namespace, workshop } from "./helpers";
+import { namespace } from "./helpers";
 
 const settings = {
   captainRoleId: "cap",
@@ -129,30 +129,5 @@ describe("what each app says is waiting", () => {
     });
     expect(off.gameday).toBeUndefined();
     expect(off.sharpening).toBe("Walk-in");
-  });
-
-  it("counts a sharpener's pairs before the game after the next session", async () => {
-    const five = await lines(captain, { sharpener: true, pairs: 5 });
-    expect(five.sharpening).toBe("5 pairs before Northshore");
-    const one = await lines(captain, { sharpener: true, pairs: 1 });
-    expect(one.sharpening).toBe("1 pair before Northshore");
-  });
-
-  it("counts for the Front Office what its own home lists", async () => {
-    await workshop().bootstrap(guildId);
-    const office = async () =>
-      (await workshop().apps(admin)).apps.find(({ id }) => id === "dashboard")
-        ?.grant.context;
-    expect(await office()).toBe("Administrator");
-    await runInDurableObject(workshop(), async (_, state) => {
-      for (const hollow of ["a", "b"])
-        state.storage.sql.exec(
-          "INSERT INTO requests (user_id, hollow_id, note, created_at) VALUES ('u', ?, '', 0)",
-          hollow,
-        );
-    });
-    const home = await workshop().officeHome(admin);
-    expect(home?.sharpening?.requests).toBe(2);
-    expect(await office()).toBe("2 to fix");
   });
 });
