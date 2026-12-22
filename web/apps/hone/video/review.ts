@@ -7,7 +7,12 @@ import type {
 } from "../../../../src/team/coaching/video-api";
 import { available, FilmError } from "./model";
 
-export type Item = { title: string; request: RunRequest };
+export type Item = {
+  title: string;
+  /** The title without its date. */
+  name?: string;
+  request: RunRequest;
+};
 export type Analysis = { items: Item[]; review: VideoReview; scope: string };
 type Submission = { team: string; requests: RunRequest[] } & (
   | { action: "preview" }

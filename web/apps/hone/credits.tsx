@@ -663,6 +663,7 @@ function Takes({
                     type="button"
                     className="hone-credits__ticket"
                     aria-haspopup="dialog"
+                    data-short={balance.available < credits || undefined}
                     aria-label={`Analyze ${name}, ${day}, ${credits} credits`}
                     disabled={!!asked}
                     onClick={() => void check(event)}

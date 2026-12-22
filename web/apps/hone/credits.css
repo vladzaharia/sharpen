@@ -330,12 +330,19 @@
   .hone-credits__ticket:active {
     scale: 0.95;
   }
+  .hone-credits__ticket[data-short] {
+    --t: var(--raised);
+    color: var(--ink);
+  }
   .hone-credits__ticket:disabled {
     --t: var(--raised);
     color: var(--muted);
     cursor: default;
   }
   @media (hover: hover) {
+    .hone-credits__ticket[data-short]:enabled:hover {
+      color: var(--on-accent);
+    }
     .hone-credits__ticket:enabled:hover {
       --t: color-mix(in srgb, var(--accent) 82%, var(--snow));
     }

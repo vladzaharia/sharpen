@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleAlert, Wallet } from "lucide-react";
+import { ArrowRight, CircleAlert, Coins, Wallet } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
@@ -8,7 +8,6 @@ import {
   Crest,
   Notice,
   Roll,
-  Sheet,
 } from "../../../packages/ui/src";
 import {
   type CreditStatement,
@@ -17,6 +16,7 @@ import {
 } from "../../../src/credits/catalog";
 import { clubCrest } from "../../brand";
 import { get, workspaceKey } from "../../client";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { todayQuery } from "../gameday/data";
@@ -74,9 +74,10 @@ export type CostSheetProps = {
   /** Left out while it is loading, and where this person may not know it. */
   account?: Account;
   action: string;
-  /** `confirm`: one thing on the paper you sign. `desk`: the end of a longer task, above it. */
+  /** `confirm`: one thing on the paper you sign. `desk`: the end of a longer
+   * task, and one itself: a pane from 1100 px. */
   form?: "confirm" | "desk";
-  /** A picture over the full width. */
+  /** Of `confirm`: a picture over the full width. */
   film?: ReactNode;
   /** One line for each part, where there are several. */
   children?: ReactNode;
@@ -237,17 +238,14 @@ function Fare(props: Shown) {
 }
 
 function Desk(props: Shown) {
-  const { title, fact, cost, short, account, film, refusal, busy } = props;
-  const safe = useRef<HTMLButtonElement>(null);
+  const { title, fact, cost, short, account, refusal, busy } = props;
   return (
-    <Sheet
+    <Task
       title={title}
       fact={fact}
       paint="snow"
       busy={busy}
-      initialFocus={safe}
       onClose={props.onClose}
-      fill={film}
       footer={
         <div
           className="hone-cost-sheet__desk"
@@ -286,15 +284,17 @@ function Desk(props: Shown) {
             }
           />
           <div className="hone-cost-sheet__desk-buttons">
-            <Button ref={safe} onClick={props.onClose} disabled={busy}>
+            <Button size="big" onClick={props.onClose} disabled={busy}>
               {refusal ? "Close" : "Cancel"}
             </Button>
             {short > 0 && props.credits ? (
-              <Button variant="primary" onClick={props.credits}>
+              <Button size="big" variant="primary" onClick={props.credits}>
+                <Coins aria-hidden="true" />
                 Credits
               </Button>
             ) : (
               <Button
+                size="big"
                 variant="primary"
                 disabled={busy || short > 0 || !!refusal}
                 onClick={props.onConfirm}
@@ -308,7 +308,7 @@ function Desk(props: Shown) {
     >
       {props.children}
       {refusal && <Notice tone="error">{refusal}</Notice>}
-    </Sheet>
+    </Task>
   );
 }
 

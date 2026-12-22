@@ -113,6 +113,7 @@ export function useOrder(desk: Desk, targets: Target[]) {
       : `${draft.home.trim()} vs ${draft.away.trim()}`;
     const date = game?.startsAt ?? request.fixture?.startsAt;
     return {
+      name: title,
       title: date ? `${title} · ${stamp(date)} PT` : title,
       request: { ...request, id, feeds },
     };
