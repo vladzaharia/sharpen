@@ -81,8 +81,13 @@ export default async function feedback({ browser, origin }) {
     await settled();
 
     const out = ice.getByRole("button", { name: "Out", exact: true });
-    await reject(out);
+    // Leaving the lineup is asked about first: nothing is sent until "I’m out".
+    const leave = dialog.getByRole("button", { name: /^I.m out$/ });
     await out.tap();
+    await reject(leave);
+    await ice.getByRole("button", { name: "In", pressed: true }).waitFor();
+    await out.tap();
+    await leave.tap();
     await ice.getByRole("button", { name: "Out", pressed: true }).waitFor();
     await settled();
 
