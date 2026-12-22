@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openTeams } from "../account-controls.mjs";
+import { backControl, openTeams, toPlace } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
@@ -166,10 +166,20 @@ export async function run(h, size) {
     await page.getByRole("link", { name: /Schedule|Ice times/ }).count(),
     0,
   );
-  await page
+  // Where only the bar stands, a page it has no place for is marked in Everything.
+  const everything = page.getByRole("button", {
+    name: "Everything",
+    exact: true,
+  });
+  const current = page
     .getByRole("link", { name: "Calendar", exact: true })
-    .and(page.locator('[aria-current="page"]'))
-    .waitFor();
+    .and(page.locator('[aria-current="page"]'));
+  if (await everything.isVisible()) {
+    await everything.click();
+    await current.waitFor();
+    await page.keyboard.press("Escape");
+    await current.waitFor({ state: "hidden" });
+  } else await current.waitFor();
   assert.deepEqual(
     await page
       .locator("[data-calendar-key]")
@@ -288,7 +298,7 @@ export async function run(h, size) {
     entry: "venue",
     replyGame: "g1",
   });
-  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await backControl(page).click();
   await details.getByRole("link", { name: "Rink guide" }).waitFor();
   await page.keyboard.press("Escape");
   await details.waitFor({ state: "hidden" });
@@ -304,7 +314,7 @@ export async function run(h, size) {
     tab: "rink",
     entry: "venue",
   });
-  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await backControl(page).click();
   await game.locator(".rink-place-link:focus").waitFor();
   assert.deepEqual(params(page), selection);
   await link.focus();
@@ -316,7 +326,7 @@ export async function run(h, size) {
     tab: "game",
   });
   await page.reload();
-  await page.getByRole("link", { name: "Back to Calendar" }).click();
+  await backControl(page).click();
   await game.locator(".calendar-link a:focus").waitFor();
   assert.deepEqual(params(page), selection);
 
@@ -387,9 +397,8 @@ async function pendingChanges(h) {
   const t = await openCalendar(h, h.sizes[0]);
   const { page, server } = t;
   const home = `${h.url()}&team=t1`;
-  const tab = page.getByRole("link", { name: "Calendar", exact: true });
   await page.goto(home);
-  await tab.click();
+  await toPlace(page, "Calendar");
   await ready(page);
   const month = page.url();
   const edit = Promise.withResolvers();
@@ -418,7 +427,7 @@ async function pendingChanges(h) {
   await page.goBack();
   await page.waitForURL(home);
 
-  await tab.click();
+  await toPlace(page, "Calendar");
   await page.waitForURL((u) => u.searchParams.get("day") === day);
   await ready(page);
   const calendar = page.url();
