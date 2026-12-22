@@ -180,6 +180,7 @@ export default async function decisions({ browser, origin, output }) {
   const before = await targets();
   await radio("In").focus();
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
   await page.locator('.player-answer[aria-disabled="true"]').waitFor();
   assert.ok(
     await radio("Maybe").evaluate((el) => el === document.activeElement),
@@ -205,6 +206,7 @@ export default async function decisions({ browser, origin, output }) {
   assert.deepEqual(await targets(), before);
   assert.equal(await answerBar.locator(".ui-slab__wait").count(), 0);
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
   await page
     .locator('.player-answer[aria-disabled="false"] input[value=out]:checked')
     .waitFor();

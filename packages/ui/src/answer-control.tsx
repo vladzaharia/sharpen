@@ -3,7 +3,7 @@ import { Slab } from "./slab.js";
 
 export type AnswerOption = { value: string; label: string };
 
-/** `Choice` with `answer` replaces it. Here an arrow key changes the reply. */
+/** `Choice` with `answer` replaces it. */
 export function AnswerControl({
   options,
   ...props

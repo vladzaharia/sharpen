@@ -99,7 +99,8 @@ export function Slab<V extends string>({
   onChange: (value: V) => void;
   /** Takes every press in place of `onChange`. */
   onBlocked?: () => void;
-  /** Buttons, where an arrow key only moves the focus. Otherwise radios. */
+  /** Buttons rather than radios. An arrow key only moves the focus, as it does
+   * between the radios of an `answer`. */
   buttons?: boolean;
   answer?: boolean;
   big?: boolean;
@@ -154,11 +155,11 @@ export function Slab<V extends string>({
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
       return;
     const items = [
-      ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-        "button:not(:disabled)",
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), input:not(:disabled)",
       ),
     ];
-    const at = items.indexOf(event.target as HTMLButtonElement);
+    const at = items.indexOf(event.target as HTMLElement);
     const to = at < 0 ? null : nextIndex(event.key, at, items.length);
     if (to === null) return;
     event.preventDefault();
@@ -201,7 +202,8 @@ export function Slab<V extends string>({
       data-none={none || undefined}
       data-off={disabled || onBlocked ? "" : undefined}
       style={{ "--n": options.length, "--i": shown } as object}
-      onKeyDown={buttons ? step : undefined}
+      // An answer is sent by a press, also where it is drawn with radios.
+      onKeyDown={buttons || answer ? step : undefined}
     >
       {!none && (
         <span

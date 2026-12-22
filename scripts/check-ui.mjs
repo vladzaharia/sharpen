@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
+import { parts } from "../packages/ui/llms.mjs";
 import { buildUi } from "./build-ui.mjs";
 
 const { directory, archive } = await buildUi();
@@ -42,6 +43,18 @@ const { metafile } = await build({
   write: false,
   metafile: true,
 });
+// Every part has its line in llms.txt, and every line its part.
+const exported = Object.values(metafile.outputs)
+  .flatMap((output) => output.exports)
+  .filter((name) => /^[A-Z].*[a-z]/.test(name));
+const described = Object.keys(parts);
+assert.deepEqual(
+  {
+    withoutLine: exported.filter((name) => !described.includes(name)),
+    withoutPart: described.filter((name) => !exported.includes(name)),
+  },
+  { withoutLine: [], withoutPart: [] },
+);
 const allowed = [
   "package.json",
   "styles.css",
@@ -69,7 +82,7 @@ const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
 assert.deepEqual(files.sort(), allowed.map((file) => `package/${file}`).sort());
 
 // The package is public and belongs to no product.
-const products = /\b(hone|livebarn|stride|rally|grind)\b/i;
+const products = /\b(hone|livebarn|stride|rally|grind|films?)\b/i;
 // A code needs black on white, a swatch its checkerboard and ice its lines.
 const palettes = /^dist\/(tokens|paint|palette|ice|color-swatch|media-image)\./;
 for (const file of allowed) {
@@ -82,4 +95,16 @@ for (const file of allowed) {
       /["'`]#[\da-f]{3,8}["'`]/i,
       `A color of its own in ${file}`,
     );
+}
+// The guide is published with the package.
+const guide = join(import.meta.dirname, "../web/docs/development");
+for (const entry of readdirSync(guide, {
+  recursive: true,
+  withFileTypes: true,
+})) {
+  if (!entry.isFile() || !/\.(css|html|md|mjs|tsx?)$/.test(entry.name))
+    continue;
+  const path = join(entry.parentPath, entry.name);
+  const text = readFileSync(path, "utf8");
+  assert.doesNotMatch(text, products, `A product is named in ${path}`);
 }

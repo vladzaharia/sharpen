@@ -32,7 +32,7 @@ function useLayerViewport() {
   }, []);
 }
 
-/** Closes a layer. `false` says that it is busy and stays. */
+/** Closes a layer. `false` says that it stays. */
 export type CloseLayer = () => unknown;
 type OnLayer = (close: CloseLayer) => () => void;
 const Layers = createContext<OnLayer | undefined>(undefined);

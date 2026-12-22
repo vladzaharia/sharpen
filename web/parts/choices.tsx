@@ -2,8 +2,10 @@ import { useState } from "react";
 import {
   Checkbox,
   CheckboxGroup,
+  Field,
   Fieldset,
   RadioGroup,
+  SelectField,
   Switch,
 } from "../../packages/ui/src";
 import type { States } from "./main";
@@ -56,6 +58,17 @@ export const states: States = {
         options={positions}
         defaultValue="c"
       />
+      <Fieldset label="Ice time" blocked="The roster is locked.">
+        <Field label="Rink code">
+          <input defaultValue="4481" />
+        </Field>
+        <SelectField
+          label="Sheet"
+          options={positions}
+          value="c"
+          onValueChange={() => {}}
+        />
+      </Fieldset>
       <Fieldset label="Reminder" error="Choose at least one.">
         <Checkbox label="The day before" />
       </Fieldset>

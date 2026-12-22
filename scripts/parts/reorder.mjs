@@ -52,4 +52,23 @@ export async function check({ page }) {
         !document.querySelector("[data-carries], [data-held]"),
     );
   }
+  // A finger that lifts, or is taken away, before it has dragged.
+  if (!(await page.evaluate(() => navigator.maxTouchPoints > 0))) return;
+  const session = await page.context().newCDPSession(page);
+  const send = (type, touchPoints) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  for (const release of ["touchEnd", "touchCancel"]) {
+    await grip.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await grip.boundingBox();
+    const at = { x: x + width / 2, y: y + height / 2 };
+    await send("touchStart", [at]);
+    await send("touchMove", [{ x: at.x, y: at.y + 5 }]);
+    await list.locator("[data-held]").waitFor({ state: "attached" });
+    await send(release, []);
+    await list.locator("[data-held]").waitFor({ state: "detached" });
+    const before = await names();
+    await grip.press("ArrowDown");
+    assert.notDeepEqual(await names(), before);
+    await grip.press("ArrowUp");
+  }
 }

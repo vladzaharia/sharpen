@@ -57,6 +57,8 @@
     "test/shell-history.test.ts",
     "test/parts-places.test.tsx",
     "test/shell-moves.test.ts",
-    "test/rally-unsent-changes.test.tsx"
+    "test/rally-unsent-changes.test.tsx",
+    "test/blocked.test.ts",
+    "test/celly.test.ts"
   ]
 }

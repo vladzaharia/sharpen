@@ -14,6 +14,9 @@ export async function check({ page }) {
   const home = board.getByRole("textbox", { name: "Ice Owls, goals" });
 
   await says("Ice Owls vs Northshore, no score yet");
+  // Only a step up is the first goal.
+  await home.press("ArrowDown");
+  await says("Ice Owls 0, Northshore 0");
   await button("Ice Owls, one more").click();
   await says("Ice Owls 1, Northshore 0");
   await button("Northshore, one more").dblclick();
@@ -42,6 +45,25 @@ export async function check({ page }) {
   await home.hover();
   await page.mouse.wheel(0, -60);
   await says("Ice Owls 5, Northshore 2");
+
+  // A second change takes the outgoing digit from where it stood.
+  await button("Ice Owls, one more").click();
+  await button("Ice Owls, one more").click();
+  // Where nothing moves the digit is gone at once.
+  const starts = await board
+    .locator('[data-side="home"] .ui-roll__digit--was')
+    .evaluateAll((nodes) =>
+      nodes.flatMap((node) =>
+        node
+          .getAnimations()
+          .map((motion) => motion.effect.getKeyframes()[0].translate),
+      ),
+    );
+  assert(
+    !starts.some((from) => from?.includes("105")),
+    `The outgoing digit starts at ${starts}`,
+  );
+  await says("Ice Owls 7, Northshore 2");
 
   await page.getByRole("button", { name: "Save score" }).first().click();
   await page.locator('main .ui-score-entry[data-won="home"]').first().waitFor();

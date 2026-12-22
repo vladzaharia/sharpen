@@ -140,16 +140,19 @@ export async function checkReplies(page) {
   await opening
     .getByRole("radio", { name: "In", exact: true })
     .press("ArrowRight");
+  await page.keyboard.press("Space");
   await verify("Maybe", 10);
   await card.locator("label").last().click();
   await verify("Out", 10);
   await card
     .getByRole("radio", { name: "Out", exact: true })
     .press("ArrowLeft");
+  await page.keyboard.press("Space");
   await verify("Maybe", 10);
   await card
     .getByRole("radio", { name: "Maybe", exact: true })
     .press("ArrowLeft");
+  await page.keyboard.press("Space");
   await verify("In", 11);
 }
 

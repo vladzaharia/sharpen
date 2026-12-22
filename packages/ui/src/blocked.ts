@@ -7,7 +7,8 @@ export type Blockable = {
   blocked?: string;
 };
 
-export const sayBlocked = (reason: string) => toast(reason, "neutral");
+export const sayBlocked = (reason: string) =>
+  toast(reason, "neutral", "blocked");
 
 /** Joins the ids of several descriptions. */
 export const describedBy = (...ids: (string | false | undefined)[]) =>
