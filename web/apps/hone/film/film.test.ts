@@ -87,6 +87,14 @@ describe("The playhead", () => {
     film.pause();
   });
 
+  it("loads again when it is opened after the signal was lost", () => {
+    const film = new Playhead(source);
+    film.open();
+    film.fail("signal");
+    film.open();
+    expect(film.state).toMatchObject({ trouble: undefined, loading: true });
+  });
+
   it("tells a film that was taken away from one that did not load", () => {
     expect(troubleOf({ status: 404 }, true)).toBe("gone");
     expect(troubleOf({ status: 500 }, true)).toBe("failed");

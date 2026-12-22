@@ -83,8 +83,9 @@ export class Playhead {
 
   /** Loads the film and shows where it stands, without playing it. */
   open() {
-    if (this.state.wanted) return;
-    this.set({ wanted: true, loading: true });
+    const { wanted, trouble } = this.state;
+    if (wanted && !trouble) return;
+    this.set({ wanted: true, loading: true, trouble: undefined });
   }
 
   play() {
