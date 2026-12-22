@@ -5,7 +5,7 @@ import { Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
-import { accessLost } from "../../query-client";
+import { accessRefused } from "../../query-client";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
@@ -118,7 +118,7 @@ export function AddGameSheet({
     onError: (error) => {
       if (error instanceof ApiError && error.status < 500)
         attempt.current = null;
-      if (accessLost(error))
+      if (accessRefused(error))
         void client.invalidateQueries({ queryKey: todayKey(guild) });
     },
     onSuccess: (result, fields, stillHere) => {
@@ -202,7 +202,7 @@ export function useListSend(guild: string) {
       refresh();
       return result;
     } catch (error) {
-      if (accessLost(error)) refresh();
+      if (accessRefused(error)) refresh();
       throw error;
     }
   };

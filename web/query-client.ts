@@ -20,9 +20,13 @@ export function verdictOn(error: unknown): Verdict {
   return error.status === 403 && !isStale(error) ? "refused" : "answered";
 }
 
-/** A hidden team or person can return 404 as well as an explicit denial. */
+/** Access is gone: what the phone holds of it goes too. */
 export const accessLost = (error: unknown) =>
   ["over", "refused", "missing"].includes(verdictOn(error));
+
+/** The person may not see this now, for good or for a while: a screen shows nothing of it. A hidden team or person can return 404 as well as an explicit denial. */
+export const accessRefused = (error: unknown) =>
+  verdictOn(error) === "paused" || accessLost(error);
 
 /** Empties the page of what an earlier session read. A read that is `asking` goes on by itself, one that says nothing yet is left alone, any other starts again. */
 export function leaveSession(
@@ -61,8 +65,7 @@ export function buildQueryClient(offline: Offline) {
     queryCache: new QueryCache({
       onSuccess: (_, query) => offline.shown(query as Query),
       onError(error, query) {
-        const verdict = verdictOn(error);
-        const hidden = verdict === "paused" || accessLost(error);
+        const hidden = accessRefused(error);
         if (!hidden && !offline.hasEnded(query as Query)) return;
         const [scope, guild, resource, person] = query.queryKey;
         const own =

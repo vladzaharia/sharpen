@@ -353,8 +353,9 @@ export function classifyGameday(error: unknown): Outcome {
   };
   if (typeof code === "string" && code in BY_CODE)
     return BY_CODE[code] as Outcome;
-  // 401 and 403 keep the queue (sign in again, or not in the server); 405 never succeeds.
-  if (status === 401 || status === 403) return "hold";
+  // 401 and 403 keep the queue (sign in again, or not in the server), and so does a 404 that may pass; 405 never succeeds.
+  if (status === 401 || status === 403 || mayPass(error as { status?: number }))
+    return "hold";
   if (status === 405) return "drop";
   return defaultClassify(error);
 }

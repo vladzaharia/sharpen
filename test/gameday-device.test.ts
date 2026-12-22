@@ -161,12 +161,12 @@ describe("Game Day on the device", () => {
   });
 
   it("retires refused team posts and event changes while allowing a session refresh", () => {
-    for (const code of ["not-captain", undefined])
+    for (const code of ["not-captain", "not-member"])
       expect(classifyTeamWrite(new ApiError("Access lost", 403, code))).toBe(
         "drop",
       );
-    // A refusal that may pass, or one this page does not know, holds the post.
-    for (const code of ["teams-off", "not-known-here"])
+    // A refusal that may pass, or one this page cannot tell, holds the post.
+    for (const code of ["teams-off", "not-known-here", undefined])
       expect(classifyTeamWrite(new ApiError("Not now", 403, code))).toBe(
         "hold",
       );

@@ -10,7 +10,7 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, get, post } from "./client";
 import { ListRow, RowList } from "./list";
 import { PrivateRead } from "./platform-read";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import {
   Button,
   Checkbox,
@@ -69,7 +69,7 @@ export function FilmReview({
       void client.invalidateQueries({ queryKey: ["platform", "audit"] });
     },
     onError: async (error) => {
-      if (accessLost(error)) {
+      if (accessRefused(error)) {
         close();
         await client.resetQueries({ queryKey: ["platform", "server", guild] });
       } else if (error instanceof ApiError && error.code === "stale") {

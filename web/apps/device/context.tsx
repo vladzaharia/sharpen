@@ -21,7 +21,7 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
-import { accessLost } from "../../query-client";
+import { accessLost, accessRefused } from "../../query-client";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   availableInApp,
@@ -73,7 +73,13 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     queryFn: async ({ signal }) => {
       const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
       if (data.scope !== scope || data.guild !== guild || data.app !== app)
-        throw new ApiError("Access changed.", 403);
+        throw new ApiError(
+          "Access changed.",
+          403,
+          undefined,
+          undefined,
+          "not-yours",
+        );
       return data;
     },
     gcTime: 0,
@@ -83,13 +89,14 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     refetchOnReconnect: "always",
     refetchInterval: native ? 5 * 60_000 : false,
   });
+  const denied = accessRefused(query.error);
   // Only a refusal of ours that takes access away changes what the phone holds.
-  const denied = accessLost(query.error);
+  const lost = accessLost(query.error);
   const revoked =
-    denied && query.error instanceof ApiError && query.error.status !== 401;
+    lost && query.error instanceof ApiError && query.error.status !== 401;
   useEffect(() => {
-    if (denied && native) void clearDevice({ revoked, scope });
-  }, [denied, native, revoked, scope]);
+    if (lost && native) void clearDevice({ revoked, scope });
+  }, [lost, native, revoked, scope]);
   const agenda =
     !denied && query.isFetchedAfterMount && query.data?.scope === scope
       ? query.data

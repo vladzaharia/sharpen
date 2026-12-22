@@ -138,6 +138,8 @@ describe("game day classification (the contract table)", () => {
     [409, "not-on-roster", "drop"],
     [401, undefined, "hold"],
     [403, undefined, "hold"],
+    [404, undefined, "hold"],
+    [404, "not-known-here", "hold"],
     [405, undefined, "drop"],
     [503, undefined, "retry"],
   ];

@@ -12,7 +12,7 @@ type Opens<Data> = {
   person?(data: Data): Who;
   /** Changes with the person's roles and modules in the server. The server's copies go when it does. */
   grants?(data: Data): string;
-  /** Every server the person belongs to. Copies of any other server go. */
+  /** Every server the person belongs to. Copies of any other server go; their changes wait on. */
   servers?(data: Data): string[];
 };
 

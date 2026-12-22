@@ -246,8 +246,10 @@ export function createOffline(dependencies: Dependencies) {
     }
     if (opens?.servers) {
       const mine = opens.servers(data);
+      // The list can lag behind: only the server's own refusal says that somebody left, and takes their changes.
       for (const other of (await soon(saved.servers(holder))) ?? [])
-        if (!mine.includes(other)) await clear(() => wipe.lost(other));
+        if (!mine.includes(other))
+          await clear(() => wipe.outdated({ server: other }));
     }
     if (opens?.person)
       for (const [key, waiting] of unowned) {

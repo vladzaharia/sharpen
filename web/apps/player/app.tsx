@@ -8,7 +8,7 @@ import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
 import { ProductIcon } from "../../product-icon";
-import { accessLost } from "../../query-client";
+import { accessRefused } from "../../query-client";
 import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
 import { useTourPlan } from "../../tour/context";
@@ -157,7 +157,7 @@ export function PlayerApp({
     () =>
       me
         ? headerOf(me)
-        : teamOn && !accessLost(identity.error)
+        : teamOn && !accessRefused(identity.error)
           ? (saved.data ?? undefined)
           : undefined,
     [me, teamOn, identity.error, saved.data],

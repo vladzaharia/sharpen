@@ -1,14 +1,15 @@
 import { ACCESS_ERRORS } from "../src/copy";
 
 /**
- * The refusals that take access away, by the code the server gives them. A
- * refusal with any other code is one that may pass: Teams switched off, a
- * time-out or screening in Discord, or a code this page does not know yet. It
- * hides what was read, deletes nothing and holds what waits.
+ * The refusals that take access away, by the code the server gives them. Any
+ * other refusal may pass: Teams switched off, a time-out or screening in
+ * Discord, one without a code, or one with a code this page does not know yet.
+ * It hides what was read, deletes nothing and holds what waits.
  */
 const LOST = new Set([
   "not-member",
   "not-captain",
+  "not-yours",
   "rally-seat",
   "unknown-game",
 ]);
@@ -23,5 +24,4 @@ export const isStale = ({ code, message }: Refusal) =>
 export const mayPass = (refusal: Refusal) =>
   (refusal.status === 403 || refusal.status === 404) &&
   !isStale(refusal) &&
-  refusal.code !== undefined &&
-  !LOST.has(refusal.code);
+  !LOST.has(refusal.code ?? "");

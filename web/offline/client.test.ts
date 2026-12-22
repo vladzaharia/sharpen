@@ -207,6 +207,9 @@ const refuse = (
   code?: string,
 ) => Response.json({ error, code }, { status });
 
+const denial = (status: number, code?: string) =>
+  new ApiError("No.", status, undefined, undefined, code);
+
 type Tab = ReturnType<ReturnType<typeof testPhone>["tab"]>;
 /** Reads as a screen does, and says what it would draw. */
 function look<Data>(
@@ -799,8 +802,8 @@ describe("the way out", () => {
     const next = await open();
     waiting();
     const saved = phone.records().length;
-    late.resolve(refuse(403));
-    rally.reject(new ApiError("No.", 403));
+    late.resolve(refuse(403, "No.", "not-captain"));
+    rally.reject(denial(403, "not-captain"));
     await tick(1);
     expect(phone.queue).toHaveLength(3);
     expect(phone.records().length).toBeGreaterThanOrEqual(saved);
@@ -861,7 +864,7 @@ describe("the way out", () => {
     app.close();
     (await open(phone.tab(), MAPLE)).close();
     waiting();
-    server.refusals.set("/api/profile", () => refuse(403));
+    server.refusals.set("/api/profile", () => refuse(403, "No.", "not-member"));
     const later = phone.tab();
     const profile = look(later, profileQuery(ICE));
     const stop = profile.subscribe(() => {});
@@ -874,15 +877,18 @@ describe("the way out", () => {
     stop();
   });
 
-  it("a server that is missing from the person's list goes too", async () => {
+  it("a server that is missing from the person's list loses its answers and keeps its changes", async () => {
     (await open()).close();
     (await open(phone.tab(), MAPLE)).close();
+    waiting();
     server.servers = [MAPLE];
     const list = look(phone.tab(), serversQuery(true));
     const stop = list.subscribe(() => {});
     await tick(1);
     expect(phone.records().some(({ server }) => server === ICE)).toBe(false);
     expect(phone.records().some(({ server }) => server === MAPLE)).toBe(true);
+    // Somebody who has just joined can be missing for a moment.
+    expect(phone.queue).toHaveLength(3);
     stop();
   });
 
@@ -911,7 +917,9 @@ describe("the way out", () => {
     const stops = [other.subscribe(() => {}), plans.subscribe(() => {})];
     await tick(1);
     waiting();
-    server.refusals.set("/api/player/games/g1", () => refuse(403));
+    server.refusals.set("/api/player/games/g1", () =>
+      refuse(403, "No.", "not-captain"),
+    );
     void app.game.refetch();
     await tick(1);
     expect(keys()).toEqual([
@@ -927,12 +935,12 @@ describe("the way out", () => {
   });
 
   it.each([
-    ["was on the page", 403, true, ["purple"]],
-    ["was never shown", 403, false, ["blue", "purple"]],
-    ["is gone while the team stays", 404, true, ["blue", "purple"]],
+    ["was on the page", "not-captain", true, ["purple"]],
+    ["was never shown", "not-captain", false, ["blue", "purple"]],
+    ["is gone while the team stays", "unknown-game", true, ["blue", "purple"]],
   ])(
     "a refused read that keeps nothing drops its team's changes when it %s",
-    async (_, status, shown, left) => {
+    async (_, code, shown, left) => {
       const app = await open();
       waiting();
       const queryKey = ["workshop", ICE, "rally-game", "g1"];
@@ -944,7 +952,8 @@ describe("the way out", () => {
         meta: {
           team: (data) => (data as { teamId: string } | undefined)?.teamId,
         },
-        queryFn: () => Promise.reject(new ApiError("No.", status)),
+        queryFn: () =>
+          Promise.reject(denial(code === "unknown-game" ? 404 : 403, code)),
       }).subscribe(() => {});
       await tick(1);
       expect(
@@ -957,7 +966,9 @@ describe("the way out", () => {
   it("a game that was taken down leaves the team's unsent changes", async () => {
     const app = await open();
     waiting();
-    server.refusals.set("/api/player/games/g1", () => refuse(404));
+    server.refusals.set("/api/player/games/g1", () =>
+      refuse(404, "Not found.", "unknown-game"),
+    );
     void app.game.refetch();
     await tick(1);
     expect(keys().some((key) => key.includes("game"))).toBe(false);
@@ -996,6 +1007,8 @@ describe("the way out", () => {
     ["Teams switched off", () => refuse(403, "Teams are off.", "teams-off"), 1],
     ["a time-out in Discord", () => refuse(403, "Wait.", "timed-out"), 1],
     ["screening in Discord", () => refuse(403, "Join.", "screening"), 1],
+    ["a refusal without a code", () => refuse(403), 1],
+    ["a missing page without a code", () => refuse(404), 1],
     ["a code of a later server", () => refuse(403, "Later.", "later"), 1],
     [
       "a missing page with such a code",
@@ -1137,6 +1150,10 @@ describe("fetching ahead", () => {
 
 it("an error of ours is told apart from any other", async () => {
   const app = phone.tab();
-  expect(app.offline.isLost(new ApiError("No.", 403))).toBe(true);
+  for (const code of ["not-member", "not-captain", "rally-seat", "not-yours"])
+    expect(app.offline.isLost(denial(403, code))).toBe(true);
+  expect(app.offline.isLost(denial(404, "unknown-game"))).toBe(true);
+  for (const status of [403, 404])
+    expect(app.offline.isLost(denial(status))).toBe(false);
   expect(app.offline.isLost(new TypeError("Failed to fetch"))).toBe(false);
 });

@@ -41,7 +41,7 @@ import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
-import { accessLost } from "../query-client";
+import { accessRefused } from "../query-client";
 import type { playerPaths } from "../routes";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
@@ -199,7 +199,8 @@ function AppChooser({
   }, [selected, guild, setDifferentClub]);
   const club = clubs.find(({ guildId }) => guildId === selected);
   const retry = useMembershipRefresh("apps", !!list && !club);
-  const fallback = !list && !accessLost(error) && server && selected === guild;
+  const fallback =
+    !list && !accessRefused(error) && server && selected === guild;
   const canSwitch = clubs.length > (club ? 1 : 0);
   const canTour =
     !!tours?.items.length &&
