@@ -794,8 +794,8 @@ async function route(
     });
   const configured = Boolean(
     env.DISCORD_APPLICATION_ID &&
-    env.DISCORD_PUBLIC_KEY &&
-    env.DISCORD_BOT_TOKEN,
+      env.DISCORD_PUBLIC_KEY &&
+      env.DISCORD_BOT_TOKEN,
   );
   if (url.pathname === "/health" && request.method === "GET") {
     if (configured)
