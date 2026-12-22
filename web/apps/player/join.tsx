@@ -18,7 +18,7 @@ import {
   Poster,
   Sweater,
 } from "../../../packages/ui/src";
-import { ASK_FOR_ACCESS } from "../../../src/copy";
+import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { clubCrest } from "../../brand";
 import { playerPaths } from "../../routes";
@@ -181,7 +181,7 @@ function Teamless({
                           { teamId: team.id },
                           { waitForRead: true },
                         );
-                        if (outcome.ok) outcome.notify("Role requested");
+                        if (outcome.ok) outcome.notify(ROLE_REQUESTED);
                       }}
                     >
                       {ASK_FOR_ACCESS}

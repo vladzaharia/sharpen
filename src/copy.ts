@@ -766,6 +766,8 @@ export const LEAGUE_RECEIVES = {
 } as const;
 
 /** The profile destination, one spelling in the header, the menu and the page. */
+/** A Discord role somebody asked for and nobody has given yet. */
+export const ROLE_REQUESTED = "Discord role requested";
 export const MY_PROFILE = "My profile";
 
 /** Accepting the league matches the app suggests: one verb and noun on the Players and Season pages. */

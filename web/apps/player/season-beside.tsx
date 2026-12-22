@@ -8,7 +8,11 @@ import {
   ListRow,
   RowList,
 } from "../../../packages/ui/src";
-import { ASK_FOR_ACCESS, POSITION_NAMES } from "../../../src/copy";
+import {
+  ASK_FOR_ACCESS,
+  POSITION_NAMES,
+  ROLE_REQUESTED,
+} from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -187,9 +191,7 @@ function Teams({ person }: { person: PlayerMe }) {
                 .join(", ")}
               action={
                 ask?.asked ? (
-                  <span className="stride-season__ask">
-                    Discord role requested
-                  </span>
+                  <span className="stride-season__ask">{ROLE_REQUESTED}</span>
                 ) : ask ? (
                   <Button
                     className="stride-season__ask"

@@ -1,4 +1,4 @@
-import { ASK_FOR_ACCESS } from "../../../src/copy";
+import { ASK_FOR_ACCESS, ROLE_REQUESTED } from "../../../src/copy";
 import { Crest, clubCrest } from "../../brand";
 import { Button } from "../../ui";
 import type { MyTeam, PlayerMe, PlayerTeam } from "./api";
@@ -38,9 +38,7 @@ export function PlayerTeams({
               </div>
               {request ? (
                 request.asked ? (
-                  <span className="profile-team__state">
-                    Discord role requested
-                  </span>
+                  <span className="profile-team__state">{ROLE_REQUESTED}</span>
                 ) : (
                   <Button
                     disabled={isBusy(team.id)}
