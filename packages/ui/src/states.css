@@ -27,11 +27,14 @@
   }
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
-    container-type: inline-size;
+    display: grid;
     box-sizing: border-box;
     min-inline-size: 0;
     margin-inline: calc(var(--bleed, 0px) * var(--lip, 1) * -1);
-    max-inline-size: 72rem;
+  }
+  .failure::before {
+    content: "";
+    aspect-ratio: 1 / var(--tan, 0);
   }
   .failure__line {
     display: flex;
@@ -39,7 +42,8 @@
     flex-wrap: wrap;
     gap: 0 10px;
     min-block-size: 44px;
-    margin-block: calc(100cqi * var(--tan, 0) + var(--lip, 1) * 4px) 12px;
+    min-inline-size: 0;
+    margin-block: calc(var(--lip, 1) * 4px) 12px;
     padding-inline: calc(14px + var(--lip, 1) * 2px);
     border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
     background: var(--surface);
@@ -79,6 +83,10 @@
     white-space: nowrap;
   }
   @media (min-width: 48em) {
+    /* It ends where its words end, or its paint runs on over nothing. */
+    .failure {
+      grid-template-columns: fit-content(100%);
+    }
     .failure__line > p {
       flex: 0 1 auto;
     }
@@ -180,8 +188,16 @@
     .in-flight > svg {
       animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
+    .pending__row {
+      animation: ui-pending 1.2s var(--ease) infinite alternate;
+    }
     .notice--success > svg {
       animation: sharpen-pop var(--motion-pop) var(--motion-ease);
+    }
+  }
+  @keyframes ui-pending {
+    to {
+      opacity: 0.5;
     }
   }
   @media (forced-colors: active) {
