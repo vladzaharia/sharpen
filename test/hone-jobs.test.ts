@@ -2764,6 +2764,21 @@ describe("Team film lifecycle", () => {
       expect(projected()?.error).toBe("No recording found.");
     }));
 
+  it("says when a film cannot be read", () =>
+    run(({ sql, reserve, begin, update }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      update(q.jobId, {
+        action: "failed",
+        uncertain: false,
+        usage: emptyUsage(),
+        error: "invalid_video",
+      });
+      expect(videoJobs(sql, "t")[0]?.error).toBe(
+        "This film can’t be read. Export it as MP4 and upload it again.",
+      );
+    }));
+
   it("keeps an uncertain debit attached to the surviving game after a schedule merge", () =>
     run(({ sql, tx, reserve, begin, update, budget }) => {
       const q = reserve({

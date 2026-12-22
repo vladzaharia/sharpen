@@ -417,6 +417,10 @@ const failures = new Map([
   ["input", "Check the recording and its duration."],
   ["invalid_media", "Check the recording and its duration."],
   ["duration", "Check the recording and its duration."],
+  [
+    "invalid_video",
+    "This film can’t be read. Export it as MP4 and upload it again.",
+  ],
   ["timeout", "Analysis time ran out."],
 ]);
 const failure = (code?: string) =>
