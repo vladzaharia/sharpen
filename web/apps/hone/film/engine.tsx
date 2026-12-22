@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   useContext,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -26,6 +27,8 @@ export type FilmPictureProps = {
   view?: FilmView;
   /** The same seconds from behind the net, alone or beside the rink. */
   net?: { cut: NetCut; shows: "net" | "both" };
+  /** Told what has just been drawn, to keep it. */
+  taken?: (layers: Iterable<HTMLCanvasElement>) => void;
 };
 
 type Opened = {
@@ -35,12 +38,22 @@ type Opened = {
 };
 
 /** The real film under a playhead. Loaded when somebody wants to see it. */
-export default function FilmPicture({ film, view, net }: FilmPictureProps) {
+export default function FilmPicture({
+  film,
+  view,
+  net,
+  taken,
+}: FilmPictureProps) {
   const read = useContext(ReadContext);
   const angles = useContext(AngleContext);
   const clip = angles?.clip;
   const image = useRef<React.ComponentRef<typeof ReplaySurface>>(null);
   const [opened, setOpened] = useState<Opened>();
+  const side = useRef<HTMLDivElement>(null);
+  const keep = useEffectEvent(() => {
+    if (taken && side.current)
+      taken(side.current.querySelectorAll("canvas"));
+  });
   const { id, start, end, camera } = film.source;
 
   useEffect(() => {
@@ -106,6 +119,7 @@ export default function FilmPicture({ film, view, net }: FilmPictureProps) {
         );
         drawn = seconds;
         film.drawn();
+        keep();
       },
       clear: (join) => image.current?.clear(join),
       state: (state) => film.report(state),
@@ -151,7 +165,11 @@ export default function FilmPicture({ film, view, net }: FilmPictureProps) {
 
   return (
     <>
-      <div className="hone-reel__side" hidden={net?.shows === "net"}>
+      <div
+        ref={side}
+        className="hone-reel__side"
+        hidden={net?.shows === "net"}
+      >
         <ReplaySurface
           {...view}
           ref={image}

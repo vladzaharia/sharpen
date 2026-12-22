@@ -8,13 +8,13 @@ import {
   useState,
 } from "react";
 import { useReducedMotion } from "../../../../packages/ui/src";
-import { Picture } from "./picture";
 import {
   type FilmSource,
   type Playhead,
   useFilm,
   useFilmValue,
 } from "./playhead";
+import { Shot } from "./shot";
 import { useOnline } from "./signal";
 import href from "./still.css?url";
 import { useStops } from "./stops";
@@ -88,8 +88,12 @@ export function FilmStill({
     film.play();
   }, [film, online, start]);
   useStops(box, playing, stop);
-  useSeen(box, !!plays && !still && online, 0.6, begin, 500);
-  useSeen(box, paints && online, 0, () => film.open(), 0);
+  const [seen, setSeen] = useState(false);
+  const see = useCallback(() => setSeen(true), []);
+  const lost = useFilmValue(film, (state) => state.trouble === "signal");
+  // One that the signal cut short is seen afresh when that is back.
+  useSeen(box, !!plays && !still && online, 0.6, begin, 500, film, lost);
+  useSeen(box, paints && online, 0, see, 0, film);
   useProgress(box, film, start, seconds, playing);
 
   // It ran to its end: back to the frame it stands for.
@@ -147,7 +151,9 @@ export function FilmStill({
   const inner = (
     <>
       {picture && <img src={picture} alt="" loading="lazy" decoding="async" />}
-      {(playing || paints) && <Picture film={film} />}
+      {(playing || paints) && (
+        <Shot film={film} takes={paints && seen} plays={playing} />
+      )}
       {children !== undefined && (
         <b className="hone-still__name">
           {(wide || bleed) && <Play size={20} strokeWidth={2.6} aria-hidden />}
@@ -170,7 +176,6 @@ export function FilmStill({
           ref={box}
           className={className}
           data-shown={shows}
-          data-paints={paints && shown ? "" : undefined}
           aria-hidden
         >
           {inner}
@@ -181,7 +186,6 @@ export function FilmStill({
           type="button"
           className={className}
           data-shown={shows}
-          data-paints={paints && shown ? "" : undefined}
           aria-label={`Play ${label}`}
           aria-pressed={playing}
           onClick={(event) => {
@@ -198,18 +202,20 @@ export function FilmStill({
   );
 }
 
-/** Calls once, when so much of the element has come into view. */
+/** Calls once for each film, when so much of the element has come into view. */
 function useSeen(
   ref: RefObject<HTMLElement | null>,
   on: boolean,
   share: number,
   seen: () => void,
   wait: number,
+  film: Playhead,
+  again = false,
 ) {
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<Playhead>();
   useEffect(() => {
     const element = ref.current;
-    if (!on || done || !element) return;
+    if (!on || (done === film && !again) || !element) return;
     let soon: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -217,7 +223,7 @@ function useSeen(
         clearTimeout(soon);
         if (!entry?.isIntersecting || entry.intersectionRatio < share) return;
         soon = setTimeout(() => {
-          setDone(true);
+          setDone(film);
           seen();
         }, wait);
       },
@@ -228,7 +234,7 @@ function useSeen(
       clearTimeout(soon);
       observer.disconnect();
     };
-  }, [ref, on, done, share, seen, wait]);
+  }, [ref, on, done, share, seen, wait, film, again]);
 }
 
 /** The line along the lower edge, without drawing the part again. */

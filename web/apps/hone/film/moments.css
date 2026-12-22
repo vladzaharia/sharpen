@@ -34,7 +34,7 @@
     background: var(--film-empty);
   }
   /* The strip climbs, what is in it stands upright. */
-  .hone-moments__frame > :is(img, .hone-reel__side) {
+  .hone-moments__frame > :is(img, .hone-shot, .hone-reel__side) {
     position: absolute;
     inset: calc(var(--frame) * -0.12) 0;
     inline-size: 100%;

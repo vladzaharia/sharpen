@@ -27,7 +27,7 @@
   .hone-still:where(button) {
     cursor: pointer;
   }
-  .hone-still > :is(img, .hone-reel__side) {
+  .hone-still > :is(img, .hone-shot, .hone-reel__side) {
     position: absolute;
     inset: 0;
     inline-size: 100%;
@@ -42,7 +42,7 @@
     opacity: 0;
     transition: opacity 140ms var(--ease);
   }
-  .hone-still:is([data-shown], [data-paints]) > .hone-reel__side {
+  .hone-still[data-shown] > .hone-reel__side {
     opacity: 1;
   }
   /* How far it has run, along its lower edge. */

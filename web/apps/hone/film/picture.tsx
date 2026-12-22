@@ -1,4 +1,4 @@
-import { Component, lazy, type ReactNode, Suspense, useEffect } from "react";
+import { Component, lazy, type ReactNode, Suspense } from "react";
 import type { FilmPictureProps } from "./engine";
 import { troubleOf, useFilmValue } from "./playhead";
 
@@ -24,17 +24,8 @@ class Unloaded extends Component<{
 }
 
 /** Nothing until the film is wanted, then the film itself. */
-export function Picture({
-  opens,
-  ...props
-}: FilmPictureProps & {
-  /** Wants the film as soon as it is there. */
-  opens?: boolean;
-}) {
+export function Picture(props: FilmPictureProps) {
   const { film } = props;
-  useEffect(() => {
-    if (opens) film.open();
-  }, [opens, film]);
   const on = useFilmValue(film, (state) => state.wanted && !state.trouble);
   if (!on) return null;
   return (

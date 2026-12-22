@@ -1,6 +1,6 @@
 import href from "./moments.css?url";
-import { Picture } from "./picture";
 import { type Playhead, useFilm, useFilmValue } from "./playhead";
+import { Shot } from "./shot";
 import { FilmStyles } from "./styles";
 
 const parts = [
@@ -70,5 +70,5 @@ export function FilmMoments({
 /** One second of the same film, standing still. */
 function Frame({ film, at }: { film: Playhead; at: number }) {
   const one = useFilm(film.source, at);
-  return <Picture film={one} opens />;
+  return <Shot film={one} takes />;
 }
