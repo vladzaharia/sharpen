@@ -27,11 +27,7 @@ export async function run(h, size) {
       "attendance jersey number",
     );
     if (size[0] === "desktop") {
-      await assertReadable(
-        t.page,
-        ".gd-roll-rink .rink-name",
-        "lineup name",
-      );
+      await assertReadable(t.page, ".gd-roll-rink .rink-name", "lineup name");
     } else {
       assert.ok(!(await t.page.locator(".gd-roll-rink").isVisible()));
     }

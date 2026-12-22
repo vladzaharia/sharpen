@@ -49,10 +49,10 @@
   }
   .ui-iced__rink {
     position: absolute;
-    inset: -8cqi -6cqi auto;
-    inline-size: 112cqi;
-    max-inline-size: none;
-    block-size: auto;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: hidden;
   }
   /* The sweater that everybody here wears, not itself in the picture. */
   .ui-iced__cloth {
@@ -259,11 +259,6 @@
   }
   .ui-iced[data-boards] .ui-iced__field {
     block-size: calc(100cqi * 75.5 / 85);
-  }
-  .ui-iced[data-boards] .ui-iced__rink {
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
   }
   .ui-iced[data-boards] .ui-iced__name {
     inset-block-start: 4cqi;
