@@ -4882,7 +4882,9 @@ export class Workshop extends DurableObject<Env> {
       config,
       booking,
       booking.confirmation_note ?? "",
-      booking.first_completed_at ?? booking.completed_at,
+      // Skates that were not sharpened used no ring yet.
+      booking.first_completed_at ??
+        (booking.outcome === "sharpened" ? booking.completed_at : null),
     );
   }
   /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */

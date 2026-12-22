@@ -750,6 +750,21 @@ describe.each([
     expect(await counted()).toEqual([1, 1]);
   });
 
+  it("charges skates that were not sharpened when the ring was read", async () => {
+    const id = await start();
+    await save(settle(id, { pairs: 0 }));
+    await read();
+    await correct(id, {});
+    expect(await used()).toBe(232);
+    expect(await counted()).toEqual([1, 1]);
+    // From here on it is the same work.
+    await read();
+    await correct(id, { pairs: 0 });
+    await correct(id, {});
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([1, 1]);
+  });
+
   it("charges the corrected passes when nobody read the ring", async () => {
     const id = await start();
     await read();
