@@ -205,6 +205,13 @@
     flex: none;
     container-type: normal;
   }
+  /* "Room 4" stands taller than "Room 11". The row keeps the height of the
+     first, so a room that arrives does not move the plan. */
+  .rinks-guide [data-job="game"] .rinks-guide__goto > .ui-poster {
+    display: grid;
+    align-content: center;
+    min-block-size: calc(15.8cqi * var(--lip));
+  }
   .rinks-guide__goto > .button {
     flex: 1 1 8.5rem;
     min-inline-size: 0;

@@ -74,7 +74,6 @@ import {
   timeParts,
 } from "./next/words";
 import {
-  clock,
   dutyWords,
   NoShowBadge,
   opponentTeam,
@@ -178,7 +177,7 @@ function Done({ row, now }: Props) {
           lines={lines}
           cap={0.15}
           width={0.6}
-          aside={untilWords(row.endsAt, row.timeZone)}
+          aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
         />
       )}
       {say && <Climb>{say}</Climb>}
@@ -190,7 +189,12 @@ function Done({ row, now }: Props) {
             : []),
           ...placeFacts({ game: row }, PLACE),
           ...(score
-            ? [{ icon: Clock3, text: untilWords(row.endsAt, row.timeZone) }]
+            ? [
+                {
+                  icon: Clock3,
+                  text: untilWords(row.startsAt, row.endsAt, row.timeZone),
+                },
+              ]
             : []),
         ]}
       />
@@ -216,8 +220,6 @@ function Done({ row, now }: Props) {
     </>
   );
 }
-
-const sameLines = (words: string): string[] => words.split(" ");
 
 /** A game of another team I was asked to sub for, or do. */
 function Guest({ row, now, near }: Props) {
@@ -267,14 +269,14 @@ function Guest({ row, now, near }: Props) {
           }
           lines={SUB_ASKED}
           width={0.6}
-          aside={untilWords(row.endsAt, timeZone)}
+          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
         />
       ) : (
         <Poster
           lede="Subbing"
           lines={[dayWord(startsAt, now, timeZone)]}
           width={0.6}
-          aside={untilWords(row.endsAt, timeZone)}
+          aside={untilWords(row.startsAt, row.endsAt, timeZone)}
         />
       )}
       {asked?.turnEnded && (
@@ -381,7 +383,7 @@ function Ahead({ row: game, now, near }: Props) {
       <Poster
         {...lead(row, now)}
         width={0.6}
-        aside={untilWords(row.endsAt, row.timeZone)}
+        aside={untilWords(row.startsAt, row.endsAt, row.timeZone)}
       />
       <Facts
         items={withDuties<Fact>(

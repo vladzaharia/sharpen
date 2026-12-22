@@ -392,7 +392,7 @@ function PersonalAgenda({
                 focused.current = event.target;
             }}
           >
-            <Stack label="Coming up" open={open} onOpen={setOpen}>
+            <Stack label="Coming up" open={open} onOpen={setOpen} shuts>
               {dayBlocks(visible, zone, range.today, open)}
             </Stack>
           </div>

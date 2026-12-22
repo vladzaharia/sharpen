@@ -277,6 +277,7 @@ export function Calendar({
                 label={view === "month" ? "The day" : "Days"}
                 open={open}
                 onOpen={setOpen}
+                shuts
               >
                 {dayBlocks(visible, timeZone, range.today, open, nextIce?.key)}
               </Stack>

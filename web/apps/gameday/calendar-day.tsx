@@ -145,8 +145,18 @@ function GameDay({
   const practice = practiceOf(game);
   const off = offOf(game);
   const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
-  const link = (tab: "game" | "lineup" | "rink" | "after" | "roll") =>
-    gameLink(search, guild, { id, teamId: team.id }, tab, true);
+  // Back from any of its pages opens the game again.
+  const link = (tab: "game" | "lineup" | "rink" | "after" | "roll") => {
+    const to = gameLink(search, guild, { id, teamId: team.id }, tab, true);
+    return {
+      ...to,
+      search: {
+        ...to.search,
+        replyGame: id,
+        ...(tab === "rink" && { entry: "venue" }),
+      },
+    };
+  };
   const day = dayWord(startsAt, now, timeZone);
   const active = !!standing && !off && now < endsAt;
   const plusWords = `${practice ? "Practice" : "Game"} details`;
@@ -161,7 +171,9 @@ function GameDay({
         lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
         cap={off ? 0.17 : undefined}
         width={off ? 1 : 0.6}
-        aside={off ? undefined : untilWords(game.endsAt, timeZone)}
+        aside={
+          off ? undefined : untilWords(game.startsAt, game.endsAt, timeZone)
+        }
       />
       {leagueOff && <Climb>The league cancelled this game.</Climb>}
       {!active && !off && (
@@ -358,7 +370,7 @@ export function eventItem(
           lines={[cancelled ? "Cancelled" : day]}
           cap={cancelled ? 0.17 : undefined}
           width={cancelled ? 1 : 0.6}
-          aside={cancelled ? undefined : untilWords(endsAt, zone)}
+          aside={cancelled ? undefined : untilWords(startsAt, endsAt, zone)}
         />
         <Facts
           items={[

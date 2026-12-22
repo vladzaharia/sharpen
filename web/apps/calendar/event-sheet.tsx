@@ -107,7 +107,7 @@ export function EventDay({
           }
           lines={[day]}
           width={0.6}
-          aside={untilWords(event.endsAt, zone)}
+          aside={untilWords(event.startsAt, event.endsAt, zone)}
         />
       )}
       <Facts

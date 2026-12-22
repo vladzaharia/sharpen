@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { backControl, openTeams, toPlace } from "../account-controls.mjs";
+import {
+  backControl,
+  closeAccount,
+  openAccount,
+  teamChoice,
+  toPlace,
+} from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { openBeside, settled } from "../calendar-lines.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
@@ -228,7 +234,7 @@ export async function run(h, size) {
   await strip(gathering).getByText("7 in").waitFor();
   await openPlan(page, "event-e1");
   await gathering.getByText("7 players in", { exact: true }).waitFor();
-  await gathering.getByText(/^Until 12:20\sAM PT$/).waitFor();
+  await gathering.getByText(/^Until Sat 12:20\sAM PT$/).waitFor();
   await noOverflow(t, "Calendar agenda");
   await shot(t, "calendar-mixed");
   if (size[0] === "phone") {
@@ -269,9 +275,14 @@ export async function run(h, size) {
   await openPlan(page, "ice-drop-in-2026-12-11");
   assert.equal(await button(pick, "Skater").isDisabled(), true);
   await button(pick, "Goalie").click();
-  // The pick is saved, the line closes itself and says it.
+  // The pick is saved on the open plan, and its line says it once shut.
+  await pick.getByRole("button", { name: "Remove pick" }).waitFor();
+  await pick
+    .locator("section.ui-stack__body")
+    .getByText(/, going, goalie$/i)
+    .waitFor();
+  await closePlan(page, "ice-drop-in-2026-12-11");
   await strip(pick).getByText("Going, goalie").waitFor();
-  await pick.locator("section.ui-stack__body").waitFor({ state: "detached" });
   assert.deepEqual(
     personal.map(({ action, as, team, teamId }) => [action, as, team, teamId]),
     [["ice-pick", "goalie", undefined, undefined]],
@@ -345,9 +356,10 @@ export async function run(h, size) {
   await action(game, "Rink guide").click();
   await h.planMark(page, "r1");
   assert.deepEqual(params(page), {
-    ...selection,
+    ...open,
     origin: "schedule",
     tab: "rink",
+    entry: "venue",
   });
   await page.getByText("Screens", { exact: true }).waitFor();
   Object.assign(room, {
@@ -374,7 +386,7 @@ export async function run(h, size) {
   await h.planMark(page, "r1");
   assert.equal(new URL(page.url()).pathname, "/apps/gameday/g1");
   assert.deepEqual(params(page), {
-    ...selection,
+    ...open,
     origin: "schedule",
     tab: "rink",
     entry: "venue",
@@ -386,7 +398,7 @@ export async function run(h, size) {
   await page.keyboard.press("Enter");
   await page.locator(".gd-information").waitFor();
   assert.deepEqual(params(page), {
-    ...selection,
+    ...open,
     origin: "schedule",
     tab: "game",
   });
@@ -407,8 +419,9 @@ export async function run(h, size) {
   assert.deepEqual(params(page), { ...selection, team: "t2" });
   assert.equal(await game.count(), 0);
   assert.equal(await gathering.count(), 0);
-  await openTeams(page, "Evergreens");
-  await sheet.getByRole("radio", { name: /Ice Owls/ }).click();
+  await openAccount(page);
+  await teamChoice(page, /^Ice Owls/).click();
+  await closeAccount(page);
   await game.waitFor();
   assert.deepEqual(params(page), selection);
   await button(page, "Next month").click();
@@ -452,7 +465,8 @@ export async function run(h, size) {
     await row(page, "ice-drop-in-2026-12-16").waitFor();
     assert.equal(params(page).mode, "all");
     const beside = await openBeside(page);
-    await beside.getByRole("radio", { name: "My plans" }).check();
+    // The choice closes the sheet it stands in.
+    await beside.getByRole("radio", { name: "My plans" }).click();
     await page
       .getByRole("region", { name: "Days" })
       .getByText("Bye week")
@@ -502,9 +516,9 @@ async function pendingChanges(h) {
   const edit = Promise.withResolvers();
   server.action = () => edit.promise;
   await change(await openPlan(page, "game-g1")).click();
-  const form = page.getByRole("dialog", { name: "Edit game" });
+  const form = page.getByRole("dialog", { name: "Change", exact: true });
   await form.getByLabel("Date").fill("2027-01-11");
-  const changed = await t.written(() => button(form, "Save changes").click());
+  const changed = await t.written(() => button(form, "Save").click());
   assert.equal(changed.gameId, "g1");
   // Back closes a sheet, but not one that is still saving.
   await form.locator('button[type="submit"]:disabled').waitFor();
@@ -520,6 +534,9 @@ async function pendingChanges(h) {
   await page.waitForURL(month);
   await ready(page);
   assert.equal(await form.count(), 0);
+  // Back closes the open game first, then leaves Calendar.
+  await page.goBack();
+  await page.waitForURL((u) => !u.searchParams.has("replyGame"));
   await page.goBack();
   await page.waitForURL(home);
 
@@ -545,7 +562,9 @@ async function pendingChanges(h) {
         },
       });
     };
-    await action(await openPlan(page, "game-g1"), "Game details").click();
+    const plan = await openPlan(page, "game-g1");
+    const opened = page.url();
+    await action(plan, "Game details").click();
     await button(page, "Options").click();
     await button(page, "Add game").click();
     const sheet = page.getByRole("dialog", { name: "Add game" });
@@ -566,7 +585,7 @@ async function pendingChanges(h) {
     reply.resolve();
     await page.getByText("Game added.").first().waitFor();
     if (leave) {
-      assert.equal(page.url(), calendar);
+      assert.equal(page.url(), opened);
       await strip(row(page, "game-first")).getByText("Ravens").waitFor();
     } else {
       await page.waitForURL(h.url("/second"));
@@ -644,7 +663,13 @@ async function actions(h) {
     await sheet.locator("input[type=date]").first().inputValue(),
     day,
   );
-  await closeDialog(page);
+  // The other kind is a change of the sheet, so it asks before it goes.
+  await page.keyboard.press("Escape");
+  await button(
+    page.getByRole("dialog", { name: /Discard/ }),
+    "Discard",
+  ).click();
+  await sheet.waitFor({ state: "detached" });
   await openPlan(page, "game-g1");
   await edit.click();
   await sheet.getByLabel("Date").fill(next);
@@ -666,8 +691,8 @@ async function actions(h) {
   await openPlan(page, "game-g1");
   await game.getByRole("button", { name: /^Cancel game/ }).click();
   await page
-    .getByRole("dialog", { name: "Cancel this game?" })
-    .getByRole("button", { name: "Cancel game" })
+    .getByRole("dialog", { name: "Cancel it?" })
+    .getByRole("button", { name: "Cancel it" })
     .click();
   await game.getByText("Cancelled").first().waitFor();
   await openPlan(page, "game-g1");
@@ -696,9 +721,16 @@ async function actions(h) {
   assert.equal(await nudge.isDisabled(), true);
   await closePlan(page, "game-g1");
   await add.click();
-  assert.equal(await button(sheet, "Add game").isDisabled(), true);
+  // Without a signal the sheet starts on an event, the one kind it can keep.
+  assert.equal(
+    await sheet.getByRole("radio", { name: "Event" }).isChecked(),
+    true,
+  );
+  assert.equal(
+    await sheet.getByRole("radio", { name: "Game", exact: true }).isDisabled(),
+    true,
+  );
   assert.equal(await button(sheet, "Sync now").isDisabled(), true);
-  await sheet.getByRole("radio", { name: "Event" }).check();
   assert.equal(
     await sheet.getByRole("button", { name: "Add event" }).isDisabled(),
     false,
