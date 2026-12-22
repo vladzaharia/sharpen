@@ -275,7 +275,13 @@ function More({ person }: { person: PlayerMe }) {
         <ListRow
           tour={person.prefs ? "player-settings-link" : undefined}
           lead={<Settings aria-hidden />}
-          open={<Link to={playerPaths.settings} search={search} />}
+          open={
+            <Link
+              to={playerPaths.settings}
+              search={search}
+              data-tour="player-settings-link"
+            />
+          }
           name="Settings"
         />
       </RowList>
