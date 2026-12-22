@@ -54,7 +54,7 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
       : [];
   });
   // Older answers know only the line, not the side. Then nobody is placed by guess.
-  const whole = drawn.length > 0 && !!on;
+  const whole = !!on && drawn.some(({ position }) => position !== "G");
   if (whole && data.whoIsIn.gap && ahead && !goalies.length)
     drawn.push({ position: "G", name: null });
   return (
