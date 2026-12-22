@@ -2649,6 +2649,32 @@ describe("Player app profile fields", () => {
     ]);
   });
 
+  it("a person's last games are limited per shared team", async () => {
+    await seed();
+    await inServer((sql) => {
+      sql.exec(
+        "UPDATE profiles SET roles = ? WHERE person_id = 'mate'",
+        JSON.stringify([PLAYER_ROLE, OTHER_ROLE]),
+      );
+    });
+    const ids = [await addGame(NOW - 30 * 86400, "t1", { status: "final" })];
+    for (let day = 1; day <= 6; day++)
+      ids.push(await addGame(NOW - day * 86400, "t2", { status: "final" }));
+    await inServer((sql) => {
+      sql.exec(
+        `INSERT INTO game_player_stats (provider, league_ref, game_ref, player_ref, league_team_ref, person_id, sheet_name, goals, assists, source, sheet_hash, fetched_at)
+         SELECT 'team', team_id, id, 'mate', team_id, 'mate', 'Mate', 1, 0, 'upload', 'h', 0 FROM games WHERE status = 'final'`,
+      );
+    });
+    const mate = (await read("person", NOW, undefined, {
+      id: "mate",
+    })) as PlayerProfile;
+    expect(mate.lastGames.map((game) => game.gameId)).toEqual([
+      ...ids.slice(1, 6),
+      ids[0],
+    ]);
+  });
+
   it("schedule carries the server instant", async () => {
     await seed();
     const view = (await read("schedule", NOW)) as PlayerSchedule;
