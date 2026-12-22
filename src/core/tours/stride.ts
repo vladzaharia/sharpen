@@ -3,14 +3,25 @@ import type { TourDescriptor, TourStep } from "../tours";
 const home = "/apps/player";
 const details = "/apps/player/games/$gameId";
 const gameViews = [
-  "apps/player/matchup.tsx",
+  "apps/player/next/answer.tsx",
+  "apps/player/sub-answer.tsx",
   "apps/player/shared.tsx",
   "apps/player/game-link.tsx",
 ];
 
 export const STRIDE_PAGES = {
-  [home]: [...gameViews, "apps/player/home.tsx"],
-  [details]: [...gameViews, "apps/player/game.tsx"],
+  [home]: [
+    ...gameViews,
+    "apps/player/next/game.tsx",
+    "apps/player/next/night.tsx",
+    "apps/player/next/sub.tsx",
+  ],
+  [details]: [
+    ...gameViews,
+    "apps/player/game-before.tsx",
+    "apps/player/game/face.tsx",
+    "apps/player/game/tonight.tsx",
+  ],
   "/apps/player/profile": [
     "apps/player/profile-identity.tsx",
     "apps/player/register.tsx",

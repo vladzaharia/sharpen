@@ -14,9 +14,9 @@ import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { mapDirections } from "../../../rinks/navigation";
 import type { Turn } from "../../../shell/next";
 import type { PlayerGameRow } from "../api";
+import { rinkOf } from "../game/state";
 import { GameDetailsLink } from "../game-link";
 import type { Night } from "../jobs";
-import { rinkOf } from "../matchup";
 import { clock, opponentTeam, ownTeam } from "../shared";
 import { isPractice, opponentOf, timeParts, whoWords } from "./words";
 

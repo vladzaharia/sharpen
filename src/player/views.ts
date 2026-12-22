@@ -6,7 +6,7 @@ import type { PlayerKind, Ranking, SkaterPosition } from "../team/positions";
 import type { TeamRoom } from "../team/rink/room";
 import type { RuleGroup, RuleLink } from "../team/rules/catalogue";
 import type { RuleTopic } from "../team/rules/seed/types";
-import type { GoalRow } from "../team/scoring";
+import type { GoalAgainst, GoalRow } from "../team/scoring";
 import type { WhosIn } from "../team/whos-in";
 import type { Membership } from "./registration";
 
@@ -403,6 +403,8 @@ export type PlayerGame = GameDayFlag & {
     goals: string[];
     /** Our goals in sheet order. Older replies can carry just `goals`. */
     goalRows?: GoalRow[];
+    /** Theirs, without a name. Older replies leave it out. */
+    against?: GoalAgainst[];
   } | null;
   /** Player app game fields: the published lineup as told; null with none, or for someone only asked to sub. */
   lineup?: {

@@ -1,0 +1,131 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Group,
+  ListRow,
+  Notice,
+  Plate,
+  RowList,
+  Sheet,
+} from "../../../../packages/ui/src";
+import {
+  DUTY_NAMES,
+  lateMinutesWords,
+  NO_GOALIE,
+  RUNNING_LATE,
+} from "../../../../src/copy";
+import type { WhosIn } from "../../../../src/team/whos-in";
+import { playerPaths } from "../../../routes";
+import { useWorkspace } from "../../../workspace";
+import { ROW } from "../rows";
+import { ordinal, playerSearch, plural } from "../shared";
+import { useView } from "./view";
+import { replyGroups } from "./words";
+
+type Row = WhosIn["groups"][number]["rows"][number];
+const factsOf = (row: Row) =>
+  [
+    row.sub && "Sub",
+    ...(row.duties ?? []).map(
+      (duty) => DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty,
+    ),
+    row.reconfirm && "Awaiting confirmation",
+    row.late &&
+      (row.lateMinutes ? lateMinutesWords(row.lateMinutes) : RUNNING_LATE),
+    row.leavesEarly && "Leaves early",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+/** Every answer, the players by position and the rest under them. */
+export function Who({ onClose }: { onClose(): void }) {
+  const { data, me } = useView();
+  const { guild } = useWorkspace();
+  const who = data.whoIsIn;
+  const { skaters, goalies } = who.header;
+  const count = (name: string) =>
+    replyGroups(who).find((group) => group.name === name)?.rows.length ?? 0;
+  const open = skaters.max ? skaters.max - skaters.in : 0;
+  const counts: [string, number][] = [
+    ["Skaters", skaters.in],
+    [goalies === 1 ? "Goalie" : "Goalies", goalies],
+    ["Maybe", count("Maybe")],
+    ["Out", count("Out")],
+    ["No reply", count("No reply")],
+  ];
+  return (
+    <Sheet
+      title="Who's in"
+      paint="accent"
+      fact={skaters.max ? `${skaters.in} of ${skaters.max}` : `${skaters.in}`}
+      onClose={onClose}
+    >
+      {skaters.max && (
+        <div className="stride-ticks" aria-hidden="true">
+          {Array.from({ length: skaters.max }, (_, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
+            <i key={index} data-on={index < skaters.in || undefined} />
+          ))}
+        </div>
+      )}
+      <dl className="pg-counts">
+        {counts.map(([name, many]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{many}</dd>
+          </div>
+        ))}
+      </dl>
+      {skaters.max ? (
+        <p className="pg-open">
+          {open > 0 ? `${plural(open, "skater spot")} open` : "Full bench"}
+        </p>
+      ) : null}
+      {who.gap && (
+        <Notice tone="error">
+          {NO_GOALIE}
+          {who.gap.maybeName && `, maybe ${who.gap.maybeName}`}
+        </Notice>
+      )}
+      {replyGroups(who).map(({ name, rows }) => (
+        <Group key={name} name={name} fact={rows.length}>
+          <RowList label={name} cells={ROW}>
+            {rows.map((row) => {
+              const mine = row.personId === me?.personId;
+              const facts = factsOf(row);
+              return (
+                <ListRow
+                  key={row.personId}
+                  lead={
+                    <Plate
+                      number={row.numeral}
+                      me={mine}
+                      state={row.late ? "late" : undefined}
+                    />
+                  }
+                  name={mine ? "You" : row.name}
+                  meta={
+                    row.place
+                      ? [
+                          `${ordinal(row.place)}${row.goalie ? " goalie" : ""}`,
+                          facts,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")
+                      : facts || undefined
+                  }
+                  open={
+                    <Link
+                      to={playerPaths.person}
+                      params={{ personId: row.personId }}
+                      search={playerSearch(guild)}
+                    />
+                  }
+                />
+              );
+            })}
+          </RowList>
+        </Group>
+      ))}
+    </Sheet>
+  );
+}
