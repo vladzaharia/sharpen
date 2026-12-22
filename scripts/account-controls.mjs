@@ -4,10 +4,15 @@
 export const accountTrigger = (page) =>
   page.locator("header").getByRole("button", { name: /^My account/ });
 
-/** The header's app switch. An installed app has a way home there instead.
+/** The header's app switch: a button in the frame, a link in Front Office's header. An
+ * installed app has a way home there instead.
  * @param {import("playwright").Page} page */
-export const appSwitch = (page) =>
-  page.getByRole("banner").getByRole("button", { name: /, switch app$/ });
+export const appSwitch = (page) => {
+  const banner = page.getByRole("banner");
+  return banner
+    .getByRole("button", { name: /, switch app$/ })
+    .or(banner.getByRole("link", { name: /, Switch apps$/ }));
+};
 
 /** Back to the page this one belongs to: in the header on a phone, in the page wider.
  * @param {import("playwright").Page} page */
@@ -62,6 +67,12 @@ export async function toPlace(page, name) {
   const side = page.getByRole("navigation", { name: "Places" });
   // Whichever this width has, once the frame has drawn it.
   await all.or(side).filter({ visible: true }).first().waitFor();
+  // A team's places are drawn once its read lands, in groups that may be shut.
+  // Count the groups only when the place stands in one of them.
+  await page
+    .getByRole("link", { name, exact: true, includeHidden: true })
+    .first()
+    .waitFor({ state: "attached" });
   if (!(await link.first().isVisible())) {
     if (await all.isVisible()) await all.click();
     else {

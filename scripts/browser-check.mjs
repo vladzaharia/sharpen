@@ -6,8 +6,8 @@ import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
 import { openAccount, openServers } from "./account-controls.mjs";
 import {
-  assertAppHeader,
   assertLayerFits,
+  assertOfficeHeader,
   assertToastClear,
   fixtureMedia,
   headerTeam,
@@ -325,7 +325,7 @@ try {
         throw error;
       });
     await page.getByRole("link", { name: /Failed sync/ }).waitFor();
-    await assertAppHeader(page, { name: "North Shore" });
+    await assertOfficeHeader(page, { name: "North Shore" });
     assert.deepEqual(
       officeReads
         .filter(
@@ -1229,6 +1229,8 @@ try {
     assert.equal((await flip("on", "Teams")).on, true);
     assert.equal((await flip("on", "Sharpening")).on, true);
     await sharpeningOff.waitFor();
+    // The menu follows its own read of the settings, after the switch itself.
+    await settingsLink("Bookings").waitFor();
     for (const title of ["Bookings", "Equipment", "Session posts", "Offers"])
       assert.equal(
         await settingsLink(title).count(),
