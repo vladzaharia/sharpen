@@ -5,29 +5,30 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 0.5rem 0.75rem;
-    color: var(--muted);
-    font-size: var(--text-sm);
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small, var(--text-sm));
   }
   .nr-capacity b {
     color: var(--ink);
-    font-weight: var(--weight-strong);
+    font-weight: 800;
   }
   .nr-capacity__ticks {
     display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
+    flex-basis: 100%;
+    gap: clamp(1px, 0.7%, 3px);
+    block-size: 16px;
+    margin-inline: 3px;
+    transform: skewX(var(--slant, -9deg));
   }
   .nr-capacity__ticks i {
-    inline-size: 5px;
-    block-size: 16px;
-    border-radius: 1px;
-    background: var(--line);
+    flex: 1 1 0;
+    min-inline-size: 1px;
+    block-size: 100%;
+    background: var(--off, var(--steel));
+    transition-property: none;
   }
   .nr-capacity__ticks i.on {
-    background: var(--ink);
-  }
-  .nr-capacity__ticks i {
-    transition-property: none;
+    background: var(--on, var(--accent));
   }
   @media (prefers-reduced-motion: no-preference) {
     .nr-capacity__ticks i {
@@ -36,7 +37,8 @@
   }
   @media (forced-colors: active) {
     .nr-capacity__ticks i {
-      border: 1px solid CanvasText;
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
     }
     .nr-capacity__ticks i.on {
       background: Highlight;

@@ -8,9 +8,9 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 600;
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small, var(--text-sm));
+    font-weight: 650;
   }
   .nr-headcount li {
     display: flex;
@@ -23,8 +23,8 @@
   }
   .nr-headcount b {
     color: var(--ink);
-    font: var(--display-weight) 1.35rem / 1 var(--font-display);
-    font-stretch: var(--display-width);
+    font: 850 var(--t-title, 1.75rem) / 1 var(--heading);
+    font-stretch: 70%;
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--display-tracking);
   }

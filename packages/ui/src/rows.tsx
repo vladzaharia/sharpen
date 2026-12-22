@@ -9,6 +9,7 @@ import {
   useContext,
   useId,
 } from "react";
+import type { Tone } from "./badge.js";
 
 /** Keep a declared cell in the grid even when a particular row has no value. */
 export type RowCells = {
@@ -16,7 +17,9 @@ export type RowCells = {
   check?: boolean;
   /** A leading image or icon. */
   lead?: boolean;
-  /** At most one badge or short fact. */
+  /** One short current value. The values of a list stand in one column. */
+  fact?: boolean;
+  /** At most one badge. */
   badge?: boolean;
   /** At most one button. */
   action?: boolean;
@@ -51,6 +54,7 @@ export function RowList({
     cells.lead && "minmax(32px, max-content)",
     "minmax(0, 1fr)",
   ];
+  if (cells.fact) columns.push("fit-content(45%)");
   const wide = [
     ...columns,
     cells.badge && "auto",
@@ -99,6 +103,8 @@ export function ListRow({
   open,
   check,
   lead,
+  fact,
+  tone,
   badge,
   action,
   menu,
@@ -120,7 +126,11 @@ export function ListRow({
     "aria-label"?: string;
     "aria-labelledby"?: string;
   }>;
+  /** A sign: an icon, a crest, a plate or a day. */
   lead?: ReactNode;
+  /** Shown large. With a tone it is small and takes the tone color. */
+  fact?: ReactNode;
+  tone?: Tone;
   badge?: ReactNode;
   action?: ReactNode;
   menu?: ReactNode;
@@ -184,6 +194,11 @@ export function ListRow({
           </span>
         ) : null}
       </span>
+      {cells.fact && (
+        <span className="list-row__fact" data-status-tone={tone}>
+          {fact}
+        </span>
+      )}
       {(cells.badge || cells.action) && (
         <span className="list-row__end">
           {cells.badge && <span className="list-row__badge">{badge}</span>}

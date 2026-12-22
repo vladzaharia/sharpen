@@ -3,7 +3,7 @@
     container: descriptions / inline-size;
     display: grid;
     grid-template-columns: fit-content(42%) minmax(0, 1fr);
-    gap: var(--space-sm) var(--space);
+    gap: 0 var(--space);
     margin: 0;
     min-inline-size: 0;
   }
@@ -13,17 +13,22 @@
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     row-gap: var(--space-xs);
+    align-items: baseline;
     min-inline-size: 0;
+    padding-block: var(--space-sm);
     overflow-wrap: anywhere;
   }
+  .ui-pair + .ui-pair {
+    border-block-start: 1px solid var(--rule);
+  }
   .ui-pair > dt {
-    color: var(--dim);
+    color: var(--dim, var(--muted));
   }
 
   .ui-pair > dd {
     margin: 0;
     min-inline-size: 0;
-    font-weight: var(--weight-strong);
+    font-weight: 700;
   }
 
   .ui-descriptions[data-stacked] > .ui-pair {

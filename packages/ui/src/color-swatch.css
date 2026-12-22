@@ -4,7 +4,7 @@
     flex: none;
     inline-size: min(1.85rem, var(--control-height));
     aspect-ratio: 1;
-    border-radius: 7px;
+    border-radius: var(--radius, 7px);
     overflow: hidden;
     outline: 1px solid var(--line-strong);
     outline-offset: -1px;
