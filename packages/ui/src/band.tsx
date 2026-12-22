@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { Climb } from "./climb.js";
 import { type Paint, paintProps } from "./paint.js";
 
 export type BandProps = Omit<ComponentProps<"section">, "children"> & {
@@ -48,16 +49,20 @@ export function Band({
           {sign}
         </span>
       )}
-      {name && (
-        <Name
-          className="ui-band__name"
-          id={headingId}
-          tabIndex={headingId ? -1 : undefined}
-        >
-          {name}
-        </Name>
+      {(name || fact) && (
+        <Climb as="div">
+          {name && (
+            <Name
+              className="ui-band__name"
+              id={headingId}
+              tabIndex={headingId ? -1 : undefined}
+            >
+              {name}
+            </Name>
+          )}
+          {fact && <span className="ui-band__fact">{fact}</span>}
+        </Climb>
       )}
-      {fact && <span className="ui-band__fact">{fact}</span>}
       {action && <div className="ui-band__action">{action}</div>}
     </>
   );

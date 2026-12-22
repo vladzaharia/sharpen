@@ -7,7 +7,7 @@
   .ui-group__head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: last baseline;
     gap: 6px 12px;
     box-sizing: content-box;
     min-block-size: 44px;

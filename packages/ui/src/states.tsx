@@ -2,6 +2,8 @@ import { RotateCw, TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
+import { Climb } from "./climb.js";
+import { Poster } from "./poster.js";
 import { useInlineFailure } from "./toast.js";
 
 export function Notice({
@@ -100,6 +102,17 @@ export function Failure({
   );
 }
 
+/** A sentence on two lines of about the same length, when it is long. */
+function halves(text: string): string[] {
+  const spaces = [...text.matchAll(/ /g)].map(({ index }) => index);
+  if (text.length < 12 || !spaces.length) return [text];
+  const middle = text.length / 2;
+  const at = spaces.reduce((best, space) =>
+    Math.abs(space - middle) < Math.abs(best - middle) ? space : best,
+  );
+  return [text.slice(0, at), text.slice(at + 1)];
+}
+
 /** One line that states the fact, with what the reader can do about it.
  * `poster` is for a whole page with nothing on it. */
 export function Empty({
@@ -114,12 +127,17 @@ export function Empty({
   heading?: ReactNode;
   poster?: boolean;
 }) {
-  const className = poster ? "empty empty--poster" : "empty";
-  if (!action && !heading) return <p className={className}>{children}</p>;
+  const large = poster && typeof children === "string";
   return (
-    <div className={className}>
+    <div className={large ? "empty empty--poster" : "empty"}>
       {heading && <h3>{heading}</h3>}
-      <p>{children}</p>
+      {large ? (
+        <Poster lines={halves(children)} cap={0.27} />
+      ) : (
+        <Climb>
+          <span>{children}</span>
+        </Climb>
+      )}
       {action && <div className="actions">{action}</div>}
     </div>
   );

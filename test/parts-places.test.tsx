@@ -83,7 +83,9 @@ describe("places and states", () => {
   });
 
   it("states an empty fact in one line", () => {
-    expect(html(<Empty>No games</Empty>)).toBe('<p class="empty">No games</p>');
+    const markup = html(<Empty>No games</Empty>);
+    expect(markup).toContain('<div class="empty">');
+    expect(markup).toContain("No games");
   });
 
   it("drops a fault's action once it is resolved", () => {

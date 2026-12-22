@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { Climb } from "./climb.js";
 
 export type GroupProps = Omit<ComponentProps<"section">, "children"> & {
   name?: ReactNode;
@@ -37,8 +38,12 @@ export function Group({
             headClassName ? `ui-group__head ${headClassName}` : "ui-group__head"
           }
         >
-          {name && <Heading className="ui-group__name">{name}</Heading>}
-          {fact && <span className="ui-group__fact">{fact}</span>}
+          {(name || fact) && (
+            <Climb as="div">
+              {name && <Heading className="ui-group__name">{name}</Heading>}
+              {fact && <span className="ui-group__fact">{fact}</span>}
+            </Climb>
+          )}
           {action && <div className="ui-group__action">{action}</div>}
         </header>
       )}

@@ -1,11 +1,11 @@
 import { Settings, Users } from "lucide-react";
-import { Band, Button, IconButton } from "../../packages/ui/src";
+import { Band, Button, IconButton, Poster } from "../../packages/ui/src";
 import type { States } from "./main";
 
 export const states: States = {
-  "Full, with a heading where a poster goes": () => (
+  "Full, with a poster": () => (
     <Band paint="accent" sign={<Users />} name="Ice Owls" fact="Winter 2026">
-      <h2>7–3–1</h2>
+      <Poster as="h2" lines={["7–3–1"]} />
     </Band>
   ),
   "A team's paint": () => (
@@ -15,7 +15,7 @@ export const states: States = {
       fact="Tonight"
       action={<Button>Directions</Button>}
     >
-      <h2>9:30 PM</h2>
+      <Poster as="h2" lines={["9:30 PM"]} />
     </Band>
   ),
   Low: () => (

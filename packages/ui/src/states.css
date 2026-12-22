@@ -18,17 +18,12 @@
     font-size: var(--text-md);
   }
   .empty--poster {
+    justify-items: stretch;
     padding-block: 32px;
-  }
-  .empty--poster > p,
-  p.empty--poster {
     color: var(--ink);
-    font-family: var(--font-display);
-    font-stretch: 62%;
-    font-weight: 900;
-    font-size: calc(var(--t-title, 1.75rem) * (1 + var(--lip, 1)));
-    line-height: 0.95;
-    text-wrap: balance;
+  }
+  .empty--poster > .actions {
+    justify-self: start;
   }
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
