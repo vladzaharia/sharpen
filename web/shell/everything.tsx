@@ -171,8 +171,8 @@ export function Everything({
   const opener = useRef<Element | null>(null);
   /** It was opened from the keyboard, so the field takes the focus on a phone too. */
   const byKey = useRef(false);
-  /** It leaves with its page, or under a finger. */
-  const leaves = useRef<"page" | "finger" | null>(null);
+  /** It leaves with its page, or under a finger. `from` is where a place was chosen. */
+  const leaves = useRef<"page" | "finger" | { from: string } | null>(null);
   const now = useRef({ open, side });
 
   const view = drawn ? (side ? "wide" : "page") : side ? "pane" : "away";
@@ -216,8 +216,15 @@ export function Everything({
     const element = root.current;
     if (!element || now.current.open === open) return;
     now.current.open = open;
-    const reason = leaves.current;
+    const left = leaves.current;
     leaves.current = null;
+    // A choice that went nowhere, such as "stay" on an unsaved page, is no way out.
+    const reason =
+      left && typeof left === "object"
+        ? left.from === router.state.location.publicHref
+          ? null
+          : "page"
+        : left;
     if (open) {
       opener.current = document.activeElement;
       if (side) spread(element);
@@ -267,7 +274,7 @@ export function Everything({
               { ms: durations.everythingOut },
             );
     away.finished.then(gone);
-  }, [open, side]);
+  }, [open, side, router]);
 
   // What has left is let go once it is out of sight.
   useLayoutEffect(() => {
@@ -407,7 +414,7 @@ export function Everything({
       if (open) {
         // The list stays until the next page is drawn, and goes with this one.
         if (stays) close();
-        else leaves.current = "page";
+        else leaves.current = { from: router.state.location.publicHref };
       } else type("");
       if (!stays) router.navigate(to);
     };
