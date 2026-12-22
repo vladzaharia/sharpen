@@ -26,6 +26,8 @@ export const STRIDE_PAGES = {
     "apps/player/profile-identity.tsx",
     "apps/player/register.tsx",
     "apps/player/claims.tsx",
+    "apps/player/season.tsx",
+    "apps/player/season-beside.tsx",
   ],
   "/apps/player/sharpening": [
     "apps/player/sharpening.tsx",
