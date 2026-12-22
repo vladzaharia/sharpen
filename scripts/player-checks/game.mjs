@@ -1144,21 +1144,22 @@ export default async function ({ browser, origin, output }) {
 
   const answerColor = async (status) => {
     const current = page.locator(
-      `.pgame-mine .is-chosen:has(input[value="${status}"])`,
+      `.pgame-mine [data-on]:has(input[value="${status}"])`,
     );
     await current.waitFor();
-    assert.ok(
-      await current.evaluate((el, status) => {
-        const sample = document.createElement("span");
-        sample.style.color = `var(--answer-${status})`;
-        el.append(sample);
-        const matches =
-          getComputedStyle(el).backgroundColor ===
-          getComputedStyle(sample).color;
-        sample.remove();
-        return matches;
-      }, status),
-    );
+    // The thumb under the words has the color. It fades in.
+    await page.waitForFunction((status) => {
+      const fill = document.querySelector(".pgame-mine .ui-slab__thumb > i");
+      const sample = document.createElement("span");
+      sample.style.color =
+        status === "out" ? "var(--snow)" : `var(--answer-${status})`;
+      fill.append(sample);
+      const matches =
+        getComputedStyle(fill).backgroundColor ===
+        getComputedStyle(sample).color;
+      sample.remove();
+      return matches;
+    }, status);
   };
   await answerColor("in");
   // Answer: version rides along.

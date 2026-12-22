@@ -2764,6 +2764,30 @@ describe("Team film lifecycle", () => {
       expect(projected()?.error).toBe("No recording found.");
     }));
 
+  it.each([
+    [
+      "an uploaded film",
+      "This film can’t be read. Export it as MP4 and upload it again.",
+    ],
+    ["a recording", "Check the recording and its duration."],
+  ])("says when %s cannot be read", (film, says) =>
+    run(({ sql, reserve, begin, update }) => {
+      const q = reserve(
+        film === "a recording"
+          ? own()
+          : { ...own(), recording: undefined, feeds: [upload(sql)] },
+      ).quote;
+      begin(q.jobId);
+      update(q.jobId, {
+        action: "failed",
+        uncertain: false,
+        usage: emptyUsage(),
+        error: "invalid_video",
+      });
+      expect(videoJobs(sql, "t")[0]?.error).toBe(says);
+    }),
+  );
+
   it("keeps an uncertain debit attached to the surviving game after a schedule merge", () =>
     run(({ sql, tx, reserve, begin, update, budget }) => {
       const q = reserve({

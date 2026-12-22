@@ -1,6 +1,6 @@
 import {
-  AnswerControl,
   CapacityTicks,
+  Choice,
   HeadcountBar,
   JerseyDisc,
   Panel,
@@ -26,7 +26,8 @@ export default function GameReply({ level = 3 }: { level?: 1 | 3 }) {
           <strong>Sam</strong>
         </div>
       </div>
-      <AnswerControl
+      <Choice
+        answer
         label="Your reply"
         options={[
           { label: "In", value: "In" },

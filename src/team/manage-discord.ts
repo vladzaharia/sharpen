@@ -187,6 +187,10 @@ const update = (message: Message) => ({
   data: privateMessage(message).data,
 });
 
+/** A press on a shared post opens a private reply. Only a private message is edited. */
+const show = ({ i }: TeamContext, message: Message) =>
+  (i.message?.flags ?? 0) & 64 ? update(message) : privateMessage(message);
+
 /** A refused gate in words: each hard issue, and the rows with the button that passes it. */
 export function issuesPanel(
   core: Core,
@@ -210,7 +214,8 @@ export function issuesPanel(
 }
 
 type Tab = "answers" | "lineup" | "game" | "after";
-type Name = { label: string; mark: string; account: boolean };
+/** `label` is the plain name, for buttons and options; `text` and `mark` are for message lines. */
+type Name = { label: string; text: string; mark: string; account: boolean };
 
 type Allowed =
   | { game: CardGame; seat: NonNullable<ReturnType<typeof standing>> }
@@ -263,6 +268,7 @@ function names(sql: Sql, ids: string[]) {
     result.set(id, {
       account,
       label: person?.name ?? "Player",
+      text: escapeMarkdown(person?.name ?? "Player"),
       mark: [
         jerseyEmoji(person?.number ?? ""),
         rowName(person?.name ?? "Player"),
@@ -883,7 +889,7 @@ const lineupWrite =
         notice = result?.notice;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
-        notice = `${textEmoji("denied")} ${error.message}`;
+        notice = `${textEmoji("denied")} ${escapeMarkdown(error.message)}`;
       }
       const roster =
         readRoster(sql, game.id) ??
@@ -1201,7 +1207,7 @@ const submitApprove = lineupWrite((context, game) => {
       note: textOf(context, "note"),
     },
   );
-  const name = names(core.storage.sql, [personId]).get(personId)?.label;
+  const name = names(core.storage.sql, [personId]).get(personId)?.text;
   return {
     notice: `${textEmoji("elig_approved")} ${name ?? "Player"} approved`,
   };
@@ -1280,7 +1286,7 @@ function afterTab(context: TeamContext, game: CardGame, panel: Panel = {}) {
       ? `${textEmoji("roll_here")} ${count("here") + count("late")} here · ${textEmoji("roll_noshow")} ${count("no_show")} no-show${confirmed ? " · attendance confirmed" : ""}`
       : `${textEmoji("roll_unmarked")} No attendance marked`,
     award?.person_id
-      ? `${textEmoji("mvp")} MVP ${label.get(award.person_id)?.label ?? "Player"}`
+      ? `${textEmoji("mvp")} MVP ${label.get(award.person_id)?.text ?? "Player"}`
       : `${textEmoji("mvp")} No MVP yet`,
   ];
   const actions = [
@@ -1407,7 +1413,7 @@ const afterWrite =
         } catch (error) {
           if (!(error instanceof InputError || error instanceof GamedayRefusal))
             throw error;
-          return refuseGame(error.message, game.id);
+          return refuseGame(escapeMarkdown(error.message), game.id);
         }
         const fresh = find(context.core.storage.sql, game.id) ?? game;
         return update(afterTab(context, fresh, { notice }));
@@ -1460,11 +1466,11 @@ const chooseMvp = afterWrite((context, game, caller, now) => {
   });
   if ("conflict" in result) {
     const current = result.conflict.current as { personId?: string | null };
-    const by = result.conflict.by ?? "Someone";
+    const by = escapeMarkdown(result.conflict.by ?? "Someone");
     if (!current.personId)
       return `${textEmoji("mvp")} ${by} just cleared the MVP`;
     const who =
-      names(sql, [current.personId]).get(current.personId)?.label ?? "a player";
+      names(sql, [current.personId]).get(current.personId)?.text ?? "a player";
     return `${textEmoji("mvp")} ${by} just made ${who} MVP`;
   }
   return undefined;
@@ -1559,7 +1565,7 @@ function seatPanel(
   const { core } = context;
   const sql = core.storage.sql;
   const row = seatRow(sql, game.id, personId);
-  const label = names(sql, [personId]).get(personId)?.label ?? "Player";
+  const label = names(sql, [personId]).get(personId)?.text ?? "Player";
   const { title, status } = header(core, game, true);
   const lines = [status];
   if (panel.notice) lines.push(panel.notice);
@@ -1642,7 +1648,7 @@ function dutyPanel(
     .sort((a, b) => a[1].label.localeCompare(b[1].label))
     .slice(0, MAX_OPTIONS - 1);
   lines.push(
-    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.label ?? "Player") : "Open"}`,
+    `${dutyWord(duty)} duty · ${holder ? (names(sql, [holder]).get(holder)?.text ?? "Player") : "Open"}`,
   );
   return richMessage(
     title,
@@ -1731,7 +1737,9 @@ const seatWrite =
         } catch (error) {
           if (!(error instanceof InputError)) throw error;
           return update(
-            seatPanel(context, game, personId, { notice: error.message }),
+            seatPanel(context, game, personId, {
+              notice: escapeMarkdown(error.message),
+            }),
           );
         }
         return update(seatPanel(context, game, personId, { notice }));
@@ -1793,7 +1801,9 @@ const setDutyHandler: TeamHandler = (context) =>
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
         return update(
-          dutyPanel(context, game, duty as Duty, { notice: error.message }),
+          dutyPanel(context, game, duty as Duty, {
+            notice: escapeMarkdown(error.message),
+          }),
         );
       }
       return update(
@@ -1818,10 +1828,11 @@ const tabHandler =
       seat &&
       (isFinished(game) || (tab === "after" && game.status === "scheduled"))
     )
-      return update(afterTab(context, game));
+      return show(context, afterTab(context, game));
     if (game.status !== "scheduled" && !isFinished(game))
-      return update(calledOffPanel(context, game));
-    return update(
+      return show(context, calledOffPanel(context, game));
+    return show(
+      context,
       tab === "answers" && seat
         ? answersTab(context, game, nowSeconds())
         : gameTab(context, game),
@@ -2200,6 +2211,8 @@ function allowedTeam(
 
 /** Add game, first step: the type and the opponent, as the web form's selects. */
 function addStep(context: TeamContext, teamId: string, step: Step) {
+  const who = whoOf(context);
+  // Only a team the person may write to can be paired; any other is typed as Another team.
   const teams = context.core.storage.sql
     .exec<{
       id: string;
@@ -2207,11 +2220,12 @@ function addStep(context: TeamContext, teamId: string, step: Step) {
       logo_emoji_id: string | null;
       logo_emoji_name: string | null;
     }>(
-      "SELECT id, name, logo_emoji_id, logo_emoji_name FROM teams WHERE archived_at IS NULL AND id != ? ORDER BY name LIMIT ?",
+      "SELECT id, name, logo_emoji_id, logo_emoji_name FROM teams WHERE archived_at IS NULL AND id != ? ORDER BY name",
       teamId,
-      MAX_OPPONENTS,
     )
-    .toArray();
+    .toArray()
+    .filter((team) => mayWrite(who, team.id))
+    .slice(0, MAX_OPPONENTS);
   const rows: MessageRows = [
     {
       type: 1,
@@ -2316,6 +2330,7 @@ const openAdd: TeamHandler = (context) => {
 /** Whether the value is the id of a team of this server, not archived and not the game's own. */
 const otherTeam = (context: TeamContext, teamId: string, id: string) =>
   id !== teamId &&
+  mayWrite(whoOf(context), id) &&
   context.core.storage.sql
     .exec("SELECT 1 FROM teams WHERE id = ? AND archived_at IS NULL", id)
     .toArray().length > 0;
@@ -2587,7 +2602,7 @@ const addPlayerFrom = (
       remember(core, key, draft);
       return update(
         richMessage(
-          error.message.replace(/\.$/, ""),
+          escapeMarkdown(error.message.replace(/\.$/, "")),
           [],
           keepOrder([
             {

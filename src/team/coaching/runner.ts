@@ -579,6 +579,13 @@ export class HoneRunner extends DurableObject<Env> {
         )
           return this.next(run, 1);
       }
+      // Codes are lower-case words. Anything else stays out of the log.
+      console.log(
+        JSON.stringify({
+          event: "film_review_failed",
+          code: /^[a-z_]{1,64}$/.test(result.error) ? result.error : "unknown",
+        }),
+      );
       return this.finish(
         run,
         result.uncertain !== false
@@ -844,13 +851,18 @@ export class HoneRunner extends DurableObject<Env> {
             run,
             run.launched ? unconfirmed : preflight(run, "stopped"),
           );
-        container.start({
-          enableInternet: true,
-          env: { HONE_RUN_TOKEN: run.token },
-        });
-        run.started = Date.now();
-        this.ctx.storage.kv.put("run", run);
-        await container.setInactivityTimeout(IDLE);
+        try {
+          container.start({
+            enableInternet: true,
+            env: { HONE_RUN_TOKEN: run.token },
+          });
+          run.started = Date.now();
+          this.ctx.storage.kv.put("run", run);
+          await container.setInactivityTimeout(IDLE);
+        } catch {
+          // No film was read: this failure is the service's, not the input's.
+          return this.finish(run, preflight(run, "stopped"));
+        }
         return this.next(run, 2000);
       }
       await this.progress(run, run.job, container);

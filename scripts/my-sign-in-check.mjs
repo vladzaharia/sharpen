@@ -16,7 +16,7 @@ const WHO =
   "Your server’s administrators see which methods you use, not your email address.";
 const LOCKED = "Sign in with Discord to change these.";
 
-/** Fixture rules: the address `limited@` is rate limited; codes 000000, 111111 and 222222 are wrong, expired and taken. */
+/** Fixture rules: the address `limited@` is rate limited; codes 00000000, 11111111 and 22222222 are wrong, expired and taken. */
 export async function mockAccount(page, origin, initial = {}) {
   const state = {
     email: null,
@@ -74,9 +74,9 @@ export async function mockAccount(page, origin, initial = {}) {
     }
     if (path === "/api/account/email/verify") {
       assert.deepEqual(Object.keys(body).sort(), ["code", "request"]);
-      if (body.code === "000000") return fail(400, "That code didn’t work.");
-      if (body.code === "111111") return fail(400, "That code has expired.");
-      if (body.code === "222222")
+      if (body.code === "00000000") return fail(400, "That code didn’t work.");
+      if (body.code === "11111111") return fail(400, "That code has expired.");
+      if (body.code === "22222222")
         return fail(409, "This email is on another account");
       state.email = state.pending;
       return route.fulfill({ json: { added: true } });
@@ -290,9 +290,9 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await dialog.getByText("Check skater@example.com for a code.").waitFor();
     const submit = dialog.getByRole("button", { name: "Add", exact: true });
     for (const [value, message, name] of [
-      ["000000", "That code didn’t work.", "code-wrong"],
-      ["111111", "That code has expired.", "code-expired"],
-      ["222222", "This email is on another account", "code-taken"],
+      ["00000000", "That code didn’t work.", "code-wrong"],
+      ["11111111", "That code has expired.", "code-expired"],
+      ["22222222", "This email is on another account", "code-taken"],
     ]) {
       await code.fill(value);
       await submit.click();
@@ -322,7 +322,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     await dialog.getByText("Check skater@example.com for a code.").waitFor();
 
     // In flight: the action keeps its label, looks disabled, and a second click sends nothing.
-    await code.fill("123456");
+    await code.fill("12345678");
     state.hold = pending();
     const sent = state.writes.length;
     await submit.click();

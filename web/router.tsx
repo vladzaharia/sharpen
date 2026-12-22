@@ -373,7 +373,8 @@ export const router = createRouter({
   defaultPreload: "intent",
   // Each setup step focuses its heading and brings the first choice into view.
   scrollRestoration: ({ location }) => location.pathname !== "/setup",
-  defaultViewTransition: pageMoves(history.lastMove),
+  // Chromium's headless shell crashes on a page's transition inside Discord's frame.
+  defaultViewTransition: !embedded && pageMoves(history.lastMove),
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 

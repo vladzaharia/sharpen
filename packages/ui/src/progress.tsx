@@ -17,10 +17,13 @@ function measure(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
 
-function Rail({ fill }: { fill?: number }) {
+function Rail({ fill, held }: { fill?: number; held?: number }) {
   return (
     <span className="ui-progress-rail" aria-hidden>
       <span style={fill == null ? undefined : { inlineSize: `${fill}%` }} />
+      {held != null && held > 0 && (
+        <i style={{ inlineSize: `${held}%`, insetInlineStart: `${fill}%` }} />
+      )}
     </span>
   );
 }
@@ -105,7 +108,14 @@ export function Meter({
   max = 100,
   valueText,
   tone,
-}: Reading & { value: number; min?: number; tone?: Tone }) {
+  held,
+}: Reading & {
+  value: number;
+  min?: number;
+  tone?: Tone;
+  /** Set aside beyond the value, drawn as an outline. Say it in valueText. */
+  held?: number;
+}) {
   const caption = useId();
   const amount = measure(value, min, max);
   const text =
@@ -128,7 +138,14 @@ export function Meter({
       <span className="ui-progress-value" ref={detail} aria-hidden>
         {text}
       </span>
-      <Rail fill={((amount - min) / (max - min)) * 100} />
+      <Rail
+        fill={((amount - min) / (max - min)) * 100}
+        held={
+          held == null
+            ? undefined
+            : ((measure(amount + held, min, max) - amount) / (max - min)) * 100
+        }
+      />
     </div>
   );
 }

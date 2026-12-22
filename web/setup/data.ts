@@ -9,6 +9,7 @@ import {
 import type { SetupView, StepView } from "../../src/core/onboarding";
 import { SECTIONS, type SectionField } from "../../src/core/sections";
 import { type Choice, get, workspaceKey } from "../client";
+import { SETUP_POLL_MS } from "../poll";
 
 /** `GET /api/setup`: the steps and initialise state, with what the pickers list. */
 export type SetupData = SetupView & {
@@ -38,7 +39,7 @@ export const setupQuery = (guild: string, lists = false) =>
     // While the member sync runs, the page looks again until it answers.
     refetchInterval: (query) =>
       query.state.data?.init.some((item) => item.status === "queued")
-        ? 1500
+        ? SETUP_POLL_MS
         : false,
   });
 

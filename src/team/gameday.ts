@@ -992,6 +992,17 @@ export function pruneGamedayOps(sql: Sql, nowMs: number) {
   sql.exec("DELETE FROM gameday_ops WHERE created_at < ?", nowMs - OP_AGE_MS);
 }
 
+/**
+ * The replies kept for a repeated Discord delivery go after the same 7 days. That table has no age,
+ * so it comes from the interaction id, which holds the time it was made.
+ */
+export function pruneInteractionReplies(sql: Sql, nowMs: number) {
+  sql.exec(
+    "DELETE FROM mutations WHERE id GLOB 'tm-int:[0-9]*' AND (CAST(substr(id, 8) AS INTEGER) >> 22) + 1420070400000 < ?",
+    nowMs - OP_AGE_MS,
+  );
+}
+
 const DAY_MS = 86400_000;
 
 /**

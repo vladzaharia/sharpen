@@ -22,7 +22,7 @@ Find a component in the directory or the package’s `llms.txt`. Open Source and
 
 - Use the public exports and their TypeScript declarations. Keep shared behavior in the component. Keep network requests and application state in the caller.
 - Give each action a clear label. Supply `label` to `IconButton` and mark its icon decorative. Keep the action’s name while it is disabled.
-- Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed `AnswerControl` value separate from a pending answer.
+- Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed value of a `Choice` separate from a pending one. Give a control that cannot be used now its reason in `blocked`.
 - `Empty` is one line that states the fact, with an action the reader can take.
 - `Pending` is for a first load only and has the shape of what comes. Keep content that is already shown.
 - `Failure` stands above the content and never replaces it. Pass `since` when the content is older and `retry` to read again.

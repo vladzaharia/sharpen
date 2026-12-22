@@ -69,7 +69,7 @@ export async function finishSignIn(
       );
     return page;
   }
-  const native = await nativeFinish(request, env, session);
+  const native = await nativeFinish(request, env);
   if (native) return native;
   // A stale sheet never becomes a normal web sign-in, even after a second sheet opens.
   if (url.searchParams.has("sheet"))

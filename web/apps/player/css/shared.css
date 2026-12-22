@@ -203,20 +203,16 @@
     min-inline-size: 0;
   }
   @media (forced-colors: none) {
-    .player-answer .answer-control__segment.is-chosen,
     .player-pair > .button[data-choice] {
       color: var(--inverse);
       border-color: transparent;
     }
-    .player-answer .is-chosen:has(input[value="in"]),
     .player-pair > .button[data-choice="in"] {
       background: var(--answer-in);
     }
-    .player-answer .is-chosen:has(input[value="maybe"]),
     .player-pair > .button[data-choice="maybe"] {
       background: var(--answer-maybe);
     }
-    .player-answer .is-chosen:has(input[value="out"]),
     .player-pair > .button[data-choice="out"] {
       background: var(--answer-out);
     }
@@ -227,8 +223,6 @@
   }
   .player-answer[aria-disabled="true"] .answer-control {
     pointer-events: none;
-    outline: 1px dashed var(--line-strong);
-    outline-offset: -1px;
   }
   .player-row__body > .player-pair,
   .player-row__body > .player-answer {

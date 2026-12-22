@@ -82,6 +82,9 @@ export const OFFER_SETTING_LABELS = {
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+export const ADD_WALK_IN = "Add Walk-in";
+/** What a sharpener writes on a pair, and who reads it. */
+export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
 export const SCRATCH = "Scratch";
 
@@ -1811,3 +1814,5 @@ export const removeProviderTitle = (label: string) => `Remove ${label}?`;
 export const removeProviderBody = (label: string) =>
   `${label} can no longer sign in.`;
 export const providerRemoved = (label: string) => `${label} removed.`;
+/** A channel chosen by someone who does not manage the server and cannot post there. */
+export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";

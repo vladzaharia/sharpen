@@ -66,6 +66,8 @@ export type FeedStatus = {
 };
 type HoldReason = "refused" | "retry-after" | "error";
 type Hold = { until: number; reason: HoldReason; step: number };
+/** A hold on one link: whose it is, and the host it is on. */
+type LinkHold = Hold & { host: string; guildId: string };
 /** `text` null: no copy yet. "" allows everything (a 404). */
 type RobotsState = {
   text: string | null;
@@ -122,6 +124,12 @@ export const DEFAULT_DAILY_BUDGET = 150;
 export const DEFAULT_GLOBAL_BUDGET = 2000;
 /** Backfill's share of a server's day: 40 of 150. */
 const BACKFILL_SHARE = 4 / 15;
+/** The most of a day every server's reserve together may hold back: under the lowest ceiling, so backfill still runs. */
+const RESERVE_SHARE = 0.3;
+/** How far into the day a server with no successful read on an earlier day is served: the rest is kept for those with one. */
+const NEW_SERVER_SHARE = 0.7;
+/** Servers whose links must fail on a shared host before it is held for every link. */
+const SERVERS_TO_HOLD_HOST = 3;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
 const SCOPES: Scope[] = ["off", "schedule", "full"];
 const ACCEPT: Record<FeedRequest["accept"], string> = {
@@ -168,6 +176,12 @@ export function retryAfter(value: string | null, now: number): number {
 
 export { readBody };
 
+/** The wait after the `step`th failure in a row. */
+const errorWait = (step: number) => Math.min(HOUR, MINUTE * 2 ** (step - 1));
+
+/** One name per host: a trailing dot names the same one. */
+const hostName = (url: URL) => url.hostname.toLowerCase().replace(/\.+$/, "");
+
 const isChallenge = (response: Response, bytes: Uint8Array | null) => {
   if (response.headers.get("cf-mitigated") === "challenge") return true;
   if (!bytes || !response.headers.get("Content-Type")?.includes("html"))
@@ -198,6 +212,18 @@ export class LeagueFeed extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS host_budget (day TEXT NOT NULL, host TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(day, host));
       ${IMAGES_SCHEMA};
     `);
+    if (
+      !ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM pragma_table_info('servers') WHERE name='synced_at'",
+        )
+        .toArray().length
+    )
+      // A server already served counts as one with a successful read.
+      ctx.storage.sql.exec(`
+        ALTER TABLE servers ADD COLUMN synced_at INTEGER NOT NULL DEFAULT 0;
+        UPDATE servers SET synced_at=1 WHERE served_at>0;
+      `);
     // A feed object made when `responses.url` was NOT NULL: rebuild the table so a per-link response can store no url.
     if (
       ctx.storage.sql
@@ -370,7 +396,8 @@ export class LeagueFeed extends DurableObject<Env> {
       "INSERT INTO reserves(day,guild_id,count) VALUES (?,?,?) ON CONFLICT(day,guild_id) DO UPDATE SET count=excluded.count",
       day,
       guildId,
-      count,
+      // No server holds back more than it has left of its own day.
+      Math.min(count, Math.max(0, this.dailyBudget - this.sent(day, guildId))),
     );
   }
 
@@ -390,6 +417,9 @@ export class LeagueFeed extends DurableObject<Env> {
           key,
         );
         this.deliveries.forget(guildId, key);
+        // A link's stored body goes with it; its key is one server's own.
+        if (this.perLink && this.linkKey(guildId, key))
+          this.sql.exec("DELETE FROM responses WHERE key=?", key);
       }
     });
     await this.arm();
@@ -399,6 +429,11 @@ export class LeagueFeed extends DurableObject<Env> {
   async scope(guildId: string, scope: Scope): Promise<void> {
     if (!SCOPES.includes(scope)) throw new Error("Invalid scope.");
     this.setScope(guildId, scope);
+    if (scope === "off" && this.perLink)
+      this.sql.exec(
+        "DELETE FROM responses WHERE key LIKE ?",
+        `${this.providerId}:${guildId}:%`,
+      );
     await this.arm();
   }
 
@@ -487,7 +522,7 @@ export class LeagueFeed extends DurableObject<Env> {
   private hostOf(url: string): string {
     if (!this.perLink) return "";
     try {
-      return new URL(url).hostname.toLowerCase();
+      return hostName(new URL(url));
     } catch {
       return "";
     }
@@ -503,7 +538,7 @@ export class LeagueFeed extends DurableObject<Env> {
     } catch {
       return null;
     }
-    const host = parsed.hostname.toLowerCase();
+    const host = hostName(parsed);
     const origin =
       "fixed" in source.hosts ? source.hosts.origin : `https://${host}`;
     if (
@@ -674,7 +709,35 @@ export class LeagueFeed extends DurableObject<Env> {
   /** Other 5xx and network errors: 1 minute, doubling to 1 hour. */
   private holdForError(host: string) {
     const step = (this.hold(host)?.step ?? 0) + 1;
-    this.setHold(host, "error", Math.min(HOUR, MINUTE * 2 ** (step - 1)), step);
+    this.setHold(host, "error", errorWait(step), step);
+  }
+  private linkHold(key: string): LinkHold | undefined {
+    return this.perLink ? this.kv.get<LinkHold>(`linkhold:${key}`) : undefined;
+  }
+  /** A page read that failed for now; `ms` is what the host asked for. A source with fixed hosts holds the host. A link a person supplies is held alone, and its host only once links of several servers are held. */
+  private holdPage(
+    host: string,
+    row: QueueRow,
+    reason: HoldReason,
+    ms?: number,
+  ) {
+    const last = this.perLink ? this.linkHold(row.key) : this.hold(host);
+    const step = (last?.step ?? 0) + (ms === undefined ? 1 : 0);
+    const wait = ms ?? errorWait(step);
+    if (!this.perLink) return this.setHold(host, reason, wait, step);
+    const now = Date.now();
+    this.kv.put(`linkhold:${row.key}`, {
+      until: now + wait,
+      reason,
+      step,
+      host,
+      guildId: row.guild_id,
+    } satisfies LinkHold);
+    const held = new Set<string>();
+    for (const [, hold] of this.kv.list<LinkHold>({ prefix: "linkhold:" }))
+      if (hold.host === host && hold.until > now) held.add(hold.guildId);
+    if (held.size >= SERVERS_TO_HOLD_HOST)
+      this.setHold(host, reason, Math.min(wait, HOUR), step);
   }
   private clearHold(host: string) {
     const hold = this.hold(host);
@@ -706,11 +769,12 @@ export class LeagueFeed extends DurableObject<Env> {
   private lastSent(host: string): number {
     return this.kv.get<number>(this.slot("lastSent", host)) ?? 0;
   }
-  /** When the host may next be asked: after its spacing and any hold. */
-  private readyAt(host: string, now: number): number {
+  /** When the host may next be asked for a request: after its spacing, any hold and any hold on the request's link. */
+  private readyAt(host: string, now: number, key: string): number {
     return Math.max(
       this.lastSent(host) + this.gap(host, now),
       this.hold(host)?.until ?? 0,
+      this.linkHold(key)?.until ?? 0,
     );
   }
   /** What a host's daily count is kept under: a per-link host is counted per server, so one server never spends another's share of it. */
@@ -748,14 +812,50 @@ export class LeagueFeed extends DurableObject<Env> {
       )
       .one().n;
   }
-  private reserved(day: string, guildId?: string): number {
-    return this.sql
-      .exec<{ n: number }>(
-        `SELECT COALESCE(SUM(count),0) AS n FROM reserves WHERE day=?${guildId ? " AND guild_id=?" : ""}`,
-        day,
-        ...(guildId ? [guildId] : []),
+  /**
+   * A server's reserve, never past what is left of its day; without one, every server's together, never past their share
+   * of the day. `establishedOnly` leaves out the new servers': what they hold back is never taken from the rest.
+   */
+  private reserved(
+    day: string,
+    guildId?: string,
+    establishedOnly = false,
+  ): number {
+    if (guildId)
+      return Math.min(
+        this.sql
+          .exec<{ n: number }>(
+            "SELECT COALESCE(SUM(count),0) AS n FROM reserves WHERE day=? AND guild_id=?",
+            day,
+            guildId,
+          )
+          .one().n,
+        Math.max(0, this.dailyBudget - this.sent(day, guildId)),
+      );
+    return Math.min(
+      this.sql
+        .exec<{ guild_id: string; count: number }>(
+          "SELECT guild_id,count FROM reserves WHERE day=?",
+          day,
+        )
+        .toArray()
+        .filter(
+          (row) => !establishedOnly || this.established(row.guild_id, day),
+        )
+        .reduce((sum, row) => sum + Math.min(row.count, this.dailyBudget), 0),
+      Math.floor(this.globalBudget * RESERVE_SHARE),
+    );
+  }
+
+  /** Whether a server had a successful read before this league day. */
+  private established(guildId: string, day: string): boolean {
+    const at = this.sql
+      .exec<{ synced_at: number }>(
+        "SELECT synced_at FROM servers WHERE guild_id=?",
+        guildId,
       )
-      .one().n;
+      .toArray()[0]?.synced_at;
+    return !!at && leagueDay(at).day < day;
   }
 
   /** Classes 0 to 4 are sent while sent + reserve stays below their ceiling, for the server and globally; class 5 is sent to 100 % and then held to 00:00 (5.1 rule 8). */
@@ -789,13 +889,18 @@ export class LeagueFeed extends DurableObject<Env> {
       (shared >= perHost * fraction ||
         (own > 0 && own >= Math.max(1, Math.floor(share * fraction))));
     const hostFull = hostAt(1);
+    const newcomer = !leagueWide && !this.established(guildId, day);
+    const globalAt = (fraction: number) =>
+      this.globalBudget *
+      (newcomer ? Math.min(fraction, NEW_SERVER_SHARE) : fraction);
     if (cls === 5) {
-      if (all >= this.globalBudget || hostFull) return "hold";
+      if (all >= globalAt(1) || hostFull) return "hold";
       if (!leagueWide && server >= this.dailyBudget) return "hold";
       return "send";
     }
     const ceiling = CLASS_CEILING[cls];
-    if (all + this.reserved(day) >= this.globalBudget * ceiling) return "drop";
+    if (all + this.reserved(day, undefined, !newcomer) >= globalAt(ceiling))
+      return "drop";
     if (hostAt(ceiling)) return "drop";
     if (leagueWide) return "send";
     if (server + this.reserved(day, guildId) >= this.dailyBudget * ceiling)
@@ -828,7 +933,7 @@ export class LeagueFeed extends DurableObject<Env> {
   /** The host name of a URL, whatever state it is kept under. */
   private nameOf(url: string): string {
     try {
-      return new URL(url).hostname.toLowerCase();
+      return hostName(new URL(url));
     } catch {
       return "";
     }
@@ -899,7 +1004,7 @@ export class LeagueFeed extends DurableObject<Env> {
         });
         continue;
       }
-      if (this.readyAt(host, now) > now) {
+      if (this.readyAt(host, now, row.key) > now) {
         if (!this.perLink) return;
         skipped++;
         continue;
@@ -1328,26 +1433,39 @@ export class LeagueFeed extends DurableObject<Env> {
     if (failure) {
       // A link's own failure (a refusal of the guard, a body that is too large or no calendar) holds nothing for the host.
       // Only a network error does: the host itself did not answer.
-      if (got.network) this.holdForError(host);
+      if (got.network) this.holdPage(host, row, "error");
     } else if (challenge || status === 401 || status === 403) {
       status = 403;
       // A refusal of one link is that link's; only a source with fixed hosts holds the host for it.
       if (!this.perLink) this.setHold(host, "refused", DAY, 0);
       log("league_refused", { page: request.page });
     } else if (status === 429 || status === 503) {
-      this.setHold(
+      this.holdPage(
         host,
+        row,
         "retry-after",
         retryAfter(response?.headers.get("Retry-After") ?? null, now),
-        this.hold(host)?.step ?? 0,
       );
     } else if (status === 0 || status >= 500) {
-      this.holdForError(host);
+      this.holdPage(host, row, "error");
     } else {
       this.kv.delete(this.slot("hold", host));
+      this.kv.delete(`linkhold:${row.key}`);
     }
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
+      // A link let go while it was being read leaves nothing behind.
+      if (
+        this.perLink &&
+        !this.sql
+          .exec(
+            "SELECT 1 FROM queue WHERE guild_id=? AND key=?",
+            row.guild_id,
+            row.key,
+          )
+          .toArray().length
+      )
+        return;
       this.dequeue(row);
       if (status === 200 && bytes) {
         this.sql.exec(
@@ -1388,6 +1506,12 @@ export class LeagueFeed extends DurableObject<Env> {
       const servedFromStore =
         (status === 200 && bytes !== null) ||
         (status === 304 && stored !== undefined && stored.body !== null);
+      if (servedFromStore && !leagueWide)
+        this.sql.exec(
+          "UPDATE servers SET synced_at=? WHERE guild_id=? AND synced_at=0",
+          now,
+          row.guild_id,
+        );
       if (servedFromStore) {
         const fresh = this.cachedRow(request.key);
         this.deliveries.enqueue(row.guild_id, row.job_id, {
@@ -1449,8 +1573,9 @@ export class LeagueFeed extends DurableObject<Env> {
       if (now - redirect.at >= 2 * DAY) this.kv.delete(key);
     for (const [key, sentAt] of this.kv.list<number>({ prefix: "lastSent:" }))
       if (now - sentAt >= DAY) this.kv.delete(key);
-    for (const [key, hold] of this.kv.list<Hold>({ prefix: "hold:" }))
-      if (hold.until <= now) this.kv.delete(key);
+    for (const prefix of ["hold:", "linkhold:"])
+      for (const [key, hold] of this.kv.list<Hold>({ prefix }))
+        if (hold.until <= now) this.kv.delete(key);
     this.sql.exec("DELETE FROM host_budget WHERE day<?", old);
   }
 
@@ -1460,19 +1585,22 @@ export class LeagueFeed extends DurableObject<Env> {
     if (this.perLink) {
       // Each host waits for its own spacing and hold, so a request is due when its host is.
       for (const row of this.sql
-        .exec<{ due_at: number; request: string }>(
-          "SELECT due_at, request FROM queue",
+        .exec<{ key: string; due_at: number; request: string }>(
+          "SELECT key, due_at, request FROM queue",
         )
         .toArray()) {
         const host = this.hostOf((JSON.parse(row.request) as FeedRequest).url);
-        next = Math.min(next, Math.max(row.due_at, this.readyAt(host, now)));
+        next = Math.min(
+          next,
+          Math.max(row.due_at, this.readyAt(host, now, row.key)),
+        );
       }
     } else {
       const queued = this.sql
         .exec<{ next: number | null }>("SELECT MIN(due_at) AS next FROM queue")
         .one().next;
       if (queued !== null)
-        next = Math.min(next, Math.max(queued, this.readyAt("", now)));
+        next = Math.min(next, Math.max(queued, this.readyAt("", now, "")));
     }
     if (next === Number.POSITIVE_INFINITY) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(now, next));

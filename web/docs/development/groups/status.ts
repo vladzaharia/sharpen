@@ -24,6 +24,17 @@ export const examples = [
     },
   },
   {
+    id: "leave-before",
+    title: "Leave before",
+    file: "LeaveBefore.tsx",
+    usage: "Drag the ruler or use the arrow keys.",
+    api: {
+      Ruler:
+        "Pass label, min, max and value. onSeek runs while dragging, onCommit once when it lets go. ticks sets the distance between marks and unit follows the value.",
+      Cost: "Pass price and what is left, above the button that spends.",
+    },
+  },
+  {
     id: "fix-list",
     title: "What needs fixing",
     file: "FixList.tsx",

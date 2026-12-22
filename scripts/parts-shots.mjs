@@ -52,6 +52,7 @@ function layoutProblems(touch) {
   for (const node of document.querySelectorAll(
     "main :is(a[href], button, input, select, textarea, summary, [role=button], [role=slider], [tabindex='0'])",
   )) {
+    // A library keeps the value for a form in a field that nobody can press.
     if (node.closest("p, [aria-hidden=true]") || !node.checkVisibility())
       continue;
     const { width, height } = (

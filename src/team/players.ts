@@ -1287,6 +1287,33 @@ export function applyPlayerAction(
   throw new InputError("Unknown action.");
 }
 
+/** Enough for years of seasons in a couple of leagues; each one can add fetches to the shared daily budget. */
+const MAX_SEASON_LINKS = 12;
+
+/** Whether the team's active (not archived) seasons, this one aside, fill the cap. */
+export function seasonLinksFull(
+  sql: Sql,
+  teamId: string,
+  provider: string,
+  league: string,
+  season: string,
+): boolean {
+  return (
+    sql
+      .exec<{ total: number }>(
+        `SELECT COUNT(*) AS total FROM available_league_links l WHERE l.team_id = ?
+           AND NOT (l.provider = ? AND l.league_ref = ? AND l.season_ref = ?)
+           AND NOT EXISTS (SELECT 1 FROM league_seasons s WHERE s.provider = l.provider
+             AND s.league_ref = l.league_ref AND s.season_ref = l.season_ref AND s.state = 'archived')`,
+        teamId,
+        provider,
+        league,
+        season,
+      )
+      .one().total >= MAX_SEASON_LINKS
+  );
+}
+
 /** Links a team to a league team for a season, from a pasted league team URL or the refs (6.1); the import is planned on the next wake. */
 export function seasonLink(
   sql: Sql,
@@ -1341,6 +1368,23 @@ export function seasonLink(
     .toArray()[0]?.ref;
   if (options.skipSame && latest === targetRef)
     return { targetRef, unchanged: true };
+  // A new season counts against the cap; another league team for a season already linked replaces it.
+  const season = [source.id, target.leagueRef, target.seasonRef] as const;
+  if (seasonLinksFull(sql, teamId, ...season)) {
+    // A season nothing was ever imported for (a mistyped link) gives up its place after a week.
+    sql.exec(
+      `DELETE FROM team_league_links WHERE team_id = ? AND confirmed_at < ? AND NOT EXISTS (
+         SELECT 1 FROM league_seasons s WHERE s.provider = team_league_links.provider
+           AND s.league_ref = team_league_links.league_ref AND s.season_ref = team_league_links.season_ref)`,
+      teamId,
+      Date.now() - 7 * 86_400_000,
+    );
+    if (seasonLinksFull(sql, teamId, ...season))
+      throw new InputError(
+        `A team links up to ${MAX_SEASON_LINKS} seasons. Archive an old one first.`,
+        "url",
+      );
+  }
   confirm(sql, "team-league", teamId, targetRef, actorId);
   return { targetRef };
 }
@@ -1420,16 +1464,19 @@ export function claimPlayer(
     (row) =>
       playerTarget(row.provider, row.league_ref, row.player_ref) === target,
   );
-  const roles = new Set(
-    sql
-      .exec<{ role_id: string }>(
-        `SELECT role_id FROM team_roles WHERE team_id IN (${rows.map(() => "?").join(",") || "''"})`,
-        ...rows.map((row) => row.team_id),
-      )
-      .toArray()
-      .map((row) => row.role_id),
-  );
-  const holdsRole = actor.roles.some((role) => roles.has(role));
+  // Linking gives standing on every team that rosters the player, so each team's role is needed.
+  const teams = [...new Set(rows.map((row) => row.team_id))];
+  const holdsRole =
+    teams.length > 0 &&
+    teams.every((teamId) =>
+      sql
+        .exec<{ role_id: string }>(
+          "SELECT role_id FROM team_roles WHERE team_id = ?",
+          teamId,
+        )
+        .toArray()
+        .some((row) => actor.roles.includes(row.role_id)),
+    );
   const person = sql
     .exec<{ name: string; member: string | null }>(
       "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",

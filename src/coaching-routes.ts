@@ -48,15 +48,21 @@ export async function coachingRoute(
     !(method === "POST" && !playback)
   )
     return bad("Method not allowed.", 405);
-  const auth = await authenticate(request, env, url, playback);
-  if (auth instanceof Response) return auth;
-  const { guildId, session, actor, csrf } = auth;
-  if (resource && session.audience === "review")
-    return bad("Game film is unavailable.", 403);
   const binary =
     upload &&
     method === "POST" &&
     request.headers.get("Content-Type") === "application/octet-stream";
+  const auth = await authenticate(
+    request,
+    env,
+    url,
+    playback || binary ? "media" : false,
+    denied,
+  );
+  if (auth instanceof Response) return auth;
+  const { guildId, session, actor, csrf } = auth;
+  if (resource && session.audience === "review")
+    return bad("Game film is unavailable.", 403);
   let body: Record<string, unknown> | undefined;
   if (binary) {
     if (
