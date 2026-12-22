@@ -155,6 +155,9 @@ try {
   const by = (role, name, scope = page) =>
     scope.getByRole(role, { name, exact: true });
   const click = (name, scope) => by("button", name, scope).click();
+  // Under 768 px the scanner opens from the middle of the bar.
+  const scanFromBar = () =>
+    by("link", "Scan", by("navigation", "Places")).click();
   // Sessions beside the bench are strips; one opens before it can be chosen.
   const openSession = async (event) => {
     await page
@@ -191,17 +194,24 @@ try {
     null,
     "Grind never tracks native icon releases",
   );
-  await click("Scan");
+  await scanFromBar();
   await page.waitForFunction(() => !!window.grantCamera);
   await click("Cancel");
   await heading(current);
   await page.evaluate(() => window.grantCamera());
   await page.waitForFunction(() => window.released);
   assert.equal(await page.locator("video").count(), 0);
+  assert.equal(new URL(page.url()).searchParams.has("scan"), false);
+  // Back closes what the bar opened.
+  await scanFromBar();
+  await by("button", "Cancel").waitFor();
+  await page.goBack();
+  await by("button", "Cancel").waitFor({ state: "hidden" });
+  await heading(current);
   await page.evaluate(() => {
     window.blockCamera = true;
   });
-  await click("Scan");
+  await scanFromBar();
   const blocked = by("dialog", "Camera blocked");
   await blocked.waitFor();
   await by("button", "Try again", blocked).waitFor();
@@ -222,7 +232,7 @@ try {
     window.grantCamera = undefined;
     window.released = false;
   });
-  await click("Scan");
+  await scanFromBar();
   await page.waitForFunction(() => !!window.grantCamera);
   gone = true;
   await page.evaluate(() =>
@@ -379,7 +389,8 @@ try {
   };
   await choose(/Evening skate/);
   await heading(next);
-  await by("link", "Walk-in", places).click();
+  await click("Everything", places);
+  await by("link", "Walk-in", everything).click();
   await by("heading", "Walk-in").waitFor();
   const attached = () => new URL(page.url()).searchParams.get("event");
   assert.equal(attached(), next.id);
@@ -394,7 +405,7 @@ try {
   await heading(current);
   for (const [label, path, title] of [
     ["Rings", "hollows", "Hollows"],
-    ["Sessions", "sessions", "Sessions"],
+    [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
     ["Past sessions", "history", "Past sessions"],
     ["Reports", "reports", "Reports"],
     ["Hollow requests", "requests", "Requests"],
@@ -657,7 +668,7 @@ try {
   await page.goBack();
   await noel.waitFor({ state: "hidden" });
   await click("Everything", places);
-  await by("link", "Sessions", everything).click();
+  await by("link", /^Sessions( \d+ ahead)?$/, everything).click();
   await by("heading", "Sessions").waitFor();
   const destination = page.url();
   complete(directory[2]);

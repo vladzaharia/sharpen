@@ -1,5 +1,13 @@
-import { Link } from "@tanstack/react-router";
-import { Disc3, Ellipsis, Minus, Plus, ScanLine, UserPlus } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  CircleDot,
+  Disc3,
+  Ellipsis,
+  Minus,
+  Plus,
+  ScanLine,
+  UserPlus,
+} from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -43,13 +51,13 @@ import {
 } from "../../../client";
 import { grindPaths } from "../../../routes";
 import { Task } from "../../../shell/side";
-import { RingImage } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, signInUrl, useWorkspace } from "../../../workspace";
 import { MOST_PASSES, passRule } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
+import { Ring } from "./ring";
 import { Fault } from "./state";
 
 export type Waiting =
@@ -120,6 +128,7 @@ export function PairBody({
   const bench = useBenchState();
   const scope = useWorkspace();
   const { guild } = scope;
+  const navigate = useNavigate();
   const player = pair.user_id;
   const work = useWorkProfile(guild, player, event, pair.booked);
   const context = work.authorized ? work.profile.data : undefined;
@@ -345,7 +354,7 @@ export function PairBody({
           </p>
         )}
         <figure>
-          <RingImage ring={{ id: hollow } as Hollow} size={190} />
+          <Ring id={hollow} figures />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
             {was ? "Changed" : isFire(hollow) ? "no change" : "No change"}
@@ -471,9 +480,19 @@ export function PairBody({
             >
               Hollow
             </Action>
-            <ScanAct />
             <Action sign={<UserPlus aria-hidden />} onClick={bench.add}>
               {WALK_IN}
+            </Action>
+            <Action
+              sign={<CircleDot aria-hidden />}
+              onClick={() =>
+                void navigate({
+                  to: grindPaths.hollows,
+                  search: scopedSearch({}, guild),
+                })
+              }
+            >
+              Rings
             </Action>
             <Menu
               label="More"
@@ -501,7 +520,12 @@ export function PairBody({
               >
                 Take off the bench
               </MenuItem>
-              <RingsLink />
+              <MenuItem
+                disabled={!bench.canWork || !!bench.fault}
+                onClick={bench.onScan}
+              >
+                Scan
+              </MenuItem>
               <MenuItem onClick={bench.onFind}>Find player</MenuItem>
               <MenuItem onClick={bench.onSwitch}>Switch session</MenuItem>
               <MenuItem onClick={bench.onCode}>Enter code</MenuItem>
@@ -606,7 +630,7 @@ export function Picks({
           aria-pressed={item.id === value}
           onClick={() => onPick(item.id)}
         >
-          <RingImage ring={item} size={58} />
+          <Ring id={item.id} />
           {inches(item.id)}
         </button>
       ))}
@@ -625,16 +649,5 @@ export function ScanAct({ label = "Scan" }: { label?: string }) {
     >
       {label}
     </Action>
-  );
-}
-
-function RingsLink() {
-  const { guild } = useWorkspace();
-  return (
-    <MenuLink
-      render={<Link to={grindPaths.hollows} search={scopedSearch({}, guild)} />}
-    >
-      Rings
-    </MenuLink>
   );
 }

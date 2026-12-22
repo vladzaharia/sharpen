@@ -15,13 +15,13 @@ import {
   Button,
   HollowValue,
   Panel,
-  RingImage,
   Sheet,
   STATUS,
   StatusBadge,
   Table,
   when,
 } from "../../ui";
+import { Ring as RingFigure } from "./bench/ring";
 
 export type Ring = Dashboard["hollows"][number];
 export type RingChange = {
@@ -116,7 +116,7 @@ export function RingList({
             key={ring.id}
             tour={index === 0 ? "hollows-ring" : undefined}
             className="list-row--wrap"
-            lead={<RingImage ring={ring} size={48} />}
+            lead={<RingFigure id={ring.id} />}
             open={
               <button
                 type="button"
