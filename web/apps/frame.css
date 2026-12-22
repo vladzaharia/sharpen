@@ -26,11 +26,12 @@
 
     display: block;
   }
+  /* Important, to hold over the bar and the header, which stand in a later layer. */
   [data-app="launcher"] .first-frame .shell-bar {
-    display: none;
+    display: none !important;
   }
   [data-app="launcher"] .first-frame .shell-header__app {
-    display: block;
+    display: block !important;
   }
   .first-frame .shell-header__app::before {
     content: var(--app-name);

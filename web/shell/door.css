@@ -1,10 +1,12 @@
 /* The pages outside an app: a header, the page, the footer at the bottom. */
 @layer shell {
+  /* On the root: --head grows under the strip, so what it grows from is set above it. */
   .shell-door__page {
+    --head-own: var(--head);
+
     background: var(--ground);
   }
   .shell-door {
-    --head-own: var(--head);
     --nav: 0px;
 
     position: relative;
@@ -51,17 +53,26 @@
   .shell-door__head:not([data-paint]) {
     --ink: var(--snow);
   }
+  /* On paint the mark takes the ink of the header; on the ground it is in its own colours. */
   .shell-door__mark {
     flex: none;
     inline-size: 26px;
     block-size: 26px;
-    background-size: contain;
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
   }
   .shell-door__mark > img {
     display: block;
     inline-size: 100%;
     block-size: 100%;
     opacity: 0;
+  }
+  .shell-door__head:not([data-paint]) .shell-door__mark {
+    background: none;
+    mask: none;
+  }
+  .shell-door__head:not([data-paint]) .shell-door__mark > img {
+    opacity: 1;
   }
   .shell-door__name {
     display: grid;
@@ -172,6 +183,11 @@
       max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
     font-size: var(--t-small);
     font-weight: 600;
+  }
+  .shell-door__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
   }
   .shell-door__foot a {
     display: inline-flex;

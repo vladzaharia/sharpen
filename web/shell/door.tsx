@@ -1,5 +1,6 @@
 import { Ellipsis } from "lucide-react";
 import {
+  type CSSProperties,
   type ReactNode,
   useId,
   useLayoutEffect,
@@ -79,7 +80,9 @@ export function Door({
         <header {...field} className="shell-door__head">
           <span
             className="shell-door__mark"
-            style={{ backgroundImage: `url("${interfaceMarkPath()}")` }}
+            style={
+              { "--mark": `url("${interfaceMarkPath()}")` } as CSSProperties
+            }
           >
             <ProductIcon app="launcher" alt="" width="26" height="26" />
           </span>
@@ -98,7 +101,19 @@ export function Door({
                 <Ellipsis aria-hidden="true" />
               </button>
               {/* One set of actions: a menu on a phone, a row from 768 px. */}
-              <div id={more} className="shell-door__actions" popover="auto">
+              <div
+                id={more}
+                className="shell-door__actions"
+                popover="auto"
+                // Out of the menu before the action runs: what it opens hands
+                // focus back to something still on the screen.
+                onClickCapture={(event) => {
+                  const list = event.currentTarget;
+                  if (!list.matches(":popover-open")) return;
+                  list.hidePopover();
+                  (list.previousElementSibling as HTMLElement).focus();
+                }}
+              >
                 {actions}
               </div>
             </>
