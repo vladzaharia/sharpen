@@ -212,7 +212,7 @@ export function Form({
         // tells each field to show what is wrong with it.
         const faults = [...form.elements].filter(
           (control) =>
-            !control.closest(".ui-reveal[hidden]") &&
+            !control.closest(".ui-reveal[hidden], [inert]") &&
             !(control as NativeField).checkValidity(),
         );
         if (faults.length) {

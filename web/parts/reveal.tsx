@@ -60,6 +60,42 @@ function InSheet() {
   );
 }
 
+function SavedWhileClosing() {
+  const [on, setOn] = useState(false);
+  const [saved, setSaved] = useState(false);
+  return (
+    <Form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSaved(true);
+      }}
+    >
+      <Switch label="Remind me" checked={on} onCheckedChange={setOn} />
+      <Reveal when={on}>
+        <Field label="Minutes before">
+          <input inputMode="numeric" required />
+        </Field>
+      </Reveal>
+      <Button type="submit">Save reminder</Button>
+      <p role="status">{saved ? "Reminder saved" : ""}</p>
+    </Form>
+  );
+}
+
+function ClosedFromWithin() {
+  const [on, setOn] = useState(true);
+  return (
+    <div className="stack">
+      <Button onClick={() => setOn(true)}>Show the note</Button>
+      <Button disabled>Unavailable</Button>
+      <Reveal when={on}>
+        <Button onClick={() => setOn(false)}>Done with the note</Button>
+      </Reveal>
+    </div>
+  );
+}
+
 export const states: States = {
   "Off means closed": () => (
     <Form className="stack">
@@ -68,4 +104,6 @@ export const states: States = {
     </Form>
   ),
   "In a sheet": InSheet,
+  "Saved while closing": SavedWhileClosing,
+  "Closed from within": ClosedFromWithin,
 };
