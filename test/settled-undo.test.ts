@@ -37,7 +37,7 @@ const second = { ...operator, id: nextId() };
 const request = () => crypto.randomUUID();
 const save = (payload: Record<string, unknown>, actor = operator) =>
   workshop().submitProfile(actor, { requestId: request(), ...payload });
-async function session() {
+async function session(hollow = booked) {
   const event = creation();
   await registeredHandle(event);
   await workshop().mutate(admin, guildId, {
@@ -45,7 +45,7 @@ async function session() {
     requestId: request(),
     settings: { operatorRoleId: operator.roles[0] },
   });
-  await registeredHandle(action(event.id, "book"));
+  await registeredHandle(action(event.id, "book", userId, hollow));
   return event.id;
 }
 const settle = (sessionId: string, over: Record<string, unknown> = {}) => ({
@@ -628,5 +628,53 @@ describe("ring use after the ring was read or replaced", () => {
       cycles_used: 12,
     });
     expect(await row(id)).toMatchObject({ completed_at: null });
+  });
+});
+
+describe("the player's hollow after two pairs", () => {
+  const onSkates = async () =>
+    (await workshop().profile(admin, userId)).current_hollow;
+  const settled = async (hollow: string) => {
+    // A pair is booked on what is on the skates.
+    const id = await session((await onSkates()) ?? booked);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(
+      await save(
+        settle(id, { hollow, cyclesPerBlade: 10, hollowChangeConfirmed: true }),
+      ),
+    ).toHaveProperty("result");
+    return id;
+  };
+
+  it("stays when the older of two cuts to one hollow is undone", async () => {
+    const first = await settled(other);
+    await settled(other);
+    await save(await undo(first));
+    expect(await onSkates()).toBe(other);
+  });
+
+  it("is the one from before both once both are undone, in either order", async () => {
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const cuts = [await settled(other), await settled(other)];
+      for (const at of order) await save(await undo(cuts[at] ?? ""));
+      expect(await onSkates()).toBe(booked);
+    }
+  });
+
+  it("stays when a cut outside a session followed", async () => {
+    const id = await settled(other);
+    expect(
+      await save({
+        action: "profile-sharpen",
+        profileId: userId,
+        hollow: other,
+        cyclesPerBlade: 6,
+      }),
+    ).toHaveProperty("result");
+    await save(await undo(id));
+    expect(await onSkates()).toBe(other);
   });
 });

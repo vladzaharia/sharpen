@@ -4927,12 +4927,12 @@ export class Workshop extends DurableObject<Env> {
         `${reserved ? "booking" : "event"}:${config.id}:${userId}`,
       );
       if (booking.prior_known && booking.actual_hollow_id)
-        for (const session of this.profiles.restoreCut(
+        this.takeBackCut(
+          config.id,
           userId,
           booking.actual_hollow_id,
           booking.prior_hollow ?? null,
-        ))
-          this.dirty(session.session_id);
+        );
     }
     this.ctx.storage.sql.exec(
       "DELETE FROM events WHERE kind IN ('completed', 'not-sharpened') AND session_id = ? AND user_id = ?",
@@ -4946,6 +4946,35 @@ export class Workshop extends DurableObject<Env> {
       userId,
     );
     this.dirty(config.id);
+  }
+  /** Only a player's latest cut says what is on the skates. An older one hands what it replaced to the cut after it. */
+  private takeBackCut(
+    sessionId: string,
+    userId: string,
+    hollow: string,
+    prior: string | null,
+  ) {
+    const next = this.ctx.storage.sql
+      .exec<{ session_id: string | null }>(
+        "SELECT session_id FROM events WHERE kind = 'completed' AND user_id = ? AND id > (SELECT MAX(id) FROM events WHERE kind = 'completed' AND session_id = ? AND user_id = ?) ORDER BY id LIMIT 1",
+        userId,
+        sessionId,
+        userId,
+      )
+      .toArray()[0];
+    if (!next) {
+      for (const session of this.profiles.restoreCut(userId, hollow, prior))
+        this.dirty(session.session_id);
+      return;
+    }
+    for (const table of ["reservations", "walkins"])
+      this.ctx.storage.sql.exec(
+        `UPDATE ${table} SET prior_hollow = ? WHERE session_id = ? AND user_id = ? AND prior_known = 1 AND prior_hollow = ?`,
+        prior,
+        next.session_id,
+        userId,
+        hollow,
+      );
   }
   /** Older receipts have no pool id. Only a server that moved needs to check the pool's own delivery record. */
   private async identifyUsagePool(sessionId: string, userId: string) {
