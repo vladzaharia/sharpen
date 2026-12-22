@@ -137,14 +137,16 @@ export function Next<J extends KindOfJob>({
           <Pending page />
         </div>
       ) : waiting.length ? (
-        <Stack
-          label="Next"
-          open={open}
-          onOpen={setWish}
-          leaving={timeUp ? "withdrawn" : leaving}
-        >
-          {blocks}
-        </Stack>
+        <div className="shell-next__jobs">
+          <Stack
+            label="Next"
+            open={open}
+            onOpen={setWish}
+            leaving={timeUp ? "withdrawn" : leaving}
+          >
+            {blocks}
+          </Stack>
+        </div>
       ) : (
         <section
           {...paintProps("snow")}

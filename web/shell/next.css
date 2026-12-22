@@ -15,11 +15,20 @@
     background: var(--block);
     color: var(--ink);
   }
+  .shell-next__jobs {
+    display: contents;
+  }
   .shell-next__rest {
     display: grid;
     gap: 12px;
     margin-block-start: auto;
     padding-block-start: 24px;
+  }
+  /* On a phone a drawing is lower here, so that the last job stays in sight. */
+  @media (max-width: 47.99em) {
+    .shell-next__jobs .ui-strip[data-art] {
+      --tall: 78px;
+    }
   }
   @media (min-width: 68.75em) {
     .shell-next {

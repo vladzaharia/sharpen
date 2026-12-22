@@ -243,7 +243,9 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     this.fit();
     let seen = "";
     this.release = onResize(root, () => {
-      const now = `${root.offsetWidth} ${innerHeight}`;
+      // A strip under the header takes room without a change of width.
+      const head = getComputedStyle(root).getPropertyValue("--head");
+      const now = `${root.offsetWidth} ${innerHeight} ${head}`;
       if (seen && seen !== now) this.fit();
       seen = now;
     });
