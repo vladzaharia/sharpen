@@ -52,7 +52,7 @@ import {
   spotFact,
   whoFact,
 } from "./next/parts";
-import { SUB_ASKED, SUB_ENDED, subDeadline } from "./next/sub-words";
+import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./next/sub-words";
 import {
   dayWord,
   finalWords,
@@ -233,6 +233,7 @@ function Guest({ row, now, near }: Props) {
     );
   const asked = guest.state === "asked" && isAhead(row, now) ? guest : null;
   const seat = guest.state === "closed" ? null : subSeat(guest);
+  const here = asked && hereTimes(asked, startsAt, timeZone, false).deadline;
   return (
     <>
       {asked ? (
@@ -252,11 +253,12 @@ function Guest({ row, now, near }: Props) {
       )}
       <Facts
         items={[
-          ...(seat ? spotFact({ ...row, spot: seat }) : []),
+          ...(seat ? spotFact({ ...row, spot: row.spot ?? seat }) : []),
           ...placeFacts({ game: row }, PLACE),
           ...(asked?.turnEnded
             ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
             : []),
+          ...(here ? [{ icon: Globe, text: here }] : []),
           ...hereFact(row),
         ]}
       />

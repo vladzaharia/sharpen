@@ -17,7 +17,6 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
-import { calendarTime } from "../../calendar/dates";
 import { BlockButton } from "../../people-blocks";
 import { playerKey } from "../api";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
@@ -34,7 +33,7 @@ import {
   placeFacts,
   RinkDoor,
 } from "./parts";
-import { SUB_ASKED, SUB_ENDED, subDeadline, subLimit } from "./sub-words";
+import { hereTimes, SUB_ASKED, SUB_ENDED, subDeadline } from "./sub-words";
 import { dayWord, teamPaint, timeParts } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
@@ -64,15 +63,12 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
   };
 }
 
-/** The two times that count, on the reader's own clock when it is not the rink's. */
 function awayTimes({ ask, ended }: JobOf<"sub">) {
   const { startsAt, timeZone } = ask.game;
-  const here = (at: number) => calendarTime({ startsAt: at, timeZone }).visitor;
-  const [until, puck] = [here(ask.until), here(startsAt)];
-  return [
-    until && !ended && `${subLimit(ask)} ${until}`,
-    puck && `Puck drop ${puck}`,
-  ].flatMap((text) => (text ? [{ icon: Globe, text }] : []));
+  const times = hereTimes(ask, startsAt, timeZone, !!ended);
+  return [times.deadline, times.puck].flatMap((text) =>
+    text ? [{ icon: Globe, text }] : [],
+  );
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
@@ -176,17 +172,16 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           fact={dateShort(game.startsAt, zone)}
         >
           {game.rink && <RinkDoor rink={game.rink} />}
-          <Group name="Times">
-            <RowList label="Times" cells={{ fact: true }}>
-              {trip && (
-                <>
-                  <ListRow name="Leave" fact={clock(trip.leave, zone)} />
-                  <ListRow name="Arrive" fact={clock(trip.arrive, zone)} />
-                </>
-              )}
-              <ListRow name="Puck drop" fact={clock(game.startsAt, zone)} />
-            </RowList>
-          </Group>
+          {/* The puck drop alone is on the poster already. */}
+          {trip && (
+            <Group name="Times">
+              <RowList label="Times" cells={{ fact: true }}>
+                <ListRow name="Leave" fact={clock(trip.leave, zone)} />
+                <ListRow name="Arrive" fact={clock(trip.arrive, zone)} />
+                <ListRow name="Puck drop" fact={clock(game.startsAt, zone)} />
+              </RowList>
+            </Group>
+          )}
         </Touches>
       )}
     </>

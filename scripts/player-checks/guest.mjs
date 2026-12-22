@@ -13,6 +13,9 @@ import {
 
 const id = "cup";
 const detail = `/games/${id}`;
+// Only the Games page still draws the invitation as the card. Next, the
+// calendar and the game's page draw it as a poster.
+const poster = (path) => path !== "/games";
 const open = async (
   browser,
   origin,
@@ -165,8 +168,14 @@ const open = async (
     }
     return route.fallback();
   });
-  const goto = (path) =>
-    page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
+  const goto = async (path) => {
+    await page.goto(playerUrl(origin, path), {
+      waitUntil: "domcontentloaded",
+    });
+    // The calendar's days start shut: the strip asks, one press opens it.
+    if (path === "/schedule")
+      await page.getByRole("button", { expanded: false, name: /Blue Team/ }).tap();
+  };
   const button = (name) =>
     page.getByRole("button", {
       name: new RegExp(`^${name.replace("'", "['’]")}$`),
@@ -234,9 +243,10 @@ export default async function ({ browser, origin, output }) {
       await goto(path);
       await button("I’m in").waitFor();
       await page
-        .getByText(path ? "Answer by Thu 12:05 PM PT" : "Answer by 12:05 PM", {
-          exact: true,
-        })
+        .getByText(
+          poster(path) ? "Answer by 12:05 PM" : "Answer by Thu 12:05 PM PT",
+          { exact: true },
+        )
         .waitFor();
       assert.equal(
         await page.locator(".player-ask .calendar-visitor").count(),
@@ -255,15 +265,14 @@ export default async function ({ browser, origin, output }) {
     state.wait = promise;
     state.unplaced = true;
     await button("I’m in").tap();
-    await page.waitForFunction(
-      () =>
-        [...document.querySelectorAll("button")].filter(
-          (b) => ["I’m in", "Can’t play"].includes(b.textContent) && b.disabled,
-        ).length === 2,
-    );
+    // The answer is on its way: the pair says it is busy and takes no other.
+    await page
+      .locator('[role="group"][aria-busy="true"]')
+      .filter({ has: button("I’m in") })
+      .waitFor();
     await button("Can’t play").dispatchEvent("click");
     resolve();
-    await page.getByText(/Subbing · Goalie/).waitFor();
+    await page.getByText("Subbing, goalie", { exact: true }).waitFor();
     state.unplaced = false;
     assert.equal(state.actions.length, 1);
     assert.deepEqual(
@@ -273,11 +282,16 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
+      // The calendar says "Subbing" at poster size and the spot under it.
+      if (path === "/schedule")
+        await page.getByText("Subbing", { exact: true }).waitFor();
       await page
         .getByText(
-          path
+          path === "/games"
             ? /Subbing · You’re the starting goalie/
-            : /You’re the starting goalie/,
+            : path === detail
+              ? /Subbing, You’re the starting goalie/
+              : /You’re the starting goalie/,
         )
         .waitFor();
       await noRoster();
@@ -314,7 +328,7 @@ export default async function ({ browser, origin, output }) {
       for (const path of ["", "/games", "/schedule", detail]) {
         await goto(path);
         await button("I’m in").waitFor();
-        if (path) {
+        if (!poster(path)) {
           const heading = page.locator(".player-ask__heading");
           await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
           await heading
@@ -324,7 +338,10 @@ export default async function ({ browser, origin, output }) {
           for (const words of [
             /^Answer by 9:03\sPM$/,
             /^Answer by Fri 12:03\sAM EST$/,
-            /^Puck drop Fri 12:33\sAM EST$/,
+            // The calendar writes the puck drop its way, as it does for any game.
+            path === "/schedule"
+              ? /^12:33\sAM ET$/
+              : /^Puck drop Fri 12:33\sAM EST$/,
           ])
             await page.getByText(words).waitFor();
         if (path === "/games") {
@@ -345,14 +362,17 @@ export default async function ({ browser, origin, output }) {
     state.now = closesAt;
     state.status = "closed";
     await page.clock.fastForward(120_000);
-    await page.getByText("Invitation closed.").waitFor();
+    await page
+      .getByRole("paragraph")
+      .filter({ hasText: /Invite\s*closed/ })
+      .waitFor();
     assert.equal(await button("I’m in").count(), 0);
     assert.equal(state.actions.length, 0);
     await context.close();
   }
   for (const [outcome, choice, receipt] of [
-    ["taken", "I’m in", "Spot already filled."],
-    ["closed", "I’m in", "Invitation closed."],
+    ["taken", "I’m in", /Spot\s*taken/],
+    ["closed", "I’m in", /Invite\s*closed/],
     ["passed", "I’m in", "Thursday passed on."],
     ["passed", "Can’t play", "Thursday passed on."],
     ["subbing", "Can’t play", "You’re in for Thursday."],
@@ -365,14 +385,27 @@ export default async function ({ browser, origin, output }) {
     );
     await goto(detail);
     await button(choice).tap();
-    await page.getByText(receipt, { exact: true }).first().waitFor();
-    if (["passed", "taken"].includes(outcome)) {
+    // Passing is for good, so it is asked about first.
+    if (choice === "Can’t play")
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: choice, exact: true })
+        .tap();
+    // A spot that is gone is said on the poster; an answer, in a toast.
+    if (typeof receipt === "string")
+      await page.getByText(receipt, { exact: true }).first().waitFor();
+    else {
+      await page.getByRole("paragraph").filter({ hasText: receipt }).waitFor();
+      await button(choice).waitFor({ state: "detached" });
+    }
+    if (outcome === "passed") {
       await page.waitForURL(playerUrl(origin, "/games"));
       assert.equal(state.invalidReads, 0);
       assert.equal(await page.getByText("Not found.").count(), 0);
     }
     if (outcome !== "subbing")
       assert.equal(await page.getByText(/^Subbing/).count(), 0);
+    assert.equal(state.actions.length, 1);
     await context.close();
   }
   // On Next the poster itself says how the invitation ended, until it is read.

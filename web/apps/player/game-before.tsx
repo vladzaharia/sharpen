@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Shield, Trophy } from "lucide-react";
+import { CalendarDays, Globe, Shield, Trophy } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import {
   Actions,
@@ -34,7 +34,7 @@ import { type GameView, useView } from "./game/view";
 import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
 import styles from "./game-before.css?url";
 import { ACTION, crestOf, DirectionsAction, gameLine } from "./next/parts";
-import { SUB_ENDED } from "./next/sub-words";
+import { hereTimes, SUB_ENDED } from "./next/sub-words";
 import {
   apart,
   dayWord,
@@ -414,6 +414,8 @@ function subPart(
 ): Part {
   const { now } = view;
   const { game } = ask;
+  const { startsAt, timeZone } = ask.game;
+  const here = hereTimes(ask, startsAt, timeZone, !!ended);
   return {
     id: "sub",
     paint: "snow",
@@ -440,7 +442,14 @@ function subPart(
           className="stride-game-before__tonight-in"
           data-tour="player-position"
         >
-          <Facts items={[{ icon: Shield, text: subSeat(ask) }]} />
+          <Facts
+            items={[
+              { icon: Shield, text: subSeat(ask) },
+              ...[here.deadline, here.puck].flatMap((text) =>
+                text ? [{ icon: Globe, text }] : [],
+              ),
+            ]}
+          />
           <PlaceFacts who={false} />
         </div>
         <Foot className="stride-game-before__foot">
