@@ -296,6 +296,17 @@ async function checkOpening(page, width) {
 }
 
 async function checkLinks(page) {
+  // A smooth scroll can be within a pixel of the anchor while it still
+  // owns the scroller. Don't let the next click interrupt that last frame.
+  await page.locator("#app-content").evaluate((scroller) => {
+    if (!("onscrollend" in scroller)) return;
+    scroller.addEventListener("scroll", () => {
+      window.movingToAnchor = true;
+    });
+    scroller.addEventListener("scrollend", () => {
+      window.movingToAnchor = false;
+    });
+  });
   for (const link of await page
     .locator('#apps a,.app-nav a[href^="#"]')
     .all()) {
@@ -304,15 +315,13 @@ async function checkLinks(page) {
     await page.locator(`${target}:target`).waitFor();
     assert.equal(new URL(page.url()).origin, new URL(origin).origin);
     await page.waitForFunction((selector) => {
+      if (window.movingToAnchor) return false;
       const section = document.querySelector(selector);
       const heading = (
         section.querySelector("h2") ?? section
       ).getBoundingClientRect();
       const scroller = document.getElementById("app-content");
       const content = scroller.getBoundingClientRect();
-      // A heading can enter the viewport while the previous smooth scroll
-      // still has hundreds of pixels to go. Check the anchor's actual stop
-      // before another click can interrupt it or scroll a link into view.
       const inset =
         Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) +
         Number.parseFloat(getComputedStyle(section).scrollMarginTop);
