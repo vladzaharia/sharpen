@@ -529,7 +529,11 @@ export async function checkNative(browser, origin) {
         await update.click({ trial: true });
       } else assert.equal(await update.count(), 0);
       await logo.click();
-      await page.locator(".player-ice").waitFor();
+      await page
+        .getByRole("main")
+        .getByText("Out", { exact: true })
+        .first()
+        .waitFor();
       assert.equal(new URL(page.url()).origin, host);
       if (suffix === "iOS Stride") {
         await mockTours(page, host, ["strideIce"]);
@@ -544,12 +548,17 @@ export async function checkNative(browser, origin) {
           .waitFor();
         await checkRail(page, 4, offer(page));
         await logo.click();
-        await page.locator(".player-ice").waitFor();
+        await page
+          .getByRole("main")
+          .getByText("Out", { exact: true })
+          .first()
+          .waitFor();
         // Keep a real unresolved reply error while editing and rotating.
         state.refuse = "fail";
         await page
-          .locator(".player-ice")
+          .getByRole("main")
           .getByText("Out", { exact: true })
+          .first()
           .tap();
         const receipt = page.locator(".toast--error:visible");
         await receipt.waitFor();
