@@ -1067,6 +1067,11 @@ export function queueCancelled(sql: Sql, gameId: string): number {
   return to.length;
 }
 
+/** Long enough for a correction to replace the message before it goes. */
+const ANSWERED_DELAY_MS = 90_000;
+/** Answered for you DMs one person may get for one game in a day: a change and its correction, then one more. */
+const ANSWERED_PER_DAY = 3;
+
 /** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */
 export function queueAnsweredFor(
   core: Core,
@@ -1084,11 +1089,23 @@ export function queueAnsweredFor(
   const who = members(sql, game.team_id).find((m) => m.personId === personId);
   if (!who || blocked(sql, who.discordId)) return false;
   if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
+  // One waiting message per game and person, holding the latest answer. Only a new one counts.
+  const id = `game:${gameId}:answered:${who.discordId}`;
+  if (!sql.exec("SELECT 1 FROM notices WHERE id = ?", id).toArray().length) {
+    const key = `answered-sends:${gameId}:${who.discordId}`;
+    const recent = (core.storage.kv.get<number[]>(key) ?? []).filter(
+      (at) => at > now - 86_400,
+    );
+    if (recent.length >= ANSWERED_PER_DAY) return false;
+    core.storage.kv.put(key, [...recent, now]);
+  }
   enqueueNotice(core.storage, {
-    id: `game:${gameId}:answered:${now}:${who.discordId}`,
+    id,
     userId: who.discordId,
     module: "team",
     message: answeredForMessage(game, guildId, status, by),
+    replace: true,
+    at: Date.now() + ANSWERED_DELAY_MS,
   });
   return true;
 }

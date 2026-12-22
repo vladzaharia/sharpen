@@ -2707,10 +2707,19 @@ export function alertNoticeReady(
   core: Core,
   noticeId: string,
 ): "send" | "drop" {
-  const subject = noticeId.slice("ca:".length, noticeId.lastIndexOf(":"));
-  if (subject.endsWith(":status")) return "send";
-  const alert = findAlert(core, subject);
-  return alert && alert.resolved_at === null ? "send" : "drop";
+  const split = noticeId.lastIndexOf(":");
+  const subject = noticeId.slice("ca:".length, split);
+  const status = subject.endsWith(":status");
+  const alert = status ? undefined : findAlert(core, subject);
+  if (!status && (!alert || alert.resolved_at !== null)) return "drop";
+  const teamId = status
+    ? gameOf(core, subject.slice(0, -":status".length))?.team_id
+    : alert?.team_id;
+  const userId = noticeId.slice(split + 1);
+  // The message is for Captains and Alternates: whoever no longer is one gets nothing.
+  return teamId && currentCa(core, teamId).some((ca) => ca.discordId === userId)
+    ? "send"
+    : "drop";
 }
 
 // ---- The alert's Manage Game button ----

@@ -1214,6 +1214,31 @@ describe("the direct message fallback", () => {
     ).toBe("send");
   });
 
+  it("drops a queued Captains-only DM once the person loses the role", async () => {
+    await seed({ channel: false });
+    const g = await game(nowSeconds() + 10 * HOUR);
+    const { id } = await inServer((core) =>
+      raiseAlert(core, {
+        kind: "late-out",
+        teamId: "t1",
+        gameId: g,
+        mention: true,
+        title: "Late out",
+        lines: [],
+        now: nowSeconds(),
+      }),
+    );
+    await inServer((_, sql) =>
+      sql.exec("UPDATE profiles SET roles = '[]' WHERE discord_id = ?", kim),
+    );
+    for (const subject of [id, `${g}:status`])
+      expect(
+        await inServer((core) =>
+          alertNoticeReady(core, `ca:${subject}:${kim}`),
+        ),
+      ).toBe("drop");
+  });
+
   it("falls back to DMs when posts keep failing in the thread, three tries and no more", async () => {
     await seed();
     const g = await game(nowSeconds() + 10 * HOUR);

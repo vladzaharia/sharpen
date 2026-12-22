@@ -141,8 +141,13 @@ function parseRosterTemplate(text: string, ctx: ParseContext): SyncBatch {
   return batch;
 }
 
+/** Most digits of a number on a sheet: no count of one game reaches 1000. */
+const SHEET_DIGITS = 3;
+const SHEET_COUNT = new RegExp(`^\\d{1,${SHEET_DIGITS}}$`);
+const SHEET_MINUTES = new RegExp(`^\\d{1,${SHEET_DIGITS}}(?::\\d{2})?$`);
+
 const count = (value: string | undefined): number | null =>
-  !value ? 0 : /^\d+$/.test(value) ? Number(value) : null;
+  !value ? 0 : SHEET_COUNT.test(value) ? Number(value) : null;
 
 function period(value: string | undefined) {
   const v = (value ?? "").toUpperCase();
@@ -167,7 +172,13 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
     return batch;
   }
   const side = ctx.side ?? "home";
-  const sheet: LeagueSheetRecord = {
+  /** The file rows that name each player, so a refusal can point at them. */
+  const rows: Record<string, number[]> = {};
+  const named = (row: number, ...refs: string[]) => {
+    for (const ref of refs) rows[ref] = [...(rows[ref] ?? []), row];
+  };
+  const sheet: LeagueSheetRecord & { rows: typeof rows } = {
+    rows,
     gameRef: ctx.gameRef,
     ...(ctx.seasonRef ? { seasonRef: ctx.seasonRef } : {}),
     sections: { goals: false, dressed: false, stats: false, penalties: false },
@@ -203,12 +214,15 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
         saved === null ||
         conceded === null
       )
-        problem = "counts must be whole numbers";
+        problem = "counts must be whole numbers up to 999";
       else if (seenPlayers.has(playerRef)) problem = "duplicate player";
-      else if (minutes && !/^\d+(?::\d{2})?$/.test(minutes))
+      else if (/^\d+$/.test(number) && !SHEET_COUNT.test(number))
+        problem = "number must be up to 999";
+      else if (minutes && !SHEET_MINUTES.test(minutes))
         problem = "minutes must be m or m:ss";
       else {
         seenPlayers.add(playerRef);
+        named(index + 1, playerRef);
         const name = who;
         if (saves || against || minutes) {
           sheet.goalies.push({
@@ -241,6 +255,10 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
       if (!scorer) problem = "missing scorer";
       else if (!per || !clk) problem = "period 1, 2, 3 or OT and time m:ss";
       else {
+        named(
+          index + 1,
+          ...[scorer, ...assists.filter(Boolean).slice(0, 2)].map(playerRefOf),
+        );
         sheet.goals.push({
           seq: sheet.goals.length + 1,
           side,
@@ -259,6 +277,7 @@ function parseSheetTemplate(text: string, ctx: ParseContext): SyncBatch {
       else if (!infraction) problem = "missing infraction";
       else if (seconds === undefined) problem = "minutes must be m or m:ss";
       else {
+        if (who) named(index + 1, playerRefOf(who));
         sheet.penalties.push({
           seq: sheet.penalties.length + 1,
           side,
