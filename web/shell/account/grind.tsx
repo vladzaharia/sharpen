@@ -93,7 +93,7 @@ export function GrindAccount({
                 <DoorFace sign={<Send />} name={SESSION_POSTS} />
               </a>
             )}
-            {registered && <ProfileDoor />}
+            {(embedded || registered) && <ProfileDoor />}
             <AccountPageDoor />
             <PhoneDoor />
           </Doors>

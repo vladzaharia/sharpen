@@ -72,7 +72,7 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
-import { AccountPageDoor, PhoneDoor } from "./shell/account/doors";
+import { AccountPageDoor, PhoneDoor, ProfileDoor } from "./shell/account/doors";
 import { Doors } from "./shell/account/parts";
 import { StaffAccount } from "./shell/account/staff";
 import { FrameContext } from "./shell/frame";
@@ -1212,6 +1212,7 @@ function DashboardShell({
             <StaffAccount servers={servers} onSelect={selectServer}>
               {() => (
                 <Doors>
+                  {embedded && <ProfileDoor />}
                   <AccountPageDoor />
                   <PhoneDoor />
                 </Doors>
