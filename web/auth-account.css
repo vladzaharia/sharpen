@@ -1052,8 +1052,17 @@ li.me-row {
   }
 }
 
-/* Without scripts these three do nothing, so they are not shown. */
+/* Without scripts nothing can put the worn theme back, so Cancel is a link that reads the page again. */
+.me-theme .me-acts a {
+  display: none !important;
+}
+
+/* Without scripts these do nothing, so they are not shown. */
 @media (scripting: none) {
+  .me-theme .me-acts a {
+    display: inline-flex !important;
+  }
+  .me-theme .me-acts [command="close"],
   [data-turn],
   [data-copy],
   [data-remove] {

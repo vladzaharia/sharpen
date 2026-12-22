@@ -203,6 +203,7 @@ export function shell({
   app = brand,
   onward,
   themeAction,
+  themeBack,
   customize = true,
   stage,
   person,
@@ -218,6 +219,8 @@ export function shell({
   jerseyHint?: JerseyHint;
   onward?: string;
   themeAction?: string;
+  /** Where Cancel leads without scripts, when this page's own address is not the way back. */
+  themeBack?: string;
   customize?: boolean;
   /** The "one thing on a page" face; without it the older wardrobe frame. */
   stage?: Stage;
@@ -271,7 +274,7 @@ export function shell({
     ? `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
       <main id="main" tabindex="-1">${stageMarkup(stage, person ? "" : entryServer(server, true))}
-        <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, themeAction) : ""}${settings || person ? SAID : ""}</div></main>
+        <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, themeAction, themeBack) : ""}${settings || person ? SAID : ""}</div></main>
       ${footer}
     </div>`
     : `<body class="access-page">${skip}
@@ -296,7 +299,7 @@ export function shell({
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/access.css">${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
-    ${body}${settings && !stage ? themePicker(theme, themeAction) : ""}</body></html>`,
+    ${body}${settings && !stage ? themePicker(theme, themeAction, themeBack) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -351,7 +354,7 @@ const stageLock = `<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="
 
 /** The themes as pieces of striped cloth. A script opens them in the panel and tries each one on
  * the page; without it they stand in a dialog and Done keeps the choice. */
-function themePicker(theme: Theme, action?: string) {
+function themePicker(theme: Theme, action?: string, back = "") {
   const look = (value: Theme) => {
     const scheme = pageLook("auth", "loud", value).attributes["data-scheme"];
     return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
@@ -364,7 +367,7 @@ function themePicker(theme: Theme, action?: string) {
         <h3>Special editions</h3>
         <div class="looks">${availableEditions().map(look).join("")}</div>
       </div>
-      <div class="me-acts"><button class="button button--secondary" type="button" commandfor="theme-picker" command="close">Cancel</button><button class="button button--primary" type="submit">Done</button></div>
+      <div class="me-acts"><button class="button button--secondary" type="button" commandfor="theme-picker" command="close">Cancel</button><a class="button button--secondary" href="${escapeHtml(back)}">Cancel</a><button class="button button--primary" type="submit">Done</button></div>
     </form>
   </dialog>`;
 }
@@ -557,6 +560,16 @@ export function signInPage(
 ) {
   const app = entryApp(next);
   const title = app ? `Sign in to ${APP_NAMES[app]}` : "Sign in";
+  // After an unsuccessful POST the destination came from the form body.
+  const posted =
+    step.kind !== "email" || step.error
+      ? origin
+        ? publicUrl(
+            `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
+            origin,
+          )
+        : undefined
+      : undefined;
   return shell({
     title,
     theme,
@@ -573,16 +586,8 @@ export function signInPage(
     stage: stepStage(app, step),
     server,
     actions: signInActions(next, origin, step, userAgent, sheet, env),
-    // After an unsuccessful POST the destination came from the form body.
-    themeAction:
-      step.kind !== "email" || step.error
-        ? origin
-          ? publicUrl(
-              `/signin?next=${encodeURIComponent(next)}${sheet ? `&sheet=${encodeURIComponent(sheet)}` : ""}`,
-              origin,
-            )
-          : undefined
-        : undefined,
+    themeAction: posted,
+    themeBack: posted,
     origin,
   });
 }
