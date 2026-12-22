@@ -47,6 +47,11 @@
     block-size: 21px;
     margin-inline: 3.5px;
   }
+  /* A row without a sign keeps its words in line with the others. */
+  .row-menu-popup:has(> .row-menu-item > svg:first-child)
+    > .row-menu-item:not(:has(> svg:first-child, > img:first-child)) {
+    padding-inline-start: 50px;
+  }
   .row-menu-item > span:not(:first-child) {
     flex: 1 1 auto;
     min-inline-size: 0;

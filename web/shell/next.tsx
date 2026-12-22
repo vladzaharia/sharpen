@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 import {
   type ReactElement,
   type ReactNode,
@@ -175,14 +175,21 @@ function useTimeUp(open: string | null, waiting: Job[], jobs?: Job[]) {
   );
 }
 
-/** `?open=<job>` in a message or a link opens that job, once, and leaves the address. */
+const front = (path: string) => path.replace(/\/+$/, "");
+
+/** `?open=<job>` in a message or a link opens that job, once, and leaves the address. A link
+ * may be pressed while Next stands. */
 function useAsked(jobs: Job[] | undefined, open: (id: string) => void) {
   const { history } = useRouter();
   const known = !!jobs;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, when the jobs are known
+  const asks = useLocation({ select: ({ searchStr }) => searchStr });
+  const [own] = useState(() => front(history.location.pathname));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read when an address asks, not when a job changes
   useLayoutEffect(() => {
     if (!known) return;
     const { pathname, search, hash, state } = history.location;
+    // What another page asks for is not for Next.
+    if (front(pathname) !== own) return;
     const query = new URLSearchParams(search);
     const asked = query.get("open");
     if (asked === null) return;
@@ -194,8 +201,8 @@ function useAsked(jobs: Job[] | undefined, open: (id: string) => void) {
       __TSR_key: __,
       __TSR_index: ___,
       layers: ____,
-      ...own
+      ...kept
     } = state;
-    history.replace(`${pathname}${left && `?${left}`}${hash}`, own);
-  }, [known]);
+    history.replace(`${pathname}${left && `?${left}`}${hash}`, kept);
+  }, [known, asks]);
 }

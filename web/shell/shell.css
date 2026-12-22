@@ -191,7 +191,8 @@
     .shell-shell[data-wing="over"] > .shell-shell__side {
       display: block;
       position: absolute;
-      z-index: 4;
+      /* Under the open search. */
+      z-index: 3;
       inset: 0 0 0 auto;
       inline-size: calc(var(--wing) + var(--lean));
       background: var(--ground);
@@ -199,8 +200,8 @@
     }
     /* The ice of a line fills the head of the pane, behind the bell and the number. */
     .shell-shell__side .ui-iced:first-child:not(.layer-fill > *) {
-      margin: calc((var(--head) + 8px) * -1) calc(var(--layer-end) * -1) 22px
-        calc(var(--layer-start) * -1);
+      margin: calc((var(--head) + var(--safe-top) + 8px) * -1)
+        calc(var(--layer-end) * -1) 22px calc(var(--layer-start) * -1);
     }
     .shell-shell__side .ui-iced:first-child .ui-iced__name {
       inset-inline-start: 21cqi;

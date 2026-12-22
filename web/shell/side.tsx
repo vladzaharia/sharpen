@@ -44,6 +44,7 @@ function holder() {
   let top = 0;
   let scroller: Element | null = null;
   const inner = new Map<Element, number>();
+  let closed = false;
   const scrolled = () => {
     if (scroller?.checkVisibility()) top = scroller.scrollTop;
   };
@@ -74,9 +75,15 @@ function holder() {
       focused = null;
       inner.clear();
     },
+    /** Closed by the person: what comes next is an entrance, not a turn. */
+    close() {
+      closed = true;
+      focused = null;
+    },
     take(slot: Element) {
       if (own.parentNode === slot) return;
-      const turned = own.parentNode !== null;
+      const turned = own.parentNode !== null && !closed;
+      closed = false;
       const field = own.contains(document.activeElement)
         ? (document.activeElement as HTMLElement)
         : focused;
@@ -111,6 +118,9 @@ function holder() {
       // Again, after the new place has given its own focus. A turn is not an entrance.
       requestAnimationFrame(() => {
         for (const animation of document.getAnimations()) {
+          // One that never ends, such as a spinner, cannot be brought to its end.
+          if (animation.effect?.getComputedTiming().endTime === Infinity)
+            continue;
           const target = (animation.effect as KeyframeEffect | null)?.target;
           if (target?.closest(".sheet-viewport,.scrim,[data-leaving]"))
             animation.finish();
@@ -201,6 +211,12 @@ export function Touches({
     const scroller = at.held.own.closest(SCROLLER);
     if (scroller) scroller.scrollTop = 0;
   }, [of]);
+  const opened = useRef(details.open);
+  useLayoutEffect(() => {
+    // Turned wide, it closes as well, and that is no leaving.
+    if (opened.current && !details.open && !wide) at.held.close();
+    opened.current = details.open;
+  }, [details.open, wide, at.held]);
   const was = useRef(wide);
   useLayoutEffect(() => {
     if (wide === was.current) return;
@@ -302,8 +318,10 @@ export function Task({
   const id = useId();
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
   const inPane = at.placed === "pane" && wide;
+  // While busy it stays, and Back keeps its place.
   useBackCloses(inPane, () => {
-    if (!busy) onClose();
+    if (busy) return false;
+    onClose();
   });
 
   const latest = useRef({ busy, onClose });
@@ -312,8 +330,14 @@ export function Task({
   });
   useEffect(() => {
     if (!inPane) return;
+    // Under the search the task is inert, and the key is the search's. Asked before it
+    // closes, which wakes the task again.
+    let behind = false;
+    const look = () => {
+      behind = !!pane?.closest("[inert]");
+    };
     const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || behind) return;
       // A dialog, a menu or an open list takes it first.
       if (
         document.querySelector(
@@ -324,14 +348,27 @@ export function Task({
         return;
       if (!latest.current.busy) latest.current.onClose();
     };
+    window.addEventListener("keydown", look, true);
     document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [inPane]);
+    return () => {
+      window.removeEventListener("keydown", look, true);
+      document.removeEventListener("keydown", close);
+    };
+  }, [inPane, pane]);
 
   // Opened in the pane, the title has the focus; a sheet gives its own.
   const [startedWide] = useState(wide);
   useLayoutEffect(() => {
-    if (startedWide) heading.current?.focus({ preventScroll: true });
+    const title = heading.current;
+    if (!startedWide || !title) return;
+    // A wing that is only now opening is not shown yet, and takes no focus.
+    const shown = new ResizeObserver(() => {
+      if (!title.checkVisibility()) return;
+      shown.disconnect();
+      title.focus({ preventScroll: true });
+    });
+    shown.observe(title);
+    return () => shown.disconnect();
   }, [startedWide]);
   useLayoutEffect(
     () => () => {

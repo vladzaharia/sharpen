@@ -1,5 +1,5 @@
 import { Ellipsis, Navigation, Phone, SquarePen } from "lucide-react";
-import { Action, Actions } from "../../packages/ui/src";
+import { Action, Actions, Button, Foot } from "../../packages/ui/src";
 import type { States } from "./main";
 import { OnPaints } from "./shared/paints";
 
@@ -16,6 +16,14 @@ const Four = () => (
 
 export const states: States = {
   Four,
+  "Beside the main one": () => (
+    <Foot>
+      <Button variant="primary" size="big" wide>
+        Find goalie
+      </Button>
+      <Four />
+    </Foot>
+  ),
   "Blocked and disabled": () => (
     <Actions>
       <Action sign={<Phone aria-hidden />} blocked="Calling needs a signal">

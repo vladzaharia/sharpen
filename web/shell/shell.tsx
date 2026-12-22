@@ -177,13 +177,22 @@ export function Shell({
   };
 
   const pressed = usePressed();
+  const awaited = useRef<() => void>(undefined);
+  useEffect(() => () => awaited.current?.(), []);
   const arrivals = useRef(0);
+  const name = useCallback(
+    (title: string) => {
+      document.title = `${title} · ${APP_NAMES[app]}`;
+    },
+    [app],
+  );
   const [stage] = useState<Stage>(() => ({
+    name,
     setTop,
     setLit,
     setQuiet,
     arrive(title, heading) {
-      document.title = `${title} · ${APP_NAMES[app]}`;
+      name(title);
       setSaid("");
       // The first page of all takes nothing: the browser reads it from its start.
       if (!arrivals.current++) return;
@@ -197,6 +206,9 @@ export function Shell({
       // A heading that takes the focus is read. Elsewhere the name has to be said.
       (back ?? heading)?.focus({ preventScroll: true });
       if (back || !heading) setSaid(title);
+      awaited.current?.();
+      if (direction === "back" && last && !back && root.current)
+        awaited.current = whenDrawn(root.current, last);
     },
   }));
 
@@ -227,23 +239,23 @@ export function Shell({
       show,
     ],
   );
-  const stripAt = (where: "head" | "side") =>
-    strip.shown && (
-      <SignalStrip
-        signal={signal}
-        where={where}
-        onLeft={strip.left}
-        raised={
-          open ||
-          calm ||
-          !top ||
-          !!top.quiet ||
-          top.paint === "black" ||
-          top.paint === "steel" ||
-          top.paint === "trouble"
-        }
-      />
-    );
+  const stripAt = (where: "head" | "side") => (
+    <SignalStrip
+      signal={signal}
+      shown={strip.shown}
+      where={where}
+      onLeft={strip.left}
+      raised={
+        open ||
+        calm ||
+        !top ||
+        !!top.quiet ||
+        top.paint === "black" ||
+        top.paint === "steel" ||
+        top.paint === "trouble"
+      }
+    />
+  );
 
   return (
     <FrameContext value={frame}>
@@ -312,7 +324,7 @@ export function Shell({
                 const link =
                   event.target instanceof Element &&
                   event.target.closest('a[aria-current="page"]');
-                if (link && isFront && plain(event)) toTop();
+                if (link && plain(event)) toTop();
               }}
             >
               <Everything
@@ -360,6 +372,23 @@ export function Shell({
       </StageContext>
     </FrameContext>
   );
+}
+
+/** Gives the focus to what was pressed once a page that was still loading has drawn it, unless
+ * the person has gone on by then. Answers how to stop waiting. */
+function whenDrawn(root: Element, last: Pressed) {
+  const from = document.activeElement;
+  const drawn = new MutationObserver(() => {
+    const now = document.activeElement;
+    const back = findPressed(root, last);
+    if (now !== from && now !== document.body) drawn.disconnect();
+    else if (back) {
+      drawn.disconnect();
+      back.focus({ preventScroll: true });
+    }
+  });
+  drawn.observe(root, { childList: true, subtree: true });
+  return () => drawn.disconnect();
 }
 
 /** Which of the four holds this page. */

@@ -55,6 +55,92 @@ async function turn(page, field, widths, how) {
   assert.equal(await field.inputValue(), "Ten half an hour late", how);
 }
 
+const open = async (page, width, search = "") => {
+  await page.setViewportSize({ width, height: 700 });
+  const origin = new URL(page.url()).origin;
+  await page.goto(
+    `${origin}/web/parts/index.html?part=side&volume=loud${search}`,
+  );
+  await page.getByRole("button", { name: "Add note" }).waitFor();
+};
+
+/** What a review found, each by itself. */
+export const repairs = {
+  async "Back while a task is busy"(page) {
+    await open(page, 1180, "&was=before");
+    await open(page, 1180, "&busy");
+    await page.getByRole("button", { name: "Add note" }).click();
+    const note = page.getByRole("textbox", { name: "Note", exact: true });
+    await note.fill("Words");
+    await page.getByRole("button", { name: "Save" }).click();
+    const path = page.url();
+    for (const time of ["once", "twice"]) {
+      await page.goBack();
+      // The entry that Back used up is made again.
+      await page.waitForFunction(
+        () => history.state?.layers?.ids.length === 1,
+        null,
+        {
+          timeout: 3000,
+        },
+      );
+      assert.equal(page.url(), path, `Back left the page ${time}`);
+      assert.equal(await note.inputValue(), "Words", time);
+    }
+  },
+  async "Details opened again is not a turn"(page) {
+    await open(page, 820);
+    const details = page.getByRole("button", { name: "Details" });
+    const reply = page.getByRole("textbox", { name: "Reply" });
+    await details.click();
+    await reply.fill("Words");
+    await page.getByRole("button", { name: "Ask home" }).focus();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await details.click();
+    await settled(page);
+    assert.equal(await reply.inputValue(), "Words");
+    assert(
+      await reply.evaluate((node) => node === document.activeElement),
+      "not where it starts: the focus went back to the old place",
+    );
+  },
+  async "a turn with a spinner in the content"(page) {
+    const errors = [];
+    const failed = (error) => errors.push(error.message);
+    page.on("pageerror", failed);
+    await open(page, 1180);
+    await page.locator(".shell-side--touches [name=reply]").focus();
+    await page.setViewportSize({ width: 820, height: 700 });
+    await page.getByRole("dialog").waitFor();
+    await settled(page);
+    await page.evaluate(() => {
+      const spinner = document.createElement("span");
+      document.querySelector(".shell-side__own").append(spinner);
+      spinner.animate(
+        { opacity: [0, 1] },
+        { duration: 500, iterations: 1 / 0 },
+      );
+    });
+    // Wide, and narrow again: into a sheet, where running animations are brought to their end.
+    for (const width of [1180, 820]) {
+      await page.setViewportSize({ width, height: 700 });
+      await page
+        .locator(width < 1100 ? "[role=dialog]" : ".shell-side--touches")
+        .locator("[name=reply]")
+        .waitFor();
+    }
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
+    page.off("pageerror", failed);
+    assert.deepEqual(errors, []);
+  },
+};
+
 /** The pane and the sheet: a turn, the keyboard and Back. */
 export async function check({ page }) {
   const { width } = page.viewportSize();
@@ -104,6 +190,13 @@ export async function check({ page }) {
   }
 
   if (width !== 820 || !page.url().includes("volume=loud")) return;
+  // Each in a page of its own: a Back still on its way would cut the next load short.
+  for (const repair of Object.values(repairs)) {
+    const own = await page.context().newPage();
+    await own.goto(page.url());
+    await repair(own);
+    await own.close();
+  }
   for (const how of ["with moveBefore", "without moveBefore"]) {
     if (how === "without moveBefore") {
       await page.addInitScript(() => {

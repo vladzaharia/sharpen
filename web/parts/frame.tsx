@@ -15,7 +15,7 @@ import {
   SquarePen,
   Users,
 } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Action,
@@ -160,6 +160,18 @@ function App() {
   const [on, setOn] = useState(query.get("signal") !== "off");
   const [tries, setTries] = useState(0);
   const [waiting, setWaiting] = useState(Number(query.get("waiting")));
+  // What a check of the frame makes happen from outside.
+  useEffect(() => {
+    const off = () => setOn(false);
+    const back = () => setOn(true);
+    addEventListener("offline", off);
+    addEventListener("online", back);
+    return () => {
+      removeEventListener("offline", off);
+      removeEventListener("online", back);
+    };
+  }, []);
+  const router = useRouter();
   jobs = left;
   finish = (kind) => setLeft((now) => now.filter(({ id }) => id !== kind));
   const say = (name: string) => ({ onPress: () => toast(name, "neutral") });
@@ -212,7 +224,14 @@ function App() {
         }
         teams={teams}
         switcher={query.has("stay") ? undefined : say("Apps")}
-        notices={{ count: 3, ...say("Notices") }}
+        notices={{
+          count: 3,
+          // Its notice links to a job.
+          onPress: () =>
+            void router.history.push(
+              `/web/parts/frame.html${location.search}&open=reply`,
+            ),
+        }}
         account={say("My account")}
         tools={
           query.has("stay")
@@ -270,6 +289,26 @@ function First() {
   );
 }
 
+/** A name or a page that comes later: `parts:title` names the page, `?slow` waits for `parts:drawn`. */
+function useLater(path: string) {
+  const [title, setTitle] = useState<string>();
+  // Every visit loads anew.
+  const slow = !query.has("slow");
+  const [at, setAt] = useState({ path, drawn: slow });
+  if (at.path !== path) setAt({ path, drawn: slow });
+  useEffect(() => {
+    const name = (event: Event) => setTitle((event as CustomEvent).detail);
+    const draw = () => setAt((now) => ({ ...now, drawn: true }));
+    addEventListener("parts:title", name);
+    addEventListener("parts:drawn", draw);
+    return () => {
+      removeEventListener("parts:title", name);
+      removeEventListener("parts:drawn", draw);
+    };
+  }, []);
+  return { title, drawn: at.drawn };
+}
+
 /** An office has faults and tables, no stack. */
 const Office = () => (
   <Place id="week" title="To fix" fact="4" paint="accent" low sign={<Users />}>
@@ -289,7 +328,8 @@ function Other() {
   const router = useRouter();
   const { here } = useFrame();
   const path = useLocation({ select: ({ pathname }) => pathname });
-  const name = here?.name ?? path.slice(1);
+  const later = useLater(path);
+  const name = later.title ?? here?.name ?? path.slice(1);
   if (name === "Iceplex")
     return (
       <Place id={path} title={name} paint="black" bare>
@@ -311,7 +351,7 @@ function Other() {
     >
       <Group name="This week" fact="4">
         <RowList label="This week">
-          {ROWS.map((row) => (
+          {(later.drawn ? ROWS : []).map((row) => (
             <ListRow
               key={row}
               name={row}
