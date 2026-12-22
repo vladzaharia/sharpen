@@ -82,7 +82,10 @@ export default async function offline({ browser, origin, output }) {
     await page.goto(playerUrl(origin, path));
     await versus.waitFor();
     await page.locator(".header-team").waitFor();
-    assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
+    assert.equal(
+      await page.getByRole("button", { name: "Try again" }).count(),
+      0,
+    );
   }
   await page.screenshot({ path: `${output}/player-offline-game.png` });
   await page.unroute(`${origin}/api/**`, down);
