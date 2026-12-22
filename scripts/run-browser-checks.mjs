@@ -68,9 +68,9 @@ const groups = {
       "apps-browser-check",
       "shell-history-check",
       "motion-parts-check",
-      "parts-shots --check",
     ],
   },
+  parts: { suites: ["parts-shots --check"] },
   guides: {
     suites: [
       "docs-browser-check",
