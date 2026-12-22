@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import type { AppId } from "../src/core/app-names";
+import { type Entry, groupsFor, search } from "../src/shell/directory";
+import { type Job, nextJobs } from "../src/shell/jobs";
+import { type Level, levelOf, trainingName } from "../src/shell/level";
+import { placeOf } from "../src/shell/places";
+
+const place = (
+  name: string,
+  rest: Partial<Omit<Entry, "name">> = {},
+): Entry => ({
+  id: name,
+  group: "games",
+  sign: "icon:map",
+  name,
+  to: `/${name}`,
+  ...rest,
+});
+
+describe("groups of places", () => {
+  const names = (app: AppId, level: Level) =>
+    groupsFor(app, level).map((group) => group.name);
+  it("has Hone+ or Training, never both, and Settings last", () => {
+    for (const app of ["player", "gameday"] as const) {
+      expect(names(app, "plus")).toEqual([
+        "Games",
+        "Team",
+        "Ice Times",
+        "Hone+",
+        "Settings",
+      ]);
+      for (const level of ["basic", "off"] as const)
+        expect(names(app, level)).toEqual([
+          "Games",
+          "Team",
+          "Ice Times",
+          "Training",
+          "Settings",
+        ]);
+    }
+  });
+  it("puts sharpening before ice in Front Office, and alone in Grind", () => {
+    expect(names("dashboard", "plus")).toEqual([
+      "Games",
+      "Team",
+      "Sharpening",
+      "Ice Times",
+      "Hone+",
+      "Settings",
+    ]);
+    expect(names("dashboard", "basic")).toEqual([
+      "Games",
+      "Team",
+      "Sharpening",
+      "Ice Times",
+      "Settings",
+    ]);
+    for (const level of ["plus", "basic", "off"] as const)
+      expect(names("sharpening", level)).toEqual(["Sharpening", "Settings"]);
+  });
+  it("reads the level from what the server sends", () => {
+    expect(
+      (["plus", undefined, "training"] as const).map((hone) =>
+        trainingName(levelOf(hone)),
+      ),
+    ).toEqual(["Hone+", "Training", "Training"]);
+    expect([levelOf(undefined), levelOf("training")]).toEqual(["basic", "off"]);
+  });
+});
+
+describe("search", () => {
+  const entries = [
+    place("Northshore", {
+      fact: { text: "Tonight 9:30" },
+      words: "lineup matchup recap",
+    }),
+    place("Barn Owls, sub", { words: "ask defense" }),
+    place("Calendar", { words: "agenda month practice events" }),
+    place("My season", { words: "goals assists stats" }),
+    place("Leaders", { fact: { text: "Kim, 14 goals" } }),
+    place("Roll call", { words: "attendance here late no-show" }),
+    place("Duties", { words: "beer pucks scorekeeper" }),
+    place("My skates", {
+      fact: { text: "5/8″" },
+      words: "sharpening hollow pairs",
+    }),
+    place("Tonight's trip", { words: "drive alarms park" }),
+    place("Find ice", { words: "stick and puck drop in" }),
+    place("Goalie drills", { words: "crease angle" }),
+    place("Last game", { words: "hone+ film replay" }),
+    place("Montréal Ærø"),
+  ];
+  const answers = [
+    place("Kim", { sign: "plate:19C", words: "player person" }),
+    place("Dee", { sign: "plate:31", words: "player person goalie" }),
+    place("Bo", { sign: "plate:8", words: "player person" }),
+    place("Change my hollow", { words: "sharpening depth" }),
+  ];
+  const find = (query: string) =>
+    search(entries, answers, query).map((entry) => entry.name);
+
+  it("shows the places as they stand without a query", () => {
+    expect(search(entries, answers, "  ")).toBe(entries);
+  });
+  it("puts names before words, and answers first among equals", () => {
+    expect(find("kim")).toEqual(["Kim", "Leaders"]);
+    expect(find("goalie")).toEqual(["Goalie drills", "Dee"]);
+    expect(find("hollow")).toEqual(["Change my hollow", "My skates"]);
+    expect(find("sharpening")).toEqual(["Change my hollow", "My skates"]);
+  });
+  it.each([
+    ["cal", "Calendar"],
+    ["nor", "Northshore"],
+    ["barn ow", "Barn Owls, sub"],
+    ["owls", "Barn Owls, sub"],
+    ["rollcall", "Roll call"],
+    ["roll-call", "Roll call"],
+    ["TONIGHTS", "Tonight's trip"],
+    ["tonight’s trip", "Tonight's trip"],
+    ["h+", "Last game"],
+    ["hone plus", "Last game"],
+  ])("finds %s at the start of a word", (query, name) => {
+    expect(find(query)[0]).toBe(name);
+  });
+  it("starts at words, not inside them", () => {
+    expect(find("endar")).toEqual([]);
+    expect(find("ice skates")).toEqual([]);
+  });
+  it.each([
+    ["19", "Kim"],
+    ["19c", "Kim"],
+    ["31", "Dee"],
+    ["8", "Bo"],
+    ["9:30", "Northshore"],
+    ["5/8", "My skates"],
+  ])("finds the number %s", (query, name) => {
+    expect(find(query)[0]).toBe(name);
+  });
+  it.each([
+    ["montreal", "Montréal Ærø"],
+    ["MONTRÉAL", "Montréal Ærø"],
+    ["montre\u0301al aero", "Montréal Ærø"],
+    ["çalendar", "Calendar"],
+  ])("reads %s without its accents", (query, name) => {
+    expect(find(query)).toEqual([name]);
+  });
+  it.each([
+    ["norhtshore", "Northshore"],
+    ["nrothshore", "Northshore"],
+    ["nothsh", "Northshore"],
+    ["calender", "Calendar"],
+    ["calandar", "Calendar"],
+    ["goaly", "Goalie drills"],
+    ["galie", "Goalie drills"],
+    ["shapening", "Change my hollow"],
+    ["atendance", "Roll call"],
+    ["barn owsl", "Barn Owls, sub"],
+    ["duty", "Duties"],
+    ["skating", "My skates"],
+  ])("forgives %s", (query, name) => {
+    expect(find(query)[0]).toBe(name);
+  });
+  it.each(["zamboni", "xq", "calendar zamboni", "32", "kmi", "???"])(
+    "finds nothing for %s",
+    (query) => {
+      expect(find(query)).toEqual([]);
+    },
+  );
+});
+
+describe("jobs", () => {
+  const job = (id: string, rank: number, rest: Partial<Job> = {}): Job => ({
+    id,
+    place: id,
+    rank,
+    ...rest,
+  });
+  const ids = (jobs: Job[], put: Record<string, number> = {}, now = 1000) =>
+    nextJobs(jobs, put, now).map(({ id }) => id);
+  it("comes up in rank, with the pinned one on top", () => {
+    const jobs = [
+      job("clip", 4),
+      job("sub", 2),
+      job("tonight", 9, { pinned: true }),
+      job("reply", 3),
+    ];
+    expect(ids(jobs)).toEqual(["tonight", "sub", "reply", "clip"]);
+    expect(jobs[0]?.id).toBe("clip");
+  });
+  it("sends what was put off to the end, the last one furthest", () => {
+    const jobs = [job("a", 1), job("b", 2), job("c", 3)];
+    expect(ids(jobs, { a: 20 })).toEqual(["b", "c", "a"]);
+    expect(ids(jobs, { a: 20, b: 10 })).toEqual(["c", "b", "a"]);
+    expect(ids([...jobs, job("p", 4, { pinned: true })], { p: 5 })[0]).toBe(
+      "p",
+    );
+  });
+  it("drops a job the moment its time is up", () => {
+    const jobs = [job("a", 1, { until: 1000 }), job("b", 2, { until: 1001 })];
+    expect(ids(jobs)).toEqual(["b"]);
+    expect(ids(jobs, {}, 1001)).toEqual([]);
+  });
+});
+
+describe("the place of a page", () => {
+  const entries = [
+    place("results", { to: "/games?view=results" }),
+    place("games", { to: "/games" }),
+    place("rules", { to: "/games/rules/" }),
+    place("home", { to: "/" }),
+    place("elsewhere", { to: "https://rally.example/team" }),
+  ];
+  it.each([
+    ["/games", "games"],
+    ["/games/", "games"],
+    ["/games/12", "games"],
+    ["/games/rules/4", "rules"],
+    ["/", "home"],
+    ["/gamesheet", undefined],
+    ["/team", undefined],
+  ])("%s", (pathname, id) => {
+    expect(placeOf(pathname, entries)?.id).toBe(id);
+  });
+});

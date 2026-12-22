@@ -215,6 +215,15 @@ export const MODULE_NAMES = {
   sharpening: "Sharpening",
   "stick-puck": "Ice times",
 } as const;
+/** The groups of places in every app, in the menu and in Everything. */
+export const PLACE_GROUP_NAMES = {
+  games: "Games",
+  team: "Team",
+  ice: "Ice Times",
+  sharpening: MODULE_NAMES.sharpening,
+  settings: "Settings",
+} as const;
+export const TRAINING = "Training";
 /** Channel slots: the label and what the slot receives (`src/core/module-registry.ts`, settings design 3.2). */
 export const SLOT_COPY = {
   "core.announcements": {
