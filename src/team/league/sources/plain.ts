@@ -9,13 +9,19 @@ import { htmlText } from "../util";
 const ADDRESS =
   /(?:[a-z][a-z0-9+.-]{0,30}:\/\/|www\.)\S*|(?<![\p{L}\p{N}.-])(?:[a-z0-9-]{1,63}\.)+(?:com|net|org|gg|io|co|ca|us|me|ly|app|dev|xyz|info|biz|ru|tv|link|shop|site|online|top|club|ai|gift|live|store|uk|de|fr|eu)(?![\p{L}\p{N}-])(?:[/?#:]\S*)?/giu;
 
-/** The text with its addresses taken out, repeated until none is left. */
+/** A host name with nothing else, which some teams are called. */
+const BARE_HOST = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
+
+/** The text with its addresses taken out, repeated until none is left. A value that is only a host name keeps its
+ * words, with the dots broken so nothing makes a link of it: a team so named must not lose its games. */
 export function withoutAddresses(value: string): string {
   let text = value;
   for (let next = text.replace(ADDRESS, ""); next !== text; ) {
     text = next;
     next = text.replace(ADDRESS, "");
   }
+  if (!text.trim() && BARE_HOST.test(value.trim()))
+    return value.trim().replaceAll(".", " ");
   return text === value ? value : text.replace(/\s+/g, " ").trim();
 }
 

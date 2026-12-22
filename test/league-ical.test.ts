@@ -311,6 +311,15 @@ describe("calendar parser: events", () => {
     expect(game?.rink?.startsWith("Rink 1")).toBe(true);
   });
 
+  it("keeps a team that is called by a host name, without a link", () => {
+    const [game] = gamesOf(
+      wrap(
+        "BEGIN:VEVENT\nUID:h@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Puckheads.com\nEND:VEVENT\n",
+      ),
+    );
+    expect(game?.away.name).toBe("Puckheads com");
+  });
+
   it("keeps names that only hold dots", () => {
     const [game] = gamesOf(
       wrap(
