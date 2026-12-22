@@ -295,6 +295,7 @@ const contrasts = (page, selector) =>
     });
   }, selector);
 export async function assertTouchLink(link) {
+  const size = await targetSize(link.page());
   const target = await link.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
     return {
@@ -305,7 +306,7 @@ export async function assertTouchLink(link) {
     };
   });
   assert.ok(
-    target.height >= 44 && target.width >= 44 && target.cursor === "pointer",
+    target.height >= size && target.width >= size && target.cursor === "pointer",
     `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
   );
 }
