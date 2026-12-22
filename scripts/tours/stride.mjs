@@ -247,7 +247,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await button(cue, "Focus").click();
   await page.keyboard.press("Enter");
   await checkCue(page, "player-jersey", "2 of 3");
-  const form = page.getByRole("dialog", { name: "Register", exact: true });
+  const form = page.locator(".stride-register");
   assert.equal(await form.locator(".coach").count(), 1);
   await shot("jersey");
   await button(cue, "Next").click();
@@ -260,7 +260,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await form.locator("input[name=number]").inputValue(),
     registration.number,
   );
-  await button(form, "Cancel").click();
+  await button(form, "Close").click();
 
   if (width === 390) {
     player.meFields.registration = {
@@ -274,7 +274,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
     await checkCue(page, "player-memberships", "2 of 2");
     assert.equal(await target(page, "player-jersey").count(), 0);
     await finish(page);
-    await button(form, "Cancel").click();
+    await button(form, "Close").click();
     player.meFields = {
       gameDay: false,
       leagueSuggestions: [
@@ -305,8 +305,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await shot("reserve");
   await target(page, "player-reserve").click();
   await checkCue(page, "player-slot-time", "2 of 3");
-  const sheet = page.getByRole("dialog", { name: "Reserve slot", exact: true });
-  assert.equal(await sheet.locator(".coach").count(), 1);
+  assert.equal(await page.locator(".coach").count(), 1);
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await shot("hollow");
@@ -315,7 +314,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
   await button(cue, "Next").click();
   await checkCue(page, "player-slot-hollow", "3 of 3");
   await finish(page);
-  await button(sheet, "Go back").click();
+  await button(page, "Go back").click();
 
   if (width === 390) {
     player.sharpening = sharpeningPayload(PINNED_NOW);

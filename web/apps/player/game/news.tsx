@@ -36,8 +36,29 @@ export function useNews() {
 /** The new ones one at a time. With none left, all of them stay to read. */
 export function News() {
   const { data, now } = useView();
-  const { game } = data;
-  const { news, unread, dismiss } = useNews();
+  const { game, guildId } = data;
+  return (
+    <NewsGroup
+      {...useNews()}
+      guild={guildId}
+      timeZone={game.timeZone}
+      now={now}
+    />
+  );
+}
+
+export function NewsGroup({
+  news,
+  unread,
+  dismiss,
+  guild,
+  timeZone,
+  now,
+}: ReturnType<typeof useNews> & {
+  guild: string;
+  timeZone: string;
+  now: number;
+}) {
   const [first] = unread;
   const version = first && JSON.stringify([first.id, first.version]);
   const arrive = useChangeMotion<HTMLDivElement>(version ?? "", "receipt");
@@ -64,10 +85,10 @@ export function News() {
               <AnnouncementText
                 className="stride-news__said"
                 announcement={note}
-                timeZone={game.timeZone}
+                timeZone={timeZone}
                 now={now}
               />
-              {!first && <Sender note={note} />}
+              {!first && <Sender guild={guild} note={note} />}
             </div>
           ))}
         </div>
@@ -81,19 +102,18 @@ export function News() {
           >
             Dismiss
           </Button>
-          <Sender note={first} />
+          <Sender guild={guild} note={first} />
         </div>
       )}
     </Group>
   );
 }
 
-function Sender({ note }: { note: GameAnnouncement }) {
-  const { data } = useView();
+function Sender({ guild, note }: { guild: string; note: GameAnnouncement }) {
   if (!note.canBlock) return null;
   return (
     <BlockButton
-      guild={data.guildId}
+      guild={guild}
       name={note.by}
       target={{
         source: "announcement",

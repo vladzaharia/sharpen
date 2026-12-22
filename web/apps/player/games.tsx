@@ -30,13 +30,11 @@ import { SkipGames, Upcoming } from "./games-upcoming";
 import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./quick-settings";
+import { useOpenView, VIEWS } from "./season-frame";
 import { GameClock, PlayerLoading, playerSearch, plural } from "./shared";
 
-const SEGMENTS: { value: GamesSegment; label: string }[] = [
-  { value: "upcoming", label: "Upcoming" },
-  { value: "results", label: "Results" },
-  { value: "leaders", label: "Leaders" },
-];
+// Upcoming has a tab only while it is shown: the menu leads to it.
+const UPCOMING = { value: "upcoming" as const, label: "Upcoming" };
 const ALL = ALL_TEAMS.id;
 
 export function GamesPage() {
@@ -46,6 +44,7 @@ export function GamesPage() {
   const isCurrent = useCurrentPage();
   const params = gamesParams(search);
   const { segment, team, season } = params;
+  const open = useOpenView(team);
   const [skipping, setSkipping] = useState(false);
   const select = (selection: GamesParams, replace = false) => {
     if (
@@ -141,7 +140,9 @@ export function GamesPage() {
   const waiting = games.isPending || missingTeam || missingSeason;
   return (
     <PlayerPage
-      title={SEGMENTS.find(({ value }) => value === segment)?.label ?? "Games"}
+      title={
+        VIEWS.find(({ value }) => value === segment)?.label ?? UPCOMING.label
+      }
       kind="bare"
       paint={field}
       team={selected}
@@ -172,9 +173,13 @@ export function GamesPage() {
           <div className="calendar-results__hero-slab">
             <Slab
               label="Games"
-              options={SEGMENTS}
+              options={segment === "upcoming" ? [UPCOMING, ...VIEWS] : VIEWS}
               value={segment}
-              onChange={(next) => select({ ...params, segment: next })}
+              onChange={(next) =>
+                next === "me" || next === "team"
+                  ? open(next)
+                  : select({ ...params, segment: next })
+              }
             />
           </div>
           {(seasons.length > (leaders ? 1 : 0) || segment === "upcoming") && (

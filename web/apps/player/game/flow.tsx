@@ -1,10 +1,9 @@
 import { RotateCcw } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
 import { Crest, IconButton, Plate, Sweater } from "../../../../packages/ui/src";
-import { ICE } from "../../../../packages/ui/src/ice";
 import { Styles } from "../../../shell/styles";
 import { opponentTeam } from "../shared";
-import { ICE as FACE, LEAD } from "./card-parts";
+import { iceColors } from "./card-parts";
 import styles from "./flow.css?url";
 import { assistWords, type GoalStep, periodWords } from "./goals";
 import { leadOf } from "./lead";
@@ -127,11 +126,7 @@ function Sheet({
       data-playing={shown !== null || undefined}
       style={
         {
-          "--ice-face": FACE,
-          "--ice-ink": ICE.ink,
-          "--ice-lead": LEAD,
-          "--rink-blue": ICE.blue,
-          "--rink-red": ICE.red,
+          ...iceColors,
           "--steps": height,
           "--below-line": under,
           "--fit": fit,

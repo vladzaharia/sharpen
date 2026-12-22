@@ -197,9 +197,7 @@ export async function run(h, size) {
     );
     if (size[0] === "phone") {
       await venue.click();
-      await t.page
-        .locator('.rg-map-pin[data-place="r2"][data-sheet]')
-        .waitFor();
+      await h.planMark(t.page, "r2");
       assert.deepEqual(Object.fromEntries(new URL(t.page.url()).searchParams), {
         guild: guildId,
         team: "t1",

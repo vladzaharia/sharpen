@@ -1404,6 +1404,40 @@ export function GuestGame({ row }: { row: PlayerGameRow }) {
   );
 }
 
+/** A declined or lost invitation no longer grants access. Leave the detail
+ * before invalidating it, and don't move someone who already navigated away.
+ * True when the game's page was open, so the caller reads nothing else again. */
+export function useLeaveGame(id: string) {
+  const { guild } = useWorkspace();
+  const navigate = useNavigate();
+  const back = useGameBack();
+  const isCurrent = useCurrentPage();
+  const client = useQueryClient();
+  return async () => {
+    const queryKey = gameQuery(guild, id).queryKey;
+    const detail = client.getQueryCache().find({ queryKey });
+    if (detail?.isActive() && isCurrent())
+      await navigate({
+        to: back.to,
+        params: back.params,
+        search: back.search,
+        replace: true,
+      });
+    // Clear a departing page without re-reading the revoked game. Removing
+    // a subscribed query leaves the old invitation active or recreates it.
+    if (!detail?.isActive()) {
+      client.removeQueries({ queryKey, exact: true });
+      return false;
+    }
+    detail.reset();
+    await client.invalidateQueries({
+      queryKey: playerKey(guild),
+      predicate: (query) => query !== detail,
+    });
+    return true;
+  };
+}
+
 /** Both buttons decide one invitation, even if the player opens another screen
  * while a reply is in flight. Only the returned decision says who won the seat. */
 export function SubReply({
@@ -1416,6 +1450,7 @@ export function SubReply({
   showGame?: boolean;
 }) {
   const { guild } = useWorkspace();
+  const leave = useLeaveGame(row.id);
   const navigate = useNavigate();
   const back = useGameBack();
   const isCurrent = useCurrentPage();
@@ -1458,30 +1493,7 @@ export function SubReply({
         state === "subbing" || state === "passed" ? "success" : "neutral",
         scope,
       );
-      // A declined or lost invitation no longer grants access. Leave the detail
-      // before invalidating it, and don't move someone who already navigated away.
-      if (state === "passed" || state === "taken") {
-        const queryKey = gameQuery(guild, row.id).queryKey;
-        const detail = client.getQueryCache().find({ queryKey });
-        if (detail?.isActive() && isCurrent())
-          await navigate({
-            to: back.to,
-            params: back.params,
-            search: back.search,
-            replace: true,
-          });
-        // Clear a departing page without re-reading the revoked game. Removing
-        // a subscribed query leaves the old invitation active or recreates it.
-        if (detail?.isActive()) {
-          detail.reset();
-          await client.invalidateQueries({
-            queryKey: playerKey(guild),
-            predicate: (query) => query !== detail,
-          });
-          return;
-        }
-        client.removeQueries({ queryKey, exact: true });
-      }
+      if ((state === "passed" || state === "taken") && (await leave())) return;
       await refresh();
     },
   });

@@ -13,6 +13,7 @@ const suites = [
   "hosts-browser-check",
   "email-sign-in-browser-check",
   "sign-in-methods-browser-check",
+  "posted-forms-browser-check",
   "gameday-browser-check",
   "rules-browser-check",
   "tour-browser-check",
@@ -45,6 +46,7 @@ const groups = {
       "hosts-browser-check",
       "email-sign-in-browser-check",
       "sign-in-methods-browser-check",
+      "posted-forms-browser-check",
     ],
   },
   "gameday-2": {
@@ -68,9 +70,9 @@ const groups = {
       "apps-browser-check",
       "shell-history-check",
       "motion-parts-check",
-      "parts-shots --check",
     ],
   },
+  parts: { suites: ["parts-shots --check"] },
   guides: {
     suites: [
       "docs-browser-check",

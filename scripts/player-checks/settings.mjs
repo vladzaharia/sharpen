@@ -195,6 +195,8 @@ async function responsiveSections(browser, origin) {
     await focused("Sub requests");
     // The frame's side column leaves an old page no room for a list of its own.
     await page.setViewportSize({ width: 980, height: 420 });
+    // The last section reads on its own: the list is whole once it is in.
+    await heading("Sign-in methods").waitFor();
     await jump.press("Enter");
     await menu
       .getByRole("menuitem")

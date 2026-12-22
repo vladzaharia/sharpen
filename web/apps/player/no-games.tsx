@@ -1,16 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
-import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Avatar, Button, Failure } from "../../ui";
+import { Button, Empty, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
-import { Claims, PlayerTeams } from "./claims";
-import { RegisterDialog } from "./register";
-import { PlayerLoading, playerSearch, roleName } from "./shared";
+import { Claims } from "./claim";
+import { PlayerTeams } from "./profile-teams";
+import { RegisterDialog } from "./register-sheet";
+import { PlayerLoading, playerSearch } from "./shared";
 import { profileTeams } from "./teams";
 
+/** The results page of somebody without a game: what is missing, and the way to it. */
 export function NoGames({
   teams,
   children,
@@ -33,64 +34,38 @@ export function NoGames({
   const me = person?.guildId === guild ? person : undefined;
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;
-  const club =
-    listed.length === 1 && !me?.accessAsks.length
-      ? me?.teams.find((t) => t.id === listed[0]?.id)
-      : undefined;
-  const facts =
-    club &&
-    [
-      club.name,
-      roleName(club.role),
-      club.numeral && club.numeral !== me?.numeral ? `#${club.numeral}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-  const calendarFirst = rostered && me?.registered !== false;
-  const memberships = !club && <PlayerTeams teams={listed} person={me} />;
+  const unregistered = !!me && !me.registered;
   const needsAccess = !!me?.accessAsks.length;
+  const memberships = <PlayerTeams teams={listed} person={me} />;
   return (
-    <section className="player-quiet">
-      <div className="player-quiet__head">
-        <div className="player-quiet__identity">
-          {me?.numeral ? (
-            <JerseyDisc number={me.numeral} size={48} variant="me" />
-          ) : me?.name ? (
-            <Avatar name={me.name} size={48} />
-          ) : null}
-          <div>
-            {me?.name ? <h2>{me.name}</h2> : null}
-            <p>
-              {facts && <span>{facts} </span>}
-              <span>
-                {rostered ? "No games coming up." : "No team on this server."}
-              </span>
-            </p>
-          </div>
-        </div>
-        <div className="player-actions">
-          {me && !me.registered ? (
-            <Button variant="primary" onClick={() => setRegistering(true)}>
-              Register
-            </Button>
-          ) : (
+    <>
+      <Empty
+        action={
+          <div className="player-actions">
+            {unregistered ? (
+              <Button variant="primary" onClick={() => setRegistering(true)}>
+                Register
+              </Button>
+            ) : null}
             <Link
-              className="button button--primary"
-              to={rostered ? playerPaths.schedule : playerPaths.profile}
+              className={`button button--${unregistered ? "secondary" : "primary"}`}
+              to={playerPaths.schedule}
               search={search}
             >
-              {rostered ? "View calendar" : "Open my profile"}
+              View calendar
             </Link>
-          )}
-          <Link
-            className="button button--secondary"
-            to={calendarFirst ? playerPaths.profile : playerPaths.schedule}
-            search={search}
-          >
-            {calendarFirst ? "Open my profile" : "View calendar"}
-          </Link>
-        </div>
-      </div>
+            <Link
+              className="button button--secondary"
+              to={playerPaths.profile}
+              search={search}
+            >
+              Open my profile
+            </Link>
+          </div>
+        }
+      >
+        {rostered ? "No games coming up." : "No team on this server."}
+      </Empty>
       {needsAccess && memberships}
       {me?.personId && !rostered ? <Claims person={me} /> : null}
       {children}
@@ -98,6 +73,6 @@ export function NoGames({
       {registering && me ? (
         <RegisterDialog me={me} onClose={() => setRegistering(false)} />
       ) : null}
-    </section>
+    </>
   );
 }

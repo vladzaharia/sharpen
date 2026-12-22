@@ -493,6 +493,17 @@
       block-size: 112px;
     }
   }
+  /* A short phone has no room for the art above the answers: the game page shows
+     the net and the bench. A drill is only drawn smaller. */
+  @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 43em) {
+    .stride-next__crease,
+    .stride-next__gate {
+      display: none;
+    }
+    .stride-next__drill > svg {
+      max-block-size: 24dvh;
+    }
+  }
   @media (min-width: 48em) {
     .stride-next__crease,
     .stride-next__gate {

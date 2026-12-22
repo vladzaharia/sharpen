@@ -92,13 +92,7 @@ async function enter(t, options) {
   const { page, size } = t;
   const { staff, tier, theme } = options;
   const plus = tier === "plus";
-  const name = plus
-    ? "Hone+"
-    : tier === "training"
-      ? staff
-        ? "Practice"
-        : "Training"
-      : "Hone";
+  const name = plus ? "Hone+" : "Training";
   const homeFilm =
     !staff &&
     plus &&
@@ -183,16 +177,25 @@ async function enter(t, options) {
     color: teamColor,
     jerseyColors: teamKits,
   });
-  const accent = theme && theme !== "app" ? colors["--theme-accent"] : mint;
   const primary = colors["--theme-paint"];
   assert.equal(await link.locator(".hone-plus").count(), Number(plus));
+  // The bar and the side are black in every theme, a light team theme among them.
+  const frame = phone ? ".shell-bar" : ".shell-everything";
+  assert.equal(
+    await page
+      .locator(frame)
+      .evaluate((node) => getComputedStyle(node).backgroundColor),
+    "rgb(0, 0, 0)",
+    `The frame stays black in ${theme ?? "app"}`,
+  );
   if (plus) {
     await page.waitForFunction(
       ([expected, bar]) => {
         const cross = document.querySelector(`${bar} .hone-plus`);
         return cross && getComputedStyle(cross).fill === expected;
       },
-      [rgb(accent), phone ? ".shell-bar" : ".shell-everything"],
+      // On the black frame the cross is the brand's teal, whatever the team's colors.
+      [rgb(mint), frame],
     );
     // Its name is written as the others are; only the cross takes the accent.
     const color = (/** @type {Element} */ node) => getComputedStyle(node).color;
@@ -239,7 +242,7 @@ async function enter(t, options) {
         : "My coaching"
       : staff
         ? "Team practice"
-        : "Training",
+        : "My training",
   );
   if (staff) {
     assert.equal(
@@ -339,14 +342,17 @@ async function enter(t, options) {
         getComputedStyle(node.querySelector(".shell-everything__name") ?? node)
           .fontWeight,
       );
+    // Every other written row of the side: a team without Hone+ may have the hub alone here.
+    const others = await page
+      .locator(
+        ".shell-everything [data-group] a:not([aria-current]) .shell-everything__name",
+      )
+      .evaluateAll((names) =>
+        names.map((name) => Number(getComputedStyle(name).fontWeight)),
+      );
+    assert.ok(others.length, "The side has other rows");
     assert.ok(
-      (await overview.evaluate(weight)) >
-        (await side
-          .getByRole("link", { name: "Coaching", exact: true })
-          .or(side.getByRole("link", { name: "Drills", exact: true }))
-          .or(side.getByRole("link", { name: "Open ice", exact: true }))
-          .first()
-          .evaluate(weight)),
+      (await overview.evaluate(weight)) > Math.max(...others),
       "The hub's row is the marked one",
     );
   }
@@ -982,7 +988,7 @@ async function scrimmages(t, traffic, { staff }) {
   if (staff) assert.equal(await profile.count(), 0);
   else {
     await profile.click();
-    await button(page, "That's me").waitFor();
+    await button(page, "That’s me").waitFor();
     for (const name of ["team", "section", "game", "detail"])
       assert.equal(new URL(page.url()).searchParams.has(name), false);
     assert.deepEqual(traffic.writes, []);
@@ -999,7 +1005,7 @@ async function gated(t, traffic, { staff, tier }) {
   await page.goto(entry.href);
   await heading(
     page,
-    tier === "plus" ? "My coaching" : staff ? "Team practice" : "Training",
+    tier === "plus" ? "My coaching" : staff ? "Team practice" : "My training",
   );
   assert.equal(
     await page.getByRole("heading", { name: /^(Scouting|Game film)$/ }).count(),
@@ -1009,7 +1015,7 @@ async function gated(t, traffic, { staff, tier }) {
     for (const route of ["away", "findings", "coaching", "watch"]) {
       entry.searchParams.set("section", route);
       await page.goto(entry.href);
-      await heading(page, staff ? "Team practice" : "Training");
+      await heading(page, staff ? "Team practice" : "My training");
       assert.equal(
         await page.locator(".hone-away,.hone-review,.hone-learn").count(),
         0,
@@ -1017,7 +1023,7 @@ async function gated(t, traffic, { staff, tier }) {
     }
     entry.searchParams.set("section", "scrimmages");
     await page.goto(entry.href);
-    await heading(page, staff ? "Team practice" : "Training");
+    await heading(page, staff ? "Team practice" : "My training");
     assert.equal(await button(page, "Scrimmages").count(), 0);
     for (const [section, game] of Object.entries({
       replays: gameId,
@@ -1027,7 +1033,7 @@ async function gated(t, traffic, { staff, tier }) {
       entry.searchParams.set("game", game);
       entry.searchParams.set("replay", "24");
       await page.goto(entry.href);
-      await heading(page, staff ? "Team practice" : "Training");
+      await heading(page, staff ? "Team practice" : "My training");
       assert.equal(await button(page, "Game replays").count(), 0);
       assert.equal(await button(page, "Watch replay").count(), 0);
       assert.equal(

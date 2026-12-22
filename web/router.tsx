@@ -318,7 +318,7 @@ const playerHone = playerRoute(
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
-  () => import("./apps/player/sharpening"),
+  () => import("./apps/player/skates"),
   "SharpeningPage",
 );
 const playerProfile = playerRoute(

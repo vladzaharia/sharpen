@@ -59,12 +59,16 @@ const net = {
   api: null,
   overrides: new Map(),
   asked: [],
+  unanswered: new Set(),
 };
 
 function proxy(upstream) {
   const server = http.createServer(async (request, response) => {
     const path = new URL(request.url, "http://x").pathname;
     net.asked.push(path);
+    const waiting = { path };
+    net.unanswered.add(waiting);
+    response.once("close", () => net.unanswered.delete(waiting));
     if (net.down) return request.socket.destroy();
     if (net.hang?.(path, request)) return;
     if (net.held && request.headers.accept?.includes("text/html"))
@@ -138,7 +142,10 @@ const rendered = (page) =>
 async function until(page, check, argument) {
   const limit = Date.now() + 30_000;
   while (!(await page.evaluate(check, argument))) {
-    assert.ok(Date.now() < limit, `still waiting for ${check}`);
+    assert.ok(
+      Date.now() < limit,
+      `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}`,
+    );
     await page.waitForTimeout(100);
   }
 }
@@ -195,6 +202,29 @@ async function startsOffline(page, label) {
   }
 }
 
+async function planWorks(page) {
+  const map = page.locator(
+    ".rinks-plan__view:not([data-old]) .rinks-plan__map",
+  );
+  // The map is a sized origin for what lies on it, not a box with a height.
+  await map.waitFor({ state: "attached" });
+  const zoom = page.getByRole("button", { name: "Zoom in" });
+  await zoom.waitFor();
+  const before = await map.evaluate(
+    (node) => node.getBoundingClientRect().width,
+  );
+  await zoom.click();
+  await until(
+    page,
+    (width) =>
+      document
+        .querySelector(".rinks-plan__view:not([data-old]) .rinks-plan__map")
+        .getBoundingClientRect().width > width,
+    before,
+  );
+  assert.equal(await page.getByText("Something went wrong").count(), 0);
+}
+
 async function apps(browser) {
   for (const host of ["stride", "rally", "grind", "frontoffice", "docs"]) {
     const context = await browser.newContext();
@@ -224,8 +254,9 @@ async function apps(browser) {
   await page.goto(at("", "/rinks/everett"));
   await startsOffline(page, "rink guide");
   net.down = true;
+  // Wide enough for the pane beside the guide, and never opened before.
   await page.goto(at("", "/rinks/kent-valley"));
-  await rendered(page);
+  await planWorks(page);
   net.down = false;
   await context.close();
 }
@@ -1018,6 +1049,34 @@ async function plantedFiles(browser) {
   await context.close();
 }
 
+/** A new version waits while the old one saves pictures, so one that never arrives must not hold it. */
+async function stalledPicture(browser) {
+  let stalled;
+  net.hang = (path) => {
+    if (!path.startsWith("/rink-media/")) return false;
+    stalled ??= path;
+    return path === stalled;
+  };
+  const { context, page, source, cache } = await installed(browser);
+  const limit = Date.now() + 30_000;
+  while (!stalled) {
+    assert.ok(Date.now() < limit, "no rink picture was asked for");
+    await page.waitForTimeout(50);
+  }
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await update(page);
+  await until(page, async () =>
+    (await caches.keys()).includes("sharpen-offline:player:v:next"),
+  );
+  await idle(page);
+  net.hang = null;
+  net.overrides.clear();
+  await context.close();
+}
+
 const save = (page, name, key, body, headers) =>
   page.evaluate(
     async ([cache, at, text, sent]) =>
@@ -1391,6 +1450,7 @@ try {
       names,
       failedInstall,
       plantedFiles,
+      stalledPicture,
       changedCopies,
       wrongBytes,
       staleBrowserCache,
