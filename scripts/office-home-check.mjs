@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openServers } from "./account-controls.mjs";
+import { openClubs } from "./account-controls.mjs";
 import { assertLayerFits } from "./browser-media.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import { openStaffActions } from "./office-navigation.mjs";
@@ -240,9 +240,9 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     live = administrator;
     await refresh();
     await result.waitFor();
-    await openServers(page, "North Shore");
+    await openClubs(page, "North Shore");
     await page
-      .getByRole("dialog", { name: "Switch server" })
+      .getByRole("region", { name: "Switch club" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
     await totals.locator(".ui-roll__cells", { hasText: /^24$/ }).waitFor();

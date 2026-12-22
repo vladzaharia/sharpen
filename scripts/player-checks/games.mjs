@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openTeams } from "../account-controls.mjs";
+import { pickTeam } from "../account-controls.mjs";
 import { backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
@@ -211,8 +211,7 @@ export default async function ({ browser, origin, output }) {
       ),
   );
   // A range applies to this team alone, and individual games can be excluded.
-  await openTeams(page);
-  await page.getByRole("radio", { name: "Blue Team" }).click();
+  await pickTeam(page, "Blue Team");
   await page.getByRole("button", { name: "Skip games" }).click();
   const from = page.getByLabel("From");
   const to = page.getByLabel("To");
@@ -259,8 +258,7 @@ export default async function ({ browser, origin, output }) {
     skip.expected.map((game) => game.published),
     [true, false],
   );
-  await openTeams(page);
-  await page.getByRole("radio", { name: "All teams" }).click();
+  await pickTeam(page, "All teams");
   await page.locator(".player-game", { hasText: "Wolves" }).waitFor();
   // The listing shows both crests: a logo is plain, the opponent without one is lettered.
   assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
@@ -276,8 +274,7 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("1 goal, 2 assists").waitFor();
   await page.getByText("No points").waitFor();
   await page.getByText("Shutout, 24 saves").waitFor();
-  await openTeams(page);
-  await page.getByRole("radio", { name: "Blue Team" }).click();
+  await pickTeam(page, "Blue Team");
   await page.getByText("Lost 2–4").waitFor({ state: "hidden" });
   const selectBox = await page
     .getByRole("combobox", { name: "Season" })

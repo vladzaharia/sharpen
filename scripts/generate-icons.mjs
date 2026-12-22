@@ -1,5 +1,5 @@
 // Keep Discord's square and the printed center marks on the same source as Home.
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { APP_INK, interfaceMarkPath } from "../src/core/app-names.ts";
@@ -22,15 +22,6 @@ for (const size of [128, 512, 1024])
     .flatten({ background: APP_INK })
     .png()
     .toFile(file(`assets/icon-${size}.png`));
-
-// Preserve the original public paths for previous downloads and bookmarks.
-await mkdir(path("public/brand"), { recursive: true });
-for (const name of [
-  "four-reverse.svg",
-  "four-favicon-16.svg",
-  "four-favicon-32.svg",
-])
-  await copyFile(path(`assets/brand/${name}`), path(`public/brand/${name}`));
 
 const labelMark = async (mode) =>
   (await sharp(launcher(mode)).resize(128, 128).png().toBuffer()).toString(

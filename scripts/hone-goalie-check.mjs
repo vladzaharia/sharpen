@@ -99,7 +99,7 @@ export function checkGoalie(capture) {
       await capture(t, "goalie-account");
       await goalies.press("Space");
       await goalies
-        .and(page.locator('input:checked:not([aria-busy="true"])'))
+        .and(page.locator('[aria-checked="true"]:not([aria-busy="true"])'))
         .waitFor();
       assert.equal(page.url(), here);
       await page.keyboard.press("Escape");

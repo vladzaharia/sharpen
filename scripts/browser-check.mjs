@@ -4,7 +4,7 @@ import { chromium } from "playwright";
 import { APP_NAMES } from "../src/core/app-names.ts";
 import { cleanServerName } from "../src/server-name.ts";
 import { signedInPage, signInPage } from "../src/web-routes.ts";
-import { openAccount, openServers } from "./account-controls.mjs";
+import { openAccount, openClubs } from "./account-controls.mjs";
 import {
   assertLayerFits,
   assertOfficeHeader,
@@ -574,7 +574,7 @@ try {
     await openStaffActions(page);
     await sheet.getByRole("button", { name: "Close", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
-    const servers = await openServers(page, "North Shore");
+    const servers = await openClubs(page, "North Shore");
     await servers
       .getByRole("button", { name: "North Shore", pressed: true })
       .waitFor();

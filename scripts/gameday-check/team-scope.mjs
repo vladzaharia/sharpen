@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { backControl, openTeams } from "../account-controls.mjs";
+import { backControl, pickTeam } from "../account-controls.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -14,8 +14,7 @@ export async function run(h, size) {
   };
   const home = (team) => `${url()}&team=${team}`;
   const switchTo = async (page, name) => {
-    await openTeams(page);
-    await page.getByRole("radio", { name }).click();
+    await pickTeam(page, name);
   };
 
   {

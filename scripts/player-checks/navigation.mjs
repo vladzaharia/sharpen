@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import {
+  accountPanel,
   accountTrigger,
   appSwitch,
+  closeAccount,
   openAccount,
-  openTeams,
+  pickTeam,
+  teamChoice,
 } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
@@ -176,10 +179,10 @@ async function switchClub(browser, origin, output) {
   await trigger.focus();
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "My account" });
-  const server = panel.getByRole("button", { name: "Switch server, Ice Owls" });
-  await server.and(page.locator(":focus")).waitFor();
+  const server = panel.getByRole("button", { name: "Switch club, Ice Owls" });
+  await panel.locator(":focus").waitFor();
   await server.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Switch server" });
+  const picker = page.getByRole("region", { name: "Switch club" });
   await picker.waitFor();
   await picker
     .getByRole("button", { name: /Ice Owls.*Kim Lee.*#19/, pressed: true })
@@ -192,11 +195,11 @@ async function switchClub(browser, origin, output) {
     .waitFor();
   await settle(page);
   await page.screenshot({ path: `${output}/player-switch-server-390.png` });
-  await page.keyboard.press("ArrowDown");
+  const northshore = picker.getByRole("button", { name: /Northshore/ });
+  await picker.getByRole("button", { name: /Ice Owls/ }).focus();
+  await page.keyboard.press("Tab");
   assert.ok(
-    await picker
-      .getByRole("button", { name: /Northshore/ })
-      .evaluate((node) => node === document.activeElement),
+    await northshore.evaluate((node) => node === document.activeElement),
   );
   reads.length = 0;
   await page.keyboard.press("Enter");
@@ -251,6 +254,8 @@ async function teamShortcuts(browser, origin, output) {
     return route.fulfill({ json: { guildId, team, hone: true, plus: true } });
   });
   await page.goto(playerUrl(origin));
+  // Across all teams there is no one number to wear.
+  assert.doesNotMatch(await accountName(page), /\d/);
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
@@ -263,51 +268,30 @@ async function teamShortcuts(browser, origin, output) {
   for (const percent of [200, 100]) {
     await setTextScale(page, percent);
     await settle(page);
-    const heading = panel.getByRole("heading", { name: "My account" });
     assert.ok(
-      await heading.evaluate((el) => {
-        const line = Number.parseFloat(getComputedStyle(el).lineHeight);
-        return el.offsetHeight <= line + 1 && el.scrollWidth <= el.clientWidth;
-      }),
-      `Account title fits at ${percent}%`,
-    );
-    const icons = await panel
-      .locator(
-        ".account-row .account-label, .account-availability .account-label, .account-goalies legend",
-      )
-      .evaluateAll((labels) =>
-        labels.map((label) => {
-          const icon = label.querySelector('[aria-hidden="true"]');
-          if (!icon) return null;
-          const box = icon.getBoundingClientRect();
-          return box.width && box.left + box.width / 2;
+      await panel.evaluate((el) =>
+        [...el.querySelectorAll("button, a, label")].every((node) => {
+          const { left, right } = node.getBoundingClientRect();
+          return left >= -1 && right <= innerWidth + 1;
         }),
-      );
-    assert.ok(
-      icons.length === 5 &&
-        icons.every((x) => x && Math.abs(x - icons[0]) <= 1),
-      `Server, team, availability, cutoff and goalie icons line up at ${percent}%`,
+      ),
+      `Every control of the account stays on the phone at ${percent}%`,
     );
   }
-  // Across all teams there is no one number to wear.
-  assert.doesNotMatch(await accountName(page), /\d/);
   assert.deepEqual(reads, []);
-  await panel
-    .getByRole("button", { name: "Switch team, All teams" })
-    .locator(".account-label svg")
-    .click();
+  await panel.getByRole("button", { name: "Switch team, All teams" }).click();
   await Promise.all([
     page.waitForResponse(film),
-    page.getByRole("radio", { name: "Purple Team" }).click(),
+    teamChoice(page, "Purple Team").click(),
   ]);
-  await panel.waitFor({ state: "hidden" });
+  await closeAccount(page);
   await accountTrigger(page).and(page.locator('[aria-label$=" 00"]')).waitFor();
   await page.reload();
   await page.getByRole("banner").getByText("Purple Team").waitFor();
   await openAccount(page);
   assert.deepEqual([...new Set(reads)], ["t2"]);
   await panel
-    .getByRole("switch", { name: /Purple Team/, checked: true })
+    .getByRole("switch", { name: /^Hone\+ for Goalies/, checked: true })
     .waitFor();
   assert.equal(
     await panel.getByRole("switch", { name: /Blue Team/ }).count(),
@@ -326,42 +310,19 @@ async function teamShortcuts(browser, origin, output) {
   await theme.and(page.locator(":focus")).waitFor();
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
-  const choices = await openTeams(page, "Purple Team");
-  await choices.getByRole("radio", { name: "All teams" }).click();
-  await choices.waitFor({ state: "hidden" });
+  await pickTeam(page, "All teams", "Purple Team");
   await openAccount(page);
   await goalies.waitFor();
   await page.screenshot({ path: `${output}/player-account-teams.png` });
-  assert.ok(
-    await panel
-      .locator(".account-until .account-label svg")
-      .evaluate((icon) => {
-        const box = icon.getBoundingClientRect();
-        return (
-          document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          ) === icon.closest("label").querySelector("select")
-        );
-      }),
-    "Tapping the clock hits the native time picker",
-  );
-  await page.emulateMedia({ forcedColors: "active" });
-  assert.ok(
-    await panel.locator(".account-time").evaluate((field) => {
-      const icon = field.querySelector("svg");
-      return (
-        getComputedStyle(field).outlineStyle !== "none" &&
-        getComputedStyle(icon).stroke === getComputedStyle(field).color
-      );
-    }),
-    "The time picker stays visible in high contrast",
-  );
-  await page.emulateMedia({ forcedColors: "none" });
   // Closing a pending offer must not share availability after reconnecting.
   await page.context().setOffline(true);
-  await panel.locator(".account-availability label[for] svg").click();
-  await panel.getByText("Waiting for connection").waitFor();
+  await panel.getByRole("switch", { name: "Available to sub" }).press("Space");
+  await panel.getByText("Turns on when connected").waitFor();
+  // The account page is on another host, which keeps nothing here.
+  const before = page.url();
+  await panel.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByText("Account needs a signal").waitFor();
+  assert.equal(page.url(), before);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.context().setOffline(false);
@@ -371,6 +332,62 @@ async function teamShortcuts(browser, origin, output) {
     .waitFor();
   assert.deepEqual(state.actions, []);
   await page.context().close();
+}
+
+/** From 1100 px the account is a card in the upper right corner, over the dimmed page. */
+async function accountCard(browser, origin) {
+  const viewport = { width: 1440, height: 900 };
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.goto(playerUrl(origin));
+  const trigger = accountTrigger(page);
+  const panel = accountPanel(page);
+  const opened = async () => {
+    await panel.waitFor();
+    await panel.locator(":focus").waitFor();
+    await settle(page);
+    return panel.boundingBox();
+  };
+  const closed = async () => {
+    await panel.waitFor({ state: "hidden" });
+    await trigger.and(page.locator(":focus")).waitFor();
+  };
+  const ways = {
+    "a press beside it": () => page.mouse.click(200, 450),
+    Escape: () => page.keyboard.press("Escape"),
+    Back: () => page.goBack(),
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await trigger.click();
+    const card = await opened();
+    assert.equal(card.y, 0, way);
+    assert.equal(Math.round(card.x + card.width), viewport.width, way);
+    assert.ok(card.height < viewport.height, `As tall as its content: ${way}`);
+    await close();
+    await closed();
+  }
+  // Taller than the screen, it stops there and the content scrolls inside it.
+  const height = 240;
+  await page.setViewportSize({ width: viewport.width, height });
+  await trigger.click();
+  const card = await opened();
+  assert.equal(card.height, height);
+  assert.ok(
+    await panel
+      .locator(".layer-body")
+      .evaluate((body) => body.scrollHeight > body.clientHeight),
+    "The content is taller than this screen",
+  );
+  const last = panel.getByRole("link", { name: "Account", exact: true });
+  await last.focus();
+  const door = await last.boundingBox();
+  assert.ok(door.y >= 0 && door.y + door.height <= height);
+  await context.close();
 }
 
 async function pendingTabs(browser, origin) {
@@ -429,6 +446,7 @@ export default async function ({ browser, origin, output }) {
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
+  await accountCard(browser, origin);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width === 320 ? 568 : 844 },

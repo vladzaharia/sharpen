@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, openTeams } from "./account-controls.mjs";
+import { openAccount, showTeam } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -2368,9 +2368,7 @@ try {
           .waitFor();
         const controls = await openAccount(page);
         assert.equal(
-          await controls
-            .getByRole("button", { name: /^Switch server/ })
-            .count(),
+          await controls.getByRole("button", { name: /^Switch club/ }).count(),
           0,
         );
         await page.keyboard.press("Escape");
@@ -3274,13 +3272,11 @@ try {
     await page.getByRole("heading", { name: "Players", exact: true }).waitFor();
     const players = page.getByRole("list", { name: "Players" });
     await players.waitFor();
-    for (const [from, to, id] of [
-      ["All teams", "Blue Team", "blue"],
-      ["Blue Team", "All teams", null],
+    for (const [to, id] of [
+      ["Blue Team", "blue"],
+      ["All teams", null],
     ]) {
-      const picker = await openTeams(page, from);
-      await picker.getByRole("radio", { name: to }).click();
-      await picker.waitFor({ state: "hidden" });
+      await showTeam(page, "Players", to);
       assert.equal(new URL(page.url()).searchParams.get("team"), id);
       await players.waitFor();
     }
