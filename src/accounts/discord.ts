@@ -28,7 +28,6 @@ export type Login = {
   next: string;
   expires: number;
   sheet?: string;
-  state?: string;
 };
 
 /** Reads the login cookie this attempt set, or null when it is missing, forged or expired. */
@@ -42,7 +41,7 @@ export async function readLogin(request: Request, env: Env) {
 
 export { discordReady } from "./methods";
 
-/** Starts sign-in with one provider through the library and sends the browser there. For Discord, a silent attempt asks for nothing on screen and an interactive one asks for consent; Apple and Google always show their own screen. */
+/** Starts sign-in with one provider through the library and sends the browser there. For Discord, a silent attempt asks for nothing on screen and an interactive one asks for consent, as every sign-in from an installed app does; Apple and Google always show their own screen. */
 export async function startProvider(
   request: Request,
   env: Env,
@@ -57,6 +56,8 @@ export async function startProvider(
     (!pending || pending.approved || pending.next !== next)
   )
     return accessPage(request, env, "expired", 400);
+  // An installed app always shows Discord's approval screen.
+  const ask = interactive || Boolean(pending);
   // Better Auth round-trips this path inside its provider state.
   const finish = finishPath(pending?.attempt);
   const auth = originOf(url.origin, "auth");
@@ -77,9 +78,7 @@ export async function startProvider(
           errorCallbackURL: finish,
           disableRedirect: true,
           additionalParams:
-            method === "discord" && interactive
-              ? { prompt: "consent" }
-              : undefined,
+            method === "discord" && ask ? { prompt: "consent" } : undefined,
         }),
       }),
     )
@@ -104,16 +103,11 @@ export async function startProvider(
     response.headers.append("Set-Cookie", value);
   const login = await signCookie(
     {
-      silent: method === "discord" && !interactive,
+      silent: method === "discord" && !ask,
       method,
       next,
       expires: Date.now() + LOGIN_SECONDS * 1000,
-      ...(pending
-        ? {
-            sheet: pending.attempt,
-            state: new URL(target).searchParams.get("state"),
-          }
-        : {}),
+      ...(pending ? { sheet: pending.attempt } : {}),
     },
     env.SESSION_SECRET,
   );
@@ -132,17 +126,10 @@ export async function discordCallback(
   const url = new URL(request.url);
   if (RETRY_ERRORS.includes(url.searchParams.get("error") ?? "")) {
     const login = await readLogin(request, env);
-    if (
-      login?.silent &&
-      (!login.sheet ||
-        (login.state &&
-          url.searchParams.getAll("state").length === 1 &&
-          url.searchParams.get("state") === login.state))
-    ) {
+    if (login?.silent) {
       const retry = new URL("/auth/discord", url.origin);
       retry.searchParams.set("interactive", "1");
       retry.searchParams.set("next", login.next);
-      if (login.sheet) retry.searchParams.set("sheet", login.sheet);
       return Response.redirect(retry.toString(), 302);
     }
   }

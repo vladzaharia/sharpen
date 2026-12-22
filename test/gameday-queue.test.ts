@@ -735,12 +735,15 @@ function gameday(
     name: "sharpen-queue:gameday:guild:alice",
     post: (payload, opId) =>
       sendFresh(
-        () => {
-          const send = () => server.post(payload, opId, game.csrf);
-          return options.wire ? options.wire(send, opId) : send();
-        },
+        "alice",
+        { csrf: game.csrf, viewer: { discordId: "alice" } },
         async () => {
           game = { ...game, csrf: server.token };
+          return { csrf: game.csrf, viewer: { discordId: "alice" } };
+        },
+        (csrf) => {
+          const send = () => server.post(payload, opId, csrf);
+          return options.wire ? options.wire(send, opId) : send();
         },
       ),
     online: () => online,
@@ -1520,5 +1523,58 @@ describe("a publish held for an answer in conflict", () => {
     expect(calls).toEqual(["availability-for", "roster-publish"]);
     await second.queue.replay();
     expect(calls).toEqual(["availability-for", "roster-publish"]);
+  });
+});
+
+describe("sending under one person’s session", () => {
+  const read = (discordId: string, csrf = "token") => ({
+    csrf,
+    viewer: { discordId },
+  });
+  const stale = Object.assign(new Error("Refresh and try again."), {
+    code: "stale-page",
+  });
+  const sender = () => {
+    const tokens: string[] = [];
+    return {
+      tokens,
+      attempt: async (csrf: string) => void tokens.push(csrf),
+    };
+  };
+
+  it("sends with the token of the read that names the owner", async () => {
+    const { tokens, attempt } = sender();
+    await sendFresh("alice", read("alice"), async () => undefined, attempt);
+    expect(tokens).toEqual(["token"]);
+  });
+
+  it.each([
+    ["names somebody else", "alice", read("bob")],
+    ["names nobody", "alice", { csrf: "token" }],
+    ["has no token", "alice", read("alice", "")],
+    ["is missing", "alice", undefined],
+    ["has no owner to match", "", read("")],
+  ])("sends nothing when the read %s", async (_case, owner, current) => {
+    const { tokens, attempt } = sender();
+    await expect(
+      sendFresh(owner, current, async () => current, attempt),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(tokens).toEqual([]);
+  });
+
+  it("compares again before the retry", async () => {
+    const tokens: string[] = [];
+    await expect(
+      sendFresh(
+        "alice",
+        read("alice"),
+        async () => read("bob", "theirs"),
+        async (csrf) => {
+          tokens.push(csrf);
+          throw stale;
+        },
+      ),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(tokens).toEqual(["token"]);
   });
 });

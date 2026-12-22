@@ -459,32 +459,44 @@ describe("sign-in from the installed apps", () => {
     expect(await count("session")).toBe(1);
   });
 
-  it("keeps the same Rally attempt through the interactive retry without exposing app state", async () => {
+  it.each(["stride", "rally"] as const)(
+    "%s always shows Discord’s approval screen, while the website does not",
+    async (app) => {
+      const sheet = await startSheet(app, { via: "/auth/discord" });
+      const launch = await visit(sheet.result.headers.get("Location") ?? "", {
+        headers: { Cookie: sheetJar(sheet) },
+      });
+      expect(params(launch).get("prompt")).toBe("consent");
+      // There is no quieter attempt behind it to fall back from.
+      const refused = await visit(
+        `/auth/callback/discord?error=consent_required&state=${params(launch).get("state")}`,
+        { headers: { Cookie: jar("", sheet.result, launch) } },
+      );
+      expect(refused.headers.get("Location")).not.toContain("interactive=1");
+      const web = await visit(
+        `/auth/discord?next=${encodeURIComponent(sheet.next)}`,
+        { headers: NAVIGATION },
+      );
+      expect(params(web).get("prompt")).toBe("none");
+    },
+  );
+
+  it("completes a Rally sheet on the first approval without exposing app state", async () => {
     const sheet = await startSheet("rally");
     const launch = sheet.result.headers.get("Location") ?? "";
     const initial = await visit(launch, {
       headers: { Cookie: sheetJar(sheet) },
     });
-    const consent = await visit(
-      `/auth/callback/discord?error=consent_required&state=${params(initial).get("state")}`,
-      { headers: { Cookie: jar("", sheet.result, initial) } },
-    );
-    expect(params(consent).get("sheet")).toBe(attemptOf(sheet));
-    expect(params(consent).get("interactive")).toBe("1");
-    const retry = await visit(consent.headers.get("Location") ?? "", {
-      headers: { Cookie: jar("", sheet.result, initial) },
-    });
-    expect(params(retry).get("prompt")).toBe("consent");
-    expect(retry.headers.get("Location")).not.toContain(sheet.state);
-    expect(retry.headers.get("Location")).not.toContain(attemptOf(sheet));
+    expect(initial.headers.get("Location")).not.toContain(sheet.state);
+    expect(initial.headers.get("Location")).not.toContain(attemptOf(sheet));
     fakeDiscord(outbound, { id: userId, username: "Skater" });
     const callback = await visit(
-      `/auth/callback/discord?code=c&state=${params(retry).get("state")}`,
-      { headers: { Cookie: jar("", sheet.result, initial, retry) } },
+      `/auth/callback/discord?code=c&state=${params(initial).get("state")}`,
+      { headers: { Cookie: jar("", sheet.result, initial) } },
     );
     const finish = await visit(callback.headers.get("Location") ?? "", {
       headers: {
-        Cookie: jar("", sheet.result, initial, retry, callback),
+        Cookie: jar("", sheet.result, initial, callback),
         ...NAVIGATION,
       },
     });

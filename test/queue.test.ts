@@ -11,7 +11,9 @@ import {
   loadOps,
   MAX_AGE,
   memoryStore,
+  moveQueue,
   type Op,
+  ownsQueue,
   type QueueStore,
 } from "../web/apps/queue-store";
 
@@ -497,5 +499,73 @@ describe("offline queue controller", () => {
     ]);
     expect(t.signals[1]?.aborted).toBe(false);
     expect(await t.store.list("q")).toEqual([]);
+  });
+});
+
+describe("whose queued changes a device keeps", () => {
+  const viewer = { discordId: "d1", personId: "p1" };
+  const mine = [
+    "sharpen-queue:gameday:g:d1",
+    "sharpen-queue:gameday:g:d1:review",
+    "sharpen-queue:gameday:other:d1:sync:t",
+    "sharpen-queue:gameday-events:g:d1",
+    "sharpen-queue:gameday-announcements:g:d1:p1",
+    "sharpen-queue:gameday-subs:g:discord:d1",
+    "sharpen-queue:gameday-subs:g:p1",
+    // Nobody's name on it, or a person id that only its own server can place.
+    "sharpen-queue:gameday-subs:g:",
+    "sharpen-queue:gameday-subs:other:p9",
+  ];
+  const theirs = [
+    "sharpen-queue:gameday:g:d2",
+    "sharpen-queue:gameday:g:d2:remove:p1",
+    "sharpen-queue:gameday:other:d2:waitlist",
+    "sharpen-queue:gameday-announcements:g:d2:p1",
+    "sharpen-queue:gameday-subs:g:discord:d2",
+    "sharpen-queue:gameday-subs:g:p2",
+  ];
+  const owns = (name: string) => ownsQueue(name, "g", viewer);
+
+  it("tells the viewer’s queues from another person’s", () => {
+    expect(mine.filter((name) => !owns(name))).toEqual([]);
+    expect(theirs.filter(owns)).toEqual([]);
+  });
+
+  it.each([
+    ["in memory", memoryStore],
+    ["without a database", indexedDbStore],
+  ])(
+    "removes another person’s records and expired ones %s",
+    async (_, make) => {
+      const store = make();
+      const now = MAX_AGE * 2;
+      for (const name of [...mine, ...theirs])
+        await store.append(name, op(name, now));
+      await store.append("sharpen-queue:gameday:g:d1", op("old", 0));
+      await store.purge(owns, now);
+      for (const name of mine)
+        expect(ids(await store.list(name))).toEqual([name]);
+      for (const name of theirs) expect(await store.list(name)).toEqual([]);
+    },
+  );
+
+  it("leaves an expired record to its own queue when nobody else is there", async () => {
+    const store = memoryStore();
+    await store.append("sharpen-queue:gameday:g:d1", op("old", 0));
+    await store.purge(owns, MAX_AGE * 2);
+    expect(ids(await store.list("sharpen-queue:gameday:g:d1"))).toEqual([
+      "old",
+    ]);
+  });
+
+  it("moves a queue to another name in order", async () => {
+    const store = memoryStore();
+    await store.append("to", op("1", 1000));
+    await store.append("from", op("2", 2000));
+    await store.append("from", { ...op("3", 3000), sent: true });
+    await moveQueue(store, "from", "to");
+    expect(await store.list("from")).toEqual([]);
+    expect(ids(await store.list("to"))).toEqual(["1", "2", "3"]);
+    expect((await store.list("to"))[2]?.sent).toBe(true);
   });
 });
