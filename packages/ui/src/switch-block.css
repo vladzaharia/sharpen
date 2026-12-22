@@ -154,6 +154,7 @@
   /* The lever: heavy, cut, with a check when it is on. In calm it is as
      small as the switch in a row. */
   .ui-switch-block__lever {
+    --track: var(--word);
     --way: calc(24px + var(--lip, 1) * 8px);
     position: relative;
     flex: none;
@@ -168,8 +169,12 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: currentcolor;
+    background: var(--track);
     opacity: 0.2;
+    /* Its groove stays dark while there is still paint under it. */
+    transition:
+      background-color 0s 120ms,
+      opacity 0s 120ms;
   }
   .ui-switch-block__lever > span {
     position: absolute;
@@ -194,9 +199,11 @@
     translate: var(--way) 0;
   }
   .ui-switch-block [data-on]:not([data-waits]) .ui-switch-block__lever {
+    --track: var(--on);
     color: var(--on);
     &::before {
       opacity: calc(1 - var(--lip, 1) * 0.12);
+      transition: none;
     }
     & > span {
       background: var(--block);
@@ -393,7 +400,7 @@
 
   /* One name over a half for each team: one slope runs through them, and
      in calm no line parts the name from what it names. */
-  .ui-switch-block__face:has(+ .ui-switch-block__halves) {
+  .ui-switch-block:is(fieldset) > .ui-switch-block__face {
     border-block-end: 0;
   }
   .ui-switch-block__halves {
@@ -472,6 +479,7 @@
     .ui-switch-block__face::before,
     .ui-switch-block__half::before,
     .ui-switch-block [data-on]::before,
+    .ui-switch-block__lever::before,
     .ui-switch-block__lever > span,
     .ui-switch-block__number > svg {
       transition: none;

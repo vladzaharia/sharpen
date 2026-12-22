@@ -44,10 +44,10 @@
     overflow: hidden;
     position: absolute;
     /* Over the button's border as well, so all of it can be pressed. */
-    inset: -1px;
-    inline-size: calc(100% + 2px);
+    inset: -2px;
+    inline-size: calc(100% + 4px);
     max-inline-size: none;
-    block-size: calc(100% + 2px);
+    block-size: calc(100% + 4px);
     min-inline-size: 0;
     opacity: 0;
     cursor: pointer;
