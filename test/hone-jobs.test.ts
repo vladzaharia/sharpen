@@ -2790,7 +2790,11 @@ describe("Team film lifecycle", () => {
       update(q.jobId, {
         action: "failed",
         ...(error
-          ? { error, usage: { ...emptyUsage(), openaiMicros: 500 } }
+          ? {
+              error,
+              uncertain: false,
+              usage: { ...emptyUsage(), openaiMicros: 500 },
+            }
           : { uncertain: true }),
       });
       expect(
@@ -2822,15 +2826,17 @@ describe("Team film lifecycle", () => {
     }));
 
   it.each(
-    [
-      ["a broken link", "UPDATE games SET opponent='East' WHERE id='game'"],
-      ["a lost goalie number", "UPDATE hone_numbers SET goalie=0"],
-      ["a dispute", "UPDATE hone_numbers SET disputed=1"],
+    (
       [
-        "a block",
-        "INSERT OR IGNORE INTO people(id) VALUES('coach'); INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs; INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a'); INSERT OR IGNORE INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs",
-      ],
-    ].flatMap(([name, change]) =>
+        ["a broken link", "UPDATE games SET opponent='East' WHERE id='game'"],
+        ["a lost goalie number", "UPDATE hone_numbers SET goalie=0"],
+        ["a dispute", "UPDATE hone_numbers SET disputed=1"],
+        [
+          "a block",
+          "INSERT OR IGNORE INTO people(id) VALUES('coach'); INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs; INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a'); INSERT OR IGNORE INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs",
+        ],
+      ] as [string, string][]
+    ).flatMap(([name, change]) =>
       [false, true].map((uncertain) => ({ name, change, uncertain })),
     ),
   )(
