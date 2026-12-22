@@ -60,22 +60,82 @@ const PARSERS: Record<string, (html: string) => unknown> = {
   text: htmlText,
 };
 
+/** A team block of the header a preview and a summary open with. */
+const block = (inner: string) => `<div class="col col_1">${inner}</div>`;
+const team = (id: number, name: string) =>
+  block(`<a href="/team/${id}/home?season=1"></a><h1>${name}</h1>`);
+const HEADER = `${team(1, "Owls")}${block("vs")}${team(2, "Pigeons")}<script>document.title="Pigeons vs. Owls - x"</script>`;
+
+/** What a page must hold before its parser reads the rest of it. */
+const PAGES: Record<string, (body: string) => string> = {
+  preview: (body) => `${HEADER}${body}`,
+  summary: (body) =>
+    `${HEADER}<h1>SCORING SUMMARY</h1><div class="bg-secondary">1st</div><div class="row mb-3">${body}<h1>PENALTY SUMMARY</h1><div class="bg-secondary">1st</div><div class="row mb-3">${body}`,
+  scoresheet: (body) => `<tr><td>HOME TEAM</td></tr>${body}`,
+  teamStats: (body) => `<h1>Owls Players</h1><table>${body}</table>`,
+};
+
+/** The characters the patterns were run over while reading. */
+function work(read: () => unknown): number {
+  let steps = 0;
+  const { exec } = RegExp.prototype;
+  const { replace } = String.prototype;
+  vi.spyOn(RegExp.prototype, "exec").mockImplementation(function (
+    this: RegExp,
+    text: string,
+  ) {
+    const from = this.lastIndex;
+    const found = exec.call(this, text);
+    // A sticky pattern that fails has looked at one place, not at the rest of the text.
+    if (found || !this.sticky)
+      steps += Math.max(0, (found ? this.lastIndex : text.length) - from);
+    return found;
+  });
+  vi.spyOn(String.prototype, "replace").mockImplementation(function (
+    this: string,
+    ...args: unknown[]
+  ) {
+    steps += this.length;
+    return Reflect.apply(replace, this, args);
+  });
+  try {
+    read();
+  } catch {
+    // A page that is not what it should be may be refused.
+  } finally {
+    vi.restoreAllMocks();
+  }
+  return steps;
+}
+
 describe("reading a page takes time in proportion to it", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  // Pages this long finish at once when every search goes on from the last one. A reading that starts over at each
-  // unfinished tag needs billions of steps here and runs out of the test's time.
-  it.each(Object.entries(PARSERS))("%s", (_name, parse) => {
+  it("reaches past what each guarded parser asks for", () => {
+    expect(parsePreview(PAGES.preview?.("") ?? "").teams).toHaveLength(2);
+    expect(parseSummary(PAGES.summary?.("") ?? "").teams).toHaveLength(2);
+  });
+
+  // A reading that starts over at each unfinished tag does four times the work on a page twice as long.
+  it.each(Object.entries(PARSERS))("%s", (name, parse) => {
+    const wrap = PAGES[name] ?? ((body: string) => body);
     for (const piece of UNFINISHED) {
-      const page = piece.repeat(Math.ceil(400_000 / piece.length));
-      try {
-        parse(page);
-      } catch {
-        // A page that is not what it should be may be refused.
-      }
+      const of = (length: number) =>
+        work(() => parse(wrap(piece.repeat(Math.ceil(length / piece.length)))));
+      expect(of(40_000), piece).toBeLessThanOrEqual(of(20_000) * 2.5 + 20_000);
     }
+  });
+
+  it("reads a period bar once, however many cards follow it", () => {
+    const of = (n: number) =>
+      work(() =>
+        parseSummary(
+          `${HEADER}<h1>SCORING SUMMARY</h1><div class="bg-secondary">${"1st ".repeat(n)}</div>${'<div class="row mb-3">x</div>'.repeat(n)}`,
+        ),
+      );
+    expect(of(800)).toBeLessThanOrEqual(of(400) * 2.5 + 20_000);
   });
 
   it("searches rows and cells once over, however many there are", () => {

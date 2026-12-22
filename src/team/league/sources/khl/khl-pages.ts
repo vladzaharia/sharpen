@@ -333,8 +333,9 @@ function cards(section: string): { period: string; card: string }[] {
   bars.forEach((bar, i) => {
     const end = bars[i + 1]?.index ?? section.length;
     const chunk = section.slice(bar.close, end);
+    const period = pageText(bar.inner);
     for (const card of chunk.split('<div class="row mb-3">').slice(1)) {
-      out.push({ period: pageText(bar.inner), card });
+      out.push({ period, card });
     }
   });
   return out;
