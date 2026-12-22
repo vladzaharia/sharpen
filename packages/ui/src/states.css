@@ -1,13 +1,14 @@
 @layer components {
   .empty {
-    color: var(--muted);
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: var(--space-sm);
+    gap: 14px;
     min-block-size: var(--control-height);
     padding-block: 0.25rem;
+    color: var(--muted);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .empty > .actions {
     max-inline-size: 100%;
@@ -18,31 +19,86 @@
     color: var(--ink);
     font-size: var(--text-md);
   }
+  .empty--poster {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-block: 32px;
+  }
+  .empty--poster > p,
+  p.empty--poster {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-stretch: 62%;
+    font-weight: 900;
+    font-size: calc(var(--t-title, 1.75rem) * 2);
+    line-height: 0.95;
+    text-wrap: balance;
+  }
+  /* The line follows the cut, and makes its own room for the climb. */
   .failure {
+    container-type: inline-size;
+    inline-size: 100%;
+    max-inline-size: 40rem;
+  }
+  .failure__line {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    padding: 0.5rem 0.5rem 0.5rem 0.8rem;
-    border-radius: var(--radius-control);
-    background: var(--tone-error);
-    color: var(--danger);
-    min-block-size: calc(var(--control-height) + 1rem);
+    gap: 6px 10px;
+    min-block-size: var(--control-height);
+    margin-block: calc(100cqi * var(--tan, 0) + 4px) 12px;
+    padding: 4px 12px;
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
-  .failure > p {
-    flex: 1 1 12rem;
+  .failure__line > svg {
+    flex: none;
+    color: var(--danger);
+  }
+  .failure[data-offline] .failure__line > svg {
+    color: var(--warning);
+  }
+  .failure__line > p {
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .failure__since {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .failure .button {
     flex: none;
   }
   .pending {
-    color: var(--muted);
-    display: flex;
-    gap: var(--space-sm);
-    align-items: center;
+    display: grid;
+    gap: 8px;
+    align-content: center;
+    min-inline-size: min(100%, 8rem);
+    min-block-size: var(--control-height);
   }
   .pending--page {
-    min-block-size: 6rem;
+    align-content: start;
+    min-block-size: 16rem;
+  }
+  .pending__title,
+  .pending__row {
+    display: block;
+    block-size: 20px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.14;
+  }
+  .pending__title {
+    block-size: 32px;
+    inline-size: min(100%, 12rem);
+  }
+  .pending--page > .pending__row {
+    block-size: 56px;
   }
   .in-flight {
     display: inline-flex;
@@ -66,7 +122,11 @@
     background: var(--tone-error);
   }
   .notice {
-    padding: 0.6rem 0.8rem;
+    display: block;
+    min-block-size: 44px;
+    padding: 0.7rem 0.8rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
     border-radius: var(--radius-control);
     border-inline-start: 3px solid currentColor;
   }
@@ -87,9 +147,6 @@
     overflow-wrap: anywhere;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .pending > svg {
-      animation: sharpen-in-flight-turn var(--motion-spin) 20;
-    }
     .in-flight > svg {
       animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
@@ -98,9 +155,14 @@
     }
   }
   @media (forced-colors: active) {
+    .pending__title,
+    .pending__row {
+      forced-color-adjust: none;
+      background: GrayText;
+    }
     .warning,
     .notice,
-    .failure {
+    .failure__line {
       border: 1px solid currentColor;
     }
   }

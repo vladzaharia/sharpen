@@ -1,5 +1,5 @@
-import { RotateCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { CircleAlert, RotateCw, WifiOff } from "lucide-react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
 import { useInlineFailure } from "./toast.js";
@@ -22,12 +22,21 @@ export function Notice({
   );
 }
 
-/** `page` reserves room for a page-level load so the page does not jump when it arrives; inline loads reserve nothing. */
+/** Ghosts where the content will be, for the first load only: with content on
+ * the screen, keep it. `page` has the shape of a page, so nothing jumps. */
 export function Pending({ page }: { page?: boolean }) {
   return (
-    <p className={page ? "pending pending--page" : "pending"} role="status">
-      <RotateCw size={16} aria-hidden /> Loading…
-    </p>
+    <div
+      className={page ? "pending pending--page" : "pending"}
+      role="status"
+      aria-busy="true"
+    >
+      <span className="sr-only">Loading…</span>
+      {page && <span className="pending__title" aria-hidden="true" />}
+      {(page ? ["a", "b", "c"] : ["a"]).map((row) => (
+        <span className="pending__row" aria-hidden="true" key={row} />
+      ))}
+    </div>
   );
 }
 
@@ -40,42 +49,76 @@ export function InFlight({ children }: { children: ReactNode }) {
   );
 }
 
+function onSignal(change: () => void) {
+  addEventListener("online", change);
+  addEventListener("offline", change);
+  return () => {
+    removeEventListener("online", change);
+    removeEventListener("offline", change);
+  };
+}
+
+/** One line above what is there, never in its place. Without a signal it says
+ * that instead of the error. */
 export function Failure({
   error,
   retry,
   action,
+  since,
 }: {
   error: Error;
   retry?: () => void;
   action?: ReactNode;
+  /** When what is on the screen was last read, such as "5:20 PM". */
+  since?: string;
 }) {
+  const online = useSyncExternalStore(
+    onSignal,
+    () => navigator.onLine,
+    () => true,
+  );
+  const message = online ? error.message : "No signal";
   useInlineFailure(error.message);
+  const Sign = online ? CircleAlert : WifiOff;
   return (
-    <div className="failure" role="alert">
-      <p>{error.message}</p>
-      {action ??
-        (retry && (
-          <Button onClick={retry}>
-            <RotateCw size={16} aria-hidden /> Retry
-          </Button>
-        ))}
+    <div className="failure" role="alert" data-offline={!online || undefined}>
+      <div className="failure__line">
+        <Sign size={20} aria-hidden />
+        <p>
+          {message}
+          {since && (
+            <span className="failure__since">Last updated {since}</span>
+          )}
+        </p>
+        {action ??
+          (retry && (
+            <Button onClick={retry}>
+              <RotateCw size={16} aria-hidden /> Retry
+            </Button>
+          ))}
+      </div>
     </div>
   );
 }
 
+/** One line that states the fact, with what the reader can do about it.
+ * `poster` is for a whole page with nothing on it. */
 export function Empty({
   children,
   action,
   heading,
+  poster,
 }: {
   children: ReactNode;
   action?: ReactNode;
   /** Names the content when the fact alone does not. */
   heading?: ReactNode;
+  poster?: boolean;
 }) {
-  if (!action && !heading) return <p className="empty">{children}</p>;
+  const className = poster ? "empty empty--poster" : "empty";
+  if (!action && !heading) return <p className={className}>{children}</p>;
   return (
-    <div className="empty">
+    <div className={className}>
       {heading && <h3>{heading}</h3>}
       <p>{children}</p>
       {action && <div className="actions">{action}</div>}

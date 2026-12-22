@@ -77,9 +77,10 @@ export const examples = [
         "All props are optional. Pass number, size (JerseySize of 24, 32, 40, 44, 48 or 92), variant (JerseyVariant of default, me or gap) and rollCall (RollCall of notMarked, here, late, noShow or excused).",
       Badge:
         "Pass the exception or outcome as children. Choose any Tone for tone and an optional neutral, warning or danger fill.",
-      Pending: "Set page to reserve space for a page load.",
+      Pending:
+        "For a first load only. Set page for ghosts in the shape of a page. Keep what is already shown.",
       Empty:
-        "State the fact as children. Include a heading or action when useful.",
+        "State the fact as children, in one line. Include an action the reader can take, a heading when needed, and poster for a page with nothing on it.",
     },
     types: {
       JerseySize: "Choose 24, 32, 40, 44, 48 or 92 pixels.",
