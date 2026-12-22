@@ -183,8 +183,7 @@ export async function run(h, size) {
   await back("Back to Settings");
   await settings.waitFor();
   // Back returns the keyboard to what was pressed; a link forward, to the page's name.
-  if (size[0] === "phone")
-    await page.locator(".rulebook-link:focus").waitFor();
+  if (size[0] === "phone") await page.locator(".rulebook-link:focus").waitFor();
   else await page.locator("h1:focus, a:focus").waitFor();
 
   // Leave the rulebook link shareable, then return to the same game and step.

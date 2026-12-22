@@ -143,10 +143,7 @@ export async function run(h, size) {
       .getByText(/^In \d+ min$/)
       .waitFor();
     await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
-    assert.deepEqual(
-      await placed(t.page.locator(".gd-roll-filters")),
-      top,
-    );
+    assert.deepEqual(await placed(t.page.locator(".gd-roll-filters")), top);
     await noOverflow(t, "elig-roll");
     await shot(t, "elig-roll");
     await t.context.close();
