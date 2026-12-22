@@ -2726,7 +2726,12 @@ export class Workshop extends DurableObject<Env> {
   ): Promise<HoneReply> {
     if (this.review || ticket.guildId !== this.serverIdOrNull())
       return { state: "missing" };
-    const active = !this.teamOff() && !this.suspended();
+    const off = !!this.teamOff();
+    const suspended = this.suspended();
+    const active = !off && !suspended;
+    // The administrator's switch is the team's own change; a broken module or a paused server is not.
+    const switchedOff =
+      off && !suspended && !teamBroken({ storage: this.ctx.storage });
     const result = commitReceipt(
       this.ctx.storage,
       ticket,
@@ -2734,6 +2739,7 @@ export class Workshop extends DurableObject<Env> {
       Math.floor(Date.now() / 1000),
       active,
       update,
+      switchedOff,
     );
     if (
       (result.state === "complete" &&

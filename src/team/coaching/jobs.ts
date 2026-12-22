@@ -79,6 +79,7 @@ type Job = {
   away_ref: string;
   our_side: "home" | "away" | null;
   level: RunRequest["level"];
+  team_changed?: number;
 };
 export type Ticket = { guildId: string; teamId: string; id: string };
 export type Dispatch = VideoDispatch & {
@@ -428,17 +429,6 @@ const paidWork = (usage?: BudgetUsage) =>
   !!usage &&
   usage.openaiMicros + usage.anthropicMicros + usage.recordingMicros > 0;
 
-function meteredUsage(sql: Sql, teamId: string, jobId: string) {
-  const metered = sql
-    .exec<{ metered: string | null }>(
-      "SELECT metered FROM hone_budget_jobs WHERE team_id=? AND job_id=?",
-      teamId,
-      jobId,
-    )
-    .toArray()[0]?.metered;
-  return metered ? (JSON.parse(metered) as BudgetUsage) : undefined;
-}
-
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
 export function commitReceipt(
@@ -448,10 +438,20 @@ export function commitReceipt(
   now: number,
   enabled: boolean,
   update: Update,
+  switchedOff = false,
 ): Reply {
   const commit = (receipt: Update) =>
     storage.transactionSync(() =>
-      lifecycle(storage.sql, ticket, env, now, enabled, receipt, storage),
+      lifecycle(
+        storage.sql,
+        ticket,
+        env,
+        now,
+        enabled,
+        receipt,
+        storage,
+        switchedOff,
+      ),
     );
   try {
     return commit(update);
@@ -514,6 +514,7 @@ export function lifecycle(
   enabled: boolean,
   update: Update,
   storage?: DurableObjectStorage,
+  switchedOff = false,
 ): Reply {
   const j = sql
     .exec<Job>(
@@ -542,14 +543,20 @@ export function lifecycle(
   // The one rule for credits on every ending. A review is charged when it is
   // delivered, or when paid provider work is withheld because the team changed
   // something during the run. Provider and server failures give credits back.
+  // A change seen once still counts after the team puts it back.
   const changed =
-    !unchanged || (settings.honePlusGranted && !settings.honePlusEnabled);
-  const settle = (delivered: boolean, usage?: BudgetUsage) =>
+    !!j.team_changed ||
+    switchedOff ||
+    !unchanged ||
+    (settings.honePlusGranted && !settings.honePlusEnabled);
+  if (changed && !j.team_changed && j.state === "running")
+    sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
+  const settle = (delivered: boolean, paid = false) =>
     settleCredits(
       sql,
       t.teamId,
       filmReference(j.id),
-      delivered || (changed && paidWork(usage)),
+      delivered || (changed && paid),
       now,
     );
   const active =
@@ -614,8 +621,8 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
-    // Without a final receipt, the last checkpoint says whether work was paid.
-    settle(false, update.usage ?? meteredUsage(sql, t.teamId, j.id));
+    // Without a confirmed cost, the provider work may already be paid for.
+    settle(false, uncertain || paidWork(update.usage));
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -710,7 +717,7 @@ export function lifecycle(
     },
     now,
   );
-  settle(usable, result.usage);
+  settle(usable, paidWork(result.usage));
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

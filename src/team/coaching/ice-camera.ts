@@ -20,7 +20,7 @@ function snapshot({
   return { id, kind, startsAt, endsAt, venue, surface };
 }
 
-export const UNCONFIRMED_GOALIE = "A Captain can confirm you as a goalie.";
+export const UNCONFIRMED_GOALIE = "Ask a Captain to upload your clip.";
 
 // Team credits follow a goalie position someone else set. A player's own
 // answer alone reads "self".

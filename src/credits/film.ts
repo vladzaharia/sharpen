@@ -88,11 +88,9 @@ export function checkFilmCredits(
   if (!who.staff && !charge.userId && charge.amount > balance.available)
     throw new InputError("There aren’t enough team credits for this video.");
   checkCredits(balance, charge.amount, charge.userId !== null);
-  if (
-    !who.staff &&
-    !charge.userId &&
-    playerDay(sql, who) + charge.amount > PLAYER_DAILY_CREDITS
-  )
+  // The day's first video goes through at any length: one long clip costs more than the share.
+  const spent = who.staff || charge.userId ? 0 : playerDay(sql, who);
+  if (spent && spent + charge.amount > PLAYER_DAILY_CREDITS)
     throw new InputError("You’ve used your share of team credits for today.");
   if (commit && !reserveCredits(sql, charge, who.now))
     throw new InputError("This review has already been requested.");

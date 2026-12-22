@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { checkFilmCredits } from "../src/credits/film";
 import {
   creditBalance,
   reserveCredits,
@@ -1585,7 +1586,7 @@ describe("Behind-net reviews", () => {
       );
     }));
 
-  it("asks a Captain to confirm a goalie who only set the position themselves", () =>
+  it("sends a goalie who only set the position themselves to a Captain", () =>
     run(async (storage) => {
       const { sql } = storage;
       const { submit } = setup(storage);
@@ -1595,7 +1596,7 @@ describe("Behind-net reviews", () => {
         "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
       );
       await expect(submit(goalie)).rejects.toThrow(
-        /^A Captain can confirm you as a goalie\.$/,
+        /^Ask a Captain to upload your clip\.$/,
       );
       sql.exec("UPDATE player_kinds SET source='ca'");
       expect(await submit(goalie)).toMatchObject({
@@ -1615,6 +1616,20 @@ describe("Behind-net reviews", () => {
       );
       sql.exec("UPDATE credit_entries SET created_at=created_at-86400");
       await staged(goalie, later);
+    }));
+
+  it("lets one long video through on a day with nothing spent", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const long = {
+        teamId,
+        userId: null,
+        reference: "hone:long",
+        feature: "goalie" as const,
+        amount: 36,
+      };
+      const who = { teamId, staff: false, userId: goalie.userId, now };
+      expect(() => checkFilmCredits(sql, who, long, false)).not.toThrow();
     }));
 
   it("keeps one player to a share of the team’s uploads", () =>

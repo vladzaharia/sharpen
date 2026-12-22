@@ -2775,6 +2775,95 @@ describe("Team film lifecycle", () => {
       }),
   );
 
+  it.each([
+    ["a delivery refusal that the team then reverted", "disabled"],
+    ["a cost nobody confirmed", undefined],
+  ])("keeps the credits spent after %s", (_, error) =>
+    run(({ sql, reserve, begin, update }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      sql.exec(off);
+      expect(
+        update(q.jobId, { action: "check", delivery: true }).allowed,
+      ).toBe(false);
+      sql.exec("UPDATE team_hone SET plus_enabled=1 WHERE team_id='t'");
+      update(q.jobId, {
+        action: "failed",
+        ...(error
+          ? { error, usage: { ...emptyUsage(), openaiMicros: 500 } }
+          : { uncertain: true }),
+      });
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 15, reserved: 0 });
+    }),
+  );
+
+  it("keeps the credits spent when the Team module is switched off", () =>
+    run(({ sql, storage, reserve, begin }) => {
+      const q = reserve(own()).quote;
+      begin(q.jobId);
+      commitReceipt(
+        storage,
+        { id: q.jobId, guildId, teamId: "t" },
+        runtime,
+        now,
+        false,
+        {
+          action: "failed",
+          uncertain: false,
+          usage: { ...emptyUsage(), openaiMicros: 500 },
+        },
+        true,
+      );
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 15, reserved: 0 });
+    }));
+
+  it.each(
+    [
+    ["a broken link", "UPDATE games SET opponent='East' WHERE id='game'"],
+    ["a lost goalie number", "UPDATE hone_numbers SET goalie=0"],
+    ["a dispute", "UPDATE hone_numbers SET disputed=1"],
+    [
+      "a block",
+      "INSERT OR IGNORE INTO people(id) VALUES('coach'); INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs; INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a'); INSERT OR IGNORE INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs",
+    ],
+  ].flatMap(([name, change]) =>
+      [false, true].map((uncertain) => ({ name, change, uncertain })),
+    ),
+  )("keeps a goalie review’s credits spent after $name, uncertain $uncertain", ({
+    change,
+    uncertain,
+  }) =>
+    run(({ sql, reserve, begin, update }) => {
+        const q = reserve(own()).quote;
+        sql.exec("UPDATE hone_numbers SET goalie=1 WHERE job=?", q.jobId);
+        sql.exec(
+          "UPDATE hone_jobs SET request=json_set(request,'$.goalieCamera',json('{}')) WHERE id=?",
+          q.jobId,
+        );
+        begin(q.jobId);
+        sql.exec(change);
+        update(q.jobId, {
+          action: "failed",
+          uncertain,
+          ...(!uncertain && {
+            usage: { ...emptyUsage(), openaiMicros: 500 },
+          }),
+        });
+        expect(
+          sql
+            .exec(
+              "SELECT state FROM credit_entries WHERE reference=?",
+              `hone:${q.jobId}`,
+            )
+            .toArray(),
+        ).toEqual([{ state: "used" }]);
+    }),
+  );
+
   it("holds a game in place while its review is in progress", () =>
     run(({ sql, tx, reserve, begin, update }) => {
       // Before the game, so only the review stands in the way of a change.
