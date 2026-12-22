@@ -12,7 +12,7 @@ async function checkDialogs(page) {
   const note = page.getByRole("textbox", { name: label });
   for (const [trigger, title, first] of [
     ["Edit note", "Edit note", note],
-    ["Preview", "Ice Owls", button(page, "Close")],
+    ["Preview", "Ice Owls", page.getByRole("heading", { name: "Ice Owls" })],
     ["Reset note", "Reset note?", button(page, "Cancel")],
   ]) {
     const control = button(page, trigger);
@@ -20,6 +20,10 @@ async function checkDialogs(page) {
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.waitFor();
     await focused(page, first);
+    // It slides in, and is measured where it comes to rest.
+    await dialog.evaluate((node) =>
+      Promise.allSettled(node.getAnimations().map((a) => a.finished)),
+    );
     await checkLayout(page);
     await checkGuards(page, "Return to dialog");
     for (const key of ["Shift+Tab", "Tab", "Tab", "Tab", "Tab"]) {

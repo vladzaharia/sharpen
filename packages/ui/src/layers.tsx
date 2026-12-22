@@ -435,7 +435,7 @@ function Layer({
             ref={attach}
             finalFocus={() => {
               const target = opener();
-              if (target) keepFocus(opener);
+              if (target) keepFocus(opener, target);
               return target ?? true;
             }}
             className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}

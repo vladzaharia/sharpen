@@ -79,23 +79,40 @@ export function returnsTo(layer: Element, find: () => HTMLElement | undefined) {
   returns.set(layer, find);
 }
 
-/** For so long after a layer closed, the row it was opened from may still go. */
+/** For so long after a layer closed, the page may still answer to it. */
 const SETTLING = 3000;
-/** Saving often takes the row away a moment after focus went back to it. */
-export function keepFocus(find: () => HTMLElement | undefined) {
+/** Saving often takes the row away a moment after focus went back to it, or
+ * holds its button until the answer is there. Focus was given to `given`. */
+export function keepFocus(
+  find: () => HTMLElement | undefined,
+  given: HTMLElement,
+) {
+  let at = given;
+  const layers = open.length;
   const observer = new MutationObserver(() => {
-    if (document.activeElement !== document.body) return;
+    const { activeElement } = document;
     // Another layer has its own way to find its first control.
-    if (!open.length) find()?.focus({ preventScroll: true });
+    if (open.length > layers) return stop();
+    if (activeElement !== document.body && activeElement !== at) return;
+    const next = find();
+    if (!next || next === activeElement) return;
+    at = next;
+    next.focus({ preventScroll: true });
   });
   const stop = () => {
     observer.disconnect();
     clearTimeout(timer);
     window.removeEventListener("pointerdown", stop, true);
+    window.removeEventListener("keydown", stop, true);
   };
   const timer = setTimeout(stop, SETTLING);
   window.addEventListener("pointerdown", stop, true);
-  observer.observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("keydown", stop, true);
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["disabled", "aria-disabled", "hidden", "inert"],
+  });
 }
 
 /**
