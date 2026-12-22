@@ -73,7 +73,14 @@ function Asked({ data }: { data: Dashboard }) {
     resolve.reset();
     setDecision(next);
   };
-  const offer = (wish: Wish) => stock({ kind: "offer", add: wish.ring.id });
+  /** What opens a hollow for booking: one on offer and empty needs a new ring. */
+  const opening = ({ ring }: Wish) =>
+    ring.enabled
+      ? { label: "Replace ring", run: () => stock({ kind: "replace", ring }) }
+      : {
+          label: `Offer ${cutWords(ring.id)}`,
+          run: () => stock({ kind: "offer", add: ring.id }),
+        };
   const act = (wish: Wish) => {
     const oldest = wish.requests[0];
     return wish.open && oldest ? (
@@ -81,8 +88,8 @@ function Asked({ data }: { data: Dashboard }) {
         Tell {oldest.name}
       </Button>
     ) : (
-      <Button aria-haspopup="dialog" onClick={() => offer(wish)}>
-        Offer {cutWords(wish.ring.id)}
+      <Button aria-haspopup="dialog" onClick={opening(wish).run}>
+        {opening(wish).label}
       </Button>
     );
   };
@@ -175,9 +182,9 @@ function Asked({ data }: { data: Dashboard }) {
             size="big"
             wide
             aria-haspopup="dialog"
-            onClick={() => offer(first)}
+            onClick={opening(first).run}
           >
-            Offer {cutWords(first.ring.id)}
+            {opening(first).label}
           </Button>
         </div>
       </section>
@@ -376,7 +383,6 @@ function Decide({
       confirm={stale ? "Refresh" : dismiss ? "Dismiss" : "Mark done"}
       cancel="Keep it"
       busy={resolve.isPending}
-      error={stale ? null : resolve.error}
       onClose={close}
       onConfirm={() => void settle()}
     >
@@ -406,7 +412,13 @@ function Decide({
           {request.note && <span>{request.note}</span>}
         </p>
       </div>
-      {stale && <Refusal>This request was updated or closed.</Refusal>}
+      {(stale || resolve.error) && (
+        <Refusal>
+          {stale
+            ? "This request was updated or closed."
+            : resolve.error?.message}
+        </Refusal>
+      )}
     </ConfirmDialog>
   );
 }

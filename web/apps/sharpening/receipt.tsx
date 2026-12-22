@@ -5,6 +5,7 @@ import { cycles, WALK_IN } from "../../../src/copy";
 import { clock } from "../../../src/core/game-clock";
 import type { EventRoster, ProfileContext } from "../../client";
 import type { priorWork } from "../../player";
+import { HollowConfirmation } from "../../sharpening";
 import { Task } from "../../shell/side";
 import { inches } from "./bench/art";
 import { useNeedsSignal } from "./bench/context";
@@ -12,8 +13,8 @@ import { Jot } from "./bench/jot";
 import { Ring } from "./bench/ring";
 import type { PairSet } from "./jobs";
 import {
-  FixButton,
   HollowTiles,
+  MainButton,
   NoteField,
   PassStep,
   Said,
@@ -93,6 +94,7 @@ export function ReceiptTask({
 }) {
   const { receipt } = shown;
   const noSignal = useNeedsSignal("Correcting a record needs a signal");
+  const [asking, setAsking] = useState(false);
   return (
     <Task
       title={`${name}’s receipt`}
@@ -192,6 +194,7 @@ export function CorrectTask({
     onDone,
   });
   const noSignal = useNeedsSignal("Correcting a record needs a signal");
+  const [asking, setAsking] = useState(false);
   const { trouble, busy, locked, valid } = fix;
   const cut = receipt.outcome === "sharpened";
   const final = trouble && !trouble.fix;
@@ -210,34 +213,39 @@ export function CorrectTask({
       busy={busy}
       onClose={onBack}
       footer={
-        trouble ? (
-          <>
-            <Said>{trouble.said}</Said>
-            {!final && back}
-            <FixButton
-              trouble={trouble}
-              busy={busy}
-              blocked={noSignal}
-              onBack={onBack}
-            />
-          </>
-        ) : (
-          <>
-            {said && <Said>{said}</Said>}
-            {back}
-            <Button
-              variant="primary"
-              size="big"
-              blocked={noSignal}
-              disabled={locked || (!cut && !valid)}
-              onClick={() => fix.record(cut)}
-            >
-              {cut ? "Not sharpened" : "Sharpened"}
-            </Button>
-          </>
-        )
+        <>
+          {said && <Said>{said}</Said>}
+          {!final && back}
+          <MainButton
+            trouble={trouble}
+            busy={busy}
+            blocked={noSignal}
+            onBack={onBack}
+            label={cut ? "Not sharpened" : "Sharpened"}
+            disabled={locked || (!cut && !valid)}
+            onPress={() =>
+              !cut && fix.changed ? setAsking(true) : fix.record(cut)
+            }
+          />
+        </>
       }
     >
+      {asking && (
+        <HollowConfirmation
+          name={name}
+          number={number}
+          booked={fix.booking?.hollow_id ?? fix.holes.current}
+          actual={fix.hollow}
+          passes={fix.passes}
+          busy={busy}
+          error={null}
+          onConfirm={() => {
+            setAsking(false);
+            fix.record(false);
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
       {final ? (
         <ReceiptBody {...shown} />
       ) : (

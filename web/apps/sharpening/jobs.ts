@@ -237,6 +237,18 @@ export function attemptOf(
   };
 }
 
+/** What goes out. A second try is the first request itself, its id with it. */
+export function requestOf(
+  kept: Attempt | undefined,
+  outcome: Outcome | "hollows",
+  name: string,
+  input: object,
+): { input: object; tried?: Attempt } {
+  if (outcome === "hollows" || "requestId" in input) return { input };
+  const tried = attemptOf(kept, outcome, name, input);
+  return { input: tried.input, tried };
+}
+
 type Skate = {
   user_id: string;
   name: string;

@@ -11,6 +11,7 @@ import {
 } from "../../../src/copy";
 import type { Hollow } from "../../client";
 import { signInUrl } from "../../workspace";
+import { Alert } from "./alert";
 import { inches } from "./bench/art";
 import { nearest } from "./bench/pair";
 import { Ring } from "./bench/ring";
@@ -19,25 +20,38 @@ import type { PairWork, Trouble } from "./pair-work";
 
 /** What went wrong, over the buttons that put it right. */
 export const Said = ({ children }: { children: string }) => (
-  <p className="grind-pair__said" role="alert">
+  <Alert className="grind-pair__said">
     <CircleAlert aria-hidden />
     <strong>{children}</strong>
-  </p>
+  </Alert>
 );
 
-/** The main button while something stands in the way. */
-export function FixButton({
+/**
+ * The main button: the act, or while something stands in the way the one thing
+ * that puts it right. It is one button throughout, so it keeps the focus.
+ */
+export function MainButton({
   trouble,
   busy,
   blocked,
   onBack,
+  label,
+  disabled,
+  onPress,
+  wide,
+  tour,
 }: {
-  trouble: Trouble;
+  trouble?: Trouble;
   busy: boolean;
   blocked?: string;
   onBack: () => void;
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+  wide?: boolean;
+  tour?: string;
 }) {
-  if (trouble.fix === "sign-in")
+  if (trouble?.fix === "sign-in")
     return (
       <a
         className={buttonClass({ variant: "primary", size: "big" })}
@@ -46,16 +60,21 @@ export function FixButton({
         Sign in
       </a>
     );
-  const { label, run } = trouble.fix ?? { label: "Back", run: onBack };
+  const fix = trouble && (trouble.fix || { label: "Back", run: onBack });
+  const off = busy || (!fix && disabled);
   return (
     <Button
       variant="primary"
       size="big"
-      disabled={busy}
-      blocked={trouble.fix && blocked}
-      onClick={run}
+      wide={!fix && wide}
+      data-tour={fix ? undefined : tour}
+      aria-disabled={off || undefined}
+      blocked={trouble && !trouble.fix ? undefined : blocked}
+      onClick={() => {
+        if (!off) (fix ? fix.run : onPress)();
+      }}
     >
-      {label}
+      {fix ? fix.label : label}
     </Button>
   );
 }

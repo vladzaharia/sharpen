@@ -771,7 +771,9 @@ try {
     );
     if (name === "tablet") await page.keyboard.press("Escape");
     else
-      await remaining.getByRole("button", { name: "Refresh", exact: true }).click();
+      await remaining
+        .getByRole("button", { name: "Refresh", exact: true })
+        .click();
     await refreshed;
     await remaining.waitFor({ state: "hidden" });
     await page.locator("main:focus").waitFor();
@@ -806,11 +808,12 @@ try {
       await availability.getByRole("button", { pressed: true }).count(),
       4,
     );
-    await assertTapTargets(
-      availability.getByRole("button", { pressed: true }),
-    );
+    await assertTapTargets(availability.getByRole("button", { pressed: true }));
     await screenshot("availability");
-    const saveOffer = availability.getByRole("button", { name: "Save", exact: true });
+    const saveOffer = availability.getByRole("button", {
+      name: "Save",
+      exact: true,
+    });
     assert.ok(await saveOffer.isDisabled(), "Nothing changed, nothing to save");
     await availability
       .locator('button[aria-pressed="false"]')

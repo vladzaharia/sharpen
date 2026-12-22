@@ -482,26 +482,6 @@
     font-variant-numeric: tabular-nums;
     color: var(--muted);
   }
-  .ring-guide {
-    font-size: var(--text-sm);
-  }
-  .ring-choices {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-    gap: 0.65rem;
-    padding-block: 0.55rem;
-  }
-  .ring-choice {
-    border-radius: var(--radius-control);
-    padding: 0.55rem 0.7rem;
-  }
-  .ring-choice label {
-    min-block-size: var(--control-height);
-  }
-  .ring-guide meter {
-    flex: 1;
-    min-inline-size: 3rem;
-  }
   .hollow-readout {
     display: flex;
     flex-wrap: wrap;
@@ -2363,30 +2343,6 @@
   }
   .disclosure.panel[open] > summary {
     border-block-end: 1px solid var(--line);
-  }
-  .ring-guide {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--muted);
-    min-inline-size: 0;
-  }
-  .ring-choice {
-    display: grid;
-    gap: 0.25rem;
-    cursor: pointer;
-  }
-  .ring-choice:has(:checked) {
-    background: var(--raised);
-  }
-  .ring-choice:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-  .ring-choice input[type="checkbox"] {
-    inline-size: 1.35rem;
-    block-size: 1.35rem;
-    flex: none;
   }
   .modal--confirm .record {
     border: 0;

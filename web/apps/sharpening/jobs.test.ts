@@ -7,6 +7,7 @@ import {
   finishedWork,
   leftPasses,
   passRule,
+  requestOf,
   slotWord,
   walkInJobs,
   wearing,
@@ -156,6 +157,16 @@ describe("what is kept on a pair", () => {
     });
     expect(other.input.requestId).not.toBe(first.input.requestId);
   });
+  it("sends a second try with the first one's id, with or without a kept map", () => {
+    const first = requestOf(undefined, "sharpened", "Kim", { eventId: "s1" });
+    const sent = first.input as { requestId: string };
+    expect(sent.requestId).toBeTruthy();
+    for (const kept of [first.tried, undefined])
+      expect(requestOf(kept, "sharpened", "Kim", sent)).toEqual({
+        input: sent,
+      });
+  });
+
   it("goes back to the usual count when the passes field is emptied", () => {
     expect(leftPasses("", 1)).toBeUndefined();
     expect(leftPasses("05", 1)).toBe("5");

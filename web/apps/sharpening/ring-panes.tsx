@@ -201,6 +201,7 @@ function Save({
   tour?: boolean;
 }) {
   const said = stale ?? error?.message;
+  const off = !stale && (busy || disabled);
   return (
     <div className="grind-rings-page__save">
       {said && <Refusal>{said}</Refusal>}
@@ -208,8 +209,10 @@ function Save({
         variant="primary"
         size="big"
         wide
-        disabled={!stale && (busy || disabled)}
-        onClick={stale ? refresh : onSave}
+        aria-disabled={off || undefined}
+        onClick={() => {
+          if (!off) (stale ? refresh : onSave)();
+        }}
         data-tour={tour ? "availability-save" : undefined}
       >
         {stale ? "Refresh" : error ? "Try again" : label}
@@ -400,12 +403,7 @@ function Scale({ ring }: { ring: Ring }) {
   );
 }
 
-function Remaining({
-  ring,
-  close,
-  data,
-  ...rest
-}: PaneProps & { ring: Ring }) {
+function Remaining({ ring, close, data, ...rest }: PaneProps & { ring: Ring }) {
   const { left, full, held } = life(ring, data.settings);
   const [value, setValue] = useState(String(left));
   const valid = whole(value, 0, full);
@@ -720,7 +718,6 @@ function Replace({
       confirm={stale ? "Refresh" : "Replace ring"}
       cancel="Keep ring"
       busy={busy}
-      error={stale ? null : error}
       onClose={close}
       onConfirm={() =>
         stale
@@ -748,7 +745,7 @@ function Replace({
           <span>cycles, new</span>
         </p>
       </div>
-      {stale && <Refusal>{stale}</Refusal>}
+      {(stale || error) && <Refusal>{stale ?? error?.message}</Refusal>}
     </ConfirmDialog>
   );
 }

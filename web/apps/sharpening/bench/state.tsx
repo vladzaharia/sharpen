@@ -4,6 +4,7 @@ import { Block, Button, Poster } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import type { Job } from "../../../../src/shell/jobs";
 import { Next } from "../../../shell/next";
+import { Alert } from "../alert";
 import type { OtherSession } from "../jobs";
 import { Skate } from "./art";
 import { SessionBody, sessionLook } from "./sessions";
@@ -42,11 +43,11 @@ export function Bare({
 
 export function Fault({ said, fix }: { said: string; fix?: ReactNode }) {
   return (
-    <div className="grind-bench__fault" role="alert">
+    <Alert className="grind-bench__fault">
       <TriangleAlert aria-hidden />
       <strong>{said}</strong>
       {fix}
-    </div>
+    </Alert>
   );
 }
 export const Retry = ({ onClick }: { onClick: () => void }) => (

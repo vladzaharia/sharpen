@@ -17,6 +17,7 @@ import { FrameContext } from "../../shell/frame";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { PageHeading } from "../../ui";
+import { Alert } from "./alert";
 import { life, type Ring } from "./stock";
 
 /** A page under its name on a tab. Outside the frame it has the heading of the old pages. */
@@ -251,9 +252,9 @@ export const whole = (value: string, min: number, max: number) =>
 /** Why a task was not saved, over its button. */
 export function Refusal({ children }: { children: ReactNode }) {
   return (
-    <p className="grind-rings-page__refusal" role="alert">
+    <Alert className="grind-rings-page__refusal">
       <CircleAlert size={20} aria-hidden /> <span>{children}</span>
-    </p>
+    </Alert>
   );
 }
 

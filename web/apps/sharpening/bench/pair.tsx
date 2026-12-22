@@ -529,8 +529,9 @@ export function PairBody({
                 wide
                 className="grind-bench__done"
                 blocked={noSignal}
-                disabled={write.isPending}
+                aria-disabled={write.isPending || undefined}
                 onClick={() => {
+                  if (write.isPending) return;
                   const kept = bench.attempts.get(player);
                   if (kept) void send(kept);
                 }}
@@ -557,8 +558,14 @@ export function PairBody({
                 className="grind-bench__done"
                 data-tour="grind-complete"
                 blocked={noSignal}
-                disabled={locked || !context || !valid || !bench.canWork}
-                onClick={() => (changed ? setLayer("changed") : finish(false))}
+                aria-disabled={
+                  locked || !context || !valid || !bench.canWork || undefined
+                }
+                onClick={() => {
+                  if (locked || !context || !valid || !bench.canWork) return;
+                  if (changed) setLayer("changed");
+                  else finish(false);
+                }}
               >
                 {draft.hollow && draft.hollow !== pair.hollow_id
                   ? `Sharpened at ${inches(hollow)}`

@@ -36,8 +36,8 @@ import { Way } from "./bench/sessions";
 import { dayOf, Holes, recent } from "./holes";
 import type { Attempt, PairSet } from "./jobs";
 import {
-  FixButton,
   HollowTiles,
+  MainButton,
   NoteField,
   PassStep,
   Said,
@@ -137,29 +137,20 @@ export function PairPage({
       busy={busy}
       onClose={onClose}
       footer={
-        trouble ? (
-          <>
-            <Said>{trouble.said}</Said>
-            <FixButton
-              trouble={trouble}
-              busy={busy}
-              blocked={noSignal}
-              onBack={onClose}
-            />
-          </>
-        ) : (
-          <Button
-            variant="primary"
-            size="big"
-            wide
-            data-tour="grind-complete"
+        <>
+          {trouble && <Said>{trouble.said}</Said>}
+          <MainButton
+            trouble={trouble}
+            busy={busy}
             blocked={noSignal}
+            onBack={onClose}
+            label="Sharpened"
+            wide
+            tour="grind-complete"
             disabled={locked || !work.valid || !ready || !work.hollow}
-            onClick={finish}
-          >
-            Sharpened
-          </Button>
-        )
+            onPress={finish}
+          />
+        </>
       }
     >
       <SelectedTours

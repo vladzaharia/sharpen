@@ -1,7 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "../../../packages/ui/src";
 import { type EventRoster, profileQuery } from "../../client";
 import type { WorkTarget } from "../../sharpening";
+import { useWrite } from "../../use-write";
 import { PairWork } from "./pair";
+import { useWorkProfile } from "./player-query";
 
 /** The pair that was scanned, or found by name, over the scanner. */
 export function ScanReview({
@@ -24,14 +27,17 @@ export function ScanReview({
   retry: () => void;
   onDenied: () => void;
   onClose: () => void;
-  onSaved: (message: string, name: string) => void;
+  onSaved: (message: string, name: string, undo?: () => void) => void;
   onNext?: () => void;
 }) {
   const client = useQueryClient();
+  const event = target.kind === "event" ? roster : undefined;
+  const csrf = useWorkProfile(guild, player, event).profile.data?.csrf ?? "";
+  const write = useWrite(guild, csrf, true, "always");
   return (
     <PairWork
       player={player}
-      event={target.kind === "event" ? roster : undefined}
+      event={event}
       stop={
         error
           ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
@@ -45,8 +51,23 @@ export function ScanReview({
       }}
       onClose={onClose}
       onNext={onNext}
-      onDone={(_, said, name) =>
-        onSaved(said === "sharpened" ? "Sharpened." : "Not sharpened.", name)
+      onDone={(_, said, name, completedAt) =>
+        onSaved(
+          said === "sharpened" ? "Sharpened." : "Not sharpened.",
+          name,
+          event && completedAt
+            ? () =>
+                // Not `mutate`: its callbacks are dropped with this pane.
+                void write
+                  .mutateAsync({
+                    action: "profile-undo",
+                    profileId: player,
+                    sessionId: event.id,
+                    completedAt,
+                  })
+                  .catch((error: Error) => toast(error.message, "error"))
+            : undefined,
+        )
       }
     />
   );

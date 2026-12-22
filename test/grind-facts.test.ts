@@ -1,5 +1,5 @@
 import { runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   action,
   admin,
@@ -66,6 +66,8 @@ async function asks(id: string, roles: string[] = []) {
 }
 
 describe("the facts Grind shows", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("gives operators the number and letter of who asks and who is booked", async () => {
     const id = await setup();
     await asks(userId, [teamRole, captainRole]);
@@ -92,13 +94,19 @@ describe("the facts Grind shows", () => {
     expect(asked).not.toHaveProperty("letter", "C");
   });
 
-  it("counts for the menu", async () => {
+  it("counts for the menu, and a reservation leaves ring use unchanged", async () => {
     await setup();
     await asks(userId, [teamRole, captainRole]);
+    const { hollows } = await workshop().sharpenerDashboard(operator);
+    const ring = hollows.find((item) => item.id === "radius-1_2");
+    expect(ring?.cycles_used).toBe(0);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2030-01-08T12:00:00-08:00"));
     expect(await workshop().sharpeningCounts(operator)).toMatchObject({
+      toGo: 1,
       requests: 1,
       ahead: 1,
-      ring: { id: "radius-1_2" },
+      ring: { id: "radius-1_2", left: ring?.cycle_capacity },
     });
   });
 

@@ -330,15 +330,12 @@ async function checkStock({
   const cut = (ring) => ring.label.replace(/["″]$/, "″");
   const stock = by(wide ? "table" : "list", "Rings on offer");
   await stock.getByText("Empty", { exact: true }).waitFor();
-  await (
-    wide
-      ? button(cut(empty), stock)
-      : stock.getByRole("button", { name: new RegExp(`${cut(empty)}.*Empty`) })
+  await (wide
+    ? button(cut(empty), stock)
+    : stock.getByRole("button", { name: new RegExp(`${cut(empty)}.*Empty`) })
   ).tap();
   const details = by("dialog", cut(empty));
-  await details
-    .getByText(`of ${empty.cycle_capacity} cycles left`)
-    .waitFor();
+  await details.getByText(`of ${empty.cycle_capacity} cycles left`).waitFor();
   await button("Replace ring", details).tap();
   const replace = by("dialog", "Replace this ring?");
   await button("Keep ring", replace).tap();

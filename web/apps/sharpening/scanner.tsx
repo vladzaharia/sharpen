@@ -680,10 +680,14 @@ export function ScannerExperience({
           retry={retry}
           onDenied={() => setArmed(false)}
           onClose={dismiss}
-          onSaved={(message, name) => {
+          onSaved={(message, name, undo) => {
             const text = `${name} · ${message}`;
-            if (!armed)
-              toast(text, message === "Not sharpened." ? "neutral" : "success");
+            if (!armed || undo)
+              toast(
+                text,
+                message === "Not sharpened." ? "neutral" : "success",
+                { undo },
+              );
             if (!isCurrent()) return;
             setReceipt(text);
             if (armed) setView({ kind: "idle" });

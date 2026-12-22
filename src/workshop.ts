@@ -525,6 +525,7 @@ import {
   leagueLogoStates,
   retryLogo,
 } from "./team/league/logos";
+import { leagueRoster } from "./team/league/matching";
 import {
   dashboardLink,
   leagueFeatures,
@@ -8933,34 +8934,60 @@ export class Workshop extends DurableObject<Env> {
   private plates(userIds: string[]) {
     const sql = this.ctx.storage.sql;
     const { captainRoleId, alternateRoleId } = this.settings();
-    // The team tables are absent while that module could not migrate.
-    const teams = sql
-      .exec("SELECT 1 FROM sqlite_master WHERE name = 'teams'")
-      .toArray().length
-      ? sql
-          .exec<{ id: string }>(
-            "SELECT id FROM teams WHERE archived_at IS NULL",
+    // No team ranks anyone while Team management is off. The team tables are
+    // absent while that module could not migrate.
+    const teams =
+      teamOn({ storage: this.ctx.storage }) &&
+      sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'teams'").toArray()
+        .length
+        ? sql
+            .exec<{ id: string }>(
+              "SELECT id FROM teams WHERE archived_at IS NULL",
+            )
+            .toArray()
+        : [];
+    // Only a rank role or a set rank can make a letter. Both are read once
+    // here, so everybody else costs no rank read.
+    const set = new Set(
+      teams.length &&
+        sql
+          .exec(
+            "SELECT 1 FROM sqlite_master WHERE name = 'team_rank_overrides'",
           )
-          .toArray()
-      : [];
+          .toArray().length
+        ? sql
+            .exec<{ person_id: string }>(
+              "SELECT person_id FROM team_rank_overrides WHERE rank <> 'player'",
+            )
+            .toArray()
+            .map((row) => row.person_id)
+        : [],
+    );
+    const leading = [captainRoleId, alternateRoleId].filter(Boolean);
+    const onRoster = leagueRoster(sql);
     return new Map(
       [...new Set(userIds)].map((userId) => {
         const worn = sql
-          .exec<{ person_id: string; number: string }>(
-            "SELECT p.id AS person_id, p.number FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?",
+          .exec<{ person_id: string; number: string; roles: string }>(
+            "SELECT p.id AS person_id, p.number, f.roles FROM profiles f JOIN people p ON p.id = f.person_id WHERE f.discord_id = ?",
             userId,
           )
           .toArray()[0];
-        const ranks = worn
-          ? teams.map((team) =>
-              effectiveRank(
-                sql,
-                { captainRoleId, alternateRoleId },
-                worn.person_id,
-                team.id,
-              ),
-            )
-          : [];
+        const held = worn ? (JSON.parse(worn.roles) as string[]) : [];
+        const ranks =
+          worn &&
+          (set.has(worn.person_id) || leading.some((id) => held.includes(id)))
+            ? teams.map((team) =>
+                effectiveRank(
+                  sql,
+                  { captainRoleId, alternateRoleId },
+                  worn.person_id,
+                  team.id,
+                  held,
+                  onRoster,
+                ),
+              )
+            : [];
         const letter: "C" | "A" | undefined = ranks.includes("captain")
           ? "C"
           : ranks.includes("alternate")

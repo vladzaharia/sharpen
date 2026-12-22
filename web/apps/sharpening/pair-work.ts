@@ -16,10 +16,10 @@ import { useWorkspace } from "../../workspace";
 import { waitingOf } from "./bench/pair";
 import {
   type Attempt,
-  attemptOf,
   MOST_PASSES,
   type PairSet,
   passRule,
+  requestOf,
 } from "./jobs";
 import type { useWorkProfile } from "./player-query";
 
@@ -135,39 +135,42 @@ export function usePairWork({
       ? { said: "Session expired.", fix: "sign-in" }
       : stop
         ? stop
-        : gone || work.changed || !work.confirmed
-          ? { said: "This reservation changed", fix: retry }
-          : ringChanged
-            ? {
-                said: "Ring changed",
-                fix: {
-                  label: "Use current ring",
-                  run: () => {
-                    write.reset();
-                    setSeen(fresh);
-                  },
-                },
-              }
-            : hollowsChanged
+        : gone
+          ? // Moved or cancelled: reading again cannot bring it back.
+            { said: "This reservation changed" }
+          : work.changed || !work.confirmed
+            ? { said: "This reservation changed", fix: retry }
+            : ringChanged
               ? {
-                  said: "Hollows changed",
+                  said: "Ring changed",
                   fix: {
-                    label: "Use latest",
+                    label: "Use current ring",
                     run: () => {
                       write.reset();
-                      setEdited(undefined);
                       setSeen(fresh);
                     },
                   },
                 }
-              : refused
+              : hollowsChanged
                 ? {
-                    said: refused.message,
-                    fix: FINAL.test(refused.message) ? undefined : retry,
+                    said: "Hollows changed",
+                    fix: {
+                      label: "Use latest",
+                      run: () => {
+                        write.reset();
+                        setEdited(undefined);
+                        setSeen(fresh);
+                      },
+                    },
                   }
-                : work.profile.error
-                  ? { said: "Not loaded", fix: retry }
-                  : undefined;
+                : refused
+                  ? {
+                      said: refused.message,
+                      fix: FINAL.test(refused.message) ? undefined : retry,
+                    }
+                  : work.profile.error
+                    ? { said: "Not loaded", fix: retry }
+                    : undefined;
   const locked = write.isPending || saved || !!trouble;
 
   const here = useRef(true);
@@ -182,12 +185,9 @@ export function usePairWork({
     outcome: "sharpened" | "skipped" | "hollows",
   ) {
     try {
-      const tried =
-        outcome === "hollows"
-          ? undefined
-          : attemptOf(tries?.get(player), outcome, name, input);
-      if (tried) tries?.set(player, tried);
-      const result = (await write.mutateAsync(tried?.input ?? input)) as {
+      const sent = requestOf(tries?.get(player), outcome, name, input);
+      if (sent.tried) tries?.set(player, sent.tried);
+      const result = (await write.mutateAsync(sent.input)) as {
         completedAt?: number;
         profile?: ProfileContext["profile"];
       };
