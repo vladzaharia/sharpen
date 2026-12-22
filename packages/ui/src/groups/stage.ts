@@ -5,3 +5,4 @@ export { Panel } from "../layout.js";
 export { Poster, type PosterProps } from "../poster.js";
 export { ComponentProvider } from "../provider.js";
 export { Empty, Failure, InFlight, Notice, Pending } from "../states.js";
+export { type Line, type Sign, Strip } from "../strip.js";
