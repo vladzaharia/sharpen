@@ -111,6 +111,13 @@ export async function agendaRoute(
   const workshop = sessionWorkshop(env, auth.session, guildId);
   await workshop.bootstrap(guildId);
   const data = await workshop.mobileAgenda(actor, app);
+  // Teams off is not a lost seat: the phone keeps what was chosen for the plan.
+  const off = !data && app === "gameday" && (await workshop.teamRefusal());
+  if (off)
+    return Response.json(
+      { code: "teams-off", error: off },
+      { status: 403, headers },
+    );
   if (!data && app === "gameday")
     return Response.json(
       {

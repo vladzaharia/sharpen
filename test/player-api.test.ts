@@ -38,7 +38,14 @@ import { setPhone } from "../src/team/phone";
 import { saveTeamKind } from "../src/team/positions";
 import { effectiveRank } from "../src/team/ranks";
 import { whoIsIn } from "../src/team/whos-in";
-import { admin, guildId, userId, verifyStored, workshop } from "./helpers";
+import {
+  admin,
+  guildId,
+  teamsOff,
+  userId,
+  verifyStored,
+  workshop,
+} from "./helpers";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { arenaWeek, dropInWeek, seattleStatuses } from "./stick-puck-fixtures";
@@ -2294,6 +2301,32 @@ describe("Player API routes", () => {
     expect(embedded.status).toBe(403);
     expect(await embedded.json()).toMatchObject({ code: "not-yours" });
   });
+
+  it.each(["off", "broken"])(
+    "says that Teams is %s before it says anything about a seat",
+    async (state) => {
+      await workshop().bootstrap(guildId);
+      await seed();
+      const cookie = await login([PLAYER_ROLE]);
+      if (state === "off") await teamsOff();
+      else
+        await runInDurableObject(workshop(), (_, { storage }) =>
+          storage.kv.put("module-broken:team", "test"),
+        );
+      const today = await get("/api/gameday/today", cookie);
+      const plan = await get("/api/gameday/device", cookie);
+      expect(plan.status).toBe(403);
+      expect(await plan.json()).toEqual(await today.json());
+      expect(today.status).toBe(403);
+      // Stride has a plan without Teams: its ice, and the choices made for it.
+      const stride = await get("/api/player/device", cookie);
+      expect(stride.status).toBe(200);
+      expect(await stride.json()).toMatchObject({
+        guild: guildId,
+        app: "player",
+      });
+    },
+  );
 
   it("binds Live Activities to an active native sign-in and refuses web or foreign stops", async () => {
     await workshop().bootstrap(guildId);
