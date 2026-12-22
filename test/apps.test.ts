@@ -466,7 +466,9 @@ describe("app lines", () => {
       });
     await workshop().officeHome(admin);
     await stale();
-    expect(line(await workshop().apps(admin), "dashboard")).toBe("Administrator");
+    expect(line(await workshop().apps(admin), "dashboard")).toBe(
+      "Administrator",
+    );
     // A pool that cannot be read leaves the home without low rings.
     await runInDurableObject(workshop(), (instance) => {
       Object.assign(instance, {
