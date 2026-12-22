@@ -48,6 +48,8 @@ const part = (ms: number, options: Intl.DateTimeFormatOptions) =>
     timeZone: DEFAULT_TIMEZONE,
   }).format(ms);
 
+const year = (ms: number) => part(ms, { year: "numeric" });
+
 async function history(env: Env, accountId: string): Promise<PastReport[]> {
   const { results } = await env.ACCOUNTS.prepare(`
     SELECT id, kind, submitted_at, resolved_at FROM content_reports
@@ -58,7 +60,10 @@ async function history(env: Env, accountId: string): Promise<PastReport[]> {
     id: row.id,
     kind: kindLabel(row.kind),
     day: part(row.submitted_at, { day: "numeric" }),
-    month: part(row.submitted_at, { month: "short" }),
+    month: part(row.submitted_at, {
+      month: "short",
+      ...(year(row.submitted_at) !== year(Date.now()) && { year: "numeric" }),
+    }),
     date: new Date(row.submitted_at).toISOString(),
     reviewed: row.resolved_at !== null,
   }));

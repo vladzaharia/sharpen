@@ -340,3 +340,19 @@ it("pages through open cases oldest first and limits the reporter to recent rece
   expect(own).not.toContain(id(7));
   onlyOwnServers();
 });
+
+it("dates a past report with its year when that is not this year", async () => {
+  const s = await signedIn({ id: player });
+  const add = (id: string, at: number) =>
+    env.ACCOUNTS.prepare(`
+      INSERT INTO content_reports (id, reporter_id, submission, kind, subject, context, details, submitted_at)
+      VALUES (?, ?, ?, 'user', 'Player', 'Lakeside', 'Details', ?)`)
+      .bind(id, s.accountId, id, at)
+      .run();
+  await add("o".repeat(22), Date.parse("2024-03-05T20:00:00Z"));
+  await add("n".repeat(22), Date.now());
+  const html = await (await get(direct, s)).text();
+  expect(html).toContain("5<small>Mar 2024</small>");
+  expect(html.match(/<small>\w{3}<\/small>/g)).toHaveLength(1);
+  onlyOwnServers();
+});
