@@ -15,6 +15,7 @@ export const people = [
   number,
   discordId: `d${id}`,
   suspended: false,
+  played: [],
   issues: [],
 }));
 export const slots = [

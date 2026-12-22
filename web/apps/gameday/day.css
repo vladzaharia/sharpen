@@ -74,6 +74,9 @@
   }
   .rally-day__at > a {
     color: inherit;
+    /* Above the row's own link, which covers the whole row. */
+    position: relative;
+    z-index: 1;
   }
   /* Facts on the left, the sweater up into the poster on the right. */
   .rally-day__beside {
