@@ -159,7 +159,7 @@
     background: var(--surface);
   }
   .layer-footer > .button,
-  .layer-body > form > .actions:last-child > .button {
+  :where(.layer-body > form) > .actions:last-child > .button {
     flex: 1 1 0;
     min-inline-size: fit-content;
     max-inline-size: 100%;
@@ -233,12 +233,12 @@
     padding-block: 18px calc(var(--rise) + 18px);
     background: none;
   }
-  .modal--confirm > .layer-footer > .button:not(:disabled) {
+  .modal--confirm > .layer-footer > .button:where(:not(:disabled)) {
     border: 2px solid var(--ink);
     background: transparent;
     color: var(--ink);
   }
-  .modal--confirm > .layer-footer > .button:last-child:not(:disabled) {
+  .modal--confirm > .layer-footer > .button:last-child:where(:not(:disabled)) {
     background: var(--ink);
     color: var(--block);
   }
@@ -303,7 +303,7 @@
   [data-volume="calm"]
     .modal--confirm
     > .layer-footer
-    > .button:last-child:not(:disabled) {
+    > .button:last-child:where(:not(:disabled)) {
     background: var(--accent);
     color: var(--on-accent);
   }

@@ -20,6 +20,7 @@ import {
   layersChanged,
   leave,
   returnsTo,
+  topLayer,
 } from "./layer-stack.js";
 import { flip, move, volumeOf } from "./motion.js";
 import { type Paint, paintProps } from "./paint.js";
@@ -297,7 +298,7 @@ function pullsContent(popup: Element, target: EventTarget | null) {
 }
 
 /** Lets the panel follow a finger from its head, and from its content once that
- * stands at the top. `close` answers whether the layer is gone. */
+ * stands at the top. `close` answers whether the layer goes. */
 function letGo(
   popup: HTMLElement,
   scrim: HTMLElement | null,
@@ -306,9 +307,20 @@ function letGo(
   close: () => boolean,
 ) {
   let at = 0;
+  let waits: ReturnType<typeof setTimeout> | undefined;
   const veil = () =>
     Math.max(0, 1 - Math.max(0, at) / (popup.offsetHeight || 1));
-  return drag(popup, {
+  const settle = () => {
+    const from = { opacity: veil() };
+    at = 0;
+    flip([popup], () => {
+      popup.style.translate = "";
+    });
+    if (!scrim) return;
+    scrim.style.opacity = "";
+    if (volumeOf(scrim) !== "calm") move(scrim, { opacity: 1 }, { from });
+  };
+  const stop = drag(popup, {
     axis: "y",
     start({ target, pointerType }, delta) {
       if (formOf(kind) !== "foot") return false;
@@ -319,6 +331,7 @@ function letGo(
       );
     },
     move(delta) {
+      clearTimeout(waits);
       // Up there is nothing to pull, and a busy layer only gives a little.
       at = delta < 0 || busy() ? delta / 6 : delta;
       popup.style.translate = `0 ${at}px`;
@@ -329,18 +342,16 @@ function letGo(
         !busy() &&
         delta > PULL.least &&
         (velocity > PULL.flick || delta > popup.offsetHeight / 3);
-      // From here on it leaves from where the finger let go.
-      if (goes && close()) return;
-      const from = { opacity: veil() };
-      at = 0;
-      flip([popup], () => {
-        popup.style.translate = "";
-      });
-      if (!scrim) return;
-      scrim.style.opacity = "";
-      if (volumeOf(scrim) !== "calm") move(scrim, { opacity: 1 }, { from });
+      if (!goes || !close()) return settle();
+      // It leaves from where the finger let go. A layer with an address of its
+      // own goes a moment later, with its page.
+      waits = setTimeout(() => popup.isConnected && settle(), 300);
     },
   });
+  return () => {
+    clearTimeout(waits);
+    stop();
+  };
 }
 
 function Layer({
@@ -368,11 +379,12 @@ function Layer({
   useLayoutEffect(() => {
     latest.current = { busy, onClose };
   });
-  /** Whoever opened it decides, and may ask first. Returns whether it went. */
+  /** Whoever opened it decides, and may ask first in a layer of its own. Then
+   * this one stays, as it does while it is busy. */
   const [close] = useState(() => () => {
     if (latest.current.busy) return false;
     flushSync(() => latest.current.onClose());
-    return !popup.current;
+    return !popup.current || topLayer() === popup.current;
   });
   useOpenLayer(true, close);
 

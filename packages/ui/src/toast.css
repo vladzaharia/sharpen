@@ -173,7 +173,7 @@
   @media (min-width: 48em) {
     .toast-viewport,
     [data-volume="calm"] .toast-viewport {
-      inset: auto auto 20px 0;
+      inset: auto auto calc(20px + var(--app-nav-clearance, 0px)) 0;
       inline-size: calc(var(--aisle, 22rem) - 8px);
       margin: 0;
     }
