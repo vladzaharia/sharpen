@@ -2261,6 +2261,32 @@ describe("Player API routes", () => {
     expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(404);
   });
 
+  it("answers teams-off to every team read, and still serves skates and ice", async () => {
+    await workshop().bootstrap(guildId);
+    await seed();
+    const cookie = await login([PLAYER_ROLE]);
+    await teamsOff();
+    const team = [
+      "",
+      "/me",
+      "/games",
+      "/games/g1",
+      "/players/mate",
+      "/rules",
+      "/schedule",
+      "/schedule?types=game,sharpening",
+    ];
+    for (const path of team) {
+      const response = await get(`/api/player${path}`, cookie);
+      expect(response.status, path).toBe(403);
+      expect(await response.json(), path).toMatchObject({ code: "teams-off" });
+    }
+    for (const path of ["/ice", "/sharpening", "/schedule?types=sharpening"]) {
+      const response = await get(`/api/player${path}`, cookie);
+      expect(await response.text(), path).not.toContain("teams-off");
+    }
+  });
+
   it("returns the same private scope after opt-in background refresh and refuses requests for another account", async () => {
     await workshop().bootstrap(guildId);
     await seed();

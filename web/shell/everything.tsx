@@ -307,6 +307,7 @@ export function Everything({
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const element = root.current;
+      // On the window, after the page's own keys: a page with a search of its own takes "/" first.
       // Under a dialog it is as far away as the rest of the page.
       if (
         !element ||
@@ -330,8 +331,8 @@ export function Everything({
       byKey.current = true;
       show();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [open, show, close]);
 
   // Said once the typing rests, so that a reader hears one number and not five.
@@ -461,7 +462,8 @@ export function Everything({
             href={router.buildLocation(placeAt(router, bar.next)).publicHref}
             aria-current={
               !here &&
-              pathname.replace(/\/$/, "") === bar.next.replace(/\/$/, "")
+              pathname.replace(/\/$/, "") ===
+                bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
                 ? "page"
                 : undefined
             }

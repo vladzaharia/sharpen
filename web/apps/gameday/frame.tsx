@@ -105,6 +105,7 @@ export function GamePage({
       teamLoading={loading}
       back={back}
       className={className}
+      wide
     >
       {children}
     </RallyPage>
@@ -228,7 +229,7 @@ export function GameFrame({
           )}
         </div>
         {!information && (
-          <div className="app-dock gd-dock">
+          <div className="app-dock gd-dock" data-tour-clear="">
             <Dock
               sync={sync}
               status={status}

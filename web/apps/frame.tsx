@@ -174,6 +174,7 @@ export function OldPage({
   actions,
   back,
   className = "",
+  wide,
   children,
   ...facts
 }: PageFacts & {
@@ -184,6 +185,8 @@ export function OldPage({
   paint?: Paint;
   sign?: ReactElement;
   actions?: ReactNode;
+  /** It has panes of its own and takes all the room. */
+  wide?: boolean;
   /** Back to the page this one belongs to. On a phone the header has it. */
   back?: (sign: ReactNode) => ReactNode;
   className?: string;
@@ -216,6 +219,7 @@ export function OldPage({
         paint={paint}
         low={kind === "low"}
         bare={kind === "bare"}
+        wide={wide}
         sign={sign}
         action={actions}
       >

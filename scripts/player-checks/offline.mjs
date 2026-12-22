@@ -55,7 +55,7 @@ export default async function offline({ browser, origin, output }) {
     }),
   );
   await page.goto(playerUrl(origin, "/games/g1"));
-  const versus = page.getByText("Ice Hogs").first();
+  const versus = page.getByRole("main").getByText("Ice Hogs").first();
   await versus.waitFor();
   await page.goto(playerUrl(origin));
   await versus.waitFor();
@@ -81,8 +81,19 @@ export default async function offline({ browser, origin, output }) {
   for (const path of ["", "/games/g1"]) {
     await page.goto(playerUrl(origin, path));
     await versus.waitFor();
-    await page.locator(".header-team").waitFor();
-    assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
+    await page.locator(".shell-header__team").waitFor();
+    // The strip says how old it is. The page itself shows no failure.
+    await page
+      .getByText(/^No signal\. Saved at/)
+      .first()
+      .waitFor();
+    assert.equal(
+      await page
+        .getByRole("main")
+        .getByRole("button", { name: "Try again" })
+        .count(),
+      0,
+    );
   }
   await page.screenshot({ path: `${output}/player-offline-game.png` });
   await page.unroute(`${origin}/api/**`, down);

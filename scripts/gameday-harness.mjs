@@ -1193,12 +1193,31 @@ export const guide = async (t, name) => {
 };
 /** A place of the app: in the side, or through Everything where only the bar stands. */
 export async function toPlace(page, name) {
-  const link = page.getByRole("link", { name, exact: true });
-  if (!(await link.first().isVisible()))
-    await page.getByRole("button", { name: "Everything", exact: true }).click();
-  await link.first().click();
+  const link = page.getByRole("link", { name, exact: true }).first();
+  const everything = page.getByRole("button", {
+    name: "Everything",
+    exact: true,
+  });
+  // The side may hold it in a shut group of the same name.
+  const group = page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("button", { name, exact: true, expanded: false });
+  await link.or(everything).or(group).first().waitFor();
+  if (!(await link.isVisible()))
+    await ((await everything.isVisible()) ? everything : group).click();
+  await link.click();
 }
 
+// Where an element stands on the page, however far the page or a column of the
+// frame has scrolled.
+export const placed = (locator) =>
+  locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    let scrolled = 0;
+    for (let up = element.parentElement; up; up = up.parentElement)
+      scrolled += up.scrollTop;
+    return { x, y: y + scrolled, width, height };
+  });
 export const shot = async (t, name) => {
   await guide(t, name);
   await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });

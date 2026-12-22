@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileChooser } from "../file-chooser.mjs";
 
 const file = (name) => ({
   name,
@@ -11,10 +12,7 @@ const focused = (item) =>
 export async function check({ page }) {
   const roster = page.getByLabel("Roster");
   await roster.focus();
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.keyboard.press("Enter"),
-  ]);
+  const chooser = await fileChooser(page, () => page.keyboard.press("Enter"));
   await chooser.setFiles(file("roster.csv"));
   const row = page.getByRole("group").filter({ has: roster });
   await row.getByText("roster.csv").waitFor();
