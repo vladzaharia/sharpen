@@ -45,6 +45,8 @@ export type CalendarItem = {
   kind: TeamKind | IceKind | "sharpening";
   startsAt: number;
   endsAt?: number;
+  /** Where it is, when that is not the calendar's zone. Its day and hour are read there. */
+  timeZone?: string;
   teamId?: string;
   rinkId?: string;
   mine?: boolean;

@@ -31,7 +31,9 @@ import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
 import { dayLabel, plural } from "../../team/format";
+import { untilWords } from "../calendar/dates";
 import { eventLook, eventPlace } from "../calendar/event-sheet";
+import { hereFact } from "../calendar/here";
 import type { CalendarItem, DayLook } from "../calendar/model";
 import { Cone } from "../calendar/signs";
 import { TrainingLink } from "../calendar/training";
@@ -158,6 +160,8 @@ function GameDay({
         lede={active && !standing.hasGoalie ? day : undefined}
         lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
         cap={off ? 0.17 : undefined}
+        width={off ? 1 : 0.6}
+        aside={off ? undefined : untilWords(game.endsAt, timeZone)}
       />
       {leagueOff && <Climb>The league cancelled this game.</Climb>}
       {!active && !off && (
@@ -305,6 +309,7 @@ export const gameItem = (
   key: `game-${game.id}`,
   kind: practiceOf(game) ? "practice" : "game",
   startsAt: game.startsAt,
+  timeZone: game.timeZone || context.zone,
   endsAt: game.status === "scheduled" ? game.endsAt : undefined,
   teamId: context.team.id,
   asks: !!game.standing?.noReply && !offOf(game) && now < game.startsAt,
@@ -352,11 +357,14 @@ export function eventItem(
           }
           lines={[cancelled ? "Cancelled" : day]}
           cap={cancelled ? 0.17 : undefined}
+          width={cancelled ? 1 : 0.6}
+          aside={cancelled ? undefined : untilWords(endsAt, zone)}
         />
         <Facts
           items={[
             ...(event.place ? [eventPlace(event.place)] : []),
             ...(answers && !cancelled ? [{ icon: Users, text: answers }] : []),
+            ...(cancelled ? [] : hereFact(startsAt, zone)),
           ]}
         />
         {event.note && <p className="cal-note">{event.note}</p>}

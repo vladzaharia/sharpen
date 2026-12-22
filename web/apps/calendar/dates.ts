@@ -77,6 +77,26 @@ function zoneName(date: Temporal.ZonedDateTime, generic: boolean) {
   );
 }
 
+/** "PT", "MT": the zone as a reader says it. */
+export const zoneShort = (seconds: number, timeZone: string) =>
+  zoneName(gameDateTime(seconds, timeZone), true);
+
+/** The zone of a time, only when the reader's own clock says another. */
+export function awayZone(
+  seconds: number,
+  timeZone: string,
+  reader = Temporal.Now.timeZoneId(),
+) {
+  const there = gameDateTime(seconds, timeZone);
+  return there.offsetNanoseconds ===
+    there.withTimeZone(reader).offsetNanoseconds
+    ? null
+    : zoneShort(seconds, timeZone);
+}
+
+export const untilWords = (endsAt: number, timeZone: string) =>
+  `Until ${clock(endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+
 function rangeLabel(
   start: Temporal.ZonedDateTime,
   end: Temporal.ZonedDateTime | null,
