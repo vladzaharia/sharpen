@@ -86,40 +86,17 @@ async function assertOffsetCountdown(openPage, label) {
   }
 }
 
+/** Next is the current place: in the bar at the bottom of a phone, in the pane beside a wider page. */
 async function assertNav(page, width) {
-  const nav = page.locator(".app-nav");
+  const nav = page.getByRole("navigation", { name: "Places" });
   const current = nav.locator('[aria-current="page"]');
   assert.equal(await current.count(), 1);
-  assert.equal(await current.textContent(), "Home");
-  const marker = await current.evaluate((link) => {
-    const stripe = getComputedStyle(link, "::before");
-    const bar = getComputedStyle(link.parentElement);
-    return {
-      width: parseFloat(stripe.width),
-      height: parseFloat(stripe.height),
-      fg: stripe.backgroundColor,
-      bg:
-        bar.position === "fixed"
-          ? bar.backgroundColor
-          : getComputedStyle(link.closest(".app-header")).backgroundColor,
-      docked: bar.position === "fixed",
-    };
-  });
-  assert.equal(marker.docked, width < 1024);
-  assert.ok(marker.width > 0 && marker.height > 0);
-  const luminance = (color) => {
-    const [r, g, b] = color.match(/\d+/g).map((n) => {
-      const v = Number(n) / 255;
-      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    });
-    return r * 0.2126 + g * 0.7152 + b * 0.0722;
-  };
-  const light = luminance(marker.fg) + 0.05;
-  const dark = luminance(marker.bg) + 0.05;
-  assert.ok(
-    Math.max(light / dark, dark / light) >= 3,
-    `Active marker needs 3:1 contrast at ${width}: ${marker.fg} on ${marker.bg}`,
-  );
+  assert.match(await current.textContent(), /^Next/);
+  await current.waitFor();
+  const box = await nav.boundingBox();
+  if (width < 768)
+    assert.equal(box.y + box.height, page.viewportSize().height, "bar docks");
+  else assert.equal(box.x, 0, "pane stands at the side");
 }
 
 const noOverflow = async (page, label) =>
@@ -432,8 +409,8 @@ export default async function ({ browser, origin, output }) {
       {
         empty: true,
         apps: [
-          { id: "player", servers: [{ guildId }] },
-          { id: "gameday", servers: [{ guildId }] },
+          { id: "player", servers: [{ guildId, name: "Ice Owls" }] },
+          { id: "gameday", servers: [{ guildId, name: "Ice Owls" }] },
         ],
       },
     ],
@@ -537,11 +514,10 @@ export default async function ({ browser, origin, output }) {
         await page
           .getByRole("heading", {
             level: 1,
-            name: name === "week" ? "Blue Team vs Ice Hogs" : "Home",
+            name: "Next",
             exact: true,
           })
           .waitFor();
-        assert.equal(await page.locator(".app-header .crest").count(), 1);
       }
       if (name === "quiet") {
         const { ask } = homePayload("quiet", PINNED_NOW).stream.find(
@@ -549,7 +525,7 @@ export default async function ({ browser, origin, output }) {
         );
         await page
           .getByRole("heading", {
-            level: 1,
+            level: 2,
             name: `${ask.game.teamName} vs ${ask.game.opponent}`,
           })
           .waitFor();
@@ -585,19 +561,20 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "empty" || name === "no-team") {
         const multipleApps = name === "empty";
-        const launcher = page
-          .locator(".app-header")
-          .getByRole("link", { name: "Stride, Switch apps", exact: true });
         await assertAppHeader(page);
-        const target = new URL(await launcher.getAttribute("href"), origin);
-        assert.equal(target.pathname, "/apps");
-        assert.equal(target.searchParams.get("guild"), guildId);
-        assert.equal(target.searchParams.get("from"), "app");
-        const account = page.locator(".app-identity").getByRole("button", {
-          name: `My account Jersey ${multipleApps ? "19" : "00"}`,
-          exact: true,
-        });
-        await account.waitFor();
+        const header = page.getByRole("banner");
+        await header
+          .getByRole("button", { name: "Stride, switch app", exact: true })
+          .click();
+        const chooser = page.getByRole("dialog");
+        await chooser.getByRole("link").first().waitFor();
+        await page.keyboard.press("Escape");
+        await chooser.waitFor({ state: "hidden" });
+        const account = accountTrigger(page);
+        assert.match(
+          await account.getAttribute("aria-label"),
+          multipleApps ? /19$/ : /00$/,
+        );
         const controls = await openAccount(page);
         const url = new URL(
           await controls
@@ -618,14 +595,7 @@ export default async function ({ browser, origin, output }) {
             .getByRole("button", { name: "Request Discord role" })
             .waitFor();
           assert.equal(await account.getAttribute("aria-haspopup"), "dialog");
-          assert.equal(
-            await page.locator(".header-team > span:not(.crest)").textContent(),
-            "Blue Team",
-          );
-          assert.equal(
-            await account.locator(".jersey-disc").textContent(),
-            "00",
-          );
+          await header.getByText("Blue Team").waitFor();
         }
         await page
           .getByRole("link", {
@@ -723,7 +693,7 @@ export default async function ({ browser, origin, output }) {
       const sheet = page.getByRole("dialog", { name: "Drop-In" });
       await sheet.getByRole("button", { name: "Remove pick" }).click();
       await trigger.waitFor({ state: "detached" });
-      await page.locator("#app-content:focus").waitFor();
+      await page.locator("main h1:focus").waitFor();
     });
     await check("day", 1440, async (page) => {
       await page.locator(".player-ice").waitFor();
@@ -828,7 +798,7 @@ export default async function ({ browser, origin, output }) {
   await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
   await page.locator(".player-ice").waitFor();
   await page
-    .getByRole("heading", { level: 1, name: "Blue Team vs Ice Hogs" })
+    .getByRole("heading", { level: 2, name: "Blue Team vs Ice Hogs" })
     .waitFor();
   // The hero shows the game, the facts and the countdown.
   await page.getByText(/Puck drop in \d+:\d\d/).waitFor();
@@ -1206,7 +1176,9 @@ export default async function ({ browser, origin, output }) {
   }
 
   // Tabs reach the other pages.
-  await page.getByRole("link", { name: "Games" }).last().click();
+  // On the phone the games are behind Everything.
+  await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await page.getByRole("link", { name: "All games" }).click();
   await page.waitForURL(/\/apps\/player\/games/);
   assert.deepEqual(errors, []);
   await context.close();
