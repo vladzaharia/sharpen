@@ -460,14 +460,18 @@ async function checkSource(page) {
     window.denyCopy = true;
   });
   await copy.press("Enter");
-  await page
-    .getByText("Code selected. Copy it manually.", { exact: true })
-    .waitFor();
+  const refused = page.getByText("Code selected. Copy it manually.", {
+    exact: true,
+  });
+  await refused.waitFor();
   assert.equal(
     await page.evaluate(() => getSelection().toString().trimEnd()),
     text.trimEnd(),
   );
-  await button(page, "Dismiss").click();
+  // Only a failure waits to be dismissed. This receipt leaves on its own,
+  // once no pointer rests on it.
+  await page.mouse.move(0, 0);
+  await refused.waitFor({ state: "hidden" });
 
   await page.locator("details.kit-source").evaluateAll((list) => {
     for (const item of list) item.open = false;
@@ -546,7 +550,7 @@ async function checkDirectory(page) {
   await button(directory, "Clear").click();
   await focused(page, input);
   await input.fill("hockey");
-  assert((await links.allTextContents()).includes("Choice"));
+  assert((await links.allTextContents()).includes("AnswerControl"));
   const jump = page.locator(".guide-heading .jump:visible");
   if (await jump.count()) await jump.click();
   await page.locator('.toc a[href="#inputs"]').click();

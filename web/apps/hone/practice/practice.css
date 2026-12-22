@@ -41,8 +41,11 @@
   .hone-practice .hp-actions > * {
     min-inline-size: 0;
   }
+  /* A row breaks by what the labels need, so none is pushed onto two lines and
+     made taller than the control beside it. */
   .hone-practice .hp-actions > .button {
-    flex: 1 1 8rem;
+    flex: 1 1 auto;
+    min-inline-size: min(8rem, 100%);
   }
   .hone-practice .hp-actions > .button.hp-wrist {
     flex-basis: 13.5rem;
