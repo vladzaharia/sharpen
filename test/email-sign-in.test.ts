@@ -69,7 +69,7 @@ const jarOf = (...responses: Response[]) =>
     .join("; ");
 const hidden = (html: string, name: string) =>
   new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? "";
-const codeOf = (text: string) => /Your code is (\d{6})/.exec(text)?.[1] ?? "";
+const codeOf = (text: string) => /Your code is (\d{8})/.exec(text)?.[1] ?? "";
 const linkOf = (text: string) =>
   /https:\/\/auth\.sharpen\.here\/auth\/email\?token=[\w-]+/.exec(text)?.[0] ??
   "";
@@ -140,7 +140,7 @@ describe("sign-in by email", () => {
     await person("seen@example.com");
     const asked = await ask("seen@example.com", mail);
     expect(asked.sent?.to).toBe("seen@example.com");
-    expect(asked.code).toMatch(/^\d{6}$/);
+    expect(asked.code).toMatch(/^\d{8}$/);
   });
 
   it("a known and an unknown address get the same page, the same cookies and one mail each", async () => {
@@ -284,7 +284,7 @@ describe("sign-in by email", () => {
       next: NEXT,
     };
     const wrong = await post(
-      { ...fields, code: "000000" === asked.code ? "000001" : "000000" },
+      { ...fields, code: "00000000" === asked.code ? "00000001" : "00000000" },
       asked.cookie,
     );
     expect(wrong.status).toBe(401);
@@ -558,7 +558,7 @@ describe("sign-in by email", () => {
         step: "code",
         request: asked.request,
         email: "quiet@example.com",
-        code: "999999" === asked.code ? "999998" : "999999",
+        code: "99999999" === asked.code ? "99999998" : "99999999",
         next: NEXT,
       },
       asked.cookie,

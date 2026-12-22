@@ -104,9 +104,17 @@ const canManage = (who: Who, teamId: string) => {
 
 const noticePrefix = (askId: string) => `sub:${askId}:`;
 
-/** Unsent DMs of an ask; a sent one has left the outbox. */
-const dropNotices = (sql: Pick<SqlStorage, "exec">, askId: string) =>
-  sql.exec("DELETE FROM notices WHERE id LIKE ? || '%'", noticePrefix(askId));
+/** Requests one person may get for one game in a day: enough for a real second try, however often an ask restarts. */
+const DMS_PER_GAME_DAY = 3;
+
+/** Unsent DMs of an ask; a sent one has left the outbox. One withdrawn unsent does not count against the day. */
+const dropNotices = (sql: Pick<SqlStorage, "exec">, prefix: string) => {
+  sql.exec(
+    "DELETE FROM sub_ask_sends WHERE notice_id IN (SELECT id FROM notices WHERE substr(id, 1, length(?1)) = ?1)",
+    prefix,
+  );
+  sql.exec("DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1", prefix);
+};
 
 /** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
 export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
@@ -114,9 +122,10 @@ export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
     .exec<{ id: string }>("SELECT id FROM sub_asks WHERE game_id = ?", gameId)
     .toArray();
   for (const { id } of asks) {
-    dropNotices(sql, id);
+    dropNotices(sql, noticePrefix(id));
     sql.exec("DELETE FROM sub_ask_people WHERE ask_id = ?", id);
   }
+  sql.exec("DELETE FROM sub_ask_sends WHERE game_id = ?", gameId);
   sql.exec("DELETE FROM sub_asks WHERE game_id = ?", gameId);
 }
 
@@ -127,7 +136,7 @@ function endAsk(sql: Sql, askId: string, state: AskState, now: number) {
     now,
     askId,
   );
-  dropNotices(sql, askId);
+  dropNotices(sql, noticePrefix(askId));
 }
 
 /**
@@ -168,7 +177,17 @@ function askable(
   ask: AskRow,
   game: GameRow,
   personId: string,
+  now: number,
 ): string | null {
+  const asked = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM sub_ask_sends WHERE game_id = ? AND person_id = ? AND at > ?",
+      game.id,
+      personId,
+      now - 86_400,
+    )
+    .one().n;
+  if (asked >= DMS_PER_GAME_DAY) return null;
   const discord = sql
     .exec<{ discord_id: string }>(
       "SELECT discord_id FROM profiles WHERE person_id = ?",
@@ -240,6 +259,14 @@ function askPerson(
       message: richMessage(`${SUB} for ${team}`, [`<t:${game.starts_at}:F>`]),
     },
   );
+  sql.exec("DELETE FROM sub_ask_sends WHERE at <= ?", now - 86_400);
+  sql.exec(
+    "INSERT OR REPLACE INTO sub_ask_sends (notice_id, game_id, person_id, at) VALUES (?, ?, ?, ?)",
+    `${noticePrefix(ask.id)}${discordId}`,
+    game.id,
+    personId,
+    now,
+  );
 }
 
 /** Moves one ask on at `now`: ends it at the stop, expires a step that ran out, and asks whoever is next. */
@@ -273,7 +300,7 @@ function advanceAsk(sql: Sql, ask: AskRow, now: number, quiet: Quiet) {
     .toArray();
   for (const { person_id } of waiting) {
     if (ask.mode === "order" && outstanding()) break;
-    const discord = askable(sql, ask, game, person_id);
+    const discord = askable(sql, ask, game, person_id, now);
     if (discord) askPerson(sql, ask, game, person_id, discord, now, quiet);
     else
       sql.exec(
@@ -312,10 +339,7 @@ export function stopPersonalAsks(
     )
     .toArray();
   for (const row of rows) {
-    sql.exec(
-      "DELETE FROM notices WHERE id=?",
-      noticePrefix(row.ask_id) + row.discord_id,
-    );
+    dropNotices(sql, noticePrefix(row.ask_id) + row.discord_id);
     sql.exec(
       "UPDATE sub_ask_people SET state='expired',asked_at=NULL,until=NULL WHERE ask_id=? AND person_id=?",
       row.ask_id,
@@ -624,8 +648,15 @@ onGameMerged(
   (sql, from, to) => {
     if (tableExists(sql, "sub_asks"))
       sql.exec("UPDATE sub_asks SET game_id = ? WHERE game_id = ?", to, from);
+    if (tableExists(sql, "sub_ask_sends"))
+      // The day's requests count against the game that survives.
+      sql.exec(
+        "UPDATE sub_ask_sends SET game_id = ? WHERE game_id = ?",
+        to,
+        from,
+      );
   },
-  { tables: ["sub_asks"], after: ["seats"] },
+  { tables: ["sub_asks", "sub_ask_sends"], after: ["seats"] },
 );
 
 export type AskedState = "asked" | "yes" | "no" | "no-reply";

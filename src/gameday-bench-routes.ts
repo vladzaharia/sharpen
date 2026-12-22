@@ -46,7 +46,9 @@ export async function gamedayBenchRoute(
     )
   )
     return Response.json({ error: "Method not allowed." }, { status: 405 });
-  const auth = await authenticate(request, env, url);
+  const auth = await authenticate(request, env, url, false, () =>
+    refusal("This page is out of date.", "stale-page"),
+  );
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
   const workshop = sessionWorkshop(env, auth.session, guildId);

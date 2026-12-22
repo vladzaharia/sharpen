@@ -1161,7 +1161,9 @@ export function leagueReserve(core: Core, now: number): number {
   const end = endsAt / 1000;
   const planned = sql
     .exec<JobRow>(
-      "SELECT * FROM league_jobs WHERE state IN ('due','waiting') AND cls = 5 AND due_at < ?",
+      // A season counts once the source has answered with games for it: a pasted ref alone holds nothing back.
+      `SELECT * FROM league_jobs j WHERE state IN ('due','waiting') AND cls = 5 AND due_at < ? AND (json_extract(j.payload, '$.seasonRef') IS NULL OR EXISTS (
+         SELECT 1 FROM league_seasons s WHERE s.provider = json_extract(j.payload, '$.provider') AND s.league_ref = json_extract(j.payload, '$.leagueRef') AND s.season_ref = json_extract(j.payload, '$.seasonRef') AND s.first_game_at IS NOT NULL))`,
       end,
     )
     .toArray()

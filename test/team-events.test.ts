@@ -7,6 +7,7 @@ import {
   eventTeam,
   eventTimes,
   forgetTeamEvents,
+  MAX_UPCOMING_EVENTS,
   teamEvents,
 } from "../src/team/events";
 import { removeTeamGames } from "../src/team/games";
@@ -88,6 +89,21 @@ describe("team events", () => {
           editEvent(sql, capOf("blue"), "e1", { title: "x" }, 3, NOW),
         ),
       ).toBe("This event is cancelled.");
+    }));
+
+  it("holds a fixed number of upcoming events per team", () =>
+    inServer((sql) => {
+      for (let n = 0; n < MAX_UPCOMING_EVENTS; n++)
+        addEvent(sql, cap, "blue", input(`e${n}`), NOW);
+      expect(fails(() => addEvent(sql, cap, "blue", input("over"), NOW))).toBe(
+        "Too many events coming up. Remove one first.",
+      );
+      // A repeated delivery of an earlier add still answers.
+      expect(addEvent(sql, cap, "blue", input("e0"), NOW).id).toBe("e0");
+      cancelEvent(sql, capOf("blue"), "e0", 1, NOW);
+      expect(fails(() => addEvent(sql, cap, "blue", input("over"), NOW))).toBe(
+        "",
+      );
     }));
 
   it("refuses a stale version", () =>
