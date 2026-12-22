@@ -304,7 +304,11 @@ describe("undo of a settled pair", () => {
         `done:${pair}9:1`,
         `done:${id}:9${userId}:1`,
       ])
-        enqueueNotice(state.storage, { id: name, userId, message: {} });
+        enqueueNotice(state.storage, {
+          id: name,
+          userId,
+          message: { allowed_mentions: { parse: [] } },
+        });
       withdrawSettledNotices(state.storage, id, userId);
       return state.storage.sql
         .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
