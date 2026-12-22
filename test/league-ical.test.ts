@@ -356,6 +356,22 @@ describe("calendar parser: events", () => {
     lookups.mockRestore();
   });
 
+  it("looks up only the calendar's first zone line", () => {
+    const lookups = vi.spyOn(Temporal.Instant, "fromEpochMilliseconds");
+    calendarBatch(
+      wrap(
+        Array.from(
+          { length: 500 },
+          (_, i) => `X-WR-TIMEZONE:Not/Zone${i}\n`,
+        ).join(""),
+      ),
+      ctx,
+    );
+    // That line's zone and the link's.
+    expect(lookups.mock.calls.length).toBe(2);
+    lookups.mockRestore();
+  });
+
   it("strips control characters and reads CR-only line endings", () => {
     const text = wrap(
       "BEGIN:VEVENT\nUID:c@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Ot\u0007ters\u001b[31m\nLOCATION:\u0000\u0085Rink\u007f 1\nEND:VEVENT\n",

@@ -238,6 +238,7 @@ export function parseCalendar(input: unknown): IcalFeed {
   /** The last line read was cut at the line cap. */
   let wasCut = false;
   let sawCalendar = false;
+  let zoneRead = false;
   let pos = text.charCodeAt(0) === 0xfeff ? 1 : 0;
 
   /** The next unfolded line, or null at the end of the text. */
@@ -349,7 +350,9 @@ export function parseCalendar(input: unknown): IcalFeed {
     }
     const top = stack[stack.length - 1];
     if (top === "VCALENDAR") {
-      if (line.name === "X-WR-TIMEZONE") {
+      // The first line only: each name costs a zone lookup, and a feed may repeat it without limit.
+      if (line.name === "X-WR-TIMEZONE" && !zoneRead) {
+        zoneRead = true;
         const zone = realZone(line.value.trim());
         if (zone) feed.zone = zone;
       }

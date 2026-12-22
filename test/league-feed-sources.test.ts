@@ -258,10 +258,7 @@ describe("limits come from the descriptor", () => {
 
   it("shares the source's day and its gap between two servers", async () => {
     expectLogs("league_budget");
-    const [one, two] = [
-      await established(fixa()),
-      await established(fixa()),
-    ];
+    const [one, two] = [await established(fixa()), await established(fixa())];
     for (const n of [1, 2, 3]) {
       await fixa().request(one, `a${n}`, fixedRequest(n));
       await fixa().request(two, `b${n}`, fixedRequest(n + 10));
