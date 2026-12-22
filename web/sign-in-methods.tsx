@@ -22,20 +22,16 @@ import { Button, ConfirmDialog, toast } from "./ui";
 import { useMutationPost } from "./use-write";
 
 /** One row per sign-in method, in the order the server sends them. A row shows its identity only when the server sent one, and `action` adds a control to the row. */
-export function MethodList<Method extends MethodRow>({
+function MethodList<Method extends MethodRow>({
   methods,
   action,
-  className,
 }: {
   methods: Method[];
   action?: (method: Method) => ReactNode;
-  className?: string;
 }) {
   if (!methods.length) return null;
   return (
-    <dl
-      className={`staff-records staff-facts${className ? ` ${className}` : ""}`}
-    >
+    <dl className="staff-records staff-facts">
       {methods.map((method) => (
         <div key={`${method.id}:${method.identity}`}>
           <dt>{method.label}</dt>

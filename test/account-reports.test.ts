@@ -1,5 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { expect, it, vi } from "vitest";
+import { checkedReturn } from "../src/auth";
 import { REPORT_LABEL } from "../src/copy";
 import { REPORT_ABUSE, USER_REPORTS } from "../src/core/app-head";
 import { publicUrl } from "../src/hosts";
@@ -34,6 +35,16 @@ const post = (
     },
     body,
   });
+/** The page wears the reader's own number, so it may ask Discord for their servers and nothing else. */
+const onlyOwnServers = () => {
+  for (const [input, init] of outbound.mock.calls) {
+    const { hostname, pathname } = new URL(
+      input instanceof Request ? input.url : input,
+    );
+    expect(hostname + pathname).toBe("discord.com/api/v10/users/@me/guilds");
+    expect(init?.body ?? null).toBeNull();
+  }
+};
 const content = (session: TestSession, fields: Record<string, string> = {}) =>
   new URLSearchParams({
     csrf: session.csrf,
@@ -61,7 +72,9 @@ it("links the signed-in account to a private report form without a team or a pub
   const s = await signedIn({ id: player });
   expect(direct).toBe("https://auth.sharpen.here/?report=abuse");
   const account = await get(publicUrl("/signin?guild=none", apex), s);
-  expect(await account.text()).toContain(`href="${direct}">${REPORT_LABEL}`);
+  expect(await account.text()).toMatch(
+    new RegExp(`report=abuse">.*?<b>${REPORT_LABEL}</b>`),
+  );
   const page = await get(direct, s);
   expect(page.status).toBe(200);
   expect(page.headers.get("Cache-Control")).toBe("private, no-store");
@@ -78,7 +91,7 @@ it("links the signed-in account to a private report form without a team or a pub
   expect(html).not.toContain(player);
   expect((await get(direct)).status).toBe(403);
   expect(await rows()).toEqual([]);
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("keeps the reporter, context and contents out of receipts, links and other accounts", async () => {
@@ -136,7 +149,7 @@ it("keeps the reporter, context and contents out of receipts, links and other ac
     );
     expect((await get(inbox, viewer)).status).toBe(404);
   }
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("rejects ambiguous identity, stale sessions, cross-origin, malformed and overlong input", async () => {
@@ -181,7 +194,7 @@ it("rejects ambiguous identity, stale sessions, cross-origin, malformed and over
   expect((await post(direct, s, content(s))).status).toBe(403);
   expect((await get(direct, s)).status).toBe(403);
   expect(await rows()).toEqual([]);
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("lets the sample team preview a report without opening a real case", async () => {
@@ -196,7 +209,7 @@ it("lets the sample team preview a report without opening a real case", async ()
   expect(preview).not.toContain("Report received");
   expect((await get(inbox, demo)).status).toBe(404);
   expect(await rows()).toEqual([]);
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("replays one receipt and caps concurrent reports per account across devices, including closed cases", async () => {
@@ -228,7 +241,7 @@ it("replays one receipt and caps concurrent reports per account across devices, 
     (await post(direct, a, content(a, { subject: "Another" }))).status,
   ).toBe(200);
   expect(await rows()).toHaveLength(7);
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("lets only current operators review plain text and resolve once, then clears the report text", async () => {
@@ -293,7 +306,7 @@ it("lets only current operators review plain text and resolve once, then clears 
     .run();
   expect((await post(inbox, operator, done)).status).toBe(404);
   expect((await get(inbox, operator)).status).toBe(404);
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
 });
 
 it("pages through open cases oldest first and limits the reporter to recent receipts", async () => {
@@ -326,5 +339,34 @@ it("pages through open cases oldest first and limits the reporter to recent rece
   expect(own).toContain(id(12));
   expect(own).toContain(id(8));
   expect(own).not.toContain(id(7));
-  expect(outbound).not.toHaveBeenCalled();
+  onlyOwnServers();
+});
+
+it("dates a past report with its year when that is not this year", async () => {
+  const s = await signedIn({ id: player });
+  const add = (id: string, at: number) =>
+    env.ACCOUNTS.prepare(`
+      INSERT INTO content_reports (id, reporter_id, submission, kind, subject, context, details, submitted_at)
+      VALUES (?, ?, ?, 'user', 'Player', 'Lakeside', 'Details', ?)`)
+      .bind(id, s.accountId, id, at)
+      .run();
+  await add("o".repeat(22), Date.parse("2024-03-05T20:00:00Z"));
+  await add("n".repeat(22), Date.now());
+  const html = await (await get(direct, s)).text();
+  expect(html).toContain("5<small>Mar 2024</small>");
+  expect(html.match(/<small>\w{3}<\/small>/g)).toHaveLength(1);
+  onlyOwnServers();
+});
+
+it("returns to the report only by its exact address", () => {
+  expect(checkedReturn(REPORT_ABUSE)).toBe(REPORT_ABUSE);
+  for (const near of [
+    `${REPORT_ABUSE}&next=/apps`,
+    `${REPORT_ABUSE}#top`,
+    `/${REPORT_ABUSE}`,
+    REPORT_ABUSE.toUpperCase(),
+    `${REPORT_ABUSE}\n`,
+    direct,
+  ])
+    expect(checkedReturn(near), near).toBeNull();
 });

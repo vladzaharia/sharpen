@@ -93,7 +93,9 @@ export async function finishSignIn(
         : EXPIRED.includes(error)
           ? (["expired", 400] as const)
           : (["discord", 502] as const);
-    return cleared(await accessPage(request, env, kind, status, login?.next));
+    return cleared(
+      await accessPage(request, env, kind, status, login?.next, login?.method),
+    );
   }
   if (!login || !session)
     return cleared(await accessPage(request, env, "expired", 400));
