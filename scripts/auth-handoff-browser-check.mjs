@@ -172,7 +172,11 @@ export async function checkAuthHandoff(browser, origin) {
         await theme.click();
         await page.clock.fastForward(5000);
         assert.equal(page.url(), handoff, "The open picker did not hold");
-        await page.locator('#theme-picker [value="lime"]').click();
+        await page.locator('#theme-picker .look:has([value="lime"])').click();
+        await page
+          .locator("#theme-picker")
+          .getByRole("button", { name: "Done" })
+          .click();
         // A refused post would leave no cookie behind.
         await page.waitForURL(target);
         const cookies = await page.context().cookies();

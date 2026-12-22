@@ -1087,7 +1087,9 @@
 }
 
 /* ---------- Desktop, and a phone on its side: one long cut, the way in on the right of it ---------- */
-@media (width >= 1100px), (width >= 768px) and (height <= 560px) {
+/* The narrowest and lowest phones on their side join them, or the first way in stands below the fold. */
+@media (width >= 1100px), (width >= 768px) and (height <= 560px),
+  (560px <= width < 768px) and (height <= 420px) {
   .auth {
     --way: 560px;
     --yoke-h: 190px;
@@ -1203,7 +1205,8 @@
   }
 }
 
-@media (width >= 768px) and (height <= 560px) {
+@media (width >= 768px) and (height <= 560px),
+  (560px <= width < 768px) and (height <= 420px) {
   .auth {
     --way: 46vw;
     --yoke-h: 96px;
@@ -1230,6 +1233,18 @@
   .auth-seam,
   [data-step="say"] .auth-seam {
     --patch: 72px;
+  }
+  /* The picture stays on the first screen while a long panel scrolls. */
+  .auth-stage {
+    align-self: start;
+    block-size: 100dvh;
+  }
+}
+
+@media (560px <= width < 768px) and (height <= 420px) {
+  .auth {
+    /* No room for a collar beside the name in the corner. */
+    --collar-w: 0px;
   }
 }
 

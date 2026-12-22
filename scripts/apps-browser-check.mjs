@@ -194,7 +194,7 @@ async function entryHeader(page, brand) {
   assert.ok((await label.boundingBox()).width > 40, `${brand} must be visible`);
   return Promise.all([
     header.boundingBox(),
-    header.locator(".site-lockup img").boundingBox(),
+    header.locator(".site-lockup > :is(img, svg)").boundingBox(),
   ]);
 }
 
@@ -1671,9 +1671,11 @@ async function checkAuthTheme() {
     false,
   );
   assert.equal(cookies.find((c) => c.name === "sharpen_theme")?.value, "pride");
-  assert.equal(
-    await page.locator(".site-lockup img").getAttribute("src"),
-    interfaceMark("auth", "pride"),
+  assert.deepEqual(
+    await page
+      .locator(".site-lockup > svg path")
+      .evaluateAll((paths) => paths.map((path) => path.getAttribute("d"))),
+    markPaths.auth.map(({ d }) => d),
   );
   assert.equal(
     await page.locator(".auth-emblem .twill-num").getAttribute("d"),

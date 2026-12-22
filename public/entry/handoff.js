@@ -25,7 +25,7 @@
     choosing = true;
     fetch(form.action, {
       method: "POST",
-      body: new URLSearchParams({ theme: event.submitter.value }),
+      body: new URLSearchParams(new FormData(form)),
       redirect: "manual",
     })
       .catch(() => {})
