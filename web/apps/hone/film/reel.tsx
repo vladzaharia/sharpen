@@ -63,6 +63,7 @@ export function Reel({
     children?: ReactNode;
   }) {
   const box = useRef<HTMLDivElement>(null);
+  const reel = useRef<HTMLElement>(null);
   const playing = useFilmValue(film, (state) => state.playing);
   const loading = useFilmValue(film, (state) => state.loading);
   const shown = useFilmValue(film, (state) => state.shown);
@@ -91,8 +92,19 @@ export function Reel({
     return () => clearTimeout(timer);
   }, [over]);
 
+  /** The button that was pressed goes away, so the focus stays with the film. */
+  const press = (act: () => void) => {
+    act();
+    reel.current?.focus({ preventScroll: true });
+  };
+
   return (
-    <section className={frame(bleed)} aria-label={label}>
+    <section
+      ref={reel}
+      className={frame(bleed)}
+      aria-label={label}
+      tabIndex={-1}
+    >
       <FilmStyles href={href} />
       <div
         ref={box}
@@ -112,7 +124,7 @@ export function Reel({
             type="button"
             className="hone-reel__play"
             aria-label={`Play ${label}`}
-            onClick={() => film.play()}
+            onClick={() => press(() => film.play())}
           >
             <span>
               <Play size={28} strokeWidth={2.6} aria-hidden />
@@ -131,7 +143,7 @@ export function Reel({
           <p className="hone-reel__off" role="status">
             {troubles[off]}
             {off === "failed" && (
-              <button type="button" onClick={() => film.retry()}>
+              <button type="button" onClick={() => press(() => film.retry())}>
                 Try again
               </button>
             )}

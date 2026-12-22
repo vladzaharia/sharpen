@@ -2,7 +2,9 @@ import { Component, lazy, type ReactNode, Suspense, useEffect } from "react";
 import type { FilmPictureProps } from "./engine";
 import { troubleOf, useFilmValue } from "./playhead";
 
-const Engine = lazy(() => import("./engine"));
+/** `lazy` keeps a refusal for good, so each one after it asks anew. */
+const engine = () => lazy(() => import("./engine"));
+let Engine = engine();
 
 /** The part of the app that plays film did not arrive. */
 class Unloaded extends Component<{
@@ -36,7 +38,12 @@ export function Picture({
   const on = useFilmValue(film, (state) => state.wanted && !state.trouble);
   if (!on) return null;
   return (
-    <Unloaded fail={(error) => film.fail(troubleOf(error, navigator.onLine))}>
+    <Unloaded
+      fail={(error) => {
+        Engine = engine();
+        film.fail(troubleOf(error, navigator.onLine));
+      }}
+    >
       <Suspense>
         <Engine {...props} />
       </Suspense>
