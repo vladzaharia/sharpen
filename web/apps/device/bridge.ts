@@ -30,6 +30,7 @@ export const features = [
   "reminders",
   "workout",
   "training",
+  "feel",
 ] as const;
 export type Feature = (typeof features)[number];
 // Older Rally installations may still advertise personal player actions.
@@ -168,7 +169,11 @@ export function failureText(reason?: FailureCode, action?: Feature) {
   }
 }
 
+export type Feel = "tick" | "light" | "success" | "time" | "failure";
+
 const waiting = new Map<string, (reply: Reply) => void>();
+// What the installed app last said it can do.
+let advertised: readonly Feature[] = [];
 function receive(input: unknown) {
   if (typeof input !== "string" || input.length > 100_000) return;
   try {
@@ -181,6 +186,8 @@ function receive(input: unknown) {
       return;
     const done = waiting.get(data.id);
     if (!done) return;
+    if (Array.isArray(data.features))
+      advertised = features.filter((action) => data.features.includes(action));
     done({
       ok: data.ok,
       result:
@@ -191,9 +198,7 @@ function receive(input: unknown) {
           : undefined,
       accepted: data.accepted === true,
       error: errors.has(data.error) ? data.error : undefined,
-      features: Array.isArray(data.features)
-        ? features.filter((action) => data.features.includes(action))
-        : undefined,
+      features: Array.isArray(data.features) ? [...advertised] : undefined,
       calendar: typeof data.calendar === "boolean" ? data.calendar : undefined,
       alerts: typeof data.alerts === "boolean" ? data.alerts : undefined,
       background:
@@ -286,6 +291,16 @@ export function send(command: DeviceCommand): Promise<Reply> {
       fail();
     }
   });
+}
+
+/** Nothing waits for a touch, and an app that never offered it is not asked. */
+export function sendFeel(kind: Feel) {
+  const target = channel();
+  if (!target || !advertised.includes("feel")) return;
+  const sent = target.port.postMessage(
+    JSON.stringify({ v: 1, id: crypto.randomUUID(), action: "feel", kind }),
+  );
+  if (target.ios) void Promise.resolve(sent).catch(() => {});
 }
 
 type ClearOptions = { signedOut?: boolean; revoked?: boolean; scope?: string };
