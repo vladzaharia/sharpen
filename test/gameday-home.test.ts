@@ -494,6 +494,22 @@ describe("home: facts for the page", () => {
   });
 });
 
+describe("home: record", () => {
+  it("counts the season's decided games, and is null before the first", async () => {
+    await seed();
+    vi.setSystemTime(at("2030-01-09T20:00:00Z") * 1000);
+    expect((await home(captain)).record).toBeNull();
+    let day = 1;
+    for (const result of ["W", "W", "L", "OTL", "T", null])
+      await game(at("2030-01-08T20:00:00Z") - day++ * 86400, "t1", { result });
+    await game(at("2030-01-01T18:00:00Z"), "t1", {
+      result: "W",
+      kind: "scrimmage",
+    });
+    expect((await home(captain)).record).toBe("2–2–1");
+  });
+});
+
 describe("Rally Calendar", () => {
   it("lists the whole selected range, never other teams, archived rows or private notes", async () => {
     await seed();

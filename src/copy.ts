@@ -1455,6 +1455,7 @@ export const dutyHeading = (count: number) =>
   count === 1 ? "Duty" : DUTIES_HEADING;
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
+export const DUTY_SKIPPED = "Skipped";
 export const DUTY_NOBODY = "Nobody";
 export const DUTY_TOLD = "They get a message on Discord.";
 export const DUTY_SAVING = "Saving…";
