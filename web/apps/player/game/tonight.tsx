@@ -31,6 +31,7 @@ import {
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { usePageDetail } from "../../../use-page-search";
 import { calendarTime } from "../../calendar/dates";
+import { TripClash } from "../../device/phone";
 import { AlertReply } from "../../device/reply";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
@@ -180,6 +181,7 @@ export function TonightBody() {
           </div>
         )}
         {asks && <Clash />}
+        <TripClash gameId={game.id} startsAt={game.startsAt} />
       </div>
       {late ? (
         <Late answerer={answerer} close={() => setLate(false)} />
