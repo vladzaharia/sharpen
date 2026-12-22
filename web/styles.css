@@ -1,5 +1,4 @@
 @layer tokens, base, components, layout, features, print;
-@import "./office-shell.css";
 @import "./apps/native.css";
 @import "./settings/controls.css";
 @import "./settings/style.css";
@@ -1425,7 +1424,7 @@
   }
 
   /* Home, sign-in, account and recovery share one wardrobe and one action column. */
-  :is(.access-page, .office) > .skip-link:focus-visible {
+  :is(.access-page, .platform) > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
     min-block-size: var(--control-height);

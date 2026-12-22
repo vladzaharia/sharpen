@@ -1,0 +1,343 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useLocation,
+  useNavigate,
+  useRouter,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  BookOpen,
+  FileText,
+  LockKeyhole,
+  RefreshCw,
+  Smile,
+} from "lucide-react";
+import {
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { media } from "../../../packages/ui/src/tokens";
+import { MY_PROFILE } from "../../../src/copy";
+import { moduleOn } from "../../../src/core/module-registry";
+import { officeAccess } from "../../../src/core/office";
+import { publicUrl } from "../../../src/hosts";
+import { Crest, clubCrest } from "../../brand";
+import {
+  appHref,
+  appsQuery,
+  embedded,
+  type ProfileContext,
+  profileAccessKey,
+  profileQuery,
+  rememberServer,
+  type Server,
+  workspaceKey,
+} from "../../client";
+import { hasDashboardShell, isCurrent, teamScoped } from "../../navigation";
+import { ownProfilePath } from "../../own-profile";
+import type { Search } from "../../router";
+import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
+import { OfficeAccount } from "../../shell/account/office";
+import { useEverything } from "../../shell/everything";
+import { toast } from "../../ui";
+import {
+  ExternalLink,
+  scopedSearch,
+  switchedPage,
+  useTeamOverview,
+  useWorkspace,
+} from "../../workspace";
+import { AppFrame, OldPage } from "../frame";
+import styles from "./frame.css?url";
+import { officePageName, officePlaces } from "./places";
+
+const NO_CRESTS = new Map<string, never>();
+const beside = () => matchMedia(media.side);
+const onTurn = (turned: () => void) => {
+  const list = beside();
+  list.addEventListener("change", turned);
+  return () => list.removeEventListener("change", turned);
+};
+
+/** The list of places is in view: always on a wide screen, once the page stands. */
+function useListSeen() {
+  const { open } = useEverything();
+  const wide = useSyncExternalStore(onTurn, () => beside().matches);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return open || (wide && settled);
+}
+
+/** Reads everything the office shows of this server again. */
+function RefreshDoor({ viewer }: { viewer: ProfileContext }) {
+  const { guild } = useWorkspace();
+  const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      const current = await queryClient.fetchQuery({
+        ...profileQuery(guild),
+        staleTime: 0,
+      });
+      // Another person or other rights: the page is drawn anew without this.
+      if (
+        !active.current ||
+        profileAccessKey(current) !== profileAccessKey(viewer)
+      )
+        return;
+      await queryClient.invalidateQueries(
+        {
+          queryKey: workspaceKey(guild),
+          predicate: ({ queryKey }) =>
+            queryKey[2] !== "profile" || queryKey[3] !== "self",
+        },
+        { throwOnError: true },
+      );
+      if (active.current) toast("Updated.");
+    } catch {
+      // Each page says for itself what it could not read.
+    } finally {
+      if (active.current) setRefreshing(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      className={door}
+      disabled={refreshing}
+      onClick={() => void refresh()}
+    >
+      <DoorFace sign={<RefreshCw />} name="Refresh" />
+    </button>
+  );
+}
+
+function ResourceDoors({ viewer }: { viewer: ProfileContext }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const params = new URLSearchParams(
+    Object.entries(scopedSearch(search, guild)).filter(
+      (entry): entry is [string, string] => !!entry[1],
+    ),
+  );
+  return (
+    <>
+      <RefreshDoor viewer={viewer} />
+      <ExternalLink
+        className={door}
+        href={publicUrl(`/emojis?${params}`, location.origin)}
+      >
+        <DoorFace sign={<Smile />} name="Emojis" />
+      </ExternalLink>
+      <ExternalLink className={door} href={appHref("/docs/admin")}>
+        <DoorFace sign={<BookOpen />} name="Guides" />
+      </ExternalLink>
+      <ExternalLink className={door} href={appHref("/terms")}>
+        <DoorFace sign={<FileText />} name="Terms" />
+      </ExternalLink>
+      <ExternalLink className={door} href={appHref("/privacy")}>
+        <DoorFace sign={<LockKeyhole />} name="Privacy" />
+      </ExternalLink>
+    </>
+  );
+}
+
+/** The office in the shell. It stays while its pages change. */
+export function OfficeFrame({
+  servers,
+  viewer,
+  children,
+}: {
+  servers: Server[];
+  viewer: ProfileContext;
+  children: ReactNode;
+}) {
+  const scope = useWorkspace();
+  const { guild, server } = scope;
+  const staff = hasDashboardShell(scope);
+  const router = useRouter();
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const search = useSearch({ strict: false }) as Search;
+  const apps = useQuery(appsQuery());
+  const identity = apps.data?.apps
+    .find((app) => app.id === "player")
+    ?.servers.find((item) => item.guildId === guild)?.identity;
+  const seen = useListSeen();
+  const managesTeams = officeAccess(scope).teams;
+  const overview = useTeamOverview(
+    guild,
+    managesTeams &&
+      (seen || pathname.startsWith("/league") || teamScoped(pathname)),
+  );
+  const facts = overview.isSuccess ? overview.data : undefined;
+
+  // Discord's own parameters stay with every link inside its window.
+  const kept = JSON.stringify(scopedSearch(search, guild));
+  // Labels opened from a profile are that person's.
+  const labelsFor =
+    pathname === "/profile"
+      ? search.id || viewer.profile.discord_id
+      : search.id;
+  const { entries, bar } = useMemo(
+    () =>
+      officePlaces(
+        scope,
+        (path, values = {}) =>
+          path +
+          router.options.stringifySearch({
+            ...JSON.parse(kept),
+            ...(path === "/labels" && pathname === "/profile"
+              ? { id: labelsFor }
+              : {}),
+            ...values,
+          }),
+        facts,
+      ),
+    [scope, router, kept, labelsFor, pathname, facts],
+  );
+  const crests = useMemo(
+    () =>
+      facts
+        ? new Map(
+            facts.teams.map((team) => [
+              team.id,
+              { name: team.name, logoUrl: team.logo, colour: team.color },
+            ]),
+          )
+        : NO_CRESTS,
+    [facts],
+  );
+
+  const choices = teamScoped(pathname) && facts ? facts.teams : [];
+  const all = { id: "all", name: "All teams" };
+  const list = [
+    all,
+    ...choices,
+    ...(pathname === "/players" ? [{ id: "none", name: "No team" }] : []),
+  ];
+  const pages = staff ? entries : [];
+  return (
+    // One place needs no list and no bar.
+    <div
+      className={
+        staff ? "office office-frame" : "office office-frame office-member"
+      }
+      data-alone={pages.length < 2 || undefined}
+    >
+      <link rel="stylesheet" href={styles} precedence="office" />
+      <AppFrame
+        app="dashboard"
+        level={undefined}
+        entries={pages}
+        bar={bar}
+        teams={crests}
+        viewer={{ name: identity?.name, number: identity?.number }}
+        where={
+          server && {
+            name: server.name,
+            sign: (
+              <Crest
+                team={clubCrest({ name: server.name, logo: server.icon })}
+                size={28}
+                decorative
+              />
+            ),
+          }
+        }
+        themeTeams={[]}
+        account={
+          <OfficeAccount
+            servers={servers}
+            onSelect={(id) => {
+              rememberServer(id);
+              void navigate({
+                to: switchedPage(pathname, search),
+                replace: true,
+                search: scopedSearch(search, id),
+              });
+            }}
+            profile={staff ? ownProfilePath(viewer.player) : undefined}
+            shown={
+              choices.length > 1
+                ? {
+                    page: pathname === "/players" ? "Players" : "Games",
+                    current:
+                      list.find((item) => item.id === search.team) ?? all,
+                    choices: list,
+                    select: (value) =>
+                      void navigate({
+                        to: pathname,
+                        search: {
+                          ...search,
+                          team: value === "all" ? undefined : value,
+                          page: undefined,
+                        },
+                        replace: true,
+                        resetScroll: false,
+                      }),
+                  }
+                : undefined
+            }
+          >
+            {staff ? (
+              <ResourceDoors viewer={viewer} />
+            ) : (
+              embedded && <ProfileDoor />
+            )}
+          </OfficeAccount>
+        }
+      >
+        <OfficePage entries={pages}>{children}</OfficePage>
+      </AppFrame>
+    </div>
+  );
+}
+
+/** A page of the office from before the redesign. It keeps its own heading, margins and actions. */
+function OfficePage({
+  entries,
+  children,
+}: {
+  entries: ReturnType<typeof officePlaces>["entries"];
+  children: ReactNode;
+}) {
+  const scope = useWorkspace();
+  // What is shown while the next page loads is still the last one.
+  const pathname = useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      (resolvedLocation ?? location).pathname,
+  });
+  const wide =
+    entries.length > 0 &&
+    (isCurrent("/dashboard", pathname) ||
+      (pathname.startsWith("/games/") && moduleOn(scope, "team")) ||
+      (pathname.startsWith("/events/") && moduleOn(scope, "sharpening")));
+  return (
+    <OldPage
+      title={
+        pathname === "/profile" ? MY_PROFILE : officePageName(pathname, entries)
+      }
+      kind="own"
+      className={wide ? "office-wide" : "app-content"}
+    >
+      {children}
+    </OldPage>
+  );
+}

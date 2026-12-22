@@ -8,7 +8,7 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { LogOut, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -32,7 +32,8 @@ import { isSnowflake } from "../src/protocol";
 import { AccessCard } from "./access-card";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
-import { AppHeader, AppPending, StaffServer } from "./apps/shell";
+import { OfficeFrame } from "./apps/office/frame";
+import { AppPending } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
   ApiError,
@@ -56,14 +57,11 @@ import { appWindow, signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   dashboardOpens,
-  hasDashboardShell,
-  isCurrent,
   managerLands,
   resolveTeamScope,
   teamPage,
   teamScoped,
 } from "./navigation";
-import { OfficeHeader } from "./office-navigation";
 import { offlineOf } from "./offline/attached";
 import { ownProfilePath } from "./own-profile";
 import { accessLost } from "./query-client";
@@ -72,9 +70,6 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
-import { AccountPageDoor, PhoneDoor, ProfileDoor } from "./shell/account/doors";
-import { Doors } from "./shell/account/parts";
-import { StaffAccount } from "./shell/account/staff";
 import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
@@ -83,7 +78,6 @@ import {
   Button,
   Empty,
   Failure,
-  IconButton,
   Notice,
   PageHeading,
   Pending,
@@ -409,7 +403,7 @@ function Problem({
 }
 
 /** Do not take a game, printed label or another person's profile to a different server. */
-function switchedPage(pathname: string, search: Search) {
+export function switchedPage(pathname: string, search: Search) {
   if (pathname === "/profile" && search.id) return "/profiles";
   if (/^\/s\//i.test(pathname)) return "/apps/sharpening";
   if (pathname.startsWith("/events/")) return "/sessions";
@@ -909,7 +903,7 @@ function WorkspaceScope() {
   )
     return (
       <WorkspaceContext.Provider key={key} value={scope}>
-        <DashboardShell servers={available} viewer={own.data}>
+        <OfficeFrame servers={available} viewer={own.data}>
           <Empty
             action={
               <>
@@ -934,7 +928,7 @@ function WorkspaceScope() {
           >
             {SHARPENING_OFF}
           </Empty>
-        </DashboardShell>
+        </OfficeFrame>
       </WorkspaceContext.Provider>
     );
   // A Captain or Alternate with no dashboard standing works in Game Day: a dashboard link opens the same game there.
@@ -1040,7 +1034,7 @@ function WorkspaceScope() {
   return (
     <WorkspaceContext.Provider key={key} value={scope}>
       <Tours viewer={own.data.profile.discord_id}>
-        <DashboardShell servers={available} viewer={own.data}>
+        <OfficeFrame servers={available} viewer={own.data}>
           {disabledTeam ? (
             <>
               <PageHeading title={disabledTeam.label} />
@@ -1065,7 +1059,7 @@ function WorkspaceScope() {
           ) : (
             <Outlet />
           )}
-        </DashboardShell>
+        </OfficeFrame>
       </Tours>
     </WorkspaceContext.Provider>
   );
@@ -1162,83 +1156,4 @@ export function useTeamScope(): { ready: boolean; team: "all" | string } {
     ready: !(overview.isPending && overview.fetchStatus !== "idle"),
     team: resolveTeamScope(team, overview.data?.teams),
   };
-}
-
-function DashboardShell({
-  servers,
-  children,
-  viewer,
-}: {
-  servers: Server[];
-  children: ReactNode;
-  viewer: ProfileContext;
-}) {
-  const scope = useWorkspace();
-  const shell = hasDashboardShell(scope);
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const { pending: signingOut, signOut } = useSignOut();
-  const selectServer = (id: string) => {
-    rememberServer(id);
-    void navigate({
-      to: switchedPage(pathname, search),
-      replace: true,
-      search: scopedSearch(search, id),
-    });
-  };
-  const fullWidth =
-    shell &&
-    (isCurrent("/dashboard", pathname) ||
-      (pathname.startsWith("/games/") && moduleOn(scope, "team")) ||
-      (pathname.startsWith("/events/") && moduleOn(scope, "sharpening")));
-  return (
-    <div className={shell ? "office" : "office office-member"}>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      {shell ? (
-        <OfficeHeader
-          servers={servers}
-          onSelect={selectServer}
-          viewer={viewer}
-        />
-      ) : (
-        <AppHeader
-          app="player"
-          themeTeams={[]}
-          context={<StaffServer servers={servers} />}
-          identity={
-            <StaffAccount servers={servers} onSelect={selectServer}>
-              {() => (
-                <Doors>
-                  {embedded && <ProfileDoor />}
-                  <AccountPageDoor />
-                  <PhoneDoor />
-                </Doors>
-              )}
-            </StaffAccount>
-          }
-        >
-          {!embedded && (
-            <IconButton
-              label="Sign out"
-              variant="quiet"
-              disabled={signingOut}
-              onClick={signOut}
-            >
-              <LogOut size={18} aria-hidden />
-            </IconButton>
-          )}
-        </AppHeader>
-      )}
-      <main
-        id="main"
-        className={fullWidth ? undefined : "app-content"}
-        tabIndex={-1}
-      >
-        {children}
-      </main>
-    </div>
-  );
 }
