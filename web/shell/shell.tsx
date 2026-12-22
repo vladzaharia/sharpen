@@ -276,16 +276,19 @@ export function Shell({
               back={
                 noBack
                   ? undefined
-                  : (own.step ??
+                  : (own.step?.press ??
                     (() =>
                       router.history.canGoBack()
                         ? router.history.back()
                         : void router.navigate(placeAt(router, bar.next))))
               }
+              backDisabled={own.step?.disabled}
+              own={!!own.step}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}
               calm={calm}
+              aside={side}
               view={
                 open && side
                   ? calm
@@ -303,6 +306,7 @@ export function Shell({
             {!side && stripAt("head")}
             <div
               className="shell-shell__places"
+              data-night={side ? "" : undefined}
               onClickCapture={(event) => {
                 const link =
                   event.target instanceof Element &&
@@ -395,14 +399,25 @@ function useKeys(phone: boolean) {
     if (!phone || !matchMedia("(pointer: coarse)").matches) return;
     const { documentElement: page } = document;
     const typing = () => !!document.activeElement?.matches(FIELDS);
+    // A press that takes the focus off a field ends first, or the bar comes back
+    // under it and takes the click.
+    let pressed = false;
     const follow = () => {
       if (typing() === page.hasAttribute("data-keys")) return;
+      if (pressed && !typing()) return;
       page.toggleAttribute("data-keys");
       if (typing()) page.style.setProperty("--screen", `${innerHeight}px`);
       else page.style.removeProperty("--screen");
     };
     // From one field to the next nothing changes.
     const left = () => requestAnimationFrame(follow);
+    const press = () => {
+      pressed = true;
+    };
+    const release = () => {
+      pressed = false;
+      requestAnimationFrame(follow);
+    };
     const turned = () => {
       page.removeAttribute("data-keys");
       follow();
@@ -410,10 +425,16 @@ function useKeys(phone: boolean) {
     follow();
     document.addEventListener("focusin", follow);
     document.addEventListener("focusout", left);
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
     screen.orientation?.addEventListener("change", turned);
     return () => {
       document.removeEventListener("focusin", follow);
       document.removeEventListener("focusout", left);
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("pointerup", release, true);
+      document.removeEventListener("pointercancel", release, true);
       screen.orientation?.removeEventListener("change", turned);
       page.removeAttribute("data-keys");
       page.style.removeProperty("--screen");

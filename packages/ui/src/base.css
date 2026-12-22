@@ -195,7 +195,7 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-control);
     font-weight: var(--weight-regular);
-    line-height: 1.2;
+    line-height: var(--control-leading);
   }
   :where(input, textarea)::placeholder {
     color: var(--muted);

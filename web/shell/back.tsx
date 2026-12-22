@@ -11,16 +11,35 @@ import {
 /* One Back on a page, the header's. A page with its own step back hands it over. */
 
 type Step = () => void;
-type Register = (step: Step, outer: boolean) => () => void;
+type Held = { press: Step; disabled: boolean };
+type Register = (
+  step: Step,
+  outer: boolean,
+) => { drop(): void; disable(disabled: boolean): void };
 
 export const PageBacks = createContext<Register | null>(null);
 
 /** For the shell: the step that wins, and how a page hands its own over. */
 export function usePageBacks() {
-  const [steps, setSteps] = useState<Step[]>([]);
-  const register = useCallback<Register>((step, outer) => {
-    setSteps((all) => (outer ? [step, ...all] : [...all, step]));
-    return () => setSteps((all) => all.filter((other) => other !== step));
+  const [steps, setSteps] = useState<Held[]>([]);
+  const register = useCallback<Register>((press, outer) => {
+    const held = { press, disabled: false };
+    setSteps((all) => (outer ? [held, ...all] : [...all, held]));
+    return {
+      drop: () =>
+        setSteps((all) => all.filter((other) => other.press !== press)),
+      // In its place: a page does not come to the front by being busy.
+      disable: (disabled) =>
+        setSteps((all) =>
+          all.some(
+            (other) => other.press === press && other.disabled !== disabled,
+          )
+            ? all.map((other) =>
+                other.press === press ? { press, disabled } : other,
+              )
+            : all,
+        ),
+    };
   }, []);
   return { step: steps.at(-1), register };
 }
@@ -31,7 +50,7 @@ export function usePageBacks() {
  */
 export function PageBack({
   onBack,
-  disabled,
+  disabled = false,
   outer = false,
   children = null,
 }: {
@@ -45,12 +64,15 @@ export function PageBack({
   useLayoutEffect(() => {
     latest.current = { onBack, disabled };
   });
-  useLayoutEffect(
-    () =>
-      register?.(() => {
-        if (!latest.current.disabled) latest.current.onBack();
-      }, outer),
-    [register, outer],
-  );
+  const held = useRef<ReturnType<Register>>(undefined);
+  useLayoutEffect(() => {
+    held.current = register?.(() => {
+      if (!latest.current.disabled) latest.current.onBack();
+    }, outer);
+    return held.current?.drop;
+  }, [register, outer]);
+  useLayoutEffect(() => {
+    held.current?.disable(disabled);
+  }, [disabled]);
   return register ? null : children;
 }

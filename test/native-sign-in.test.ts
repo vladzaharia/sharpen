@@ -25,6 +25,7 @@ import { nativeKey, nativeStart, pkce } from "../src/native-auth";
 import { REVIEW_USER } from "../src/review/club";
 import { fakeDiscord } from "./fakes/discord";
 import { guildId, userId } from "./helpers";
+import { expectMoved } from "./moved";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
@@ -765,11 +766,10 @@ describe("sign-in from the installed apps", () => {
         next: sheet.next,
       }),
     });
-    expect(response.status).toBe(303);
-    expect(response.headers.get("Location")).toBe(
-      `/auth/finish?sheet=${attemptOf(sheet)}`,
-    );
-    const finish = await visit(response.headers.get("Location") ?? "", {
+    const onward = expectMoved(response);
+    expect(onward).toBe(`/auth/finish?sheet=${attemptOf(sheet)}`);
+    expect(part(response, "__Secure-sharpen.session_token")).toBe("");
+    const finish = await visit(onward, {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
@@ -813,7 +813,7 @@ describe("sign-in from the installed apps", () => {
         next: sheet.next,
       }),
     });
-    const finish = await visit(response.headers.get("Location") ?? "", {
+    const finish = await visit(expectMoved(response), {
       headers: { Cookie: jar(sheetJar(sheet), response), ...NAVIGATION },
     });
     const code = params(finish).get("code") ?? "";
