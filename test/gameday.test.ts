@@ -1925,15 +1925,17 @@ describe("the MVP candidates in the snapshot", () => {
     const home = (await workshop().gamedayHome(alternate, "t1")).view;
     expect(home?.today?.id).toBe(second);
     expect(home?.played.find((game) => game.id === first)?.wrapUp).toBe(false);
+    expect(home?.today?.wrapUp).toBe(true);
     expect(
       (await workshop().gamedayToday(alternate)).view?.games.map(
         (game) => game.id,
       ),
     ).toEqual([second]);
     await result(op(captain, mark(first, "me", "late", 0)));
-    expect(
-      (await workshop().gamedayHome(alternate, "t1")).view?.today?.id,
-    ).toBe(first);
+    const again = (await workshop().gamedayHome(alternate, "t1")).view;
+    // Today's game is not in `played`: it says itself whether it still waits.
+    expect(again?.today).toMatchObject({ id: first, wrapUp: true });
+    expect(again?.played.some((game) => game.id === first)).toBe(false);
   });
 
   const candidates = async (marks: [string, string][]) => {

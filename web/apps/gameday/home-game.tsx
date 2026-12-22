@@ -63,7 +63,11 @@ export function HomeGame({
         return (
           <GameNight
             home={home}
-            game={{ ...props.game, standing: today.standing }}
+            game={{
+              ...props.game,
+              standing: today.standing,
+              wrapUp: today.wrapUp,
+            }}
             step={step}
             props={{
               ...props,

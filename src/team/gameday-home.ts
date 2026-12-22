@@ -117,7 +117,13 @@ export type GamedayHome = {
   /** Every team the caller may open, to draw the team switch. */
   teams: ReturnType<typeof teamRef>[];
   /** The game today: the next one, else the last one that ended today; null on a day without one. */
-  today: (GamedaySnapshot & { standing: GameStanding }) | null;
+  today:
+    | (GamedaySnapshot & {
+        standing: GameStanding;
+        /** Roll call not confirmed or no MVP yet; `played` leaves today's game out. */
+        wrapUp: boolean;
+      })
+    | null;
   upcoming: (GameLine & { standing: GameStanding })[];
   calledOff: (GameLine & { restorable: boolean })[];
   played: (GameLine & {
@@ -595,12 +601,16 @@ export function gamedayHome(
   )
     .filter((row) => row.id !== todayId)
     .slice(0, PLAYED_LIMIT);
+  const listed = [
+    ...(todayId ? [todayId] : []),
+    ...played.map((row) => row.id),
+  ];
   const wrapUp = new Set(
-    played.length
+    listed.length
       ? sql
           .exec<{ id: string; confirmed: number | null }>(
-            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${played.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
-            ...played.map((row) => row.id),
+            `SELECT g.id, g.roll_call_confirmed_at AS confirmed FROM games g WHERE g.id IN (${listed.map(() => "?").join(",")}) AND ${WRAP_UP_OPEN}`,
+            ...listed,
           )
           .toArray()
           .filter((game) => needsWrapUp(sql, game))
@@ -678,6 +688,7 @@ export function gamedayHome(
             rooms.private?.get(todayId),
           ),
           standing: standing(sql, todayId, context),
+          wrapUp: wrapUp.has(todayId),
         }
       : null,
     upcoming: upcoming.map((row) => ({
