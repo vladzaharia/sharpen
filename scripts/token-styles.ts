@@ -287,6 +287,8 @@ export function tokenStyles() {
         ...layout(base),
         "--pad-r": "var(--pad)",
         "--stuck": "0px",
+        // What opens beside a page, without its lean.
+        "--aside-width": "clamp(400px, 31vw, 560px)",
         "--safe-top": "env(safe-area-inset-top, 0px)",
         "--safe-bottom": "env(safe-area-inset-bottom, 0px)",
         ...Object.fromEntries(

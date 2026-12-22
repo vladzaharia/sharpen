@@ -27,6 +27,7 @@
     --nav: 60px;
     --pad-r: var(--pad);
     --stuck: 0px;
+    --aside-width: clamp(400px, 31vw, 560px);
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     --ease: cubic-bezier(0.2, 0.8, 0.2, 1);

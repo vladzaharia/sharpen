@@ -461,7 +461,7 @@
     /* The pane's left edge leans as the long cut of a page does. */
     .sheet {
       --lean: calc(100cqb * var(--tan, 0));
-      --layer-width: min(100cqi, clamp(400px, 31vw, 560px) + var(--lean));
+      --layer-width: min(100cqi, var(--aside-width) + var(--lean));
       --layer-start: calc(var(--lean) + 24px);
       --layer-end: max(24px, env(safe-area-inset-right));
       max-block-size: none;
