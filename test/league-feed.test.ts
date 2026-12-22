@@ -733,6 +733,19 @@ describe("budget", () => {
     expect((await feed().status(fresh)).paused).toBe(true);
   });
 
+  it("never takes a new server's reserve from a server already read", async () => {
+    const old = await server();
+    await warm(old);
+    await established(old);
+    await spent(1400);
+    const { day } = leagueDay(Date.now());
+    for (let i = 0; i < 10; i++)
+      await feed().reserve(await server(), day, 1_000_000);
+    await feed().request(old, "old", schedule("old"));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toEqual([schedule("old").url]);
+  });
+
   it("counts a server as read from the day after its first successful read", async () => {
     expectLogs("league_budget");
     const guild = await server();

@@ -812,8 +812,15 @@ export class LeagueFeed extends DurableObject<Env> {
       )
       .one().n;
   }
-  /** A server's reserve, never past what is left of its day; without one, every server's together, never past their share of the day. */
-  private reserved(day: string, guildId?: string): number {
+  /**
+   * A server's reserve, never past what is left of its day; without one, every server's together, never past their share
+   * of the day. `establishedOnly` leaves out the new servers': what they hold back is never taken from the rest.
+   */
+  private reserved(
+    day: string,
+    guildId?: string,
+    establishedOnly = false,
+  ): number {
     if (guildId)
       return Math.min(
         this.sql
@@ -827,12 +834,15 @@ export class LeagueFeed extends DurableObject<Env> {
       );
     return Math.min(
       this.sql
-        .exec<{ n: number }>(
-          "SELECT COALESCE(SUM(MIN(count,?)),0) AS n FROM reserves WHERE day=?",
-          this.dailyBudget,
+        .exec<{ guild_id: string; count: number }>(
+          "SELECT guild_id,count FROM reserves WHERE day=?",
           day,
         )
-        .one().n,
+        .toArray()
+        .filter(
+          (row) => !establishedOnly || this.established(row.guild_id, day),
+        )
+        .reduce((sum, row) => sum + Math.min(row.count, this.dailyBudget), 0),
       Math.floor(this.globalBudget * RESERVE_SHARE),
     );
   }
@@ -889,7 +899,11 @@ export class LeagueFeed extends DurableObject<Env> {
       return "send";
     }
     const ceiling = CLASS_CEILING[cls];
-    if (all + this.reserved(day) >= globalAt(ceiling)) return "drop";
+    if (
+      all + this.reserved(day, undefined, !newcomer) >=
+      globalAt(ceiling)
+    )
+      return "drop";
     if (hostAt(ceiling)) return "drop";
     if (leagueWide) return "send";
     if (server + this.reserved(day, guildId) >= this.dailyBudget * ceiling)
