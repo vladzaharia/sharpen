@@ -238,9 +238,8 @@ try {
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
-  await page
-    .getByText("This session is no longer available", { exact: true })
-    .waitFor();
+  await page.getByText("No longer available", { exact: true }).waitFor();
+  await page.getByText("Removed", { exact: true }).waitFor();
   assert.equal(await page.locator("video").count(), 0);
   await page.evaluate(() => window.grantCamera());
   await page.waitForFunction(() => window.released);
@@ -404,11 +403,11 @@ try {
   await by("link", "Next", places).click();
   await heading(current);
   for (const [label, path, title] of [
-    ["Rings", "hollows", "Hollows"],
+    ["Rings", "hollows", "Rings"],
     [/^Sessions( \d+ ahead)?$/, "sessions", "Sessions"],
     ["Past sessions", "history", "Past sessions"],
     ["Reports", "reports", "Reports"],
-    ["Hollow requests", "requests", "Requests"],
+    ["Hollow requests", "requests", "Hollow requests"],
   ]) {
     await click("Everything", places);
     await by("link", label, everything).click();
@@ -464,7 +463,8 @@ try {
       preview.origin,
     ),
   );
-  await page.getByText("This session is no longer available").waitFor();
+  await page.getByText("Closed", { exact: true }).waitFor();
+  await by("button", "Switch session").waitFor();
   assert.equal(await by("button", "Scan").count(), 0);
   await by("link", "Walk-in", page.getByRole("main")).first().click();
   await by("button", "Scan").waitFor();
@@ -628,7 +628,7 @@ try {
   assert.equal(await passes.inputValue(), "13");
   skaters.pop();
   await refresh();
-  await page.getByText("All done", { exact: true }).waitFor();
+  await page.getByText("All pairs done", { exact: true }).waitFor();
   assert.equal(await sharpened.count(), 0);
   assert.deepEqual(changes, []);
 
@@ -659,10 +659,10 @@ try {
   const typed = by("dialog", "Enter code");
   await typed.getByRole("textbox").fill(code);
   await click("Look up", typed);
-  const noel = by("dialog", "Jersey 41 · Noel Lewis");
+  const noel = by("dialog", "Noel Lewis");
   const [edit] = await Promise.all([
     page.waitForRequest("**/api/profile-action**"),
-    click("Complete reservation", noel),
+    click("Sharpened", noel),
   ]);
   assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
   // Back is refused while the sheet saves; it shuts the sheet once that is over.
@@ -671,7 +671,7 @@ try {
   assert.ok(await noel.isVisible());
   complete(directory[2]);
   saving.resolve();
-  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
+  await page.getByText("Noel Lewis · Sharpened.").waitFor();
   if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   await click("Everything", places);
@@ -774,7 +774,7 @@ try {
   await changed.waitFor();
   assert.equal(writes.length, 0);
   await Promise.all([
-    page.waitForRequest("**/api/profile-action**"),
+    page.waitForResponse("**/api/profile-action**"),
     changed.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
   ]);
   assert.equal(writes[0].hollowChangeConfirmed, true);
