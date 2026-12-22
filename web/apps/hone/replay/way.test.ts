@@ -16,11 +16,15 @@ const entries = [
 ];
 
 describe("the ways to watch", () => {
+  it("shows the film to whoever asked to watch, a player too", () => {
+    expect(firstWay(undefined, false)).toBe("film");
+    expect(firstWay({ selection: 17 } as never, false)).toBe("film");
+  });
+
   it("comes back to the view that was left", () => {
-    expect(firstWay(undefined, false, false)).toBe("film");
-    expect(firstWay({ mode: "line" } as never, true, false)).toBe("line");
-    expect(firstWay(undefined, true, false)).toBe("heat");
-    expect(firstWay(undefined, true, true)).toBe("question");
+    expect(firstWay({ mode: "line" } as never, false)).toBe("line");
+    expect(firstWay({ mode: "heat" } as never, false)).toBe("heat");
+    expect(firstWay(undefined, true)).toBe("question");
   });
 
   it("names what happened only while it is news, and never a shift", () => {

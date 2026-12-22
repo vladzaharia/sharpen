@@ -53,7 +53,8 @@ export type ReplayReturn = {
   shift?: number;
   eventFilter?: string;
   chart?: {
-    mode: "heat" | "line";
+    /** Absent for the film alone. */
+    mode?: "heat" | "line";
     selection?: number | null;
     marks: boolean;
     trail: boolean;

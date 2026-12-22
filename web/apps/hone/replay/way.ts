@@ -5,15 +5,11 @@ import type { Jump, Window } from "./timeline";
 /** The ways to watch one film. */
 export type Way = "film" | "question" | "line" | "heat" | "events";
 
-/** What a page that was left for a drill comes back to. */
-export function firstWay(
-  chart: ReplayReturn["chart"],
-  playerView: boolean,
-  studying: boolean,
-): Way {
+/** The film, unless a page that was left for a drill comes back to another
+ * way. The heat map opens only from a control that names it. */
+export function firstWay(chart: ReplayReturn["chart"], studying: boolean): Way {
   if (studying) return "question";
-  if (!playerView) return "film";
-  return chart?.mode === "line" ? "line" : "heat";
+  return chart?.mode ?? "film";
 }
 
 /** The last thing that happened, for as long as it is news. */

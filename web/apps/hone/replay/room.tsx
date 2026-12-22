@@ -307,7 +307,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
   const aside = useWide();
   const now = state.seconds;
   const [way, setWay] = useState<Way>(() =>
-    firstWay(bookmark?.chart ?? undefined, desk.map, studying),
+    firstWay(bookmark?.chart, studying),
   );
   const [open, set] = useState<"angle" | "settings">();
   // Whatever opens a question, a row, the line or another page, shows it.

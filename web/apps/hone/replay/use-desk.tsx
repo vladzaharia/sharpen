@@ -110,7 +110,7 @@ export function useDesk({
   );
   const [puck, showPuck] = useState(false);
   const [line, trail] = useState(startMap && !!bookmark?.chart?.trail);
-  const [mode, setMode] = useState<string>(bookmark?.chart?.mode ?? "heat");
+  const [mode, setMode] = useState<string | undefined>(bookmark?.chart?.mode);
   const [map, showMap] = useState(startMap);
   const [eventFilter, setEventFilter] = useState(
     bookmark?.eventFilter ?? "all",
@@ -641,7 +641,13 @@ export function useDesk({
         : new IntersectionObserver(([entry]) => {
             // Play asked for out of sight holds until the film has been seen.
             if (entry?.isIntersecting) unseen.current = false;
-            else if (entry && !unseen.current) pause();
+            // The heat map takes the film's place on a phone; it plays on.
+            else if (
+              entry &&
+              !unseen.current &&
+              !entry.target.closest('[data-view="heat"]')
+            )
+              pause();
           });
     observer?.observe(picture.current);
     return () => {
@@ -936,7 +942,7 @@ export function useDesk({
         index.lens && {
           chart: showPlayer
             ? {
-                mode: mode === "line" ? "line" : "heat",
+                ...((mode === "line" || mode === "heat") && { mode }),
                 selection:
                   selection === undefined
                     ? bookmark?.chart?.selection

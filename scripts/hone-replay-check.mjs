@@ -149,7 +149,22 @@ export async function frame(page, color) {
   await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
   // The header must not stand over what is sampled.
   await surface.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const image = await surface.screenshot({ animations: "disabled" });
+  // The picture bleeds past the screen's sides, where an element's own shot
+  // is taken from the wrong place; sample the part that is on screen.
+  const box = await surface.boundingBox();
+  const screen = page.viewportSize();
+  assert.ok(box && screen);
+  const x = Math.max(box.x, 0);
+  const y = Math.max(box.y, 0);
+  const image = await page.screenshot({
+    animations: "disabled",
+    clip: {
+      x,
+      y,
+      width: Math.min(box.x + box.width, screen.width) - x,
+      height: Math.min(box.y + box.height, screen.height) - y,
+    },
+  });
   const pixels = await sharp(image)
     .resize(9, 9, { fit: "fill" })
     .removeAlpha()
@@ -379,25 +394,15 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
     (await title.textContent())?.trim(),
     "The page is headed by the game",
   );
-  // A player's view opens on the heat map, with the film out of sight and so
-  // paused at the requested time. Every other view starts playing there.
+  // Whoever asked to watch gets the film, playing, a player too.
   const ways = page.getByRole("navigation", { name: "Ways to watch" });
   const heat = ways.getByRole("button", { name: "Heat map", exact: true });
-  const mapFirst =
-    (await heat.count()) > 0 &&
-    (await heat.getAttribute("aria-pressed")) === "true";
+  assert.equal(await heat.and(page.locator("[aria-pressed=true]")).count(), 0);
   /** @type {Traffic["replays"]} */
   let opened = [];
-  if (mapFirst) {
-    await way(page, "Film");
-    await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
-    await playback(page, "Play").waitFor();
-    near(await seconds(page), at);
+  await checkAutoplay(page, at, () => {
     opened = traffic.replays.slice(start);
-  } else
-    await checkAutoplay(page, at, () => {
-      opened = traffic.replays.slice(start);
-    });
+  });
   await frame(page, "blue");
   assert.deepEqual(errors, []);
   near(await seconds(page), at);
@@ -552,6 +557,26 @@ async function controls(page, traffic, id) {
   await pauseAfterProgress(page, 76);
 }
 
+// Asked for, the heat map takes the film's place on a phone and plays on.
+/** @param {Page} page */
+async function heatPlaysOn(page) {
+  const ways = page.getByRole("navigation", { name: "Ways to watch" });
+  const heat = ways.getByRole("button", { name: "Heat map", exact: true });
+  if (!(await heat.count()) || (await heat.isDisabled())) return;
+  await way(page, "Film");
+  await playback(page, "Play").click();
+  await advancing(page, await seconds(page));
+  await heat.click();
+  const from = await seconds(page);
+  await page.waitForFunction((from) => {
+    const time = document.querySelector(".hone-keys__clock time");
+    return Number(time?.getAttribute("datetime")?.slice(2, -1)) >= from + 0.5;
+  }, from);
+  await way(page, "Film");
+  await playback(page, "Pause").click();
+  await playback(page, "Play").waitFor();
+}
+
 /** @param {Harness} t @param {Traffic} traffic @param {string} action @param {number} at @param {()=>Promise<void>} [capture] */
 export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   const { page } = t;
@@ -568,6 +593,11 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   }
   if (number === "0") {
     await way(page, "Events");
+    await whose(page, /shifts$/);
+    // Asked for by its number, the shift is the one chosen; the whole game
+    // gives it up and counts them.
+    await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
+    await whose(page, "Game");
     await whose(page, /shifts$/);
     await page.getByText("2 shifts", { exact: true }).waitFor();
     const next = button(page, "Next shift");
@@ -603,6 +633,7 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
     assert.ok((await seconds(page)) >= 210);
     await privateScreen(page);
   }
+  await heatPlaysOn(page);
   await up(page).click();
   await date.waitFor();
   assert.equal(await date.inputValue(), day);
