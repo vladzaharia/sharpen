@@ -106,8 +106,11 @@ function startFile(html) {
   return found[1];
 }
 
-/** One app's list and the hash that names it. `bundle` is the client build's output. */
-export function offlineList(app, bundle, publicDir) {
+/**
+ * One app's list and the hash that names it. `bundle` is the client build's output; `pages` are the
+ * hashes the server builds each guide's policy from.
+ */
+export function offlineList(app, bundle, publicDir, pages) {
   const built =
     app === "docs"
       ? { files: [], code: "", rinks: false }
@@ -148,6 +151,7 @@ export function offlineList(app, bundle, publicDir) {
         createHash("sha256").update(content(path)).digest("hex"),
       ]),
     ),
+    ...(app === "docs" && pages && { pages }),
     mark:
       app === "docs"
         ? DOCS_MARK
@@ -194,11 +198,15 @@ export function offlineWorkers() {
     generateBundle: {
       order: "post",
       async handler(_, bundle) {
+        const guides = JSON.parse(
+          readFileSync(join(root, "web/generated/docs.json"), "utf8"),
+        ).csp;
         for (const app of [...Object.keys(APP_SOURCES), "docs"]) {
           const { bytes, mediaBytes, ...config } = offlineList(
             app,
             bundle,
             publicDir,
+            guides,
           );
           this.info(
             `offline ${app}: ${config.files.length} files, ${size(bytes)} compressed; ${size(mediaBytes)} of rink pictures after`,

@@ -1,4 +1,5 @@
 // The worker's decisions, with no browser state: which request it may answer and with what.
+import type { PageHashes } from "../../src/core/content-policy.ts";
 import { hostMode, hostRole, internalPath, ownerOf } from "../../src/hosts.ts";
 
 export const OFFLINE_APPS = [
@@ -23,6 +24,8 @@ export type WorkerConfig = {
   hashes: Record<string, string>;
   /** What the app's own page always names. */
   mark: string;
+  /** The guides' inline code, by page; only the docs have it. */
+  pages?: Record<string, PageHashes>;
 };
 
 export const CACHE_PREFIX = "sharpen-offline:";

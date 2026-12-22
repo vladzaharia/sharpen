@@ -69,6 +69,12 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import {
+  CONTENT_POLICY,
+  DOCS_EXTRA,
+  hashedPolicy,
+  PAGE_HEADERS,
+} from "./core/content-policy";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
@@ -148,10 +154,6 @@ export { HoneCoordinator } from "./team/coaching/coordinator";
 export { HoneRunner } from "./team/coaching/runner";
 export { Workshop } from "./workshop";
 
-/** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
-const beaconScript = "https://static.cloudflareinsights.com";
-const beaconConnect = "https://cloudflareinsights.com";
-
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
 
@@ -198,7 +200,7 @@ function hashedPage(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${extra}`,
+      "Content-Security-Policy": hashedPolicy(hashes, extra),
     },
   });
   page = localLinks(page, origin);
@@ -230,12 +232,8 @@ function marketingPage(
 }
 
 const security = {
-  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; media-src 'self' blob:; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Cache-Control": "no-store",
+  "Content-Security-Policy": CONTENT_POLICY,
+  ...PAGE_HEADERS,
 };
 const openSharpen = (origin: string, guildId?: string) => [
   {
@@ -478,15 +476,8 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        // The hash-only script policy would otherwise refuse the docs' offline worker.
         if (html !== null)
-          return hashedPage(
-            html,
-            hashes,
-            url.origin,
-            false,
-            "; worker-src 'self'",
-          );
+          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
       }
     }
   }

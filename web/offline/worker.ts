@@ -1,5 +1,12 @@
 // Built once per app by scripts/offline-worker.mjs, which puts the app's list in __OFFLINE__.
 import {
+  CONTENT_POLICY,
+  DOCS_EXTRA,
+  hashedPolicy,
+  PAGE_HEADERS,
+} from "../../src/core/content-policy.ts";
+import { internalPath } from "../../src/hosts.ts";
+import {
   CACHE_PREFIX,
   complete,
   decide,
@@ -227,7 +234,28 @@ async function keepPage(key: string, response: Response) {
   }
 }
 
-async function savedPage(key: string) {
+/**
+ * A saved page is compared with nothing, so none of its saved headers go out with it: it gets the
+ * ones the server would send. A guide without hashes of its own has no policy and is not used.
+ */
+function guarded(key: string, saved: Response) {
+  let policy = CONTENT_POLICY;
+  if (config.app === "docs") {
+    const path = internalPath(new URL(key, worker.location.origin));
+    const hashes = config.pages?.[path.replace(/\/+$/, "")];
+    if (!hashes) return undefined;
+    policy = hashedPolicy(hashes, DOCS_EXTRA);
+  }
+  return new Response(saved.body, {
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": policy,
+    },
+  });
+}
+
+async function findPage(key: string) {
   const version = await caches.open(VERSION);
   if (key !== SHELL) {
     const page = await (await caches.open(PAGES)).match(key, ANY_VARIANT);
@@ -236,6 +264,11 @@ async function savedPage(key: string) {
     if (config.app !== "rinks") return undefined;
   }
   return version.match(SHELL, ANY_VARIANT);
+}
+
+async function savedPage(key: string) {
+  const found = await findPage(key);
+  return found && guarded(key, found);
 }
 
 /** Network first; the saved page after a short wait, with the late answer still kept. */
