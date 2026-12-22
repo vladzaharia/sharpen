@@ -513,7 +513,12 @@ import {
   sourceOff,
 } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
-import { dropLinkBody, resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
+import {
+  dropLinkBody,
+  resetLinkRead,
+  setTeamSource,
+  settleFeed,
+} from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
 import {
@@ -6837,6 +6842,15 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!isSnowflake(config.channelId))
         throw new InputError("Choose a Discord channel.");
+      // Posting where the command ran needs no Discord check: the interaction says what the person may do there.
+      if (
+        config.channelId === i.channel_id &&
+        config.channelId !==
+          channelOf(resolveChannel(this.slotCore(), "sharpening.sessions")) &&
+        !computeAccess(actor, settings, this.sharpeningOn()).manager &&
+        !hasPostPermissions(BigInt(i.member?.permissions ?? "0"))
+      )
+        throw new InputError(CHANNEL_MEMBER_REFUSED);
       const days = options.get("post_days_before");
       if (days !== undefined) leadDays(days);
       config.publishAt =

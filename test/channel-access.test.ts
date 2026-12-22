@@ -200,6 +200,28 @@ describe("choosing a channel in Discord", () => {
     expect(replies.join()).toContain(CHANNEL_MEMBER_REFUSED.slice(0, -1));
   });
 
+  it("holds the channel the command ran in to the same rule", async () => {
+    // View Channel alone, in the channel the command ran in.
+    const here = interaction(creation(3)).channel_id as string;
+    const run = async (
+      options: { name: string; type: number; value: string }[],
+    ) => {
+      await workshop().handle(
+        interaction({
+          ...creation(3, options),
+          id: nextId(),
+          member: {
+            user: { id: userId, username: "Skater" },
+            roles: [],
+            permissions: "1024",
+          },
+        }),
+      );
+      return (await workshop().dashboard(admin)).sessions.length;
+    };
+    expect(await run([{ name: "channel", type: 7, value: here }])).toBe(0);
+  });
+
   it("takes a channel the person can post in, and any channel from a manager", async () => {
     expect(await create(open)).toEqual([open]);
     expect(await create(hidden, "32")).toContain(hidden);
