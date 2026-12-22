@@ -249,6 +249,7 @@ final class SessionPrivacyTests: XCTestCase {
     @MainActor
     func testSiteDataOfOurHostsGoesAndCookiesStay() {
         XCTAssertFalse(AppWebSession.siteData.contains(WKWebsiteDataTypeCookies))
+        XCTAssertFalse(AppWebSession.siteData.contains(WKWebsiteDataTypeLocalStorage))
         XCTAssertTrue(AppWebSession.covers(record: "sharpen.here", host: "rally.sharpen.here"))
         XCTAssertFalse(AppWebSession.covers(record: "pen.here", host: "rally.sharpen.here"))
         XCTAssertFalse(AppWebSession.covers(record: "example.com", host: "rally.sharpen.here"))
@@ -257,7 +258,20 @@ final class SessionPrivacyTests: XCTestCase {
     @MainActor
     func testAClearRemovesWhatThePageStoredBeforeTheReply() async throws {
         let device = DeviceBridge()
-        let owner = AppController(start: Product.current.home)
+        // Signing out replaces the window's controller. Another person's clear must leave it.
+        let owner = AppController(start: try XCTUnwrap(URL(string: "about:blank")))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = owner
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let plans = PhoneStore.current
+        let schedule = PhoneFixture.schedule(scope: String(repeating: "e", count: 32))
+        var choices = PhoneSettings()
+        choices.search = true
+        choices.background = true
+        try plans.save(choices, for: schedule)
+        try plans.save(schedule, at: schedule.at)
         let config = WKWebViewConfiguration()
         config.websiteDataStore = AppWebSession.store
         let web = WKWebView(frame: .zero, configuration: config)
@@ -280,10 +294,14 @@ final class SessionPrivacyTests: XCTestCase {
                 open.onerror = failed;
               });
               await (await caches.open("probe")).put("/probe", new Response("x"));
+              localStorage.setItem('sharpen-skates:v1:["42","7"]', "log");
+              localStorage.setItem("probe", "setting");
             };
             const found = async () => [
               (await indexedDB.databases()).some((db) => db.name === "probe"),
               await caches.has("probe"),
+              localStorage.getItem('sharpen-skates:v1:["42","7"]') === "log",
+              localStorage.getItem("probe") === "setting",
             ];
             await store();
             const before = await found();
@@ -295,10 +313,19 @@ final class SessionPrivacyTests: XCTestCase {
             return [...before, ...after, ...(await found())];
             """
         let result = try await web.callAsyncJavaScript(script, contentWorld: .page)
-        XCTAssertEqual(result as? [Bool], [true, true, false, false, true, true])
+        // Database, cache, skate log and setting: before the clear, after it, and stored again.
+        XCTAssertEqual(
+            result as? [Bool],
+            [true, true, true, true, false, false, true, true, true, true, true, true])
         XCTAssertFalse(AppWebSession.owesClear)
         let cookies = await AppWebSession.store.httpCookieStore.allCookies()
         XCTAssertTrue(cookies.contains { $0.name == "kept" })
+        XCTAssertTrue(window.rootViewController === owner)
+        XCTAssertEqual(plans.settings(schedule).search, true)
+        XCTAssertEqual(plans.settings(schedule).background, true)
+        plans.disconnect(scope: nil, revoked: false, signedOut: true)
+        plans.clear()
+        _ = try await web.callAsyncJavaScript("localStorage.clear()", contentWorld: .page)
         await AppWebSession.store.httpCookieStore.deleteCookie(cookie)
         await AppWebSession.clearSiteData().value
     }

@@ -5,28 +5,46 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
-import android.webkit.CookieManager;
-import android.webkit.WebStorage;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-import androidx.webkit.CookieManagerCompat;
-import androidx.webkit.WebStorageCompat;
-import androidx.webkit.WebViewFeature;
-import java.util.ArrayList;
-import java.util.List;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 
 /**
- * Clears what pages keep for use without a network, for a sign-out on purpose or another person.
- * A session that only expired keeps it: unsent changes wait there. Cookies stay.
+ * Clears what offline mode keeps, for a sign-out on purpose or another person: IndexedDB,
+ * CacheStorage, service workers and the HTTP cache. Local storage and cookies stay, and so does
+ * everything after a session that only expired: unsent changes wait there.
  * A clear is owed until it finishes, and the next start repeats one that is still owed.
  *
- * WebView with DELETE_BROWSING_DATA: IndexedDB, CacheStorage, service workers, local storage and
- * the HTTP cache. That call takes the site's cookies too, so they are read first and written back.
- * Older WebView: Web SQL and HTML5 web storage, and the HTTP cache. CacheStorage and service
- * workers have no call there, so the page's own wipe removes them.
+ * WebView can delete a site's data only together with its local storage, so an empty page at the
+ * app's own origin, in a WebView that nobody sees, deletes the rest itself. The app answers for
+ * that page, and its address ends in a file name, which the service worker leaves to the network.
  */
 final class SiteData {
     private static final String OWED = "owed";
+    private static final String DONE = "cleared";
+    /** Inside the ten seconds the page waits for the reply. */
+    private static final long LIMIT = 8_000;
+    // A database that a page holds open is waited for, until the time limit.
+    private static final String REMOVE = """
+            (async () => {
+              for (const worker of await navigator.serviceWorker.getRegistrations()) await worker.unregister();
+              for (const name of await caches.keys()) await caches.delete(name);
+              for (const { name } of await indexedDB.databases()) {
+                await new Promise((done, failed) => {
+                  const request = indexedDB.deleteDatabase(name);
+                  request.onsuccess = done;
+                  request.onerror = failed;
+                });
+              }
+            })().then(() => document.title = 'cleared', () => document.title = 'failed');
+            """;
 
     private static SharedPreferences notes(Context context) {
         return context.getSharedPreferences("site-data", Context.MODE_PRIVATE);
@@ -36,18 +54,19 @@ final class SiteData {
         return notes(context).getBoolean(OWED, false);
     }
 
-    @SuppressLint("ApplySharedPref")
     static CompletableFuture<Void> clear(Context context) {
+        return clear(context, REMOVE);
+    }
+
+    @SuppressLint("ApplySharedPref")
+    static CompletableFuture<Void> clear(Context context, String script) {
         Context app = context.getApplicationContext();
         // Written before the work starts, so that a killed app still knows about it.
         notes(app).edit().putBoolean(OWED, true).commit();
         CompletableFuture<Void> done = new CompletableFuture<>();
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                remove(app, () -> {
-                    notes(app).edit().remove(OWED).apply();
-                    done.complete(null);
-                });
+                remove(app, script, done);
             } catch (RuntimeException failed) {
                 done.completeExceptionally(failed);
             }
@@ -55,37 +74,44 @@ final class SiteData {
         return done;
     }
 
-    // Both androidx calls are behind their feature checks, which lint cannot follow into the callback.
-    @SuppressLint("RequiresFeature")
-    private static void remove(Context context, Runnable done) {
-        WebStorage storage = WebStorage.getInstance();
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)
-                || !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
-            storage.deleteAllData();
-            WebView view = new WebView(context);
-            view.clearCache(true);
+    @SuppressLint("SetJavaScriptEnabled")
+    private static void remove(Context context, String script, CompletableFuture<Void> done) {
+        Handler main = new Handler(Looper.getMainLooper());
+        WebView view = new WebView(context);
+        view.getSettings().setJavaScriptEnabled(true);
+        view.getSettings().setBlockNetworkLoads(true);
+        Runnable late = () -> {
             view.destroy();
-            done.run();
-            return;
-        }
-        String host = new Routes(BuildConfig.PRODUCT).host;
-        CookieManager cookies = CookieManager.getInstance();
-        List<String[]> kept = new ArrayList<>();
-        for (String origin : new String[] {Routes.publicUrl(host, "/"), Routes.publicUrl(Routes.AUTH, "/")}) {
-            for (String cookie : CookieManagerCompat.getCookieInfo(cookies, origin)) {
-                kept.add(new String[] {origin, restorable(cookie)});
+            done.completeExceptionally(new TimeoutException("Site data was not cleared"));
+        };
+        view.setWebChromeClient(new WebChromeClient() {
+            @Override public void onReceivedTitle(WebView ignored, String title) {
+                if (done.isDone() || !DONE.equals(title) && !"failed".equals(title)) return;
+                main.removeCallbacks(late);
+                if (DONE.equals(title)) {
+                    view.clearCache(true);
+                    notes(context).edit().remove(OWED).apply();
+                    done.complete(null);
+                } else {
+                    done.completeExceptionally(new IllegalStateException("Site data was not cleared"));
+                }
+                main.post(view::destroy);
             }
-        }
-        // The call covers the whole site of this host, which includes the sign-in host.
-        WebStorageCompat.deleteBrowsingDataForSite(storage, host, () -> {
-            for (String[] cookie : kept) cookies.setCookie(cookie[0], cookie[1]);
-            cookies.flush();
-            done.run();
         });
-    }
+        main.postDelayed(late, LIMIT);
+        byte[] page = ("<!doctype html><script>" + script + "</script>").getBytes(StandardCharsets.UTF_8);
+        view.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView ignored, WebResourceRequest request) {
+                return new WebResourceResponse("text/html", "utf-8", new ByteArrayInputStream(page));
+            }
 
-    /** A cookie of one host is described with its domain, which would widen it to the subdomains. */
-    static String restorable(String cookie) {
-        return cookie.replaceAll("(?i);\\s*domain=(?!\\.)[^;]*", "");
+            @Override public boolean onRenderProcessGone(WebView ignored, RenderProcessGoneDetail detail) {
+                main.removeCallbacks(late);
+                done.completeExceptionally(new IllegalStateException("Site data was not cleared"));
+                main.post(view::destroy);
+                return true;
+            }
+        });
+        view.loadUrl(Routes.publicUrl(new Routes(BuildConfig.PRODUCT).host, "/phone-clear.html"));
     }
 }

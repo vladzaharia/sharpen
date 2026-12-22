@@ -31,6 +31,7 @@ import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsIntent;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
 
 /** Each product owns one browsing history and its own private cookie and web storage. */
 public class MainActivity extends ComponentActivity {
@@ -137,9 +138,13 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         // Nothing loads until the owed clear has had another go. A failed one stays owed.
-        SiteData.clear(this).whenComplete((done, failed) -> runOnUiThread(() -> {
+        clearOwed().whenComplete((done, failed) -> runOnUiThread(() -> {
             if (!isDestroyed() && !isFinishing() && web == null) start();
         }));
+    }
+
+    CompletableFuture<Void> clearOwed() {
+        return SiteData.clear(this);
     }
 
     private void start() {
