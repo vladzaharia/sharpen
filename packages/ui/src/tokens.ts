@@ -127,6 +127,8 @@ export const colors = {
   muted: "#abb5bc",
   "line-strong": "#7c8a93",
   success: "#76dfad",
+  /** A pressed "In". More saturated than a completed state, to hold beside a paint. */
+  go: "#3ddc52",
   warning: "#ffbd60",
   danger: "#ff857b",
   "tone-success": "#173329",

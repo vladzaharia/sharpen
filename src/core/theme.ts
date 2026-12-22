@@ -185,6 +185,7 @@ export function themeVariables(
     muted: tokens["--muted"],
     "line-strong": tokens["--line-strong"],
     success: tokens["--completed"],
+    go: tokens["--go"],
     warning: tokens["--warning"],
     danger: tokens["--danger"],
     "tone-success": tokens["--tone-success"],

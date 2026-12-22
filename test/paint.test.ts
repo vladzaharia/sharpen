@@ -6,6 +6,7 @@ import {
   paintProps,
 } from "../packages/ui/src/paint";
 import { contrast } from "../packages/ui/src/palette";
+import slab from "../packages/ui/src/slab.css?raw";
 import { paints, type Volume, volumes } from "../packages/ui/src/tokens";
 import styles from "../packages/ui/src/tokens.css?raw";
 import { themeStyles } from "../scripts/token-styles";
@@ -205,10 +206,38 @@ function readableField(value: (name: string) => string, about: string) {
   least("focus", "block", 3);
 }
 
+/** What a control on a field of paint needs. In calm nothing lies on paint. */
+function standsOut(value: (name: string) => string, about: string) {
+  const least = (one: string, two: string, minimum: number) =>
+    expect(
+      contrast(value(one), value(two)),
+      `${about}: ${one} ${value(one)} against ${two} ${value(two)}`,
+    ).toBeGreaterThanOrEqual(minimum);
+  // The outermost line of a control, against the field and against the
+  // controls that are only a line.
+  least("solid-edge", "block", 3);
+  least("ink", "block", 4.5);
+  least("solid-seam", "solid", 3);
+  least("solid-muted", "solid", 4.5);
+  // Words in it, and what is pressed in it with black words of its own.
+  for (const lit of ["solid-ink", "solid-go", "solid-warning"])
+    least(lit, "solid", 7);
+}
+
 const painted = (paint: Paint, quiet: boolean) => {
   const { style, ...attributes } = paintProps(paint, quiet);
   return { attributes, style: style as Values | undefined };
 };
+
+function readablePaint(
+  path: Parameters<typeof computed>[0],
+  about: string,
+  volume: Volume,
+) {
+  const value = computed(path);
+  readableField(value, about);
+  if (volume !== "calm") standsOut(value, about);
+}
 
 describe("paint", () => {
   it("has forty difficult team colors", () => {
@@ -236,9 +265,10 @@ describe("paint", () => {
       }
       for (const paint of names)
         for (const quiet of [false, true])
-          readableField(
-            computed([root, painted(paint, quiet)]),
+          readablePaint(
+            [root, painted(paint, quiet)],
             `${about} ${paint}${quiet ? " quiet" : ""}`,
+            volume,
           );
     }
   });
@@ -249,9 +279,10 @@ describe("paint", () => {
       for (const team of teams)
         for (const deep of [false, true])
           for (const quiet of [false, true])
-            readableField(
-              computed([root, painted({ team, deep }, quiet)]),
+            readablePaint(
+              [root, painted({ team, deep }, quiet)],
               `${team} ${deep} ${quiet} ${theme} ${volume}`,
+              volume,
             );
     }
   });
@@ -266,11 +297,23 @@ describe("paint", () => {
         ] as const)
           for (const deep of [false, true])
             for (const quiet of [false, true])
-              readableField(
-                computed([root, painted({ team, second, deep }, quiet)]),
+              readablePaint(
+                [root, painted({ team, second, deep }, quiet)],
                 `${team} ${second} ${deep} ${quiet} ${theme} ${volume}`,
+                volume,
               );
     }
+  });
+
+  it("keeps the bar in sight all round what is pressed", () => {
+    for (const color of teams) {
+      const { solidEdge, solidRim } = paintColors(color);
+      // The line of snow takes 2 of the 6.
+      expect(solidRim).toBe(solidEdge === "#000000" ? "4px" : "6px");
+    }
+    expect(slab).toContain("--rim: var(--solid-rim);");
+    expect(slab).toContain("border: var(--rim) solid var(--slab);");
+    expect(slab).toContain("outline: 2px solid var(--slab-edge);");
   });
 
   it("writes in a team's second color, or a shade that still is one", () => {

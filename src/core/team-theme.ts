@@ -119,6 +119,7 @@ export function teamTheme(
     "--line-strong": readable(mix(surface, ink, 0.4), limit, ink, 3.1),
     "--ice-line": mix(surface, ink, 0.35),
     "--completed": text(light ? "#00734a" : "#76dfad"),
+    "--go": text(light ? "#007a2b" : "#3ddc52"),
     "--warning": text(light ? "#8c5200" : "#ffbd60"),
     "--danger": danger,
     "--danger-fill-hover": mix(danger, ink, 0.17),
