@@ -219,6 +219,8 @@ export async function run(h, size) {
       await page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
+    // The side draws its other groups with the team's data.
+    await page.locator('.calendar-events[aria-busy="false"]').waitFor();
     await toPlace(page, "Settings");
     await button(page, "Team schedule").waitFor();
     const panel = await openAccount(page);
