@@ -26,9 +26,9 @@ describe("renderMail", () => {
       `This email isn’t on a Sharpen account.\n\nSomeone asked to sign in to Sharpen with this email.\n\nTo add it to your account, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`,
     );
     const add = renderMail({ kind: "add", code: "654321", link });
-    expect(add.subject).toBe("Add this email to Sharpen");
+    expect(add.subject).toBe("Link this email to Sharpen");
     expect(add.text).toBe(
-      `Your code is 654321.\n\nOr add it with this link:\n${link}\n\nThe code and link work once, for 10 minutes, while you’re signed in to Sharpen.\n\nIf you didn’t ask, ignore this email.`,
+      `Your code is 654321.\n\nOr link it with this link:\n${link}\n\nThe code and link work once, for 10 minutes, while you’re signed in to Sharpen.\n\nIf you didn’t ask, ignore this email.`,
     );
     const removed = renderMail({ kind: "removed" });
     expect(removed.subject).toBe("Email removed from Sharpen");
