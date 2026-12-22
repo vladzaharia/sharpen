@@ -58,7 +58,13 @@ import type {
   VideoFeed,
 } from "../src/team/coaching/video-api";
 import type { CoachingActor } from "../src/team/coaching/view";
-import { deleteGame, removeTeamGames, type Who } from "../src/team/games";
+import {
+  cancelGame,
+  deleteGame,
+  editGame,
+  removeTeamGames,
+  type Who,
+} from "../src/team/games";
 import { runGameMerged } from "../src/team/league/game-merged";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -2720,8 +2726,88 @@ describe("Team film lifecycle", () => {
         heldMicros: 0,
       });
       expect(sql.exec("SELECT * FROM hone_clips").toArray()).toEqual([]);
+      expect(
+        creditBalance(sql, { teamId: "t", userId: null }, now),
+      ).toMatchObject({ used: 15, reserved: 0 });
     }),
   );
+
+  const off = "UPDATE team_hone SET plus_enabled=0 WHERE team_id='t'";
+  it.each([
+    ["a stopped run after a team change", off, 500, "disabled", "usage", 15],
+    [
+      "a lost delivery after a team change",
+      off,
+      500,
+      "delivery",
+      "metered",
+      15,
+    ],
+    ["a team change before any paid work", off, 0, "disabled", "usage", 0],
+    ["a provider failure", "SELECT 1", 500, "delivery", "usage", 0],
+    ["an unconfirmed provider failure", "SELECT 1", 500, "", "metered", 0],
+    [
+      "a withdrawn Hone+ grant",
+      "UPDATE team_hone SET plus_granted=0 WHERE team_id='t'",
+      500,
+      "disabled",
+      "usage",
+      0,
+    ],
+  ])(
+    "settles credits by cause after %s",
+    (_, change, paid, error, seen, used) =>
+      run(({ sql, reserve, begin, update }) => {
+        const q = reserve(own()).quote;
+        begin(q.jobId);
+        const usage = { ...emptyUsage(), openaiMicros: paid };
+        update(q.jobId, { action: "meter", usage });
+        sql.exec(change);
+        update(q.jobId, {
+          action: "failed",
+          uncertain: seen === "metered",
+          ...(error && { error }),
+          ...(seen === "usage" && { usage }),
+        });
+        expect(
+          creditBalance(sql, { teamId: "t", userId: null }, now),
+        ).toMatchObject({ used, reserved: 0 });
+      }),
+  );
+
+  it("holds a game in place while its review is in progress", () =>
+    run(({ sql, tx, reserve, begin, update }) => {
+      // Before the game, so only the review stands in the way of a change.
+      const early = startsAt - 86400;
+      const who: Who = {
+        actorId: "me",
+        access: { manager: true },
+        rank: () => "captain",
+      };
+      const edit = (change: Parameters<typeof editGame>[4]) =>
+        tx(() => editGame(sql, who, early, "game", change));
+      const cancel = () => tx(() => cancelGame(sql, who, early, "game"));
+      sql.exec(
+        "UPDATE games SET local_date='2030-01-18',local_time='16:20',status='scheduled' WHERE id='game'",
+      );
+      const q = reserve(own()).quote;
+      for (const state of ["reserved", "running"]) {
+        if (state === "running") begin(q.jobId);
+        for (const change of [
+          { opponent: "East" },
+          { date: "2030-02-01" },
+          { minutes: 75 },
+        ])
+          expect(() => edit(change)).toThrow(
+            /^Wait for the film review to finish\.$/,
+          );
+        expect(cancel).toThrow(/^Wait for the film review to finish\.$/);
+        edit({ note: state });
+      }
+      update(q.jobId, { action: "failed", uncertain: true });
+      edit({ opponent: "East" });
+      cancel();
+    }));
 
   it("projects a populated job history without amounts or internal failure details", () =>
     run(({ sql, reserve, begin, update }) => {

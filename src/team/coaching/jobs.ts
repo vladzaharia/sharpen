@@ -424,6 +424,21 @@ const failure = (code?: string) =>
 // Stored details can also include old operator messages. Only send recognized copy.
 const publicFailures = new Set([...failures.values(), failure()]);
 
+const paidWork = (usage?: BudgetUsage) =>
+  !!usage &&
+  usage.openaiMicros + usage.anthropicMicros + usage.recordingMicros > 0;
+
+function meteredUsage(sql: Sql, teamId: string, jobId: string) {
+  const metered = sql
+    .exec<{ metered: string | null }>(
+      "SELECT metered FROM hone_budget_jobs WHERE team_id=? AND job_id=?",
+      teamId,
+      jobId,
+    )
+    .toArray()[0]?.metered;
+  return metered ? (JSON.parse(metered) as BudgetUsage) : undefined;
+}
+
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
 export function commitReceipt(
@@ -516,14 +531,27 @@ export function lifecycle(
     };
   const quote = JSON.parse(j.quote) as BudgetQuote;
   const camera = cameraJob(j);
-  const allowed =
-    enabled &&
-    lineupSettings(sql, j.team_id).honePlusEnabled &&
+  const settings = lineupSettings(sql, j.team_id);
+  const unchanged =
     linked(sql, j) &&
     (!camera || dispatchNumbers(sql, j).some((n) => n.goalie)) &&
     !!sql
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
+  const allowed = enabled && settings.honePlusEnabled && unchanged;
+  // The one rule for credits on every ending. A review is charged when it is
+  // delivered, or when paid provider work is withheld because the team changed
+  // something during the run. Provider and server failures give credits back.
+  const changed =
+    !unchanged || (settings.honePlusGranted && !settings.honePlusEnabled);
+  const settle = (delivered: boolean, usage?: BudgetUsage) =>
+    settleCredits(
+      sql,
+      t.teamId,
+      filmReference(j.id),
+      delivered || (changed && paidWork(usage)),
+      now,
+    );
   const active =
     allowed &&
     quote.month === budgetMonth(now) &&
@@ -554,7 +582,7 @@ export function lifecycle(
         { ...key, completed: false, actual: emptyUsage() },
         now,
       );
-      settleCredits(sql, t.teamId, filmReference(j.id), false, now);
+      settle(false);
       sql.exec(
         "UPDATE hone_jobs SET state='cancelled',updated=? WHERE id=?",
         now,
@@ -586,9 +614,8 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
-    // The review failed definitively, even if provider charges still need
-    // reconciliation. The member can use their credits again immediately.
-    settleCredits(sql, t.teamId, filmReference(j.id), false, now);
+    // Without a final receipt, the last checkpoint says whether work was paid.
+    settle(false, update.usage ?? meteredUsage(sql, t.teamId, j.id));
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -683,7 +710,7 @@ export function lifecycle(
     },
     now,
   );
-  settleCredits(sql, t.teamId, filmReference(j.id), usable, now);
+  settle(usable, result.usage);
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

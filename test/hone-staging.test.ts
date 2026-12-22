@@ -793,7 +793,7 @@ describe("Behind-net reviews", () => {
       me.userId,
     );
     sql.exec(
-      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
     );
     iceSchedule(core);
     const list = (who: CoachingActor) => iceCatalog(core, who).events;
@@ -1545,7 +1545,7 @@ describe("Behind-net reviews", () => {
       ).rejects.toThrow(InputError);
       slot(sql, "L2C");
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
       );
       await expect(submit(goalie, body)).rejects.toThrow(InputError);
       sql.exec("UPDATE games SET kind='scrimmage'");
@@ -1585,6 +1585,54 @@ describe("Behind-net reviews", () => {
       );
     }));
 
+  it("asks a Captain to confirm a goalie who only set the position themselves", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit } = setup(storage);
+      sql.exec("UPDATE games SET kind='practice'");
+      sql.exec("DELETE FROM rosters");
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      );
+      await expect(submit(goalie)).rejects.toThrow(
+        /^A Captain can confirm you as a goalie\.$/,
+      );
+      sql.exec("UPDATE player_kinds SET source='ca'");
+      expect(await submit(goalie)).toMatchObject({
+        games: [{ kind: "practice" }],
+      });
+    }));
+
+  it("keeps one player to a daily share of team credits", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged } = setup(storage);
+      await submit(goalie, finish(await staged(goalie)));
+      sql.exec("UPDATE credit_entries SET amount=30 WHERE account=''");
+      const later = { ...camera, offset: 600 };
+      await expect(staged(goalie, later)).rejects.toThrow(
+        /^You’ve used your share of team credits for today\.$/,
+      );
+      sql.exec("UPDATE credit_entries SET created_at=created_at-86400");
+      await staged(goalie, later);
+    }));
+
+  it("keeps one player to a share of the team’s uploads", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { staged } = setup(storage);
+      for (let i = 0; i < 12; i++)
+        sql.exec(
+          "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts) VALUES(?,?,?,?,1024,'[]')",
+          crypto.randomUUID(),
+          teamId,
+          goalie.userId,
+          now,
+        );
+      await expect(staged(goalie)).rejects.toThrow(/^Upload limit reached\.$/);
+      await staged(actor);
+    }));
+
   it("rechecks practice eligibility across a delayed write and cancels disputed dispatches", () =>
     run(async (storage) => {
       const { sql } = storage;
@@ -1593,7 +1641,7 @@ describe("Behind-net reviews", () => {
       sql.exec("DELETE FROM rosters");
       expect(await submit(goalie)).toMatchObject({ games: [] });
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
       );
       expect(await submit(goalie)).toMatchObject({
         games: [{ kind: "practice" }],
@@ -1611,7 +1659,7 @@ describe("Behind-net reviews", () => {
       expect(dispatch).not.toHaveBeenCalled();
       expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',2)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',2)",
       );
       await submit(goalie, finish(id));
       expect(dispatch).toHaveBeenCalledTimes(1);
