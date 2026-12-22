@@ -59,6 +59,25 @@ export function shifts({ lines }: Lineup) {
 export const goaliesOf = ({ goalies }: Lineup) =>
   [...goalies].sort((a, b) => (a.slot ?? "G9").localeCompare(b.slot ?? "G9"));
 
+const POSITIONS: Record<string, string> = {
+  LW: "Left wing",
+  C: "Center",
+  RW: "Right wing",
+  W: "Wing",
+  LD: "Left defense",
+  RD: "Right defense",
+  D: "Defense",
+  G: "Goalie",
+};
+/** A position as written beside a name, and as read out. A skater with none set has none. */
+export function positionWords(code: string) {
+  const full = POSITIONS[code];
+  return full ? { short: code, full } : undefined;
+}
+/** Which goalie starts, when the lineup says. */
+export const startWords = (slot: string | null | undefined) =>
+  slot ? (slot === "G1" ? "Starter" : "Backup") : undefined;
+
 type Key = WhosIn["groups"][number]["key"];
 const GROUPS: [string, Key[]][] = [
   ["Goalie", ["goalies"]],
