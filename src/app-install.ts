@@ -119,21 +119,12 @@ export async function appInstallRoute(
   return appDocument(env, request, id, framed ? undefined : product === id);
 }
 
-/** Render the app head only after the caller has admitted the route. */
-export async function appDocument(
-  env: Env,
-  request: Request,
-  id: Product,
-  hosted?: boolean,
+/** What a page says about its look before a style or a script is read. */
+export function paintFirst(
+  rewriter: HTMLRewriter,
+  { attributes }: ReturnType<typeof pageLook>,
 ) {
-  const url = new URL(request.url);
-  const { attributes, ground } = pageLook(
-    id,
-    volumeOf(id, internalPath(url)),
-    readTheme(request.headers.get("Cookie")),
-  );
-  const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
-  return new HTMLRewriter()
+  return rewriter
     .on("html", {
       element(root) {
         for (const [name, value] of Object.entries(attributes))
@@ -144,7 +135,25 @@ export async function appDocument(
       element(meta) {
         meta.setAttribute("content", attributes["data-scheme"] ?? "dark");
       },
-    })
+    });
+}
+
+/** Render the app head only after the caller has admitted the route. */
+export async function appDocument(
+  env: Env,
+  request: Request,
+  id: Product,
+  hosted?: boolean,
+) {
+  const url = new URL(request.url);
+  const look = pageLook(
+    id,
+    volumeOf(id, internalPath(url)),
+    readTheme(request.headers.get("Cookie")),
+  );
+  const { ground } = look;
+  const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
+  return paintFirst(new HTMLRewriter(), look)
     .on(
       'link[rel="icon"], link[rel="apple-touch-icon"], meta[name="theme-color"]',
       {

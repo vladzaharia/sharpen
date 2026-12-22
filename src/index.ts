@@ -463,7 +463,8 @@ async function route(
     }
   }
   if (request.method === "GET" && role === "apex") {
-    if (/^\/rinks(?:\/|$)/.test(url.pathname)) return rinkPage(url, env.ASSETS);
+    if (/^\/rinks(?:\/|$)/.test(url.pathname))
+      return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
@@ -1304,7 +1305,11 @@ export default {
       );
     for (const [name, value] of Object.entries(security))
       if (
-        !(immutable && name === "Cache-Control") &&
+        !(
+          name === "Cache-Control" &&
+          (immutable ||
+            response.headers.get("Cache-Control") === "private, no-store")
+        ) &&
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
