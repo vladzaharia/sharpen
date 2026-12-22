@@ -13,6 +13,7 @@ import {
   Video,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
+import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 
@@ -181,6 +182,17 @@ export function MiniBar({
       <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>
+      {desk.running && !desk.control && desk.shift !== undefined && (
+        <strong>Shift {desk.shift + 1}</strong>
+      )}
+      {!!desk.log.controls.length && (
+        <strong>
+          <span className="sr-only">Puck control </span>
+          {!desk.state.loading && desk.control
+            ? controlLabels[desk.control.control]
+            : "Unobserved"}
+        </strong>
+      )}
       <button
         type="button"
         className="hone-keys__mini-up"

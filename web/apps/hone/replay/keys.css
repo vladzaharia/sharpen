@@ -319,6 +319,12 @@
     height: 44px;
     --icon-size: 24px;
   }
+  .hone-keys__mini strong {
+    padding-left: 8px;
+    font: 700 var(--t-small) / 1.1 var(--heading);
+    font-stretch: 84%;
+    color: var(--film-ink);
+  }
   .hone-keys__mini-up {
     flex: 1;
     display: flex;
