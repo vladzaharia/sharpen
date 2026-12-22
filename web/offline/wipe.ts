@@ -45,7 +45,8 @@ export function createWipe({
   const ended = () => all([answers()]);
   /** Deletes a part of the saved answers. If it cannot be taken out alone, everything saved goes. */
   async function part(gone: Part) {
-    onWipe();
+    // The first list of teams names no lost access: what is on its way stays good.
+    if (!("only" in gone)) onWipe();
     const holder = person.holder();
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }

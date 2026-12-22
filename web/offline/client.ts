@@ -385,6 +385,9 @@ export function createOffline(dependencies: Dependencies) {
     const turn = Symbol();
     latest.set(key, turn);
     let asked = round;
+    const server = serverOf(queryKey);
+    // Asked before the teams were listed: its own team is checked when it is written.
+    const early = server !== undefined && !person.teamsListed(server);
     const stop = after(SLOW, lost);
     let data: Data;
     try {
@@ -413,7 +416,6 @@ export function createOffline(dependencies: Dependencies) {
     // What somebody else left goes before anything of this person is drawn.
     const other = who !== undefined && person.isOther(who);
     const upkeep = (async () => {
-      const server = serverOf(queryKey);
       if (keep.opens) {
         await opened({ keep, queryKey }, data, before);
         asked = round;
@@ -445,7 +447,14 @@ export function createOffline(dependencies: Dependencies) {
         save(
           record,
           before,
-          () => asked === round && latest.get(key) === turn,
+          () =>
+            asked === round &&
+            latest.get(key) === turn &&
+            !(
+              early &&
+              keep.of === "team" &&
+              person.leftOut(server, keep.team(data))
+            ),
         ).catch(() => undefined);
       if (holder) void write();
       else if (keep.opens) unowned.set(key, { marker: before, save: write });

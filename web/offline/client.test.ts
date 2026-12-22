@@ -1246,6 +1246,37 @@ describe("the way out", () => {
     expect(keys()).not.toContainEqual([ICE, "player", "game", "g1"]);
   });
 
+  it("a game still on its way when the teams are first listed is kept only for a listed team", async () => {
+    for (const [teams, listed] of [
+      [["blue"], true],
+      [["purple"], false],
+    ] as const) {
+      phone = testPhone();
+      server.teams = [...teams];
+      const held = later<Response>();
+      server.refusals.set("/api/player/games/g1", () => held.promise as never);
+      const tab = phone.tab();
+      const stops = [
+        look(tab, profileQuery(ICE)),
+        look(tab, gameQuery(ICE, "g1")),
+        look(tab, homeQuery(ICE)),
+      ].map((read) => read.subscribe(() => {}));
+      await tick(1);
+      expect(keys()).toContainEqual([ICE, "player", "home"]);
+      const game = reply(
+        new URL(`https://x/api/player/games/g1?guild=${ICE}`),
+      );
+      server.refusals.clear();
+      held.resolve(Response.json(game));
+      await tick(1);
+      expect(
+        keys().some((key) => key.at(-1) === "g1"),
+        `${teams}`,
+      ).toBe(listed);
+      for (const stop of stops) stop();
+    }
+  });
+
   it("a late profile answer leaves what the next person queued", async () => {
     const held = later<Response>();
     server.refusals.set("/api/profile", () => held.promise as never);
