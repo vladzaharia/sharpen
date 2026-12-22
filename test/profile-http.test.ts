@@ -53,6 +53,7 @@ describe("profile and label HTTP boundaries", () => {
     expect(await response.json()).toEqual({
       error:
         "You don’t have access to this server. Check your Discord account or ask a server admin.",
+      code: "not-member",
     });
   });
   it("tries automatic Discord authorization and falls back once when consent is required", async () => {

@@ -194,18 +194,22 @@ export async function profileRoute(
   }
   if (url.pathname === "/api/profile-servers" && request.method === "GET") {
     let servers: ServerList | null;
+    const paused: string[] = [];
     const session = await apiSession(request, env);
     if (session instanceof Response) return session;
     try {
       if (url.searchParams.get("refresh") === "1")
         await forgetServers(session, env);
-      servers = await managedServers(session, env, true);
+      servers = await managedServers(session, env, true, undefined, (id) =>
+        paused.push(id),
+      );
     } catch {
       return accessUnavailable("servers");
     }
     return servers
       ? Response.json({
           servers,
+          ...(paused.length && { paused }),
           installUrl: installUrl(env.DISCORD_APPLICATION_ID),
         })
       : tooManyRequests();
@@ -267,7 +271,7 @@ export async function profileRoute(
         session.key,
         "operators",
       );
-      if (known?.some((server) => server.id === guildId)) {
+      if (known?.servers.some((server) => server.id === guildId)) {
         const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
           session.id,
           url.searchParams.get("event") ?? "",

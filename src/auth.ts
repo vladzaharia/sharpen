@@ -19,6 +19,8 @@ import {
   canInteract,
   isSnowflake,
   type MemberStatus,
+  type Pause,
+  pausedMember,
 } from "./protocol";
 import { isJsonRequest } from "./request-body";
 import { isReviewGuild, reviewServer } from "./review/access";
@@ -159,6 +161,8 @@ export type ServerList = (Partial<StaffGrants> & {
   // Reaches Teams only: no dashboard access.
   member?: true;
 })[];
+/** A list as a session keeps it, with the servers the person is in and may not use just now. */
+export type KeptServers = { servers: ServerList; paused: string[] };
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
@@ -238,9 +242,9 @@ export class SignIns {
     this.put(key, "", expires);
     return true;
   }
-  servers(session: string, scope: string): ServerList | null {
-    const cached = this.row(`servers:${session}:${scope}`);
-    return cached ? (JSON.parse(cached.value) as ServerList) : null;
+  servers(session: string, scope: string): KeptServers | null {
+    const cached = this.row(`servers:${session}:list:${scope}`);
+    return cached ? (JSON.parse(cached.value) as KeptServers) : null;
   }
   private count(key: string) {
     return Number(this.row(key)?.value ?? 0);
@@ -293,9 +297,9 @@ export class SignIns {
     for (const guild of guilds)
       this.put(`absent:${person}:${guild}`, "", Date.now() + ABSENT_SERVER_MS);
   }
-  remember(session: string, scope: string, servers: ServerList) {
+  remember(session: string, scope: string, servers: KeptServers) {
     this.put(
-      `servers:${session}:${scope}`,
+      `servers:${session}:list:${scope}`,
       JSON.stringify(servers),
       Date.now() + SERVER_LIST_MS,
     );
@@ -460,19 +464,25 @@ export async function auditOperatorAdmin(
   await directory.recordOperatorAdmin(operatorId, guildId);
   operatorAudited.add(key);
 }
+type GuildActor = Actor & {
+  server: { id: string; name: string; icon: string | null };
+  /** Administrator comes from `PLATFORM_OPERATORS` alone, not from the member's own Discord permissions. */
+  viaOperator?: true;
+};
+/** The person as somebody who may act in the server, or null. */
 export async function guildActor(
+  ...asked: Parameters<typeof guildStanding>
+): Promise<GuildActor | null> {
+  const standing = await guildStanding(...asked);
+  return typeof standing === "string" ? null : standing;
+}
+/** As `guildActor`, and what keeps a member out just now. Only for telling them so: a pause grants nothing. */
+export async function guildStanding(
   session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   guildId: string,
   env: Env,
   fresh = false,
-): Promise<
-  | (Actor & {
-      server: { id: string; name: string; icon: string | null };
-      /** Administrator comes from `PLATFORM_OPERATORS` alone, not from the member's own Discord permissions. */
-      viaOperator?: true;
-    })
-  | null
-> {
+): Promise<GuildActor | Pause | null> {
   if (session.audience === "review") {
     const server = reviewServer(env, session);
     return server?.id === guildId ? { ...reviewActor, server } : null;
@@ -492,7 +502,8 @@ export async function guildActor(
         };
       }
     >(`/guilds/${guildId}/members/${session.id}`, env);
-    if (!member || !canInteract(member)) return null;
+    if (!member) return null;
+    if (!canInteract(member)) return pausedMember(member) ?? null;
     const [roles, guild] = await guildDetails(guildId, env, fresh);
     if (!roles || !guild) return null;
     const permissions =
@@ -560,11 +571,13 @@ type OnMember = (
 ) => void;
 // With a session key the list is cached briefly and listings are rate limited per person:
 // null means the person has used up the minute's uncached listings.
+// `onPaused` hears of each server they are in and may not use just now; the list leaves it out.
 export async function managedServers(
   session: Pick<SignedIn, "id" | "key">,
   env: Env,
   includeMembers?: boolean,
   onMember?: OnMember,
+  onPaused?: (guildId: string) => void,
 ): Promise<ServerList | null>;
 export async function managedServers(
   session: { id: string },
@@ -576,6 +589,7 @@ export async function managedServers(
   env: Env,
   includeMembers = false,
   onMember?: OnMember,
+  onPaused?: (guildId: string) => void,
 ): Promise<ServerList | null> {
   if (session.audience === "review") {
     const server = reviewServer(env, session);
@@ -589,7 +603,10 @@ export async function managedServers(
       session.key,
       scope,
     );
-    if (cached) return cached;
+    if (cached) {
+      for (const id of cached.paused) onPaused?.(id);
+      return cached.servers;
+    }
     if (!(await lookupBudget(env, session.id).claimListing(session.id)))
       return null;
   }
@@ -617,10 +634,16 @@ export async function managedServers(
   );
   const asked = installed.filter(({ id }) => !skipped.has(id));
   const missing: string[] = [];
+  const paused: string[] = [];
   for (let offset = 0; offset < asked.length; offset += 4) {
     const checked = await Promise.all(
       asked.slice(offset, offset + 4).map(async (guild) => {
-        const actor = await guildActor(session, guild.id, env);
+        const actor = await guildStanding(session, guild.id, env);
+        if (typeof actor === "string") {
+          paused.push(guild.id);
+          onPaused?.(guild.id);
+          return null;
+        }
         if (!actor) {
           missing.push(guild.id);
           return null;
@@ -652,11 +675,10 @@ export async function managedServers(
   if (missing.length) await budget.rememberAbsent(session.id, missing);
   result.sort((a, b) => a.name.localeCompare(b.name));
   if (session.key)
-    await signIns(env, session.key).rememberSessionServers(
-      session.key,
-      scope,
-      result,
-    );
+    await signIns(env, session.key).rememberSessionServers(session.key, scope, {
+      servers: result,
+      paused,
+    });
   return result;
 }
 export const tooManyRequests = (retryAfter = 60) =>
@@ -726,15 +748,20 @@ export async function authenticate(
       freshMembership !== "media" && (freshMembership || writes(request));
     // Demo sessions and servers never ask Discord, so they spend nothing.
     const live = session.audience !== "review" && !isReviewGuild(guildId ?? "");
-    const read = (guild: string) =>
-      fresh || !live
-        ? guildActor(session, guild, env, true)
+    let paused: Pause | undefined;
+    const read = async (guild: string) => {
+      const standing = await (fresh || !live
+        ? guildStanding(session, guild, env, true)
         : signIns(env, session.key).readGuildActor(
             session.id,
             guild,
             // A link-only session was refused above.
             session.audience as "activity" | undefined,
-          );
+          ));
+      if (typeof standing !== "string") return standing;
+      paused = standing;
+      return null;
+    };
     // A revoked membership must also disappear from this session's cached server list.
     const actor = !isSnowflake(guildId)
       ? null
@@ -753,7 +780,14 @@ export async function authenticate(
       return { actor: member, csrf: session.csrf, guildId, session };
     }
     await forgetServers(session, env);
-    return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
+    // The page keeps what waits for somebody who is only paused, and lets go for one who is gone.
+    return Response.json(
+      {
+        error: ACCESS_ERRORS[paused ?? "denied"],
+        code: paused ?? "not-member",
+      },
+      { status: 403 },
+    );
   } catch (error) {
     return error instanceof LookupsExceeded
       ? tooManyRequests()
