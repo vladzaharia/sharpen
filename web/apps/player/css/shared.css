@@ -103,21 +103,14 @@
   .player-row__action > .button {
     min-inline-size: min(100%, 5rem);
   }
-  .player-row:has(.player-answer--open) .player-row__action,
-  .player-row:has(.player-row__buttons, .player-pair--compact)
-    .player-row__action {
+  .player-row:has(.player-row__buttons) .player-row__action {
     display: grid;
     grid-column: 1 / -1;
     justify-self: stretch;
     gap: var(--space-sm);
     margin-block-start: var(--space-sm);
   }
-  .player-row:has(
-      .player-answer--open,
-      .player-row__buttons,
-      .player-pair--compact
-    )
-    .player-row__body {
+  .player-row:has(.player-row__buttons) .player-row__body {
     grid-column: 2 / -1;
   }
   .player-teams {
@@ -179,9 +172,6 @@
     color: var(--ink);
     font-weight: var(--weight-strong);
   }
-  .player-was {
-    color: var(--dim);
-  }
   .player-pair,
   .player-actions,
   .player-row__buttons {
@@ -192,9 +182,6 @@
   }
   :is(.player-pair, .player-actions, .player-row__buttons) > .button {
     flex: 1 1 6rem;
-  }
-  .player-chip {
-    min-inline-size: min(100%, 5rem);
   }
   .player-answer {
     border: 0;
@@ -230,9 +217,6 @@
   }
   .player-row__body > .player-answer {
     justify-self: stretch;
-  }
-  .player-row__action:has(.player-answer--open) > .player-chip {
-    justify-self: end;
   }
   .player-facts > .badge {
     margin-inline-start: 0.9rem;
