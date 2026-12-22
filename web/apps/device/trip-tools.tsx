@@ -1,0 +1,256 @@
+import { Link } from "@tanstack/react-router";
+import {
+  AlarmClock,
+  Info,
+  List,
+  Map as MapIcon,
+  Navigation,
+  Package,
+  Smartphone,
+  Timer,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import { Action, Actions, Foot } from "../../../packages/ui/src";
+import { Button, buttonClass } from "../../../packages/ui/src/buttons";
+import type { Paint } from "../../../packages/ui/src/paint";
+import { RUNNING_LATE, runningLateWords } from "../../../src/copy";
+import { rinkGuideFor } from "../../../src/core/rink-guides";
+import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
+import { mapDirections } from "../../rinks/navigation";
+import { playerPaths } from "../../routes";
+import { DetailsPlace } from "../../shell/place";
+import type { PlayerGameRow } from "../player/api";
+import { GameDetailsLink } from "../player/game-link";
+import { lateNow } from "../player/late";
+import { ACTION, inAction } from "../player/next/parts";
+import { useAnswerer } from "../player/shared";
+import type { Phone } from "./context";
+import type { useCommand } from "./phone";
+import { canEstimate, canFollow, followLabel } from "./plans";
+import { bagOf, type Part } from "./trip-words";
+
+const BIG = buttonClass({ variant: "primary", size: "big", wide: true });
+export type TripProps = {
+  plan: Plan;
+  options: Plan[];
+  agenda: Agenda;
+  snapshot: Snapshot;
+  phone: Phone;
+  command: ReturnType<typeof useCommand>;
+  blocked: boolean;
+  /** What is wrong with this trip, said under the road. */
+  trouble: ReactNode;
+  /** The header lies on the paint of the part. */
+  wear: (paint: Paint) => void;
+  open: (page: "drive" | "list" | "times") => void;
+  choose: (id: string) => void;
+};
+
+export type Answerer = ReturnType<typeof useAnswerer>;
+/** My answer belongs to a game; the other trips have none. */
+export function WithAnswer({
+  row,
+  children,
+}: {
+  row: PlayerGameRow;
+  children: (answerer: Answerer) => ReactNode;
+}) {
+  return children(useAnswerer(row));
+}
+
+export const OpenGame = ({ id }: { id: string }) => (
+  <GameDetailsLink className={ACTION} origin="schedule" gameId={id} guide>
+    {inAction(<Info aria-hidden />, "Open game")}
+  </GameDetailsLink>
+);
+export const OtherTrips = ({ open }: { open: () => void }) => (
+  <Action sign={<List aria-hidden />} onClick={open}>
+    Trips
+  </Action>
+);
+
+/** The one thing to do now, and what else helps in this part. */
+export function Tools({
+  plan,
+  options,
+  phone,
+  snapshot,
+  command,
+  blocked,
+  open,
+  part,
+  now,
+  isLive,
+  row,
+  lines,
+  ended,
+  answerer,
+  late,
+}: TripProps & {
+  part: Part;
+  now: number;
+  isLive: boolean;
+  row?: PlayerGameRow;
+  lines: boolean;
+  ended: boolean;
+  answerer?: Answerer;
+  late: () => void;
+}) {
+  const { run, pending } = command;
+  const follows = phone.status?.following === plan.id;
+  const mayFollow = canFollow(plan, snapshot, phone);
+  const follow = () => void run("follow", { plan: plan.id, enabled: !follows });
+  const guide = rinkGuideFor(plan.place);
+  const ways = !!plan.place && phone.supports("directions");
+  const map =
+    !ways && guide
+      ? mapDirections(
+          guide,
+          "drive",
+          /iPhone|iPad|Mac/.test(navigator.userAgent) ? "apple" : "google",
+        )
+      : undefined;
+  const direct = () => void run("directions", { plan: plan.id });
+  const bag = (className: string, inside: ReactNode) => (
+    <Link
+      className={className}
+      to={playerPaths.schedule}
+      search={(current) => ({
+        ...current,
+        preference: undefined,
+        trip: bagOf(plan),
+        kit: "bag",
+      })}
+    >
+      {inside}
+    </Link>
+  );
+  const game = (words: string) =>
+    row ? (
+      <GameDetailsLink className={BIG} origin="schedule" gameId={row.id} guide>
+        {words}
+      </GameDetailsLink>
+    ) : null;
+  const wayMain =
+    ways || map ? (
+      map ? (
+        <a className={BIG} href={map} target="_blank" rel="noreferrer">
+          <Navigation aria-hidden /> Directions
+        </a>
+      ) : (
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          disabled={blocked}
+          onClick={direct}
+        >
+          <Navigation aria-hidden /> Directions
+        </Button>
+      )
+    ) : null;
+  const wayAct = (words: string) =>
+    map ? (
+      <Action sign={<Navigation aria-hidden />} href={map}>
+        {words}
+      </Action>
+    ) : ways ? (
+      <Action
+        sign={<Navigation aria-hidden />}
+        disabled={blocked}
+        onClick={direct}
+      >
+        {words}
+      </Action>
+    ) : null;
+  const followMain = mayFollow && !follows && part === "night" && (
+    <Button
+      variant="primary"
+      size="big"
+      wide
+      disabled={blocked}
+      onClick={follow}
+    >
+      {followLabel(phone, plan)}
+    </Button>
+  );
+  const main =
+    part === "night" ? (
+      followMain || bag(BIG, "Pack my bag")
+    ) : part === "drive" ? (
+      wayMain || game("Open game")
+    ) : part === "arrive" ? (
+      row && guide ? (
+        <GameDetailsLink
+          className={BIG}
+          origin="schedule"
+          gameId={row.id}
+          venue
+        >
+          <MapIcon aria-hidden /> Show me the way
+        </GameDetailsLink>
+      ) : (
+        game("Open game")
+      )
+    ) : part === "dressing" ? (
+      game(lines ? "See the lines" : "Open game")
+    ) : (
+      game(ended ? "See the recap" : "Open game")
+    );
+  const answered = answerer?.row;
+  const mayBeLate =
+    isLive &&
+    (part === "drive" || part === "arrive") &&
+    answered?.mine?.status === "in";
+  return (
+    <Foot>
+      {main}
+      <Actions>
+        {mayBeLate && answered && (
+          <Action sign={<AlarmClock aria-hidden />} onClick={late}>
+            {lateNow(answered)
+              ? runningLateWords(answered.mine?.runningLate?.minutes ?? null)
+              : RUNNING_LATE}
+          </Action>
+        )}
+        {(part === "night" || part === "drive") && canEstimate(plan, now) && (
+          <Action
+            sign={<Timer aria-hidden />}
+            disabled={!!pending}
+            onClick={() => open("drive")}
+          >
+            Drive time
+          </Action>
+        )}
+        {part === "night" && wayAct("Directions")}
+        {part === "home" && !!row && wayAct("Directions")}
+        {part === "arrive" && row && guide && <OpenGame id={row.id} />}
+        {part === "arrive" &&
+          bag(ACTION, inAction(<Package aria-hidden />, "My bag"))}
+        {part === "dressing" && row && guide && (
+          <GameDetailsLink
+            className={ACTION}
+            origin="schedule"
+            gameId={row.id}
+            venue
+          >
+            {inAction(<MapIcon aria-hidden />, "Rink guide")}
+          </GameDetailsLink>
+        )}
+        {mayFollow && !followMain && part !== "arrive" && (
+          <Action
+            sign={<Smartphone aria-hidden />}
+            disabled={blocked}
+            onClick={follow}
+          >
+            {follows ? "Stop following" : followLabel(phone, plan)}
+          </Action>
+        )}
+        {part === "night" && options.length > 1 && (
+          <OtherTrips open={() => open("list")} />
+        )}
+        <DetailsPlace />
+      </Actions>
+    </Foot>
+  );
+}

@@ -1,0 +1,183 @@
+@layer screens {
+  /* The band leans along the block, from one edge of the page to the other. */
+  .device-trip {
+    --band: 148px;
+    display: grid;
+    align-content: start;
+    min-width: 0;
+  }
+  /* The last part has no line under it: the road takes that room. */
+  .device-trip:is([data-part="home"], [data-part="ask"]) {
+    --band: 190px;
+  }
+  .device-trip[data-part="none"] {
+    --band: clamp(190px, 34svh, 340px);
+  }
+  .device-trip__say > * {
+    animation: device-trip-hop 460ms var(--spring-bounce, ease-out) backwards;
+  }
+  .device-trip__facts {
+    margin-block-start: 14px;
+  }
+  .device-trip__facts > * {
+    animation: device-trip-rise 260ms 60ms ease-out backwards;
+  }
+  .device-trip__place {
+    color: inherit;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 5px;
+  }
+  .device-trip__final {
+    display: grid;
+    justify-items: end;
+  }
+  .device-trip__final b {
+    font: 900 2rem / 0.9 var(--heading);
+    font-stretch: 66%;
+  }
+  .device-trip__final small {
+    font: 650 var(--t-small) / 1.3 var(--body);
+  }
+  .device-trip__trouble {
+    display: grid;
+    gap: 8px;
+    margin-block-start: 14px;
+  }
+  .device-trip__choices {
+    margin-block: 18px;
+  }
+
+  /* The night down the pane, to scale: a minute is 3.1 px. */
+  /* The sheet has this title already; the pane has none. */
+  .device-trip__head {
+    display: none;
+    margin: 0 0 6px;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.01em;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  @media (min-width: 68.75em) {
+    .device-trip__head {
+      display: block;
+    }
+  }
+  .device-trip__night {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .device-trip__night > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: max(60px, 3.7rem) minmax(0, 1fr) auto;
+    gap: 8px;
+    align-content: start;
+    min-block-size: max(46px, calc(var(--lasts) * 3.1px));
+    padding-block: 10px;
+    border-block-start: 1px solid var(--rule);
+    font-variant-numeric: tabular-nums;
+  }
+  .device-trip__night > li:first-child {
+    border: 0;
+  }
+  .device-trip__night :is(b, time) {
+    font-weight: 750;
+  }
+  .device-trip__night button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .device-trip__night button::after {
+    content: "";
+    position: absolute;
+    inset: 0 -8px;
+  }
+  .device-trip__night button:focus-visible {
+    outline: none;
+  }
+  .device-trip__night button:focus-visible::after {
+    outline: 3px solid var(--focus, var(--accent));
+    outline-offset: -3px;
+  }
+  .device-trip__night small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .device-trip__night em {
+    color: var(--muted);
+    font: 650 var(--t-small) / 1.5 var(--body);
+  }
+  .device-trip__night > li[data-past] {
+    color: var(--muted);
+  }
+  .device-trip__night > li[aria-current] :is(b, time) {
+    color: var(--accent);
+  }
+  @media (hover: hover) {
+    .device-trip__night > li:not([aria-current]):hover b {
+      text-decoration: underline 1.5px;
+      text-underline-offset: 4px;
+    }
+  }
+
+  @media (max-width: 47.99em) {
+    .device-trip__facts li:nth-child(n + 5) {
+      display: none;
+    }
+  }
+  @media (max-width: 47.99em) and (max-height: 780px) {
+    .device-trip:not([data-part="none"]) {
+      --band: 112px;
+    }
+  }
+  @media (min-width: 48em) {
+    .device-trip:not([data-part="none"]) {
+      --band: clamp(236px, 27svh, 340px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .device-trip:not([data-part="none"]) {
+      --band: clamp(180px, 25dvh, 250px);
+    }
+  }
+  @media (min-width: 68.75em) and (max-height: 1000px) {
+    .device-trip:not([data-part="none"]) {
+      --band: clamp(160px, 22dvh, 230px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .device-trip :is(.device-trip__say, .device-trip__facts) > * {
+      animation: none;
+    }
+  }
+  /* Nothing else stands in the block then. */
+  @media (min-width: 68.75em) {
+    .device-trip:is([data-part="home"], [data-part="ask"]) {
+      --band: clamp(200px, 31dvh, 320px);
+    }
+  }
+  @keyframes device-trip-hop {
+    from {
+      opacity: 0;
+      translate: 70px 0;
+    }
+    60% {
+      opacity: 1;
+      translate: -8px 0;
+    }
+  }
+  @keyframes device-trip-rise {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+  }
+}

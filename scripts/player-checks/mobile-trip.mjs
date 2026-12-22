@@ -94,34 +94,69 @@ function sample() {
 const sheet = (page) => page.getByRole("dialog");
 /** The calendar has read its days. */
 const days = (page) => page.getByRole("region", { name: "Days" }).waitFor();
-async function time(page, label, value) {
-  if (["Dressed by", "Puck drop"].includes(label)) {
-    await disclosure(page, "Full schedule");
-    await sheet(page)
-      .locator(".ui-timeline li")
-      .filter({ hasText: label })
-      .locator("time")
-      .filter({ hasText: value })
-      .waitFor();
-    return;
+const list = (page) => page.getByRole("list").filter({ hasText: "Home" });
+/** The night to scale: a third pane when wide, behind "Details" on a phone. */
+async function pane(page, use) {
+  const head = page.getByRole("heading", { name: "The night" });
+  const opened = !(await head.isVisible());
+  if (opened) await button(page, "Details").click();
+  await head.waitFor();
+  const result = await use();
+  if (opened) {
+    await page.keyboard.press("Escape");
+    await head.waitFor({ state: "hidden" });
   }
+  return result;
+}
+async function time(page, label, value) {
+  await pane(page, () =>
+    list(page)
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: label, exact: true }) })
+      .locator("time")
+      .filter({ hasText: value.replace(/ [AP]M$/, "") })
+      .waitFor(),
+  );
+}
+/** A row of what the phone does, pressed in the pane. */
+const withPhone = (page, name) => pane(page, () => button(page, name).click());
+/** My usual hours, as the trip settings count them while the minutes change. */
+async function counted(page, label, value) {
   await page
-    .locator(".trip-timeline dt, .trip-summary dt")
-    .filter({ hasText: label })
+    .getByRole("term")
+    .filter({ hasText: new RegExp(`^${label}$`) })
     .locator("+ dd")
-    .filter({ hasText: value })
+    .filter({ hasText: value.replace(/ [AP]M$/, "") })
     .waitFor();
 }
-
-async function disclosure(page, name) {
-  const summary = sheet(page).locator("summary").filter({ hasText: name });
-  await summary.waitFor();
-  if (!(await summary.evaluate((node) => node.parentElement.open)))
-    await summary.click();
+const settingsPage = async (page) => {
+  await withPhone(page, "Trip settings");
+  await page.getByRole("form", { name: "Travel times" }).waitFor();
+};
+/** Back to the trip: the page's own way when wide, the bar's on a phone. */
+async function backToTrip(page) {
+  await page
+    .getByRole("button", { name: "Trip", exact: true })
+    .or(page.getByRole("banner").getByRole("button", { name: "Back" }))
+    .first()
+    .click();
+  await page.waitForURL(
+    (url) => url.searchParams.get("preference") === "trips",
+  );
+}
+/** The trip page, from the settings of the account as a player opens it. */
+async function openTrip(page) {
+  if (await sheet(page).count()) {
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+  }
+  if (!(await button(page, "Upcoming trips").count()))
+    await toPlace(page, "All settings");
+  await button(page, "Upcoming trips").click();
+  await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
 }
 
-const toggle = (page, name) =>
-  sheet(page).getByRole("switch", { name, exact: true });
+const toggle = (page, name) => page.getByRole("switch", { name, exact: true });
 
 async function snap({ page, output }, name) {
   const { width } = page.viewportSize();
@@ -130,7 +165,7 @@ async function snap({ page, output }, name) {
     [
       document.documentElement,
       ...document.querySelectorAll(
-        ".phone-sheet, .trip-stack, .trip-timeline, .trip-summary, .trip-window, .trip-fit, .trip-event, .preference-links",
+        ".phone-sheet, .trip-fit, .trip-event, .preference-links, main, dialog",
       ),
     ]
       .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -205,16 +240,38 @@ async function findIce(page) {
     assert.ok(field.width <= field.available + 1, field.name);
   }
 }
+/** A page of the trip: a dialog on a phone, the third pane when wide. */
+const task = (page, name) =>
+  sheet(page)
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .or(page.getByRole("region", { name, exact: true }))
+    .first();
+async function chooseTrip(page, name) {
+  await button(page, "Trips").first().click();
+  const list = task(page, "Trips");
+  await button(list, name).click();
+  await list.waitFor({ state: "detached" });
+}
 async function trip(t, platform) {
   const { page } = t;
-  await openSetting(page, "Upcoming trips");
+  await openTrip(page);
   await time(page, "Leave", "6:15 PM");
   await snap(t, "summary");
-  await disclosure(page, "Calendar and alerts");
-  await button(sheet(page), "Add to calendar").waitFor();
-  await sheet(page).getByText("Locker room 3 · Dark jersey").waitFor();
-  await sheet(page).getByText("Duty · Pucks", { exact: true }).waitFor();
-  await time(page, "Dressed by", "7:05 PM");
+  await pane(page, async () => {
+    await button(page, "Add to calendar").waitFor();
+    await list(page).getByText("Duty · Pucks", { exact: true }).waitFor();
+    await list(page)
+      .getByRole("listitem")
+      .filter({ has: button(page, "Arrive") })
+      .getByText("Locker room 3", { exact: true })
+      .waitFor();
+    await list(page)
+      .getByRole("listitem")
+      .filter({ has: button(page, "Dressed") })
+      .getByText("Dark jersey")
+      .waitFor();
+  });
+  await time(page, "Dressed", "7:05 PM");
   await time(page, "Puck drop", "7:15 PM");
   await snap(t, "phone");
   const { snapshot } = await command(page, "sync");
@@ -231,99 +288,102 @@ async function trip(t, platform) {
       ? ["widget", "widgetSchedule", "widgetTraining", "widgetKit"]
       : [],
   );
-  await button(sheet(page), "Add to calendar").click();
+  await withPhone(page, "Add to calendar");
   assert.equal((await command(page, "save")).plan, base.id);
-  const drive = button(sheet(page), "Estimate drive from here");
+  const drive = button(page, "Estimate drive from here");
   if (platform === "Android") {
-    assert.equal(await drive.count(), 0);
-    assert.equal(await toggle(page, "Add my duties to Reminders").count(), 0);
-    await button(sheet(page), "Review alarms in Clock").click();
+    const open = button(page, "Drive time");
+    if (await open.count()) {
+      await open.click();
+      // A dialog on a phone, the third pane beside the trip when wide.
+      const panel = sheet(page).or(
+        page.getByRole("region", { name: "Drive time", exact: true }),
+      );
+      await panel
+        .getByRole("spinbutton", { name: "Drive in minutes" })
+        .waitFor();
+      assert.equal(await drive.count(), 0);
+      await button(panel, "Close").click();
+      await panel.waitFor({ state: "detached" });
+    }
+    await withPhone(page, "Review alarms in Clock");
     assert.equal((await command(page, "clock")).scope, t.agenda.scope);
+    await settingsPage(page);
+    assert.equal(await toggle(page, "Duties in Reminders").count(), 0);
+    await backToTrip(page);
     return;
   }
-  // A new trip starts with its own schedule and alerts collapsed.
-  await sheet(page).getByRole("combobox").click();
-  await page.getByRole("option", { name: /Purple Team practice/ }).click();
+  await chooseTrip(page, /Purple Team practice/);
   await time(page, "Leave", "6:00 PM");
-  assert.equal(await sheet(page).locator("details[open]").count(), 0);
-  await openSetting(page, "Notifications");
+  await chooseTrip(page, /Ice Hogs/);
+  await settingsPage(page);
   await page.evaluate(() => {
     window.deniedFeature = "reminders";
   });
-  const reminders = toggle(page, "Add my duties to Reminders");
+  const reminders = toggle(page, "Duties in Reminders");
   await reminders.click();
   const denied = "Allow access to Reminders in your device’s settings.";
-  await sheet(page).getByText(denied).waitFor();
+  await page.getByText(denied).waitFor();
   assert.equal(await reminders.isChecked(), false);
   assert.ok(
     await reminders.evaluate(
       (input, text) =>
-        document
-          .getElementById(input.getAttribute("aria-describedby"))
-          ?.textContent.includes(text),
+        (input.getAttribute("aria-describedby") ?? "")
+          .split(" ")
+          .some((id) =>
+            document.getElementById(id)?.textContent.includes(text),
+          ),
       denied,
     ),
   );
   await page.evaluate(() => {
     delete window.deniedFeature;
   });
-  await page.keyboard.press("Escape");
-  await sheet(page).waitFor({ state: "detached" });
+  await backToTrip(page);
   assert.equal(await page.getByText("Couldn’t refresh trips.").count(), 0);
-  await openSetting(page, "Notifications");
+  await settingsPage(page);
   await reminders.click();
   assert.equal((await command(page, "reminders")).enabled, true);
-  await openSetting(page, "Upcoming trips");
-  await disclosure(page, "Calendar and alerts");
-  await button(sheet(page), /^Alarm/).click();
-  await button(sheet(page), "Cancel alarm").waitFor();
+  await backToTrip(page);
+  await withPhone(page, /^Alarm/);
+  await pane(page, () => button(page, /^Cancel alarm/).waitFor());
   assert.equal((await command(page, "wake")).time, base.start - 105 * 60000);
-  await button(sheet(page), "Cancel alarm").click();
-  await button(sheet(page), /^Alarm/).waitFor();
-  await button(sheet(page), "Travel times").click();
-  const field = (name) =>
-    sheet(page).getByRole("spinbutton", { name, exact: true });
-  await field("Drive to rink").waitFor();
+  await withPhone(page, /^Cancel alarm/);
+  await pane(page, () => button(page, /^Alarm/).waitFor());
+  await settingsPage(page);
+  const field = (name) => page.getByRole("spinbutton", { name, exact: true });
+  const driveField = field("Drive to the rink");
+  await driveField.waitFor();
   assert.equal(await drive.count(), 0);
-  const viewport = page.viewportSize();
-  const modal = viewport.width >= 768;
-  assert.equal(
-    await sheet(page).evaluate((el) => el.classList.contains("modal")),
-    modal,
-  );
-  if (modal) {
-    const box = await sheet(page).boundingBox();
-    assert.ok(Math.abs(box.x + box.width / 2 - viewport.width / 2) <= 1);
-  }
   await snap(t, "travel");
-  await field("Drive to rink").fill("361");
-  await disclosure(page, "At the rink");
-  await button(sheet(page), "Save times").click();
-  await field("Drive to rink").waitFor();
+  const save = button(page, "Save times");
+  await driveField.fill("361");
+  await save.click();
   assert.ok(
-    await field("Drive to rink").evaluate(
-      (node) => node === document.activeElement,
-    ),
+    await driveField.evaluate((node) => node === document.activeElement),
   );
-  await field("Drive to rink").fill("25");
-  await button(sheet(page), "Increase Drive to rink by 5 min").click();
-  assert.equal(await field("Drive to rink").inputValue(), "30");
+  await driveField.fill("25");
+  await button(page, "Increase Drive to the rink by 5 min").click();
+  assert.equal(await driveField.inputValue(), "30");
+  const viewport = page.viewportSize();
   if (viewport.width === 820) {
     await page.setViewportSize({ width: 540, height: 780 });
-    assert.equal(await field("Drive to rink").inputValue(), "30");
+    assert.equal(await driveField.inputValue(), "30");
     await page.setViewportSize(viewport);
-    assert.equal(await field("Drive to rink").inputValue(), "30");
+    assert.equal(await driveField.inputValue(), "30");
   }
-  await time(page, "Leave", "6:10 PM");
-  await disclosure(page, "At the rink");
-  await field("Change as skater").fill("25");
-  await field("Dressed before start").fill("15");
+  await counted(page, "Leave", "6:10 PM");
+  await field("Change, as a skater").fill("25");
+  await field("Dressed before the start").fill("15");
+  await counted(page, "Leave", "6:00 PM");
+  await counted(page, "Home", "9:25 PM");
+  await save.click();
+  await page.getByText("Travel times saved.").waitFor();
+  await counted(page, "Leave", "6:00 PM");
+  await counted(page, "Dressed", "7:00 PM");
+  await backToTrip(page);
   await time(page, "Leave", "6:00 PM");
-  await time(page, "Home", "9:25 PM");
-  await button(sheet(page), "Save times").click();
-  await time(page, "Leave", "6:00 PM");
-  await time(page, "Dressed by", "7:00 PM");
-  await button(sheet(page), "Drive estimate").click();
+  await button(page, "Drive time").click();
   await drive.waitFor();
   const calls = () =>
     page.evaluate(() =>
@@ -331,21 +391,20 @@ async function trip(t, platform) {
     );
   assert.deepEqual(await calls(), []);
   await drive.click();
-  const apply = button(sheet(page), "Use for this trip");
+  const apply = button(page, "Use for this trip");
   await apply.waitFor();
-  await time(page, "Leave", "5:55 PM");
-  await sheet(page).getByText("Leave 5 min earlier").waitFor();
+  await task(page, "Drive time").getByText("Leave 5 min earlier").waitFor();
+  await task(page, "Drive time").getByText(/5:55/).first().waitFor();
   assert.deepEqual(await calls(), [base.id]);
   const syncedLeave = async () =>
     (await command(page, "sync")).snapshot.plans.find((p) => p.id === base.id)
       .leave;
   assert.equal(await syncedLeave(), base.start - 75 * 60000);
   await snap(t, "drive-preview");
-  await button(sheet(page), "Cancel").click();
-  await time(page, "Leave", "6:00 PM");
+  await button(task(page, "Drive time"), "Cancel").click();
   await drive.click();
   await apply.click();
-  await sheet(page).getByText("Full schedule").waitFor();
+  await task(page, "Drive time").waitFor({ state: "detached" });
   await time(page, "Leave", "5:55 PM");
   await page.waitForFunction(
     ({ id, leave }) =>
@@ -354,26 +413,33 @@ async function trip(t, platform) {
       ),
     { id: base.id, leave: base.start - 80 * 60000 },
   );
-  await button(sheet(page), "Drive estimate").click();
-  await button(sheet(page), /^Use usual drive · 30 min/).click();
+  await button(page, "Drive time").click();
+  await button(task(page, "Drive time"), /^Use usual drive · 30 min/).click();
+  await task(page, "Drive time").waitFor({ state: "detached" });
   await time(page, "Leave", "6:00 PM");
   // Location is explicitly requested and optional. Failure leaves manual entry usable.
-  await openSetting(page, "Drive estimate");
   await page.evaluate(() => {
     window.driveError = "denied";
   });
+  await button(page, "Drive time").click();
   await drive.click();
-  await sheet(page)
+  await task(page, "Drive time")
     .getByText(/Location access is off/)
     .waitFor();
-  await button(sheet(page), "Enter minutes").click();
+  await button(task(page, "Drive time"), "Enter minutes").click();
   await field("Drive in minutes").fill("37");
-  await time(page, "Leave", "5:53 PM");
+  await task(page, "Drive time").getByText("5:53 PM").first().waitFor();
   await snap(t, "manual");
-  await sheet(page).getByRole("combobox").click();
-  await page.getByRole("option", { name: /Purple Team practice/ }).click();
+  await page.keyboard.press("Escape");
+  await task(page, "Drive time").waitFor({ state: "detached" });
+  // Leaving without saving changes nothing, and another trip starts clean.
+  await chooseTrip(page, /Purple Team practice/);
+  await button(page, "Drive time").click();
   await drive.waitFor();
   assert.equal(await apply.count(), 0);
+  await page.keyboard.press("Escape");
+  await task(page, "Drive time").waitFor({ state: "detached" });
+  await chooseTrip(page, /Ice Hogs/);
   assert.equal(await syncedLeave(), base.start - 75 * 60000);
   await page.evaluate(() => {
     delete window.driveError;
@@ -382,9 +448,15 @@ async function trip(t, platform) {
 
 async function calendars(t) {
   const { page } = t;
-  await openSetting(page, "Calendar sync");
-  await button(sheet(page), "Calendar choices").click();
-  const filters = sheet(page);
+  await openTrip(page);
+  await settingsPage(page);
+  await toggle(page, "Keep my calendar up to date").click();
+  assert.equal((await command(page, "calendar")).enabled, true);
+  await pane(page, async () =>
+    assert.equal(await button(page, "Add to calendar").count(), 0),
+  );
+  await page.getByRole("button", { name: /^What goes in/ }).click();
+  const filters = task(page, "What goes in my calendar");
   await filters.getByRole("checkbox", { name: "Purple Team" }).click();
   const all = filters.getByRole("checkbox", { name: "All teams" });
   assert.ok(await all.evaluate((node) => node.indeterminate));
@@ -392,15 +464,16 @@ async function calendars(t) {
   assert.ok(await all.isChecked());
   await filters.getByRole("checkbox", { name: "Purple Team" }).click();
   await filters.getByRole("checkbox", { name: "Team events" }).click();
-  await toggle(page, "Block travel and changing as busy").click();
+  await filters.getByRole("switch", { name: "Block travel as busy" }).click();
   const preview = filters.locator('dl[aria-label="Busy blocks"]');
   await preview.waitFor();
   const intervals = await preview
     .locator("time")
     .evaluateAll((nodes) => nodes.map((node) => Date.parse(node.dateTime)));
-  await button(filters, "Save calendar choices").scrollIntoViewIfNeeded();
+  await button(filters, "Save choices").scrollIntoViewIfNeeded();
   await snap(t, "filters");
-  await button(sheet(page), "Save calendar choices").click();
+  await button(filters, "Save choices").click();
+  await filters.waitFor({ state: "detached" });
   await page.waitForFunction(() =>
     window.phoneCalls.some((c) =>
       c.snapshot?.plans.some((p) => p.kind === "busy"),
@@ -421,22 +494,18 @@ async function calendars(t) {
   assert.deepEqual(preferences.teamIds, ["t1"]);
   assert.ok(!preferences.kinds.includes("event"));
   assert.equal(preferences.trip.drive, 30);
-  await toggle(page, "Keep my calendar updated").click();
-  await button(sheet(page), "Add to calendar").waitFor({ state: "detached" });
-  assert.equal((await command(page, "calendar")).enabled, true);
-  await toggle(page, "Check private calendar conflicts").click();
-  await button(sheet(page), "Choose calendars").waitFor();
-  await sheet(page)
+  await toggle(page, "Check my private calendar").click();
+  await button(page, "Choose calendars").waitFor();
+  await page
     .getByRole("status")
-    .filter({
-      hasText: /Calendar conflict · .* · Blue Team vs Ice Hogs/,
-    })
+    .filter({ hasText: /Calendar conflict.*Ice Hogs/ })
     .waitFor();
   const conflict = await command(page, "conflicts");
   assert.equal(conflict.enabled, true);
   assert.deepEqual(conflict.ranges, [
     { id: base.id, start: base.start - 75 * 60000, end: base.end + 55 * 60000 },
   ]);
+  await toPlace(page, "All settings");
   // Friday fits a skater but not a goalie. Saturday still fits.
   await findIce(page);
   await page.evaluate(() => {
@@ -487,12 +556,12 @@ async function calendars(t) {
   assert.equal(await button(pick, "Goalie").count(), 0);
   await page.keyboard.press("Escape");
   await pick.waitFor({ state: "detached" });
-  await openSetting(page, "Upcoming trips");
+  await openTrip(page);
 }
 
 async function recovery(t) {
   const { page, agenda } = t;
-  const label = "Check private calendar conflicts";
+  const label = "Check my private calendar";
   const refresh = async (accepted) => {
     agenda.at += 1000;
     await page.evaluate(
@@ -510,48 +579,48 @@ async function recovery(t) {
       },
       { accepted, start: base.start, id: base.id },
     );
-    await button(sheet(page), "Refresh").click();
-    await sheet(page)
+    await withPhone(page, "Refresh");
+    await page
       .getByText(
         accepted
           ? "Another app or device updates this calendar."
           : "Plans changed. Refresh and try again.",
-        { exact: true },
       )
+      .first()
       .waitFor();
   };
   await refresh(false);
-  await openSetting(page, "Calendar sync");
+  await settingsPage(page);
   assert.ok(await toggle(page, label).isDisabled());
+  await toPlace(page, "All settings");
   await findIce(page);
   await button(sheet(page), "Check calendar and ice").click();
   await sheet(page)
     .getByText("Couldn’t check your calendars.", { exact: true })
     .waitFor();
-  await openSetting(page, "Upcoming trips");
+  await openTrip(page);
   await refresh(true);
-  const other = button(sheet(page), /^Cancel reminder ·/);
-  await other.scrollIntoViewIfNeeded();
   await snap(t, "alarms");
-  await other.click();
-  await other.waitFor({ state: "detached" });
+  await withPhone(page, /^Cancel reminder/);
+  await pane(page, () =>
+    button(page, /^Cancel reminder/).waitFor({ state: "detached" }),
+  );
   const wake = await command(page, "wake");
   assert.equal(wake.plan, "game-retained");
   assert.equal(wake.enabled, false);
-  await disclosure(page, "Alerts");
-  await button(sheet(page), "Cancel alarm").waitFor();
-  await openSetting(page, "Notifications");
+  await pane(page, () => button(page, /^Cancel alarm/).waitFor());
+  await settingsPage(page);
   await toggle(page, "Trip alerts").click();
   assert.equal((await command(page, "alerts")).enabled, false);
-  await openSetting(page, "Calendar sync");
   await toggle(page, label).click();
-  await button(sheet(page), "Choose calendars").waitFor({ state: "detached" });
+  await button(page, "Choose calendars").waitFor({ state: "hidden" });
   const stop = await command(page, "conflicts");
   assert.equal(stop.enabled, false);
   assert.deepEqual(stop.ranges, []);
   await page.evaluate(() => {
     window.syncResult = undefined;
   });
+  await backToTrip(page);
 }
 
 async function tags(t) {
@@ -566,9 +635,11 @@ async function tags(t) {
       },
     });
   });
-  await openSetting(page, "Bag and rink tags");
-  const sheetHref = await sheet(page)
-    .getByRole("link", { name: "Printable tags" })
+  await openTrip(page);
+  await settingsPage(page);
+  await page.getByRole("button", { name: "Bag and rink tags" }).click();
+  const sheetHref = await task(page, "Bag and rink tags")
+    .getByRole("link", { name: "Print tags" })
     .getAttribute("href");
   assert.equal(sheetHref, publicUrl("/docs/player/stride-tags.pdf", origin));
   for (const [kind, label] of [
@@ -576,16 +647,24 @@ async function tags(t) {
     ["rink", "At the rink"],
   ]) {
     if (kind === "rink") {
-      await sheet(page).getByRole("radio", { name: label }).click();
+      await task(page, "Bag and rink tags")
+        .getByRole("radio", { name: label })
+        .check({ force: true });
       await page.waitForURL(
-        (url) => url.searchParams.get("preference") === "kit.rink",
+        (url) => url.searchParams.get("preference") === "trips.tags.rink",
       );
       await page.goBack();
-      await sheet(page).getByRole("img", { name: "Pack my bag" }).waitFor();
+      await task(page, "Bag and rink tags")
+        .getByRole("img", { name: "Pack my bag" })
+        .waitFor();
       await page.goForward();
-      await sheet(page).getByRole("img", { name: label }).waitFor();
+      await task(page, "Bag and rink tags")
+        .getByRole("img", { name: label })
+        .waitFor();
     }
-    const code = sheet(page).getByRole("img", { name: label });
+    const code = task(page, "Bag and rink tags").getByRole("img", {
+      name: label,
+    });
     const svg = await code.evaluate((node) =>
       new XMLSerializer().serializeToString(node),
     );
@@ -597,7 +676,7 @@ async function tags(t) {
       link,
     );
     await snap(t, `tag-${kind}`);
-    await button(sheet(page), "Copy NFC link").click();
+    await button(task(page, "Bag and rink tags"), "Copy NFC link").click();
     assert.equal(await page.evaluate(() => window.tagText), link);
   }
 }
@@ -605,26 +684,31 @@ async function tags(t) {
 async function bagAndRink(t) {
   const { page, url, agenda } = t;
   await tags(t);
-  await sheet(page).getByRole("link", { name: "View rink details" }).click();
+  await task(page, "Bag and rink tags")
+    .getByRole("link", { name: "See the rink" })
+    .click();
   await page.getByText("Line 2, left wing", { exact: true }).waitFor();
   await page.getByText("Pucks", { exact: true }).waitFor();
-  await time(page, "Locker room", "3");
-  await time(page, "Jersey", "Dark");
-  await time(page, "Duty", "Pucks");
+  await page.getByText("Locker room", { exact: true }).waitFor();
+  await page.getByText("Dark jersey", { exact: true }).first().waitFor();
   await snap(t, "rink");
   await button(page, "Directions").click();
   assert.equal((await command(page, "directions")).plan, base.id);
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "Pack my bag" })
-    .click();
-  const packed = page.getByRole("checkbox", { name: "Dark jersey" });
+  await button(page.getByRole("main"), "Pack my bag").click();
+  const item = (name) =>
+    page
+      .getByRole("group", { name: "In the bag" })
+      .getByRole("button", { name, exact: true });
+  const on = async (name) =>
+    (await item(name).getAttribute("aria-pressed")) === "true";
+  const packed = item("Dark jersey");
   await packed.click();
+  assert.ok(await on("Dark jersey"));
   await snap(t, "bag");
   if (page.viewportSize().width !== 820) return;
   await page.reload();
   await packed.waitFor();
-  assert.ok(await packed.isChecked());
+  assert.ok(await on("Dark jersey"));
   const saved = await page.evaluate(
     (scope) => localStorage.getItem(`packed.1.${scope}`),
     agenda.scope,
@@ -632,47 +716,42 @@ async function bagAndRink(t) {
   assert.deepEqual(Object.keys(JSON.parse(saved)), [
     digest(base.id, base.start, "Jersey · dark"),
   ]);
-  const puck = page.getByRole("checkbox", { name: "Pucks", exact: true });
+  const puck = item("Pucks");
   await puck.click();
   await page.reload();
   await puck.waitFor();
-  assert.ok(await puck.isChecked());
+  assert.ok(await on("Pucks"));
   agenda.entries[0].plan.dutyIds = [digest(agenda.scope, row.id, "pucks", 2)];
   await page.reload();
   await puck.waitFor();
-  assert.ok(!(await puck.isChecked()));
-  assert.ok(await packed.isChecked());
+  assert.ok(!(await on("Pucks")));
+  assert.ok(await on("Dark jersey"));
   agenda.entries[0].plan.jersey = "light";
   await page.goto(`${url("/schedule")}&kit=bag`);
-  const light = page.getByRole("checkbox", { name: "Light jersey" });
-  await light.waitFor();
-  assert.ok(!(await light.isChecked()));
+  await item("Light jersey").waitFor();
+  assert.ok(!(await on("Light jersey")));
 
   // A pinned second game should survive the change between bag and rink.
   await page.waitForURL((url) => url.searchParams.get("trip") === base.id);
   const first = page.url();
-  await page.getByRole("combobox", { name: "Game or practice" }).click();
-  await page.getByRole("option", { name: /Purple Team practice/ }).click();
-  const goalie = page.getByRole("checkbox", { name: "Mask and throat guard" });
+  await button(page, "Trips").click();
+  await sheet(page)
+    .getByRole("button", { name: /Purple Team practice/ })
+    .click();
+  const goalie = item("Mask, throat guard");
   await goalie.waitFor();
   const second = page.url();
   assert.equal(new URL(second).searchParams.get("trip"), "game-g2");
   await page.goBack();
-  await light.waitFor();
+  await item("Light jersey").waitFor();
   assert.equal(page.url(), first);
   await page.goForward();
   await goalie.waitFor();
   assert.equal(page.url(), second);
   await page.reload();
   await goalie.waitFor();
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "At the rink" })
-    .click();
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: "Pack my bag" })
-    .waitFor();
+  await button(page.getByRole("main"), "At the rink").click();
+  await button(page.getByRole("main"), "Pack my bag").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("trip"), "game-g2");
   assert.ok(
     (
@@ -683,10 +762,12 @@ async function bagAndRink(t) {
     ).includes("/games/g2"),
   );
   await page.goto(`${url("/schedule")}&kit=bag&trip=game-removed`);
-  await page.getByText("That game changed. Choose another.").waitFor();
-  assert.equal(await page.getByRole("checkbox").count(), 0);
-  await page.getByRole("combobox", { name: "Game or practice" }).click();
-  await page.getByRole("option", { name: /Purple Team practice/ }).click();
+  await page.getByText("That game changed").waitFor();
+  assert.equal(
+    await page.getByRole("group", { name: "In the bag" }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: /Purple Team practice/ }).click();
   await goalie.waitFor();
   await page.reload();
   await goalie.waitFor();
@@ -723,10 +804,10 @@ async function gameDay(t) {
   assert.equal(start.plan, base.id);
   assert.equal(start.enabled, true);
   await button(page, "Trip").click();
-  await disclosure(page, "Full schedule");
+  await page.getByRole("region", { name: "Trip", exact: true }).waitFor();
   assert.equal(new URL(page.url()).searchParams.get("preference"), "trips");
-  await sheet(page).getByText("Head home", { exact: true }).waitFor();
-  await button(sheet(page), "Stop following").click();
+  await time(page, "Head home", "");
+  await button(page, "Stop following").click();
   assert.equal((await command(page, "follow")).enabled, false);
 
   const stage = async (minutesUntilStart) => {
@@ -741,39 +822,26 @@ async function gameDay(t) {
   };
   if (page.viewportSize().width === 390) {
     for (const [minutes, label, times] of [
-      [45, "driving", ["Arrive", "Dressed by", "Puck drop"]],
-      [20, "dressing", ["Dressed by", "Puck drop", "Finish"]],
-      [-5, "playing", ["Finish", "Head home", "Home"]],
+      [45, "driving", ["Arrive", "Dressed", "Puck drop"]],
+      [20, "dressing", ["Dressed", "Puck drop", "Final horn"]],
+      [-5, "playing", ["Final horn", "Head home", "Home"]],
     ]) {
       await stage(minutes);
-      await trips.waitFor();
-      await button(sheet(page), "Follow trip").waitFor();
-      assert.deepEqual(
-        await sheet(page).locator(".trip-summary dt").allTextContents(),
-        times,
-      );
+      await button(page, "Follow trip").waitFor();
+      await pane(page, async () => {
+        for (const name of times) await button(list(page), name).waitFor();
+      });
       await snap(t, label);
     }
   }
   // The game has finished, with five minutes left before the drive home.
-  await closeTrip();
   await stage(-95);
-  await follow.click();
-  await stop.waitFor();
+  await button(page, "Follow trip").click();
+  await button(page, "Stop following").waitFor();
   await snap(t, "return");
-  await button(page, "Trip").click();
-  await button(sheet(page), "Stop following").waitFor();
   await time(page, "Head home", "12:05 PM");
   await time(page, "Home", "12:30 PM");
-  assert.equal(
-    await sheet(page).locator(".trip-summary").getByText("Leave").count(),
-    0,
-  );
-  assert.equal(await button(sheet(page), "Directions").count(), 0);
-  await snap(t, "return-times");
-  await closeTrip();
-  await stop.click();
-  await follow.waitFor();
+  await button(page, "Stop following").click();
   assert.equal((await command(page, "follow")).enabled, false);
   await page.unroute(route);
   agenda.entries[0] = sample().entries[0];
@@ -1026,11 +1094,13 @@ export default async function run(options) {
         await openSetting(t.page, "Travel times");
         await button(sheet(t.page), "Save times").waitFor();
         assert.equal(t.state.tripReads ?? 0, 0);
-        await openSetting(t.page, "Upcoming trips");
+        await openTrip(t.page);
         await time(t.page, "Leave", "6:15 PM");
         assert.equal(t.state.tripReads, 1);
-        assert.equal(await button(t.page, "Add to calendar").count(), 0);
-        await button(sheet(t.page), "Drive estimate").click();
+        await pane(t.page, async () =>
+          assert.equal(await button(t.page, "Add to calendar").count(), 0),
+        );
+        await button(t.page, "Drive time").click();
         const minutes = sheet(t.page).getByRole("spinbutton", {
           name: "Drive in minutes",
         });
@@ -1041,17 +1111,18 @@ export default async function run(options) {
           "trips.drive",
         );
         await t.page.goBack();
-        await button(sheet(t.page), "Drive estimate").waitFor();
+        await minutes.waitFor({ state: "detached" });
         await t.page.goForward();
         await minutes.waitFor();
         assert.equal(t.page.url(), link);
         await t.page.reload();
         await minutes.waitFor();
         await minutes.fill("42");
-        await time(t.page, "Leave", "5:58 PM");
+        await sheet(t.page).getByText("5:58 PM").first().waitFor();
         await button(sheet(t.page), "Use for this trip").click();
+        await sheet(t.page).waitFor({ state: "detached" });
         await time(t.page, "Leave", "5:58 PM");
-        await sheet(t.page).getByText("Full schedule").waitFor();
+        await toPlace(t.page, "All settings");
         await findIce(t.page);
         await button(sheet(t.page), "Check ice times").click();
         await sheet(t.page)

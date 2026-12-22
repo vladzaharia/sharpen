@@ -1016,9 +1016,7 @@ function WorkspaceScope() {
               search.kit === "bag" ||
               search.kit === "rink" ||
               (pathname === playerPaths.settings &&
-                (search.preference === "trips" ||
-                  search.preference === "trips.drive" ||
-                  search.preference === "trips.times")) ||
+                /^trips(\.|$)/.test(search.preference ?? "")) ||
               ((pathname === playerPaths.settings ||
                 pathname === playerPaths.schedule) &&
                 moduleOn(scope, "stick-puck") &&
