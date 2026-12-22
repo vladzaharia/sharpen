@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import {
   APP_DEFAULT_ACCENTS,
   APP_NAMES,
-  APP_THEME,
+  appGround,
   interfaceMarkPath,
 } from "../src/core/app-names.ts";
 
@@ -370,12 +370,12 @@ export async function assertAppHeader(page, team) {
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
   assert.ok(bar.height >= 68);
-  assert.equal(
-    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
-    `rgb(${Buffer.from(APP_THEME.slice(1), "hex").join(", ")})`,
-  );
   const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
   assert.ok(app, name);
+  assert.equal(
+    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
+    `rgb(${Buffer.from(appGround(app).slice(1), "hex").join(", ")})`,
+  );
   assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
   assert.equal(
     await header.evaluate((node) =>
