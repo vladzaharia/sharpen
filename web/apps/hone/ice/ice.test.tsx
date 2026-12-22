@@ -379,7 +379,7 @@ describe("Open ice film", () => {
   it("binds the scheduled recording and the original confirmation, never a second request", () => {
     const review = { event: ice, preview };
     const html = dialog(review);
-    expect(html).toMatch(/Cancel.*Start analysis/);
+    expect(html).toMatch(/Cancel.*Analyze</);
     expect(html).toMatch(/6.*credits.*Yours/);
     expect(html).not.toMatch(/price|USD|\$|fixture|confirmation/i);
     expect(approval(review, { ...ice, going: true })).toEqual({
@@ -399,7 +399,7 @@ describe("Open ice film", () => {
       const current = { ...ice, ...change };
       expect(approval(review, current)).toBeUndefined();
       expect(dialog(review, current)).toMatch(
-        /Session changed.*disabled.*Start analysis/,
+        /Session changed.*disabled.*Analyze</,
       );
     }
     expect(
@@ -408,7 +408,7 @@ describe("Open ice film", () => {
     const duplicate = { event: ice, preview: { ...preview, duplicate: true } };
     expect(approval(duplicate, ice)).toBeUndefined();
     expect(dialog(duplicate)).toContain("Already requested");
-    expect(dialog(duplicate)).not.toContain("Start analysis");
+    expect(dialog(duplicate)).not.toContain("Analyze<");
   });
 
   it("rejects mismatched approvals before offering to start", () => {

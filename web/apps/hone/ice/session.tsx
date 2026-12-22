@@ -10,7 +10,7 @@ import {
   RowList,
   SearchField,
 } from "../../../../packages/ui/src";
-import { GOING, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
+import { ANALYZE, GOING, UPLOAD_GOALIE_CLIP } from "../../../../src/copy";
 import {
   type IcePrint,
   type IceSession,
@@ -326,7 +326,9 @@ export function Confirm({
   submit,
   account,
   club,
-}: Pick<CostSheetProps, "account" | "club"> & {
+  offline,
+  credits,
+}: Pick<CostSheetProps, "account" | "club" | "offline" | "credits"> & {
   review: Review;
   current?: IceSession;
   busy: boolean;
@@ -352,8 +354,10 @@ export function Confirm({
         payer={preview.payer}
         account={account}
         club={club}
-        action="Start analysis"
+        action={ANALYZE}
         busy={busy}
+        offline={offline}
+        credits={credits}
         refusal={
           stale || expired ? "Session changed. Open it again." : undefined
         }

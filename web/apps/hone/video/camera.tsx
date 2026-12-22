@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -25,10 +26,12 @@ import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
 import { get, workspaceKey } from "../../../client";
+import { useSignal } from "../../../offline/signal";
 import { PageBack } from "../../../shell/back";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
+import { CREDITS_TAB } from "../credits";
 import { clock, type HubData, type Screen, type Visit } from "../data";
 import { fixtureOf } from "../replay/paired";
 import { cameraPath, uploadVideo } from "../upload";
@@ -158,6 +161,11 @@ function Upload({
   }));
   const [progress, report] = useState<number>();
   const [submitError, fail] = useState<Error>();
+  const [sending, send] = useState(false);
+  const { on } = useSignal();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false });
   const pending = useRef<AbortController | null>(null);
   const busy = progress !== undefined;
   const file = draft.sources[0]?.file;
@@ -223,6 +231,7 @@ function Upload({
   async function submit() {
     if (
       pending.current ||
+      !on ||
       sync.pending ||
       !seconds ||
       draft.sources.length !== 1
@@ -272,6 +281,7 @@ function Upload({
         file,
         signal,
         progress: report,
+        sending: () => send(true),
         camera: {
           staff,
           input: {
@@ -297,6 +307,11 @@ function Upload({
       pending.current = null;
       lock(false);
       report(undefined);
+      send(false);
+      // Also without an answer: it may have been charged.
+      void client.invalidateQueries({
+        queryKey: [...workspaceKey(guild), "credits"],
+      });
     }
   }
   function editAfterUpload() {
@@ -377,20 +392,42 @@ function Upload({
           onCheckedChange={(playersConfirmed) => edit({ playersConfirmed })}
         />
         <CostLine cost={cost} account={account} club={club} />
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={busy || !seconds || sync.pending || short}
-        >
-          Upload and analyze
-        </Button>
+        {short ? (
+          <Button
+            variant="primary"
+            onClick={() =>
+              void navigate({
+                to: "/apps/gameday/team/$view",
+                params: { view: "settings" },
+                search: {
+                  ...search,
+                  guild,
+                  team: data.team,
+                  tab: CREDITS_TAB,
+                },
+              })
+            }
+          >
+            Credits
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || !seconds || sync.pending || !on}
+          >
+            Upload and analyze
+          </Button>
+        )}
       </fieldset>
       {busy && (
         <>
           <Progress label="Uploading" value={progress} />
-          <Button variant="quiet" onClick={() => pending.current?.abort()}>
-            Cancel
-          </Button>
+          {!sending && (
+            <Button variant="quiet" onClick={() => pending.current?.abort()}>
+              Cancel
+            </Button>
+          )}
         </>
       )}
       {error && <Failure error={error} />}

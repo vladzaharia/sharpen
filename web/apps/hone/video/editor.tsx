@@ -11,6 +11,7 @@ import {
   Segmented,
 } from "../../../../packages/ui/src";
 import { features } from "../../../../src/credits/catalog";
+import { useSignal } from "../../../offline/signal";
 import { RinkPlace } from "../../../rinks/place";
 import { stamp } from "../../../team/format";
 import { Failure } from "../../../ui";
@@ -43,6 +44,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
     progress,
   } = useOrder(desk, targets);
   const navigate = useNavigate();
+  const { on } = useSignal();
   const search = useSearch({ strict: false });
   const team = data.team;
   const payer = analysis?.review.payer ?? "team";
@@ -198,6 +200,7 @@ export function Editor({ desk, targets }: { desk: Desk; targets: Target[] }) {
           close={close}
           run={run}
           account={account}
+          offline={!on}
           club={club}
           open={
             place &&

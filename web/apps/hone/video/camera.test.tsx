@@ -5,6 +5,7 @@ import type { HubData } from "../data";
 import { Camera } from "./camera";
 import { cameraGame, type Game } from "./model";
 
+const signal = vi.hoisted(() => ({ on: true }));
 const query = vi.hoisted(() => {
   vi.stubGlobal("location", new URL("https://sharpen.example/"));
   return vi.fn();
@@ -12,6 +13,15 @@ const query = vi.hoisted(() => {
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useQuery: query,
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useSearch: () => ({}),
+}));
+vi.mock("../../../offline/signal", async (original) => ({
+  ...(await original<typeof import("../../../offline/signal")>()),
+  useSignal: () => signal,
 }));
 vi.mock("./video.css?url", () => ({ default: "/video.css" }));
 vi.mock("../cost-sheet.css?url", () => ({ default: "/cost-sheet.css" }));

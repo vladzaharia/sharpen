@@ -232,12 +232,12 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.deepEqual(posts, ["preview"]);
     pending = undefined;
     await button("Analyze session").click();
-    await button("Start analysis").waitFor();
+    await button("Analyze").waitFor();
     assert.deepEqual(posts, ["preview", "preview"]);
     approved = pending;
     drop.requestable = false;
     drop.status = "running";
-    await button("Start analysis").click();
+    await button("Analyze").click();
     await details.getByText("Analyzing").waitFor();
     assert.deepEqual(posts, ["preview", "preview", "run"]);
     assert.equal(await button("Analyze session").count(), 0);

@@ -24,6 +24,7 @@ import {
   type CSSProperties,
   Fragment,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -47,6 +48,7 @@ import {
 import { onResize } from "../../../packages/ui/src/climb";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { runOf } from "../../../packages/ui/src/poster";
+import { ANALYZE } from "../../../src/copy";
 import { isReviewGuild } from "../../../src/core/review-scope";
 import {
   type CreditEntry,
@@ -166,7 +168,7 @@ function useBalances(scope: Omit<Scope, "team">, teams: CreditTeam[]) {
       enabled: !nobody(scope.guild, team.id),
       refetchOnMount: "always" as const,
     })),
-    combine: (all) => all.map(({ data }) => data?.balance),
+    combine: (all) => all.map(({ data }) => data),
   });
 }
 
@@ -204,7 +206,7 @@ export function CreditsRow({
   );
 }
 
-/** The way here from Settings. Without Hone+ it is there only while credits are left. */
+/** The way here from Settings. Without Hone+ it is there while there is a balance or any activity. */
 export function useCreditTeams(
   scope: Omit<Scope, "team">,
   teams: CreditTeam[],
@@ -212,8 +214,14 @@ export function useCreditTeams(
   const balances = useBalances(scope, teams);
   return teams.flatMap((team, i) => {
     if (nobody(scope.guild, team.id)) return [];
-    const left = balances[i]?.available;
-    return levelOf(team) === "plus" || (left ?? 0) > 0 ? [{ team, left }] : [];
+    const statement = balances[i];
+    const left = statement?.balance.available;
+    const kept =
+      !!statement &&
+      (statement.balance.available > 0 ||
+        statement.entries.length > 0 ||
+        statement.months.length > 1);
+    return levelOf(team) === "plus" || kept ? [{ team, left }] : [];
   });
 }
 
@@ -586,11 +594,14 @@ function Takes({
         id: crypto.randomUUID(),
         sessionId: event.id,
       });
+      // A sheet that waited for this gives way to the answer.
+      tooFew(undefined);
       if (preview?.duplicate) {
         toast("Already requested", "neutral");
         await ice.refetch();
       } else if (preview) show({ event, preview });
     } catch (error) {
+      tooFew(undefined);
       refused(error, "Couldn’t check this session.");
     } finally {
       locked.current = false;
@@ -624,8 +635,17 @@ function Takes({
       refused(error, "Check the session before trying again.");
     } finally {
       locked.current = false;
+      void client.invalidateQueries({
+        queryKey: [...workspaceKey(guild), "credits"],
+      });
     }
   }
+
+  // Credits arrived under a sheet that had too few: it has no price to confirm yet.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once for each rise
+  useEffect(() => {
+    if (short && !review) void check(short);
+  }, [balance.available, on]);
 
   const preview = review && "preview" in review ? review.preview : undefined;
   const current =
@@ -640,7 +660,11 @@ function Takes({
     );
   return (
     <>
-      {takes.length ? (
+      {film?.plus && ice.isError && on ? (
+        <Group name="Video analysis">
+          <Failure error={ice.error} retry={() => void ice.refetch()} />
+        </Group>
+      ) : takes.length ? (
         <Group
           name="Video analysis"
           action={
@@ -667,14 +691,14 @@ function Takes({
                     className="hone-credits__ticket"
                     aria-haspopup="dialog"
                     data-short={balance.available < credits || undefined}
-                    aria-label={`Analyze ${name}, ${day}, ${credits} credits`}
+                    aria-label={`${ANALYZE} ${name}, ${day}, ${credits} credits`}
                     // Not `disabled`: that drops the focus the confirmation hands back.
                     aria-disabled={!!asked || undefined}
                     disabled={!on}
                     onClick={() => void check(event)}
                   >
                     <b>{credits}</b>
-                    <span>Analyze</span>
+                    <span>{ANALYZE}</span>
                   </button>
                 </li>
               );
@@ -694,8 +718,8 @@ function Takes({
           payer={payer}
           club={{ id: team, name: costs.team }}
           account={staff || payer === "player" ? accountOf(balance) : undefined}
-          action="Analyze"
-          busy={busy}
+          action={ANALYZE}
+          busy={busy || !!asked}
           offline={!on}
           refusal={
             review && !approval(review, current)
