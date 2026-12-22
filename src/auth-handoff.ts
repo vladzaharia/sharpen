@@ -12,6 +12,7 @@ import { entryApp } from "./core/sweater";
 import { readTheme } from "./core/theme";
 import type { Env } from "./env";
 import { loginReturnUrl, publicUrl } from "./hosts";
+import type { PlayerIdentity } from "./player/registration";
 import { sessionWorkshop } from "./review/access";
 import { BRAND_WAIT_MS } from "./server-name";
 import { handoffPage, serverOf } from "./web-routes";
@@ -87,7 +88,25 @@ export async function signInHandoff(request: Request, env: Env) {
   // A cross-origin redirect from the demo form violates form-action 'self'.
   // Give its isolated team time to initialize and always land on Auth first.
   const { form } = approval;
-  const fallback = form ? account : loginReturnUrl(approval.next, origin);
+  // A form may not be redirected off its origin, so a page someone asked for
+  // is opened by the handoff page, with or without a sweater to show.
+  const asked = new URL(approval.next, origin).pathname !== "/go";
+  const open = (next: string, identity?: PlayerIdentity) => {
+    const page = handoffPage(
+      identity ?? { name: read.name, number: "" },
+      next,
+      origin,
+      readTheme(request.headers.get("Cookie")),
+    );
+    page.headers.append("Set-Cookie", HANDOFF_CLEAR);
+    return page;
+  };
+  const fallback = () =>
+    !form
+      ? redirect(loginReturnUrl(approval.next, origin))
+      : asked
+        ? open(approval.next)
+        : redirect(account);
   const confirmed = async () => {
     const session = await loginSession(request, env, true);
     if (
@@ -99,9 +118,6 @@ export async function signInHandoff(request: Request, env: Env) {
     )
       return redirect(account);
     const result = await destination(request, env, session, approval.next);
-    // A form may not be redirected off its origin, so a page someone asked for
-    // is opened by the handoff page, with or without a number to show.
-    const asked = new URL(approval.next, origin).pathname !== "/go";
     if (!result.identity?.number && !(form && asked))
       return redirect(form ? account : loginReturnUrl(result.next, origin));
     if (
@@ -109,14 +125,7 @@ export async function signInHandoff(request: Request, env: Env) {
       approval.expires <= Date.now()
     )
       return redirect(account);
-    const page = handoffPage(
-      result.identity ?? { name: session.name, number: "" },
-      result.next,
-      origin,
-      readTheme(request.headers.get("Cookie")),
-    );
-    page.headers.append("Set-Cookie", HANDOFF_CLEAR);
-    return page;
+    return open(result.next, result.identity);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -124,11 +133,11 @@ export async function signInHandoff(request: Request, env: Env) {
     return await Promise.race([
       confirmed(),
       new Promise<Response>((resolve) => {
-        timer = setTimeout(() => resolve(redirect(fallback)), BRAND_WAIT_MS);
+        timer = setTimeout(() => resolve(fallback()), BRAND_WAIT_MS);
       }),
     ]);
   } catch {
-    return redirect(fallback);
+    return fallback();
   } finally {
     clearTimeout(timer);
   }

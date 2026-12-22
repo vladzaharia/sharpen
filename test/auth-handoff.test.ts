@@ -275,10 +275,10 @@ describe("the browser sign-in handoff", () => {
     const { session } = await callback(asked);
     const read = await loginSession(
       new Request(origin, { headers: { Cookie: session } }),
-      env,
+      bindings,
     );
     if (!read) throw new Error("no session");
-    const approval = await handoffApproval(env, read, asked, true);
+    const approval = await handoffApproval(bindings, read, asked, true);
     const page = await authPage(
       HANDOFF_PATH,
       `${session}; ${approval.split(";")[0]}`,
@@ -286,7 +286,9 @@ describe("the browser sign-in handoff", () => {
     // A page, not a redirect: a posted form may not be redirected off its origin.
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain(`href="https://stride.sharpen.here/apps/player/profile"`);
+    expect(html).toContain(
+      `href="https://stride.sharpen.here/apps/player/profile"`,
+    );
     expect(html).not.toContain(", #");
   });
 
@@ -347,6 +349,34 @@ describe("the browser sign-in handoff", () => {
       "https://frontoffice.sharpen.here/events/saturday",
     );
     expect(await response.text()).toBe("");
+  });
+
+  it("keeps the asked page after a form sign-in when the server cannot answer", async () => {
+    const asked = "/events/saturday";
+    const { session } = await callback(asked);
+    const read = await loginSession(
+      new Request(origin, { headers: { Cookie: session } }),
+      bindings,
+    );
+    if (!read) throw new Error("no session");
+    const approval = await handoffApproval(bindings, read, asked, true);
+    const response = await signInHandoff(
+      new Request(origin + HANDOFF_PATH, {
+        headers: { Cookie: `${session}; ${approval.split(";")[0]}` },
+      }),
+      {
+        ...bindings,
+        WORKSHOPS: {
+          getByName: () => {
+            throw new Error("Unavailable");
+          },
+        },
+      } as unknown as Env,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      `href="https://frontoffice.sharpen.here/events/saturday"`,
+    );
   });
 
   it("does not wait for a stalled session directory to open the original link", async () => {

@@ -39,10 +39,11 @@ describe("a refused form", () => {
     });
 
   it.each(forms)("answers a fetch of %s without a page", async (path) => {
-    for (const headers of [
+    const fetches: Record<string, string>[] = [
       { Accept: "*/*" },
       { Accept: "text/html", "Sec-Fetch-Dest": "empty" },
-    ]) {
+    ];
+    for (const headers of fetches) {
       const response = await post(path, headers);
       expect(response.status).toBe(403);
       expect(await response.text()).not.toContain("<h1");
