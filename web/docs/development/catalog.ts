@@ -6,6 +6,7 @@ import { examples as dates } from "./groups/dates.ts";
 import { examples as display } from "./groups/display.ts";
 import { examples as files } from "./groups/files.ts";
 import { examples as hockey } from "./groups/hockey.ts";
+import { examples as ice } from "./groups/ice.ts";
 import { examples as inputs } from "./groups/inputs.ts";
 import { examples as media } from "./groups/media.ts";
 import { examples as motion } from "./groups/motion.ts";
@@ -64,6 +65,7 @@ export const groups = [
   { key: "media", title: "QR codes", examples: media },
   { key: "files", title: "Files and sorting", examples: files },
   { key: "hockey", title: "Hockey", examples: hockey },
+  { key: "ice", title: "Players and lines", examples: ice },
 ] as const;
 export const articles = [
   { key: "setup", title: "SharpenUI", examples: setup },

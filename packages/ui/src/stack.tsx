@@ -1,0 +1,604 @@
+import {
+  Children,
+  Component,
+  cloneElement,
+  createContext,
+  createRef,
+  isValidElement,
+  type JSX,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  use,
+  useId,
+} from "react";
+import { onResize } from "./climb.js";
+import { feel } from "./feel.js";
+import {
+  climbOf,
+  comeBack,
+  Echo,
+  fadeOut,
+  hopIn,
+  leaveAlong,
+} from "./line-change.js";
+import { grab, type Motion, move, unseen, volumeOf } from "./motion.js";
+import { type Paint, paintProps } from "./paint.js";
+import { givePosters } from "./poster.js";
+import {
+  type Form,
+  follow,
+  type Leaving,
+  type Place,
+  placeOf,
+  type Scene,
+} from "./stack-state.js";
+import { type Line, StripArt, StripLine, stripProps } from "./strip.js";
+import { durations } from "./tokens.js";
+
+export type BlockProps = {
+  id: string;
+  paint: Paint;
+  quiet?: boolean;
+  /** Its one line while it waits: the job. */
+  shut: Line;
+  /** Its one line while it is open: the event. */
+  opened?: Omit<Line, "art">;
+  /** Stays above the open one, so its facts never leave the screen. */
+  pinned?: boolean;
+  heading?: "h2" | "h3";
+  children: ReactNode;
+};
+type Kid = ReactElement<BlockProps>;
+type Job = { id: string; pinned?: boolean; kid: Kid };
+
+type Seat = Place & {
+  alone?: boolean;
+  gone?: boolean;
+  press?: (id: string) => void;
+};
+/** Without a stack around it, a block is open and the only one. */
+const solo: Seat = {
+  form: "open",
+  first: true,
+  last: true,
+  only: true,
+  alone: true,
+};
+const Seat = createContext(solo);
+
+/** One job: its line, and what it opens. The last thing in it stands at its foot. */
+export function Block({
+  id,
+  paint,
+  quiet,
+  shut,
+  opened = shut,
+  heading: Heading = "h2",
+  children,
+}: BlockProps) {
+  const { form, first, last, only, alone, gone, press } = use(Seat);
+  const own = useId();
+  const open = form === "open";
+  const line = open ? { ...opened, art: undefined } : shut;
+  const words = (
+    <StripLine sign={line.sign} name={line.name} fact={line.fact} />
+  );
+  return (
+    <div
+      {...paintProps(paint, quiet)}
+      className="ui-stack__block"
+      data-job={id}
+      data-form={form}
+      data-first={first ? "" : undefined}
+      data-last={last ? "" : undefined}
+      data-alone={alone ? "" : undefined}
+      data-gone={gone ? "" : undefined}
+      inert={gone}
+      aria-hidden={gone}
+    >
+      <div className="ui-stack__field">
+        <div className="ui-stack__inside">
+          <Heading {...stripProps(form, { art: line.art, paint, quiet, last })}>
+            {only || !press ? (
+              <span className="ui-strip__press" id={own} tabIndex={-1}>
+                {words}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ui-strip__press"
+                id={own}
+                aria-expanded={open}
+                aria-controls={open ? `${own}body` : undefined}
+                onClick={() => press(id)}
+              >
+                {words}
+              </button>
+            )}
+            <StripArt art={line.art} />
+          </Heading>
+          {open && (
+            <section
+              className="ui-stack__body"
+              id={`${own}body`}
+              aria-labelledby={own}
+            >
+              {children}
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export type StackProps = {
+  /** Names the list of jobs. */
+  label: string;
+  /** The open job, or `null` while all are shut. When it is no longer there,
+   * the next one opens by itself. */
+  open: string | null;
+  /** The job whose line was pressed, or `null` when the open one was pressed
+   * to shut it. A state setter will do. */
+  onOpen(id: string | null): void;
+  /** How the open job leaves when it is no longer among the children. */
+  leaving?: Leaving;
+  /** In rank. */
+  children: ReactNode;
+};
+
+type Seen = {
+  top: number;
+  bottom: number;
+  /** Where its line begins. */
+  line: number;
+  form: Form;
+  index: number;
+  /** How it looked, for a block that folds up: what comes next covers it. */
+  picture?: HTMLElement;
+};
+type Before = {
+  blocks: Map<string, Seen>;
+  /** What had the focus in here. */
+  focus: HTMLElement | null;
+  /** The job of the last press, when that press left the focus nowhere, as it
+   * does in Safari. */
+  held: string | null;
+};
+
+const block = (root: Element, id: string) =>
+  root.querySelector<HTMLElement>(`:scope > [data-job="${CSS.escape(id)}"]`);
+const fieldOf = (item: Element) => item.firstElementChild as HTMLElement;
+const insideOf = (item: Element) =>
+  fieldOf(item).firstElementChild as HTMLElement;
+const pressOf = (item: Element) =>
+  item.querySelector<HTMLElement>(".ui-strip__press");
+
+/** A picture of a block, on which the next one comes up. */
+function picture(item: HTMLElement): HTMLElement {
+  const copy = item.cloneNode(true) as HTMLElement;
+  copy.inert = true;
+  copy.ariaHidden = "true";
+  copy.dataset.floor = "";
+  delete copy.dataset.job;
+  for (const node of copy.querySelectorAll("[id], [name], [autofocus], [src]"))
+    for (const name of node.localName === "img"
+      ? ["id"]
+      : ["id", "name", "autofocus", "src"])
+      node.removeAttribute(name);
+  // A copied film would load again and a copied canvas is empty.
+  const moving = "canvas, video";
+  const copies = copy.querySelectorAll<HTMLElement>(moving);
+  for (const [index, node] of item
+    .querySelectorAll<HTMLCanvasElement | HTMLVideoElement>(moving)
+    .entries()) {
+    const still = document.createElement("canvas");
+    still.className = node.className;
+    still.style.cssText = node.style.cssText;
+    still.width = node.offsetWidth;
+    still.height = node.offsetHeight;
+    if (still.width && still.height)
+      still.getContext("2d")?.drawImage(node, 0, 0, still.width, still.height);
+    copies[index]?.replaceWith(still);
+  }
+  return copy;
+}
+
+/** The jobs of one person, one of them open. Who leaves and who comes is read
+ * from the children, so nobody calls a function for a move.
+ *
+ * A class, because only `getSnapshotBeforeUpdate` sees the page before React
+ * changes it. */
+export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
+  state: Scene<Job> = { jobs: [], open: null, gone: [], turn: -1 };
+  private root = createRef<HTMLElement>();
+  private said = createRef<HTMLParagraphElement>();
+  private running: Motion[] = [];
+  private echo = new Echo();
+  private pressed: { job: string | null; at: number } | null = null;
+  private release?: () => void;
+
+  static getDerivedStateFromProps(
+    { children, open, leaving }: StackProps,
+    state: Scene<Job>,
+  ) {
+    const jobs = Children.toArray(children).flatMap((kid) =>
+      isValidElement<BlockProps>(kid)
+        ? [
+            {
+              id: kid.props.id,
+              pinned: kid.props.pinned,
+              kid: cloneElement(kid, { key: null }),
+            },
+          ]
+        : [],
+    );
+    return follow(state.turn < 0 ? null : state, jobs, open, leaving);
+  }
+
+  componentDidMount() {
+    const root = this.root.current;
+    if (!root) return;
+    this.fit();
+    let seen = "";
+    this.release = onResize(root, () => {
+      const now = `${root.offsetWidth} ${innerHeight}`;
+      if (seen && seen !== now) this.fit();
+      seen = now;
+    });
+    void document.fonts?.ready.then(() => this.root.current && this.fit());
+  }
+
+  getSnapshotBeforeUpdate(_: StackProps, before: Scene<Job>) {
+    const { turn, jobs, open } = before;
+    const root = this.root.current;
+    if (turn === this.state.turn || !root) return null;
+    const drawn = !unseen() && volumeOf(root) !== "calm";
+    const blocks = new Map<string, Seen>();
+    for (const [index, { id }] of jobs.entries()) {
+      const item = block(root, id);
+      if (!item) continue;
+      const { top, bottom } = item.getBoundingClientRect();
+      const line = insideOf(item).getBoundingClientRect().top;
+      const pad = Number.parseFloat(
+        getComputedStyle(insideOf(item)).paddingTop,
+      );
+      blocks.set(id, {
+        top,
+        bottom,
+        line: line + pad,
+        form: open === null ? "stripe" : id === open ? "open" : "shut",
+        index,
+        picture: drawn && this.folds(id, before) ? picture(item) : undefined,
+      });
+    }
+    const active = document.activeElement;
+    const nowhere = active === document.body || active === root;
+    const { pressed } = this;
+    return {
+      blocks,
+      focus:
+        !nowhere && active instanceof HTMLElement && root.contains(active)
+          ? active
+          : null,
+      held:
+        nowhere && pressed && performance.now() - pressed.at < 4000
+          ? pressed.job
+          : null,
+    };
+  }
+
+  /** It stood in its full paint and is one line now, or a stripe, where the
+   * one that opens has to pass. */
+  private folds(id: string, before: Scene<Job>) {
+    const { jobs, open } = this.state;
+    if (id === open || !jobs.some((job) => job.id === id)) return false;
+    if (id === before.open) return true;
+    const order = before.jobs.map((job) => job.id);
+    return (
+      before.open === null &&
+      open !== null &&
+      order.indexOf(id) < order.indexOf(open)
+    );
+  }
+
+  componentDidUpdate(_: StackProps, __: Scene<Job>, before: Before | null) {
+    const root = this.root.current;
+    if (!before || !root) return;
+    const { jobs, open, gone, turn } = this.state;
+    for (const motion of this.running) motion.stop();
+    this.running = [];
+    for (const old of root.querySelectorAll(":scope > [data-floor]"))
+      old.remove();
+    for (const { id } of jobs) {
+      const item = block(root, id);
+      if (!item) continue;
+      comeBack(item, fieldOf(item));
+      grab(insideOf(item));
+      item.style.removeProperty("z-index");
+      item.style.removeProperty("top");
+    }
+    const line = gone.find(({ how }) => how === "line");
+    this.fit();
+    // The top of what has opened is where the eye goes.
+    if (open !== null && root.getBoundingClientRect().top < 0)
+      root.scrollIntoView({ block: "start", behavior: "instant" });
+    const moved = this.keepFocus(root, before);
+    if (gone.length) this.echo.changed(performance.now(), moved);
+
+    if (unseen() || !before.blocks.size) return this.rest(turn);
+    if (volumeOf(root) === "calm") this.running = this.quietly(root, before);
+    else {
+      root.dataset.moving = "";
+      this.running = this.play(root, before);
+      if (line) feel("light", root);
+    }
+    void Promise.all(this.running.map(({ finished }) => finished)).then(() =>
+      this.rest(turn),
+    );
+  }
+
+  componentWillUnmount() {
+    this.release?.();
+    for (const motion of this.running) motion.stop();
+  }
+
+  /** Everything stands. What has left goes, now that nothing moves. */
+  private rest(turn: number) {
+    const root = this.root.current;
+    if (!root || turn !== this.state.turn) return;
+    delete root.dataset.moving;
+    for (const old of root.querySelectorAll(":scope > [data-floor]"))
+      old.remove();
+    for (const item of root.querySelectorAll<HTMLElement>(
+      ":scope > [data-job]",
+    ))
+      item.style.removeProperty("z-index");
+    if (this.state.gone.length)
+      this.setState((state) => (state.turn === turn ? { gone: [] } : null));
+  }
+
+  /** A poster gives way a little when the last line would leave the screen. */
+  private fit() {
+    const root = this.root.current;
+    const { open } = this.state;
+    const item = root && open !== null && block(root, open);
+    if (!root || !item) return;
+    givePosters(item, 0);
+    const over =
+      root.offsetHeight - Number.parseFloat(getComputedStyle(root).minHeight);
+    if (over > 0) givePosters(item, over);
+  }
+
+  /** What had the focus keeps it. When it is gone, the line of the open job
+   * takes it, and says by itself what has come. Without a focus to move, the
+   * name is said once. */
+  private keepFocus(
+    root: HTMLElement,
+    { focus, held }: Before,
+  ): HTMLElement | null {
+    const { jobs, open, gone } = this.state;
+    const said = this.said.current;
+    if (said) said.textContent = "";
+    const target = jobs.find(({ id }) => id === open) ?? jobs[0];
+    const stays = focus && root.contains(focus) && !focus.closest("[inert]");
+    if (stays && focus !== document.activeElement)
+      focus.focus({ preventScroll: true });
+    if (
+      (focus && !stays) ||
+      (held !== null && gone.some(({ job }) => job.id === held))
+    ) {
+      const item = target && block(root, target.id);
+      const to = item ? pressOf(item) : root;
+      to?.focus({ preventScroll: true });
+      return to;
+    }
+    if (gone.length && said && target) {
+      const { shut, opened = shut } = target.kid.props;
+      said.textContent = (open === null ? shut : opened).name;
+    }
+    return null;
+  }
+
+  private play(root: HTMLElement, { blocks }: Before): Motion[] {
+    const { jobs, open, gone } = this.state;
+    const box = root.getBoundingClientRect();
+    const rise = root.offsetWidth * climbOf(root);
+    const line = gone.some(({ how }) => how === "line");
+    const taken =
+      !line && gone.some(({ job }) => blocks.get(job.id)?.form === "open");
+    const now = open === null ? undefined : blocks.get(open);
+    const opening = open !== null && now?.form !== "open";
+    const motions: Motion[] = [];
+
+    // One read of every place, then only writes.
+    const items = jobs.flatMap(({ id }, index) => {
+      const item = block(root, id);
+      if (!item) return [];
+      const place = item.getBoundingClientRect();
+      const inside = insideOf(item);
+      const pad = Number.parseFloat(getComputedStyle(inside).paddingTop);
+      return [{ id, index, item, inside, place, pad, was: blocks.get(id) }];
+    });
+    const old = gone.flatMap(({ job, how }) => {
+      const item = block(root, job.id);
+      const was = blocks.get(job.id);
+      return item && was ? [{ item, was, how }] : [];
+    });
+
+    const floor = root.firstChild;
+    for (const { picture, top, bottom } of blocks.values()) {
+      if (!picture) continue;
+      picture.style.top = `${top - box.top}px`;
+      picture.style.blockSize = `${bottom - top}px`;
+      root.insertBefore(picture, floor);
+      // Gone before anything passes its place and swings back.
+      motions.push(
+        move(picture, { opacity: 0 }, { ms: durations.fade, delay: 180 }),
+      );
+    }
+    for (const { item, was, how } of old) {
+      item.style.top = `${was.top - box.top}px`;
+      item.style.blockSize = `${was.bottom - was.top}px`;
+      item.style.zIndex = how === "line" ? "5" : "4";
+    }
+
+    // Where the left end of an upper edge stands. The first one is level.
+    const edgeOf = ({ top }: { top: number }, index: number) =>
+      top + (index ? rise : 0);
+    for (const { id, index, item, inside, place, pad, was } of items) {
+      const isOpen = id === open;
+      const below = box.bottom - place.top;
+      if (isOpen && line) {
+        // Its field stands at once, so the screen never goes black. What is on
+        // it comes up from behind the boards.
+        item.style.zIndex = "1";
+        motions.push(hopIn(inside));
+        continue;
+      }
+      if (isOpen && opening && taken) {
+        // Somebody took the open one away: this one stood behind it.
+        item.style.zIndex = "1";
+        motions.push(
+          move(
+            inside,
+            { opacity: 1 },
+            {
+              from: { opacity: 0 },
+              ms: durations.layerOut,
+              delay: durations.fade,
+            },
+          ),
+        );
+        continue;
+      }
+      if (isOpen && opening) {
+        // Its whole field rises out of its own strip, and its foot uncovers
+        // what has changed places with it.
+        item.style.zIndex = "2";
+        const edge = was
+          ? edgeOf(was, was.index) - edgeOf(place, index)
+          : below;
+        const words = was ? was.line - (place.top + pad) - edge : 0;
+        const timing = { spring: "settle", ms: durations.open } as const;
+        motions.push(
+          move(item, { translate: "0px 0px" }, { from: at(edge), ...timing }),
+        );
+        if (Math.abs(words) > 0.5)
+          motions.push(
+            move(
+              inside,
+              { translate: "0px 0px" },
+              { from: at(words), ...timing },
+            ),
+          );
+        continue;
+      }
+      item.style.zIndex =
+        !was || (opening && now && was.index < now.index) ? "1" : "3";
+      // What becomes one line folds up at its foot, unless it stays on top.
+      const folds =
+        was &&
+        was.form !== "shut" &&
+        open !== null &&
+        (index > 0 || was.index > 0);
+      const from = !was
+        ? below
+        : folds
+          ? was.bottom - place.bottom
+          : edgeOf(was, was.index) - edgeOf(place, index);
+      // A stripe above the one that opens waits in its place, which is covered.
+      if (was?.picture && was.form === "stripe") continue;
+      if (Math.abs(from) < 0.5) continue;
+      motions.push(
+        move(
+          item,
+          { translate: "0px 0px" },
+          {
+            from: at(from),
+            spring: "settle",
+            ms: opening ? durations.open : durations.reorder,
+            delay: line ? 60 : 0,
+          },
+        ),
+      );
+    }
+    for (const { item, how } of old)
+      motions.push(
+        ...(how === "line" ? leaveAlong(item, fieldOf(item)) : [fadeOut(item)]),
+      );
+    return motions;
+  }
+
+  /** Calm: what is new fades in, what has left fades out. */
+  private quietly(root: HTMLElement, { blocks }: Before): Motion[] {
+    const { open, gone } = this.state;
+    const box = root.getBoundingClientRect();
+    const now =
+      open !== null && blocks.get(open)?.form !== "open" && block(root, open);
+    return [
+      ...gone.flatMap(({ job }) => {
+        const item = block(root, job.id);
+        const was = blocks.get(job.id);
+        if (!item || !was) return [];
+        item.style.top = `${was.top - box.top}px`;
+        item.style.blockSize = `${was.bottom - was.top}px`;
+        item.style.zIndex = "5";
+        return [fadeOut(item)];
+      }),
+      ...(now
+        ? [move(insideOf(now), { opacity: 1 }, { from: { opacity: 0 } })]
+        : []),
+    ];
+  }
+
+  private press = (id: string) =>
+    this.props.onOpen(id === this.state.open ? null : id);
+
+  private hears = (event: MouseEvent<HTMLElement>) => {
+    if (this.echo.hears(event.nativeEvent)) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    const at = event.target instanceof Element ? event.target : null;
+    this.pressed = {
+      job: at?.closest<HTMLElement>("[data-job]")?.dataset.job ?? null,
+      at: performance.now(),
+    };
+  };
+
+  render(): JSX.Element {
+    const { jobs, gone, open } = this.state;
+    const seats = [
+      ...gone.map(({ job, place }) => ({
+        job,
+        seat: { ...place, gone: true },
+      })),
+      ...jobs.map((job) => ({
+        job,
+        seat: placeOf(this.state, job.id) as Seat,
+      })),
+    ];
+    return (
+      <section
+        className="ui-stack"
+        aria-label={this.props.label}
+        data-list={open === null ? "" : undefined}
+        tabIndex={-1}
+        ref={this.root}
+        onClickCapture={this.hears}
+      >
+        {seats.map(({ job, seat }) => (
+          <Seat value={{ ...seat, press: this.press }} key={job.id}>
+            {job.kid}
+          </Seat>
+        ))}
+        <p className="sr-only" role="status" ref={this.said} key="said:" />
+      </section>
+    );
+  }
+}
+
+const at = (y: number) => ({ translate: `0px ${y}px` });

@@ -159,14 +159,14 @@ export async function run(h, size) {
     // A line and a pair are actual slots, never inferred from preference.
     assert.equal(await tactics.locator(".rink-slot").count(), 6);
     await tactics
-      .getByRole("button", { name: /Jo Park Right wing Running late/ })
+      .getByRole("button", { name: /Right wing, Jo Park, .*Running late/ })
       .click();
     await p.getByRole("dialog", { name: "Jo Park" }).waitFor();
     await p.keyboard.press("Escape");
     await tactics.getByRole("button", { name: "Line 2" }).click();
     assert.equal(await tactics.locator(".rink-slot").count(), 2);
-    await tactics.getByRole("button", { name: /Open Center/ }).waitFor();
-    await tactics.getByRole("button", { name: /Dana Cruz Goalie/ }).waitFor();
+    await tactics.getByRole("button", { name: /^Center, open/ }).waitFor();
+    await tactics.getByRole("button", { name: /^Goalie, Dana Cruz/ }).waitFor();
     await tactics.getByRole("button", { name: "Line 1" }).click();
     assert.equal(t.writes.length, 0);
 
@@ -247,7 +247,7 @@ export async function run(h, size) {
       "The goalie action stays inside the decision row",
     );
     const goal = p.locator(".gd-lineup [data-place=G]");
-    await goal.getByRole("button", { name: /Open goal/ }).waitFor();
+    await goal.getByRole("button", { name: /^Goalie, open/ }).waitFor();
     await goal.getByRole("button").click();
     const vacancy = p.getByRole("dialog", { name: "Goalie" });
     await vacancy.getByRole("link", { name: /Find/ }).waitFor();
@@ -258,7 +258,7 @@ export async function run(h, size) {
     await p.getByRole("button", { name: "Place in goal, Remy" }).click();
     assert.equal((await saved).status(), 200);
     await p.getByText(/Lineup update needed/).waitFor();
-    await goal.getByRole("button", { name: /Jersey 30 Remy Goalie/ }).waitFor();
+    await goal.getByRole("button", { name: /^Goalie, Remy, 30/ }).waitFor();
     await shot(t, "board-placed");
     assert.deepEqual(
       t.writes.map(({ action, from, to, expectedRevision }) => [

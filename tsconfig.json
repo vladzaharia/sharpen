@@ -21,10 +21,13 @@
   "exclude": [
     "test/brand-kit.test.tsx",
     "test/parts-motion.test.tsx",
+    "test/hockey-parts.test.tsx",
+    "test/parts-hockey.test.tsx",
     "test/promotion-artwork.test.tsx",
     "test/promotion-steps.test.ts",
     "test/promotion-messages.test.tsx",
     "test/promotion-export.test.tsx",
+    "test/parts-stage.test.tsx",
     "test/toast-order.test.tsx",
     "test/parts-forms.test.tsx",
     "test/web-states.test.tsx",
