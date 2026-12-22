@@ -21,6 +21,7 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
+import { accessLost } from "../../query-client";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   availableInApp,
@@ -82,9 +83,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     refetchOnReconnect: "always",
     refetchInterval: native ? 5 * 60_000 : false,
   });
-  const denied =
-    query.error instanceof ApiError &&
-    [401, 403, 404].includes(query.error.status);
+  // Only a refusal of ours that takes access away changes what the phone holds.
+  const denied = accessLost(query.error);
   const revoked =
     denied && query.error instanceof ApiError && query.error.status !== 401;
   useEffect(() => {

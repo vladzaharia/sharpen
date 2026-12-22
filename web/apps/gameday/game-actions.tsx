@@ -5,6 +5,7 @@ import { Users } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { DayBlock } from "../../brand";
 import { ApiError, get, post, workspaceKey } from "../../client";
+import { accessLost } from "../../query-client";
 import { clock, dayLabel, plural } from "../../team/format";
 import {
   AddGameForm,
@@ -174,9 +175,6 @@ export function AddGameSheet({
     </Sheet>
   );
 }
-
-const accessLost = (error: unknown) =>
-  error instanceof ApiError && [401, 403, 404].includes(error.status);
 
 /** Sends one op straight from the list, which has no game queue: the person waits for the answer. */
 export function useListSend(guild: string) {

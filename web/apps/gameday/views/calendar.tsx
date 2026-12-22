@@ -8,7 +8,7 @@ import {
   SYNC_CHECKING,
   SYNC_NOW,
 } from "../../../../src/copy";
-import { ApiError } from "../../../client";
+import { accessLost } from "../../../query-client";
 import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
 import { dayLabel, plural } from "../../../team/format";
@@ -221,10 +221,7 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
     onSaved: reveal,
   });
   const sync = useSyncNow(guild, today.csrf, team.id);
-  const denied =
-    events.denied ||
-    (games.error instanceof ApiError &&
-      [401, 403, 404].includes(games.error.status));
+  const denied = events.denied || accessLost(games.error);
   useEffect(() => {
     if (denied)
       void client.invalidateQueries({ queryKey: todayKey(guild), exact: true });
