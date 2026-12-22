@@ -72,7 +72,7 @@ export function PersonPage({ id }: { id: string }) {
       {gone ? (
         <div className="stride-season__none">
           <Sweater number="" colors={look.dark} />
-          <Poster as="h1" lines={["Not found"]} cap={0.16} />
+          <Poster as="h2" lines={["Not found"]} cap={0.16} />
           <div className="stride-season__stand">
             <Link
               to={playerPaths.profile}
@@ -215,9 +215,9 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
                 person={{ name: person.name, numeral }}
                 colors={look.light}
                 named={
-                  <h1 className="stride-season-card__named">
+                  <h2 className="stride-season-card__named">
                     {person.name} <small>{positionWords(person)}</small>
-                  </h1>
+                  </h2>
                 }
               />
               <Foot look={look}>
@@ -242,7 +242,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
         ) : (
           <div className="stride-season__none">
             <Sweater number={numeral} name={first} colors={look.dark} />
-            <Poster as="h1" lines={[person.name]} cap={0.16} />
+            <Poster as="h2" lines={[person.name]} cap={0.16} />
             <div className="stride-season__stand">
               {together && (
                 <NextRow

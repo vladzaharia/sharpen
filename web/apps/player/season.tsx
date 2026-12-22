@@ -385,7 +385,7 @@ function None({
     return (
       <div className="stride-season__none" data-new>
         <Sweater number="" colors={look.dark} />
-        <Poster as="h1" lines={["Pick your", "number"]} />
+        <Poster as="h2" lines={["Pick your", "number"]} />
         <div className="stride-season__stand">
           <Button
             variant="primary"
@@ -407,7 +407,7 @@ function None({
         colors={lone ? look.light : look.dark}
       />
       <Poster
-        as="h1"
+        as="h2"
         lines={["No games", season.season ? "that season" : "yet"]}
       />
       <div className="stride-season__stand">

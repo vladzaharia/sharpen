@@ -184,10 +184,14 @@ function Teams({ person }: { person: PlayerMe }) {
               meta={[team.numeral, position, roleName(team.role)]
                 .filter(Boolean)
                 .join(", ")}
-              badge={ask?.asked ? "Discord role requested" : undefined}
               action={
-                ask && !ask.asked ? (
+                ask?.asked ? (
+                  <span className="stride-season__ask">
+                    Discord role requested
+                  </span>
+                ) : ask ? (
                   <Button
+                    className="stride-season__ask"
                     disabled={isBusy(team.id)}
                     blocked={blocked}
                     onClick={() =>

@@ -777,6 +777,18 @@
   .stride-season__answer[data-answer="in"] {
     color: var(--success);
   }
+  /* Asked for: the words stand where the button stood, as high as it was. */
+  .list-row__action:has(.stride-season__ask) {
+    max-inline-size: 100%;
+    white-space: nowrap;
+  }
+  span.stride-season__ask {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height);
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--body);
+  }
   /* What a night gave stands behind its game, not over it. */
   .stride-season__quiet .list-row__fact {
     color: var(--muted);
