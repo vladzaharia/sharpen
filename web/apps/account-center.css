@@ -113,6 +113,9 @@
     text-wrap: pretty;
   }
   .account-until {
+    /* WebKit opens the picker on a direct tap. Let the native select
+       cover the clock and label as well as the displayed time. */
+    position: relative;
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: var(--space-xs);
@@ -122,7 +125,6 @@
     justify-self: end;
     max-inline-size: 100%;
     font-size: var(--text-sm);
-    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;

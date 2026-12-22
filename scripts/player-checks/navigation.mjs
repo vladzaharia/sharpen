@@ -349,6 +349,20 @@ async function teamShortcuts(browser, origin, output) {
   await openAccount(page);
   await goalies.waitFor();
   await page.screenshot({ path: `${output}/player-account-teams.png` });
+  assert.ok(
+    await panel
+      .locator(".account-until .account-label svg")
+      .evaluate((icon) => {
+        const box = icon.getBoundingClientRect();
+        return (
+          document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          ) === icon.closest("label").querySelector("select")
+        );
+      }),
+    "Tapping the clock hits the native time picker",
+  );
   await page.emulateMedia({ forcedColors: "active" });
   assert.ok(
     await panel.locator(".account-time").evaluate((field) => {
