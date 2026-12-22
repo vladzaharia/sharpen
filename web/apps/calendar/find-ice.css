@@ -129,6 +129,14 @@
     opacity: 0.42;
     transition: opacity 140ms;
   }
+  /* What fits stands out from the board in every theme. */
+  .calendar-find-ice__skate[data-fits] {
+    color: var(--ground);
+  }
+  .calendar-find-ice__skate[data-fits]::before,
+  .calendar-find-ice__skate[data-fits] i {
+    background: var(--snow);
+  }
   .calendar-find-ice__skate:is(:hover, :focus-visible)::before {
     opacity: 0.8;
   }

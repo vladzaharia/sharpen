@@ -145,6 +145,7 @@ export function IceBoard({
                   aria-label={mark.label}
                   aria-pressed={mark.key === chosen}
                   data-taken={mark.taken || undefined}
+                  data-fits={(mark.key !== chosen && !skate.late) || undefined}
                   {...paint}
                   style={
                     {
