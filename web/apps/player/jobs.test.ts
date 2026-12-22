@@ -201,11 +201,11 @@ describe("whose training closes the stack", () => {
   const here = (...ids: string[]) =>
     ids.map((id) => ({ id })) as unknown as PlayerHome["teams"];
   const all = here("a", "b", "c");
-  it("is the chosen team, else the one of the next game", () => {
+  it("is the chosen team, else the one of the next game, else the first", () => {
     expect(trainingTeam(me(), all, ["b", "a"])?.id).toBe("b");
     expect(trainingTeam(me(), all, [undefined, "a"])?.id).toBe("a");
     expect(trainingTeam(me(), here("a"), [undefined])?.id).toBe("a");
-    expect(trainingTeam(me(), all, [undefined])).toBeUndefined();
+    expect(trainingTeam(me(), all, [undefined])?.id).toBe("a");
   });
   it.each([
     ["not registered", me({ registered: false }), all],

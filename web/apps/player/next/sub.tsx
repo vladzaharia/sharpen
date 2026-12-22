@@ -113,7 +113,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
         if (state === "subbing" && poster.current)
           await finish(poster.current, { kind: "sub" });
         toast(
-          state === "subbing" ? `You're in for ${day}` : `${day} passed on`,
+          state === "subbing" ? `You're in for ${day}.` : `${day} passed on.`,
           "success",
           scope,
         );

@@ -78,6 +78,7 @@ export function Bar({
   return (
     <nav
       className="shell-bar"
+      data-night=""
       aria-label="Places"
       data-first={index === 0 || undefined}
       data-last={index === all.length - 1 || undefined}

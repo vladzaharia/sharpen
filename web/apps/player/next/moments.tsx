@@ -409,7 +409,7 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
               status: "out",
               confirmed: true,
             });
-            if (said.ok) said.notify(`Out of ${name}`);
+            if (said.ok) said.notify(`Out of ${name}.`);
           }}
         >
           <p>Your spot opens up, {clock(leaving.at, zone)}.</p>

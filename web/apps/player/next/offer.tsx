@@ -189,7 +189,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
                     { sessionId: offer.sessionId },
                     { waitForRead: true },
                   );
-                  if (said.ok) said.notify("Skipped this one");
+                  if (said.ok) said.notify("Skipped this one.");
                   else void reload();
                 }}
               >
@@ -249,7 +249,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
             );
             if (!said.ok) return;
             keep(job.id, null);
-            said.notify("Slot cancelled");
+            said.notify("Slot cancelled.");
           }}
         >
           <p>

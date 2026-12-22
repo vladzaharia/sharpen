@@ -1550,6 +1550,11 @@ export async function mockPlayer(page, origin, initial = {}) {
       });
     if (path === "/api/player/credits")
       return route.fulfill({ json: creditFixture(url, true) });
+    if (path === "/api/player/me" && state.meFail)
+      return route.fulfill({
+        status: 500,
+        json: { error: "Couldn’t load that." },
+      });
     if (path === "/api/player/me")
       return route.fulfill({
         json: {

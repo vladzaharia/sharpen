@@ -91,7 +91,7 @@ export function rallyPlaces(
 
   if (now.coaching && level) {
     const hone = (section?: string) => link(view("hone"), { section });
-    add("training", "icon:layers", "Overview", hone(), "practice drills plan");
+    add("training", "icon:route", "Overview", hone(), "practice drills plan");
     if (level === "plus") {
       add("training", "icon:film", "Reviews", hone("findings"), "film clips");
       add(
@@ -101,16 +101,10 @@ export function rallyPlaces(
         hone("coaching"),
         "coach notes",
       );
+      add("training", "icon:ticket", "Open ice", hone("ice"), "skate sessions");
       add(
         "training",
-        "icon:calendar-clock",
-        "Open ice",
-        hone("ice"),
-        "skate sessions",
-      );
-      add(
-        "training",
-        "icon:route",
+        "icon:layers",
         "OnIce practice",
         hone("onice"),
         "drills skating",
@@ -133,6 +127,28 @@ export function rallyPlaces(
     "preferences lineup posts",
   );
   return entries;
+}
+
+/**
+ * The team that Rally's places, bar and links stand on, never a game's content. The page's own, else
+ * the last one of this server, so that a game being read or refused takes no place away. It goes
+ * once the server says this person has no such team.
+ */
+export function standingTeam<T extends { id: string; guildId?: string }>(
+  last: T | undefined,
+  now: {
+    guild: string;
+    /** The team the page told, if any. */
+    team?: T;
+    /** The teams of the day's read, once there is one. */
+    teams?: readonly { id: string }[];
+    refused: boolean;
+  },
+): T | undefined {
+  if (now.team?.guildId === now.guild) return now.team;
+  if (now.refused || last?.guildId !== now.guild) return;
+  if (now.teams && !now.teams.some(({ id }) => id === last.id)) return;
+  return last;
 }
 
 /** The team's lineup when a game takes one, else its calendar. */

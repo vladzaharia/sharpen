@@ -46,6 +46,23 @@ export type Where = {
 
 const button = "shell-header__button";
 
+/** An app's sign: in the ink on a field, in its colors on the ground. */
+export const AppMark = ({
+  app,
+  night,
+}: {
+  app: AppId;
+  /** On the black of the places. */
+  night?: boolean;
+}) => (
+  <span
+    className="shell-header__mark"
+    style={{ "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties}
+  >
+    <ProductIcon app={app} night={night} alt="" width="26" height="26" />
+  </span>
+);
+
 const opens = ({ onPress, open, ref }: Opener) => ({
   ref,
   type: "button" as const,
@@ -65,11 +82,14 @@ export function Header({
   account,
   top,
   back,
+  backDisabled,
+  own,
   home,
   hrefOf,
   onGo,
   view,
   calm,
+  aside,
 }: {
   app: AppId;
   where?: Where;
@@ -83,25 +103,24 @@ export function Header({
   top: Field | null;
   /** On a phone: outside the bar, and on a place of it that a link in a page led to. */
   back?: () => void;
+  /** A page is busy and its step back waits. */
+  backDisabled?: boolean;
+  /** The step is the page's own, so no list beside it can stand in: it stays at every width. */
+  own?: boolean;
   home: string;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
   /** What stands under its right end, when that is not the field. */
   view?: "ground" | "ice" | "corner" | "search";
   calm: boolean;
+  /** The places stand under its left half. */
+  aside?: boolean;
 }) {
   const field = top ? paintProps(top.paint, top.quiet) : {};
   const name = APP_NAMES[app];
   const mark = (
     <>
-      <span
-        className="shell-header__mark"
-        style={
-          { "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties
-        }
-      >
-        <ProductIcon app={app} alt="" width="26" height="26" />
-      </span>
+      <AppMark app={app} night={aside} />
       <b className="shell-header__app">{name}</b>
     </>
   );
@@ -111,7 +130,7 @@ export function Header({
         {where.sign}
       </span>
       <span className="shell-header__team">
-        {where.name}
+        <span>{where.name}</span>
         {where.detail && <small>{where.detail}</small>}
       </span>
     </>
@@ -123,13 +142,20 @@ export function Header({
       data-calm={calm || undefined}
       style={{ "--ice": ICE.sheet, "--on-ice": ICE.ink } as CSSProperties}
     >
-      <div {...field} className="shell-header__side">
+      {/* Over the places it is as black as they are, also on a light page. */}
+      <div
+        {...field}
+        className="shell-header__side"
+        data-night={aside ? "" : undefined}
+      >
         {back && (
           <button
             type="button"
             className={`${button} shell-header__back`}
             aria-label="Back"
+            data-own={own || undefined}
             onClick={back}
+            disabled={backDisabled}
           >
             <ArrowLeft aria-hidden="true" />
           </button>

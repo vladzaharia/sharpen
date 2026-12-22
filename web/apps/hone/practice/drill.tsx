@@ -23,6 +23,7 @@ import {
   ratingFor,
 } from "../../../../src/training/practice";
 import { goaliePace, validSetup } from "../../../../src/training/summary";
+import { PageBack } from "../../../shell/back";
 import {
   Lesson,
   References,
@@ -48,9 +49,11 @@ export function Heading({
 }) {
   return (
     <header className="hp-heading">
-      <IconButton label="Back" variant="quiet" disabled={busy} onClick={back}>
-        <ChevronLeft size={22} aria-hidden />
-      </IconButton>
+      <PageBack onBack={back} disabled={busy}>
+        <IconButton label="Back" variant="quiet" disabled={busy} onClick={back}>
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+      </PageBack>
       <h1>{title}</h1>
       {children}
     </header>

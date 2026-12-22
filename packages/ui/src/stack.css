@@ -213,6 +213,9 @@
       > .ui-stack__inside {
       padding-block-start: calc(8px * var(--lip));
     }
+    .ui-stack__block[data-cover] .ui-stack__inside > .ui-strip {
+      top: calc(var(--rise) * -0.6);
+    }
     .ui-stack__block[data-cover][data-first] {
       --over: 0px;
     }

@@ -24,6 +24,11 @@ const day = (page, date) => page.locator(`[data-day="${date}"]`);
 const row = (page, hasText) => page.locator(".calendar-row", { hasText });
 const action = (row) => row.locator(".calendar-action > button");
 const selected = (page) => page.locator("[data-day][aria-pressed=true]");
+/** The bar on a phone, the pane beside a wider page. */
+const currentPlace = (page) =>
+  page
+    .getByRole("navigation", { name: "Places" })
+    .locator("[aria-current=page]");
 const query = (page) => new URL(page.url()).searchParams;
 
 async function openCalendar(
@@ -69,7 +74,7 @@ async function shot(page, output, name) {
   const overflow = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        "html, .app-page, .calendar-heading, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
+        "html, main, .calendar-heading, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
       ),
     ]
       .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -116,7 +121,7 @@ async function agenda(browser, origin, output, width) {
   );
   await visit();
   await row(page, "Skills night").waitFor();
-  const active = page.locator(".app-nav [aria-current=page]");
+  const active = currentPlace(page);
   assert.deepEqual(await active.allTextContents(), ["Calendar"]);
   assert.equal(
     await page.getByRole("link", { name: /^(Ice times|Schedule)$/ }).count(),
@@ -821,8 +826,12 @@ async function back(browser, origin) {
     "&day=2026-12-11&mode=all&view=agenda&types=team,drop-in,sharpening&teams=t1&rinks=r2";
   await visit(search);
   const match = row(page, "Owls").locator(".calendar-link a");
-  const current = page.locator(".app-nav [aria-current=page]");
-  const list = page.locator(".app-page");
+  const current = currentPlace(page);
+  // The window scrolls under 1100 px, the page itself from there on.
+  const scrollTop = () =>
+    page.evaluate(() =>
+      innerWidth < 1100 ? scrollY : document.querySelector("main").scrollTop,
+    );
   const back = backTo(page, "Calendar");
   await match.waitFor();
   const venue = row(page, "Owls").locator(".rink-place-link");
@@ -844,14 +853,15 @@ async function back(browser, origin) {
     await settle(page);
     await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await match.focus();
-    const top = await list.evaluate((el) => el.scrollTop);
+    const top = await scrollTop();
     assert.ok(top > 0);
     if (from === "reload") {
       await page.reload({ waitUntil: "domcontentloaded" });
     } else {
       await match.click();
       await back.waitFor();
-      assert.deepEqual(await current.allTextContents(), ["Calendar"]);
+      // A game is a page of its own, under none of the bar's places.
+      await current.waitFor({ state: "detached" });
       assert.equal(query(page).get("origin"), "schedule");
       assert.equal(query(page).get("rinks"), "r2");
       if (from === "browser") await page.goBack();
@@ -868,7 +878,7 @@ async function back(browser, origin) {
         .locator(`[data-calendar-key="game-${gameId}"] a:focus`)
         .waitFor();
       assert.ok(
-        Math.abs((await list.evaluate((el) => el.scrollTop)) - top) < 2,
+        Math.abs((await scrollTop()) - top) < 2,
         `Calendar position on ${from}`,
       );
     }
@@ -935,7 +945,10 @@ async function keyboard(browser, origin, output) {
   await setTextScale(page, 150);
   await row(page, /2nd on the goalie waitlist/).scrollIntoViewIfNeeded();
   await shot(page, output, "goalie-waitlist");
-  await page.locator(".app-page").evaluate((el) => el.scrollTo(0, 0));
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    document.querySelector("main").scrollTo(0, 0);
+  });
   await shot(page, output, "large-agenda");
   await button(page, "Month").click();
   await selected(page).focus();
@@ -1072,10 +1085,7 @@ async function access(browser, origin, output) {
       await page
         .getByRole("heading", { level: 1, name: "Sharpening" })
         .waitFor();
-      assert.equal(
-        await page.locator(".app-page a[href*='/games/']").count(),
-        0,
-      );
+      assert.equal(await page.locator("main a[href*='/games/']").count(), 0);
     }
     await (await openAccount(page))
       .getByRole("link", { name: "My profile" })
