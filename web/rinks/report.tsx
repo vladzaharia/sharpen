@@ -1,11 +1,12 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { DoorOpen, Map as MapIcon } from "lucide-react";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import { ROOM_MAX } from "../../src/copy";
 import { rinkGuideFor } from "../../src/core/rink-guides";
 import type { TeamRoom } from "../../src/team/rink/room";
 import { ApiError } from "../client";
-import { Button, Form, Modal, TextField, toast } from "../ui";
+import { Task } from "../shell/side";
+import { Button, Form, TextField, toast } from "../ui";
 import { useMutationPost } from "../use-write";
 import { EventRink } from "./event";
 import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
@@ -37,7 +38,7 @@ export function RoomForm({
   const [error, fail] = useState("");
   const [pending, setPending] = useState(false);
   const lock = useRef(false);
-  const field = useRef<HTMLInputElement>(null);
+  const form = useId();
   const stale = original.revision !== room.revision || !room.canReport;
   const label =
     original.source === "team" || original.label ? "Update room" : "Share room";
@@ -81,12 +82,30 @@ export function RoomForm({
     }
   }
   return (
-    <Modal title={label} onClose={close} busy={pending} initialFocus={field}>
-      <Form onSubmit={save} className="rg-report-form">
+    <Task
+      title={label}
+      onClose={close}
+      busy={pending}
+      footer={
+        <>
+          <Button disabled={pending} onClick={close}>
+            {stale ? "Close" : "Cancel"}
+          </Button>
+          <Button
+            type="submit"
+            form={form}
+            variant="primary"
+            disabled={stale || pending || !value.trim()}
+          >
+            {label}
+          </Button>
+        </>
+      }
+    >
+      <Form id={form} onSubmit={save} className="rg-report-form">
         <TextField
           label="Room number or name"
           value={value}
-          ref={field}
           required
           autoComplete="off"
           maxLength={ROOM_MAX}
@@ -105,20 +124,8 @@ export function RoomForm({
             {roomOrigin(room) || "Room changed"} · {currentRoomName(room)}
           </p>
         )}
-        <div>
-          <Button disabled={pending} onClick={close}>
-            {stale ? "Close" : "Cancel"}
-          </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={stale || pending || !value.trim()}
-          >
-            {label}
-          </Button>
-        </div>
       </Form>
-    </Modal>
+    </Task>
   );
 }
 
