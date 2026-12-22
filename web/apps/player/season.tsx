@@ -20,7 +20,6 @@ import { Beside } from "./season-beside";
 import {
   Art,
   Foot,
-  figureOf,
   Scrub,
   ScrubWaits,
   Sums,
@@ -28,7 +27,7 @@ import {
   useTurn,
 } from "./season-card";
 import { SeasonFrame } from "./season-frame";
-import { bestAt } from "./season-log";
+import { bestAt, figureOf } from "./season-log";
 import { type Look, lookOf } from "./season-look";
 import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";

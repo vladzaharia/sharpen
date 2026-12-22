@@ -68,6 +68,18 @@ export function lineOf(stats: PlayerProfile["stats"], teamId?: string) {
   return lines.length ? totalOf(lines) : null;
 }
 
+/** What the card says in one figure. */
+export function figureOf(line: StatsLine, goalie: boolean) {
+  if (goalie)
+    return line.savePct
+      ? { number: line.savePct, of: "save %" }
+      : { number: String(line.saves), of: line.saves === 1 ? "save" : "saves" };
+  return {
+    number: String(line.points),
+    of: line.points === 1 ? "point" : "points",
+  };
+}
+
 function scoreWords(row: PlayerGameRow) {
   const score = scoreOf(row);
   if (!score) return null;

@@ -4,8 +4,7 @@ import { useWorkspace } from "../../workspace";
 import type { MyTeam, PlayerMe, StatsLine } from "./api";
 import { scoreOf } from "./next/words";
 import { useSteps } from "./season-best";
-import { figureOf } from "./season-card";
-import { bestAt, type SeasonGame } from "./season-log";
+import { bestAt, figureOf, type SeasonGame } from "./season-log";
 import { SharePane } from "./share-pane";
 import { dateShort, ownTeam, playerSearch } from "./shared";
 

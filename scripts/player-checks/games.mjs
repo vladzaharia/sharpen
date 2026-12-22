@@ -147,7 +147,7 @@ export default async function ({ browser, origin, output }) {
   assert.ok(slab.height >= 48);
   // Each segment's target is the whole of its label.
   const targets = segments(page).getByRole("radio");
-  assert.equal(await targets.count(), 3);
+  assert.equal(await targets.count(), 5);
   assert.ok(
     await targets.evaluateAll((inputs) =>
       inputs.every(
@@ -394,8 +394,16 @@ export default async function ({ browser, origin, output }) {
   await page.getByText("Remy has 2 shutouts.").waitFor();
   await page.getByRole("button", { name: /^All \d+ skaters$/ }).click();
   await page.getByText("Dana Cruz").waitFor();
-  // A row opens the game.
-  await show(page, "Upcoming");
+  // Me and Team are on the season page; a row of All games opens the game.
+  const all = new URL(page.url());
+  for (const view of ["Me", "Team"]) {
+    await show(page, view);
+    await page.waitForURL(/\/apps\/player\/profile/);
+    await page.goBack();
+    await segments(page).waitFor();
+  }
+  all.searchParams.delete("segment");
+  await page.goto(all.href);
   await upcoming(page, "Ice Hogs")
     .getByRole("link", { name: /Ice Hogs/ })
     .click();

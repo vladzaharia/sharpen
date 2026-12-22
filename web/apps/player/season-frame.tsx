@@ -14,12 +14,33 @@ import styles from "./season.css?url";
 import { useSeasonPlace } from "./season-read";
 
 export type SeasonView = "me" | "results" | "leaders" | "team";
-const VIEWS: { value: SeasonView; label: string }[] = [
+export const VIEWS: { value: SeasonView; label: string }[] = [
   { value: "me", label: "Me" },
   { value: "results", label: "Results" },
   { value: "leaders", label: "Leaders" },
   { value: "team", label: "Team" },
 ];
+
+/** Where each view of the season is, for the season page and All games. */
+export function useOpenView(picked?: string) {
+  const { guild, search, season, go } = useSeasonPlace();
+  const navigate = useNavigate();
+  const team = picked && { team: picked };
+  const open = (next: SeasonView) => {
+    if (next === "me") go({ ...team, ...(season && { season }) });
+    else if (next === "team") go({ ...team, view: "team" });
+    else
+      void navigate({
+        to: playerPaths.games,
+        search: scopedSearch(
+          search,
+          guild,
+          gamesSearch({ segment: next, ...team, ...(season && { season }) }),
+        ),
+      });
+  };
+  return open;
+}
 
 /** The field of the season with its tabs, and what stands beside it. */
 export function SeasonFrame({
@@ -55,24 +76,9 @@ export function SeasonFrame({
   of: string;
   children: ReactNode;
 }) {
-  const { guild, search, season, go } = useSeasonPlace();
-  const navigate = useNavigate();
   const { pane } = useFrame();
   useTop(paint);
-  const team = picked && { team: picked };
-  const open = (next: SeasonView) => {
-    if (next === "me") go({ ...team, ...(season && { season }) });
-    else if (next === "team") go({ ...team, view: "team" });
-    else
-      void navigate({
-        to: playerPaths.games,
-        search: scopedSearch(
-          search,
-          guild,
-          gamesSearch({ segment: next, ...team, ...(season && { season }) }),
-        ),
-      });
-  };
+  const open = useOpenView(picked);
   return (
     <PlayerPage title={title} kind="bare" paint={paint} {...page}>
       <Styles href={styles} />

@@ -19,18 +19,6 @@ import { barsOf, bestAt, type SeasonGame, streakOf } from "./season-log";
 import type { Look } from "./season-look";
 import { dateShort, myLineWords, plural } from "./shared";
 
-/** What the card says in one figure. */
-export function figureOf(line: StatsLine, goalie: boolean) {
-  if (goalie)
-    return line.savePct
-      ? { number: line.savePct, of: "save %" }
-      : { number: String(line.saves), of: line.saves === 1 ? "save" : "saves" };
-  return {
-    number: String(line.points),
-    of: line.points === 1 ? "point" : "points",
-  };
-}
-
 /** The figure of the season and the sweater it was made in. */
 export function Art({
   figure,

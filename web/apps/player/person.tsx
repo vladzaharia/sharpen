@@ -30,17 +30,15 @@ import { usePlayerIdentity } from "./app";
 import { GameDetailsLink } from "./game-link";
 import styles from "./person.css?url";
 import { NextRow, positionWords } from "./season-beside";
-import {
-  Art,
-  Foot,
-  figureOf,
-  lineWords,
-  Scrub,
-  ScrubWaits,
-  Sums,
-} from "./season-card";
+import { Art, Foot, lineWords, Scrub, ScrubWaits, Sums } from "./season-card";
 import { SeasonFrame } from "./season-frame";
-import { inGoal, lastGamesOf, lineOf, type SeasonGame } from "./season-log";
+import {
+  figureOf,
+  inGoal,
+  lastGamesOf,
+  lineOf,
+  type SeasonGame,
+} from "./season-log";
 import { lookOf } from "./season-look";
 import { useSeasonPlace } from "./season-read";
 import { PickTask } from "./season-tasks";

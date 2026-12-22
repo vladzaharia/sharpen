@@ -38,6 +38,7 @@ type Sign =
       | "route"
       | "sliders-horizontal"
       | "swords"
+      | "trending-up"
       | "ticket"
       | "trophy"
       | "user-round"
@@ -55,6 +56,8 @@ export type StrideSnapshot = {
   rostered: boolean;
   messages: boolean;
   number?: string;
+  /** The figure of my season, where the frame has read one. */
+  season?: string;
   /** The team whose training opens. */
   trainingTeam?: string;
   games: PlayerGameRow[];
@@ -129,6 +132,14 @@ export function stridePlaces(
   );
   if (now.team) {
     const games = (segment?: string) => link(playerPaths.games, { segment });
+    add(
+      "games",
+      "icon:trending-up",
+      "My season",
+      link(playerPaths.profile),
+      "stats points card",
+      now.season,
+    );
     add(
       "games",
       "icon:swords",
