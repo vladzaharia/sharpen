@@ -20,7 +20,7 @@ import { Styles } from "./styles";
 type Spot = "pane" | "sheet";
 type Caret = HTMLInputElement | HTMLTextAreaElement;
 
-const SCROLLER = ".layer-body,.shell-side-rest";
+const SCROLLER = ".layer-body,.shell-side__rest";
 
 /** Puts `node` at the end of `parent`. `moveBefore` keeps focus, selection and what runs; where
  * it is missing, or one end is off the page, the node is taken out and put in again. */
@@ -30,7 +30,7 @@ function transfer(parent: Element, node: Element) {
   };
   if (target.moveBefore && parent.isConnected && node.isConnected)
     target.moveBefore(node, null);
-  else parent.append(node);
+  else parent.appendChild(node);
 }
 
 /** One element that lives as long as what is drawn in it, and stands in the side pane or in a
@@ -38,7 +38,7 @@ function transfer(parent: Element, node: Element) {
  * the old place may already be hidden, and a hidden field has no focus and no scroll. */
 function holder() {
   const own = document.createElement("div");
-  own.className = "shell-side-own";
+  own.className = "shell-side__own";
   let focused: HTMLElement | null = null;
   let top = 0;
   let scroller: Element | null = null;
@@ -88,6 +88,7 @@ function holder() {
               caret.selectionDirection ?? "none",
             ] as const)
           : null;
+      scrolled();
       const at = top;
       const nested = [...inner];
       scroller?.removeEventListener("scroll", scrolled);
@@ -216,14 +217,22 @@ export function Touches({
   return (
     <>
       <Styles href={side} />
-      {createPortal(<div key={of}>{children}</div>, at.held.own)}
+      {createPortal(
+        <div key={of} className="shell-side__slot">
+          {children}
+        </div>,
+        at.held.own,
+      )}
       {!wide && (quiet ? createPortal(button, quiet) : button)}
       {pane &&
         at.in("pane") &&
         createPortal(
-          <section className="shell-side shell-side-touches" aria-label={title}>
+          <section
+            className="shell-side shell-side--touches"
+            aria-label={title}
+          >
             <div
-              className="shell-side-rest stack"
+              className="shell-side__rest stack"
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a pane that scrolls is reached by keys
               tabIndex={0}
               data-scrolled={scrolled || undefined}
@@ -231,7 +240,7 @@ export function Touches({
                 setScrolled(event.currentTarget.scrollTop > 6)
               }
             >
-              <div className="shell-side-slot" ref={at.pane} />
+              <div className="shell-side__slot" ref={at.pane} />
             </div>
           </section>,
           pane,
@@ -241,10 +250,10 @@ export function Touches({
           title={title}
           paint={paint}
           fact={fact}
-          className="shell-side-sheet"
+          className="shell-side--sheet"
           onClose={details.close}
         >
-          <div className="shell-side-slot" ref={at.sheet} />
+          <div className="shell-side__slot" ref={at.sheet} />
         </Sheet>
       )}
     </>
@@ -334,7 +343,7 @@ export function Task({
         at.in("pane") &&
         createPortal(
           <section
-            className={`shell-side shell-side-task ${className ?? ""}`}
+            className={`shell-side shell-side--task ${className ?? ""}`}
             aria-labelledby={id}
           >
             <header
@@ -356,7 +365,7 @@ export function Task({
               </IconButton>
             </header>
             <div className="layer-body stack">
-              <div className="shell-side-slot" ref={at.pane} />
+              <div className="shell-side__slot" ref={at.pane} />
             </div>
             {footer && <footer className="layer-footer">{footer}</footer>}
           </section>,
@@ -369,10 +378,10 @@ export function Task({
           fact={fact}
           footer={footer}
           busy={busy}
-          className={`shell-side-sheet ${className ?? ""}`}
+          className={`shell-side--sheet ${className ?? ""}`}
           onClose={onClose}
         >
-          <div className="shell-side-slot" ref={at.sheet} />
+          <div className="shell-side__slot" ref={at.sheet} />
         </Sheet>
       )}
     </>

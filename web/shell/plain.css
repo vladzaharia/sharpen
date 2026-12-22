@@ -1,6 +1,6 @@
 @layer shell {
   /* The head is no field, and nothing climbs. */
-  :is(.sheet, .shell-side-task).shell-plain > .layer-heading {
+  .shell-plain > .layer-heading {
     min-block-size: 60px;
     margin-block-start: 0;
     border-block-end: 1px solid var(--rule);
@@ -23,7 +23,7 @@
     padding-block-start: 14px;
     scroll-padding-block-start: 14px;
   }
-  .sheet.shell-plain {
+  .shell-plain.sheet {
     --rise: 0px;
   }
 }

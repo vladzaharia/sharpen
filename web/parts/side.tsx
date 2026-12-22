@@ -58,7 +58,6 @@ const rink = (
     style={{ background: "#f8fbfc", color: "#04182e", aspectRatio: "85 / 60" }}
   >
     <svg viewBox="0 0 340 240" aria-label="Line 2" role="img">
-      <path d="M0 14H340" stroke="#1c50a8" strokeWidth="6" />
       <path d="M0 200H340" stroke="#d01f36" strokeWidth="2" />
       {[85, 255].map((x) => (
         <circle

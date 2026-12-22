@@ -9,7 +9,7 @@ const state = (field) =>
     from: node.selectionStart,
     to: node.selectionEnd,
     focused: node === document.activeElement,
-    top: node.closest(".layer-body, .shell-side-rest").scrollTop,
+    top: node.closest(".layer-body, .shell-side__rest").scrollTop,
     sheet: !!node.closest("[role=dialog]"),
   }));
 
@@ -27,8 +27,12 @@ async function turn(page, field, widths, how) {
   await field.evaluate((node) => {
     node.focus({ preventScroll: true });
     node.setSelectionRange(4, 11);
-    node.closest(".layer-body, .shell-side-rest").scrollTop = 40;
+    node.closest(".layer-body, .shell-side__rest").scrollTop = 40;
   });
+  // A person's scroll is told to the page long before the tablet is turned.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+  );
   const before = await state(field);
   assert(before.focused && before.top > 0, `${how}: ${JSON.stringify(before)}`);
   for (const width of widths) {
@@ -58,7 +62,7 @@ export async function check({ page }) {
   const details = page.getByRole("button", { name: "Details" });
   const note = page.getByRole("textbox", { name: "Note", exact: true });
   const task =
-    width < 1100 ? page.getByRole("dialog") : page.locator(".shell-side-task");
+    width < 1100 ? page.getByRole("dialog") : page.locator(".shell-side--task");
   const gone = () => task.waitFor({ state: "detached" });
   const onAdd = () =>
     page.waitForFunction(
