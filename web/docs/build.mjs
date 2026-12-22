@@ -136,7 +136,6 @@ function readPage(file) {
     description: meta.description,
     group: meta.group,
     order,
-    scene: meta.scene ?? "",
     body: text.slice(head[0].length).trim(),
   };
 }
@@ -197,7 +196,6 @@ const pages = [
     ...page,
     file: join(DIR, "development/build.mjs"),
     group: "development",
-    scene: "",
   })),
 ];
 const byPath = new Map();
@@ -537,6 +535,22 @@ function exampleStyles(page, { src, integrity }) {
   return `<link rel="stylesheet" href="${src}" integrity="${integrity}">\n`;
 }
 
+/** A page's policy admits its inline code by hash, so each block is that text. */
+function oneBlockEach(file, html, fill, bundles) {
+  for (const tag of ["script", "style"]) {
+    const bodies = [
+      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
+    ];
+    const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
+    if (
+      bodies.length !== 1 ||
+      count !== (tag === "script" ? 1 + bundles : 1) ||
+      bodies[0][1] !== fill[tag]
+    )
+      fail(file, `unexpected ${tag} block`);
+  }
+}
+
 // A regular article and an interactive example have the same size limit.
 const MAX_PAGE = 160_000;
 const MAX_KIT = 200_000;
@@ -567,7 +581,7 @@ for (const page of pages) {
       ...body.matchAll(/<h2\b[^>]*\sid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g),
     ].map(([, id, text]) => [id, text.replace(/<[^>]+>/g, "").trim()]);
   } else if (home) {
-    body = page.body.replace("{{directory}}", "");
+    body = page.body;
     toc = [];
   } else {
     const block = blocks(page, withEmoji);
@@ -583,7 +597,7 @@ for (const page of pages) {
   const at = sequence.indexOf(page);
   const shell = (
     home
-      ? start({ page, groups: homeNavigation })
+      ? start({ page, groups: homeNavigation, every: navigation })
       : frame({
           page,
           groups: navigation,
@@ -662,19 +676,7 @@ for (const page of pages) {
       page.file,
       `the built page is ${Buffer.byteLength(html)} bytes; the limit is ${limit}`,
     );
-  // An interactive page admits only its verified runtime and article by hash.
-  for (const tag of ["script", "style"]) {
-    const bodies = [
-      ...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g")),
-    ];
-    const count = (html.match(new RegExp(`<${tag}[\\s>]`, "g")) ?? []).length;
-    if (
-      bodies.length !== 1 ||
-      count !== (tag === "script" ? 1 + scripts.length : 1) ||
-      bodies[0][1] !== fill[tag]
-    )
-      fail(page.file, `unexpected ${tag} block`);
-  }
+  oneBlockEach(page.file, html, fill, scripts.length);
   csp[page.path] = {
     style: hash(fill.style),
     script: hash(fill.script),
@@ -742,6 +744,10 @@ for (const { name, title } of beside) {
   if (name === "emojis")
     whole = plain({
       title,
+      account: {
+        href: publicUrl("/dashboard", CANONICAL_ORIGIN),
+        label: APP_NAMES.dashboard,
+      },
       crumb: development,
       look: ' data-paint="accent"',
       kind: "top38--page",
@@ -759,8 +765,15 @@ for (const { name, title } of beside) {
     const { html, toc } = blocks(page, readFileSync(file, "utf8"));
     whole = plain({ title, body: html, toc, groups: navigation });
   }
+  // A style attribute would loosen the policy: the title's own sizes go in the sheet.
+  let sizes = "";
+  whole = whole.replace(/ style="(--p:[^"]*)"/, (_, values) => {
+    sizes = `.top38 .big{${values}}`;
+    return "";
+  });
+  if (/<[^>]*\sstyle=/.test(whole)) fail(file, "a style attribute");
   const style = compact(
-    `${homeStyles(whole)}\n${prune(css, whole, { script: `${script}${besideScript}` })}`,
+    `${homeStyles(whole)}\n${prune(css, whole, { script: `${script}${besideScript}` })}\n${sizes}`,
     "css",
   );
   // Only the guides' own host has the offline worker.
@@ -786,7 +799,9 @@ for (const { name, title } of beside) {
         ? '<script type="module" src="/emojis.js"></script>\n</head>'
         : "</head>",
     );
+  oneBlockEach(file, html, fill, name === "emojis" ? 1 : 0);
   besideHashes[name] = {
+    attributes: false,
     style: hash(style),
     script: hash(code),
     ...(name === "emojis" ? { bundle: "'self'" } : {}),

@@ -343,10 +343,8 @@ describe("the marketing page at /", () => {
       const policy = response.headers.get("Content-Security-Policy") ?? "";
       expect(policy, path).toMatch(/script-src [^;]*'sha256-/);
       expect(policy, path).toMatch(/style-src-elem [^;]*'sha256-/);
-      expect(policy, path).not.toMatch(/[*]|unsafe-eval|nonce-/);
-      expect(policy, path).not.toMatch(
-        /(?:script-src|style-src-elem) [^;]*unsafe/,
-      );
+      expect(policy, path).toContain("style-src-attr 'none'");
+      expect(policy, path).not.toMatch(/[*]|unsafe-inline|unsafe-eval|nonce-/);
     }
   });
 

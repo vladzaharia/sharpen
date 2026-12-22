@@ -2861,55 +2861,6 @@
     inline-size: 2rem;
     block-size: 2rem;
   }
-  .site-foot nav a {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-block-size: var(--control-height);
-    min-inline-size: var(--control-height);
-    color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    text-decoration: none;
-    border-radius: var(--radius-control);
-    overflow-wrap: anywhere;
-    text-align: start;
-  }
-  /* Sticky footer: the page is a column at least the viewport tall, and the footer takes the leftover room. */
-  body:has(> .site-foot) {
-    min-block-size: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
-  @supports (min-block-size: 100dvh) {
-    body:has(> .site-foot) {
-      min-block-size: 100dvh;
-    }
-  }
-  body:has(> .site-foot) > main {
-    inline-size: 100%;
-    margin-block-end: 2rem;
-  }
-  .site-foot {
-    margin-block-start: auto;
-    padding-block: 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
-    border-block-start: 1px solid var(--line);
-  }
-  .site-foot .site-wrap {
-    flex-wrap: wrap;
-  }
-  .site-foot nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.25rem;
-  }
-  .site-foot nav a {
-    justify-content: flex-start;
-    font-weight: var(--weight-regular);
-  }
-  .site-foot nav a:hover {
-    color: var(--ink);
-  }
 }
 
 /* Front Office game detail. The rink and the roster use the same panel heading. */

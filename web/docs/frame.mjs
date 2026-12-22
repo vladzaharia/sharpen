@@ -48,9 +48,10 @@ const search = (id) =>
   `<search class="seek38"><label class="find__box"><span class="vh">Search guides</span>${icon("search")}<input class="input" type="search" placeholder="Search guides" autocomplete="off" enterkeyhint="search" aria-describedby="${id}"></label><p class="find__count" id="${id}" role="status"></p></search>`;
 const none = `<div class="nohits" hidden><p>No guides found</p><button class="btn" type="button">Clear search</button></div>`;
 
-export function bar(guides = false) {
+const signIn = { href: "{{signin}}", label: "Sign in" };
+export function bar(guides = false, account = signIn) {
   const links = (kind) =>
-    `<a class="${kind}" href="/docs"${guides ? ' aria-current="page"' : ""}>Guides</a><a class="${kind}" href="{{signin}}">Sign in</a>`;
+    `<a class="${kind}" href="/docs"${guides ? ' aria-current="page"' : ""}>Guides</a><a class="${kind}" href="${account.href}">${account.label}</a>`;
   return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${mark("sharpen")}Sharpen</a>${links("h-bar__link")}<a class="btn btn--main only-wide" href="{{install}}">Add to Discord</a><button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu">${icon("menu")}</button></div></header><div class="menu h-menu" id="h-menu" popover aria-label="Menu">${links("menu__row")}<a class="menu__row" href="{{install}}">Add to Discord</a></div>`;
 }
 
@@ -122,12 +123,21 @@ export function frame({ page, groups, names, toc, prev, next, hasShots }) {
 }
 
 /** The guides' own start: the four roles, then the rest. */
-export function start({ page, groups }) {
+export function start({ page, groups, every }) {
   const roles = groups.filter(({ key }) => ROLES[key]);
   const others = groups.filter(({ key }) => !ROLES[key]);
   const also = groups
     .find(({ key }) => key === "player")
     ?.pages.filter(({ path }) => path === "/docs/player/sharpening");
+  // The search finds every guide; the list on the page stays short.
+  const unlisted = (key, shown) =>
+    every
+      .find((group) => group.key === key)
+      .pages.filter((one) => !shown.includes(one));
+  const tucked = (key, shown) => {
+    const rest = unlisted(key, shown);
+    return rest.length ? `<div hidden>${list(rest)}</div>` : "";
+  };
   return shell(
     `${bar(true)}<main id="main" tabindex="-1">${top({ title: page.title, kind: "", look: ' data-paint="accent"', cap: 24, after: search("found") })}<article data-guides id="who-works-where"><div class="roles">${roles
       .map(
@@ -136,8 +146,8 @@ export function start({ page, groups }) {
       )
       .join("")}</div><div class="others">${others
       .map(
-        ({ name, pages }) =>
-          `<section data-group="${esc(name)}"><h2>${esc(name)}</h2>${list(pages)}</section>`,
+        ({ key, name, pages }) =>
+          `<section data-group="${esc(name)}"><h2>${esc(name)}</h2>${list(pages)}${tucked(key, pages)}</section>`,
       )
       .join(
         "",
@@ -154,8 +164,9 @@ export const plain = ({
   body,
   groups,
   toc = [],
+  account,
   kind = "top38--page top38--legal",
 }) =>
   shell(
-    `${bar()}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets}` : ""}`,
+    `${bar(false, account)}<main id="main" tabindex="-1">${top({ title, crumb, look, cap, kind })}${groups ? `<div class="cols cols--plain">${rail(groups)}<article class="prose">${body}</article>${contents(toc)}</div>` : body}</main>${foot()}${groups ? `${thumb(toc)}${sheets}` : ""}`,
   );

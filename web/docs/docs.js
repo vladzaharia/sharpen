@@ -127,7 +127,7 @@
         clear();
       } else if (event.key === "Enter" && !event.isComposing) {
         const first = $("a", hits);
-        if (!hits.hidden && first) location.href = first.href;
+        if (!hits.hidden && first) first.click();
       }
     });
     $("button", none).addEventListener("click", clear);
@@ -159,6 +159,7 @@
       sheet.classList.add(left ? "over38--left" : "over38--foot");
       document.body.append(sheet);
       let leaving;
+      let jumped;
       const close = (now) => {
         if (!sheet.open || leaving) return;
         sheet.classList.add("is-going");
@@ -173,6 +174,12 @@
         sheet.classList.remove("is-going");
         root.classList.remove("has-shut");
         nav.append(inside);
+        // The dialog gives focus back to its button; a jump moves on to its heading.
+        if (jumped) {
+          jumped.tabIndex = -1;
+          jumped.focus({ preventScroll: true });
+          jumped = undefined;
+        }
       });
       sheet.addEventListener("cancel", (event) => {
         if (event.target !== sheet) return;
@@ -190,8 +197,11 @@
           !event.metaKey &&
           !event.ctrlKey &&
           !event.shiftKey
-        )
+        ) {
+          const jump = event.target.closest(".toc a");
+          jumped = jump && document.getElementById(jump.hash.slice(1));
           close(true);
+        }
       });
       button.addEventListener("click", () => {
         $(".over38__body", sheet).append(inside);
