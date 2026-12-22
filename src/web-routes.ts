@@ -12,6 +12,7 @@ import {
   stageStyles,
 } from "./accounts/pages.ts";
 import {
+  ADD,
   CLOSE,
   CODE_EXPIRED,
   CODE_LABEL,
@@ -502,7 +503,7 @@ function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
       step: "code",
       lines: ["Enter", "your code"],
       emblem,
-      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}${addressLine(step.address, CODE_SENT_TO)}`,
+      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="20" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}${addressLine(step.address, CODE_SENT_TO)}`,
     };
   return {
     step: "signin",
@@ -693,6 +694,7 @@ export function unknownEmailPage(
       lines: UNKNOWN_EMAIL_LINES,
       emblem: joined("mail", "discord"),
     },
+    themeAction: publicUrl("/signin", origin),
     actions: `<form method="post" action="${escapeHtml(authAction("/auth/email/attach", origin))}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="${DISCORD_METHOD.button.className}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</button></form>${anotherWay(next, origin)}`,
     origin,
   });
@@ -719,6 +721,7 @@ export function unknownProviderPage(
       lines: [`This ${label}`, "account isn’t", "linked yet"],
       emblem: joined(from, "discord"),
     },
+    themeAction: publicUrl("/signin", origin),
     actions: sheet
       ? `<p class="me-why">Sign in with Discord, then link ${escapeHtml(label)} in Account.</p>${methodAction(DISCORD_METHOD, next, undefined, sheet)}<a class="button button--secondary" href="${escapeHtml(publicUrl(`/signin?next=${encodeURIComponent(next)}&sheet=${encodeURIComponent(sheet)}`, origin))}">${USE_ANOTHER_WAY}</a>`
       : `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>${anotherWay(next, origin)}`,
@@ -742,6 +745,7 @@ function confirmPage(
     app: entryApp(next) ?? undefined,
     stage: { step: "say", ...stage },
     actions: `${choice.about ? `<p class="auth-about"><bdi title="${escapeHtml(choice.about)}">${escapeHtml(choice.about)}</bdi></p>` : ""}<form class="stack" method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${choice.label}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
+    themeAction: publicUrl("/signin", origin),
     origin,
   });
 }
@@ -758,10 +762,10 @@ export function linkConfirmPage(
   return confirmPage(
     linkEmailTitle(address, name),
     {
-      lines: ["Link this email", ...breakLines(`to ${name}?`)],
+      lines: ["Add this email", ...breakLines(`to ${name}?`)],
       emblem: joined("mail", "auth"),
     },
-    { label: LINK_CHOICE, about: address },
+    { label: ADD, about: address },
     csrf,
     next,
     origin,

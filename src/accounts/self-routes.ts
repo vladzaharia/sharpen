@@ -28,7 +28,7 @@ import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { nativeAppAt } from "../native-apps";
 import { bodyText, jsonObject } from "../request-body";
-import { shell } from "../web-routes";
+import { barePage, shell } from "../web-routes";
 import { hasEmail, type MethodRow, methodRows } from "./directory";
 import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
 import { recordEvent } from "./events";
@@ -330,6 +330,8 @@ function page(
     origin,
     brand: "auth",
     stage: { step: "say", ...stage },
+    // The theme is saved at sign-in; these addresses take no theme.
+    ...(status === 200 && { themeAction: publicUrl("/signin", origin) }),
   });
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(PAGE_HEADERS))
@@ -389,7 +391,7 @@ export async function addEmailLink(
   }
   if (request.method !== "POST")
     return new Response("Not found", { status: 404 });
-  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
+  const invalid = () => barePage("session", 403, url.origin);
   if (
     !validOrigin(request, env) ||
     request.headers

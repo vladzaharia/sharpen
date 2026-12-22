@@ -1740,7 +1740,7 @@ export const MAIL_APP_SIGN_IN_HELP = "Sign-in help";
 export const MAIL_NOT_LINKED_SUBJECT = "This email isn’t on a Sharpen account";
 export const MAIL_NOT_LINKED_WHY =
   "Someone asked to sign in to Sharpen with this email.";
-export const MAIL_ADD_LINK = "Link this email";
+export const MAIL_ADD_LINK = "Add this email";
 export const MAIL_NOT_LINKED_LINK_BEFORE =
   "To add it to your account, open this link and sign in with Discord:";
 export const MAIL_NOT_LINKED_EXPIRY =
@@ -1751,8 +1751,8 @@ export const MAIL_APP_NOT_LINKED_STEPS = [
   "Open My account, then Account.",
   `Under ${SIGN_IN_METHODS_HEADING}, add this email.`,
 ] as const;
-export const MAIL_ADD_SUBJECT = "Link this email to Sharpen";
-export const MAIL_ADD_LINK_BEFORE = "Or link it with this link:";
+export const MAIL_ADD_SUBJECT = "Add this email to Sharpen";
+export const MAIL_ADD_LINK_BEFORE = "Or add it with this link:";
 export const MAIL_ADD_EXPIRY =
   "The code and link work once, for 10 minutes, while you’re signed in to Sharpen.";
 export const MAIL_REMOVED_SUBJECT = "Email removed from Sharpen";
@@ -1782,7 +1782,7 @@ export const LINK_ELSEWHERE = "Enter the code where you asked";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
-  `Link ${address} to ${name}?`;
+  `Add ${address} to ${name}?`;
 export const providerNotLinked = (label: string) =>
   `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
@@ -1823,7 +1823,7 @@ export const METHODS_WHO_SEES =
 export const ADD_EMAIL = "Add email";
 export const SEND_CODE = "Send code";
 export const SEND_AGAIN = "Send again";
-export const EMAIL_LINKED = "Email linked.";
+export const EMAIL_ADDED = "Email added.";
 export const REMOVE_EMAIL_TITLE = "Remove email?";
 export const removeEmailBody = (address: string) =>
   `${address} can no longer sign in.`;

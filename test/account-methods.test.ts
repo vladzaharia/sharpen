@@ -214,6 +214,14 @@ describe("adding an email", () => {
     expect(html).toContain(addContinue(ADDRESS));
     expect(html).toContain('name="token"');
     expect(html).toContain(`value="${a.csrf}"`);
+    // The theme picker saves at sign-in: this address takes no theme.
+    expect(html).toContain(
+      `<form class="me-form" method="post" action="${publicUrl("/signin", authOrigin)}">`,
+    );
+    const themed = await formPost(publicUrl("/signin", authOrigin), a, {
+      theme: "team",
+    });
+    expect(themed.status).toBe(303);
     // Opening it spends nothing.
     const token = new URL(link).searchParams.get("token") ?? "";
     // A form without the session's token, from another session, or from a foreign origin changes nothing.
@@ -243,6 +251,14 @@ describe("adding an email", () => {
       ).status,
     ).toBe(403);
     expect((await emailOf(a.accountId)).email).toMatch(/placeholder\.invalid$/);
+    // Signed out before pressing Add: a whole page with a way to sign in.
+    const out = await formPost(`${authOrigin}/auth/email/add`, null, {
+      token,
+      csrf: a.csrf,
+    });
+    expect(out.status).toBe(403);
+    expect(out.headers.get("Content-Type")).toContain("text/html");
+    expect(await out.text()).toContain(`href="${publicUrl("/", authOrigin)}"`);
     const done = await formPost(`${authOrigin}/auth/email/add`, a, {
       token,
       csrf: a.csrf,
