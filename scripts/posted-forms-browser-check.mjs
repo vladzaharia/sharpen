@@ -170,10 +170,10 @@ try {
     await page.goto(at("auth", "/auth/link"));
     await leads(
       guest,
-      page.getByRole("button", { name: "Link", exact: true }),
+      page.getByRole("button", { name: "Add", exact: true }),
       "stride.sharpen.localhost",
       "/",
-      "The last Link",
+      "The last Add",
     );
   }
 
@@ -263,6 +263,24 @@ try {
       [],
       "The sheet leaves no session in the browser",
     );
+  }
+  // A refused "Send again" leaves the field for the code already mailed.
+  {
+    const { context, page } = await visitor();
+    await signIn(context);
+    await page.goto(at("auth", "/signin"));
+    await page.locator('[data-turn="add"]').first().click();
+    await page.locator("#add-email").fill(`again-${run}@example.com`);
+    await page.locator("#add-email").press("Enter");
+    await page.locator("#add-code").waitFor();
+    await context.setOffline(true);
+    await page.locator("[data-again]").click();
+    await page.locator("#add-code-error").waitFor();
+    assert.ok(
+      await page.locator("#add-code").isVisible(),
+      "A refused Send again keeps the code's field",
+    );
+    await context.close();
   }
   console.log("Posted forms check passed.");
 } finally {

@@ -6,8 +6,9 @@
   const toast = find(".me-toast");
   const SAID = "sharpen:said";
   let quiet;
-  const say = (text) => {
+  const say = (text, failed = false) => {
     if (!toast) return;
+    toast.toggleAttribute("data-failed", failed);
     clearTimeout(quiet);
     toast.hidden = true;
     toast.lastElementChild.textContent = text;
@@ -97,7 +98,7 @@
       }).catch(() => null);
       done.ariaBusy = null;
       if (answer?.type !== "opaqueredirect")
-        return say("The theme wasn’t saved. Try again.");
+        return say("The theme wasn’t saved. Try again.", true);
       worn = choice;
       leave();
       say("Theme saved");

@@ -119,6 +119,7 @@
         address: email.value.trim(),
       });
       if (answer) {
+        wrong(code, "");
         request = answer.request;
         const to = find("#add-code-to");
         // The same address is not written again: it would be read out over "Code sent".
@@ -126,21 +127,21 @@
           to.textContent = email.value.trim();
         code.value = "";
         code.dispatchEvent(new Event("input"));
-        wrong(code, "");
-        return true;
+        return null;
       }
-      if (status === 400) {
-        wrong(email, error);
-        email.focus();
-      } else refused(error);
-      return false;
+      return { error, status };
     };
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       once(
         event.submitter ?? form.querySelector('[type="submit"]'),
         async () => {
-          if (await mail()) turn("code", code);
+          const failed = await mail();
+          if (!failed) return turn("code", code);
+          if (failed.status === 400) {
+            wrong(email, failed.error);
+            email.focus();
+          } else refused(failed.error);
         },
       );
     });
@@ -153,7 +154,7 @@
           request,
           code: code.value,
         });
-        if (answer) return reopen("Email added");
+        if (answer) return reopen("Email added.");
         wrong(code, error);
         code.focus();
         code.select();
@@ -161,10 +162,13 @@
     });
     find("[data-again]").addEventListener("click", (event) =>
       once(event.currentTarget, async () => {
-        if (await mail()) {
+        const failed = await mail();
+        if (!failed) {
           code.focus();
-          say("Code sent");
-        } else turn("add", email);
+          return say("Code sent");
+        }
+        // The code already mailed still works, so its field stays.
+        wrong(code, failed.error);
       }),
     );
   }

@@ -360,15 +360,15 @@ try {
       route.fulfill({ status: 200, contentType: "text/html", body: confirmed }),
     );
     await page.goto(`${origin}/auth/link`);
-    await page.getByRole("button", { name: "Link", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Add", exact: true }).waitFor();
     await page.getByRole("button", { name: "Cancel" }).waitFor();
     await layout(
       "confirm page",
       undefined,
-      page.getByRole("button", { name: "Link" }),
+      page.getByRole("button", { name: "Add" }),
     );
     const [agree, cancel] = await Promise.all(
-      ["Link", "Cancel"].map((name) =>
+      ["Add", "Cancel"].map((name) =>
         page.getByRole("button", { name, exact: true }).boundingBox(),
       ),
     );
@@ -467,6 +467,36 @@ try {
       { waitUntil: "commit" },
     );
     await context.close();
+  }
+  // A browser without `commandfor` still opens the theme picker on the way in, and moves on once it is closed.
+  {
+    await freshLimits();
+    const older = await browser.newContext();
+    await older.addInitScript(() => {
+      delete HTMLButtonElement.prototype.commandForElement;
+      addEventListener(
+        "click",
+        (event) => {
+          if (event.target.closest?.("[commandfor]")) event.preventDefault();
+        },
+        true,
+      );
+    });
+    const old = await older.newPage();
+    await old.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+    await old.getByRole("textbox", { name: "Email" }).fill(demoName);
+    await old.getByRole("button", { name: "Continue", exact: true }).click();
+    await old.getByLabel("Password").fill(demoPassword);
+    await old.getByRole("button", { name: "Sign in" }).click();
+    await old.getByRole("button", { name: "Theme picker" }).click();
+    const picker = old.locator("#theme-picker[open]");
+    await picker.waitFor({ timeout: 5000 });
+    const held = old.url();
+    await old.waitForTimeout(1500);
+    assert.equal(old.url(), held, "The open picker did not hold the page");
+    await picker.getByRole("button", { name: "Cancel" }).click();
+    await old.waitForURL((url) => url.href !== held, { waitUntil: "commit" });
+    await older.close();
   }
   assert.deepEqual(failures, []);
   console.log("Email sign-in checks passed.");

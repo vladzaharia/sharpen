@@ -14,7 +14,15 @@
   let choosing = false;
   theme.hidden = false;
   // Opening the picker holds the page until it is closed.
-  theme.addEventListener("click", () => clearTimeout(timer));
+  // showModal() and close() rather than commandfor, which older browsers lack.
+  theme.removeAttribute("commandfor");
+  theme.addEventListener("click", () => {
+    clearTimeout(timer);
+    picker.showModal();
+  });
+  const cancel = form.querySelector('[type="button"]');
+  cancel.removeAttribute("commandfor");
+  cancel.addEventListener("click", () => picker.close());
   picker.addEventListener("close", () => {
     if (!choosing) onward();
   });
