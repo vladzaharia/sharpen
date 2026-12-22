@@ -264,13 +264,16 @@ const GROUPS: [string, Key[]][] = [
   ["Out", ["out"]],
 ];
 const elsewhere = new Set(GROUPS.flatMap(([, keys]) => keys));
-const groupsOf = ({ groups }: WhosIn) =>
+/** Every other group of the read is in. */
+export const inGroups = ({ groups }: WhosIn) =>
+  groups.filter(({ key }) => !elsewhere.has(key));
+const groupsOf = (who: WhosIn) =>
   [
     ...GROUPS.map(
       ([name, keys]) =>
-        [name, groups.filter(({ key }) => keys.includes(key))] as const,
+        [name, who.groups.filter(({ key }) => keys.includes(key))] as const,
     ),
-    ["In", groups.filter(({ key }) => !elsewhere.has(key))] as const,
+    ["In", inGroups(who)] as const,
   ].map(([name, some]) => ({ name, rows: some.flatMap(({ rows }) => rows) }));
 export function Replies({
   game,

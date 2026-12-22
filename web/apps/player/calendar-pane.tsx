@@ -21,7 +21,7 @@ import { calledOff, isAhead, isOver } from "./calendar-look";
 import { GameDetailsLink } from "./game-link";
 import type { Trip } from "./next/context";
 import { useTripOf } from "./next/data";
-import { Duties, Replies } from "./next/night";
+import { Duties, inGroups, Replies } from "./next/night";
 import { crestOf } from "./next/parts";
 import { dayWord, isPractice, nameOf } from "./next/words";
 import { clock, ownTeam, useWrite } from "./shared";
@@ -123,15 +123,6 @@ export function CalendarGamePane({
   );
 }
 
-/** Every other group of the read is in. */
-const NOT_IN = new Set<string>([
-  "none",
-  "maybe",
-  "waitlist",
-  "goalieWaitlist",
-  "out",
-]);
-
 function Who({
   row,
   hero,
@@ -146,9 +137,9 @@ function Who({
   const { counts } = hero;
   if (!counts) return null;
   const { in: here, max } = counts.skaters;
-  const players = (who?.groups ?? [])
-    .filter(({ key }) => !NOT_IN.has(key))
-    .flatMap(({ key, rows }) => rows.map((player) => ({ key, ...player })));
+  const players = (who ? inGroups(who) : []).flatMap(({ key, rows }) =>
+    rows.map((player) => ({ key, ...player })),
+  );
   return (
     <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
       <div className="calendar-day__who">
