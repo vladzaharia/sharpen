@@ -51,9 +51,14 @@ export function replaceStalePage(headers: Headers) {
   return attempt;
 }
 
-/** Whether the page to reload can be had now. */
+const REACH_MS = 4000;
+
+/** Whether the page to reload can be had now; every answer waits for this. */
 const reachable = () =>
-  fetch(location.href, { cache: "no-store" }).then(
+  fetch(location.href, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(REACH_MS),
+  }).then(
     (response) =>
       response.ok &&
       /^text\/html\b/i.test(response.headers.get("Content-Type") ?? ""),
