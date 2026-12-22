@@ -8,7 +8,12 @@ import {
   type QueueDeps,
   type QueueState,
 } from "./queue-controller";
-import { indexedDbStore, type Op, type QueueStore } from "./queue-store";
+import {
+  indexedDbStore,
+  keptWithout,
+  type Op,
+  type QueueStore,
+} from "./queue-store";
 
 const key = (app: string, guild: string) => `sharpen-queue:${app}:${guild}`;
 const defaultStore = indexedDbStore();
@@ -17,16 +22,9 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
 
-/** Removes what waits for a server the person lost, or for one team of it where the change names the team. */
+/** Removes what waits for a server the person lost, or for one team of it. A change that names no team goes with any. */
 export const dropQueues = (guild: string, team?: string) =>
-  defaultStore.purge((name, payload) => {
-    if (name.split(":")[2] !== guild) return true;
-    const { team: a, teamId: b } = payload as {
-      team?: string;
-      teamId?: string;
-    };
-    return team !== undefined && team !== a && team !== b;
-  }, Date.now());
+  defaultStore.purge(keptWithout(guild, team), Date.now());
 
 /** The state of one queue, counted among everything that waits for a signal. */
 function useQueueState(name: string) {
@@ -105,6 +103,7 @@ type Listeners<R> = Pick<
   | "blocked"
   | "wait"
   | "prepare"
+  | "team"
 >;
 
 /**
@@ -147,6 +146,7 @@ export function useOfflineQueue<R>(
         blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
         wait: (op) => latest.current.listeners.wait?.(op) ?? 0,
         prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
+        team: (payload) => latest.current.listeners.team?.(payload),
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),
         onResult: (op, result, awaiting) =>

@@ -8,6 +8,7 @@ import {
 } from "../web/apps/queue-controller";
 import {
   indexedDbStore,
+  keptWithout,
   loadOps,
   MAX_AGE,
   memoryStore,
@@ -510,12 +511,13 @@ it("removes what waits for one server, or for one team of it, and leaves the res
   await store.append(other, { opId: "c", at, payload: { team: "blue" } });
   const ids = async (name: string) =>
     (await store.list(name)).map(({ opId }) => opId);
-  await store.purge(
-    (name, payload) =>
-      name !== ours || (payload as { team: string }).team !== "blue",
-    at,
-  );
-  expect([await ids(ours), await ids(other)]).toEqual([["b"], ["c"]]);
-  await store.purge((name) => name !== ours, at);
+  await store.append(ours, { opId: "d", at, payload: { teamId: "red" } });
+  await store.append(ours, { opId: "e", at, payload: {}, team: "red" });
+  await store.append(ours, { opId: "f", at, payload: {}, team: "blue" });
+  // Stored before changes named their team.
+  await store.append(ours, { opId: "g", at, payload: {} });
+  await store.purge(keptWithout("one", "blue"), at);
+  expect([await ids(ours), await ids(other)]).toEqual([["b", "d", "e"], ["c"]]);
+  await store.purge(keptWithout("one"), at);
   expect([await ids(ours), await ids(other)]).toEqual([[], ["c"]]);
 });

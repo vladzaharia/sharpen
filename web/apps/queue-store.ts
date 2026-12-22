@@ -2,6 +2,8 @@ export type Op = {
   opId: string;
   at: number;
   payload: object;
+  /** Whose team the change belongs to, for when the person loses that team. Never sent. */
+  team?: string;
   /** Set in the store before the first post, by any tab; the body is final from then on. */
   sent?: boolean;
 };
@@ -35,23 +37,28 @@ export const MAX_AGE = 48 * 3600 * 1000;
 
 /** Removes the records that `owns` does not claim, and with them every expired one. Otherwise nothing changes, so a queue still reports what expired in it. */
 export type PurgeableStore = QueueStore & {
-  purge(
-    owns: (name: string, payload: object) => boolean,
-    now: number,
-  ): Promise<void>;
+  purge(owns: Owns, now: number): Promise<void>;
 };
+type Owns = (name: string, op: Pick<Op, "payload" | "team">) => boolean;
+
+/** Which changes stay when a server, or one team of it, is lost. */
+export const keptWithout =
+  (guild: string, team?: string): Owns =>
+  (name, op) => {
+    if (name.split(":")[2] !== guild) return true;
+    const named = op.payload as { team?: string; teamId?: string };
+    const its = op.team ?? named.team ?? named.teamId;
+    return team !== undefined && its !== undefined && its !== team;
+  };
 
 /** The records `purge` removes. */
-function purged<T extends { name: string; at: number; payload: object }>(
-  records: T[],
-  owns: (name: string, payload: object) => boolean,
-  now: number,
-) {
-  return records.every((record) => owns(record.name, record.payload))
+function purged<
+  T extends Pick<Op, "at" | "payload" | "team"> & { name: string },
+>(records: T[], owns: Owns, now: number) {
+  return records.every((record) => owns(record.name, record))
     ? []
     : records.filter(
-        (record) =>
-          !owns(record.name, record.payload) || now - record.at >= MAX_AGE,
+        (record) => !owns(record.name, record) || now - record.at >= MAX_AGE,
       );
 }
 
@@ -72,7 +79,9 @@ export function memoryStore(): PurgeableStore {
       if (!found || found.sent) return false;
       data.set(
         name,
-        ops.map((item) => (item === found ? structuredClone(op) : item)),
+        ops.map((item) =>
+          item === found ? structuredClone({ ...found, ...op }) : item,
+        ),
       );
       return true;
     },
@@ -119,6 +128,10 @@ function open() {
       const db = request.result;
       db.onversionchange = () => {
         db.close();
+        connection = undefined;
+      };
+      // The browser or the phone app cleared the site's data: the next change opens it anew.
+      db.onclose = () => {
         connection = undefined;
       };
       resolve(db);
@@ -214,10 +227,11 @@ export function indexedDbStore(): PurgeableStore {
             request.onsuccess = () =>
               done(
                 (request.result as Record[]).map(
-                  ({ opId, at, payload, sent }) => ({
+                  ({ opId, at, payload, team, sent }) => ({
                     opId,
                     at,
                     payload,
+                    ...(team ? { team } : {}),
                     ...(sent ? { sent } : {}),
                   }),
                 ),
@@ -243,7 +257,7 @@ export function indexedDbStore(): PurgeableStore {
           done(false);
           recordOf(store, op.opId, (record, key) => {
             if (record.sent) return;
-            store.put({ name, ...op }, key);
+            store.put({ ...record, ...op }, key);
             done(true);
           });
         }),
@@ -284,14 +298,10 @@ export function indexedDbStore(): PurgeableStore {
           const keys = store.getAllKeys();
           // Requests answer in order, so the records are in by now.
           keys.onsuccess = () => {
-            const all = (records.result as Record[]).map(
-              ({ name, at, payload }, index) => ({
-                name,
-                at,
-                payload,
-                key: keys.result[index] as IDBValidKey,
-              }),
-            );
+            const all = (records.result as Record[]).map((record, index) => ({
+              ...record,
+              key: keys.result[index] as IDBValidKey,
+            }));
             for (const { key } of purged(all, owns, now)) store.delete(key);
           };
         }),

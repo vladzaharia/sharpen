@@ -1400,6 +1400,7 @@ export const reviewRecord = (op: Op, conflict: Conflict, at: number): Op => ({
   opId: `review:${op.opId}`,
   at,
   payload: conflict,
+  ...(op.team ? { team: op.team } : {}),
 });
 
 /** One stale-page answer fetches a fresh token and sends once more before anyone sees it. */
