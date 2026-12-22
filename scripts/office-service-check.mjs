@@ -321,26 +321,39 @@ async function checkStock({
   const history = button("Ring history");
   await history.press("Enter");
   const log = by("dialog", "Ring history");
-  await log.getByText("316 / 320").waitFor();
+  await log.getByText("32 pairs, 316 of 320 cycles").waitFor();
   await page.keyboard.press("Escape");
   await history.and(page.locator(":focus")).waitFor();
   await closeTask();
-  const rows = by("list", "Rings").getByRole("listitem");
-  await rows.first().getByText("Empty").waitFor();
-  await rows
-    .first()
-    .getByRole("button", { name: /ring details/ })
-    .tap();
-  const details = by("dialog", "Ring details");
-  await details.getByText(`0 of ${empty.cycle_capacity}`).waitFor();
+  // A wide screen reads the rings as a table; a narrow one as rows that open.
+  const wide = page.viewportSize().width >= 1100;
+  const cut = (ring) => ring.label.replace(/["″]$/, "″");
+  const stock = by(wide ? "table" : "list", "Rings on offer");
+  await stock.getByText("Empty", { exact: true }).waitFor();
+  await (
+    wide
+      ? button(cut(empty), stock)
+      : stock.getByRole("button", { name: new RegExp(`${cut(empty)}.*Empty`) })
+  ).tap();
+  const details = by("dialog", cut(empty));
+  await details
+    .getByText(`of ${empty.cycle_capacity} cycles left`)
+    .waitFor();
   await button("Replace ring", details).tap();
   const replace = by("dialog", "Replace this ring?");
   await button("Keep ring", replace).tap();
   await closeTask();
   assert.equal(writes.length, before);
-  await button(`${low.label} actions`).tap();
-  await by("menuitem", "Replace ring").tap();
-  await replace.getByText("Cycles discarded").waitFor();
+  if (wide) {
+    await button(`Actions for ${cut(low)}`, stock).tap();
+    await by("menuitem", "Replace ring").tap();
+  } else {
+    await stock
+      .getByRole("button", { name: new RegExp(`${cut(low)}.*cycles`) })
+      .tap();
+    await button("Replace ring", by("dialog", cut(low))).tap();
+  }
+  await replace.getByText("thrown away").waitFor();
   await replace.getByText("7", { exact: true }).waitFor();
   await button("Replace ring", replace).tap();
   await closeTask();
@@ -358,12 +371,19 @@ async function checkStock({
   }));
   await page.goto(`${origin}/requests?guild=${north}`);
   await page.getByText("Latest 200 requests").waitFor();
-  const search = by("searchbox", "Find request");
+  const search = by("searchbox", "Search requests");
   await search.fill("Player 153");
-  await page.getByText("1 request", { exact: true }).waitFor();
+  await page
+    .getByRole("button", { name: /^Actions for / })
+    .and(page.getByRole("button", { name: /Player 153/ }))
+    .waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: /^Actions for / }).count(),
+    1,
+  );
   await page.getByText("Of the latest 200").waitFor();
   await search.fill("No such name");
-  await page.getByText("No matching requests.").waitFor();
+  await page.getByText("No matching requests").waitFor();
   await button("Clear filter").tap();
   await page.getByText("Latest 200 requests").waitFor();
   assert.equal(await search.inputValue(), "");

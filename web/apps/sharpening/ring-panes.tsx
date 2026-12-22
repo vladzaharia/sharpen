@@ -139,6 +139,8 @@ export function useStock(data: Dashboard, grind: boolean) {
     stale,
     save,
     choose,
+    // Leaving a refused or outdated task reads the rings again.
+    close: () => (stale ? void refresh() : choose()),
     refresh: () => void refresh(),
   };
   let pane: ReactNode = null;
@@ -178,6 +180,7 @@ type PaneProps = {
   stale: string | null;
   save: (body: Record<string, unknown>, said: string) => Promise<void>;
   choose: (next?: StockTask) => void;
+  close: () => void;
   refresh: () => void;
 };
 
@@ -220,6 +223,7 @@ function Details({
   choose,
   ring: opened,
   grind,
+  close,
   stale,
   refresh,
 }: PaneProps & { ring: Ring }) {
@@ -237,7 +241,7 @@ function Details({
   return (
     <Pane
       title={cutWords(ring.id)}
-      onClose={() => choose()}
+      onClose={close}
       footer={
         stale ? (
           <Save
@@ -398,7 +402,7 @@ function Scale({ ring }: { ring: Ring }) {
 
 function Remaining({
   ring,
-  choose,
+  close,
   data,
   ...rest
 }: PaneProps & { ring: Ring }) {
@@ -412,7 +416,7 @@ function Remaining({
     <Pane
       title={label}
       busy={rest.busy}
-      onClose={() => choose()}
+      onClose={close}
       footer={
         <Save
           {...rest}
@@ -488,7 +492,7 @@ function Fold({
 
 function Usage({
   data,
-  choose,
+  close,
   catalog,
   hollow,
   onHollow,
@@ -534,7 +538,7 @@ function Usage({
     <Pane
       title={label}
       busy={rest.busy}
-      onClose={() => choose()}
+      onClose={close}
       footer={
         <Save
           {...rest}
@@ -608,7 +612,7 @@ function Usage({
 function Offer({
   data,
   grind,
-  choose,
+  close,
   catalog,
   add,
   ...rest
@@ -666,7 +670,7 @@ function Offer({
       title="Hollows on offer"
       fact={`${on.size} on`}
       busy={rest.busy}
-      onClose={() => choose()}
+      onClose={close}
       footer={
         <Save
           {...rest}
@@ -702,7 +706,7 @@ function Offer({
 
 function Replace({
   ring,
-  choose,
+  close,
   busy,
   error,
   stale,
@@ -717,7 +721,7 @@ function Replace({
       cancel="Keep ring"
       busy={busy}
       error={stale ? null : error}
-      onClose={() => choose()}
+      onClose={close}
       onConfirm={() =>
         stale
           ? refresh()

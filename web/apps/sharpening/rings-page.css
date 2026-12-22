@@ -343,8 +343,11 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 calc(var(--pad-r) * -1) 20px calc(var(--pad) * -1);
-    padding: 10px var(--pad-r) 10px var(--pad);
+    /* Edge to edge of the layer it is said in, which pads itself. */
+    margin: 0 calc(var(--layer-end, var(--pad-r)) * -1) 20px
+      calc(var(--layer-start, var(--pad)) * -1);
+    padding: 10px var(--layer-end, var(--pad-r)) 10px
+      var(--layer-start, var(--pad));
     border-block-start: 4px solid var(--danger);
     background: var(--ground);
     color: var(--snow);
