@@ -1192,6 +1192,7 @@ function DashboardShell({
       ) : (
         <AppHeader
           app="player"
+          themeTeams={[]}
           context={<StaffServer servers={servers} />}
           identity={<StaffAccount servers={servers} onSelect={selectServer} />}
         >
