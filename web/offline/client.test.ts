@@ -1523,7 +1523,9 @@ describe("what else is on the phone", () => {
     server.person = LEE;
     await app.client.fetchQuery({ queryKey: ["plain"], queryFn: () => 1 });
     await tick(REMOUNT);
-    expect(drawn(app.profile).data?.profile.discord_id).toBe(LEE);
+    expect(drawn(app.profile).data).toMatchObject({
+      profile: { discord_id: LEE },
+    });
     app.close();
   });
 
