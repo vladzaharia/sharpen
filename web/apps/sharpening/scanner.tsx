@@ -335,8 +335,9 @@ export function ScannerExperience({
         setView({ kind: "people" });
       }
     };
-    window.addEventListener("keydown", keyboard);
-    return () => window.removeEventListener("keydown", keyboard);
+    // Heard before the frame's search, which shares the "/" key: at the bench it finds a player.
+    window.addEventListener("keydown", keyboard, true);
+    return () => window.removeEventListener("keydown", keyboard, true);
   });
   useEffect(() => {
     if (directCode && !startedDirect) {
