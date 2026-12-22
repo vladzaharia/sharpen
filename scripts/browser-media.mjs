@@ -189,7 +189,9 @@ export async function assertToastClear(page, label) {
       .filter((node) => node.scrollTop || node.scrollHeight > node.clientHeight)
       .map((node) => [node, node.scrollLeft, node.scrollTop]);
     const hidden = [...controls].flatMap((control) => {
-      if (toast.contains(control) || control.closest("[inert]")) return [];
+      // Nobody can press what lies behind an open dialog.
+      const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
+      if (toast.contains(control) || control.closest(away)) return [];
       if (!control.checkVisibility({ visibilityProperty: true })) return [];
       control.scrollIntoView({ block: "center", behavior: "instant" });
       const rect = control.getBoundingClientRect();
