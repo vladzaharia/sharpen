@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CircleMinus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   PHONE_CLEAR,
@@ -140,7 +140,7 @@ export function PhoneNumber({
           title="Clear phone number?"
           confirm={PHONE_CLEAR}
           cancel="Keep number"
-          tone="danger"
+          paint="snow"
           busy={busy}
           onClose={() => {
             setClearing(false);
@@ -148,7 +148,10 @@ export function PhoneNumber({
           }}
           onConfirm={() => void send("")}
         >
-          <p>Only you can add a number again.</p>
+          <p className="stride-settings__clear">
+            <CircleMinus size={18} aria-hidden />
+            Only you can add a number again.
+          </p>
         </ConfirmDialog>
       )}
     </>

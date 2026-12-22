@@ -1,4 +1,26 @@
 @layer screens {
+  /* The sheet is calm over a page that is loud: nothing climbs, and the head is no field. */
+  .stride-settings__sheet {
+    --cut: initial;
+    --tan: 0;
+  }
+  .stride-settings__sheet.sheet {
+    clip-path: inset(0 0 calc(var(--spill) * -1) round 12px 12px 0 0);
+  }
+  .stride-settings__sheet > .layer-heading {
+    border-block-end: 1px solid var(--rule);
+    background: transparent;
+    box-shadow: none;
+    color: var(--snow);
+  }
+  .stride-settings__sheet > .layer-heading > .icon-button {
+    color: var(--snow);
+  }
+  .stride-settings__sheet > .layer-heading > h2 {
+    font-size: 1.375rem;
+    font-stretch: 78%;
+    line-height: 1.1;
+  }
   .stride-settings {
     min-inline-size: 0;
   }
@@ -21,7 +43,7 @@
   }
   .stride-settings h2 {
     margin: 0 0 10px;
-    font-size: 1.0625rem;
+    font-size: 1.25rem;
   }
   .stride-settings h3 {
     margin: 18px 0 0;
@@ -90,6 +112,13 @@
   .stride-settings__ranks .ui-slab {
     flex: 9999 1 13rem;
     min-inline-size: 0;
+  }
+  .stride-settings__clear {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-weight: 650;
   }
   .stride-settings__error {
     color: var(--danger);

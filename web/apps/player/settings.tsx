@@ -21,7 +21,7 @@ import { AccountSettings } from "../shell";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
-import styles from "./preferences.css?url";
+import styles from "./settings.css?url";
 import { playerSearch } from "./shared";
 
 const MySignInMethods = lazy(() =>
@@ -69,7 +69,6 @@ function More({ me }: { me?: Read<PlayerMe> }) {
       <ListRow
         name="Report"
         lead={<Flag size={21} aria-hidden />}
-        // biome-ignore lint/a11y/useAnchorContent: the row gives the link its name.
         open={<a href={REPORT_ABUSE} />}
       />
       {!embedded && (
@@ -205,6 +204,8 @@ export function SettingsPage() {
       <HomePage />
       <Task
         title={shown ? TITLES[shown] : "Settings"}
+        paint="steel"
+        className="stride-settings__sheet"
         unsaved={unsaved && !shown}
         onClose={() =>
           void navigate({
