@@ -289,10 +289,30 @@ async function teamShortcuts(browser, origin, output) {
       }),
       `Account title fits at ${percent}%`,
     );
+    const icons = await panel
+      .locator(
+        ".account-row .account-label, .account-availability .account-label, .account-goalies legend",
+      )
+      .evaluateAll((labels) =>
+        labels.map((label) => {
+          const icon = label.querySelector('[aria-hidden="true"]');
+          if (!icon) return null;
+          const box = icon.getBoundingClientRect();
+          return box.width && box.left + box.width / 2;
+        }),
+      );
+    assert.ok(
+      icons.length === 5 &&
+        icons.every((x) => x && Math.abs(x - icons[0]) <= 1),
+      `Server, team, availability, cutoff and goalie icons line up at ${percent}%`,
+    );
   }
   assert.equal(await accountTrigger(page).locator(".jersey-disc").count(), 0);
   assert.deepEqual(reads, []);
-  await panel.getByRole("button", { name: "Switch team, All teams" }).click();
+  await panel
+    .getByRole("button", { name: "Switch team, All teams" })
+    .locator(".account-label svg")
+    .click();
   await Promise.all([
     page.waitForResponse(film),
     page.getByRole("radio", { name: "Purple Team" }).click(),
@@ -343,7 +363,7 @@ async function teamShortcuts(browser, origin, output) {
   await page.emulateMedia({ forcedColors: "none" });
   // Closing a pending offer must not share availability after reconnecting.
   await page.context().setOffline(true);
-  await panel.getByRole("switch", { name: "Available to sub" }).click();
+  await panel.locator(".account-availability label[for] svg").click();
   await panel.getByText("Waiting for connection").waitFor();
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });

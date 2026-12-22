@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Clock, UserRoundPlus } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import {
   SUB_AVAILABLE,
@@ -128,7 +128,10 @@ export function SubAvailability({
       </p>
       {compact ? (
         <label className="account-until">
-          <span>{SUB_BEFORE}</span>
+          <span className="account-label">
+            <Clock size={20} aria-hidden />
+            {SUB_BEFORE}
+          </span>
           <span className="account-time">
             <span aria-hidden>{choices[0]?.label}</span>
             <ChevronDown size={16} aria-hidden />
@@ -175,7 +178,10 @@ export function SubAvailability({
   return compact ? (
     <div className="account-availability">
       <div className="account-toggle">
-        <label htmlFor={id}>{SUB_AVAILABLE}</label>
+        <label htmlFor={id} className="account-label">
+          <UserRoundPlus size={20} aria-hidden />
+          {SUB_AVAILABLE}
+        </label>
         {toggle}
       </div>
       {contents}

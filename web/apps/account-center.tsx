@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { ArrowLeft, ChevronsUpDown, CircleUserRound } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronsUpDown,
+  CircleUserRound,
+  Server as ServerIcon,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -58,9 +65,7 @@ export function TeamChoices({
               onChange={() => select(item.id, close)}
               onClick={active ? close : undefined}
             />
-            {item.id !== "all" && item.id !== "none" && (
-              <Crest team={clubCrest(item)} size={32} decorative />
-            )}
+            <WorkspaceMark label="Team" item={item} size={32} />
             <span className="work-option-label">
               <strong>{item.name}</strong>
               {game && <small>{game}</small>}
@@ -88,43 +93,58 @@ type Options = {
 };
 
 type Panel = "server" | "team";
+type WorkspaceChoice = {
+  label: "Server" | "Team";
+  item?: HeaderTeam & { id?: string };
+};
+
+function WorkspaceMark({
+  label,
+  item,
+  size = 22,
+}: WorkspaceChoice & { size?: 22 | 32 }) {
+  if (label === "Server" && !item?.logo)
+    return <ServerIcon size={20} aria-hidden />;
+  if (item && item.id !== "all" && item.id !== "none")
+    return <Crest team={clubCrest(item)} size={size} decorative />;
+  const Icon = item?.id === "none" ? UserRound : UsersRound;
+  return <Icon size={size === 32 ? 26 : 20} aria-hidden />;
+}
+
 function WorkspaceRow({
   label,
   item,
   change,
   returned,
-}: {
-  label: "Server" | "Team";
-  item?: HeaderTeam & { id?: string };
+}: WorkspaceChoice & {
   change?: () => void;
   returned: boolean;
 }) {
+  const value =
+    item?.name ?? (label === "Team" ? "Choose team" : "Choose a server");
   const contents = (
     <>
-      <span className="account-label">{label}</span>
-      {item && item.id !== "all" && item.id !== "none" && (
-        <Crest team={clubCrest(item)} size={22} decorative />
-      )}
-      <strong>
-        {item?.name ?? (label === "Team" ? "Choose team" : "Choose a server")}
-      </strong>
-      {change && <ChevronsUpDown size={16} aria-hidden />}
+      <span className="account-label">
+        <WorkspaceMark label={label} item={item} />
+        {label}
+      </span>
+      <strong>{value}</strong>
     </>
   );
-  return change ? (
-    <button
-      type="button"
-      className="account-row"
-      aria-label={
-        item ? `Switch ${label.toLowerCase()}, ${item.name}` : undefined
-      }
-      data-return-focus={returned || undefined}
-      onClick={change}
-    >
-      {contents}
-    </button>
-  ) : (
-    <div className="account-row">{contents}</div>
+  if (!change) return <div className="account-row">{contents}</div>;
+  return (
+    <div className="account-picker">
+      <button
+        type="button"
+        className="account-row"
+        aria-label={item ? `Switch ${label.toLowerCase()}, ${value}` : value}
+        data-return-focus={returned || undefined}
+        onClick={change}
+      >
+        {contents}
+      </button>
+      <ChevronsUpDown size={16} aria-hidden />
+    </div>
   );
 }
 

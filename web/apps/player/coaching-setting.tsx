@@ -3,6 +3,7 @@ import { Shield } from "lucide-react";
 import { useId } from "react";
 import { ListRow, Switch, toast } from "../../../packages/ui/src";
 import type { MyTeam } from "../../../src/player/views";
+import { Crest, clubCrest } from "../../brand";
 import { post } from "../../client";
 import { usePhone } from "../device/context";
 import { honeQuery } from "../hone/data";
@@ -39,7 +40,10 @@ export function CoachingSettings({
   );
   return grouped ? (
     <fieldset className="account-goalies">
-      <legend>{name}</legend>
+      <legend className="account-label">
+        <Shield size={20} aria-hidden />
+        {name}
+      </legend>
       {switches}
     </fieldset>
   ) : (
@@ -109,9 +113,16 @@ function CoachingSetting({
     return (
       <div>
         <div className="account-toggle">
-          <label htmlFor={id}>
-            {grouped ? team.name : name}
-            {club && !grouped && !quick.team && <small>{club}</small>}
+          <label htmlFor={id} className="account-label">
+            {grouped ? (
+              <Crest team={clubCrest(team)} size={22} decorative />
+            ) : (
+              <Shield size={20} aria-hidden />
+            )}
+            <span>
+              {grouped ? team.name : name}
+              {club && !grouped && !quick.team && <small>{club}</small>}
+            </span>
           </label>
           {control}
         </div>
