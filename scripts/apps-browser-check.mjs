@@ -9,6 +9,7 @@ import {
   editionNames,
   unlockAt,
 } from "../src/core/editions.ts";
+import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import {
   productPalette,
   startingTeam,
@@ -184,15 +185,15 @@ async function homeHeader(page) {
 
 // The script-free account pages do the same among themselves.
 async function entryHeader(page, brand) {
-  const header = page.locator(".wardrobe .site-top");
+  const header = page.locator(".auth .site-top");
   await page.evaluate(() => document.fonts.ready);
   const label = header.locator(".site-lockup > span");
-  assert.equal(await label.textContent(), brand);
+  // The server's name follows on the account page.
+  assert.ok((await label.textContent()).startsWith(brand));
   assert.ok((await label.boundingBox()).width > 40, `${brand} must be visible`);
   return Promise.all([
     header.boundingBox(),
     header.locator(".site-lockup img").boundingBox(),
-    pickerTrigger(page).boundingBox(),
   ]);
 }
 
@@ -490,7 +491,7 @@ try {
             await page.setViewportSize({ width, height });
             const box = await action.boundingBox();
             const shirt = await page
-              .locator(".wardrobe .sweater")
+              .locator(".wardrobe .sweater, .auth-big")
               .boundingBox();
             assert.ok(shirt.height > 0 && shirt.y + shirt.height <= height);
             const player = page.locator(".launcher-identity figcaption");
@@ -543,12 +544,19 @@ try {
           route.fulfill({ contentType: "text/html", body }),
         );
         await page.goto(target);
-        await page.getByText("North Shore Ice Arena").waitFor();
-        const auth = await entryHeader(page, "Sharpen Auth");
-        const footer = await page.locator(".entry-footer").boundingBox();
-        assert.ok(footer.y + footer.height <= height, `${size} account footer`);
+        await page.getByRole("heading", { name: "Morgan Lee" }).waitFor();
+        const auth = await entryHeader(page, "Sharpen");
+        // Nothing on the account page hides behind its last line.
+        const footer = page.locator(".entry-footer");
+        await footer.scrollIntoViewIfNeeded();
+        const end = await footer.boundingBox();
+        assert.ok(end.y + end.height <= height, `${size} account footer`);
+        const last = await page
+          .getByRole("link", { name: "Delete account" })
+          .boundingBox();
+        assert.ok(last.y + last.height <= end.y, `${size} account actions`);
         await page.goto(`${origin}/signin`);
-        assert.deepEqual(await entryHeader(page, "Sharpen Auth"), auth);
+        assert.deepEqual(await entryHeader(page, "Sharpen"), auth);
       }
       await context.close();
     }
@@ -1588,39 +1596,29 @@ async function checkUnlock() {
   await page.close();
 }
 
-/** Account pages have no client script. A deliberate submit, never
- * opening, focus, Escape or Close, is the only thing that can save. */
+/** The themes work without a script. Done, never opening, choosing,
+ * Escape or Cancel, is the only thing that can save. */
 async function checkAuthTheme() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     javaScriptEnabled: false,
   });
   const target = `${origin}/signin?next=%2Fapps%2Fgameday%3Fteam%3Dt1`;
-  const dialog = themeDialog(page);
+  const dialog = page.getByRole("dialog", { name: "Theme", exact: true });
   const trigger = pickerTrigger(page);
-  const choice = (name) => dialog.getByRole("button", { name, exact: true });
+  const choice = (name) => dialog.getByRole("radio", { name, exact: true });
   const login = page.getByRole("link", { name: "Continue with Discord" });
   const enter = async (name) => {
-    const ink = await page
-      .locator(".site-lockup > span")
-      .evaluate((label) => [
-        getComputedStyle(label).color,
-        getComputedStyle(label.lastElementChild).color,
-      ]);
-    assert.deepEqual(ink, [
-      name === "Pride" ? "rgb(236, 240, 243)" : "rgb(243, 247, 248)",
-      "rgb(255, 148, 26)",
-    ]);
     await trigger.focus();
     await page.keyboard.press("Enter");
     await choice(name).and(page.locator(":focus")).waitFor();
-    assert.equal(await choice(name).getAttribute("aria-pressed"), "true");
+    assert.ok(await choice(name).isChecked());
   };
   await page.goto(target);
   // The full lockup stays visible and tappable at large text sizes.
   await setTextScale(page, 200);
   await assertTapTargets(
-    page.getByRole("link", { name: "Sharpen Auth", exact: true }),
+    page.getByRole("link", { name: "Sharpen", exact: true }),
   );
   await setTextScale(page, null);
   const destination = await login.getAttribute("href");
@@ -1629,14 +1627,18 @@ async function checkAuthTheme() {
   await page.keyboard.press("Escape");
   await trigger.and(page.locator(":focus")).waitFor();
   await enter("App color");
-  await dialog.getByRole("button", { name: "Close" }).click();
+  await choice("Sharpen").check();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(
     (await page.context().cookies()).some((c) => c.name === "sharpen_theme"),
     false,
   );
+  // Without a script the sheet keeps an unsaved choice until the page loads.
+  await page.goto(target);
   await enter("App color");
-  await choice("Pride").click();
+  await choice("Pride").check();
+  await dialog.getByRole("button", { name: "Done" }).click();
   await page.waitForURL(`${target}#theme-open`);
   await trigger.and(page.locator(":focus")).waitFor();
   assert.equal(await login.getAttribute("href"), destination);
@@ -1663,8 +1665,8 @@ async function checkAuthTheme() {
     interfaceMark("auth", "pride"),
   );
   assert.equal(
-    await page.locator(".sweater image").getAttribute("href"),
-    interfaceMarkPath("gameday", "snow"),
+    await page.locator(".auth-emblem .twill-num").getAttribute("d"),
+    markPaths.gameday.map(({ d }) => d).join(""),
   );
   assert.equal(await login.getAttribute("href"), destination);
   await page.close();

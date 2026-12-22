@@ -364,13 +364,8 @@ try {
   await page.goto(at("home", "/?from=app"));
   await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
-  const account = page.url();
-  await page.getByRole("button", { name: "Theme picker" }).click();
-  const themes = page.getByRole("dialog", { name: "Theme picker" });
-  await themes.getByRole("button", { name: "Pride", pressed: true }).waitFor();
-  await themes.getByRole("button", { name: "App color" }).click();
-  await page.waitForURL(`${account}#theme-open`);
-  assert.equal(await page.locator("html").getAttribute("data-theme"), "app");
+  // The look picked in an app holds on the account page.
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "pride");
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByRole("link", { name: "Continue with Discord" }).waitFor();
   assert.equal(

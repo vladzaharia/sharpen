@@ -1,19 +1,10 @@
 import { validOrigin } from "../auth";
-import { PINNED_ACCOUNT } from "../core/app-head";
 import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
-import { hostMode, publicUrl } from "../hosts";
+import { publicUrl } from "../hosts";
 import { bodyText } from "../request-body";
 import { escapeHtml, shell } from "../web-routes";
 import { DEFAULT_TIMEZONE } from "../zones";
-
-export const accountUrl = (origin: string) =>
-  publicUrl(
-    hostMode(new URL(origin).hostname) === "single"
-      ? PINNED_ACCOUNT
-      : "/signin",
-    origin,
-  );
 
 export const date = (ms: number) =>
   new Intl.DateTimeFormat("en-US", {

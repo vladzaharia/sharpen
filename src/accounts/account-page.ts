@@ -14,19 +14,30 @@ import {
   SEND_CODE,
   SIGN_IN_METHODS_HEADING,
   USE_ANOTHER_EMAIL,
-} from "../copy";
-import { DELETE_ACCOUNT, REPORT_ABUSE } from "../core/app-head";
+} from "../copy.ts";
+import {
+  DELETE_ACCOUNT,
+  PINNED_ACCOUNT,
+  REPORT_ABUSE,
+} from "../core/app-head.ts";
 import type { JerseyHint } from "../core/jerseys.ts";
 import { plateName } from "../core/sweater.ts";
-import type { Theme } from "../core/theme";
-import { publicUrl } from "../hosts";
+import type { Theme } from "../core/theme.ts";
+import { hostMode, publicUrl } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
-import { escapeHtml, shell, withGuild } from "../web-routes";
+import { escapeHtml, shell, withGuild } from "../web-routes.ts";
 import { CODE_SLOTS, type Emblem, sign } from "./art.ts";
-import { accountUrl } from "./forms.ts";
 import { SIGN_IN_METHODS } from "./methods.ts";
 import type { Stage } from "./pages.ts";
 import type { OwnMethod } from "./self-routes.ts";
+
+export const accountUrl = (origin: string) =>
+  publicUrl(
+    hostMode(new URL(origin).hostname) === "single"
+      ? PINNED_ACCOUNT
+      : "/signin",
+    origin,
+  );
 
 /** Somebody's own account, and what they report and delete: their back on the stage, one task beside it. */
 export type Person = {
@@ -122,7 +133,7 @@ function methodRow(
     sign("mail");
   const off = canChange ? "" : " disabled";
   const named = (word: string) =>
-    `aria-label="${escapeHtml(`${word} ${label}`)}"`;
+    `aria-label="${escapeHtml(`${word} ${id === "email" ? "email" : label}`)}"`;
   let change = "";
   if (action === "remove")
     change = `<button class="button button--secondary" type="button" ${named(REMOVE)} data-remove="${id}" data-title="${escapeHtml(id === "email" ? REMOVE_EMAIL_TITLE : removeProviderTitle(label))}" data-said="${escapeHtml(`${label} removed`)}"${off}>${REMOVE}</button>`;
