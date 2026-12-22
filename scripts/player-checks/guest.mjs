@@ -198,13 +198,20 @@ export default async function ({ browser, origin, output }) {
     const decision = Promise.withResolvers();
     state.wait = decision.promise;
     await goto(detail);
+    // Passing is for good, so it is asked about first. Back sends nothing.
+    const dialog = page.getByRole("dialog");
+    await button("Can’t play").tap();
+    await dialog.getByRole("button", { name: "Back", exact: true }).tap();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(state.actions.length, 0);
+    await button("Can’t play").tap();
     await Promise.all([
       page.waitForRequest(`${origin}/api/player/action?*`),
-      button("Can’t play").tap(),
+      dialog.getByRole("button", { name: "Can’t play", exact: true }).tap(),
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
-      await page.getByText("Passed on Thursday.").first().waitFor();
+      await page.getByText("Thursday passed on.").first().waitFor();
       await page.locator(".player-ask").waitFor({ state: "detached" });
     });
     assert.equal(state.actions.length, 1);
@@ -320,11 +327,11 @@ export default async function ({ browser, origin, output }) {
     await context.close();
   }
   for (const [outcome, choice, receipt] of [
-    ["taken", "I’m in", "Spot already filled."],
-    ["closed", "I’m in", "Invitation closed."],
-    ["passed", "I’m in", "Passed on Thursday."],
-    ["passed", "Can’t play", "Passed on Thursday."],
-    ["subbing", "Can’t play", "Subbing Thursday."],
+    ["taken", "I’m in", "Spot taken"],
+    ["closed", "I’m in", "Invite closed"],
+    ["passed", "I’m in", "Thursday passed on."],
+    ["passed", "Can’t play", "Thursday passed on."],
+    ["subbing", "Can’t play", "You’re in for Thursday."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,
@@ -334,9 +341,21 @@ export default async function ({ browser, origin, output }) {
     );
     await goto(detail);
     await button(choice).tap();
+    if (choice === "Can’t play")
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: choice, exact: true })
+        .tap();
     await page.getByText(receipt, { exact: true }).first().waitFor();
+    // Passing leaves the page. A spot somebody else has stays readable.
+    // Neither reads the game again, which is no longer mine to read.
     if (["passed", "taken"].includes(outcome)) {
-      await page.waitForURL(playerUrl(origin, "/games"));
+      if (outcome === "passed")
+        await page.waitForURL(playerUrl(origin, "/games"));
+      else {
+        await settle(page);
+        await page.getByText("Spot taken").first().waitFor();
+      }
       assert.equal(state.invalidReads, 0);
       assert.equal(await page.getByText("Not found.").count(), 0);
     }
@@ -353,7 +372,7 @@ export default async function ({ browser, origin, output }) {
     state.lapsed = true;
     state.lost = true;
     await goto("");
-    await page.getByText(/Spot still open/).waitFor();
+    await page.getByText(/spot is still open/).waitFor();
     await button("I’m in").tap();
     await page.getByText("Try again.").first().waitFor();
     await button("I’m in").tap();
