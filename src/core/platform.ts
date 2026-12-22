@@ -426,6 +426,15 @@ export function auditRows(storage: DurableObjectStorage, limit = 200) {
     });
 }
 
+/** The servers shown as removed. */
+export const removedServers = (storage: DurableObjectStorage) =>
+  storage.sql
+    .exec<{ guild_id: string }>(
+      "SELECT guild_id FROM platform_servers WHERE removed_at IS NOT NULL",
+    )
+    .toArray()
+    .map((row) => row.guild_id);
+
 /** The bot has left: the server shows as removed until a pass lists it again. */
 export function markRemoved(
   storage: DurableObjectStorage,

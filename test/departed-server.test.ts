@@ -2,8 +2,9 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ABSENCE_GRACE_MS } from "../src/core/platform";
 import { TeamLogos, teamLogoPrefix } from "../src/core/team-logos";
-import { guildId, interaction, workshop } from "./helpers";
-import { outbound } from "./setup";
+import { Workshop } from "../src/workshop";
+import { guildId, interaction, namespace, workshop } from "./helpers";
+import { expectLogs, outbound } from "./setup";
 
 const alarmAt = () =>
   runInDurableObject(workshop(), (_, state) => state.storage.getAlarm());
@@ -135,5 +136,79 @@ describe("a server the bot has left", () => {
     const made = emojis.find((emoji) => emoji.name.startsWith(prefix));
     expect(made).toBeDefined();
     expect((await stored())?.emojiId).toBe(made?.id);
+  });
+});
+
+describe("the directory and a server the bot has left", () => {
+  const other = "100000000000000012";
+  const directory = () => namespace().getByName("member-directory");
+  let listed: string[];
+  /** One whole pass over the servers Discord lists. */
+  async function pass() {
+    await directory().bootstrapGuildDirectory();
+    await runInDurableObject(directory(), (_, state) => {
+      state.storage.kv.put("guild-sync", { after: "", next: 0, error: null });
+    });
+    await runDurableObjectAlarm(directory());
+  }
+  beforeEach(async () => {
+    const answer = outbound.getMockImplementation();
+    outbound.mockImplementation(async (input, init) =>
+      String(input).includes("/users/@me/guilds")
+        ? Response.json(listed.map((id) => ({ id, name: "Club", icon: null })))
+        : (answer?.(input, init) ?? Response.json([])),
+    );
+    listed = [guildId, other];
+    await pass();
+    listed = [other];
+    await pass();
+  });
+
+  it("pauses it again after a command reached it", async () => {
+    await workshop().handle(interaction({ data: { name: "sharpen" } }));
+    expect(await flag("absent-since")).toBeUndefined();
+    await pass();
+    expect(await flag("absent-since")).toBeDefined();
+  });
+
+  it("pauses one that was removed before it kept the time", async () => {
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.delete("absent-since");
+    });
+    await pass();
+    expect(await flag("absent-since")).toBeDefined();
+  });
+
+  it("keeps the time it first heard", async () => {
+    const first = await flag("absent-since");
+    vi.setSystemTime(Date.now() + 60_000);
+    await pass();
+    expect(await flag("absent-since")).toBe(first);
+  });
+
+  it("finishes the pass when a server cannot be told, and tells it on the next", async () => {
+    expectLogs("departed_server_not_told");
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.kv.delete("absent-since");
+    });
+    const spy = vi
+      .spyOn(Workshop.prototype, "forgetServer")
+      .mockRejectedValue(new Error("Unreachable"));
+    await pass();
+    spy.mockRestore();
+    expect(
+      await runInDurableObject(directory(), (_, state) =>
+        state.storage.kv.get<{ error: string | null }>("guild-sync"),
+      ),
+    ).toMatchObject({ error: null });
+    expect(await flag("absent-since")).toBeUndefined();
+    await pass();
+    expect(await flag("absent-since")).toBeDefined();
+  });
+
+  it("resumes it as soon as it is listed again", async () => {
+    listed = [guildId, other];
+    await pass();
+    expect(await flag("absent-since")).toBeUndefined();
   });
 });

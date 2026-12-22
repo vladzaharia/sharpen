@@ -166,6 +166,7 @@ import {
   recordOperatorAdmin,
   recordPage,
   recordSummary,
+  removedServers,
   unchangedServers,
 } from "./core/platform";
 import { isReviewGuild } from "./core/review-scope";
@@ -1096,9 +1097,11 @@ export class Workshop extends DurableObject<Env> {
    * scheduled work stops. Everything else stays stored.
    */
   async forgetServer() {
-    this.ctx.storage.kv.delete("server-brand");
-    if (this.ctx.storage.kv.get("absent-since") === undefined)
-      this.ctx.storage.kv.put("absent-since", Date.now());
+    const named = this.ctx.storage.kv.delete("server-brand");
+    // Every pass says it again, so a server that already knows has nothing to do.
+    if (this.ctx.storage.kv.get("absent-since") !== undefined) {
+      if (!named) return;
+    } else this.ctx.storage.kv.put("absent-since", Date.now());
     await this.schedule();
   }
   /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
@@ -1228,6 +1231,7 @@ export class Workshop extends DurableObject<Env> {
         next: Date.now() + (guilds.length === 200 ? 1000 : 6 * 60 * 60 * 1000),
         error: null,
       });
+      if (!more) await this.remindDepartedServers(seen);
     } catch {
       this.ctx.storage.kv.put("guild-sync", {
         ...job,
@@ -1235,6 +1239,27 @@ export class Workshop extends DurableObject<Env> {
         next: Date.now() + 30 * 60 * 1000,
         error: "Server discovery failed.",
       });
+    }
+  }
+
+  /**
+   * Tells every server held as removed, and not listed by the pass just finished, that the bot has left. A command
+   * can reach a server after it was told, and a removal can be older than what the server keeps. The pass is
+   * already stored, so a call that fails waits for the next one.
+   */
+  private async remindDepartedServers(listed: ReadonlySet<string>) {
+    for (const id of removedServers(this.ctx.storage)) {
+      if (listed.has(id) || !isSnowflake(id)) continue;
+      try {
+        await this.env.WORKSHOPS.getByName(id).forgetServer();
+      } catch (error) {
+        console.error(
+          JSON.stringify({
+            event: "departed_server_not_told",
+            error: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
     }
   }
 
