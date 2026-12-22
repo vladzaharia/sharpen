@@ -746,6 +746,40 @@ describe("budget", () => {
     expect(pages().map((call) => call.url)).toEqual([schedule("old").url]);
   });
 
+  it("keeps a small part of the day for each syncing server while the others are busy", async () => {
+    expectLogs("league_budget");
+    const quiet = await server();
+    await warm(quiet);
+    await established(quiet);
+    const busy = await server();
+    const { day } = leagueDay(Date.now());
+    await runInDurableObject(feed(), (_instance, state) => {
+      const sent = [
+        ...Array.from({ length: 13 }, (_, i) => [`busy-${i}`, 150]),
+        [busy, 45],
+      ];
+      for (const [guild, count] of sent) {
+        state.storage.sql.exec(
+          "INSERT INTO servers(guild_id,served_at,synced_at) VALUES (?,?,1)",
+          guild,
+          Date.now(),
+        );
+        state.storage.sql.exec(
+          "INSERT INTO budget(day,guild_id,cls,count) VALUES (?,?,5,?)",
+          day,
+          guild,
+          count,
+        );
+      }
+    });
+    // 1,997 sent, and the last 3 are what the quiet server has left of its part.
+    await feed().request(busy, "busy", schedule("busy"));
+    await feed().request(quiet, "quiet", schedule("quiet", { cls: 1 }));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toEqual([schedule("quiet").url]);
+    expect((await feed().status(quiet)).all.sent).toBe(1998);
+  });
+
   it("counts a server as read from the day after its first successful read", async () => {
     expectLogs("league_budget");
     const guild = await server();
