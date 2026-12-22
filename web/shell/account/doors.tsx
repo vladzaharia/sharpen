@@ -53,12 +53,29 @@ export function ProfileDoor({ app }: { app?: "player" }) {
   );
 }
 
-/** The installed Rally keeps its person in the app: the same page is in its settings. */
-export function AccountPageDoor({ rally }: { rally?: { team?: string } }) {
+/** The installed apps keep their person in the app: the account is in their settings. */
+export function AccountPageDoor({
+  rally,
+  stride,
+}: {
+  rally?: { team?: string };
+  stride?: boolean;
+}) {
   const { guild } = useRoom();
   const search = useSearch({ strict: false });
   const face = <DoorFace sign={<KeyRound />} name="Account" />;
   if (embedded) return null;
+  if (stride && appWindow())
+    return (
+      <Link
+        className={door}
+        to={playerPaths.settings}
+        search={scopedSearch(search, guild, { tab: "account" })}
+        replace
+      >
+        {face}
+      </Link>
+    );
   if (rally && appWindow())
     return rally.team ? (
       <Link
