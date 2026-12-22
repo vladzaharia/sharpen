@@ -125,8 +125,11 @@ async function checkSwitches(context, failures) {
       await trigger(app).click();
       await chooser.getByRole("button", { name: "Theme picker" }).click();
       const dialog = page.getByRole("dialog", { name: "Theme picker" });
-      await dialog.getByRole("radio", { name: "Pride" }).check();
-      await dialog.getByRole("button", { name: "Done" }).click();
+      await dialog.getByRole("radio", { name: "Pride" }).locator("..").click();
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await chooser.waitFor({ state: "detached" });
       await trigger(app).and(page.locator(":focus")).waitFor();
     }
     assert.equal(
@@ -371,7 +374,11 @@ try {
     route.fulfill({ json: { apps: [] } }),
   );
   await page.goto(at("home", "/?from=app"));
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "My account" }).click();
+  await page
+    .getByRole("dialog", { name: "My account" })
+    .getByRole("link", { name: "Account", exact: true })
+    .click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
   const account = page.url();
   await page.getByRole("button", { name: "Theme picker" }).click();
