@@ -115,7 +115,9 @@ describe("saving a theme on the way to an app", () => {
 
   it("answers a posted form with a page that keeps the theme", async () => {
     const response = await save({ "Sec-Fetch-Dest": "document" });
-    expectMoved(response);
+    // No fragment: from this very address it would load nothing.
+    expect(expectMoved(response)).not.toContain("#");
+    expect(response.headers.get("Refresh")).not.toContain("#");
     expect(response.headers.get("Set-Cookie")).toContain("sharpen_theme=pride");
   });
   it("answers the script's post with a redirect", async () => {
