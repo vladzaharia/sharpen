@@ -1,0 +1,123 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { KeyRound, LogOut, Smartphone, Tablet, UserRound } from "lucide-react";
+import type { ReactElement } from "react";
+import { MY_PROFILE } from "../../../src/copy";
+import { appHref, embedded } from "../../client";
+import { accountHref, appWindow } from "../../hosts";
+import { useOwnProfilePath } from "../../own-profile";
+import { playerPaths } from "../../routes";
+import { scopedSearch, useSignOut, useWorkspace } from "../../workspace";
+import { useRoom } from "./context";
+import { usePhoneRows } from "./phone";
+import { deviceName } from "./words";
+
+export const door = "account__door";
+
+/** What a door shows: its sign over its name. */
+export const DoorFace = ({
+  sign,
+  name,
+}: {
+  sign: ReactElement;
+  name: string;
+}) => (
+  <>
+    <span aria-hidden>{sign}</span>
+    {name}
+  </>
+);
+
+export function ProfileDoor({ app }: { app?: "player" }) {
+  const { guild } = useWorkspace();
+  const own = useOwnProfilePath(guild);
+  const search = useSearch({ strict: false });
+  const face = <DoorFace sign={<UserRound />} name={MY_PROFILE} />;
+  if (app || embedded)
+    return (
+      <Link
+        className={door}
+        to={app ? playerPaths.profile : own}
+        search={scopedSearch(search, guild)}
+        replace
+      >
+        {face}
+      </Link>
+    );
+  return (
+    <a
+      className={door}
+      href={appHref(`${playerPaths.profile}?${new URLSearchParams({ guild })}`)}
+    >
+      {face}
+    </a>
+  );
+}
+
+/** The installed Rally keeps its person in the app: the same page is in its settings. */
+export function AccountPageDoor({ rally }: { rally?: { team?: string } }) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const face = <DoorFace sign={<KeyRound />} name="Account" />;
+  if (embedded) return null;
+  if (rally && appWindow())
+    return rally.team ? (
+      <Link
+        className={door}
+        to="/apps/gameday/team/$view"
+        params={{ view: "settings" }}
+        search={scopedSearch(search, guild, {
+          team: rally.team,
+          tab: "account",
+        })}
+        replace
+      >
+        {face}
+      </Link>
+    ) : null;
+  return (
+    <a className={door} href={accountHref(guild)}>
+      {face}
+    </a>
+  );
+}
+
+export function SignOutDoor() {
+  const { pending, signOut } = useSignOut();
+  if (embedded) return null;
+  return (
+    <button
+      type="button"
+      className={door}
+      disabled={pending}
+      onClick={() => void signOut()}
+    >
+      <DoorFace sign={<LogOut />} name="Sign out" />
+    </button>
+  );
+}
+
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+export const thisDevice = () =>
+  deviceName(coarse(), Math.min(innerWidth, innerHeight));
+
+/** Only for something held in the hand, and only with something behind it. */
+export function PhoneDoor({ more = false }: { more?: boolean }) {
+  const room = useRoom();
+  const { some } = usePhoneRows();
+  const held = coarse() || innerWidth < 768 || appWindow();
+  if (!held || !(some || more)) return null;
+  const name = thisDevice();
+  return (
+    <button
+      type="button"
+      className={door}
+      aria-expanded={room.view === "phone"}
+      onClick={() => room.open("phone")}
+    >
+      <DoorFace
+        sign={name === "This tablet" ? <Tablet /> : <Smartphone />}
+        name={name}
+      />
+    </button>
+  );
+}

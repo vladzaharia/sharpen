@@ -16,6 +16,7 @@ import { QueryFailure } from "../dashboard";
 import { HockeySweater } from "../entry-sweater";
 import { accountHref } from "../hosts";
 import { useSignal } from "../offline/signal";
+import { ServerChoice } from "../shell/apps";
 import { Door } from "../shell/door";
 import door from "../shell/door.css?url";
 import { leave } from "../shell/history";
@@ -33,7 +34,6 @@ import {
   useMembershipRefresh,
 } from "../workspace";
 import { AppLinks, ClubProfileLink, useAppDirectory } from "./directory";
-import { ServerChoice } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
 export function Launcher() {

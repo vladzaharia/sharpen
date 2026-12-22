@@ -1,0 +1,72 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { IdCard, Settings } from "lucide-react";
+import { MY_PROFILE } from "../../../src/copy";
+import { officeAccess } from "../../../src/core/office";
+import { embedded, type Server } from "../../client";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { StaffAccount } from "./center";
+import { type TeamPicker, TeamStripes } from "./choices";
+import {
+  AccountPageDoor,
+  DoorFace,
+  door,
+  PhoneDoor,
+  SignOutDoor,
+} from "./doors";
+import { Doors } from "./parts";
+
+function Shown({ page, ...teams }: TeamPicker & { page: string }) {
+  return (
+    <section className="account__shown" aria-labelledby="account-shown">
+      <h2 id="account-shown">Show on {page}</h2>
+      <TeamStripes {...teams} onChoose={(id) => teams.select(id, () => {})} />
+    </section>
+  );
+}
+
+export function OfficeAccount({
+  servers,
+  onSelect,
+  shown,
+  profile,
+}: {
+  servers: readonly Server[];
+  onSelect: (id: string) => void;
+  /** The team a list of the office is narrowed to. */
+  shown?: TeamPicker & { page: string };
+  profile?: string;
+}) {
+  const scope = useWorkspace();
+  const search = useSearch({ strict: false });
+  const kept = scopedSearch(search, scope.guild);
+  return (
+    <StaffAccount servers={servers} onSelect={onSelect}>
+      {() => (
+        <>
+          {shown && <Shown {...shown} />}
+          <Doors>
+            {officeAccess(scope).server && (
+              <Link className={door} to="/settings" replace search={kept}>
+                <DoorFace sign={<Settings />} name="Server settings" />
+              </Link>
+            )}
+            {!embedded && profile && (
+              <Link
+                className={door}
+                to={profile}
+                search={kept}
+                replace
+                preload={false}
+              >
+                <DoorFace sign={<IdCard />} name={MY_PROFILE} />
+              </Link>
+            )}
+            <AccountPageDoor />
+            <SignOutDoor />
+            <PhoneDoor />
+          </Doors>
+        </>
+      )}
+    </StaffAccount>
+  );
+}
