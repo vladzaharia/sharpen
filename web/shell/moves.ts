@@ -16,6 +16,14 @@ export function pageMove(
 export function pageMoves(lastMove: () => Move) {
   if (!CSS.supports("selector(:active-view-transition-type(a))")) return false;
   document.documentElement.classList.add("shell-moves");
+  // A second press skips the move that is running. The router leaves that unanswered, and
+  // the browser would report it as a failure of the page.
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = (update) => {
+    const transition = start(update);
+    transition.ready.catch(() => {});
+    return transition;
+  };
   return {
     types: (change: { pathChanged: boolean }) =>
       pageMove(

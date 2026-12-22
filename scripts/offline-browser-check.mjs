@@ -152,28 +152,45 @@ async function visit(context, url) {
 /** Reload with no network: the page and every built file it asks for must come from the worker. */
 async function startsOffline(page, label) {
   const failed = [];
-  // Only the reloaded page's requests: the reload itself cancels what the last one still loads.
+  // Only the reloaded page's requests. The last one goes on loading until the new one takes its
+  // place, and what it still loads then is cancelled.
   const asked = new WeakSet();
-  const ask = (request) => asked.add(request);
+  let leaving = false;
+  let arrived = false;
+  const ask = (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      leaving = true;
+    if (arrived && new URL(request.url()).pathname.startsWith("/assets/"))
+      asked.add(request);
+  };
+  let built = 0;
+  const arrive = (frame) => {
+    if (leaving && frame === page.mainFrame()) arrived = true;
+  };
   const note = (request) => {
-    if (
-      asked.has(request) &&
-      new URL(request.url()).pathname.startsWith("/assets/")
-    )
-      failed.push(request.url());
+    if (asked.has(request)) failed.push(request.url());
+  };
+  const count = (request) => {
+    if (asked.has(request)) built += 1;
   };
   page.on("request", ask);
+  page.on("framenavigated", arrive);
   page.on("requestfailed", note);
+  page.on("requestfinished", count);
   net.down = true;
   try {
     const response = await page.reload();
     assert.equal(response.fromServiceWorker(), true, `${label}: saved page`);
     await rendered(page);
     assert.deepEqual(failed, [], `${label}: built files`);
+    // A guide reads without any.
+    if (label !== "docs") assert.ok(built > 0, `${label}: no built file seen`);
   } finally {
     net.down = false;
     page.off("request", ask);
+    page.off("framenavigated", arrive);
     page.off("requestfailed", note);
+    page.off("requestfinished", count);
   }
 }
 
@@ -454,9 +471,13 @@ async function people(browser) {
   });
   // The phone app's side of the page: what it is told, and how many caches were left by then.
   const told = [];
-  await context.exposeFunction("phoneApp", (message) =>
-    told.push(JSON.parse(message)),
-  );
+  // How often it was told that the server has confirmed somebody.
+  let confirmed = 0;
+  await context.exposeFunction("phoneApp", (text) => {
+    const message = JSON.parse(text);
+    if (message.action === "confirmed") confirmed++;
+    else told.push(message);
+  });
   await context.addInitScript(() => {
     window.sharpenDevice = {
       async postMessage(message) {
@@ -540,7 +561,7 @@ async function people(browser) {
     );
     if (url !== home) {
       net.api = usual;
-      await paused.getByRole("button", { name: "Retry" }).click();
+      await paused.getByRole("button", { name: "Try again" }).click();
       await paused.getByText("Ice Hogs").first().waitFor();
     }
     await paused.close();
@@ -559,6 +580,10 @@ async function people(browser) {
   }
   net.down = false;
   assert.deepEqual(told, [], "a start without a network clears nothing");
+  assert.ok(
+    confirmed,
+    "the phone app knows that the first person is confirmed",
+  );
 
   const leaving = await context.newPage();
   await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
@@ -578,10 +603,11 @@ async function people(browser) {
   net.down = true;
   const early = await context.newPage();
   await early.goto(home);
-  await early.getByRole("button", { name: "Retry" }).waitFor();
+  await early.getByRole("button", { name: "Try again" }).waitFor();
   assert.equal(await early.evaluate(() => window.drawn), false);
   await early.close();
   assert.deepEqual(told, [], "nobody else is confirmed yet");
+  confirmed = 0;
   net.down = false;
   net.api = await playerApi((text) =>
     text
@@ -595,11 +621,17 @@ async function people(browser) {
   assert.equal((await next.locator("#root").textContent()).trim(), "");
   assert.deepEqual(await kept(next), { answers: [], holder: null });
   assert.equal(told.length, 1, "the picture stays until the phone app answers");
+  assert.equal(
+    confirmed,
+    0,
+    "nobody is confirmed before the phone app is empty",
+  );
   await next.getByText("Otters").first().waitFor();
   assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
   assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
   assert.deepEqual(told, [{ action: "clear", otherPerson: true, left: 0 }]);
+  assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
   net.overrides.clear();
   await context.close();
@@ -821,13 +853,19 @@ async function failedInstall(browser) {
   const { context, page, source, files, cache } = await installed(browser);
   net.overrides.set("/sw-player.js", {
     type: "text/javascript",
-    body: `${source}\n//again`,
+    // Another version, so its cache starts empty and the file has to be asked for.
+    body: source.replace(/version:"[^"]+"/, 'version:"again"'),
   });
   net.overrides.set("/asset-guard.js", {
     status: 404,
     type: "text/plain",
     body: "",
   });
+  // A file that is already saved and compares right is not asked for again.
+  await page.evaluate(
+    async (name) => (await caches.open(name)).delete("/asset-guard.js"),
+    cache,
+  );
   const states = page.evaluate(
     () =>
       new Promise((resolve) => {
@@ -846,7 +884,7 @@ async function failedInstall(browser) {
   net.overrides.clear();
   assert.equal(
     await size(page, cache),
-    files.length + 1,
+    files.length,
     "a failed install keeps the files in use",
   );
   await context.close();
@@ -969,13 +1007,16 @@ async function wrongBytes(browser) {
   const page = await context.newPage();
   net.overrides.set(path, other);
   await page.goto(at("stride"));
-  await until(page, async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    return !registration?.installing && !registration?.active;
-  });
-  await page.waitForTimeout(1000);
+  // A cache and no registration: an install ran and was given up.
+  await until(
+    page,
+    async () =>
+      (await caches.keys()).length > 0 &&
+      !(await navigator.serviceWorker.getRegistration()),
+  );
   assert.equal(await registrations(page), 0, "nothing installs");
-  assert.deepEqual(await cacheNames(page), []);
+  const [partial] = await cacheNames(page);
+  assert.equal(await savedText(page, partial, path), undefined);
   net.overrides.clear();
   await context.close();
 
@@ -992,7 +1033,6 @@ async function wrongBytes(browser) {
   );
   await later.page.reload();
   await settled(later.page);
-  await later.page.waitForTimeout(1000);
   assert.equal(
     await savedText(later.page, later.cache, path),
     undefined,
@@ -1104,7 +1144,7 @@ async function foreignPages(browser) {
     net.overrides.set(new URL(page.url()).pathname, html(PORTAL));
     await page.reload();
     await page.getByText("Sign in to this network").waitFor();
-    await page.waitForTimeout(1000);
+    await settled(page);
     assert.equal(
       await page.evaluate(async () => {
         for (const name of await caches.keys()) {
@@ -1171,7 +1211,7 @@ async function fullStorage(browser) {
     "picture",
   );
   await page.reload();
-  await page.waitForTimeout(1500);
+  await settled(page);
   assert.equal(await guide(), true, "a visit keeps the saved guide");
   net.overrides.clear();
   await context.close();
@@ -1188,9 +1228,14 @@ async function unreachablePage(browser) {
     body: "",
   });
   net.minimum = "99";
+  const unreachable = page.waitForResponse(
+    (response) =>
+      response.status() === 503 &&
+      response.request().resourceType() === "fetch",
+  );
   await page.reload();
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(1000);
+  await unreachable;
+  await settled(page);
   assert.equal(loads, 1, "no reload without the current page");
   assert.equal(await size(page, cache), files.length + 1);
   assert.equal(await registrations(page), 1);
@@ -1207,7 +1252,7 @@ async function hangingPage(browser) {
     path === "/" && request.headers["sec-fetch-mode"] !== "navigate";
   await page.reload();
   await page
-    .getByRole("button", { name: "Retry" })
+    .getByRole("button", { name: "Try again" })
     .first()
     .waitFor({ timeout: 15_000 });
   assert.equal(await registrations(page), 1);

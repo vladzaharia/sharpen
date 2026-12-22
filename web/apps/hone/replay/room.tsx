@@ -9,6 +9,7 @@ import {
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { filmClock } from "../../../../src/team/film-facts";
+import { PageBack } from "../../../shell/back";
 import { Task } from "../../../shell/side";
 import { useTop } from "../../../shell/stage";
 import { FilmStyles } from "../film/styles";
@@ -189,14 +190,16 @@ export function Frame({
             ) : (
               <div className="hone-room__name-press">{name}</div>
             )}
-            <button
-              type="button"
-              className="hone-room__name-up"
-              aria-label="Back to Hone+"
-              onClick={heading.back}
-            >
-              <ChevronLeft aria-hidden />
-            </button>
+            <PageBack onBack={heading.back}>
+              <button
+                type="button"
+                className="hone-room__name-up"
+                aria-label="Back to Hone+"
+                onClick={heading.back}
+              >
+                <ChevronLeft aria-hidden />
+              </button>
+            </PageBack>
           </div>
           {choosing && <Games heading={heading} close={() => choose(false)} />}
         </>

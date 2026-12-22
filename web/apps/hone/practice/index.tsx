@@ -11,6 +11,7 @@ import { guidedSession } from "../../../../src/team/coaching/lesson-links";
 import type { PracticeChange } from "../../../../src/team/coaching/practice-api";
 import { previewDrill } from "../../../../src/training/practice";
 import { quickSessions } from "../../../../src/training/sessions";
+import { PageBack } from "../../../shell/back";
 import type { Visit } from "../data";
 import { IceSkills } from "../learn/ice";
 import { stopPlayback } from "../lesson";
@@ -296,7 +297,13 @@ function Workspace(props: Props) {
       if ("preset" in page) {
         if (!session)
           return (
-            <Empty action={<Button onClick={back}>Back</Button>}>
+            <Empty
+              action={
+                <PageBack onBack={back}>
+                  <Button onClick={back}>Back</Button>
+                </PageBack>
+              }
+            >
               Session unavailable.
             </Empty>
           );

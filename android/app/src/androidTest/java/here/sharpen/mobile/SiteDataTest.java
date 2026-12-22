@@ -181,6 +181,18 @@ public class SiteDataTest {
         assertTrue(page("return found();").getBoolean("database"));
     }
 
+    /** Rally with Teams off syncs no plan: this is how its owed clear ends. */
+    @Test public void anOwedClearEndsWhenThePageSaysWhoIsConfirmed() throws Exception {
+        CompletableFuture<Void> failed = SiteData.clear(shell, "not a script (");
+        assertThrows(ExecutionException.class, () -> failed.get(15, TimeUnit.SECONDS));
+        assertTrue(page("""
+                const reply = new Promise(done => window.sharpenDevice.onmessage = e => done(JSON.parse(e.data)));
+                window.sharpenDevice.postMessage(JSON.stringify({v: 1, id: 'confirmed-1', action: 'confirmed'}));
+                return {ok: (await reply).ok};
+                """).getBoolean("ok"));
+        assertFalse(SiteData.owed(shell));
+    }
+
     @Test public void aScriptThatDoesNotRunLeavesTheClearOwed() throws Exception {
         CompletableFuture<Void> clear = SiteData.clear(shell, "not a script (");
         assertThrows(ExecutionException.class, () -> clear.get(15, TimeUnit.SECONDS));

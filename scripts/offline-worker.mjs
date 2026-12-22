@@ -26,6 +26,23 @@ const ICON_FOLDERS = {
   rinks: "launcher",
   docs: "launcher",
 };
+/** What a saved file is given out as. A kind that is not here fails the build. */
+const TYPES = {
+  css: "text/css; charset=utf-8",
+  jpg: "image/jpeg",
+  js: "text/javascript; charset=utf-8",
+  json: "application/json",
+  png: "image/png",
+  svg: "image/svg+xml",
+  txt: "text/plain; charset=utf-8",
+  webp: "image/webp",
+  woff2: "font/woff2",
+};
+const typeOf = (path) => {
+  const type = TYPES[path.slice(path.lastIndexOf(".") + 1)];
+  if (!type) throw new Error(`No content type for ${path}.`);
+  return type;
+};
 /** Every docs page has it, and no app page does. */
 const DOCS_MARK = "data-sharpen-ui";
 const BUILT = /\/assets\/[^"'\s()<>?#\\]+/g;
@@ -106,8 +123,11 @@ function startFile(html) {
   return found[1];
 }
 
-/** One app's list and the hash that names it. `bundle` is the client build's output. */
-export function offlineList(app, bundle, publicDir) {
+/**
+ * One app's list and the hash that names it. `bundle` is the client build's output; `pages` are the
+ * hashes the server builds each guide's policy from.
+ */
+export function offlineList(app, bundle, publicDir, pages) {
   const built =
     app === "docs"
       ? { files: [], code: "", rinks: false }
@@ -118,7 +138,10 @@ export function offlineList(app, bundle, publicDir) {
     ...publicFiles(publicDir, `app-icons/${ICON_FOLDERS[app]}`, (name) =>
       name.endsWith(".svg"),
     ),
-    ...(app === "docs" ? [] : ["/asset-guard.js"]),
+    ...(app === "docs"
+      ? // The style sheets that guides share.
+        new Set(Object.values(pages ?? {}).flatMap(({ sheet }) => sheet ?? []))
+      : ["/asset-guard.js"]),
     ...["ring-icons", "entry"]
       .filter((folder) => built.code.includes(`/${folder}/`))
       .flatMap((folder) => publicFiles(publicDir, folder)),
@@ -147,6 +170,10 @@ export function offlineList(app, bundle, publicDir) {
         path,
         createHash("sha256").update(content(path)).digest("hex"),
       ]),
+    ),
+    ...(app === "docs" && pages && { pages }),
+    types: Object.fromEntries(
+      [...files, ...media].map((path) => [path, typeOf(path)]),
     ),
     mark:
       app === "docs"
@@ -194,11 +221,15 @@ export function offlineWorkers() {
     generateBundle: {
       order: "post",
       async handler(_, bundle) {
+        const guides = JSON.parse(
+          readFileSync(join(root, "web/generated/docs.json"), "utf8"),
+        ).csp;
         for (const app of [...Object.keys(APP_SOURCES), "docs"]) {
           const { bytes, mediaBytes, ...config } = offlineList(
             app,
             bundle,
             publicDir,
+            guides,
           );
           this.info(
             `offline ${app}: ${config.files.length} files, ${size(bytes)} compressed; ${size(mediaBytes)} of rink pictures after`,
@@ -210,6 +241,22 @@ export function offlineWorkers() {
           });
         }
       },
+    },
+  };
+}
+
+/** The development server saves nothing: a page finds a worker there that does nothing. */
+export function idleWorkers() {
+  return {
+    name: "idle-workers",
+    apply: "serve",
+    configureServer({ middlewares }) {
+      middlewares.use((request, response, next) => {
+        if (!/^\/sw-[a-z]+\.js(\?|$)/.test(request.url ?? "")) return next();
+        response.setHeader("Content-Type", "text/javascript");
+        response.setHeader("Cache-Control", "no-store");
+        response.end();
+      });
     },
   };
 }

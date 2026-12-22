@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileChooser } from "../file-chooser.mjs";
 import { button, checkLayout, focused } from "./shared.mjs";
 
 const demo = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
@@ -9,10 +10,7 @@ const roster = (name, data = "name,number\nSam,12\nAlex,8") => ({
 });
 
 async function choose(page, trigger, files) {
-  const [picker] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    trigger.press("Space"),
-  ]);
+  const picker = await fileChooser(page, () => trigger.press("Space"));
   await picker.setFiles(files);
 }
 

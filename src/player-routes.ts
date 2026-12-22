@@ -44,7 +44,13 @@ export async function playerRoute(
   for (const [key, value] of url.searchParams)
     if (key !== "guild" && key !== "id") params[key] = value;
   if (read.id !== undefined) params.id = read.id;
-  // A refusal while Teams is off is thrown by the Workshop, as for the other web reads.
+  // Skates and ice need no team. A refusal the Workshop throws has no code, so the rest ask first.
+  const teamless =
+    read.view === "ice" ||
+    read.view === "sharpening" ||
+    (read.view === "schedule" && params.types === "sharpening");
+  const off = teamless ? null : await workshop.teamRefusal();
+  if (off) return jsonError(off, 403, "teams-off");
   const view = await workshop.player(actor, read.view, params);
   if (!view)
     return jsonError(

@@ -142,11 +142,14 @@
     overflow: auto;
     overscroll-behavior: contain;
     margin-block-start: calc(var(--rise) * -1);
-    padding: calc(var(--rise) + 14px) var(--layer-end)
-      calc(20px + var(--receipt, 0px)) var(--layer-start);
-    scroll-padding-block: calc(var(--rise) + 14px)
-      calc(20px + var(--receipt, 0px));
+    padding: calc(var(--rise) + 14px) var(--layer-end) 20px var(--layer-start);
+    scroll-padding-block: calc(var(--rise) + 14px) 20px;
     overflow-wrap: anywhere;
+  }
+  /* With no buttons to stand on, a receipt covers the end of the body. */
+  .layer-body:where(:not(:has(~ .layer-footer))) {
+    padding-block-end: calc(20px + var(--receipt, 0px));
+    scroll-padding-block-end: calc(20px + var(--receipt, 0px));
   }
   .layer-body:empty {
     display: none;
@@ -162,6 +165,8 @@
   }
   .layer-footer {
     flex: none;
+    /* Where a receipt has to stand on the body, nothing lies under it. */
+    margin-block-start: var(--receipt, 0px);
     display: flex;
     flex-wrap: wrap;
     gap: 10px;

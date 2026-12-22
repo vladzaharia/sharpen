@@ -330,7 +330,7 @@ export async function checkKeyboardDraft(page, receipt) {
             parseFloat(style.lineHeight),
           focused: document.activeElement === field && visible(field),
           receiptRoom:
-            frame.top >= top + 48 ||
+            panel.top >= top + 48 ||
             ((innerHeight <= 101 || innerWidth >= 960) && panel.left >= 48),
           aboveKeyboard: Math.abs(frame.bottom - bottom) < 1,
           anchoring: CSS.supports("overflow-anchor", "none")
@@ -358,7 +358,10 @@ export async function checkKeyboardDraft(page, receipt) {
       "Keep the active line in view",
     );
     // Room beside the panel matters when there is a receipt to put there.
-    assert.ok(layout.aboveKeyboard && (!receipt || layout.receiptRoom));
+    assert.ok(
+      layout.aboveKeyboard && (!receipt || layout.receiptRoom),
+      "Keep the panel above the keyboard and clear of the receipt",
+    );
     if (height <= 101) {
       assert.ok(
         layout.ring && layout.lines >= 1,

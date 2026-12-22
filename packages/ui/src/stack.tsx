@@ -105,7 +105,10 @@ export function Block({
     >
       <div className="ui-stack__field">
         <div className="ui-stack__inside">
-          <Heading {...stripProps(form, { art: line.art, paint, quiet, last })}>
+          <Heading
+            {...stripProps(form, { art: line.art, paint, quiet, last })}
+            data-night={covered ? "" : undefined}
+          >
             {only || !press ? (
               <span className="ui-strip__press" id={own} tabIndex={-1}>
                 {words}

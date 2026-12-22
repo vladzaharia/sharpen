@@ -22,6 +22,7 @@ import {
   serverIcon,
   teamImage,
 } from "./browser-media.mjs";
+import { fileChooser } from "./file-chooser.mjs";
 import { game } from "./gameday-fixture.mjs";
 import { checkMySignIn, mockAccount } from "./my-sign-in-check.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
@@ -2593,19 +2594,17 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles-no-link");
-        const [replacement] = await Promise.all([
-          page.waitForEvent("filechooser"),
+        const replacement = await fileChooser(page, () =>
           tileDialog.getByText("Replace", { exact: true }).click(),
-        ]);
+        );
         await replacement.setFiles([]);
         assert.equal(
           await tileDialog.getByRole("radio", { name: "Uploaded" }).isChecked(),
           true,
         );
-        const [invalid] = await Promise.all([
-          page.waitForEvent("filechooser"),
+        const invalid = await fileChooser(page, () =>
           tileDialog.getByText("Replace", { exact: true }).click(),
-        ]);
+        );
         await invalid.setFiles({
           name: "sample.txt",
           mimeType: "text/plain",

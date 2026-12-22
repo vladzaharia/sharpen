@@ -1,4 +1,4 @@
-import { QueryObserver } from "@tanstack/react-query";
+import { notifyManager, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerGameRow } from "../../src/player/views";
 import {
@@ -9,7 +9,9 @@ import {
   scheduleQuery,
 } from "../apps/player/api";
 import { ApiError, profileQuery, request, serversQuery } from "../client";
+import { REMOUNT } from "../query-client";
 import { fill, type Get } from "./fill";
+import { createPerson } from "./person";
 import { testPhone } from "./test-phone";
 
 vi.hoisted(() => {
@@ -392,6 +394,36 @@ describe("what was read", () => {
     expect(app.offline.signal.get().on).toBe(true);
   });
 
+  it("asks for the page now in view, not for the copy left behind", async () => {
+    const app = await open();
+    server.reach = "down";
+    void app.home.refetch();
+    await tick(1);
+    app.close();
+    const stop = app.game.subscribe(() => {});
+    server.reach = "up";
+    server.asked = [];
+    await expect(app.offline.retry()).resolves.toBe(true);
+    expect(server.asked).toEqual(["/api/player/games/g1"]);
+    stop();
+  });
+
+  it("goes on asking by itself when one turn had nothing to ask for", async () => {
+    const app = await open();
+    server.reach = "down";
+    void app.home.refetch();
+    await tick(1);
+    app.close();
+    await tick(15_000);
+    server.reach = "up";
+    // Nothing on this page asks by being opened.
+    app.game.setOptions({ ...app.game.options, staleTime: Infinity });
+    const stop = app.game.subscribe(() => {});
+    await tick(15_000);
+    expect(app.offline.signal.get().on).toBe(true);
+    stop();
+  });
+
   it("never brings back an old copy for a change the person just made", async () => {
     const app = await open();
     server.title = "second";
@@ -443,6 +475,41 @@ describe("what was read", () => {
     });
     phone.marker = "marker-of-b";
     expect((await both()).saved.data).toBeNull();
+  });
+
+  it.each([
+    ["a phone that has its person", false],
+    ["a first start", true],
+  ])(
+    "draws an online start of %s without waiting for a database that hangs",
+    async (_, first) => {
+      (await open()).close();
+      if (first) phone.notes.clear();
+      phone.stuck = new Promise<never>(() => {});
+      phone.emptied = phone.stuck;
+      const app = await open();
+      expect(drawn(app.servers).data).toBeDefined();
+      expect(drawn(app.profile).data).toBeDefined();
+      expect(spot(app)).toBe("first");
+      expect(drawn(app.game).data).toBeDefined();
+    },
+  );
+
+  it("waits once for a database that hangs, not once for each read", async () => {
+    (await open()).close();
+    phone.stuck = new Promise<never>(() => {});
+    server.reach = "down";
+    const tab = phone.tab();
+    const first = look(tab, serversQuery(true));
+    const stop = first.subscribe(() => {});
+    await tick(1_600);
+    expect(drawn(first).status).toBe("error");
+    const next = look(tab, homeQuery(ICE));
+    const end = next.subscribe(() => {});
+    await tick(1);
+    expect(drawn(next).status).toBe("error");
+    stop();
+    end();
   });
 
   it("does nothing, and breaks nothing, where the browser keeps nothing", async () => {
@@ -503,6 +570,15 @@ describe("the end of a copy", () => {
     void app.profile.refetch();
     await tick(2_000);
     expect(drawn(app.profile).data).toBeUndefined();
+  });
+
+  it("comes for a page that is left open and never returned to", async () => {
+    const app = await open();
+    server.reach = "down";
+    // A day after the game's end.
+    await tick(7_200_000 + DAY + 1_000);
+    expect(drawn(app.game).data).toBeUndefined();
+    expect(spot(app)).toBe("first");
   });
 
   it("comes for an open page whose clock is turned back", async () => {
@@ -568,6 +644,41 @@ describe("the end of a copy", () => {
     const app = await open();
     expect(app.game.getCurrentResult().data).toBeUndefined();
     expect(spot(app)).toBe("first");
+  });
+});
+
+describe("a page that failed", () => {
+  it.each([
+    ["stays while the app asks again by itself", false, "error"],
+    ["loads when somebody asks again", true, "pending"],
+  ] as const)("%s", async (_, acting, status) => {
+    server.reach = "down";
+    const app = await open();
+    await tick(2_000);
+    expect(drawn(app.home).status).toBe("error");
+    server.reach = "hanging";
+    phone.acting = acting;
+    void app.home.refetch();
+    await tick(1);
+    expect(drawn(app.home)).toMatchObject({ status, fetchStatus: "fetching" });
+    server.reach = "up";
+    void app.home.refetch({ cancelRefetch: true });
+    await tick(60_000);
+    expect(spot(app)).toBe("first");
+  });
+
+  it("asks anew once it was emptied", async () => {
+    server.refusals.set("/api/player", () => refuse(401));
+    const app = await open();
+    expect(drawn(app.home).status).toBe("error");
+    server.reach = "hanging";
+    app.client
+      .getQueryCache()
+      .find(homeQuery(ICE) as never)
+      ?.reset();
+    void app.home.refetch();
+    await tick(1);
+    expect(drawn(app.home).status).toBe("pending");
   });
 });
 
@@ -806,6 +917,66 @@ describe("the way out", () => {
     next.close();
   });
 
+  it("the phone app is told once who is confirmed, plan or no plan", async () => {
+    const app = await open();
+    void app.profile.refetch();
+    await tick(1);
+    const profile = look(app.tab, profileQuery(MAPLE));
+    const stop = profile.subscribe(() => {});
+    await tick(1);
+    expect(phone.told).toEqual([""]);
+    stop();
+    app.close();
+  });
+
+  it("the phone app is told only after what was the other person's is gone", async () => {
+    (await open()).close();
+    phone.told.length = 0;
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    phone.onDevice = slowly(8_000);
+    const next = await open();
+    await tick(5_000);
+    expect(phone.told).toEqual([]);
+    await tick(4_000);
+    expect(phone.told).toEqual(["files,device"]);
+    next.close();
+  });
+
+  it("the phone app is told nothing while a removal has not finished", async () => {
+    let done = () => {};
+    phone.emptied = new Promise<void>((resolve) => (done = resolve));
+    const app = await open();
+    await tick(20_000);
+    expect(phone.told).toEqual([]);
+    done();
+    await tick(1);
+    expect(phone.told).toHaveLength(1);
+    app.close();
+  });
+
+  it("the phone app is told nothing after a removal that failed", async () => {
+    (await open()).close();
+    phone.told.length = 0;
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    const failure = Promise.reject(new Error("The queue would not empty."));
+    failure.catch(() => {});
+    phone.emptied = failure;
+    const next = await open();
+    await tick(5_000);
+    expect(next.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
+    expect(phone.told).toEqual([]);
+    next.close();
+  });
+
+  it("the phone app is told nothing when nobody is confirmed", async () => {
+    server.refusals.set("/api/profile", () => refuse(401));
+    const app = await open();
+    expect(phone.told).toEqual([]);
+    app.close();
+  });
+
   it("a clear that is still owed goes again before anybody is shown", async () => {
     const asked: boolean[] = [];
     phone.owed = (kept) => {
@@ -949,6 +1120,7 @@ describe("the way out", () => {
     await tick(1);
     expect(app.offline.cover.get()).toBe(false);
     expect(phone.left).toBe(1);
+    await tick(REMOUNT);
     expect(spot(app)).toBe("of the second person");
   });
 
@@ -1045,6 +1217,98 @@ describe("the way out", () => {
     },
   );
 
+  /** Like Rally's game, it keeps nothing and never goes through the store's `answer`. */
+  const unsaved = {
+    queryKey: ["workshop", ICE, "rally-game", "g1"],
+    queryFn: async () => (await request(`/api/player?guild=${ICE}`)).json(),
+  };
+
+  it.each([
+    ["a kept read", homeQuery(ICE), "/api/player"],
+    ["a read that keeps nothing", unsaved, "/api/player"],
+  ])(
+    "%s asked without a marker is never drawn under the next person",
+    async (_, read, path) => {
+      phone.marker = undefined;
+      server.title = "of the first person";
+      const late = later<Response>();
+      const lateProfile = later<Response>();
+      const old = Response.json(
+        reply(new URL(`https://x.example${path}?guild=${ICE}`)),
+      );
+      const fallback = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+      const held = new Map([
+        [path, late.promise],
+        ["/api/profile", lateProfile.promise],
+      ]);
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const { pathname } = new URL(String(input));
+        const answer = held.get(pathname);
+        held.delete(pathname);
+        return answer ?? fallback(input, init);
+      });
+      const tab = phone.tab();
+      const profile = look(tab, profileQuery(ICE));
+      const seen: string[] = [];
+      const watched = look(tab, read);
+      const stops = [
+        profile.subscribe(() => {}),
+        // Heard as a screen hears it: after the turn, with what there is by then.
+        watched.subscribe(
+          notifyManager.batchCalls(() => {
+            if (!tab.offline.cover.get())
+              seen.push(JSON.stringify(drawn(watched).data ?? null));
+          }),
+        ),
+      ];
+      await tick(1);
+      phone.marker = "marker-of-b";
+      server.person = LEE;
+      server.title = "of the second person";
+      late.resolve(old);
+      await tick(REMOUNT);
+      expect(seen.join()).not.toContain("of the first person");
+      expect(JSON.stringify(drawn(watched).data)).toContain(
+        "of the second person",
+      );
+      for (const stop of stops) stop();
+    },
+  );
+
+  it("a first visit without a marker asks for each read one extra time", async () => {
+    phone.marker = undefined;
+    const fallback = vi.mocked(fetch).getMockImplementation() as typeof fetch;
+    // Every read is on its way before the first answer brings the cookie.
+    const cookie = later<void>();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const answer = await fallback(input, init);
+      await cookie.promise;
+      phone.marker = "marker-of-a";
+      return answer;
+    });
+    const tab = phone.tab();
+    const stops = [
+      serversQuery(true),
+      profileQuery(ICE),
+      homeQuery(ICE),
+      gameQuery(ICE, "g1"),
+      {
+        queryKey: ["workshop", ICE, "rally-game", "g2"],
+        queryFn: async () =>
+          (await request(`/api/player/games/g2?guild=${ICE}`)).json(),
+      },
+    ].map((read) => look(tab, read).subscribe(() => {}));
+    await tick(1);
+    cookie.resolve();
+    await tick(REMOUNT);
+    await tick(60_000);
+    const times = new Map<string, number>();
+    for (const path of server.asked)
+      times.set(path, (times.get(path) ?? 0) + 1);
+    expect([...times.values()]).toEqual([2, 2, 2, 2, 2]);
+    for (const stop of stops) stop();
+  });
+
   it("an answer for the last session is not shown in this one", async () => {
     const app = await open();
     const late = later<Response>();
@@ -1058,7 +1322,7 @@ describe("the way out", () => {
     server.person = LEE;
     server.title = "of the second person";
     late.resolve(answer);
-    await tick(1);
+    await tick(REMOUNT);
     expect(spot(app)).toBe("of the second person");
   });
 
@@ -1120,6 +1384,66 @@ describe("the way out", () => {
     );
   });
 
+  it("a game kept before the teams were listed goes when its team is not listed", async () => {
+    const tab = phone.tab();
+    const stops = [
+      look(tab, profileQuery(ICE)),
+      look(tab, gameQuery(ICE, "g1")),
+    ].map((read) => read.subscribe(() => {}));
+    await tick(1);
+    for (const stop of stops) stop();
+    expect(keys()).toContainEqual([ICE, "player", "game", "g1"]);
+    server.teams = ["purple"];
+    (await open(phone.tab(), ICE, false)).close();
+    expect(keys()).not.toContainEqual([ICE, "player", "game", "g1"]);
+  });
+
+  it("a game still on its way when the teams are first listed is kept only for a listed team", async () => {
+    for (const [teams, listed] of [
+      [["blue"], true],
+      [["purple"], false],
+    ] as const) {
+      phone = testPhone();
+      server.teams = [...teams];
+      const held = later<Response>();
+      server.refusals.set("/api/player/games/g1", () => held.promise as never);
+      const tab = phone.tab();
+      const stops = [
+        look(tab, profileQuery(ICE)),
+        look(tab, gameQuery(ICE, "g1")),
+        look(tab, homeQuery(ICE)),
+      ].map((read) => read.subscribe(() => {}));
+      await tick(1);
+      expect(keys()).toContainEqual([ICE, "player", "home"]);
+      const game = reply(new URL(`https://x/api/player/games/g1?guild=${ICE}`));
+      server.refusals.clear();
+      held.resolve(Response.json(game));
+      await tick(1);
+      expect(
+        keys().some((key) => key.at(-1) === "g1"),
+        `${teams}`,
+      ).toBe(listed);
+      for (const stop of stops) stop();
+    }
+  });
+
+  it("a late profile answer leaves what the next person queued", async () => {
+    const held = later<Response>();
+    server.refusals.set("/api/profile", () => held.promise as never);
+    const stop = look(phone.tab(), profileQuery(ICE)).subscribe(() => {});
+    await tick(1);
+    phone.marker = "marker-of-b";
+    const theirs = { server: ICE, team: "blue", who: LEE };
+    phone.queue.push(theirs);
+    const late = reply(new URL(`https://x/api/profile?guild=${ICE}`));
+    server.refusals.clear();
+    server.person = LEE;
+    held.resolve(Response.json(late));
+    await tick(1);
+    expect(phone.queue).toEqual([theirs]);
+    stop();
+  });
+
   it("a team the person is no longer on takes all that holds its data", async () => {
     const app = await open();
     const other = look(app.tab, gameQuery(ICE, "purple1"));
@@ -1141,6 +1465,28 @@ describe("the way out", () => {
     expect(phone.queue).toHaveLength(3);
     next.close();
   });
+
+  it.each(["not-member", "not-captain"])(
+    "a person who is not confirmed takes nobody's changes when refused with %s",
+    async (code) => {
+      // Somebody else's session ended with changes waiting.
+      (await open()).close();
+      waiting();
+      phone.marker = "marker-of-b";
+      server.person = LEE;
+      for (const path of [
+        "/api/profile",
+        "/api/player",
+        "/api/player/games/g1",
+      ])
+        server.refusals.set(path, () => refuse(403, "No.", code));
+      const app = await open();
+      await tick(1);
+      expect(drawn(app.profile).data).toBeUndefined();
+      expect(phone.queue).toHaveLength(3);
+      app.close();
+    },
+  );
 
   it("a lost server takes its own answers and changes along", async () => {
     const app = await open();
@@ -1445,4 +1791,62 @@ it("an error of ours is told apart from any other", async () => {
   for (const status of [403, 404])
     expect(app.offline.isLost(denial(status))).toBe(false);
   expect(app.offline.isLost(new TypeError("Failed to fetch"))).toBe(false);
+});
+
+describe("what else is on the phone", () => {
+  it("a read that keeps nothing is enough to notice another session", async () => {
+    const app = await open();
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    await app.client.fetchQuery({ queryKey: ["plain"], queryFn: () => 1 });
+    await tick(REMOUNT);
+    expect(drawn(app.profile).data).toMatchObject({
+      profile: { discord_id: LEE },
+    });
+    app.close();
+  });
+
+  it("whose changes wait stays noted when an earlier person is forgotten", () => {
+    const notes = new Map<string, string>();
+    const person = createPerson({
+      notes: () => ({
+        getItem: (name) => notes.get(name) ?? null,
+        setItem: (name, value) => void notes.set(name, value),
+        removeItem: (name) => void notes.delete(name),
+      }),
+      marker: () => "marker-of-b",
+      now: () => Date.now(),
+    });
+    person.confirm(KIM, "marker-of-a");
+    const earlier = person.sender();
+    person.confirm(LEE, "marker-of-b");
+    person.forgetSender(earlier);
+    person.forget();
+    expect(person.isOther(KIM)).toBe(true);
+  });
+
+  it("an answer that ended and is on no page goes on the way back", async () => {
+    const app = await open();
+    app.close();
+    app.client.clear();
+    expect(keys()).toContainEqual([ICE, "player", "game", "g1"]);
+    vi.setSystemTime(START + 2 * DAY);
+    phone.returned();
+    await tick(1);
+    expect(keys()).not.toContainEqual([ICE, "player", "game", "g1"]);
+  });
+
+  it("an answer written while another tab signed out does not stay", async () => {
+    const other = phone.tab();
+    const app = await open(phone.tab(), ICE, false);
+    phone.onPut = () => {
+      phone.onPut = () => undefined;
+      return other.offline.signedOut();
+    };
+    const stop = look(app.tab, gameQuery(ICE, "g1")).subscribe(() => {});
+    await tick(1);
+    expect(phone.records()).toEqual([]);
+    stop();
+    app.close();
+  });
 });

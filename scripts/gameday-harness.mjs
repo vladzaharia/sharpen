@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
+import { toPlace } from "./account-controls.mjs";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 import { mockAccount } from "./my-sign-in-check.mjs";
 
+export { toPlace } from "./account-controls.mjs";
 export { game, logo, now, people, slots } from "./gameday-fixture.mjs";
 
 export const origin =
@@ -1191,14 +1193,17 @@ export const guide = async (t, name) => {
   for (const word of FORBIDDEN)
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
-/** A place of the app: in the side, or through Everything where only the bar stands. */
-export async function toPlace(page, name) {
-  const link = page.getByRole("link", { name, exact: true });
-  if (!(await link.first().isVisible()))
-    await page.getByRole("button", { name: "Everything", exact: true }).click();
-  await link.first().click();
-}
 
+// Where an element stands on the page, however far the page or a column of the
+// frame has scrolled.
+export const placed = (locator) =>
+  locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    let scrolled = 0;
+    for (let up = element.parentElement; up; up = up.parentElement)
+      scrolled += up.scrollTop;
+    return { x, y: y + scrolled, width, height };
+  });
 export const shot = async (t, name) => {
   await guide(t, name);
   await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });

@@ -201,10 +201,11 @@ async function subs(h, size) {
   await reopen(t, `${h.url("/team/subs")}&team=t2`);
   await page.getByText(/earlier changes/i).waitFor();
   await sub("Remy").waitFor();
-  // Other people’s changes leave the device; the unnamed one stays.
+  // Other people’s changes are never sent. A read leaves them on the device:
+  // only the confirmed profile removes them, and this page confirms nobody.
   assert.deepEqual(
-    (await stored(page, 1)).map((row) => row.opId),
-    [others[0].opId],
+    (await stored(page, 3)).map((row) => row.opId).sort(),
+    others.map((row) => row.opId).sort(),
   );
   assert.deepEqual(posts.slice(3), [{ ...change, requestId: mine.opId }]);
   await h.shot(t, "replay-unclaimed-subs");

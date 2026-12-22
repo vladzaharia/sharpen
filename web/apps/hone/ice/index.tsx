@@ -15,6 +15,7 @@ import {
   iceJumps,
 } from "../../../../src/team/coaching/ice-api";
 import { ApiError } from "../../../client";
+import { PageBack } from "../../../shell/back";
 import { Failure } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { iceAction, iceQuery, listed, type Scope } from "./api";
@@ -304,14 +305,16 @@ function Workspace(props: Props) {
     <div className="app-content hone-ice">
       {styles && <link rel="stylesheet" href={styles} precedence="hone-ice" />}
       <header className="hi-heading">
-        <IconButton
-          label="Back"
-          variant="quiet"
-          disabled={busy}
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
+        <PageBack onBack={onBack} disabled={busy}>
+          <IconButton
+            label="Back"
+            variant="quiet"
+            disabled={busy}
+            onClick={onBack}
+          >
+            <ChevronLeft size={22} aria-hidden />
+          </IconButton>
+        </PageBack>
         <h1>Open ice</h1>
         <IconButton
           label="Refresh"

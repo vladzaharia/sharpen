@@ -29,6 +29,7 @@ const config = (app: OfflineApp): WorkerConfig => ({
   files: ["/assets/index-abc.js", "/fonts/inter-latin.woff2"],
   media: ["/rink-media/everett.jpg"],
   hashes: {},
+  types: {},
   mark: "/assets/index-abc.js",
 });
 const answer = (

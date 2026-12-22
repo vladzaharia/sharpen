@@ -277,5 +277,7 @@ public class DeviceMessageTest {
         JSONObject clear = new JSONObject().put("v", 1).put("id", "a").put("action", "clear");
         assertFalse(parse(clear).otherPerson());
         assertTrue(parse(clear.put("otherPerson", true)).otherPerson());
+        // The page's word of who is confirmed names no plan.
+        assertEquals("confirmed", parse(new JSONObject().put("v", 1).put("id", "b").put("action", "confirmed")).action());
     }
 }

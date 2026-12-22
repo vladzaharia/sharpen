@@ -119,7 +119,10 @@ export async function run(h, size) {
     const box = await receipt.boundingBox();
     const dock = await t.page.locator(".app-dock").boundingBox();
     assert.ok(
-      box.y + box.height <= dock.y,
+      // On top of the actions, or beside them where the receipt is narrow.
+      box.y + box.height <= dock.y ||
+        box.x + box.width <= dock.x ||
+        dock.x + dock.width <= box.x,
       "Game saved leaves Options reachable",
     );
     await shot(t, "edit-game-saved");
@@ -171,7 +174,10 @@ export async function run(h, size) {
       ];
     });
     await t.page.goto(url());
-    await t.page.getByRole("heading", { name: "Games" }).waitFor();
+    await t.page
+      .getByRole("main")
+      .getByRole("heading", { name: "Games", exact: true })
+      .waitFor();
     await noOverflow(t, "games");
     await shot(t, "home-games");
     const hero = t.page.locator(".game-hero .rink-place-link");
@@ -201,7 +207,12 @@ export async function run(h, size) {
         entry: "venue",
       });
       await t.page.goBack();
-      await venue.and(t.page.locator(":focus")).waitFor();
+      // The next game's rink stands twice; Back returns to a link to that rink.
+      await t.page
+        .locator(
+          `.rink-place-link[href="${await venue.getAttribute("href")}"]:focus`,
+        )
+        .waitFor();
     }
     assert.equal(
       await t.page
@@ -253,9 +264,16 @@ export async function run(h, size) {
   {
     const t = await open(size, (s) => (s.games = []));
     await t.page.goto(url());
+    // The count stands on the page; the way to Players is the frame's.
+    await t.page.getByRole("main").getByText("12 players").waitFor();
+    // A wider screen folds the Team group beside the page.
+    await t.page
+      .getByRole("button", {
+        name: size[0] === "phone" ? /^Everything$/ : /^Team/,
+      })
+      .click();
     const link = t.page.getByRole("link", { name: /^Players/ });
     await link.waitFor();
-    assert.match(await link.textContent(), /12/);
     assert.match(
       await link.getAttribute("href"),
       /\/apps\/gameday\/team\/players\?/,

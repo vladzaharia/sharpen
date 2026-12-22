@@ -125,9 +125,10 @@ describe("private reads", () => {
         expect(queryClient.getQueryData(key)).toBeUndefined();
         expect(queryClient.getQueryData(["apps"])).toBeUndefined();
         for (const list of lists) {
-          expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
           if (change === "account")
             expect(queryClient.getQueryData(list)).toBeUndefined();
+          else
+            expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true);
         }
         expect(queryClient.getQueryData(other)).toBe(
           change === "account" ? undefined : "Other server",

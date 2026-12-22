@@ -265,9 +265,15 @@ export async function run(h, size) {
         cursor: getComputedStyle(c).cursor,
         radius: getComputedStyle(c).borderRadius,
         sharedRadius: getComputedStyle(c).getPropertyValue("--radius-control"),
-        control: document
-          .querySelector(".app-header .button")
-          .getBoundingClientRect().height,
+        control: (() => {
+          const probe = c.parentElement.appendChild(
+            document.createElement("i"),
+          );
+          probe.style.cssText = "display:block;height:var(--control-height)";
+          const { height } = box(probe);
+          probe.remove();
+          return height;
+        })(),
         thumbHeight: box(c.querySelector(".method-switch-thumb")).height,
       };
     });

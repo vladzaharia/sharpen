@@ -171,8 +171,8 @@ export function Everything({
   const opener = useRef<Element | null>(null);
   /** It was opened from the keyboard, so the field takes the focus on a phone too. */
   const byKey = useRef(false);
-  /** It leaves with its page, or under a finger. */
-  const leaves = useRef<"page" | "finger" | null>(null);
+  /** It leaves with its page, or under a finger. `from` is where a place was chosen. */
+  const leaves = useRef<"page" | "finger" | { from: string } | null>(null);
   const now = useRef({ open, side });
 
   const view = drawn ? (side ? "wide" : "page") : side ? "pane" : "away";
@@ -216,8 +216,15 @@ export function Everything({
     const element = root.current;
     if (!element || now.current.open === open) return;
     now.current.open = open;
-    const reason = leaves.current;
+    const left = leaves.current;
     leaves.current = null;
+    // A choice that went nowhere, such as "stay" on an unsaved page, is no way out.
+    const reason =
+      left && typeof left === "object"
+        ? left.from === router.state.location.publicHref
+          ? null
+          : "page"
+        : left;
     if (open) {
       opener.current = document.activeElement;
       if (side) spread(element);
@@ -239,7 +246,24 @@ export function Everything({
       setQuery("");
       setActive(0);
     };
-    if (reason === "page") return gone();
+    if (reason === "page") {
+      gone();
+      // Another place under the same name makes no arrival, and the closed list drops the focus.
+      // Two frames: a page that moves the focus itself goes first.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const at = document.activeElement;
+          if (
+            at === document.body ||
+            (element.contains(at) && !at?.getClientRects().length)
+          )
+            document
+              .querySelector<HTMLElement>("main h1")
+              ?.focus({ preventScroll: true });
+        }),
+      );
+      return;
+    }
     const inside = element.contains(document.activeElement);
     if (inside || document.activeElement === document.body) {
       const back = opener.current;
@@ -267,7 +291,7 @@ export function Everything({
               { ms: durations.everythingOut },
             );
     away.finished.then(gone);
-  }, [open, side]);
+  }, [open, side, router]);
 
   // What has left is let go once it is out of sight.
   useLayoutEffect(() => {
@@ -307,6 +331,7 @@ export function Everything({
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const element = root.current;
+      // On the window, after the page's own keys: a page with a search of its own takes "/" first.
       // Under a dialog it is as far away as the rest of the page.
       if (
         !element ||
@@ -330,8 +355,8 @@ export function Everything({
       byKey.current = true;
       show();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [open, show, close]);
 
   // Said once the typing rests, so that a reader hears one number and not five.
@@ -406,7 +431,7 @@ export function Everything({
       if (open) {
         // The list stays until the next page is drawn, and goes with this one.
         if (stays) close();
-        else leaves.current = "page";
+        else leaves.current = { from: router.state.location.publicHref };
       } else type("");
       if (!stays) router.navigate(to);
     };
@@ -461,7 +486,8 @@ export function Everything({
             href={router.buildLocation(placeAt(router, bar.next)).publicHref}
             aria-current={
               !here &&
-              pathname.replace(/\/$/, "") === bar.next.replace(/\/$/, "")
+              pathname.replace(/\/$/, "") ===
+                bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
                 ? "page"
                 : undefined
             }

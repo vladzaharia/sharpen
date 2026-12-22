@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { fixtureMedia, openWithHeaderFocus } from "../browser-media.mjs";
+import {
+  backTo,
+  fixtureMedia,
+  openWithHeaderFocus,
+} from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import {
   eventFixtures,
@@ -257,23 +261,13 @@ async function phoneNotices({ browser, origin, output }) {
     await page.screenshot({ path: `${output}/announcement-phone.png` });
     await page.locator(".game-hero").click();
     await page.keyboard.press("Escape");
-    await page
-      .locator(".player-page")
-      .evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     const poll = page.waitForResponse(`${origin}/api/player?*`);
     await page.clock.fastForward(21000);
     await poll;
     await shows(notice.text);
-    await page.locator(".player-page").evaluate((el) => el.scrollTo(0, 0));
+    await page.evaluate(() => scrollTo(0, 0));
     await setTextScale(page, 200);
-    // The bottom nav wraps at this size. Measure after its ResizeObserver
-    // updates the space reserved for both rows.
-    await page.waitForFunction(
-      () =>
-        document.documentElement.style.getPropertyValue(
-          "--app-nav-clearance",
-        ) === `${document.querySelector(".app-nav").offsetHeight}px`,
-    );
     await shows(notice.text);
     assert.ok(await region.evaluate((el) => el.scrollWidth <= el.clientWidth));
     await page.screenshot({ path: `${output}/announcement-phone-zoom.png` });
@@ -353,7 +347,7 @@ async function phoneNotices({ browser, origin, output }) {
     await region.waitFor({ state: "hidden" });
     assert.ok(
       await page
-        .locator(".player-page")
+        .getByRole("main")
         .evaluate((el) => el === document.activeElement),
     );
     await list.getByText(notice.text).waitFor();
@@ -507,7 +501,7 @@ export default async function check({ browser, origin, output }) {
     await page.clock.fastForward(6000);
     await link(page, "All announcements").click();
     await announcements.getByText("Bring dark jerseys.").waitFor();
-    await link(page, "Back to Home").waitFor();
+    await backTo(page, "Home").waitFor();
     assert.equal(await announcements.locator("li").count(), 2);
     await noLeaks(page);
     assert.equal(await blue.getByRole("link").count(), 0);
@@ -654,7 +648,11 @@ export default async function check({ browser, origin, output }) {
     denied = false;
     await page.reload();
     await announcements.getByText(notice.text).waitFor();
-    await link(page, "Back to Home").click();
+    // After a reload the phone's Back follows history, so go Home by the places.
+    await page
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("link", { name: /^Next/ })
+      .click();
     await link(page, "All announcements").waitFor();
     const read = Promise.withResolvers();
     held = read.promise;
@@ -681,7 +679,7 @@ export default async function check({ browser, origin, output }) {
     );
     // The same guest has a different team membership on Home.
     home.teams = home.teams.filter((team) => team.id === twin.teamId);
-    await link(page, "Back to Home").click();
+    await backTo(page, "Home").click();
     await page.locator(".player-guest").waitFor();
     await purple.waitFor();
     assert.equal(await blue.count(), 0);

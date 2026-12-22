@@ -43,7 +43,7 @@ const NOBODY: Job[] = [];
 /** What a page tells the frame it stands in. */
 type PageFacts = {
   /** The team of the page, for the header. */
-  team?: HeaderTeam & { id?: string };
+  team?: HeaderTeam & { id?: string; guildId?: string };
   /** The choice of teams in My account, when the page has its own. */
   teamPicker?: TeamPicker;
   /** The team whose colors it takes. Null for none, missing for the one in the header. */
@@ -172,6 +172,7 @@ export function OldPage({
   actions,
   back,
   className = "",
+  wide,
   children,
   ...facts
 }: PageFacts & {
@@ -180,6 +181,8 @@ export function OldPage({
   kind?: "low" | "bare" | "own";
   sign?: ReactElement;
   actions?: ReactNode;
+  /** It has panes of its own and takes all the room. */
+  wide?: boolean;
   /** Back to the page this one belongs to. On a phone the header has it. */
   back?: (sign: ReactNode) => ReactNode;
   className?: string;
@@ -210,8 +213,9 @@ export function OldPage({
         id={id}
         title={title}
         paint={kind === "bare" ? "black" : "accent"}
-        low={kind === "low"}
+        low={kind === "low" || kind === "bare"}
         bare={kind === "bare"}
+        wide={wide}
         sign={sign}
         action={actions}
       >

@@ -24,6 +24,7 @@ export function useArrivals(
   const awaited = useRef<() => void>(undefined);
   useEffect(() => () => awaited.current?.(), []);
   const count = useRef(0);
+  const stood = useRef<string>(undefined);
   const [kept] = useState(() => ({
     press(target: EventTarget | null) {
       const last = pressedOn(target);
@@ -31,8 +32,18 @@ export function useArrivals(
     },
     arrive(title: string, heading: HTMLElement | null) {
       hush();
+      const address = router.state.location.publicHref;
+      const again = stood.current === address;
+      stood.current = address;
       // The first page of all takes nothing: the browser reads it from its start.
       if (!count.current++) return;
+      // What stood while this address loaded gives way: a focus the person holds stays theirs.
+      if (
+        again &&
+        document.activeElement &&
+        document.activeElement !== document.body
+      )
+        return say(title);
       const { direction } = (router.history as ShellHistory).lastMove();
       if (direction !== "back") main.current?.scrollTo({ top: 0 });
       const last = pressed.on(router.state.location.publicHref);
@@ -68,9 +79,13 @@ function whenDrawn(root: Element, last: Pressed) {
   return () => drawn.disconnect();
 }
 
-/** What was pressed last on each page, so that Back finds it again. */
+/** What was pressed last on each page, so that Back finds it again. Kept with the router: a
+ * page may bring a frame of its own, and the one that goes away takes its state with it. */
+const presses = new WeakMap<object, Map<string, Pressed>>();
 function usePressed() {
-  const [kept] = useState(() => new Map<string, Pressed>());
+  const router = useRouter();
+  const kept = presses.get(router) ?? new Map<string, Pressed>();
+  presses.set(router, kept);
   return {
     keep(page: string, pressed: Pressed) {
       kept.delete(page);

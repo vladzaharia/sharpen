@@ -245,6 +245,14 @@ final class DeviceBridge {
                         .whenComplete((removed, failed) -> finish(failed == null ? null : "failed"));
                 return;
             }
+            if (request.action().equals("confirmed")) {
+                // The server confirmed somebody and the page removed the rest, with or without a plan.
+                activity.runOnUiThread(() -> {
+                    if (document == page) activity.verifiedSession();
+                    finish(null);
+                });
+                return;
+            }
             if (request.action().equals("sync")) {
                 HockeyDevice.Status result = device.sync(request.snapshot());
                 if (!"stale".equals(result.error())) activity.runOnUiThread(() -> {

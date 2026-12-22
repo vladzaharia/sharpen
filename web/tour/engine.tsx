@@ -112,6 +112,17 @@ function reveal(anchor: HTMLElement) {
     inline: "nearest",
     behavior: "instant",
   });
+  // Nearest stops at the viewport's edge, which a header or a dock may cover.
+  if (anchor.closest("[data-tour-clear], .app-header, .app-nav")) return;
+  const frame = clearOf({
+    left: 0,
+    top: 0,
+    width: innerWidth,
+    height: innerHeight,
+  });
+  const box = anchor.getBoundingClientRect();
+  if (box.top < frame.top || box.bottom > frame.top + frame.height)
+    window.scrollBy({ top: box.top - frame.top - 12, behavior: "instant" });
 }
 
 /** Nearest scrolling may leave a control halfway down a short page with
@@ -223,10 +234,11 @@ export default function TourEngine({
   const bodyId = useId();
   const positionId = useId();
 
-  // Shown as it is attached, so the first measure sees its box.
+  // Shown as it is attached, so the first measure sees its box. A dialog that just closed may still
+  // be the host for one commit: off the page, showing the layer would throw.
   const attachLayer = useCallback((node: HTMLDivElement | null) => {
     layer.current = node;
-    if (node?.popover) node.showPopover?.();
+    if (node?.popover && node.isConnected) node.showPopover?.();
   }, []);
 
   // The latest values, so the effects below run on state changes only.

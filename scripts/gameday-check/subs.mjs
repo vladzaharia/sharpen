@@ -626,7 +626,7 @@ export async function run(h, size) {
     await t.page.getByText(/^Asking Ann until /).waitFor();
     await t.page.getByText("Asked 1 of 4 goalies").waitFor();
     await t.page.getByText("Up now", { exact: true }).waitFor();
-    await t.page.getByText("Next", { exact: true }).waitFor();
+    await t.page.getByRole("main").getByText("Next", { exact: true }).waitFor();
     // The form stays where it was: no jump when the ask starts.
     await t.page.getByRole("button", { name: "Ask all" }).waitFor();
     assert.equal(

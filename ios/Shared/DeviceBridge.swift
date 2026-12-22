@@ -67,6 +67,12 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
             return
         }
+        // The server confirmed somebody and the page removed the rest, with or without a plan.
+        if request.action == "confirmed" {
+            owner?.verifiedSession()
+            replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            return
+        }
         if request.action == "clear" {
             var site = clear(
                 signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)

@@ -20,6 +20,8 @@ type Dependencies = {
   files(): Promise<void>;
   /** Runs before anything is deleted, so an answer on its way is not saved again. */
   onWipe(): void;
+  /** Runs when a step failed: something may still be there. */
+  onFailed(): void;
 };
 
 /** Every way out of the phone, in one place. Nothing here rejects: a step that fails never holds up another. */
@@ -30,9 +32,11 @@ export function createWipe({
   queue,
   files,
   onWipe,
+  onFailed,
 }: Dependencies) {
   const all = async (steps: (Promise<void> | undefined)[]) => {
-    await Promise.allSettled(steps);
+    const ends = await Promise.allSettled(steps);
+    if (ends.some(({ status }) => status === "rejected")) onFailed();
   };
   /** The note goes first: without it no database opens again. */
   function answers() {
@@ -45,7 +49,8 @@ export function createWipe({
   const ended = () => all([answers()]);
   /** Deletes a part of the saved answers. If it cannot be taken out alone, everything saved goes. */
   async function part(gone: Part) {
-    onWipe();
+    // The first list of teams names no lost access: what is on its way stays good.
+    if (!("only" in gone)) onWipe();
     const holder = person.holder();
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }
@@ -67,12 +72,16 @@ export function createWipe({
       return theirs;
     },
     ended,
-    /** A server, or one team of it, no longer lets the person in. */
-    lost: (server: string, team?: string) =>
-      all([
+    /** A server, or one team of it, no longer lets the person of the session `asked` in. */
+    lost(asked: string, server: string, team?: string) {
+      // Only their own changes go: a confirmation has removed everybody else's.
+      // With nobody confirmed in that session, what waits may be somebody else's.
+      const theirs = person.holder()?.marker === asked;
+      return all([
         part(team ? { server, team } : { server }),
-        queue.drop(server, team),
-      ]),
+        theirs ? queue.drop(server, team) : undefined,
+      ]);
+    },
     /** Answers that may no longer be right, while unsent changes still are. */
     outdated: part,
     /** Somebody was blocked: what names people goes. */

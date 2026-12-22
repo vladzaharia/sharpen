@@ -62,6 +62,7 @@ beforeAll(async () => {
   publicDir = await mkdtemp(path.join(tmpdir(), "offline-"));
   for (const file of [
     "asset-guard.js",
+    "assets/shared-1.css",
     "fonts/inter.woff2",
     "app-icons/player/mark.svg",
     "app-icons/player/512.png",
@@ -121,6 +122,19 @@ describe("the offline list", () => {
 
   it("gives the docs no built files", () => {
     expect(built(offlineList("docs", bundle, publicDir).files)).toEqual([]);
+    const pages = { "/docs": { script: "a", style: "b" } };
+    expect(offlineList("docs", bundle, publicDir, pages).pages).toEqual(pages);
+  });
+
+  it("gives the docs each style sheet that guides share once", () => {
+    const hashes = { script: "a", style: "b", sheet: "/assets/shared-1.css" };
+    const { files } = offlineList("docs", bundle, publicDir, {
+      "/docs/a": hashes,
+      "/docs/b": hashes,
+    });
+    expect(files.filter((file) => file.endsWith(".css"))).toEqual([
+      "/assets/shared-1.css",
+    ]);
   });
 
   it("names a list by its content", async () => {

@@ -19,6 +19,7 @@ import type { Entry } from "../../src/shell/directory";
 import type { Job } from "../../src/shell/jobs";
 import type { Level } from "../../src/shell/level";
 import { type Bar as Places, placeOf } from "../../src/shell/places";
+import { PageBacks, usePageBacks } from "./back";
 import { Bar, type BarPlace, Slats } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
 import { FrameContext } from "./frame";
@@ -29,6 +30,7 @@ import {
   type Viewer,
   type Where,
 } from "./header";
+import type { ShellHistory } from "./history";
 import { useRemembered } from "./memory";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
@@ -51,7 +53,7 @@ export type ShellProps = {
   teams: ReadonlyMap<string, CrestTeam>;
   /** Missing in an app that nobody leaves. */
   switcher?: Opener;
-  notices?: Opener & { count: number; tour?: string };
+  notices?: Opener & { count: number; "data-tour"?: string };
   account: Opener;
   tools?: Tool[];
   signal: Signal;
@@ -107,6 +109,9 @@ export function Shell({
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
   const search = useLocation({ select: (location) => location.searchStr });
+  const followed = useLocation({
+    select: (location) => location.state.followed,
+  });
   const { open, show, close } = useEverything();
   const { volume, still } = useMotion();
   const calm = volume === "calm";
@@ -168,6 +173,9 @@ export function Shell({
     else void router.navigate(placeAt(router, to));
   };
 
+  // A place of the bar has a way back only for somebody a link in another page brought there.
+  const own = usePageBacks();
+  const noBack = open || (isFront && !followed && !own.step);
   const arrivals = useArrivals(root, main, () => setSaid(""), setSaid);
   const name = useCallback(
     (title: string) => {
@@ -266,17 +274,21 @@ export function Shell({
               account={account}
               top={calm || (open && !side) ? null : top}
               back={
-                isFront || open
+                noBack
                   ? undefined
-                  : () =>
+                  : (own.step?.press ??
+                    (() =>
                       router.history.canGoBack()
                         ? router.history.back()
-                        : void router.navigate(placeAt(router, bar.next))
+                        : void router.navigate(placeAt(router, bar.next))))
               }
+              backDisabled={own.step?.disabled}
+              own={!!own.step}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}
               calm={calm}
+              aside={side}
               view={
                 open && side
                   ? calm
@@ -294,6 +306,7 @@ export function Shell({
             {!side && stripAt("head")}
             <div
               className="shell-shell__places"
+              data-night={side ? "" : undefined}
               onClickCapture={(event) => {
                 const link =
                   event.target instanceof Element &&
@@ -313,8 +326,19 @@ export function Shell({
               tabIndex={three ? 0 : -1}
               data-scroll-restoration-id="main"
               inert={open}
+              // What a page shows beside itself is part of it: its presses come through here too.
+              onClickCapture={(event) => {
+                if (
+                  plain(event) &&
+                  event.target instanceof Element &&
+                  event.target.closest("a[href]")
+                )
+                  (router.history as ShellHistory).follow();
+              }}
             >
-              {children}
+              <PageBacks.Provider value={own.register}>
+                {children}
+              </PageBacks.Provider>
             </main>
             {lit && three && wing === "beside" && !calm && (
               <span
@@ -355,7 +379,8 @@ function placeInBar(
   here: Entry | undefined,
 ): BarPlace | undefined {
   if (front(pathname) === front(next)) return "next";
-  if (here?.id === main.id) return "main";
+  // Some places are the main page in a mode, as all events are of the calendar.
+  if (here && front(here.to) === front(main.to)) return "main";
   if (training && here?.group === "training") return "training";
 }
 

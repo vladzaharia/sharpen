@@ -26,6 +26,7 @@ import {
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { Recap } from "../../../../src/team/coaching/view";
 import { EventRink } from "../../../rinks/event";
+import { PageBack } from "../../../shell/back";
 import { dateLabel } from "../../../team/format";
 import { scrollerOf } from "../../scroller";
 import { useHonePages } from "../pages";
@@ -212,9 +213,16 @@ function Workspace({
   const session = sessions.find((s) => s.date === selected.date);
   const heading = (
     <div className="hsc-heading">
-      <IconButton label="Back" variant="quiet" disabled={busy} onClick={onBack}>
-        <ChevronLeft size={22} aria-hidden />
-      </IconButton>
+      <PageBack onBack={onBack} disabled={busy}>
+        <IconButton
+          label="Back"
+          variant="quiet"
+          disabled={busy}
+          onClick={onBack}
+        >
+          <ChevronLeft size={22} aria-hidden />
+        </IconButton>
+      </PageBack>
       <h1>Scrimmages</h1>
     </div>
   );

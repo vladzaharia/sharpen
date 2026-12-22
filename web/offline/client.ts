@@ -33,6 +33,8 @@ export type Dependencies = {
   /** Runs `run` after `ms`; the answer cancels it. */
   after(ms: number, run: () => void): () => void;
   visible(): boolean;
+  /** Whether the person has just tapped something: what is asked now, they asked for. */
+  acting(): boolean;
   queue: Queue;
   files(): Promise<void>;
   /** The phone app around the page. Without one both are done at once; with one each ends by itself, answered or not. */
@@ -41,6 +43,8 @@ export type Dependencies = {
     clear(kept: boolean): Promise<void>;
     /** Sends an earlier clear again that the app never confirmed. One that finds something of somebody `kept` leaves it. */
     again(kept: boolean): Promise<void>;
+    /** The server has confirmed somebody and nothing of anybody else is left: what the app still owes a clear of goes no more. */
+    confirmed(): void;
   };
   /** Whether this page is about to be replaced by a newer build. */
   outdated(): boolean;
@@ -120,6 +124,8 @@ export function createOffline(dependencies: Dependencies) {
   const ends = new WeakMap<Query, number>();
   /** The session each query last began to ask under. */
   const began = new WeakMap<Query, string | undefined>();
+  /** What each read that shows nothing failed with. */
+  const failures = new WeakMap<Query, Error>();
   /** Answers that had ended when they came. */
   const brief = new WeakSet<Query>();
   /** The reads that say who is signed in. */
@@ -148,8 +154,31 @@ export function createOffline(dependencies: Dependencies) {
     new Promise<undefined>((resolve) => {
       after(PATIENCE, () => resolve(undefined));
     });
-  /** A database that never answers must not hold up a page. */
-  const soon = <T>(work: Promise<T>) => Promise.race([work, patience()]);
+  /** Shared by every wait on the database until one of them is answered. */
+  let deadline: Promise<undefined> | undefined;
+  /** A database that never answers holds up a start once; after that it counts as absent. */
+  const soon = <T>(work: Promise<T>) => {
+    const answered = () => {
+      deadline = undefined;
+    };
+    work.then(answered, answered);
+    deadline ??= patience();
+    return Promise.race([work, deadline]);
+  };
+  /** Set once the database has answered this page: until then no answer of the server waits for it. */
+  let working = false;
+
+  /** Ends when every removal begun so far has, however long it takes. */
+  let removed: Promise<unknown> = Promise.resolve();
+  /** Set once a removal failed: this page no longer says that nothing is left. */
+  let leftOver = false;
+  const failed = () => {
+    leftOver = true;
+  };
+  const removing = <T>(work: Promise<T>) => {
+    removed = Promise.all([removed, work.catch(failed)]);
+    return work;
+  };
 
   const wipe = createWipe({
     ...dependencies,
@@ -160,13 +189,14 @@ export function createOffline(dependencies: Dependencies) {
       unowned.clear();
       person.filled(undefined);
     },
+    onFailed: failed,
   });
 
   // Every wipe finishes before the next answer is shown or read from the phone.
   let clearing: Promise<void> = Promise.resolve();
   const clear = (run: () => Promise<void>) => {
     // Called at once: the note of the person goes before anything else runs.
-    const done = run();
+    const done = removing(run());
     clearing = Promise.all([clearing, soon(done)]).then(() => undefined);
     return clearing;
   };
@@ -262,13 +292,27 @@ export function createOffline(dependencies: Dependencies) {
       const kept = !!holder || person.sender() !== undefined;
       const again = dependencies.device.again(kept);
       if (!kept) void holdFor(again);
-      void removeShelves(keeper).then(() => holder && saved.sweep(holder));
+      void removing(removeShelves(keeper))
+        .then(() => holder && saved.sweep(holder))
+        .then(() => {
+          working = true;
+        });
     }
     await clearing;
   }
 
   const held = () =>
     person.standing() === "held" ? person.holder() : undefined;
+
+  /** Who the phone app has been told of on this page. */
+  const told = new Set<string>();
+  /** Tells the phone app once the wipes and its own clear are done, unless the session changed. */
+  async function tell(who: string, current: string) {
+    await Promise.all([removed, phone]);
+    if (leftOver || held()?.marker !== current || told.has(who)) return;
+    told.add(who);
+    dependencies.device.confirmed();
+  }
 
   async function lookup<Shown, Fields>(
     {
@@ -309,11 +353,12 @@ export function createOffline(dependencies: Dependencies) {
       const who = opens.person(data);
       if (person.isOther(who.discordId)) await replaced(server, who);
       // The note says who was last here; whose each change is, its name alone.
-      else await soon(dependencies.queue.keepOnly(server, who));
+      else await soon(removing(dependencies.queue.keepOnly(server, who)));
       await phone;
       // Somebody else may have signed in meanwhile.
       if (marker() !== current) return;
       person.confirm(who.discordId, current, server);
+      void tell(who.discordId, current);
     }
     const holder = held();
     if (!holder) return;
@@ -366,6 +411,9 @@ export function createOffline(dependencies: Dependencies) {
     const turn = Symbol();
     latest.set(key, turn);
     let asked = round;
+    const server = serverOf(queryKey);
+    // Asked before the teams were listed: its own team is checked when it is written.
+    const early = server !== undefined && !person.teamsListed(server);
     const stop = after(SLOW, lost);
     let data: Data;
     try {
@@ -391,14 +439,18 @@ export function createOffline(dependencies: Dependencies) {
     if (who && before === marker()) reveal(who);
     // A marker that was there before and after names the session that answered.
     if (!before || marker() !== before) return data;
-    try {
-      const server = serverOf(queryKey);
+    // What somebody else left goes before anything of this person is drawn.
+    const other = who !== undefined && person.isOther(who);
+    const upkeep = (async () => {
       if (keep.opens) {
         await opened({ keep, queryKey }, data, before);
         asked = round;
       }
       if (keep.myTeams && server && held()) {
         const teams = keep.myTeams(data);
+        // With no earlier list, whatever was kept of a team that is not in this one goes.
+        if (!person.teamsListed(server))
+          await clear(() => wipe.outdated({ server, only: teams }));
         for (const team of person.teamsLost(server, teams))
           await clear(() => wipe.outdated({ server, team }));
         person.listed(server, teams);
@@ -421,14 +473,41 @@ export function createOffline(dependencies: Dependencies) {
         save(
           record,
           before,
-          () => asked === round && latest.get(key) === turn,
+          () =>
+            asked === round &&
+            latest.get(key) === turn &&
+            !(
+              early &&
+              keep.of === "team" &&
+              person.leftOut(server, keep.team(data))
+            ),
         ).catch(() => undefined);
       if (holder) void write();
       else if (keep.opens) unowned.set(key, { marker: before, save: write });
-    } catch {
+    })().catch(() => {
       // An answer in another shape is shown, not kept.
-    }
+    });
+    if (working || other) await upkeep;
     return data;
+  }
+
+  /** When the timer for the nearest end runs out, and how it is stopped. */
+  let due = Infinity;
+  let stopTimer: (() => void) | undefined;
+  /** Lets go at `end` on a page that nobody leaves or returns to. */
+  function watch(end: number) {
+    if (end >= due) return;
+    stopTimer?.();
+    due = end;
+    // A timer holds no longer than a signed 32 bit number of ms.
+    stopTimer = after(Math.min(Math.max(end - now(), 0), 2 ** 31 - 1), () => {
+      due = Infinity;
+      void returned();
+      for (const query of client?.getQueryCache().getAll() ?? []) {
+        const next = ends.get(query);
+        if (next !== undefined && next > now()) watch(next);
+      }
+    });
   }
 
   /** What to show for a read: the server's answer, or a copy while there is none. */
@@ -468,19 +547,18 @@ export function createOffline(dependencies: Dependencies) {
     const show = (data: Data, until: number | undefined) => {
       session.set(query, current);
       if (until === undefined) ends.delete(query);
-      else ends.set(query, until);
+      else {
+        ends.set(query, until);
+        watch(until);
+      }
       return data;
     };
     const holder = held();
     const arrived = async (): Promise<Data> => {
       const result = await outcome;
       // Another session is open by now: what this one was told, or refused, is not for it.
-      // A first marker may have come with the answer or with somebody else: who it is, is asked again.
-      if (
-        (current !== undefined || introductions.has(query)) &&
-        marker() !== current &&
-        turns.get(query) === turn
-      )
+      // A first marker may have come with the answer or with somebody else: it is asked for again.
+      if (marker() !== current && turns.get(query) === turn)
         return answer(asking, query);
       if ("error" in result) throw result.error;
       const { data } = result;
@@ -540,8 +618,20 @@ export function createOffline(dependencies: Dependencies) {
 
   /** Called once for each success of a query: a copy keeps its own age, and its request goes on. */
   function shown(query: Query) {
-    // A read that keeps nothing may be the first to see another session.
-    if (!turns.has(query)) queueMicrotask(leave);
+    if (!turns.has(query)) {
+      // A read that keeps nothing may be the first to see another session.
+      queueMicrotask(leave);
+      // Asked without a marker, answered with one: it may be for whoever was here before.
+      if (began.get(query) === undefined && marker() !== undefined) {
+        query.setState({
+          data: undefined,
+          dataUpdatedAt: 0,
+          status: "pending",
+        });
+        void query.fetch().catch(() => undefined);
+        return;
+      }
+    }
     const standIn = standIns.get(query);
     standIns.delete(query);
     if (!standIn) {
@@ -576,7 +666,7 @@ export function createOffline(dependencies: Dependencies) {
     if (!asked || asked !== marker()) return Promise.resolve();
     const verdict = judge(error);
     if (verdict === "over") return ended();
-    if (server) return clear(() => wipe.lost(server));
+    if (server) return clear(() => wipe.lost(asked, server));
     const key = hashKey(query.queryKey);
     const scope = serverOf(query.queryKey);
     return clear(async () => {
@@ -584,12 +674,12 @@ export function createOffline(dependencies: Dependencies) {
       const record = holder && (await saved.find(holder, key));
       if (!record) {
         if (scope && shown && verdict === "refused")
-          await wipe.lost(scope, shown);
+          await wipe.lost(asked, scope, shown);
         return;
       }
       const { server: of, team } = record;
       // A game that is gone takes its own page: the team's other pages and unsent changes stay.
-      if (of && team && verdict === "refused") await wipe.lost(of, team);
+      if (of && team && verdict === "refused") await wipe.lost(asked, of, team);
       else await wipe.outdated({ key });
     });
   }
@@ -617,18 +707,21 @@ export function createOffline(dependencies: Dependencies) {
     after(AGAIN, () => {
       waiting = false;
       if (signal.get().on) return;
+      // Armed again first: this turn may find nothing to ask for.
+      lost();
       if (dependencies.visible()) void retry();
-      else lost();
     });
   }
 
   async function retry() {
     const before = signal.heard();
+    // A copy that nobody is looking at is not waited for.
+    const stale = [...behind].some((query) => query.getObserversCount());
     await client?.refetchQueries({
       type: "active",
       predicate: (query) =>
         query.options.persister !== undefined &&
-        (!behind.size || behind.has(query) || query.state.status === "error"),
+        (!stale || behind.has(query) || query.state.status === "error"),
     });
     return signal.heard() > before;
   }
@@ -661,8 +754,17 @@ export function createOffline(dependencies: Dependencies) {
       dependencies.onReturn(() => void returned());
       to.getQueryCache().subscribe((event) => {
         const { type, query } = event;
-        if (event.type === "updated" && event.action.type === "fetch")
-          began.set(query, marker());
+        if (event.type === "updated") {
+          const { status, error } = query.state;
+          if (event.action.type === "fetch") {
+            began.set(query, marker());
+            // A failure stays on the screen while the app asks again by itself.
+            const failure = failures.get(query);
+            if (status === "pending" && failure && !dependencies.acting())
+              query.setState({ status: "error", error: failure });
+          } else if (status === "error" && error) failures.set(query, error);
+          else failures.delete(query);
+        }
         if (type === "removed") behind.delete(query);
         // The page moved on from the read that would have said who it is.
         if (type === "observerRemoved" && cover.get())

@@ -84,6 +84,7 @@ export function SignalStrip({
       ref={root}
       className={shown ? "shell-signal" : "sr-only"}
       data-where={shown ? where : undefined}
+      data-night={where === "head" ? "" : undefined}
       data-raised={(shown && raised) || undefined}
       data-back={(shown && on) || undefined}
       data-trying={(shown && trying) || undefined}

@@ -17,7 +17,6 @@ import {
   applyDismissals,
 } from "../announcement-notices";
 import type { CalendarRange } from "../calendar/model";
-import { purgeQueues } from "../queue";
 import { applyPoll, type Game, type Today, type Viewer } from "./ops";
 
 export const retryRead = (count: number, error: Error) =>
@@ -37,13 +36,9 @@ export function todayQuery(guild: string) {
   return queryOptions({
     queryKey: todayKey(guild),
     queryFn: (query) =>
-      get<Today>("/api/gameday/today", { guild, signal: query.signal })
-        .then(clockForRead(query))
-        .then((read) => {
-          // Only a server's answer says who is signed in; a cached one never clears work.
-          void purgeQueues(guild, read.viewer);
-          return read;
-        }),
+      get<Today>("/api/gameday/today", { guild, signal: query.signal }).then(
+        clockForRead(query),
+      ),
     retry: retryRead,
   });
 }
@@ -89,7 +84,6 @@ export function useCalendarGames(
         values: { team, from, to },
         signal: query.signal,
       });
-      void purgeQueues(guild, data.viewer);
       if (
         data.guildId !== guild ||
         data.team.id !== team ||
@@ -129,7 +123,6 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
         values: { team: team ?? "" },
         signal,
       });
-      void purgeQueues(guild, read.viewer);
       const home = stamp({
         ...read,
         now: read.today?.now ?? read.now,
@@ -260,7 +253,6 @@ export function useGameRead(
         },
         signal,
       });
-      void purgeQueues(guild, next.viewer);
       // Read again: a save may have patched the cache while the poll was out.
       const before = client.getQueryData<Game>(key);
       if ("unchanged" in next) {

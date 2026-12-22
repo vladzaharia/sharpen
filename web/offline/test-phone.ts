@@ -20,19 +20,27 @@ export function testPhone() {
     queue,
     /** Set to make the database fail, as a full or blocked one does. */
     broken: false,
+    /** Set to make the database never answer, as a hanging one does. */
+    stuck: undefined as Promise<never> | undefined,
     left: 0,
     /** Tells every open page that the person is back, or that another tab changed the note. */
     returned: () => tabs.forEach((run) => void run()),
     /** What was removed beside the answers, in order. */
     removed: [] as string[],
+    /** One entry for each time the phone app was told somebody is confirmed: what had been removed by then. */
+    told: [] as string[],
     /** What clearing the queue waits for. */
     emptied: Promise.resolve(),
+    /** Runs before an answer is written; it may take its time. */
+    onPut: (): unknown => undefined,
     /** Runs while the phone app clears; it may take its time. */
     onDevice: (): unknown => undefined,
     /** Set while an earlier clear never reached the phone app: how it is sent again. */
     owed: undefined as ((kept: boolean) => unknown) | undefined,
     /** Set once the server asked for a newer build. */
     outdated: false,
+    /** Set while the person has just tapped something. */
+    acting: false,
     records: () =>
       [...shelves.values()].flatMap((shelf) => [...shelf.values()]),
     text: () =>
@@ -56,20 +64,32 @@ export function testPhone() {
             return shelf;
           };
           return {
-            get: async (key) => structuredClone(open().get(key)),
-            put: async (record) =>
-              void open().set(record.key, structuredClone(record)),
+            get: async (key) => {
+              await phone.stuck;
+              return structuredClone(open().get(key));
+            },
+            put: async (record) => {
+              await phone.stuck;
+              await phone.onPut();
+              open().set(record.key, structuredClone(record));
+            },
             drop: async (gone) => {
+              await phone.stuck;
               const shelf = open();
               for (const [key, record] of shelf)
                 if (gone(record)) shelf.delete(key);
             },
-            servers: async () => [
-              ...new Set([...open().values()].flatMap((r) => r.server ?? [])),
-            ],
+            servers: async () => {
+              await phone.stuck;
+              const servers = [...open().values()].flatMap(
+                (r) => r.server ?? [],
+              );
+              return [...new Set(servers)];
+            },
           };
         },
         async removeShelves(keep) {
+          await phone.stuck;
           for (const name of shelves.keys())
             if (name !== keep()) shelves.delete(name);
         },
@@ -80,6 +100,7 @@ export function testPhone() {
           return () => clearTimeout(timer);
         },
         visible: () => true,
+        acting: () => phone.acting,
         queue: {
           async clear() {
             await phone.emptied;
@@ -117,6 +138,7 @@ export function testPhone() {
             await phone.onDevice();
           },
           again: async (kept) => void (await phone.owed?.(kept)),
+          confirmed: () => void phone.told.push(phone.removed.join()),
         },
         outdated: () => phone.outdated,
         judge: verdictOn,

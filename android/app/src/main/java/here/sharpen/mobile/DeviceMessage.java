@@ -169,7 +169,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             scope = snapshot.scope();
         } else if (action.equals("icon")) {
             if (object.has("icon")) icon = identifier(object, "icon", REQUEST);
-        } else if (!action.equals("clear")) {
+        } else if (!action.equals("clear") && !action.equals("confirmed")) {
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
                 case "workout" -> {

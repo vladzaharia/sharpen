@@ -26,6 +26,8 @@ type PlaceProps = {
   poster?: ReactNode;
   /** The page paints its own stage up to the edges, such as a stack or a map. The title is only spoken. */
   bare?: boolean;
+  /** The page has panes of its own and takes all the room. */
+  wide?: boolean;
   children: ReactNode;
 };
 
@@ -41,6 +43,7 @@ export function Place({
   action,
   poster,
   bare = false,
+  wide,
   children,
 }: PlaceProps) {
   const heading = useArrival(id, title);
@@ -71,7 +74,7 @@ export function Place({
           {poster}
         </Band>
       </div>
-      <Page>{children}</Page>
+      <Page wide={wide}>{children}</Page>
     </>
   );
 }

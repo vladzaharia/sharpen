@@ -1,6 +1,6 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
-import { offlineWorkers } from "./scripts/offline-worker.mjs";
+import { idleWorkers, offlineWorkers } from "./scripts/offline-worker.mjs";
 import { uiStyles, writeAppStyles } from "./scripts/ui-styles.ts";
 
 export default defineConfig(({ command }) => ({
@@ -13,6 +13,8 @@ export default defineConfig(({ command }) => ({
       cacheDir: "node_modules/.vite-identity",
     }),
   plugins: [
+    // Before the Worker's own middleware, which would answer the worker files.
+    idleWorkers(),
     cloudflare(),
     uiStyles(writeAppStyles),
     offlineWorkers(),
