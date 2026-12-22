@@ -359,6 +359,7 @@ describe("linking Apple or Google from My Profile on the web", () => {
       });
     for (const session of [admin, null]) {
       const nothing = await attempt(session, "/api/platform/accounts/none");
+      const unserved = await attempt(session, "/api/nothing");
       for (const path of [
         `/api/people/account/${target.accountId}/link`,
         `/api/people/account/${target.accountId}/add`,
@@ -368,9 +369,9 @@ describe("linking Apple or Google from My Profile on the web", () => {
         // Answered as a path nobody serves, and never as a success.
         const response = await attempt(session, path);
         expect(response.status, path).toBeGreaterThanOrEqual(400);
-        if (path.startsWith("/api/people"))
-          expect(response.status, path).toBe(404);
-        else expect(response.status, path).toBe(nothing.status);
+        expect(response.status, path).toBe(
+          path.startsWith("/api/people") ? unserved.status : nothing.status,
+        );
       }
     }
     for (const provider of PROVIDERS)

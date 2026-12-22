@@ -20,7 +20,6 @@ import { QueryFailure } from "./dashboard";
 import { DisciplinePanel } from "./discipline";
 import { HockeySweater } from "./entry-sweater";
 import { MySignInMethods } from "./my-sign-in";
-import { PersonSignIn } from "./person-sign-in";
 import { SharpenForm } from "./player";
 import { PositionsPanel } from "./positions";
 import { ProfileFormStyles } from "./profile-form";
@@ -323,12 +322,6 @@ function ProfileView(props: View) {
             </>
           )}
           {self && <MySignInMethods />}
-          {!self && administrator && (
-            <PersonSignIn
-              discordId={profile.discord_id}
-              name={profile.person.name || profile.discord_name}
-            />
-          )}
         </div>
         {(sharpening || (self && teamOn && data.discipline)) && (
           <div className="staff-sections">
