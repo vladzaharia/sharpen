@@ -131,6 +131,7 @@
     flex: 1 1 4.5rem;
     flex-direction: column;
     gap: 0;
+    white-space: nowrap;
   }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
@@ -456,6 +457,7 @@
     position: sticky;
     inset-block-end: var(--app-nav-clearance, 0px);
     margin-block-start: auto;
+    margin-inline: 0;
   }
   /* The dock: one line that keeps its height, then the buttons in one row. */
   :root[data-app="gameday"] .app-dock {
@@ -537,6 +539,7 @@
     }
     :root[data-app="gameday"] .app-dock .scan-footer {
       flex: 0 0 auto;
+      inline-size: auto;
       max-inline-size: 56%;
     }
     :root[data-app="gameday"] .app-dock .scan-primary {

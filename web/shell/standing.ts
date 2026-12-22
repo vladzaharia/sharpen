@@ -79,9 +79,13 @@ function whenDrawn(root: Element, last: Pressed) {
   return () => drawn.disconnect();
 }
 
-/** What was pressed last on each page, so that Back finds it again. */
+/** What was pressed last on each page, so that Back finds it again. Kept with the router: a
+ * page may bring a frame of its own, and the one that goes away takes its state with it. */
+const presses = new WeakMap<object, Map<string, Pressed>>();
 function usePressed() {
-  const [kept] = useState(() => new Map<string, Pressed>());
+  const router = useRouter();
+  const kept = presses.get(router) ?? new Map<string, Pressed>();
+  presses.set(router, kept);
   return {
     keep(page: string, pressed: Pressed) {
       kept.delete(page);

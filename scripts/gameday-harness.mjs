@@ -1199,6 +1199,16 @@ export async function toPlace(page, name) {
   await link.first().click();
 }
 
+// Where an element stands on the page, however far the page or a column of the
+// frame has scrolled.
+export const placed = (locator) =>
+  locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    let scrolled = 0;
+    for (let up = element.parentElement; up; up = up.parentElement)
+      scrolled += up.scrollTop;
+    return { x, y: y + scrolled, width, height };
+  });
 export const shot = async (t, name) => {
   await guide(t, name);
   await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });
