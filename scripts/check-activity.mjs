@@ -470,7 +470,7 @@ window.addEventListener('message', (event) => {
       .waitFor();
     const controls = await openAccount(frame);
     assert.equal(
-      await controls.getByRole("button", { name: /^Switch server/ }).count(),
+      await controls.getByRole("button", { name: /^Switch club/ }).count(),
       0,
     );
     await controls
@@ -573,7 +573,7 @@ window.addEventListener('message', (event) => {
     const memberControls = await openAccount(frame);
     assert.equal(
       await memberControls
-        .getByRole("button", { name: /^Switch server/ })
+        .getByRole("button", { name: /^Switch club/ })
         .count(),
       0,
     );
@@ -590,7 +590,7 @@ window.addEventListener('message', (event) => {
       personal.href,
     );
     assert.equal(
-      await chooser.getByRole("button", { name: /^Switch server/ }).count(),
+      await chooser.getByRole("button", { name: /^Switch club/ }).count(),
       0,
     );
     const themeTrigger = chooser.getByRole("button", { name: "Theme picker" });

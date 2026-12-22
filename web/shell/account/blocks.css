@@ -45,6 +45,18 @@
     > .ui-switch-block__line {
     padding-inline-start: var(--start);
   }
+  .shell-side--task
+    .ui-switch-block__half:nth-child(even)
+    > .ui-switch-block__line {
+    padding-inline-start: 12px;
+  }
+  /* The first half gives up more to the edge, so it is the wider one. */
+  .shell-side--task .ui-switch-block__halves {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+  .shell-side--task .ui-switch-block__half:nth-child(even) {
+    translate: 0 calc(var(--rise) * -0.55);
+  }
   .account__panel .hone-mark {
     color: var(--hone-accent, currentcolor);
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   accountTrigger,
   openAccount,
-  openServers,
+  openClubs,
 } from "../account-controls.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
 import { setTextScale } from "../player-checks/fixture.mjs";
@@ -126,9 +126,9 @@ export async function run(h, size) {
       .waitFor();
     await h.shot(t, "rally-account-servers");
     await center
-      .getByRole("button", { name: "Switch server, Pacific Hockey" })
+      .getByRole("button", { name: "Switch club, Pacific Hockey" })
       .click();
-    await dialog.getByRole("heading", { name: "Switch server" }).waitFor();
+    await dialog.getByRole("heading", { name: "Switch club" }).waitFor();
     assert.equal(await dialog.getByText("Player only").count(), 0);
     assert.equal(await dialog.getByRole("radio").count(), 0);
     await h.shot(t, "rally-servers");
@@ -139,7 +139,7 @@ export async function run(h, size) {
     assert.equal(new URL(page.url()).searchParams.get("view"), "month");
 
     await page.getByRole("banner").getByText("Red Team").waitFor();
-    await openServers(page, "Pacific Hockey");
+    await openClubs(page, "Pacific Hockey");
     await awayButton.click();
     await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
     assert.equal(await team("Timber Wolves").isChecked(), false);
@@ -165,7 +165,7 @@ export async function run(h, size) {
     assert.equal(await saved(), previous);
 
     // The same server was just viewed. Reconfirm before showing any names.
-    await openServers(page, "Pacific Hockey");
+    await openClubs(page, "Pacific Hockey");
     failure = 403;
     await awayButton.click();
     await dialog.getByText("No teams available.").waitFor();
@@ -188,7 +188,7 @@ export async function run(h, size) {
     assert.deepEqual([...new Set(destinations)], ["t1"]);
     await page.getByRole("banner").getByText("Cedar Rapids").waitFor();
     await openAccount(page);
-    await button(/Switch server, Cedar Club/).waitFor();
+    await button(/Switch club, Cedar Club/).waitFor();
     await button(/Switch team, Cedar Rapids/).waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });

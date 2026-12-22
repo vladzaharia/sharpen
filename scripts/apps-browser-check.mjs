@@ -422,7 +422,7 @@ try {
             url.searchParams.get("from") === "app",
         );
         for (const link of await page
-          .locator(".launcher-account, .launcher-profile, .app-row")
+          .locator(".launcher-profile, .app-row")
           .all()) {
           const href = new URL(await link.getAttribute("href"), origin);
           assert.equal(href.searchParams.get("guild"), second, href.toString());

@@ -106,6 +106,11 @@ export function ClubRack({
           className="account__peg"
           key={guildId}
           aria-pressed={guildId === current}
+          aria-label={
+            identity?.number
+              ? `${name}, ${identity.name} #${identity.number}`
+              : undefined
+          }
           onClick={() => {
             if (guildId !== current) feel("light");
             onChoose(guildId);

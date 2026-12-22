@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
-import { openServers } from "./account-controls.mjs";
+import { openClubs } from "./account-controls.mjs";
 import { officeRead } from "./office-home-fixture.mjs";
 import {
   closeOfficeMenu,
@@ -612,9 +612,9 @@ try {
           await shot("receipt");
           assert.equal(await input("description").inputValue(), "");
           await input("description").fill("North Shore practice");
-          await openServers(page, "North Shore");
+          await openClubs(page, "North Shore");
           await page
-            .getByRole("dialog", { name: "Switch server" })
+            .getByRole("region", { name: "Switch club" })
             .getByRole("button", { name: second.name })
             .click();
           await page.waitForURL(

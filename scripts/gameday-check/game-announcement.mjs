@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { publicUrl } from "../../src/hosts.ts";
-import { openAccount, openTeams } from "../account-controls.mjs";
+import { openAccount, pickTeam } from "../account-controls.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
 import { dismissals, gameNotice } from "../game-notice-check.mjs";
 import { userAgent } from "../mobile-browser-fixture.mjs";
@@ -174,12 +174,10 @@ export async function run(h, size) {
   assert.equal(await page.getByText("Announcement posted.").count(), 0);
   await h.shot(captain, "announcement-home");
   // A team switch must hide private text without acknowledging it.
-  await openTeams(page, "Blue Team");
-  await page.getByRole("radio", { name: /Red Team/ }).click();
+  await pickTeam(page, /Red Team/, "Blue Team");
   await page.getByText("Hawks", { exact: true }).waitFor();
   assert.equal(await page.getByText(first, { exact: true }).count(), 0);
-  await openTeams(page, "Red Team");
-  await page.getByRole("radio", { name: /Blue Team/ }).click();
+  await pickTeam(page, /Blue Team/, "Red Team");
   await notice.shows(first);
   assert.deepEqual(acknowledgements, []);
   const savedNotice = page.waitForResponse("**/api/announcements/dismiss*");
@@ -202,7 +200,7 @@ export async function run(h, size) {
   const account = await openAccount(other);
   await account
     .getByRole("button", {
-      name: multipleServers ? /^Switch server/ : /^Switch team/,
+      name: multipleServers ? /^Switch club/ : /^Switch team/,
     })
     .waitFor();
   await other.keyboard.press("Escape");

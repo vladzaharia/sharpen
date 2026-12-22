@@ -584,7 +584,7 @@ export default async function ({ browser, origin, output }) {
         );
         if (!multipleApps)
           await controls
-            .getByRole("button", { name: "Switch server, Ice Owls" })
+            .getByRole("button", { name: "Switch club, Ice Owls" })
             .waitFor();
         await page.keyboard.press("Escape");
         await controls.waitFor({ state: "hidden" });
