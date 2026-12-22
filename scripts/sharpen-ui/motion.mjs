@@ -14,6 +14,20 @@ async function checkMotion(page, tab) {
   );
 }
 
+async function checkShift(page) {
+  const root = page.locator('fieldset[aria-labelledby="shift-change"]');
+  await button(root, "Change lines").click();
+  // The order is final while the lines still move.
+  await root
+    .getByRole("listitem")
+    .last()
+    .filter({ hasText: "First line" })
+    .waitFor();
+  await button(root, "End game").press("Enter");
+  await root.getByRole("status").filter({ hasText: "Final" }).waitFor();
+}
+
 export async function check({ page, tab }) {
   await checkMotion(page, tab);
+  await checkShift(page);
 }

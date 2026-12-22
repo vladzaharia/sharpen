@@ -1,5 +1,12 @@
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { type ReactNode, useLayoutEffect } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { type FeelKind, feelThrough } from "./feel.js";
 import { trackLayerOpener } from "./focus-guards.js";
 import { ToastProvider } from "./toast.js";
 
@@ -25,12 +32,41 @@ function useLayerViewport() {
   }, []);
 }
 
-export function ComponentProvider({ children }: { children: ReactNode }) {
+/** Closes a layer. `false` says that it is busy and stays. */
+export type CloseLayer = () => unknown;
+type OnLayer = (close: CloseLayer) => () => void;
+const Layers = createContext<OnLayer | undefined>(undefined);
+
+/** For every sheet, dialog and menu: tells the provider while it is open.
+ * `open` turns false when closing starts, not when the layer has left. */
+export function useOpenLayer(open: boolean, close: CloseLayer) {
+  const onLayer = useContext(Layers);
+  const latest = useRef({ close, onLayer });
+  useLayoutEffect(() => {
+    latest.current = { close, onLayer };
+  });
+  useLayoutEffect(() => {
+    if (open) return latest.current.onLayer?.(() => latest.current.close());
+  }, [open]);
+}
+
+export function ComponentProvider({
+  children,
+  onFeel,
+  onLayer,
+}: {
+  children: ReactNode;
+  onFeel?: (kind: FeelKind) => void;
+  onLayer?: OnLayer;
+}) {
   useLayerViewport();
   useLayoutEffect(trackLayerOpener, []);
+  useLayoutEffect(() => feelThrough(onFeel), [onFeel]);
   return (
     <CSPProvider disableStyleElements>
-      <ToastProvider>{children}</ToastProvider>
+      <Layers value={onLayer}>
+        <ToastProvider>{children}</ToastProvider>
+      </Layers>
     </CSPProvider>
   );
 }
