@@ -109,7 +109,7 @@ export function AppFrame({
   const menu = useHeaderMenu();
   const [slot, attach] = useState<HTMLFieldSetElement | null>(null);
   const page = useSharePage();
-  const stays = embedded || staysInApp(app);
+  const stays = staysInApp(app);
   const installed = !embedded && stays && granted;
   const share: Tool[] =
     page && installed
