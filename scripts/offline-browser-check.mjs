@@ -1209,7 +1209,8 @@ async function unreachablePage(browser) {
   net.minimum = "99";
   const unreachable = page.waitForResponse(
     (response) =>
-      response.status() === 503 && response.request().resourceType() === "fetch",
+      response.status() === 503 &&
+      response.request().resourceType() === "fetch",
   );
   await page.reload();
   await unreachable;

@@ -15,3 +15,4 @@ export function bundleWorker(
   options?: { retire?: boolean },
 ): Promise<string>;
 export function offlineWorkers(): Plugin;
+export function idleWorkers(): Plugin;
