@@ -582,9 +582,18 @@ export class Deck {
     if (Number.isFinite(video.duration) && video.duration < offset)
       return this.fail(video.error);
     const target = decoderTime(slot, this.end);
+    // WebKit may report the superseded seek's picture to a newly registered
+    // frame callback. During a paused drag, sample the settled playhead on
+    // the next paint so that neither the clock nor the marks jump back.
+    const replacing =
+      !this.playing &&
+      slot.cancel !== undefined &&
+      slot.decoderTarget !== undefined &&
+      slot.decoderTarget !== target;
     slot.decoderTarget = target;
-    if (video.currentTime !== target) {
-      cancelFrame(slot);
+    const seek = video.currentTime !== target;
+    if (seek || replacing) cancelFrame(slot);
+    if (seek) {
       try {
         video.currentTime = target;
       } catch (error) {
@@ -593,7 +602,7 @@ export class Deck {
     }
     // A paused native decoder can present its only frame before the map
     // arrives. Probe that picture instead of waiting for another callback.
-    this.watch(slot, afterMap && video.readyState >= 2);
+    this.watch(slot, replacing || (afterMap && video.readyState >= 2));
     if (video.readyState === 1 && video.networkState === 1) this.probe(slot);
   }
 
