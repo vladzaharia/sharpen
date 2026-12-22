@@ -3,8 +3,8 @@ import type { Env } from "./env";
 import type { PlayerView } from "./player/views";
 import { sessionWorkshop } from "./review/access";
 
-const jsonError = (error: string, status = 400) =>
-  Response.json({ error }, { status });
+const jsonError = (error: string, status = 400, code?: string) =>
+  Response.json({ error, code }, { status });
 
 /** Which read a path asks for, and the id in it. */
 function readOf(path: string): { view: PlayerView; id?: string } | null {
@@ -46,6 +46,11 @@ export async function playerRoute(
   if (read.id !== undefined) params.id = read.id;
   // A refusal while Teams is off is thrown by the Workshop, as for the other web reads.
   const view = await workshop.player(actor, read.view, params);
-  if (!view) return jsonError("Not found.", 404);
+  if (!view)
+    return jsonError(
+      "Not found.",
+      404,
+      read.view === "game" ? "unknown-game" : undefined,
+    );
   return Response.json({ ...view, csrf, guildId });
 }

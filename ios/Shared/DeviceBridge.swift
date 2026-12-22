@@ -6,6 +6,7 @@ import WebKit
 final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let shared = DeviceBridge()
     private let sheets = PlanSheets()
+    private let haptics = Haptics()
     private let store = PhoneStore.current
     private weak var web: WKWebView?
     private weak var owner: AppController?
@@ -26,6 +27,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         self.web = web
         self.owner = owner
         sheets.presenter = owner
+        haptics.prepare()
         web.configuration.userContentController.addScriptMessageHandler(
             self, contentWorld: .page, name: "sharpenDevice")
     }
@@ -60,10 +62,21 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, "Unavailable")
             return
         }
-        if request.action == "clear" {
-            clear(signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
+        if let feel = request.kind {
+            haptics.play(feel)
             replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            return
+        }
+        if request.action == "clear" {
+            var site = clear(
+                signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
+            if site == nil, request.otherPerson == true { site = AppWebSession.clearSiteData() }
             if request.signedOut == true { owner?.signedOut() }
+            // The reply waits for the site's data, so it cannot take what the page writes next.
+            Task {
+                await site?.value
+                replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            }
             return
         }
         // Serialize overlapping page refreshes and explicit actions. A sign-out invalidates
@@ -92,11 +105,14 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) {
+    /// Returns the removal of the site's data, where one was started.
+    @discardableResult
+    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) -> Task<Void, Never>? {
         let current = store.activeScope
         let affected = scope ?? current
         store.disconnect(scope: affected, revoked: revoked, signedOut: signedOut)
-        if !signedOut, let current, let affected, current != affected { return }
+        let site = signedOut ? AppWebSession.clearSiteData() : nil
+        if !signedOut, let current, let affected, current != affected { return site }
         generation += 1
         dismiss()
         #if STRIDE
@@ -112,6 +128,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         store.clear()
         PlanNotifications.clear()
+        return site
     }
 
     #if STRIDE
@@ -128,7 +145,10 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     #endif
 
-    func changedDocument() { document += 1 }
+    func changedDocument() {
+        document += 1
+        haptics.prepare()
+    }
 
     func dismiss() {
         changedDocument()
@@ -157,6 +177,13 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         queue = work
         await work.value
+    }
+
+    /// Shows nothing of the plan until it is read again, and deletes none of it.
+    func pause() {
+        try? store.pause()
+        HockeySearch.clear()
+        GameGlances.hide()
     }
 
     func complete(_ refresh: PlanRefresh, incoming: PhoneSchedule) async -> Bool {
@@ -525,7 +552,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         var result = reply
         result.report(settings, for: request)
         result.following = GameGlances.current(schedule)
-        result.features = ["calendar", "alerts", "save", "directions"]
+        result.features = ["calendar", "alerts", "save", "directions", "feel"]
         #if STRIDE
             result.features?.append("drive")
             if WatchTraining.shared.available { result.features?.append("training") }

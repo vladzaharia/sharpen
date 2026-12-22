@@ -15,7 +15,7 @@ import {
   serversQuery,
 } from "../../client";
 import { appWindow } from "../../hosts";
-import { accessLost } from "../../query-client";
+import { accessRefused } from "../../query-client";
 import { stamp } from "../../team/format";
 import { Empty, Failure, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -279,7 +279,7 @@ function TeamPreview({
     });
   }
   if (pending) return <Pending />;
-  if (read.isPaused || (read.error && !accessLost(read.error)))
+  if (read.isPaused || (read.error && !accessRefused(read.error)))
     return (
       <Failure
         error={new Error("Couldn’t load teams.")}

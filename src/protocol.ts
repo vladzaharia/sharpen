@@ -4,14 +4,20 @@ export type MemberStatus = {
   user?: { bot?: boolean };
 };
 
+/** Why a member may not act just now. It ends by itself or by the member's own doing; they are still in the server. */
+export type Pause = "timed-out" | "screening";
+const pauseOf = (member: MemberStatus): Pause | undefined => {
+  if (Date.parse(member.communication_disabled_until ?? "") > Date.now())
+    return "timed-out";
+  return member.pending ? "screening" : undefined;
+};
+
 /** Discord permits interaction once membership screening and any timeout have ended. */
-export function canInteract(member: MemberStatus) {
-  return (
-    !member.user?.bot &&
-    !member.pending &&
-    !(Date.parse(member.communication_disabled_until ?? "") > Date.now())
-  );
-}
+export const canInteract = (member: MemberStatus) =>
+  !member.user?.bot && !pauseOf(member);
+/** The pause that alone keeps this member from acting. */
+export const pausedMember = (member: MemberStatus) =>
+  member.user?.bot ? undefined : pauseOf(member);
 
 export interface Interaction {
   id: string;

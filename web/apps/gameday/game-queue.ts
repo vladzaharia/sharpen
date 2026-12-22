@@ -114,6 +114,9 @@ export function useGameQueue(session: QueueSession) {
         await Promise.all([loadConflicts(store), confirmations.load(store)]);
       },
       classify: classifyGameday,
+      team: (payload) =>
+        client.getQueryData<Game>(gameKey(guild, (payload as Payload).gameId))
+          ?.teamId,
       blocked: wiring.blocked,
       prepare: (op) =>
         isDiscipline(op.payload) ? op.payload : wiring.prepare(op),

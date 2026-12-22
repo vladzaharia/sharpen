@@ -637,6 +637,19 @@
   .app-wordmark > svg {
     color: var(--silver);
   }
+  .app-start {
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: var(--space-md);
+    min-block-size: 100dvh;
+  }
+  .session-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--background);
+  }
   .app-header-mark {
     flex: none;
     inline-size: 28px;
@@ -3542,4 +3555,10 @@
       background-size: 100% 100%;
     }
   }
+}
+
+/* In no layer, so that nothing shows itself again. Under the cover all stays where it is, with what was typed. */
+:root[data-covered] body > :not(.session-cover),
+:root[data-covered] body > :not(.session-cover) * {
+  visibility: hidden;
 }

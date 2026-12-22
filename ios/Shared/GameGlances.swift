@@ -190,14 +190,19 @@ enum GameGlances {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    static func clear() {
-        ActivityUpdates.stop()
-        stopObserving()
+    /// Empties widgets and controls. A running Live Activity cannot be hidden without ending it.
+    static func hide() {
         GlanceStore.replace(with: nil)
         WidgetCenter.shared.reloadAllTimelines()
         #if STRIDE
             if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "SubAvailability") }
         #endif
+    }
+
+    static func clear() {
+        ActivityUpdates.stop()
+        stopObserving()
+        hide()
         let ids = Activity.activities.map(\.id)
         Task { for id in ids { await finish(id) } }
     }

@@ -63,7 +63,7 @@ final class BenchSheet extends PrintDocumentAdapter {
             boolean written = false;
             try (OutputStream output = new ParcelFileDescriptor.AutoCloseOutputStream(destination)) {
                 if (!cancelled.isCanceled()) {
-                    Sample sample = new PlanStore(context).read();
+                    Sample sample = new PlanStore(context).shown();
                     if (sample != null && sample.snapshot().scope().equals(scope)
                             && current(sample.snapshot().plans().get(plan.id()), sample.now())) {
                         write(options, output);

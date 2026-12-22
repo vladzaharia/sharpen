@@ -30,6 +30,7 @@ export const features = [
   "reminders",
   "workout",
   "training",
+  "feel",
 ] as const;
 export type Feature = (typeof features)[number];
 // Older Rally installations may still advertise personal player actions.
@@ -168,7 +169,11 @@ export function failureText(reason?: FailureCode, action?: Feature) {
   }
 }
 
+export type Feel = "tick" | "light" | "success" | "time" | "failure";
+
 const waiting = new Map<string, (reply: Reply) => void>();
+// What the installed app last said it can do.
+let advertised: readonly Feature[] = [];
 function receive(input: unknown) {
   if (typeof input !== "string" || input.length > 100_000) return;
   try {
@@ -181,6 +186,8 @@ function receive(input: unknown) {
       return;
     const done = waiting.get(data.id);
     if (!done) return;
+    if (Array.isArray(data.features))
+      advertised = features.filter((action) => data.features.includes(action));
     done({
       ok: data.ok,
       result:
@@ -191,9 +198,7 @@ function receive(input: unknown) {
           : undefined,
       accepted: data.accepted === true,
       error: errors.has(data.error) ? data.error : undefined,
-      features: Array.isArray(data.features)
-        ? features.filter((action) => data.features.includes(action))
-        : undefined,
+      features: Array.isArray(data.features) ? [...advertised] : undefined,
       calendar: typeof data.calendar === "boolean" ? data.calendar : undefined,
       alerts: typeof data.alerts === "boolean" ? data.alerts : undefined,
       background:
@@ -266,7 +271,10 @@ export function send(command: DeviceCommand): Promise<Reply> {
       : window.setTimeout(
           fail,
           command.action === "clear"
-            ? 1500
+            ? // Removing the site's data takes longer, and the next person waits for it.
+              command.signedOut || command.otherPerson
+              ? 10000
+              : 1500
             : command.action === "icon"
               ? 8000
               : 120000,
@@ -288,7 +296,67 @@ export function send(command: DeviceCommand): Promise<Reply> {
   });
 }
 
-type ClearOptions = { signedOut?: boolean; revoked?: boolean; scope?: string };
+/** Nothing waits for a touch, and an app that never offered it is not asked. */
+export function sendFeel(kind: Feel) {
+  const target = channel();
+  if (!target || !advertised.includes("feel")) return;
+  const sent = target.port.postMessage(
+    JSON.stringify({ v: 1, id: crypto.randomUUID(), action: "feel", kind }),
+  );
+  if (target.ios) void Promise.resolve(sent).catch(() => {});
+}
+
+export type ClearOptions = {
+  signedOut?: boolean;
+  revoked?: boolean;
+  scope?: string;
+  /** Someone else is signed in now; the app drops what the site stored. */
+  otherPerson?: boolean;
+};
+
+/** Whether the app has yet to confirm a clear of the site's data; nothing of whose it was. */
+const OWED = "sharpen-clear-owed";
+const owed = {
+  get(): boolean {
+    try {
+      return localStorage.getItem(OWED) !== null;
+    } catch {
+      return false;
+    }
+  },
+  set(still: boolean) {
+    try {
+      if (still) localStorage.setItem(OWED, "1");
+      else localStorage.removeItem(OWED);
+    } catch {
+      // Without web storage the app still gets this one message.
+    }
+  },
+};
+
+let clears = 0;
+const watching = new Set<() => void>();
+const count = (change: number) => {
+  clears += change;
+  for (const run of watching) run();
+};
+/** Whether the app is removing the site's data: what the page stores now would go with it. */
+export const siteClear = {
+  get: () => clears > 0,
+  subscribe(run: () => void) {
+    watching.add(run);
+    return () => void watching.delete(run);
+  },
+};
+
+/** Has the app remove the site's data, and notes that until it says so. */
+async function clearSite(options: ClearOptions) {
+  owed.set(true);
+  count(1);
+  const { ok } = await send({ action: "clear", ...options });
+  count(-1);
+  if (ok) owed.set(false);
+}
 
 export async function clearDevice(options: ClearOptions = {}) {
   if (options.signedOut || options.revoked) {
@@ -301,5 +369,26 @@ export async function clearDevice(options: ClearOptions = {}) {
       // Unavailable web storage must never block revocation on the device.
     }
   }
-  if (channel()) await send({ action: "clear", ...options });
+  if (!channel()) return;
+  if (options.signedOut || options.otherPerson) await clearSite(options);
+  else await send({ action: "clear", ...options });
+}
+
+/**
+ * Clears the app for another person. Where something of theirs is `kept` on the
+ * phone, only the app's own plans go: the page removed the other one's part itself.
+ */
+export async function clearForOther(kept: boolean) {
+  if (!channel()) return;
+  if (!kept) return clearSite({ otherPerson: true });
+  owed.set(true);
+  if ((await send({ action: "clear" })).ok) owed.set(false);
+}
+
+/**
+ * Sends a clear again that the app never confirmed, never as `signedOut`: that
+ * was said when it happened, and by now a session may be good.
+ */
+export async function repeatClear(kept: boolean) {
+  if (owed.get()) await clearForOther(kept);
 }

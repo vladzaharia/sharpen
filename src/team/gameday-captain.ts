@@ -381,7 +381,7 @@ function lineupMethod(
     payload.teamId ??
       (payload.gameId === undefined
         ? undefined
-        : resolveGame(sql, payload.gameId)?.team_id),
+        : ownGame(caller, payload.gameId).team_id),
     payload,
     payload.gameId,
   );
