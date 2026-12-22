@@ -1,5 +1,6 @@
 import { Temporal } from "@js-temporal/polyfill";
 import {
+  notifyManager,
   useIsFetching,
   useIsMutating,
   useMutation,
@@ -550,8 +551,11 @@ export function useWrite(active?: RefObject<boolean>) {
           else void reload();
         } else if (outcome.kind === "changed") {
           // Somebody moved the answers: show what they are now. A caller that names the change says it itself.
-          if (options.saysChanged) await reload();
-          else {
+          if (options.saysChanged) {
+            await reload();
+            // Readers hear of a read a turn after it lands. What says the change waits for them.
+            await new Promise<void>((heard) => notifyManager.schedule(heard));
+          } else {
             notify(outcome.message, "neutral");
             void reload();
           }
@@ -586,7 +590,8 @@ export function useAnswerer(
   const trip = useTripCheck(row);
   const { guild } = useWorkspace();
   const fetching = useIsFetching({ queryKey: playerKey(guild) });
-  const [changed, setChanged] = useState(false);
+  // The puck drop the person answered to, while a refused answer waits to be explained.
+  const [changed, setChanged] = useState<number | null>(null);
   const [saved, setSaved] = useState<{
     answer: NonNullable<Actions["answer"]["result"]["answer"]>;
     previous: number | null;
@@ -649,11 +654,11 @@ export function useAnswerer(
   >(null);
 
   useEffect(() => {
-    if (!changed || fetching > 0) return;
-    setChanged(false);
+    if (changed === null || fetching > 0) return;
+    setChanged(null);
     const status = row.mine?.status;
     toast(
-      row.reconfirm
+      row.reconfirm || row.startsAt !== changed
         ? `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`
         : status
           ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
@@ -718,7 +723,7 @@ export function useAnswerer(
     } else if (outcome.kind === "confirm") setAsking(choice);
     else if (outcome.kind === "changed" && options.saysChanged) {
       setSaved(null);
-      setChanged(true);
+      setChanged(choice.expectedStartsAt);
     }
   };
   const review = (
