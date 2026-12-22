@@ -1,7 +1,4 @@
 @layer features {
-  .office-menu .hone-menu ul {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .hone-mark {
     flex: none;
     fill: currentColor;
@@ -16,10 +13,6 @@
     }
     :root[data-team-accent] {
       --hone-accent: var(--accent);
-    }
-    .app-nav > .hone-nav {
-      --accent: var(--hone-accent);
-      --action: var(--accent);
     }
     .hone-plus {
       fill: var(--hone-accent);

@@ -199,28 +199,31 @@ const apps = createRoute({
 });
 const gameday = createRoute({
   getParentRoute: () => root,
-  path: "/apps/gameday",
+  id: "rally",
   component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
+    () => import("./apps/gameday/app"),
+    "RallyFrame",
   ),
+});
+const gamedayPage = lazyRouteComponent(
+  () => import("./apps/gameday/gameday"),
+  "GameDay",
+);
+const gamedayHome = createRoute({
+  getParentRoute: () => gameday,
+  path: "/apps/gameday",
+  component: gamedayPage,
 });
 /** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
 const gamedayView = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/team/$view",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 const gamedayGame = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/$gameId",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 
 /** An app's own route draws its frame once, around all of its pages. */
@@ -360,9 +363,7 @@ export const router = createRouter({
     eventView,
     labelScan,
     apps,
-    gameday,
-    gamedayView,
-    gamedayGame,
+    gameday.addChildren([gamedayHome, gamedayView, gamedayGame]),
     stride.addChildren([
       playerHome,
       playerSchedule,

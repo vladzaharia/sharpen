@@ -5,7 +5,6 @@ import { plural } from "../../team/format";
 import { Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import { RallyActions } from "../device/phone";
-import { AppPage } from "../shell";
 import { hasNeeds, NeedRows } from "./alerts";
 import { type Home, useGameRead } from "./data";
 import { DutiesPanel } from "./duties";
@@ -16,7 +15,7 @@ import { GameExtras } from "./game-extras";
 import { GameLinks, gameLink, rallyPlaceLink } from "./game-links";
 import { OpenGame } from "./gameday";
 import { Hero } from "./hero";
-import { ListFailure, Page } from "./home";
+import { ListFailure } from "./home";
 import { arrival, type Game, privateGameUnavailable } from "./ops";
 import { Jersey } from "./parts";
 import { RollCall } from "./roll-call";
@@ -172,13 +171,13 @@ export function HomeGame({
   const game = gameRead.data;
   if (gameRead.error && (!game || privateGameUnavailable(gameRead.error))) {
     return (
-      <Page>
+      <div className="gd-home">
         <ListFailure
           online={online}
           error={gameRead.error}
           retry={() => void gameRead.refetch()}
         />
-      </Page>
+      </div>
     );
   }
   const current =
@@ -255,7 +254,7 @@ function Day({
     </>
   );
   return (
-    <AppPage className="gd-page">
+    <div className="gd-page">
       <Hero
         game={game}
         rinkAction={rallyPlaceLink(guild, game.teamId, game, "hero")}
@@ -297,6 +296,6 @@ function Day({
         </Sheet>
       )}
       {gameActions.layers}
-    </AppPage>
+    </div>
   );
 }

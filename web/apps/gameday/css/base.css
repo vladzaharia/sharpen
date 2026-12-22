@@ -332,61 +332,19 @@
     gap: var(--space-xs, 0.25rem);
   }
 
-  .app[data-app="gameday"] {
+  :root[data-app="gameday"] {
     --gd-ease: var(--motion-ease);
     --gd-fast: var(--motion-enter);
     --gd-slow: var(--motion-count);
     overflow-wrap: anywhere;
   }
-  .gd-control-slot {
-    display: contents;
-  }
-  .app[data-app="gameday"] [data-tour="gd-alerts"] {
-    flex: none;
-    padding-inline: 0.5rem;
+  :root[data-app="gameday"] [data-tour="gd-alerts"] {
+    justify-self: end;
     white-space: nowrap;
     font-size: var(--text-sm);
   }
-  @container app-header (inline-size < 38rem) {
-    .app[data-app="gameday"] [data-tour="gd-alerts"] {
-      gap: 4px;
-      padding-inline: 3px;
-      min-inline-size: 44px;
-    }
-    .app[data-app="gameday"]
-      .app-header:has([data-tour="gd-alerts"])
-      .app-wordmark
-      > strong {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 38rem) or (
-    64rem <= inline-size < max(78rem, 1248px)
-  ) {
-    .app[data-app="gameday"] [data-tour="gd-alerts"] > span {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
-  @container app-header (inline-size < 17rem) {
-    .app[data-app="gameday"] [data-tour="gd-alerts"] {
-      flex-direction: column;
-      font-size: var(--text-xs);
-      line-height: 1;
-      gap: 2px;
-      padding: 2px;
-    }
-  }
   .gd-page {
-    /* The frame allocates the height left between the header and dock. */
-    container: rally / size;
-  }
-  /* No toast, no phantom scroll when a nearby disc receives focus. */
-  body:not(:has(.toast)) .app > .gd-page {
-    scroll-padding-block-end: var(--space-sm);
+    container: rally / inline-size;
   }
   .gd-frame,
   .gd-main,
@@ -470,80 +428,6 @@
   .gd-short::first-letter {
     text-transform: uppercase;
   }
-  /* Let the team name take the remaining space. An alert count changing
-     must never wrap the navigation and move the lineup under the pointer. */
-  .app[data-app="gameday"] .app-context {
-    container: rally-server / inline-size;
-    flex: 1;
-    justify-content: end;
-    min-inline-size: 44px;
-  }
-  .app[data-app="gameday"] .header-team > span:not(.crest) {
-    min-inline-size: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  @container rally-server (inline-size < 4rem) {
-    .app[data-app="gameday"] .header-team > :not(.crest) {
-      display: none;
-    }
-    .app[data-app="gameday"] .header-team > .crest {
-      display: block;
-    }
-  }
-  @container app-header (inline-size >= 64rem) {
-    .app[data-app="gameday"] .app-nav {
-      flex: none;
-    }
-  }
-  @container app-header (64rem <= inline-size < max(72rem, 1160px)) {
-    .app[data-app="gameday"] .app-nav {
-      margin-inline-start: var(--space-sm);
-      gap: var(--space-xs);
-    }
-    .app[data-app="gameday"] .app-nav > a {
-      gap: var(--space-xs);
-      padding-inline: var(--space-sm);
-    }
-  }
-  @container app-header (64rem <= inline-size < 1024px) {
-    .app[data-app="gameday"] .app-nav > a > svg {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 64rem) {
-    .app[data-app="gameday"]:has(.app-dock) .app-nav {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 24rem) {
-    .app[data-app="gameday"] .app-nav > a {
-      padding-inline: 1px;
-    }
-    .app[data-app="gameday"]
-      .app-header:has([aria-label="Back"])
-      .app-wordmark
-      > strong {
-      display: none;
-    }
-  }
-  @container app-header (inline-size < 21rem) {
-    .app[data-app="gameday"] .app-context > span {
-      font-size: var(--text-xs);
-    }
-  }
-  @container app-header (17rem <= inline-size < 20rem) {
-    .app[data-app="gameday"]
-      .app-header:not(:has([aria-label="Back"]))
-      .app-wordmark
-      > strong {
-      position: static;
-      clip-path: none;
-      inline-size: auto;
-      block-size: auto;
-    }
-  }
   @media (orientation: landscape) and (max-height: 28rem) {
     .gd-page .gd-work {
       padding-block: var(--space-sm);
@@ -551,8 +435,19 @@
     }
   }
 
+  /* A game's page is as tall as the screen at least, so its dock is at the foot of it. */
+  .gd-page--docked {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(100dvh - var(--head) - var(--app-nav-clearance, 0px));
+  }
+  .gd-page--docked > .gd-dock {
+    position: sticky;
+    inset-block-end: var(--app-nav-clearance, 0px);
+    margin-block-start: auto;
+  }
   /* The dock: one line that keeps its height, then the buttons in one row. */
-  .app[data-app="gameday"] .app-dock {
+  :root[data-app="gameday"] .app-dock {
     z-index: 3;
     max-inline-size: none;
     border: none;
@@ -596,22 +491,22 @@
   ) {
     color: var(--warning);
   }
-  .app[data-app="gameday"] .app-dock .scan-footer {
+  :root[data-app="gameday"] .app-dock .scan-footer {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
   }
-  .app[data-app="gameday"] .app-dock .scan-footer > .icon-button {
+  :root[data-app="gameday"] .app-dock .scan-footer > .icon-button {
     flex: none;
   }
-  .app[data-app="gameday"] .app-dock .scan-primary {
+  :root[data-app="gameday"] .app-dock .scan-primary {
     flex: 1;
     display: grid;
     min-inline-size: 0;
   }
   /* Keep the lineup and its actions in reach on a landscape phone. */
   @media (33rem <= width < 46rem) and (max-height: 28rem) {
-    .app[data-app="gameday"]:has([data-step="lineup"][aria-current])
+    :root[data-app="gameday"]:has([data-step="lineup"][aria-current])
       .app-dock:has(
         .gd-dock-line:is([data-line="quiet"], [data-line="saving"])
       ) {
@@ -625,20 +520,20 @@
     }
   }
   @media (min-width: 46rem) {
-    .app[data-app="gameday"] .app-dock {
+    :root[data-app="gameday"] .app-dock {
       flex-wrap: nowrap;
       gap: var(--space);
     }
-    .app[data-app="gameday"] .app-dock .scan-footer {
+    :root[data-app="gameday"] .app-dock .scan-footer {
       flex: 0 0 auto;
       max-inline-size: 56%;
     }
-    .app[data-app="gameday"] .app-dock .scan-primary {
+    :root[data-app="gameday"] .app-dock .scan-primary {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-sm);
     }
-    .app[data-app="gameday"] .app-dock .scan-primary:empty {
+    :root[data-app="gameday"] .app-dock .scan-primary:empty {
       display: none;
     }
   }
