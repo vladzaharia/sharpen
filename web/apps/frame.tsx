@@ -61,7 +61,8 @@ export function usePageFacts() {
   return { facts, tell };
 }
 
-function useTell(facts: PageFacts) {
+/** Says who the page is about, for the header and its colors. */
+export function useTell(facts: PageFacts) {
   const tell = useContext(Tell);
   const latest = useRef(facts.teamPicker);
   useLayoutEffect(() => {

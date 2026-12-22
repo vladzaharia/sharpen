@@ -11,12 +11,19 @@ import {
   Users,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { Action, Clock, Crest, type Fact } from "../../../../packages/ui/src";
+import {
+  Action,
+  Climb,
+  Clock,
+  Crest,
+  type Fact,
+} from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { mapDirections } from "../../../rinks/navigation";
 import type { Turn } from "../../../shell/next";
+import { calendarTime } from "../../calendar/dates";
 import type { PlayerGameRow, PlayerMe } from "../api";
 import { rinkOf } from "../game/state";
 import { GameDetailsLink } from "../game-link";
@@ -206,3 +213,15 @@ export const inAction = (sign: ReactElement, words: string) => (
     <span>{words}</span>
   </>
 );
+
+/** The same game at my clock, when I am in another zone. */
+export function Away({ game }: { game: PlayerGameRow }) {
+  const { local, visitor } = calendarTime(game);
+  if (!visitor) return null;
+  return (
+    <Climb>
+      {visitor}
+      <small>{local} at the rink</small>
+    </Climb>
+  );
+}

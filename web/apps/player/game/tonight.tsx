@@ -30,12 +30,11 @@ import {
 } from "../../../../src/copy";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { usePageDetail } from "../../../use-page-search";
-import { calendarTime } from "../../calendar/dates";
 import { AlertReply } from "../../device/reply";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow } from "../late";
-import { DirectionsAction } from "../next/parts";
+import { Away, DirectionsAction } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
 import { isPractice } from "../next/words";
 import {
@@ -125,19 +124,6 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   return <Facts items={items} />;
 }
 
-/** The same game at my clock, when I am in another zone. */
-function Away() {
-  const { data } = useView();
-  const { local, visitor } = calendarTime(data.game);
-  if (!visitor) return null;
-  return (
-    <Climb>
-      {visitor}
-      <small>{local} at the rink</small>
-    </Climb>
-  );
-}
-
 export function TonightBody() {
   const view = useView();
   const { data, state, team, full } = view;
@@ -168,7 +154,7 @@ export function TonightBody() {
           />
         </Climb>
       )}
-      <Away />
+      <Away game={data.game} />
       <div className="stride-game-before__tonight-in">
         <PlaceFacts />
         {row.waitlist && asks && (

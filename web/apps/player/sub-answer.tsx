@@ -6,6 +6,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
 import { useWorkspace } from "../../workspace";
+import { calendarTime } from "../calendar/dates";
 import { type PlayerAsk, type PlayerGameRow, playerKey, useAct } from "./api";
 import { useNeedsSignal } from "./next/signal";
 import { dayInWords } from "./next/words";
@@ -25,10 +26,12 @@ export function Until({
     dayKey(ask.until, zone) === dayKey(now, zone)
       ? ""
       : `${weekday(ask.until, zone)} `;
+  const { visitor } = calendarTime({ startsAt: ask.until, timeZone: zone });
   return (
     <span data-tour={mine ? "player-turn" : "player-deadline"}>
       {mine ? "Your turn until" : "Answer by"} {day}
       {clock(ask.until, zone)}
+      {visitor && <small> {visitor}</small>}
     </span>
   );
 }
