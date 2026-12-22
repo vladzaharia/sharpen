@@ -163,6 +163,13 @@ export function rallyPlaces(
   return entries;
 }
 
+/** The team's game of `/api/gameday/today`. The server moves on when the wrap-up is done, never at
+ * puck drop, so no clock is asked here. */
+export const teamGame = <T extends { teamId: string }>(
+  games: T[] | undefined,
+  team: string | undefined,
+) => games?.find((game) => game.teamId === team);
+
 /**
  * The team that Rally's places, bar and links stand on, never a game's content. The page's own, else
  * the last one of this server, so that a game being read or refused takes no place away. It goes

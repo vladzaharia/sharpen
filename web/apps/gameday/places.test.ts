@@ -4,6 +4,7 @@ import {
   rallyBar,
   rallyPlaces,
   standingTeam,
+  teamGame,
 } from "./places";
 
 const team = { id: "sabers", guildId: "one" };
@@ -100,5 +101,31 @@ describe("the next game in Rally's places", () => {
   });
   it("keeps the calendar without a game", () => {
     expect(places()[0]?.name).toBe("Calendar");
+  });
+});
+
+describe("the game the menu stands on", () => {
+  // The server lists each team's current game: the one started and not yet wrapped up, else the next.
+  const listed = (status: string, teamId = "sabers") => ({
+    id: `${teamId}-${status}`,
+    teamId,
+    status,
+    startsAt: 0,
+  });
+  it("keeps a game after the puck has dropped", () => {
+    expect(teamGame([listed("scheduled")], "sabers")?.id).toBe(
+      "sabers-scheduled",
+    );
+  });
+  it("keeps a game with a final score while its wrap-up is open", () => {
+    expect(teamGame([listed("final")], "sabers")?.id).toBe("sabers-final");
+  });
+  it("takes only the team's own game", () => {
+    expect(
+      teamGame([listed("scheduled", "other")], "sabers"),
+    ).toBeUndefined();
+  });
+  it("has none without a team", () => {
+    expect(teamGame([listed("scheduled")], undefined)).toBeUndefined();
   });
 });

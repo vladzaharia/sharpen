@@ -23,6 +23,8 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
+import type { Home } from "../data";
+import { gameOutcome } from "../game-facts";
 import { openGoal, skatersIn } from "../jobs";
 import { moveOp } from "../lineup-model";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
@@ -265,19 +267,17 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
 }
 
 type WrapJob = JobOf<"wrap">;
-const scoreOf = ({ result }: WrapJob["game"]) =>
-  result?.goalsFor != null && result.goalsAgainst != null
-    ? `${result.goalsFor}–${result.goalsAgainst}`
-    : null;
-export const wrapLook = ({ game }: WrapJob, { home }: Day): Look => ({
-  paint: "accent",
-  shut: {
-    sign: <Trophy aria-hidden />,
-    name: "Wrap-up",
-    fact: scoreOf(game) ?? undefined,
-  },
-  opened: gameLine(game, home, { fact: scoreOf(game) ?? "Final" }),
-});
+/** How the game ended, in the words of every list of played games. */
+const outcomeOf = ({ game }: WrapJob, { home, now, zone }: Day) =>
+  gameOutcome(game as Home["played"][number], home.team, now, zone);
+export const wrapLook = (job: WrapJob, day: Day): Look => {
+  const outcome = outcomeOf(job, day);
+  return {
+    paint: "accent",
+    shut: { sign: <Trophy aria-hidden />, name: "Wrap-up", fact: outcome },
+    opened: gameLine(job.game, day.home, { fact: outcome }),
+  };
+};
 export function WrapBody({ job, turn }: { job: WrapJob; turn: Turn }) {
   const { game } = job;
   const open = useGameLink(game);

@@ -24,6 +24,7 @@ import {
   rallyBar,
   rallyPlaces,
   standingTeam,
+  teamGame,
 } from "./places";
 import { RallyAccount } from "./team";
 import { RallyTells, type RallyTold } from "./tells";
@@ -83,14 +84,7 @@ export function RallyFrame() {
       : {},
   );
   const now = serverNowMs(day?.serverClock) / 1000;
-  const next = day?.games
-    .filter(
-      (game) =>
-        game.teamId === known?.id &&
-        game.status === "scheduled" &&
-        game.startsAt >= now,
-    )
-    .sort((a, b) => a.startsAt - b.startsAt)[0];
+  const next = teamGame(day?.games, known?.id);
   const { counts, roll } = told;
   // The text stays the same between two reads of the same facts, so the places do too.
   const game =
