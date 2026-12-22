@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { appSwitch } from "./account-controls.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
@@ -51,7 +52,7 @@ export async function openWithHeaderFocus(
   url,
   pattern,
   content,
-  target = page.getByRole("link", { name: /, Switch apps$/ }),
+  target = appSwitch(page),
 ) {
   const read = Promise.withResolvers();
   await page.route(
@@ -188,7 +189,9 @@ export async function assertToastClear(page, label) {
       .filter((node) => node.scrollTop || node.scrollHeight > node.clientHeight)
       .map((node) => [node, node.scrollLeft, node.scrollTop]);
     const hidden = [...controls].flatMap((control) => {
-      if (toast.contains(control) || control.closest("[inert]")) return [];
+      // Nobody can press what lies behind an open dialog.
+      const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
+      if (toast.contains(control) || control.closest(away)) return [];
       if (!control.checkVisibility({ visibilityProperty: true })) return [];
       control.scrollIntoView({ block: "center", behavior: "instant" });
       const rect = control.getBoundingClientRect();
@@ -356,3 +359,11 @@ export async function assertAppHeader(page, team) {
     "app mark is loaded",
   );
 }
+
+/** The way out of a page that the bar does not hold: the header's arrow on a
+ * phone, the page's own named link from 768 px. Only one of the two shows. */
+export const backTo = (page, place) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: `Back to ${place}`, exact: true }));

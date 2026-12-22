@@ -4,6 +4,20 @@
 export const accountTrigger = (page) =>
   page.locator("header").getByRole("button", { name: /^My account/ });
 
+/** The header's app switch. An installed app has a way home there instead.
+ * @param {import("playwright").Page} page */
+export const appSwitch = (page) =>
+  page.getByRole("banner").getByRole("button", { name: /, switch app$/ });
+
+/** Back to the page this one belongs to: in the header on a phone, in the page wider.
+ * @param {import("playwright").Page} page */
+export const backControl = (page) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: /^Back( to |$)/ }))
+    .first();
+
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
   await accountTrigger(page).click();

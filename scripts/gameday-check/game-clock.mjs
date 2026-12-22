@@ -159,7 +159,9 @@ export async function run(h, size) {
             inside:
               time.left >= column.left - 1 &&
               time.right <= column.right + 1 &&
-              time.right <= name.getBoundingClientRect().left,
+              // Beside the club's name, or above it where a narrow screen stacks them.
+              (time.right <= name.getBoundingClientRect().left ||
+                time.bottom <= name.getBoundingClientRect().top),
           };
         }, scale);
         assert.deepEqual(
@@ -179,7 +181,10 @@ export async function run(h, size) {
       .filter({ hasText: "Jo Park" })
       .getByText(/15 minutes late/)
       .waitFor();
-    await p.getByRole("button", { name: "1 alert" }).waitFor();
+    await p
+      .getByRole("banner")
+      .getByRole("button", { name: "Notices, 1 new" })
+      .waitFor();
     await p
       .locator(".gd-decision")
       .getByRole("heading", { name: "Goalie out" })

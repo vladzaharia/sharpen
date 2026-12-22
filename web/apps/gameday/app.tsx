@@ -114,7 +114,7 @@ export function RallyFrame() {
         told.alerts && {
           count: told.alerts.count,
           onPress: told.alerts.open,
-          tour: "gd-alerts",
+          "data-tour": "gd-alerts",
         }
       }
       viewer={{ name: identity?.name, number: identity?.number }}

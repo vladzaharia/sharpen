@@ -77,11 +77,11 @@ export function Header({
   tools?: Tool[];
   /** Missing where nobody may leave the app: its name then leads home. */
   switcher?: Opener;
-  notices?: Opener & { count: number; tour?: string };
+  notices?: Opener & { count: number; "data-tour"?: string };
   account: Opener;
   /** The field it lies on. */
   top: Field | null;
-  /** On a page outside the bar, on a phone. */
+  /** On a phone: outside the bar, and on a place of it that a link in a page led to. */
   back?: () => void;
   home: string;
   hrefOf(to: string): string;
@@ -209,7 +209,7 @@ export function Header({
             {...opens(notices)}
             className={`${button} shell-header__bell`}
             title="Notices"
-            data-tour={notices.tour}
+            data-tour={notices["data-tour"]}
             aria-label={
               notices.count ? `Notices, ${notices.count} new` : "Notices"
             }

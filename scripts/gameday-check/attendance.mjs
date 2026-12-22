@@ -26,6 +26,8 @@ const allClosed = async (p) => {
   );
   assert.equal(await p.getByText(/^Next #/).count(), 0);
   assert.equal(await dialog(p, "Find player").count(), 0);
+  // With no roll to search, the key is the frame's "Find anything"; leave it again.
+  await p.keyboard.press("Escape");
 };
 
 export async function run(h, size) {

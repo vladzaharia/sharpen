@@ -1,12 +1,10 @@
 // @ts-check
 import assert from "node:assert/strict";
+import { toPlace } from "./account-controls.mjs";
 
 /** @param {import("playwright").Page} page @param {boolean} on */
 export async function setGoalie(page, on) {
-  await page
-    .locator(".app-nav")
-    .getByRole("link", { name: "Settings", exact: true })
-    .click();
+  await toPlace(page, "Settings");
   const player = page.getByRole("list", { name: "Player", exact: true });
   const toggle = player.getByRole("switch", {
     name: "Hone+ for Goalies",
@@ -31,11 +29,17 @@ export async function setGoalie(page, on) {
 
 /** @param {import("playwright").Page} page @param {string} destination */
 export async function visitHone(page, destination) {
-  await page
-    .locator(".app-nav")
-    .getByRole("button", { name: "Hone+", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "Hone+", exact: true });
-  await dialog.getByRole("link", { name: destination, exact: true }).click();
-  await dialog.waitFor({ state: "hidden" });
+  // In the side Training is a group of places; on a phone they stand in Everything.
+  const link = page.getByRole("link", { name: destination, exact: true });
+  const places = page.getByRole("navigation", { name: "Places" });
+  const everything = places.getByRole("button", { name: "Everything" });
+  const training = places.getByRole("button", {
+    name: "Training",
+    exact: true,
+    expanded: false,
+  });
+  await link.first().or(everything).or(training).first().waitFor();
+  if (!(await link.first().isVisible()))
+    await ((await everything.isVisible()) ? everything : training).click();
+  await link.first().click();
 }

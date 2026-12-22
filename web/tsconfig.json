@@ -57,6 +57,7 @@
     "../test/shell-frame.test.tsx",
     "../test/shell-moves.test.ts",
     "../test/rally-unsent-changes.test.tsx",
+    "../test/offline-worker.test.ts",
     "../test/blocked.test.ts",
     "../test/celly.test.ts",
     "../test/stride-places.test.ts",
