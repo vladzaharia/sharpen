@@ -31,7 +31,7 @@
     --ice-line: var(--theme-ice-line, #4a555c);
     --slate: var(--muted);
     --warning-on-ice: var(--warning);
-    --answer-in: var(--completed);
+    --answer-in: var(--go);
     --answer-maybe: var(--warning);
     --answer-out: var(--danger);
     --answer-none: var(--muted);
