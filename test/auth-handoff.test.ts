@@ -5,6 +5,7 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { cuts } from "../packages/ui/src/numerals";
 import {
   HANDOFF_PATH,
   loginSession,
@@ -136,9 +137,8 @@ describe("the browser sign-in handoff", () => {
     const html = await page.text();
     expect(html).toContain("Kim &#38; Lee");
     expect(html).toContain("#00");
-    expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(2);
-    expect(html).toContain("/app-icons/gameday/snow.svg");
-    expect(html).toContain("Continue to Rally");
+    expect(html.split(`"twill-num" d="${cuts[0]}"`)).toHaveLength(3);
+    expect(html).toContain("Opening Rally");
     const target = `https://rally.sharpen.here/?team=3&#38;guild=${guildId}`;
     expect(html).toContain(`content="0;url=${target}"`);
     expect(html).toContain(`href="${target}" rel="noreferrer"`);
@@ -172,7 +172,7 @@ describe("the browser sign-in handoff", () => {
     );
     expect(html).toContain('data-theme="pride"');
     expect(html).not.toContain("Different club");
-    expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(1);
+    expect(html.split(`"twill-num" d="${cuts[0]}"`)).toHaveLength(2);
   });
 
   it("uses the existing /go decision without a second routing pass", async () => {

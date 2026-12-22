@@ -177,13 +177,21 @@ async function askStep(
   if (reviewDestination(next) && isDemoUsername(typed)) {
     const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
     if (!(await lookupAllowed(env, ip)))
-      return page(request, env, next, { kind: "email", error: "limited" });
+      return page(request, env, next, {
+        kind: "email",
+        error: "limited",
+        typed,
+      });
     if (await demoAddress(env, typed))
       return page(request, env, next, { kind: "password", address: typed });
   }
   const address = normalEmail(typed);
   if (!address)
-    return page(request, env, next, { kind: "email", error: "invalid" });
+    return page(request, env, next, {
+      kind: "email",
+      error: "invalid",
+      typed,
+    });
   const held = await loginSession(request, env, true);
   const sheet = await nativeInProgress(request, env, held);
   if (!sheet && url.searchParams.has("sheet")) return backToSignIn(url);
@@ -201,7 +209,11 @@ async function askStep(
     origin: url.origin,
   });
   if ("limited" in asked)
-    return page(request, env, next, { kind: "email", error: "limited" });
+    return page(request, env, next, {
+      kind: "email",
+      error: "limited",
+      typed,
+    });
   return page(
     request,
     env,
@@ -227,7 +239,13 @@ async function codeStep(
   if (held || (!sheet && url.searchParams.has("sheet")))
     return backToSignIn(url);
   const again = (error: "wrong") =>
-    page(request, env, next, { kind: "code", address, request: id, error });
+    page(request, env, next, {
+      kind: "code",
+      address,
+      request: id,
+      error,
+      ...(CODE.test(code) && { code }),
+    });
   if (!CODE.test(code)) return again("wrong");
   const taken = await takeCode(env, {
     id,

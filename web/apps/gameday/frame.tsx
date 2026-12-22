@@ -105,6 +105,7 @@ export function GamePage({
       teamLoading={loading}
       back={back}
       className={className}
+      wide
     >
       {children}
     </RallyPage>
@@ -188,7 +189,6 @@ export function GameFrame({
         <div className="app-content gd-work">
           {information ? (
             <>
-              {alerts.bell}
               <GameLinks props={props} onOptions={() => setOptions(true)} />
               <DockStatus home sync={sync} />
               {priority}
@@ -197,7 +197,6 @@ export function GameFrame({
           ) : (
             <>
               <div className="gd-rail">
-                {alerts.bell}
                 <Link
                   className="gd-details-link"
                   {...gameLink(search, props.guild, game, "game")}

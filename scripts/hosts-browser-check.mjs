@@ -147,10 +147,10 @@ async function checkSwitches(context, failures) {
     await footer.click();
     await page.waitForURL(home);
     await page
-      .locator(".launcher-utilities")
-      .getByRole("link", { name: "My profile" })
-      .waitFor();
-    assert.equal(await page.locator(".wardrobe a").count(), 0);
+      .getByRole("banner")
+      .getByRole("link", { name: "My profile", includeHidden: true })
+      .waitFor({ state: "attached" });
+    assert.equal(await page.getByRole("figure").getByRole("link").count(), 0);
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);

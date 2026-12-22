@@ -1,10 +1,9 @@
-/* Keep the heading, Discord and disclosure still as the form opens.
-   In portrait the wardrobe shares the available height with the form. */
-.entry-body:has(.sign-in-form, .request-check, .report-form) {
+/* The request check and the report form, on the older frame. */
+.entry-body:has(.request-check, .report-form) {
   margin-block: max(0px, 50svh - 30rem) auto;
 }
 @media (width < 56rem) and (height > 32rem) {
-  .access-surface:has(.sign-in-form, .request-check) .sweater {
+  .access-surface:has(.request-check) .sweater {
     block-size: clamp(144px, 29svh, 380px);
   }
   .access-surface:has(.report-form, .account-requests) .sweater {
@@ -15,18 +14,13 @@
   }
 }
 @media (width >= 56rem) {
-  .access-surface:has(
-      .sign-in-form,
-      .request-check,
-      .account-requests,
-      .report-form
-    )
+  .access-surface:has(.request-check, .account-requests, .report-form)
     .wardrobe {
     position: sticky;
     inset-block-start: 0;
     max-block-size: 100dvh;
   }
-  .entry-body:has(.sign-in-form, .request-check, .report-form) {
+  .entry-body:has(.request-check, .report-form) {
     margin-block-start: max(0px, 50svh - 19rem);
   }
 }
@@ -42,132 +36,4 @@
 }
 .request-check > form {
   margin-block-start: var(--space-sm);
-}
-
-/* Two views of one garment occupy the same space even at high text zoom. */
-.sweater-turn .sweater {
-  grid-area: 1 / 1;
-}
-.sweater-turn .sweater-edge,
-.sweater-turn .sweater-front {
-  opacity: 0;
-}
-.sweater-turn .sweater-edge {
-  z-index: 1;
-}
-.handoff-person h1 {
-  display: flex;
-  align-items: last baseline;
-  gap: 0.16em;
-}
-.handoff-person bdi {
-  min-inline-size: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-}
-@container entry (max-width: 16rem) {
-  .handoff-person h1 {
-    font-size: 1.25rem;
-  }
-  .handoff-person bdi {
-    -webkit-line-clamp: 2;
-  }
-}
-#continue {
-  min-block-size: max(54px, var(--control-height));
-  font-size: var(--text-md);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .sweater-turn .sweater-front {
-    opacity: 1;
-  }
-  .sweater-turn .sweater-back {
-    opacity: 0;
-  }
-  .sweater-turn.turning {
-    --turn: 880ms both;
-    overflow: clip;
-  }
-  .sweater-turn.turning .sweater {
-    transform-origin: center;
-  }
-  .sweater-turn.turning .sweater[data-kit] {
-    animation:
-      sweater-turn var(--turn),
-      sweater-fold var(--turn) step-end;
-  }
-  .sweater-turn.turning .sweater-edge {
-    animation:
-      sweater-sleeve var(--turn),
-      sweater-side var(--turn) step-end;
-  }
-  .sweater-turn.turning .sweater-front {
-    animation: sweater-front var(--turn) step-end;
-  }
-  .sweater-turn.turning .sweater-back {
-    animation: sweater-back var(--turn) step-end;
-  }
-  /* Push in on the crest. The sleeve crosses the lens in its own shot.
-     Pull back from the stitched number as the fabric settles on its hook. */
-  @keyframes sweater-turn {
-    0% {
-      transform: none;
-      animation-timing-function: cubic-bezier(0.6, 0.02, 0.64, 0.44);
-    }
-    35% {
-      transform: translate(-28%, -12%) rotate(-6deg) scale(2.15) rotateY(53deg);
-      animation-timing-function: step-end;
-    }
-    54% {
-      transform: translate(20%, -8%) rotate(6deg) scale(2.06) rotateY(-48deg);
-      animation-timing-function: cubic-bezier(0.21, 0.47, 0.29, 1);
-    }
-    82% {
-      transform: translate(-1.2%, .4%) rotate(-2deg) scale(0.98);
-      animation-timing-function: ease-in-out;
-    }
-    100% {
-      transform: none;
-    }
-  }
-  @keyframes sweater-sleeve {
-    35% {
-      transform: translate(20%, -7%) rotate(-3deg) scale(2.36);
-      animation-timing-function: linear;
-    }
-    54% {
-      transform: translate(-23%, -8%) rotate(5deg) scale(2.28);
-    }
-  }
-  @keyframes sweater-fold {
-    35% {
-      opacity: 0;
-    }
-    54% {
-      opacity: 1;
-    }
-  }
-  @keyframes sweater-side {
-    35% {
-      opacity: 1;
-    }
-    54% {
-      opacity: 0;
-    }
-  }
-  @keyframes sweater-front {
-    45%,
-    100% {
-      opacity: 0;
-    }
-  }
-  @keyframes sweater-back {
-    45%,
-    100% {
-      opacity: 1;
-    }
-  }
 }

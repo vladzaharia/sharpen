@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { openAccount } from "../account-controls.mjs";
+import { toPlace } from "../gameday-harness.mjs";
 import {
   accountControls,
   button,
@@ -17,10 +18,11 @@ const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
 async function accountDuringLoad(page, url) {
-  await page.setViewportSize({ width: 856, height: 570 });
+  // Wide enough beside the side pane for the section list, and the document still scrolls.
+  await page.setViewportSize({ width: 1040, height: 570 });
   const heading = page.getByRole("heading", { name: "Account", exact: true });
   const active = page.locator('.personal-index [aria-current="location"]');
-  const scroll = page.locator(".app-page");
+  const scroll = page.locator("html");
   for (const scrollAway of [false, true]) {
     const credits = Promise.withResolvers();
     await page.route(
@@ -203,19 +205,13 @@ export async function run(h, size) {
     ]);
 
     await page.goto(`${h.url("/team/calendar")}&team=t1`);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Settings" })
-      .waitFor();
+    await page.getByRole("link", { name: "Next", exact: true }).waitFor();
     assert.equal(await button(page, "Phone").count(), 0);
     assert.equal(
       await page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Settings" })
-      .click();
+    await toPlace(page, "Settings");
     await button(page, "Team schedule").waitFor();
     const panel = await openAccount(page);
     assert.equal(
@@ -250,7 +246,9 @@ export async function run(h, size) {
         .count(),
       0,
     );
-    const brand = page.locator(".app-switcher .app-wordmark");
+    const brand = page
+      .getByRole("banner")
+      .getByRole("link", { name: "Rally, home", exact: true });
     assert.equal(
       new URL(await brand.getAttribute("href"), h.origin).pathname,
       "/apps/gameday",

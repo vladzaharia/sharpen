@@ -5,6 +5,8 @@ import type { Home } from "./data";
 export type RallyTold = {
   /** Read by the home page. */
   counts?: Pick<Home, "players" | "subs">;
+  /** The alerts of the game shown, for the bell in the header. */
+  alerts?: { count: number; open(): void };
 };
 export const RallyTells = createContext<(told: Partial<RallyTold>) => void>(
   () => {},

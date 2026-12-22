@@ -1,0 +1,212 @@
+// The parts of sign-in that move. Every page works without this file.
+(() => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+
+  // One press, one request. The button stays a button: it only says that it is busy.
+  let going;
+  const rest = () => {
+    clearTimeout(going?.timer);
+    going?.button?.removeAttribute("aria-busy");
+    going = undefined;
+  };
+  const go = (button) => {
+    button?.setAttribute("aria-busy", "true");
+    // A lost answer must not lock the page.
+    going = { button, timer: setTimeout(rest, 8000) };
+  };
+  addEventListener("submit", (event) => {
+    if (going) event.preventDefault();
+    else if (!event.defaultPrevented) go(event.submitter);
+  });
+  addEventListener("click", (event) => {
+    const link = event.target.closest?.(".auth-panel a.button");
+    if (
+      !link ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    if (going) event.preventDefault();
+    else go(link);
+  });
+  addEventListener("pageshow", rest);
+
+  const field = document.querySelector(".auth-code");
+  const input = field?.querySelector("input");
+  if (!input) return;
+  const submit = document.querySelector(`button[form="${input.form?.id}"]`);
+  const slots = [...field.querySelectorAll(".auth-slots > svg")];
+  // No two digits are sewn on alike. When the thread gives, each hangs its own way.
+  const HANG = [
+    [-6, 2],
+    [-2, 9],
+    [-5, 0],
+    [-1, 7],
+    [-7, 3],
+    [-3, 11],
+    [-5, 4],
+    [-2, 8],
+  ];
+  const svg = (name, attributes) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+    for (const [key, value] of Object.entries(attributes))
+      node.setAttribute(key, value);
+    return node;
+  };
+  const move = (node, frames, options) =>
+    calm.matches
+      ? undefined
+      : node.animate(frames, { easing: EASE, ...options });
+  const shown = Array(slots.length).fill("");
+  let wrong = false;
+
+  const sew = (slot, digit, at, delay) => {
+    const loose = svg("g", { class: "slot-loose" });
+    const face = svg("g", { class: "twill-face" });
+    const place = svg("g", {
+      transform: `translate(${digit === "1" ? 5 : 0} 0)`,
+    });
+    for (const part of ["rim", "num", "thread"])
+      face.append(
+        svg("use", { class: `twill-${part}`, href: `#cut-${digit}` }),
+      );
+    loose.append(face);
+    place.append(loose);
+    slot.append(place);
+    move(
+      face,
+      [
+        {
+          transform: `translate(0, -30px) rotate(${HANG[at][0] * 2}deg) scale(1.5)`,
+          opacity: 0,
+        },
+        { opacity: 1, offset: 0.3 },
+        { transform: "none" },
+      ],
+      { duration: 300, delay, fill: "backwards" },
+    );
+    move(
+      face.lastChild,
+      [{ strokeDasharray: "0 100" }, { strokeDasharray: "100 0" }],
+      {
+        duration: 300,
+        delay: delay + 200,
+        fill: "backwards",
+        easing: "linear",
+      },
+    );
+  };
+  const rip = (slot) => {
+    const old = slot.querySelector(":scope > g:not([data-off])");
+    if (!old) return;
+    old.dataset.off = "";
+    const fall = move(
+      old.querySelector(".slot-loose"),
+      [{}, { transform: "translate(0, 46px) rotate(9deg)", opacity: 0 }],
+      { duration: 180, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
+    );
+    if (fall) fall.finished.finally(() => old.remove()).catch(() => {});
+    else old.remove();
+  };
+  const hang = (on) => {
+    slots.forEach((slot, at) => {
+      const loose = slot.querySelector(
+        ":scope > g:not([data-off]) .slot-loose",
+      );
+      if (!loose) return;
+      const [turn, drop] = HANG[at];
+      loose.style.rotate = on ? `${turn}deg` : "";
+      loose.style.translate = on ? `0 ${drop}px` : "";
+    });
+  };
+  const at = () => {
+    const place = Math.min(
+      input.selectionStart ?? input.value.length,
+      slots.length - 1,
+    );
+    slots.forEach((slot, index) => {
+      slot.classList.toggle("is-at", index === place);
+    });
+  };
+  const draw = () => {
+    let delay = 0;
+    slots.forEach((slot, index) => {
+      const digit = input.value[index] ?? "";
+      if (digit === shown[index]) return;
+      rip(slot);
+      if (digit) {
+        sew(slot, digit, index, delay);
+        delay += 55;
+      }
+      slot.classList.toggle("has-digit", !!digit);
+      shown[index] = digit;
+    });
+    if (submit) submit.disabled = input.value.length < slots.length;
+    at();
+  };
+  const right = () => {
+    if (!wrong) return;
+    wrong = false;
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-describedby");
+    hang(false);
+  };
+  const write = (value) => {
+    input.value = value.replace(/[^0-9]/g, "").slice(0, slots.length);
+    right();
+    draw();
+  };
+
+  field.classList.add("has-slots");
+  input.addEventListener("input", () => {
+    const caret = input.selectionStart;
+    const clean = input.value.replace(/[^0-9]/g, "");
+    if (clean === input.value) {
+      right();
+      draw();
+    } else {
+      write(clean);
+      input.setSelectionRange(caret - 1, caret - 1);
+      at();
+    }
+  });
+  // A code copied from the email may have a space in the middle, one more than the field takes.
+  input.addEventListener("paste", (event) => {
+    const text = event.clipboardData?.getData("text") ?? "";
+    const digits = text.replace(/[^0-9]/g, "");
+    if (!digits) return;
+    event.preventDefault();
+    const { value, selectionStart: from, selectionEnd: to } = input;
+    write(
+      digits.length >= slots.length
+        ? digits
+        : value.slice(0, from) + digits + value.slice(to),
+    );
+    const end = Math.min(from + digits.length, input.value.length);
+    input.setSelectionRange(end, end);
+    at();
+  });
+  document.addEventListener("selectionchange", at);
+  addEventListener("pageshow", draw);
+
+  // The digits that did not work come back hanging, all chosen: the next one typed replaces them.
+  if (field.dataset.wrong && !input.value) {
+    input.value = field.dataset.wrong;
+    wrong = true;
+  }
+  draw();
+  if (wrong) {
+    for (const sewn of field.getAnimations({ subtree: true })) sewn.finish();
+    hang(true);
+    input.select();
+    move(
+      field.querySelector(".auth-slots"),
+      [0, -14, 12, -9, 6, -3, 0].map((x) => ({ translate: `${x}px 0` })),
+      { duration: 380, easing: "linear" },
+    );
+  } else if (input.getAttribute("aria-invalid")) wrong = true;
+})();

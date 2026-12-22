@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
-import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
-import { SWEATER } from "../src/core/sweater.ts";
-import { palette, themeColor } from "../src/core/theme.ts";
+import { interfaceMark } from "../src/core/app-icons.ts";
+import { APP_NAMES } from "../src/core/app-names.ts";
 import { authUrl, publicUrl } from "../src/hosts.ts";
 import { handoffPage } from "../src/web-routes.ts";
 
-// Only Auth draws the sign-in sweater. Loading its sprite late, or losing
-// it entirely, must not hide the provider or change the requested page.
+const SIGNS = "/entry/actions.svg";
+
+// The jersey is part of the page; the signs on the actions are a file. Loading
+// it late, or losing it, must not hide the provider or change the requested page.
 async function checkEntry(browser, origin) {
   const base = new URL(origin);
   base.hostname = "sharpen.localhost";
   for (const [app, choice, width, missing] of [
-    ["gameday", "app", 390, false],
-    ["player", "teal", 320, true],
+    ["gameday", "lime", 390, false],
+    ["player", "app", 320, true],
   ]) {
     const next = `/apps/${app}`;
     const url = publicUrl(next, base.origin);
@@ -31,15 +32,15 @@ async function checkEntry(browser, origin) {
           path: "/",
         },
       ]);
-      const appSprite = new URL(SWEATER, url).href;
+      const appSigns = new URL(SIGNS, url).href;
       let premature = false;
       page.on("request", (request) => {
-        if (request.url() === appSprite) premature = true;
+        if (request.url() === appSigns) premature = true;
       });
       await page.route("**/api/servers", (route) =>
         route.fulfill({ status: 401, json: { error: "Sign in." } }),
       );
-      await page.route(new URL(SWEATER, target).href, async (route) => {
+      await page.route(new URL(SIGNS, target).href, async (route) => {
         await art.promise;
         return missing ? route.fulfill({ status: 503 }) : route.continue();
       });
@@ -50,28 +51,23 @@ async function checkEntry(browser, origin) {
       });
       await provider.click({ trial: true });
       assert.ok(!premature, "App rendered an intermediate sign-in screen");
-      const fabric = page.locator(".sweater-body");
-      const drawn = () => fabric.evaluate((node) => node.getBBox().width > 0);
-      assert.ok(
-        !(await drawn()),
-        "Sleeveless torso appeared before the sprite",
-      );
+      const jersey = page.locator(".auth-emblem svg").first();
+      const drawn = () => jersey.evaluate((node) => node.getBBox().width > 0);
+      assert.ok(await drawn(), "The jersey waited for the signs");
       art.resolve();
       await page.waitForLoadState("load");
-      assert.equal(await drawn(), !missing);
-      const screen = await page.locator(".access-surface").evaluate((root) => ({
-        title: root.querySelector("h1").textContent,
-        mark: root.querySelector(".site-lockup img").getAttribute("src"),
-        crest: root.querySelector(".sweater image").getAttribute("href"),
-        trim: getComputedStyle(root.querySelector(".sweater"))
-          .getPropertyValue("--yoke")
-          .trim(),
+      assert.ok(await drawn());
+      const screen = await page.evaluate(() => ({
+        title: document.querySelector("h1").textContent.trim(),
+        mark: document.querySelector(".site-lockup img").getAttribute("src"),
+        app: document.documentElement.dataset.app,
+        theme: document.documentElement.dataset.theme,
       }));
       assert.deepEqual(screen, {
         title: `Sign in to ${APP_NAMES[app]}`,
-        mark: interfaceMarkPath("auth", "snow"),
-        crest: interfaceMarkPath(app, "snow"),
-        trim: palette(themeColor(app, choice))["--primary-edge"],
+        mark: interfaceMark("auth", choice),
+        app,
+        theme: choice,
       });
       assert.equal(
         await provider.getAttribute("href"),
@@ -93,7 +89,7 @@ export async function checkAuthHandoff(browser, origin) {
   const target = new URL(next, origin).href;
   const entry = `${origin}/signin?next=${encodeURIComponent(next)}`;
   const handoff = `${origin}/auth/continue`;
-  for (const mode of ["turn", "continue", "reduce", "no script", "blocked"]) {
+  for (const mode of ["sewn", "continue", "reduce", "no script", "blocked"]) {
     const small = mode === "continue";
     const body = await handoffPage(
       {
@@ -150,26 +146,24 @@ export async function checkAuthHandoff(browser, origin) {
       policy = response.headers()["content-security-policy"];
       assert.match(policy, /script-src 'self'/);
       await page.goto(handoff, { waitUntil: "commit" });
-      if (mode === "turn") {
-        await page.locator(".sweater-turn.turning").waitFor();
+      if (mode === "sewn") {
+        await page.locator(".auth-back .twill-thread").last().waitFor();
         const frames = await page.evaluate(() => {
-          const animations = document
-            .querySelector(".sweater-turn")
-            .getAnimations({ subtree: true });
+          const sewn = document.querySelector(".auth-back");
+          const animations = sewn.getAnimations({ subtree: true });
           const opacity = (name) =>
-            getComputedStyle(document.querySelector(`.sweater-${name}`))
-              .opacity;
-          return [0, 0.45, 1].map((position) => {
+            [...sewn.querySelectorAll(name)].map(
+              (node) => getComputedStyle(node).opacity,
+            );
+          return [0, 0.5, 1].map((position) => {
             for (const animation of animations) {
               animation.pause();
               const { delay, duration } = animation.effect.getTiming();
-              animation.currentTime = delay + position * duration;
+              animation.currentTime = position * (delay + duration);
             }
             return {
-              sides: ["front", "edge", "back"].map(opacity),
-              fabric: getComputedStyle(
-                document.querySelector(".sweater[data-kit]"),
-              ).opacity,
+              name: opacity(".plate"),
+              digits: opacity(".twill-face"),
               action: document
                 .querySelector("#continue")
                 .getBoundingClientRect()
@@ -177,19 +171,20 @@ export async function checkAuthHandoff(browser, origin) {
             };
           });
         });
-        assert.deepEqual(frames[0].sides, ["1", "0", "0"]);
-        assert.deepEqual(
-          frames.map(({ fabric }) => fabric),
-          ["1", "0", "1"],
-        );
-        assert.equal(frames[1].sides[1], "1");
-        assert.deepEqual(frames[2].sides, ["0", "0", "1"]);
+        assert.deepEqual(frames[0].name, ["0"]);
+        assert.deepEqual(frames[0].digits, ["0", "0"]);
+        assert.deepEqual(frames[2].name, ["1"]);
+        assert.deepEqual(frames[2].digits, ["1", "1"]);
         assert.deepEqual(frames[0].action, frames[1].action);
         assert.deepEqual(frames[0].action, frames[2].action);
         await page.clock.fastForward(5000);
       } else if (mode === "continue" || mode === "blocked") {
         await page.waitForLoadState("domcontentloaded");
-        const action = page.getByRole("link", { name: "Continue to Stride" });
+        await page.getByRole("heading", { name: "Opening Stride" }).waitFor();
+        const action = page.getByRole("link", {
+          name: "Continue",
+          exact: true,
+        });
         if (small) {
           await page.evaluate(() => {
             document.documentElement.style.setProperty(
@@ -213,7 +208,7 @@ export async function checkAuthHandoff(browser, origin) {
       await page.waitForURL(target);
       assert.deepEqual(navigation, [undefined], mode);
       assert.deepEqual(errors, [], mode);
-      if (mode === "turn" || mode === "continue") {
+      if (mode === "sewn" || mode === "continue") {
         await page.goBack();
         assert.equal(page.url(), entry);
       }

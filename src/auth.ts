@@ -785,6 +785,7 @@ export async function accessPage(
   kind: Parameters<typeof accessError>[0],
   status: number,
   next?: string,
+  method?: string,
 ) {
   const session = await loginSession(request, env).catch(() => null);
   return accessError(
@@ -794,6 +795,7 @@ export async function accessPage(
     session?.csrf,
     new URL(request.url).origin,
     readAppearance(request),
+    method,
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {

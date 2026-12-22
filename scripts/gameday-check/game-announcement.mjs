@@ -128,7 +128,10 @@ export async function run(h, size) {
       home ? h.url() : `${h.url("/g1")}&tab=game`,
       `${h.origin}/api/gameday/${home ? "home" : "game"}?*`,
       button(page, "Add announcement"),
-      home && phone ? page.locator(".app-switcher a.app-wordmark") : undefined,
+      // An installed app stays where it is: its name leads home.
+      home && phone
+        ? page.getByRole("banner").getByRole("link", { name: "Rally, home" })
+        : undefined,
     );
     return t;
   }
@@ -324,9 +327,7 @@ export async function run(h, size) {
     .waitFor();
   assert.equal(
     await other
-      .locator(
-        '.app-nav, .app-dock, .game-hero, .header-team, [data-tour="gd-alerts"]',
-      )
+      .locator('.app-dock, .game-hero, [data-tour="gd-alerts"]')
       .count(),
     0,
     "Revoked game controls remained in the frame",

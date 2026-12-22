@@ -4,6 +4,10 @@ import {
   MINIMUM_BUILD_HEADER,
 } from "../../src/core/minimum-build.ts";
 import { pageApp, scopeOf, workerPath } from "./files.ts";
+import { isMetered } from "./fill.ts";
+
+const CHECK_EVERY = 60 * 60_000;
+type Line = Navigator & Parameters<typeof isMetered>[0];
 
 export function registerWorker() {
   const app = pageApp(new URL(location.href));
@@ -16,10 +20,21 @@ export function registerWorker() {
     const worker =
       registration.installing ?? registration.waiting ?? registration.active;
     const rest = () => {
-      if (worker?.state === "activated") worker.postMessage("media");
+      if (worker?.state === "activated")
+        worker.postMessage(isMetered(navigator as Line) ? "files" : "media");
     };
     worker?.addEventListener("statechange", rest);
     rest();
+    // An app that is resumed rather than loaded would keep its build for days.
+    let looked = Date.now();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      const since = Date.now() - looked;
+      // A clock turned back does not put the next look off.
+      if (since >= 0 && since < CHECK_EVERY) return;
+      looked = Date.now();
+      void registration.update().catch(() => {});
+    });
   };
   const idle = () => {
     const run = () => void register().catch(() => {});

@@ -1757,9 +1757,12 @@ export const CODE_SENT_BEFORE = "Check ";
 export const CODE_SENT_AFTER = " for a code.";
 export const codeSentTo = (address: string) =>
   `${CODE_SENT_BEFORE}${address}${CODE_SENT_AFTER}`;
+/** Before the address on the sign-in page itself. */
+export const CODE_SENT_TO = "Sent to";
 /** The word between the sign-in buttons and the email field. */
 export const SIGN_IN_OR = "or";
 export const USE_ANOTHER_EMAIL = "Use another email";
+export const USE_ANOTHER_WAY = "Use another way";
 export const PASSWORD_LABEL = "Password";
 export const PASSWORD_WRONG = "Incorrect email or password.";
 export const linkContinueTitle = (app: string) => `Sign in to ${app}`;
@@ -1768,14 +1771,15 @@ export const LINK_ELSEWHERE = "Enter the code where you asked";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
-  `Link ${address} to ${name}?`;
+  `Add ${address} to ${name}?`;
 export const providerNotLinked = (label: string) =>
-  `This ${label} account isn’t linked`;
+  `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
   `Link ${label} to ${name}?`;
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
+export const ADD_CHOICE = "Add";
 export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
@@ -1785,6 +1789,8 @@ export const CODE_EXPIRED = "That code has expired.";
 export const EMAIL_LIMITED = "Too many tries. Wait a few minutes.";
 export const LINK_EXPIRED = "This link has expired";
 export const SIGN_IN = "Sign in";
+export const SIGN_IN_AGAIN = "Sign in again";
+export const SIGN_IN_HERE = "Sign in here";
 export const CONTINUE = "Continue";
 export const EMAIL_TAKEN = "This email is on another account";
 export const EMAIL_ALREADY = "Your account already has an email";

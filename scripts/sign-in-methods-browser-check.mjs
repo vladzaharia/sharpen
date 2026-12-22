@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal } from "./local-accounts.mjs";
 
-// The sign-in page's method layout: Discord full width, Google and Apple in one row of equal halves (one alone takes the full width, none leaves no row), then "or" and the email field. Below is the older description of the buttons on a local preview. One preview holds fake Apple and Google credentials (obviously fake values; nothing leaves the machine), one holds none. With credentials: Discord, Apple, Google and the email controls share one height and width at three widths, nothing overflows, each button points at its start with the right `next`, Tab follows the visual order, and the marks keep their contrast in every theme. Without: neither button exists. Screenshots go to SHARPEN_SCREENSHOTS.
+// The ways to sign in on a local preview. One preview holds fake Apple and Google credentials (obviously fake values; nothing leaves the machine), others hold one of them or none. Discord comes first at full width, then Google and Apple in one row of equal halves (one alone takes the full width, none leaves nothing), then one "or" and the email field. Every name is whole and on one line, each button points at its start with the right `next`, Tab follows the visual order, and the marks keep their own paint and contrast in every theme. The code step offers none of them. Screenshots go to SHARPEN_SCREENSHOTS.
 const output = process.env.SHARPEN_SCREENSHOTS || "/private/tmp/sharpen-review";
 const WIDTHS = [320, 390, 820, 1440];
 const THEMES = ["app", "team", "lime", "teal"];
@@ -65,169 +65,133 @@ const open = async (origin, width, theme, path = `/signin?next=${NEXT}`) => {
   const page = await context.newPage();
   page.on("pageerror", (error) => failures.push(error.message));
   await page.goto(`${origin}${path}`);
-  await page.waitForSelector(".sign-in-form");
+  await page.getByRole("textbox", { name: "Email" }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
   return { context, page };
 };
 
-/** Every box the layout is about, measured in the page. */
-const measure = (page) =>
-  page.evaluate(() => {
-    const rect = (el) => {
-      const b = el.getBoundingClientRect();
-      return {
-        left: b.left,
-        right: b.right,
-        top: b.top,
-        bottom: b.bottom,
-        width: b.width,
-        height: b.height,
-      };
-    };
-    const name = (n) =>
-      (n.getAttribute("aria-label") || n.textContent || "").trim();
-    const labelOf = (a) => {
-      const visible = [...a.querySelectorAll("span")].find(
-        (s) => getComputedStyle(s).display !== "none",
-      );
-      const lines = visible ? visible.getClientRects().length : 0;
-      const box = visible?.getBoundingClientRect();
-      const mark = a.querySelector("svg")?.getBoundingClientRect();
-      return {
-        text: visible?.textContent ?? a.textContent.trim(),
-        lines,
-        short: visible?.classList.contains("provider-short") ?? false,
-        clipped: a.scrollWidth > a.clientWidth + 0.5,
-        mark: mark ? [mark.width, mark.height] : null,
-        gap: box && mark ? box.left - mark.right : null,
-        fits:
-          box && mark
-            ? box.right <= a.getBoundingClientRect().right &&
-              mark.left >= a.getBoundingClientRect().left
-            : true,
-      };
-    };
-    const discord = document.querySelector("a.button--discord");
-    const row = document.querySelector(".provider-row");
-    const email = document.querySelector(
-      ".sign-in-form input:not([type=hidden])",
+const PROVIDERS = {
+  google: "Continue with Google",
+  apple: "Continue with Apple",
+};
+const edges = async (locator) => {
+  const { x, y, width, height } = await locator.boundingBox();
+  return {
+    left: x,
+    right: x + width,
+    top: y,
+    bottom: y + height,
+    width,
+    height,
+  };
+};
+/** A button's visible name: its words, on how many lines, and whether they and the mark stand inside it. */
+const label = (link) =>
+  link.evaluate((node) => {
+    const words = [...node.querySelectorAll("span")].find(
+      (span) => getComputedStyle(span).display !== "none",
     );
-    const submit = document.querySelector(".sign-in-form button[type=submit]");
-    const ors = [...document.querySelectorAll(".sign-in-or")];
+    const box = words.getBoundingClientRect();
+    const mark = node.querySelector("svg").getBoundingClientRect();
+    const own = node.getBoundingClientRect();
     return {
-      discord: discord && rect(discord),
-      row: row && {
-        ...rect(row),
-        pair: row.classList.contains("provider-row--pair"),
-      },
-      providers: row
-        ? [...row.querySelectorAll("a")].map((a) => ({
-            name: name(a),
-            ...rect(a),
-            ...labelOf(a),
-            href: a.getAttribute("href"),
-          }))
-        : [],
-      email: email && rect(email),
-      submit: submit && rect(submit),
-      ors: ors.map((el) => ({
-        ...rect(el),
-        text: el.textContent.trim(),
-        before: getComputedStyle(el, "::before").content,
-        after: getComputedStyle(el, "::after").content,
-      })),
-      overflow: document.documentElement.scrollWidth - innerWidth,
+      text: words.textContent,
+      lines: words.getClientRects().length,
+      mark: [mark.width, mark.height],
+      fits:
+        node.scrollWidth <= node.clientWidth + 0.5 &&
+        mark.left >= own.left &&
+        mark.right < box.left &&
+        box.right <= own.right,
     };
   });
 
 const near = (a, b, label, slack = 1) =>
   assert.ok(Math.abs(a - b) <= slack, `${label}: ${a} vs ${b}`);
 
-/** The layout the owner asked for, at one width. Returns whether the short labels are in use. */
+/** The layout the owner asked for, at one width. */
 async function assertLayout(page, variant, where) {
-  const m = await measure(page);
-  assert.ok(m.overflow <= 0, `Wider than the viewport, ${where}`);
-  assert.equal(m.ors.length, 1, `One divider, ${where}`);
-  const [or] = m.ors;
-  assert.equal(or.text, "or", `Divider word, ${where}`);
-  assert.equal(or.before, '""', `Hairlines carry no text, ${where}`);
-  assert.equal(or.after, '""', `Hairlines carry no text, ${where}`);
-  const heard = await page.locator(".access-actions").ariaSnapshot();
+  assert.ok(
+    (await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    )) <= 0,
+    `Wider than the viewport, ${where}`,
+  );
+  const main = page.getByRole("main");
+  const heard = await main.ariaSnapshot();
   assert.equal(
     heard.match(/\bor\b/g)?.length,
     1,
     `"or" is announced once, ${where}\n${heard}`,
   );
-  near(m.discord.left, m.email.left, `Discord and email left edges, ${where}`);
-  near(
-    m.discord.right,
-    m.email.right,
-    `Discord and email right edges, ${where}`,
-  );
-  assert.ok(or.top >= m.discord.bottom, `Divider below the buttons, ${where}`);
-  assert.ok(
-    or.bottom <= m.email.top,
-    `Divider above the email field, ${where}`,
-  );
-  if (variant === "none") {
-    assert.equal(m.row, null, `No provider row, ${where}`);
-    assert.deepEqual(m.providers, [], where);
-    assert.ok(or.top >= m.discord.bottom, where);
-    return false;
-  }
   const want = {
-    both: ["Continue with Google", "Continue with Apple"],
-    google: ["Continue with Google"],
-    apple: ["Continue with Apple"],
+    both: ["google", "apple"],
+    google: ["google"],
+    apple: ["apple"],
+    none: [],
   }[variant];
+  const links = await main
+    .getByRole("link", { name: /^Continue with/ })
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        (node.getAttribute("aria-label") ?? node.textContent).trim(),
+      ),
+    );
   assert.deepEqual(
-    m.providers.map((p) => p.name),
-    want,
-    `Provider order, ${where}`,
+    links,
+    ["Continue with Discord", ...want.map((id) => PROVIDERS[id])],
+    `Ways to sign in and their order, ${where}`,
   );
-  assert.ok(m.row.top >= m.discord.bottom, `Row below Discord, ${where}`);
-  assert.ok(or.top >= m.row.bottom, `Divider below the row, ${where}`);
-  near(m.row.left, m.discord.left, `Row left edge, ${where}`);
-  near(m.row.right, m.discord.right, `Row right edge, ${where}`);
-  for (const p of m.providers) {
-    assert.equal(p.lines, 1, `${p.name} label on one line, ${where}`);
-    assert.equal(p.clipped, false, `${p.name} label truncated, ${where}`);
-    assert.ok(p.fits, `${p.name} label outside its button, ${where}`);
-    assert.deepEqual(p.mark, [20, 20], `${p.name} mark size, ${where}`);
-    near(p.height, m.discord.height, `${p.name} height, ${where}`);
+  const link = (name) => main.getByRole("link", { name, exact: true });
+  const discord = await edges(link("Continue with Discord"));
+  const or = await edges(main.getByText("or", { exact: true }));
+  const email = await edges(main.getByRole("textbox", { name: "Email" }));
+  const submit = await edges(main.getByRole("button", { name: "Continue" }));
+  // From a tablet up to the split the email stands beside the other ways; elsewhere it is under them.
+  const beside = email.left >= discord.right;
+  assert.equal(beside, page.viewportSize().width === 820, `Columns, ${where}`);
+  if (beside) near(discord.width, email.width, `Equal columns, ${where}`);
+  else {
+    near(discord.left, email.left, `Discord and email left edges, ${where}`);
+    near(discord.right, email.right, `Discord and email right edges, ${where}`);
+    assert.ok(or.bottom <= email.top, `Divider above the email, ${where}`);
   }
-  if (variant === "both") {
-    const [left, right] = m.providers;
-    assert.ok(
-      left.name.endsWith("Google") && right.name.endsWith("Apple"),
-      where,
-    );
-    near(left.top, right.top, `Providers on one line, ${where}`);
-    near(left.width, right.width, `Equal halves, ${where}`);
-    near(left.left, m.discord.left, `Google left edge, ${where}`);
-    near(right.right, m.discord.right, `Apple right edge, ${where}`);
-    near(right.left - left.right, 10, `Gap between the halves, ${where}`);
+  near(submit.width, email.width, `Email and Continue widths, ${where}`);
+  near(submit.height, email.height, `Email and Continue heights, ${where}`);
+  let above = discord;
+  const row = [];
+  for (const id of want) {
+    const name = PROVIDERS[id];
+    const box = await edges(link(name));
+    const drawn = await label(link(name));
+    row.push(box);
     assert.equal(
-      left.short,
-      right.short,
-      `Both labels use the same form, ${where}`,
+      drawn.text,
+      variant === "both" ? name.replace("Continue with ", "") : name,
+      `${name} words, ${where}`,
     );
-    for (const p of m.providers)
-      assert.equal(
-        p.text,
-        p.short ? p.name.replace("Continue with ", "") : p.name,
-        `${p.name} label text, ${where}`,
-      );
-    return left.short;
+    assert.equal(drawn.lines, 1, `${name} on one line, ${where}`);
+    assert.ok(drawn.fits, `${name} inside its button, ${where}`);
+    assert.deepEqual(drawn.mark, [22, 22], `${name} mark size, ${where}`);
+    near(box.height, email.height, `${name} height, ${where}`);
+    assert.ok(box.top >= discord.bottom, `${name} below Discord, ${where}`);
+    above = box;
   }
-  const [only] = m.providers;
-  near(only.width, m.discord.width, `Single provider is full width, ${where}`);
-  near(only.left, m.discord.left, where);
-  assert.equal(
-    only.short,
-    false,
-    `Single provider keeps its full label, ${where}`,
-  );
-  return false;
+  if (beside)
+    assert.ok(
+      or.left >= discord.right && or.right <= email.left,
+      `Divider between the columns, ${where}`,
+    );
+  else assert.ok(or.top >= above.bottom, `Divider below the buttons, ${where}`);
+  if (!row.length) return;
+  near(row[0].left, discord.left, `Row left edge, ${where}`);
+  near(row.at(-1).right, discord.right, `Row right edge, ${where}`);
+  if (variant === "both") {
+    const [left, right] = row;
+    near(left.top, right.top, `Google and Apple on one line, ${where}`);
+    near(left.width, right.width, `Equal halves, ${where}`);
+    near(right.left - left.right, 8, `Gap between the halves, ${where}`);
+  }
 }
 
 const tabOrder = async (page, count) => {
@@ -259,7 +223,6 @@ const VARIANTS = {
 let active;
 try {
   await mkdir(output, { recursive: true });
-  const shortAt = {};
   for (const [variant, config] of Object.entries(VARIANTS)) {
     active = await startPreview(config);
     const preview = active.origin;
@@ -268,11 +231,7 @@ try {
       for (const width of WIDTHS) {
         const where = `${variant}, ${theme} at ${width}`;
         const { context, page } = await open(preview, width, theme);
-        const short = await assertLayout(page, variant, where);
-        if (variant === "both") {
-          shortAt[theme] ??= {};
-          shortAt[theme][width] = short;
-        }
+        await assertLayout(page, variant, where);
 
         // Focus follows the visual order, and the divider adds no stop.
         const expected = [
@@ -295,7 +254,9 @@ try {
           `Tab order, ${where}`,
         );
 
-        for (const link of await page.locator("a.button").all()) {
+        for (const link of await page
+          .getByRole("link", { name: /^Continue with/ })
+          .all()) {
           assert.equal(
             await link.evaluate((n) => getComputedStyle(n).cursor),
             "pointer",
@@ -320,19 +281,18 @@ try {
               }
               return "rgb(0, 0, 0)";
             };
-            return [...document.querySelectorAll("a.button")]
-              .filter((a) =>
-                /Apple|Google/.test(a.getAttribute("aria-label") ?? ""),
-              )
-              .map((a) => ({
+            return [...document.querySelectorAll("main a[aria-label]")].map(
+              (a) => ({
                 name: a.getAttribute("aria-label"),
                 background: solid(a),
                 text: getComputedStyle(a).color,
                 fills: [...a.querySelectorAll("svg path")].map(
                   (p) => getComputedStyle(p).fill,
                 ),
-              }));
+              }),
+            );
           });
+          assert.equal(paint.length, 2, `Google and Apple painted, ${where}`);
           for (const button of paint) {
             const fill = channels(button.background);
             assert.ok(
@@ -366,14 +326,23 @@ try {
           await page.screenshot({ path: `${output}/${variant}-${width}.png` });
 
         if (variant === "both" && theme === "app") {
-          // The code step keeps the same row and the same single divider.
+          // The code is the one thing on its page: the other ways are one step back.
           if (width === 390) {
-            await page.fill("#sign-in-email", "skater@example.com");
-            await page.click(".sign-in-form button[type=submit]");
-            await page.waitForSelector("#sign-in-code");
+            await page
+              .getByRole("textbox", { name: "Email" })
+              .fill("skater@example.com");
+            await page.getByRole("button", { name: "Continue" }).click();
+            await page.getByRole("textbox", { name: "Code" }).waitFor();
             // The POST returns a new document. Its field can be visible before access.css loads.
             await page.waitForLoadState("load");
-            await assertLayout(page, "both", `code step, ${where}`);
+            assert.equal(
+              await page.getByRole("link", { name: /^Continue with/ }).count(),
+              0,
+              `code step, ${where}`,
+            );
+            await page
+              .getByRole("link", { name: "Use another email" })
+              .waitFor();
             await page.screenshot({ path: `${output}/both-code-${width}.png` });
           }
         }
@@ -382,7 +351,6 @@ try {
     await active.stop();
     active = undefined;
   }
-  console.log("Short labels used at:", JSON.stringify(shortAt));
   assert.deepEqual(failures, [], "Page errors");
   console.log("Sign-in methods check passed.");
 } finally {

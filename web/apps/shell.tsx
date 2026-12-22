@@ -114,7 +114,7 @@ declare module "@tanstack/react-router" {
   }
 }
 
-export { AppNav, FramePage as AppPage } from "../../packages/ui/src";
+export { AppNav } from "../../packages/ui/src";
 
 export function HeaderTeamLabel({ team }: { team: HeaderTeam }) {
   return (

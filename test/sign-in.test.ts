@@ -5,7 +5,10 @@ import {
   parseUserInput,
 } from "better-auth/db";
 import { describe, expect, it, vi } from "vitest";
+import { contrast } from "../packages/ui/src/palette";
 import { accounts } from "../src/accounts";
+import { emblem } from "../src/accounts/art";
+import { clubCloth } from "../src/accounts/pages";
 import {
   loginSession,
   readCookie,
@@ -14,8 +17,10 @@ import {
   signCookie,
   signInDestination,
 } from "../src/auth";
+import type { Product } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
+import { signInPage } from "../src/web-routes";
 import { fakeDiscord } from "./fakes/discord";
 import { namespace } from "./helpers";
 import { signedIn } from "./session";
@@ -509,7 +514,7 @@ describe("return destination", () => {
 });
 
 describe("sign-in screen", () => {
-  it.each([
+  it.each<[string, Product, string]>([
     ["/apps/player", "player", "Stride"],
     ["/apps/gameday", "gameday", "Rally"],
     ["/apps/sharpening", "sharpening", "Grind"],
@@ -519,23 +524,69 @@ describe("sign-in screen", () => {
       `https://auth.sharpen.here/?next=${encodeURIComponent(path)}`,
     );
     const html = await response.text();
-    expect(html).toContain(`<h1>Sign in to <span>${name}</span></h1>`);
+    expect(html).toContain(
+      `<h1 class="auth-big"><span>Sign in</span> <span>to ${name}</span></h1>`,
+    );
     expect(html).toContain('class="site-lockup"');
     expect(html).toContain('src="/app-icons/auth/snow.svg"');
     expect(html).toContain(`data-app="${app}"`);
     expect(html).toContain(
       `href="/auth/discord?next=${encodeURIComponent(path)}"`,
     );
-    expect(html).toContain(`<image href="/app-icons/${app}/snow.svg"`);
-    expect(html).toContain('href="/entry/sweater.svg#front"');
-    expect(html).not.toContain("<script");
+    expect(html).toContain(emblem({ app }));
+    expect(html).not.toContain("sweater.svg");
+    expect(html.match(/<script[^>]*>/g)).toEqual([
+      '<script defer src="/entry/sign-in.js">',
+    ]);
   });
+
+  it("wears the server's own colours until a theme is chosen", async () => {
+    const pair = { primary: "#16345a", secondary: "#8fd3ff" };
+    const server = {
+      name: "Lakeside",
+      icon: null,
+      jersey: {
+        jerseyColors: { home: pair, away: pair },
+        expectedSide: "home" as const,
+      },
+    };
+    const page = (theme: "app" | "lime") =>
+      signInPage("/apps/player", server, origin, theme).text();
+    const own = await page("app");
+    expect(own).toContain(".auth{--cloth:#16345a;");
+    expect(own).toContain('<b class="entry-crest" aria-hidden="true">L</b>');
+    expect(await page("lime")).not.toContain("--cloth:");
+  });
+
+  it.each([
+    ["#000000", "#ffffff"],
+    ["#ffffff", "#000000"],
+    ["#f4581c", "#000000"],
+    ["#ffb81c", "#003087"],
+    ["#c8102e", "#c8102e"],
+    ["#808080", "#8a8a8a"],
+  ])(
+    "keeps the words readable on a %s and %s sweater",
+    (primary, secondary) => {
+      const colour = Object.fromEntries(
+        clubCloth({ primary, secondary })
+          .split(";")
+          .map((rule) => rule.slice(2).split(":")),
+      );
+      const long = (value: string) =>
+        value.length === 4 ? value.replace(/[^#]/g, "$&$&") : value;
+      const between = (a: string, b: string) =>
+        contrast(long(colour[a]), long(colour[b]));
+      expect(between("ink", "cloth")).toBeGreaterThanOrEqual(4.5);
+      expect(between("bar-ink", "yoke")).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it("offers the primary action alone, then the legal links", async () => {
     const response = await visit(`${origin}/signin`);
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
     expect(html).not.toContain("Sign in to Sharpen");
     const links = [
       ...html.matchAll(
@@ -568,9 +619,11 @@ describe("sign-in screen", () => {
   });
   it("keeps the sign-in screen at /signin, not at the root", async () => {
     const root = await (await visit(`${origin}/`)).text();
-    expect(root).not.toContain("<h1>Sign in</h1>");
+    expect(root).not.toContain(
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
+    );
     expect(await (await visit(`${origin}/signin`)).text()).toContain(
-      "<h1>Sign in</h1>",
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
     );
   });
   it("returns to the requested in-app URL", async () => {
@@ -656,7 +709,9 @@ describe("signed-in visitors", () => {
       redirect: "manual",
     });
     expect(response.status).toBe(200);
-    expect(await response.text()).not.toContain("<h1>Sign in</h1>");
+    expect(await response.text()).not.toContain(
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
+    );
   });
 });
 
@@ -740,7 +795,7 @@ describe("a server named by the link", () => {
     const html = await (await visit(`${origin}/signin?guild=${guild}`)).text();
     expect(outbound).not.toHaveBeenCalled();
     expect(html).not.toContain("guild-icons");
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
     const plain = await (await visit(`${origin}/signin`)).text();
     expect(
       html
@@ -807,7 +862,7 @@ describe("the server named by a signed link", () => {
     const { status, html } = await page(`guild=${guild}&sig=${sig}`);
     expect(status).toBe(200);
     expect(html).toContain(
-      `<h1>Sign in</h1><div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="20" height="20" alt=""><span>Harbor Skate Club</span></div>`,
+      `<div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="20" height="20" alt=""><span>Harbor Skate Club</span></div>`,
     );
     // No call to Discord for it, and `/` shows it too.
     expect(outbound).not.toHaveBeenCalled();
@@ -820,7 +875,7 @@ describe("the server named by a signed link", () => {
     await brand(guild, "Harbor Skate Club", null);
     const { html } = await page(`guild=${guild}&sig=${sig}`);
     expect(html).toContain(
-      '<div class="entry-server"><span>Harbor Skate Club</span></div>',
+      '<div class="entry-server"><b class="entry-crest" aria-hidden="true">H</b><span>Harbor Skate Club</span></div>',
     );
     expect(html).not.toContain("/guild-icons/");
   });
