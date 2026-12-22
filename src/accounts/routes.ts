@@ -22,6 +22,7 @@ import { emailLinkRoute } from "./email-routes";
 import { finishSignIn } from "./finish";
 import { attachRoute, linkedRoute, linkRoute, linkStartRoute } from "./link";
 import { readyMethods } from "./methods";
+import { leavesHost } from "./moving";
 import { nativeExchange, nativeStartRoute } from "./native";
 import { addEmailLink } from "./self-routes";
 import { doubledSessions, isDoubled, renewedCookies } from "./session";
@@ -77,7 +78,13 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
   }
   // A renewal from the read above must not bring the cookie back.
   renewedCookies(request, new Headers());
-  return new Response(null, { status: 303, headers });
+  const response = new Response(null, { status: 303, headers });
+  // Signed out, the root of these two hosts is on the sign-in host.
+  const { hostname } = new URL(request.url);
+  const role = hostRole(hostname);
+  return hostMode(hostname) !== "single" && (role === "home" || role === "go")
+    ? leavesHost(response)
+    : response;
 }
 
 /** The routes the accounts layer serves, or null for a path it does not own. */

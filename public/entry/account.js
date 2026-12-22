@@ -117,7 +117,10 @@
       });
       if (answer) {
         request = answer.request;
-        find("#add-code-to").textContent = email.value.trim();
+        const to = find("#add-code-to");
+        // The same address is not written again: it would be read out over "Code sent".
+        if (to.textContent !== email.value.trim())
+          to.textContent = email.value.trim();
         code.value = "";
         code.dispatchEvent(new Event("input"));
         wrong(code, "");
