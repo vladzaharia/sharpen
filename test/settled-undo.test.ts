@@ -678,3 +678,22 @@ describe("the player's hollow after two pairs", () => {
     expect(await onSkates()).toBe(other);
   });
 });
+
+describe("undo after the session", () => {
+  it("leaves a reservation settled once the session takes no more work", async () => {
+    const id = await session();
+    await save(settle(id));
+    const input = await undo(id);
+    vi.setSystemTime(new Date("2030-01-11T00:00:00Z"));
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec(
+        "UPDATE reservations SET completed_at = ?",
+        Date.now(),
+      );
+    });
+    expect(await save({ ...input, completedAt: Date.now() })).toMatchObject({
+      error: "This session is over.",
+    });
+    expect(await row(id)).toMatchObject({ outcome: "sharpened" });
+  });
+});

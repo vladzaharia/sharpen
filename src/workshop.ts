@@ -4885,7 +4885,8 @@ export class Workshop extends DurableObject<Env> {
       this.bookings(sessionId).find((r) => r.user_id === userId) ??
       this.walkIns(sessionId).find((w) => w.user_id === userId);
     if (!booking) throw new InputError("This pair is no longer on the list.");
-    if (config.cancelled) throw new InputError("This session was cancelled.");
+    // A pair waits only while the session takes work.
+    this.openSession(config);
     if (!booking.completed_at)
       throw new InputError("This pair is already waiting.");
     if (booking.completed_at !== completedAt)
@@ -4894,9 +4895,8 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         `This was recorded more than ${UNDO_MS / 60_000} minutes ago. Undo is closed.`,
       );
-    // A Walk-in has no player's message, and waits only while the session takes work.
+    // A Walk-in has no player's message.
     if (!("slot" in booking)) {
-      this.openSession(config);
       this.reopen(config, booking, booking.prior_note);
       return;
     }
