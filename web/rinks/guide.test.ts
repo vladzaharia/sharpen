@@ -143,3 +143,9 @@ describe("the picture of a guide", () => {
         ).toBe(`@${site}`);
   });
 });
+
+it("finds the Iceplex by the initials game listings use", () => {
+  expect(foundRinks(RINK_GUIDES, "KCI").map(({ id }) => id)).toEqual([
+    "iceplex",
+  ]);
+});

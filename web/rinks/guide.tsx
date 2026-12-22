@@ -31,7 +31,7 @@ import { type Panel, Panels, RinkFacts } from "./panels";
 import panels from "./panels.css?url";
 import { Plan, type PlanHandle } from "./plan";
 import { placeSign, RinkSign } from "./plan/signs";
-import type { DisplayRoom } from "./room";
+import { type DisplayRoom, roomOrigin } from "./room";
 import { Steps, useSteps } from "./steps";
 import { type Layer, type RinkWay, useWay } from "./way";
 import {
@@ -370,6 +370,7 @@ export function Guide({
     game?.room?.label && !roomNumber(way.first)
       ? "Confirm the door with rink staff."
       : undefined;
+  const origin = game?.room?.label ? roomOrigin(game.room) : "";
   const gameBlock = game && (
     <Block
       key="game"
@@ -399,7 +400,10 @@ export function Guide({
         ),
       }}
     >
-      {there(placePoster(id, dest, place.name), lost)}
+      {there(
+        placePoster(id, dest, place.name),
+        [origin, lost].filter(Boolean).join(". ") || undefined,
+      )}
     </Block>
   );
   const blocks: ReactElement[] = [];

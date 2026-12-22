@@ -68,6 +68,13 @@
   .rinks-guide__rail[data-bare] > .ui-slab {
     flex-basis: 88px;
   }
+  /* On the narrowest phones the signs take a line of their own, so none is cut off. */
+  @media (width < 22.5em) {
+    .rinks-guide__rail[data-bare] > .rinks-guide__signs {
+      flex-basis: 100%;
+      gap: 0;
+    }
+  }
   .rinks-guide__signs {
     display: flex;
     flex: 1 1 0;

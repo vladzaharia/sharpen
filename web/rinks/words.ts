@@ -13,12 +13,15 @@ type Short = {
   fact: string;
   /** Beside its name in the list of rinks. */
   street?: string;
+  /** Initials the game listings call it, which a search finds. */
+  listed?: string;
 };
 const shorts: Record<RinkGuideId, Short> = {
   iceplex: {
     poster: ["Iceplex"],
     check: "Screens by Rinks 2 and 3",
     fact: "3 rinks",
+    listed: "KCI",
   },
   kirkland: {
     over: "Sno-King",
@@ -249,6 +252,7 @@ export const foundRinks = (guides: readonly RinkGuide[], wanted: string) =>
         guide.address,
         shorts[guide.id].street ?? "",
         ...guide.sheets,
+        shorts[guide.id].listed ?? "",
       ].join(" "),
     ).includes(plain(wanted)),
   );

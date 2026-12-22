@@ -1,5 +1,10 @@
 import { ArrowUpRight, Copy } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+  useState,
+} from "react";
 import {
   ActionLink,
   Button,
@@ -132,16 +137,22 @@ export function RinkFacts({
   );
 }
 
+/** What is in the bag, kept while the guide is open. */
+type Packed = Record<string, string[]>;
+
 function Hockey({
   id,
   selected,
   select,
+  packed,
+  setPacked,
 }: {
   id: RinkGuideId;
   selected?: string;
   select: (kind: string) => void;
+  packed: Packed;
+  setPacked: Dispatch<SetStateAction<Packed>>;
 }) {
-  const [packed, setPacked] = useState<Record<string, string[]>>({});
   const all = activities[id];
   const play = all.find(({ kind }) => kind === selected) ?? all[0];
   return (
@@ -303,6 +314,7 @@ export function Panels({
   children: ReactNode;
 }) {
   const { id } = guide;
+  const [packed, setPacked] = useState<Packed>({});
   if (!open) return null;
   const titles: Record<Panel, string> = {
     rink: "The rink",
@@ -328,7 +340,13 @@ export function Panels({
         </div>
       )}
       {open === "hockey" && (
-        <Hockey id={id} selected={topic} select={onTopic} />
+        <Hockey
+          id={id}
+          selected={topic}
+          select={onTopic}
+          packed={packed}
+          setPacked={setPacked}
+        />
       )}
       {open === "directions" && <Directions guide={guide} mode={mode} />}
       {open === "details" && (
