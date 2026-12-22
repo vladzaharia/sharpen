@@ -192,8 +192,8 @@ describe("sign-in by email", () => {
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
       const message = mail.sent[0]?.text ?? "";
       expect(message).toContain("Discord");
-      expect(message).toContain("Settings");
-      expect(message).toContain("Add email");
+      expect(message).toContain("Open My account, then Account.");
+      expect(message).toContain("Under Sign-in methods, add this email.");
       expect(message).not.toContain("token=");
       expect(codeOf(message)).toBe("");
     },

@@ -1,18 +1,32 @@
 import {
+  MAIL_ADD_EXPIRY,
   MAIL_ADD_LINK,
+  MAIL_ADD_LINK_BEFORE,
   MAIL_ADD_SUBJECT,
-  MAIL_APP_NOT_LINKED_TEXT,
+  MAIL_APP_IGNORE,
+  MAIL_APP_NOT_LINKED_BEFORE,
+  MAIL_APP_NOT_LINKED_STEPS,
   MAIL_APP_SIGN_IN_HELP,
+  MAIL_IGNORE,
+  MAIL_NOT_LINKED_EXPIRY,
+  MAIL_NOT_LINKED_LINK_BEFORE,
   MAIL_NOT_LINKED_SUBJECT,
+  MAIL_NOT_LINKED_WHY,
+  MAIL_REMOVED_EFFECT,
+  MAIL_REMOVED_HEADING,
+  MAIL_REMOVED_HELP,
   MAIL_REMOVED_SUBJECT,
-  MAIL_REMOVED_TEXT,
+  MAIL_SIGN_IN_EXPIRY,
   MAIL_SIGN_IN_LINK,
+  MAIL_SIGN_IN_LINK_BEFORE,
   MAIL_SIGN_IN_SUBJECT,
-  mailAddText,
-  mailAppSignIn,
-  mailNotLinkedText,
-  mailSignInText,
+  mailAppExpiry,
+  mailAppHeading,
+  mailAppSubject,
+  mailCode,
 } from "../copy";
+import { APP_NAMES } from "../core/app-names";
+import { type MailContent, mailHtml, mailText } from "./mail-look";
 
 export const MAIL_FROM = { email: "signin@sharpen.here", name: "Sharpen" };
 export const MAIL_REPLY_TO = "support@sharpen.here";
@@ -30,35 +44,101 @@ export type Mail =
   | { kind: "add"; code: string; link: string }
   | { kind: "removed" };
 
-const escapeHtml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-const CODE_STYLE =
-  "font: 600 28px/1.2 ui-monospace, monospace; letter-spacing: 4px";
-
-/** The same paragraphs as the text, with the code set large and the link as a plain anchor. */
-function htmlOf(text: string, linkText: string, link?: string): string {
-  const body = text
-    .split("\n\n")
-    .map((paragraph) => {
-      const code = /^(Your code is) (.+)\.$/.exec(paragraph);
-      if (code?.[1] && code[2])
-        return `<p>${escapeHtml(code[1])}</p><p style="${CODE_STYLE}">${escapeHtml(code[2])}</p>`;
-      if (link && paragraph.endsWith(`\n${link}`)) {
-        const label = paragraph.slice(0, -link.length - 1);
-        const anchor = `<p><a href="${escapeHtml(link)}">${escapeHtml(linkText)}</a></p>`;
-        return label === linkText
-          ? anchor
-          : `<p>${escapeHtml(label)}</p>${anchor}`;
-      }
-      return `<p>${escapeHtml(paragraph)}</p>`;
-    })
-    .join("");
-  return `<!doctype html><html><body style="font: 16px/1.5 system-ui, sans-serif; color: #111">${body}</body></html>`;
+function contentOf(mail: Mail): MailContent {
+  switch (mail.kind) {
+    case "sign-in":
+      return {
+        subject: MAIL_SIGN_IN_SUBJECT,
+        heading: MAIL_SIGN_IN_LINK,
+        block: "sharpen",
+        code: mail.code,
+        preview: mailCode(mail.code),
+        parts: [
+          {
+            is: "button",
+            text: MAIL_SIGN_IN_LINK,
+            link: mail.link,
+            before: MAIL_SIGN_IN_LINK_BEFORE,
+          },
+          { is: "small", text: MAIL_SIGN_IN_EXPIRY },
+          { is: "small", text: MAIL_IGNORE },
+        ],
+      };
+    case "app-sign-in": {
+      const name = mail.app && APP_NAMES[mail.app];
+      return {
+        subject: mailAppSubject(name ?? "Sharpen"),
+        heading: mailAppHeading(name ?? "Sharpen"),
+        block: mail.app ?? "sharpen",
+        code: mail.code,
+        preview: mailCode(mail.code),
+        parts: [
+          { is: "line", text: mailAppExpiry(name ?? "the app") },
+          { is: "small", text: MAIL_APP_IGNORE },
+          { is: "link", text: MAIL_APP_SIGN_IN_HELP, link: mail.link },
+        ],
+      };
+    }
+    case "not-linked":
+      return {
+        subject: MAIL_NOT_LINKED_SUBJECT,
+        heading: MAIL_NOT_LINKED_SUBJECT,
+        block: "sharpen",
+        preview: MAIL_NOT_LINKED_WHY,
+        parts: [
+          { is: "line", text: MAIL_NOT_LINKED_WHY },
+          {
+            is: "button",
+            text: MAIL_ADD_LINK,
+            link: mail.link,
+            before: MAIL_NOT_LINKED_LINK_BEFORE,
+          },
+          { is: "small", text: MAIL_NOT_LINKED_EXPIRY },
+          { is: "small", text: MAIL_IGNORE },
+        ],
+      };
+    case "not-linked-in-app":
+      return {
+        subject: MAIL_NOT_LINKED_SUBJECT,
+        heading: MAIL_NOT_LINKED_SUBJECT,
+        block: "sharpen",
+        preview: MAIL_APP_NOT_LINKED_STEPS[0],
+        parts: [
+          { is: "line", text: MAIL_APP_NOT_LINKED_BEFORE },
+          { is: "steps", steps: MAIL_APP_NOT_LINKED_STEPS },
+          { is: "small", text: MAIL_IGNORE },
+        ],
+      };
+    case "add":
+      return {
+        subject: MAIL_ADD_SUBJECT,
+        heading: MAIL_ADD_LINK,
+        block: "sharpen",
+        code: mail.code,
+        preview: mailCode(mail.code),
+        parts: [
+          {
+            is: "button",
+            text: MAIL_ADD_LINK,
+            link: mail.link,
+            before: MAIL_ADD_LINK_BEFORE,
+          },
+          { is: "small", text: MAIL_ADD_EXPIRY },
+          { is: "small", text: MAIL_IGNORE },
+        ],
+      };
+    case "removed":
+      return {
+        subject: MAIL_REMOVED_SUBJECT,
+        heading: MAIL_REMOVED_HEADING,
+        block: "removed",
+        preview: MAIL_REMOVED_EFFECT,
+        parts: [
+          { is: "line", text: MAIL_REMOVED_EFFECT },
+          { is: "line", text: MAIL_REMOVED_HELP },
+        ],
+      };
+  }
 }
 
 export function renderMail(mail: Mail): {
@@ -66,52 +146,12 @@ export function renderMail(mail: Mail): {
   text: string;
   html: string;
 } {
-  switch (mail.kind) {
-    case "sign-in": {
-      const text = mailSignInText(mail.code, mail.link);
-      return {
-        subject: MAIL_SIGN_IN_SUBJECT,
-        text,
-        html: htmlOf(text, MAIL_SIGN_IN_LINK, mail.link),
-      };
-    }
-    case "app-sign-in": {
-      const { subject, text } = mailAppSignIn(mail.app, mail.code, mail.link);
-      return {
-        subject,
-        text,
-        html: htmlOf(text, MAIL_APP_SIGN_IN_HELP, mail.link),
-      };
-    }
-    case "not-linked-in-app":
-      return {
-        subject: MAIL_NOT_LINKED_SUBJECT,
-        text: MAIL_APP_NOT_LINKED_TEXT,
-        html: htmlOf(MAIL_APP_NOT_LINKED_TEXT, ""),
-      };
-    case "not-linked": {
-      const text = mailNotLinkedText(mail.link);
-      return {
-        subject: MAIL_NOT_LINKED_SUBJECT,
-        text,
-        html: htmlOf(text, MAIL_ADD_LINK, mail.link),
-      };
-    }
-    case "add": {
-      const text = mailAddText(mail.code, mail.link);
-      return {
-        subject: MAIL_ADD_SUBJECT,
-        text,
-        html: htmlOf(text, MAIL_ADD_LINK, mail.link),
-      };
-    }
-    case "removed":
-      return {
-        subject: MAIL_REMOVED_SUBJECT,
-        text: MAIL_REMOVED_TEXT,
-        html: htmlOf(MAIL_REMOVED_TEXT, ""),
-      };
-  }
+  const content = contentOf(mail);
+  return {
+    subject: content.subject,
+    text: mailText(content),
+    html: mailHtml(content),
+  };
 }
 
 /** Placeholder addresses stand in for people with no email; sharpen.here is ours. Neither is mailed. */
