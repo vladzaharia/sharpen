@@ -156,6 +156,8 @@ export type StackProps = {
   /** The job whose line was pressed, or `null` when the open one was pressed
    * to shut it. A state setter will do. */
   onOpen(id: string | null): void;
+  /** The open job can be shut even when it is the only one. */
+  shuts?: boolean;
   /** How the open job leaves when it is no longer among the children. */
   leaving?: Leaving;
   /** In rank. */
@@ -597,10 +599,11 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
         job,
         seat: { ...place, gone: true },
       })),
-      ...jobs.map((job) => ({
-        job,
-        seat: placeOf(this.state, job.id) as Seat,
-      })),
+      ...jobs.map((job) => {
+        const place = placeOf(this.state, job.id);
+        const only = place.only && !this.props.shuts;
+        return { job, seat: { ...place, only } as Seat };
+      }),
     ];
     return (
       <section

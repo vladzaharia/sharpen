@@ -68,8 +68,12 @@ it("puts a plan under the day where it is, with its zone there", () => {
 });
 
 it("says when a plan ends, and in which zone", () => {
-  expect(untilWords(at("2026-12-24T04:30Z"), zone)).toBe(
+  const starts = at("2026-12-24T03:15Z");
+  expect(untilWords(starts, at("2026-12-24T04:30Z"), zone)).toBe(
     "Until 8:30\u00a0PM PT",
+  );
+  expect(untilWords(starts, at("2026-12-24T08:20Z"), zone)).toBe(
+    "Until Thu 12:20\u00a0AM PT",
   );
 });
 

@@ -94,8 +94,12 @@ export function awayZone(
     : zoneShort(seconds, timeZone);
 }
 
-export const untilWords = (endsAt: number, timeZone: string) =>
-  `Until ${clock(endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+/** "Until 8:30 PM PT", with the weekday when it ends on another day. */
+export function untilWords(startsAt: number, endsAt: number, timeZone: string) {
+  const end = gameDateTime(endsAt, timeZone).toPlainDate();
+  const same = end.equals(gameDateTime(startsAt, timeZone).toPlainDate());
+  return `Until ${same ? "" : `${weekday(end)} `}${clock(endsAt, timeZone)} ${zoneShort(endsAt, timeZone)}`;
+}
 
 function rangeLabel(
   start: Temporal.ZonedDateTime,

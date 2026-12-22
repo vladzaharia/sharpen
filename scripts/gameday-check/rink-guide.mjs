@@ -46,9 +46,12 @@ export async function run(h, size) {
     await h.planMark(page, "r2");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
     await page.getByRole("button", { name: "Share room" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Room number or name").fill("4");
-    await dialog.getByRole("button", { name: "Share room" }).click();
+    // A sheet on a phone and a tablet, a pane beside the plan on a desktop.
+    await page.getByLabel("Room number or name").fill("4");
+    await page
+      .locator('button[type="submit"]')
+      .filter({ hasText: "Share room" })
+      .click();
     const plan = page.getByRole("region", { name: "Plan" });
     const chosen = (id) =>
       plan.locator(
@@ -111,10 +114,10 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
-    // A phone opens the rink's pages over the plan, with an address of their
-    // own; a wider screen has them beside it.
+    // Without a second pane the rink's pages open over the plan, with an
+    // address of their own; a desktop has them beside it.
     const access = page.getByText("Access", { exact: true }).first();
-    if (size[0] === "phone") {
+    if (size[0] !== "desktop") {
       await page.getByRole("button", { name: "The rink", exact: true }).click();
       await access.waitFor();
       assert.equal(new URL(page.url()).searchParams.get("section"), "services");
