@@ -54,4 +54,22 @@ describe("a read's answer to how it is kept", () => {
     expect(withoutIds("Ask <@100000000000000041> at 6")).toBe("Ask  at 6");
     expect(withoutIds("100000000000000041")).toBe("");
   });
+
+  it.each([
+    "Film: https://discord.com/channels/100000000000000002/200000000000000003",
+    "RSVP www.facebook.com/events/1234567890123456/ by 6",
+    "[Tickets](https://seatgeek.example/e/000123456789012345?ref=9)",
+    "<:rink:100000000000000777> 6pm, or 206-555-0142",
+  ])("leaves a link or an emoji whole (%s)", (text) => {
+    expect(withoutIds(text)).toBe(text);
+  });
+
+  it.each([
+    "Ask https://discord.com/users/100000000000000041",
+    "Ask discordapp.com/users/100000000000000041?x=1",
+    "Ask https://cdn.discordapp.com/avatars/100000000000000041/a.png",
+    "Ask <@!100000000000000041>",
+  ])("takes out all of what names an account (%s)", (text) => {
+    expect(withoutIds(text)).toBe("Ask");
+  });
 });

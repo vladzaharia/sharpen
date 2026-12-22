@@ -69,12 +69,19 @@ export function pick<Value extends object, Key extends keyof Value>(
   return picked;
 }
 
-/** Words somebody wrote, without the Discord id they may carry: a mention, or an account that never set a name. An emoji's own id stays. */
+const EMOJI = /<a?:\w+:\d+>/;
+const LINK = /\b(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?[/?#][^\s<>]*/;
+/** A Discord link that names an account. */
+const ACCOUNT = /discord(?:app)?\.com\/\S*(?:users|avatars)\/\d/i;
+const WORDS = new RegExp(
+  `(${EMOJI.source}|${LINK.source})|<[@#][!&]?\\d+>|\\d{15,}`,
+  "gi",
+);
+/** Words somebody wrote, without the Discord id they may carry: a mention, or an account that never set a name. An emoji's own id stays, and a link stays whole or goes whole. */
 export const withoutIds = (text: string) =>
   text
-    .replace(
-      /(<a?:\w+:\d+>)|<[@#][!&]?\d+>|\d{15,}/g,
-      (_, emoji) => emoji ?? "",
+    .replace(WORDS, (_, whole?: string) =>
+      whole && !ACCOUNT.test(whole) ? whole : "",
     )
     .trim();
 
