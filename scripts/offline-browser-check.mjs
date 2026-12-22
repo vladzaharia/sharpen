@@ -952,7 +952,11 @@ async function stalledPicture(browser) {
     return path === stalled;
   };
   const { context, page, source, cache } = await installed(browser);
-  while (!stalled) await page.waitForTimeout(50);
+  const limit = Date.now() + 30_000;
+  while (!stalled) {
+    assert.ok(Date.now() < limit, "no rink picture was asked for");
+    await page.waitForTimeout(50);
+  }
   net.overrides.set("/sw-player.js", {
     type: "text/javascript",
     body: source.replace(cache.split(":").at(-1), "next"),

@@ -172,15 +172,14 @@ async function install() {
   await worker.skipWaiting();
 }
 
-/** Saves again whatever of this version has gone since it was installed. */
+/** Saves again whatever of this version has gone since it was installed: one at a time, so a slow line still gets further with each. */
 async function refill() {
   const cache = await caches.open(VERSION);
-  await Promise.all(
-    config.files.map(async (path) => {
-      if (!(await cache.match(path, ANY_VARIANT)))
-        await save(cache, path, FILE_MS).catch(() => {});
-    }),
-  );
+  for (const path of config.files) {
+    if (worker.registration.waiting) return;
+    if (!(await cache.match(path, ANY_VARIANT)))
+      await save(cache, path, FILE_MS).catch(() => {});
+  }
   if (!(await cache.match(SHELL, ANY_VARIANT)))
     await saveShell(cache, FILE_MS).catch(() => {});
 }
