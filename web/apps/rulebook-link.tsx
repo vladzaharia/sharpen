@@ -33,7 +33,8 @@ let returning: string | undefined;
 export function rulebookTarget(node: HTMLElement | null) {
   if (!node || returning !== location.href) return;
   returning = undefined;
-  if (document.activeElement === document.body) node.focus();
+  // The frame gives an arriving page to its heading; the way back still wins.
+  if (document.activeElement?.matches("body, h1")) node.focus();
 }
 
 /** The private game context belongs to this visit, never the shared link.
