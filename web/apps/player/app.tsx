@@ -4,9 +4,12 @@ import { CalendarDays, Disc3, Goal, House, Settings } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
+import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
+import { useFill } from "../../offline/fill";
 import { ProductIcon } from "../../product-icon";
 import { playerPaths } from "../../routes";
+import { serverNowMs } from "../../server-clock";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { TeamPicker } from "../account-center";
@@ -22,6 +25,7 @@ import {
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
+import { playerPlan } from "./ahead";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
@@ -125,6 +129,19 @@ export function PlayerApp({
   const scope = useWorkspace();
   const { guild } = scope;
   const teamOn = moduleOn(scope, "team");
+  const { timeZone } =
+    useQuery({
+      ...profileQuery(guild),
+      enabled: false,
+    }).data ?? {};
+  useFill((get) =>
+    playerPlan(
+      guild,
+      scope,
+      serverNowMs(scope.serverClock) / 1000,
+      timeZone,
+    )(get),
+  );
   const identity = useQuery({
     ...meQuery(guild),
     enabled: teamOn,

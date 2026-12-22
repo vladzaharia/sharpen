@@ -31,6 +31,7 @@ import { CalendarStyles } from "../calendar/styles";
 import { calendarIce } from "../device/ice-trips";
 import { Kit } from "../device/kit";
 import { FindIceButton } from "../device/phone";
+import { scheduleTypes } from "./ahead";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerApp } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
@@ -131,12 +132,8 @@ function StrideCalendar({ home }: { home: boolean }) {
   );
   const range = calendarRange(home ? {} : search, today);
   const { from, to } = range;
-  const teamOn = moduleOn(scope, "team");
   const sharpening = moduleOn(scope, "sharpening");
-  const types = [
-    ...(teamOn ? ["game", "event"] : []),
-    ...(sharpening ? ["sharpening"] : []),
-  ].join(",");
+  const types = scheduleTypes(scope);
   const query = useQuery({
     ...scheduleQuery(guild, { from, to, types }),
     enabled: !!types,

@@ -1,13 +1,8 @@
 import { base64url } from "../bytes";
+import { MARKER_BYTES, MARKER_COOKIE } from "../core/marker";
 import { cookieDomain } from "../hosts";
 import { SESSION_TOKEN_COOKIE } from "./session";
 
-/** A random number per session that every Sharpen page can read: a page keeps what it read only while the number stays the same. The server writes it and never reads it. */
-export const MARKER_COOKIE = "sharpen_marker";
-/** A page that finds no marker asks for one with this header. A link or an image on another site cannot send it. */
-export const MARKER_HEADER = "X-Sharpen-Marker";
-
-const MARKER_BYTES = 16;
 /** The longest a browser keeps a cookie. The marker ends with its session, not with time. */
 const MARKER_SECONDS = 400 * 24 * 60 * 60;
 const SESSION_VALUE = new RegExp(

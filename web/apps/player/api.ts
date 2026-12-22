@@ -18,8 +18,10 @@ import type {
 import type { Duty } from "../../../src/team/duties";
 import type { SubWindow } from "../../../src/team/player-prefs";
 import { ApiError, get, workspaceKey } from "../../client";
+import { read } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
+import { keepGame, keepHome, keepSchedule } from "./keep";
 
 export type * from "../../../src/player/views";
 
@@ -39,8 +41,9 @@ const remember = <T extends { csrf: string; guildId: string }>(payload: T) => {
 const root = (guild: string) => [...workspaceKey(guild), "player"] as const;
 
 export const homeQuery = (guild: string) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "home"],
+    keep: keepHome,
     queryFn: (query) =>
       get<Read<PlayerHome>>("/api/player", { guild, signal: query.signal })
         .then(remember)
@@ -68,8 +71,9 @@ export const gamesQuery = (guild: string, params: GamesParams) =>
   });
 
 export const gameQuery = (guild: string, id: string) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "game", id],
+    keep: keepGame,
     queryFn: (query) =>
       get<Read<PlayerGame>>(`/api/player/games/${encodeURIComponent(id)}`, {
         guild,
@@ -109,8 +113,9 @@ export type ScheduleParams = {
   arenas?: string;
 };
 export const scheduleQuery = (guild: string, params: ScheduleParams = {}) =>
-  queryOptions({
+  read({
     queryKey: [...root(guild), "schedule", params],
+    keep: keepSchedule,
     // A different month reuses this mounted observer. Revalidate its grants
     // even if we visited it recently and it is still in the query cache.
     staleTime: 0,

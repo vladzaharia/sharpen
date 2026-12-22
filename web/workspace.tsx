@@ -33,7 +33,6 @@ import { AccessCard } from "./access-card";
 import { StaffAccount } from "./apps/account-center";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
-import { clearQueues } from "./apps/queue";
 import { AppHeader, AppPending, StaffServer } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
@@ -66,7 +65,9 @@ import {
   teamScoped,
 } from "./navigation";
 import { OfficeHeader } from "./office-navigation";
+import { offlineOf } from "./offline/attached";
 import { ownProfilePath } from "./own-profile";
+import { accessLost } from "./query-client";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
@@ -216,9 +217,9 @@ export function useSignOut() {
       }
     }
     queryClient.clear();
-    // Nothing one person queued is sent under the next person's session.
+    // Nothing one person read or queued meets the next person's session.
     await Promise.all([
-      clearQueues().catch(() => undefined),
+      offlineOf(queryClient)?.signedOut(),
       clearDevice({ signedOut: true }),
     ]);
     const installed = appWindow();
@@ -716,8 +717,9 @@ function WorkspaceScope() {
         (!servers.length ||
           Boolean(wanted && !servers.some((item) => item.id === wanted)))));
   const members = useQuery({ ...serversQuery(true), enabled: needMembers });
+  const lastServer = offlineOf(useQueryClient())?.held()?.server;
   const available = needMembers ? (members.data?.servers ?? []) : servers;
-  const remembered = rememberedServer();
+  const remembered = rememberedServer() ?? lastServer;
   const selected = wanted
     ? available.find((item) => item.id === wanted)
     : (available.find((item) => item.id === remembered) ?? available[0]);
@@ -779,10 +781,7 @@ function WorkspaceScope() {
   const deviceActor = own.data?.profile.discord_id;
   useEffect(() => {
     if (embedded || !gameday) return;
-    if (
-      (error instanceof ApiError && [401, 403, 404].includes(error.status)) ||
-      (!guild && needMembers && members.isSuccess)
-    ) {
+    if (accessLost(error) || (!guild && needMembers && members.isSuccess)) {
       deviceScope.current = "";
       void clearDevice({
         revoked: !(error instanceof ApiError && error.status === 401),

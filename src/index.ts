@@ -20,7 +20,7 @@ import terms from "../web/generated/terms.html?raw";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
-import { MARKER_HEADER, markSession, startsSession } from "./accounts/marker";
+import { markSession, startsSession } from "./accounts/marker";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
@@ -65,6 +65,7 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import { MARKER_HEADER } from "./core/marker";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,

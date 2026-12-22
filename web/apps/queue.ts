@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { offlineOf } from "../offline/attached";
 import { useWrite } from "../use-write";
 import {
   createQueue,
@@ -15,6 +17,31 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
 
+/** Removes what waits for a server the person lost, or for one team of it where the change names the team. */
+export const dropQueues = (guild: string, team?: string) =>
+  defaultStore.purge((name, payload) => {
+    if (name.split(":")[2] !== guild) return true;
+    const { team: a, teamId: b } = payload as {
+      team?: string;
+      teamId?: string;
+    };
+    return team !== undefined && team !== a && team !== b;
+  }, Date.now());
+
+/** The state of one queue, counted among everything that waits for a signal. */
+function useQueueState(name: string) {
+  const [state, setState] = useState<QueueState>(IDLE);
+  const signal = offlineOf(useQueryClient())?.signal;
+  const onChange = useCallback(
+    (next: QueueState) => {
+      setState(next);
+      signal?.waiting(name, next.queued);
+    },
+    [name, signal],
+  );
+  return [state, onChange] as const;
+}
+
 /**
  * `useWrite` with an offline queue (see `createQueue`). Online it is the same
  * call. Credentials are never stored.
@@ -29,7 +56,7 @@ export function useQueuedWrite(
   const write = useWrite(guild, csrf, profile);
   const { mutateAsync } = write;
   const name = key(app, guild);
-  const [state, setState] = useState<QueueState>(IDLE);
+  const [state, onChange] = useQueueState(name);
   const queue = useMemo(
     () =>
       createQueue({
@@ -41,9 +68,9 @@ export function useQueuedWrite(
         setTimer: (run, ms) => setTimeout(run, ms),
         clearTimer: (handle) => clearTimeout(handle as number),
         newId: () => crypto.randomUUID(),
-        onChange: setState,
+        onChange,
       }),
-    [mutateAsync, name, store],
+    [mutateAsync, name, store, onChange],
   );
 
   useEffect(() => {
@@ -98,7 +125,7 @@ export function useOfflineQueue<R>(
   const name = key(app, scope);
   const latest = useRef({ post, listeners, ready });
   latest.current = { post, listeners, ready };
-  const [state, setState] = useState<QueueState>(IDLE);
+  const [state, onChange] = useQueueState(name);
   const [ops, setOps] = useState<Op[]>([]);
   const queue = useMemo(
     () =>
@@ -112,7 +139,7 @@ export function useOfflineQueue<R>(
         setTimer: (run, ms) => setTimeout(run, ms),
         clearTimer: (handle) => clearTimeout(handle as number),
         newId: () => crypto.randomUUID(),
-        onChange: setState,
+        onChange,
         onOps: setOps,
         ready: () => latest.current.ready,
         beforeReplay: async (store) =>
@@ -128,7 +155,7 @@ export function useOfflineQueue<R>(
         onHold: (op, error) => latest.current.listeners.onHold?.(op, error),
         onExpired: (count) => latest.current.listeners.onExpired?.(count),
       }),
-    [name, store],
+    [name, store, onChange],
   );
 
   useEffect(() => {

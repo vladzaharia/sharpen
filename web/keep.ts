@@ -1,0 +1,143 @@
+import type { ProfileContext, Server } from "./client";
+import { type Keep, pick, untilOwn } from "./offline/policy";
+import { type ServerClock, serverNowMs } from "./server-clock";
+
+/** A clock that still runs after the page is gone. */
+export const keptClock = (sample?: ServerClock): ServerClock | undefined =>
+  sample && {
+    serverSeconds: Math.floor(serverNowMs(sample) / 1000),
+    receivedAtMs: Date.now(),
+  };
+
+const server = (value: Server) =>
+  pick(value, [
+    "id",
+    "name",
+    "icon",
+    "member",
+    "administrator",
+    "manager",
+    "operator",
+    "scheduler",
+  ]);
+
+type Servers = { servers: Server[]; installUrl?: string };
+/** `member`: the list of every server the person is in, not only those they run. */
+export const keepServers = (
+  member: boolean,
+): Keep<Servers, { servers: Server[] }> => ({
+  of: "person",
+  names: false,
+  version: 1,
+  opens: member
+    ? { servers: ({ servers }) => servers.map(({ id }) => id) }
+    : {},
+  fields: ({ servers }) => ({ servers: servers.map(server) }),
+  restore: (kept) => kept,
+  until: (_, confirmed) => untilOwn(confirmed),
+});
+
+/**
+ * The person's own profile, which opens every page. Left out: the token for
+ * writes, skate label codes, penalties, positions, and what a sharpener reads
+ * for work.
+ */
+const profileFields = (data: ProfileContext) => {
+  const { profile } = data;
+  return {
+    ...pick(data, [
+      "now",
+      "timeZone",
+      "enabledModules",
+      "administrator",
+      "manager",
+      "operator",
+      "scheduler",
+      "settings",
+      "gameday",
+      "player",
+      "guildId",
+      "hollows",
+    ]),
+    clock: keptClock(data.serverClock),
+    server: data.server && server(data.server),
+    teams: (data.teams ?? []).map(team),
+    profile: {
+      ...pick(profile, [
+        "discord_id",
+        "discord_name",
+        "avatar",
+        "registered_at",
+        "preferred_hollow",
+        "current_hollow",
+        "team_name",
+      ]),
+      person: pick(profile.person, [
+        "id",
+        "name",
+        "number",
+        "team_id",
+        "team_override",
+      ]),
+      team: profile.team && team(profile.team),
+      reservations: (profile.reservations ?? []).map((row) =>
+        pick(row, [
+          "session_id",
+          "description",
+          "channel_id",
+          "starts_at",
+          "session_starts_at",
+          "slot",
+          "hollow_id",
+          "completed_at",
+          "actual_hollow_id",
+          "actual_cycles_per_blade",
+          "actual_pairs",
+          "outcome",
+          "cancelled",
+          "hollow_change",
+        ]),
+      ),
+      history: (profile.history ?? []).map((row) =>
+        pick(row, [
+          "id",
+          "session_id",
+          "description",
+          "hollow_id",
+          "created_at",
+          "cycles",
+          "passes_per_blade",
+        ]),
+      ),
+      used_hollows: (profile.used_hollows ?? []).map((row) =>
+        pick(row, ["hollow_id", "completed", "last_used"]),
+      ),
+    },
+  };
+};
+const team = (value: ProfileContext["teams"][number]) =>
+  pick(value, [
+    "id",
+    "name",
+    "role_ids",
+    "logo_emoji_id",
+    "logo_emoji_name",
+    "label_color",
+  ]);
+
+export const keepProfile = (
+  grants: (viewer: ProfileContext) => string,
+): Keep<ProfileContext, ReturnType<typeof profileFields>> => ({
+  of: "person",
+  names: false,
+  version: 1,
+  opens: { person: ({ profile }) => profile.discord_id, grants },
+  fields: profileFields,
+  restore: ({ clock, profile, ...kept }) => ({
+    ...kept,
+    serverClock: clock,
+    csrf: "",
+    profile: { ...profile, codes: [] },
+  }),
+  until: (_, confirmed) => untilOwn(confirmed),
+});
