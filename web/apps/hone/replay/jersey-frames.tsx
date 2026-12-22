@@ -92,7 +92,7 @@ export function JerseyFrames({
 }) {
   const digits = frames.times.every(Number.isInteger) ? 0 : 1;
   return (
-    <fieldset className="hone-jersey" aria-label="Jersey frames">
+    <fieldset className="hone-jersey-frames" aria-label="Jersey frames">
       <FilmStyles href={styles} />
       <span>Jersey {frames.label}</span>
       {frames.times.map((t) => {

@@ -8,6 +8,9 @@
     /* Under film and under what is written on it, in every theme. */
     --film: #000000;
     --film-ink: #f3f7f8;
+    --film-ice: #0b1013;
+    --film-red: #d05560;
+    --film-blue: #4d8fe0;
     --film-empty: #1b2126;
     --film-key: #20272b;
     /* What the mark is drawn in here, the ground it brings along, and the room

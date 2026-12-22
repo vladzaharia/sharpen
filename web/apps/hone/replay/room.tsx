@@ -709,7 +709,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           </div>
         )}
         {aside && mapped && (
-          <div className="hone-room__rink" data-mode={way} ref={setIce} />
+          <div className="hone-rink__stage" data-mode={way} ref={setIce} />
         )}
         {open === "angle" && (
           <Angles desk={desk} close={() => set(undefined)} />
@@ -722,7 +722,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
           aria-label="On the film now"
         >
           {aside && mapped && way === "heat" ? (
-            <div className="hone-room__live-zone" ref={setZone} />
+            <div className="hone-rink__live" ref={setZone} />
           ) : (
             <>
               <p

@@ -837,7 +837,4 @@
   .hone-room__drawn .hone-answer__steps {
     block-size: 100%;
   }
-  .hone-keys__console:is(.hone-room[data-drawn] *) {
-    visibility: hidden;
-  }
 }

@@ -422,4 +422,7 @@
       background: var(--film-key);
     }
   }
+  .hone-keys__console:is(.hone-room[data-drawn] *) {
+    visibility: hidden;
+  }
 }
