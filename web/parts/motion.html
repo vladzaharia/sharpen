@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-volume="loud">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Motion</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { createElement } from "react";
+      import { createRoot } from "react-dom/client";
+      import Parts from "./motion.tsx";
+
+      createRoot(document.getElementById("root")).render(createElement(Parts));
+    </script>
+  </body>
+</html>
