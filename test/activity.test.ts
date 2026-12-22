@@ -284,7 +284,7 @@ describe("Discord Activities", () => {
       { id: "bystander" },
     ]);
   });
-  it("lets a whole team sign in from one address, and refuses an address after 100 failures until it rests", async () => {
+  it("lets a whole team sign in from one address, and refuses an address after 100 refused codes for ten minutes", async () => {
     const from = (ip: string) =>
       SELF.fetch("https://sharpen.example/auth/activity", {
         method: "POST",
@@ -310,6 +310,40 @@ describe("Discord Activities", () => {
     expect((await from("2001:db8:1:3::1")).status).toBe(200);
     vi.setSystemTime(Date.now() + 601_000);
     expect((await from("2001:db8:1:2::1")).status).toBe(200);
+  });
+  const fromAddress = (ip: string) =>
+    SELF.fetch("https://sharpen.example/auth/activity", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        "CF-Connecting-IP": ip,
+      },
+      body: JSON.stringify({ code: "c", verifier: "v".repeat(43) }),
+    });
+  const answer = (status: number) =>
+    outbound.mockImplementation(async () => new Response("", { status }));
+  it("never refuses the address every Activity request arrives from", async () => {
+    answer(400);
+    for (let i = 0; i < 101; i++)
+      expect((await fromAddress("2a06:98c0:3600::103")).status).toBe(502);
+    fakeDiscord(outbound, { id: userId, username: "Skater" });
+    expect((await fromAddress("2a06:98c0:3600::103")).status).toBe(200);
+  });
+  it("counts only refused codes, and only those of the last ten minutes", async () => {
+    for (const status of [429, 500]) {
+      answer(status);
+      for (let i = 0; i < 51; i++)
+        expect((await fromAddress("192.0.2.7")).status).toBe(502);
+    }
+    answer(400);
+    for (let i = 0; i < 99; i++) await fromAddress("192.0.2.7");
+    vi.setSystemTime(Date.now() + 9 * 60_000);
+    await fromAddress("192.0.2.7");
+    expect((await fromAddress("192.0.2.7")).status).toBe(429);
+    // The window began with the first refusal, so the later one did not extend it.
+    vi.setSystemTime(Date.now() + 61_000);
+    expect((await fromAddress("192.0.2.7")).status).toBe(502);
   });
   it("rejects foreign Activity origins, malformed PKCE, and unsafe image paths before any network access", async () => {
     const login = (value: string, verifier = "v".repeat(43)) =>
