@@ -96,6 +96,26 @@ const page: Declarations = {
   "--held": "var(--accent-tint)",
   "--edge": "var(--accent)",
   "--focus": "var(--accent)",
+  "--solid": "var(--raised)",
+  "--solid-ink": "var(--snow)",
+  "--solid-muted": "var(--muted)",
+  "--solid-go": "var(--go)",
+  "--solid-warning": "var(--warning)",
+  "--solid-danger": "var(--danger)",
+  "--solid-edge": "var(--line-strong)",
+  "--solid-rim": "4px",
+  "--solid-seam": "var(--block)",
+};
+
+/** The body of a control on paint, and what is written in it. The paint is the
+ * same on a light page, so these are too. */
+const solid: Declarations = {
+  "--solid": paints.black.paint,
+  "--solid-ink": colors.snow,
+  "--solid-muted": colors.muted,
+  "--solid-go": colors.go,
+  "--solid-warning": colors.warning,
+  "--solid-danger": colors.danger,
 };
 
 function volumeTokens(volume: Volume): Declarations {
@@ -212,6 +232,7 @@ function paintRules() {
       ...resolved(
         Object.fromEntries(names(field).map((name) => [name, `var(${name})`])),
       ),
+      ...solid,
       "--edge": "var(--paint-ink)",
       "--paint-sign": "var(--paint-edge)",
     }),
