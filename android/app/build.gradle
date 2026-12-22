@@ -113,6 +113,27 @@ androidComponents.onVariants(androidComponents.selector().all()) { variant ->
     lintAll.configure { dependsOn(task) }
 }
 
+// For update-verification.sh: resolve what a build on this machine would not, such as the
+// emulator test tooling and the other host's resource compiler, so that its checksums are recorded too.
+tasks.register('resolveForVerification') {
+    group = 'verification'
+    notCompatibleWithConfigurationCache('walks every configuration')
+    doLast {
+        configurations.findAll { it.canBeResolved }.each { configuration ->
+            configuration.incoming.artifactView { lenient(true) }.files.files
+        }
+        // aapt2 is a native binary published per host. It shares its version with aapt2-proto.
+        def aapt2 = rootProject.buildscript.configurations.classpath.incoming.resolutionResult.allComponents
+                .collect { it.moduleVersion }.find { it.name == 'aapt2-proto' }.version
+        ['linux', 'osx'].each { host ->
+            def binary = dependencies.create("com.android.tools.build:aapt2:${aapt2}:${host}")
+            def configuration = configurations.detachedConfiguration(binary)
+            configuration.transitive = false
+            configuration.files
+        }
+    }
+}
+
 // Use the bundletool shipped with the pinned Android Gradle plugin. Check the
 // two final archives themselves before handing them off for upload signing.
 tasks.register('verifyUnsignedPlayBundles') {

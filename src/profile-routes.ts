@@ -86,6 +86,8 @@ function logoPorts(
     image: (hash) => workshop.logoImage(actor, hash),
     leagueImage: (hash) => leagueImage(env, hash),
     used: () => workshop.logoUsed(actor),
+    reserve: () => workshop.logoReserve(actor),
+    release: (id, created) => workshop.logoRelease(id, created),
     commit: (teamId, expect, next) =>
       workshop.logoCommit(actor, teamId, expect, next),
   };
@@ -954,9 +956,11 @@ export async function profileRoute(
     const linking = /^team-(link|suggestion|logo|save|delete)/.test(
       String(payload.action),
     );
+    // They may also cancel a player's reservation.
+    const managing = linking || payload.action === "reservation-cancel";
     if (
       !operator &&
-      !(linking && (await workshop.accessTiers(auth.actor)).manager) &&
+      !(managing && (await workshop.accessTiers(auth.actor)).manager) &&
       ((payload.action !== "profile-save" &&
         payload.action !== "profile-preference" &&
         payload.action !== "positions-save") ||

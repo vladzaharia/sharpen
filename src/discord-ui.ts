@@ -11,15 +11,19 @@ import {
   UserSelectMenuBuilder,
 } from "@discordjs/builders";
 import {
+  ADD_WALK_IN,
   CYCLES_LEFT,
   counted,
   cyclesLeft,
   PASSES_PER_BLADE,
   pairs,
+  SHARPENER_NOTE,
+  WALK_IN,
 } from "./copy";
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  fitsMessage,
   messageRows,
   richMessage,
 } from "./discord-layout";
@@ -44,7 +48,7 @@ import {
   hollowImage,
   hollowLabel,
 } from "./hollows";
-import type { Reservation, SessionConfig } from "./model";
+import type { Reservation, SessionConfig, WalkIn } from "./model";
 import {
   type Interaction,
   type Message,
@@ -53,8 +57,9 @@ import {
   noMentions,
 } from "./protocol";
 import { ringPercent, ringStatus } from "./ring-status";
-import { sessionLifecycle } from "./session-state";
+import { sessionLifecycle, workOpen } from "./session-state";
 import type { Settings } from "./settings";
+import { waitingOrder } from "./sharpening/work";
 import { zoneName } from "./zones";
 
 export function privateMessage(message: Message) {
@@ -423,13 +428,43 @@ export function modalValue(
   };
   return search(interaction.data?.components ?? []);
 }
+/** What a sharpener wrote, on one line and cut to `max`; the form shows all of it. */
+const noteLine = (label: string, note: string, max = 80) => {
+  const text = note.replace(/\s+/g, " ");
+  return `${textEmoji("note")} ${label} · ${escapeMarkdown(text.length > max ? `${text.slice(0, max - 1)}…` : text)}`;
+};
+/** The notes sharpeners left for this pair: from an earlier session, then its own. */
+export const sharpenerNotes = (
+  pair: Pick<Reservation, "confirmation_note" | "last_note">,
+  max?: number,
+) => [
+  ...(pair.last_note ? [noteLine("Last note", pair.last_note, max)] : []),
+  ...(pair.confirmation_note
+    ? [noteLine("Note", pair.confirmation_note, max)]
+    : []),
+];
+/** A pair in a custom id or a select: its slot, or the player's id for a Walk-in. */
+export const pairKey = (pair: Reservation | WalkIn) =>
+  "slot" in pair ? String(pair.slot) : pair.user_id;
 export function managementMessage(
   config: SessionConfig,
   reservations: Reservation[],
   canComplete = true,
   now = Date.now() / 1000,
+  walkIns: WalkIn[] = [],
 ): Message {
-  const pending = reservations.filter((r) => !r.completed_at);
+  const pending = waitingOrder(reservations, walkIns);
+  const named = (r: Reservation | WalkIn) => {
+    const place = "slot" in r ? `slot ${r.slot + 1}` : WALK_IN;
+    const name = r.player_name ?? r.user_name;
+    return (
+      name
+        ? `${r.player_number ? `#${r.player_number} ` : ""}${name} · ${place}`
+        : "slot" in r
+          ? `Slot ${r.slot + 1}`
+          : WALK_IN
+    ).slice(0, 100);
+  };
   const status = sessionLifecycle(config, now);
   const components: MessageRows = [];
   if (pending.length && !config.cancelled && canComplete) {
@@ -437,13 +472,10 @@ export function managementMessage(
       .setCustomId(`sharpen:complete:${config.id}`)
       .setPlaceholder("Confirm sharpening")
       .addOptions(
-        pending.map((r) => ({
-          label: ((r.player_name ?? r.user_name)
-            ? `${r.player_number ? `#${r.player_number} ` : ""}${r.player_name ?? r.user_name} · slot ${r.slot + 1}`
-            : `Slot ${r.slot + 1}`
-          ).slice(0, 100),
+        pending.slice(0, 25).map((r) => ({
+          label: named(r),
           description: hollowLabel(r.hollow_id ?? ""),
-          value: String(r.slot),
+          value: pairKey(r),
           emoji: hollowRingEmoji(r.hollow_id ?? ""),
         })),
       );
@@ -452,19 +484,51 @@ export function managementMessage(
         .addComponents(select)
         .toJSON(),
     );
+    if (workOpen(config, now))
+      components.push(
+        new ActionRowBuilder<StringSelectMenuBuilder>()
+          .addComponents(
+            new StringSelectMenuBuilder()
+              .setCustomId(`sharpen:drop:${config.id}`)
+              .setPlaceholder(
+                pending.every((r) => "slot" in r)
+                  ? "Cancel a reservation"
+                  : pending.some((r) => "slot" in r)
+                    ? `Cancel a reservation or ${WALK_IN}`
+                    : `Cancel a ${WALK_IN}`,
+              )
+              .addOptions(
+                pending
+                  .slice(0, 25)
+                  .map((r) => ({ label: named(r), value: r.user_id })),
+              ),
+          )
+          .toJSON(),
+      );
   }
-  if (status === "scheduled")
-    components.push({
-      type: 1,
-      components: [
-        {
-          type: 2,
-          style: 2,
-          label: "Cancel session",
-          custom_id: `sharpen:close:${config.id}`,
-        },
-      ],
-    });
+  const session = [
+    ...(canComplete && workOpen(config, now)
+      ? [
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: ADD_WALK_IN,
+            custom_id: `sharpen:walkin:${config.id}`,
+          },
+        ]
+      : []),
+    ...(status === "scheduled"
+      ? [
+          {
+            type: 2 as const,
+            style: 2 as const,
+            label: "Cancel session",
+            custom_id: `sharpen:close:${config.id}`,
+          },
+        ]
+      : []),
+  ];
+  if (session.length) components.push({ type: 1, components: session });
   components.push({
     type: 1,
     components: [
@@ -491,32 +555,39 @@ export function managementMessage(
         : status === "working"
           ? `${textEmoji("blade")} `
           : "";
-  return richMessage(
-    `${mark}${escapeMarkdown(config.description)}`,
-    [
-      `Starts <t:${config.startsAt}:F>`,
-      status === "cancelled"
-        ? "Session cancelled"
-        : status === "complete"
-          ? "Session complete"
-          : `${pending.length} left to sharpen`,
-      ...reservations.map((r) => {
-        const hollow = hollowWords(r.hollow_id ?? "");
-        const changed =
-          r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
-            ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
-            : "";
-        const row = `${r.slot + 1}. <@${r.user_id}> · `;
-        if (!r.completed_at) return `${row}${hollow}`;
-        if (r.outcome === "not-sharpened")
-          return `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`;
-        return r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
-          ? `${row}${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened · ${hollowSize(r.actual_hollow_id)}${changed}`
-          : `${row}${hollow} · ${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened`;
-      }),
-    ],
-    components,
-  );
+  const title = `${mark}${escapeMarkdown(config.description)}`;
+  const lines = (noteLength: number) => [
+    `Starts <t:${config.startsAt}:F>`,
+    status === "cancelled"
+      ? "Session cancelled"
+      : status === "complete"
+        ? "Session complete"
+        : `${pending.length} left to sharpen`,
+    ...[...reservations, ...walkIns].map((r) => {
+      const hollow = hollowWords(r.hollow_id ?? "");
+      const changed =
+        r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+          ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
+          : "";
+      const row = `${"slot" in r ? `${r.slot + 1}.` : `${WALK_IN} ·`} <@${r.user_id}> · `;
+      const state = !r.completed_at
+        ? `${row}${hollow}`
+        : r.outcome === "not-sharpened"
+          ? `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`
+          : r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+            ? `${row}${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened · ${hollowSize(r.actual_hollow_id)}${changed}`
+            : `${row}${hollow} · ${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened`;
+      // The last session's note helps with the pair still to do.
+      const notes = r.completed_at
+        ? sharpenerNotes({ confirmation_note: r.confirmation_note }, noteLength)
+        : sharpenerNotes(r, noteLength);
+      return [state, ...(canComplete && noteLength ? notes : [])].join("\n");
+    }),
+  ];
+  // Notes give way before a pair does; the form shows them in full.
+  const noteLength =
+    [80, 40, 20].find((max) => fitsMessage(title, lines(max))) ?? 0;
+  return richMessage(title, lines(noteLength), components);
 }
 export function renderPanel(stock: HollowStock[]): Message {
   const available = stock.filter(bookable);
@@ -786,12 +857,55 @@ export function catalogueMessage(
     allowed_mentions: noMentions,
   };
 }
+/** Adds somebody without a reservation to the pairs waiting in a session. */
+export function walkInModal(sessionId: string) {
+  return {
+    type: 9,
+    data: new ModalBuilder()
+      .setCustomId(`sharpen:walkin:${sessionId}`)
+      .setTitle(ADD_WALK_IN)
+      .addLabelComponents(
+        new LabelBuilder()
+          .setLabel("Player")
+          .setUserSelectMenuComponent(
+            new UserSelectMenuBuilder().setCustomId("player").setRequired(true),
+          ),
+        new LabelBuilder().setLabel("Hollow").setStringSelectMenuComponent(
+          new StringSelectMenuBuilder()
+            .setCustomId("hollow")
+            .setRequired(true)
+            .addOptions(
+              HOLLOW_CATALOG.map((hollow) => ({
+                label: hollow.label,
+                value: hollow.id,
+                emoji: hollowRingEmoji(hollow.id),
+              })),
+            ),
+        ),
+        noteField(),
+      )
+      .toJSON(),
+  };
+}
+const noteField = (note = "") => {
+  const input = new TextInputBuilder()
+    .setCustomId("note")
+    .setStyle(1)
+    .setRequired(false)
+    .setMaxLength(200);
+  if (note) input.setValue(note);
+  return new LabelBuilder()
+    .setLabel(`${SHARPENER_NOTE} (optional)`)
+    .setTextInputComponent(input);
+};
+/** `pair` is the slot of a reservation, or the player's id for a Walk-in. */
 export function completionModal(
   sessionId: string,
-  slot: number,
+  pair: number | string,
   cyclesPerBlade: number,
   requestedHollow?: string,
   equipmentEpoch?: number,
+  notes: Pick<Reservation, "confirmation_note" | "last_note"> = {},
 ) {
   const select = new StringSelectMenuBuilder()
     .setCustomId("cycles")
@@ -805,53 +919,51 @@ export function completionModal(
     );
   const modal = new ModalBuilder()
     .setCustomId(
-      `sharpen:finish:${sessionId}:${slot}${equipmentEpoch === undefined ? "" : `:e${equipmentEpoch}`}`,
+      `sharpen:finish:${sessionId}:${pair}${equipmentEpoch === undefined ? "" : `:e${equipmentEpoch}`}`,
     )
-    .setTitle("Confirm sharpening")
-    .addLabelComponents(
-      new LabelBuilder().setLabel("Actual hollow").setStringSelectMenuComponent(
-        new StringSelectMenuBuilder()
-          .setCustomId("actual_hollow")
-          .setRequired(true)
-          .addOptions(
-            HOLLOW_CATALOG.map((hollow) => ({
-              label: hollow.label,
-              value: hollow.id,
-              default: hollow.id === requestedHollow,
-              emoji: hollowRingEmoji(hollow.id),
-            })),
-          ),
+    .setTitle("Confirm sharpening");
+  if (notes.last_note)
+    modal.addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        sharpenerNotes({ last_note: notes.last_note }, 200).join("\n"),
       ),
-      new LabelBuilder().setLabel("Result").setStringSelectMenuComponent(
-        new StringSelectMenuBuilder()
-          .setCustomId("pairs")
-          .setRequired(true)
-          .addOptions(
-            {
-              label: "Sharpened",
-              value: "1",
-              default: true,
-              emoji: componentEmoji("complete"),
-            },
-            {
-              label: "Not sharpened",
-              value: "0",
-              emoji: componentEmoji("skipped"),
-            },
-          ),
-      ),
-      new LabelBuilder()
-        .setLabel(PASSES_PER_BLADE)
-        .setStringSelectMenuComponent(select),
-      new LabelBuilder()
-        .setLabel("Note (optional)")
-        .setTextInputComponent(
-          new TextInputBuilder()
-            .setCustomId("note")
-            .setStyle(1)
-            .setRequired(false)
-            .setMaxLength(200),
-        ),
     );
+  modal.addLabelComponents(
+    new LabelBuilder().setLabel("Actual hollow").setStringSelectMenuComponent(
+      new StringSelectMenuBuilder()
+        .setCustomId("actual_hollow")
+        .setRequired(true)
+        .addOptions(
+          HOLLOW_CATALOG.map((hollow) => ({
+            label: hollow.label,
+            value: hollow.id,
+            default: hollow.id === requestedHollow,
+            emoji: hollowRingEmoji(hollow.id),
+          })),
+        ),
+    ),
+    new LabelBuilder().setLabel("Result").setStringSelectMenuComponent(
+      new StringSelectMenuBuilder()
+        .setCustomId("pairs")
+        .setRequired(true)
+        .addOptions(
+          {
+            label: "Sharpened",
+            value: "1",
+            default: true,
+            emoji: componentEmoji("complete"),
+          },
+          {
+            label: "Not sharpened",
+            value: "0",
+            emoji: componentEmoji("skipped"),
+          },
+        ),
+    ),
+    new LabelBuilder()
+      .setLabel(PASSES_PER_BLADE)
+      .setStringSelectMenuComponent(select),
+    noteField(notes.confirmation_note),
+  );
   return { type: 9, data: modal.toJSON() };
 }

@@ -84,6 +84,9 @@ export const OFFER_SETTING_LABELS = {
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+export const ADD_WALK_IN = "Add Walk-in";
+/** What a sharpener writes on a pair, and who reads it. */
+export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
 export const SCRATCH = "Scratch";
 
@@ -1704,8 +1707,6 @@ export const SIGN_OUT_EVERYWHERE_BODY =
   "They'll need to sign in again on every device.";
 export const signedOutEverywhere = (name: string) =>
   `${name} is signed out everywhere.`;
-export const ACCOUNT_ADMIN_ONLY = "Only a server administrator can do this.";
-export const ACCOUNT_NOT_IN_SERVER = "This person isn’t in this server.";
 export const ACCOUNTS_HEADING = "Accounts";
 export const NO_MATCHING_ACCOUNTS = "No matching accounts.";
 

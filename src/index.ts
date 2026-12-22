@@ -23,7 +23,6 @@ import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
 import { markSession, startsSession } from "./accounts/marker";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
-import { peopleAccountRoute } from "./accounts/people-routes";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
 import { selfAccountRoute } from "./accounts/self-routes";
@@ -643,8 +642,6 @@ async function route(
     return new Response(accessStyles + accessThemeStyles, {
       headers: { "Content-Type": "text/css; charset=utf-8" },
     });
-  const peopleAccount = await peopleAccountRoute(request, env);
-  if (peopleAccount) return peopleAccount;
   const selfAccount = await selfAccountRoute(request, env, ctx);
   if (selfAccount) return selfAccount;
   const creditResponse = await creditRoute(request, env);
@@ -1071,6 +1068,14 @@ async function route(
       return Response.json(outcome.result);
     }
     if (!operator && payload.action !== "schedule") return operatorRequired();
+    if (payload.action === "equipment-detach")
+      return Response.json(
+        await workshop.detachEquipmentServer(
+          auth.actor,
+          guildId,
+          payload.target,
+        ),
+      );
     if (payload.action === "equipment-pool")
       return Response.json(
         await connectEquipment(

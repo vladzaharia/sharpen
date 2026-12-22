@@ -166,3 +166,103 @@ class Publication(TestCase):
             self.assertRaisesRegex(ValueError, "certificate"),
         ):
             apk.materialize("fdroid", self.folder)
+
+
+class Published(TestCase):
+    """What the release and the site hold, checked before either is published."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.built, self.release, self.pages = (
+            root / "built",
+            root / "release",
+            root / "pages",
+        )
+        for folder in (
+            self.built,
+            self.release,
+            self.pages / "android",
+            self.pages / "fdroid/repo",
+        ):
+            folder.mkdir(parents=True)
+        self.copies = []
+        sums = []
+        for app in apk.APPS:
+            for channel, served in (("direct", "android"), ("fdroid", "fdroid/repo")):
+                name = apk.filename(app, channel, 1001)
+                data = name.encode()
+                for folder in (self.built, self.release, self.pages / served):
+                    (folder / name).write_bytes(data)
+                self.copies += [self.release / name, self.pages / served / name]
+                sums.append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
+        for file in (
+            self.release / "SHA256SUMS",
+            self.pages / "android/SHA256SUMS",
+        ):
+            file.write_text("".join(sorted(sums)))
+
+    def check(self):
+        with mock.patch.object(apk, "inspect") as inspect:
+            apk.check_published(1001, "1.0.0", self.built, self.release, self.pages)
+        return inspect.call_args_list
+
+    def test_every_published_apk_is_inspected_as_signed(self):
+        calls = self.check()
+        self.assertEqual(
+            sorted(call.args[0] for call in calls), sorted(self.copies)
+        )
+        for call in calls:
+            path, app, channel, code, name, signed = call.args
+            self.assertEqual(path.name, apk.filename(app, channel, 1001))
+            self.assertEqual((code, name, signed), (1001, "1.0.0", True))
+
+    def test_a_refused_signer_stops_the_release(self):
+        with (
+            mock.patch.object(
+                apk, "inspect", side_effect=ValueError("Wrong signing certificate")
+            ),
+            self.assertRaisesRegex(ValueError, "signing certificate"),
+        ):
+            apk.check_published(1001, "1.0.0", self.built, self.release, self.pages)
+
+    def test_published_files_are_the_signed_builds(self):
+        for file in self.copies:
+            original = file.read_bytes()
+            file.write_bytes(b"other")
+            with (
+                self.subTest(file=file),
+                self.assertRaisesRegex(ValueError, "differs"),
+            ):
+                self.check()
+            file.write_bytes(original)
+
+    def test_nothing_is_added_or_missing(self):
+        for extra in (
+            self.built / "other.apk",
+            self.release / "other.apk",
+            self.pages / "android/other.apk",
+            self.pages / "other.APK",
+        ):
+            extra.write_bytes(b"other")
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "APKs"):
+                self.check()
+            extra.unlink()
+        self.copies[-1].unlink()
+        with self.assertRaisesRegex(ValueError, "APKs"):
+            self.check()
+
+    def test_the_checksum_lists_name_the_signed_builds(self):
+        for file in (
+            self.release / "SHA256SUMS",
+            self.pages / "android/SHA256SUMS",
+        ):
+            original = file.read_text()
+            file.write_text(original.replace("stride", "other"))
+            with (
+                self.subTest(file=file),
+                self.assertRaisesRegex(ValueError, "checksum list"),
+            ):
+                self.check()
+            file.write_text(original)

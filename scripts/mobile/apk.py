@@ -324,18 +324,57 @@ def publish_index(code, name, source, site):
     (site / ".nojekyll").touch()
 
 
+def check_published(code, name, signed, release, pages):
+    """Every APK about to be published is the signed build, under its pinned certificate."""
+
+    def apks(folder):
+        return {
+            file.relative_to(folder).as_posix(): file
+            for file in folder.rglob("*")
+            if file.suffix.lower() == ".apk"
+        }
+
+    variants = {
+        filename(app, channel, code): (app, channel)
+        for app in APPS
+        for channel in CHANNELS
+    }
+    built = apks(signed)
+    require(set(built) == set(variants), "Unexpected signed APKs")
+    digests = {file: sha(path) for file, path in built.items()}
+    sums = "".join(sorted(f"{digest}  {file}\n" for file, digest in digests.items()))
+    folders = {"direct": "android/", "fdroid": "fdroid/repo/"}
+    for folder, listing, layout in (
+        (release, "SHA256SUMS", {file: file for file in variants}),
+        (
+            pages,
+            "android/SHA256SUMS",
+            {folders[channel] + file: file for file, (_, channel) in variants.items()},
+        ),
+    ):
+        found = apks(folder)
+        require(set(found) == set(layout), "Unexpected APKs to publish")
+        for path, file in layout.items():
+            inspect(found[path], *variants[file], code, name, True)
+            require(sha(found[path]) == digests[file], "An APK differs from its build")
+        require((folder / listing).read_text() == sums, "Wrong checksum list")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("task", choices=["sign", "index"])
+    parser.add_argument("task", choices=["sign", "index", "verify"])
     parser.add_argument("--app", choices=APPS)
     parser.add_argument("--code", type=int, required=True)
     parser.add_argument("--name", required=True)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--dest", type=Path, required=True)
+    parser.add_argument("--pages", type=Path)
     args = parser.parse_args()
     os.umask(0o077)
     check_version(args.code, args.name)
     if args.task == "sign":
         sign(args.app, args.code, args.name, args.source, args.dest)
+    elif args.task == "verify":
+        check_published(args.code, args.name, args.source, args.dest, args.pages)
     else:
         publish_index(args.code, args.name, args.source, args.dest)

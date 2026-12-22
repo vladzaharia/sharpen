@@ -4,7 +4,17 @@ import { safeReturnPath } from "../src/auth";
 import { PHONE_REFUSED } from "../src/copy";
 import { teamModule } from "../src/team/module";
 import { setPhone } from "../src/team/phone";
-import { admin, guildId, registerPlayer, userId, workshop } from "./helpers";
+import {
+  admin,
+  action as bookingAction,
+  creation,
+  guildId,
+  registeredHandle,
+  registerPlayer,
+  reservations,
+  userId,
+  workshop,
+} from "./helpers";
 import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -832,6 +842,33 @@ describe("who the manager phone reads and writes refuse", () => {
       }),
     );
     expect(await (await call([manager], path)).json()).toEqual(unavailable);
+  });
+
+  it("lets only sharpeners and managers cancel a reservation, and only sharpeners work the bench", async () => {
+    await setup(true);
+    const event = creation();
+    await registeredHandle(event);
+    await registeredHandle(bookingAction(event.id, "book", person));
+    const post = async (roles: string[], action: string) =>
+      (
+        await call(roles, "/api/profile-action", {
+          action,
+          requestId: crypto.randomUUID(),
+          profileId: person,
+          sessionId: event.id,
+          slot: 0,
+        })
+      ).status;
+    for (const roles of [[], [captain], [alternate]])
+      expect(await post(roles, "reservation-cancel")).toBe(403);
+    for (const action of ["walkin-add", "walkin-remove", "profile-undo"])
+      expect(await post([manager], action)).toBe(403);
+    expect(await reservations(event.id)).toHaveLength(1);
+    expect(await post([manager], "reservation-cancel")).toBe(200);
+    expect(await reservations(event.id)).toHaveLength(0);
+    await registeredHandle(bookingAction(event.id, "book", person));
+    expect(await post([operator], "reservation-cancel")).toBe(200);
+    expect(await reservations(event.id)).toHaveLength(0);
   });
 
   it("omits phone details and refusals from profiles and the people list", async () => {

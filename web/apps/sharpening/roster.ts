@@ -22,7 +22,12 @@ export function orderedReservations<R extends Reservation>({
 export function matchingSkates<
   R extends Reservation & Skater,
   W extends Skater,
->(event: { reservations: R[]; walkups: W[] }, term: string, review: string) {
+  U extends Pick<Reservation, "completed_at"> & Skater,
+>(
+  event: { reservations: R[]; walkups: W[]; walkIns: U[] },
+  term: string,
+  review: string,
+) {
   const query = term.trim().toLocaleLowerCase();
   const jersey = /^#?(\d+)$/.exec(query)?.[1];
   const matches = (player: Skater) =>
@@ -30,15 +35,14 @@ export function matchingSkates<
     (jersey !== undefined
       ? player.number === jersey
       : player.name.toLocaleLowerCase().includes(query));
+  const reviewed = (r: Pick<Reservation, "completed_at" | "outcome">) =>
+    review === "all" || Boolean(bookingOutcome(r)) === (review === "reviewed");
   const ordered = orderedReservations(event);
   return {
     firstPending: ordered.find((r) => !bookingOutcome(r)),
-    reservations: ordered.filter(
-      (r) =>
-        matches(r) &&
-        (review === "all" ||
-          Boolean(bookingOutcome(r)) === (review === "reviewed")),
-    ),
+    reservations: ordered.filter((r) => matches(r) && reviewed(r)),
     walkIns: review === "pending" ? [] : event.walkups.filter(matches),
+    /** Walk-ins still waiting, or not sharpened. */
+    unsharpened: event.walkIns.filter((r) => matches(r) && reviewed(r)),
   };
 }

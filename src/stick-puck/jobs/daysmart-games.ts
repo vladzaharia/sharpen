@@ -24,8 +24,11 @@ const DAY = 24 * HOUR;
 const SPOTS_REFRESH_MS = HOUR;
 /** Team searches a day for a pack, inside the daily limit. */
 const LOOKUP_DAILY = 20;
-/** One server's searches a day: a failing search's 5 tries and one more, and it takes four servers to spend the pack's. */
+/** One server's searches a day: a failing search's 5 tries and one more. */
 const LOOKUP_DAILY_PER_SERVER = 6;
+/** The last 4 of the pack's day go only to servers that have searched under 3 times, so four busy servers leave room. */
+const LOOKUP_DAILY_SPARE = 4;
+const LOOKUP_DAILY_LIGHT = 3;
 const LOOKUP_MAX_FAILURES = 5;
 const LOOKUP_ABANDON_MS = 7 * DAY;
 const LOOKUPS_PER_SERVER = 3;
@@ -188,6 +191,18 @@ export function createGamesJob(host: JobHost): FeedJob & {
   };
   const shareSpent = (pack: Pack, serverId: string, now: number) =>
     (lookupsSent(pack, now).servers[serverId] ?? 0) >= LOOKUP_DAILY_PER_SERVER;
+  /** Whether a search of this server may still be sent today. */
+  const maySearch = (pack: Pack, serverId: string, now: number) => {
+    const { sent, servers } = lookupsSent(pack, now);
+    const mine = servers[serverId] ?? 0;
+    return (
+      mine < LOOKUP_DAILY_PER_SERVER &&
+      sent <
+        (mine < LOOKUP_DAILY_LIGHT
+          ? LOOKUP_DAILY
+          : LOOKUP_DAILY - LOOKUP_DAILY_SPARE)
+    );
+  };
 
   /** A search that gives up: its row goes, or keeps its old answer without asking again. */
   const dropLookup = (company: string, key: string) => {
@@ -261,7 +276,6 @@ export function createGamesJob(host: JobHost): FeedJob & {
     due(pack, now) {
       const tomorrow =
         dayStart(addDays(host.day(pack, now), 1), pack.timeZone) * 1000;
-      const allSpent = lookupsSent(pack, now).sent >= LOOKUP_DAILY;
       const lookups = sql
         .exec<LookupRow>("SELECT * FROM team_lookups WHERE want=1")
         .toArray()
@@ -271,7 +285,7 @@ export function createGamesJob(host: JobHost): FeedJob & {
             group,
             at: Math.max(
               row.next_attempt,
-              allSpent || shareSpent(pack, row.server_id, now) ? tomorrow : 0,
+              maySearch(pack, row.server_id, now) ? 0 : tomorrow,
               host.hostReady(new URL(group.url).host),
             ),
           };
@@ -455,6 +469,18 @@ export function createGamesJob(host: JobHost): FeedJob & {
           query.company,
           key,
         );
+        // An open search whose server has no searches left today passes to an asking server that has.
+        if (
+          row.want === 1 &&
+          !maySearch(pack, row.server_id, now) &&
+          maySearch(pack, query.serverId, now)
+        )
+          sql.exec(
+            "UPDATE team_lookups SET server_id=? WHERE company=? AND key=?",
+            query.serverId,
+            query.company,
+            key,
+          );
         if (row.result !== null) {
           // A stale answer is served while it refreshes, from the asking server's share.
           if (

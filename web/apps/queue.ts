@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { offlineOf } from "../offline/attached";
-import { useWrite } from "../use-write";
 import {
   createQueue,
   defaultClassify,
@@ -51,58 +50,6 @@ function useQueueState(name: string) {
     [name, signal],
   );
   return [state, onChange] as const;
-}
-
-/**
- * `useWrite` with an offline queue (see `createQueue`). Online it is the same
- * call. Credentials are never stored.
- */
-export function useQueuedWrite(
-  app: string,
-  guild: string,
-  csrf: string,
-  profile = false,
-  store: QueueStore = defaultStore,
-) {
-  const write = useWrite(guild, csrf, profile);
-  const { mutateAsync } = write;
-  const name = key(app, guild);
-  const [state, onChange] = useQueueState(name);
-  const queue = useMemo(
-    () =>
-      createQueue({
-        store,
-        name,
-        post: (payload, requestId) => mutateAsync({ ...payload, requestId }),
-        online: () => navigator.onLine,
-        now: () => Date.now(),
-        setTimer: (run, ms) => setTimeout(run, ms),
-        clearTimer: (handle) => clearTimeout(handle as number),
-        newId: () => crypto.randomUUID(),
-        onChange,
-      }),
-    [mutateAsync, name, store, onChange],
-  );
-
-  useEffect(() => {
-    const replay = () => void queue.replay();
-    replay();
-    window.addEventListener("online", replay);
-    document.addEventListener("visibilitychange", replay);
-    return () => {
-      queue.dispose();
-      window.removeEventListener("online", replay);
-      document.removeEventListener("visibilitychange", replay);
-    };
-  }, [queue]);
-
-  return {
-    ...write,
-    ...state,
-    send: queue.send,
-    dismiss: queue.dismiss,
-    replay: queue.replay,
-  };
 }
 
 type Listeners<R> = Pick<

@@ -175,7 +175,7 @@ async function subs(h, size) {
   await sub("Remy").waitFor();
 
   // A manager with no roster person has a Discord account. Old anonymous changes
-  // and another account's changes must not be sent or projected into that list.
+  // and another account's changes are neither sent nor projected into that list.
   server.viewer.personId = null;
   const prefix = `sharpen-queue:gameday-subs:${h.guildId}:`;
   const change = {
@@ -201,9 +201,10 @@ async function subs(h, size) {
   await reopen(t, `${h.url("/team/subs")}&team=t2`);
   await page.getByText(/earlier changes/i).waitFor();
   await sub("Remy").waitFor();
+  // Other people’s changes leave the device; the unnamed one stays.
   assert.deepEqual(
-    (await stored(page, others.length)).map((row) => row.opId),
-    others.map((row) => row.opId),
+    (await stored(page, 1)).map((row) => row.opId),
+    [others[0].opId],
   );
   assert.deepEqual(posts.slice(3), [{ ...change, requestId: mine.opId }]);
   await h.shot(t, "replay-unclaimed-subs");

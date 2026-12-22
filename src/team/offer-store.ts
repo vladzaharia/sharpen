@@ -263,10 +263,13 @@ function eligible(
     .exec(
       `SELECT 1 FROM usage_log WHERE id = ?
        UNION ALL SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ?
+       UNION ALL SELECT 1 FROM walkins WHERE session_id = ? AND user_id = ?
        UNION ALL SELECT 1 FROM sharpen_offers WHERE session_id = ? AND user_id = ? AND (outcome IS NULL OR outcome <> 'withdrawn')
        UNION ALL SELECT 1 FROM sharpen_offers WHERE game_id = ? AND user_id = ? AND (outcome IS NULL OR outcome <> 'withdrawn')
        LIMIT 1`,
       `event:${config.id}:${member.userId}`,
+      config.id,
+      member.userId,
       config.id,
       member.userId,
       config.id,
@@ -848,6 +851,20 @@ function reconcile(storage: Storage, ctx: Context, now: number): boolean {
       endOffers(sql, [row], "expired", now);
       continue;
     }
+    // Waiting as a Walk-in: his skates are at the bench, so the place goes to the next in line.
+    if (
+      sql
+        .exec(
+          "SELECT 1 FROM walkins WHERE session_id = ? AND user_id = ?",
+          row.session_id,
+          row.user_id,
+        )
+        .toArray().length
+    ) {
+      endOffers(sql, [row], "withdrawn", now);
+      released = true;
+      continue;
+    }
     const game = games
       ? sql
           .exec<Game>(
@@ -934,8 +951,10 @@ function converts(
   if (
     sql
       .exec(
-        "SELECT 1 FROM usage_log WHERE id = ? UNION ALL SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ?",
+        "SELECT 1 FROM usage_log WHERE id = ? UNION ALL SELECT 1 FROM reservations WHERE session_id = ? AND user_id = ? UNION ALL SELECT 1 FROM walkins WHERE session_id = ? AND user_id = ?",
         `event:${config.id}:${row.user_id}`,
+        config.id,
+        row.user_id,
         config.id,
         row.user_id,
       )

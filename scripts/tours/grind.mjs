@@ -201,6 +201,7 @@ async function mockGrind(page, origin) {
           offers: { sent: 0, reserved: 0, open: 0 },
           reservations,
           walkups: state.walkups,
+          walkIns: [],
         });
       }
       case "/api/labels":

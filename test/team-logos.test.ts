@@ -3,13 +3,19 @@ import { env } from "cloudflare:workers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LEAGUE_NOT_OFFERED } from "../src/copy";
 import {
+  EMOJI_PLACES,
   effectiveLogo,
+  LOGO_UPLOADS_PER_DAY,
   type LogoPorts,
+  TEAM_LOGOS_PER_SERVER,
+  teamLogoPrefix,
   uploadTeamLogo,
 } from "../src/core/team-logos";
 import type { Env } from "../src/env";
+import type { Actor } from "../src/settings";
 import { storeImage } from "../src/team/league/images";
 import { teamModule } from "../src/team/module";
+import type { Workshop } from "../src/workshop";
 import { admin, failure, guildId, userId, workshop } from "./helpers";
 import { SCHEDULE_ONLY, withScheduleOnlySource } from "./schedule-only-source";
 import { signedIn } from "./session";
@@ -441,6 +447,8 @@ describe("team logo tiles", () => {
         image: async (hash) => instance.logoImage(admin, hash),
         leagueImage: async () => null,
         used: async () => instance.logoUsed(admin),
+        reserve: async () => instance.logoReserve(admin),
+        release: async (id, created) => instance.logoRelease(id, created),
         commit: async (teamId, expected, next) =>
           instance.logoCommit(admin, teamId, expected, next),
       };
@@ -460,5 +468,109 @@ describe("team logo tiles", () => {
     expect(results).toEqual(["fulfilled", "rejected"]);
     const now = await state(id);
     expect(d.items.map((item) => item.id)).toEqual([now?.emojiId]);
+  });
+});
+
+describe("logo places", () => {
+  const ports = (instance: Workshop, actor: Actor = admin): LogoPorts => ({
+    state: async (teamId) => instance.logoState(actor, teamId),
+    store: (hash, bytes, mime) => instance.logoStore(actor, hash, bytes, mime),
+    image: async (hash) => instance.logoImage(actor, hash),
+    leagueImage: async () => null,
+    used: async () => instance.logoUsed(actor),
+    reserve: async () => instance.logoReserve(actor),
+    release: async (id, created) => instance.logoRelease(id, created),
+    commit: async (teamId, expected, next) =>
+      instance.logoCommit(actor, teamId, expected, next),
+  });
+  const save = (using: LogoPorts, byte: number) =>
+    uploadTeamLogo(
+      env as unknown as Env,
+      guildId,
+      using,
+      undefined,
+      "Owls",
+      dataUrl(png(byte)),
+    );
+  /** Emojis of this server, too new to reclaim. */
+  const fill = async (
+    items: { id: string; name: string }[],
+    count: number,
+    prefix: string,
+  ) => {
+    const newest = BigInt(Date.now() - 1_420_070_400_000) << 22n;
+    for (let i = 0; i < count; i++)
+      items.push({ id: String(newest + BigInt(i)), name: `${prefix}x_${i}` });
+  };
+
+  it("asks Discord nothing for someone who may not save a logo", async () => {
+    const d = await discord();
+    await team();
+    await runInDurableObject(workshop(), async (instance) => {
+      await expect(
+        save(ports(instance, { ...admin, permissions: "0" }), 1),
+      ).rejects.toThrow();
+    });
+    expect(d.items).toEqual([]);
+  });
+
+  it("counts an upload in progress against the server's cap", async () => {
+    const d = await discord();
+    await team();
+    await fill(
+      d.items,
+      TEAM_LOGOS_PER_SERVER - 1,
+      await teamLogoPrefix(guildId),
+    );
+    await runInDurableObject(workshop(), async (instance) => {
+      const results = await Promise.allSettled([
+        save(ports(instance), 1),
+        save(ports(instance), 2),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled").length).toBe(1);
+    });
+    expect(d.items.length).toBe(TEAM_LOGOS_PER_SERVER);
+  });
+
+  it("stops at the day's limit", async () => {
+    const d = await discord();
+    await team();
+    await runInDurableObject(workshop(), async (instance, state) => {
+      state.storage.kv.put(
+        "logo-made",
+        Array(LOGO_UPLOADS_PER_DAY).fill(Date.now()),
+      );
+      await expect(save(ports(instance), 1)).rejects.toThrow("tomorrow");
+    });
+    expect(d.items).toEqual([]);
+  });
+
+  it("leaves the application's last places free", async () => {
+    const d = await discord();
+    await team();
+    await fill(d.items, EMOJI_PLACES, "built_in_");
+    await runInDurableObject(workshop(), async (instance) => {
+      await expect(save(ports(instance), 1)).rejects.toThrow("unavailable");
+    });
+    expect(d.items.length).toBe(EMOJI_PLACES);
+  });
+
+  it("deletes the emoji it made when the image cannot be kept", async () => {
+    const d = await discord();
+    await team();
+    await runInDurableObject(workshop(), async (instance) => {
+      await expect(
+        save(
+          {
+            ...ports(instance),
+            store: async () => {
+              throw new Error("no room");
+            },
+          },
+          1,
+        ),
+      ).rejects.toThrow("no room");
+    });
+    expect(d.items).toEqual([]);
   });
 });

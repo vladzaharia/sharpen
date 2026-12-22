@@ -1,7 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: npm
-    directory: /
+    directories: [/, /video/browser]
     schedule:
       interval: weekly
     cooldown:
@@ -17,4 +17,33 @@ updates:
       default-days: 7
     groups:
       actions:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /video
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      docker:
+        update-types: [minor, patch]
+  - package-ecosystem: pip
+    directories: [/video/vision, /scripts/mobile]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pip:
+        update-types: [minor, patch]
+  # Dependabot leaves android/gradle/verification-metadata.xml alone, so its pull request fails
+  # until this runs on its branch and the file is committed: bash android/update-verification.sh
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      gradle:
         update-types: [minor, patch]

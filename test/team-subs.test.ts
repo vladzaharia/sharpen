@@ -1,6 +1,14 @@
 import { runInDurableObject } from "cloudflare:test";
 import { Temporal } from "@js-temporal/polyfill";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { CA_ONLY } from "../src/copy";
 import { CORE_MIGRATIONS, runMigrations } from "../src/core/migrations";
 import { subWindows } from "../src/core/sub-window";
@@ -596,6 +604,35 @@ describe("sub asks", () => {
       expect([4, 5, 6, 7, 8].map((step) => round(step, true))).toEqual([
         1, 1, 1, 0, 0,
       ]);
+    });
+  });
+
+  it("counts a request that was on its way when its ask was stopped", async () => {
+    const { inside } = await server();
+    await inside(({ storage, sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      vi.setSystemTime(now * 1000);
+      const input = {
+        kind: "skater" as const,
+        mode: "all" as const,
+        personIds: ["s1"],
+      };
+      const round = () => {
+        const ask = startAsk(sql, as("cap"), gameId, input, now, QUIET);
+        const [queued] = notices(sql);
+        stopAsk(sql, as("cap"), ask.id, now);
+        if (queued)
+          teamModule.noticeSent?.(
+            { storage } as Parameters<
+              NonNullable<typeof teamModule.noticeSent>
+            >[0],
+            queued.id,
+            queued.user_id,
+            { channelId: "c", messageId: "m" },
+          );
+        return queued ? 1 : 0;
+      };
+      expect([0, 1, 2, 3, 4].map(round)).toEqual([1, 1, 1, 0, 0]);
     });
   });
 

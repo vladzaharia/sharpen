@@ -100,7 +100,7 @@ function RemoveMethod({
   );
 }
 
-/** How someone signs in, with the one action an administrator has on it. Both the People profile and the platform account screen render this. */
+/** How someone signs in, with signing them out everywhere. The platform account screen renders this. */
 export function SignInMethodsSection({
   name,
   account,
