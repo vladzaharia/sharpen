@@ -35,6 +35,7 @@ import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
+import { PlayerAccount } from "../../shell/account/stride";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -57,7 +58,7 @@ import { strideFacts } from "./notices";
 import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
-import { PlayerAccount, usePreferredTeam } from "./quick-settings";
+import { usePreferredTeam } from "./preferred-team";
 import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
 
@@ -134,15 +135,23 @@ export function StrideFrame() {
     profile?.profile.discord_id,
     me?.csrf || undefined,
   );
+  // A later read that failed leaves the header and the account what they knew.
+  const known =
+    me ??
+    (teamOn &&
+    identity.data?.guildId === guild &&
+    !accessRefused(identity.error)
+      ? identity.data
+      : undefined);
   const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
   const header = useMemo(
     () =>
-      me
-        ? headerOf(me)
+      known
+        ? headerOf(known)
         : teamOn && !accessRefused(identity.error)
           ? (saved.data ?? undefined)
           : undefined,
-    [me, teamOn, identity.error, saved.data],
+    [known, teamOn, identity.error, saved.data],
   );
   const current = useSearch({ strict: false });
   const page = useRouterState({
@@ -347,7 +356,7 @@ export function StrideFrame() {
       }
       account={
         <PlayerAccount
-          me={me}
+          me={known}
           header={header}
           number={number}
           current={honeTeam}
@@ -355,6 +364,13 @@ export function StrideFrame() {
           teamPicker={teamPicker}
           onHone={onHone}
           inGame={page === playerPaths.game}
+          registered={header ? registered : undefined}
+          sharpening={sharpening}
+          onRetry={
+            teamOn && identity.isError && !accessRefused(identity.error)
+              ? () => void identity.refetch()
+              : undefined
+          }
         />
       }
     >

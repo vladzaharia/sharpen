@@ -1,5 +1,4 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { CircleUserRound } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { MY_APPS } from "../../src/copy";
 import { PINNED_HOME } from "../../src/core/app-head";
@@ -14,8 +13,9 @@ import {
 } from "../client";
 import { QueryFailure } from "../dashboard";
 import { HockeySweater } from "../entry-sweater";
-import { accountHref } from "../hosts";
 import { useSignal } from "../offline/signal";
+import { HomeAccount } from "../shell/account/home";
+import { ServerChoice } from "../shell/apps";
 import { Door } from "../shell/door";
 import door from "../shell/door.css?url";
 import { leave } from "../shell/history";
@@ -33,7 +33,6 @@ import {
   useMembershipRefresh,
 } from "../workspace";
 import { AppLinks, ClubProfileLink, useAppDirectory } from "./directory";
-import { ServerChoice } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
 export function Launcher() {
@@ -65,7 +64,6 @@ export function Launcher() {
   const refreshMembership = useMembershipRefresh("apps", !!list && !guild);
   const identity = selected?.identity;
   const accountReady = !target && Boolean(list || error);
-  const accountGuild = guild ?? requested;
   const signal = useSignal();
   const theme = useProductTheme("launcher", identity?.jersey ?? null);
   const hanger = useRef<HTMLElement>(null);
@@ -91,6 +89,15 @@ export function Launcher() {
       settle();
     };
   }, [guild]);
+  const choose = (id: string) => {
+    rememberServer(id);
+    void navigate({
+      to: "/apps",
+      search: scopedSearch(search, id, { from: "app" }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
   return (
     <>
       <Styles href={signalStyle} />
@@ -108,15 +115,7 @@ export function Launcher() {
                 key={clubs.map(({ guildId }) => guildId).join(":")}
                 selected={selected}
                 servers={clubs}
-                onChange={(id) => {
-                  rememberServer(id);
-                  void navigate({
-                    to: "/apps",
-                    search: scopedSearch(search, id, { from: "app" }),
-                    replace: true,
-                    resetScroll: false,
-                  });
-                }}
+                onChange={choose}
               />
             )
           )
@@ -124,15 +123,12 @@ export function Launcher() {
         actions={
           <>
             {selected && !target && <ClubProfileLink club={selected} />}
-            {!embedded && (
-              <a
-                className="launcher-account"
-                href={accountReady ? accountHref(accountGuild) : undefined}
-                aria-disabled={!accountReady || undefined}
-              >
-                <CircleUserRound size={19} aria-hidden />
-                Account
-              </a>
+            {!embedded && accountReady && (
+              <HomeAccount
+                clubs={clubs}
+                selected={selected}
+                onSelect={choose}
+              />
             )}
             <ThemeButton theme={theme} />
           </>

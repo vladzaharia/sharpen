@@ -20,7 +20,7 @@ import {
 import { Task } from "../../shell/side";
 import { dateLabel } from "../../team/format";
 import type { MyTeam, PlayerMe } from "./api";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import { keptOf } from "./season-log";
 import type { useSuspension } from "./suspension";
 

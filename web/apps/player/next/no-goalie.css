@@ -18,4 +18,10 @@
     inline-size: 22px;
     block-size: 22px;
   }
+  /* The shortest phones keep the answers above the bottom bar. */
+  @media (orientation: portrait) and (max-width: 47.99em) and (max-height: 37em) {
+    .stride-no-goalie {
+      margin-block-start: -4px;
+    }
+  }
 }

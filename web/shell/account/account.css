@@ -1,0 +1,924 @@
+@layer shell {
+  .shell-account {
+    --layer-width: 390px;
+  }
+  .shell-account.sheet {
+    padding: 0;
+    background: none;
+    clip-path: none;
+  }
+  .shell-account > .layer-heading {
+    position: absolute;
+    z-index: 3;
+    inset: 12px 8px auto auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    clip-path: none;
+    color: var(--paint-ink);
+  }
+  .shell-account > .layer-heading::after {
+    content: none;
+  }
+  .shell-account > .layer-heading h2 {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell-account > .layer-heading button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+  .shell-account > .layer-heading svg {
+    width: 25px;
+    height: 25px;
+  }
+  .shell-account .layer-body {
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+  .shell-account__room {
+    container-type: inline-size;
+  }
+  .shell-account__panel {
+    --rise: calc(100cqi * var(--tan));
+    --start: var(--pad);
+    --foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    padding-bottom: var(--foot);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .shell-account__you {
+    --focus: var(--ink);
+    position: relative;
+    isolation: isolate;
+    padding: calc(var(--rise) + 6px) 16px calc(var(--rise) + 20px) var(--start);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    color: var(--ink);
+  }
+  .shell-account__cloth {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    overflow: hidden;
+    background: var(--cloth);
+  }
+  .shell-account__mesh {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: var(--scrim);
+    opacity: 0.19;
+  }
+  .shell-account__yoke {
+    position: absolute;
+    inset: 0 0 auto;
+    width: 100%;
+    height: calc(var(--rise) + 78px);
+  }
+  .shell-account__yoke-cloth {
+    fill: var(--yoke);
+  }
+  .shell-account__pipe {
+    fill: none;
+    stroke: var(--pipe);
+    stroke-width: 4;
+  }
+  .shell-account__hem {
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    align-content: end;
+    gap: 3px;
+    height: calc(var(--rise) + 13px);
+  }
+  .shell-account__hem i {
+    height: 5px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    background: var(--two);
+  }
+  .shell-account__hem i + i {
+    background: var(--pipe);
+  }
+  .shell-account__bar {
+    position: absolute;
+    z-index: 1;
+    top: calc(var(--rise) * 0 + 12px);
+    right: 54px;
+    display: flex;
+  }
+  .shell-account__bar button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 10px;
+    border: 0;
+    background: none;
+    color: var(--top);
+    font: 750 var(--t-body) var(--heading);
+    font-stretch: 88%;
+  }
+  .shell-account__bar svg {
+    width: 21px;
+    height: 21px;
+    stroke-width: 2.3;
+  }
+  .shell-account__id {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px 14px;
+    min-height: 172px;
+  }
+  .shell-account__number {
+    --sweater: 172px;
+    transform-origin: 0 100%;
+  }
+  .shell-account__number > * {
+    display: block;
+    transform: skewY(var(--cut));
+  }
+  .shell-account__number .ui-sweater__name {
+    fill: var(--top);
+  }
+  .shell-account__blank svg {
+    display: block;
+    height: 126px;
+    fill: var(--scrim);
+    fill-opacity: 0.11;
+    stroke: var(--ink);
+    stroke-width: 2.6;
+    stroke-dasharray: 8 6;
+    opacity: 0.62;
+  }
+  .shell-account__blank b {
+    display: block;
+    margin-bottom: 14px;
+    color: var(--top);
+    font: 850 1.35rem / 1 var(--heading);
+    font-stretch: 108%;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .shell-account__where {
+    display: grid;
+    flex: 1 1 8.2rem;
+    gap: 6px;
+    min-width: 0;
+    padding-top: 48px;
+  }
+  .shell-account__patch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    margin: 0;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink);
+    font: 800 var(--t-lead) / 1.02 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: -0.012em;
+    text-align: start;
+    word-spacing: 0.05em;
+  }
+  .shell-account__patch:is(button) {
+    background: var(--patch);
+    cursor: pointer;
+    transition: transform 120ms var(--ease);
+  }
+  .shell-account__patch:is(button):active {
+    transform: scale(0.97);
+  }
+  .shell-account__patch b {
+    flex: 1;
+    min-width: 0;
+    font-weight: inherit;
+    overflow-wrap: anywhere;
+  }
+  .shell-account__patch > svg {
+    flex: none;
+  }
+  .shell-account__patch-sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+  }
+  .shell-account__letter {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 30px;
+    padding-bottom: 5px;
+    clip-path: polygon(0 0, 100% 0, 100% 66%, 50% 100%, 0 66%);
+    background: var(--frost);
+    color: var(--ground);
+    font-size: 18px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  /* From a tablet up it hangs from the top corner, as tall as its content. What is taller
+     scrolls inside it, and the cut and its line stay on the lower edge. */
+  @media (min-width: 48em) {
+    .shell-account.sheet {
+      --layer-width: 408px;
+      position: fixed;
+      inset: 0 0 auto auto;
+      width: var(--layer-width);
+      min-width: 0;
+      max-height: 100dvh;
+      margin: 0;
+      background: var(--ground);
+      box-shadow: none;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .shell-account.sheet::after {
+      position: absolute;
+      z-index: 3;
+      inset: auto 0 0;
+      height: 6px;
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
+      background: var(--accent);
+      content: "";
+      pointer-events: none;
+    }
+    .shell-account.sheet .shell-account__panel {
+      --foot: calc(var(--rise) + 12px);
+      clip-path: none;
+    }
+    .shell-account.sheet .shell-account__you {
+      padding-top: 10px;
+    }
+    .shell-account.sheet .shell-account__yoke {
+      height: 80px;
+    }
+    .shell-account.sheet:where([data-volume="calm"] *) {
+      --layer-width: 360px;
+      background: var(--surface);
+      border-radius: 0 0 0 10px;
+      clip-path: inset(0 round 0 0 0 10px);
+    }
+    .shell-account.sheet:where([data-volume="calm"] *) .shell-account__panel {
+      --foot: 14px;
+    }
+    .shell-account.sheet:where([data-volume="calm"] *)::after {
+      content: none;
+    }
+  }
+  @container (width <= 374px) {
+    .shell-account__number {
+      --sweater: 156px;
+    }
+    .shell-account__where {
+      flex-basis: 7.4rem;
+    }
+  }
+  @container (width <= 359px) {
+    .shell-account__id {
+      min-height: 140px;
+    }
+    .shell-account__number {
+      --sweater: 140px;
+    }
+    .shell-account__patch {
+      gap: 6px;
+      padding-inline: 7px;
+      font-size: 1.125rem;
+    }
+  }
+  @container (width <= 17rem) {
+    .shell-account__where {
+      padding-top: 0;
+    }
+  }
+
+  .shell-account:where([data-volume="calm"] *) > .layer-heading {
+    color: var(--snow);
+  }
+  .shell-account__you:where([data-volume="calm"] *) {
+    --ink: var(--snow);
+    --top: var(--snow);
+    --patch: var(--raised);
+    background: var(--surface);
+  }
+  .shell-account__cloth:where([data-volume="calm"] *) {
+    display: none;
+  }
+  .shell-account__number:where([data-volume="calm"] *) {
+    --sweater: 96px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-account__patch:is(button) {
+      transition: none;
+    }
+    .shell-account__patch:is(button):active {
+      transform: none;
+    }
+  }
+
+  .shell-account__rest {
+    position: relative;
+    display: grid;
+    margin-top: calc(var(--gap) - var(--rise));
+  }
+  .shell-account__main,
+  .shell-account__tray {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .shell-account__main {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell-account__main[inert] {
+    visibility: hidden;
+  }
+  .shell-account__main > * + *,
+  .shell-account__stripes > * + * {
+    margin-top: calc(var(--gap) - var(--rise));
+  }
+  .shell-account__stripes {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .shell-account__main > * + .shell-account__stripes > :first-child {
+    margin-top: 0;
+  }
+  .shell-account__shown {
+    margin: 0;
+    padding: 14px var(--pad) 6px var(--start);
+    color: var(--muted);
+    font: 650 var(--t-small) / 1.2 var(--body);
+  }
+  /* In the pane the paint runs to the slanted edge and the words do not. */
+  .shell-account.shell-side--task .ui-switch-block__line,
+  .shell-account.shell-side--task .ui-switch-block__body,
+  .shell-account.shell-side--task
+    .ui-switch-block__half:nth-child(odd)
+    > .ui-switch-block__line {
+    padding-inline-start: var(--start);
+  }
+  .shell-account.shell-side--task
+    .ui-switch-block__half:nth-child(even)
+    > .ui-switch-block__line {
+    padding-inline-start: 12px;
+  }
+  /* The first half gives up more to the edge, so it is the wider one. */
+  .shell-account.shell-side--task .ui-switch-block__halves {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+  .shell-account.shell-side--task .ui-switch-block__half:nth-child(even) {
+    translate: 0 calc(var(--rise) * -0.55);
+  }
+  .shell-account__panel .hone-mark {
+    color: var(--hone-accent, currentcolor);
+  }
+
+  /* While the time is being chosen nothing else is there. */
+  .shell-account__main:has(> .shell-account__sub .shell-account__slats) {
+    min-height: calc(var(--was, 0px) + var(--foot));
+    margin-bottom: calc(var(--foot) * -1);
+  }
+  .shell-account__main:has(> .shell-account__sub .shell-account__slats)
+    > :not(.shell-account__sub) {
+    display: none;
+  }
+  .shell-account__sub:has(.shell-account__slats),
+  .shell-account__sub:has(.shell-account__slats)
+    :is(.ui-switch-block, .ui-switch-block__face) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .shell-account__sub:has(.shell-account__slats) .ui-switch-block__face {
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .shell-account.shell-side--task
+    .shell-account__sub:has(.shell-account__slats)
+    .ui-switch-block__face {
+    padding-bottom: var(--rise);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .shell-account__sub:has(.shell-account__slats) .ui-switch-block__body {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(140px, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .shell-account__sub .ui-switch-block__body > .shell-account__slats {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    height: auto;
+    padding-left: 0;
+  }
+  .shell-account__heading {
+    margin: 0;
+    padding: calc(var(--rise) * 0.55 + 14px) var(--pad) calc(var(--rise) * 0.45)
+      var(--start);
+    transform: skewY(var(--cut));
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+
+  .shell-account__stripe {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+    background: var(--waiting);
+    color: var(--snow);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .shell-account__stripe[data-ghost] {
+    cursor: default;
+  }
+  .shell-account__stripe:hover:not([data-ghost]) {
+    background: var(--raised);
+  }
+  .shell-account__stripe:is([aria-pressed="true"], [data-on]) {
+    background: var(--paint);
+    color: var(--paint-ink);
+  }
+  .shell-account__line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 66px;
+    margin-top: var(--rise);
+    padding: 0.55rem var(--pad) 0.55rem calc(var(--start) + 60px);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: 800 var(--t-lead) / 1.05 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    word-spacing: 0.05em;
+  }
+  .shell-account__stripe:focus-visible {
+    outline: none;
+  }
+  .shell-account__stripe:focus-visible .shell-account__line {
+    outline: 3px solid currentcolor;
+    outline-offset: -5px;
+  }
+  .shell-account__line > * {
+    transition: transform 160ms var(--ease);
+  }
+  .shell-account__stripe:active .shell-account__line > * {
+    transform: translateX(5px);
+  }
+  .shell-account__tab {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    place-items: center;
+    width: calc(var(--start) + 48px);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 10px * var(--lip)) 100%,
+      0 100%
+    );
+    background: var(--paint, var(--steel));
+    color: var(--paint-ink);
+  }
+  .shell-account__stripe:is([aria-pressed="true"], [data-on])
+    .shell-account__tab {
+    background: none;
+  }
+  .shell-account__line-name {
+    flex: 1;
+    min-width: 0;
+  }
+  .shell-account__line em {
+    max-width: 50%;
+    font-size: var(--t-lead);
+    font-stretch: 80%;
+    font-style: normal;
+    text-align: end;
+  }
+  .shell-account__check {
+    flex: none;
+  }
+  .shell-account__stripe:not([aria-pressed="true"]) .shell-account__check {
+    width: 0;
+    margin-left: -12px;
+  }
+  .shell-account__ghost {
+    width: 5.5em;
+    height: 0.8em;
+    background: currentcolor;
+    opacity: 0.26;
+  }
+  .shell-account__rings {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+  }
+  .shell-account__rings img {
+    width: 24px;
+    height: 24px;
+    margin-left: -5px;
+  }
+
+  .shell-account__doors {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 2px;
+    padding: 8px 8px 0;
+  }
+  .shell-account__main > .shell-account__doors {
+    margin-top: 0;
+  }
+  .shell-account__main > .shell-account__doors:first-child {
+    padding-top: calc(var(--rise) * 0.55 + 8px);
+  }
+  .shell-account__door {
+    display: grid;
+    flex: 1 1 0;
+    gap: 6px;
+    justify-items: center;
+    align-content: center;
+    min-width: min-content;
+    min-height: 62px;
+    padding: 8px 4px 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--snow);
+    font: 650 var(--t-small) / 1.1 var(--body);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 120ms var(--ease);
+  }
+  .shell-account__door svg {
+    display: block;
+    width: 23px;
+    height: 23px;
+    stroke-width: 2.1;
+  }
+  .shell-account__door:hover {
+    background: var(--raised);
+  }
+  .shell-account__door:active {
+    transform: scale(0.94);
+  }
+  .shell-account__door:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .shell-account__door:only-child {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding-top: 0;
+    font-size: var(--t-body);
+  }
+  .shell-account.shell-side--task .shell-account__doors {
+    padding-inline: calc(var(--start) - 12px) 12px;
+  }
+  @container (width <= 351px) {
+    .shell-account__door:first-child:nth-last-child(n + 5),
+    .shell-account__door:first-child:nth-last-child(n + 5)
+      ~ .shell-account__door {
+      flex-basis: 30%;
+    }
+  }
+
+  .shell-account__tray {
+    z-index: 1;
+    min-height: 100%;
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    background: var(--ground);
+  }
+  .shell-account__tray-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 52px;
+    margin-top: var(--rise);
+    padding: 6px 12px 0 calc(var(--start) - 10px);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .shell-account__tray-head button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .shell-account__tray-head svg {
+    transform: skewY(calc(var(--cut) * -1));
+  }
+  .shell-account__tray-head h2 {
+    margin: 0;
+    outline: none;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .shell-account__tray > .shell-account__stripes {
+    margin-top: calc(6px - var(--rise));
+  }
+  .shell-account__find {
+    margin: 6px var(--pad) var(--rise) var(--start);
+  }
+  .shell-account__none {
+    margin: 12px var(--pad) 12px var(--start);
+  }
+  .shell-account__fail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin: 0;
+    padding: 10px var(--pad) 10px var(--start);
+    font-weight: 650;
+  }
+  .shell-account__fail span {
+    display: flex;
+    flex: 1 1 9rem;
+    gap: 9px;
+  }
+  .shell-account__fail svg {
+    color: var(--danger);
+  }
+
+  .shell-account__rack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px 0 calc(var(--start) - 8px);
+    border: 0;
+  }
+  .shell-account__main > .shell-account__rack:first-child {
+    padding-top: calc(var(--rise) + 2px);
+  }
+  .shell-account__peg {
+    --sweater: 146px;
+    position: relative;
+    display: grid;
+    gap: 3px;
+    justify-items: center;
+    align-content: start;
+    padding: 0 6px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--snow);
+    font: 800 var(--t-lead) / 1.05 var(--heading);
+    font-stretch: 80%;
+    cursor: pointer;
+  }
+  .shell-account__peg b {
+    font-weight: inherit;
+  }
+  .shell-account__peg::after {
+    position: absolute;
+    inset: auto 22% 2px;
+    height: 5px;
+    transform: skewX(calc(var(--slant) * 2.2)) scaleX(0);
+    background: var(--accent);
+    content: "";
+    transition: transform 260ms var(--ease);
+  }
+  .shell-account__peg[aria-pressed="true"]::after {
+    transform: skewX(calc(var(--slant) * 2.2));
+  }
+  .shell-account__hanger {
+    position: relative;
+    display: block;
+    padding-top: 26px;
+    transform-origin: 50% 6px;
+  }
+  .shell-account__hanger > svg {
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    width: 80px;
+    translate: -50%;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 3;
+  }
+  .shell-account__hanger > .ui-sweater {
+    position: relative;
+  }
+  .shell-account__peg:hover .shell-account__hanger {
+    animation: account-sway 600ms var(--ease);
+  }
+  .shell-account__tick {
+    position: absolute;
+    top: 40px;
+    left: calc(50% + 52px);
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  @keyframes account-sway {
+    30% {
+      rotate: calc(var(--cut) * -0.5);
+    }
+    65% {
+      rotate: calc(var(--cut) * 0.3);
+    }
+  }
+
+  .shell-account__slats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 5px;
+    align-items: end;
+    min-width: 0;
+    height: 160px;
+    margin: 0;
+    padding: 0 26px 6px var(--start);
+    border: 0;
+    touch-action: none;
+  }
+  .shell-account__slat {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 7px;
+    align-items: end;
+    height: 100%;
+    font: 800 var(--t-body) / 1 var(--heading);
+    font-stretch: 80%;
+    text-align: center;
+    cursor: pointer;
+  }
+  .shell-account__slat i {
+    transform: skewX(var(--slant));
+    background-color: currentcolor;
+    opacity: 0.2;
+    transition: opacity 120ms;
+  }
+  .shell-account__slat[data-lit] i {
+    opacity: 1;
+  }
+  .shell-account__slat b {
+    font-weight: inherit;
+  }
+  .shell-account__slat[data-chosen] b {
+    text-decoration: underline 3px;
+    text-underline-offset: 4px;
+  }
+  .shell-account__slat small {
+    display: block;
+    margin-top: 5px;
+    font: 650 var(--t-small) / 1 var(--body);
+  }
+  .shell-account__slat:focus-within {
+    outline: 2px solid currentcolor;
+    outline-offset: 2px;
+  }
+  .shell-account__slats:disabled .shell-account__slat {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .shell-account__lost {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    margin: var(--rise) 0 var(--gap);
+    padding: 0 var(--pad) 0 var(--start);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: 700 var(--t-body) var(--body);
+  }
+  .shell-account__lost span {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 9px;
+  }
+  .shell-account__lost svg {
+    color: var(--danger);
+  }
+  .shell-account__lost button {
+    min-height: 44px;
+    margin-inline-end: -12px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .shell-account__rows {
+    display: grid;
+    margin-top: 6px;
+  }
+  .shell-account__rows > :is(a, button) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 56px;
+    padding: 0 var(--pad) 0 var(--start);
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, currentcolor 18%, transparent);
+    background: none;
+    color: var(--snow);
+    font: 650 var(--t-body) var(--body);
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .shell-account__rows > :is(a, button):hover {
+    background: var(--raised);
+  }
+  .shell-account__rows > :last-child {
+    border-bottom: 0;
+  }
+  .shell-account__rows svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .shell-account__stripe:where([data-volume="calm"] *):is(
+    [aria-pressed="true"],
+    [data-on]
+  ) {
+    background: var(--raised);
+    box-shadow: inset 3px 0 var(--accent);
+    color: var(--snow);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-account__line > *,
+    .shell-account__door,
+    .shell-account__peg::after,
+    .shell-account__slat i {
+      transition: none;
+    }
+    .shell-account__stripe:active .shell-account__line > *,
+    .shell-account__door:active {
+      transform: none;
+    }
+    .shell-account__peg:hover .shell-account__hanger {
+      animation: none;
+    }
+  }
+}

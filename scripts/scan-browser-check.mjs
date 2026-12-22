@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
-import { openAccount, openServers } from "./account-controls.mjs";
+import { openAccount, openClubs } from "./account-controls.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -229,8 +229,8 @@ try {
   await click("Open session");
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
-  await openServers(page, "North Shore");
-  await by("dialog", "Switch server")
+  await openClubs(page, "North Shore");
+  await by("region", "Switch club")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
   await by("button", "My account, Jamie 0").waitFor();

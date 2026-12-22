@@ -44,7 +44,7 @@ import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerPage } from "./app";
 import { CalendarGame } from "./calendar-game";
 import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import { GameClock, PlayerLoading, playerSearch } from "./shared";
 
 function personalRows(

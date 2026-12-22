@@ -4,6 +4,13 @@
 export const accountTrigger = (page) =>
   page.locator("header").getByRole("button", { name: /^My account/ });
 
+/** A sheet on a phone, a card in the corner wider: a dialog at every width.
+ * @param {import("playwright").Page | import("playwright").FrameLocator} page */
+export const accountPanel = (page) => {
+  const name = { name: "My account", exact: true };
+  return page.getByRole("dialog", name);
+};
+
 /** The header's app switch: a button in the frame, a link in Front Office's header. An
  * installed app has a way home there instead.
  * @param {import("playwright").Page} page */
@@ -26,21 +33,21 @@ export const backControl = (page) =>
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
   await accountTrigger(page).click();
-  const panel = page.getByRole("dialog", { name: "My account", exact: true });
+  const panel = accountPanel(page);
   await panel.waitFor();
   return panel;
 }
 
-/** @param {import("playwright").Page} page @param {string} [server] */
-export async function openServers(page, server) {
+/** @param {import("playwright").Page} page @param {string} [club] */
+export async function openClubs(page, club) {
   const panel = await openAccount(page);
   await panel
     .getByRole("button", {
-      name: server ? `Switch server, ${server}` : /^Switch server/,
-      exact: !!server,
+      name: club ? `Switch club, ${club}` : /^Switch club/,
+      exact: !!club,
     })
     .click();
-  const choices = page.getByRole("dialog", { name: "Switch server" });
+  const choices = panel.getByRole("region", { name: "Switch club" });
   await choices.waitFor();
   return choices;
 }
@@ -54,9 +61,31 @@ export async function openTeams(page, team) {
       exact: !!team,
     })
     .click();
-  const choices = page.getByRole("dialog", { name: "Team", exact: true });
+  const choices = panel.getByRole("region", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
+}
+
+/** One team of the open choice.
+ * @param {import("playwright").Page} page @param {string | RegExp} name */
+export const teamChoice = (page, name) =>
+  accountPanel(page)
+    .getByRole("group", { name: "Team", exact: true })
+    .getByRole("button", { name });
+
+/** Escape shuts the account; it stays open over a new team.
+ * @param {import("playwright").Page} page */
+export async function closeAccount(page) {
+  await page.keyboard.press("Escape");
+  await accountPanel(page).waitFor({ state: "hidden" });
+}
+
+/** @param {import("playwright").Page} page @param {string | RegExp} name @param {string} [from] */
+export async function pickTeam(page, name, from) {
+  const choices = await openTeams(page, from);
+  await teamChoice(page, name).click();
+  await choices.waitFor({ state: "hidden" });
+  await closeAccount(page);
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.

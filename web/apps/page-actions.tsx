@@ -14,7 +14,7 @@ function usePagePath() {
 }
 
 /** A browser on the app's own domain may keep a universal link in the tab. */
-function useHandoff() {
+export function useHandoff() {
   const path = usePagePath();
   if (typeof window === "undefined" || embedded || appWindow()) return;
   const link = openInApp(new URL(path, location.origin), navigator.userAgent);

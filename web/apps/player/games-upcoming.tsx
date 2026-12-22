@@ -9,7 +9,7 @@ import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import type { PlayerGameRow, PlayerGames, SkipGame } from "./api";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import {
   AnswerBlock,
   addDays,

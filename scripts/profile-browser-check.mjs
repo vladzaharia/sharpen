@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, openTeams } from "./account-controls.mjs";
+import { openAccount, pickTeam } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -2368,9 +2368,7 @@ try {
           .waitFor();
         const controls = await openAccount(page);
         assert.equal(
-          await controls
-            .getByRole("button", { name: /^Switch server/ })
-            .count(),
+          await controls.getByRole("button", { name: /^Switch club/ }).count(),
           0,
         );
         await page.keyboard.press("Escape");
@@ -3278,9 +3276,7 @@ try {
       ["All teams", "Blue Team", "blue"],
       ["Blue Team", "All teams", null],
     ]) {
-      const picker = await openTeams(page, from);
-      await picker.getByRole("radio", { name: to }).click();
-      await picker.waitFor({ state: "hidden" });
+      await pickTeam(page, to, from);
       assert.equal(new URL(page.url()).searchParams.get("team"), id);
       await players.waitFor();
     }

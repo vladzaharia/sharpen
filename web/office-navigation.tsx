@@ -5,14 +5,7 @@ import {
   useNavigate,
   useSearch,
 } from "@tanstack/react-router";
-import {
-  CircleUser,
-  Ellipsis,
-  IdCard,
-  LogOut,
-  RotateCw,
-  Settings,
-} from "lucide-react";
+import { CircleUser, Ellipsis, LogOut, RotateCw } from "lucide-react";
 import {
   cloneElement,
   type RefObject,
@@ -23,7 +16,6 @@ import {
 import { MODULE_NAMES, MY_PROFILE } from "../src/copy";
 import { officeAccess } from "../src/core/office";
 import { publicUrl } from "../src/hosts";
-import { ACCOUNT_TITLE, StaffAccount } from "./apps/account-center";
 import { HeaderMenuPanel, moveFocus, useHeaderMenu } from "./apps/header-menu";
 import { AppHeader, AppNav, StaffServer } from "./apps/shell";
 import {
@@ -44,6 +36,8 @@ import {
   teamScoped,
 } from "./navigation";
 import { ownProfilePath } from "./own-profile";
+import { ACCOUNT_TITLE } from "./shell/account/context";
+import { OfficeAccount } from "./shell/account/office";
 import { Avatar, Button, IconButton, toast } from "./ui";
 import {
   ExternalLink,
@@ -402,12 +396,14 @@ export function OfficeHeader({
       app="dashboard"
       context={<StaffServer servers={servers} />}
       identity={
-        <StaffAccount
+        <OfficeAccount
           servers={servers}
           onSelect={onSelect}
-          teams={
+          profile={ownProfilePath(viewer.player)}
+          shown={
             choices.length > 1
               ? {
+                  page: pathname === "/players" ? "Players" : "Games",
                   current: list.find((item) => item.id === search.team) ?? all,
                   choices: list,
                   select: (value) =>
@@ -424,31 +420,7 @@ export function OfficeHeader({
                 }
               : undefined
           }
-        >
-          {officeAccess(scope).server && (
-            <Link
-              className="account-action"
-              to="/settings"
-              replace
-              search={scopedSearch(search, scope.guild)}
-            >
-              <Settings size={20} aria-hidden />
-              Server settings
-            </Link>
-          )}
-          {!embedded && (
-            <Link
-              className="account-action"
-              to={ownProfilePath(viewer.player)}
-              search={scopedSearch(search, scope.guild)}
-              replace
-              preload={false}
-            >
-              <IdCard size={20} aria-hidden />
-              {MY_PROFILE}
-            </Link>
-          )}
-        </StaffAccount>
+        />
       }
       nav={
         <AppNav label="Dashboard">
