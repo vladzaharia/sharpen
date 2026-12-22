@@ -55,7 +55,15 @@ export function Details({
         </Group>
       )}
       {active && team && (
-        <Duties gameId={game.id} count={game.dutyCount} rows={data.duties} />
+        <Duties
+          gameId={game.id}
+          count={game.dutyCount}
+          // Nothing is passed on once the puck has dropped.
+          rows={data.duties.map((row) => ({
+            ...row,
+            mayPass: row.mayPass && state === "scheduled",
+          }))}
+        />
       )}
       {events.length > 0 && (
         <Group name="After">
