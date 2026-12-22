@@ -1,0 +1,111 @@
+import { useRouter } from "@tanstack/react-router";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { ShellHistory } from "./history";
+import { findPressed, type Pressed, pressedOn } from "./stage";
+
+// What the frame of an app and the frame of the pages outside one both do with a page.
+
+/** The focus and the words of a page that takes the place of another. */
+export function useArrivals(
+  root: RefObject<HTMLElement | null>,
+  main: RefObject<HTMLElement | null>,
+  hush: () => void,
+  say: (title: string) => void,
+) {
+  const router = useRouter();
+  const pressed = usePressed();
+  const awaited = useRef<() => void>(undefined);
+  useEffect(() => () => awaited.current?.(), []);
+  const count = useRef(0);
+  const [kept] = useState(() => ({
+    press(target: EventTarget | null) {
+      const last = pressedOn(target);
+      if (last) pressed.keep(router.state.location.publicHref, last);
+    },
+    arrive(title: string, heading: HTMLElement | null) {
+      hush();
+      // The first page of all takes nothing: the browser reads it from its start.
+      if (!count.current++) return;
+      const { direction } = (router.history as ShellHistory).lastMove();
+      if (direction !== "back") main.current?.scrollTo({ top: 0 });
+      const last = pressed.on(router.state.location.publicHref);
+      const back =
+        direction === "back" && last && root.current
+          ? findPressed(root.current, last)
+          : undefined;
+      // A heading that takes the focus is read. Elsewhere the name has to be said.
+      (back ?? heading)?.focus({ preventScroll: true });
+      if (back || !heading) say(title);
+      awaited.current?.();
+      if (direction === "back" && last && !back && root.current)
+        awaited.current = whenDrawn(root.current, last);
+    },
+  }));
+  return kept;
+}
+
+/** Gives the focus to what was pressed once a page that was still loading has drawn it, unless
+ * the person has gone on by then. Answers how to stop waiting. */
+function whenDrawn(root: Element, last: Pressed) {
+  const from = document.activeElement;
+  const drawn = new MutationObserver(() => {
+    const now = document.activeElement;
+    const back = findPressed(root, last);
+    if (now !== from && now !== document.body) drawn.disconnect();
+    else if (back) {
+      drawn.disconnect();
+      back.focus({ preventScroll: true });
+    }
+  });
+  drawn.observe(root, { childList: true, subtree: true });
+  return () => drawn.disconnect();
+}
+
+/** What was pressed last on each page, so that Back finds it again. */
+function usePressed() {
+  const [kept] = useState(() => new Map<string, Pressed>());
+  return {
+    keep(page: string, pressed: Pressed) {
+      kept.delete(page);
+      kept.set(page, pressed);
+      const [oldest] = kept.keys();
+      if (kept.size > 50 && oldest !== undefined) kept.delete(oldest);
+    },
+    on: (page: string) => kept.get(page),
+  };
+}
+
+/** The strip stays until it has said that the signal is back. */
+export function useStrip(on: boolean) {
+  const [shown, setShown] = useState(!on);
+  if (!on && !shown) setShown(true);
+  return { shown, left: useCallback(() => setShown(false), []) };
+}
+
+/** On a phone the header and the strip are one: `--head` grows by it. */
+export function useStripRoom(
+  root: RefObject<HTMLElement | null>,
+  shown: boolean,
+) {
+  useLayoutEffect(() => {
+    const shell = root.current;
+    const strip = shown && shell?.querySelector<HTMLElement>(".shell-signal");
+    if (!shell || !strip) return;
+    const observer = new ResizeObserver(() =>
+      shell.style.setProperty("--strip", `${strip.offsetHeight}px`),
+    );
+    shell.style.setProperty("--strip", `${strip.offsetHeight}px`);
+    observer.observe(strip);
+    return () => {
+      observer.disconnect();
+      shell.style.removeProperty("--strip");
+    };
+  }, [root, shown]);
+}

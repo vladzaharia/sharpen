@@ -1,0 +1,202 @@
+/* The pages outside an app: a header, the page, the footer at the bottom. */
+@layer shell {
+  .shell-door__page {
+    background: var(--ground);
+  }
+  .shell-door {
+    --head-own: var(--head);
+    --nav: 0px;
+
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    min-block-size: 100dvh;
+    background: var(--ground);
+    color: var(--snow);
+    overflow-x: clip;
+  }
+  .shell-door[data-strip] {
+    --head: calc(var(--head-own) + var(--strip, 44px) + 100vw * var(--tan));
+  }
+  .shell-door__skip {
+    position: fixed;
+    z-index: 9;
+    inset: calc(var(--safe-top) + 6px) auto auto 8px;
+    min-block-size: 44px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--accent);
+    color: var(--on-accent);
+    cursor: pointer;
+  }
+  .shell-door__skip:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .shell-door__head {
+    position: absolute;
+    z-index: 5;
+    inset: var(--safe-top) 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    block-size: var(--head-own);
+    padding-inline: max(16px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
+    color: var(--ink);
+    /* The paint of a page lies under it, not on it. */
+    background: none;
+  }
+  .shell-door__head:not([data-paint]) {
+    --ink: var(--snow);
+  }
+  .shell-door__mark {
+    flex: none;
+    inline-size: 26px;
+    block-size: 26px;
+    background-size: contain;
+  }
+  .shell-door__mark > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+  }
+  .shell-door__name {
+    display: grid;
+    gap: 2px;
+    margin-inline-end: auto;
+    min-inline-size: 0;
+  }
+  .shell-door__name > b {
+    font: 850 1.25rem / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .shell-door__server {
+    overflow: hidden;
+    font: 700 var(--t-small) / 1.2 var(--body);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* The switch of the server is one line under the name, with room to press it. */
+  .shell-door__server > button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-inline-size: 100%;
+    min-block-size: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .shell-door__server .server-current {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-inline-size: 0;
+  }
+  .shell-door__server .server-current > :last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell-door__more {
+    display: grid;
+    place-items: center;
+    inline-size: 44px;
+    block-size: 44px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+  .shell-door__actions {
+    position: fixed;
+    inset: calc(var(--safe-top) + var(--head-own)) 8px auto auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--snow);
+    min-inline-size: 12rem;
+  }
+  .shell-door__actions:popover-open {
+    display: grid;
+  }
+  .shell-door__actions > :is(a, button) {
+    display: flex;
+    align-items: center;
+    justify-content: start;
+    gap: 8px;
+    min-block-size: 44px;
+    padding-inline: 10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 var(--t-small) / 1 var(--heading);
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .shell-door__actions > a[aria-disabled] {
+    color: var(--muted);
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .shell-door__actions > :is(a[href], button):hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .shell-door__main {
+    min-inline-size: 0;
+  }
+  .shell-door__main:focus {
+    outline: none;
+  }
+  /* At every width the header is over the page, never beside it. */
+  .shell-door .shell-place {
+    --band-top: calc(var(--head) + var(--safe-top));
+  }
+  .shell-door__foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+    padding: 8px max(16px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .shell-door__foot a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .shell-door__foot a:hover {
+    color: var(--snow);
+    text-decoration: underline;
+  }
+  @media (min-width: 48em) {
+    .shell-door__more {
+      display: none;
+    }
+    .shell-door__actions[popover] {
+      position: static;
+      display: flex;
+      min-inline-size: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+    }
+  }
+}

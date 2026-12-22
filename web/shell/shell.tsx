@@ -29,19 +29,11 @@ import {
   type Viewer,
   type Where,
 } from "./header";
-import type { ShellHistory } from "./history";
 import { useRemembered } from "./memory";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
-import {
-  type Field,
-  findPressed,
-  type Pressed,
-  pressedOn,
-  type Stage,
-  StageContext,
-  tally,
-} from "./stage";
+import { type Field, type Stage, StageContext, tally } from "./stage";
+import { useArrivals, useStrip, useStripRoom } from "./standing";
 
 export type ShellProps = {
   app: AppId;
@@ -176,10 +168,7 @@ export function Shell({
     else void router.navigate(placeAt(router, to));
   };
 
-  const pressed = usePressed();
-  const awaited = useRef<() => void>(undefined);
-  useEffect(() => () => awaited.current?.(), []);
-  const arrivals = useRef(0);
+  const arrivals = useArrivals(root, main, () => setSaid(""), setSaid);
   const name = useCallback(
     (title: string) => {
       document.title = `${title} · ${APP_NAMES[app]}`;
@@ -193,22 +182,7 @@ export function Shell({
     setQuiet,
     arrive(title, heading) {
       name(title);
-      setSaid("");
-      // The first page of all takes nothing: the browser reads it from its start.
-      if (!arrivals.current++) return;
-      const { direction } = (router.history as ShellHistory).lastMove();
-      if (direction !== "back") main.current?.scrollTo({ top: 0 });
-      const last = pressed.on(router.state.location.publicHref);
-      const back =
-        direction === "back" && last && root.current
-          ? findPressed(root.current, last)
-          : undefined;
-      // A heading that takes the focus is read. Elsewhere the name has to be said.
-      (back ?? heading)?.focus({ preventScroll: true });
-      if (back || !heading) setSaid(title);
-      awaited.current?.();
-      if (direction === "back" && last && !back && root.current)
-        awaited.current = whenDrawn(root.current, last);
+      arrivals.arrive(title, heading);
     },
   }));
 
@@ -267,8 +241,7 @@ export function Shell({
             data-wing={three ? wing : undefined}
             data-strip={(strip.shown && !side) || undefined}
             onClickCapture={(event) => {
-              const last = pressedOn(event.target);
-              if (last) pressed.keep(router.state.location.publicHref, last);
+              arrivals.press(event.target);
             }}
           >
             <Button
@@ -374,23 +347,6 @@ export function Shell({
   );
 }
 
-/** Gives the focus to what was pressed once a page that was still loading has drawn it, unless
- * the person has gone on by then. Answers how to stop waiting. */
-function whenDrawn(root: Element, last: Pressed) {
-  const from = document.activeElement;
-  const drawn = new MutationObserver(() => {
-    const now = document.activeElement;
-    const back = findPressed(root, last);
-    if (now !== from && now !== document.body) drawn.disconnect();
-    else if (back) {
-      drawn.disconnect();
-      back.focus({ preventScroll: true });
-    }
-  });
-  drawn.observe(root, { childList: true, subtree: true });
-  return () => drawn.disconnect();
-}
-
 /** Which of the four holds this page. */
 function placeInBar(
   pathname: string,
@@ -400,20 +356,6 @@ function placeInBar(
   if (front(pathname) === front(next)) return "next";
   if (here?.id === main.id) return "main";
   if (training && here?.group === "training") return "training";
-}
-
-/** What was pressed last on each page, so that Back finds it again. */
-function usePressed() {
-  const [kept] = useState(() => new Map<string, Pressed>());
-  return {
-    keep(page: string, pressed: Pressed) {
-      kept.delete(page);
-      kept.set(page, pressed);
-      const [oldest] = kept.keys();
-      if (kept.size > 50 && oldest !== undefined) kept.delete(oldest);
-    },
-    on: (page: string) => kept.get(page),
-  };
 }
 
 const FIELDS =
@@ -455,31 +397,6 @@ function useKeys(phone: boolean) {
       page.style.removeProperty("--screen");
     };
   }, [phone]);
-}
-
-/** The strip stays until it has said that the signal is back. */
-function useStrip(on: boolean) {
-  const [shown, setShown] = useState(!on);
-  if (!on && !shown) setShown(true);
-  return { shown, left: useCallback(() => setShown(false), []) };
-}
-
-/** On a phone the header and the strip are one: `--head` grows by it. */
-function useStripRoom(root: RefObject<HTMLElement | null>, shown: boolean) {
-  useLayoutEffect(() => {
-    const shell = root.current;
-    const strip = shown && shell?.querySelector<HTMLElement>(".shell-signal");
-    if (!shell || !strip) return;
-    const observer = new ResizeObserver(() =>
-      shell.style.setProperty("--strip", `${strip.offsetHeight}px`),
-    );
-    shell.style.setProperty("--strip", `${strip.offsetHeight}px`);
-    observer.observe(strip);
-    return () => {
-      observer.disconnect();
-      shell.style.removeProperty("--strip");
-    };
-  }, [root, shown]);
 }
 
 /** Beside the page stands what it touches, over it a task, or nothing: then the page has all the room. */
