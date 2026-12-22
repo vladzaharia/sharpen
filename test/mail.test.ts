@@ -23,7 +23,7 @@ describe("renderMail", () => {
     const notLinked = renderMail({ kind: "not-linked", link });
     expect(notLinked.subject).toBe("This email isn’t on a Sharpen account");
     expect(notLinked.text).toBe(
-      `Someone asked to sign in to Sharpen with this email. It isn’t on a Sharpen account.\n\nTo add it to yours, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`,
+      `This email isn’t on a Sharpen account.\n\nSomeone asked to sign in to Sharpen with this email.\n\nTo add it to your account, open this link and sign in with Discord:\n${link}\n\nThe link works once, for 10 minutes, where you asked for it.\n\nIf you didn’t ask, ignore this email.`,
     );
     const add = renderMail({ kind: "add", code: "654321", link });
     expect(add.subject).toBe("Add this email to Sharpen");
@@ -33,7 +33,15 @@ describe("renderMail", () => {
     const removed = renderMail({ kind: "removed" });
     expect(removed.subject).toBe("Email removed from Sharpen");
     expect(removed.text).toBe(
-      "This email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check My profile.",
+      "Email removed.\n\nThis email can no longer sign in to your Sharpen account.\n\nIf you didn’t remove it, sign in with Discord and check Sign-in methods in your account.",
+    );
+  });
+
+  it("tells an app how to add the email without a link or a code", () => {
+    const { subject, text } = renderMail({ kind: "not-linked-in-app" });
+    expect(subject).toBe("This email isn’t on a Sharpen account");
+    expect(text).toBe(
+      "This email isn’t on a Sharpen account.\n\nTo add it:\n\n1. Go back to the app and sign in with Discord.\n2. Open My account, then Account.\n3. Under Sign-in methods, add this email.\n\nIf you didn’t ask, ignore this email.",
     );
   });
 
@@ -53,33 +61,74 @@ describe("renderMail", () => {
     expect(html).not.toContain("Or sign in with this link");
   });
 
-  it("puts the code and the link once each in the HTML, with no images or other URLs", () => {
-    for (const mail of [
-      { kind: "sign-in", code: "123456", link },
-      { kind: "app-sign-in", app: "player", code: "012345", link },
-      { kind: "app-sign-in", app: "gameday", code: "012345", link },
-      { kind: "not-linked", link },
-      { kind: "add", code: "123456", link },
-      { kind: "removed" },
-    ] as const) {
-      const { html } = renderMail(mail);
-      expect(html).not.toContain("<img");
-      expect(html).not.toContain("<table");
-      expect(html).not.toContain("<script");
-      if (
-        mail.kind === "sign-in" ||
-        mail.kind === "app-sign-in" ||
-        mail.kind === "add"
-      ) {
-        expect(count(html, mail.code)).toBe(1);
-        expect(html).toContain(
-          '<p style="font: 600 28px/1.2 ui-monospace, monospace; letter-spacing: 4px">',
-        );
+  const every = [
+    { kind: "sign-in", code: "48291736", link },
+    { kind: "app-sign-in", app: "player", code: "48291736", link },
+    { kind: "app-sign-in", app: "gameday", code: "48291736", link },
+    { kind: "app-sign-in", app: null, code: "48291736", link },
+    { kind: "not-linked", link },
+    { kind: "not-linked-in-app" },
+    { kind: "add", code: "48291736", link },
+    { kind: "removed" },
+  ] as const;
+  /** What is read or copied from the HTML: no tags, nothing put where a tag was. */
+  const words = (html: string) =>
+    html.slice(html.indexOf("<table")).replace(/<[^>]+>/g, "");
+
+  it("shows the code as one number, once, and in the inbox line", () => {
+    for (const mail of every) {
+      const { html, text } = renderMail(mail);
+      if (!("code" in mail)) {
+        expect(html).not.toContain("Your code is");
+        expect(text).not.toMatch(/\d{8}/);
+        continue;
       }
+      expect(count(words(html), mail.code)).toBe(1);
+      expect(html).toContain(`mso-hide:all">Your code is ${mail.code}.`);
+      expect(text.startsWith(`Your code is ${mail.code}.\n\n`)).toBe(true);
+    }
+  });
+
+  it("holds the link once and asks for nothing else from anywhere", () => {
+    for (const mail of every) {
+      const { html } = renderMail(mail);
+      expect(html).not.toMatch(/<(?:img|script|link|svg|iframe|form)\b/);
+      expect(html).not.toMatch(/url\(|@import|@font-face| src=/);
       if ("link" in mail) {
         expect(count(html, `href="${link}"`)).toBe(1);
         expect(html.match(/https?:\/\/[^\s"<]+/g)).toEqual([link]);
-      } else expect(html).not.toMatch(/https?:\/\//);
+      } else {
+        expect(html).not.toContain("<a ");
+        expect(html).not.toMatch(/https?:\/\//);
+      }
+    }
+  });
+
+  it("says the same in the plain text as in the HTML", () => {
+    for (const mail of every) {
+      const { html, text } = renderMail(mail);
+      const shown = words(html).replaceAll("&nbsp;", " ");
+      for (const line of text.split("\n")) {
+        // An address, and the words that lead to one, are a button there.
+        if (!line || line === link || line.endsWith("link:")) continue;
+        if (line.endsWith("sign in with Discord:")) continue;
+        if (line.startsWith("Your code is ")) continue;
+        expect(shown).toContain(line.replace(/^\d\. /, "").replace(/\.$/, ""));
+      }
+    }
+  });
+
+  it("is whole without its style element", () => {
+    for (const mail of every) {
+      const { html } = renderMail(mail);
+      const body = html.slice(html.indexOf("<body"));
+      expect(body).toMatch(/^<body [^>]*background-color:#ffffff/);
+      for (const [tag] of body.matchAll(/<(?:p|h1|a) [^>]*>/g)) {
+        // A paragraph that only holds a link takes its letters from it.
+        if (tag === '<p style="margin:8px 0 0">') continue;
+        expect(tag).toMatch(/font:\d+ \d+px/);
+        expect(tag).toMatch(/[;"]color:#/);
+      }
     }
   });
 
@@ -90,7 +139,7 @@ describe("renderMail", () => {
       link: `${link}&a="1"`,
     });
     expect(html).not.toContain("<b>");
-    expect(html).toContain("&lt;b&gt;");
+    expect(html).toContain("Your code is &lt;b&gt;.");
     expect(html).toContain("&amp;a=&quot;1&quot;");
   });
 });
