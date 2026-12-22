@@ -88,13 +88,14 @@ export function Clear() {
   );
 }
 
-function IceNear() {
+/** Without its name where the pane around it already says it. */
+export function IceNear({ named = true }: { named?: boolean }) {
   const { data, now } = useHome();
   const scope = useWorkspace();
   const open = data.availableIce?.filter(({ startsAt }) => startsAt > now);
   if (!moduleOn(scope, "stick-puck") || !open?.length) return null;
   return (
-    <Group name="Ice near you">
+    <Group name={named ? "Ice near you" : undefined}>
       <RowList label="Ice near you" cells={{ fact: true }}>
         {open.map((one) => (
           <ListRow
