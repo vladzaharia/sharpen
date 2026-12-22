@@ -104,6 +104,10 @@
   }
   .gd-duty-who > .pending {
     margin: 0;
+    /* The mark is no taller than the name that replaces it. */
+    block-size: 1.5rem;
+    min-block-size: 0;
+    padding-block: 0;
   }
   .gd-duty[data-pending] .gd-duty-name {
     color: var(--muted);

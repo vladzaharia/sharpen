@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { openTeams } from "../account-controls.mjs";
-import { fixtureMedia } from "../browser-media.mjs";
+import { backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
   guildId,
@@ -319,7 +319,7 @@ export default async function ({ browser, origin, output }) {
         .getAttribute("aria-pressed"),
       "true",
     );
-    assert.match(await page.locator(".header-team").textContent(), /Blue Team/);
+    await page.getByRole("banner").getByText("Blue Team").waitFor();
     assert.match(
       await page.getByRole("combobox", { name: "Season" }).textContent(),
       /Fall 2026/,
@@ -340,7 +340,7 @@ export default async function ({ browser, origin, output }) {
     await page.getByRole("button", { name: /^(Share|Update) room$/ }).count(),
     0,
   );
-  await page.getByRole("link", { name: "Back to Games" }).click();
+  await backTo(page, "Games").click();
   await assertFilters();
   await venue.and(page.locator(":focus")).waitFor();
   for (const back of ["browser", "header"]) {
@@ -350,17 +350,9 @@ export default async function ({ browser, origin, output }) {
     assert.equal(new URL(page.url()).searchParams.get("origin"), "games");
     if (back === "browser") await page.goBack();
     else {
+      // A reload keeps the way back to the filtered list.
       await page.reload();
-      const link = page.getByRole("link", {
-        name: "Back to Games",
-        exact: true,
-      });
-      await link.waitFor();
-      assert.equal(
-        new URL(await link.getAttribute("href"), origin).href,
-        filtered.href,
-      );
-      await link.click();
+      await backTo(page, "Games").click();
     }
     await assertFilters();
     await page.waitForFunction(() =>
@@ -382,9 +374,8 @@ export default async function ({ browser, origin, output }) {
   await page.locator(".player-teams").first().click();
   await page.waitForURL(/\/apps\/player\/games\/u1/);
   await page.getByText("This game is no longer available.").waitFor();
-  const backToList = page
-    .locator(".app-header")
-    .getByRole("link", { name: "Back to Games" });
+  // The empty page offers its own way back, at every width.
+  const backToList = page.getByRole("link", { name: "Back to Games" });
   assert.equal(
     new URL(await backToList.getAttribute("href"), origin).searchParams.get(
       "team",

@@ -1,10 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Bell } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   ALERT_NOT_SAVED,
   ALERTS_TITLE,
-  alertsLabel,
   DISC_ADD,
   DISC_DISMISS,
   LEAGUE_DECIDING,
@@ -29,6 +27,7 @@ import type { Game, Payload } from "./ops";
 import { Alert } from "./parts";
 import { ReviewButtons, ReviewSheet } from "./review-form";
 import type { GameStep } from "./steps";
+import { RallyTells } from "./tells";
 
 type LineupAlertData = Game["alerts"][number];
 
@@ -111,13 +110,13 @@ export function useGameAlerts({
     needs.shown.filter(({ done }) => done === null).length +
     later.filter((alert) => game.alerts.some((item) => item.id === alert.id))
       .length;
-  const bell = count > 0 && (
-    <Button variant="quiet" data-tour="gd-alerts" onClick={() => setOpen(true)}>
-      <Bell size={16} aria-hidden />
-      {count}
-      <span>{alertsLabel(count).slice(String(count).length)}</span>
-    </Button>
-  );
+  const tell = useContext(RallyTells);
+  useLayoutEffect(() => {
+    tell({
+      alerts: count ? { count, open: () => setOpen(true) } : undefined,
+    });
+    return () => tell({ alerts: undefined });
+  }, [count, tell]);
   const sheet = open && (
     <Sheet title={ALERTS_TITLE} onClose={() => setOpen(false)}>
       <ul className="alert-list gd-alert-sheet">
@@ -212,7 +211,6 @@ export function useGameAlerts({
     />
   );
   return {
-    bell,
     sheet:
       sheet || form ? (
         <>

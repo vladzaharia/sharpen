@@ -9,9 +9,11 @@ export function offlineList(
   app: OfflineApp,
   bundle: Output,
   publicDir: string,
+  pages?: WorkerConfig["pages"],
 ): WorkerConfig & { bytes: number; mediaBytes: number };
 export function bundleWorker(
   config: WorkerConfig,
   options?: { retire?: boolean },
 ): Promise<string>;
 export function offlineWorkers(): Plugin;
+export function idleWorkers(): Plugin;

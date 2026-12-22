@@ -456,24 +456,23 @@ export async function rally({
       await coach(page).waitFor({ state: "detached" });
 
       if (width === 320 && scale === 200) {
-        // The off-day board keeps every destination on two rows below the tour.
+        // The bar keeps each of its places, and the way to the rest, within reach.
         for (const size of [
           { width, height },
           { width: 360, height: 320 },
         ]) {
           await page.setViewportSize(size);
           await page.evaluate(() => document.fonts.ready);
-          const links = await page
-            .locator(".app-nav > a")
-            .evaluateAll((nodes) =>
-              nodes.map((a) => {
+          const bar = page.getByRole("navigation", { name: "Places" });
+          await bar.getByRole("button", { name: "Everything" }).waitFor();
+          const places = await bar.evaluate((nav) =>
+            [...nav.querySelectorAll("a, button")]
+              .filter((a) => a.checkVisibility())
+              .map((a) => {
                 const rect = a.getBoundingClientRect();
-                const label = a.querySelector("span").getBoundingClientRect();
                 return {
-                  text: a.querySelector("span").textContent.split(",")[0],
-                  top: rect.top,
-                  left: label.left,
-                  right: label.right,
+                  left: rect.left,
+                  right: rect.right,
                   reachable: a.contains(
                     document.elementFromPoint(
                       rect.x + rect.width / 2,
@@ -482,17 +481,12 @@ export async function rally({
                   ),
                 };
               }),
-            );
-          assert.deepEqual(
-            links.map((link) => link.text),
-            ["Game day", "Calendar", "Players", "Hone", "Subs", "Settings"],
           );
-          assert.equal(new Set(links.map((link) => link.top)).size, 2);
-          for (const [i, link] of links.entries()) {
-            assert.ok(link.reachable);
-            const previous = links[i - 1];
-            if (previous?.top === link.top)
-              assert.ok(link.left - previous.right >= 8);
+          assert.ok(places.length >= 3);
+          for (const [i, place] of places.entries()) {
+            assert.ok(place.reachable);
+            assert.ok(place.left >= 0 && place.right <= size.width);
+            if (i) assert.ok(place.left >= places[i - 1].right - 0.5);
           }
         }
         await page.setViewportSize({ width, height });

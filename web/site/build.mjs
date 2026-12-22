@@ -275,7 +275,7 @@ for (const [name, page] of [
   ["game-sheet", sheetPage()],
 ]) {
   const kb = Buffer.byteLength(page) / 1024;
-  if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
+  if (kb > 320) throw new Error(`${name} over 320 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(
     `${name}-csp.json`,

@@ -17,58 +17,90 @@
   :root[data-native="iOS"][data-sharpen-keyboard-frame] {
     /* biome-ignore lint/complexity/noImportantStyles: WebKit's stale visual height is set inline. */
     --layer-height: calc(100dvh / var(--sharpen-keyboard-scale, 1)) !important;
+    --docked-keyboard: 1;
     /* A zoomed page still needs its real pan offset. */
     &:not([data-sharpen-keyboard-zoomed]) body {
       --layer-top: 0px;
-      --docked-keyboard: 1;
     }
     /* Rewrapping a draft can scroll inside the textarea. Anchoring the
        panel to that text can move the whole field behind the keyboard. */
     & :is(.modal, .sheet):has(textarea:focus) {
       overflow-anchor: none;
     }
-  }
-
-  /* A multiline draft needs room for its text and the keyboard. On a
-     short editing sheet, let the title and actions scroll with it. The
-     fixed minimum accounts for action targets even at the smallest type. */
-  @container layer-screen (height < max(16rem, 224px)) {
-    /* Leave the same clearance at both ends, even at large text sizes. */
-    :root[data-native="iOS"] .layer-body textarea {
-      max-block-size: calc(100cqh - 24px);
-    }
-    /* In a short sheet, use any extra room for the message. Reserve
-       two lines for its label and spacing, plus the measured actions. */
-    :root[data-native="iOS"][data-sharpen-keyboard-frame]
-      .sheet[data-scrollable]
-      .layer-body
-      textarea {
-      min-block-size: max(
-        var(--control-height),
-        100cqh -
-        var(--layer-foot) -
-        2lh -
-        var(--space-sm)
+    /* A receipt gets one level line above the draft, kept free while there
+       is none, so its arrival never moves or covers what is being typed. */
+    & :is(.modal-viewport, .sheet-viewport):has(textarea) {
+      --lane: 48px;
+      align-items: flex-end;
+      padding: 0;
+      padding-block-start: max(
+        var(--lane),
+        clamp(var(--screen) * 0.08, 66px, var(--screen) * 0.16)
       );
     }
-    :root[data-native="iOS"]
-      :is(.modal, .sheet)[data-scrollable]:has(textarea) {
-      scroll-padding-block: 12px;
-    }
-    :root[data-native="iOS"]
-      :is(.modal, .sheet)[data-scrollable]:has(textarea)
-      > :is(.layer-heading, .layer-footer) {
-      position: static;
+    &:has(.layer-body textarea) .toast {
+      --cut: 0deg;
+      --tan: 0;
+      padding: 0;
+      & > .toast-line {
+        min-block-size: 44px;
+        padding-block: 0;
+        font-size: min(var(--t-body), 20px);
+      }
+      & .toast-title {
+        max-block-size: 44px;
+        padding-block: 0;
+        overflow-wrap: break-word;
+      }
     }
   }
-  /* A small editing area can fit the audience, two lines and actions.
-     Leave the larger scrolling editor in place for accessibility sizes. */
-  @container layer-screen (width <= 600px) and (
-    9rem <= height < 224px
-  ) and style(--docked-keyboard: 1) {
-    :root[data-native="iOS"] .layer-body textarea {
-      --draft-room: calc(100cqh - var(--layer-foot) - 2 * var(--space-sm));
-      max-block-size: max(2lh + 14px, var(--draft-room) - 1lh - 12px);
+
+  /* A draft in a short window. The field is sized by what the layer leaves it:
+     the room between a pinned title and the actions, or the whole panel where
+     that would be too little and all of it scrolls. Its label stays above it
+     as long as one line still fits below. */
+  @container layer-screen (height < max(29rem, 464px)) {
+    :root[data-native="iOS"] :is(.modal, .sheet):has(textarea) {
+      --draft-room: calc(
+        100cqh -
+        var(--layer-head, 0px) -
+        var(--layer-foot, 0px) -
+        var(--receipt, 0px)
+      );
+      /* One line in the field, and what the focus ring needs around it. */
+      --draft-line: max(var(--control-height), 1lh + 12px);
+      --draft-start: clamp(
+        6px,
+        var(--draft-room) -
+        var(--draft-line) -
+        6px,
+        1lh +
+        12px
+      );
+      &[data-unpinned] {
+        --draft-room: 100cqh;
+        --draft-beside: 0px;
+      }
+      &,
+      & > .layer-body {
+        scroll-padding-block: var(--draft-start) 6px;
+      }
+      & > .layer-body {
+        padding-block-end: 8px;
+      }
+      & textarea {
+        --draft-fit: calc(var(--draft-room) - var(--draft-start) - 6px);
+        min-block-size: min(var(--control-height), 100cqh - 12px);
+        /* What stands beside the draft gives way before its second line. */
+        max-block-size: max(
+          var(--draft-line),
+          min(
+            var(--draft-fit),
+            max(2lh + 12px, var(--draft-fit) - var(--draft-beside, 0px))
+          )
+        );
+        padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
+      }
     }
   }
   /* Some landscape keyboards leave barely one control's height after
@@ -84,7 +116,6 @@
         --control-height: min(var(--target), var(--layer-height) - 12px);
       }
       & .toast-viewport {
-        --toast-size: calc(var(--layer-height) - 12px);
         --edge: max(var(--space-sm), env(safe-area-inset-left));
         inset-inline: var(--edge) auto;
         inline-size: calc(var(--receipt-column) - var(--edge) - 8px);
@@ -94,6 +125,11 @@
         --top-space: env(safe-area-inset-top);
         padding: 0 max(var(--space-sm), env(safe-area-inset-right))
           env(safe-area-inset-bottom) var(--receipt-column);
+      }
+      /* A slope would cut the actions of a panel this low. */
+      & :is(.modal, .sheet) {
+        --cut: 0deg;
+        --tan: 0;
       }
       /* A 34rem modal with two 13rem gutters can stay centered. Yield
          the opposite gutter first when the user enlarges text. */
@@ -111,48 +147,23 @@
         & .sheet-viewport {
           padding-inline-end: max(16px, env(safe-area-inset-right));
         }
+        /* There is height here for all the words of a narrow receipt. */
+        & .toast > .toast-line {
+          padding-inline: 12px 14px;
+        }
+        & .toast .toast-title {
+          max-block-size: none;
+        }
         /* Keep each time together when it fits. A visitor in another zone
            can still see their clock on the next line at larger sizes. */
         & .gd-context-clock > .calendar-visitor {
           display: inline-block;
           margin-inline-start: var(--space-md);
         }
-        /* A change in type also changes the actions. Basing this field on
-           the observed footer or scroll state would resize the observed
-           body again. Each bar has 6px padding per side and a 1px rule. */
-        & .layer-body:has(.gd-cancel-game) textarea {
-          --draft-bar: round(up, var(--control-height) + 13px, 1px);
-          min-block-size: var(--control-height);
-          max-block-size: max(
-            2lh +
-            14px,
-            100cqh -
-            2 *
-            var(--draft-bar) -
-            6.5rem
-          );
-          /* Below the space for the game, two lines and both bars, let
-             the title scroll away. Allow for fixed targets at small type. */
-          @container layer-screen (height < max(13rem, 150px + 8rem)) {
-            min-block-size: max(
-              var(--control-height),
-              100cqh -
-              var(--draft-bar) -
-              2lh -
-              var(--space-sm)
-            );
-          }
+        /* The game being announced stays above its draft. */
+        & .sheet:has(.gd-cancel-game):not([data-unpinned]) {
+          --draft-beside: 4.25rem;
         }
-      }
-      /* Keep a label above the draft whenever a full line still fits.
-         At larger sizes it scrolls away, keeping the active line in view. */
-      & :is(.modal, .sheet):has(textarea) {
-        --draft-line: max(var(--control-height), 1lh + 14px);
-        --draft-start: clamp(6px, 100cqh - var(--draft-line) - 6px, 1lh + 12px);
-        scroll-padding-block: var(--draft-start) 6px;
-      }
-      & .layer-body textarea {
-        max-block-size: calc(100cqh - var(--draft-start) - 6px);
       }
       & .layer-footer {
         padding-block: 6px;
@@ -169,7 +180,6 @@
     .layer-body textarea {
       line-height: clamp(1em, 100cqh - 26px, var(--leading) * 1em);
     }
-    .layer-body textarea,
     .layer-footer .button {
       padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
     }
@@ -177,7 +187,7 @@
   :root[data-native="iOS"] .player-ice__summary .player-count {
     min-inline-size: 0;
   }
-  :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
+  :root:has(.shell-shell:is([data-app="player"], [data-app="gameday"])) {
     --sharpen-adaptive-edges: 1;
   }
   :root[data-sharpen-rail] {

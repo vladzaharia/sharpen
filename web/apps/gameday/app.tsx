@@ -110,6 +110,13 @@ export function RallyFrame() {
       entries={entries}
       bar={bar}
       teams={new Map()}
+      notices={
+        told.alerts && {
+          count: told.alerts.count,
+          onPress: told.alerts.open,
+          "data-tour": "gd-alerts",
+        }
+      }
       viewer={{ name: identity?.name, number: identity?.number }}
       where={
         named && {

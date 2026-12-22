@@ -78,7 +78,7 @@ export async function run(h, size) {
       s.games = [h.lineupGame({ eligibility, reviews, reviewDates: dates })];
     });
     await t.page.goto(`${url("/g1")}&tab=lineup`);
-    await t.page.getByRole("button", { name: /^3 alerts$/ }).click();
+    await t.page.getByRole("button", { name: /^Notices, 3 new$/ }).click();
     const sheet = t.page.getByRole("dialog", { name: "Alerts" });
     await sheet.getByText("Below the league minimum").waitFor();
     await shot(t, "elig-alerts-sheet");
