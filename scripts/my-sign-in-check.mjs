@@ -343,7 +343,7 @@ export async function checkMySignIn(page, state, { surface, open }) {
     state.hold = null;
     release();
     await dialog.waitFor({ state: "hidden" });
-    await page.getByText("Email added.", { exact: true }).waitFor();
+    await page.getByText("Email linked.", { exact: true }).waitFor();
     assert.equal(state.writes.length, sent + 1);
     await panel().getByText("skater@example.com", { exact: true }).waitFor();
     const remove = panel().getByRole("button", {

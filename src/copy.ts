@@ -1823,7 +1823,7 @@ export const METHODS_WHO_SEES =
 export const ADD_EMAIL = "Add email";
 export const SEND_CODE = "Send code";
 export const SEND_AGAIN = "Send again";
-export const EMAIL_ADDED = "Email added.";
+export const EMAIL_LINKED = "Email linked.";
 export const REMOVE_EMAIL_TITLE = "Remove email?";
 export const removeEmailBody = (address: string) =>
   `${address} can no longer sign in.`;

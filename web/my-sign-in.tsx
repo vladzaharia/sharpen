@@ -16,7 +16,7 @@ import {
   CODE_SENT_AFTER,
   CODE_SENT_BEFORE,
   CONTINUE,
-  EMAIL_ADDED,
+  EMAIL_LINKED,
   EMAIL_LABEL,
   EMAIL_REMOVED,
   LINK_CANCEL,
@@ -407,7 +407,7 @@ export function AddEmail({
       post("/api/account/email/verify", "", csrf, { request: id, code }),
     onSuccess: async () => {
       onClose();
-      toast(EMAIL_ADDED);
+      toast(EMAIL_LINKED);
       await client.invalidateQueries({ queryKey: ACCOUNT_METHODS_KEY });
     },
   });
