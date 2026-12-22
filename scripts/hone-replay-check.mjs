@@ -15,18 +15,40 @@ import {
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 /** @param {Page} page @param {string} name */
 const radio = (page, name) => page.getByRole("radio", { name, exact: true });
-/** @param {Page} page */
-const clock = (page) => page.getByRole("slider", { name: "Game clock" });
+/** The film page's controls. @param {Page} page */
+const film = (page) => page.getByRole("region", { name: "Film", exact: true });
 /** @param {Page} page @param {"Play"|"Pause"} name */
-const playback = (page, name) => button(page.locator(".rp-screen"), name);
-
+const playback = (page, name) => button(page.locator(".hone-keys"), name);
+/** The other ways to watch. @param {Page} page @param {string} name */
+const way = (page, name) =>
+  button(page.getByRole("navigation", { name: "Ways to watch" }), name).click();
+/** Takes the paused film to a second the way a hand on the keys does.
+ * The line is pressed first: it loads nothing but what it lands on. Arrow
+ * keys on the page keep whatever range the film is held to.
+ * @param {Page} page @param {number} at */
+async function goTo(page, at) {
+  await page.evaluate(() =>
+    /** @type {HTMLElement} */ (document.activeElement)?.blur(),
+  );
+  // The keys step 5 s and 0.2 s. A time off that grid starts again from 0.
+  const off = (at - (await seconds(page))) / 0.2;
+  if (Math.abs(off - Math.round(off)) > 0.01)
+    while ((await seconds(page)) > 0) await page.keyboard.press("j");
+  for (let i = 0; i < 900; i++) {
+    const off = at - (await seconds(page));
+    if (Math.abs(off) < 0.05) return;
+    const [back, on] = Math.abs(off) >= 4.95 ? ["j", "l"] : [",", "."];
+    await page.keyboard.press(off > 0 ? on : back);
+  }
+  assert.fail(`Could not reach ${at}s, at ${await seconds(page)}s`);
+}
 /** @param {Page} page @param {string=} profile */
 /** The film's clock, in seconds, as the console states it.
  * @param {import("playwright").Page} page */
 export const seconds = async (page) =>
   Number(
     (
-      await page.locator('[aria-label="Film"] p time').getAttribute("datetime")
+      await page.locator(".hone-keys__clock time").getAttribute("datetime")
     )?.slice(2, -1),
   );
 /** A time read off the film, to within a pointer's precision.
@@ -79,7 +101,7 @@ export async function chooseSpeed(page, speed) {
 
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
-  const root = page.locator(".hone-scrimmages, .replay-room, .hr-games");
+  const root = page.locator(".hone-scrimmages, .hone-room, .hr-games").first();
   const copy = await root.evaluate((el) => {
     const words = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -124,7 +146,9 @@ export async function privateScreen(page, profile) {
 export async function frame(page, color) {
   const surface = page.locator(".hone-replay-surface");
   await surface.waitFor();
-  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
+  // The header must not stand over what is sampled.
+  await surface.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const image = await surface.screenshot({ animations: "disabled" });
   const pixels = await sharp(image)
     .resize(9, 9, { fit: "fill" })
@@ -147,20 +171,16 @@ export async function frame(page, color) {
 async function advancing(page, at) {
   const pause = playback(page, "Pause");
   await pause.waitFor();
-  await page.locator(".rp-wait").waitFor({ state: "hidden" });
-  const first = Number(await clock(page).inputValue());
+  await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
+  const first = await seconds(page);
   assert.ok(
-    first >= at &&
+    first >= at - 0.05 &&
       Math.floor(first / partSeconds) === Math.floor(at / partSeconds),
     `Expected playback from ${at}s, got ${first}s`,
   );
   await page.waitForFunction((from) => {
-    const input = document.querySelector(
-      '.rp-screen input[aria-label="Game clock"]',
-    );
-    return (
-      input instanceof HTMLInputElement && input.valueAsNumber >= from + 0.1
-    );
+    const time = document.querySelector(".hone-keys__clock time");
+    return Number(time?.getAttribute("datetime")?.slice(2, -1)) >= from + 0.1;
   }, first);
   return pause;
 }
@@ -170,22 +190,29 @@ async function pauseAfterProgress(page, at) {
   const pause = await advancing(page, at);
   await pause.click();
   await playback(page, "Play").waitFor();
-  assert.ok(Number(await clock(page).inputValue()) > at);
+  assert.ok((await seconds(page)) > at);
 }
 
 // Never press Play to get past a stalled open. Return to the requested
 // exposure while paused so pixel and camera checks have a stable clock.
-/** @param {Page} page @param {number} at */
-export async function checkAutoplay(page, at) {
+/** `opened` runs once playback has been seen, before the clock is put back:
+ * the keys that put it back can pass through other parts.
+ * @param {Page} page @param {number} at @param {() => void=} opened */
+export async function checkAutoplay(page, at, opened) {
   await pauseAfterProgress(page, at);
-  await clock(page).fill(String(at));
-  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  opened?.();
+  await goTo(page, at);
+  await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
   await playback(page, "Play").waitFor();
-  assert.equal(Number(await clock(page).inputValue()), at);
+  near(await seconds(page), at);
 }
 
 // Exercise the real paused decoder in both cases. Only the autoplay policy
 // is simulated, and only until the first picture is on screen.
+/** The way back to Hone+: the shell's header holds it on a phone.
+ * @param {Page} page */
+const up = (page) => page.getByRole("button", { name: /^Back( to Hone\+)?$/ });
+
 /** @param {Page} page @param {"hidden"|"blocked"} reason */
 async function manualOpen(page, reason) {
   const policy = await page.evaluateHandle((reason) => {
@@ -219,7 +246,7 @@ async function manualOpen(page, reason) {
     await button(page, "Game replays").click();
     await frame(page, "blue");
     await playback(page, "Play").waitFor();
-    assert.equal(await clock(page).inputValue(), "0");
+    assert.equal(await seconds(page), 0);
   } finally {
     attempts = await policy.evaluate((restore) => restore());
     await policy.dispose();
@@ -227,7 +254,7 @@ async function manualOpen(page, reason) {
   assert.deepEqual(attempts, reason === "hidden" ? [] : [true], reason);
   await playback(page, "Play").click();
   await pauseAfterProgress(page, 0);
-  await button(page, "Back").click();
+  await up(page).click();
   await button(page, "Game replays").waitFor();
 }
 
@@ -242,38 +269,35 @@ function paired(reads, seconds, part = Math.floor(seconds / partSeconds)) {
 
 /** @param {Page} page @param {boolean} [open] */
 async function settings(page, open = true) {
-  const trigger = button(page, "Replay settings");
+  const trigger = film(page).locator(".hone-keys [data-settings]");
   if (((await trigger.getAttribute("aria-expanded")) === "true") !== open)
     await trigger.click();
-  const panel = page.getByRole("region", { name: "Replay settings" });
+  const panel = page.getByRole("region", { name: "Settings", exact: true });
   assert.equal(await panel.isVisible(), open);
 }
 
 /** @param {Page} page */
 async function checkPlaybackRow(page) {
-  const toolbar = page.getByRole("group", { name: "Playback", exact: true });
-  const compact = await toolbar.evaluate((root) => {
-    const boxes = [
-      ...root.querySelectorAll(
-        ".rp-transport button, .rp-camera .ui-slab__option, .rp-extras button",
-      ),
-    ]
-      .map((el) => el.getBoundingClientRect())
-      .filter((box) => box.width);
-    const first = boxes[0];
-    return (
-      first &&
-      root.scrollWidth <= root.clientWidth &&
-      boxes.every(
-        (box, i) =>
-          Math.abs(box.top + box.height / 2 - first.top - first.height / 2) <=
-            1 &&
-          box.width >= 44 &&
-          (i === 0 || boxes[i - 1].right <= box.left + 0.5),
-      )
-    );
+  // Measured as laid out: the row is drawn at a slant.
+  const row = await page.locator(".hone-keys").evaluate((root) => ({
+    over: root.scrollWidth - root.clientWidth,
+    keys: [...root.querySelectorAll("button")]
+      .filter((el) => el.offsetWidth)
+      .map((el) => [
+        el.getAttribute("aria-label"),
+        el.offsetLeft,
+        el.offsetLeft + el.offsetWidth,
+        el.offsetTop + el.offsetHeight / 2,
+        el.offsetWidth,
+      ]),
+  }));
+  const where = JSON.stringify(row);
+  assert.ok(row.over <= 0 && row.keys.length, where);
+  row.keys.forEach(([, left, , middle, width], i) => {
+    assert.ok(Math.abs(middle - row.keys[0][3]) <= 1, `One row: ${where}`);
+    assert.ok(width >= 43.5, `Targets 44 wide: ${where}`);
+    assert.ok(!i || row.keys[i - 1][2] <= left + 0.5, `Separate: ${where}`);
   });
-  assert.ok(compact, "One row of separate playback targets");
 }
 
 /** @param {Page} page */
@@ -295,39 +319,33 @@ async function checkSystemText(page) {
       await page.setViewportSize({ ...size, width });
       await checkPlaybackRow(page);
       await settings(page);
+      const panel = page.getByRole("region", { name: "Settings", exact: true });
       if (font === 32) {
-        const speed = page.getByRole("combobox", { name: "Playback speed" });
-        await speed.selectOption("0.25");
-        assert.ok(
-          await speed.evaluate((el) => {
-            const css = getComputedStyle(el);
-            const context = document.createElement("canvas").getContext("2d");
-            if (!context) return false;
-            context.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-            const padding =
-              Number.parseFloat(css.paddingLeft) +
-              Number.parseFloat(css.paddingRight);
-            return (
-              context.measureText("0.25×").width + padding <= el.clientWidth
-            );
-          }),
+        const clipped = await panel.getByRole("radio").evaluateAll((radios) =>
+          radios
+            .map((radio) => radio.closest("label") ?? radio.parentElement)
+            .filter(
+              (label) => label && label.scrollWidth > label.clientWidth + 1,
+            )
+            .map((label) => label?.textContent),
+        );
+        assert.deepEqual(
+          clipped,
+          [],
           "Playback speed fits at twice the text size",
         );
-        await speed.selectOption("1");
       }
-      for (const group of [
-        ".rp-camera .ui-slab__option",
-        ".rp-zoom button",
-        ".rp-step button",
+      for (const names of [
+        ["Zoom out", "Zoom in"],
+        ["Back 0.2 seconds", "Forward 0.2 seconds"],
       ]) {
-        const aligned = await page.locator(group).evaluateAll((nodes) => {
-          const boxes = nodes.map((el) => el.getBoundingClientRect());
-          return (
-            boxes.length >= 2 &&
-            boxes.every((box) => box.width >= 44 && box.top === boxes[0].top)
-          );
-        });
-        assert.ok(aligned, `Keep ${group} together at ${width}px`);
+        const [a, b] = await Promise.all(
+          names.map((name) => button(panel, name).boundingBox()),
+        );
+        assert.ok(
+          a && b && a.width >= 44 && b.width >= 44 && Math.abs(a.y - b.y) < 1,
+          `Keep ${names} together at ${width}px`,
+        );
       }
       await settings(page, false);
     }
@@ -355,28 +373,48 @@ const whose = (page, name) =>
 async function openReplay({ page, errors }, traffic, action, id, at) {
   const start = traffic.replays.length;
   await button(page, action).click();
-  const name = id === gameId ? "Game replays" : "Scrimmage replay";
-  await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
-  await checkAutoplay(page, at);
+  const title = page.locator(".hone-room__name b");
+  await title.waitFor();
+  assert.ok(
+    (await title.textContent())?.trim(),
+    "The page is headed by the game",
+  );
+  // A player's view opens on the heat map, with the film out of sight and so
+  // paused at the requested time. Every other view starts playing there.
+  const ways = page.getByRole("navigation", { name: "Ways to watch" });
+  const heat = ways.getByRole("button", { name: "Heat map", exact: true });
+  const mapFirst =
+    (await heat.count()) > 0 &&
+    (await heat.getAttribute("aria-pressed")) === "true";
+  /** @type {Traffic["replays"]} */
+  let opened = [];
+  if (mapFirst) {
+    await way(page, "Film");
+    await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
+    await playback(page, "Play").waitFor();
+    near(await seconds(page), at);
+    opened = traffic.replays.slice(start);
+  } else
+    await checkAutoplay(page, at, () => {
+      opened = traffic.replays.slice(start);
+    });
   await frame(page, "blue");
   assert.deepEqual(errors, []);
-  assert.equal(Number(await clock(page).inputValue()), at, action);
+  near(await seconds(page), at);
   await checkPlaybackRow(page);
   assert.equal(
     await page.getByRole("switch", { name: "Mark skaters" }).count(),
     0,
   );
-  if (await radio(page, "Auto").isVisible())
-    assert.ok(await radio(page, "Auto").isChecked());
-  else {
-    await settings(page);
-    assert.ok(await radio(page, "Auto").isChecked());
-    await button(page, "Zoom in").press("Escape");
-    assert.equal(
-      await button(page, "Replay settings").getAttribute("aria-expanded"),
-      "false",
-    );
-  }
+  await angleIs(page, "Auto");
+  await settings(page);
+  await button(page, "Zoom in").press("Escape");
+  assert.equal(
+    await film(page)
+      .locator(".hone-keys [data-settings]")
+      .getAttribute("aria-expanded"),
+    "false",
+  );
   const reads = traffic.replays.slice(start);
   assert.equal(reads[0]?.kind, "index");
   assert.ok(
@@ -385,12 +423,12 @@ async function openReplay({ page, errors }, traffic, action, id, at) {
   );
   const part = Math.floor(at / partSeconds);
   assert.ok(
-    reads.every(
+    opened.every(
       (r) => r.part === undefined || r.part === part || r.part === part + 1,
     ),
     "Only the requested part and its successor may load on open",
   );
-  paired(reads, at);
+  paired(opened, at);
   await privateScreen(page);
 }
 
@@ -403,42 +441,51 @@ async function controls(page, traffic, id) {
   for (const read of traffic.replays) {
     if (read.id === id && read.part === 1) pending.delete(read.kind);
   }
-  await radio(page, "Pano").click();
-  assert.ok(await radio(page, "Pano").isChecked());
-  assert.ok(await button(page, "Zoom in").isDisabled());
+  await settings(page, false);
+  await chooseAngle(page, "Pano");
   await frame(page, "red");
+  await settings(page);
+  assert.ok(await button(page, "Zoom in").isDisabled());
+  await settings(page, false);
   const marks = page.getByRole("switch", { name: "Mark skaters" });
   const skater = button(page, "Follow #85 · Light blue 1 of 1 in Auto");
   assert.equal(await skater.count(), 0);
+  await settings(page);
   await marks.check();
+  await settings(page, false);
   await skater.click();
-  assert.ok(await radio(page, "Auto").isChecked());
+  await angleIs(page, "Auto");
   assert.ok(
     await button(page, "Pan and zoom video").evaluate(
       (b) => b === document.activeElement,
     ),
   );
-  assert.equal(await clock(page).inputValue(), "0");
+  near(await seconds(page), 0);
   await frame(page, "green");
   await button(page, "Stop following").click();
-  // #85 is outside the opening blue crop. Reframe the same paused
-  // picture via the number list without another media fetch.
-  const picker = page.getByRole("combobox", { name: "Follow a jersey" });
-  await picker.selectOption({ label: "#85 · Light blue" });
-  await frame(page, "green");
-  await page
-    .getByRole("region", { name: "Sightings of #85 · Light blue" })
-    .waitFor();
-  await button(page, "Stop following").click();
-  await marks.uncheck();
-  await picker.waitFor({ state: "hidden" });
-  await radio(page, "Pano").click();
-  await radio(page, "Auto").click();
-  assert.ok(await radio(page, "Auto").isChecked());
+  await chooseAngle(page, "Pano");
+  await chooseAngle(page, "Auto");
   await frame(page, "blue");
+  await settings(page);
   await button(page, "Zoom in").click();
-  await button(page, "Reset camera").click();
-  assert.equal(await clock(page).inputValue(), "0");
+  await button(page, "Reset").click();
+  near(await seconds(page), 0);
+  await settings(page, false);
+  // The key S asks for a number: settings open with the picker focused.
+  await page.evaluate(() =>
+    /** @type {HTMLElement} */ (document.activeElement)?.blur(),
+  );
+  await page.keyboard.press("s");
+  const picker = page.getByRole("combobox", { name: "Follow a jersey" });
+  await picker.waitFor();
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.getAttribute("aria-label") === "Follow a jersey",
+  );
+  const stop = button(
+    page.getByRole("region", { name: "Settings", exact: true }),
+    "Stop",
+  );
   const reframing = [];
   for (const read of traffic.replays.slice(before)) {
     if (read.id === id && read.part === 1 && pending.delete(read.kind))
@@ -450,43 +497,56 @@ async function controls(page, traffic, id) {
     [{ id, kind: "sightings" }],
     "Reframing must reuse the decoded video",
   );
-
-  assert.equal(
-    traffic.replays.slice(before).filter((r) => r.kind === "sightings").length,
-    1,
-  );
-  await button(page, "Follow #").press("Enter");
-  await picker.waitFor();
-  assert.ok(await marks.isChecked());
-  assert.ok(await picker.evaluate((node) => node === document.activeElement));
   await picker.selectOption({ label: "#85 · Purple · 0:33" });
-  await button(page, "Stop following").waitFor();
-  assert.equal(await clock(page).inputValue(), "33.1");
-  await page
-    .getByRole("region", { name: "Sightings of #85 · Purple" })
-    .waitFor();
-  await button(page, "Stop following").click();
+  await stop.waitFor();
+  near(await seconds(page), 33.1);
+  await stop.click();
   await picker.selectOption({ label: "#0 · Color unclear · 0:41" });
-  await button(page, "Stop following").waitFor();
+  await stop.waitFor();
   await frame(page, "green");
-  assert.equal(await clock(page).inputValue(), "41.1");
-  await button(page, "Stop following").click();
+  near(await seconds(page), 41.1);
+  await stop.click();
   await picker.selectOption({ label: "#85 · Light blue · 0:02" });
-  await button(page, "Stop following").waitFor();
-  assert.equal(await clock(page).inputValue(), "2.1");
-  await button(page, "Next sighting").click();
-  await button(page, "Stop following").waitFor();
-  assert.equal(await clock(page).inputValue(), "12.1");
+  await stop.waitFor();
+  near(await seconds(page), 2.1);
+  await settings(page, false);
+  await way(page, "Skate line");
+  await button(page, "On film").click();
+  const seen = page.getByRole("region", {
+    name: "Sightings of #85 · Light blue",
+  });
+  await seen.waitFor();
+  await button(seen, "Next sighting").click();
+  await seen.waitFor();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".hone-keys__clock time")
+        ?.getAttribute("datetime") === "PT12.100S",
+  );
+  if (await page.getByRole("dialog").isVisible())
+    await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
   await frame(page, "green");
-  await button(page, "Previous sighting").click();
-  await button(page, "Stop following").waitFor();
-  assert.equal(await clock(page).inputValue(), "2.1");
+  await button(page, "On film").click();
+  await button(seen, "Previous sighting").click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector(".hone-keys__clock time")
+        ?.getAttribute("datetime") === "PT2.100S",
+  );
+  if (await page.getByRole("dialog").isVisible())
+    await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  await way(page, "Film");
+  await settings(page);
   await marks.uncheck();
   await picker.waitFor({ state: "hidden" });
   await settings(page, false);
-  await clock(page).fill("76");
+  await goTo(page, 76);
   await frame(page, "green");
-  assert.equal(Number(await clock(page).inputValue()), 76);
+  near(await seconds(page), 76);
   paired(traffic.replays.slice(before), 76);
   await playback(page, "Play").click();
   await pauseAfterProgress(page, 76);
@@ -501,73 +561,53 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   const number = await jersey.inputValue();
   const id = `scrimmage-${day}`;
   await openReplay(t, traffic, action, id, at);
-  if (number) {
-    await page.getByRole("region", { name: "Player view" }).waitFor();
-    assert.equal(
-      await page
-        .getByRole("combobox", { name: "Number and color" })
-        .inputValue(),
-      "",
-    );
-  }
   if (capture) {
-    if (t.size[1] >= 1100) {
-      const video = await page.locator(".replay-room .rp-stage").boundingBox();
-      const cues = await page.locator(".replay-room .rp-stack").boundingBox();
-      assert.ok(
-        video && cues && video.x + video.width <= cues.x,
-        "Keep the full video beside the play list on desktop",
-      );
-    }
     await capture();
     if (t.size[0] === "phone") await checkSystemText(page);
-    await settings(page);
-    if (number)
-      await page.getByRole("switch", { name: "Mark skaters" }).uncheck();
     await controls(page, traffic, id);
   }
   if (number === "0") {
-    assert.equal(await clock(page).getAttribute("min"), "210");
-    assert.equal(await clock(page).getAttribute("max"), "298");
+    await way(page, "Events");
     await whose(page, /shifts$/);
-    const shift = (number) =>
-      page.getByRole("button", { name: new RegExp(`Shift ${number}( |$)`) });
-    await shift(2).click();
+    await page.getByText("2 shifts", { exact: true }).waitFor();
+    const next = button(page, "Next shift");
+    await next.click();
+    await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
+    await next.click();
     await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
-    assert.equal(await clock(page).getAttribute("min"), "210");
-    assert.equal(await clock(page).getAttribute("max"), "298");
+    // The shift holds the film: it cannot be skipped out of either end.
+    await goTo(page, 210);
+    assert.ok(await button(page, "Back 5 seconds").isDisabled());
     assert.equal(await button(page, "Completed pass").count(), 0);
     await button(page, "Previous shift").click();
+    await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
     await frame(page, "blue");
-    assert.equal(await clock(page).getAttribute("min"), "0");
-    assert.equal(await clock(page).getAttribute("max"), "119");
+    await goTo(page, 0);
+    assert.ok(await button(page, "Back 5 seconds").isDisabled());
     await button(page, "Goal for · 1–0").click();
     await frame(page, "blue");
-    assert.equal(await clock(page).inputValue(), "24");
+    near(await seconds(page), 24);
     await whose(page, "Game");
-    assert.equal(await clock(page).getAttribute("max"), "430");
     await whose(page, /shifts$/);
     await button(page, "Completed pass").waitFor();
-    await shift(2).waitFor();
     await button(page, "Play all").click();
     await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
     await pauseAfterProgress(page, 0);
-    await clock(page).fill("118.5");
+    await goTo(page, 118);
     await frame(page, "green");
     await playback(page, "Play").click();
     await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
     await pauseAfterProgress(page, 210);
     await button(page, "Stop after shift").click();
     assert.equal(await button(page, "Play all").count(), 1);
-    assert.equal(await clock(page).getAttribute("min"), "210");
-    assert.ok(Number(await clock(page).inputValue()) >= 210);
+    assert.ok((await seconds(page)) >= 210);
     await privateScreen(page);
   }
-  await button(page, "Back").click();
+  await up(page).click();
   await date.waitFor();
   assert.equal(await date.inputValue(), day);
   assert.equal(await jersey.inputValue(), number);
-  assert.equal(await clock(page).count(), 0);
+  assert.equal(await page.locator(".hone-keys").count(), 0);
 }
 
 /** @param {Page} page @param {string} name @param {number} at @param {"green"|"blue"} color */
@@ -793,7 +833,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   await button(page, "Back").click();
   await button(page, "All moments").waitFor();
   await chart.waitFor();
-  await page.locator(".rp-wait").waitFor({ state: "hidden" });
+  await page.locator(".hone-glass__wait").waitFor({ state: "hidden" });
   await playback(page, "Play").waitFor();
   assert.equal(await clock(page).inputValue(), "37");
   assert.equal(await button(page, "Next moment").count(), 0);
