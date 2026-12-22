@@ -9,6 +9,7 @@ import { articlePath, resources } from "../packages/ui/llms.mjs";
 import ui from "../packages/ui/package.json" with { type: "json" };
 import { publicUrl } from "../src/hosts.ts";
 import { articles, names } from "../web/docs/development/catalog.ts";
+import { listed } from "../web/docs/development/components.ts";
 import { uiOutput } from "./build-ui.mjs";
 import { check as actions } from "./sharpen-ui/actions.mjs";
 import { check as charts } from "./sharpen-ui/charts.mjs";
@@ -19,8 +20,11 @@ import { check as files } from "./sharpen-ui/files.mjs";
 import { checkReply, check as hockey } from "./sharpen-ui/hockey.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as media } from "./sharpen-ui/media.mjs";
+import { check as motion } from "./sharpen-ui/motion.mjs";
 import { check as navigation } from "./sharpen-ui/navigation.mjs";
+import { check as overlays } from "./sharpen-ui/overlays.mjs";
 import { button, checkLayout, focused } from "./sharpen-ui/shared.mjs";
+import { check as stage } from "./sharpen-ui/stage.mjs";
 import { check as status } from "./sharpen-ui/status.mjs";
 
 const checks = {
@@ -28,9 +32,12 @@ const checks = {
   actions,
   dates,
   color,
+  stage,
   navigation,
+  overlays,
   display,
   status,
+  motion,
   charts,
   media,
   files,
@@ -107,7 +114,7 @@ async function checkReference(page, response, { key, examples }) {
     assert(markdown.includes(`\`\`\`tsx\n${source}\`\`\``), example.file);
     for (const name of names(example)) {
       assert.equal(await page.locator(`#${name}`).textContent(), name);
-      const component = name in example.api && /^[A-Z]/.test(name);
+      const component = name in example.api && listed(name);
       const link = `(${url(articlePath(key)).href}#${name})`;
       assert.equal(markdown.includes(link), component, name);
       if (!component) {
@@ -473,9 +480,7 @@ async function checkDirectory(page) {
   const input = directory.getByRole("searchbox", { name: "Find a component" });
   const links = directory.locator("li a:visible");
   const expectedComponents = articles.flatMap(({ examples }) =>
-    examples.flatMap(({ api }) =>
-      Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
-    ),
+    examples.flatMap(({ api }) => Object.keys(api).filter(listed)),
   );
   assert.deepEqual(
     (await links.allTextContents()).sort(),
@@ -488,7 +493,7 @@ async function checkDirectory(page) {
     ["file picker", ["FileInput"]],
     ["bar chart", ["Chart"]],
     ["LocalDateTime", []],
-    ["useReducedMotion", []],
+    ["useReducedMotion", ["useReducedMotion"]],
     ["TeamColor.tsx", []],
   ]) {
     await input.fill(term);
@@ -628,7 +633,7 @@ try {
         await checkMissingScripts(page);
       if (key !== "setup") {
         const names = article.examples.flatMap(({ api }) =>
-          Object.keys(api).filter((name) => /^[A-Z]/.test(name)),
+          Object.keys(api).filter(listed),
         );
         assert.deepEqual(
           await page.locator(".kit-names h2 a").allTextContents(),
@@ -695,7 +700,7 @@ try {
       width === 820 &&
       (!requested.size || requested.has("setup"))
     ) {
-      await page.goto(url(`${articlePath("navigation")}#period-tools`).href);
+      await page.goto(url(`${articlePath("overlays")}#period-tools`).href);
       await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       await button(page, "Update game").waitFor();
       await page
@@ -734,7 +739,7 @@ try {
       );
       for (const [key, id, component] of [
         ["inputs", "forms", "SelectField"],
-        ["display", "motion", "ListRow"],
+        ["display", "sharpen-queue", "Timeline"],
       ]) {
         await page.goto(url(`${articlePath(key)}#${id}`).href);
         await page.locator(`#${id}:target`).waitFor();

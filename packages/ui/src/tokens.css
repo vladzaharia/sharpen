@@ -1,0 +1,472 @@
+/* Written by scripts/build-tokens.mjs. */
+@layer tokens {
+  :root:where([data-volume]) {
+    color-scheme: dark;
+    --snow: var(--theme-snow, #f3f7f8);
+    --frost: var(--theme-frost, #e6edef);
+    --muted: var(--theme-muted, #abb5bc);
+    --line-strong: var(--theme-line-strong, #7c8a93);
+    --success: var(--theme-success, #76dfad);
+    --warning: var(--theme-warning, #ffbd60);
+    --danger: var(--theme-danger, #ff857b);
+    --tone-success: var(--theme-tone-success, #173329);
+    --tone-warning: var(--theme-tone-warning, #3b3022);
+    --tone-error: var(--theme-tone-error, #402422);
+    --scrim: #000000b8;
+    --accent: var(--theme-accent, #c9fa3d);
+    --on-accent: var(--theme-on-accent, #000000);
+    --accent-tint: var(--theme-accent-tint, #2b3421);
+    --t-title: 1.75rem;
+    --pad: 16px;
+    --head: 56px;
+    --nav: 60px;
+    --pad-r: var(--pad);
+    --stuck: 0px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+    --spring-settle: cubic-bezier(0.22, 1.1, 0.36, 1);
+    --spring-hop: cubic-bezier(0.34, 1.45, 0.64, 1);
+    --spring-digit: cubic-bezier(0.22, 1.1, 0.36, 1);
+    --spring-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
+    --time-leave: 340ms;
+    --time-enter: 480ms;
+    --time-open: 460ms;
+    --time-reorder: 380ms;
+    --time-layer-in: 340ms;
+    --time-layer-out: 180ms;
+    --time-everything-in: 320ms;
+    --time-everything-out: 180ms;
+    --time-digits: 340ms;
+    --time-fade: 120ms;
+  }
+
+  @supports (animation-timing-function: linear(0, 1)) {
+    :root:where([data-volume]) {
+      --spring-settle: linear(
+        0,
+        0.031,
+        0.107,
+        0.208,
+        0.319,
+        0.429,
+        0.534,
+        0.628,
+        0.71,
+        0.779,
+        0.837,
+        0.883,
+        0.92,
+        0.948,
+        0.969,
+        0.985,
+        0.995,
+        1.003,
+        1.007,
+        1.01,
+        1.011,
+        1.011,
+        1.01,
+        1.009,
+        1
+      );
+      --spring-hop: linear(
+        0,
+        0.059,
+        0.201,
+        0.38,
+        0.563,
+        0.729,
+        0.866,
+        0.968,
+        1.038,
+        1.078,
+        1.096,
+        1.096,
+        1.086,
+        1.07,
+        1.052,
+        1.035,
+        1.02,
+        1.008,
+        1,
+        0.994,
+        0.991,
+        0.99,
+        0.991,
+        0.992,
+        1
+      );
+      --spring-digit: linear(
+        0,
+        0.031,
+        0.107,
+        0.208,
+        0.319,
+        0.429,
+        0.533,
+        0.627,
+        0.709,
+        0.779,
+        0.837,
+        0.883,
+        0.92,
+        0.948,
+        0.969,
+        0.985,
+        0.995,
+        1.003,
+        1.007,
+        1.01,
+        1.011,
+        1.011,
+        1.01,
+        1.009,
+        1
+      );
+      --spring-pop: linear(
+        0,
+        0.058,
+        0.196,
+        0.372,
+        0.552,
+        0.716,
+        0.852,
+        0.956,
+        1.027,
+        1.07,
+        1.09,
+        1.093,
+        1.085,
+        1.071,
+        1.054,
+        1.038,
+        1.023,
+        1.011,
+        1.002,
+        0.996,
+        0.993,
+        0.991,
+        0.991,
+        0.992,
+        1
+      );
+    }
+  }
+
+  @media (min-width: 48em) {
+    :root:where([data-volume]) {
+      --pad: 24px;
+      --head: 64px;
+      --nav: 0px;
+    }
+  }
+
+  @media (min-width: 68.75em) {
+    :root:where([data-volume]) {
+      --pad: 28px;
+      --lean: calc(100dvh * var(--tan));
+      --pad-r: calc(var(--lean) + 20px);
+    }
+    :root[data-volume="calm"] {
+      --pad-r: var(--pad);
+    }
+  }
+
+  :root:where([data-volume]),
+  [data-volume="loud"] {
+    --cut: -5deg;
+    --tan: 0.0875;
+    --slope: -5deg;
+    --climb: 0.0875;
+    --slant: -9deg;
+    --lip: 1;
+    --gap: 5px;
+    --radius: 8px;
+    --control-height: 48px;
+    --thumb: 60px;
+    --band: 47px;
+    --t-body: 1rem;
+    --t-lead: 1.25rem;
+    --t-small: 0.8125rem;
+    --ground: var(--theme-ground, #000000);
+    --surface: var(--theme-surface, #121517);
+    --raised: var(--theme-raised, #1f2427);
+    --steel: var(--theme-steel, #2d3438);
+    --rule: var(--theme-rule, #2a3034);
+    --waiting: var(--theme-waiting, #171d20);
+    --block: var(--ground);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --held: var(--accent-tint);
+    --edge: var(--accent);
+    --focus: var(--accent);
+  }
+  @media (min-width: 48em) {
+    :root:where([data-volume]),
+    [data-volume="loud"] {
+      --thumb: 64px;
+      --band: 58px;
+    }
+  }
+
+  [data-volume="working"] {
+    --cut: -5deg;
+    --tan: 0.0875;
+    --slope: 0deg;
+    --climb: 0;
+    --slant: -9deg;
+    --lip: 1;
+    --gap: 5px;
+    --radius: 8px;
+    --control-height: 56px;
+    --thumb: 72px;
+    --band: 47px;
+    --t-body: 1rem;
+    --t-lead: 1.25rem;
+    --t-small: 0.875rem;
+    --ground: var(--theme-ground, #000000);
+    --surface: var(--theme-surface, #121517);
+    --raised: var(--theme-raised, #1f2427);
+    --steel: var(--theme-steel, #2d3438);
+    --rule: var(--theme-rule, #2a3034);
+    --waiting: var(--theme-waiting, #171d20);
+    --block: var(--ground);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --held: var(--accent-tint);
+    --edge: var(--accent);
+    --focus: var(--accent);
+  }
+  @media (min-width: 48em) {
+    [data-volume="working"] {
+      --band: 58px;
+    }
+  }
+
+  [data-volume="calm"] {
+    --cut: 0deg;
+    --tan: 0;
+    --slope: 0deg;
+    --climb: 0;
+    --slant: 0deg;
+    --lip: 0;
+    --gap: 0px;
+    --radius: 6px;
+    --control-height: 44px;
+    --thumb: 48px;
+    --band: 52px;
+    --t-body: 1rem;
+    --t-lead: 1.125rem;
+    --t-small: 0.8125rem;
+    --ground: var(--theme-ground, #0e1113);
+    --surface: var(--theme-surface, #161b1e);
+    --raised: var(--theme-raised, #23292d);
+    --steel: var(--theme-steel, #333c42);
+    --rule: var(--theme-rule, #2a3136);
+    --waiting: var(--theme-waiting, #0e1113);
+    --spring-settle: var(--ease);
+    --spring-hop: var(--ease);
+    --spring-digit: var(--ease);
+    --spring-pop: var(--ease);
+    --block: var(--ground);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --held: var(--accent-tint);
+    --edge: var(--accent);
+    --focus: var(--accent);
+  }
+  @media (min-width: 48em) {
+    [data-volume="calm"] {
+      --t-body: 0.9375rem;
+    }
+  }
+  @media (min-width: 68.75em) and (pointer: fine) {
+    [data-volume="calm"] {
+      --control-height: 40px;
+      --thumb: 44px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root:where([data-volume]),
+    [data-volume="loud"],
+    [data-volume="working"],
+    [data-volume="calm"] {
+      --spring-settle: linear;
+      --spring-hop: linear;
+      --spring-digit: linear;
+      --spring-pop: linear;
+    }
+  }
+
+  [data-paint] {
+    --block: var(--paint);
+    --ink: var(--paint-ink);
+    --dim: var(--paint-dim);
+    --on: var(--paint-on);
+    --on-ink: var(--paint-on-ink);
+    --off: var(--paint-off);
+    --off-ink: var(--paint-off-ink);
+    --held: var(--paint-held);
+    --focus: var(--paint-focus);
+    --edge: var(--paint-ink);
+    --paint-sign: var(--paint-edge);
+  }
+
+  [data-paint="accent"] {
+    --paint: var(--theme-paint, #c9fa3d);
+    --paint-ink: var(--theme-paint-ink, #000000);
+    --paint-dim: var(--theme-paint-dim, #384611);
+    --paint-on: var(--theme-paint-on, #000000);
+    --paint-on-ink: var(--theme-paint-on-ink, #ffffff);
+    --paint-off: var(--theme-paint-off, #a1c831);
+    --paint-off-ink: var(--theme-paint-off-ink, #000000);
+    --paint-held: var(--theme-paint-held, #c9fa3d);
+    --paint-edge: var(--theme-paint-edge, #c9fa3d);
+    --paint-focus: var(--theme-paint-focus, #000000);
+    --paint-sign: var(--accent);
+  }
+
+  [data-paint="snow"] {
+    --paint: #f3f7f8;
+    --paint-ink: #000000;
+    --paint-dim: #444545;
+    --paint-on: #000000;
+    --paint-on-ink: #f3f7f8;
+    --paint-off: #c2c6c6;
+    --paint-off-ink: #000000;
+    --paint-held: #f3f7f8;
+    --paint-edge: #f3f7f8;
+    --paint-focus: #000000;
+    --paint-sign: var(--snow);
+  }
+
+  [data-paint="steel"] {
+    --paint: #2d3438;
+    --paint-ink: #f3f7f8;
+    --paint-dim: #bcc0c2;
+    --paint-on: #f3f7f8;
+    --paint-on-ink: #2d3438;
+    --paint-off: #555b5e;
+    --paint-off-ink: #f3f7f8;
+    --paint-held: #2d3438;
+    --paint-edge: #869ba6;
+    --paint-focus: #f3f7f8;
+    --paint-sign: var(--line-strong);
+  }
+
+  [data-paint="black"] {
+    --paint: #000000;
+    --paint-ink: #f3f7f8;
+    --paint-dim: #afb2b3;
+    --paint-on: #f3f7f8;
+    --paint-on-ink: #000000;
+    --paint-off: #313132;
+    --paint-off-ink: #f3f7f8;
+    --paint-held: #000000;
+    --paint-edge: #979797;
+    --paint-focus: #f3f7f8;
+    --paint-sign: var(--line-strong);
+  }
+
+  [data-paint="trouble"] {
+    --paint: #ff857b;
+    --paint-ink: #000000;
+    --paint-dim: #472522;
+    --paint-on: #000000;
+    --paint-on-ink: #ff857b;
+    --paint-off: #cc6a62;
+    --paint-off-ink: #000000;
+    --paint-held: #ff857b;
+    --paint-edge: #ff857b;
+    --paint-focus: #000000;
+    --paint-sign: var(--danger);
+    --block: #000000;
+    --ink: #f3f7f8;
+    --dim: #afb2b3;
+    --on: #f3f7f8;
+    --on-ink: #000000;
+    --off: #313132;
+    --off-ink: #f3f7f8;
+    --held: #000000;
+    --focus: #f3f7f8;
+    --edge: var(--paint-edge);
+  }
+
+  [data-paint="warning"] {
+    --paint: #ffbd60;
+    --paint-ink: #000000;
+    --paint-dim: #47351b;
+    --paint-on: #000000;
+    --paint-on-ink: #ffbd60;
+    --paint-off: #cc974d;
+    --paint-off-ink: #000000;
+    --paint-held: #ffbd60;
+    --paint-edge: #ffbd60;
+    --paint-focus: #000000;
+    --paint-sign: var(--warning);
+  }
+
+  [data-paint="danger"] {
+    --paint: #ff857b;
+    --paint-ink: #000000;
+    --paint-dim: #472522;
+    --paint-on: #000000;
+    --paint-on-ink: #ff857b;
+    --paint-off: #cc6a62;
+    --paint-off-ink: #000000;
+    --paint-held: #ff857b;
+    --paint-edge: #ff857b;
+    --paint-focus: #000000;
+    --paint-sign: var(--danger);
+  }
+
+  [data-scheme="light"] [data-paint="team"] {
+    --paint-sign: var(--line-strong);
+  }
+
+  [data-scheme="light"] [data-paint="snow"] {
+    --edge: var(--line-strong);
+  }
+
+  [data-paint][data-quiet] {
+    --block: #101416;
+    --ink: #f3f7f8;
+    --dim: #b3b7b9;
+    --on: #f3f7f8;
+    --on-ink: #101416;
+    --off: #3d4143;
+    --off-ink: #f3f7f8;
+    --held: #101416;
+    --focus: #f3f7f8;
+    --edge: var(--paint-edge);
+  }
+
+  [data-volume="calm"] [data-paint],
+  [data-paint][data-volume="calm"] {
+    --block: var(--ground);
+    --ink: var(--snow);
+    --dim: var(--muted);
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
+    --off: var(--steel);
+    --off-ink: var(--snow);
+    --held: var(--accent-tint);
+    --edge: var(--paint-sign);
+    --focus: var(--accent);
+  }
+}

@@ -88,7 +88,7 @@ describe("static and access pages", () => {
   it("adds no colour or font of its own to the shared styles", () => {
     const block = styles.slice(styles.indexOf("/* Static and access pages"));
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-    expect(block).not.toMatch(/font-family:\s*(?!var\()/);
+    expect(block).not.toMatch(/font-family:(?!\s*var\()/);
   });
 });
 
