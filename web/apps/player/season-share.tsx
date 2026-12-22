@@ -19,8 +19,11 @@ export function ShareSeason({
   games,
   goalie,
   season,
+  numeral,
   onClose,
 }: {
+  /** The number on the card. */
+  numeral: string;
   person: PlayerMe & { personId: string };
   team?: MyTeam;
   line: StatsLine;
@@ -63,7 +66,7 @@ export function ShareSeason({
         date: best ? dateShort(best.startsAt, best.zone) : "",
         steps,
         scorers: [],
-        me: { first: person.name?.split(" ")[0], numeral: person.numeral },
+        me: { first: person.name?.split(" ")[0], numeral },
         night:
           row?.myLine && score
             ? { mvp: best.mvp, line: row.myLine }
