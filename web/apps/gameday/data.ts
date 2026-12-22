@@ -88,6 +88,7 @@ export function useCalendarGames(
         values: { team, from, to },
         signal: query.signal,
       });
+      void purgeQueues(guild, data.viewer);
       if (
         data.guildId !== guild ||
         data.team.id !== team ||
@@ -127,6 +128,7 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
         values: { team: team ?? "" },
         signal,
       });
+      void purgeQueues(guild, read.viewer);
       const home = stamp({
         ...read,
         now: read.today?.now ?? read.now,

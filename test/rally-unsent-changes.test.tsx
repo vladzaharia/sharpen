@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { todayQuery, useGameRead } from "../web/apps/gameday/data";
+import {
+  todayQuery,
+  useCalendarGames,
+  useGameRead,
+  useHome,
+} from "../web/apps/gameday/data";
 import { RallyQueues } from "../web/apps/gameday/queues";
 import { useRemovePlayer, useSyncNow } from "../web/apps/gameday/team-ops";
 import { useOfflineQueue } from "../web/apps/queue";
@@ -117,6 +122,32 @@ describe("unsent changes belong to the person signed in", () => {
     await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
     expect(await queued(mine)).toEqual([mine]);
   });
+
+  it.each([
+    ["the home page", "/api/gameday/home", () => useHome("g", "t")],
+    [
+      "the calendar",
+      "/api/gameday/calendar",
+      () =>
+        useCalendarGames("g", "t", viewer, {
+          from: "2026-12-01",
+          to: "2026-12-31",
+        }),
+    ],
+  ])(
+    "%s read removes another person's unsent changes",
+    async (_, path, use) => {
+      await seed(mine, theirs);
+      answers[path] = () =>
+        Response.json({ viewer, now: 1, guildId: "g", team: { id: "t" } });
+      const client = new QueryClient();
+      render<unknown>(use, undefined, client);
+      const [read] = client.getQueryCache().getAll();
+      await read?.fetch().catch(() => undefined);
+      await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
+      expect(await queued(mine)).toEqual([mine]);
+    },
+  );
 
   const game = { id: "game", guildId: "g", viewer, now: 1, revision: 1 };
   it.each([
