@@ -272,3 +272,7 @@ export function Unread({ said, retry }: { said: string; retry: () => void }) {
 
 export const reserved = (count: number) => `${count} reserved`;
 export const pairsLeft = (count: number) => counted(count, "pair");
+
+/** A number plate read aloud. */
+export const wornWords = (number: string, letter?: "C" | "A") =>
+  `Number ${number}${letter === "C" ? ", Captain" : letter === "A" ? ", Alternate" : ""}`;

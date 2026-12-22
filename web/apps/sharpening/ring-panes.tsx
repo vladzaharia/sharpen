@@ -1,3 +1,4 @@
+import { Link, useRouter, useSearch } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -9,14 +10,18 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
+import { Plate } from "../../../packages/ui/src/plate";
 import { CYCLES, counted, cycles, cyclesLeft } from "../../../src/copy";
+import { clock } from "../../../src/core/game-clock";
+import { reservationArrival, workEndsAt } from "../../../src/session-state";
 import { ringCycles } from "../../../src/sharpening/work";
-import { ApiError, type Dashboard } from "../../client";
+import { ApiError, appHref, type Dashboard } from "../../client";
 import { Ring as Drawn } from "../../hollows/ring";
+import { routePaths } from "../../routes";
 import { useWrite } from "../../use-write";
-import { useWorkspace } from "../../workspace";
+import { scopedSearch, useWorkspace } from "../../workspace";
 import { useDashboardRefresh } from "./dialog";
-import { MOST_PASSES } from "./jobs";
+import { MOST_PASSES, pairJob } from "./jobs";
 import {
   available,
   byCut,
@@ -37,6 +42,7 @@ import {
   RingLife,
   reserved,
   whole,
+  wornWords,
 } from "./stock-parts";
 
 export type StockTask =
@@ -213,6 +219,7 @@ function Details({
   data,
   choose,
   ring: opened,
+  grind,
   stale,
   refresh,
 }: PaneProps & { ring: Ring }) {
@@ -271,7 +278,6 @@ function Details({
       <dl className="grind-rings-page__facts">
         {(
           [
-            ["Reserved", ring.reserved],
             ["Pairs on this ring", ring.ring_uses],
             ["Pairs all time", ring.completed],
           ] as const
@@ -282,6 +288,7 @@ function Details({
           </div>
         ))}
       </dl>
+      <Holders data={data} hollow={ring.id} grind={grind} />
       <Group name="The cut">
         <div className="grind-rings-page__thecut">
           <BladeFoot id={ring.id} />
@@ -289,6 +296,76 @@ function Details({
         </div>
       </Group>
     </Pane>
+  );
+}
+
+/** Who has a slot waiting on this hollow, soonest first. Each opens that pair at its session. */
+function Holders({
+  data,
+  hollow,
+  grind,
+}: {
+  data: Dashboard;
+  hollow: string;
+  grind: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const router = useRouter();
+  const zone = data.settings.timeZone;
+  const now = Date.now() / 1000;
+  const holders = data.sessions
+    .filter((session) => !session.cancelled && workEndsAt(session) > now)
+    .flatMap((session) =>
+      session.reservations
+        .filter((r) => !r.completed_at && r.hollow_id === hollow)
+        .map((r) => ({
+          ...r,
+          session: session.id,
+          at: reservationArrival(session.startsAt, r, session.slotMinutes),
+        })),
+    )
+    .sort((a, b) => a.at - b.at);
+  if (!holders.length) return null;
+  const cycles = holders.length * ringCycles(data.settings.cyclesPerBlade);
+  return (
+    <Group name={`Reserved, ${cycles} cycles`}>
+      <ul className="grind-rings-page__holders">
+        {holders.map((r) => {
+          const to = `${routePaths.scan}${router.options.stringifySearch(
+            scopedSearch(search, guild, {
+              event: r.session,
+              open: pairJob(r.user_id),
+            }),
+          )}`;
+          const row = (
+            <>
+              {r.player_number && (
+                <Plate
+                  number={r.player_number}
+                  letter={r.letter}
+                  size={28}
+                  label={wornWords(r.player_number, r.letter)}
+                />
+              )}
+              <strong>{r.player_name ?? r.name}</strong>
+              <span>
+                {day(r.at * 1000, zone)}, {clock(r.at, zone)}
+              </span>
+            </>
+          );
+          return (
+            <li key={`${r.session}:${r.user_id}`}>
+              {grind ? (
+                <Link to={to}>{row}</Link>
+              ) : (
+                <a href={appHref(to)}>{row}</a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Group>
   );
 }
 

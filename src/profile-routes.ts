@@ -220,6 +220,7 @@ export async function profileRoute(
     "/api/profile",
     "/api/person-phone",
     "/api/sharpening-events",
+    "/api/sharpening-counts",
     "/api/event-roster",
     "/api/profiles",
     "/api/teams",
@@ -654,6 +655,13 @@ export async function profileRoute(
         await workshop.eventRoster(
           auth.actor,
           url.searchParams.get("event") ?? "",
+        ),
+      );
+    if (url.pathname === "/api/sharpening-counts")
+      return Response.json(
+        await workshop.sharpeningCounts(
+          auth.actor,
+          requestedGuild(request, url) ?? undefined,
         ),
       );
     if (url.pathname === "/api/sharpening-events")

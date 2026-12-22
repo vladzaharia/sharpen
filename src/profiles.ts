@@ -70,6 +70,7 @@ export type Profile = {
     created_at: number;
     cycles: number | null;
     passes_per_blade?: number | null;
+    pairs?: number | null;
   }[];
   used_hollows: { hollow_id: string; completed: number; last_used: number }[];
 };
@@ -562,7 +563,7 @@ export class Profiles {
         .exec<Profile["history"][number]>(
           `SELECT events.id, session_id, events.hollow_id, events.created_at,
         COALESCE(json_extract(config, '$.description'), ?) AS description,
-        usage_log.cycles, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
+        usage_log.cycles, usage_log.uses AS pairs, usage_log.cycles / NULLIF(2 * usage_log.uses,0) AS passes_per_blade FROM events LEFT JOIN sessions ON sessions.id=events.session_id
         LEFT JOIN usage_log ON usage_log.id='booking:' || events.session_id || ':' || events.user_id OR usage_log.id='event:' || events.session_id || ':' || events.user_id OR usage_log.id=events.session_id
         WHERE user_id=? AND kind='completed' ORDER BY events.created_at DESC, events.id DESC LIMIT 200`,
           WALK_IN,

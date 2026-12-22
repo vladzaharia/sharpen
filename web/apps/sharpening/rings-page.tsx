@@ -18,6 +18,7 @@ import {
   Table,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Plate } from "../../../packages/ui/src/plate";
 import { moduleOn } from "../../../src/core/module-registry";
 import { publicUrl } from "../../../src/hosts";
 import { type Dashboard, dashboardQuery } from "../../client";
@@ -39,6 +40,7 @@ import {
   reserved,
   StockPlace,
   Unread,
+  wornWords,
 } from "./stock-parts";
 
 const SIGN = <Disc3 aria-hidden />;
@@ -263,7 +265,19 @@ function Stock({ data }: { data: Dashboard }) {
                       <Drawn id={ring.id} />
                       <Cut id={ring.id} />
                       <span>
-                        {requests.map((request) => request.name).join(", ")}
+                        {requests.map((request) =>
+                          request.number ? (
+                            <Plate
+                              key={request.user_id}
+                              number={request.number}
+                              letter={request.letter}
+                              size={28}
+                              label={`${request.name}, ${wornWords(request.number, request.letter)}`}
+                            />
+                          ) : (
+                            <span key={request.user_id}>{request.name}</span>
+                          ),
+                        )}
                       </span>
                     </li>
                   ))}

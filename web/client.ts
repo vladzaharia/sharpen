@@ -25,6 +25,7 @@ export type SharpeningEvents = {
   events: Rpc<"sharpeningSessions">;
 };
 export type EventRoster = Rpc<"eventRoster">;
+export type GrindCounts = Rpc<"sharpeningCounts">;
 type BenchPair = { requestId: string; profileId: string; sessionId: string };
 /** `POST /api/profile-action`, what the bench does besides recording work. The note is at most 200 characters. */
 export type BenchAction = BenchPair &

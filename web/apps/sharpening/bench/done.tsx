@@ -96,7 +96,7 @@ export function DoneBody({ event }: { event: EventRoster }) {
               data-tour={index ? undefined : "grind-open-receipt"}
               onClick={() => bench.details(item.player)}
             >
-              <Plate number={item.number} />
+              <Plate number={item.number} letter={item.letter} />
               <span>
                 <strong>{item.name}</strong>
                 <small>

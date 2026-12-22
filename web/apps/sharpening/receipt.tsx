@@ -25,12 +25,13 @@ export type Receipt = NonNullable<ReturnType<typeof priorWork>>;
 type Shown = {
   receipt: Receipt;
   number: string;
+  letter?: "C" | "A";
   session: boolean;
   zone: string;
 };
 
 /** What was recorded, as it was recorded. */
-function ReceiptBody({ receipt, number, session, zone }: Shown) {
+function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
   const cut = receipt.outcome === "sharpened";
   const rows: [string, ReactNode][] = [
     ["Already recorded at", clock(receipt.completedAt / 1000, zone)],
@@ -55,7 +56,7 @@ function ReceiptBody({ receipt, number, session, zone }: Shown) {
         {cut && receipt.actual ? (
           <Ring id={receipt.actual} figures />
         ) : (
-          <Plate number={number} />
+          <Plate number={number} letter={letter} />
         )}
         <b>{cut ? "Sharpened" : "Not sharpened"}</b>
       </p>
@@ -249,7 +250,7 @@ export function CorrectTask({
               </span>
               <ArrowRight aria-label="to" />
               <span>
-                <Plate number={number} />
+                <Plate number={number} letter={shown.letter} />
                 <b>Not sharpened</b>
               </span>
             </div>

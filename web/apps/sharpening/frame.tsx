@@ -17,11 +17,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { SESSION_POSTS } from "../../../src/copy";
+import { cycles, SESSION_POSTS } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
 import { Crest, clubCrest } from "../../brand";
-import { appHref, appsQuery, embedded, rememberServer } from "../../client";
+import {
+  appHref,
+  appsQuery,
+  embedded,
+  type GrindCounts,
+  get,
+  rememberServer,
+  workspaceKey,
+} from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
 import { Styles } from "../../shell/styles";
@@ -34,6 +42,7 @@ import styles from "./grind.css?url";
 import { pairJob } from "./jobs";
 import pairStyles from "./pair.css?url";
 import { grindPlaces } from "./places";
+import { cutWords } from "./stock-parts";
 import { GrindPlans } from "./work-tours";
 
 /** What the bench says about its session, which the header names and changes. */
@@ -137,13 +146,33 @@ export function GrindFrame() {
       ),
     [kept, router, bench?.event],
   );
-  const facts: Record<string, string | undefined> = {
-    "sharpening Tonight’s session": counted?.tonight,
-    "sharpening Sessions": counted?.ahead
-      ? `${counted.ahead} ahead`
-      : undefined,
-  };
   const on = moduleOn(scope, "sharpening");
+  // One small read for what no page at hand says. Every save of the server reads it again.
+  const { data: menu } = useQuery({
+    queryKey: [...workspaceKey(guild), "grind-menu"],
+    queryFn: ({ signal }) =>
+      get<GrindCounts>("/api/sharpening-counts", { guild, signal }),
+    enabled: on && !direct,
+    retry: false,
+  });
+  // What the bench has read is newer than the count, so it speaks first.
+  const ahead = counted?.ahead ?? menu?.ahead;
+  const facts: Record<string, string | undefined> = {
+    "sharpening Tonight’s session":
+      counted?.tonight ??
+      (menu?.toGo == null
+        ? undefined
+        : menu.toGo
+          ? `${menu.toGo} to go`
+          : "All done"),
+    "sharpening Hollow requests": menu?.requests
+      ? String(menu.requests)
+      : undefined,
+    "sharpening Rings": menu?.ring
+      ? `${cutWords(menu.ring.id)}, ${cycles(menu.ring.left)}`
+      : undefined,
+    "sharpening Sessions": ahead ? `${ahead} ahead` : undefined,
+  };
   const switchingTo =
     pathname === grindPaths.schedule || pathname === grindPaths.import
       ? grindPaths.sessions

@@ -374,6 +374,7 @@ export function priorWork(
       outcome: "sharpened",
       actual: work.hollow_id,
       passes: work.passes_per_blade ?? null,
+      pairs: work.pairs ?? undefined,
       usage: work.cycles,
     };
 }

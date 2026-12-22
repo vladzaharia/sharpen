@@ -77,6 +77,7 @@ export type Finished = {
   player: string;
   name: string;
   number: string | null;
+  letter?: "C" | "A";
   booked: boolean;
   sharpened: boolean;
   /** What was put on, and what was booked where that differs. */
@@ -96,6 +97,7 @@ export function finishedWork(event: EventRoster): Finished[] {
         player: entry.user_id,
         name: entry.name,
         number: entry.number,
+        letter: entry.letter,
         booked: true,
         slot: entry.slot,
         sharpened: bookingOutcome(entry) === "sharpened",
@@ -111,6 +113,7 @@ export function finishedWork(event: EventRoster): Finished[] {
       player: entry.user_id,
       name: entry.name,
       number: entry.number,
+      letter: entry.letter,
       booked: false,
       sharpened: true,
       hollow: entry.hollow_id,
@@ -125,6 +128,7 @@ export function finishedWork(event: EventRoster): Finished[] {
             player: entry.user_id,
             name: entry.name,
             number: entry.number,
+            letter: entry.letter,
             booked: false,
             sharpened: false,
             hollow: entry.hollow_id,

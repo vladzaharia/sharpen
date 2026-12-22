@@ -13,6 +13,7 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
+import { Plate } from "../../../packages/ui/src/plate";
 import { hollowLabel } from "../../../src/hollows";
 import { ApiError, type Dashboard } from "../../client";
 import { hollowSize, isFire } from "../../hollows/blade";
@@ -34,7 +35,7 @@ import {
   type Wish,
   wishes,
 } from "./stock";
-import { Cut, cutWords, Refusal, StockPlace } from "./stock-parts";
+import { Cut, cutWords, Refusal, StockPlace, wornWords } from "./stock-parts";
 
 const SIGN = <Inbox aria-hidden />;
 const TITLE = "Hollow requests";
@@ -259,7 +260,10 @@ function List({
             key: `${request.user_id}:${request.hollow_id}:${request.created_at}`,
             cells: [
               <span key="player" className="grind-requests-page__asks-player">
-                <strong>{request.name}</strong>
+                <strong>
+                  <Worn request={request} />
+                  {request.name}
+                </strong>
                 {request.note && <small>{request.note}</small>}
               </span>,
               <Cut key="hollow" id={request.hollow_id} />,
@@ -305,6 +309,18 @@ function List({
       )}
     </div>
   );
+}
+
+/** The number the player wears, beside their name. A guest has none. */
+function Worn({ request }: { request: HollowRequest }) {
+  return request.number ? (
+    <Plate
+      number={request.number}
+      letter={request.letter}
+      size={28}
+      label={wornWords(request.number, request.letter)}
+    />
+  ) : null;
 }
 
 function Decide({
@@ -380,7 +396,10 @@ function Decide({
       <div className="grind-requests-page__record">
         <Drawn id={request.hollow_id} />
         <p>
-          <strong>{request.name}</strong>
+          <strong>
+            <Worn request={request} />
+            {request.name}
+          </strong>
           <span>
             {cut}, asked {day(request.created_at, data.settings.timeZone)}
           </span>

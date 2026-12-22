@@ -91,7 +91,7 @@ export function waitingOf(event: EventRoster, player: string) {
 const changes = (pair: Waiting) => Boolean(pair.hollow_change);
 
 export function pairLook(event: EventRoster, pair: Waiting) {
-  const sign = <Plate number={pair.number} />;
+  const sign = <Plate number={pair.number} letter={pair.letter} />;
   const at =
     pair.booked && reservationArrival(event.startsAt, pair, event.slotMinutes);
   const face = at ? clockParts(at, event.timeZone) : undefined;

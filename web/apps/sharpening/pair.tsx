@@ -150,7 +150,8 @@ export function PairWork({
           context.serverClock,
         );
   const mine = event && [...event.reservations, ...event.walkIns];
-  const note = mine?.find(({ user_id }) => user_id === player)?.note ?? "";
+  const listedPair = mine?.find(({ user_id }) => user_id === player);
+  const note = listedPair?.note ?? "";
   if (!receipt)
     return (
       <PairPage
@@ -172,7 +173,14 @@ export function PairWork({
         keep={keepIt ?? setOwn}
       />
     );
-  const shown = { receipt, number, name, zone, session: !!event };
+  const shown = {
+    receipt,
+    number,
+    letter: listedPair?.letter,
+    name,
+    zone,
+    session: !!event,
+  };
   if (page === "correct" && work.booking && event)
     return (
       <CorrectTask
