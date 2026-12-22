@@ -5,9 +5,14 @@ import { CANONICAL_ORIGIN } from "./origin";
 const attr = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-type Hashes = { script: string; style: string; bundle?: string };
+type Hashes = {
+  script: string;
+  style: string;
+  bundle?: string;
+  sheet?: string;
+};
 
-/** Only the example guides admit the verified React and article scripts. */
+/** Only the example guides admit the verified scripts and shared styles. */
 export function docsHashes(path: string): Hashes | null {
   const csp: Record<string, Hashes> = docs.csp;
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;

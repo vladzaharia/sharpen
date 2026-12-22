@@ -181,7 +181,7 @@ function supportPage(html: string, origin: string) {
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
 function hashedPage(
   html: string,
-  hashes: typeof siteHashes & { bundle?: string },
+  hashes: typeof siteHashes & { bundle?: string; sheet?: string },
   origin: string,
   preview = false,
 ) {
@@ -189,7 +189,7 @@ function hashedPage(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}${hashes.sheet ? ` ${new URL(hashes.sheet, origin).href}` : ""}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   });
   page = localLinks(page, origin);
