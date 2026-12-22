@@ -12,6 +12,7 @@ export const RALLY_PAGES = {
     "apps/gameday/steps.tsx",
   ],
   "/apps/gameday/$gameId": [
+    "apps/gameday/app.tsx",
     "apps/gameday/steps.tsx",
     "apps/gameday/frame.tsx",
     "apps/gameday/alerts.tsx",

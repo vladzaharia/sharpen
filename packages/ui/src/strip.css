@@ -70,6 +70,10 @@
     flex: 1;
     flex-wrap: wrap;
   }
+  /* A name or a fact on a second line keeps off the edges. */
+  .ui-strip[data-form="shut"] .ui-strip__words {
+    padding-block: 6px;
+  }
   .ui-strip__sign {
     display: inline-flex;
     flex: none;
@@ -95,7 +99,7 @@
     stroke-width: 2.4;
   }
   .ui-strip__name {
-    flex: 1 1 5em;
+    flex: 1 1 7em;
     min-inline-size: min-content;
     max-inline-size: 100%;
     overflow-wrap: break-word;

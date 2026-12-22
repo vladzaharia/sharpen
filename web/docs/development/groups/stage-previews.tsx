@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import type { Previews } from "../catalog";
 import GameJobs from "../examples/GameJobs";
 import GameLinks from "../examples/GameLinks";
+import GamePicture from "../examples/GamePicture";
 import NextSkater from "../examples/NextSkater";
 import TeamFrame from "../examples/TeamFrame";
 import TeamPlace from "../examples/TeamPlace";
@@ -49,6 +50,7 @@ export const previews = {
   "TeamFrame.tsx": FramePreview,
   "TeamPlace.tsx": TeamPlace,
   "GameJobs.tsx": GameJobs,
+  "GamePicture.tsx": GamePicture,
   "NextSkater.tsx": NextSkater,
   "GameLinks.tsx": GameLinks,
 } satisfies Previews<typeof examples>;

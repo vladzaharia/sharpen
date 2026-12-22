@@ -5,22 +5,35 @@ export type Bar = { next: string; main: Entry; training?: Entry };
 
 const trimmed = (path: string) => path.replace(/\/+$/, "") || "/";
 
+const asks = (entry: Entry) =>
+  new URLSearchParams(/\?([^#]*)/.exec(entry.to)?.[1]);
+const compare = (a: number[], b: number[]) =>
+  a.map((value, index) => value - (b[index] ?? 0)).find(Boolean) ?? 0;
+
 /** The place a page belongs to: its own, or the closest one above it. A place that is
- * a view of a page (`/games?view=results`) stands behind the page itself. */
-export function placeOf(pathname: string, entries: Entry[]): Entry | undefined {
+ * a view of a page (`/games?view=results`) stands behind the page itself, unless `search`
+ * shows that view. Of several, the one that asks for most is meant. */
+export function placeOf(
+  pathname: string,
+  entries: Entry[],
+  search = "",
+): Entry | undefined {
   const here = trimmed(pathname);
-  let found: { entry: Entry; length: number; view: boolean } | undefined;
+  const shown = new URLSearchParams(search);
+  let found: { entry: Entry; rank: number[] } | undefined;
   for (const entry of entries) {
     const path = trimmed(entry.to.replace(/[?#].*$/, ""));
     if (here !== path && (path === "/" || !here.startsWith(`${path}/`)))
       continue;
-    const view = /[?#]/.test(entry.to);
-    if (
-      !found ||
-      path.length > found.length ||
-      (path.length === found.length && found.view && !view)
-    )
-      found = { entry, length: path.length, view };
+    const asked = [...asks(entry)];
+    const fits =
+      here === path && asked.every(([key, value]) => shown.get(key) === value);
+    const rank = [
+      path.length,
+      fits ? asked.length : -1,
+      /[?#]/.test(entry.to) ? 0 : 1,
+    ];
+    if (!found || compare(rank, found.rank) > 0) found = { entry, rank };
   }
   return found?.entry;
 }

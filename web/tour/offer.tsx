@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { TOUR_COPY } from "../../src/copy";
 import type { TourDescriptor } from "../../src/core/tours";
 import { Button } from "../ui";
-import { clearOf, interrupted, returnFocus, shown } from "./anchors";
+import { APP_MARK, clearOf, interrupted, returnFocus, shown } from "./anchors";
 import { follow } from "./follow";
 import { pageEnv } from "./page-env";
 import { type Placement, placeCard } from "./place";
@@ -68,7 +68,7 @@ export default function Offer({
         rect.top < frame.top ||
         pos.maxHeight
       ) {
-        const trigger = document.querySelector(".app-switcher .app-wordmark");
+        const trigger = document.querySelector(APP_MARK);
         if (!trigger) return latest.current(false);
         const box = trigger.getBoundingClientRect();
         pos = {

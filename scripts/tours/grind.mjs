@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { appSwitch } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import { PINNED_NOW as now, setTextScale } from "../player-checks/fixture.mjs";
 import { staffProfile } from "../staff-fixture.mjs";
@@ -386,7 +387,7 @@ export async function grind({
     server.profileDenied = true;
     await show("", { ...event, reservation: server.next.discord_id });
     await button(editor, "Try again").waitFor();
-    await page.locator(".app-switcher .app-wordmark").click();
+    await appSwitch(page).click();
     await page.getByRole("link", { name: /Stride/ }).waitFor();
     assert.equal(await button(page, "Tours").count(), 0);
     await noHelp();
@@ -707,8 +708,8 @@ export async function grind({
     // Change destinations through the live Bench instead of unloading the
     // document during a roster poll. Keep the event until explicitly cleared.
     await page
-      .getByRole("navigation", { name: "Grind" })
-      .getByRole("link", { name: "Walk-in" })
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("link", { name: "Walk-in", exact: true })
       .click();
     const attached = page.getByRole("combobox", {
       name: "Session",

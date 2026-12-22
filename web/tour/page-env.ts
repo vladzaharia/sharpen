@@ -84,14 +84,19 @@ export function clearOf(layer: Box, inDialog = false): Box {
   );
   for (const node of inDialog
     ? []
-    : document.querySelectorAll("[data-tour-clear], .app-header, .app-nav")) {
+    : document.querySelectorAll(
+        "[data-tour-clear], .app-header, .app-nav, .shell-header, .shell-bar",
+      )) {
     const rect = node.getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
-    if (node.matches(".app-nav")) {
+    if (node.matches(".app-nav, .shell-bar")) {
       const style = getComputedStyle(node);
       if (style.position !== "fixed") continue;
       // A side rail consumes width only, including on a left-handed display.
-      if (style.flexDirection.startsWith("column")) {
+      if (
+        style.flexDirection.startsWith("column") ||
+        rect.height > rect.width
+      ) {
         if (rect.left > layer.left + layer.width / 2)
           right = Math.min(right, rect.left);
         else left = Math.max(left, rect.right);

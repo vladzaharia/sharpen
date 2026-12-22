@@ -14,6 +14,7 @@ import { highlightNames } from "../../../../src/team/coaching/replay-highlights"
 import type { MotionPoint } from "../../../../src/team/coaching/replay-motion";
 import type { ReplayPlay } from "../../../../src/team/coaching/replay-plays";
 import { printLabel } from "../../../../src/team/coaching/replay-print";
+import { scrollerOf, viewOf } from "../../scroller";
 import { sameExposure, stamp } from "./clock";
 import { FilmPractice, type PracticeActions } from "./film-practice";
 import {
@@ -346,10 +347,10 @@ function revealStep(row: HTMLLIElement) {
     const { top, bottom } = item.getBoundingClientRect();
     if (top >= edge) return;
     if (bottom > edge || item === row) {
-      const page = layout.closest(".app-page");
+      const page = scrollerOf(layout);
       if (!page) return;
       // Keep the full action when it fits above the expanded step.
-      const room = page.getBoundingClientRect().bottom - edge;
+      const room = viewOf(page).bottom - edge;
       const fits = row.getBoundingClientRect().bottom - top <= room;
       const next = item === row || fits ? item : rows[i + 1];
       if (next) {

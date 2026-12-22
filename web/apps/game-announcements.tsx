@@ -1,9 +1,3 @@
-import {
-  type QueryKey,
-  skipToken,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
 import { Megaphone } from "lucide-react";
 import {
   type ReactNode,
@@ -14,18 +8,19 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button, clearToasts, toast } from "../../packages/ui/src";
+import { Button } from "../../packages/ui/src";
 import { dayLabel } from "../../src/core/game-clock";
 import type { GameAnnouncement } from "../../src/team/announcements";
 import { useChangeMotion } from "../brand/motion";
-import { ApiError, post, workspaceKey } from "../client";
-import {
-  type AnnouncementVersion,
-  acknowledged,
-  unreadAnnouncements,
-} from "./announcement-notices";
+import { type Reader, useDismissal } from "./announcement-dismissal";
+import { unreadAnnouncements } from "./announcement-notices";
 import { calendarDay, calendarTime } from "./calendar/dates";
 import { BlockButton } from "./people-blocks";
+import { scrollerOf, viewOf } from "./scroller";
+
+/** What takes the focus when a notice leaves with it. */
+const pageIn = (frame: HTMLElement) =>
+  frame.matches(".app") ? frame.querySelector<HTMLElement>(".app-page") : frame;
 
 type Clock = { now: number; timeZone: string };
 
@@ -64,14 +59,6 @@ export function AnnouncementText({
   );
 }
 
-type Reader = {
-  guild: string;
-  team: string;
-  viewer: string;
-  csrf: string;
-  queryKey: QueryKey;
-};
-
 function GameNotice({
   reader,
   notes,
@@ -84,22 +71,7 @@ function GameNotice({
   gameId: string;
   frame: HTMLElement;
 }) {
-  const client = useQueryClient();
-  const { guild, viewer, team, csrf, queryKey } = reader;
-  // The workspace clears this memory on account or grant changes. No text,
-  // credentials or operations go to persistent storage or the offline queue.
-  const key = [
-    ...workspaceKey(guild),
-    "dismissed-announcements",
-    viewer,
-    team,
-    gameId,
-  ];
-  const { data: local = [] } = useQuery<AnnouncementVersion[]>({
-    queryKey: key,
-    queryFn: skipToken,
-    gcTime: Infinity,
-  });
+  const { local, dismiss } = useDismissal(reader, gameId);
   const pending = unreadAnnouncements(notes, local);
   const current = pending[0];
   const description = useId();
@@ -108,9 +80,6 @@ function GameNotice({
   const height = useRef(0);
   const [scrollable, setScrollable] = useState(false);
   const version = current && JSON.stringify([current.id, current.version]);
-  const scope = JSON.stringify(key);
-
-  useLayoutEffect(() => () => clearToasts(scope), [scope]);
 
   useLayoutEffect(() => {
     const content = body.current;
@@ -129,12 +98,12 @@ function GameNotice({
       // A new message may shorten the page under a focused RSVP. Only
       // scroll a control that was visible before the notice grew.
       if (growth <= 0) return;
-      const page = frame.querySelector<HTMLElement>(".app-page");
+      const page = scrollerOf(pageIn(frame));
       const focus = page?.querySelector<HTMLElement>(":focus-visible");
       if (!page || !focus) return;
       const target = focus.closest("label") ?? focus;
       const bounds = target.getBoundingClientRect();
-      const bottom = page.getBoundingClientRect().bottom;
+      const { bottom } = viewOf(page);
       if (bounds.bottom > bottom && bounds.top < bottom + growth)
         target.scrollIntoView({ block: "nearest", behavior: "instant" });
     };
@@ -164,9 +133,7 @@ function GameNotice({
       if (!region) return;
       return () => {
         if (region.contains(document.activeElement))
-          frame
-            .querySelector<HTMLElement>(".app-page")
-            ?.focus({ preventScroll: true });
+          pageIn(frame)?.focus({ preventScroll: true });
         popup.current = null;
       };
     },
@@ -174,39 +141,6 @@ function GameNotice({
   );
 
   if (!current) return null;
-
-  async function dismiss(note: GameAnnouncement) {
-    const seen = client.getQueryData<AnnouncementVersion[]>(key) ?? [];
-    if (acknowledged(note, seen)) return;
-    client.setQueryData(key, [...seen, { id: note.id, version: note.version }]);
-    if (!navigator.onLine) return;
-    const refresh = () => client.invalidateQueries({ queryKey, exact: true });
-    try {
-      const result = await post<{ dismissed: boolean }>(
-        "/api/announcements/dismiss",
-        guild,
-        csrf,
-        {
-          team,
-          gameId,
-          announcementId: note.id,
-          expectedVersion: note.version,
-        },
-      );
-      if (!result.dismissed) await refresh();
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        [401, 403, 404, 409].includes(error.status)
-      ) {
-        await refresh();
-      } else if (
-        client.getQueryCache().find({ queryKey: key })?.getObserversCount()
-      ) {
-        toast("Dismissed for this visit.", "neutral", scope);
-      }
-    }
-  }
 
   return createPortal(
     <section
@@ -269,7 +203,8 @@ export function GameAnnouncements({
 }) {
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const attach = useCallback((section: HTMLElement | null) => {
-    if (section) setFrame(section.closest<HTMLElement>(".app"));
+    if (section)
+      setFrame(section.closest<HTMLElement>(".app, .shell-shell__main"));
   }, []);
   const notes =
     announcements?.filter(

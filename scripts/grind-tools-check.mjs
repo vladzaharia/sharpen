@@ -438,6 +438,18 @@ export async function checkGrindTools(browser, origin, fixture) {
 
     await page.goto(url("schedule"));
     await field("description", form).fill("Draft in North Shore");
+    // The name of a page that loads goes in the same step as the page's own arrives.
+    await page.evaluate(() => {
+      window.doubled = 0;
+      const look = () => {
+        if (document.querySelectorAll(".shell-shell__main h1").length > 1)
+          window.doubled++;
+      };
+      new MutationObserver(() => queueMicrotask(look)).observe(document.body, {
+        childList: true,
+        subtree: true,
+      });
+    });
     await openServers(page, "North Shore");
     await by("button", "Blue Ice", by("dialog", "Switch server")).click();
     await page.waitForURL(
@@ -446,6 +458,7 @@ export async function checkGrindTools(browser, origin, fixture) {
     await by("heading", "Sessions").waitFor();
     await page.getByText("No sessions scheduled.").waitFor();
     assert.equal(await page.getByText("Winter skate").count(), 0);
+    assert.equal(await page.evaluate(() => window.doubled), 0);
     await by("button", "Schedule").click();
     await form.waitFor();
     assert.equal(await field("description", form).inputValue(), "");
@@ -461,7 +474,8 @@ export async function checkGrindTools(browser, origin, fixture) {
       return route.fulfill({ json: { created: 1 } });
     };
     await Promise.all([page.waitForRequest("**/api/action**"), create.click()]);
-    await by("link", "Hollows").click();
+    await by("button", "Everything").click();
+    await by("link", "Rings", by("navigation", "Everything")).click();
     await by("heading", "Hollows").waitFor();
     const destination = page.url();
     scheduled.resolve();

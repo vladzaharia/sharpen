@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openTeams } from "../account-controls.mjs";
+import { backControl, openTeams } from "../account-controls.mjs";
 
 /** Shared links and team changes must never silently change the recipient of the next action. */
 export async function run(h, size) {
@@ -12,7 +12,6 @@ export async function run(h, size) {
     s.teams = teams;
     s.games = [game("g1"), game("g2", { team: teams[1], teamId: "t2" })];
   };
-  const back = (page) => page.getByRole("link", { name: "Back", exact: true });
   const home = (team) => `${url()}&team=${team}`;
   const switchTo = async (page, name) => {
     await openTeams(page);
@@ -62,7 +61,7 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.locator(".header-team").getByText("Red Team");
+    const red = page.getByRole("banner").getByText("Red Team");
     await page.getByText("Hawks", { exact: true }).waitFor();
     await red.waitFor();
     assert.deepEqual(
@@ -73,20 +72,20 @@ export async function run(h, size) {
     assert.equal(await page.getByText("No games", { exact: true }).count(), 0);
     await noOverflow(t, "manager team choice");
     await shot(t, "scope-manager");
-    await page.getByRole("link", { name: /^Players/ }).click();
+    // The side keeps each group shut until it is asked for.
+    if (size[0] === "tablet" || size[0] === "desktop")
+      await page.getByRole("button", { name: "Team", exact: true }).click();
+    await h.toPlace(page, /^Players/);
     await page.getByText("Red player").waitFor();
-    assert.equal(await back(page).count(), 0);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Game day" })
-      .click();
+    assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
+    await h.toPlace(page, "Next");
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
     await switchTo(page, "Blue Team");
     await page.getByText("Wolves", { exact: true }).waitFor();
     await page.goto(url("/g2"));
     await page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
-    await back(page).click();
+    await backControl(page).click();
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
     await page.reload();
@@ -187,11 +186,8 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add event" }).waitFor();
     await page.keyboard.press("Escape");
-    assert.equal(await back(page).count(), 0);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Game day" })
-      .click();
+    assert.equal(await page.getByRole("link", { name: /^Back/ }).count(), 0);
+    await h.toPlace(page, "Next");
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

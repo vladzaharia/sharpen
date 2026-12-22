@@ -163,6 +163,12 @@
   .ui-fieldset > .field-error {
     margin-block-start: var(--space-xs);
   }
+  .ui-fieldset > .field + .field {
+    margin-block-start: var(--space-md, 16px);
+  }
+  .ui-options > .ui-choice {
+    padding-block: 6px;
+  }
   .ui-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));

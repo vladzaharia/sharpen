@@ -74,9 +74,10 @@ export async function run(h, size) {
     assert.match(sent.opId, /^[0-9a-f-]{36}$/);
     await line(t).getByText("3–2").waitFor();
     await line(t).getByRole("button", { name: "Edit result" }).waitFor();
-    assert.deepEqual(
-      await line(t).boundingBox(),
-      before,
+    // The hero above turns from a clock into the score, so only the line's own size holds.
+    assert.equal(
+      (await line(t).boundingBox()).height,
+      before.height,
       "the result line keeps its height",
     );
     // Edit: the form opens on the saved score, and the write says which score it replaces.

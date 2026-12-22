@@ -98,6 +98,8 @@ export function Matchup({
   return (
     <GameHero
       tour="player-game-time"
+      // Its page is named by the frame.
+      heading="h2"
       headingId={headingId}
       {...game}
       showEnd={showEnd}

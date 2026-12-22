@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { RULEBOOK, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
 import { plural } from "../../team/format";
@@ -52,10 +52,10 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GameShell, rallyRoom, type ScreenProps } from "./frame";
+import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
-import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
+import { Home, ListFailure, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
   type Conflict,
@@ -75,6 +75,7 @@ import {
   type Today,
   volatileWarning,
 } from "./ops";
+import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
@@ -92,6 +93,18 @@ const views = import.meta.glob<{
   default: ComponentType<ViewProps>;
   title: string;
 }>("./views/*.tsx");
+
+/** A view's heading before its file is in, or when the file cannot be had. */
+const VIEW_NAMES: Record<string, string> = {
+  calendar: "Calendar",
+  discipline: "Suspensions",
+  "find-sub": "Find sub",
+  hone: "Hone",
+  players: "Players",
+  rules: RULEBOOK,
+  settings: "Settings",
+  subs: SUBS,
+};
 
 /** What a team view is given: the team Game Day is showing, and the day's read. */
 export type ViewProps = {
@@ -203,9 +216,22 @@ function TeamView({ view }: { view: string }) {
     retry: false,
   });
   const View = loaded.data?.default;
-  const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
-    <HomeFrame
+  const frame = (
+    children: ReactNode,
+    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
+  ) => (
+    <RallyPage
       title={title}
+      // These screens have a heading of their own.
+      kind={
+        !load ||
+        calendar ||
+        view === "hone" ||
+        view === "subs" ||
+        view === "settings"
+          ? "own"
+          : "low"
+      }
       back={
         detail || (!team && !list.isLoading && !waiting)
           ? {
@@ -217,18 +243,9 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
-      today={today}
     >
-      <Page
-        title={
-          calendar || view === "hone" || view === "subs" || view === "settings"
-            ? undefined
-            : title
-        }
-      >
-        {children}
-      </Page>
-    </HomeFrame>
+      <div className="gd-home">{children}</div>
+    </RallyPage>
   );
   if (
     !load ||
@@ -265,7 +282,6 @@ function TeamView({ view }: { view: string }) {
     >
       <View key={team.id} team={team} guild={guild} today={today} />
     </RallyQueues>,
-    loaded.data?.title,
   );
 }
 
@@ -342,29 +358,31 @@ function GameScreen({ id }: { id: string }) {
           <OpenGame game={game} guild={guild} online={online} exit={exit} />
         </RallyQueues>
       ) : (
-        <Page>
-          {denied ? (
-            <Empty action={<ToHome />}>{refusal(denied)}</Empty>
-          ) : error ? (
-            error instanceof ApiError && error.status === 404 ? (
-              <Empty action={<ToHome />}>Game not found.</Empty>
+        <GamePage className="gd-page">
+          <div className="gd-home">
+            {denied ? (
+              <Empty action={<ToHome />}>{refusal(denied)}</Empty>
+            ) : error ? (
+              error instanceof ApiError && error.status === 404 ? (
+                <Empty action={<ToHome />}>Game not found.</Empty>
+              ) : (
+                <Failure
+                  error={readFailure(error, online)}
+                  action={
+                    <>
+                      <Button onClick={() => void query.refetch()}>
+                        Try again
+                      </Button>
+                      <ToHome />
+                    </>
+                  }
+                />
+              )
             ) : (
-              <Failure
-                error={readFailure(error, online)}
-                action={
-                  <>
-                    <Button onClick={() => void query.refetch()}>
-                      Try again
-                    </Button>
-                    <ToHome />
-                  </>
-                }
-              />
-            )
-          ) : (
-            <Pending page />
-          )}
-        </Page>
+              <Pending page />
+            )}
+          </div>
+        </GamePage>
       )}
     </GameShell>
   );
@@ -590,15 +608,17 @@ export function OpenGame({
       {renderHome ? (
         renderHome(props)
       ) : asked === "rink" ? (
-        <Page>
-          <Suspense fallback={<Pending page />}>
-            <GameGuide
-              rink={game.rink}
-              context={rallyRoom(game, guild)}
-              title={gameTitle(game)}
-            />
-          </Suspense>
-        </Page>
+        <GamePage className="gd-page">
+          <div className="gd-home">
+            <Suspense fallback={<Pending page />}>
+              <GameGuide
+                rink={game.rink}
+                context={rallyRoom(game, guild)}
+                title={gameTitle(game)}
+              />
+            </Suspense>
+          </div>
+        </GamePage>
       ) : (
         <Screen {...props} />
       )}

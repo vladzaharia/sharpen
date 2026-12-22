@@ -342,11 +342,16 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(new URL(page.url()).searchParams.has("id"), false);
     assert.equal(new URL(page.url()).searchParams.has("code"), false);
 
-    // A pending filter belongs to the list, never to a menu at the same URL.
+    // A pending filter belongs to the list and outlasts whatever opens over it.
     await page.clock.install({ time: new Date("2030-01-02T00:00:00Z") });
-    for (const [path, trigger, name] of [
-      [url("labels"), by("button", "More"), "More"],
-      [url("labels"), by("link", "Grind, Switch apps"), "Switch apps"],
+    for (const [path, trigger, name, role = "dialog"] of [
+      [url("labels"), by("button", "Everything"), "Everything", "navigation"],
+      [
+        url("labels"),
+        page.getByRole("button", { name: /^My account/ }),
+        "My account",
+      ],
+      [url("labels"), by("button", "Grind, switch app"), "Switch apps"],
       [
         publicUrl(`/labels?guild=${guild}`, origin),
         by("button", "Sharpening"),
@@ -357,12 +362,12 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
       const unassignedCode = page.getByText(codes[1], { exact: true });
       await unassignedCode.waitFor();
       await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000));
-      const menu = by("dialog", name);
+      const menu = by(role, name);
       try {
         await find.fill("Sam");
         await trigger.click();
         await menu.waitFor();
-        if (name === "More") {
+        if (name === "My account") {
           const posts = by("link", "Session posts", menu);
           assert.equal(
             new URL(await posts.getAttribute("href"), page.url()).href,
@@ -376,14 +381,16 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
           );
         }
         await page.clock.runFor(300);
-        assert.equal(new URL(page.url()).searchParams.has("q"), false);
+        // The list may take its filter meanwhile; what opened over it stays.
         assert.ok(await menu.isVisible());
       } finally {
         await page.clock.resume();
       }
       await page.goBack();
       await menu.waitFor({ state: "hidden" });
+      // One Back shut it: the list is still here, with its filter.
       await page.waitForURL((target) => target.searchParams.get("q") === "Sam");
+      assert.ok(new URL(page.url()).pathname.endsWith("/labels"));
       await page.getByText(codes[0], { exact: true }).waitFor();
       assert.equal(await unassignedCode.count(), 0);
     }

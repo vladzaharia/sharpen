@@ -2,6 +2,8 @@ import { ArrowRight, ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { PageBack } from "../../../shell/back";
+import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
@@ -166,7 +168,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         return;
       }
     }
-    element.closest(".app-page")?.scrollTo(0, view.top);
+    scrollerOf(element)?.scrollTo(0, view.top);
     const opener =
       view.focus !== undefined
         ? element.querySelectorAll("button")[view.focus]
@@ -184,7 +186,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     return {
       page: returnPage(page),
       choice: view.choice,
-      top: element?.closest(".app-page")?.scrollTop ?? 0,
+      top: scrollerOf(element)?.scrollTop ?? 0,
       focus,
     };
   }
@@ -301,9 +303,11 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
         <header className="hr-heading">
-          <IconButton label="Back" variant="quiet" onClick={back}>
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
+          <PageBack onBack={back} disabled={props.busy}>
+            <IconButton label="Back" variant="quiet" onClick={back}>
+              <ChevronLeft size={22} aria-hidden />
+            </IconButton>
+          </PageBack>
           <h1>
             {reports?.goalies
               ? "Goalie review"

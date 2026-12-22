@@ -134,6 +134,8 @@ export const colors = {
   "tone-error": "#402422",
 } as const;
 export const scrim = "#000000b8";
+/** The red line on painted ice. It is neither a tone nor a team's color, so no theme reaches it. */
+export const iceRed = "#e2384a";
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",
   body: "Inter, system-ui, sans-serif",

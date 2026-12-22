@@ -19,7 +19,7 @@ import {
   type Read,
   type StreamItem,
 } from "./api";
-import { PlayerApp, usePlayerIdentity } from "./app";
+import { PlayerPage, usePlayerIdentity } from "./app";
 import { GameExtras, linkedEvents } from "./game-extras";
 import { GameDetailsLink } from "./game-link";
 import { GameReply } from "./game-reply";
@@ -313,7 +313,7 @@ function HomeBody({ data }: { data: Read<PlayerHome> }) {
     focused.current = null;
     if (document.activeElement === document.body)
       return focusAfterDialog(
-        () => more.current ?? document.getElementById("app-content"),
+        () => more.current ?? document.querySelector<HTMLElement>("main h1"),
       );
   });
   const hero = data.hero;
@@ -519,7 +519,11 @@ export function HomePage() {
   const hasMatchup =
     read?.hero || read?.stream.some((item) => item.kind === "ask");
   return (
-    <PlayerApp title="Home" fullBleed={!!hasMatchup && !home.isError}>
+    <PlayerPage
+      title="Next"
+      kind="bare"
+      className={hasMatchup && !home.isError ? "" : "app-content"}
+    >
       {home.isError || home.isPaused || (home.isFetchedAfterMount && !read) ? (
         <Failure
           error={home.error ?? new Error("Home unavailable.")}
@@ -532,6 +536,6 @@ export function HomePage() {
           <HomeBody key={guild} data={read} />
         </GameClock>
       )}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

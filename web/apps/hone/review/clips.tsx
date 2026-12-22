@@ -31,6 +31,7 @@ import {
   topics,
 } from "../../../../src/team/coaching/topics";
 import { dayLabel } from "../../../team/format";
+import { scrollerOf, viewOf } from "../../scroller";
 import { SpeedButton, stopPlayback } from "../lesson";
 import { decoderOffset } from "../replay/clock";
 import { AngleContext } from "../replay/context";
@@ -361,9 +362,9 @@ export function History({ finding, clip, report, jump }: HistoryProps) {
   useLayoutEffect(() => {
     if (!active) return;
     const button = refs.current.get(active);
-    const pane = button?.closest(".app-page");
+    const pane = scrollerOf(button);
     if (!button || !pane) return;
-    const bounds = pane.getBoundingClientRect();
+    const bounds = viewOf(pane);
     const top = button.getBoundingClientRect().top;
     if (top < bounds.top || bounds.bottom - top < Math.min(490, bounds.height))
       pane.scrollTop += top - bounds.top - 8;

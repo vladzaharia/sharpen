@@ -24,6 +24,14 @@
   .ui-band__line {
     min-block-size: 44px;
   }
+  /* The right end of a poster stands higher by the climb: that much is free
+     above it, so it never meets the line or its action. */
+  .ui-band__line + .ui-poster {
+    margin-block-start: calc(var(--rise) + 6px);
+  }
+  .ui-band__field > .ui-poster:first-child {
+    margin-block-start: var(--rise);
+  }
   .ui-band__name {
     margin: 0;
     min-inline-size: 0;

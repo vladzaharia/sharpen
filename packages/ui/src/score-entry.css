@@ -19,6 +19,9 @@
     isolation: isolate;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(4, auto);
+    align-content: center;
+    row-gap: 10px;
     min-block-size: var(--height);
     padding-block: calc(var(--rise) + 14px);
     overflow: clip;
@@ -54,7 +57,7 @@
     );
   }
   .ui-score-entry__line {
-    background: var(--danger);
+    background: var(--ice-red);
     clip-path: polygon(
       calc(var(--split) + var(--lean) - 3.5px) 0,
       calc(var(--split) + var(--lean) + 3.5px) 0,
@@ -80,11 +83,12 @@
     --crest: min(26cqi, 132px);
     --wide: min(30cqi, 176px);
     --focus: var(--ink);
+    /* A name of two lines moves both boards, so the buttons stay level. */
     display: grid;
+    grid-row: span 4;
     grid-template-columns: minmax(0, 1fr);
-    align-content: center;
+    grid-template-rows: subgrid;
     justify-items: center;
-    gap: 10px;
     min-inline-size: 0;
     padding-inline: 8px;
     color: var(--ink);
@@ -291,7 +295,12 @@
   .ui-score-entry[data-won="away"]
     [data-side="away"]
     > :is(.ui-score-entry__crest, .ui-score-entry__digits) {
-    scale: 1.23;
+    scale: var(--grown, 1.23);
+  }
+
+  /* A calm board has no room above the crest to grow into. */
+  .ui-score-entry[data-won]:where([data-volume="calm"] *) {
+    --grown: 1;
   }
 
   @media (prefers-reduced-motion: reduce) {

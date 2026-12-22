@@ -47,6 +47,9 @@ export type BlockProps = {
   /** Stays above the open one, so its facts never leave the screen. */
   pinned?: boolean;
   heading?: "h2" | "h3";
+  /** A picture such as `FaceOff`, from the upper edge down. The line of the
+   * open block lies over it, in white. */
+  cover?: ReactNode;
   children: ReactNode;
 };
 type Kid = ReactElement<BlockProps>;
@@ -75,12 +78,14 @@ export function Block({
   shut,
   opened = shut,
   heading: Heading = "h2",
+  cover,
   children,
 }: BlockProps) {
   const { form, first, last, only, alone, gone, press } = use(Seat);
   const own = useId();
   const open = form === "open";
   const line = open ? { ...opened, art: undefined } : shut;
+  const covered = open && Boolean(cover);
   const words = (
     <StripLine sign={line.sign} name={line.name} fact={line.fact} />
   );
@@ -94,12 +99,16 @@ export function Block({
       data-last={last ? "" : undefined}
       data-alone={alone ? "" : undefined}
       data-gone={gone ? "" : undefined}
+      data-cover={covered ? "" : undefined}
       inert={gone}
       aria-hidden={gone}
     >
       <div className="ui-stack__field">
         <div className="ui-stack__inside">
-          <Heading {...stripProps(form, { art: line.art, paint, quiet, last })}>
+          <Heading
+            {...stripProps(form, { art: line.art, paint, quiet, last })}
+            data-night={covered ? "" : undefined}
+          >
             {only || !press ? (
               <span className="ui-strip__press" id={own} tabIndex={-1}>
                 {words}
@@ -118,6 +127,7 @@ export function Block({
             )}
             <StripArt art={line.art} />
           </Heading>
+          {covered && <div className="ui-stack__cover">{cover}</div>}
           {open && (
             <section
               className="ui-stack__body"
@@ -243,7 +253,9 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     this.fit();
     let seen = "";
     this.release = onResize(root, () => {
-      const now = `${root.offsetWidth} ${innerHeight}`;
+      // A strip under the header takes room without a change of width.
+      const head = getComputedStyle(root).getPropertyValue("--head");
+      const now = `${root.offsetWidth} ${innerHeight} ${head}`;
       if (seen && seen !== now) this.fit();
       seen = now;
     });

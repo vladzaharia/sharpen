@@ -30,7 +30,7 @@ import { PlayerCoach } from "../hone/entry";
 import { PageSheet } from "../page-actions";
 import { RulebookLink } from "../rulebook-link";
 import { gameQuery, type PlayerGame, playerKey, type Read } from "./api";
-import { PlayerApp, usePlayerIdentity } from "./app";
+import { PlayerPage, usePlayerIdentity } from "./app";
 import { GameExtras } from "./game-extras";
 import { useGameBack } from "./game-link";
 import { GameReply } from "./game-reply";
@@ -851,7 +851,7 @@ export function GamePage() {
       ? game.data
       : undefined;
   return (
-    <PlayerApp
+    <PlayerPage
       title={rink ? "Rink guide" : "Game details"}
       back={
         rink && gameId && current.entry !== "venue"
@@ -869,8 +869,8 @@ export function GamePage() {
             }
           : back
       }
-      fullBleed={!!read && !rink}
-      customHeading={!!read && rink}
+      kind={rink ? "own" : game.isError || !gameId ? "low" : "bare"}
+      sign="games"
       teamLoading={!read && game.isFetching}
       themeTeamId={read && !read.game.guest ? read.game.teamId : null}
       team={
@@ -925,6 +925,6 @@ export function GamePage() {
           <GameBody key={read.game.id} data={read} back={back} />
         </GameClock>
       )}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

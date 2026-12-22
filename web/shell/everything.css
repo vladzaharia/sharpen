@@ -131,7 +131,7 @@
   /* Beside the work the list only whispers, and one group is open. */
   .shell-everything[data-view="pane"] {
     block-size: 100%;
-    padding-block-start: var(--head);
+    padding-block-start: calc(var(--safe-top) + var(--head));
   }
   .shell-everything[data-view="pane"] .shell-everything__list {
     padding: 0 20px 40px;
@@ -290,6 +290,12 @@
     > .shell-everything__row {
     border-block-start: 0;
     border-block-end: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="page"][data-finding]
+    .shell-everything__group:first-child
+    li:first-child
+    > .shell-everything__row {
+    border-block-start: 1px solid var(--rule);
   }
   .shell-everything[data-view="page"][data-finding] .shell-everything__row {
     grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr) auto;

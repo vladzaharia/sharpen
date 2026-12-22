@@ -68,6 +68,22 @@ export const states: States = {
       />
     </RowList>
   ),
+  "One action": () => (
+    <RowList label="Record" cells={{ lead: true, action: true }}>
+      <ListRow
+        name="Merged with ned.d"
+        meta="Sep 4"
+        lead={<Calendar aria-hidden />}
+        action={<Button>Undo merge</Button>}
+      />
+      <ListRow
+        name="Alexandra Konstantinopoulos-Vanderberg of the Thursday Night Senators"
+        lead={<Calendar aria-hidden />}
+        action={<Button>Undo merge</Button>}
+      />
+      <ListRow name="Added from the league" lead={<Calendar aria-hidden />} />
+    </RowList>
+  ),
   Many: () => (
     <RowList label="Numbers" ordered>
       {Array.from({ length: 25 }, (_, i) => `Player ${i + 1}`).map((name) => (

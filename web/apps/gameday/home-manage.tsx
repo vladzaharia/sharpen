@@ -9,7 +9,6 @@ import { clock, plural } from "../../team/format";
 import { Badge, Button, InFlight } from "../../ui";
 
 import { HoneFooter } from "../hone/entry";
-import { AppPage } from "../shell";
 import type { Home } from "./data";
 import { EventItem, useTeamEvents } from "./events";
 import {
@@ -372,7 +371,7 @@ export function HomeManage({
 }) {
   const next = home.upcoming[0];
   return (
-    <AppPage className="gd-page">
+    <div className="gd-page">
       {next ? (
         <Hero
           rinkAction={rallyPlaceLink(guild, home.team.id, next, "hero")}
@@ -411,6 +410,6 @@ export function HomeManage({
           <NoReplyPanel home={home} guild={guild} online={online} />
         </div>
       </div>
-    </AppPage>
+    </div>
   );
 }

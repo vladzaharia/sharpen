@@ -1714,7 +1714,9 @@ export const playerUrl = (origin, path = "") =>
 
 /** The address changes before the outgoing page unmounts on a cold tab. */
 export async function whileTabLoads(page, name, finish) {
-  const tab = page.locator(".app-nav").getByRole("link", { name, exact: true });
+  const tab = page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("link", { name, exact: true });
   const target = new URL(await tab.getAttribute("href"), page.url());
   const hold = Promise.withResolvers();
   const script = (request) => request.resourceType() === "script";

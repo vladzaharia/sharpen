@@ -1,3 +1,4 @@
+import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Block, type Leaving, LineChange, Poster } from "../../packages/ui/src";
 import type { States } from "./main";
@@ -41,7 +42,7 @@ function Pairs() {
             <Poster lines={[pair.hollow]} />
             <Foot>
               <Main onClick={() => next("done")}>Sharpened</Main>
-              <Quiet acts={[[null, "Walk-in"]]} />
+              <Quiet acts={[[<UserPlus key="s" />, "Walk-in"]]} />
             </Foot>
           </Block>
         </LineChange>

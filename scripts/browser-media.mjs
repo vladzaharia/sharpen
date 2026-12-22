@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { appSwitch } from "./account-controls.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
@@ -51,7 +52,7 @@ export async function openWithHeaderFocus(
   url,
   pattern,
   content,
-  target = page.getByRole("link", { name: /, Switch apps$/ }),
+  target = appSwitch(page),
 ) {
   const read = Promise.withResolvers();
   await page.route(
@@ -324,8 +325,44 @@ export const assertReadable = async (page, selector, label) => {
 
 export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
 
-/** All four app bars start at the viewport edge, including above a sidebar. */
+/** The frame's header spans the top edge and holds the app, the team and the account. */
 export async function assertAppHeader(page, team) {
+  const header = page.getByRole("banner");
+  const switcher = header
+    .getByRole("button", { name: /, switch app$/ })
+    .or(header.getByRole("link", { name: /, home$/ }));
+  await switcher.waitFor();
+  const name = (await switcher.getAttribute("aria-label")).split(",")[0];
+  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
+  assert.ok(app, name);
+  if (team) await header.getByText(team.name).waitFor();
+  const account = header.getByRole("button", { name: /^My account/ });
+  await account.waitFor();
+  const bar = await header.boundingBox();
+  assert.equal(bar.x, 0);
+  assert.equal(bar.y, 0);
+  assert.equal(bar.width, page.viewportSize().width);
+  const size = await targetSize(page);
+  for (const control of [switcher, account]) {
+    const box = await control.boundingBox();
+    assert.ok(box.width >= size && box.height >= size);
+    assert.ok(box.y >= 0 && box.y + box.height <= bar.height);
+    assert.ok(box.x >= 0 && box.x + box.width <= bar.width);
+  }
+  const mark = switcher.locator("img");
+  assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
+  assert.ok(
+    await mark.evaluate(async (node) => {
+      await node.decode();
+      return node.naturalWidth > 0;
+    }),
+    "app mark is loaded",
+  );
+}
+
+// Front Office keeps the old header until it moves into the frame (O0), which removes this.
+/** All four app bars start at the viewport edge, including above a sidebar. */
+export async function assertOfficeHeader(page, team) {
   const header = page.locator(".app-header");
   const picker = header.locator(".app-switcher");
   const brand = picker.locator(".app-wordmark");
@@ -406,3 +443,11 @@ export async function assertAppHeader(page, team) {
     if (bounds.width < bar.width) assert.equal(bounds.y, bar.height);
   }
 }
+
+/** The way out of a page that the bar does not hold: the header's arrow on a
+ * phone, the page's own named link from 768 px. Only one of the two shows. */
+export const backTo = (page, place) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: `Back to ${place}`, exact: true }));

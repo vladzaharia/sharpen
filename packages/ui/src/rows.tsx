@@ -50,7 +50,7 @@ export function RowList({
   // Subgrid charges row padding to the outer tracks. Let each track
   // reserve its content as well, including a plate at larger text sizes.
   const columns = [
-    cells.check && "minmax(44px, max-content)",
+    cells.check && "max-content",
     cells.lead && "minmax(32px, max-content)",
     "minmax(0, 1fr)",
   ];
@@ -61,8 +61,11 @@ export function RowList({
     cells.action && "auto",
     cells.last && "minmax(var(--control-height), max-content)",
   ].filter(Boolean);
+  // Alone at the end, an action keeps its place beside the name on a phone.
+  const beside = cells.action && !cells.badge && !cells.fact;
   const narrow = [
     ...columns,
+    beside && "fit-content(50%)",
     cells.last &&
       "minmax(var(--list-end-width, var(--control-height)), max-content)",
   ].filter(Boolean);
@@ -80,7 +83,7 @@ export function RowList({
   } as const;
   const { ordered, ...attrs } = list;
   return (
-    <div className="list-rows">
+    <div className="list-rows" data-beside={beside ? "" : undefined}>
       <Cells.Provider value={cells}>
         {ordered ? (
           <ol {...(attrs as ComponentProps<"ol">)} {...shared}>

@@ -135,7 +135,10 @@ export async function run(h, size) {
   await t.page.clock.install({ time: now * 1000 });
   await serve(t, state);
   await t.page.goto(url());
-  await t.page.getByRole("heading", { name: "Games" }).waitFor();
+  await t.page
+    .getByRole("main")
+    .getByRole("heading", { name: "Games" })
+    .waitFor();
   await t.page.getByText("Team dinner").waitFor();
   const kind = t.page.locator(".gd-event").first();
   assert.match(

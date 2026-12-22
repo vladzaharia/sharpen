@@ -2,7 +2,26 @@
 
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export const accountTrigger = (page) =>
-  page.locator(".app-identity").getByRole("button", { name: /^My account/ });
+  page.locator("header").getByRole("button", { name: /^My account/ });
+
+/** The header's app switch: a button in the frame, a link in Front Office's header. An
+ * installed app has a way home there instead.
+ * @param {import("playwright").Page} page */
+export const appSwitch = (page) => {
+  const banner = page.getByRole("banner");
+  return banner
+    .getByRole("button", { name: /, switch app$/ })
+    .or(banner.getByRole("link", { name: /, Switch apps$/ }));
+};
+
+/** Back to the page this one belongs to: in the header on a phone, in the page wider.
+ * @param {import("playwright").Page} page */
+export const backControl = (page) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: /^Back( to |$)/ }))
+    .first();
 
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
@@ -38,4 +57,33 @@ export async function openTeams(page, team) {
   const choices = page.getByRole("dialog", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
+}
+
+/** A place of the app: in the side, or through Everything where only the bar stands.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function toPlace(page, name) {
+  const link = page.getByRole("link", { name, exact: true });
+  const all = page.getByRole("button", { name: "Everything", exact: true });
+  const side = page.getByRole("navigation", { name: "Places" });
+  // Whichever this width has, once the frame has drawn it.
+  await all.or(side).filter({ visible: true }).first().waitFor();
+  // A team's places are drawn once its read lands, in groups that may be shut.
+  // Count the groups only when the place stands in one of them.
+  await page
+    .getByRole("link", { name, exact: true, includeHidden: true })
+    .first()
+    .waitFor({ state: "attached" });
+  if (!(await link.first().isVisible())) {
+    if (await all.isVisible()) await all.click();
+    else {
+      // The side keeps the other groups shut: open each in turn until the
+      // place shows. Opening one can shut another, so go through them once.
+      const folds = side.locator("button[aria-expanded]");
+      const count = await folds.count();
+      for (let i = 0; i < count && !(await link.first().isVisible()); i++)
+        if ((await folds.nth(i).getAttribute("aria-expanded")) === "false")
+          await folds.nth(i).click();
+    }
+  }
+  await link.first().click();
 }

@@ -45,6 +45,8 @@ export const parts = {
   Fill: "a drawing that takes the room left in an open block",
   Poster: "the one thing to know, as large as its place allows",
   Strip: "one line of paint that leads somewhere",
+  FaceOff: "two teams on one picture with the game on the seam",
+  Net: "an empty net in the ice, for what is in it or still missing",
   Climb: "a line that stands alone and climbs with the slope",
   LineChange: "one set of content changing for another in place",
   Portal: "content placed elsewhere in the document",
@@ -55,6 +57,7 @@ export const parts = {
   CopyButton: "copy a value and say that it was copied",
   Action: "one quiet action, its sign over its word",
   Actions: "up to four quiet actions beside the main one",
+  Foot: "the main choice and its actions, on one line where there is room",
   Toolbar: "search, filters and the main action over a list or table",
   ToolbarItem: "a button in a toolbar, reached with the arrow keys",
   // Forms and choices

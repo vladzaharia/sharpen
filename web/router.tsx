@@ -20,6 +20,7 @@ import { gated } from "./sharpening-gate";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
 import { pageMoves } from "./shell/moves";
+import { staysOnPage } from "./shell/page-overlay";
 import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
@@ -164,8 +165,16 @@ const labels = createRoute({
 const ScannerPage = gated(
   nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
 );
-const scan = createRoute({
+const grind = createRoute({
   getParentRoute: () => root,
+  id: "grind",
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/frame"),
+    "GrindFrame",
+  ),
+});
+const scan = createRoute({
+  getParentRoute: () => grind,
   path: routePaths.scan,
   component: ScannerPage,
 });
@@ -174,7 +183,7 @@ const GrindToolsPage = gated(
 );
 const grindPages = Object.values(grindPaths).map((path) =>
   createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => grind,
     path,
     component: path === grindPaths.walkIn ? ScannerPage : GrindToolsPage,
   }),
@@ -187,7 +196,7 @@ const eventView = createRoute({
   ),
 });
 const labelScan = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => grind,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
   component: ScannerPage,
@@ -199,30 +208,47 @@ const apps = createRoute({
 });
 const gameday = createRoute({
   getParentRoute: () => root,
-  path: "/apps/gameday",
+  id: "rally",
   component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
+    () => import("./apps/gameday/app"),
+    "RallyFrame",
   ),
+});
+const gamedayPage = lazyRouteComponent(
+  () => import("./apps/gameday/gameday"),
+  "GameDay",
+);
+const gamedayHome = createRoute({
+  getParentRoute: () => gameday,
+  path: "/apps/gameday",
+  component: gamedayPage,
 });
 /** A team view is the file `apps/gameday/views/<view>.tsx`; the entry resolves it by name. */
 const gamedayView = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/team/$view",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 const gamedayGame = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => gameday,
   path: "/apps/gameday/$gameId",
-  component: lazyRouteComponent(
-    () => import("./apps/gameday/gameday"),
-    "GameDay",
-  ),
+  component: gamedayPage,
 });
 
+/** An app's own route draws its frame once, around all of its pages. */
+const stride = createRoute({
+  getParentRoute: () => root,
+  path: playerPaths.home,
+  component: lazyRouteComponent(
+    () => import("./apps/player/app"),
+    "StrideFrame",
+  ),
+});
+type InStride<P> = P extends `${typeof playerPaths.home}${infer Rest}`
+  ? Rest extends ""
+    ? "/"
+    : Rest
+  : never;
 const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
   path: P,
   load: () => Promise<Record<string, unknown>>,
@@ -237,8 +263,8 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
     playerPaths.settings,
   ].some((route) => route === path);
   return createRoute({
-    getParentRoute: () => root,
-    path,
+    getParentRoute: () => stride,
+    path: (path.slice(playerPaths.home.length) || "/") as InStride<P>,
     component: lazyRouteComponent(async () => {
       const Page = (await load())[name] as ComponentType;
       return {
@@ -318,6 +344,9 @@ const playerSettings = playerRoute(
 
 const history = browserHistory();
 
+/** Whether the step under way leaves the page as it is, with only a chooser or menu on or off. */
+let overlayStep = false;
+
 export const router = createRouter({
   history,
   routeTree: root.addChildren([
@@ -341,24 +370,22 @@ export const router = createRouter({
     season,
     rules,
     labels,
-    scan,
-    ...grindPages,
+    grind.addChildren([scan, ...grindPages, labelScan]),
     eventView,
-    labelScan,
     apps,
-    gameday,
-    gamedayView,
-    gamedayGame,
-    playerHome,
-    playerSchedule,
-    playerGames,
-    playerGame,
-    playerHone,
-    playerSharpening,
-    playerProfile,
-    playerPerson,
-    playerSettings,
-    playerRules,
+    gameday.addChildren([gamedayHome, gamedayView, gamedayGame]),
+    stride.addChildren([
+      playerHome,
+      playerSchedule,
+      playerGames,
+      playerGame,
+      playerHone,
+      playerSharpening,
+      playerProfile,
+      playerPerson,
+      playerSettings,
+      playerRules,
+    ]),
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
@@ -372,13 +399,17 @@ export const router = createRouter({
   defaultPendingComponent: WorkspacePending,
   defaultPreload: "intent",
   // Each setup step focuses its heading and brings the first choice into view.
-  scrollRestoration: ({ location }) => location.pathname !== "/setup",
+  scrollRestoration: ({ location }) =>
+    !overlayStep && location.pathname !== "/setup",
   // Chromium's headless shell crashes on a page's transition inside Discord's frame.
   defaultViewTransition: !embedded && pageMoves(history.lastMove),
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 
 connectLayers(history, router);
+router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
+  overlayStep = staysOnPage(fromLocation, toLocation);
+});
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
   followVolume(toLocation.pathname);

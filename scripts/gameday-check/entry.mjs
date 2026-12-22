@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { openTeams } from "../account-controls.mjs";
-import { assertAppHeader } from "../browser-media.mjs";
+import { accountTrigger, appSwitch, openTeams } from "../account-controls.mjs";
 
 /** Home and the states that stand in for a game: none, several, denied, offline, a game that is gone. */
 export async function run(h, size) {
@@ -16,17 +15,20 @@ export async function run(h, size) {
         return route.fallback();
       });
       await Promise.all([page.waitForRequest(pattern), page.goto(url("/g1"))]);
-      const switcher = page.getByRole("link", { name: "Rally, Switch apps" });
+      const switcher = appSwitch(page);
       const picker = page.getByRole("dialog", { name: "Switch apps" });
       await switcher.waitFor();
-      const links = await page
-        .locator(".app-header a, .app-identity button")
-        .elementHandles();
-      assert.equal(links.length, 3, "Only Back, Switch apps and My account");
-      assert.equal(
-        await page.locator(".app-nav, .app-dock, .game-hero").count(),
-        0,
-      );
+      // A game still loading: the header switches apps and opens the account, no dock or hero.
+      await page
+        .getByRole("banner")
+        .getByRole("button", { name: /^My account/ })
+        .waitFor();
+      assert.equal(await page.locator(".app-dock, .game-hero").count(), 0);
+      // Back comes and goes with what the game turns out to be; these two stay.
+      const controls = [
+        await switcher.elementHandle(),
+        await accountTrigger(page).elementHandle(),
+      ];
       await switcher.press("Enter");
       await picker.locator('[aria-current="page"]:focus').waitFor();
       const footer = picker.getByRole("link", { name: "My apps" });
@@ -37,8 +39,8 @@ export async function run(h, size) {
         await footer.evaluate((node) => node === document.activeElement),
         "Opening the game reset the app picker",
       );
-      for (const link of links)
-        assert.ok(await link.evaluate((node) => node.isConnected));
+      for (const control of controls)
+        assert.ok(await control.evaluate((node) => node.isConnected));
       await page.keyboard.press("Escape");
       await picker.waitFor({ state: "hidden" });
       await switcher.and(page.locator(":focus")).waitFor();
@@ -51,13 +53,7 @@ export async function run(h, size) {
     const t = await open(size, (s) => (s.games = []));
     await t.page.goto(url());
     await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
-    assert.equal(
-      await t.page
-        .locator(".app-header a[href*='from=app']")
-        .getByText("Rally")
-        .count(),
-      1,
-    );
+    await appSwitch(t.page).waitFor();
     await noOverflow(t, "none");
     await shot(t, "home-none");
     await t.context.close();
@@ -68,8 +64,7 @@ export async function run(h, size) {
     await t.page.goto(url());
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
-    const header = t.page.locator(".app-header");
-    await assertAppHeader(t.page);
+    await appSwitch(t.page).waitFor();
     await noOverflow(t, "game day");
     await shot(t, "home-game-day");
     await t.page.getByRole("link", { name: "Open roll call" }).click();
@@ -78,7 +73,8 @@ export async function run(h, size) {
       .getByRole("heading", { name: "Blue Team vs Wolves" })
       .waitFor();
     assert.equal(await t.page.getByRole("heading", { level: 1 }).count(), 1);
-    await header.getByRole("link", { name: "Back", exact: true }).click();
+    // The next lineup is a place of the bar itself: Next leads home.
+    await h.toPlace(t.page, "Next");
     await t.page.waitForURL(`${url()}&team=t1`);
     await t.context.close();
   }
@@ -101,7 +97,7 @@ export async function run(h, size) {
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
-    await t.page.locator(".header-team").getByText("Red Team").waitFor();
+    await t.page.getByRole("banner").getByText("Red Team").waitFor();
     await t.page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
@@ -124,9 +120,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await t.page.getByText(text).waitFor();
-    await t.page
-      .getByRole("link", { name: "Rally, Switch apps", exact: true })
-      .waitFor();
+    await appSwitch(t.page).waitFor();
     await shot(t, `home-${name}`);
     await t.context.close();
   }

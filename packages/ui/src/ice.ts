@@ -73,3 +73,19 @@ const names: Record<RinkPosition, string> = {
   G: "Goalie",
 };
 export const rinkPositionName = (position: RinkPosition) => names[position];
+
+/** White is written on both halves of a face-off, so a team in a light color
+ * wears its other one there, and a team that has none wears a deeper shade. */
+export function faceColor({
+  team,
+  second,
+}: {
+  team: string;
+  second?: string;
+}): string {
+  const own = [team, second].filter(isColor);
+  return (
+    own.find((color) => contrast(color, WHITE) >= READ) ??
+    readable(own[0] ?? ICE.ink, WHITE, BLACK, READ)
+  );
+}

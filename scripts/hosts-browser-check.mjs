@@ -102,8 +102,16 @@ async function checkSwitches(context, failures) {
   const scoped = (app) => publicUrl(`${app.route}?guild=${guild}`, at("apex"));
   const home = publicUrl(`/apps?guild=${guild}&from=app`, at("apex"));
   const profile = publicUrl(`/apps/player/profile?guild=${guild}`, at("apex"));
+  // The frame's app switch is a button; a page outside it still has a link home.
   const trigger = (app) =>
-    page.getByRole("link", { name: `${app.name}, Switch apps`, exact: true });
+    page
+      .getByRole("button", { name: `${app.name}, switch app`, exact: true })
+      .or(
+        page.getByRole("link", {
+          name: `${app.name}, Switch apps`,
+          exact: true,
+        }),
+      );
   const chooser = page.getByRole("dialog", { name: "Switch apps" });
   const href = (link) => link.evaluate((node) => node.href);
   for (const [i, app] of apps.entries()) {
@@ -111,7 +119,8 @@ async function checkSwitches(context, failures) {
     const next = apps[(i + 1) % apps.length];
     await page.goto(task);
     await trigger(app).waitFor();
-    assert.equal(await href(trigger(app)), home);
+    if (await trigger(app).evaluate((node) => node.matches("a")))
+      assert.equal(await href(trigger(app)), home);
     if (i === 0) {
       await trigger(app).click();
       await chooser.getByRole("button", { name: "Theme picker" }).click();
@@ -147,10 +156,10 @@ async function checkSwitches(context, failures) {
     await footer.click();
     await page.waitForURL(home);
     await page
-      .locator(".launcher-utilities")
-      .getByRole("link", { name: "My profile" })
-      .waitFor();
-    assert.equal(await page.locator(".wardrobe a").count(), 0);
+      .getByRole("banner")
+      .getByRole("link", { name: "My profile", includeHidden: true })
+      .waitFor({ state: "attached" });
+    assert.equal(await page.getByRole("figure").getByRole("link").count(), 0);
     await page.goBack();
     await trigger(app).waitFor();
     assert.equal(page.url(), task);

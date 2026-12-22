@@ -82,6 +82,7 @@ export function Hero({
   );
   return (
     <GameHero
+      heading="h2"
       tour={check ? "gd-game-time" : undefined}
       {...heroMatchup(game)}
       startsAt={game.startsAt}

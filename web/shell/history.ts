@@ -8,6 +8,8 @@ import {
 declare module "@tanstack/react-router" {
   interface HistoryState {
     layers?: Layers;
+    /** A link in another page led here, so a place of the bar keeps its Back. */
+    followed?: true;
   }
 }
 
@@ -37,6 +39,8 @@ export type Move = {
 export type ShellHistory = RouterHistory & {
   /** A layer opened. Call the answer as soon as it starts to close. */
   openLayer(close: Close): () => void;
+  /** A link in the page was pressed. The page it leads to remembers that in its entry. */
+  follow(): void;
   /** The router has drawn the page with this key. */
   arrived(page: string | undefined): void;
   /** Changes whenever another page takes the place of this one. */
@@ -72,7 +76,12 @@ type Spot = {
   location: HistoryLocation;
 };
 type Step =
-  | { kind: "push" | "replace"; path: string; state?: HistoryState }
+  | {
+      kind: "push" | "replace";
+      path: string;
+      state?: HistoryState;
+      followed?: boolean;
+    }
   | { kind: "go"; by: number; ignoreBlocker: boolean }
   | { kind: "return"; index: number };
 
@@ -129,6 +138,8 @@ const ROUTER_STATE = new Set([
   "__TSR_key",
   "__TSR_index",
   "__hashScrollIntoViewOptions",
+  // How the entry was reached, not something the page put there.
+  "followed",
 ]);
 /** What the page itself put in its entry. */
 const ownState = (state: HistoryState = {}) =>
@@ -184,6 +195,8 @@ export function shellHistory(
   let open: string[] = [];
   /** A layer that opens while its page arrives belongs to it: Back leaves both. */
   let arriving = true;
+  /** While a press on a link of the page is being handled. */
+  let following = false;
   let writing = false;
   let asking = false;
   let questions = 0;
@@ -284,7 +297,13 @@ export function shellHistory(
       else leap(to, false, step.ignoreBlocker);
       return;
     }
-    const { path, state } = step;
+    const { path } = step;
+    // Only another page is reached anew. What stays on a page keeps how that page was reached.
+    const elsewhere =
+      step.kind === "push" &&
+      locationOf(path, {}, 0).pathname !== at.location.pathname;
+    const followed = elsewhere ? step.followed : at.location.state.followed;
+    const state = { ...step.state, followed: followed || undefined };
     const kind = step.kind === "push" && isHere(step, at) ? "again" : step.kind;
     const from = at;
     if (fits(kind, at)) {
@@ -358,8 +377,9 @@ export function shellHistory(
     state: HistoryState | undefined,
     options: Options,
   ) {
+    const followed = following;
     const commit = () => {
-      steps.push({ kind, path, state });
+      steps.push({ kind, path, state, followed });
       proceed();
     };
     if (options?.ignoreBlocker || !blockers.length) return commit();
@@ -395,7 +415,7 @@ export function shellHistory(
         // A layer that opened meanwhile has cut off what lay ahead.
         steps.push(
           target.index > at.index
-            ? { kind: "push", path: href, state }
+            ? { kind: "push", path: href, state, followed: state.followed }
             : { kind: "return", index: target.index },
         );
         proceed();
@@ -417,6 +437,7 @@ export function shellHistory(
     try {
       browser.stamp({
         ...(action.type !== "PUSH" && from.location.state),
+        followed: from.location.state.followed,
         key,
         __TSR_key: key,
         __TSR_index: from.index + (same ? 0 : 1),
@@ -541,6 +562,12 @@ export function shellHistory(
     notify: (action) => tell(action, at),
     _getBlockers: () => blockers,
     _ignoreNextBeforeUnload: base._ignoreNextBeforeUnload,
+    follow() {
+      following = true;
+      browser.wait(0, () => {
+        following = false;
+      });
+    },
     openLayer(close) {
       const id = `${run}.${++count}`;
       closes.set(id, close);

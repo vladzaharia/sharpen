@@ -26,7 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { WALK_IN } from "../../../src/copy";
 import { legacyAppOrigin, originOf } from "../../../src/hosts";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
@@ -55,7 +55,8 @@ import {
 } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { SignIn, scopedSearch } from "../../workspace";
-import { AppPage, AppShell } from "../shell";
+import { MyAppsLink } from "../directory";
+import { OldPage } from "../frame";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
 import { orderedReservations } from "./roster";
 import { ScanReview } from "./scan-review";
@@ -99,8 +100,6 @@ export function ScannerExperience({
   roster,
   error,
   retry,
-  header,
-  cameraHeader,
   children,
   onStart,
   onChange,
@@ -113,8 +112,6 @@ export function ScannerExperience({
   roster?: EventRoster;
   error: Error | null;
   retry: () => void;
-  header: ReactNode;
-  cameraHeader: ReactNode;
   children: (
     enter: (entry: EntryMode) => void,
     pick: (player: Profile) => void,
@@ -338,8 +335,9 @@ export function ScannerExperience({
         setView({ kind: "people" });
       }
     };
-    window.addEventListener("keydown", keyboard);
-    return () => window.removeEventListener("keydown", keyboard);
+    // Heard before the frame's search, which shares the "/" key: at the bench it finds a player.
+    window.addEventListener("keydown", keyboard, true);
+    return () => window.removeEventListener("keydown", keyboard, true);
   });
   useEffect(() => {
     if (directCode && !startedDirect) {
@@ -504,23 +502,31 @@ export function ScannerExperience({
     ) : undefined;
   const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
   return (
-    <AppShell
-      app="sharpening"
-      title={APP_NAMES.sharpening}
-      label={armed ? "Skate label scanner" : APP_NAMES.sharpening}
-      header={armed ? cameraHeader : header}
-      dock={dock}
-      options={
-        view.kind === "options"
-          ? { title: "Scan skates", onClose: dismiss, children: options }
-          : undefined
+    <OldPage
+      title={
+        directCode
+          ? "Skate label"
+          : target.kind === "event"
+            ? "Tonight's session"
+            : WALK_IN
       }
+      kind="own"
     >
-      <AppPage hidden={armed} inert={armed}>
+      <div hidden={armed} inert={armed}>
         {children(enter, (player) => void pick(player), view.kind)}
-      </AppPage>
+      </div>
       {armed && (
-        <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+        <div className="grind-camera">
+          <h1 className="sr-only">Skate label scanner</h1>
+          <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+          {dock && <div className="app-dock">{dock}</div>}
+        </div>
+      )}
+      {view.kind === "options" && (
+        <Sheet title="Scan skates" onClose={dismiss}>
+          {options}
+          <MyAppsLink guild={guild} />
+        </Sheet>
       )}
       <input
         ref={image}
@@ -678,6 +684,6 @@ export function ScannerExperience({
           onOptions={armed ? toOptions : undefined}
         />
       )}
-    </AppShell>
+    </OldPage>
   );
 }

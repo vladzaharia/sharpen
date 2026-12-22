@@ -1024,12 +1024,11 @@
   .choice-dialog > :is(.pending, .empty, .failure) {
     padding: var(--space) var(--space-sm);
   }
-  .choice-utilities,
-  .launcher-utilities {
+  .choice-utilities {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  :is(.choice-utilities, .launcher-utilities) > a {
+  .choice-utilities > a {
     position: relative;
     display: flex;
     align-items: center;
@@ -1043,10 +1042,10 @@
     scroll-margin-block: var(--space-sm);
     padding-block: var(--space-xs);
   }
-  :is(.choice-utilities, .launcher-utilities) svg {
+  .choice-utilities svg {
     flex: none;
   }
-  :is(.choice-utilities, .launcher-utilities) a + a::before {
+  .choice-utilities a + a::before {
     content: "";
     position: absolute;
     inset-inline-start: 0;
@@ -1166,7 +1165,6 @@
     }
     .choice-utilities a:hover,
     .choice-heading .server-switch:hover,
-    .launcher-utilities a[href]:hover,
     .entry-body .app-row:hover strong {
       color: var(--accent);
     }
@@ -1293,7 +1291,7 @@
     container: preferences / inline-size;
   }
   .player-page > .personal-settings,
-  .app .gd-home:has(> .personal-settings) {
+  .gd-home:has(> .personal-settings) {
     --gutter: max(var(--pad), (100% - 62.5rem) / 2);
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));
@@ -1387,34 +1385,6 @@
     background: var(--well);
     color: var(--snow);
   }
-  /* Give all six actions, including the Hone menu button, the same space.
-     Wrap into balanced rows at large text sizes without covering tour actions. */
-  @container app-header (inline-size < 20rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      flex-basis: 30%;
-      min-inline-size: max(44px, 26%);
-      padding-inline: 4px;
-    }
-  }
-  @container app-header (17rem <= inline-size < 20rem) {
-    .app[data-app="gameday"]
-      .app-nav:has(> .hone-nav):has(> :nth-child(6):last-child)
-      > :is(a, button) {
-      flex-basis: auto;
-      min-inline-size: 44px;
-      padding-inline: 1px;
-    }
-  }
-  @container app-header (inline-size < 12rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      font-family: var(--heading);
-      font-stretch: var(--display-width);
-    }
-  }
   @container app-header (max-width: 30rem) {
     .app-context {
       font-size: var(--text-sm);
@@ -1484,9 +1454,6 @@
   }
 
   /* Home, sign-in, account and recovery share one wardrobe and one action column. */
-  .app[data-app="launcher"] {
-    overflow: auto;
-  }
   :is(.access-page, .office) > .skip-link:focus-visible {
     inset-block-start: max(6px, env(safe-area-inset-top));
     inset-inline-start: max(6px, env(safe-area-inset-left));
@@ -1864,12 +1831,14 @@
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
   }
+  /* Home stands low in the frame of the pages outside an app. */
+  .shell-door .launcher-screen {
+    min-block-size: 0;
+  }
   .launcher-screen {
     --row-height: clamp(58px, 8.5dvh, 92px);
     --mark-size: 34px;
     --app-name: clamp(1.45rem, 1.16rem + 1.25dvw, 2rem);
-    --title-gap: clamp(10px, 2dvh, 24px);
-    --utility-gap: clamp(12px, 2.25dvh, 24px);
   }
   .launcher-identity {
     display: grid;
@@ -1899,9 +1868,6 @@
     margin-block-start: 0;
     max-inline-size: 38rem;
     padding-block: clamp(20px, 2.8dvh, 36px) 22px;
-  }
-  .launcher-title {
-    margin-block-end: var(--title-gap);
   }
   .launcher-pending {
     /* Keep the heading and utilities in place as the four grants arrive. */
@@ -1987,15 +1953,6 @@
     inline-size: 1em;
     text-align: center;
   }
-  .launcher-utilities {
-    margin-block-start: var(--utility-gap);
-  }
-  .launcher-utilities a:only-child {
-    grid-column: 1 / -1;
-  }
-  .launcher-utilities .launcher-account[aria-disabled] {
-    grid-column: 2;
-  }
   .entry-body :is(.empty, .empty > .actions) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2023,8 +1980,6 @@
     .launcher-screen {
       --entry-display: 2rem;
       --row-height: 52px;
-      --title-gap: 9px;
-      --utility-gap: var(--space-sm);
     }
     .launcher-identity {
       gap: 3px;
@@ -2080,7 +2035,6 @@
       --row-height: clamp(72px, 10.5dvh, 105px);
       --mark-size: 38px;
       --app-name: clamp(1.75rem, 1.44rem + 0.8dvw, 2.14rem);
-      --utility-gap: 24px;
     }
     .launcher-identity {
       padding-block: 32px clamp(38px, 9dvh, 100px);
@@ -2099,9 +2053,6 @@
       margin-block: auto;
     }
     .app-row small,
-    .launcher-utilities > a {
-      font-size: var(--text-md);
-    }
     .entry-body > h1 > span {
       display: block;
     }
@@ -2149,8 +2100,6 @@
     }
     .launcher-screen {
       --row-height: clamp(52px, 14dvh, 68px);
-      --title-gap: 4px;
-      --utility-gap: 4px;
       --app-name: 1.33rem;
       --mark-size: 32px;
     }
@@ -2160,6 +2109,10 @@
     .launcher-identity {
       min-block-size: 0;
       grid-template-rows: minmax(0, var(--hanger-height)) auto;
+    }
+    /* Home stands under a header and its heading: the shirt and the name fit in what is left. */
+    .launcher-screen .wardrobe {
+      block-size: calc(100dvh - 10rem);
     }
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;
@@ -2191,15 +2144,6 @@
       flex-direction: column;
     }
     .app-row .app-matchup > span {
-      display: none;
-    }
-    .launcher-utilities {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .launcher-utilities .launcher-account[aria-disabled] {
-      grid-column: 1;
-    }
-    .launcher-utilities a + a::before {
       display: none;
     }
   }

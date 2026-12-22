@@ -219,7 +219,8 @@ export async function run(h, size) {
     await t.page.getByText(text).waitFor();
     assert.equal(
       await t.page
-        .getByRole("link", { name: "Rally, Switch apps", exact: true })
+        .getByRole("banner")
+        .getByRole("button", { name: "Rally, switch app", exact: true })
         .count(),
       1,
     );
@@ -264,7 +265,7 @@ export async function run(h, size) {
     await panel.waitFor({ state: "hidden" });
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     if (name === "phone") {
-      await checkRail(t.page, 6);
+      await checkRail(t.page, 4);
       await t.page.getByRole("button", { name: "Add announcement" }).tap();
       await checkKeyboardDraft(t.page);
     }
@@ -304,12 +305,15 @@ export async function run(h, size) {
     await t.page.evaluate(() => document.fonts.ready);
     const box = await account.boundingBox();
     assert.equal(
-      await t.page.locator(".header-team, .server-switch").count(),
+      await t.page
+        .getByRole("banner")
+        .getByText(/Team|server/)
+        .count(),
       0,
       "No provisional club in the team selector",
     );
     membership.resolve();
-    await t.page.locator(".header-team").getByText("Blue Team").waitFor();
+    await t.page.getByRole("banner").getByText("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");

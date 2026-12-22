@@ -37,7 +37,7 @@ import { RulebookLink } from "../rulebook-link";
 import { rememberRun, runKey, storedRun } from "../run";
 import { SettingsLayout } from "../settings-layout";
 import { meQuery, type PlayerMe, type Read } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { CoachingSettings } from "./coaching-setting";
 import {
   PlayerEmpty,
@@ -605,7 +605,7 @@ export function SettingsPage() {
     refetchOnMount: "always",
   });
   return (
-    <PlayerApp title="Settings" fullBleed customHeading>
+    <PlayerPage title="Settings" sign="settings">
       <SettingsLayout tools={teamOn && <RulebookLink />}>
         {!teamOn ? (
           <AppPreferences app="player" />
@@ -637,6 +637,6 @@ export function SettingsPage() {
           </>
         )}
       </SettingsLayout>
-    </PlayerApp>
+    </PlayerPage>
   );
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { openAccount, openTeams } from "../account-controls.mjs";
-import { assertTouchLink, fixtureMedia } from "../browser-media.mjs";
+import { assertTouchLink, backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
   guildId,
@@ -24,6 +24,11 @@ const day = (page, date) => page.locator(`[data-day="${date}"]`);
 const row = (page, hasText) => page.locator(".calendar-row", { hasText });
 const action = (row) => row.locator(".calendar-action > button");
 const selected = (page) => page.locator("[data-day][aria-pressed=true]");
+/** The bar on a phone, the pane beside a wider page. */
+const currentPlace = (page) =>
+  page
+    .getByRole("navigation", { name: "Places" })
+    .locator("[aria-current=page]");
 const query = (page) => new URL(page.url()).searchParams;
 
 async function openCalendar(
@@ -69,7 +74,7 @@ async function shot(page, output, name) {
   const overflow = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        "html, .app-page, .calendar-heading, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
+        "html, main, .calendar-heading, .calendar-days, .calendar-controls, .calendar-row, .calendar-option, .calendar-action, [role=dialog]",
       ),
     ]
       .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -116,7 +121,7 @@ async function agenda(browser, origin, output, width) {
   );
   await visit();
   await row(page, "Skills night").waitFor();
-  const active = page.locator(".app-nav [aria-current=page]");
+  const active = currentPlace(page);
   assert.deepEqual(await active.allTextContents(), ["Calendar"]);
   assert.equal(
     await page.getByRole("link", { name: /^(Ice times|Schedule)$/ }).count(),
@@ -737,7 +742,7 @@ async function gameOverview(browser, origin, output) {
     await page
       .locator('.rg-map-pin[data-place="l7"][aria-pressed="true"]')
       .waitFor();
-    await page.getByRole("link", { name: "Back to Calendar" }).click();
+    await backTo(page, "Calendar").click();
     await dialog.waitFor();
     assert.equal(await dialog.getByText("Watch replay").count(), 0);
     // A second player enters the room, then the rink posts an assignment
@@ -821,9 +826,13 @@ async function back(browser, origin) {
     "&day=2026-12-11&mode=all&view=agenda&types=team,drop-in,sharpening&teams=t1&rinks=r2";
   await visit(search);
   const match = row(page, "Owls").locator(".calendar-link a");
-  const current = page.locator(".app-nav [aria-current=page]");
-  const list = page.locator(".app-page");
-  const back = page.getByRole("link", { name: "Back to Calendar" });
+  const current = currentPlace(page);
+  // The window scrolls under 1100 px, the page itself from there on.
+  const scrollTop = () =>
+    page.evaluate(() =>
+      innerWidth < 1100 ? scrollY : document.querySelector("main").scrollTop,
+    );
+  const back = backTo(page, "Calendar");
   await match.waitFor();
   const venue = row(page, "Owls").locator(".rink-place-link");
   await assertTouchLink(venue);
@@ -844,14 +853,15 @@ async function back(browser, origin) {
     await settle(page);
     await match.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await match.focus();
-    const top = await list.evaluate((el) => el.scrollTop);
+    const top = await scrollTop();
     assert.ok(top > 0);
     if (from === "reload") {
       await page.reload({ waitUntil: "domcontentloaded" });
     } else {
       await match.click();
       await back.waitFor();
-      assert.deepEqual(await current.allTextContents(), ["Calendar"]);
+      // A game is a page of its own, under none of the bar's places.
+      await current.waitFor({ state: "detached" });
       assert.equal(query(page).get("origin"), "schedule");
       assert.equal(query(page).get("rinks"), "r2");
       if (from === "browser") await page.goBack();
@@ -868,7 +878,7 @@ async function back(browser, origin) {
         .locator(`[data-calendar-key="game-${gameId}"] a:focus`)
         .waitFor();
       assert.ok(
-        Math.abs((await list.evaluate((el) => el.scrollTop)) - top) < 2,
+        Math.abs((await scrollTop()) - top) < 2,
         `Calendar position on ${from}`,
       );
     }
@@ -935,7 +945,10 @@ async function keyboard(browser, origin, output) {
   await setTextScale(page, 150);
   await row(page, /2nd on the goalie waitlist/).scrollIntoViewIfNeeded();
   await shot(page, output, "goalie-waitlist");
-  await page.locator(".app-page").evaluate((el) => el.scrollTo(0, 0));
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    document.querySelector("main").scrollTo(0, 0);
+  });
   await shot(page, output, "large-agenda");
   await button(page, "Month").click();
   await selected(page).focus();
@@ -1022,13 +1035,19 @@ async function access(browser, origin, output) {
       if (url.pathname.startsWith("/api/player")) calls.push(url.pathname);
     });
     await visit();
-    const nav = page.locator(".app-nav");
-    assert.deepEqual(await nav.getByRole("link").allTextContents(), [
-      "Home",
-      "Calendar",
-      ...(sharp ? ["Sharpening"] : []),
-      "Settings",
-    ]);
+    const nav = page.getByRole("navigation", { name: "Places" });
+    const everything = nav.getByRole("button", { name: "Everything" });
+    await nav.getByRole("link", { name: "Calendar" }).waitFor();
+    await everything.click();
+    // Sharpening is a place only on a server that has it.
+    await page.getByRole("link", { name: "Calendar" }).first().waitFor();
+    assert.equal(
+      await page.getByRole("link", { name: "My skates" }).count(),
+      Number(sharp),
+    );
+    // Without teams the profile holds what is left of the settings.
+    await page.getByRole("link", { name: "My profile" }).waitFor();
+    await everything.click();
     if (sharp) {
       await row(page, "Slot 2").waitFor();
       await shot(page, output, "personal");
@@ -1058,18 +1077,15 @@ async function access(browser, origin, output) {
       await button(sheet(page), "Goalie").click();
       await sheet(page).waitFor({ state: "hidden" });
     }
-    await nav.getByRole("link", { name: "Home" }).click();
-    await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
+    await nav.getByRole("link", { name: /^Next/ }).click();
+    await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
     if (ice) await row(page, "Drop-In").filter({ hasText: "Goalie" }).waitFor();
     if (sharp) {
       await row(page, "Slot 2").getByRole("link", { name: "Details" }).click();
       await page
         .getByRole("heading", { level: 1, name: "Sharpening" })
         .waitFor();
-      assert.equal(
-        await page.locator(".app-page a[href*='/games/']").count(),
-        0,
-      );
+      assert.equal(await page.locator("main a[href*='/games/']").count(), 0);
     }
     await (await openAccount(page))
       .getByRole("link", { name: "My profile" })
@@ -1142,7 +1158,11 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("types"), "team,drop-in");
   state.scheduleFail = false;
-  await button(page, "Try again").click();
+  // The frame's own notice offers a retry too; use the one beside the list.
+  await button(
+    page.getByRole("region", { name: "Events" }),
+    "Try again",
+  ).click();
   await row(page, "Team dinner").waitFor();
 
   state.iceFail = true;

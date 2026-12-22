@@ -35,7 +35,7 @@ import {
   type PlayerGames,
   type SkipGame,
 } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { gamesParams, gamesSearch } from "./game-search";
 import { NoGames } from "./no-games";
@@ -690,13 +690,14 @@ export function GamesPage() {
     !data.leaders
   )
     return (
-      <PlayerApp title="Games">
+      <PlayerPage title="Games" sign="games">
         <NoGames teams={teams} />
-      </PlayerApp>
+      </PlayerPage>
     );
   return (
-    <PlayerApp
+    <PlayerPage
       title="Games"
+      sign="games"
       team={selected}
       teamPicker={
         teams.length
@@ -778,6 +779,6 @@ export function GamesPage() {
           onClose={() => setSkipping(false)}
         />
       ) : null}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

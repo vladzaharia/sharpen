@@ -138,7 +138,7 @@ export async function run(h, size) {
     await page.waitForURL((url) => url.searchParams.get("team") === "t2");
     assert.equal(new URL(page.url()).searchParams.get("view"), "month");
 
-    await page.locator(".header-team").getByText("Red Team").waitFor();
+    await page.getByRole("banner").getByText("Red Team").waitFor();
     await openServers(page, "Pacific Hockey");
     await awayButton.click();
     await team("Cedar Rapids").and(page.locator(":focus")).waitFor();
@@ -186,7 +186,7 @@ export async function run(h, size) {
     });
     assert.equal(await saved(), away.guildId);
     assert.deepEqual([...new Set(destinations)], ["t1"]);
-    await page.locator(".header-team").getByText("Cedar Rapids").waitFor();
+    await page.getByRole("banner").getByText("Cedar Rapids").waitFor();
     await openAccount(page);
     await button(/Switch server, Cedar Club/).waitFor();
     await button(/Switch team, Cedar Rapids/).waitFor();

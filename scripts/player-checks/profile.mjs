@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openAccount } from "../account-controls.mjs";
+import { openAccount, toPlace } from "../account-controls.mjs";
 import { assertStyleOrder, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
@@ -513,10 +513,7 @@ export default async function ({ browser, origin, output }) {
   await page.goto(playerUrl(origin, "/profile"), {
     waitUntil: "domcontentloaded",
   });
-  await page
-    .locator(".app-nav")
-    .getByRole("link", { name: "Settings" })
-    .click();
+  await toPlace(page, "All settings");
   await page.waitForURL(/\/apps\/player\/settings/);
   await page.getByRole("button", { name: "Edit positions" }).waitFor();
   await assertStyleOrder(page, "profile-form");

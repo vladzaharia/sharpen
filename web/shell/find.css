@@ -120,7 +120,13 @@
     position: sticky;
     z-index: 1;
     inset-block-start: 0;
-    block-size: calc(var(--head) + var(--room) + 100vw * var(--tan));
+    block-size: calc(
+      var(--safe-top) +
+      var(--head) +
+      var(--room) +
+      100vw *
+      var(--tan)
+    );
     margin: 0;
     background: var(--accent);
     color: var(--on-accent);
@@ -144,7 +150,7 @@
     opacity: 0.55;
   }
   .shell-find__close {
-    inset-block-start: calc(var(--head) + 8px);
+    inset-block-start: calc(var(--safe-top) + var(--head) + 8px);
     inset-inline-end: 20px;
     inline-size: 56px;
     block-size: 56px;
@@ -159,7 +165,7 @@
     --words: 5.5rem;
     --focus: var(--accent);
 
-    block-size: calc(var(--head) + 128px);
+    block-size: calc(var(--safe-top) + var(--head) + 128px);
     background: var(--ground);
     color: var(--snow);
     clip-path: none;
