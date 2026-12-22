@@ -1,4 +1,5 @@
 // The worker's decisions, with no browser state: which request it may answer and with what.
+import type { PageHashes } from "../../src/core/content-policy.ts";
 import { hostMode, hostRole, internalPath, ownerOf } from "../../src/hosts.ts";
 
 export const OFFLINE_APPS = [
@@ -21,8 +22,12 @@ export type WorkerConfig = {
   mediaVersion: string;
   /** The SHA-256 of each file and picture, by path. */
   hashes: Record<string, string>;
+  /** The Content-Type of each, by path. */
+  types: Record<string, string>;
   /** What the app's own page always names. */
   mark: string;
+  /** The guides' inline code, by page; only the docs have it. */
+  pages?: Record<string, PageHashes>;
 };
 
 export const CACHE_PREFIX = "sharpen-offline:";
@@ -182,8 +187,8 @@ export function madeBefore(names: string[], own: string) {
 }
 
 /**
- * Earlier versions to delete, given oldest first. An open page may still load chunks from the last
- * two that were installed; no page runs on one whose install never finished.
+ * Earlier versions to delete, given oldest first. The last two that were installed stay while a page
+ * is open; no page runs on one whose install never finished.
  */
 export function retiredCaches(
   names: string[],

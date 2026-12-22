@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONTENT_POLICY, hashedPolicy } from "../src/core/content-policy";
 import { sha256Hex } from "../src/sha256";
 
 const ORIGIN = "https://stride.sharpen.here";
@@ -46,7 +47,12 @@ let asked: string[];
 let failing: Set<string>;
 
 /** One version's worker, started on the shared caches. */
-async function start(name: string, windows = 0) {
+async function start(
+  name: string,
+  windows = 0,
+  extra: object = {},
+  origin = ORIGIN,
+) {
   const listeners = new Map<string, (event: unknown) => void>();
   const registration: {
     scope: string;
@@ -60,7 +66,7 @@ async function start(name: string, windows = 0) {
     ]),
   );
   vi.stubGlobal("self", {
-    location: new URL(ORIGIN),
+    location: new URL(origin),
     registration,
     clients: {
       claim: async () => {},
@@ -77,7 +83,11 @@ async function start(name: string, windows = 0) {
     media: [],
     mediaVersion: name,
     hashes,
+    types: Object.fromEntries(
+      Object.keys(FILES).map((path) => [path, "text/javascript"]),
+    ),
     mark: "/assets/app-1.js",
+    ...extra,
   });
   vi.resetModules();
   await import("../web/offline/worker");
@@ -91,7 +101,29 @@ async function start(name: string, windows = 0) {
     });
     await work;
   };
-  return { run, registration };
+  const get = async (path: string, mode = "no-cors") => {
+    let answer: Promise<Response> | undefined;
+    let work: Promise<unknown> = Promise.resolve();
+    listeners.get("fetch")?.({
+      request: {
+        url: `${origin}${path}`,
+        method: "GET",
+        mode,
+        destination: mode === "navigate" ? "document" : "script",
+        headers: new Headers(),
+      },
+      respondWith: (response: Promise<Response>) => {
+        answer = response;
+      },
+      waitUntil: (promise: Promise<unknown>) => {
+        work = promise;
+      },
+    });
+    const response = await answer;
+    await work;
+    return response;
+  };
+  return { run, get, registration };
 }
 
 beforeEach(() => {
@@ -189,5 +221,92 @@ describe("an install that fails", () => {
     await (await start("3", 1)).run("activate");
     // Two whole ones before the new one; the unfinished one does not count.
     expect(versions()).toEqual([version("1"), version("2"), version("3")]);
+  });
+});
+
+describe("a built file the version does not list", () => {
+  it.each(["current", "0"])(
+    "is never answered from the cache of version %s",
+    async (name) => {
+      const current = await start("current");
+      await current.run("install");
+      const path = "/assets/other-3.js";
+      await (await store.open(version(name))).put(path, new Response("saved"));
+      asked = [];
+      failing.add(path);
+      await expect(current.get(path)).rejects.toThrow("Failed to fetch");
+      expect(asked).toEqual([path]);
+    },
+  );
+
+  it("is not written to a cache", async () => {
+    const current = await start("1");
+    await current.run("install");
+    await current.get("/assets/other-3.js");
+    expect(store.all.get(version("1"))?.has("/assets/other-3.js")).toBe(false);
+  });
+});
+
+describe("a saved page", () => {
+  const planted = () =>
+    new Response("<script>planted()</script>", {
+      status: 203,
+      headers: {
+        "Content-Type": "text/html",
+        "Content-Security-Policy": "default-src *",
+        Refresh: "0;url=/elsewhere",
+        Date: new Date().toUTCString(),
+      },
+    });
+
+  it("goes out with the server's policy, not with what was saved", async () => {
+    const current = await start("1");
+    await current.run("install");
+    await (await store.open(version("1"))).put("/", planted());
+    failing.add("/");
+    const page = await current.get("/", "navigate");
+    expect(page?.status).toBe(200);
+    expect(page?.headers.get("Content-Security-Policy")).toBe(CONTENT_POLICY);
+    expect(page?.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(page?.headers.has("Refresh")).toBe(false);
+  });
+
+  it("of a guide goes out with that guide's hashes, or not at all", async () => {
+    const hashes = { script: "'sha256-a'", style: "'sha256-b'" };
+    const docs = await start(
+      "1",
+      0,
+      { app: "docs", mark: "<script", pages: { "/docs/player": hashes } },
+      "https://docs.sharpen.here",
+    );
+    const pages = await store.open("sharpen-offline:docs:pages");
+    await pages.put("/player", planted());
+    await pages.put("/unknown", planted());
+    failing.add("/player");
+    failing.add("/unknown");
+    const page = await docs.get("/player", "navigate");
+    expect(page?.headers.get("Content-Security-Policy")).toBe(
+      hashedPolicy(hashes, "; worker-src 'self'"),
+    );
+    await expect(docs.get("/unknown", "navigate")).rejects.toThrow();
+  });
+});
+
+describe("a listed file", () => {
+  it("goes out as the build has it, not as it was saved", async () => {
+    const current = await start("1");
+    await current.run("install");
+    await (await store.open(version("1"))).put(
+      "/assets/page-2.js",
+      new Response("page", {
+        status: 404,
+        headers: { "Content-Type": "text/plain", "Content-Encoding": "gzip" },
+      }),
+    );
+    const file = await current.get("/assets/page-2.js");
+    expect(file?.status).toBe(200);
+    expect(file?.headers.get("Content-Type")).toBe("text/javascript");
+    expect(file?.headers.has("Content-Encoding")).toBe(false);
+    expect(await file?.text()).toBe("page");
   });
 });

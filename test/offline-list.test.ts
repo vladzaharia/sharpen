@@ -121,6 +121,8 @@ describe("the offline list", () => {
 
   it("gives the docs no built files", () => {
     expect(built(offlineList("docs", bundle, publicDir).files)).toEqual([]);
+    const pages = { "/docs": { script: "a", style: "b" } };
+    expect(offlineList("docs", bundle, publicDir, pages).pages).toEqual(pages);
   });
 
   it("names a list by its content", async () => {

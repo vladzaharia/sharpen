@@ -917,6 +917,66 @@ describe("the way out", () => {
     next.close();
   });
 
+  it("the phone app is told once who is confirmed, plan or no plan", async () => {
+    const app = await open();
+    void app.profile.refetch();
+    await tick(1);
+    const profile = look(app.tab, profileQuery(MAPLE));
+    const stop = profile.subscribe(() => {});
+    await tick(1);
+    expect(phone.told).toEqual([""]);
+    stop();
+    app.close();
+  });
+
+  it("the phone app is told only after what was the other person's is gone", async () => {
+    (await open()).close();
+    phone.told.length = 0;
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    phone.onDevice = slowly(8_000);
+    const next = await open();
+    await tick(5_000);
+    expect(phone.told).toEqual([]);
+    await tick(4_000);
+    expect(phone.told).toEqual(["files,device"]);
+    next.close();
+  });
+
+  it("the phone app is told nothing while a removal has not finished", async () => {
+    let done = () => {};
+    phone.emptied = new Promise<void>((resolve) => (done = resolve));
+    const app = await open();
+    await tick(20_000);
+    expect(phone.told).toEqual([]);
+    done();
+    await tick(1);
+    expect(phone.told).toHaveLength(1);
+    app.close();
+  });
+
+  it("the phone app is told nothing after a removal that failed", async () => {
+    (await open()).close();
+    phone.told.length = 0;
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    const failure = Promise.reject(new Error("The queue would not empty."));
+    failure.catch(() => {});
+    phone.emptied = failure;
+    const next = await open();
+    await tick(5_000);
+    expect(next.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
+    expect(phone.told).toEqual([]);
+    next.close();
+  });
+
+  it("the phone app is told nothing when nobody is confirmed", async () => {
+    server.refusals.set("/api/profile", () => refuse(401));
+    const app = await open();
+    expect(phone.told).toEqual([]);
+    app.close();
+  });
+
   it("a clear that is still owed goes again before anybody is shown", async () => {
     const asked: boolean[] = [];
     phone.owed = (kept) => {

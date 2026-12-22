@@ -99,6 +99,7 @@ type DeviceCommand =
   | { action: "icon"; icon?: string }
   | { action: "sync"; snapshot: Snapshot }
   | ({ action: "clear" } & ClearOptions)
+  | { action: "confirmed" }
   | {
       action: Feature;
       scope: string;
@@ -391,4 +392,12 @@ export async function clearForOther(kept: boolean) {
  */
 export async function repeatClear(kept: boolean) {
   if (owed.get()) await clearForOther(kept);
+}
+
+/**
+ * The server has confirmed who is signed in and the page has removed what was
+ * anybody else's. Apps that do not know the message refuse it.
+ */
+export function sessionConfirmed() {
+  if (channel()) void send({ action: "confirmed" });
 }

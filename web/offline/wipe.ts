@@ -20,6 +20,8 @@ type Dependencies = {
   files(): Promise<void>;
   /** Runs before anything is deleted, so an answer on its way is not saved again. */
   onWipe(): void;
+  /** Runs when a step failed: something may still be there. */
+  onFailed(): void;
 };
 
 /** Every way out of the phone, in one place. Nothing here rejects: a step that fails never holds up another. */
@@ -30,9 +32,11 @@ export function createWipe({
   queue,
   files,
   onWipe,
+  onFailed,
 }: Dependencies) {
   const all = async (steps: (Promise<void> | undefined)[]) => {
-    await Promise.allSettled(steps);
+    const ends = await Promise.allSettled(steps);
+    if (ends.some(({ status }) => status === "rejected")) onFailed();
   };
   /** The note goes first: without it no database opens again. */
   function answers() {
