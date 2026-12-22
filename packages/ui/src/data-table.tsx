@@ -1,0 +1,302 @@
+import { X } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button, IconButton } from "./buttons.js";
+import {
+  nextSort,
+  pageRange,
+  type RowId,
+  rowAfter,
+  type Sort,
+  selectRows,
+  stretch,
+} from "./data-table-state.js";
+import { Empty } from "./states.js";
+
+export type DataColumn = {
+  key: string;
+  label: string;
+  /** Figures, set to the end. */
+  num?: boolean;
+  /** The heading sorts. The caller puts the rows in order. */
+  sort?: boolean;
+  /** Left out on a narrow screen. */
+  extra?: boolean;
+  /** Running text that may wrap on a wide screen. */
+  long?: boolean;
+  width?: string;
+};
+
+export type DataRow = {
+  id: RowId;
+  /** Names the row's checkbox. */
+  name?: string;
+  /** One per column. The first heads the row. */
+  cells: readonly ReactNode[];
+  current?: boolean;
+  className?: string;
+};
+
+function Tick({
+  label,
+  checked,
+  mixed = false,
+  tabbed,
+  onClick,
+}: {
+  label: string;
+  checked: boolean;
+  mixed?: boolean;
+  tabbed: boolean;
+  onClick(event: MouseEvent<HTMLInputElement>): void;
+}) {
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = mixed;
+  }, [mixed]);
+  return (
+    <label className="ui-data-table__tick">
+      <input
+        ref={box}
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        tabIndex={tabbed ? undefined : -1}
+        onChange={() => {}}
+        onClick={onClick}
+      />
+    </label>
+  );
+}
+
+/** Rows that sort, tick and open. The rows are one tab stop: arrows walk,
+ * Enter opens, Space ticks, Shift ticks a stretch and Escape lets go. */
+export function DataTable({
+  label,
+  columns,
+  rows,
+  sort,
+  onSort,
+  selected = [],
+  onSelect,
+  onOpen,
+  bulk,
+  none = "None yet.",
+  size = 100,
+  stackEarly = false,
+}: {
+  label: string;
+  columns: readonly DataColumn[];
+  rows: readonly DataRow[];
+  sort?: Sort;
+  onSort?(sort: Sort): void;
+  selected?: readonly RowId[];
+  onSelect?(ids: RowId[]): void;
+  onOpen?(id: RowId): void;
+  /** Actions on the ticked rows. */
+  bulk?: ReactNode;
+  none?: ReactNode;
+  /** Rows on one page. */
+  size?: number;
+  /** Stack below tablet width, for tables with many columns and none left out. */
+  stackEarly?: boolean;
+}) {
+  const [first, setFirst] = useState(0);
+  const [at, setAt] = useState<RowId>();
+  const anchor = useRef<RowId>(undefined);
+  const body = useRef<HTMLTableSectionElement>(null);
+  if (!rows.length) return <Empty>{none}</Empty>;
+
+  const { from, to } = pageRange(rows.length, size, first);
+  const page = rows.slice(from, to);
+  const ids = page.map((row) => row.id);
+  const ticked = new Set(selected);
+  const onPage = ids.filter((id) => ticked.has(id)).length;
+  const stop = at !== undefined && ids.includes(at) ? at : ids[0];
+  const walks = !!(onOpen || onSelect);
+
+  function tick(id: RowId, on: boolean, extend: boolean) {
+    const some =
+      extend && anchor.current !== undefined
+        ? stretch(ids, anchor.current, id)
+        : [id];
+    if (!extend) anchor.current = id;
+    onSelect?.(selectRows(selected, some, on));
+  }
+
+  function keys(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+    if (event.target !== event.currentTarget) return;
+    const id = ids[index] as RowId;
+    const next = rowAfter(event.key, index, ids.length);
+    if (next !== null) {
+      event.preventDefault();
+      const other = ids[next] as RowId;
+      if (event.shiftKey && onSelect)
+        onSelect(selectRows(selected, [id, other], true));
+      setAt(other);
+      (body.current?.rows[next] as HTMLElement | undefined)?.focus();
+    } else if (event.key === "Enter" && onOpen) {
+      event.preventDefault();
+      onOpen(id);
+    } else if (event.key === " " && onSelect) {
+      event.preventDefault();
+      tick(id, !ticked.has(id), event.shiftKey);
+    } else if (event.key === "Escape" && ticked.size && onSelect) {
+      event.stopPropagation();
+      onSelect([]);
+    }
+  }
+
+  const align = (column: DataColumn) =>
+    [
+      column.num && "num",
+      column.extra && "ui-data-table__extra",
+      column.long && "ui-data-table__long",
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  return (
+    <section
+      aria-label={label}
+      className="ui-data-table"
+      // A table whose rows do nothing is one stop, so keys can scroll to it.
+      tabIndex={walks ? undefined : 0}
+      data-early={stackEarly || undefined}
+      data-walks={walks || undefined}
+    >
+      <table aria-label={label}>
+        {columns.some((column) => column.width) && (
+          <colgroup>
+            {columns.map((column) => (
+              <col
+                key={column.key}
+                className={align(column)}
+                style={{ inlineSize: column.width }}
+              />
+            ))}
+          </colgroup>
+        )}
+        <thead>
+          <tr>
+            {onSelect && (
+              <th className="ui-data-table__ticks">
+                <Tick
+                  label="Select all"
+                  checked={onPage === ids.length}
+                  mixed={onPage > 0 && onPage < ids.length}
+                  tabbed
+                  onClick={() =>
+                    onSelect(selectRows(selected, ids, onPage !== ids.length))
+                  }
+                />
+              </th>
+            )}
+            {columns.map((column) => (
+              <th
+                key={column.key}
+                scope="col"
+                className={align(column)}
+                aria-sort={
+                  sort?.column === column.key ? sort.direction : undefined
+                }
+              >
+                {column.sort && onSort ? (
+                  <button
+                    type="button"
+                    onClick={() => onSort(nextSort(sort, column.key))}
+                  >
+                    {column.label}
+                  </button>
+                ) : (
+                  column.label
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody ref={body}>
+          {page.map((row, index) => (
+            <tr
+              key={row.id}
+              className={row.className}
+              tabIndex={walks ? (row.id === stop ? 0 : -1) : undefined}
+              data-ticked={ticked.has(row.id) || undefined}
+              aria-current={row.current || undefined}
+              onFocus={walks ? () => setAt(row.id) : undefined}
+              onKeyDown={walks ? (event) => keys(event, index) : undefined}
+              onClick={
+                onOpen
+                  ? (event) => {
+                      const target = event.target as Element;
+                      if (!target.closest("a, button, input, label, select"))
+                        onOpen(row.id);
+                    }
+                  : undefined
+              }
+            >
+              {onSelect && (
+                <td className="ui-data-table__ticks">
+                  <Tick
+                    label={`Select ${row.name ?? row.id}`}
+                    checked={ticked.has(row.id)}
+                    tabbed={false}
+                    onClick={(event) =>
+                      tick(row.id, !ticked.has(row.id), event.shiftKey)
+                    }
+                  />
+                </td>
+              )}
+              {columns.map((column, i) =>
+                i === 0 ? (
+                  <th key={column.key} scope="row" className={align(column)}>
+                    {row.cells[i]}
+                  </th>
+                ) : (
+                  <td
+                    key={column.key}
+                    className={align(column)}
+                    data-label={column.label === "Actions" ? "" : column.label}
+                  >
+                    {row.cells[i]}
+                  </td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > size && (
+        <nav className="ui-data-table__pages" aria-label={`${label} pages`}>
+          <span role="status">
+            {from + 1}–{to} of {rows.length}
+          </span>
+          <Button disabled={from === 0} onClick={() => setFirst(from - size)}>
+            Previous
+          </Button>
+          <Button
+            disabled={to === rows.length}
+            onClick={() => setFirst(from + size)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+      {onSelect && ticked.size > 0 && (
+        <div className="ui-data-table__bulk">
+          <b role="status">{ticked.size} selected</b>
+          {bulk}
+          <IconButton label="Clear selection" onClick={() => onSelect([])}>
+            <X aria-hidden size={20} />
+          </IconButton>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,245 @@
+@layer parts {
+  .ui-data-table {
+    container: data-table / inline-size;
+    min-inline-size: 0;
+  }
+  .ui-data-table table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-data-table tr {
+    border: 0;
+  }
+  .ui-data-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    block-size: 36px;
+    padding: 0 10px;
+    background: var(--ground);
+    box-shadow: inset 0 -1px 0 var(--rule);
+    color: var(--muted);
+    font: 600 var(--t-small, var(--text-sm)) / 1.2 var(--body);
+    text-align: start;
+  }
+  .ui-data-table thead th[aria-sort] {
+    color: var(--snow);
+  }
+  .ui-data-table thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .ui-data-table thead button::after {
+    content: "";
+    inline-size: 6px;
+    block-size: 6px;
+    border: solid currentColor;
+    border-width: 0 1.75px 1.75px 0;
+    rotate: 0.125turn;
+    translate: 0 -2px;
+    opacity: 0;
+  }
+  .ui-data-table th[aria-sort] button::after {
+    opacity: 1;
+  }
+  .ui-data-table th[aria-sort="ascending"] button::after {
+    rotate: 0.625turn;
+    translate: 0 2px;
+  }
+  .ui-data-table tbody :is(th, td) {
+    block-size: 48px;
+    padding: 4px 10px;
+    border-block-end: 1px solid var(--rule);
+    text-align: start;
+    font-weight: 500;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+  .ui-data-table tbody th {
+    font-weight: 650;
+  }
+  .ui-data-table :is(th, td).num {
+    text-align: end;
+  }
+  .ui-data-table th.num button {
+    flex-direction: row-reverse;
+  }
+  .ui-data-table small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small, var(--text-sm));
+  }
+  .ui-data-table tbody a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+  }
+  .ui-data-table[data-walks] tbody tr {
+    cursor: pointer;
+    outline-offset: -3px;
+  }
+  @media (hover: hover) {
+    .ui-data-table[data-walks] tbody tr:hover {
+      background: var(--surface);
+    }
+  }
+  .ui-data-table tbody tr[data-ticked] {
+    background: var(--held, var(--selected));
+  }
+  .ui-data-table tbody tr[aria-current] {
+    background: var(--raised);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .ui-data-table .ui-data-table__ticks {
+    inline-size: 52px;
+    padding-inline: 4px;
+  }
+  .ui-data-table__tick {
+    display: grid;
+    place-items: center;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    cursor: pointer;
+  }
+  .ui-data-table__tick input {
+    inline-size: 22px;
+    block-size: 22px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .ui-data-table__pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-block-start: 8px;
+  }
+  .ui-data-table__pages span {
+    margin-inline-end: auto;
+    color: var(--muted);
+  }
+  .ui-data-table__bulk {
+    position: sticky;
+    z-index: 3;
+    inset-block-end: calc(var(--nav, 0px) + var(--safe-bottom, 0px) + 10px);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-block-start: 12px;
+    padding: 8px 8px 8px 16px;
+    border-radius: var(--radius, 8px);
+    background: var(--steel);
+    color: var(--snow);
+  }
+  .ui-data-table__bulk b {
+    flex: 1 1 auto;
+    font-weight: 700;
+  }
+  @container data-table (max-width: 40rem) {
+    .ui-data-table .ui-data-table__extra {
+      display: none;
+    }
+    .ui-data-table tbody :is(th, td) {
+      block-size: 56px;
+      padding-inline: 6px;
+    }
+  }
+  @container data-table (min-width: 40rem) {
+    .ui-data-table tbody td:not(.ui-data-table__long) {
+      white-space: nowrap;
+    }
+  }
+  /* In em, so that large text stacks a row instead of pushing it sideways. */
+  @container data-table (max-width: 20em) {
+    .ui-data-table table,
+    .ui-data-table thead,
+    .ui-data-table tbody,
+    .ui-data-table tbody :is(tr, th, td) {
+      display: block;
+    }
+    .ui-data-table thead tr {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .ui-data-table tbody tr {
+      padding-block: 8px;
+      border-block-end: 1px solid var(--rule);
+    }
+    .ui-data-table tbody :is(th, td) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 12px;
+      block-size: auto;
+      padding-block: 2px;
+      border: 0;
+      white-space: normal;
+    }
+    .ui-data-table tbody td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--t-small, var(--text-sm));
+    }
+    .ui-data-table :is(thead, tbody) :is(tr, *) > .ui-data-table__extra {
+      display: none;
+    }
+    .ui-data-table colgroup {
+      display: none;
+    }
+  }
+  /* A table with widths and no column to leave out stacks before it scrolls. */
+  @container data-table (max-width: 52rem) {
+    .ui-data-table[data-early] table,
+    .ui-data-table[data-early] thead,
+    .ui-data-table[data-early] tbody,
+    .ui-data-table[data-early] tbody :is(tr, th, td) {
+      display: block;
+    }
+    .ui-data-table[data-early] thead tr {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .ui-data-table[data-early] tbody tr {
+      padding-block: 8px;
+      border-block-end: 1px solid var(--rule);
+    }
+    .ui-data-table[data-early] tbody :is(th, td) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 12px;
+      block-size: auto;
+      padding-block: 2px;
+      border: 0;
+      white-space: normal;
+    }
+    .ui-data-table[data-early] tbody td::before {
+      content: attr(data-label);
+      color: var(--muted);
+      font-size: var(--t-small, var(--text-sm));
+    }
+    .ui-data-table[data-early] colgroup {
+      display: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-data-table tbody tr:is([data-ticked], [aria-current]) {
+      outline: 2px solid Highlight;
+    }
+  }
+}

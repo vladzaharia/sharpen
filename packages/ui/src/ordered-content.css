@@ -17,7 +17,7 @@
     position: absolute;
     inset-inline-start: 4px;
     inset-block: 0;
-    border-inline-start: 2px solid var(--line);
+    border-inline-start: 2px solid var(--rule);
   }
   .ui-timeline > li:first-child::before {
     inset-block-start: 0.7em;
@@ -41,14 +41,14 @@
     inset-inline-start: 0;
     margin-block-start: calc(0.7em - 5px);
     border: 2px solid var(--muted);
-    background: var(--canvas);
-    inline-size: 10px;
-    block-size: 10px;
-    border-radius: 50%;
+    background: var(--ground);
+    inline-size: 9px;
+    block-size: 11px;
+    transform: skewX(var(--slant, -9deg));
   }
   .ui-timeline > li[aria-current] > div:first-child::before {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--on, var(--accent));
+    border-color: var(--on, var(--accent));
   }
   .ui-timeline > li > div:first-child > span {
     color: var(--muted);

@@ -1,0 +1,29 @@
+@layer parts {
+  .ui-cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin: 0;
+    font: 850 var(--t-title, 1.75rem) / 1 var(--heading);
+    font-stretch: 76%;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .ui-cost__price {
+    font: 900 4.5rem / 0.76 var(--heading);
+    font-stretch: 62%;
+  }
+  .ui-cost__left {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .ui-cost__left svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 3.2;
+  }
+}
