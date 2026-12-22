@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+import {
+  accentColors,
+  type Paint,
+  paintColors,
+  paintProps,
+} from "../packages/ui/src/paint";
+import { contrast } from "../packages/ui/src/palette";
+import { paints, type Volume, volumes } from "../packages/ui/src/tokens";
+import styles from "../packages/ui/src/tokens.css?raw";
+import { themeStyles, themeVariables } from "../scripts/token-styles";
+import { APP_DEFAULT_ACCENTS, type Product } from "../src/core/app-names";
+import { editionNames } from "../src/core/editions";
+import type { Theme } from "../src/core/theme";
+
+type Attributes = Record<string, string>;
+type Values = Record<string, string>;
+
+// Colors never stand in a media query, so every rule here applies.
+const rules = [...styles.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
+  ([, selectors = "", body = ""], order) => {
+    const values: Values = Object.fromEntries(
+      [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [
+        match[1],
+        match[2],
+      ]),
+    );
+    return selectors.split(",").map((selector) => ({
+      parts: selector.trim().split(/\s+/),
+      weight: selector.match(/\[|:root/g)?.length ?? 0,
+      order,
+      values,
+    }));
+  },
+);
+
+const matches = (part: string, element: Attributes) =>
+  (!part.startsWith(":root") || "root" in element) &&
+  [...part.matchAll(/\[([\w-]+)(?:="([^"]*)")?\]/g)].every(
+    ([, name = "", value]) =>
+      name in element && (value === undefined || element[name] === value),
+  );
+
+/** What the browser computes for the last of nested elements. */
+function computed(path: { attributes: Attributes; style?: Values }[]) {
+  let inherited: Values = {};
+  path.forEach(({ attributes, style }, depth) => {
+    const own = rules
+      .filter(({ parts }) => {
+        const [last = "", above] = [...parts].reverse();
+        return (
+          matches(last, attributes) &&
+          (!above ||
+            path
+              .slice(0, depth)
+              .some((element) => matches(above, element.attributes)))
+        );
+      })
+      .sort((a, b) => a.weight - b.weight || a.order - b.order);
+    const values: Values = Object.assign(
+      {},
+      inherited,
+      ...own.map((rule) => rule.values),
+      style,
+    );
+    const resolve = (value: string): string => {
+      const [, name, fallback] =
+        /^var\((--[\w-]+)(?:, (.+))?\)$/.exec(value) ?? [];
+      if (!name) return value;
+      const next = values[name] ?? fallback;
+      if (!next) throw new Error(`${name} is not set`);
+      return resolve(next);
+    };
+    inherited = Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [name, resolve(value)]),
+    );
+  });
+  return (name: string) => {
+    const value = inherited[`--${name}`] ?? "";
+    expect(value, name).toMatch(/^#[0-9a-f]{6}$/);
+    return value;
+  };
+}
+
+const teams = [
+  // Near black, near white and the middle, where neither ink has much room.
+  ...["#000000", "#000004", "#050505", "#0a0a0a", "#111827", "#1a0000"],
+  ...["#ffffff", "#fefefe", "#fafafa", "#f5f5dc", "#fffff0", "#f0f8ff"],
+  ...["#6f6f6f", "#737373", "#757575", "#767676", "#777777", "#808080"],
+  ...["#7f7f7f", "#8a8a8a", "#999999", "#5f6a72"],
+  ...["#ffff00", "#ffd700", "#fcb514", "#e6e600", "#c9b037"],
+  ...["#0000ff", "#0038a8", "#00205b", "#123664", "#1e90ff", "#2f55ff"],
+  ...["#ff0000", "#c8102e", "#8b0000", "#e4002b", "#ff2400", "#b22222"],
+  ...["#7fd6f7"],
+];
+const themes: [app: Product, theme: Theme, color?: string][] = [
+  ...(Object.keys(APP_DEFAULT_ACCENTS) as Product[]).flatMap((app) =>
+    (["app", "team", "team-light", "team-dark"] as const).map(
+      (theme): [Product, Theme] => [app, theme],
+    ),
+  ),
+  ...(["lime", ...editionNames] as const).map((theme): [Product, Theme] => [
+    "launcher",
+    theme,
+  ]),
+  ...teams.flatMap((color) =>
+    (["team", "team-light", "team-dark"] as const).map(
+      (theme): [Product, Theme, string] => ["player", theme, color],
+    ),
+  ),
+];
+const loudness = Object.keys(volumes) as Volume[];
+const names = Object.keys(paints) as (keyof typeof paints)[];
+
+function page([app, theme, color]: (typeof themes)[number], volume: Volume) {
+  const team = color
+    ? {
+        color,
+        jerseyColors: {
+          home: { primary: color, secondary: "#ffffff" },
+          away: { primary: "#ffffff", secondary: color },
+        },
+      }
+    : undefined;
+  return {
+    attributes: {
+      root: "",
+      "data-volume": volume,
+      "data-theme": theme,
+      ...(theme === "team-light" && { "data-scheme": "light" }),
+    },
+    style: themeVariables(app, theme, team),
+  };
+}
+
+function readableField(value: (name: string) => string, about: string) {
+  const least = (one: string, two: string, minimum: number) =>
+    expect(
+      contrast(value(one), value(two)),
+      `${about}: ${one} ${value(one)} on ${two} ${value(two)}`,
+    ).toBeGreaterThanOrEqual(minimum);
+  least("ink", "block", 4.5);
+  least("dim", "block", 4.5);
+  least("on-ink", "on", 4.5);
+  least("off-ink", "off", 4.5);
+  least("on", "off", 3);
+  least("on", "held", 3);
+  least("ink", "held", 4.5);
+  least("edge", "block", 3);
+  least("focus", "block", 3);
+}
+
+const painted = (paint: Paint, quiet: boolean) => {
+  const { style, ...attributes } = paintProps(paint, quiet);
+  return { attributes, style: style as Values | undefined };
+};
+
+describe("paint", () => {
+  it("has forty difficult team colors", () => {
+    expect(new Set(teams).size).toBe(40);
+  });
+
+  it.each(loudness)("reads in every theme, %s", (volume) => {
+    for (const theme of themes) {
+      const root = page(theme, volume);
+      const about = `${theme.join(" ")} ${volume}`;
+      const ground = computed([root]);
+      readableField(ground, about);
+      for (const surface of ["ground", "surface", "raised", "waiting"]) {
+        const on = ground(surface);
+        for (const text of ["snow", "frost", "muted"])
+          expect(
+            contrast(ground(text), on),
+            `${about}: ${text} on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        for (const line of ["accent", "line-strong", "success", "warning"])
+          expect(
+            contrast(ground(line), on),
+            `${about}: ${line} on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+      }
+      for (const paint of names)
+        for (const quiet of [false, true])
+          readableField(
+            computed([root, painted(paint, quiet)]),
+            `${about} ${paint}${quiet ? " quiet" : ""}`,
+          );
+    }
+  });
+
+  it.each(loudness)("reads in every team's color, %s", (volume) => {
+    for (const theme of ["app", "team-light"] as const) {
+      const root = page(["player", theme], volume);
+      for (const team of teams)
+        for (const deep of [false, true])
+          for (const quiet of [false, true])
+            readableField(
+              computed([root, painted({ team, deep }, quiet)]),
+              `${team} ${deep} ${quiet} ${theme} ${volume}`,
+            );
+    }
+  });
+
+  it("turns calm inside a louder page", () => {
+    const root = page(["gameday", "app"], "loud");
+    const calm = { attributes: { "data-volume": "calm" } };
+    const inside = computed([root, painted("snow", false), calm]);
+    expect(inside("block")).toBe(volumes.calm.neutrals.ground);
+    expect(inside("ink")).toBe(paints.snow.paint);
+    const field = computed([root, calm, painted("snow", false)]);
+    expect(field("block")).toBe(volumes.calm.neutrals.ground);
+    const both = painted("accent", false);
+    Object.assign(both.attributes, calm.attributes);
+    expect(computed([root, both])("block")).toBe(volumes.calm.neutrals.ground);
+  });
+
+  it("never changes the field, and gives up an ink that cannot be read", () => {
+    for (const color of teams) expect(paintColors(color).paint).toBe(color);
+    expect(paintColors("#7fd6f7", "#04182e").ink).toBe("#04182e");
+    expect(paintColors("#7fd6f7", "#ffffff").ink).toBe("#000000");
+    expect(paintColors("#12355f", "#04182e").ink).toBe("#ffffff");
+    expect(() => paintColors("red")).toThrow(TypeError);
+  });
+
+  it("gives a dark companion to every team", () => {
+    for (const color of teams) {
+      const { deep } = paintColors(color);
+      expect(contrast(deep, "#ffffff"), color).toBeGreaterThanOrEqual(12.3);
+      expect(paintProps({ team: color, deep: true }).style).toMatchObject({
+        "--paint": deep,
+      });
+    }
+  });
+
+  it("lights what is on in white on the app's own field", () => {
+    for (const color of Object.values(APP_DEFAULT_ACCENTS))
+      expect(accentColors(color).onInk).toBe("#ffffff");
+    expect(accentColors("#00205b").onInk).toBe("#00205b");
+  });
+
+  it("starts a team's page without the color of the app", () => {
+    const css = themeStyles();
+    for (const theme of ["team", "team-light", "team-dark"]) {
+      const start = css.indexOf(`:root[data-theme="${theme}"]`);
+      const rule = css.slice(start, css.indexOf("}", start));
+      expect(rule).toContain("--theme-accent: #");
+      for (const color of Object.values(APP_DEFAULT_ACCENTS))
+        expect(rule).not.toContain(color);
+    }
+  });
+});
