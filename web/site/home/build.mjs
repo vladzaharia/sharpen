@@ -32,7 +32,7 @@ function retireAssets(page) {
   const html = readFileSync(previous, "utf8");
   for (const name of readdirSync(assets)) {
     if (
-      !/^sharpen-home-[a-f0-9]{8}\.(js|svg)$/.test(name) ||
+      !/^sharpen-home-[a-f0-9]{8}\.(js)$/.test(name) ||
       page.includes(name) ||
       html.includes(name)
     )

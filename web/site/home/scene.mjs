@@ -25,8 +25,15 @@ let quiet = !!location.hash;
 export const loud = () => {
   quiet = false;
 };
+/** Ends what is running and what stands above the part that was gone to. */
 export const settle = () => {
-  for (const s of scenes.values()) s.finish();
+  const to = document.getElementById(location.hash.slice(1));
+  const above = (el) =>
+    to &&
+    !el.contains(to) &&
+    to.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING;
+  for (const s of scenes.values())
+    if (s.state === "on" || above(s.el)) s.finish();
 };
 
 class Scene {
@@ -77,6 +84,7 @@ class Scene {
     this.go();
   }
   go() {
+    this.away = false;
     this.state = "on";
     for (const a of this.el.getAnimations({ subtree: true }))
       if (a.playState === "paused" && a.held) {
@@ -104,6 +112,7 @@ class Scene {
   }
   hold() {
     if (this.state !== "on") return;
+    this.away = false;
     this.state = "held";
     cancelAnimationFrame(this.frame);
     for (const a of this.el.getAnimations({ subtree: true }))
@@ -137,9 +146,10 @@ const eye = new IntersectionObserver(
       const s = scenes.get(e.target.dataset.scene);
       if (!s) continue;
       if (e.isIntersecting && !s.seen && !document.hidden && !quiet) s.play();
-      else if (!e.isIntersecting && s.state === "on") s.hold();
-      else if (e.isIntersecting && s.state === "held" && s.away) s.go();
-      s.away = !e.isIntersecting && s.state === "held";
+      else if (!e.isIntersecting && s.state === "on") {
+        s.hold();
+        s.away = true; // only this pause ends by itself
+      } else if (e.isIntersecting && s.state === "held" && s.away) s.go();
     }
   },
   { rootMargin: "-22% 0px -22% 0px" },

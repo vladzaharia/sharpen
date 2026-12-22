@@ -221,6 +221,63 @@ async function checkSignal(page) {
   assert.equal(await add.getAttribute("aria-disabled"), null);
 }
 
+/** Scrolls, and waits until the page has heard what is in view. */
+const view = (scene, away = false) =>
+  scene.evaluate(async (node, away) => {
+    if (away) {
+      const low = node.getBoundingClientRect().top + scrollY > innerHeight * 2;
+      scrollTo({
+        top: low ? 0 : document.documentElement.scrollHeight,
+        behavior: "instant",
+      });
+    } else node.scrollIntoView({ behavior: "instant", block: "center" });
+    await new Promise((done) =>
+      new IntersectionObserver((_, eye) => {
+        eye.disconnect();
+        requestAnimationFrame(() => requestAnimationFrame(done));
+      }).observe(node),
+    );
+  }, away);
+
+/** Going to a part ends only what stands above it; the rest still plays. */
+async function checkArrivals(page) {
+  for (const arrive of [
+    () => page.goto(`${origin}/#rally`),
+    async () => {
+      await page.goto(`${origin}/`);
+      await page.locator('#apps a[href="#rally"]').click();
+    },
+  ]) {
+    await page.goto("about:blank");
+    await arrive();
+    await page.locator("#rally:target").waitFor();
+    const scene = (name) => page.locator(`[data-scene="${name}"]`);
+    await view(scene("bench"));
+    assert.equal(await scene("bench").getAttribute("data-moving"), "over");
+    for (const name of ["net", "sharpener"]) {
+      await view(scene(name));
+      await page
+        .locator(`[data-scene="${name}"][data-moving="on"]`)
+        .waitFor({ state: "attached" });
+    }
+  }
+}
+
+/** A picture that went behind while it was large does not take the focus. */
+async function checkViewerFocus(page) {
+  const box = page.locator('[data-shots="stride"]');
+  await box.locator('.h-shot[data-at="0"]').press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
+  await dialog.locator('.slab button[aria-pressed="false"]').first().click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.waitForFunction(() =>
+    document.activeElement.matches(
+      '[data-shots="stride"] .h-shot[data-at="0"][aria-hidden="false"]',
+    ),
+  );
+}
+
 /** Each scene plays when it comes into view, stops and goes on, and ends on
  * the frame that stands without motion. */
 async function checkScenes(page, toTheEnd) {
@@ -229,16 +286,7 @@ async function checkScenes(page, toTheEnd) {
   for (const scene of await scenes.all()) {
     const name = await scene.getAttribute("data-scene");
     const row = page.locator(`[data-scene="${name}"] .moves`);
-    // The page hears that a scene is in view a frame after the scroll.
-    await scene.evaluate(async (node) => {
-      node.scrollIntoView({ behavior: "instant", block: "center" });
-      await new Promise((done) =>
-        new IntersectionObserver((_, eye) => {
-          eye.disconnect();
-          requestAnimationFrame(() => requestAnimationFrame(done));
-        }).observe(node),
-      );
-    });
+    await view(scene);
     const state = (value) =>
       page
         .locator(`[data-scene="${name}"][data-moving="${value}"]`)
@@ -248,7 +296,16 @@ async function checkScenes(page, toTheEnd) {
     await state("on");
     await row.getByRole("button", { name: /^Pause/ }).click();
     await state("held");
+    // A pause that was pressed stays, away and back.
+    await view(scene, true);
+    await view(scene);
+    assert.equal(await scene.getAttribute("data-moving"), "held", name);
     await row.getByRole("button", { name: /^Play/ }).click();
+    await state("on");
+    // One that only left the view goes on by itself.
+    await view(scene, true);
+    await state("held");
+    await view(scene);
     await state("on");
     if (toTheEnd) await state("over");
   }
@@ -327,6 +384,7 @@ async function demos(page) {
   await checkPlan(page);
   await checkPlans(page);
   await checkGallery(page);
+  await checkViewerFocus(page);
   await checkPositions(page);
   await checkLineup(page);
   await checkGoalie(page);
@@ -441,6 +499,16 @@ async function visit(
       );
       assert.ok(await page.locator("#questions details").first().isVisible());
       assert.equal(await overflow(page), 0);
+      // The way in is there however large the text is.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      const signIn = (place) =>
+        place.getByRole("link", { name: "Sign in", exact: true });
+      if (!(await signIn(page.getByRole("banner")).isVisible())) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await signIn(page.locator("#h-menu")).waitFor();
+      }
     } else {
       await page.evaluate(() => document.fonts.ready);
       if (zoom) {
@@ -508,6 +576,7 @@ async function visit(
           assert.deepEqual(await page.evaluate(() => window.played), []);
         assert.ok((await page.evaluate(() => window.shifted ?? 0)) < 0.02);
         await checkNapkinReview(page, reduce);
+        if (!reduce) await checkArrivals(page);
       }
     }
     assert.deepEqual(problems, []);

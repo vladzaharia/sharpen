@@ -816,9 +816,12 @@ const menu = $("#h-menu");
 const chapters = $("#chapters");
 menu.addEventListener("beforetoggle", (event) => {
   if (event.newState !== "open") return;
-  // Only what the bar has no room for, so nothing is there twice.
+  // Only what the bar has no room for, so nothing is there twice. The way in
+  // is in the menu's own markup, so that it is there without scripts too.
+  const account = $("#account");
+  $(".h-menu__account", menu).hidden = !!account.offsetParent;
   const gone = $$(".h-bar__link, .only-wide", $(".h-bar__in")).filter(
-    (link) => !link.offsetParent,
+    (link) => link !== account && !link.offsetParent,
   );
   $(".h-menu__out", menu).replaceChildren(
     ...(gone.length ? [node("<hr>")] : []),

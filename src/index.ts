@@ -225,8 +225,8 @@ function marketingPage(
   return hashedPage(
     edition.html
       .replaceAll("{{install}}", install)
-      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
-      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
+      .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
     Boolean(preview),

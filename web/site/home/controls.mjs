@@ -182,7 +182,12 @@ function open(dialog) {
   dialog.addEventListener("close", () => {
     removeEventListener("popstate", back);
     dialog.remove();
-    const settle = () => from?.focus?.({ preventScroll: true });
+    // The picture it was opened from may have gone behind another meanwhile.
+    const settle = () =>
+      (from?.getAttribute?.("aria-hidden") === "true"
+        ? $('[aria-hidden="false"]', from.parentElement)
+        : from
+      )?.focus?.({ preventScroll: true });
     const stand = () =>
       requestAnimationFrame(() => {
         history.scrollRestoration = "auto";
