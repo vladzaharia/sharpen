@@ -223,6 +223,7 @@ jobs:
             profile,
             gameday-1,
             gameday-2,
+            gameday-3,
             hone,
             identity,
             guides,
@@ -230,6 +231,7 @@ jobs:
             parts,
             players-1,
             players-2,
+            settings,
             rest,
           ]
     env:
