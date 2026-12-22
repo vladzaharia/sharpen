@@ -1,0 +1,407 @@
+@layer parts {
+  .ui-iced {
+    container: iced / inline-size;
+    position: relative;
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  /* Pulled up by what it climbs over its own width, which is wider than the
+     text by the padding on both sides. */
+  .ui-iced[data-under] {
+    margin-block-start: calc(
+      -1 *
+      (var(--head-room, 14px) + (100% + 2 * var(--pad)) * var(--tan))
+    );
+    margin-inline: calc(-1 * var(--pad));
+  }
+  .ui-iced__cut {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    overflow: clip;
+    background: var(--ice);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .ui-iced__cut::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    block-size: 2cqi;
+    background: var(--ice-line);
+  }
+  .ui-iced[data-under] .ui-iced__cut {
+    padding-block-start: var(--rise);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .ui-iced[data-under] .ui-iced__cut::before {
+    inset-block-start: var(--rise);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .ui-iced__field {
+    position: relative;
+    block-size: calc(100cqi * 76 / 85);
+  }
+  .ui-iced__rink {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: hidden;
+  }
+  /* The sweater that everybody here wears, not itself in the picture. */
+  .ui-iced__cloth {
+    position: absolute;
+    inline-size: 0;
+    block-size: 0;
+  }
+  .ui-iced__name {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 4cqi;
+    inset-block-start: 5.4cqi;
+    color: var(--ice-line);
+    font: 900 calc(12cqi * var(--fit, 1)) / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    word-spacing: 0.055em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .ui-iced__line {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-iced__place {
+    --wide: 28cqi;
+    position: absolute;
+    z-index: 2;
+    inset-inline-start: calc(var(--x) * 1cqi - var(--wide) / 2);
+    inset-block-start: calc(var(--y) * 1cqi);
+    inline-size: var(--wide);
+  }
+  .ui-iced__place[data-place="LW"] {
+    --x: 23;
+    --y: 21;
+  }
+  .ui-iced__place[data-place="C"] {
+    --x: 52;
+    --y: 13;
+  }
+  .ui-iced__place[data-place="RW"] {
+    --x: 81;
+    --y: 21;
+  }
+  .ui-iced__place[data-place="LD"] {
+    --x: 29;
+    --y: 46.8;
+    --wide: 23cqi;
+  }
+  .ui-iced__place[data-place="RD"] {
+    --x: 75;
+    --y: 46.8;
+    --wide: 23cqi;
+  }
+  .ui-iced__place[data-place="G"] {
+    --x: 52;
+    --y: 51;
+    --wide: 23cqi;
+  }
+
+  /* A line of words under a wing pushes the others back. */
+  .ui-iced[data-notes]
+    .ui-iced__place:is([data-place="LD"], [data-place="RD"]) {
+    --y: 52;
+  }
+  .ui-iced[data-notes] .ui-iced__place[data-place="G"] {
+    --y: 55;
+  }
+
+  .ui-iced__spot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 3px;
+    inline-size: 100%;
+    align-content: start;
+    /* As tall when it is open as with somebody there. */
+    min-block-size: calc(
+      var(--sweater-size, 17.5cqi) +
+      1.1 *
+      var(--t-body, 1rem) +
+      7px
+    );
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: inherit;
+    text-align: center;
+  }
+  .ui-iced__spot:is(button) {
+    cursor: pointer;
+  }
+  .ui-iced__spot[data-grab] {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .ui-iced__spot:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .ui-iced__face {
+    --sweater: 100%;
+    --plate: 100%;
+    display: block;
+    inline-size: var(--sweater-size, 17.5cqi);
+    line-height: 0;
+    transition: scale 160ms var(--ease);
+  }
+  .ui-iced__spot[data-state="open"] .ui-iced__face {
+    inline-size: 13cqi;
+    margin-block-start: 2cqi;
+    border-radius: 18%;
+    background: var(--ice);
+  }
+  .ui-iced__who {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-inline-size: 100%;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--ice);
+    font: 800 var(--t-body, 1rem) / 1.1 var(--heading);
+    font-stretch: 86%;
+    letter-spacing: 0;
+  }
+  .ui-iced__words {
+    /* The next sweater begins right under the name. Whoever needs all of a
+       long one has it by ear, on hover and in the list of a narrow page. */
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ui-iced__words[data-long] {
+    font-stretch: 68%;
+  }
+  .ui-iced__who svg {
+    flex: none;
+    inline-size: 0.95em;
+    block-size: 0.95em;
+    stroke-width: 3;
+  }
+  .ui-iced__who i {
+    flex: none;
+    display: grid;
+    place-items: center;
+    min-inline-size: 1.15em;
+    block-size: 1.15em;
+    border-radius: 4px;
+    background: var(--ink);
+    color: var(--ice);
+    font: 850 0.8em / 1 var(--heading);
+  }
+  .ui-iced__note {
+    margin-block-start: -4px;
+    padding: 0 4px;
+    background: var(--ice);
+    white-space: nowrap;
+    font: 650 var(--t-small, 0.8125rem) / 1.15 var(--body);
+  }
+  /* You: a tag with the cut, so it is told by its shape too. */
+  .ui-iced__spot[data-me] .ui-iced__who {
+    padding-inline: 11px;
+    border-radius: 0;
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(
+      calc(7px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 7px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .ui-iced__spot[data-state="late"] .ui-iced__who {
+    background: var(--ice-open);
+    color: var(--ink);
+  }
+  .ui-iced__spot:is([data-state="open"], [data-state="asked"]) .ui-iced__who {
+    background: var(--ink);
+    color: var(--ice-open);
+  }
+  .ui-iced__spot[data-state="asked"] .ui-iced__face {
+    filter: grayscale(1) contrast(0.28) brightness(1.5);
+  }
+
+  /* Whole ice: 75.5 feet from the end boards to the blue line. */
+  .ui-iced[data-boards] .ui-iced__cut {
+    overflow: visible;
+    background: none;
+    clip-path: none;
+  }
+  .ui-iced[data-boards] .ui-iced__cut::before {
+    block-size: 1.9cqi;
+  }
+  .ui-iced[data-boards] .ui-iced__field {
+    block-size: calc(100cqi * 75.5 / 85);
+  }
+  .ui-iced[data-boards] .ui-iced__name {
+    inset-block-start: 4cqi;
+    inset-inline-start: 5cqi;
+  }
+  .ui-iced[data-boards] .ui-iced__spot {
+    --sweater-size: 21cqi;
+  }
+  .ui-iced[data-boards] .ui-iced__spot[data-state="open"] .ui-iced__face {
+    inline-size: 15cqi;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="LW"] {
+    --x: 17.65;
+    --y: 8.24;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="C"] {
+    --x: 50;
+    --y: 2.35;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="RW"] {
+    --x: 82.35;
+    --y: 8.24;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="LD"] {
+    --x: 24.12;
+    --y: 38.82;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="RD"] {
+    --x: 75.88;
+    --y: 38.82;
+  }
+  .ui-iced[data-boards] .ui-iced__place[data-place="G"] {
+    --x: 50;
+    --y: 53.53;
+  }
+  .ui-iced[data-boards] .ui-iced__spot[data-me] .ui-iced__who {
+    background: var(--ink);
+    color: var(--ice);
+  }
+  .ui-iced[data-boards] .ui-iced__spot[data-me] .ui-iced__who i {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  @media (hover: hover) {
+    .ui-iced__spot:is(button):hover .ui-iced__face {
+      scale: 1.05;
+    }
+  }
+  .ui-iced__spot[data-held] > :not([popover]) {
+    opacity: 0.22;
+  }
+  .ui-iced__spot[aria-disabled] {
+    cursor: not-allowed;
+  }
+  .ui-iced__spot[aria-disabled] > * {
+    opacity: 0.55;
+  }
+  .ui-iced__spot[data-aim="open"] {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ui-iced__spot[data-aim="open"] .ui-iced__face {
+    scale: 1.12;
+  }
+  .ui-iced__spot[data-aim="refused"] {
+    outline: 3px dashed var(--ink);
+    outline-offset: 2px;
+  }
+
+  /* Too narrow for the words, or words too large: the same places in a list. */
+  @container iced (inline-size < 20rem) {
+    .ui-iced__rink {
+      display: none;
+    }
+    .ui-iced__field {
+      block-size: auto;
+      padding: 12px var(--pad) calc(var(--rise) + 8px);
+    }
+    .ui-iced[data-boards] .ui-iced__field {
+      block-size: auto;
+      background: var(--ice);
+    }
+    .ui-iced__name {
+      position: static;
+      display: block;
+      max-inline-size: none;
+      margin-block: 4px 10px;
+      font-size: var(--t-title, 1.75rem);
+      line-height: 1;
+      white-space: normal;
+      transform: none;
+    }
+    .ui-iced__line {
+      position: static;
+    }
+    .ui-iced__place {
+      position: static;
+      inline-size: auto;
+    }
+    .ui-iced__spot {
+      min-block-size: 44px;
+      align-content: center;
+      grid-template-columns: 3rem minmax(0, 1fr);
+      align-items: center;
+      justify-items: start;
+      gap: 0 10px;
+      padding-block: 5px;
+      text-align: start;
+    }
+    .ui-iced__face,
+    .ui-iced[data-boards] .ui-iced__face,
+    .ui-iced[data-boards] .ui-iced__spot[data-state="open"] .ui-iced__face,
+    .ui-iced__spot[data-state="open"] .ui-iced__face {
+      grid-row: span 2;
+      inline-size: 3rem;
+      margin: 0;
+    }
+    .ui-iced__words {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .ui-iced__note {
+      margin: 0;
+      white-space: normal;
+      grid-column: 2;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-iced__face {
+      transition: none;
+    }
+  }
+  /* The ice keeps its colors, and what stands on it the ink that reads there. */
+  @media (forced-colors: active) {
+    .ui-iced {
+      forced-color-adjust: none;
+    }
+    .ui-iced .ui-iced__face .ui-plate {
+      --face: var(--ice);
+      --text: var(--ink);
+      --plate-edge: var(--ink);
+    }
+  }
+}

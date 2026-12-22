@@ -6,8 +6,8 @@
     aspect-ratio: 1;
   }
   .crest__initials {
-    font-family: var(--font-display);
-    font-weight: var(--display-weight);
+    font-family: var(--heading);
+    font-weight: 850;
     font-stretch: 76%;
     text-anchor: middle;
   }
@@ -18,6 +18,9 @@
     }
     .crest__initials {
       fill: Canvas;
+    }
+    .crest {
+      forced-color-adjust: none;
     }
   }
 }

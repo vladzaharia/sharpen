@@ -255,7 +255,9 @@ describe("positions and number plates", () => {
         ]}
       />,
     );
-    expect(out).toContain('aria-label="Jersey 07"');
+    expect(out).toContain(
+      'aria-label="Right wing, Late, 07, late, 15 minutes late"',
+    );
     expect(out).toContain("15 minutes late");
     expect(out).toContain("Open goal");
     expect(out.match(/<button/g)).toHaveLength(1);
@@ -281,7 +283,7 @@ describe("positions and number plates", () => {
       );
     }
     expect(html(<Crest team={{ name: "A" }} />)).toContain(
-      'fill="var(--inverse)"',
+      'fill="currentColor"',
     );
   });
 });

@@ -9,6 +9,7 @@
   }
   .ui-date-field input {
     padding-inline: var(--space-sm);
+    font-variant-numeric: tabular-nums;
   }
   @container ui-date-entry (max-width: 28rem) {
     .ui-date-field input {

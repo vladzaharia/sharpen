@@ -70,6 +70,7 @@ import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
+import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
 import {
   Button,
@@ -879,6 +880,8 @@ function WorkspaceScope() {
     servers: servers.filter((item) => item.operator),
   };
   const key = profileAccessKey(own.data);
+  // The screens below start anew with this key, so nothing shows what another person or server left.
+  rememberFor(`${guild}:${own.data.profile.discord_id}`);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
     return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;

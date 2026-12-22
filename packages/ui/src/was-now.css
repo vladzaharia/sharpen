@@ -1,0 +1,31 @@
+@layer parts {
+  .ui-was-now {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.32em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-was-now__was {
+    position: relative;
+    color: var(--dim);
+    text-decoration: none;
+  }
+  .ui-was-now__line {
+    position: absolute;
+    inset: 46% -0.08em auto;
+    block-size: max(2px, 0.09em);
+    transform: skewY(var(--slant));
+  }
+  /* Drawn from the left, while the slant turns about the middle. */
+  .ui-was-now__stroke {
+    display: block;
+    block-size: 100%;
+    background: var(--ink);
+    transform-origin: 0 50%;
+    forced-color-adjust: none;
+  }
+  .ui-was-now__now {
+    text-decoration: none;
+  }
+}

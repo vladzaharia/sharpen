@@ -13,12 +13,13 @@
   .ui-file-trigger {
     position: relative;
     justify-self: start;
+    min-block-size: max(3rem, var(--control-height));
   }
   .ui-file-trigger[data-drop] {
     inline-size: 100%;
     min-block-size: calc(var(--control-height) * 1.8);
-    background: var(--surface);
-    border: 2px dashed var(--line);
+    background: var(--raised);
+    border: 2px dashed var(--line-strong);
   }
   .ui-file-trigger[data-drop]:hover,
   .ui-file-trigger[data-drag] {

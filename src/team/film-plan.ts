@@ -51,7 +51,7 @@ const attack: Coaching = {
 
 const angle: Coaching = {
   before:
-    "Mark the centre of the crease and check your angle from each faceoff dot.",
+    "Mark the center of the crease and check your angle from each faceoff dot.",
   during:
     "Lead with your eyes on a lateral pass. Push across, square to the puck and set your edges before release.",
   after:

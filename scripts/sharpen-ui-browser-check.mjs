@@ -18,6 +18,7 @@ import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
 import { check as files } from "./sharpen-ui/files.mjs";
 import { checkReply, check as hockey } from "./sharpen-ui/hockey.mjs";
+import { check as ice } from "./sharpen-ui/ice.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as media } from "./sharpen-ui/media.mjs";
 import { check as motion } from "./sharpen-ui/motion.mjs";
@@ -42,6 +43,7 @@ const checks = {
   media,
   files,
   hockey,
+  ice,
 };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)

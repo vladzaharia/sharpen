@@ -9,6 +9,7 @@ import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
 import { previews as files } from "./groups/files-previews";
 import { previews as hockey } from "./groups/hockey-previews";
+import { previews as ice } from "./groups/ice-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as media } from "./groups/media-previews";
 import { previews as motion } from "./groups/motion-previews";
@@ -45,6 +46,7 @@ const galleries = {
   media,
   files,
   hockey,
+  ice,
 };
 export const publicNames = Object.keys(ui);
 

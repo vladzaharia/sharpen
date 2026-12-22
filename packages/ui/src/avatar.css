@@ -1,0 +1,24 @@
+@layer parts {
+  .ui-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--steel);
+    color: var(--frost);
+    font-family: var(--heading);
+    font-weight: 850;
+    font-stretch: 82%;
+    line-height: 1;
+    letter-spacing: 0;
+    white-space: nowrap;
+    vertical-align: middle;
+    object-fit: cover;
+  }
+  @media (forced-colors: active) {
+    .ui-avatar {
+      border: 1px solid CanvasText;
+    }
+  }
+}
