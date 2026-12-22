@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+
+export async function check({ page }) {
+  const copy = page.getByRole("button", { name: "Copy code" });
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => {
+      window.copied = text;
+    };
+  });
+  await copy.press("Enter");
+  await page
+    .getByText("Copied.", { exact: true })
+    .waitFor({ state: "attached" });
+  assert.equal(await page.evaluate(() => window.copied), "4481-2297");
+  assert(await copy.evaluate((node) => node === document.activeElement));
+
+  // Refused by the browser: the text is there to copy by hand, and Escape
+  // goes back to the button.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("no"));
+  });
+  await copy.press("Space");
+  const text = page.getByLabel("Copy manually");
+  await text.waitFor();
+  assert.equal(
+    await text.evaluate((node) =>
+      node.value.slice(node.selectionStart, node.selectionEnd),
+    ),
+    "4481-2297",
+  );
+  await page.keyboard.press("Escape");
+  await text.waitFor({ state: "hidden" });
+  assert(await copy.evaluate((node) => node === document.activeElement));
+}

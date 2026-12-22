@@ -24,7 +24,8 @@
     padding-inline-start: var(--control-gap);
   }
   .ui-binary--checkbox > label {
-    font-weight: var(--weight-regular);
+    padding-inline-start: 12px;
+    font-weight: 600;
   }
   .ui-binary > .field-error {
     grid-column: 1 / -1;
@@ -39,9 +40,10 @@
   .ui-choice {
     display: flex;
     align-items: center;
-    gap: var(--control-gap);
+    gap: 12px;
     min-inline-size: 0;
     min-block-size: var(--control-height);
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
   .ui-binary:has(:disabled, [aria-disabled="true"]) > label,
@@ -60,7 +62,7 @@
     --switch-thumb-on: var(--on-ink, var(--on-accent, #000));
     --switch-off: var(--off, var(--steel));
     --switch-thumb: var(--off-ink, var(--snow));
-    min-inline-size: max(56px, 3.5rem);
+    min-inline-size: 56px;
   }
   .ui-switch__track {
     position: relative;

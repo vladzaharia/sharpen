@@ -222,20 +222,16 @@
     min-inline-size: 0;
     padding: 0 var(--pad, 16px) 12px;
   }
-  .ui-switch-block [data-open] .ui-switch-block__body {
-    padding-block-start: 4px;
-  }
-  .ui-switch-block
-    [data-open]
-    .ui-switch-block__body:has(> .ui-switch-block__value) {
+  /* Its place never depends on the switch, or the lever would move with it. */
+  .ui-switch-block__body:has(> .ui-switch-block__value) {
     margin-block-start: calc(var(--lip, 1) * -10px);
-    padding-block-start: 0;
   }
   /* Fields stand level, clear of the cut below them. */
   .ui-switch-block__body
     > :not(.ui-switch-block__value, .ui-switch-block__says) {
     flex: 1 1 100%;
     min-inline-size: 0;
+    margin-block-start: 4px;
     transform: skewY(calc(var(--cut, 0) * -1));
     transform-origin: 0 0;
   }
@@ -448,9 +444,7 @@
       font-stretch: calc(100% - var(--lip, 1) * 18%);
       font-weight: calc(650 + var(--lip, 1) * 150);
     }
-    .ui-switch-block
-      [data-open]
-      .ui-switch-block__body:has(> .ui-switch-block__value) {
+    .ui-switch-block__body:has(> .ui-switch-block__value) {
       margin-block-start: 0;
     }
     .ui-switch-block__halves {
