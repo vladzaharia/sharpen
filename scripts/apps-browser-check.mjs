@@ -1316,6 +1316,32 @@ async function checkThemePicker(page, trigger, resumed, size) {
   await themeFill(page, "#14d6ff");
 }
 
+// A reload that never reaches "load" says what it was waiting for, including
+// what the offline worker asked for, which no page route sees.
+function reloadNamingRequests(page) {
+  const open = new Map();
+  const note = (request) =>
+    open.set(
+      request,
+      `${request.serviceWorker() ? "worker" : "page"} ${request.resourceType()} ${request.url()}`,
+    );
+  const settle = (request) => open.delete(request);
+  page.context().on("request", note);
+  page.context().on("requestfinished", settle);
+  page.context().on("requestfailed", settle);
+  return async () => {
+    try {
+      await page.reload();
+    } catch (error) {
+      const workers = page.context().serviceWorkers().length;
+      throw new Error(
+        `${error.message}\nUnfinished requests (${open.size}), ${workers} service worker(s):\n${[...open.values()].join("\n")}`,
+        { cause: error },
+      );
+    }
+  };
+}
+
 async function checkThemeAccess() {
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
@@ -1323,6 +1349,7 @@ async function checkThemeAccess() {
   });
   page.on("pageerror", (error) => failures.push(error.message));
   await fixtureMedia(page);
+  const reload = reloadNamingRequests(page);
   const team = {
     ...mePayload().teams[0],
     color: "#123664",
@@ -1391,7 +1418,7 @@ async function checkThemeAccess() {
   await choice("Team light").check();
   await done.click();
   await chooser.waitFor({ state: "detached" });
-  await page.reload();
+  await reload();
   await themeFill(page, light["--primary"]);
   assert.equal(await mark(), lightMark);
   assert.equal(await tab(), originalTab);
@@ -1451,7 +1478,7 @@ async function checkThemeAccess() {
   }
   await done.click();
   await chooser.waitFor({ state: "detached" });
-  await page.reload();
+  await reload();
   await themeFill(page, "#123664");
   await trigger.click();
   await switcher(chooser).click();
@@ -1472,10 +1499,10 @@ async function checkThemeAccess() {
   await page.keyboard.press("Escape");
   state.apps = apps;
   state.meFields.teams = [{ ...team, color: "#ffbc64" }];
-  await page.reload();
+  await reload();
   await themeFill(page, "#ffbc64");
   state.meFields.teams = [{ ...team, color: null }];
-  await page.reload();
+  await reload();
   await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
 
@@ -1495,7 +1522,7 @@ async function checkThemeAccess() {
   await page.locator(".game-hero").first().waitFor();
   await themeFill(page, "#123664");
   state.meFields.teams = state.meFields.teams.slice(0, 1);
-  await page.reload();
+  await reload();
   await page.locator(".game-hero").first().waitFor();
   await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
@@ -1510,7 +1537,7 @@ async function checkThemeAccess() {
   await done.click();
   await dialog.waitFor({ state: "hidden" });
   await more.or(button).and(page.locator(":focus")).waitFor();
-  await page.reload();
+  await reload();
   await themeFill(page, "#ff87ad");
   await page.locator(".launcher-screen .app-row").first().click();
   await trigger.waitFor();
