@@ -17,6 +17,8 @@ import {
   answersSave,
   focusInvalidControl,
   revealFieldError,
+  sent,
+  stillThere,
   watchSaves,
 } from "./form-focus.js";
 import { onFormReset } from "./input-state.js";
@@ -123,8 +125,12 @@ export function Field({
     if (!control) return;
     const form = (control as NativeField).form;
     if (form?.hasAttribute("data-sent")) {
-      if (form.querySelector('[aria-invalid="true"]') !== control) return;
+      const here = stillThere(form);
+      if (here && form.querySelector('[aria-invalid="true"]') !== control)
+        return;
       form.removeAttribute("data-sent");
+      // They went on to something else: the save is behind them.
+      if (!here) return;
     } else if (!answersSave(control)) return;
     if (document.activeElement !== control) focusInvalidControl(control);
   }, [error]);
@@ -195,6 +201,7 @@ export function Form({
   onSubmit,
   noValidate = true,
   onInput,
+  onReset,
   ...props
 }: ComponentProps<"form">) {
   return (
@@ -205,6 +212,10 @@ export function Form({
         // Edited again: a later fault is no longer the answer to this save.
         event.currentTarget.removeAttribute("data-sent");
         onInput?.(event);
+      }}
+      onReset={(event) => {
+        event.currentTarget.removeAttribute("data-sent");
+        onReset?.(event);
       }}
       onSubmit={(event) => {
         const form = event.currentTarget;
@@ -222,7 +233,7 @@ export function Form({
               break;
           return;
         }
-        form.setAttribute("data-sent", "");
+        sent(form, (event.nativeEvent as SubmitEvent).submitter);
         onSubmit?.(event);
       }}
     />
