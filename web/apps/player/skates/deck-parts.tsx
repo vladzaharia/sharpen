@@ -12,8 +12,12 @@ import { EdgeSign } from "./steel";
 export function Refused({ refusal }: { refusal: Refusal | null }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (refusal)
-      box.current?.nextElementSibling?.scrollIntoView({ block: "nearest" });
+    const next = refusal && box.current?.nextElementSibling;
+    if (!(next instanceof HTMLElement)) return;
+    next.scrollIntoView({ block: "nearest" });
+    // The button was disabled while it saved, which dropped its focus.
+    if (document.activeElement === document.body)
+      next.focus({ preventScroll: true });
   }, [refusal]);
   if (!refusal) return null;
   return (

@@ -538,7 +538,16 @@ export default async function ({ browser, origin, output }) {
       .click();
     await checkSlot(dialog);
     await dialog.getByRole("button", { name: "Keep slot" }).click();
-    await change.click();
+    // A step takes the focus with it, and gives it back to what opened it.
+    const focused = () =>
+      page.evaluate(() => document.activeElement?.textContent);
+    await change.press("Enter");
+    await page.getByRole("heading", { name: "Change hollow" }).waitFor();
+    assert.equal(await focused(), "Change hollow");
+    await page.getByRole("button", { name: "Go back" }).press("Enter");
+    await change.waitFor();
+    assert.equal(await focused(), "Change");
+    await change.press("Enter");
     await page
       .getByRole("group", { name: "Hollow, deepest first" })
       .getByRole("button", { name: /1\/2/ })

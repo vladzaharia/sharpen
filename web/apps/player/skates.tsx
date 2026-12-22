@@ -2,10 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { History } from "lucide-react";
 import {
+  type MouseEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -233,6 +236,39 @@ function useLogLayer(log: LogState) {
   }
 }
 
+/** A deck takes the place of what was pressed, so the focus goes with it: to
+ * the new deck's name, and on the way back to the button that opened it. */
+function useDeckFocus(deck: Deck["is"]) {
+  const root = useRef<HTMLDivElement>(null);
+  const opener = useRef("");
+  const was = useRef(deck);
+  useEffect(() => {
+    if (was.current === deck) return;
+    was.current = deck;
+    const page = root.current;
+    const at = document.activeElement;
+    if (!page || (at && at !== document.body)) return;
+    const target =
+      deck === "home"
+        ? [...page.querySelectorAll<HTMLElement>(PRESSED)].find(
+            (el) => nameOf(el) === opener.current,
+          )
+        : page.querySelector<HTMLElement>("h2");
+    if (!target) return;
+    if (target.matches("h2")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }, [deck]);
+  const pressed = useCallback((event: MouseEvent) => {
+    const button = (event.target as Element).closest(PRESSED);
+    if (was.current === "home" && button) opener.current = nameOf(button);
+  }, []);
+  return { root, pressed };
+}
+
+const PRESSED = "button, a[href]";
+const nameOf = (el: Element) =>
+  el.getAttribute("aria-label") ?? el.textContent ?? "";
+
 /** The first read failed. The log is on this device, so it stays usable. */
 function Unread({ retry, error }: { retry: () => void; error: Error }) {
   const { guild } = useWorkspace();
@@ -399,6 +435,7 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
   const pairId = (pairs.find(({ id }) => id === held) ?? pairs[0])?.id;
 
   const go = useCallback((next: Deck) => setDeck(next), []);
+  const focus = useDeckFocus(deck.is);
   // Each deck begins at the blade it is about.
   useLayoutEffect(() => {
     if (deck.is !== "home") window.scrollTo(0, 0);
@@ -493,7 +530,11 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
   return (
     <SkatesProvider value={skates}>
       <Place id="skates" title={TITLE} paint="accent" bare>
-        <div className="stride-skates">
+        <div
+          ref={focus.root}
+          className="stride-skates"
+          onClickCapture={focus.pressed}
+        >
           <Hero asking={asking} />
           {deck.is === "home" &&
             (log.status === "broken" || log.status === "stale") && (
