@@ -29,6 +29,7 @@ import { type PlayerProfile, personQuery, type Read } from "./api";
 import { usePlayerIdentity } from "./app";
 import { GameDetailsLink } from "./game-link";
 import styles from "./person.css?url";
+import { FailedStrip } from "./season";
 import { NextRow, positionWords } from "./season-beside";
 import { Art, Foot, lineWords, Scrub, ScrubWaits, Sums } from "./season-card";
 import { SeasonFrame } from "./season-frame";
@@ -46,12 +47,20 @@ import { type Mates, useMates } from "./season-team";
 import { dateShort, playerSearch } from "./shared";
 
 const TITLE = "Player";
+const togetherWords = (kind: string) =>
+  kind === "practice" ? "Next practice together" : "Next game together";
 
 export function PersonPage({ id }: { id: string }) {
   const { guild, team } = useSeasonPlace();
   const person = useQuery(personQuery(guild, id));
   const mine = usePlayerIdentity().data;
-  if (person.data) return <Ready person={person.data} />;
+  if (person.data)
+    return (
+      <Ready
+        person={person.data}
+        retry={person.isError ? () => void person.refetch() : undefined}
+      />
+    );
   const look = lookOf(
     mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0],
     false,
@@ -104,7 +113,14 @@ export function PersonPage({ id }: { id: string }) {
   );
 }
 
-function Ready({ person }: { person: Read<PlayerProfile> }) {
+function Ready({
+  person,
+  retry,
+}: {
+  person: Read<PlayerProfile>;
+  /** A refresh failed: what is shown is what was last read. */
+  retry?: () => void;
+}) {
   const { guild, team: wanted, search } = useSeasonPlace();
   const { data: mine } = usePlayerIdentity();
   const [picking, setPicking] = useState(false);
@@ -120,7 +136,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
   const games = lastGamesOf(
     person.lastGames.filter((game) => !team || game.teamId === team),
     zone,
-  );
+  ).slice(-5);
   const numeral =
     (club && "numeral" in club && typeof club.numeral === "string"
       ? club.numeral
@@ -176,7 +192,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
                 }}
               >
                 <Shirt aria-hidden />
-                {mates.mates.length ? `All ${mates.mates.length}` : "Team"}
+                {mates.mates.length ? "Played this season" : "Team"}
               </Link>
             </>
           )
@@ -187,11 +203,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
             <>
               {together && (
                 <NextRow
-                  name={
-                    together.game.kind === "practice"
-                      ? "Next practice together"
-                      : "Next game together"
-                  }
+                  name={togetherWords(together.game.kind)}
                   game={together.game}
                   answer={together.answer}
                   mine={false}
@@ -204,6 +216,9 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
           ) : undefined)
         }
       >
+        {retry && (
+          <FailedStrip retry={retry} words="Couldn’t load the latest." />
+        )}
         {line ? (
           <div className="stride-season__card" ref={sweater}>
             <div className="stride-season__card-side" data-side>
@@ -225,6 +240,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
                     key={`${person.personId}/${team}`}
                     games={games}
                     goalie={goalie}
+                    played={line.games}
                   />
                 ) : (
                   <ScrubWaits />
@@ -244,7 +260,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
             <div className="stride-season__stand">
               {together && (
                 <NextRow
-                  name="Next game together"
+                  name={togetherWords(together.game.kind)}
                   game={together.game}
                   answer={together.answer}
                   mine={false}

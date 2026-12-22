@@ -283,6 +283,7 @@ export function LeadArt({
   height,
   label,
   now = 100,
+  names = true,
 }: {
   steps: GoalStep[];
   us: CrestTeam;
@@ -300,6 +301,8 @@ export function LeadArt({
   label: { top: number; size: number };
   /** How much of the night has been played, in percent. */
   now?: number;
+  /** Without them, only my own sweater has a number. */
+  names?: boolean;
 }) {
   const { at, height: high, under, level, fit } = leadOf(steps);
   const y = (goals: number) => sheet + (high - goals) * step;
@@ -364,7 +367,9 @@ export function LeadArt({
                     x={-small}
                     y={-47 * small}
                     size={46 * small}
-                    number={goal.ours.numeral}
+                    number={
+                      names || goal.ours.mine ? goal.ours.numeral : undefined
+                    }
                     color={us.colour}
                   />
                 </g>

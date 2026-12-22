@@ -136,10 +136,22 @@ export function placePoster(rink: RinkGuideId, place: string, name: string) {
   const room = roomNumber(place);
   if (room) return [`Room ${room}`];
   if (place === "roomArea") return ["Screens"];
-  if (place === "desk" && rink === "iceplex") return ["Guest", "Services"];
-  if (place === "desk" && rink !== "everett" && rink !== "angel")
-    return ["Front desk"];
   return halves(name);
+}
+
+/** The room of a game, said first where the plan has no numbered door for it. */
+export function gamePoster(
+  rink: RinkGuideId,
+  place: string,
+  name: string,
+  label: string | null | undefined,
+) {
+  const posted = label?.trim();
+  if (!posted || roomNumber(place)) return placePoster(rink, place, name);
+  const number = /^(?:(?:lr|locker\s*room|room)\s*)?[-#:.]?\s*(\d{1,2})$/i.exec(
+    posted,
+  );
+  return number ? [`Room ${number[1]}`] : halves(posted);
 }
 
 export const upToComma = (text: string) => text.split(/, | · /)[0] ?? text;

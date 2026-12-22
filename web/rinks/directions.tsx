@@ -3,9 +3,8 @@ import { ActionLink, IconButton, toast } from "../../packages/ui/src";
 import { Slab } from "../../packages/ui/src/slab";
 import type { RinkGuide } from "../../src/core/rink-guides";
 import type { TravelMode } from "./details/guide";
-import { mapDirections, target } from "./navigation";
+import { mapDirections, printedAddress, target } from "./navigation";
 import { RinkSign } from "./plan/signs";
-import { addressLines } from "./words";
 
 export async function copyAddress(guide: RinkGuide) {
   try {
@@ -49,15 +48,15 @@ export function Directions({
   /** Where no plan beside it has the choice. */
   choose?: (mode: TravelMode) => void;
 }) {
-  const [street, town] = addressLines(guide);
+  const [first, rest] = printedAddress(guide);
   return (
     <div className="rinks-panels">
       <ul className="rinks-panels__rows">
         <li className="rinks-panels__address" data-copy>
           <RinkSign name="pin" />
           <span>
-            <b>{street}</b>
-            <small>{town}</small>
+            <b>{first}</b>
+            <small>{rest}</small>
           </span>
           <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
             <Copy aria-hidden="true" />

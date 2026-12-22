@@ -6,17 +6,14 @@ import {
   Button,
   Clock,
   Facts,
+  Options,
   Poster,
   Stack,
   toast,
 } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import { Slab } from "../../packages/ui/src/slab";
-import {
-  publicRinkPath,
-  type RinkGuide,
-  type RinkGuideId,
-} from "../../src/core/rink-guides";
+import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
@@ -25,7 +22,7 @@ import { useCover } from "./cover";
 import { ComeBy } from "./directions";
 import styles from "./guide.css?url";
 import { surveys } from "./maps/surveys";
-import type { GuideNavigation } from "./navigation";
+import { type GuideNavigation, sharePath } from "./navigation";
 import old from "./old.css?url";
 import { type Panel, Panels, RinkFacts } from "./panels";
 import panels from "./panels.css?url";
@@ -39,6 +36,7 @@ import {
   deskFacts,
   doorName,
   factSign,
+  gamePoster,
   halves,
   hoursWord,
   placePoster,
@@ -314,7 +312,8 @@ export function Guide({
   );
 
   async function share() {
-    const path = `${publicRinkPath(id)}?section=arrival&topic=${mode}.${site}`;
+    const sheet = game?.sheet ?? initialSheet;
+    const path = sharePath(id, sheet, mode, site);
     try {
       // One origin for everything answers with a path, and a copied path opens nothing.
       const link = new URL(publicUrl(path, location.origin), location.origin);
@@ -406,7 +405,7 @@ export function Guide({
       }}
     >
       {there(
-        placePoster(id, dest, place.name),
+        gamePoster(id, dest, place.name, game.room?.label),
         [origin, lost].filter(Boolean).join(". ") || undefined,
       )}
     </Block>
@@ -434,6 +433,17 @@ export function Guide({
             I’m at the door
           </Button>
         </div>
+        {way.trips.length > 0 && (
+          <div className="rinks-guide__from">
+            <label htmlFor="rink-from">From</label>
+            <Options
+              id="rink-from"
+              value={site}
+              onChange={(event) => way.visit(event.target.value)}
+              options={way.trips}
+            />
+          </div>
+        )}
         <Facts
           items={tripFacts(id, mode, trip.name).map((text) => ({
             text,

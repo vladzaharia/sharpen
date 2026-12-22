@@ -1,5 +1,10 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowRight, CalendarDays, Moon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -21,7 +26,7 @@ import { useCurrentPage } from "../../use-current-page";
 import { useNamed } from "../named";
 import { dayBlocks } from "./day";
 import opened from "./day.css?url";
-import { CalendarFilter, filterCount } from "./filters";
+import { CalendarFilter, filterCount, filterWords } from "./filters";
 import { FindIceMain, FindsIce, useFindIce } from "./find-ice";
 import { CalendarHead } from "./head";
 import { useIceOnline } from "./ice-choice";
@@ -42,9 +47,18 @@ import {
   calendarRows,
   categoriesFor,
   cleared,
+  clearedFrom,
 } from "./selection";
 import { dayKey, useInSight, useRise, useSwipe, useTurn } from "./turn";
-import { OPEN_FIELDS, openAddress, openKey, weekWords } from "./words";
+import {
+  dayStep,
+  openAddress,
+  openDepth,
+  openFields,
+  openKey,
+  openMark,
+  weekWords,
+} from "./words";
 
 export type CalendarProps = Choices & {
   guild: string;
@@ -93,6 +107,7 @@ export function Calendar({
       now,
       busy,
       unavailable,
+      openKey(search),
     );
   // A failed or pending feed cannot tell us which of its filters are still
   // valid. Carry the requested choices through date, view and mode changes.
@@ -110,7 +125,8 @@ export function Calendar({
     if (pending || !isCurrent()) return;
     if (followingToday.current && range.today !== previousToday.current) {
       previousToday.current = range.today;
-      onChange({ ...selection, day: range.today }, teamId, true);
+      const kept = openFields(search);
+      onChange({ ...selection, day: range.today, ...kept }, teamId, true);
       return;
     }
     const current = JSON.stringify(requested);
@@ -119,8 +135,7 @@ export function Calendar({
     else if (!incomplete && replacing.current !== target) {
       replacing.current = target;
       // Filling in the rest of an address leaves the plan that it names open.
-      const { replyGame, replyEvent, iceTime } = search;
-      onChange({ ...selection, replyGame, replyEvent, iceTime }, teamId, true);
+      onChange({ ...selection, ...openFields(search) }, teamId, true);
     }
   }, [
     pending,
@@ -142,10 +157,9 @@ export function Calendar({
   function apply(next: CalendarFilters, team = teamId) {
     onChange(calendarSearch(range, next), team);
   }
-  const week = (way: number) =>
-    Temporal.PlainDate.from(day)
-      .add({ days: way * 7 })
-      .toString();
+  const move = (days: number) =>
+    Temporal.PlainDate.from(day).add({ days }).toString();
+  const turn = (way: number) => choose(move(way * dayStep(view)));
 
   const hasOptions = categoriesFor(choices).length > 0;
   const filtered =
@@ -197,10 +211,10 @@ export function Calendar({
   const iceNotice =
     typeof ice.notice === "function" ? ice.notice(window) : ice.notice;
   const list = useRef<HTMLDivElement>(null);
-  useSwipe(list, (way) => choose(week(way)));
+  useSwipe(list, turn);
   useTurn(list, view === "agenda" ? day : "", !pending);
   useRise(list, view === "month" ? day : "");
-  const [open, setOpen] = useOpenDay(visible);
+  const [open, setOpen, openPlan] = useOpenDay(visible);
   useInSight(list, open);
 
   return (
@@ -217,6 +231,7 @@ export function Calendar({
           choose={(next) => choose(next)}
           show={(next) => choose(day, next)}
           filters={filterCount(filters)}
+          set={filterWords(filters, choices, teamId)}
           onFilter={hasOptions ? () => setFiltering(true) : undefined}
         >
           {actions}
@@ -238,7 +253,7 @@ export function Calendar({
         <div
           ref={list}
           className="calendar-schedule__days"
-          onKeyDown={(event) => dayKey(event, (way) => choose(week(way)))}
+          onKeyDown={(event) => dayKey(event, turn)}
         >
           {pending && !visible.length ? (
             <Pending />
@@ -256,11 +271,11 @@ export function Calendar({
                 filtered={!!filtered || filters.mode === "asks"}
                 days={view === "month" ? null : weekWords(day)}
                 teams={choices.teams.length > 0}
-                clear={() => apply(cleared("mine"))}
+                clear={() => apply(clearedFrom(filters, !!filtered))}
                 all={
                   showAll ? () => apply({ ...filters, mode: "all" }) : undefined
                 }
-                next={() => choose(week(1), "agenda")}
+                next={() => choose(move(7), "agenda")}
               />
             )
           )}
@@ -278,13 +293,16 @@ export function Calendar({
               choose={(next) => choose(next)}
               apply={apply}
               openItem={(item, on) => {
-                const address = openAddress(item.key);
-                if (address)
-                  onChange({
-                    ...selection,
-                    day: on,
-                    [address.field]: address.id,
-                  });
+                if (!openAddress(item.key)) return;
+                followingToday.current = on === range.today;
+                openPlan(item.key, { ...selection, day: on });
+              }}
+              askAll={(on) => {
+                followingToday.current = on === range.today;
+                onChange(
+                  calendarSearch({ ...range, day: on }, cleared("asks")),
+                  teamId,
+                );
               }}
             >
               {beside}
@@ -311,31 +329,40 @@ export function Calendar({
 function useOpenDay(visible: Visible[]) {
   const search = useSearch({ strict: false }) as Record<string, unknown>;
   const navigate = useNavigate();
+  const router = useRouter();
+  const { state } = useLocation();
   const isCurrent = useCurrentPage();
   // A booked sharpening has a page of its own and no address here.
   const [local, setLocal] = useState<string | null>(null);
   const asked = openKey(search) ?? local;
   const open = visible.some(({ item }) => item.key === asked) ? asked : null;
-  function set(key: string | null) {
+  function set(key: string | null, more?: Search) {
     if (!isCurrent()) return;
     const address = key ? openAddress(key) : null;
     setLocal(key && !address ? key : null);
-    const none = Object.fromEntries(
-      Object.values(OPEN_FIELDS).map((field) => [field, undefined]),
-    );
+    const shown = !!openKey(search);
+    if (!address && !shown) return;
+    // Closing goes back over what opening added. A plan that came with the
+    // address has nothing under it, so its entry is replaced.
+    const depth = openDepth(state);
+    if (!key && depth) return router.history.go(-depth);
     void navigate({
       to: ".",
       search: (before: Search): Search => ({
         ...before,
-        ...none,
+        ...more,
+        ...openFields({}),
         ...(address && { [address.field]: address.id }),
       }),
-      // One way back leads out of the days, however many were opened.
-      replace: !!openKey(search),
+      state: (prev) => ({
+        ...prev,
+        pageDetail: address ? openMark(prev, address.field, shown) : undefined,
+      }),
+      replace: shown,
       resetScroll: false,
     });
   }
-  return [open, set] as const;
+  return [open, (key: string | null) => set(key), set] as const;
 }
 
 function Nothing({

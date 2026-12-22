@@ -166,7 +166,7 @@ async function practiceEnd({ browser, origin, output }) {
     const over = page.getByText("Practice is over", { exact: true });
     // What the reader was looking at is still open after the end.
     const lineup = page.getByRole("region", { name: "Lineup", exact: true });
-    const teammate = lineup.getByRole("link", { name: "Ann Wu", exact: true });
+    const teammate = lineup.getByRole("link", { name: /^Ann Wu ?Center$/ });
     await page
       .getByRole("button", { name: /^Opponent Watch/ })
       .waitFor({ state: "detached" });

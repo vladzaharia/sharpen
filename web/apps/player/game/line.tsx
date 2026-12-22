@@ -12,8 +12,9 @@ import { usePageChange } from "../../../use-page-search";
 import { useWorkspace } from "../../../workspace";
 import type { PlayerGame } from "../api";
 import { playerSearch } from "../shared";
+import { Named } from "./named";
 import { useView } from "./view";
-import { goaliesOf, type Seat, shifts, unitName } from "./words";
+import { goaliesOf, type Seat, shifts, startWords, unitName } from "./words";
 
 type Lineup = NonNullable<PlayerGame["lineup"]>;
 
@@ -98,6 +99,7 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
             <Unit
               name={goalies.length > 1 ? "Goalies" : "Goalie"}
               seats={goalies}
+              goal
             />
           )}
         </div>
@@ -112,13 +114,21 @@ const Shift = ({ on, children }: { on: boolean; children: ReactNode }) => (
   </div>
 );
 
-function Unit({ name, seats }: { name: string; seats: Seat[] }) {
+function Unit({
+  name,
+  seats,
+  goal,
+}: {
+  name: string;
+  seats: Seat[];
+  goal?: boolean;
+}) {
   const { guild } = useWorkspace();
   return (
     <section>
       <h3>{name}</h3>
       <ul>
-        {seats.map(({ personId, name, numeral, mine }) => (
+        {seats.map(({ personId, name, numeral, mine, slot, position }) => (
           <li key={personId}>
             <Link
               className="stride-game-before__who"
@@ -128,7 +138,17 @@ function Unit({ name, seats }: { name: string; seats: Seat[] }) {
               aria-current={mine || undefined}
             >
               <Plate number={numeral} me={mine} size={40} />
-              {name}
+              <Named
+                name={name}
+                code={
+                  goal
+                    ? "G"
+                    : slot
+                      ? (rinkPositionForSlot(slot) ?? undefined)
+                      : position
+                }
+              />
+              {goal && startWords(slot) && <small>{startWords(slot)}</small>}
             </Link>
           </li>
         ))}

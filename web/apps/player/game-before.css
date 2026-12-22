@@ -165,6 +165,45 @@
     text-align: center;
     text-decoration: none;
   }
+  .stride-game-before__who {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 2px;
+  }
+  .stride-game-before__named {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    max-width: 100%;
+  }
+  .stride-game-before__named > span:first-child {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stride-game-before__named small,
+  .stride-game-before__who > small {
+    flex: none;
+    font-size: var(--t-small);
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  /* The narrowest phones give the seats all the room between them. */
+  @media (max-width: 359px) {
+    .stride-game-before__units {
+      column-gap: 8px;
+    }
+    .stride-game-before__units li {
+      flex-grow: 1;
+      flex-basis: auto;
+    }
+    .stride-game-before__who {
+      padding-inline: 0;
+    }
+    .stride-game-before__named {
+      gap: 2px;
+    }
+  }
   .stride-game-before__them,
   .stride-game-before__star,
   .stride-game-before__board {

@@ -9,6 +9,7 @@ import {
 import { publicUrl } from "../../src/hosts";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
+import { PhotoCredit } from "./credits";
 import { media } from "./maps/model";
 import { surveys } from "./maps/surveys";
 import { foundRinks, shortAddress } from "./words";
@@ -111,6 +112,11 @@ export function RinkList({
             <p>No rinks found.</p>
             <Button onClick={() => want("")}>Clear search</Button>
           </div>
+        )}
+        {rinks.some(({ id }) => id === "iceplex") && (
+          <p className="rinks-all__photo">
+            Iceplex photo: <PhotoCredit index={0} />
+          </p>
         )}
         {children}
       </search>

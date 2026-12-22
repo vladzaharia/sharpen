@@ -3,8 +3,8 @@ import { useCallback, useContext, useMemo } from "react";
 import { useSessionClock } from "../../../session-clock";
 import { useRemembered } from "../../../shell/memory";
 import { useWorkspace } from "../../../workspace";
-import { AnswersContext, withWaiting } from "../answers";
-import type { PlayerGameRow, PlayerHome, PlayerMe, Read } from "../api";
+import { AnswersContext, withSaid } from "../answers";
+import type { PlayerHome, PlayerMe, Read } from "../api";
 import {
   comingUp,
   deadlines,
@@ -24,40 +24,29 @@ export const useKept = () => {
   return useRemembered<Kept>(`stride.kept.${guild}`, NONE);
 };
 
+/** What the jobs are made from, for Next and the bar alike: Home with the answers that still
+ * wait, on a clock that runs. */
+export function useJobsRead<Home extends Read<PlayerHome>>(
+  data: Home | undefined,
+  ops: Parameters<typeof withSaid>[1],
+) {
+  const read = useMemo(() => data && withSaid(data, ops), [data, ops]);
+  const now = Math.floor(
+    useSessionClock(
+      read ? deadlines(read).map((startsAt) => ({ startsAt })) : [],
+      data?.timeZone,
+      data?.serverClock,
+      30,
+    ),
+  );
+  return { read: read as Home, now };
+}
+
 /** Home as the person has left it: what the server said, and what they have said since. */
 export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
   const { ops } = useContext(AnswersContext);
   const [, setKept] = useKept();
-  const read = useMemo(() => {
-    const said = (row: PlayerGameRow) => withWaiting(row, ops).row;
-    return ops.length
-      ? {
-          ...data,
-          hero: data.hero && { ...data.hero, game: said(data.hero.game) },
-          stream: data.stream.map((item) => {
-            if (!("game" in item)) return item;
-            const game = said(item.game);
-            // Once it is answered it asks for nothing, though the answer still waits.
-            return game.mine && !game.reconfirm
-              ? {
-                  kind: "game" as const,
-                  actBy: null,
-                  startsAt: game.startsAt,
-                  game,
-                }
-              : { ...item, game };
-          }),
-        }
-      : data;
-  }, [data, ops]);
-  const now = Math.floor(
-    useSessionClock(
-      deadlines(read).map((startsAt) => ({ startsAt })),
-      data.timeZone,
-      data.serverClock,
-      30,
-    ),
-  );
+  const { read, now } = useJobsRead(data, ops);
   const tripOf = useTripOf();
   const keep = useCallback(
     (id: string, job: SubJob | OfferJob | null) =>

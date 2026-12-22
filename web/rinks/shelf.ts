@@ -75,10 +75,9 @@ const eaten = new Set([
 ]);
 const sold = new Set(["Kraken Team Store"]);
 
-type Said = { short?: string; end?: string | ((day: number) => string) };
+type Said = { short?: string; end?: string };
 
-/** A few words from the rink's own sentence, and the price or closing time
- *  it states. `day` is the weekday in Seattle, 7 for Sunday. */
+/** A few words from the rink's own sentence, and the price it states. */
 const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
   iceplex: {
     "Skate sharpening": {
@@ -86,12 +85,9 @@ const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
       end: "from $13.12",
     },
     "Rental skates": { short: "Hockey and figure, Y8 to 16" },
-    "Kraken Team Store": {
-      short: "Level 2",
-      end: (day) => (day === 7 ? "to 6 PM" : "to 8 PM"),
-    },
-    Starbucks: { short: "Level 2", end: "to 8 PM" },
-    "32 Bar & Grill": { short: "All ages", end: "to 12:30 AM" },
+    "Kraken Team Store": { short: "Level 2" },
+    Starbucks: { short: "Level 2" },
+    "32 Bar & Grill": { short: "All ages" },
     "Water and snacks": { short: "Fountains in the hallway" },
     "Payment and Wi-Fi": { short: "Cards only" },
     "Guest Services": { short: "Check-in and lost items" },
@@ -111,6 +107,21 @@ const said: Partial<Record<RinkGuideId, Record<string, Said>>> = {
 };
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const named = weekdays.join("|");
+
+/** When today's sentence of a facility's hours says it closes. `day` is the
+ *  weekday in Seattle, 7 for Sunday. */
+function closing(hours: string | undefined, day: number) {
+  for (const sentence of hours?.split(". ") ?? []) {
+    const [, end] = /[\d:]+ [ap]m\u2013([\d:]+ [ap]m)/.exec(sentence) ?? [];
+    if (!end) continue;
+    const [, from, to] =
+      new RegExp(`\\b(${named})(?:\u2013(${named}))?\\b`).exec(sentence) ?? [];
+    const first = from ? weekdays.indexOf(from) + 1 : 1;
+    const last = from ? weekdays.indexOf(to ?? from) + 1 : 7;
+    if (day >= first && day <= last) return `to ${end.toUpperCase()}`;
+  }
+}
 
 /** The facts about a building, on the shelves a person looks along. */
 export function shelves(id: RinkGuideId, now: Date) {
@@ -129,10 +140,10 @@ export function shelves(id: RinkGuideId, now: Date) {
       links,
       sign: signs[title] ?? "route",
       short,
-      end: typeof end === "function" ? end(day) : end,
+      end: end ?? closing(hours.find(([name]) => name === title)?.[1], day),
     };
   };
-  const { gear, visit, help, access } = facilities[id];
+  const { gear, visit, help, access, hours } = facilities[id];
   const bought = [...gear, ...visit];
   const only = (rows: Detail[], keep: (title: string) => boolean) =>
     rows.filter(([title]) => keep(title));

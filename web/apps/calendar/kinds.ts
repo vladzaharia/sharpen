@@ -34,3 +34,10 @@ export function filterCount(filters: CalendarFilters) {
     (filters.mode === "asks" ? 1 : 0)
   );
 }
+
+/** Whether a pick lights a kind of ice that was not lit before. */
+export const addsIce = (lit: What[], next: What[]) =>
+  next.some(
+    (what) =>
+      (what === "drop-in" || what === "stick-puck") && !lit.includes(what),
+  );

@@ -60,7 +60,7 @@ import {
 import { Elsewhere, FormRefused } from "./skates/deck-parts";
 import { Bare, Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
-import { firstAsk, RequestDeck } from "./skates/request";
+import { askingOf, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
 import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
 import { type LogState, useSkateLog } from "./skates/use-skate-log";
@@ -484,7 +484,7 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
     open: layer.open,
     cancel: setCancelling,
   };
-  const asking = asked || firstAsk(skates);
+  const asking = askingOf(asked, skates);
 
   const existing = data.reservations.find(
     ({ canChange, canCancel }) => canChange || canCancel,

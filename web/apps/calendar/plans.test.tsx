@@ -1,0 +1,121 @@
+import { Temporal } from "@js-temporal/polyfill";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { Stack } from "../../../packages/ui/src";
+import { awayZone, calendarRange, untilWords } from "./dates";
+import { dayBlocks } from "./day";
+import { filterWords } from "./filters";
+import { addsIce } from "./kinds";
+import type { CalendarItem } from "./model";
+import { type Choices, calendarRows, clearedFrom, waiting } from "./selection";
+import { dayStep, openDepth, openFields, openMark } from "./words";
+
+const zone = "America/Los_Angeles";
+const at = (iso: string) => Temporal.Instant.from(iso).epochMilliseconds / 1000;
+const now = at("2026-12-22T18:00Z");
+const range = calendarRange({}, "2026-12-22");
+const game = (
+  key: string,
+  extra: Partial<CalendarItem> = {},
+): CalendarItem => ({
+  key,
+  kind: "game",
+  startsAt: at("2026-12-24T03:00Z"),
+  look: { name: key, sign: <i />, paint: "steel" },
+  body: null,
+  ...extra,
+});
+const choices = (items: CalendarItem[]): Choices => ({
+  teams: [],
+  items,
+  ice: { types: [], regions: [], arenas: [], items: [] },
+});
+const all = { mode: "all" as const, types: [], rinks: [], teams: [] };
+const asks = { ...all, mode: "asks" as const };
+
+it("counts what waits for an answer from the soonest", () => {
+  const items = [
+    game("late", { asks: true, startsAt: now + 900_000 }),
+    game("said"),
+    game("soon", { asks: true, startsAt: now + 100 }),
+    game("gone", { asks: true, startsAt: now - 100 }),
+  ];
+  expect(waiting(items, now).map(({ key }) => key)).toEqual(["soon", "late"]);
+});
+
+it("takes only a newly lit kind of ice as added", () => {
+  const lit = ["game", "practice", "drop-in", "stick-puck"] as const;
+  expect(addsIce([...lit], ["practice", "drop-in", "stick-puck"])).toBe(false);
+  expect(addsIce(["game"], ["game", "drop-in"])).toBe(true);
+});
+
+it("puts a plan under the day where it is, with its zone there", () => {
+  // 11:30 PM in Los Angeles is 12:30 AM the next day in Denver.
+  const away = game("away", {
+    startsAt: at("2026-12-24T07:30Z"),
+    timeZone: "America/Denver",
+  });
+  const { visible } = calendarRows(choices([away]), range, all, zone, now);
+  expect(visible.map(({ day }) => day)).toEqual(["2026-12-24"]);
+  expect(awayZone(away.startsAt, "America/Denver", zone)).toBe("MT");
+  expect(awayZone(away.startsAt, "America/Tijuana", zone)).toBeNull();
+  const html = renderToStaticMarkup(
+    <Stack label="Days" open={null} onOpen={() => {}}>
+      {dayBlocks(visible, zone, range.today, null)}
+    </Stack>,
+  );
+  expect(html).toContain("12:30");
+});
+
+it("says when a plan ends, and in which zone", () => {
+  expect(untilWords(at("2026-12-24T04:30Z"), zone)).toBe(
+    "Until 8:30\u00a0PM PT",
+  );
+});
+
+it("clears what is set and stays in the same list", () => {
+  expect(clearedFrom({ ...all, types: ["team"] }, true).mode).toBe("all");
+  expect(clearedFrom(asks, false).mode).toBe("mine");
+});
+
+it("moves one day in a month and a week in the agenda", () => {
+  expect([dayStep("month"), dayStep("agenda")]).toEqual([1, 7]);
+});
+
+it("carries the open plan through a change of the address", () => {
+  expect(openFields({ replyGame: "4", day: "x" })).toEqual({
+    replyGame: "4",
+    replyEvent: undefined,
+    iceTime: undefined,
+  });
+});
+
+it("goes back over what opening added, and no further", () => {
+  const pushed = openMark({ __TSR_index: 2 }, "replyGame", false);
+  expect(openDepth({ __TSR_index: 3, pageDetail: pushed })).toBe(1);
+  const other = openMark(
+    { __TSR_index: 3, pageDetail: pushed },
+    "replyEvent",
+    true,
+  );
+  expect(openDepth({ __TSR_index: 3, pageDetail: other })).toBe(1);
+  // A plan opened from a direct address has nothing under it.
+  expect(openMark({ __TSR_index: 0 }, "replyGame", true)).toBeUndefined();
+  expect(openDepth({ __TSR_index: 0 })).toBe(0);
+});
+
+it("keeps the open plan among the replies after its answer", () => {
+  const options = choices([game("game-1"), game("game-2")]);
+  const keys = (keep?: string) =>
+    calendarRows(options, range, asks, zone, now, keep).visible.map(
+      ({ item }) => item.key,
+    );
+  expect(keys("game-1")).toEqual(["game-1"]);
+  expect(keys()).toEqual([]);
+});
+
+it("says what the filter has set", () => {
+  expect(filterWords({ ...all, types: ["team"] }, choices([]))).toBe(
+    "All events, Games, Practices, Team events",
+  );
+});

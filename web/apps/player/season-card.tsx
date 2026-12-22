@@ -88,8 +88,10 @@ const whenWords = (game: SeasonGame) =>
 export function Scrub({
   games,
   goalie,
+  played,
   origin = "profile",
 }: {
+  played?: number;
   games: SeasonGame[];
   goalie: boolean;
   origin?: "profile";
@@ -101,7 +103,7 @@ export function Scrub({
   const game = games[Math.min(at, games.length - 1)];
   if (!game) return null;
   const { max, bars } = barsOf(games, goalie);
-  const streak = streakOf(games);
+  const streak = streakOf(games, played);
   const choose = (next: number) => {
     const to = Math.min(games.length - 1, Math.max(0, next));
     if (to === at) return;

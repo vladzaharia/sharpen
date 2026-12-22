@@ -7,6 +7,7 @@ import { useProductTheme } from "../theme";
 import { AllRinks } from "./all";
 import { Alone } from "./alone";
 import { Guide } from "./guide";
+import { publicSheet } from "./navigation";
 import { RinkSign } from "./plan/signs";
 
 const FOOT = [
@@ -26,7 +27,7 @@ export default function RinkPage() {
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
-  const sheet = Number(params.get("sheet")) || undefined;
+  const sheet = id && publicSheet(rinkGuide(id), params.get("sheet"));
   const foot = (
     <nav className="rinks-alone__foot" aria-label="More">
       {FOOT.map(([name, path]) => (

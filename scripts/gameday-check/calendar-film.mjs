@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { MANAGE_FILM, UPLOAD_GOALIE_CLIP } from "../../src/copy.ts";
+import { openBeside, openLine } from "../calendar-lines.mjs";
 import { mockHone, teamKits } from "../hone-browser-fixture.mjs";
 import { awayGame } from "../hone-desk-fixture.mjs";
 import {
@@ -153,18 +154,24 @@ async function checkEntry(h, t, staff) {
     ? `${h.url("/team/calendar")}&team=${team.id}`
     : playerUrl(h.origin, "/schedule");
   await page.goto(`${target}&day=${date}&mode=all&view=agenda&types=team`);
-  const open = page
-    .locator(`[data-calendar-key="game-${id}"]`)
-    .locator(staff ? ".calendar-overview" : ".calendar-action > button");
-  const sheet = page.locator(".calendar-details");
-  const link = sheet.getByRole("link", { name: title, exact: true });
-  const replay = sheet.locator('[href*="section=replays"]');
+  let sheet, link, replay;
+  const open = async () => {
+    const line = await openLine(page, new RegExp(item.opponent));
+    // The way to the rink stays on the open line.
+    await line
+      .getByRole("link", { name: /^Rink guide/ })
+      .first()
+      .waitFor();
+    sheet = await openBeside(page);
+    link = sheet.getByRole("link", { name: title, exact: true });
+    replay = sheet.locator('[href*="section=replays"]');
+  };
   if (t.size[0] === "phone") {
     for (grant of [
       { section, game: other.id },
       { section: staff ? "camera" : "video", game: id },
     ]) {
-      await open.click();
+      await open();
       await replay.waitFor();
       assert.equal(
         await sheet
@@ -172,19 +179,17 @@ async function checkEntry(h, t, staff) {
           .count(),
         0,
       );
-      await page.keyboard.press("Escape");
-      await sheet.waitFor({ state: "hidden" });
+      await page.reload();
     }
     grant = { section, game: id };
   }
-  await open.click();
+  await open();
   await link.waitFor();
   const path = new URL(await link.getAttribute("href"), h.origin);
   assert.equal(path.searchParams.get("game"), id);
   assert.equal(path.searchParams.get("section"), section);
   assert.deepEqual(reads, []);
   assert.deepEqual(traffic.replays, []);
-  await sheet.locator(".rg-preview-plan [data-sheet]").waitFor();
   await h.shot(t, `calendar-${section}`);
   await link.click();
   const selected = page
@@ -246,8 +251,10 @@ async function checkEntry(h, t, staff) {
       );
     }
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    // The way back keeps the game's line open, with the same touches beside it.
+    await page.waitForURL((u) => u.searchParams.get("replyGame") === id);
+    await open();
     await link.waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("replyGame"), id);
     games = [other];
     await page.goto(path.href);
     if (staff) await picker.filter({ hasText: "Game unavailable" }).waitFor();

@@ -20,6 +20,7 @@ import {
   Word,
 } from "./card-parts";
 import { goalWords, nightWords, seasonWords } from "./cards";
+import { datedWords } from "./final";
 
 export function GoalCard(part: Part) {
   const { facts, names, square, tall } = part;
@@ -32,7 +33,7 @@ export function GoalCard(part: Part) {
     [
       wordItem(word, sizeOf(word, fit) * k),
       ...(line ? [lineItem([line])] : []),
-      signItem(us, facts.date, part, deep.fill),
+      signItem(us, datedWords(facts), part, deep.fill),
     ],
     { tall, pad: square ? 10 : 15, gap: square ? 2.2 : 4 },
   );
@@ -102,7 +103,7 @@ export function NightCard(part: Part) {
     [
       wordItem(word, sizeOf(word, fit) * (square ? 0.7 : 1)),
       ...(line ? [lineItem(line.split(", "))] : []),
-      signItem(us, facts.date, part, deep.fill),
+      signItem(us, datedWords(facts), part, deep.fill),
     ],
     square
       ? { tall, pad: 13, gap: 2.4 }
