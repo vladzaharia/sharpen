@@ -688,6 +688,11 @@
   .app-wordmark > svg {
     color: var(--silver);
   }
+  .app-start {
+    display: grid;
+    place-items: center;
+    min-block-size: 100dvh;
+  }
   .app-header-mark {
     flex: none;
     inline-size: 28px;

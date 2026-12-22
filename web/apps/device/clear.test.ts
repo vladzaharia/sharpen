@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../client";
+import { clearDevice, repeatClear, siteClear } from "./bridge";
+import { clearFor } from "./clear-for";
+
+vi.hoisted(() => {
+  vi.stubGlobal("location", { origin: "https://sharpen.example", search: "" });
+});
+
+type Message = { id: string; action: string; [option: string]: unknown };
+const posted: Message[] = [];
+const notes = new Map<string, string>();
+/** How the app answers: after some time, or never. */
+let app: { after: number; ok: boolean } | undefined;
+
+function install() {
+  const port = {
+    onmessage: undefined as ((event: { data: string }) => void) | undefined,
+    postMessage(message: string) {
+      const request = JSON.parse(message) as Message;
+      posted.push(request);
+      if (!app) return;
+      const { after, ok } = app;
+      setTimeout(
+        () =>
+          port.onmessage?.({
+            data: JSON.stringify({ v: 1, id: request.id, ok }),
+          }),
+        after,
+      );
+    },
+  };
+  const host = { sharpenDevice: port, setTimeout, clearTimeout } as never;
+  vi.stubGlobal("window", Object.assign(host, { self: host, top: host }));
+}
+const sent = () => posted.map(({ v, id, ...rest }) => rest);
+/** Whether the promise has settled after `ms`. */
+async function doneAfter(work: Promise<unknown>, ms: number) {
+  let done = false;
+  void work.then(() => {
+    done = true;
+  });
+  await vi.advanceTimersByTimeAsync(ms);
+  return done;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  posted.length = 0;
+  notes.clear();
+  app = { after: 0, ok: true };
+  vi.stubGlobal("localStorage", {
+    getItem: (name: string) => notes.get(name) ?? null,
+    setItem: (name: string, value: string) => void notes.set(name, value),
+    removeItem: (name: string) => void notes.delete(name),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a clear of the site's data", () => {
+  it.each([{ signedOut: true }, { otherPerson: true }])(
+    "gives the app ten seconds (%o)",
+    async (options) => {
+      install();
+      app = undefined;
+      const work = clearDevice(options);
+      expect(siteClear.get()).toBe(true);
+      expect(await doneAfter(work, 9_999)).toBe(false);
+      expect(await doneAfter(work, 1)).toBe(true);
+      expect(siteClear.get()).toBe(false);
+    },
+  );
+
+  it("ends with the app's answer", async () => {
+    install();
+    app = { after: 8_000, ok: true };
+    const work = clearDevice({ otherPerson: true });
+    expect(await doneAfter(work, 7_999)).toBe(false);
+    expect(await doneAfter(work, 1)).toBe(true);
+    expect(notes.size).toBe(0);
+  });
+
+  it("is one of the plan alone after a second and a half", async () => {
+    install();
+    app = undefined;
+    const work = clearDevice({ revoked: true, scope: "a-scope" });
+    expect(siteClear.get()).toBe(false);
+    expect(await doneAfter(work, 1_500)).toBe(true);
+    // The next read of the plan says it again.
+    expect([...notes.keys()]).toEqual([]);
+  });
+
+  it.each([undefined, { after: 0, ok: false }])(
+    "stays owed until the app says it is done (%o)",
+    async (answer) => {
+      install();
+      app = answer;
+      const first = clearDevice({ signedOut: true, scope: "whose-it-was" });
+      await doneAfter(first, 10_000);
+      expect(notes.size).toBe(1);
+      expect([...notes.values()].join()).not.toContain("whose-it-was");
+      posted.length = 0;
+
+      await doneAfter(repeatClear(false), 10_000);
+      expect(sent()).toEqual([{ action: "clear", signedOut: true }]);
+      expect(notes.size).toBe(1);
+
+      app = { after: 0, ok: true };
+      await doneAfter(repeatClear(false), 0);
+      expect(notes.size).toBe(0);
+      posted.length = 0;
+      await doneAfter(repeatClear(false), 0);
+      expect(sent()).toEqual([]);
+    },
+  );
+
+  it("leaves what somebody has kept since when it is sent again", async () => {
+    install();
+    app = undefined;
+    await doneAfter(clearDevice({ otherPerson: true }), 10_000);
+    posted.length = 0;
+    app = { after: 0, ok: true };
+    const again = repeatClear(true);
+    expect(siteClear.get()).toBe(false);
+    await doneAfter(again, 0);
+    expect(sent()).toEqual([{ action: "clear" }]);
+    expect(notes.size).toBe(0);
+  });
+
+  it("is nothing in a browser", async () => {
+    await clearDevice({ signedOut: true });
+    await repeatClear(false);
+    expect(notes.size).toBe(0);
+    expect(siteClear.get()).toBe(false);
+  });
+});
+
+describe("what a refused plan takes from the phone", () => {
+  const refused = (status: number, code?: string, foreign?: boolean) =>
+    new ApiError("No.", status, undefined, undefined, code, undefined, foreign);
+  it.each(["not-member", "not-yours", "rally-seat"])(
+    "is the plan and its choices for %s",
+    (code) => {
+      expect(clearFor(refused(403, code), "s")).toEqual({
+        revoked: true,
+        scope: "s",
+      });
+    },
+  );
+  it("is the plan alone when the session ended", () => {
+    expect(clearFor(refused(401), "s")).toEqual({ revoked: false, scope: "s" });
+  });
+  it.each([
+    ["Teams switched off", refused(403, "teams-off")],
+    ["a time-out in Discord", refused(403, "timed-out")],
+    ["a refusal without a code", refused(403)],
+    ["a page of the network", refused(403, undefined, true)],
+    ["no signal", new TypeError("Failed to fetch")],
+    ["no error", null],
+  ])("is nothing for %s", (_, error) => {
+    expect(clearFor(error, "s")).toBeUndefined();
+  });
+});

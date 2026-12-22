@@ -306,13 +306,61 @@ export function sendFeel(kind: Feel) {
   if (target.ios) void Promise.resolve(sent).catch(() => {});
 }
 
-type ClearOptions = {
+export type ClearOptions = {
   signedOut?: boolean;
   revoked?: boolean;
   scope?: string;
   /** Someone else is signed in now; the app drops what the site stored. */
   otherPerson?: boolean;
 };
+
+/** A clear of the site's data that the app has not confirmed: which one, and nothing of whose it was. */
+const OWED = "sharpen-clear-owed";
+type Owed = Pick<ClearOptions, "signedOut" | "otherPerson">;
+const owed = {
+  get(): Owed | undefined {
+    try {
+      const note = localStorage.getItem(OWED);
+      return note === "signedOut" || note === "otherPerson"
+        ? { [note]: true }
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  set(note?: keyof Owed) {
+    try {
+      if (note) localStorage.setItem(OWED, note);
+      else localStorage.removeItem(OWED);
+    } catch {
+      // Without web storage the app still gets this one message.
+    }
+  },
+};
+
+let clears = 0;
+const watching = new Set<() => void>();
+const count = (change: number) => {
+  clears += change;
+  for (const run of watching) run();
+};
+/** Whether the app is removing the site's data: what the page stores now would go with it. */
+export const siteClear = {
+  get: () => clears > 0,
+  subscribe(run: () => void) {
+    watching.add(run);
+    return () => void watching.delete(run);
+  },
+};
+
+/** Has the app remove the site's data, and notes that until it says so. */
+async function clearSite(options: ClearOptions) {
+  owed.set(options.signedOut ? "signedOut" : "otherPerson");
+  count(1);
+  const { ok } = await send({ action: "clear", ...options });
+  count(-1);
+  if (ok) owed.set();
+}
 
 export async function clearDevice(options: ClearOptions = {}) {
   if (options.signedOut || options.revoked) {
@@ -325,5 +373,19 @@ export async function clearDevice(options: ClearOptions = {}) {
       // Unavailable web storage must never block revocation on the device.
     }
   }
-  if (channel()) await send({ action: "clear", ...options });
+  if (!channel()) return;
+  if (options.signedOut || options.otherPerson) await clearSite(options);
+  else await send({ action: "clear", ...options });
+}
+
+/**
+ * Sends a clear again that the app never confirmed. Once somebody has `kept`
+ * something on the phone, only the app's own plans go: the page removed its
+ * part at the time, and what is there now is theirs.
+ */
+export async function repeatClear(kept: boolean) {
+  const note = owed.get();
+  if (!note || !channel()) return;
+  if (!kept) await clearSite(note);
+  else if ((await send({ action: "clear" })).ok) owed.set();
 }

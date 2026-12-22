@@ -24,6 +24,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   Frame,
@@ -55,6 +56,7 @@ import {
 } from "../workspace";
 import { AccountTheme } from "./account-center";
 import { ChoiceDialog } from "./choice-dialog";
+import { siteClear } from "./device/bridge";
 import {
   AppLinks,
   ClubProfileLink,
@@ -151,6 +153,18 @@ export function AppMark({ app }: { app: Interface }) {
 /** Until the workspace is known, only the requested app is safe to show. */
 export function AppPending({ app }: { app: AppId }) {
   useProductTheme(app);
+  // The phone app is still removing what somebody else left: its start picture stays.
+  const starting = useSyncExternalStore(
+    siteClear.subscribe,
+    siteClear.get,
+    () => false,
+  );
+  if (starting)
+    return (
+      <main className="app-start" aria-label={appName(app)} aria-busy>
+        <ProductIcon app={app} width="96" height="96" alt="" />
+      </main>
+    );
   return (
     <main aria-label={appName(app)}>
       <header className="app-header" aria-hidden>

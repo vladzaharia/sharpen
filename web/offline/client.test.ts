@@ -694,6 +694,82 @@ describe("the way out", () => {
     },
   );
 
+  /** Empties the site after `ms`, as the phone app does. */
+  const slowly = (ms: number) => () =>
+    new Promise<void>((done) =>
+      setTimeout(() => {
+        phone.shelves.clear();
+        phone.notes.clear();
+        phone.queue.splice(0);
+        done();
+      }, ms),
+    );
+  /** Nothing of anybody is drawn or on the phone. */
+  function expectNothing(app: Awaited<ReturnType<typeof open>>) {
+    for (const seen of [app.servers, app.profile, app.home, app.game])
+      expect(seen.getCurrentResult().data).toBeUndefined();
+    expect(phone.records()).toEqual([]);
+    expect([...phone.notes.keys()]).toEqual([]);
+  }
+
+  it("another person waits until the phone app has cleared the site", async () => {
+    (await open()).close();
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    server.title = "second";
+    phone.onDevice = slowly(8_000);
+    const next = await open();
+    await tick(5_000);
+    expect(phone.removed).toEqual(["files", "device"]);
+    expect(next.profile.getCurrentResult().data).toBeUndefined();
+    expect(next.home.getCurrentResult().data).toBeUndefined();
+    expect(phone.records()).toEqual([]);
+    expect([...phone.notes.keys()]).toEqual([]);
+    await tick(4_000);
+    expect(next.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
+    expect(spot(next)).toBe("second");
+    // What was kept after the clear stays.
+    expect(phone.records().length).toBeGreaterThan(0);
+    next.close();
+  });
+
+  it("a clear that is still owed goes again before anybody is shown", async () => {
+    const asked: boolean[] = [];
+    phone.owed = (kept) => {
+      asked.push(kept);
+      return slowly(8_000)();
+    };
+    const app = await open();
+    await tick(5_000);
+    expect(asked).toEqual([false]);
+    expect(server.asked).toEqual([]);
+    expectNothing(app);
+    await tick(4_000);
+    expect(spot(app)).toBe("first");
+    expect(asked).toEqual([false]);
+    app.close();
+
+    // With somebody's data on the phone it takes none of that, and holds nobody up.
+    phone.owed = (kept) => {
+      asked.push(kept);
+      return new Promise(() => {});
+    };
+    const later = await open();
+    expect(asked).toEqual([false, true]);
+    expect(spot(later)).toBe("first");
+    later.close();
+  });
+
+  it("unsent changes of an ended session count as somebody's", async () => {
+    const app = await open();
+    app.close();
+    phone.marker = undefined;
+    const asked: boolean[] = [];
+    phone.owed = (kept) => void asked.push(kept);
+    (await open()).close();
+    expect(asked).toEqual([true]);
+  });
+
   it("another person under the same marker still clears the first one's copies", async () => {
     const app = await open();
     waiting();

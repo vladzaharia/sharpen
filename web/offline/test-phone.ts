@@ -23,8 +23,10 @@ export function testPhone() {
     removed: [] as ("files" | "device")[],
     /** What clearing the queue waits for. */
     emptied: Promise.resolve(),
-    /** Runs while the phone app clears. */
-    onDevice: () => {},
+    /** Runs while the phone app clears; it may take its time. */
+    onDevice: (): unknown => undefined,
+    /** Set while an earlier clear never reached the phone app: how it is sent again. */
+    owed: undefined as ((kept: boolean) => unknown) | undefined,
     /** Set once the server asked for a newer build. */
     outdated: false,
     records: () =>
@@ -96,9 +98,12 @@ export function testPhone() {
         },
         onReturn: (run) => void tabs.push(run),
         files: async () => void phone.removed.push("files"),
-        async device() {
-          phone.removed.push("device");
-          phone.onDevice();
+        device: {
+          async clear() {
+            phone.removed.push("device");
+            await phone.onDevice();
+          },
+          again: async (kept) => void (await phone.owed?.(kept)),
         },
         outdated: () => phone.outdated,
         judge: verdictOn,

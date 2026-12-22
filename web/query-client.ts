@@ -1,5 +1,5 @@
 import { type Query, QueryCache, QueryClient } from "@tanstack/react-query";
-import { clearDevice } from "./apps/device/bridge";
+import { clearDevice, repeatClear } from "./apps/device/bridge";
 import { clearQueues, dropQueues, purgeQueues } from "./apps/queue";
 import { ApiError, embedded, retireProfileReads } from "./client";
 import { createOffline, type Offline, type Verdict } from "./offline/client";
@@ -119,7 +119,10 @@ export const offline = createOffline({
   queue: { clear: clearQueues, drop: dropQueues, keepOnly: purgeQueues },
   onReturn,
   files: removeWorker,
-  device: () => clearDevice({ otherPerson: true }),
+  device: {
+    clear: () => clearDevice({ otherPerson: true }),
+    again: repeatClear,
+  },
   outdated: beingReplaced,
   judge: verdictOn,
   onLeft: (asking) => leaveSession(queryClient, asking),

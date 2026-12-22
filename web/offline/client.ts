@@ -32,7 +32,13 @@ export type Dependencies = {
   visible(): boolean;
   queue: Queue;
   files(): Promise<void>;
-  device(): Promise<void>;
+  /** The phone app around the page. Without one both are done at once; with one each ends by itself, answered or not. */
+  device: {
+    /** Drops what the app holds of the site and its plans, for another person. */
+    clear(): Promise<void>;
+    /** Sends an earlier clear again that the app never confirmed. One that finds something of somebody `kept` leaves it. */
+    again(kept: boolean): Promise<void>;
+  };
   /** Whether this page is about to be replaced by a newer build. */
   outdated(): boolean;
   judge(error: unknown): Verdict;
@@ -160,9 +166,16 @@ export function createOffline(dependencies: Dependencies) {
     signal.forget();
     return clear(wipe.signedOut);
   };
+  // While the phone app removes the site's data, whatever comes next would go with it.
+  let phone: Promise<unknown> = Promise.resolve();
+  const holdFor = (work: Promise<void>) => {
+    phone = Promise.all([phone, work.catch(() => undefined)]);
+    clearing = Promise.all([clearing, phone]).then(() => undefined);
+    return clearing;
+  };
   const replaced = () => {
-    signal.forget();
-    return clear(wipe.replaced);
+    // The app comes last: it reaches less than the page does.
+    return holdFor(signedOut().then(() => dependencies.device.clear()));
   };
 
   function empty() {
@@ -184,6 +197,9 @@ export function createOffline(dependencies: Dependencies) {
     if (!started) {
       started = true;
       const holder = person.holder();
+      const kept = !!holder || person.sender() !== undefined;
+      const again = dependencies.device.again(kept);
+      if (!kept) void holdFor(again);
       void removeShelves(keeper).then(() => holder && saved.sweep(holder));
     }
     await clearing;
@@ -233,6 +249,7 @@ export function createOffline(dependencies: Dependencies) {
       // Without a note of whose changes wait, only their names tell.
       else if (server && !person.sender())
         await soon(dependencies.queue.keepOnly(server, who));
+      await phone;
       // Somebody else may have signed in meanwhile.
       if (marker() !== current) return;
       person.confirm(who.discordId, current, server);
@@ -303,6 +320,7 @@ export function createOffline(dependencies: Dependencies) {
       stop();
     }
     signal.answered();
+    await phone;
     const who = keep.opens?.person?.(data).discordId;
     if (who) {
       if (named !== undefined && named !== who) empty();

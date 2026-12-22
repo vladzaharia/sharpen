@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { chromium, webkit } from "playwright";
+import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
@@ -461,6 +462,8 @@ async function people(browser) {
         await window.phoneApp(
           JSON.stringify({ action, signedOut, otherPerson, left }),
         );
+        // Takes its time to empty the site for somebody else.
+        if (otherPerson) await new Promise((done) => setTimeout(done, 4_000));
         this.onmessage({ data: JSON.stringify({ v: 1, id, ok: true }) });
       },
     };
@@ -585,12 +588,70 @@ async function people(browser) {
   );
   const next = await context.newPage();
   await next.goto(home);
+  await next.locator(".app-start").waitFor();
+  assert.equal((await next.locator("#root").textContent()).trim(), "");
+  assert.deepEqual(await kept(next), { answers: [], holder: null });
+  assert.equal(told.length, 1, "the picture stays until the phone app answers");
   await next.getByText("Otters").first().waitFor();
+  assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
   assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
   assert.deepEqual(told, [{ action: "clear", otherPerson: true, left: 0 }]);
   net.api = null;
   net.overrides.clear();
+  await context.close();
+}
+
+/** What the phone app is told when the read of its plan is refused. */
+async function plans(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent: userAgent("Stride", "Android"),
+  });
+  await context.addCookies([
+    { name: "sharpen_marker", value: "c".repeat(22), url: at("stride") },
+  ]);
+  const told = [];
+  await context.exposeFunction("phoneApp", (message) => {
+    const { action, revoked, scope } = JSON.parse(message);
+    if (action === "clear") told.push({ revoked, scope: typeof scope });
+  });
+  await context.addInitScript(() => {
+    window.sharpenDevice = {
+      async postMessage(message) {
+        await window.phoneApp(message);
+        const { id } = JSON.parse(message);
+        this.onmessage({
+          data: JSON.stringify({ v: 1, id, ok: true, features: [] }),
+        });
+      },
+    };
+  });
+  const usual = await playerApi();
+  let refusal;
+  net.api = (request) =>
+    new URL(request.url, "http://x").pathname === "/api/player/device"
+      ? { status: 403, json: refusal }
+      : usual(request);
+  const start = async (answer) => {
+    refusal = answer;
+    const page = await context.newPage();
+    const refused = page.waitForResponse((r) =>
+      r.url().includes("/api/player/device"),
+    );
+    await page.goto(at("stride", `/?guild=${guildId}`));
+    await refused;
+    await page.getByText("Ice Hogs").first().waitFor();
+    await settled(page);
+    await page.close();
+  };
+  await start({ error: "Teams are off", code: "teams-off" });
+  await start({ error: "Calendar unavailable." });
+  await start({});
+  assert.deepEqual(told, [], "a refusal that may pass leaves the plan");
+  await start({ error: "Calendar unavailable.", code: "not-yours" });
+  assert.deepEqual(told, [{ revoked: true, scope: "string" }]);
+  net.api = null;
   await context.close();
 }
 
@@ -942,6 +1003,7 @@ try {
       minimumBuild,
       withoutWorkers,
       people,
+      plans,
     ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);

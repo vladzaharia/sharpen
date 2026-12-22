@@ -18,8 +18,6 @@ type Dependencies = {
   queue: Queue;
   /** Removes the service worker and its files. */
   files(): Promise<void>;
-  /** The phone app drops what it holds of the page and its plans, where the page runs in one. */
-  device(): Promise<void>;
   /** Runs before anything is deleted, so an answer on its way is not saved again. */
   onWipe(): void;
 };
@@ -31,7 +29,6 @@ export function createWipe({
   removeShelves,
   queue,
   files,
-  device,
   onWipe,
 }: Dependencies) {
   const all = async (steps: (Promise<void> | undefined)[]) => {
@@ -52,7 +49,7 @@ export function createWipe({
     const holder = person.holder();
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }
-  /** Signed out on purpose in this app, which tells the phone itself. */
+  /** Signed out on purpose in this app, or the server named somebody else. */
   const signedOut = () => {
     // Whose changes wait stays noted until they are gone, also when the page closes in between.
     const owner = person.sender();
@@ -64,11 +61,6 @@ export function createWipe({
   };
   return {
     signedOut,
-    /** The server named somebody else. The phone app comes last: it reaches less than the page does. */
-    async replaced() {
-      await signedOut();
-      await all([device()]);
-    },
     ended,
     /** A server, or one team of it, no longer lets the person in. */
     lost: (server: string, team?: string) =>

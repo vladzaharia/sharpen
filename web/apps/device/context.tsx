@@ -21,7 +21,8 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
-import { accessLost, accessRefused } from "../../query-client";
+import { accessRefused } from "../../query-client";
+import { mayPass } from "../../refusals";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   availableInApp,
@@ -31,6 +32,7 @@ import {
   type Reply,
   send,
 } from "./bridge";
+import { clearFor } from "./clear-for";
 import { DeviceContext, type Options } from "./phone-state";
 import { refreshAgenda } from "./refresh";
 
@@ -90,10 +92,9 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     refetchInterval: native ? 5 * 60_000 : false,
   });
   const denied = accessRefused(query.error);
-  // Only a refusal of ours that takes access away changes what the phone holds.
-  const lost = accessLost(query.error);
-  const revoked =
-    lost && query.error instanceof ApiError && query.error.status !== 401;
+  const clear = clearFor(query.error, scope);
+  const lost = !!clear;
+  const revoked = clear?.revoked;
   useEffect(() => {
     if (lost && native) void clearDevice({ revoked, scope });
   }, [lost, native, revoked, scope]);
@@ -241,7 +242,8 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     refreshing: query.isFetching,
     failed: query.isPaused || query.isError,
     unavailable: denied
-      ? query.error instanceof ApiError && query.error.code === "rally-seat"
+      ? query.error instanceof ApiError &&
+        (query.error.code === "rally-seat" || mayPass(query.error))
         ? query.error.message
         : "Personal plans are unavailable for this account."
       : undefined,
