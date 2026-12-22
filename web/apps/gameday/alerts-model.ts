@@ -36,7 +36,12 @@ export type Need = {
   /** A way to the place on the game where a Captain deals with it; the need clears when the server stops reporting it. */
   go?: { label: string; tab: "lineup" };
   /** An early warning: Add suspension and Dismiss each ask what Discord asks before they send. */
-  review?: { id: string; minimum: number | null; openEnded: boolean };
+  review?: {
+    id: string;
+    minimum: number | null;
+    openEnded: boolean;
+    version: number;
+  };
 };
 
 /** A failed post and the league's differences as the snapshot reports them; one order, so one answer never moves the rest. */
@@ -133,6 +138,7 @@ export function needsOf(game: Snapshot): Need[] {
         id: review.id,
         minimum: review.minimum,
         openEnded: review.openEnded,
+        version: review.version,
       },
     });
   return needs;

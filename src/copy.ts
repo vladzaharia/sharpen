@@ -1591,6 +1591,7 @@ export const DISC_WARNING_WITHDRAWN = "This warning is gone";
 export const DISC_WARNING_EXPIRED = "This warning has expired";
 export const DISC_WARNING_CHANGED =
   "This warning changed. Reload and try again.";
+export const DISC_WARNING_CHANGED_HERE = "This warning changed";
 export const discWarningDismissed = (name: string) =>
   `Likely suspension dismissed for ${name}`;
 export const discWarningRestored = (name: string) =>

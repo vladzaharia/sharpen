@@ -1494,6 +1494,7 @@ export function gamedaySnapshot(
       name: personName(sql, row.person_id),
       minimum: row.minimum,
       openEnded: row.open_ended === 1,
+      version: row.version,
     })),
     /** The days an Add suspension may start on, newest first: the same 15 the Discord form offers. */
     reviewDates: (() => {

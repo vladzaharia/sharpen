@@ -218,8 +218,9 @@ export type GamePayload =
       gameId: string;
       reviewId: string;
       decision: "apply" | "keep";
-      /** Dismiss: the reason. */
+      /** Dismiss: the reason, and the version of the warning shown. */
       target?: string;
+      version?: number;
       /** Add suspension: the length and the day it starts. */
       games?: string;
       openEnded?: boolean;

@@ -158,17 +158,17 @@ const press = (
   data: object = {},
   handler = disciplineAlert,
 ) =>
-  inServer(
-    (core) =>
-      handler({
-        core,
-        i: interaction({ id: nextId(), ...data }),
-        actor: { id: who, name: who, roles, permissions: "0" },
-        access: {} as never,
-        dm: false,
-        target: { scope: "alert", subject: ref, action },
-      } as unknown as TeamContext) as object,
-  );
+  inServer((core) => {
+    const [name, arg] = action.split(":");
+    return handler({
+      core,
+      i: interaction({ id: nextId(), ...data }),
+      actor: { id: who, name: who, roles, permissions: "0" },
+      access: {} as never,
+      dm: false,
+      target: { scope: "alert", subject: ref, action: name, arg },
+    } as unknown as TeamContext) as object;
+  });
 const submitted = (values: Record<string, string>) => ({
   type: 5,
   data: {
@@ -271,15 +271,15 @@ describe("discipline messages", () => {
     );
     await detect();
     const ref = alertRef((await alerts())[0]?.id ?? "");
-    const modal = (await press("dismiss", ref, kim, [role, captainRole])) as {
+    const modal = (await press("dismiss:0", ref, kim, [role, captainRole])) as {
       type: number;
     };
     expect(modal.type).toBe(9);
-    expect(JSON.stringify(await press("dismiss", ref, pat, [role]))).toContain(
-      "Captains",
-    );
+    expect(
+      JSON.stringify(await press("dismiss:0", ref, pat, [role])),
+    ).toContain("Captains");
     await press(
-      "dismiss-submit",
+      "dismiss-submit:0",
       ref,
       kim,
       [role, captainRole],
@@ -300,7 +300,7 @@ describe("discipline messages", () => {
     expect(
       JSON.stringify(
         await press(
-          "dismiss-submit",
+          "dismiss-submit:0",
           ref,
           raj,
           [role, alternateRole],
@@ -308,6 +308,46 @@ describe("discipline messages", () => {
         ),
       ),
     ).toContain("Already decided");
+  });
+
+  it("refuses a dismissal of a warning that changed, and shows the current one", async () => {
+    await seed();
+    const ref = await warn();
+    const stored = () =>
+      inServer((_, sql) =>
+        sql.exec("SELECT warning FROM discipline_events WHERE id = 'e1'").one(),
+      );
+    await inServer((_, sql) =>
+      sql.exec(
+        "UPDATE discipline_events SET version = version + 1 WHERE id = 'e1'",
+      ),
+    );
+    // A button from before versions, and one from the message as it was.
+    for (const action of [
+      "dismiss",
+      "dismiss:0",
+      "dismiss-submit",
+      "dismiss-submit:0",
+    ]) {
+      const reply = JSON.stringify(
+        await press(
+          action,
+          ref,
+          kim,
+          [role, captainRole],
+          action.startsWith("dismiss-submit")
+            ? submitted({ reason: "other" })
+            : {},
+        ),
+      );
+      expect(reply).toContain("This warning changed");
+      expect(reply).toContain("Likely suspension");
+      expect(reply).toContain(`tm:alert:${ref}:dismiss:1`);
+    }
+    expect(await stored()).toEqual({ warning: "open" });
+    // The posted message follows the warning.
+    await detect();
+    expect(JSON.stringify(await alerts())).toContain(`\\"seen\\":1`);
   });
 
   it("ends the alert of a warning dismissed on the dashboard, and raises it again when brought back", async () => {
@@ -543,7 +583,7 @@ const warn = async () => {
   await inServer((_, sql) =>
     sql.exec(
       `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-       VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+       VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{}', 'open', 0)`,
       g,
     ),
   );

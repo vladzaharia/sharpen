@@ -153,6 +153,8 @@ export type WarningAnswer = {
   decision: "apply" | "keep";
   /** `keep`: why it is dismissed, one of the reasons the Discord form offers. */
   reason?: string;
+  /** `keep`: the version of the warning the person was shown. */
+  version?: unknown;
   /** `apply`: the suspension's length and its start date, both chosen by the person. */
   games?: unknown;
   openEnded?: boolean;
@@ -174,6 +176,8 @@ export function decideWarning(
   const { who, now } = ctx;
   if (warning.warning !== "open") throw new InputError(DISC_DECIDED);
   if (answer.decision === "keep") {
+    if (warning.version !== answer.version)
+      throw new InputError(DISC_WARNING_CHANGED);
     const reason = answer.reason;
     if (!isReason(reason)) throw new InputError("Pick a reason.", "target");
     dismiss(core, ctx, warning, reason);
