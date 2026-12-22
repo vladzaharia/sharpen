@@ -27,11 +27,11 @@ import {
   OfficeSession,
   SessionSummary,
 } from "./apps/sharpening/office-session";
-import { remaining } from "./apps/sharpening/rings";
 import { Schedule } from "./apps/sharpening/schedule";
 import { EditSession } from "./apps/sharpening/session-editor";
 import { SessionList } from "./apps/sharpening/session-list";
 import type { Session, SessionChange } from "./apps/sharpening/session-status";
+import { remaining } from "./apps/sharpening/stock";
 import { ApiError, type Dashboard, dashboardQuery } from "./client";
 import { download, QueryContent, QueryFailure } from "./dashboard";
 import { FilterBar, PageActions } from "./list";

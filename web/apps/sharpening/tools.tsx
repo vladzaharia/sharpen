@@ -5,11 +5,11 @@ import { Empty, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { GrindPage } from "./frame";
 
-const Hollows = lazy(async () => ({
-  default: (await import("../../equipment")).Hollows,
+const Rings = lazy(async () => ({
+  default: (await import("./rings-page")).Rings,
 }));
 const Requests = lazy(async () => ({
-  default: (await import("../../equipment")).Requests,
+  default: (await import("./requests-page")).Requests,
 }));
 const Labels = lazy(async () => ({
   default: (await import("../../labels")).Labels,
@@ -29,10 +29,6 @@ function Destination() {
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
   switch (pathname) {
-    case grindPaths.hollows:
-      return <Hollows />;
-    case grindPaths.requests:
-      return <Requests />;
     case grindPaths.labels:
       return <Labels />;
     case grindPaths.reports:
@@ -63,6 +59,20 @@ function Destination() {
 
 /** Each destination loads only its own data, after workspace and module checks. */
 export function GrindTools() {
+  const { pathname } = useLocation();
+  // These two stand in the frame by themselves.
+  const Own =
+    pathname === grindPaths.hollows
+      ? Rings
+      : pathname === grindPaths.requests
+        ? Requests
+        : null;
+  if (Own)
+    return (
+      <Suspense fallback={<Pending page />}>
+        <Own />
+      </Suspense>
+    );
   return (
     <GrindPage wide>
       <Suspense fallback={<Pending page />}>

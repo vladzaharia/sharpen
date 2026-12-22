@@ -1,0 +1,223 @@
+@layer screens {
+  /* The hollow most players ask for, on the paint of the app */
+  .grind-want {
+    --rise: calc(100cqi * var(--tan));
+    --bowl: 15cqi;
+    container-type: inline-size;
+    color: #000;
+  }
+  .grind-want > div {
+    position: relative;
+    padding: calc(var(--rise) + 4px) var(--pad-r) calc(var(--bowl) + 8px)
+      var(--pad);
+    background: var(--accent);
+    clip-path: ellipse(150cqi 100% at 38% 0);
+  }
+  .grind-want__name {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    font: 800 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .grind-want__name span {
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .grind-want h2 {
+    margin: 0;
+    color: inherit;
+    font: 900 min(44cqi, 260px) / 0.86 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .grind-want h2 small {
+    font-size: 0.34em;
+  }
+  .grind-want figure {
+    position: absolute;
+    inset: calc(var(--rise) + 44px) var(--pad-r) auto auto;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+  .grind-want .grind-bench__ring.grind-bench__ring {
+    inline-size: 100px;
+    animation: grind-roll 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .grind-want figcaption {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-want .ui-button,
+  .grind-want button {
+    min-block-size: var(--thumb);
+    margin-block-start: 18px;
+    background: #000;
+    color: #fff;
+  }
+  .grind-stock--under {
+    padding: 20px var(--pad-r) 40px var(--pad);
+  }
+
+  .grind-lanes {
+    margin: 0 0 24px;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-lanes li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 84px;
+    border-block-end: 1px solid var(--rule);
+  }
+  .grind-lanes li:last-child {
+    border: 0;
+  }
+  .grind-lanes li > .grind-bench__ring {
+    inline-size: 42px;
+  }
+  .grind-lanes p {
+    display: grid;
+    flex: 1;
+    gap: 6px;
+    margin: 0;
+  }
+  .grind-lanes p > span:last-child {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .grind-lanes p > span[data-open] {
+    color: var(--accent);
+  }
+  .grind-lanes__who {
+    display: none;
+    color: var(--muted);
+  }
+
+  .grind-asks {
+    display: grid;
+    gap: 14px;
+  }
+  .grind-asks > * {
+    min-inline-size: 0;
+  }
+  .grind-asks__kept {
+    margin: 0;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .grind-asks td {
+    block-size: 64px;
+  }
+  .grind-asks .grind-cut {
+    font-size: var(--t-lead);
+  }
+  .grind-asks__player strong {
+    font: 700 var(--t-body) / 1.25 var(--body, inherit);
+  }
+  .grind-asks__player small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .grind-asks :is(td, th):nth-child(n + 3) {
+    color: var(--muted);
+  }
+  .grind-asks :is(td, th):nth-child(n + 4) {
+    inline-size: 1%;
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  .grind-told {
+    display: grid;
+    gap: 8px;
+    margin: 0 0 16px;
+    padding: 0;
+    font-weight: 600;
+    list-style: none;
+  }
+  .grind-told li {
+    display: flex;
+    gap: 12px;
+  }
+  .grind-told svg {
+    flex: none;
+  }
+  .grind-record {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .grind-record p {
+    display: grid;
+    margin: 0;
+    font-size: var(--t-small);
+    line-height: 1.4;
+  }
+  .grind-record strong {
+    font-size: var(--t-body);
+  }
+
+  @media (max-width: 767.98px) {
+    .grind-asks :is(td, th):nth-child(3),
+    .grind-asks[data-one] :is(td, th):nth-child(2) {
+      display: none;
+    }
+  }
+  @media (min-width: 768px) {
+    .grind-want {
+      --bowl: 9.6cqi;
+    }
+    .grind-want .grind-bench__ring.grind-bench__ring {
+      inline-size: 150px;
+    }
+    .grind-want figure {
+      inset-inline-end: 6%;
+    }
+    .grind-want button {
+      max-inline-size: min(340px, 58cqi);
+    }
+    .grind-lanes li > .grind-bench__ring {
+      inline-size: 48px;
+    }
+    .grind-lanes p {
+      flex: 0 0 170px;
+    }
+    .grind-lanes__who {
+      display: block;
+      flex: 1;
+    }
+    .grind-asks__player small {
+      display: none;
+    }
+  }
+  @media (min-width: 1100px) {
+    .grind-want .grind-bench__ring.grind-bench__ring {
+      inline-size: 200px;
+    }
+    .grind-want figure {
+      inset-inline-end: 24%;
+    }
+    .grind-want[data-beside] .grind-bench__ring.grind-bench__ring {
+      inline-size: 130px;
+    }
+    .grind-want[data-beside] figure {
+      inset-inline-end: 38%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .grind-want .grind-bench__ring.grind-bench__ring {
+      animation: none;
+    }
+  }
+}
