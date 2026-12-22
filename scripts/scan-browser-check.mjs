@@ -57,7 +57,7 @@ try {
     await alert.getByRole("button", { name: "Try again" }).count(),
     0,
   );
-  const signIn = alert.getByRole("link", { name: "Sign in", exact: true });
+  const signIn = page.getByRole("link", { name: "Sign in", exact: true });
   assert.match(
     (await signIn.getAttribute("href")) ?? "",
     /^(\/signin|\/auth\/discord|https?:\/\/[^/]+\/)/,
@@ -148,12 +148,21 @@ try {
         reservations: [],
         walkups: [],
         walkIns: [],
+        order: [],
       },
     });
   });
   const by = (role, name, scope = page) =>
     scope.getByRole(role, { name, exact: true });
   const click = (name, scope) => by("button", name, scope).click();
+  // Sessions beside the bench are strips; one opens before it can be chosen.
+  const openSession = async (event) => {
+    await page
+      .getByRole("button", { name: new RegExp(event.description) })
+      .last()
+      .click();
+    await click("Open session");
+  };
   const heading = (event) => by("heading", event.description).waitFor();
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   await heading(current);
@@ -182,7 +191,7 @@ try {
     null,
     "Grind never tracks native icon releases",
   );
-  await click("Scan label");
+  await click("Scan");
   await page.waitForFunction(() => !!window.grantCamera);
   await click("Cancel");
   await heading(current);
@@ -192,7 +201,7 @@ try {
   await page.evaluate(() => {
     window.blockCamera = true;
   });
-  await click("Scan label");
+  await click("Scan");
   const blocked = by("dialog", "Camera blocked");
   await blocked.waitFor();
   await by("button", "Try again", blocked).waitFor();
@@ -213,20 +222,20 @@ try {
     window.grantCamera = undefined;
     window.released = false;
   });
-  await click("Scan label");
+  await click("Scan");
   await page.waitForFunction(() => !!window.grantCamera);
   gone = true;
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange")),
   );
   await page
-    .getByText("This session is no longer available.", { exact: true })
+    .getByText("This session is no longer available", { exact: true })
     .waitFor();
   assert.equal(await page.locator("video").count(), 0);
   await page.evaluate(() => window.grantCamera());
   await page.waitForFunction(() => window.released);
-  assert.equal(await by("button", "Scan label").count(), 0);
-  await click("Open session");
+  assert.equal(await by("button", "Scan").count(), 0);
+  await openSession(next);
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
   await openServers(page, "North Shore");
@@ -234,7 +243,7 @@ try {
     .getByRole("button", { name: /Blue Ice/ })
     .click();
   await by("button", "My account, Jamie 0").waitFor();
-  await page.getByText("No upcoming sessions.", { exact: true }).waitFor();
+  await page.getByText("No sessions", { exact: true }).waitFor();
   const switched = new URL(page.url()).searchParams;
   assert.equal(switched.get("guild"), other);
   assert.equal(switched.has("event"), false);
@@ -259,11 +268,13 @@ try {
   };
   overnight(before.getTime() / 1000);
   await page.clock.install({ time: before });
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
+  await page.getByText("No sessions", { exact: true }).waitFor();
+  await page.getByText("Feb 4", { exact: true }).first().waitFor();
+  await page.getByRole("button", { name: /Saturday skate/ }).click();
   await by("button", "Open session").waitFor();
-  await heading(current);
-  await page.getByText(/^Tomorrow ·/).waitFor();
-  // The first session's action fits above the pinned navigation on a short phone.
+  // The session's action comes clear of the pinned navigation on a short phone.
   for (const [width, height] of [
     [667, 375],
     [568, 320],
@@ -279,6 +290,7 @@ try {
       }, scale);
       assert.ok(
         await by("button", "Open session").evaluate((action) => {
+          action.scrollIntoView({ block: "center", behavior: "instant" });
           const box = action.getBoundingClientRect();
           const header = document.querySelector("header");
           // The pinned places are a bar or a rail; the hit test below covers either.
@@ -302,8 +314,7 @@ try {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.fastForward(90_000);
-  await by("button", "Scan label").waitFor();
-  await page.getByText(/^Today ·/).waitFor();
+  await by("button", "Scan").waitFor();
   await heading(current);
 
   const second = new Date(before.getTime() + 86_400_000);
@@ -311,14 +322,12 @@ try {
   await page.clock.setSystemTime(second);
   await page.goto(`${origin}/apps/sharpening?guild=${guild}&event=${next.id}`);
   await heading(next);
-  await click("Session actions");
-  await by("menuitem", "Find player").click();
+  await page.keyboard.press("/");
   const search = by("searchbox", "Search for a player", manual);
   await search.waitFor();
   await page.clock.fastForward(90_000);
   await search.waitFor();
   await page.keyboard.press("Escape");
-  await page.getByText(/^Today ·/).waitFor();
   await heading(next);
 
   // Two authorized servers on the actual Grind and Front Office hosts.
@@ -362,25 +371,25 @@ try {
   );
   await page.goto(grind);
   await heading(current);
-  await click("Session actions");
-  await by("menuitem", "Switch session").click();
-  const picker = by("dialog", "Sessions");
-  await picker.getByRole("button", { name: /Evening skate/ }).click();
+  const picker = by("dialog", "Session");
+  const choose = async (name) => {
+    await click("Session");
+    await picker.getByRole("button", { name }).click();
+    await picker.waitFor({ state: "hidden" });
+  };
+  await choose(/Evening skate/);
   await heading(next);
   await by("link", "Walk-in", places).click();
   await by("heading", "Walk-in").waitFor();
-  const attachment = by("combobox", "Session");
-  await attachment.getByText(/Evening skate/).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
+  const attached = () => new URL(page.url()).searchParams.get("event");
+  assert.equal(attached(), next.id);
   await page.reload();
-  await attachment.getByText(/Evening skate/).waitFor();
-  await attachment.click();
-  await by("option", "No session").click();
-  await attachment.getByText("No session").waitFor();
-  assert.equal(new URL(page.url()).searchParams.has("event"), false);
-  await attachment.click();
-  await page.getByRole("option", { name: /Saturday skate/ }).click();
-  await attachment.getByText(/Saturday skate/).waitFor();
+  await by("heading", "Walk-in").waitFor();
+  assert.equal(attached(), next.id);
+  await choose("No session");
+  await page.waitForURL((url) => !url.searchParams.has("event"));
+  await choose(/Saturday skate/);
+  await page.waitForURL((url) => url.searchParams.get("event") === current.id);
   await by("link", "Next", places).click();
   await heading(current);
   for (const [label, path, title] of [
@@ -435,7 +444,8 @@ try {
   await page.goto(
     publicUrl(`/apps/sharpening?guild=${guild}&walkin=1`, preview.origin),
   );
-  await attachment.getByText("No session").waitFor();
+  await by("heading", "Walk-in").waitFor();
+  assert.equal(attached(), null);
   assert.equal(new URL(page.url()).pathname, "/apps/sharpening/walk-in");
   await page.goto(
     publicUrl(
@@ -443,11 +453,10 @@ try {
       preview.origin,
     ),
   );
-  await page.getByText("This session is no longer available.").waitFor();
-  assert.equal(await by("button", "Scan label").count(), 0);
-  await attachment.click();
-  await by("option", "No session").click();
-  await by("button", "Scan label").waitFor();
+  await page.getByText("This session is no longer available").waitFor();
+  assert.equal(await by("button", "Scan").count(), 0);
+  await by("link", "Walk-in", page.getByRole("main")).first().click();
+  await by("button", "Scan").waitFor();
   assert.equal(new URL(page.url()).searchParams.has("event"), false);
 
   // Just after rink midnight, a slow phone still sees yesterday. A fast
@@ -465,8 +474,8 @@ try {
   for (const offset of [3600, -3600]) {
     await page.clock.setSystemTime((active + offset) * 1000);
     await page.goto(grind);
-    const scan = by("button", "Scan label");
-    await scan.or(by("button", "Open session")).waitFor();
+    const scan = by("button", "Scan");
+    await scan.waitFor();
     assert.ok(await by("heading", current.description).isVisible());
     assert.ok(await scan.isVisible());
   }
@@ -476,8 +485,7 @@ try {
   await page.route("**/api/profiles?*", (route) =>
     route.fulfill({ json: { profiles: [] } }),
   );
-  await click("Session actions");
-  await by("menuitem", "Find player").click();
+  await page.keyboard.press("/");
   await search.fill("Kim");
   await manual.getByText("No matching players.").waitFor();
   resume = Promise.withResolvers();
@@ -531,6 +539,7 @@ try {
         reservations: skaters,
         walkups: [],
         walkIns: [],
+        order: skaters.filter((s) => !s.completed_at).map((s) => s.user_id),
       },
     }),
   );
@@ -566,11 +575,12 @@ try {
     return route.fulfill({ status: 400, json: { error: "Unexpected edit." } });
   });
   await page.goto(grind);
-  const roster = by("list", "Reservations");
-  const nextRow = roster.locator('[data-tour="grind-next"]');
-  const rosterSearch = by("searchbox", "Name or jersey");
-  const skater = (name) =>
-    roster.getByRole("button", { name: new RegExp(name) });
+  const strip = (name) =>
+    page.getByRole("button", { name: new RegExp(name) }).first();
+  const pair = (name) =>
+    page.getByRole("heading", { name: new RegExp(name) }).first();
+  const passes = page.getByLabel("Passes per blade", { exact: true });
+  const sharpened = by("button", "Sharpened");
   const complete = (player) =>
     Object.assign(player, {
       completed_at: active * 1000,
@@ -583,44 +593,32 @@ try {
     page.evaluate(() =>
       document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
     );
-  await nextRow.getByText("Up next · Slot 4").waitFor();
-  await rosterSearch.fill("#00");
-  await skater("Sam").waitFor({ state: "hidden" });
-  assert.equal(await nextRow.count(), 0);
-  assert.equal(await roster.getByRole("button").count(), 1);
-  await rosterSearch.fill("nobody");
-  await click("Clear filters");
-  await skater("Noel").click();
-  const noel = by("dialog", "Jersey 41 · Noel Lewis");
-  const passes = noel.getByLabel("Passes per blade", { exact: true });
+  await pair("Sam Chen").waitFor();
+  await sharpened.waitFor();
+  await strip("Noel Lewis").click();
   await passes.fill("13");
   complete(skaters[0]);
   await refresh();
-  await page.getByText("1 of 3 reviewed").waitFor();
+  await strip("1 done").waitFor();
   assert.equal(await passes.inputValue(), "13");
-  await page.goBack();
-  await noel.waitFor({ state: "hidden" });
-  await nextRow.getByText("Priya Shah").waitFor();
-  await skater("Priya").click();
-  const priya = by("dialog", "Jersey 00 · Priya Shah");
-  await by("combobox", "Actual hollow", priya).click();
-  await page.getByRole("option", { name: /5\/8/ }).first().click();
-  await click("Complete reservation", priya);
-  const confirmation = by("dialog", "Hollow changed");
-  await confirmation.waitFor();
+  await strip("Priya Shah").click();
+  await click("Hollow");
+  const hollows = by("dialog", "Hollow");
+  // The sheet takes no press in the first moment it opens, as a hand never gives one.
+  await page.waitForTimeout(400);
+  await hollows.getByRole("button", { name: /^5\/8/ }).first().click();
+  await hollows.waitFor({ state: "hidden" });
+  await page.getByText("Changed", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^Sharpened at 5\/8/ }).waitFor();
   complete(skaters[1]);
   await refresh();
-  await priya.getByText("Sharpened", { exact: true }).waitFor();
-  assert.equal(await confirmation.count(), 0);
-  assert.equal(await by("button", "Complete reservation", priya).count(), 0);
-  await click("Next player", priya);
-  await passes.waitFor();
+  await strip("2 done").waitFor();
+  assert.equal(await strip("Priya Shah").count(), 0);
+  assert.equal(await passes.inputValue(), "13");
   skaters.pop();
   await refresh();
-  await noel.waitFor({ state: "hidden" });
-  await page.getByText("This work is no longer available.").waitFor();
-  assert.ok(await rosterSearch.evaluate((el) => el === document.activeElement));
-  assert.equal(await nextRow.count(), 0);
+  await page.getByText("All done", { exact: true }).waitFor();
+  assert.equal(await sharpened.count(), 0);
   assert.deepEqual(changes, []);
 
   // A scanner review can be left with browser Back even while saving.
@@ -645,11 +643,12 @@ try {
     return route.fulfill({ json: { saved: true } });
   });
   await page.goto(grind);
-  await click("Session actions");
+  await click("More");
   await by("menuitem", "Enter code").click();
   const typed = by("dialog", "Enter code");
   await typed.getByRole("textbox").fill(code);
   await click("Look up", typed);
+  const noel = by("dialog", "Jersey 41 · Noel Lewis");
   const [edit] = await Promise.all([
     page.waitForRequest("**/api/profile-action**"),
     click("Complete reservation", noel),
