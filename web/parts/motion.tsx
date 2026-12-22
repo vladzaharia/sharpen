@@ -1,5 +1,5 @@
 import {
-  type ReactNode,
+  type ComponentType,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -7,20 +7,22 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { type CellyKind, celly, outcome } from "../../packages/ui/src/celly.ts";
-import { drag } from "../../packages/ui/src/drag.ts";
 import {
+  Button,
+  type CellyKind,
+  celly,
+  drag,
   flip,
   type Motion,
   move,
+  outcome,
+  Roll,
   useMotion,
-} from "../../packages/ui/src/motion.ts";
-import {
-  durations,
-  type Volume,
-  volumes,
-} from "../../packages/ui/src/tokens.ts";
-import "../../packages/ui/src/tokens.css";
+  WasNow,
+} from "../../packages/ui/src";
+import { type Paint, paintProps } from "../../packages/ui/src/paint";
+import { durations } from "../../packages/ui/src/tokens";
+import type { States } from "./main";
 import "./motion.css";
 
 const element = <T extends HTMLElement>(ref: RefObject<T | null>): T => {
@@ -28,30 +30,33 @@ const element = <T extends HTMLElement>(ref: RefObject<T | null>): T => {
   return ref.current;
 };
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="parts-motion__part" aria-label={title}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 /** Says that a press arrived. */
 function Press({ label = "Press" }: { label?: string }) {
   const [count, setCount] = useState(0);
   return (
-    <button type="button" onClick={() => setCount(count + 1)}>
+    <Button onClick={() => setCount(count + 1)}>
       {label} {count}
-    </button>
+    </Button>
   );
 }
 
-const jobs = [
-  { name: "Barn Owls", words: "Can you sub?" },
-  { name: "Fog Hawks", words: "In or out?" },
-  { name: "Your goal", words: "Watch it" },
-  { name: "Ice Owls", words: "Who drives?" },
+const jobs: { name: string; words: string; paint: Paint }[] = [
+  {
+    name: "Barn Owls",
+    words: "Can you sub?",
+    paint: { team: "#f3d9a4", second: "#4a1610" },
+  },
+  {
+    name: "Fog Hawks",
+    words: "In or out?",
+    paint: { team: "#12355f", second: "#d5f1fc" },
+  },
+  { name: "Your goal", words: "Watch it", paint: "snow" },
+  {
+    name: "Ice Owls",
+    words: "Who drives?",
+    paint: { team: "#7fd6f7", second: "#12355f" },
+  },
 ];
 
 function LineChange() {
@@ -136,7 +141,7 @@ function LineChange() {
           <article
             key={id}
             data-job={id}
-            data-color={id % jobs.length}
+            {...paintProps(open ? job.paint : "steel")}
             data-waits={open ? undefined : ""}
             data-next={id === first + 1 ? "" : undefined}
             data-leaves={id === leaving ? "" : undefined}
@@ -147,10 +152,8 @@ function LineChange() {
               {open && (
                 <>
                   <p>{job.words}</p>
-                  <div className="parts-motion__row">
-                    <button type="button" onClick={change}>
-                      Done
-                    </button>
+                  <div className="actions">
+                    <Button onClick={change}>Done</Button>
                     <Press />
                   </div>
                 </>
@@ -188,13 +191,9 @@ function Strips() {
     <div className="parts-motion__strips" ref={list}>
       {names.map((name) => (
         <article className="parts-motion__strip" key={name}>
-          <button
-            type="button"
-            aria-expanded={open === name}
-            onClick={() => toggle(name)}
-          >
+          <Button aria-expanded={open === name} onClick={() => toggle(name)}>
             {name}
-          </button>
+          </Button>
           {open === name && (
             <div className="parts-motion__strip-body" ref={body}>
               <p>Doors 8:45 PM, ice 9:15 PM.</p>
@@ -212,8 +211,7 @@ function Order() {
   const list = useRef<HTMLOListElement>(null);
   return (
     <>
-      <button
-        type="button"
+      <Button
         onClick={() =>
           flip(element(list).children, () =>
             flushSync(() =>
@@ -225,7 +223,7 @@ function Order() {
         }
       >
         Sort
-      </button>
+      </Button>
       <ol ref={list}>
         {names.map((name) => (
           <li key={name}>
@@ -273,9 +271,7 @@ function Sheet() {
   }, [open]);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>
-        Open sheet
-      </button>
+      <Button onClick={() => setOpen(true)}>Open sheet</Button>
       {open && (
         <div
           className="parts-motion__sheet"
@@ -285,9 +281,7 @@ function Sheet() {
         >
           <header className="parts-motion__sheet-head">
             <h3>Thursday</h3>
-            <button type="button" onClick={() => shut.current()}>
-              Close
-            </button>
+            <Button onClick={() => shut.current()}>Close</Button>
           </header>
           <div className="parts-motion__scroll" ref={scroller}>
             <Press />
@@ -334,98 +328,33 @@ function Swipe() {
   );
 }
 
-const times = ["8:30", "8:45", "9:10"] as const;
+const times = ["8:30", "8:45", "9:10", "10:05"] as const;
 function Digits() {
   const [step, setStep] = useState(0);
-  const root = useRef<HTMLSpanElement>(null);
   const now = times[step % times.length] ?? times[0];
-  const was = step ? (times[(step - 1) % times.length] ?? times[0]) : now;
-  useLayoutEffect(() => {
-    if (!step) return;
-    const up = was < now ? 1 : -1;
-    const cells = [...element(root).children].filter(
-      (cell) => cell.children.length > 1,
-    );
-    const motions = cells.reverse().flatMap((cell, index) => {
-      const [old, fresh] = cell.children;
-      if (!old || !fresh) return [];
-      const delay = index * 50;
-      return [
-        move(
-          fresh,
-          { translate: "0 0%" },
-          { from: { translate: `0 ${up * 105}%` }, spring: "digit", delay },
-        ),
-        move(
-          old,
-          { translate: `0 ${up * -105}%` },
-          { from: { translate: "0 0%" }, spring: "digit", delay },
-        ),
-      ];
-    });
-    return () => {
-      for (const motion of motions) motion.stop();
-    };
-  }, [step, now, was]);
   return (
-    <div className="parts-motion__row">
-      <button type="button" onClick={() => setStep(step + 1)}>
-        Next time
-      </button>
-      <output className="sr-only" aria-label="Time">
-        {now}
+    <div className="actions">
+      <Button onClick={() => setStep(step + 1)}>Next time</Button>
+      <output aria-label="Time" className="parts-motion__time">
+        <Roll value={now} />
       </output>
-      <span className="parts-motion__digits" ref={root} aria-hidden="true">
-        {[...now].map((digit, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: A digit is its place.
-          <span key={index}>
-            {was[index] !== digit && <i key={`was-${step}`}>{was[index]}</i>}
-            <i key={`now-${step}`}>{digit}</i>
-          </span>
-        ))}
-      </span>
     </div>
   );
 }
 
-function WasNow() {
+function OldAndNew() {
   const [moved, setMoved] = useState(false);
-  const line = useRef<HTMLSpanElement>(null);
-  const fresh = useRef<HTMLModElement>(null);
-  useLayoutEffect(() => {
-    if (!moved) return;
-    move(
-      element(line),
-      { transform: "skewY(-9deg) scaleX(1)" },
-      {
-        from: { transform: "skewY(-9deg) scaleX(0)" },
-        ms: 220,
-      },
-    );
-    move(
-      element(fresh),
-      { translate: "0 0", opacity: 1 },
-      { from: { translate: "-14px 0", opacity: 0 }, ms: 300, delay: 160 },
-    );
-  }, [moved]);
   return (
-    <div className="parts-motion__row">
-      <button type="button" onClick={() => setMoved(!moved)}>
+    <div className="actions">
+      <Button onClick={() => setMoved(!moved)}>
         {moved ? "Back to 9:00" : "Move to 9:20"}
-      </button>
-      <p className="parts-motion__was">
-        {moved ? (
-          <>
-            <del>
-              9:00
-              <span ref={line} />
-            </del>{" "}
-            <ins ref={fresh}>9:20</ins>
-          </>
-        ) : (
-          "9:00"
-        )}
-      </p>
+      </Button>
+      <output aria-label="Start" className="parts-motion__time">
+        <WasNow
+          was={moved ? "9:00" : undefined}
+          now={moved ? "9:20" : "9:00"}
+        />
+      </output>
     </div>
   );
 }
@@ -452,32 +381,29 @@ function Celly() {
   const colors = teams[team];
   return (
     <>
-      <div className="parts-motion__row">
+      <div className="actions">
         {(Object.keys(teams) as (keyof typeof teams)[]).map((name) => (
-          <button
+          <Button
             key={name}
-            type="button"
             aria-pressed={team === name}
             onClick={() => setTeam(name)}
           >
             {name}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="parts-motion__row">
+      <div className="actions">
         {(Object.keys(kinds) as CellyKind[]).map((kind) => (
-          <button
+          <Button
             key={kind}
-            type="button"
             onClick={(event) => celly(event.currentTarget, { kind, colors })}
           >
             {kinds[kind]}
-          </button>
+          </Button>
         ))}
       </div>
-      <div className="parts-motion__row">
-        <button
-          type="button"
+      <div className="actions">
+        <Button
           onClick={async (event) => {
             setHeld("Held");
             await outcome(event.currentTarget, { kind: "win", colors });
@@ -485,7 +411,7 @@ function Celly() {
           }}
         >
           Hold a win
-        </button>
+        </Button>
         <output aria-label="Outcome">{held}</output>
         <Press />
       </div>
@@ -493,50 +419,33 @@ function Celly() {
   );
 }
 
-export default function MotionParts() {
+function Preference() {
   const { still, volume } = useMotion();
   return (
-    <main className="parts-motion">
-      <h1>Motion</h1>
-      <div className="parts-motion__row">
-        {(Object.keys(volumes) as Volume[]).map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-pressed={volume === name}
-            onClick={() => {
-              document.documentElement.dataset.volume = name;
-            }}
-          >
-            {name}
-          </button>
-        ))}
-        <output aria-label="Motion">{still ? "Still" : "Moves"}</output>
-      </div>
-      <Part title="Line change">
-        <LineChange />
-      </Part>
-      <Part title="Open">
-        <Strips />
-      </Part>
-      <Part title="Reorder">
-        <Order />
-      </Part>
-      <Part title="Drag">
-        <Swipe />
-      </Part>
-      <Part title="Sheet">
-        <Sheet />
-      </Part>
-      <Part title="Digits">
-        <Digits />
-      </Part>
-      <Part title="Old and new">
-        <WasNow />
-      </Part>
-      <Part title="Confetti">
-        <Celly />
-      </Part>
-    </main>
+    <output aria-label="Motion">
+      {still ? "Still" : "Moves"}, {volume}
+    </output>
   );
 }
+
+const parts: Record<string, ComponentType> = {
+  Preference,
+  "Line change": LineChange,
+  Open: Strips,
+  Reorder: Order,
+  Drag: Swipe,
+  Sheet,
+  Digits,
+  "Old and new": OldAndNew,
+  Confetti: Celly,
+};
+export const states: States = Object.fromEntries(
+  Object.entries(parts).map(([name, Part]) => [
+    name,
+    () => (
+      <section className="parts-motion" aria-label={name}>
+        <Part />
+      </section>
+    ),
+  ]),
+);

@@ -1,59 +1,14 @@
 @layer screens {
   .parts-motion {
-    max-inline-size: 60rem;
-    margin-inline: auto;
-    padding: 1rem;
-    color: var(--snow);
-    font:
-      1rem / 1.4 Inter,
-      sans-serif;
-  }
-  :root:has(.parts-motion) {
-    background: var(--ground);
-  }
-  .parts-motion :is(h1, h2, h3, p, ol) {
-    margin: 0;
-  }
-  .parts-motion :is(h1, h2, h3) {
-    font-family: Archivo, sans-serif;
-    font-stretch: 74%;
-  }
-  .parts-motion button {
-    min-block-size: 48px;
-    padding-inline: 1rem;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--steel);
-    color: var(--snow);
-    font:
-      700 1rem / 1 Inter,
-      sans-serif;
-    cursor: pointer;
-  }
-  .parts-motion button[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .parts-motion__part {
     display: grid;
     gap: 0.75rem;
-    margin-block-start: 2rem;
+    margin-block-end: 2rem;
   }
-  .parts-motion__part > button {
+  .parts-motion > button {
     justify-self: start;
   }
-  .parts-motion__row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .parts-motion .sr-only {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .parts-motion :is(h3, p, ol) {
+    margin: 0;
   }
 
   .parts-motion__stack {
@@ -67,8 +22,8 @@
     position: relative;
     z-index: 2;
     margin-block-start: calc(var(--gap) - var(--rise));
-    background: var(--field);
-    color: var(--words);
+    background: var(--block);
+    color: var(--ink);
     clip-path: polygon(
       0 var(--rise),
       100% 0,
@@ -104,32 +59,11 @@
   .parts-motion__stack p {
     margin-block: 1.5rem 1rem;
     font:
-      900 clamp(3.5rem, 17cqi, 8rem) / 0.8 Archivo,
+      900 min(17vw, 8rem) / 0.8 Archivo,
       sans-serif;
     font-stretch: 62%;
     white-space: nowrap;
   }
-  .parts-motion__stack [data-color="0"] {
-    --field: #f3d9a4;
-    --words: #4a1610;
-  }
-  .parts-motion__stack [data-color="1"] {
-    --field: #12355f;
-    --words: #d5f1fc;
-  }
-  .parts-motion__stack [data-color="2"] {
-    --field: #f3f7f8;
-    --words: #000;
-  }
-  .parts-motion__stack [data-color="3"] {
-    --field: #7fd6f7;
-    --words: #04182e;
-  }
-  .parts-motion__stack [data-waits] {
-    --field: var(--waiting);
-    --words: var(--snow);
-  }
-
   .parts-motion__strips {
     overflow: clip;
   }
@@ -137,7 +71,7 @@
     background: var(--surface);
     border-block-start: var(--gap, 5px) solid var(--ground);
   }
-  .parts-motion .parts-motion__strip > button {
+  .parts-motion__strip > button {
     inline-size: 100%;
     background: none;
     text-align: start;
@@ -159,7 +93,7 @@
     display: flex;
     align-items: center;
     gap: 1rem;
-    margin-inline: -1rem;
+    margin-inline: calc(-1 * var(--pad));
     background: var(--raised);
     cursor: grab;
   }
@@ -195,57 +129,7 @@
     padding-block: 0.75rem;
   }
 
-  .parts-motion__digits {
-    display: inline-flex;
-    font:
-      900 4rem / 1.1 Archivo,
-      sans-serif;
-    font-variant-numeric: tabular-nums;
+  .parts-motion__time {
+    font: 900 4rem / 1.1 var(--heading);
   }
-  .parts-motion__digits > span {
-    position: relative;
-    overflow: clip;
-  }
-  .parts-motion__digits i {
-    display: block;
-    font-style: normal;
-  }
-  .parts-motion__digits i:not(:last-child) {
-    position: absolute;
-    inset: 0;
-  }
-  .parts-motion__was {
-    font:
-      800 2rem / 1 Archivo,
-      sans-serif;
-  }
-  .parts-motion__was del {
-    position: relative;
-    color: var(--muted);
-    text-decoration: none;
-  }
-  .parts-motion__was del > span {
-    position: absolute;
-    inset: 46% -0.08em auto;
-    block-size: 0.09em;
-    background: currentColor;
-    transform: skewY(-9deg);
-    transform-origin: 0 50%;
-  }
-  .parts-motion__was ins {
-    display: inline-block;
-    color: var(--warning);
-    text-decoration: none;
-  }
-}
-@font-face {
-  font-family: Archivo;
-  src: url("../../public/fonts/archivo-latin.woff2") format("woff2");
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-}
-@font-face {
-  font-family: Inter;
-  src: url("../../public/fonts/inter-latin.woff2") format("woff2");
-  font-weight: 100 900;
 }

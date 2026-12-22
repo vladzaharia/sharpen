@@ -1,3 +1,4 @@
+import { feel } from "./feel.js";
 import { type Motion, unseen, volumeOf, whileSeen } from "./motion.js";
 import { SLOPE } from "./tokens.js";
 
@@ -186,6 +187,7 @@ export function celly(
   element: Element,
   { kind, colors }: CellyOptions,
 ): Motion {
+  feel("success", element);
   if (unseen() || volumeOf(element) === "calm")
     return { finished: Promise.resolve(), stop() {} };
   const style = getComputedStyle(element);
