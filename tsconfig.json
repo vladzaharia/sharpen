@@ -47,6 +47,7 @@
     "test/gameday-dock.test.ts",
     "test/player-invitations.test.ts",
     "test/settings-fields.test.ts",
-    "test/client-hosts.test.ts"
+    "test/client-hosts.test.ts",
+    "test/rally-unsent-changes.test.tsx"
   ]
 }

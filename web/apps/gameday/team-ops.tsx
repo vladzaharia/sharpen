@@ -92,6 +92,36 @@ function Waiting({ online, saving }: { online: boolean; saving: string }) {
   );
 }
 
+/** Removes a player from the team. The name is for the screen only; the queued change holds ids. */
+export function useRemovePlayer({
+  guild,
+  team,
+  personId,
+  name,
+  onRemoved,
+}: {
+  guild: string;
+  team: string;
+  personId: string;
+  name: string;
+  onRemoved: () => void;
+}) {
+  const client = useQueryClient();
+  const op = useTeamOp(guild, `remove:${personId}`, {
+    onSaved: () => {
+      toast(playerRemoved(name));
+      void client.invalidateQueries({
+        queryKey: [...todayKey(guild), "players", team],
+      });
+      onRemoved();
+    },
+  });
+  return {
+    waiting: op.waiting,
+    run: () => op.send({ action: "player-remove", team, personId }),
+  };
+}
+
 /** Remove from team, in a player sheet's footer, for a player the read says is removable. */
 export function RemovePlayer({
   guild,
@@ -106,18 +136,9 @@ export function RemovePlayer({
   name: string;
   onRemoved: () => void;
 }) {
-  const client = useQueryClient();
   const online = useOnline();
+  const op = useRemovePlayer({ guild, team, personId, name, onRemoved });
   const [asking, setAsking] = useState(false);
-  const op = useTeamOp(guild, `remove:${personId}`, {
-    onSaved: () => {
-      toast(playerRemoved(name));
-      void client.invalidateQueries({
-        queryKey: [...todayKey(guild), "players", team],
-      });
-      onRemoved();
-    },
-  });
   return (
     <span className="gd-remove">
       <Button
@@ -136,7 +157,7 @@ export function RemovePlayer({
           onClose={() => setAsking(false)}
           onConfirm={() => {
             setAsking(false);
-            op.send({ action: "player-remove", team, personId });
+            op.run();
           }}
         >
           <p>{REMOVE_PLAYER_NOTE}</p>
