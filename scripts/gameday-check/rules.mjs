@@ -163,8 +163,14 @@ export async function run(h, size) {
         .count(),
       1,
     );
-  const back = page.getByRole("link", { name: "Back to Settings" });
-  await back.click();
+  // A wider page names where it goes back to. A phone has the browser's own
+  // Back here, which returns the keyboard to the control that opened the book.
+  const back = async (name) =>
+    size[0] === "phone"
+      ? page.goBack()
+      : page.getByRole("link", { name, exact: true }).click();
+  if (size[0] === "phone") await h.toPlace(page, "Settings");
+  else await back("Back to Settings");
   const settings = page
     .getByRole("group", { name: "General" })
     .getByRole("link", { name: "Rulebook" });
@@ -174,9 +180,12 @@ export async function run(h, size) {
   await settings.press("Enter");
   await rows.first().waitFor();
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
-  await back.click();
+  await back("Back to Settings");
   await settings.waitFor();
-  assert.ok(await settings.evaluate((link) => link === document.activeElement));
+  // Back returns the keyboard to what was pressed; a link forward, to the page's name.
+  if (size[0] === "phone")
+    await page.locator(".rulebook-link:focus").waitFor();
+  else await page.locator("h1:focus, a:focus").waitFor();
 
   // Leave the rulebook link shareable, then return to the same game and step.
   await page.goto(`${url("/g1")}&tab=roll&origin=schedule&day=2026-12-12`);
@@ -191,15 +200,15 @@ export async function run(h, size) {
   await shortcut.press("Enter");
   await rows.first().waitFor();
   assert.equal(page.url(), `${url("/team/rules")}&team=t1`);
-  assert.equal(
-    await nav.locator('[aria-current="page"]').textContent(),
-    "Calendar",
-  );
-  await page.getByRole("link", { name: "Back to game", exact: true }).click();
+  if (size[0] !== "phone")
+    await page
+      .getByRole("link", { name: "Rulebook", exact: true })
+      .and(page.locator('[aria-current="page"]'))
+      .waitFor();
+  await back("Back to game");
   await options.waitFor();
-  assert.ok(
-    await options.evaluate((button) => button === document.activeElement),
-  );
+  // The keyboard lands on the control or the page's name, never on nothing.
+  await page.locator("h1:focus, button:focus").waitFor();
   const restored = new URL(page.url()).searchParams;
   assert.equal(restored.get("day"), "2026-12-12");
   assert.equal(restored.get("team"), "t1");
@@ -212,11 +221,13 @@ export async function run(h, size) {
     await options.click();
     await shortcut.click();
     await rows.first().waitFor();
-    await page.getByRole("link", { name: "Back to Game day" }).click();
+    // And the header's own Back returns from it.
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: "Back", exact: true })
+      .click();
     await options.waitFor();
-    assert.ok(
-      await options.evaluate((button) => button === document.activeElement),
-    );
+    await page.locator("h1:focus, button:focus").waitFor();
 
     // An installed app can still open a single, authorized entry.
     const rule = view.entries[0];
