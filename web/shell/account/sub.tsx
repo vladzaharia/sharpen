@@ -1,4 +1,4 @@
-import { Clock, Hand } from "lucide-react";
+import { CircleAlert, Clock, Hand } from "lucide-react";
 import { type PointerEvent, useId, useRef, useState } from "react";
 import { SwitchBlock, SwitchBlockValue } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
@@ -160,9 +160,14 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
               onOpen={() => (open ? room.back() : choose())}
             />
             {late && (
-              <p className="ui-switch-block__says" role="alert">
-                {refused}
-              </p>
+              <div className="ui-switch-block__says">
+                <div className="ui-switch-block__message">
+                  <span role="alert">
+                    <CircleAlert aria-hidden />
+                    {refused}
+                  </span>
+                </div>
+              </div>
             )}
             {open && (
               <Slats

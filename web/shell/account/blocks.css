@@ -277,7 +277,7 @@
     z-index: 1;
     min-height: 100%;
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
-    background: #000;
+    background: var(--ground);
   }
   .account__tray-head {
     display: flex;
@@ -478,16 +478,36 @@
     align-items: center;
     gap: 12px;
     min-height: 48px;
-    margin: var(--rise) 0 calc(var(--gap) - var(--rise));
+    margin: var(--rise) 0 var(--gap);
     padding: 0 var(--pad) 0 var(--start);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
     font: 700 var(--t-body) var(--body);
   }
   .account__lost span {
+    display: flex;
     flex: 1;
+    align-items: center;
+    gap: 9px;
   }
-  .account__lost button,
+  .account__lost svg {
+    color: var(--danger);
+  }
+  .account__lost button {
+    min-height: 44px;
+    margin-inline-end: -12px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
   .account__rows {
     display: grid;
     margin-top: 6px;

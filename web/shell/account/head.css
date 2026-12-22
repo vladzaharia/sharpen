@@ -20,7 +20,7 @@
     box-shadow: none;
     transform: none;
     clip-path: none;
-    color: var(--snow);
+    color: #fff;
   }
   /* The buttons stand on the shoulders, whatever color those have. */
   .account:has([data-shoulders="light"]) > .layer-heading {
@@ -62,7 +62,7 @@
     --foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
     padding-bottom: var(--foot);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
-    background: #000;
+    background: var(--ground);
     color: var(--snow);
   }
   .account__you {
@@ -247,7 +247,7 @@
   /* Beside the page there is room for a larger number. */
   .shell-side--task.account {
     container-type: inline-size;
-    background: #000;
+    background: var(--ground);
   }
   .shell-side--task.account > .layer-heading {
     inset: 10px 12px auto auto;

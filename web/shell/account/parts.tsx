@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ChevronsUpDown } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, CircleAlert } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -169,7 +169,10 @@ export const Lost = ({
   onRetry: () => void;
 }) => (
   <div className="account__lost" role="alert">
-    <span>{what}</span>
+    <span>
+      <CircleAlert size={18} aria-hidden />
+      {what}
+    </span>
     <button type="button" onClick={onRetry}>
       Try again
     </button>

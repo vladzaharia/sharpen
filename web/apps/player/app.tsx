@@ -127,15 +127,23 @@ export function StrideFrame() {
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
       : undefined;
+  // A later read that failed leaves the header and the account what they knew.
+  const known =
+    me ??
+    (teamOn &&
+    identity.data?.guildId === guild &&
+    !accessRefused(identity.error)
+      ? identity.data
+      : undefined);
   const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
   const header = useMemo(
     () =>
-      me
-        ? headerOf(me)
+      known
+        ? headerOf(known)
         : teamOn && !accessRefused(identity.error)
           ? (saved.data ?? undefined)
           : undefined,
-    [me, teamOn, identity.error, saved.data],
+    [known, teamOn, identity.error, saved.data],
   );
   const current = useSearch({ strict: false });
   const page = useRouterState({
@@ -320,7 +328,7 @@ export function StrideFrame() {
       }
       account={
         <PlayerAccount
-          me={me}
+          me={known}
           header={header}
           number={number}
           current={honeTeam}

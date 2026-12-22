@@ -121,7 +121,6 @@ export function PlayerAccount({
           search={scopedSearch(search, guild)}
           replace
           data-paint="accent"
-          data-on
         >
           <StripeFace
             sign={<UserRound size={25} strokeWidth={2.4} />}

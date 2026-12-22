@@ -32,7 +32,6 @@ export function HomeAccount({
             `${playerPaths.profile}?${new URLSearchParams({ guild })}`,
           )}
           data-paint="accent"
-          data-on
         >
           <StripeFace
             sign={<UserRound size={25} strokeWidth={2.4} />}
