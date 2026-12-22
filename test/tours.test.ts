@@ -8,6 +8,7 @@ import {
   resumeStep,
   shouldOffer,
   TOUR_PAGES,
+  TOUR_SHELL,
   type TourDescriptor,
   type TourProgress,
   tourProblems,
@@ -905,5 +906,21 @@ describe("/api/tours", () => {
     expect(await offered(person([], "32"))).toEqual(["access"]);
     expect(await offered(person([managerRole]))).toEqual([]);
     expect(await offered(person([]))).toEqual([]);
+  });
+});
+
+describe("the files a tour page lists", () => {
+  it("are all there", () => {
+    const here = new Set(
+      Object.keys(
+        import.meta.glob("../web/**/*.tsx", {
+          eager: true,
+          query: "?raw",
+          import: "default",
+        }),
+      ).map((path) => path.replace("../web/", "")),
+    );
+    const listed = [...Object.values(TOUR_PAGES).flat(), ...TOUR_SHELL];
+    expect(listed.filter((file) => !here.has(file))).toEqual([]);
   });
 });
