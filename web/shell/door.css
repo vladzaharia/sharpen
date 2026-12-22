@@ -85,18 +85,29 @@
     font-stretch: 84%;
   }
   .shell-door__server {
+    min-block-size: 24px;
     overflow: hidden;
     font: 700 var(--t-small) / 1.2 var(--body);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  /* The switch of the server is one line under the name, with room to press it. */
+  /* The switch of the server reads as one line under the name and presses as a full control,
+     reaching up over the name. */
+  .shell-door__server:has(> button) {
+    overflow: visible;
+  }
+  .shell-door__server > button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .shell-door__server > button {
+    position: relative;
+    margin-block: -16px -4px;
     display: flex;
     align-items: center;
     gap: 4px;
     max-inline-size: 100%;
-    min-block-size: 24px;
+    min-block-size: 44px;
     padding: 0;
     border: 0;
     background: none;
@@ -186,8 +197,13 @@
   }
   .shell-door__links {
     display: flex;
+    flex: 1;
     flex-wrap: wrap;
     gap: 0 16px;
+  }
+  /* The support address stands at the far end, or alone on the next line. */
+  .shell-door__links > a[href^="mailto:"] {
+    margin-inline-start: auto;
   }
   .shell-door__foot a {
     display: inline-flex;
