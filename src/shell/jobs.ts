@@ -17,6 +17,6 @@ export function nextJobs(
 ): Job[] {
   const place = (job: Job) => (job.pinned ? -1 : (put[job.id] ?? 0));
   return jobs
-    .filter((job) => job.until === undefined || job.until > now)
+    .filter((job) => !(job.until !== undefined && job.until <= now))
     .sort((a, b) => place(a) - place(b) || a.rank - b.rank);
 }
