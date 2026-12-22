@@ -77,27 +77,28 @@ function dayBlock(
       id={item.key}
       paint={paint}
       pinned={before}
+      line={more}
       shut={{
         name: look.name,
         sign: (
           <span
-            className="cal-day"
+            className="calendar-schedule__day"
             data-more={more || undefined}
             data-today={today || undefined}
             data-off={look.off && true}
             data-versus={look.versus || undefined}
           >
-            <span className="cal-day__date">
+            <span className="calendar-schedule__day-date">
               <small>{weekday}</small>
               <b>{number}</b>
             </span>
-            <span className="cal-day__sign">{sign}</span>
+            <span className="calendar-schedule__day-sign">{sign}</span>
           </span>
         ),
         fact: (
           <>
             {states.length > 0 && (
-              <span className="cal-day__states">
+              <span className="calendar-schedule__day-states">
                 {states.map(({ sign, text }) => (
                   <span key={text}>
                     {sign}
@@ -107,13 +108,13 @@ function dayBlock(
               </span>
             )}
             {look.score ? (
-              <span className="cal-day__score">
+              <span className="calendar-schedule__day-score">
                 <b>{look.score.digits}</b>
                 <small>{look.score.word}</small>
               </span>
             ) : (
               !look.off && (
-                <span className="cal-day__when">
+                <span className="calendar-schedule__day-when">
                   <time dateTime={at}>
                     {time.time}
                     <small>{time.suffix}</small>

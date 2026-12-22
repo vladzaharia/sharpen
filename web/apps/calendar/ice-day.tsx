@@ -154,7 +154,7 @@ export function IceDay({
           {
             icon: MapPin,
             text: eventVenue(venue) ? (
-              <span className="cal-place">
+              <span className="calendar-schedule__place">
                 <RinkPlace {...venue}>{place}</RinkPlace>
               </span>
             ) : (
@@ -169,7 +169,7 @@ export function IceDay({
           ...(visitor ? [{ icon: Info, text: visitor }] : []),
         ]}
       />
-      <Foot className="cal-foot">
+      <Foot className="calendar-schedule__foot">
         {error && (
           <Failure
             error={new Error(error.message)}

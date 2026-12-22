@@ -45,11 +45,11 @@ export function CalendarHead({
     );
   const words = rangeWords(range);
   return (
-    <div className="cal-head">
-      <div className="cal-head__days">
+    <div className="calendar-schedule__head">
+      <div className="calendar-schedule__head-days">
         <button
           type="button"
-          className="cal-head__name"
+          className="calendar-schedule__head-name"
           data-long={/\d/.test(words) || undefined}
           aria-haspopup="dialog"
           aria-label={`${words}, go to date`}
@@ -78,7 +78,7 @@ export function CalendarHead({
           <ChevronRight size={24} aria-hidden />
         </IconButton>
       </div>
-      <div className="cal-head__tools">
+      <div className="calendar-schedule__head-tools">
         <Slab
           label="Calendar view"
           options={[
@@ -90,7 +90,7 @@ export function CalendarHead({
         />
         {onFilter && (
           <span
-            className="cal-head__filter"
+            className="calendar-schedule__head-filter"
             data-tour={filters ? "player-ice-filtered" : "player-ice-filter"}
           >
             <IconButton

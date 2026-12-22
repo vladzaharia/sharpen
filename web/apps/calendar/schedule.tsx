@@ -204,7 +204,11 @@ export function Calendar({
 
   return (
     <FindsIce value={findsIce}>
-      <div className="cal" {...position} data-open={open ? "" : undefined}>
+      <div
+        className="calendar-schedule"
+        {...position}
+        data-open={open ? "" : undefined}
+      >
         <Styles href={styles} />
         <CalendarHead
           range={range}
@@ -216,7 +220,7 @@ export function Calendar({
           {actions}
         </CalendarHead>
         {(notice || iceNotice) && (
-          <div className="cal-notices">
+          <div className="calendar-schedule__notices">
             {notice}
             {iceNotice}
           </div>
@@ -231,7 +235,7 @@ export function Calendar({
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the strips in it have the keys */}
         <div
           ref={list}
-          className="cal-days"
+          className="calendar-schedule__days"
           onKeyDown={(event) => dayKey(event, (way) => choose(week(way)))}
         >
           {pending && !visible.length ? (
@@ -368,7 +372,7 @@ function Nothing({
         }}
       >
         <Poster lines={lines} cap={0.2} />
-        <Foot className="cal-foot">
+        <Foot className="calendar-schedule__foot">
           {filtered ? (
             <Button variant="primary" size="big" wide onClick={clear}>
               Clear filters

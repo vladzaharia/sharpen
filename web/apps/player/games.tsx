@@ -163,13 +163,13 @@ export function GamesPage() {
     >
       <Styles href={strips} />
       <Styles href={styles} />
-      <div className="results">
+      <div className="calendar-results">
         <div
-          className="results-hero"
+          className="calendar-results__hero"
           data-record={results || undefined}
           {...paintProps(field)}
         >
-          <div className="results-hero__slab">
+          <div className="calendar-results__hero-slab">
             <Slab
               label="Games"
               options={SEGMENTS}
@@ -178,13 +178,13 @@ export function GamesPage() {
             />
           </div>
           {(seasons.length > (leaders ? 1 : 0) || segment === "upcoming") && (
-            <div className="results-hero__line">
+            <div className="calendar-results__hero-line">
               {seasons.length > 0 && (
                 <Menu
                   label="Season"
                   align="start"
                   trigger={
-                    <button type="button" className="results-season">
+                    <button type="button" className="calendar-results__season">
                       <span className="sr-only">Season, </span>
                       {seasonNames.find(({ id }) => id === pickedSeason)?.name}
                       <ChevronDown aria-hidden />
@@ -212,12 +212,15 @@ export function GamesPage() {
             </div>
           )}
           {results && games.isError && (
-            <div className="results-failed">
+            <div className="calendar-results__failed">
               <Failure error={games.error} retry={() => void games.refetch()} />
             </div>
           )}
           {results && shown && (
-            <div className="results-kept" data-waiting={waiting || undefined}>
+            <div
+              className="calendar-results__kept"
+              data-waiting={waiting || undefined}
+            >
               <SeasonRecord games={shown.games} team={club ?? "All teams"} />
             </div>
           )}
@@ -225,7 +228,7 @@ export function GamesPage() {
         {results ? (
           shown ? (
             <div
-              className="results-list results-kept"
+              className="calendar-results__list calendar-results__kept"
               data-waiting={waiting || undefined}
               aria-busy={waiting || undefined}
               inert={waiting || undefined}
@@ -234,13 +237,13 @@ export function GamesPage() {
             </div>
           ) : (
             waiting && (
-              <div className="results-list">
+              <div className="calendar-results__list">
                 <PlayerLoading hero={false} />
               </div>
             )
           )
         ) : (
-          <div className="results-list player-games">
+          <div className="calendar-results__list player-games">
             {waiting ? (
               <PlayerLoading hero={false} />
             ) : games.isError ? (

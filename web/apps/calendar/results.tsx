@@ -92,7 +92,7 @@ function Margins({ games, words }: { games: PlayerGameRow[]; words: string }) {
   return (
     <div
       ref={root}
-      className="results-margins"
+      className="calendar-results__margins"
       role="img"
       aria-label={words}
       style={{ "--above": above, "--below": below } as CSSProperties}
@@ -139,12 +139,12 @@ function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
   const extra = decidedIn && decidedIn !== "REG" ? ` in ${decidedIn}` : "";
   return (
     <ListRow
-      className="results-row"
+      className="calendar-results__row"
       data-off={off || undefined}
       data-lost={text === "Lost" || undefined}
       lead={
         <span
-          className="results-tile"
+          className="calendar-results__tile"
           {...paintProps(
             off
               ? "steel"
@@ -210,7 +210,7 @@ export function ComingGames({
     .filter((game) => isAhead(game, now) && !isPractice(game))
     .slice(0, 5);
   return (
-    <div className="results-pane">
+    <div className="calendar-results__pane">
       <Group
         name="Next"
         action={action}

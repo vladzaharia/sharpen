@@ -107,8 +107,8 @@ export function CalendarMonth({
   }
 
   return (
-    <div className="cal-month" data-small={small || undefined}>
-      <div className="cal-month__letters" aria-hidden>
+    <div className="calendar-schedule__month" data-small={small || undefined}>
+      <div className="calendar-schedule__month-letters" aria-hidden>
         {LETTERS.map((letter, at) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the seven weekdays never move
           <span key={at}>{letter}</span>
@@ -116,7 +116,7 @@ export function CalendarMonth({
       </div>
       <fieldset
         ref={grid}
-        className="cal-month__days"
+        className="calendar-schedule__month-days"
         aria-labelledby={name}
         onKeyDown={keys}
       >
@@ -137,7 +137,7 @@ export function CalendarMonth({
               key={key}
               type="button"
               {...paint}
-              className="cal-month__day"
+              className="calendar-schedule__month-day"
               data-day={key}
               data-plan={lead ? "" : undefined}
               data-outside={date.month !== selected.month || undefined}
@@ -149,10 +149,12 @@ export function CalendarMonth({
             >
               <span>{date.day}</span>
               {lead && !small && (
-                <span className="cal-month__sign">{lead.look.sign}</span>
+                <span className="calendar-schedule__month-sign">
+                  {lead.look.sign}
+                </span>
               )}
               {items.length > 1 && (
-                <span className="cal-month__more" aria-hidden>
+                <span className="calendar-schedule__month-more" aria-hidden>
                   {items.slice(1, 4).map((item) => (
                     <i key={item.key} {...paintProps(item.look.paint)} />
                   ))}

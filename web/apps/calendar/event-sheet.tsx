@@ -64,7 +64,7 @@ export const eventLook = (
 export const eventPlace = (place: string) => ({
   icon: MapPin,
   text: eventRinkGuide(place) ? (
-    <span className="cal-place">
+    <span className="calendar-schedule__place">
       <RinkPlace rink={place}>{place}</RinkPlace>
     </span>
   ) : (
@@ -114,8 +114,8 @@ export function EventDay({
           ...(who ? [{ icon: Users, text: who }] : []),
         ]}
       />
-      {event.note && <p className="cal-note">{event.note}</p>}
-      <Foot className="cal-foot">
+      {event.note && <p className="calendar-schedule__note">{event.note}</p>}
+      <Foot className="calendar-schedule__foot">
         {canReply && (
           <Choice
             answer
@@ -188,7 +188,7 @@ export function SharpeningDay({
           ...(slot.description ? [{ icon: Info, text: slot.description }] : []),
         ]}
       />
-      <Foot className="cal-foot">
+      <Foot className="calendar-schedule__foot">
         <Link
           className={buttonClass({
             variant: "primary",

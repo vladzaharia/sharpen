@@ -129,7 +129,7 @@ export function CalendarFilter({
         </>
       }
     >
-      <div className="cal-filter">
+      <div className="calendar-schedule__filter">
         <ModeSlab
           value={filters.mode}
           all={ice.types.length > 0}
@@ -153,7 +153,10 @@ export function CalendarFilter({
         )}
         {teams.length > 1 && (
           <Group name="Teams">
-            <fieldset className="cal-filter__list" aria-label="Teams">
+            <fieldset
+              className="calendar-schedule__filter-list"
+              aria-label="Teams"
+            >
               {teams.map((team) => (
                 <Checkbox
                   key={team.id}
@@ -268,8 +271,8 @@ function Rinks({
   }
   return (
     <Group name="Rinks">
-      <fieldset className="cal-filter__list" aria-label="Rinks">
-        <div className="cal-filter__search">
+      <fieldset className="calendar-schedule__filter-list" aria-label="Rinks">
+        <div className="calendar-schedule__filter-search">
           <Field label="Search rinks">
             <input
               type="search"

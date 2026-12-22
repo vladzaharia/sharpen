@@ -45,7 +45,7 @@ export function CalendarPane({
   const [jumping, setJumping] = useState(false);
   const asks = items.filter((item) => item.asks && item.startsAt > now);
   return (
-    <div className="cal-pane">
+    <div className="calendar-schedule__pane">
       <ModeSlab
         value={filters.mode}
         all={canShowAll}
@@ -120,7 +120,7 @@ export function ComingRow({
   return (
     <ListRow
       lead={
-        <span className="cal-pane__lead">
+        <span className="calendar-schedule__pane-lead">
           <span>
             {number}
             <small>{weekday}</small>
