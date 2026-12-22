@@ -10,6 +10,7 @@ import {
   Rewind,
   RotateCcw,
   SlidersHorizontal,
+  Video,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { replayClock } from "./timeline";
@@ -79,7 +80,9 @@ export function Keys({
         <FastForward aria-hidden />
       </button>
       <p className="hone-keys__clock">
-        {replayClock(state.seconds)}{" "}
+        <time dateTime={`PT${state.seconds.toFixed(3)}S`}>
+          {replayClock(state.seconds)}
+        </time>{" "}
         <small className="hone-keys__of">
           <span className="sr-only">of </span>
           {replayClock(desk.index.seconds)}
@@ -94,7 +97,10 @@ export function Keys({
           aria-label={`Angle, ${angleName(desk)}`}
           onClick={() => set(open === "angle" ? undefined : "angle")}
         >
-          {angleName(desk)}
+          <span data-long={angleName(desk).includes(" ") || undefined}>
+            {angleName(desk)}
+          </span>
+          <Video aria-hidden />
           <ChevronDown aria-hidden />
         </button>
       )}

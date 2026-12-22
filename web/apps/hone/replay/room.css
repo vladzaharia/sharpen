@@ -283,6 +283,10 @@
   .hone-room__view:is(.hone-room > *) {
     z-index: 2;
   }
+  /* Inside another page, what opens under the controls lies over the clips. */
+  .hone-room__view:is(.hone-room[data-clip] > *) {
+    z-index: 4;
+  }
   .hone-room__block-body:is(.hone-room > *) {
     gap: 10px;
     padding-inline: var(--pad);

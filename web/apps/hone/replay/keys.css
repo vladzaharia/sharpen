@@ -191,6 +191,24 @@
   .hone-keys__room {
     flex: 1;
   }
+  /* A two-word angle gives way to its sign where the row would run over. */
+  .hone-keys {
+    container-type: inline-size;
+  }
+  .hone-keys__word [data-long] + svg {
+    display: none;
+  }
+  .hone-keys__word span + svg {
+    display: none;
+  }
+  @container (max-width: 27em) {
+    .hone-keys__word [data-long] {
+      display: none;
+    }
+    .hone-keys__word [data-long] + svg {
+      display: block;
+    }
+  }
   .hone-keys__word:is(.hone-keys *):is(button) {
     display: flex;
     align-items: center;
