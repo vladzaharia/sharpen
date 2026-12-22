@@ -24,6 +24,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # Odd Node releases are not long-term, so majors are taken by hand.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
     groups:
       docker:
         update-types: [minor, patch]
