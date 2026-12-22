@@ -264,6 +264,7 @@ export function Shell({
           <div
             ref={root}
             className="shell-shell"
+            data-app={app}
             data-wing={three ? wing : undefined}
             data-strip={(strip.shown && !side) || undefined}
             onClickCapture={(event) => {
