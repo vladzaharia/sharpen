@@ -284,7 +284,7 @@ function BenchTours({
       pair={{ subject, steps: ["grind-scan"] }}
       hollow={{
         subject,
-        steps: ["grind-requested", "grind-passes"],
+        steps: ["grind-requested", "grind-actual", "grind-passes"],
         offer: false,
       }}
       finish={{ subject, steps: ["grind-complete"], offer: false }}

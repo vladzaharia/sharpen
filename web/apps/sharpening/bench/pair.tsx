@@ -326,7 +326,7 @@ export function PairBody({
   );
   const rings = context?.hollows ?? [];
   return (
-    <div className="grind-bench__pair" ref={body}>
+    <div className="grind-bench__pair" data-tour-pane="" ref={body}>
       <div
         className="grind-bench__hollow"
         data-changed={was ? "" : undefined}
@@ -463,6 +463,7 @@ export function PairBody({
           )}
           <Glove>
             <Action
+              data-tour="grind-actual"
               sign={<Disc3 aria-hidden />}
               disabled={locked || !rings.length}
               aria-haspopup="dialog"

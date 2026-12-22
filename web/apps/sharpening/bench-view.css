@@ -586,7 +586,8 @@
       grid-column: 1;
     }
     .grind-bench__hollow figure {
-      inset: -8px 24% auto auto;
+      --ring: 160px;
+      inset: -8px 26% auto auto;
     }
     .grind-bench__stand {
       grid-template-columns: 1.2fr 1fr;
