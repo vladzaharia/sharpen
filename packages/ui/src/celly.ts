@@ -181,6 +181,10 @@ function draw(now: number) {
   if (bursts.size) frame = requestAnimationFrame(draw);
 }
 
+/** Near white, written short or long. */
+export const pale = (color: string) =>
+  /^#(?:[ef]{3}|(?:[ef].){3})$/i.test(color);
+
 /** Cut strips in the team's colours, thrown from the element along the slope.
  * Once for an outcome, never for a save. Nothing under them is held up. */
 export function celly(
@@ -197,7 +201,7 @@ export function celly(
         .map((name) => style.getPropertyValue(name).trim())
         .filter(Boolean);
   // A pale strip across a lit digit makes a 4 a 9, so a win has none.
-  const deep = own.filter((color) => !/^#[ef].[ef].[ef].$/i.test(color));
+  const deep = own.filter((color) => !pale(color));
   const strips = cut(
     element.getBoundingClientRect(),
     looks[kind],
