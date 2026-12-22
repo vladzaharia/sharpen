@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -41,6 +42,7 @@ final class DeviceBridge {
     private final Routes routes;
     private final boolean stride;
     private final HockeyDevice device;
+    private final Haptics haptics = new Haptics();
     interface WorkoutWriter {
         boolean available();
         AlertDialog.Builder confirm(DeviceMessage.Workout log, BooleanSupplier current, Consumer<String> done);
@@ -80,6 +82,12 @@ final class DeviceBridge {
                             || message.getType() != WebMessageCompat.TYPE_STRING) return;
                     String text = message.getData();
                     if (text == null || text.length() > DeviceMessage.MAX_BYTES) return;
+                    // Answered on the spot: a touch that waits behind a save is no use.
+                    String feel = DeviceMessage.feel(text);
+                    if (feel != null) {
+                        haptics.play(web, feel);
+                        return;
+                    }
                     int document = page;
                     PlanStore.SERIAL.execute(() -> receive(document, reply, text));
                 });
@@ -109,16 +117,18 @@ final class DeviceBridge {
     }
 
     void signedOut() {
+        SiteData.clear(activity);
         PlanStore.SERIAL.execute(() -> device.clear(true, false, ""));
     }
 
     private void receive(int document, JavaScriptReplyProxy reply, String text) {
-        if (document != page) return;
         String id = "";
         try {
             JSONObject object = DeviceMessage.read(text);
             id = DeviceMessage.requestId(object);
             DeviceMessage message = DeviceMessage.parse(object, routes);
+            // A page that has moved on still gets its clear; anything else is dropped.
+            if (document != page && !message.action().equals("clear")) return;
             Call call = new Call(document, reply, message);
             call.execute(call::handle);
         } catch (JSONException | RuntimeException invalid) {
@@ -157,7 +167,7 @@ final class DeviceBridge {
         }
 
         void execute(Runnable task) {
-            if (document != page) return;
+            if (document != page && !request.action().equals("clear")) return;
             try {
                 task.run();
             } catch (SecurityException denied) {
@@ -223,11 +233,24 @@ final class DeviceBridge {
             }
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
+                // The reply waits for the site's data, so it cannot take what the page writes next.
+                CompletableFuture<Void> site = request.signedOut() || request.otherPerson()
+                        ? SiteData.clear(activity) : CompletableFuture.completedFuture(null);
                 activity.runOnUiThread(() -> {
                     if (dialog != null && dialog.isShowing() && (request.signedOut() || request.scope().isEmpty()
                             || request.scope().equals(dialogScope))) dialog.cancel();
                 });
-                device.clear(request.signedOut(), request.revoked(), request.scope()).thenRun(() -> finish(null));
+                device.clear(request.signedOut(), request.revoked(), request.scope())
+                        .thenCombine(site, (cleared, removed) -> removed)
+                        .whenComplete((removed, failed) -> finish(failed == null ? null : "failed"));
+                return;
+            }
+            if (request.action().equals("confirmed")) {
+                // The server confirmed somebody and the page removed the rest, with or without a plan.
+                activity.runOnUiThread(() -> {
+                    if (document == page) activity.verifiedSession();
+                    finish(null);
+                });
                 return;
             }
             if (request.action().equals("sync")) {
@@ -418,7 +441,7 @@ final class DeviceBridge {
             data.put("search", GameFinder.enabled(activity, status.snapshot().scope()));
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
-                    "follow", "gameDay", "background", "search"));
+                    "follow", "gameDay", "background", "search", "feel"));
             if (health != null && health.available()) features.add("workout");
             if (GameWidget.supported(activity)) {
                 for (WidgetKind kind : WidgetKind.values()) features.add(kind.action);

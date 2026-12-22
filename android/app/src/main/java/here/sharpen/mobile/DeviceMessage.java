@@ -20,6 +20,7 @@ import org.json.JSONObject;
 /** The only data the two products can send to the device. No HTML, arbitrary URLs or tokens. */
 record DeviceMessage(String id, String action, String scope, Snapshot snapshot, String plan,
                      boolean enabled, long time, List<Range> ranges, boolean signedOut, boolean revoked,
+                     boolean otherPerson,
                      boolean stopChecks, String icon, Workout workout) {
     static final long MINUTE = 60_000L;
     static final long DAY = 1440 * MINUTE;
@@ -135,6 +136,19 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         return new JSONObject(input);
     }
 
+    /** The kind asked for by a touch message, or null for every other message. */
+    static String feel(String input) {
+        if (input.length() > 200) return null;
+        try {
+            JSONObject object = read(input);
+            if (number(object, "v") != 1 || !"feel".equals(object.opt("action"))) return null;
+            requestId(object);
+            return object.getString("kind");
+        } catch (JSONException | IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
     static String requestId(JSONObject object) throws JSONException {
         return identifier(object, "id", REQUEST);
     }
@@ -155,7 +169,7 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
             scope = snapshot.scope();
         } else if (action.equals("icon")) {
             if (object.has("icon")) icon = identifier(object, "icon", REQUEST);
-        } else if (!action.equals("clear")) {
+        } else if (!action.equals("clear") && !action.equals("confirmed")) {
             scope = identifier(object, "scope", DIGEST);
             switch (action) {
                 case "workout" -> {
@@ -179,9 +193,10 @@ record DeviceMessage(String id, String action, String scope, Snapshot snapshot, 
         }
         boolean out = action.equals("clear") && object.has("signedOut") && flag(object, "signedOut");
         boolean revoked = action.equals("clear") && object.has("revoked") && flag(object, "revoked");
+        boolean other = action.equals("clear") && object.has("otherPerson") && flag(object, "otherPerson");
         if (action.equals("clear") && object.has("scope")) scope = identifier(object, "scope", DIGEST);
         boolean stopChecks = action.equals("conflicts") && object.has("enabled") && !enabled && ranges.isEmpty();
-        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, stopChecks, icon, workout);
+        return new DeviceMessage(id, action, scope, snapshot, plan, enabled, time, ranges, out, revoked, other, stopChecks, icon, workout);
     }
 
     private static Workout workout(JSONObject object) throws JSONException {

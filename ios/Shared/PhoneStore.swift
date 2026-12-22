@@ -43,6 +43,7 @@ struct PhoneStore: Sendable {
 
     private var cardURL: URL { folder.appending(path: "latest.json") }
     private var scopeURL: URL { folder.appending(path: "active") }
+    private var pausedURL: URL { folder.appending(path: "paused") }
 
     // Keep just the opaque scope after card expiry. A subsequent explicit sign-out
     // or revocation must still be able to stop automatic writes for the right club.
@@ -64,8 +65,17 @@ struct PhoneStore: Sendable {
         return card
     }
 
+    /// Hides the card until a newer read of the plan is saved. It still expires.
+    func pause() throws { try write(true, to: pausedURL) }
+
+    /// The card for anything that shows it.
+    func shown(at now: Int64 = Date().milliseconds) -> Card? {
+        FileManager.default.fileExists(atPath: pausedURL.path) ? nil : card(at: now)
+    }
+
     func clear() {
         try? FileManager.default.removeItem(at: cardURL)
+        try? FileManager.default.removeItem(at: pausedURL)
     }
 
     func save(_ schedule: PhoneSchedule, at now: Int64 = Date().milliseconds) throws {
@@ -81,7 +91,10 @@ struct PhoneStore: Sendable {
         // A repeated web message must not extend an offline card's validity.
         let current = Card(schedule: schedule, received: sameRead ? previous?.received ?? now : now)
         try write(current, to: cardURL)
-        if !sameRead { try write(schedule.scope, to: scopeURL) }
+        if !sameRead {
+            try write(schedule.scope, to: scopeURL)
+            try? FileManager.default.removeItem(at: pausedURL)
+        }
     }
 
     private func settingsURL(scope: String) -> URL {

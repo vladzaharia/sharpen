@@ -6,11 +6,11 @@ import {
   GamedayRefusal,
   gamedayAccess,
   gamedayTeam,
+  missingGame,
   type OpResult,
   refusing,
   resolveGame,
   revisionOf,
-  unseenGame,
 } from "./gameday";
 import { resultView } from "./gameday-captain-view";
 import {
@@ -59,9 +59,10 @@ const pick = <T extends string>(payload: Record<string, unknown>, keys: T[]) =>
 
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now. */
 export function ownGame(caller: GameCaller, gameId: unknown) {
-  const game = resolveGame(caller.core.storage.sql, gameId);
-  if (!game) throw unseenGame();
-  gamedayTeam(caller.core.storage.sql, caller, game.team_id);
+  const { sql } = caller.core.storage;
+  const game = resolveGame(sql, gameId);
+  if (!game) throw missingGame(sql, caller, gameId);
+  gamedayTeam(sql, caller, game.team_id);
   return game;
 }
 

@@ -1095,6 +1095,7 @@ describe("POST and GET /api/setup", () => {
     expect(await other.json()).toEqual({
       error:
         "You don’t have access to this server. Check your Discord account or ask a server admin.",
+      code: "not-member",
     });
   });
 

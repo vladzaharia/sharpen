@@ -17,9 +17,11 @@ import rinksideHashes from "../web/generated/rinkside-csp.json";
 import sitePage from "../web/generated/site.html?raw";
 import siteHashes from "../web/generated/site-csp.json";
 import terms from "../web/generated/terms.html?raw";
+import { hostApp, workerPath } from "../web/offline/files";
 import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
+import { markSession, startsSession } from "./accounts/marker";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
@@ -27,6 +29,7 @@ import { selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
+  heldSession,
   isDoubled,
   renewedCookies,
   type SignedIn,
@@ -66,6 +69,14 @@ import {
 import { coachingRoute } from "./coaching-routes";
 import { ACCESS_ERRORS, SLOT_CHANNEL_REFUSED, SLOT_ROLE_REFUSED } from "./copy";
 import { PINNED_ACCOUNT } from "./core/app-head";
+import {
+  CONTENT_POLICY,
+  DOCS_EXTRA,
+  hashedPolicy,
+  PAGE_HEADERS,
+} from "./core/content-policy";
+import { MARKER_HEADER } from "./core/marker";
+import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
 import {
   CHANNEL_SLOTS,
   ROLE_SLOTS,
@@ -143,10 +154,6 @@ export { HoneCoordinator } from "./team/coaching/coordinator";
 export { HoneRunner } from "./team/coaching/runner";
 export { Workshop } from "./workshop";
 
-/** The two origins Cloudflare Web Analytics needs: its beacon script, and where the beacon reports. */
-const beaconScript = "https://static.cloudflareinsights.com";
-const beaconConnect = "https://cloudflareinsights.com";
-
 /** The one response allowed to keep its own Content-Security-Policy; every other response gets the strict default. */
 const ownPolicy = new WeakSet<Response>();
 
@@ -187,12 +194,13 @@ function hashedPage(
   hashes: typeof siteHashes & { bundle?: string },
   origin: string,
   preview = false,
+  extra = "",
 ) {
   let page = new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      "Content-Security-Policy": hashedPolicy(hashes, extra),
     },
   });
   page = localLinks(page, origin);
@@ -224,12 +232,8 @@ function marketingPage(
 }
 
 const security = {
-  "Content-Security-Policy": `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; media-src 'self' blob:; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
-  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-  "Cache-Control": "no-store",
+  "Content-Security-Policy": CONTENT_POLICY,
+  ...PAGE_HEADERS,
 };
 const openSharpen = (origin: string, guildId?: string) => [
   {
@@ -366,6 +370,20 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     final ? 301 : 302,
   );
 }
+const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
+/** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
+async function offlineWorker(url: URL, assets: Fetcher) {
+  const app = hostApp(url.hostname);
+  const file =
+    app && url.pathname === workerPath(app) && (await assets.fetch(url.href));
+  if (!file || !/javascript/.test(file.headers.get("Content-Type") ?? ""))
+    return new Response("Not found", { status: 404 });
+  const response = new Response(file.body, file);
+  response.headers.set("Content-Type", "text/javascript; charset=utf-8");
+  response.headers.set("Cache-Control", "no-cache");
+  return response;
+}
+
 /** The raster types `/hollow-images` passes on; anything that can carry script is not one. */
 const HOLLOW_IMAGE_TYPES = [
   "image/png",
@@ -386,6 +404,7 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
+  if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })
@@ -457,7 +476,8 @@ async function route(
           url.origin,
           installUrl(env.DISCORD_APPLICATION_ID),
         );
-        if (html !== null) return hashedPage(html, hashes, url.origin);
+        if (html !== null)
+          return hashedPage(html, hashes, url.origin, false, DOCS_EXTRA);
       }
     }
   }
@@ -1288,28 +1308,34 @@ export default {
             );
     }
     const secured = new Response(head ? null : response.body, response);
-    if (
-      response.status < 400 &&
-      secured.headers
-        .getSetCookie()
-        .some((c) => /^__Secure-sharpen\.session_token=[^;]/.test(c))
-    ) {
+    if (response.status < 400 && startsSession(secured.headers)) {
       await bindNativeSession(request, env, secured.headers);
       clearEndedSoon(env, ctx);
     }
+    // Before renewedCookies: it also clears ended sessions, and markSession would
+    // read that as a sign-out, which drops the changes still waiting to be sent.
+    if (response.status !== 403)
+      markSession(
+        request.url,
+        secured.headers,
+        request.headers.has(MARKER_HEADER) && heldSession(request),
+      );
     // A refused request sets no cookie at all.
     renewedCookies(
       request,
       response.status === 403 ? new Headers() : secured.headers,
     );
-    const immutable =
+    const ownCaching =
       response.ok &&
-      ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
-        response.headers.get("Cache-Control") ?? "",
-      );
+      (WORKER_FILE.test(url.pathname) ||
+        ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
+          response.headers.get("Cache-Control") ?? "",
+        ));
+    if (url.pathname.startsWith("/api/"))
+      secured.headers.set(MINIMUM_BUILD_HEADER, String(MINIMUM_BUILD));
     for (const [name, value] of Object.entries(security))
       if (
-        !(immutable && name === "Cache-Control") &&
+        !(ownCaching && name === "Cache-Control") &&
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);
@@ -1326,7 +1352,7 @@ export default {
     if (
       secured.headers
         .getSetCookie()
-        .some((c) => /^(?:__Secure-)?sharpen[._]session/.test(c)) &&
+        .some((c) => /^(?:__Secure-)?sharpen[._](?:session|marker)/.test(c)) &&
       !/(?=.*\bprivate\b)(?=.*\bno-store\b)/.test(
         secured.headers.get("Cache-Control") ?? "",
       )

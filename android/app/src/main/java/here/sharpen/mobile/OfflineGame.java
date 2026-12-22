@@ -61,7 +61,7 @@ final class OfflineGame {
         int pending = request;
         String target = requested;
         PlanStore.SERIAL.execute(() -> {
-            Sample copy = store.read();
+            Sample copy = store.shown();
             if (copy == null) return;
             Plan game = glance != null ? copy.snapshot().next(copy.now())
                     : GameTarget.resolve(new Routes(BuildConfig.PRODUCT), target, copy.snapshot(), copy.now());

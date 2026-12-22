@@ -21,7 +21,7 @@ import {
 } from "../../client";
 import { download } from "../../dashboard";
 import { Identity, PlayerPicker } from "../../player";
-import { accessLost } from "../../query-client";
+import { accessRefused } from "../../query-client";
 import { RowMenu, RowMenuItem } from "../../row-menu";
 import { imageData } from "../../teams";
 import {
@@ -157,7 +157,7 @@ function LabelEditor({
     retry: false,
   });
   const failures = [preview.error, write.error, downloadError, sheet.error];
-  const denied = failures.find(accessLost);
+  const denied = failures.find(accessRefused);
   const rejected = failures.some(
     (failure) => failure instanceof ApiError && failure.status === 412,
   );

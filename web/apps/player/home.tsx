@@ -41,7 +41,6 @@ import {
   PlayerLoading,
   playerSearch,
   plural,
-  profileTeams,
   Reconfirm,
   StreamRow,
   SubReply,
@@ -49,6 +48,7 @@ import {
   useGameStarted,
   WaitlistLine,
 } from "./shared";
+import { profileTeams } from "./teams";
 
 type Lineup = NonNullable<Hero["lineup"]>;
 

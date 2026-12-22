@@ -125,6 +125,12 @@ enum ActivityUpdates {
         }
     }
 
+    /// Whether there is nothing left to send again.
+    nonisolated static func delivered(_ status: Int, _ body: Data) -> Bool {
+        if status == 403 || status == 404 { return PlanRefresh.code(body).map(PlanRefresh.lost.contains) == true }
+        return status == 204 || (400...402).contains(status)
+    }
+
     private static func post(_ refresh: PlanRefresh, action: String, body: Data) async -> Bool {
         do {
             let cookies = await SessionCookie.read(PlanRefresh.cookieStore, for: PlanRefresh.url)
@@ -139,9 +145,9 @@ enum ActivityUpdates {
             config.timeoutIntervalForResource = 12
             let session = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
             defer { session.invalidateAndCancel() }
-            let (_, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
             guard let result = response as? HTTPURLResponse, result.url == PlanRefresh.url else { return false }
-            return result.statusCode == 204 || (400...404).contains(result.statusCode)
+            return delivered(result.statusCode, data)
         } catch {
             return false
         }
