@@ -189,15 +189,15 @@ function Fare(props: Shown) {
       onConfirm={props.onConfirm}
       onClose={props.onClose}
     >
-      <div className="fare" data-short={short > 0 || undefined}>
-        {film && <div className="fare__film">{film}</div>}
-        {fact && !film && <span className="fare__fact">{fact}</span>}
-        <div className="fare__row">
-          <span className="fare__cost">
+      <div className="hone-cost-sheet" data-short={short > 0 || undefined}>
+        {film && <div className="hone-cost-sheet__film">{film}</div>}
+        {fact && !film && <span className="hone-cost-sheet__fact">{fact}</span>}
+        <div className="hone-cost-sheet__row">
+          <span className="hone-cost-sheet__cost">
             <Roll value={cost} />
             <span className="sr-only"> credits</span>
           </span>
-          <span className="fare__then">
+          <span className="hone-cost-sheet__then">
             {account && (
               <span>
                 <Left {...props} />
@@ -217,7 +217,7 @@ function Fare(props: Shown) {
           </span>
         </div>
         {short > 0 && account && (
-          <span className="fare__tank" aria-hidden="true">
+          <span className="hone-cost-sheet__tank" aria-hidden="true">
             {Array.from({ length: cost }, (_, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: units have no other name
               <i key={i} data-short={i >= account.left || undefined} />
@@ -226,7 +226,7 @@ function Fare(props: Shown) {
         )}
         {props.children}
         {refusal && (
-          <p className="fare__refusal" role="alert">
+          <p className="hone-cost-sheet__refusal" role="alert">
             <CircleAlert aria-hidden="true" />
             {refusal}
           </p>
@@ -249,9 +249,12 @@ function Desk(props: Shown) {
       onClose={props.onClose}
       fill={film}
       footer={
-        <div className="cost-desk" data-short={short > 0 || undefined}>
+        <div
+          className="hone-cost-sheet__desk"
+          data-short={short > 0 || undefined}
+        >
           {short > 0 && (
-            <p className="cost-desk__short" role="alert">
+            <p className="hone-cost-sheet__desk-short" role="alert">
               <CircleAlert aria-hidden="true" />
               {plural(short, "credit")} short
             </p>
@@ -282,7 +285,7 @@ function Desk(props: Shown) {
               </>
             }
           />
-          <div className="cost-desk__buttons">
+          <div className="hone-cost-sheet__desk-buttons">
             <Button ref={safe} onClick={props.onClose} disabled={busy}>
               {refusal ? "Close" : "Cancel"}
             </Button>
@@ -329,12 +332,12 @@ export function CostLine({
     <>
       <Styles href={styles} />
       <div
-        className="cost-line"
+        className="hone-cost-sheet__line"
         role="status"
         data-short={short > 0 || undefined}
       >
         {short > 0 && (
-          <p className="cost-line__short">
+          <p className="hone-cost-sheet__line-short">
             <CircleAlert aria-hidden="true" />
             {plural(short, "credit")} short
           </p>

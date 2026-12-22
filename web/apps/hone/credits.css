@@ -1,23 +1,19 @@
 @layer screens {
-  .credits,
-  .credits-layer {
-    --accent: #12e8ca;
-    --on-accent: #000;
+  .hone-credits,
+  .hone-credits__layer {
+    --accent: var(--hone-accent);
+    --on-accent: var(--ground);
   }
-  :root[data-scheme="light"] :is(.credits, .credits-layer) {
-    --accent: #00685b;
-    --on-accent: #fff;
-  }
-  .credits[data-kept] {
+  .hone-credits[data-kept] {
     --accent: var(--snow);
   }
 
   /* ---------- The number and its tank ---------- */
-  .credits-band {
+  .hone-credits__band {
     container-type: inline-size;
     --band-top: calc(var(--head) + var(--safe-top));
   }
-  .credits-left {
+  .hone-credits__left {
     --rise: calc(100cqi * var(--tan, 0));
     --share: 1;
     --cap: 0.185;
@@ -26,10 +22,11 @@
     color: var(--ink);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
   }
-  .credits-name {
+  .hone-credits__name {
     display: flex;
     align-items: center;
     gap: 14px;
+    min-block-size: var(--band);
     margin: var(--rise) calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
     padding-inline-end: var(--pad-r);
     font: 800 var(--t-lead) / 1.1 var(--heading);
@@ -38,25 +35,29 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .credits-name:not([data-plus]) {
+  .hone-credits__name:not([data-plus]) {
     padding-inline-start: var(--pad);
   }
-  .credits-name > b {
+  .hone-credits__name > b {
     min-inline-size: 0;
     font-weight: inherit;
   }
-  .credits-name > em {
+  .hone-credits__name > em {
     margin-inline-start: auto;
-    font: 700 var(--t-body) / 1 var(--body);
+    padding-inline-start: 8px;
+    font: inherit;
+    font-stretch: inherit;
     white-space: nowrap;
   }
-  .credits-mark {
-    --hone-accent: #12e8ca;
+  .hone-credits__mark {
+    --hone-accent: var(--ink);
     display: grid;
     flex: none;
-    padding: 11px 20px 11px var(--pad);
-    background: #000;
-    color: #12e8ca;
+    align-items: center;
+    block-size: var(--band);
+    padding-inline: var(--pad) 20px;
+    background: var(--block);
+    color: var(--ink);
     clip-path: polygon(
       0 0,
       100% 0,
@@ -64,10 +65,10 @@
       0 100%
     );
   }
-  .credits-big {
+  .hone-credits__big {
     display: flex;
     align-items: flex-end;
-    margin: 14px 0 0;
+    margin: 0;
     font:
       900
       min(
@@ -86,14 +87,20 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .credits-word {
+  /* The digits keep the line of the word beside them, not their own window. */
+  .hone-credits__big > .ui-roll {
+    align-items: center;
+    block-size: 0.76em;
+    margin-inline-start: -0.02em;
+  }
+  .hone-credits__word {
     position: relative;
     margin-inline-start: 0.09em;
     font-size: 0.5em;
     font-stretch: 66%;
     line-height: 0.78;
   }
-  .credits-low {
+  .hone-credits__low {
     position: absolute;
     inset: auto auto calc(100% + 12px) 0;
     display: inline-flex;
@@ -101,17 +108,17 @@
     gap: 6px;
     padding: 6px 9px;
     border-radius: 6px;
-    background: #000;
-    color: #ffc247;
+    background: var(--block);
+    color: var(--warning);
     font: 750 var(--t-body) / 1 var(--body);
     letter-spacing: 0;
   }
-  .credits-low > svg {
+  .hone-credits__low > svg {
     inline-size: 18px;
     block-size: 18px;
     stroke-width: 2.6;
   }
-  .credits-tank {
+  .hone-credits__tank {
     display: flex;
     gap: 12px;
     block-size: 76px;
@@ -119,71 +126,78 @@
     transform: skew(var(--slant), var(--cut));
     transform-origin: 0 0;
   }
-  .credits-tank > span {
+  .hone-credits__tank > span {
     display: flex;
     flex: var(--v) 0 0;
     gap: 2px;
     min-inline-size: 0;
   }
-  .credits-tank i {
+  .hone-credits__tank i {
     flex: 1;
     min-inline-size: 0;
-    background: color-mix(in srgb, var(--ink) 17%, var(--block));
+    background: var(--off);
   }
-  .credits-tank i[data-is="left"] {
+  .hone-credits__tank i[data-is="left"] {
     background: var(--ink);
   }
-  .credits-tank i[data-is="held"] {
+  .hone-credits__tank i[data-is="held"] {
     background: none;
     box-shadow: inset 0 0 0 2px var(--ink);
   }
-  .credits-tank[data-solid] > span {
+  .hone-credits__tank[data-solid] > span {
     gap: 4px;
   }
-  .credits-tank[data-solid] i {
+  .hone-credits__tank[data-solid] i {
     flex: var(--v) 0 0;
     min-inline-size: 5px;
-    transition: flex-grow 460ms var(--ease);
   }
   /* A few credits are a few slats, not a wall. */
-  .credits[data-kept] .credits-tank {
+  .hone-credits[data-kept] .hone-credits__tank {
     gap: 0;
   }
-  .credits[data-kept] .credits-tank:not([data-solid]) > span {
+  .hone-credits[data-kept] .hone-credits__tank:not([data-solid]) > span {
     flex: 0 1 auto;
     gap: 4px;
   }
-  .credits[data-kept] .credits-tank:not([data-solid]) i {
+  .hone-credits[data-kept] .hone-credits__tank:not([data-solid]) i {
     flex: 0 1 26px;
     inline-size: 26px;
   }
-  .credits-key {
+  .hone-credits__key {
     display: flex;
     margin: 12px var(--lean, 12px) 0 0;
     padding: 0;
     font: 650 var(--t-small) / 1.15 var(--body);
     list-style: none;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
   }
-  .credits-key > li {
+  .hone-credits__key > li {
     flex: var(--v) 1 0;
     min-inline-size: max-content;
   }
-  .credits-key > li:has(+ li:not([data-part="extra"])) {
+  .hone-credits__key > li:has(+ li:not([data-part="extra"])) {
     padding-inline-end: 8px;
   }
-  .credits-key > li[data-part="extra"]:not(:first-child) {
+  .hone-credits__key > li[data-part="extra"]:not(:first-child) {
     margin-inline-start: 12px;
   }
-  .credits-key b {
+  .hone-credits__key b {
     display: block;
     font: 850 1.5rem / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
   }
 
-  .credits-lost {
+  /* The band keeps its height until the number is known. */
+  .hone-credits__wait {
+    --run: 1.52;
+    display: contents;
+    visibility: hidden;
+  }
+  .hone-credits__wait .hone-credits__big {
+    block-size: 0.76em;
+  }
+
+  .hone-credits__lost {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -195,13 +209,13 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .credits-lost > svg {
+  .hone-credits__lost > svg {
     flex: none;
     inline-size: 20px;
     block-size: 20px;
     color: var(--danger);
   }
-  .credits-lost > button {
+  .hone-credits__lost > button {
     min-block-size: 44px;
     margin-inline-start: auto;
     padding: 0;
@@ -213,29 +227,29 @@
     text-underline-offset: 3px;
     cursor: pointer;
   }
-  .credits-lost > button:disabled {
+  .hone-credits__lost > button:disabled {
     opacity: 0.5;
     cursor: default;
   }
 
   /* ---------- What waits for its analysis: the price is the button ---------- */
-  .credits-main {
+  .hone-credits__main {
     min-inline-size: 0;
     container-type: inline-size;
   }
-  .credits-takes,
-  .credits-prices,
-  .credits-kinds,
-  .credits-rows,
-  .credits-others {
+  .hone-credits__takes,
+  .hone-credits__prices,
+  .hone-credits__kinds,
+  .hone-credits__rows,
+  .hone-credits__others {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .credits-takes {
+  .hone-credits__takes {
     display: grid;
   }
-  .credits-take {
+  .hone-credits__take {
     display: grid;
     grid-template-columns:
       calc(43cqi + var(--pad))
@@ -245,40 +259,41 @@
     margin-inline-start: calc(var(--pad) * -1);
     padding-block: 5px;
   }
-  .credits-take > div {
+  .hone-credits__take > div {
     padding-block: 6px;
   }
-  .credits-take > div > b,
-  .credits-price b,
-  .credits-rows > li > span > b {
+  .hone-credits__take > div > b,
+  .hone-credits__price b,
+  .hone-credits__rows > li > span > b {
     display: block;
     font-weight: 700;
     line-height: 1.2;
   }
-  .credits-take > div > small {
+  .hone-credits__take > div > small {
     display: block;
     margin-block-start: 3px;
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .credits-frame {
+  .hone-credits__frame {
     display: grid;
     aspect-ratio: 16 / 9;
     place-items: center;
+    --lift: calc(177.78% * var(--tan));
     background: var(--raised);
     clip-path: polygon(
-      0 0,
+      0 var(--lift),
       100% 0,
-      calc(100% - 18px * var(--lip, 1)) 100%,
+      100% calc(100% - var(--lift)),
       0 100%
     );
   }
-  .credits-frame > svg {
+  .hone-credits__frame > svg {
     inline-size: 38%;
     block-size: 60%;
     stroke-width: 1.4;
   }
-  .credits-ticket {
+  .hone-credits__ticket {
     --t: var(--accent);
     position: relative;
     isolation: isolate;
@@ -296,7 +311,7 @@
     cursor: pointer;
     transition: scale 120ms var(--ease);
   }
-  .credits-ticket::before {
+  .hone-credits__ticket::before {
     position: absolute;
     z-index: -1;
     inset: 0 5px;
@@ -305,29 +320,29 @@
     transition: background-color 120ms;
     content: "";
   }
-  .credits-ticket > b {
+  .hone-credits__ticket > b {
     font: 900 1.75rem / 0.9 var(--heading);
     font-stretch: 70%;
   }
-  .credits-ticket > span {
+  .hone-credits__ticket > span {
     font: 700 var(--t-small) / 1 var(--body);
   }
-  .credits-ticket:active {
+  .hone-credits__ticket:active {
     scale: 0.95;
   }
-  .credits-ticket:disabled {
+  .hone-credits__ticket:disabled {
     --t: var(--raised);
     color: var(--muted);
     cursor: default;
   }
   @media (hover: hover) {
-    .credits-ticket:enabled:hover {
-      --t: color-mix(in srgb, var(--accent) 82%, #fff);
+    .hone-credits__ticket:enabled:hover {
+      --t: color-mix(in srgb, var(--accent) 82%, var(--snow));
     }
   }
 
   /* ---------- What each kind costs ---------- */
-  .credits-price {
+  .hone-credits__price {
     display: grid;
     grid-template-columns: 36px minmax(0, 1fr) auto;
     align-items: center;
@@ -335,17 +350,17 @@
     min-block-size: 72px;
     padding-block: 8px;
   }
-  .credits-price + .credits-price,
-  .credits-rows > li + li,
-  .credits-others > li + li {
-    border-block-start: 1px solid var(--border);
+  .hone-credits__price + .hone-credits__price,
+  .hone-credits__rows > li + li,
+  .hone-credits__others > li + li {
+    border-block-start: 1px solid var(--rule);
   }
-  .credits-price > svg {
+  .hone-credits__price > svg {
     justify-self: center;
     inline-size: 26px;
     block-size: 26px;
   }
-  .credits-price small {
+  .hone-credits__price small {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -354,39 +369,40 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .credits-price > em {
+  .hone-credits__price > em {
     min-inline-size: 64px;
     font: 900 2.25rem / 1 var(--heading);
     font-stretch: 66%;
     text-align: end;
   }
-  .credits-price > em[data-free] {
+  .hone-credits__price > em[data-free] {
     font-size: var(--t-title);
   }
-  .credits-price[data-short] > em {
+  .hone-credits__price[data-short] > em {
     color: var(--muted);
   }
-  .credits-pucks {
+  .hone-credits__pucks {
     display: inline-flex;
     flex: none;
     gap: 3px;
   }
-  .credits-pucks > i {
+  .hone-credits__pucks > i {
     inline-size: 14px;
     block-size: 9px;
     border-radius: 50% / 45%;
     background: var(--accent);
-    box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--accent) 55%, #000);
+    box-shadow: inset 0 -3px 0
+      color-mix(in srgb, var(--accent) 55%, var(--on-accent));
   }
 
   /* ---------- What a month went on ---------- */
-  .credits-kinds {
+  .hone-credits__kinds {
     display: grid;
     grid-template-columns: 36px auto minmax(60px, 1fr) auto;
     gap: 4px 12px;
     padding-block: 2px 10px;
   }
-  .credits-kinds > li {
+  .hone-credits__kinds > li {
     display: grid;
     grid-template-columns: subgrid;
     grid-column: 1 / -1;
@@ -394,28 +410,28 @@
     min-block-size: 36px;
     font-weight: 650;
   }
-  .credits-kinds > li > svg {
+  .hone-credits__kinds > li > svg {
     justify-self: center;
     inline-size: 22px;
     block-size: 22px;
   }
-  .credits-kinds i {
+  .hone-credits__kinds i {
     block-size: 18px;
     margin-inline: 3px;
     background: linear-gradient(
-      90deg,
+      to right,
       var(--accent) calc(var(--v) * 1%),
       var(--raised) 0
     );
     transform: skewX(var(--slant));
   }
-  .credits-kinds em {
+  .hone-credits__kinds em {
     min-inline-size: 40px;
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
     text-align: end;
   }
-  .credits-rows > li {
+  .hone-credits__rows > li {
     display: grid;
     grid-template-columns: 36px 88px minmax(0, 1fr) auto;
     align-items: center;
@@ -423,86 +439,92 @@
     min-block-size: 64px;
     padding-block: 8px;
   }
-  .credits-day {
+  .hone-credits__day {
     display: grid;
     justify-items: center;
   }
-  .credits-day > b {
-    font: 850 var(--t-title) / 1 var(--heading);
-    font-stretch: 74%;
+  .hone-credits__day > b {
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
     font-variant-numeric: tabular-nums;
   }
-  .credits-rows small {
+  .hone-credits__rows small {
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .credits-sign {
+  .hone-credits__sign {
+    --lift: calc(177.78% * var(--tan));
     display: grid;
-    block-size: 50px;
+    aspect-ratio: 16 / 9;
     place-items: center;
     background: var(--raised);
-    transform: skewX(var(--slant));
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
   }
-  .credits-sign > svg {
+  .hone-credits__sign[data-extra] {
+    aspect-ratio: auto;
+    min-block-size: 40px;
+    background: none;
+  }
+  .hone-credits__sign > svg {
     inline-size: 26px;
     block-size: 26px;
-    transform: skewX(calc(var(--slant) * -1));
   }
-  .credits-rows > li > em {
-    font: 850 var(--t-title) / 1 var(--heading);
-    font-stretch: 74%;
+  .hone-credits__rows > li > em {
+    font: 700 var(--t-body) / 1 var(--body);
     font-variant-numeric: tabular-nums;
     text-align: end;
   }
-  .credits-rows > li > em[data-is="granted"] {
+  .hone-credits__rows > li > em[data-is="granted"] {
     color: var(--success);
   }
-  .credits-rows > li > em[data-is="reserved"] {
-    font: 700 var(--t-body) / 1 var(--body);
-  }
-  .credits-months {
+  .hone-credits__months {
     display: grid;
     grid-template-columns: 52px 1fr 52px;
     align-items: center;
     margin-block-end: 10px;
   }
-  .credits-months > .button {
+  .hone-credits__months > .button {
     inline-size: 52px;
     min-block-size: 52px;
     padding: 0;
   }
-  .credits-months > .button > svg {
+  .hone-credits__months > .button > svg {
     inline-size: 24px;
     block-size: 24px;
     stroke-width: 2.8;
   }
-  .credits-months > :is(h2, h3) {
+  .hone-credits__months > :is(h2, h3) {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-stretch: 74%;
     text-align: center;
   }
-  .credits-months small {
+  .hone-credits__months small {
     display: block;
     min-block-size: 1.2em;
     color: var(--muted);
     font: 600 var(--t-body) / 1.2 var(--body);
   }
-  .credits-none {
+  .hone-credits__none {
     container-type: inline-size;
     min-block-size: 170px;
     padding-block: 14px 28px;
     color: var(--muted);
   }
-  .credits-more {
+  .hone-credits__more {
     inline-size: 100%;
     margin-block-start: 10px;
   }
 
-  .credits-others {
+  .hone-credits__others {
     padding-block-start: 14px;
   }
-  .credits-others button {
+  .hone-credits__others button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -516,76 +538,76 @@
     text-align: start;
     cursor: pointer;
   }
-  .credits-others b {
+  .hone-credits__others b {
     flex: 1;
     min-inline-size: 0;
     font-weight: 700;
   }
-  .credits-others em {
+  .hone-credits__others em {
+    color: var(--muted);
+    font-size: var(--t-small);
     font-style: normal;
     font-variant-numeric: tabular-nums;
-    font-weight: 650;
   }
-  .credits-others svg {
+  .hone-credits__others svg {
     flex: none;
     inline-size: 20px;
     block-size: 20px;
   }
 
   @media (max-width: 374px) {
-    .credits-take {
+    .hone-credits__take {
       grid-template-columns:
         calc(38cqi + var(--pad))
         minmax(0, 1fr) auto;
       gap: 0 9px;
     }
-    .credits-ticket {
+    .hone-credits__ticket {
       min-inline-size: 78px;
       padding-inline: 11px;
     }
-    .credits-rows > li {
+    .hone-credits__rows > li {
       grid-template-columns: 34px 72px minmax(0, 1fr) auto;
       gap: 0 9px;
     }
   }
   @media (max-width: 767px) and (max-height: 780px) {
-    .credits-left {
+    .hone-credits__left {
       --cap: 0.17;
       padding-block-end: calc(var(--rise) + 6px);
     }
-    .credits-tank {
+    .hone-credits__tank {
       block-size: 54px;
     }
   }
   @media (min-width: 48em) {
-    .credits-left {
+    .hone-credits__left {
       --cap: 0.26;
     }
-    .credits-tank {
+    .hone-credits__tank {
       block-size: 116px;
     }
-    .credits-key {
+    .hone-credits__key {
       font-size: var(--t-lead);
     }
-    .credits-takes {
+    .hone-credits__takes {
       grid-auto-columns: minmax(0, 1fr);
       grid-auto-flow: column;
       gap: 0 20px;
     }
-    .credits-take {
+    .hone-credits__take {
       grid-template-columns: minmax(0, 1fr) auto;
       align-content: start;
       gap: 10px 12px;
       margin: 0;
     }
-    .credits-frame {
+    .hone-credits__frame {
       grid-column: 1 / -1;
-      clip-path: none;
     }
-    .credits-takes:has(> :nth-child(3)) .credits-take {
+    .hone-credits__takes:has(> :nth-child(3)) .hone-credits__take {
       grid-template-columns: minmax(0, 1fr);
     }
-    .credits-takes:has(> :nth-child(3)) .credits-ticket {
+    .hone-credits__takes:has(> :nth-child(3)) .hone-credits__ticket {
       display: flex;
       align-items: center;
       justify-content: center;
@@ -594,61 +616,73 @@
     }
   }
   @media (min-width: 68.75em) {
-    .credits-band {
+    .hone-credits__band {
       --band-top: 24px;
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-left {
+    .hone-credits__name {
+      font-size: 1.375rem;
+    }
+    .hone-credits__left:not(.shell-shell:has(.shell-side--task) *) {
       --share: 0.42;
       display: grid;
       grid-template: auto minmax(0, 1fr) auto / max-content minmax(0, 1fr);
       gap: 0 52px;
       padding-block-end: calc(var(--rise) + 6px);
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-name {
+    .hone-credits__name:not(.shell-shell:has(.shell-side--task) *) {
       grid-column: 1;
       margin: calc(var(--rise) * 0.7) 0 0 calc(var(--pad) * -1);
       padding-inline-end: 0;
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-big {
+    .hone-credits__big:not(.shell-shell:has(.shell-side--task) *) {
       grid-area: 2 / 1;
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-tank {
+    .hone-credits__tank:not(.shell-shell:has(.shell-side--task) *) {
       grid-area: 1 / 2 / 3 / 3;
       align-self: stretch;
       block-size: auto;
       min-block-size: 200px;
       margin: calc(var(--rise) + 26px) 26px 0 28px;
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-key {
+    .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) {
       grid-area: 3 / 2;
       min-block-size: 54px;
       margin: 14px calc(26px + var(--lean, 36px)) 0
         calc(28px - var(--lean, 36px));
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits-key b {
+    .hone-credits__key:not(.shell-shell:has(.shell-side--task) *) b {
       font-size: 2.25rem;
     }
-    .shell-shell:not(:has(.shell-side--task)) .credits .ui-frame__page {
+    .hone-credits:not(.shell-shell:has(.shell-side--task) *) .ui-frame__page {
       display: grid;
       grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
       align-items: start;
       gap: 0 64px;
     }
-    .credits-recent {
+    .hone-credits__recent {
       display: none;
     }
-    .shell-shell:has(.shell-side--task) .credits-pane {
+    .hone-credits__pane:is(.shell-shell:has(.shell-side--task) *) {
       margin-block-start: 28px;
+    }
+    /* The paint runs on under the open costs, the words stop before them. */
+    .hone-credits__left:is(.shell-shell[data-wing="over"] *) {
+      padding-inline-end: calc(var(--wing) + var(--lean) + 30px);
+    }
+    .hone-credits__name:is(.shell-shell[data-wing="over"] *) {
+      margin-inline-end: 0;
+    }
+    .hone-credits:is(.shell-shell[data-wing="over"] *) .ui-frame__page {
+      padding-inline-end: calc(var(--wing) + var(--lean) + 24px);
     }
   }
   @media (max-width: 68.7rem) {
-    .credits-pane {
+    .hone-credits__pane {
       display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .credits-tank[data-solid] i,
-    .credits-ticket {
+    .hone-credits__ticket {
       transition: none;
     }
   }

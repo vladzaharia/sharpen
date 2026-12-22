@@ -54,6 +54,7 @@ import {
   type CreditStatement,
   features,
 } from "../../../src/credits/catalog";
+import { internalPath } from "../../../src/hosts";
 import { levelOf } from "../../../src/shell/level";
 import type { IceSession } from "../../../src/team/coaching/ice-api";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -64,6 +65,7 @@ import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { clock, dayLabel } from "../../team/format";
+import { followVolume } from "../../theme";
 import { Failure } from "../../ui";
 import { accountOf, CostSheet } from "./cost-sheet";
 import {
@@ -373,7 +375,7 @@ function TankBar({ tank, solid }: { tank: Tank; solid: boolean }) {
   return (
     <div
       ref={bar}
-      className="credits-tank"
+      className="hone-credits__tank"
       role="img"
       aria-label={tankLabel(tank)}
       data-solid={solid || undefined}
@@ -412,7 +414,7 @@ function Key({ tank }: { tank: Tank }) {
     { id: "extra", v: tank.extra, n: `+${tank.extra}`, of: "extra" },
   ].filter(({ v }) => v > 0);
   return (
-    <ul className="credits-key" aria-hidden="true">
+    <ul className="hone-credits__key" aria-hidden="true">
       {parts.map(({ id, v, n, of }) => (
         <li key={id} data-part={id} style={share(v)}>
           <b>{n}</b>
@@ -425,6 +427,8 @@ function Key({ tank }: { tank: Tank }) {
 
 /** More strips than this cannot be counted any more. */
 const COUNTABLE = 60;
+/** The sign of Hone+ on its own black, whatever the band is painted in. */
+const MARK: Paint = { team: "#000000", second: "#12e8ca" };
 const LEFT = 0.09 * 0.5 + 0.5 * runOf("left") * 1.05;
 
 function Balance({
@@ -443,9 +447,9 @@ function Balance({
   const tank = tankOf(balance);
   const run = runOf(tank.total.toLocaleString("en-US")) + LEFT;
   return (
-    <header className="credits-band">
+    <header className="hone-credits__band">
       <section
-        className="credits-left"
+        className="hone-credits__left"
         {...paintProps(paint)}
         style={
           {
@@ -455,9 +459,9 @@ function Balance({
         }
         aria-label="Balance"
       >
-        <p className="credits-name" data-plus={plus || undefined}>
+        <p className="hone-credits__name" data-plus={plus || undefined}>
           {plus ? (
-            <span className="credits-mark">
+            <span className="hone-credits__mark" {...paintProps(MARK)}>
               <HoneMark plus size={30} />
             </span>
           ) : (
@@ -474,11 +478,11 @@ function Balance({
             <em>Resets {resetDay(balance.month)}</em>
           )}
         </p>
-        <p className="credits-big">
+        <p className="hone-credits__big">
           <Roll value={tank.total.toLocaleString("en-US")} />
-          <span className="credits-word">
+          <span className="hone-credits__word">
             {runsLow(tank) && (
-              <span className="credits-low">
+              <span className="hone-credits__low" {...paintProps("black")}>
                 <TriangleAlert aria-hidden="true" />
                 Low
               </span>
@@ -496,14 +500,14 @@ function Balance({
 /* ---------- Costs ---------- */
 function PriceRow({ price }: { price: Price }) {
   return (
-    <li className="credits-price" data-short={price.short || undefined}>
+    <li className="hone-credits__price" data-short={price.short || undefined}>
       {signs[price.id]}
       <div>
         <b>{price.name}</b>
         {price.words && (
           <small>
             {price.pucks > 0 && (
-              <span className="credits-pucks" aria-hidden="true">
+              <span className="hone-credits__pucks" aria-hidden="true">
                 {units(price.pucks)}
               </span>
             )}
@@ -523,7 +527,7 @@ type Costs = { surface: Surface; left: number; team: string };
 function Prices({ surface, left, team }: Costs) {
   return priceLists(surface, left, team).map(({ name, prices }) => (
     <Group key={name} name={name} heading="h3">
-      <ul className="credits-prices">
+      <ul className="hone-credits__prices">
         {prices.map((price) => (
           <PriceRow key={price.id} price={price} />
         ))}
@@ -642,20 +646,22 @@ function Takes({
             </Button>
           }
         >
-          <ul className="credits-takes">
+          <ul className="hone-credits__takes">
             {takes.map((event) => {
               const { name, credits } = features[kindOf(event)];
               const day = dayLabel(event.startsAt);
               return (
-                <li className="credits-take" key={event.id}>
-                  <span className="credits-frame">{signs[kindOf(event)]}</span>
+                <li className="hone-credits__take" key={event.id}>
+                  <span className="hone-credits__frame">
+                    {signs[kindOf(event)]}
+                  </span>
                   <div>
                     <b>{name}</b>
                     <small>{day}</small>
                   </div>
                   <button
                     type="button"
-                    className="credits-ticket"
+                    className="hone-credits__ticket"
                     aria-haspopup="dialog"
                     aria-label={`Analyze ${name}, ${day}, ${credits} credits`}
                     disabled={!!asked}
@@ -670,7 +676,7 @@ function Takes({
           </ul>
         </Group>
       ) : (
-        <div className="credits-all">
+        <div className="hone-credits__all">
           <Prices {...costs} />
         </div>
       )}
@@ -710,7 +716,7 @@ function Day({ at }: { at: number }) {
   const of = (type: string) =>
     parts.formatToParts(at * 1000).find((part) => part.type === type)?.value;
   return (
-    <span className="credits-day">
+    <span className="hone-credits__day">
       <b>{of("day")}</b>
       <small>{of("weekday")}</small>
     </span>
@@ -719,13 +725,16 @@ function Day({ at }: { at: number }) {
 
 function Rows({ entries, label }: { entries: CreditEntry[]; label: string }) {
   return (
-    <ul className="credits-rows" aria-label={label}>
+    <ul className="hone-credits__rows" aria-label={label}>
       {entries.map((entry) => {
         const { name, meta, amount, state } = entryView(entry);
         return (
           <li key={entry.id}>
             <Day at={entry.at} />
-            <span className="credits-sign">
+            <span
+              className="hone-credits__sign"
+              data-extra={!entry.feature || undefined}
+            >
               {entry.feature ? signs[entry.feature] : icon(Coins)}
             </span>
             <span>
@@ -783,8 +792,8 @@ function Month({
       : kindsOf(entries, first.summary.used, first.balance.included)
     : [];
   return (
-    <div className="credits-month">
-      <div className="credits-months">
+    <div className="hone-credits__month">
+      <div className="hone-credits__months">
         <Button
           ref={older}
           aria-label="Month before"
@@ -807,19 +816,19 @@ function Month({
         </Button>
       </div>
       <LineChange id={month} label={name}>
-        <div className="credits-turn">
+        <div className="hone-credits__turn">
           {query.isError ? (
             <Failure error={query.error} retry={() => void query.refetch()} />
           ) : !first ? (
             <Pending />
           ) : entries.length === 0 ? (
-            <div className="credits-none">
+            <div className="hone-credits__none">
               <Poster lines={["No activity"]} cap={0.12} />
             </div>
           ) : (
             <>
               {kinds.length > 0 && (
-                <ul className="credits-kinds">
+                <ul className="hone-credits__kinds">
                   {kinds.map(({ id, used, share: part }) => (
                     <li key={id}>
                       {signs[id]}
@@ -833,7 +842,7 @@ function Month({
               <Rows entries={entries} label={name} />
               {query.hasNextPage && (
                 <Button
-                  className="credits-more"
+                  className="hone-credits__more"
                   disabled={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
                 >
@@ -849,6 +858,24 @@ function Month({
 }
 
 /* ---------- The page ---------- */
+/** Credits is a loud page, though its address is one of Settings, which are calm. The page's
+ * look is written again when a team loads, so the volume is held while Credits stands. */
+function useLoudPage() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const hold = () => {
+      if (root.dataset.volume !== "loud") root.dataset.volume = "loud";
+    };
+    hold();
+    const watch = new MutationObserver(hold);
+    watch.observe(root, { attributes: true, attributeFilter: ["data-volume"] });
+    return () => {
+      watch.disconnect();
+      followVolume(internalPath(new URL(location.href)));
+    };
+  }, []);
+}
+
 export function Credits({
   teams,
   select,
@@ -856,6 +883,7 @@ export function Credits({
 }: Scope & { teams: CreditTeam[]; select?: (team: string) => void }) {
   const team = teams.find(({ id }) => id === scope.team);
   const query = useStatement(scope);
+  useLoudPage();
   const light = useLight();
   const prices = useLayer("credit-prices");
   const history = useLayer("credit-history");
@@ -913,8 +941,8 @@ export function Credits({
       bare
     >
       <Styles href={styles} />
-      <div className="credits" data-kept={!plus || undefined}>
-        <div className="credits-wipe" ref={wipe}>
+      <div className="hone-credits" data-kept={!plus || undefined}>
+        <div className="hone-credits__wipe" ref={wipe}>
           {statement ? (
             <Balance
               paint={paint}
@@ -924,22 +952,39 @@ export function Credits({
               balance={statement.balance}
             />
           ) : (
-            <header className="credits-band">
-              <div className="credits-left" {...paintProps(paint)}>
-                <p className="credits-name" data-plus={plus || undefined}>
+            <header className="hone-credits__band">
+              <div className="hone-credits__left" {...paintProps(paint)}>
+                <p className="hone-credits__name" data-plus={plus || undefined}>
                   {plus && (
-                    <span className="credits-mark">
+                    <span className="hone-credits__mark" {...paintProps(MARK)}>
                       <HoneMark plus size={30} />
                     </span>
                   )}
-                  <b>Credits</b>
+                  <b>
+                    {plus
+                      ? scope.surface === "gameday"
+                        ? "Team credits"
+                        : "Credits"
+                      : team.name}
+                  </b>
                 </p>
+                {!query.isError && (
+                  <div className="hone-credits__wait" aria-hidden="true">
+                    <p className="hone-credits__big">0</p>
+                    <div className="hone-credits__tank" />
+                    <ul className="hone-credits__key">
+                      <li>
+                        <b>0</b>0
+                      </li>
+                    </ul>
+                  </div>
+                )}
               </div>
             </header>
           )}
         </div>
         {query.isError && statement && (
-          <p className="credits-lost" role="alert">
+          <p className="hone-credits__lost" role="alert">
             <TriangleAlert aria-hidden="true" />
             <span>Last updated {clock(query.dataUpdatedAt / 1000)}</span>
             <button
@@ -964,7 +1009,7 @@ export function Credits({
             )
           ) : (
             <Fragment key={scope.team}>
-              <div className="credits-main">
+              <div className="hone-credits__main">
                 {plus && (
                   <Takes
                     scope={scope}
@@ -974,7 +1019,7 @@ export function Credits({
                     open={prices.show}
                   />
                 )}
-                <div className="credits-recent">
+                <div className="hone-credits__recent">
                   <Group
                     name={now}
                     action={
@@ -995,7 +1040,7 @@ export function Credits({
                   </Group>
                 </div>
                 {others.length > 0 && (
-                  <ul className="credits-others">
+                  <ul className="hone-credits__others">
                     {others.map(({ team: other, left }) => (
                       <li key={other.id}>
                         <button
@@ -1012,7 +1057,7 @@ export function Credits({
                   </ul>
                 )}
               </div>
-              <section className="credits-pane" aria-label="History">
+              <section className="hone-credits__pane" aria-label="History">
                 <Month scope={scope} statement={statement} heading="h2" />
               </section>
             </Fragment>
@@ -1023,7 +1068,7 @@ export function Credits({
         <Task
           title="All costs"
           paint="snow"
-          className="credits-layer"
+          className="hone-credits__layer"
           onClose={prices.close}
         >
           <Prices {...costs} />
@@ -1033,7 +1078,7 @@ export function Credits({
         <Sheet
           title="History"
           paint="snow"
-          className="credits-layer"
+          className="hone-credits__layer"
           onClose={history.close}
         >
           <Month scope={scope} statement={statement} heading="h3" />
