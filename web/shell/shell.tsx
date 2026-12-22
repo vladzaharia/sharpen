@@ -19,6 +19,7 @@ import type { Entry } from "../../src/shell/directory";
 import type { Job } from "../../src/shell/jobs";
 import type { Level } from "../../src/shell/level";
 import { type Bar as Places, placeOf } from "../../src/shell/places";
+import { PageBacks, usePageBacks } from "./back";
 import { Bar, type BarPlace, Slats } from "./bar";
 import { Everything, placeAt, useEverything } from "./everything";
 import { FrameContext } from "./frame";
@@ -173,7 +174,8 @@ export function Shell({
   };
 
   // A place of the bar has a way back only for somebody a link in another page brought there.
-  const noBack = open || (isFront && !followed);
+  const own = usePageBacks();
+  const noBack = open || (isFront && !followed && !own.step);
   const arrivals = useArrivals(root, main, () => setSaid(""), setSaid);
   const name = useCallback(
     (title: string) => {
@@ -274,10 +276,11 @@ export function Shell({
               back={
                 noBack
                   ? undefined
-                  : () =>
+                  : (own.step ??
+                    (() =>
                       router.history.canGoBack()
                         ? router.history.back()
-                        : void router.navigate(placeAt(router, bar.next))
+                        : void router.navigate(placeAt(router, bar.next))))
               }
               home={bar.next}
               hrefOf={hrefOf}
@@ -329,7 +332,9 @@ export function Shell({
                   (router.history as ShellHistory).follow();
               }}
             >
-              {children}
+              <PageBacks.Provider value={own.register}>
+                {children}
+              </PageBacks.Provider>
             </main>
             {lit && three && wing === "beside" && !calm && (
               <span
@@ -370,7 +375,8 @@ function placeInBar(
   here: Entry | undefined,
 ): BarPlace | undefined {
   if (front(pathname) === front(next)) return "next";
-  if (here?.id === main.id) return "main";
+  // Some places are the main page in a mode, as all events are of the calendar.
+  if (here && front(here.to) === front(main.to)) return "main";
   if (training && here?.group === "training") return "training";
 }
 

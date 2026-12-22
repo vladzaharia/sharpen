@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   accountTrigger,
+  appSwitch,
   openAccount,
   openTeams,
 } from "../account-controls.mjs";
@@ -18,6 +19,11 @@ import {
   whileTabLoads,
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
+
+const places = (page) => page.getByRole("navigation", { name: "Places" });
+
+/** The number on the plate of the account button is part of its name. */
+const accountName = (page) => accountTrigger(page).getAttribute("aria-label");
 
 async function switchClub(browser, origin, output) {
   const context = await browser.newContext({
@@ -117,31 +123,28 @@ async function switchClub(browser, origin, output) {
   await page.goto(`${playerUrl(origin, "/games/g1")}&team=t1&game=g1`, {
     waitUntil: "domcontentloaded",
   });
-  const app = page.getByRole("main", { name: "Stride" });
+  const app = page.getByRole("main");
   await app.getByRole("status").filter({ hasText: "Loading" }).waitFor();
-  assert.equal(await app.locator("a[href], button, .jersey-disc").count(), 0);
-  const header = page.locator(".app-header");
-  const height = (await header.boundingBox()).height;
+  assert.equal(await app.locator("a[href], button").count(), 0);
+  const header = page.getByRole("banner");
+  // Before access is read the first frame stands where the header will.
+  const height = (
+    await page.locator(".first-frame .shell-header").boundingBox()
+  ).height;
   access.resolve();
 
   // With the matchup known but the registration outstanding, expose no
   // provisional controls in the space for a player's spot or club picker.
   await page.locator(".pgame .game-hero").waitFor();
   await page.evaluate(() => document.fonts.ready);
-  assert.equal(
-    await page
-      .locator(".pgame .player-place, .server-switch, .header-team")
-      .count(),
-    0,
-  );
+  assert.equal(await page.locator(".pgame .player-place").count(), 0);
   const positions = () =>
-    header
-      .locator(".app-wordmark, .app-identity button")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => node.getBoundingClientRect().toJSON()),
-      );
+    Promise.all(
+      [appSwitch(page), accountTrigger(page)].map((control) =>
+        control.boundingBox(),
+      ),
+    );
   const before = await positions();
-  assert.equal(before.length, 2);
   identity.resolve();
   const trigger = accountTrigger(page);
   await header.getByRole("link", { name: "Rally" }).waitFor();
@@ -153,20 +156,14 @@ async function switchClub(browser, origin, output) {
     before,
     "The shortcuts keep their positions",
   );
-  for (const text of [
-    header.locator(".app-wordmark > strong"),
-    header.locator(".header-team > span:not(.crest)"),
-  ])
-    assert.ok(
-      await text.evaluate(
-        (node) =>
-          getComputedStyle(node).clipPath === "none" &&
-          node.clientWidth > 1 &&
-          node.scrollWidth <= node.clientWidth + 1,
-      ),
-      "Both Stride and club name fit at 390px with the two shortcuts",
-    );
-  assert.ok(await header.locator(".header-team .crest").isVisible());
+  // A phone shows the app by its mark, which names it, and the club in words.
+  assert.ok(await appSwitch(page).locator("img").isVisible());
+  const club = header.getByText("Blue Team", { exact: true });
+  await club.waitFor();
+  assert.ok(
+    await club.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+    "The club name fits at 390px beside the two shortcuts",
+  );
   const controls = await header
     .locator("button, a")
     .evaluateAll((nodes) =>
@@ -205,35 +202,16 @@ async function switchClub(browser, origin, output) {
   await page.keyboard.press("Enter");
   await page.waitForURL(`${origin}/apps/player?guild=${other}`);
   await page
-    .getByRole("heading", { level: 1, name: "Surge vs Rapids" })
+    .getByRole("heading", { level: 2, name: "Surge vs Rapids" })
     .waitFor();
   await page.locator(".player-place").getByText("Kim Moreno").waitFor();
-  assert.equal(
-    await page.locator(".app-identity .jersey-disc").textContent(),
-    "00",
-  );
-  assert.equal(
-    await page.locator(".header-team > span:not(.crest)").textContent(),
-    "Surge",
-  );
+  assert.match(await accountName(page), / 00$/);
+  await header.getByText("Surge", { exact: true }).waitFor();
   assert.equal(
     await page.evaluate(() => localStorage.getItem("sharpen-server")),
     other,
   );
-  assert.equal(
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Sharpening" })
-      .count(),
-    0,
-  );
-  assert.equal(
-    await page
-      .locator(".player-page")
-      .getByText("Kim Lee", { exact: true })
-      .count(),
-    0,
-  );
+  assert.equal(await app.getByText("Kim Lee", { exact: true }).count(), 0);
   assert.ok(
     reads.length >= 2 &&
       reads.every(
@@ -242,6 +220,10 @@ async function switchClub(browser, origin, output) {
       ),
     JSON.stringify(reads),
   );
+  // This club has no sharpening, so it is no place either.
+  await places(page).getByRole("button", { name: "Everything" }).click();
+  await page.getByRole("link", { name: "All games" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "My skates" }).count(), 0);
   await context.close();
 }
 
@@ -307,7 +289,8 @@ async function teamShortcuts(browser, origin, output) {
       `Server, team, availability, cutoff and goalie icons line up at ${percent}%`,
     );
   }
-  assert.equal(await accountTrigger(page).locator(".jersey-disc").count(), 0);
+  // Across all teams there is no one number to wear.
+  assert.doesNotMatch(await accountName(page), /\d/);
   assert.deepEqual(reads, []);
   await panel
     .getByRole("button", { name: "Switch team, All teams" })
@@ -318,9 +301,9 @@ async function teamShortcuts(browser, origin, output) {
     page.getByRole("radio", { name: "Purple Team" }).click(),
   ]);
   await panel.waitFor({ state: "hidden" });
-  await accountTrigger(page).getByRole("img", { name: "Jersey 00" }).waitFor();
+  await accountTrigger(page).and(page.locator('[aria-label$=" 00"]')).waitFor();
   await page.reload();
-  await page.locator(".header-team").getByText("Purple Team").waitFor();
+  await page.getByRole("banner").getByText("Purple Team").waitFor();
   await openAccount(page);
   assert.deepEqual([...new Set(reads)], ["t2"]);
   await panel
@@ -400,7 +383,7 @@ async function pendingTabs(browser, origin) {
     ],
     // Request public listings explicitly. An implicit opening mode waits for
     // the personal schedule before deciding whether the week is empty.
-    ["/schedule", "&mode=all", "Games", '.calendar-events[aria-busy="false"]'],
+    ["/schedule", "&mode=all", /^Next/, '.calendar-events[aria-busy="false"]'],
   ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -425,7 +408,7 @@ async function pendingTabs(browser, origin) {
     ]);
     if (from === "/schedule") {
       // A first rink listing must not hide the app and drop keyboard focus.
-      const current = page.locator(".app-nav [aria-current=page]");
+      const current = places(page).locator("[aria-current=page]");
       await current.focus();
       ice.resolve();
       await page.locator('[data-calendar-key^="ice-"]').first().waitFor();
@@ -490,31 +473,50 @@ export default async function ({ browser, origin, output }) {
       route.fulfill({ json: { ...home, csrf: "csrf", guildId } }),
     );
     await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    const dock = page.locator(".app-nav");
-    const header = page.locator(".app-header");
+    const dock = places(page);
+    const header = page.getByRole("banner");
+    // Beside the page a group may be shut. Its own name opens it.
+    const reach = async (name) => {
+      const link = dock.getByRole("link", { name, includeHidden: true });
+      const fold = dock
+        .locator("section")
+        .filter({ has: page.getByRole("link", { name, includeHidden: true }) })
+        .first()
+        .getByRole("button", { expanded: false });
+      if (await fold.count()) await fold.click();
+      await link.first().waitFor();
+      return link.first();
+    };
     const ice = page.locator(".player-ice");
     await ice
       .getByRole("button", { name: "Running late", exact: true })
       .waitFor();
-    await header.locator(".app-identity .jersey-disc").waitFor();
+    await accountTrigger(page)
+      .and(page.locator(`[aria-label$=" ${numeral}"]`))
+      .waitFor();
     await settle(page);
-    assert.equal(
-      await header.locator(".app-identity .jersey-disc").textContent(),
-      numeral,
-    );
     // A published slot puts the rink diagram in place of a second jersey.
     assert.equal(await ice.locator(".jersey-disc").count(), 0);
     assert.equal(await header.getByRole("link", { name: "Rally" }).count(), 0);
-    assert.deepEqual(await dock.getByRole("link").allTextContents(), [
-      "Home",
-      "Calendar",
-      "Games",
-      "Hone",
-      "Settings",
-    ]);
+    // The bar holds four places on a phone. Wider, the pane lists every place.
+    if (width < 768) {
+      const words = await dock.locator("a, button").allTextContents();
+      assert.equal(words.length, 4, words.join());
+      assert.match(words.join(), /^Next.*,Calendar,.+,Everything$/);
+    } else
+      for (const name of [/^Next/, "Calendar", "All games", "All settings"])
+        await reach(name);
     const screen = await page.locator(".game-hero").boundingBox();
-    assert.equal(screen.x, 0);
-    assert.equal(screen.width, width);
+    // The game spans all the room of the page: the whole screen, or all beside the pane.
+    const room = await page.locator("main").boundingBox();
+    assert.equal(screen.x, room.x);
+    assert.equal(screen.width, room.width);
+    assert.equal(room.x + room.width, width);
+    assert.equal(
+      room.x,
+      width < 768 ? 0 : (await dock.boundingBox()).width,
+      "Nothing but the pane stands beside the page",
+    );
     assert.equal(
       await page.locator(".game-hero .sport-detail").textContent(),
       "In 38 min",
@@ -544,7 +546,7 @@ export default async function ({ browser, origin, output }) {
     if (width === 820)
       await page.locator(".player-ask .calendar-visitor").first().waitFor();
     const bottom =
-      width >= 1024 ? page.viewportSize().height : (await dock.boundingBox()).y;
+      width >= 768 ? page.viewportSize().height : (await dock.boundingBox()).y;
     for (const controls of [
       ice.locator(".answer-control"),
       ...(width >= 390 ? [page.locator(".player-ask .player-pair")] : []),
@@ -555,20 +557,19 @@ export default async function ({ browser, origin, output }) {
         `Visible decisions at ${width}, bottom ${bounds.y + bounds.height} above ${bottom}`,
       );
     }
-    const launch = header.getByRole("link", {
-      name: "Stride, Switch apps",
-      exact: true,
-    });
-    for (const trigger of [
-      launch,
-      dock.getByRole("link", { name: "Settings" }),
-      header.getByRole("button", {
-        name: `My account Jersey ${numeral}`,
-        exact: true,
-      }),
-    ]) {
+    const launch = appSwitch(page);
+    const everything =
+      width < 768
+        ? dock.getByRole("button", { name: "Everything" })
+        : await reach("All settings");
+    for (const trigger of [launch, everything, accountTrigger(page)]) {
       const box = await trigger.boundingBox();
-      assert.ok(box.width >= 44 && box.height >= 44);
+      // At a desk with a pointer the pane's rows are tighter than a touch target.
+      const height = trigger === everything && width >= 1100 ? 38 : 44;
+      assert.ok(
+        box.width >= 44 && box.height >= height,
+        `Target at ${width}: ${trigger} is ${box.width}x${box.height}`,
+      );
     }
     // The Home refresh reads the server clock as the page clock advances.
     home.now = PINNED_NOW + 60;
@@ -584,12 +585,31 @@ export default async function ({ browser, origin, output }) {
       for (const percent of [100, 200]) {
         await setTextScale(page, percent);
         await settle(page);
-        const rows = await dock
-          .getByRole("link")
-          .evaluateAll((links) =>
-            links.map((link) => link.getBoundingClientRect().top),
-          );
-        assert.equal(new Set(rows).size, percent === 100 ? 1 : 2);
+        // Larger text never clips a word of the bar or pushes a place away.
+        const places = await dock.locator("a, button").evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            const word = node.lastElementChild.matches(".sr-only")
+              ? node.lastElementChild.previousElementSibling
+              : node.lastElementChild;
+            return {
+              word: word.textContent,
+              cut: word.scrollWidth > word.clientWidth + 1,
+              fits:
+                box.left >= 0 &&
+                box.right <= innerWidth &&
+                box.bottom <= innerHeight &&
+                box.width >= 44 &&
+                box.height >= 44,
+            };
+          }),
+        );
+        await page.screenshot({ path: `${output}/player-bar-${percent}.png` });
+        assert.deepEqual(
+          places.filter(({ cut, fits }) => cut || !fits),
+          [],
+          `Places at ${percent}%`,
+        );
       }
       await setTextScale(page, null);
       home.hero.lineup = null;
@@ -615,27 +635,15 @@ export default async function ({ browser, origin, output }) {
         .waitFor();
     }
     if (width === 390) {
-      const skip = page.getByRole("link", {
-        name: "Skip to content",
-        exact: true,
+      const skip = page.getByRole("button", {
+        name: /^Skip to (next|page)$/,
       });
       await skip.focus();
       await page.keyboard.press("Enter");
-      const content = page.locator(".app-page:focus");
-      await content.waitFor();
-      assert.ok(
-        await content.evaluate((region) => {
-          const style = getComputedStyle(region);
-          return (
-            style.outlineStyle !== "none" &&
-            parseFloat(style.outlineOffset) <= -parseFloat(style.outlineWidth)
-          );
-        }),
-        "Skip to content draws a full ring inside the page",
-      );
+      await page.locator("main h1:focus").waitFor();
       await page.keyboard.press("Tab");
       assert.ok(
-        await page.locator(".app-page :focus-visible").count(),
+        await page.locator("main :focus-visible").count(),
         "Tab after Skip reaches the page, past both bars",
       );
       const late = ice.getByRole("button", { name: "Running late" });

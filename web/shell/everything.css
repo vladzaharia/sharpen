@@ -291,6 +291,12 @@
     border-block-start: 0;
     border-block-end: 1px solid var(--rule);
   }
+  .shell-everything[data-view="page"][data-finding]
+    .shell-everything__group:first-child
+    li:first-child
+    > .shell-everything__row {
+    border-block-start: 1px solid var(--rule);
+  }
   .shell-everything[data-view="page"][data-finding] .shell-everything__row {
     grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr) auto;
   }

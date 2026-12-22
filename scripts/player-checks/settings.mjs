@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { toPlace } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import { settingsIndex } from "../mobile-browser-fixture.mjs";
 import {
@@ -145,30 +146,8 @@ async function checkSections(page, payload) {
     assert.equal(await button(page, label).count(), 0);
   assert.equal(await dutyTeam(page).count(), payload.teams.length > 1 ? 1 : 0);
   const headings = page.locator(".app-preferences h2");
-  const nav = await settingsIndex(page);
-  if (nav) {
-    const links = nav.getByRole("button");
-    for (const link of [links.last(), links.first()]) {
-      await link.press("Enter");
-      await page
-        .getByRole("heading", { name: await link.textContent(), exact: true })
-        .and(page.locator(":focus"))
-        .waitFor();
-      await link.and(nav.locator('[aria-current="location"]')).waitFor();
-      assert.ok(
-        await link.evaluate((el) => {
-          const page = el.closest(".app-page").getBoundingClientRect();
-          const box = el.getBoundingClientRect();
-          return box.top >= page.top && box.bottom <= page.bottom + 1;
-        }),
-        "The active section is visible above the app navigation",
-      );
-    }
-    await page
-      .locator(".app-page")
-      .evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
-    return;
-  }
+  // The frame leaves an old page no room for a list of its own: the menu is it.
+  assert.equal(await settingsIndex(page), null);
   const jump = button(page, "Settings sections");
   const menu = page.getByRole("menu", { name: "Settings sections" });
   const choices = menu.getByRole("menuitem");
@@ -191,9 +170,7 @@ async function checkSections(page, payload) {
   await jump.click();
   await menu.getByRole("menuitem", { name: "Trips" }).click();
   await headings.first().and(page.locator(":focus")).waitFor();
-  await page
-    .locator(".app-page")
-    .evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
 }
 
 async function selectRank(page, position, rank) {
@@ -210,41 +187,33 @@ async function responsiveSections(browser, origin) {
   const { page, context, state } = await open(browser, origin, 820, data);
   try {
     await page.goto(`${playerUrl(origin, "/settings")}&tab=subs`);
-    const nav = page.getByRole("navigation", { name: "Settings sections" });
     const jump = button(page, "Settings sections");
-    const focused = (el) => el.and(page.locator(":focus")).waitFor();
-    // Multiple headings share the last scroll position on a tall tablet.
-    await button(nav, "Jump to Sign-in methods").waitFor();
-    await focused(page.getByRole("heading", { name: "Sub requests" }));
-    await button(nav, "Jump to Sub requests")
-      .and(nav.locator('[aria-current="location"]'))
-      .waitFor();
-    assert.equal(await button(nav, "Jump to Sub positions").count(), 0);
-    await button(nav, "Jump to Trips").focus();
-    await setTextScale(page, 200);
-    await focused(jump);
-    await jump.press("Enter");
     const menu = page.getByRole("menu", { name: "Settings sections" });
-    await focused(menu.getByRole("menuitem").first());
-    await setTextScale(page, null);
-    await menu.waitFor({ state: "hidden" });
-    await nav.locator("button:focus").waitFor();
+    const heading = (name) => page.getByRole("heading", { name, exact: true });
+    const focused = (name) =>
+      heading(name).and(page.locator(":focus")).waitFor();
+    await focused("Sub requests");
+    // The frame's side column leaves an old page no room for a list of its own.
     await page.setViewportSize({ width: 980, height: 420 });
-    const last = nav.getByRole("button").last();
-    await last.click();
-    await focused(page.getByRole("heading", { name: "Sign-in methods" }));
-    await last.and(nav.locator('[aria-current="location"]')).waitFor();
+    await jump.press("Enter");
+    await menu
+      .getByRole("menuitem")
+      .first()
+      .and(page.locator(":focus"))
+      .waitFor();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await focused("Sign-in methods");
     const link = page.url();
     assert.equal(new URL(link).searchParams.get("tab"), "sign-in-methods");
     await page.goBack();
-    await focused(page.getByRole("heading", { name: "Sub requests" }));
+    await focused("Sub requests");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "subs");
     await page.goForward();
-    await focused(page.getByRole("heading", { name: "Sign-in methods" }));
+    await focused("Sign-in methods");
     assert.equal(page.url(), link);
     await page.setViewportSize({ width: 390, height: 844 });
     await jump.waitFor();
-    assert.equal(await nav.count(), 0);
     assert.equal(state.actions.length, 0);
   } finally {
     await context.close();
@@ -267,18 +236,14 @@ export default async function ({ browser, origin, output }) {
       await page.evaluate(() => document.fonts.ready);
       assert.ok(
         await requests.evaluate((heading) => {
-          const frame = heading.closest(".app");
-          const bar = frame
-            .querySelector(".app-header")
-            .getBoundingClientRect();
-          const rect = heading.getBoundingClientRect();
-          return (
-            frame.scrollTop === 0 &&
-            rect.top >= bar.bottom &&
-            rect.top < innerHeight / 2
+          const box = heading.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
           );
+          return box.top >= 0 && box.top < innerHeight / 2 && hit === heading;
         }),
-        "The target is clear of the fixed app header",
+        "The target is in view and nothing covers it",
       );
       await page
         .getByText(/will see your availability if you share it/)
@@ -438,8 +403,16 @@ export default async function ({ browser, origin, output }) {
     await settled(page);
     await noOverflow(page, "settings at 150%");
     await page.screenshot({ path: `${output}/settings-large-320.png` });
-    const profile = page.locator('.app-nav [aria-current="page"]');
-    assert.equal(await profile.textContent(), "Settings");
+    // On a phone the places behind Everything say where the person stands.
+    const everything = page.getByRole("button", {
+      name: "Everything",
+      exact: true,
+    });
+    await everything.click();
+    const here = page.getByRole("link", { name: "All settings", exact: true });
+    assert.equal(await here.getAttribute("aria-current"), "page");
+    await page.keyboard.press("Escape");
+    await here.waitFor({ state: "hidden" });
     assert.ok(
       await page.getByRole("switch").evaluateAll((nodes) =>
         nodes.every((node) => {
@@ -880,7 +853,7 @@ async function emptyPreferences(browser, origin) {
     await page
       .getByRole("heading", { name: "Calendar", exact: true })
       .waitFor();
-    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await toPlace(page, "All settings");
     await dutyTeam(page).getByText("Purple Team").waitFor();
   } finally {
     await context.close();

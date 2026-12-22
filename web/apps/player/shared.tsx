@@ -303,7 +303,7 @@ const DUTY_ICONS: Record<Duty, LucideIcon> = {
   laundry: WashingMachine,
   scorekeeper: ClipboardList,
 };
-const knownDuty = (duty: string): duty is Duty =>
+export const knownDuty = (duty: string): duty is Duty =>
   Object.hasOwn(DUTY_NAMES, duty);
 
 export const dutyWords = (duty: string) =>

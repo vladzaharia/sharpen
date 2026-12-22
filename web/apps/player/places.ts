@@ -19,9 +19,9 @@ type Sign =
   | `plate:${string}`
   | "glyph:goalie-mask"
   | `icon:${
+      | "beer"
       | "bell"
       | "book-open"
-      | "calendar-clock"
       | "calendar-days"
       | "chart-column"
       | "clipboard-list"
@@ -32,13 +32,13 @@ type Sign =
       | "ice-skate"
       | "key-round"
       | "layers"
-      | "list-checks"
       | "map"
       | "map-pin"
       | "package"
       | "route"
       | "sliders-horizontal"
       | "swords"
+      | "ticket"
       | "trophy"
       | "user-round"
       | "users"}`;
@@ -58,6 +58,10 @@ export type StrideSnapshot = {
   /** The team whose training opens. */
   trainingTeam?: string;
   games: PlayerGameRow[];
+  /** What the read of the home page says about a place. */
+  facts?: { week?: string; result?: string; duty?: string };
+  /** Where this person plays. */
+  position?: string;
   /** The day of a game, as the pages say it. */
   when(row: PlayerGameRow): string;
   /** An address on this server. */
@@ -93,7 +97,17 @@ export function stridePlaces(
     name: string,
     to: string,
     words: string,
-  ) => entries.push({ id: `${group} ${name}`, group, sign, name, to, words });
+    fact?: string,
+  ) =>
+    entries.push({
+      id: `${group} ${name}`,
+      group,
+      sign,
+      name,
+      to,
+      words,
+      ...(fact && { fact: { text: fact } }),
+    });
 
   for (const row of now.games)
     entries.push({
@@ -111,6 +125,7 @@ export function stridePlaces(
     "Calendar",
     link(playerPaths.schedule),
     "schedule agenda month plans events",
+    now.facts?.week,
   );
   if (now.team) {
     const games = (segment?: string) => link(playerPaths.games, { segment });
@@ -127,6 +142,7 @@ export function stridePlaces(
       "Results",
       games("results"),
       "scores past season",
+      now.facts?.result,
     );
     add(
       "games",
@@ -151,14 +167,16 @@ export function stridePlaces(
     MY_PROFILE,
     link(playerPaths.profile),
     "number positions phone record jersey sweater",
+    now.position,
   );
   if (now.rostered)
     add(
       "team",
-      "icon:list-checks",
+      "icon:beer",
       "Duties",
       settings("duties"),
       "beer water pucks snacks laundry",
+      now.facts?.duty,
     );
 
   if (now.sharpening)
@@ -195,7 +213,7 @@ export function stridePlaces(
     const plus = level === "plus";
     const hone = (section?: string) =>
       link(playerPaths.hone, { team: trainingTeam, section });
-    add("training", "icon:layers", "Overview", hone(), "practice drills plan");
+    add("training", "icon:route", "Overview", hone(), "practice drills plan");
     if (plus) {
       add("training", "icon:film", "Reviews", hone("findings"), "film clips");
       add(
@@ -205,17 +223,11 @@ export function stridePlaces(
         hone("coaching"),
         "coach notes",
       );
-      add(
-        "training",
-        "icon:calendar-clock",
-        "Open ice",
-        hone("ice"),
-        "skate sessions",
-      );
+      add("training", "icon:ticket", "Open ice", hone("ice"), "skate sessions");
     }
     add(
       "training",
-      "icon:route",
+      "icon:layers",
       TRAINING_TITLES.onice,
       hone("onice"),
       "drills practice skating",
@@ -302,7 +314,7 @@ export function strideBar(
       ? {
           id: "training",
           group: "training" as const,
-          sign: "icon:layers" as const,
+          sign: "icon:route" as const,
           name: "Overview",
           to: link(playerPaths.hone),
         }
