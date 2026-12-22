@@ -133,8 +133,11 @@ const block = (prelude: string, ...parts: string[]) =>
   `${prelude} {\n${indent(parts.join(""))}}\n`;
 const written = "/* Written by scripts/build-tokens.mjs. */\n";
 
+/** Pages without a volume are drawn by tokens-old.css, which gives some of the
+ * same names other meanings. No weight, so a volume on the root still wins. */
+const root = ":root:where([data-volume])";
 const volumeSelector: Record<Volume, string[]> = {
-  loud: [":root", '[data-volume="loud"]'],
+  loud: [root, '[data-volume="loud"]'],
   working: ['[data-volume="working"]'],
   calm: ['[data-volume="calm"]'],
 };
@@ -249,7 +252,7 @@ export function tokenStyles() {
   return `${written}${block(
     "@layer tokens",
     [
-      rule(":root", {
+      rule(root, {
         "color-scheme": "dark",
         ...Object.fromEntries(
           names(colors).map((name) => [
@@ -286,7 +289,7 @@ export function tokenStyles() {
       block(
         "@supports (animation-timing-function: linear(0, 1))",
         rule(
-          ":root",
+          root,
           spring(
             (name) =>
               `linear(\n    ${sampleSpring(name)
@@ -295,10 +298,10 @@ export function tokenStyles() {
           ),
         ),
       ),
-      block(`@media ${media.side}`, rule(":root", layout(side))),
+      block(`@media ${media.side}`, rule(root, layout(side))),
       block(
         `@media ${media.three}`,
-        rule(":root", {
+        rule(root, {
           ...layout(three),
           "--lean": "calc(100dvh * var(--tan))",
           "--pad-r": `calc(var(--lean) + ${px(clear)})`,
