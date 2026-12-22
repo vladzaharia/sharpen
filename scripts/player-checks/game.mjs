@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
-  assertDuty,
   game,
   guildId,
   lateShown,

@@ -5,7 +5,6 @@ import { useRemembered } from "../../../shell/memory";
 import { useWorkspace } from "../../../workspace";
 import { AnswersContext, withWaiting } from "../answers";
 import type {
-  IceSession,
   PlayerGameRow,
   PlayerHome,
   PlayerMe,
