@@ -9,7 +9,7 @@ export const examples = [
       "Install lucide-react as a direct dependency for the reset icon. Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
     api: {
       Button:
-        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
+        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. Set size="big" for the main action of a block and wide to fill its width. Set blocked to the reason it cannot be used: it keeps its label and focus, and a press says the reason. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
       IconButton: "Add a label to Button props and mark the icon decorative.",
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",
@@ -19,6 +19,7 @@ export const examples = [
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },
     types: {
+      Blockable: "Adds blocked, the reason a control cannot be used now.",
       Tone: "Use neutral, success, warning or error. Reserve success for completed work.",
     },
   },
@@ -112,19 +113,6 @@ export const examples = [
       SwitchMessage: "Supply tone, text, action and onAction.",
       SwitchHalf:
         "Supply id, name and value. Optional: sign, pending and blocked.",
-    },
-  },
-  {
-    id: "find-subs",
-    title: "Find subs",
-    file: "FindSubs.tsx",
-    usage:
-      "Search by name and combine filters. Arrow keys move between positions and Space toggles one. Clear the search without changing the filters.",
-    api: {
-      SearchField:
-        "Use label and native search props. The clear button and Escape clear the text, call onChange and keep focus in the field.",
-      Toggle:
-        "Pass a stable label as children. Use pressed or defaultPressed and onPressedChange for an independent on or off action.",
     },
   },
 ] as const satisfies readonly Example[];

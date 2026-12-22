@@ -127,7 +127,7 @@ function Section() {
         await focused.evaluate(
           (node) =>
             node.matches(":focus-visible") &&
-            getComputedStyle(node.parentElement).outlineStyle !== "none",
+            getComputedStyle(node).outlineStyle !== "none",
         ),
       );
       await page.keyboard.press("ArrowLeft");
@@ -467,8 +467,11 @@ await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
 async function checkLayout(tab, name, scale) {
-  const problems = await tab.evaluate((scale) => {
+  const problems = await tab.evaluate(async (scale) => {
     document.documentElement.style.fontSize = scale;
+    // Choices that no longer fit side by side stack in the next frame.
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise((done) => requestAnimationFrame(done));
     const problems = [];
     const all = (selector) => Array.from(document.querySelectorAll(selector));
     const overflow = document.documentElement.scrollWidth - innerWidth;
@@ -485,14 +488,14 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .answer-control__segment",
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .ui-slab__option",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
           `${el.className} overflows its column by ${el.scrollWidth - el.clientWidth}px`,
         );
     }
-    for (const el of all(".rink-slot:is(button), .answer-control__segment")) {
+    for (const el of all(".rink-slot:is(button), .ui-slab__option")) {
       const { width, height } = el.getBoundingClientRect();
       if (width < 44 || height < 44)
         problems.push(`${el.className} too small at ${width}x${height}`);
@@ -563,7 +566,7 @@ try {
       const group = tab.getByRole("radiogroup", { name: "Your answer" });
       await group.getByRole("radio", { name: "Maybe" }).focus();
       await tab.keyboard.press("ArrowRight");
-      const chosen = await group.locator(".is-chosen").textContent();
+      const chosen = await group.locator("[data-on]").textContent();
       if ((chosen ?? "").trim() !== "Out")
         failures.push(`answer: arrow chose "${chosen}"`);
     }

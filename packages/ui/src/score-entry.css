@@ -1,0 +1,318 @@
+@font-face {
+  font-family: "Sharpen Clock Plain";
+  src: url("/fonts/sharpen-clock.woff2") format("woff2");
+  font-display: swap;
+}
+@layer parts {
+  /* A page sets --tall to give it another height. */
+  .ui-score-entry {
+    position: relative;
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+  .ui-score-entry__board {
+    --height: var(--tall, 400px);
+    --split: 50%;
+    --rise: calc(100cqi * var(--tan));
+    --lean: calc(var(--height) * var(--tan) / 2);
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-block-size: var(--height);
+    padding-block: calc(var(--rise) + 14px);
+    overflow: clip;
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .ui-score-entry__paint,
+  .ui-score-entry__line {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    background: var(--block);
+    transition: clip-path var(--time-enter) var(--spring-settle);
+  }
+  .ui-score-entry__paint[data-side="home"] {
+    clip-path: polygon(
+      0 0,
+      calc(var(--split) + var(--lean)) 0,
+      calc(var(--split) - var(--lean)) 100%,
+      0 100%
+    );
+  }
+  .ui-score-entry__paint[data-side="away"] {
+    clip-path: polygon(
+      calc(var(--split) + var(--lean)) 0,
+      100% 0,
+      100% 100%,
+      calc(var(--split) - var(--lean)) 100%
+    );
+  }
+  .ui-score-entry__line {
+    background: var(--danger);
+    clip-path: polygon(
+      calc(var(--split) + var(--lean) - 3.5px) 0,
+      calc(var(--split) + var(--lean) + 3.5px) 0,
+      calc(var(--split) - var(--lean) + 3.5px) 100%,
+      calc(var(--split) - var(--lean) - 3.5px) 100%
+    );
+  }
+  .ui-score-entry__dot {
+    position: absolute;
+    z-index: -1;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    inline-size: min(46cqi, 260px);
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    border: 2px solid var(--snow);
+    border-radius: 50%;
+    opacity: 0.19;
+    transition: translate var(--time-enter) var(--spring-settle);
+  }
+
+  .ui-score-entry__half {
+    --crest: min(26cqi, 132px);
+    --wide: min(30cqi, 176px);
+    --focus: var(--ink);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    padding-inline: 8px;
+    color: var(--ink);
+    transition: translate var(--time-enter) var(--spring-settle);
+  }
+  .ui-score-entry__half[data-side="home"] {
+    translate: calc(var(--lean) * -0.1) calc(var(--rise) * 0.25);
+  }
+  .ui-score-entry__half[data-side="away"] {
+    translate: 0 calc(var(--rise) * -0.25);
+  }
+  .ui-score-entry__crest {
+    transform-origin: 50% 100%;
+    transition: scale var(--time-enter) var(--spring-settle);
+  }
+  .ui-score-entry__crest > * {
+    display: block;
+    inline-size: var(--crest);
+    block-size: var(--crest);
+  }
+  .ui-score-entry__name {
+    max-inline-size: 100%;
+    font: 850 min(1.375rem, 6cqi) / 1 var(--heading);
+    font-stretch: 78%;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+    transform: skewY(var(--cut));
+  }
+  .ui-score-entry__digits {
+    position: relative;
+    display: block;
+    inline-size: var(--wide);
+    margin-block-start: 4px;
+    transform-origin: 50% 0;
+    transition: scale var(--time-enter) var(--spring-settle);
+  }
+  .ui-score-entry__lamps {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    fill: currentColor;
+    opacity: 0.13;
+  }
+  /* In a result a 4 must never read as a 9. */
+  .ui-score-entry[data-static] .ui-score-entry__lamps {
+    opacity: 0.05;
+  }
+  .ui-score-entry__lit {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    font:
+      400 calc(var(--wide) / 0.611) / 1 "Sharpen Clock Plain",
+      var(--heading);
+    letter-spacing: 0;
+  }
+  .ui-score-entry[data-long] .ui-score-entry__lit {
+    font-size: calc(var(--wide) / 1.222);
+  }
+  /* The digits above are its text; it takes the keys, the wheel and the focus. */
+  .ui-score-entry__field {
+    position: absolute;
+    inset: -4px;
+    inline-size: calc(100% + 8px);
+    block-size: calc(100% + 8px);
+    min-block-size: 0;
+    max-inline-size: none;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: transparent;
+    caret-color: transparent;
+    text-align: center;
+    outline-offset: -2px;
+  }
+  .ui-score-entry__field::selection {
+    background: transparent;
+  }
+  .ui-score-entry__by {
+    display: flex;
+    gap: 6px;
+    min-block-size: 52px;
+  }
+  .ui-score-entry__step {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    inline-size: 56px;
+    block-size: 52px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    clip-path: polygon(
+      calc(6px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 6px * var(--lip)) 100%,
+      0 100%
+    );
+    outline-offset: -5px;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: scale var(--time-fade) var(--ease);
+  }
+  .ui-score-entry__step::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--ground);
+    opacity: 0.35;
+  }
+  .ui-score-entry__step > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 3;
+  }
+  @media (min-width: 48em) {
+    .ui-score-entry__board {
+      --height: var(--tall, 500px);
+    }
+  }
+
+  .ui-score-entry__board:where([data-volume="calm"] *) {
+    --height: var(--tall, 250px);
+    padding-block: 16px;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .ui-score-entry__paint:where([data-volume="calm"] *),
+  .ui-score-entry__dot:where([data-volume="calm"] *) {
+    display: none;
+  }
+  .ui-score-entry__line:where([data-volume="calm"] *) {
+    inset-block: 16px;
+    background: var(--rule);
+    clip-path: polygon(
+      calc(var(--split) - 0.5px) 0,
+      calc(var(--split) + 0.5px) 0,
+      calc(var(--split) + 0.5px) 100%,
+      calc(var(--split) - 0.5px) 100%
+    );
+  }
+  .ui-score-entry__half:where([data-volume="calm"] *) {
+    --crest: 52px;
+    --wide: 78px;
+  }
+  .ui-score-entry__name:where([data-volume="calm"] *) {
+    font-size: var(--t-lead);
+  }
+  .ui-score-entry__step:where([data-volume="calm"] *) {
+    block-size: 44px;
+    border-radius: var(--radius);
+    background: var(--raised);
+    clip-path: none;
+  }
+  .ui-score-entry__step:where([data-volume="calm"] *)::before {
+    content: none;
+  }
+
+  .ui-score-entry__step:is(:disabled, [aria-disabled="true"]) {
+    opacity: 0.45;
+  }
+  .ui-score-entry__step:not(:disabled, [aria-disabled="true"]):active {
+    scale: 0.92;
+  }
+  @media (hover: hover) {
+    .ui-score-entry__step:not(:disabled, [aria-disabled="true"]):hover::before {
+      opacity: 0.55;
+    }
+  }
+
+  /* The winner takes the ice, and the room of the buttons. */
+  .ui-score-entry[data-won="home"] > .ui-score-entry__board {
+    --split: 66%;
+    --aside: 8cqi;
+  }
+  .ui-score-entry[data-won="away"] > .ui-score-entry__board {
+    --split: 34%;
+    --aside: -8cqi;
+  }
+  .ui-score-entry[data-won] .ui-score-entry__dot {
+    translate: calc(-50% + 2 * var(--aside)) -50%;
+  }
+  .ui-score-entry[data-won] .ui-score-entry__half[data-side="home"] {
+    translate: var(--aside) calc(var(--rise) * 0.2);
+  }
+  .ui-score-entry[data-won] .ui-score-entry__half[data-side="away"] {
+    translate: var(--aside) calc(var(--rise) * -0.2);
+  }
+  .ui-score-entry[data-won]
+    :is(.ui-score-entry__crest, .ui-score-entry__digits) {
+    scale: 0.62;
+  }
+  .ui-score-entry[data-won="home"]
+    [data-side="home"]
+    > :is(.ui-score-entry__crest, .ui-score-entry__digits),
+  .ui-score-entry[data-won="away"]
+    [data-side="away"]
+    > :is(.ui-score-entry__crest, .ui-score-entry__digits) {
+    scale: 1.23;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-score-entry__paint,
+    .ui-score-entry__line,
+    .ui-score-entry__dot,
+    .ui-score-entry__half,
+    .ui-score-entry__crest,
+    .ui-score-entry__digits,
+    .ui-score-entry__step {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-score-entry__step {
+      border: 1px solid ButtonText;
+      clip-path: none;
+    }
+    .ui-score-entry__line {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}

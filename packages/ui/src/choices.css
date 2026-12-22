@@ -2,8 +2,7 @@
   .ui-choice > input {
     flex: none;
   }
-  .ui-switch > input,
-  .ui-segments > .ui-choice > input {
+  .ui-switch > input {
     position: absolute;
     inset: 0;
     inline-size: 100%;
@@ -175,43 +174,9 @@
     border-radius: var(--radius-control, var(--radius));
     background: var(--raised);
   }
-  .ui-segments {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    padding: 4px;
-    gap: var(--space-xs);
-    background: var(--raised);
-    border-radius: calc(var(--radius-control) + 4px);
-  }
-  .ui-segments > .ui-choice {
-    position: relative;
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: var(--control-padding);
-    border: 1px solid transparent;
-    border-radius: var(--radius-control);
-    font-size: var(--text-action);
-    font-weight: var(--label-weight);
-    text-align: center;
-  }
   .ui-tiles > .ui-choice:has(:checked) {
     background: var(--selected);
     border-color: var(--accent);
-  }
-  .ui-segments > .ui-choice:has(:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
-  }
-  .ui-segments > .ui-choice:has(:checked) {
-    background: var(--primary);
-    border-color: var(--primary-edge);
-    color: var(--primary-ink);
-  }
-  @media (hover: hover) {
-    .ui-segments > .ui-choice:hover:not(:has(:checked, :disabled)) {
-      background: var(--well);
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .ui-switch__track > span {
@@ -247,7 +212,6 @@
     .ui-switch__track > span {
       background: CanvasText;
     }
-    .ui-segments > .ui-choice:has(:checked),
     .ui-tiles > .ui-choice:has(:checked) {
       outline: 2px solid Highlight;
       outline-offset: -4px;

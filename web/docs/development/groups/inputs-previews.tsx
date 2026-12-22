@@ -1,5 +1,4 @@
 import type { Previews } from "../catalog";
-import FindSubs from "../examples/FindSubs";
 import IceTime from "../examples/IceTime";
 import InviteSettings from "../examples/InviteSettings";
 import ModuleAccess from "../examples/ModuleAccess";
@@ -14,6 +13,5 @@ export const previews = {
   "ModuleAccess.tsx": ModuleAccess,
   "IceTime.tsx": IceTime,
   "InviteSettings.tsx": InviteSettings,
-  "FindSubs.tsx": FindSubs,
   "SubRequests.tsx": SubRequests,
 } satisfies Previews<typeof examples>;

@@ -210,7 +210,6 @@ function Choices({
   error,
   tiles,
   type,
-  segmented,
   name,
   selected,
   onPick,
@@ -219,7 +218,6 @@ function Choices({
   ...props
 }: GroupProps & {
   type: "radio" | "checkbox";
-  segmented?: boolean;
   selected: readonly string[];
   onPick: (value: string, checked: boolean) => void;
 }) {
@@ -243,11 +241,7 @@ function Choices({
         setInvalid(true);
       }}
     >
-      <div
-        className={
-          segmented ? "ui-segments" : tiles ? "ui-tiles" : "ui-options"
-        }
-      >
+      <div className={tiles ? "ui-tiles" : "ui-options"}>
         {options.map((option) => (
           <label key={option.value} className="ui-choice">
             <input
@@ -274,13 +268,13 @@ function Choices({
   );
 }
 
-function SingleChoice({
+export function RadioGroup({
   value,
   defaultValue,
   onValueChange,
   ref,
   ...props
-}: SingleProps & { segmented?: boolean }) {
+}: SingleProps) {
   const node = useControlRef(ref);
   const [current, change] = useChoice(
     node,
@@ -296,14 +290,6 @@ function SingleChoice({
       onPick={change}
     />
   );
-}
-
-export function RadioGroup(props: SingleProps) {
-  return <SingleChoice {...props} />;
-}
-
-export function Segmented(props: Omit<SingleProps, "tiles">) {
-  return <SingleChoice {...props} segmented />;
 }
 
 export function CheckboxGroup({

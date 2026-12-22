@@ -278,7 +278,7 @@ async function enter(t, options) {
     await opener.waitFor();
     assert.equal(
       await opener.evaluate((el) => getComputedStyle(el).backgroundColor),
-      rgb(primary),
+      rgb(colors["--theme-accent"]),
       "The lead action uses the active team color",
     );
   } else

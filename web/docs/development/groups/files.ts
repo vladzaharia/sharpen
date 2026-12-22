@@ -17,10 +17,11 @@ export const examples = [
     title: "Practice order",
     file: "PracticeOrder.tsx",
     usage:
-      "Drag a drill into place or use the arrow buttons. Escape cancels a drag.",
+      "Drag a drill by its handle, press the arrow keys on it or move it up with the button. Escape cancels a drag.",
     api: {
-      SortableList:
-        "Pass label, items and onChange. The callback receives the reordered array with each original item intact. The controls keep focus as the order changes. Set disabled to lock the order.",
+      Reorder:
+        "Pass label, items and onChange. The callback receives the reordered array with each original item intact. The controls keep focus as the order changes. Set disabled to lock the order. A function as children draws the row of an item.",
+      SortableList: "The former name of Reorder.",
     },
     types: { SortItem: "Use a stable, unique id and a label for each item." },
   },

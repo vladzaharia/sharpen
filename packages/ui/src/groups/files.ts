@@ -1,2 +1,2 @@
 export { FileInput } from "../file-input.js";
-export { SortableList, type SortItem } from "../sortable-list.js";
+export { Reorder, SortableList, type SortItem } from "../reorder.js";
