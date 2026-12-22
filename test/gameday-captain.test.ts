@@ -1095,7 +1095,7 @@ describe("early warnings in Game Day", () => {
   const warn = (gameId: string, id = "w1") =>
     inServer((sql) => {
       sql.exec(
-        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, 'test', 'open')",
+        "INSERT INTO discipline_events (id, person_id, team_id, game_id, kind, local_date, ordinal, minimum, basis, warning) VALUES (?, 'mem', 't1', ?, 'three-penalty', '2030-01-01', 1, 2, '{}', 'open')",
         id,
         gameId,
       );

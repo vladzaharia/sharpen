@@ -19,8 +19,13 @@ import {
   dmAppealSent,
   dmAppeals,
 } from "../src/team/discipline-alerts";
+import {
+  applyWarningAction,
+  type WarningAction,
+} from "../src/team/discipline-warning";
 import { DM_HANDLERS, type TeamContext } from "../src/team/discord";
 import { teamModule } from "../src/team/module";
+import { evaluatePerson } from "../src/team/penalties";
 import { seedRules } from "../src/team/rules/store";
 import { guildId, interaction, nextId, workshop } from "./helpers";
 import { chooseBook } from "./helpers/team-rulebook";
@@ -260,7 +265,7 @@ describe("discipline messages", () => {
     await inServer((_, sql) =>
       sql.exec(
         `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, basis, warning, opened_at)
-         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, 'x', 'open', 0)`,
+         VALUES ('e1', 'major', 'pat', 't1', ?, '2030-01-01', 1, 1, '{}', 'open', 0)`,
         g,
       ),
     );
@@ -303,6 +308,54 @@ describe("discipline messages", () => {
         ),
       ),
     ).toContain("Already decided");
+  });
+
+  it("ends the alert of a warning dismissed on the dashboard, and raises it again when brought back", async () => {
+    await seed();
+    const g = await game(nowSeconds() - 2 * HOUR);
+    await inServer((core, sql) => {
+      seedRules(core.storage);
+      chooseBook(sql, "t1");
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, person_id, period, clock, infraction, seconds, class, source, pim_mismatch, entered_by, created_at)
+         VALUES ('pen', ?, 't1', 'pat', '2', '10:12', 'Fighting', 300, 'major', 'league', 0, 'test', 0)`,
+        g,
+      );
+      evaluatePerson(sql, "pat", nowSeconds());
+    });
+    const act = (action: WarningAction) =>
+      inServer((core, sql) => {
+        const { id, version } = sql
+          .exec<{ id: string; version: number }>(
+            "SELECT id, version FROM discipline_events",
+          )
+          .one();
+        core.storage.transactionSync(() =>
+          applyWarningAction(
+            core,
+            {
+              sql,
+              who: {
+                access: { manager: true },
+                actorId: kim,
+                rank: () => null,
+              },
+              personId: undefined,
+              now: nowSeconds(),
+              zone: "America/Los_Angeles",
+            },
+            action,
+            { id, expectedVersion: version },
+          ),
+        );
+      });
+    await detect();
+    await act("warning-dismiss");
+    await detect();
+    expect(await alerts()).toMatchObject([{ resolved_at: expect.any(Number) }]);
+    await act("warning-restore");
+    await detect();
+    expect(await alerts()).toMatchObject([{ resolved_at: null }]);
   });
 
   it("adds a suspension from the warning", async () => {

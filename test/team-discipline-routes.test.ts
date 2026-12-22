@@ -1,9 +1,11 @@
-import { runInDurableObject, SELF } from "cloudflare:test";
+import { evictDurableObject, runInDurableObject, SELF } from "cloudflare:test";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Actor } from "../src/settings";
 import { addGame, type Who } from "../src/team/games";
 import { teamModule } from "../src/team/module";
+import { evaluatePerson } from "../src/team/penalties";
 import { guildId, workshop } from "./helpers";
+import { chooseBook } from "./helpers/team-rulebook";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 import { useTeamModule } from "./team-stub";
@@ -377,6 +379,89 @@ describe("discipline through the routes", () => {
     const first = await post(player, appeal, requestId);
     expect(await post(player, appeal, requestId)).toEqual(first);
     expect(first.status).toBe(200);
+  });
+
+  it("lets only a manager dismiss a likely suspension, once, across a restart, on every list", async () => {
+    await server();
+    const target = await personOf(player);
+    await runInDurableObject(workshop(), (_, state) => {
+      const sql = state.storage.sql;
+      const now = Math.floor(Date.now() / 1000);
+      const date = new Date((now - 86400) * 1000).toISOString().slice(0, 10);
+      chooseBook(sql, "t1");
+      const gameId = addGame(
+        sql,
+        manager,
+        "America/Los_Angeles",
+        now - 86400 * 40,
+        { teamId: "t1", date, time: "20:00" },
+      ).id;
+      sql.exec(
+        `INSERT INTO penalties (id, game_id, team_id, person_id, period, clock, infraction, seconds, class, source, pim_mismatch, entered_by, created_at)
+         VALUES ('pen', ?, 't1', ?, '2', '10:12', 'Fighting', 300, 'major', 'league', 0, 'test', 0)`,
+        gameId,
+        target,
+      );
+      evaluatePerson(sql, target, now);
+    });
+    const read = async () => {
+      const view = (await call(boss, "/api/team/discipline?team=t1")).body as {
+        warnings: { id: string; version: number }[];
+        dismissed: { id: string; version: number; by: string | null }[];
+      };
+      const overview = (await call(boss, "/api/team/overview?")).body as {
+        likelySuspensions: number;
+      };
+      const players = (
+        await call(boss, "/api/team/players?team=&status=likely")
+      ).body as { players: unknown[] };
+      return {
+        ...view,
+        counts: [overview.likelySuspensions, players.players.length],
+      };
+    };
+    const before = await read();
+    expect(before.counts).toEqual([1, 1]);
+    const [warning] = before.warnings;
+    if (!warning) throw new Error("No warning");
+    const dismiss = {
+      action: "warning-dismiss",
+      id: warning.id,
+      expectedVersion: warning.version,
+    };
+    expectLogs("request_failed:input");
+    for (const who of [captain, alternate, player, outsider])
+      expect([who.name, await post(who, dismiss)]).toEqual([
+        who.name,
+        MANAGER_ONLY,
+      ]);
+    const requestId = crypto.randomUUID();
+    const first = await post(boss, dismiss, requestId);
+    expect(first.status).toBe(200);
+    await evictDurableObject(workshop());
+    expect(await post(boss, dismiss, requestId)).toEqual(first);
+    expect(await post(boss, dismiss)).toEqual({
+      status: 400,
+      body: { error: "Already dismissed" },
+    });
+    const after = await read();
+    expect(after.counts).toEqual([0, 0]);
+    expect(after.warnings).toEqual([]);
+    expect(after.dismissed).toMatchObject([{ id: warning.id, by: boss.name }]);
+    const restored = await post(boss, {
+      action: "warning-restore",
+      id: warning.id,
+      expectedVersion: after.dismissed[0]?.version,
+    });
+    expect(restored.status).toBe(200);
+    expect((await read()).counts).toEqual([1, 1]);
+    const team = (await call(boss, "/api/team/team?id=t1")).body as {
+      history: { what: string }[];
+    };
+    expect(team.history.slice(0, 2).map((row) => row.what)).toEqual([
+      `Likely suspension brought back for ${player.name}`,
+      `Likely suspension dismissed for ${player.name}`,
+    ]);
   });
 
   it("puts a person's own record on their profile and on nobody else's", async () => {

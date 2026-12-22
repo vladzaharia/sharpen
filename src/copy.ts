@@ -1583,6 +1583,18 @@ export const DISC_MY_GAMES = "My games";
 export const DISC_ALERT_GONE = "Alert not found";
 export const DISC_SUSP_GONE = "Suspension not found";
 export const DISC_DECIDED = "Already decided";
+export const DISC_ALREADY_DISMISSED = "Already dismissed";
+export const DISC_ALREADY_SUSPENSION = "Already a suspension";
+export const DISC_NOT_DISMISSED = "Not dismissed";
+export const DISC_WARNING_GONE = "Warning not found";
+export const DISC_WARNING_WITHDRAWN = "This warning is gone";
+export const DISC_WARNING_EXPIRED = "This warning has expired";
+export const DISC_WARNING_CHANGED =
+  "This warning changed. Reload and try again.";
+export const discWarningDismissed = (name: string) =>
+  `Likely suspension dismissed for ${name}`;
+export const discWarningRestored = (name: string) =>
+  `Likely suspension brought back for ${name}`;
 export const DISC_APPEAL_DONE = "Appeal already recorded";
 export const DISC_APPEAL_RECORDED = "Appeal recorded";
 export const DISC_APPEAL_LATE = "The appeal deadline has passed";

@@ -411,6 +411,7 @@ import {
 } from "./team/discipline";
 import { ownDiscipline, recordOwnAppeal } from "./team/discipline-own";
 import { openWarnings } from "./team/discipline-record";
+import { applyWarningAction, isWarningAction } from "./team/discipline-warning";
 import { teamBroken, teamOn } from "./team/discord-controls";
 import { DM_ID, dmGuild, dmRows } from "./team/dm";
 import { applyApprovalAction, isApprovalAction } from "./team/eligibility";
@@ -4101,6 +4102,22 @@ export class Workshop extends DurableObject<Env> {
           Date.now(),
           this.ctx.storage.kv,
         );
+      } else if (isWarningAction(action)) {
+        deny(access.manager, "Only a manager can do this.");
+        seedRules(this.ctx.storage);
+        const { gameId } = applyWarningAction(
+          this.leagueCore(),
+          {
+            sql,
+            who,
+            personId: personOf(sql, actor.id),
+            now,
+            zone: settings.timeZone,
+          },
+          action,
+          payload,
+        );
+        touchGame(sql, gameId);
       } else if (isDisciplineAction(action)) {
         // The dashboard is for managers; appeals stay open to the suspended person's own profile.
         if (DASHBOARD_DISCIPLINE.has(action))
