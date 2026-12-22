@@ -222,6 +222,7 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
+      className={calendar ? "rally-calendar" : undefined}
     >
       <div className="gd-home">{children}</div>
     </RallyPage>

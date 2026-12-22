@@ -1,0 +1,15 @@
+/* The calendar paints to the edges, as it does for a player: it is the page's own child. */
+@layer screens {
+  .rally-calendar.old-page--own > .gd-home:has(> .cal) {
+    display: contents;
+  }
+  @media (min-width: 68.75em) {
+    .rally-calendar.old-page--own:has(> .gd-home > .cal) {
+      padding-block-start: 16px;
+    }
+    /* Nothing stands beside the days: the account button is over their head. */
+    .rally-calendar:not(:root:has(.shell-side--touches) *) .cal-head {
+      padding-inline-end: 72px;
+    }
+  }
+}

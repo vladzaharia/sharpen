@@ -1,13 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import {
+  CalendarX,
+  CircleQuestionMark,
   Clock3,
   Disc3,
   LayoutList,
   MapPin,
   Map as MapSign,
   Megaphone,
-  Pencil,
+  Plus,
   ShieldAlert,
+  SquarePen,
   Trophy,
   Users,
 } from "lucide-react";
@@ -15,6 +18,7 @@ import type { ReactElement } from "react";
 import {
   Action,
   Actions,
+  Button,
   Climb,
   Crest,
   Facts,
@@ -22,12 +26,7 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import {
-  EVENT_EDIT,
-  EVENT_EDIT_ROW,
-  EVENT_TO_SEND,
-  OPPONENT_FALLBACK,
-} from "../../../src/copy";
+import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -39,7 +38,7 @@ import { TrainingLink } from "../calendar/training";
 import { linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
-import { dayWord, teamPaint } from "../player/next/words";
+import { dayWord, sameDay, teamPaint } from "../player/next/words";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
@@ -53,6 +52,9 @@ export type DayContext = Pick<ViewProps, "guild" | "team"> & {
   search: Search;
   zone: string;
 };
+
+/** What the sheets of the page do for the game that is open. */
+type GameActions = Record<"add" | "change" | "cancel", () => void>;
 
 const practiceOf = (game: Game) => game.kind === "practice";
 const opponentOf = (game: Game) => game.opponent || OPPONENT_FALLBACK;
@@ -81,18 +83,18 @@ function gameLook(
     ? []
     : standing
       ? [
-          { sign: <Users aria-hidden />, text: `${standing.in} in` },
-          ...(standing.noReply
-            ? [
-                {
-                  sign: <Clock3 aria-hidden />,
-                  text: `${standing.noReply} no reply`,
-                },
-              ]
-            : []),
           ...(standing.hasGoalie
             ? []
             : [{ sign: <ShieldAlert aria-hidden />, text: "No goalie" }]),
+          ...(standing.noReply
+            ? [
+                {
+                  sign: <CircleQuestionMark aria-hidden />,
+                  text: `${standing.noReply} to reply`,
+                },
+              ]
+            : []),
+          { sign: <Users aria-hidden />, text: `${standing.in} in` },
         ]
       : [
           {
@@ -110,7 +112,9 @@ function gameLook(
     ),
     paint: over
       ? "steel"
-      : teamPaint(practice ? team.color : game.opponentColor),
+      : sameDay(game.startsAt, now, game.timeZone || zone)
+        ? "accent"
+        : teamPaint(practice ? team.color : game.opponentColor),
     off,
     states,
     place: game.rink || undefined,
@@ -125,14 +129,14 @@ function GameDay({
   context: { guild, team, search, zone },
   now,
   online,
-  edit,
+  actions,
 }: {
   game: Game;
   data: CalendarRead;
   context: DayContext;
   now: number;
   online: boolean;
-  edit(): void;
+  actions: GameActions;
 }) {
   const { id, startsAt, endsAt, standing } = game;
   const timeZone = game.timeZone || zone;
@@ -146,13 +150,16 @@ function GameDay({
   const plusWords = `${practice ? "Practice" : "Game"} details`;
   const coaching = data.team.coaching !== false;
   const main = !active && game.wrapUp && !off;
+  // Only the league's own answer cannot be taken back here.
+  const leagueOff = game.status === "cancelled" && game.restorable === false;
   return (
     <>
       <Poster
-        lede={off || (active && !standing.hasGoalie) ? day : undefined}
+        lede={active && !standing.hasGoalie ? day : undefined}
         lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
-        cap={off ? 0.15 : undefined}
+        cap={off ? 0.17 : undefined}
       />
+      {leagueOff && <Climb>The league cancelled this game.</Climb>}
       {!active && !off && (
         <Climb>{gameOutcome(game, team, now, timeZone)}</Climb>
       )}
@@ -198,6 +205,11 @@ function GameDay({
             gameId={id}
           />
         )}
+        {off && !game.restorable && (
+          <Button variant="primary" size="big" wide onClick={actions.add}>
+            <Plus aria-hidden /> Add game
+          </Button>
+        )}
         {active && !!standing.nudgeCount && (
           <ListNudge
             context={name}
@@ -224,12 +236,12 @@ function GameDay({
         <Actions>
           {standing && !off && (
             <Action
-              sign={<Pencil aria-hidden />}
+              sign={<SquarePen aria-hidden />}
               disabled={!online}
-              aria-label={`Edit ${name}`}
-              onClick={edit}
+              aria-label={`Change ${name}`}
+              onClick={actions.change}
             >
-              Edit
+              Change
             </Action>
           )}
           {active && (
@@ -239,6 +251,16 @@ function GameDay({
                 standing.lineupEnabled === false ? "Replies" : "Lineup",
               )}
             </Link>
+          )}
+          {standing && !off && (
+            <Action
+              sign={<CalendarX aria-hidden />}
+              disabled={!online}
+              aria-label={`Cancel ${name}`}
+              onClick={actions.cancel}
+            >
+              Cancel
+            </Action>
           )}
           {active && (
             <Link className={ACTION} {...link("roll")}>
@@ -278,7 +300,7 @@ export const gameItem = (
   context: DayContext,
   now: number,
   online: boolean,
-  edit: () => void,
+  actions: GameActions,
 ): CalendarItem => ({
   key: `game-${game.id}`,
   kind: practiceOf(game) ? "practice" : "game",
@@ -287,14 +309,14 @@ export const gameItem = (
   teamId: context.team.id,
   asks: !!game.standing?.noReply && !offOf(game) && now < game.startsAt,
   look: gameLook(game, context, now),
-  body: <GameDay {...{ game, data, context, now, online, edit }} />,
+  body: <GameDay {...{ game, data, context, now, online, actions }} />,
 });
 
 export function eventItem(
   { event, pending }: EventRow,
   { guild, team, search, zone }: DayContext,
   now: number,
-  actions: { edit(): void; replies(): void },
+  actions: { edit(): void; cancel(): void; replies(): void },
 ): CalendarItem {
   const { startsAt, endsAt, counts, cancelled } = event;
   const game = event.game?.id === event.gameId ? event.game : null;
@@ -321,7 +343,7 @@ export function eventItem(
         <Poster
           lede={
             cancelled
-              ? day
+              ? undefined
               : pending
                 ? EVENT_TO_SEND
                 : now >= endsAt
@@ -329,7 +351,7 @@ export function eventItem(
                   : undefined
           }
           lines={[cancelled ? "Cancelled" : day]}
-          cap={cancelled ? 0.15 : undefined}
+          cap={cancelled ? 0.17 : undefined}
         />
         <Facts
           items={[
@@ -342,12 +364,22 @@ export function eventItem(
           <Actions>
             {!cancelled && (
               <Action
-                sign={<Pencil aria-hidden />}
+                sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`${EVENT_EDIT} ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
                 onClick={actions.edit}
               >
-                {EVENT_EDIT_ROW}
+                Change
+              </Action>
+            )}
+            {!cancelled && (
+              <Action
+                sign={<CalendarX aria-hidden />}
+                disabled={pending}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                onClick={actions.cancel}
+              >
+                Cancel
               </Action>
             )}
             {!cancelled && !pending && (

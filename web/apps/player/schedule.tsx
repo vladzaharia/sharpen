@@ -55,6 +55,10 @@ function personalRows(
   linked?: string,
 ) {
   const rows: CalendarItem[] = [];
+  const other = (id?: string) =>
+    items.flatMap((item) =>
+      item.type === "game" && item.game.id === id ? [item.game] : [],
+    )[0];
   for (const item of items) {
     const { startsAt } = item;
     if (item.type === "game") {
@@ -77,7 +81,9 @@ function personalRows(
         teamId: game.teamId,
         asks: wantsAnswer(game, now),
         look: gameLook(game, now),
-        body: <CalendarGame row={game} now={now} />,
+        body: (
+          <CalendarGame row={game} now={now} near={other(game.clashWith?.id)} />
+        ),
       });
     } else if (item.type === "event") {
       const { event } = item;
