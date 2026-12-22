@@ -1,0 +1,396 @@
+import {
+  accentColors,
+  paintColors,
+  paintVariables,
+} from "../packages/ui/src/paint.ts";
+import { palette } from "../packages/ui/src/palette.ts";
+import {
+  colors,
+  dark,
+  durations,
+  eases,
+  frame,
+  media,
+  type NamedPaint,
+  type Neutrals,
+  paints,
+  type Sizes,
+  type SpringName,
+  scrim,
+  springFallbacks,
+  springs,
+  type as text,
+  type Volume,
+  volumes,
+} from "../packages/ui/src/tokens.ts";
+import { APP_DEFAULT_ACCENTS, type Product } from "../src/core/app-names.ts";
+import { editionNames } from "../src/core/editions.ts";
+import {
+  productPalette,
+  type TeamPalette,
+  type Theme,
+} from "../src/core/theme.ts";
+
+type Declarations = Record<string, string>;
+
+const names = <T extends object>(value: T) =>
+  Object.keys(value) as (keyof T & string)[];
+const rem = (pixels: number) => `${pixels / 16}rem`;
+const px = (pixels: number) => `${pixels}px`;
+const round = (value: number, places: number) =>
+  Number(value.toFixed(places)).toString();
+const degrees = (value: number) => (value ? `-${value}deg` : "0deg");
+/** How far an edge climbs for each pixel of width. */
+export const climb = (value: number) =>
+  round(Math.tan((value * Math.PI) / 180), 4);
+const bezier = (curve: readonly number[]) =>
+  `cubic-bezier(${curve.join(", ")})`;
+
+const STEPS = 24;
+/** At rest within half a percent of the way, where a step can no longer be seen. */
+const REST = 0.005;
+/** An underdamped spring from 0 to 1, sampled evenly until it rests. */
+export function sampleSpring(name: SpringName) {
+  const { mass, stiffness, damping } = springs[name];
+  const decay = damping / (2 * mass);
+  const turn = Math.sqrt(stiffness / mass - decay ** 2);
+  const seconds = -Math.log(REST) / decay;
+  const stops = Array.from({ length: STEPS + 1 }, (_, step) => {
+    if (step === STEPS) return 1;
+    const at = (seconds * step) / STEPS;
+    return (
+      1 -
+      Math.exp(-decay * at) *
+        (Math.cos(turn * at) + (decay / turn) * Math.sin(turn * at))
+    );
+  });
+  return { milliseconds: seconds * 1000, stops };
+}
+
+const themed = (name: string, value: string) =>
+  `var(--theme-${name}, ${value})`;
+
+function sizes({ control, thumb, band, body }: Partial<Sizes>): Declarations {
+  return {
+    ...(control && { "--control-height": px(control) }),
+    ...(thumb && { "--thumb": px(thumb) }),
+    ...(band && { "--band": px(band) }),
+    ...(body && { "--t-body": rem(body) }),
+  };
+}
+
+const spring = (value: (name: SpringName) => string): Declarations =>
+  Object.fromEntries(
+    names(springs).map((name) => [`--spring-${name}`, value(name)]),
+  );
+
+/** Off the paint, the page itself is the field. Written again in each volume:
+ * a property made of others resolves where it is declared. */
+const page: Declarations = {
+  "--block": "var(--ground)",
+  "--ink": "var(--snow)",
+  "--dim": "var(--muted)",
+  "--on": "var(--accent)",
+  "--on-ink": "var(--on-accent)",
+  "--off": "var(--steel)",
+  "--off-ink": "var(--snow)",
+  "--held": "var(--accent-tint)",
+  "--edge": "var(--accent)",
+  "--focus": "var(--accent)",
+};
+
+function volumeTokens(volume: Volume): Declarations {
+  const tokens = volumes[volume];
+  return {
+    "--cut": degrees(tokens.cut),
+    "--tan": climb(tokens.cut),
+    "--slope": degrees(tokens.line),
+    "--climb": climb(tokens.line),
+    "--slant": degrees(tokens.slant),
+    "--lip": String(tokens.lip),
+    "--gap": px(tokens.gap),
+    "--radius": px(tokens.radius),
+    ...sizes(tokens),
+    "--t-lead": rem(tokens.lead),
+    "--t-small": rem(tokens.small),
+    ...Object.fromEntries(
+      (names(tokens.neutrals) as (keyof Neutrals)[]).map((name) => [
+        `--${name}`,
+        themed(name, tokens.neutrals[name]),
+      ]),
+    ),
+    ...(volume === "calm" && spring(() => "var(--ease)")),
+    ...page,
+  };
+}
+
+const rule = (selectors: string | string[], body: Declarations) =>
+  `${[selectors].flat().join(",\n")} {\n${Object.entries(body)
+    .map(([name, value]) => `  ${name}: ${value};\n`)
+    .join("")}}\n`;
+const indent = (css: string) => css.replaceAll(/^(?=.)/gm, "  ");
+const block = (prelude: string, ...parts: string[]) =>
+  `${prelude} {\n${indent(parts.join(""))}}\n`;
+const written = "/* Written by scripts/build-tokens.mjs. */\n";
+
+/** Pages without a volume are drawn by tokens-old.css, which gives some of the
+ * same names other meanings. No weight, so a volume on the root still wins. */
+const root = ":root:where([data-volume])";
+const volumeSelector: Record<Volume, string[]> = {
+  loud: [root, '[data-volume="loud"]'],
+  working: ['[data-volume="working"]'],
+  calm: ['[data-volume="calm"]'],
+};
+const still = "@media (prefers-reduced-motion: reduce)";
+
+function volumeRules(volume: Volume) {
+  const { side, precise } = volumes[volume];
+  const at = volumeSelector[volume];
+  return [
+    rule(at, volumeTokens(volume)),
+    side && block(`@media ${media.side}`, rule(at, sizes(side))),
+    precise &&
+      block(
+        `@media ${media.three} and (pointer: fine)`,
+        rule(at, sizes(precise)),
+      ),
+  ]
+    .filter((part) => part !== undefined)
+    .join("");
+}
+
+/** In calm a paint is only a sign on the page, so its line is a tone of the
+ * page. Those follow a theme, light ones too. */
+const signs: Record<NamedPaint, string> = {
+  accent: "var(--accent)",
+  snow: "var(--snow)",
+  steel: "var(--line-strong)",
+  black: "var(--line-strong)",
+  trouble: "var(--danger)",
+  warning: "var(--warning)",
+  danger: "var(--danger)",
+};
+
+const resolved = (from: Declarations): Declarations => {
+  const { "--paint": block, "--paint-edge": _, ...rest } = from;
+  return {
+    "--block": block ?? "",
+    ...Object.fromEntries(
+      Object.entries(rest).map(([name, value]) => [
+        name.replace("--paint-", "--"),
+        value,
+      ]),
+    ),
+  };
+};
+/** What a component reads on this field, with the paint left to the edge. */
+const lit = (field: string): Declarations => ({
+  ...resolved(paintVariables(paintColors(field, colors.snow))),
+  "--edge": "var(--paint-edge)",
+});
+
+function paintRules() {
+  const field = paintVariables(paintColors(paints.steel.paint));
+  const named = names(paints).map((name) => {
+    const { paint, ink } = paints[name];
+    const values = paintVariables(
+      (name === "accent" ? accentColors : paintColors)(paint, ink),
+    );
+    return rule(`[data-paint="${name}"]`, {
+      ...(name === "accent"
+        ? Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [
+              key,
+              themed(key.slice(2), value),
+            ]),
+          )
+        : values),
+      "--paint-sign": signs[name],
+      ...(name === "trouble" && lit(dark.trouble)),
+    });
+  });
+  return [
+    rule("[data-paint]", {
+      ...resolved(
+        Object.fromEntries(names(field).map((name) => [name, `var(${name})`])),
+      ),
+      "--edge": "var(--paint-ink)",
+      "--paint-sign": "var(--paint-edge)",
+    }),
+    ...named,
+    rule('[data-scheme="light"] [data-paint="team"]', {
+      "--paint-sign": "var(--line-strong)",
+    }),
+    // On a light page a block of snow is told from the ground by its edge.
+    rule('[data-scheme="light"] [data-paint="snow"]', {
+      "--edge": "var(--line-strong)",
+    }),
+    rule("[data-paint][data-quiet]", lit(dark.quiet)),
+    rule(
+      ['[data-volume="calm"] [data-paint]', '[data-paint][data-volume="calm"]'],
+      { ...page, "--edge": "var(--paint-sign)" },
+    ),
+  ];
+}
+
+export function tokenStyles() {
+  const { base, side, three, clear } = frame;
+  const accent = accentColors(paints.accent.paint, paints.accent.ink);
+  const layout = ({
+    pad,
+    head,
+    nav,
+  }: {
+    pad: number;
+    head?: number;
+    nav?: number;
+  }): Declarations => ({
+    "--pad": px(pad),
+    ...(head !== undefined && { "--head": px(head) }),
+    ...(nav !== undefined && { "--nav": px(nav) }),
+  });
+  return `${written}${block(
+    "@layer tokens",
+    [
+      rule(root, {
+        "color-scheme": "dark",
+        ...Object.fromEntries(
+          names(colors).map((name) => [
+            `--${name}`,
+            themed(name, colors[name]),
+          ]),
+        ),
+        "--scrim": scrim,
+        "--accent": themed("accent", accent.edge),
+        "--on-accent": themed("on-accent", accent.ink),
+        "--accent-tint": themed(
+          "accent-tint",
+          palette(accent.paint)["--selected"],
+        ),
+        "--t-title": rem(text.title),
+        ...layout(base),
+        "--pad-r": "var(--pad)",
+        "--stuck": "0px",
+        "--safe-top": "env(safe-area-inset-top, 0px)",
+        "--safe-bottom": "env(safe-area-inset-bottom, 0px)",
+        ...Object.fromEntries(
+          names(eases).map((name) => [`--${name}`, bezier(eases[name])]),
+        ),
+        ...spring((name) => bezier(springFallbacks[name])),
+        ...Object.fromEntries(
+          names(durations).map((name) => [
+            `--time-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`,
+            `${durations[name]}ms`,
+          ]),
+        ),
+      }),
+      // A custom property keeps whatever it is given, so an unknown
+      // function cannot fall back to the curve declared before it.
+      block(
+        "@supports (animation-timing-function: linear(0, 1))",
+        rule(
+          root,
+          spring(
+            (name) =>
+              `linear(\n    ${sampleSpring(name)
+                .stops.map((stop) => round(stop, 3))
+                .join(",\n    ")}\n  )`,
+          ),
+        ),
+      ),
+      block(`@media ${media.side}`, rule(root, layout(side))),
+      block(
+        `@media ${media.three}`,
+        rule(root, {
+          ...layout(three),
+          "--lean": "calc(100dvh * var(--tan))",
+          "--pad-r": `calc(var(--lean) + ${px(clear)})`,
+        }),
+        rule(':root[data-volume="calm"]', { "--pad-r": "var(--pad)" }),
+      ),
+      volumeRules("loud"),
+      volumeRules("working"),
+      volumeRules("calm"),
+      block(
+        still,
+        rule(
+          Object.values(volumeSelector).flat(),
+          spring(() => "linear"),
+        ),
+      ),
+      ...paintRules(),
+    ].join("\n"),
+  )}`;
+}
+
+/** What a theme hands to the token rules. */
+export function themeVariables(
+  app: Product,
+  choice: Theme,
+  team?: TeamPalette,
+): Declarations {
+  const tokens = productPalette(app, choice, team);
+  // A field can be too dark as a line, so the line has its own tone.
+  const accent = tokens["--ground"]
+    ? tokens["--accent"]
+    : tokens["--primary-edge"];
+  const own = {
+    ground: tokens["--ground"],
+    surface: tokens["--surface"],
+    raised: tokens["--raised"],
+    steel: tokens["--steel"],
+    rule: tokens["--rule"],
+    waiting: tokens["--surface"],
+    snow: tokens["--snow"],
+    frost: tokens["--frost"],
+    muted: tokens["--muted"],
+    "line-strong": tokens["--line-strong"],
+    success: tokens["--completed"],
+    warning: tokens["--warning"],
+    danger: tokens["--danger"],
+    "tone-success": tokens["--tone-success"],
+    "tone-warning": tokens["--tone-warning"],
+    "tone-error": tokens["--tone-error"],
+  } satisfies Record<keyof Neutrals | keyof typeof colors, string | undefined>;
+  return {
+    "--theme-accent": accent,
+    "--theme-on-accent": paintColors(accent).ink,
+    "--theme-accent-tint": tokens["--selected"],
+    ...paintVariables(accentColors(tokens["--primary"]), "--theme-paint"),
+    ...Object.fromEntries(
+      Object.entries(own).flatMap(([name, value]) =>
+        value ? [[`--theme-${name}`, value]] : [],
+      ),
+    ),
+  };
+}
+
+export function themeStyles() {
+  const apps = names(APP_DEFAULT_ACCENTS);
+  // The first response cannot know the team. It starts without a color of its
+  // own and never shows the app's.
+  const unknown: TeamPalette = { color: colors.snow };
+  return `${written}${block(
+    "@layer tokens",
+    block(
+      "@media screen and (forced-colors: none)",
+      [
+        ...apps.map((app) =>
+          rule(`:root[data-app="${app}"]`, themeVariables(app, "app")),
+        ),
+        ...(["lime", ...editionNames] as const).map((choice) =>
+          rule(
+            `:root[data-theme="${choice}"]`,
+            themeVariables("launcher", choice),
+          ),
+        ),
+        ...(["team", "team-light", "team-dark"] as const).map((choice) =>
+          rule(`:root[data-theme="${choice}"]`, {
+            ...(choice === "team-light" && { "color-scheme": "light" }),
+            ...themeVariables("launcher", choice, unknown),
+          }),
+        ),
+      ].join("\n"),
+    ),
+  )}`;
+}

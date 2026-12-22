@@ -1,0 +1,154 @@
+@layer components {
+  .select-trigger {
+    inline-size: 100%;
+    background: var(--input);
+    border-color: var(--line-strong);
+    font-size: var(--text-md);
+    font-weight: var(--weight-regular);
+    text-align: start;
+    padding-inline-end: 12px;
+    justify-content: flex-start;
+  }
+  .select-trigger:where(:not([data-disabled])):hover {
+    border-color: var(--ink);
+  }
+  .select-trigger > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .select-trigger > :last-child {
+    flex: none;
+    display: flex;
+    margin-inline-start: auto;
+    color: var(--muted);
+  }
+  .select-positioner {
+    z-index: 40;
+    outline: 0;
+  }
+  .select-popup {
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    min-inline-size: min(var(--anchor-width), var(--available-width));
+    max-inline-size: var(--available-width);
+    max-block-size: min(24rem, var(--available-height));
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px;
+    box-shadow: var(--shadow-overlay);
+    outline: 0;
+  }
+  .select-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--control-gap);
+    min-block-size: var(--control-height);
+    min-inline-size: min(9rem, 100%);
+    padding: 6px 10px;
+    border-radius: 9px;
+    overflow-wrap: anywhere;
+    outline: 0;
+  }
+  .select-item[data-highlighted],
+  .select-item[data-selected] {
+    background: var(--well);
+  }
+  .select-item[data-highlighted] {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .select-item[data-disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Field: label, control, optional suffix and inline error. */
+  .field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: 0.35rem;
+    align-content: start;
+  }
+  .field > label,
+  .field > .field-label {
+    font-weight: var(--weight-strong);
+    overflow-wrap: anywhere;
+  }
+  .field
+    :where(
+      input:not([type="color"], [type="checkbox"], [type="radio"]),
+      select,
+      textarea
+    ) {
+    inline-size: 100%;
+  }
+  .field > span {
+    overflow-wrap: anywhere;
+  }
+  .field-control {
+    display: flex;
+    align-items: stretch;
+    min-inline-size: 0;
+  }
+  .field-control > :first-child {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .field-control:has(> .field-suffix) > :first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  .field-suffix {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--line);
+    border-inline-start: 0;
+    border-start-end-radius: var(--radius-control);
+    border-end-end-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .field-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+  }
+  .field-error--reserved {
+    min-block-size: 1.5em;
+  }
+  .form-grid {
+    /* One field gap before and after validation, including text zoom. */
+    --field-gap: 0.375rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+    gap: 0.75rem;
+    align-items: end;
+    min-inline-size: 0;
+  }
+  .form-grid > .field {
+    row-gap: var(--field-gap);
+    grid-template-rows: 1fr auto;
+    align-items: end;
+  }
+  .form-grid > .field:has(> .field-error) {
+    grid-template-rows: 1fr auto auto;
+  }
+  /* Share label, control and error tracks while validating a grid of fields.
+     Mixed layouts and fields with more content keep their own rows. */
+  .form-grid:has(> .field > .field-error):not(
+    :has(> :not(.field), > .field > :nth-child(4))
+  ) {
+    /* An empty error track leaves two gaps between rows of fields. */
+    row-gap: var(--field-gap);
+    & > .field {
+      align-self: stretch;
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { SearchField, Toggle, ToggleGroup } from "@sharpen/ui";
+import { CheckboxGroup, SearchField, Toggle } from "@sharpen/ui";
 import { useState } from "react";
 
 const subs = [
@@ -29,9 +29,10 @@ export default function FindSubs() {
           Available only
         </Toggle>
       </div>
-      <ToggleGroup
+      <CheckboxGroup
         label="Positions"
         hideLabel
+        name="position"
         options={["Wing", "Center", "Defense", "Goalie"].map((label) => ({
           value: label,
           label,

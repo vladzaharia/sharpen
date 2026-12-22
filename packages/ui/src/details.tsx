@@ -27,30 +27,3 @@ export function KeyValue({
     </div>
   );
 }
-
-/** A compact identity or summary. Keep the trailing control outside the name. */
-export function Item({
-  lead,
-  name,
-  action,
-  className = "",
-  children,
-  ...props
-}: ComponentProps<"div"> & {
-  lead?: ReactNode;
-  name: ReactNode;
-  action?: ReactNode;
-}) {
-  return (
-    <div {...props} className={`ui-item ${className}`}>
-      <div className="ui-item__body">
-        {lead}
-        <div className="ui-item__text">
-          <strong>{name}</strong>
-          {children}
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}

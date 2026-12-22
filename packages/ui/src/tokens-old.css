@@ -1,0 +1,161 @@
+@layer tokens {
+  :root {
+    color-scheme: dark;
+    --ground: #101214;
+    --surface: #181b1e;
+    --raised: #222629;
+    --steel: #303539;
+    --frost: #e6edef;
+    --snow: #f3f7f8;
+    --muted: #abb5bc;
+    --rule: #34393e;
+    --accent: #c9fa3d;
+    --selected: #2b3421;
+    --selected-hover: #343f23;
+    --segment-active: #393f43;
+    --completed: #76dfad;
+    --warning: #ffbd60;
+    --danger: #ff857b;
+    --tone-neutral: var(--steel);
+    --tone-success: #173329;
+    --tone-warning: #3b3022;
+    --tone-error: #402422;
+    --scrim: #050709ac;
+    --team-color: #c9fa3d;
+
+    /* Keep foreground and inverse text separate from the surfaces they sit on. */
+    --ink: var(--snow);
+    --inverse: var(--ground);
+    --canvas: var(--ground);
+    --background: var(--ground);
+    --bar: var(--ground);
+    --overlay: var(--raised);
+    --input: var(--surface);
+    --well: var(--steel);
+    --line: var(--rule);
+    --line-strong: #74828b;
+    --dim: var(--muted);
+    --silver: var(--muted);
+    --focus: var(--accent);
+    --brand: var(--accent);
+    --action: var(--accent);
+    --accent-ink: var(--accent);
+    --primary: var(--accent);
+    --primary-edge: var(--primary);
+    --primary-hover: #b1dc36;
+    --primary-ink: #000;
+    --secondary-hover: var(--segment-active);
+    --danger-fill: var(--danger);
+    --danger-fill-hover: #ffa099;
+    --danger-ink: var(--inverse);
+    --ice: var(--surface);
+    --ice-line: #4a555c;
+    --slate: var(--muted);
+    --warning-on-ice: var(--warning);
+    --answer-in: var(--completed);
+    --answer-maybe: var(--warning);
+    --answer-out: var(--danger);
+    --answer-none: var(--muted);
+    --rail-answer: var(--brand);
+    --rail-alert: var(--warning);
+    --rail-width: 4px;
+    --divider-bench: var(--rule);
+    --glyph-chip: 1rem;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23abb5bc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+
+    --heading: Archivo, system-ui, sans-serif;
+    --body: Inter, system-ui, sans-serif;
+    --font-display: var(--heading);
+    --font-body: var(--body);
+    --font-jersey: var(--heading);
+    --display-weight: 820;
+    --display-width: 82%;
+    --display-tracking: -0.018em;
+    --display-word-space: 0.045em;
+    --display-scale: 1.25;
+    --body-weight: 500;
+    --body-tracking: -0.014em;
+    --label-weight: 640;
+    --weight-regular: var(--body-weight);
+    --weight-strong: var(--label-weight);
+    --leading: 1.4;
+    --leading-tight: 1.08;
+    --text-xs: 0.75rem;
+    --text-sm: 0.85rem;
+    --text-action: 0.9375rem;
+    --text-md: 1rem;
+    --text-lg: 1.125rem;
+    --text-xl: clamp(1.5rem, 1.4rem + 0.6dvw, 1.875rem);
+    --text-display: clamp(2rem, 1.5rem + 2dvw, 3.25rem);
+    --small: var(--text-sm);
+    --large: var(--text-lg);
+    --panel: var(--text-xl);
+
+    --target: max(48px, 1.7rem);
+    --control-height: var(--target);
+    --control-padding: 6px clamp(10px, 0.95rem, 16px);
+    --control-gap: 8px;
+    --button-height: var(--control-height);
+    --radius: 12px;
+    --radius-control: var(--radius);
+    --radius-panel: 14px;
+    --shadow-overlay: 0 6px 24px #0005;
+    --shadow-sheet: 0 18px 60px #0007;
+
+    --space: clamp(14px, 1rem, 20px);
+    --space-md: var(--space);
+    --space-sm: 8px;
+    --space-xs: 4px;
+    --layer-pad: clamp(16px, 5.15dvw, 24px);
+    --pad: clamp(16px, 4.6dvw, 36px);
+    --content-width: 79rem;
+    --gutter: max(var(--pad), (100% - var(--content-width)) / 2);
+    --sidebar-width: 14rem;
+    --app-header-y: 10px;
+    --app-header-x: var(--gutter);
+    /* Leave room for the actual plate before the account read resolves. */
+    --identity-size: 2rem;
+    --app-header-height: calc(
+      max(var(--control-height), var(--identity-size)) +
+      max(var(--app-header-y), env(safe-area-inset-top)) +
+      var(--app-header-y)
+    );
+    --utility-height: var(--app-header-height);
+    --toast-size: min(
+      32dvh,
+      max(74px, 4.5rem),
+      calc(var(--layer-height, 100dvh) * 0.32)
+    );
+    --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --blade-cut: skewX(-35deg);
+    --motion-enter: 180ms;
+    --motion-pop: 220ms;
+    --motion-count: 240ms;
+    --motion-receipt: 160ms;
+    --motion-veil: 140ms var(--motion-ease);
+    --motion-spin: 960ms cubic-bezier(0.35, 0.18, 0.65, 0.82);
+    --motion-scan: 880ms ease-in-out infinite alternate;
+  }
+  @media screen {
+    @media (prefers-contrast: more) {
+      :root {
+        --line: var(--line-strong);
+        --muted: var(--frost);
+        --primary-edge: var(--accent);
+      }
+    }
+    @media (forced-colors: active) {
+      :root {
+        /* Chromium paints a Canvas backplate behind text in forced colors. */
+        --primary: ButtonFace;
+        --primary-ink: ButtonText;
+        --primary-edge: Highlight;
+        --primary-hover: ButtonFace;
+        --accent: LinkText;
+        --focus: Highlight;
+        --selected: Canvas;
+        --selected-hover: Canvas;
+      }
+    }
+  }
+}

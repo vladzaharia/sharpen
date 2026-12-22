@@ -1,9 +1,11 @@
 import type { Example } from "./catalog.ts";
 
-// Every public value has one API entry. Types have their own reference,
-// and helpers and hooks are named in lower camel case.
+/** Components and hooks are in the directory. Other helpers are in lower camel
+ * case and only have an API entry, as types do. */
+export const listed = (name: string) => /^([A-Z]|use[A-Z])/.test(name);
+
 export function components({ api }: Example) {
-  return Object.keys(api).filter((name) => /^[A-Z]/.test(name));
+  return Object.keys(api).filter(listed);
 }
 
 export function topics(examples: readonly Example[]) {

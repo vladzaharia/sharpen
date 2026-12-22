@@ -489,7 +489,7 @@ describe("the guides under /docs", () => {
 
   it("ships interactive menu styles only with examples that use them", () => {
     const base = "/docs/development/sharpen-ui";
-    expect(pages[`${base}/navigation`]).toContain(".row-menu-popup");
+    expect(pages[`${base}/overlays`]).toContain(".row-menu-popup");
     expect(pages[base]).not.toContain(".row-menu-popup");
     expect(pages["/docs/kit"]).not.toContain(".row-menu-popup");
   });
@@ -500,10 +500,11 @@ describe("the guides under /docs", () => {
     const markdown = docs.files[`${guide}.md`];
     for (const [group, name] of [
       ["inputs", "SelectField"],
-      ["navigation", "ConfirmDialog"],
-      ["display", "Stack"],
-      ["dates", "Calendar"],
-      ["dates", "Agenda"],
+      ["overlays", "ConfirmDialog"],
+      ["motion", "useChangeMotion"],
+      ["display", "RowList"],
+      ["dates", "DateField"],
+      ["dates", "DateTimeField"],
       ["hockey", "JerseyDisc"],
     ] as const) {
       const path = `${guide}/${group}`;
@@ -515,9 +516,8 @@ describe("the guides under /docs", () => {
       expect(docs.files["/docs/llms.txt"]).toContain(link);
     }
     for (const [group, name] of [
-      ["navigation", "LayerProps"],
+      ["dates", "LocalDateTime"],
       ["display", "palette"],
-      ["display", "useChangeMotion"],
     ] as const) {
       const path = `${guide}/${group}`;
       expect(index).not.toContain(`href="${path}#${name}"`);

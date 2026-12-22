@@ -178,9 +178,7 @@ export function checkGoalie(capture) {
     await page
       .locator('.hone-video [type="file"]')
       .setInputFiles(
-        fileURLToPath(
-          new URL("../public/sharpen-ui-media/breakout.mp4", import.meta.url),
-        ),
+        fileURLToPath(new URL("./fixtures/breakout.mp4", import.meta.url)),
       );
     const offset = page.getByRole("spinbutton", {
       name: /Seconds from scheduled start/,

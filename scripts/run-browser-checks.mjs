@@ -25,6 +25,7 @@ const suites = [
   "scan-browser-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "parts-shots --check",
 ];
 
 const groups = {
@@ -59,7 +60,11 @@ const groups = {
     suites: ["player-browser-check", "scan-browser-check"],
   },
   components: {
-    suites: ["sharpen-ui-browser-check", "apps-browser-check"],
+    suites: [
+      "sharpen-ui-browser-check",
+      "parts-shots --check",
+      "apps-browser-check",
+    ],
   },
   guides: {
     suites: [
@@ -95,12 +100,17 @@ if (list) {
         : suite === "player-browser-check" && plan.playerShard
           ? { ...process.env, PLAYER_SHARD: plan.playerShard }
           : process.env;
-    const script = fileURLToPath(new URL(`./${suite}.mjs`, import.meta.url));
+    const [name, ...options] = suite.split(" ");
+    const script = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
     if (ci) console.log(`::group::${suite}`);
-    const { status, error, signal } = spawnSync(process.execPath, [script], {
-      env,
-      stdio: "inherit",
-    });
+    const { status, error, signal } = spawnSync(
+      process.execPath,
+      [script, ...options],
+      {
+        env,
+        stdio: "inherit",
+      },
+    );
     if (ci) console.log("::endgroup::");
     if (error) throw error;
     if (signal) console.error(`${suite} stopped with ${signal}`);

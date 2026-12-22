@@ -1,0 +1,99 @@
+@layer components {
+  .ui-sort-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    padding: 0;
+    margin: 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+  .ui-sort-list > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-sort-list {
+    list-style: none;
+    gap: 0;
+  }
+  .ui-sort-list > li {
+    padding-block: var(--space-sm);
+  }
+  .ui-sort-list {
+    container-type: inline-size;
+  }
+  .ui-sort-list > li {
+    position: relative;
+    justify-content: space-between;
+  }
+  .ui-sort-list > li + li {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-sort-grip {
+    display: flex;
+    flex: 1 1 min(100%, 10rem);
+    min-inline-size: 0;
+    min-block-size: var(--control-height);
+    align-items: center;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: pan-x pinch-zoom;
+  }
+  .ui-sort-grip:active {
+    cursor: grabbing;
+  }
+  .ui-sort-grip > span:first-child {
+    flex: none;
+    min-inline-size: 1.5em;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    text-align: center;
+  }
+  fieldset:disabled .ui-sort-grip,
+  .ui-sort-list[data-disabled] .ui-sort-grip,
+  .ui-sort-list > li:only-child > .ui-sort-grip {
+    cursor: default;
+    touch-action: auto;
+  }
+  .ui-sort-list > li[data-lifted] > .ui-sort-grip {
+    color: var(--accent);
+  }
+  .ui-sort-list > li[data-insert]::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    border-block-start: 3px solid var(--accent);
+  }
+  .ui-sort-list > li[data-insert="before"]::before {
+    inset-block-start: -1px;
+  }
+  .ui-sort-list > li[data-insert="after"]::before {
+    inset-block-end: -1px;
+  }
+  .ui-sort-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    margin-inline-start: auto;
+  }
+  @container (max-width: 19rem) {
+    .ui-sort-grip {
+      flex-basis: 100%;
+    }
+    .ui-sort-actions {
+      margin-inline-start: calc(1.5em + var(--space-sm));
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-sort-list > li[data-insert]::before {
+      border-color: Highlight;
+    }
+  }
+}

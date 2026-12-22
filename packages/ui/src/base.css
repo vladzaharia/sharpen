@@ -1,0 +1,395 @@
+@font-face {
+  font-family: Archivo;
+  src: url("/fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url("/fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html {
+    background: var(--background);
+    color: var(--ink);
+    font: var(--weight-regular) 100% / var(--leading) var(--font-body);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--body-tracking);
+    /* A permanent toast allowance can push the top of a large focused
+       control behind a fixed header on short screens. */
+    --focus-clearance: var(--space);
+    scroll-padding-block: calc(var(--app-header-height) + var(--space-sm))
+      calc(var(--app-nav-clearance, 0px) + var(--focus-clearance));
+  }
+  html[data-toast] {
+    --focus-clearance: calc(var(--toast-size) + 12px);
+  }
+  body {
+    margin: 0;
+    overflow-wrap: break-word;
+  }
+  :where(a, code, button, h1, h2, h3, summary) {
+    overflow-wrap: anywhere;
+  }
+  :where(h1, h2, h3) {
+    text-wrap: balance;
+  }
+  :where(button, input, select, textarea) {
+    letter-spacing: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  #root {
+    isolation: isolate;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
+  h1,
+  h2,
+  h3,
+  strong,
+  b,
+  th,
+  legend,
+  summary {
+    font-weight: var(--weight-strong);
+  }
+  h1,
+  h2,
+  .display {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    font-stretch: var(--display-width);
+    letter-spacing: var(--display-tracking);
+    word-spacing: var(--display-word-space);
+    line-height: var(--leading-tight);
+  }
+  h1 {
+    font-size: var(--text-display);
+  }
+  h2 {
+    font-size: var(--text-xl);
+  }
+  h3 {
+    font-size: var(--text-md);
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 0.2em;
+  }
+  :where(
+    a[href],
+    button,
+    select,
+    summary,
+    label[for],
+    label:has(input:is([type="checkbox"], [type="radio"])),
+    input:is(
+      [type="checkbox"],
+      [type="radio"],
+      [type="color"],
+      [type="file"],
+      [type="date"],
+      [type="time"],
+      [type="datetime-local"],
+      [type="week"],
+      [type="month"]
+    ),
+    [role="button"],
+    [role="option"],
+    [role="combobox"],
+    [role="tab"],
+    [role="menuitem"]
+  ) {
+    cursor: pointer;
+  }
+  :where(
+    input:is(
+      [type="text"],
+      [type="email"],
+      [type="url"],
+      [type="tel"],
+      [type="password"],
+      [type="search"]
+    ),
+    textarea
+  ) {
+    cursor: text;
+  }
+  /* Let each control set its own line height, including at 200% text. */
+  :where(button, select, area, textarea, input) {
+    font: inherit;
+    color: inherit;
+  }
+  /* Nested media controls and time segments can own focus inside a control. */
+  :focus-visible,
+  :is(audio, video)[controls]:focus-within,
+  input:is(
+    [type="date"],
+    [type="time"],
+    [type="datetime-local"],
+    [type="week"],
+    [type="month"]
+  ):focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  /* A heading focused by script only parks focus; it shows no ring. */
+  h1[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+  /* Rings inside scroll containers are drawn inside so they are never clipped. */
+  :where(.select-popup, .table-scroll, .record-list) :focus-visible,
+  :where(main, .app-page)[tabindex="-1"]:focus-visible,
+  .record--link:focus-visible {
+    outline-offset: -2px;
+  }
+  :is(input, select, textarea, button):disabled,
+  [aria-disabled="true"],
+  .select-trigger[data-disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  label:has(:disabled),
+  .field:has(> :disabled, > [data-disabled], input:disabled) > label[for] {
+    cursor: not-allowed;
+  }
+  [hidden] {
+    display: none;
+  }
+  svg {
+    flex: none;
+  }
+  fieldset {
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  legend {
+    margin-block-end: var(--space-sm);
+  }
+  :where(
+    input:not([type="radio"], [type="checkbox"], [type="color"]),
+    select,
+    textarea
+  ) {
+    min-block-size: var(--control-height);
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding: var(--control-padding);
+    background: var(--input);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    font-weight: var(--weight-regular);
+    line-height: 1.2;
+  }
+  :where(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  :where(input:not([type="radio"], [type="checkbox"], [type="color"]), select) {
+    inline-size: 100%;
+  }
+  :where(input:not([type="radio"], [type="checkbox"]), select, textarea):where(
+    :hover:not(:disabled, :focus)
+  ) {
+    border-color: var(--line-strong);
+  }
+  :where(select:not([multiple], [size])) {
+    appearance: none;
+    padding-inline-end: 2.3rem;
+    background:
+      var(--input) var(--chevron) no-repeat right 0.75rem center / 1rem;
+    text-overflow: ellipsis;
+  }
+  @media (forced-colors: active) {
+    :root :where(select:not([multiple], [size])) {
+      appearance: auto;
+      background-image: none;
+      padding-inline-end: 0.5rem;
+    }
+  }
+  :where(select) option {
+    background: var(--surface);
+    color: var(--ink);
+  }
+  input::-webkit-calendar-picker-indicator {
+    cursor: pointer;
+  }
+  input::-webkit-date-and-time-value {
+    text-align: start;
+  }
+  input[type="color"] {
+    block-size: var(--control-height);
+    inline-size: 3rem;
+    padding: 0.3rem;
+    background: var(--input);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+  }
+  input[type="file"] {
+    padding-block: 0;
+    padding-inline-start: 0;
+    color: var(--muted);
+    line-height: calc(var(--control-height) - 2px);
+  }
+  input[type="file"]::file-selector-button {
+    block-size: calc(var(--control-height) - 2px);
+    margin-inline-end: var(--control-gap);
+    padding: var(--control-padding);
+    border: 0;
+    border-inline-end: 1px solid var(--line);
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+    background: var(--well);
+    color: var(--ink);
+    font: inherit;
+    font-weight: var(--weight-strong);
+    cursor: pointer;
+  }
+  input[type="file"]:disabled::file-selector-button {
+    cursor: not-allowed;
+  }
+  :where(input, select, textarea):user-invalid,
+  :where(input, select, textarea, button)[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  meter {
+    accent-color: var(--accent);
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+    margin: 0;
+  }
+  textarea {
+    resize: vertical;
+    line-height: var(--leading);
+  }
+  summary {
+    min-block-size: var(--control-height);
+    align-content: center;
+    padding-block: 0.5rem;
+  }
+  summary svg {
+    vertical-align: middle;
+  }
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+@layer components {
+  .stack,
+  .record-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space);
+    min-inline-size: 0;
+  }
+  .record-list {
+    gap: 0;
+  }
+  .actions,
+  .spread,
+  .inline-form,
+  .search-row,
+  .check-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .spread {
+    justify-content: space-between;
+  }
+  .inline-form {
+    align-items: end;
+  }
+  :is(.inline-form, .search-row) :is(.field, input[type="search"]) {
+    flex: 1 1 11rem;
+  }
+  .search-row input {
+    inline-size: 100%;
+  }
+  .check-row {
+    min-block-size: var(--control-height);
+    flex-wrap: nowrap;
+    overflow-wrap: anywhere;
+  }
+  .check-row :is(input[type="checkbox"], input[type="radio"]) {
+    flex: none;
+  }
+  .check-row-nested {
+    padding-inline-start: var(--space);
+  }
+  .muted,
+  .record-label > span {
+    color: var(--muted);
+  }
+  @keyframes sharpen-in-flight-turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+
+  /* A short stroke travels inside its track. Stretch through the middle
+     and shorten at the boards without changing the control's bounds. */
+  @keyframes sharpen-scan {
+    from {
+      translate: -136% 0;
+      scale: 0.7 1;
+    }
+    50% {
+      scale: 1.45 1;
+    }
+    to {
+      translate: 136% 0;
+      scale: 0.7 1;
+    }
+  }
+  @keyframes sharpen-open-shade {
+    from {
+      opacity: 0.4;
+    }
+  }
+  @keyframes sharpen-pop {
+    from {
+      scale: 0.88;
+    }
+    55% {
+      scale: 1.025;
+      animation-timing-function: ease-in-out;
+    }
+  }
+}
+@layer features {
+  @media (forced-colors: active) {
+    /* The default SVG preserve-parent-color keeps an explicit silver
+       stroke on white. Follow the control's system ink, even when disabled. */
+    :root :is(a, button) .lucide {
+      color: inherit;
+    }
+  }
+}

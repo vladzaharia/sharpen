@@ -1,7 +1,10 @@
 import definitions from "./topics.json" with { type: "json" };
 
 export type Metric = keyof typeof definitions;
-export type Topic = {
+/** The few words a replay shows: what went wrong, what to do, and a name for
+ * each of the three beats of the scene. */
+export type ReplayWords = { wrong: string; right: string; steps: string[] };
+export type Topic = ReplayWords & {
   kind: string;
   name: string;
   denom: string;

@@ -86,7 +86,6 @@ import { privateReply } from "./discord-ui";
 import type { Env } from "./env";
 import { connectEquipment } from "./equipment-controls";
 import { gamedayBenchRoute } from "./gameday-bench-routes";
-import { GUIDE_MEDIA, guideMedia } from "./guide-media";
 import { HOLLOW_CATALOG, hollowImage } from "./hollows";
 import {
   type HostRole,
@@ -372,11 +371,6 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  if (
-    (incoming.method === "GET" || incoming.method === "HEAD") &&
-    GUIDE_MEDIA.includes(url.pathname)
-  )
-    return guideMedia(incoming, env.ASSETS);
   const request =
     incoming.method === "HEAD" && url.pathname !== HANDOFF_PATH
       ? new Request(incoming, { method: "GET" })

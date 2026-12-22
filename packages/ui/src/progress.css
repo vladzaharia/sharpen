@@ -1,0 +1,113 @@
+@layer components {
+  [data-status-tone="neutral"] {
+    --status-color: var(--muted);
+  }
+  [data-status-tone="success"] {
+    --status-color: var(--completed);
+  }
+  [data-status-tone="warning"] {
+    --status-color: var(--warning);
+  }
+  [data-status-tone="error"] {
+    --status-color: var(--danger);
+  }
+
+  .ui-progress {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-sm);
+    font-weight: var(--weight-strong);
+  }
+  .ui-progress-value {
+    color: var(--status-color);
+    margin-inline-start: auto;
+  }
+  .ui-progress-rail {
+    display: block;
+    flex-basis: 100%;
+    block-size: 0.55rem;
+    background: var(--well);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .ui-progress-rail > span {
+    display: block;
+    block-size: 100%;
+    background: var(--status-color);
+    border-radius: inherit;
+    transition-property: none;
+  }
+  .ui-progress[data-shape="ring"] {
+    display: grid;
+    grid-template-columns: min(3.5rem, 35%) minmax(0, 1fr);
+    align-items: center;
+    grid-template-rows: repeat(2, auto);
+    gap: 0 var(--space);
+  }
+  .ui-progress[data-shape="ring"] > .ui-progress-label {
+    align-self: end;
+  }
+  .ui-progress[data-shape="ring"] > .ui-progress-value {
+    align-self: start;
+    margin: 0;
+  }
+  .ui-progress[data-shape="ring"][data-indeterminate] > .ui-progress-label {
+    grid-row: span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+  .ui-progress-ring {
+    grid-area: 1 / 1 / 3 / 2;
+    inline-size: 100%;
+    color: var(--status-color);
+  }
+  .ui-progress-ring > circle:first-child {
+    stroke: var(--well);
+  }
+  .ui-progress-ring > circle:last-child {
+    transition-property: none;
+  }
+  :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
+    inline-size: 28%;
+    margin-inline: auto;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* Follow a confirmed reading. Empty and indeterminate tracks reset immediately. */
+    :where(.ui-progress:has(progress[value]:not([value="0"])))
+      > .ui-progress-rail
+      > span {
+      transition: inline-size var(--motion-enter) var(--motion-ease);
+    }
+    :where(.ui-progress:has(progress[value]:not([value="0"])))
+      > .ui-progress-ring
+      > circle:last-child {
+      transition: stroke-dasharray var(--motion-enter) var(--motion-ease);
+    }
+    .ui-progress[data-indeterminate] > .ui-progress-ring {
+      animation: sharpen-in-flight-turn var(--motion-spin) infinite;
+    }
+    :where(.ui-progress[data-indeterminate]) > .ui-progress-rail > span {
+      animation: sharpen-scan var(--motion-scan);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .ui-progress-rail,
+    .ui-progress-rail > span,
+    .ui-progress-ring {
+      forced-color-adjust: none;
+      --status-color: CanvasText;
+    }
+    .ui-progress-rail {
+      background: Canvas;
+      border: 1px solid CanvasText;
+    }
+    .ui-progress-ring > circle:first-child {
+      stroke: CanvasText;
+      stroke-width: 1.25;
+    }
+  }
+}

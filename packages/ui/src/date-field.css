@@ -1,0 +1,23 @@
+@layer components {
+  .form-grid.ui-local-pair {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+  /* A field may use the shared subgrid for its label, input and error.
+     Place containment on the pair so those tracks can still align. */
+  .ui-local-pair {
+    container: ui-local-pair / inline-size;
+  }
+  .ui-date-field input {
+    padding-inline: var(--space-sm);
+  }
+  @container ui-date-entry (max-width: 28rem) {
+    .ui-date-field input {
+      font-size: var(--text-sm);
+    }
+  }
+  @container ui-local-pair (max-width: 23rem) {
+    .ui-date-field input {
+      font-size: var(--text-sm);
+    }
+  }
+}

@@ -1,0 +1,95 @@
+@layer features {
+  .ui-breakdown {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin: 0;
+    gap: var(--space);
+  }
+  .ui-breakdown {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-breakdown dt {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-breakdown > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 1.3rem;
+    border-radius: 5px;
+  }
+  .ui-breakdown:where([data-view="pie"], [data-view="donut"]) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    align-items: center;
+  }
+  .ui-breakdown:where([data-view="pie"], [data-view="donut"]) > svg {
+    justify-self: center;
+    inline-size: min(100%, 12rem);
+    block-size: auto;
+  }
+  .ui-breakdown dl > div {
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) fit-content(43%);
+    gap: var(--space-sm);
+    align-items: baseline;
+    padding-block: var(--space-sm);
+  }
+  .ui-breakdown dl > div + div {
+    border-block-start: 1px solid var(--line);
+  }
+  .ui-breakdown dd {
+    font-weight: var(--weight-strong);
+    text-align: end;
+  }
+  .ui-breakdown[data-view="bar"] dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+    gap: var(--space-sm) var(--space);
+    font-size: var(--text-sm);
+  }
+  .ui-breakdown[data-view="bar"] dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    padding-block: 0;
+    border: none;
+    align-items: center;
+  }
+  .ui-breakdown[data-view="list"] dl > div {
+    padding-block-end: var(--space);
+  }
+  .ui-breakdown-bar {
+    position: absolute;
+    inset: auto 0 var(--space-xs);
+    block-size: 6px;
+    background: var(--line);
+  }
+  .ui-breakdown-bar > span {
+    position: absolute;
+    block-size: 100%;
+    background: var(--accent);
+  }
+  .ui-breakdown-bar > i {
+    position: absolute;
+    inset-block: -3px;
+    inline-size: 2px;
+    background: var(--ink);
+  }
+  @media (forced-colors: active), print {
+    .ui-breakdown-bar {
+      --surface: Canvas;
+      --ground: Canvas;
+      --accent: CanvasText;
+      --ink: CanvasText;
+      --muted: CanvasText;
+      --line: GrayText;
+      --line-strong: GrayText;
+      color: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
+}

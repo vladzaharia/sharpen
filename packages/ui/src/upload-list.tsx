@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "./buttons.js";
-import { Failure } from "./feedback.js";
 import { Progress } from "./progress.js";
+import { Failure } from "./states.js";
 
 export type UploadItem = { file: File } & (
   | { state: "staged" }

@@ -1,6 +1,5 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { placeCard } from "../packages/ui/src/tour-place";
 import { writeTourProgress } from "../src/core/tour-progress";
 import {
   DEMO_TOUR,
@@ -26,6 +25,7 @@ import {
   type TourAction,
   tourReducer,
 } from "../web/tour/machine";
+import { placeCard } from "../web/tour/place";
 import { guildId, nextId, turnTeamsOff, userId, workshop } from "./helpers";
 import { signedIn, type TestSession } from "./session";
 import { expectLogs, outbound } from "./setup";
