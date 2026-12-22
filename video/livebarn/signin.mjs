@@ -17,6 +17,7 @@ export async function launch(browserType = chromium) {
     return await browserType.launch({ ...options, chromiumSandbox: true });
   } catch {
     // The sandbox needs kernel namespaces that some container runtimes withhold.
+    process.stderr.write("sign_in_browser_without_sandbox\n");
     return await browserType.launch(options);
   }
 }

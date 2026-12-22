@@ -5,7 +5,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from processor.__main__ import main
 from vision.confine import confined
 from vision.media import VisionError, media_env, probe
 
@@ -73,6 +75,43 @@ class CodecTests(unittest.TestCase):
                     else:
                         with self.assertRaises(VisionError):
                             probe(0, raw)
+
+    def test_a_film_with_other_camera_tracks_is_read(self) -> None:
+        if not shutil.which("ffmpeg"):
+            self.skipTest("No local FFmpeg")
+        with tempfile.TemporaryDirectory() as folder:
+            text = Path(folder) / "words.srt"
+            text.write_text("1\n00:00:00,000 --> 00:00:01,000\nPeriod one\n")
+            picture = ["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=1"]
+            sound = ["-f", "lavfi", "-i", "sine=duration=1"]
+            for name, track, codec in (
+                ("a.mp4", sound, ["-c:a", "ac3"]),
+                ("b.mov", sound, ["-c:a", "pcm_s24le"]),
+                ("c.mp4", ["-i", str(text)], ["-c:s", "mov_text"]),
+            ):
+                path = Path(folder) / name
+                subprocess.run(
+                    ["ffmpeg", "-nostdin", "-v", "error", *picture, *track]
+                    + ["-c:v", "libx264", *codec, str(path)],
+                    check=True,
+                    timeout=60,
+                )
+                with self.subTest(codec=codec[1]):
+                    raw = {"path": str(path), "angle": "rink", "offset": 0}
+                    self.assertEqual(probe(0, raw).duration_ms, 1000)
+
+
+class StartTests(unittest.TestCase):
+    def test_the_service_serves_only_when_its_media_tools_run_confined(self) -> None:
+        with (
+            patch.dict(os.environ, {"HONE_RUN_TOKEN": "test-token"}),
+            patch("processor.__main__.private"),
+            patch("processor.__main__.Server") as server,
+            patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "ffprobe")),
+            self.assertRaisesRegex(SystemExit, "^media_tools_unavailable$"),
+        ):
+            main()
+        server.assert_not_called()
 
 
 if __name__ == "__main__":

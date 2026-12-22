@@ -16,7 +16,10 @@ MAX_WRITE = 8 * 1024**3
 # Containers and the codecs cameras record in. Nothing else is opened or decoded.
 CODECS = (
     "h264,hevc,mpeg4,mpeg2video,mjpeg,vp8,vp9,av1,libdav1d,prores,"
-    "aac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_mulaw,pcm_alaw"
+    "aac,mp3,mp3float,opus,vorbis,pcm_s16le,pcm_s16be,pcm_mulaw,pcm_alaw,"
+    # The other tracks a camera or editor leaves in a film: ffprobe opens every one.
+    "ac3,eac3,mp2,mp2float,pcm_u8,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,alac,flac,"
+    "adpcm_ima_wav,adpcm_ms,amrnb,pgssub,mov_text,png"
 )
 
 # audit architecture, clone, then socket, ptrace, process_vm_readv/writev, io_uring_setup
