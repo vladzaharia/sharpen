@@ -498,6 +498,12 @@ describe("Answered for you", () => {
     const g = await game(GAME);
     for (let n = 0; n < 6; n++) expect(await send(g, pa)).toBe(true);
     expect(await notices()).toHaveLength(1);
+    // A correction is a new notice: the one a send may be holding takes neither its row nor its nonce.
+    const [before] = await notices();
+    await send(g, pa);
+    const after = await notices();
+    expect(after).toHaveLength(1);
+    expect(after[0]).not.toBe(before);
     const sent = () =>
       inServer((_, sql) => sql.exec("DELETE FROM notices").rowsWritten);
     const results: boolean[] = [];
@@ -512,7 +518,11 @@ describe("Answered for you", () => {
     await seed();
     const g = await game(GAME);
     expect(await send(g, pa)).toBe(true);
-    expect(await notices()).toEqual([`game:${g}:answered:${pa.discord}`]);
+    expect(await notices()).toEqual([
+      expect.stringMatching(
+        new RegExp(`^game:${g}:answered:[^:]+:${pa.discord}$`),
+      ),
+    ]);
     await level(pb.id, "gameday");
     expect(await send(g, pb)).toBe(true);
     await level(pc.id, "essentials");

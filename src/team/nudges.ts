@@ -1090,8 +1090,13 @@ export function queueAnsweredFor(
   if (!who || blocked(sql, who.discordId)) return false;
   if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
   // One waiting message per game and person, holding the latest answer. Only a new one counts.
-  const id = `game:${gameId}:answered:${who.discordId}`;
-  if (!sql.exec("SELECT 1 FROM notices WHERE id = ?", id).toArray().length) {
+  // Each gets its own id: a send in flight cannot take the next one with it, nor can Discord read it as a repeat.
+  const waiting = sql.exec(
+    "DELETE FROM notices WHERE user_id = ? AND id LIKE ?",
+    who.discordId,
+    `game:${gameId}:answered:%`,
+  ).rowsWritten;
+  if (!waiting) {
     const key = `answered-sends:${gameId}:${who.discordId}`;
     const recent = (core.storage.kv.get<number[]>(key) ?? []).filter(
       (at) => at > now - 86_400,
@@ -1099,12 +1104,12 @@ export function queueAnsweredFor(
     if (recent.length >= ANSWERED_PER_DAY) return false;
     core.storage.kv.put(key, [...recent, now]);
   }
+  const id = `game:${gameId}:answered:${crypto.randomUUID()}:${who.discordId}`;
   enqueueNotice(core.storage, {
     id,
     userId: who.discordId,
     module: "team",
     message: answeredForMessage(game, guildId, status, by),
-    replace: true,
     at: Date.now() + ANSWERED_DELAY_MS,
   });
   return true;
