@@ -89,3 +89,8 @@
     margin: var(--space-sm) auto;
   }
 }
+@layer features {
+  .old-page--own.app-content {
+    padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
+}

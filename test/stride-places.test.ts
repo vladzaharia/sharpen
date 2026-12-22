@@ -71,7 +71,6 @@ describe("Stride's places", () => {
     expect(groups(undefined, now)).toEqual([
       ["Games", ["Calendar"]],
       ["Team", ["My profile"]],
-      ["Settings", ["All settings", "Account"]],
     ]);
     expect(strideBar(now, stridePlaces(now, undefined)).training).toBe(
       undefined,

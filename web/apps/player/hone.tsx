@@ -34,8 +34,6 @@ export function HonePage() {
   usePageDefaults({ guild, team: active?.id });
   return (
     <PlayerPage title={title} team={active} kind="own">
-      {/* The coaching pages have headings of their own. */}
-      {(!here || !active) && <h1 className="sr-only">{title}</h1>}
       {!here ? null : identity.error ? (
         <Failure error={identity.error} retry={() => void identity.refetch()} />
       ) : identity.isPending ? (

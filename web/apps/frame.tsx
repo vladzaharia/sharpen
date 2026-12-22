@@ -232,12 +232,16 @@ function OwnHeading({
   children: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  // A page that is loading or could not be read has no heading yet.
+  const [unnamed, setUnnamed] = useState(true);
   useLayoutEffect(() => {
     const page = root.current;
     if (!page) return;
     let held: Element | null = null;
     const look = () => {
-      const heading = page.querySelector("h1");
+      const own = page.querySelector<HTMLElement>("h1:not([data-spoken])");
+      setUnnamed(!own);
+      const heading = own ?? page.querySelector("h1");
       if (heading) heading.tabIndex = -1;
       // The name of a person replaces the one that stood while it loaded, and takes over its focus.
       if (held && !held.isConnected && document.activeElement === document.body)
@@ -258,7 +262,14 @@ function OwnHeading({
   const arrival = useArrival(id, title);
   return (
     <div ref={root} className="shell-place__bare">
-      <div ref={arrival}>{children}</div>
+      <div ref={arrival}>
+        {children}
+        {unnamed && (
+          <h1 className="sr-only" data-spoken>
+            {title}
+          </h1>
+        )}
+      </div>
     </div>
   );
 }

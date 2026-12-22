@@ -237,6 +237,8 @@ export function stridePlaces(
     );
   }
 
+  // Without teams the profile page holds what is left of the settings.
+  if (!now.team) return entries;
   add(
     "settings",
     "icon:sliders-horizontal",
