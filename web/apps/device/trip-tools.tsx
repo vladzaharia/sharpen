@@ -223,7 +223,6 @@ export function Tools({
           </Action>
         )}
         {part === "night" && wayAct("Directions")}
-        {part === "home" && !!row && wayAct("Directions")}
         {part === "arrive" && row && guide && <OpenGame id={row.id} />}
         {part === "arrive" &&
           bag(ACTION, inAction(<Package aria-hidden />, "My bag"))}

@@ -21,8 +21,10 @@ import {
   readPreferences,
 } from "../../../src/mobile/planner";
 import { ApiError, get, workspaceKey } from "../../client";
+import { read as serverRead } from "../../offline/read";
 import { accessRefused } from "../../query-client";
 import { mayPass } from "../../refusals";
+import { keepAgenda } from "../player/keep";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
   availableInApp,
@@ -70,20 +72,24 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
     [guild, app, scope],
   );
   const query = useQuery({
-    queryKey,
+    ...serverRead({
+      // The captain's agenda names a roster; only the player's own stays.
+      keep: app === "player" ? keepAgenda : "never",
+      queryKey,
+      queryFn: async ({ signal }) => {
+        const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
+        if (data.scope !== scope || data.guild !== guild || data.app !== app)
+          throw new ApiError(
+            "Access changed.",
+            403,
+            undefined,
+            undefined,
+            "not-yours",
+          );
+        return data;
+      },
+    }),
     enabled,
-    queryFn: async ({ signal }) => {
-      const data = await get<Agenda>(`/api/${app}/device`, { guild, signal });
-      if (data.scope !== scope || data.guild !== guild || data.app !== app)
-        throw new ApiError(
-          "Access changed.",
-          403,
-          undefined,
-          undefined,
-          "not-yours",
-        );
-      return data;
-    },
     gcTime: 0,
     staleTime: 0,
     retry: false,
