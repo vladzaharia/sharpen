@@ -1,5 +1,6 @@
 import { ArrowLeft, Check, ChevronsUpDown, CircleAlert } from "lucide-react";
 import {
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   useLayoutEffect,
@@ -7,6 +8,7 @@ import {
 } from "react";
 import { move } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { nextIndex } from "../../../packages/ui/src/slab";
 
 /** The club or the team, sewn on. With a choice it is a box that opens it. */
 export function Patch({
@@ -146,10 +148,39 @@ export function Tray({
       { transform: "translateX(0)", opacity: 1 },
       { from: { transform: "translateX(28%)", opacity: 0 }, ms: 360 },
     );
-    heading.current?.focus({ preventScroll: true });
+    // On what is chosen now, so that the arrow keys go on from there.
+    const chosen = tray.current.querySelector<HTMLElement>(
+      'button[aria-pressed="true"]:not(:disabled)',
+    );
+    (chosen ?? heading.current)?.focus({ preventScroll: true });
   }, []);
+  // The arrow keys go from one choice to the next.
+  function walk(event: KeyboardEvent<HTMLElement>) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const choices = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
+        "button[aria-pressed]:not(:disabled)",
+      ),
+    ];
+    const at = choices.indexOf(event.target as HTMLElement);
+    const to = at < 0 ? null : nextIndex(event.key, at, choices.length);
+    if (to === null) return;
+    event.preventDefault();
+    choices[to]?.focus();
+  }
   return (
-    <section className="shell-account__tray" ref={tray} aria-label={title}>
+    <section
+      className="shell-account__tray"
+      ref={tray}
+      aria-label={title}
+      onKeyDown={walk}
+    >
       <header className="shell-account__tray-head">
         <button type="button" aria-label={`Back to ${from}`} onClick={onBack}>
           <ArrowLeft size={24} strokeWidth={2.6} aria-hidden />

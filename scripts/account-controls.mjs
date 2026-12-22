@@ -52,15 +52,22 @@ export async function openClubs(page, club) {
   return choices;
 }
 
-/** @param {import("playwright").Page} page @param {string} [team] */
+/** Rally's teams stand on the card itself; elsewhere the team's patch opens them.
+ * @param {import("playwright").Page} page @param {string} [team] The one shown now. */
 export async function openTeams(page, team) {
   const panel = await openAccount(page);
-  await panel
-    .getByRole("button", {
-      name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
-      exact: !!team,
-    })
-    .click();
+  const patch = panel.getByRole("button", {
+    name: team ? `Switch team, ${team}` : /^(Switch|Choose) team/i,
+    exact: !!team,
+  });
+  const card = panel.getByRole("group", { name: "Team", exact: true });
+  await patch.or(card).first().waitFor();
+  if (await card.count()) {
+    if (team)
+      await card.getByRole("button", { name: team, pressed: true }).waitFor();
+    return card;
+  }
+  await patch.click();
   const choices = panel.getByRole("region", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
@@ -85,7 +92,18 @@ export async function pickTeam(page, name, from) {
   const choices = await openTeams(page, from);
   await teamChoice(page, name).click();
   await choices.waitFor({ state: "hidden" });
-  await closeAccount(page);
+  // Where the address names the team, the whole account shuts with the choice.
+  if (await accountPanel(page).isVisible()) await closeAccount(page);
+}
+
+/** Front Office narrows the page it is on: its teams stand on the card itself.
+ * @param {import("playwright").Page} page @param {string} on @param {string} name */
+export async function showTeam(page, on, name) {
+  const panel = await openAccount(page);
+  const shown = panel.getByRole("region", { name: `Show on ${on}` });
+  // The office's menu shuts as the page takes the new team.
+  await shown.getByRole("button", { name }).click();
+  await panel.waitFor({ state: "hidden" });
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.

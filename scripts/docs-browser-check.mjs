@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
+import { renderIceScene } from "../web/site/ice/art.mjs";
+import { scenes } from "../web/site/scenes.mjs";
 import { checkGoalieSave } from "./motion-browser-check.mjs";
 import { checkDownloads } from "./site-examples.mjs";
 
@@ -720,38 +722,46 @@ try {
     assert.equal(await page.locator("[data-replay]:visible").count(), 0);
     await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
+      // One source for the art: whatever a guide or the kit draws is the
+      // shared scene, built from web/site/scenes.mjs.
       const artwork = () =>
         page.locator("figure[data-scene]").evaluateAll((figures) =>
-          Object.fromEntries(
-            figures.map((figure) => [
-              figure.dataset.scene,
-              {
-                label: figure.getAttribute("aria-label"),
-                art: figure.innerHTML,
-              },
-            ]),
-          ),
+          figures.map((figure) => ({
+            id: figure.dataset.scene,
+            label: figure.getAttribute("aria-label"),
+            art: figure.innerHTML,
+          })),
         );
-      const kit = await artwork();
-      for (const [name, ids] of Object.entries(featured)) {
-        if (name === "kit") continue;
-        await page.goto(guideUrl(pages[name]));
+      const source = async (id) => {
+        await page.setContent(renderIceScene(id));
+        return (await artwork())[0];
+      };
+      const seen = new Set();
+      for (const route of routes) {
+        await page.goto(guideUrl(route));
         assert.equal(await page.locator("[data-replay]:visible").count(), 0);
         const figures = await artwork();
-        assert.deepEqual(Object.keys(figures), ids);
-        Object.assign(kit, figures);
+        for (const figure of figures) {
+          assert.deepEqual(
+            figure,
+            await source(figure.id),
+            `${route}: artwork matches the shared scene: ${figure.id}`,
+          );
+          seen.add(figure.id);
+        }
       }
-      await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
-        waitUntil: "load",
-      });
-      const homepage = await artwork();
-      assert.deepEqual(Object.keys(kit).sort(), Object.keys(homepage).sort());
-      for (const scene of Object.keys(kit))
+      for (const [name, ids] of Object.entries(featured)) {
+        await page.goto(guideUrl(pages[name]));
         assert.deepEqual(
-          kit[scene],
-          homepage[scene],
-          `guide artwork matches the homepage: ${scene}`,
+          (await artwork()).map((figure) => figure.id).sort(),
+          ids,
         );
+      }
+      assert.deepEqual(
+        [...seen].sort(),
+        scenes.map((scene) => scene.key).sort(),
+        "every shared scene is shown by a guide",
+      );
     }
     for (const [path, name, destination] of [
       ["/docs/player", "Answer a sub request", "/docs/player/team#sub"],

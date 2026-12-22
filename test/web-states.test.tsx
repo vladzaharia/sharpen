@@ -34,9 +34,9 @@ vi.mock("@tanstack/react-router", async (original) => {
     ...router,
     useSearch: () => ({}),
     useRouter: () => ({ history }),
-    useLocation: (options?: {
+    useLocation: (from?: {
       select?: (location: HistoryLocation) => unknown;
-    }) => options?.select?.(history.location) ?? history.location,
+    }) => (from?.select ? from.select(history.location) : history.location),
     useNavigate: () => () => undefined,
     Link: ({ children }: { children?: ReactNode }) => (
       <a href="/">{children}</a>

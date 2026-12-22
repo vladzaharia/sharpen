@@ -1,0 +1,232 @@
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { join } from "node:path";
+import { transformSync } from "esbuild";
+import { appGround } from "../../../src/core/app-names.ts";
+import { emojiDefs } from "../emoji.mjs";
+import { assets, digest, writeAsset } from "../ice/assets.mjs";
+import { browserModule, renderModule, root } from "../ice/compile.mjs";
+import * as parts from "./parts.mjs";
+
+const folder = import.meta.dirname;
+const file = (name) => readFileSync(join(folder, name), "utf8").trim();
+const art = (name) => file(join("art", `${name}.svg`));
+const inside = (svg) =>
+  svg
+    .replace(/^[\s\S]*?<svg[^>]*>/, "")
+    .replace(/<\/svg>\s*$/, "")
+    .replace(/><\/(path|rect|circle|line|ellipse|use)>/g, "/>");
+const box = (svg) => svg.match(/viewBox="([^"]+)"/)[1];
+
+// Retain the previous version for a running local preview. A concurrent build
+// can also have published a new asset before writing its page.
+function retireAssets(page) {
+  const previous = join(root, "web/generated/site.html");
+  if (!existsSync(previous)) return;
+  const timestamp = statSync(previous).mtimeMs;
+  const html = readFileSync(previous, "utf8");
+  for (const name of readdirSync(assets)) {
+    if (
+      !/^sharpen-home-[a-f0-9]{8}\.(js)$/.test(name) ||
+      page.includes(name) ||
+      html.includes(name)
+    )
+      continue;
+    const path = join(assets, name);
+    if (statSync(path, { throwIfNoEntry: false })?.mtimeMs < timestamp)
+      rmSync(path, { force: true });
+  }
+}
+
+/** The plan of the rink, lying and standing. The narrow page shows the second. */
+function floor({ id, label }) {
+  const map = (tall) =>
+    `<svg class="floor-art floor-art--${tall ? "tall" : "wide"}" viewBox="0 0 ${tall ? "604 908" : "908 604"}" aria-hidden="true" focusable="false"><g${tall ? ' transform="translate(604 0) rotate(90)"' : ""}><use href="#plan-art"/>${tall ? "" : art("plan-labels")}</g><g transform="translate(${tall ? "556 51" : "48 49"})">${tall ? art("plan-north").replace("rotate(-90)", "rotate(0)") : art("plan-north")}</g><g class="floor-route"${tall ? ' transform="translate(604 0) rotate(90)"' : ""}>${art("plan-route").replaceAll("route-mask", tall ? "route-tall" : "route-wide")}</g></svg>`;
+  const pins = JSON.parse(readFileSync(join(folder, "art/plan-pins.json")));
+  const pin = (p) => {
+    const [x, y, w, h] = p.at;
+    const face = p.icon
+      ? parts.icon(p.icon)
+      : p.glyph
+        ? parts.glyph(p.glyph)
+        : p.name
+          ? `<b>${p.number}</b><span>${p.name}</span>`
+          : p.number;
+    return `<button type="button" class="floor-pin" data-kind="${p.kind}" data-place="${p.place}" aria-pressed="${p.place === "l3"}" aria-label="${p.label}" style="--x:${x}%;--y:${y}%${w ? `;--w:${w}%;--h:${h}%` : ""}">${face}</button>`;
+  };
+  return `<s-floor id="${id}" role="group" aria-label="${label}"><div class="floor-window"><div class="floor-map">${map(false)}${map(true)}${pins.map(pin).join("")}<div class="floor-chip" role="status"><b>Locker room 3</b><span>Rink 2 side</span></div></div></div></s-floor>`;
+}
+
+const attributes = (text) =>
+  Object.fromEntries(
+    [...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [
+      key,
+      value.replaceAll("&amp;", "&"),
+    ]),
+  );
+
+/** Every art tag of `page.html` becomes its drawing. */
+function expand(html, sprite, emojis) {
+  const defs = new Map();
+  const need = (id, draw) => {
+    if (!defs.has(id)) defs.set(id, draw());
+  };
+  const icon = (name) => need(`i-${name}`, () => sprite.icon(name));
+  const cloth = (a) => {
+    const kit = `${a.team}-${a.kit}`;
+    need(
+      parts.sweaterId(a.team, a.kit, a.n, a.name),
+      () =>
+        `<g id="${parts.sweaterId(a.team, a.kit, a.n, a.name)}">${sprite.sweater(kit, a.n, a.name)}</g>`,
+    );
+  };
+  const drawn = (kind, name) =>
+    need(
+      `${kind}-${name}`,
+      () =>
+        `<g id="${kind}-${name}">${inside(art(kind === "crest" || kind === "glyph" ? name : `${kind}-${name}`))}</g>`,
+    );
+  const tags = {
+    icon(a) {
+      icon(a.name);
+      return parts.icon(a.name);
+    },
+    glyph(a) {
+      drawn("glyph", a.name);
+      return parts.glyph(a.name);
+    },
+    crest(a) {
+      drawn("crest", a.team);
+      return parts.crest(a.team);
+    },
+    mark(a) {
+      drawn("mark", a.name);
+      return `<svg class="mark" viewBox="${box(art(`mark-${a.name}`))}" aria-hidden="true" focusable="false"><use href="#mark-${a.name}"/></svg>`;
+    },
+    emoji: (a) => parts.emoji(a.name),
+    sweater(a) {
+      if (a.class === "is-outline")
+        return `<s-sweater class="is-outline" aria-hidden="true"><svg viewBox="0 0 200 200" aria-hidden="true" focusable="false">${sprite.sweater(`${a.team}-${a.kit}`, a.n, a.name, true)}</svg></s-sweater>`;
+      cloth(a);
+      return parts.sweater(a.team, a.kit, a.n, {
+        name: a.name,
+        label: a.label,
+        className: a.class,
+      });
+    },
+    plate: (a) => parts.plate(a.n, a["aria-label"]),
+    clock: (a) => parts.clock(a.value, a.suffix, a.id),
+    store: (a) => sprite.store(a.app, a.platform),
+    blade: (a) =>
+      `<s-blade role="img" aria-label="${a["aria-label"]}"><svg viewBox="0 0 160 246" aria-hidden="true" focusable="false"><circle class="s-blade__ring" cx="80" cy="138" r="49"/><circle class="s-blade__hub" cx="80" cy="138" r="9"/><path class="s-blade__steel" d="M74.25 6H85.75V88H74.25Z"/><path class="s-blade__shade" d="M80 6H85.75V88H80Z"/><path class="s-blade__cut" d="M74.25 88H85.75"/></svg></s-blade>`,
+    ice(a) {
+      drawn("ice", a.view);
+      return `<s-ice tone="${a.tone}" style="${a.style}"><svg class="s-ice__art" viewBox="${box(art(`ice-${a.view}`))}" aria-hidden="true" focusable="false"><use href="#ice-${a.view}"/></svg></s-ice>`;
+    },
+    floor(a) {
+      need("plan-art", () => `<g id="plan-art">${art("plan")}</g>`);
+      for (const name of [
+        "concierge-bell",
+        "elevator",
+        "monitor",
+        "stairs-arrow-up-right",
+      ])
+        icon(name);
+      drawn("glyph", "restroom");
+      return floor(a);
+    },
+  };
+  let body = html.replace(/<s-([a-z]+)([^>]*)\/>/g, (whole, kind, rest) => {
+    if (!tags[kind]) throw new Error(`Unknown drawing: ${whole}`);
+    return tags[kind](attributes(rest));
+  });
+  if (/<s-[a-z]+[^>]*\/>/.test(body)) throw new Error("Unexpanded drawing");
+  body = body.replace(/>\s*\n\s*</g, "><");
+  // What only a changed state shows.
+  for (const name of [
+    "beer",
+    "check",
+    "circle-alert",
+    "glass-water",
+    "hash",
+    "hockey-stick",
+    "ice-skate",
+    "map-pin",
+    "minus",
+    "pause",
+    "play",
+    "plus",
+    "rotate-ccw",
+    "shirt",
+    "users",
+    "wifi-off",
+    "x",
+  ])
+    icon(name);
+  for (const name of ["goalie-mask", "puck"]) drawn("glyph", name);
+  const names = [
+    "answer_in",
+    "answer_maybe",
+    "answer_none",
+    "answer_out",
+    "calendar",
+    "jersey_dark",
+    "lineup_published",
+    "people",
+    "pos_d",
+    "pos_g",
+    "radius",
+    "rink",
+    "roster_spare",
+  ];
+  return {
+    body,
+    symbols: `${emojiDefs(names, emojis)}${sprite.cloths()}${[...defs.values()].join("")}`,
+  };
+}
+
+/** The picture of a pasted link, as a page of its own. */
+export async function sharePage(emojis) {
+  const sprite = await renderModule("../home/sprite.tsx");
+  const { body, symbols } = expand(file("share.html"), sprite, emojis);
+  return `<!doctype html><meta charset="utf-8"><style>${file("home.css")}${file("share.css")}</style><svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>${body}`;
+}
+
+const fonts = ["archivo-latin", "sharpen-clock-blade", "inter-latin"];
+
+export async function buildHome(emojis, metadata) {
+  const sprite = await renderModule("../home/sprite.tsx");
+  const { body, symbols } = expand(file("page.html"), sprite, emojis);
+  const script = await browserModule("../home/client.mjs");
+  const address = writeAsset(script, "js");
+  const integrity = `sha384-${digest(script, "sha384", "base64")}`;
+  const asset = {
+    bytes: Buffer.byteLength(script),
+    integrity,
+    tag: `<script defer src="${address}" integrity="${integrity}"></script>`,
+  };
+  const { code: css } = transformSync(file("home.css"), {
+    loader: "css",
+    minify: true,
+    target: "es2022",
+  });
+  const page = `<!doctype html><html lang="en" data-app="home" data-noscript>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+${metadata.replace("{{theme}}", appGround("launcher"))}
+${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
+<style>${css.trim()}</style>
+<script>document.documentElement.removeAttribute("data-noscript")</script>
+${asset.tag}</head>${body.replace(/^<body[^>]*>/, (tag) => `${tag}<svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>`)}</html>`;
+  const leftover = page
+    .replaceAll(/\{\{(install|account-path|account-label)\}\}/g, "")
+    .match(/\{\{[^}]*\}\}/g);
+  if (leftover)
+    throw new Error(`Unexpanded homepage tokens: ${leftover.join(", ")}`);
+  retireAssets(page);
+  return { page, asset };
+}

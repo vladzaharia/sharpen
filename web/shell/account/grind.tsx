@@ -43,7 +43,7 @@ export function GrindAccount({
 }: {
   servers: readonly Server[];
   onSelect: (id: string) => void;
-  /** At the bench nothing leads away from the pair in hand. */
+  /** With the camera open nothing leads away from the pair in hand. */
   scanning: boolean;
 }) {
   const scope = useWorkspace();
