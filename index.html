@@ -1,3 +1,4 @@
+<!-- biome-ignore-all lint/a11y/noSvgWithoutTitle: Every drawing here is decoration beside words or inside a hidden frame. -->
 <!doctype html>
 <html lang="en">
   <head>
@@ -45,7 +46,6 @@
         <div class="shell-bar">
           <span class="shell-bar__place">
             <span class="shell-bar__sign">
-              <!-- biome-ignore lint/a11y/noSvgWithoutTitle: The whole frame is hidden from assistive technology. -->
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>
             </span>
             <span>Next</span>
@@ -54,7 +54,6 @@
           <span class="shell-bar__place"></span>
           <span class="shell-bar__place">
             <span class="shell-bar__sign">
-              <!-- biome-ignore lint/a11y/noSvgWithoutTitle: The whole frame is hidden from assistive technology. -->
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
             </span>
             <span>Everything</span>
@@ -63,19 +62,21 @@
       </div>
     </div>
     <noscript>
-      <div class="access-surface">
-        <header class="wardrobe">
-          <div class="sweater-rack">
-            <img src="/app-icons/launcher/snow.svg" alt="Sharpen" width="128" height="128">
-          </div>
-        </header>
-        <main class="entry-content">
-          <div class="entry-body">
-            <h1>JavaScript required</h1>
-            <div class="access-actions">
-              <!-- biome-ignore lint/a11y/useValidAnchor: The empty URL reloads this document with its original path and query. -->
-              <a class="button button--primary" href="">Reload</a>
-            </div>
+      <!-- The server's sign-in page (src/accounts/pages.ts), for a browser that runs no scripts. -->
+      <link rel="stylesheet" href="/access.css">
+      <div class="auth">
+        <header class="site-top"><a class="site-lockup" href="/"><svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M1.5 7.625A0.375 0.375 0 0 1 1.875 7.25L14.125 7.25A0.375 0.375 0 0 1 14.5 7.625L14.5 11.5947A0.375 0.375 0 0 1 14.3902 11.8598L11.3598 14.8902A0.375 0.375 0 0 1 11.0947 15L1.875 15A0.375 0.375 0 0 1 1.5 14.625ZM6 10.1553A0.375 0.375 0 0 1 6.1098 9.8902L6.8902 9.1098A0.375 0.375 0 0 1 7.1553 9L8.8447 9A0.375 0.375 0 0 1 9.1098 9.1098L9.8902 9.8902A0.375 0.375 0 0 1 10 10.1553L10 10.8447A0.375 0.375 0 0 1 9.8902 11.1098L9.1098 11.8902A0.375 0.375 0 0 0 9 12.1553L9 12.875A0.375 0.375 0 0 1 8.625 13.25L7.375 13.25A0.375 0.375 0 0 1 7 12.875L7 12.1553A0.375 0.375 0 0 0 6.8902 11.8902L6.1098 11.1098A0.375 0.375 0 0 1 6 10.8447Z"/><path fill="currentColor" fill-rule="evenodd" d="M3.375 6.25A0.375 0.375 0 0 1 3 5.875L3 3.6553A0.375 0.375 0 0 1 3.1098 3.3902L5.3902 1.1098A0.375 0.375 0 0 1 5.6553 1L10.3447 1A0.375 0.375 0 0 1 10.6098 1.1098L12.8902 3.3902A0.375 0.375 0 0 1 13 3.6553L13 5.875A0.375 0.375 0 0 1 12.625 6.25L10.5 6.25A0.375 0.375 0 0 1 10.125 5.875L10.125 4.125A0.375 0.375 0 0 0 9.75 3.75L6.25 3.75A0.375 0.375 0 0 0 5.875 4.125L5.875 5.875A0.375 0.375 0 0 1 5.5 6.25Z"/></svg><span>Sharpen</span></a></header>
+        <main id="main"><div class="auth-stage" data-step="say"><div class="auth-plane"><div class="auth-cloth" aria-hidden="true">
+  <svg class="cloth-mesh"><defs><pattern id="mesh" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25"/><circle cx="6.5" cy="6.5" r="1.25"/></pattern></defs><rect width="100%" height="100%" fill="url(#mesh)"/></svg>
+  <svg class="cloth-folds" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 52C13 61 21 80 18 100H0ZM100 40C86 54 79 76 84 100H100Z"/></svg>
+  <svg class="cloth-yoke" viewBox="0 0 100 100" preserveAspectRatio="none"><path class="yoke" d="M-2 -400H102V71.4L100 72Q50 116 0 72L-2 71.4Z"/><path class="pipe" d="M0 72Q50 116 100 72" vector-effect="non-scaling-stroke"/></svg>
+  <svg class="cloth-collar" viewBox="0 0 150 46"><path class="hole" d="M10 0H140L130 21Q75 32 20 21Z"/><path class="tag" d="M63 6H87V22H63Z"/><path class="rib" d="M0 0H13L24 17Q75 28 126 17L137 0H150L136 31Q75 46 14 31Z"/><path class="ribs" d="M9 14 24 9M17 27 29 16M31 33 38 21M47 36 51 23M65 39 66 25M85 39 84 25M103 36 99 23M119 33 112 21M133 27 121 16M141 14 126 9"/></svg>
+</div>
+    <div class="auth-poster" data-lines="2" data-whole="3" data-tenth="7" data-hundredth="7" data-tails data-tail><div class="auth-emblem" aria-hidden="true"><svg class="auth-back" viewBox="0 42 166 166"><g class="twill twill-mark is-bare" transform="translate(10 52) scale(9.125)"><path class="twill-holes" d="M1.5 7.625A0.375 0.375 0 0 1 1.875 7.25L14.125 7.25A0.375 0.375 0 0 1 14.5 7.625L14.5 11.5947A0.375 0.375 0 0 1 14.3902 11.8598L11.3598 14.8902A0.375 0.375 0 0 1 11.0947 15L1.875 15A0.375 0.375 0 0 1 1.5 14.625ZM6 10.1553A0.375 0.375 0 0 1 6.1098 9.8902L6.8902 9.1098A0.375 0.375 0 0 1 7.1553 9L8.8447 9A0.375 0.375 0 0 1 9.1098 9.1098L9.8902 9.8902A0.375 0.375 0 0 1 10 10.1553L10 10.8447A0.375 0.375 0 0 1 9.8902 11.1098L9.1098 11.8902A0.375 0.375 0 0 0 9 12.1553L9 12.875A0.375 0.375 0 0 1 8.625 13.25L7.375 13.25A0.375 0.375 0 0 1 7 12.875L7 12.1553A0.375 0.375 0 0 0 6.8902 11.8902L6.1098 11.1098A0.375 0.375 0 0 1 6 10.8447ZM3.375 6.25A0.375 0.375 0 0 1 3 5.875L3 3.6553A0.375 0.375 0 0 1 3.1098 3.3902L5.3902 1.1098A0.375 0.375 0 0 1 5.6553 1L10.3447 1A0.375 0.375 0 0 1 10.6098 1.1098L12.8902 3.3902A0.375 0.375 0 0 1 13 3.6553L13 5.875A0.375 0.375 0 0 1 12.625 6.25L10.5 6.25A0.375 0.375 0 0 1 10.125 5.875L10.125 4.125A0.375 0.375 0 0 0 9.75 3.75L6.25 3.75A0.375 0.375 0 0 0 5.875 4.125L5.875 5.875A0.375 0.375 0 0 1 5.5 6.25Z"/><g class="twill-face"><path class="twill-rim" d="M1.5 7.625A0.375 0.375 0 0 1 1.875 7.25L14.125 7.25A0.375 0.375 0 0 1 14.5 7.625L14.5 11.5947A0.375 0.375 0 0 1 14.3902 11.8598L11.3598 14.8902A0.375 0.375 0 0 1 11.0947 15L1.875 15A0.375 0.375 0 0 1 1.5 14.625ZM6 10.1553A0.375 0.375 0 0 1 6.1098 9.8902L6.8902 9.1098A0.375 0.375 0 0 1 7.1553 9L8.8447 9A0.375 0.375 0 0 1 9.1098 9.1098L9.8902 9.8902A0.375 0.375 0 0 1 10 10.1553L10 10.8447A0.375 0.375 0 0 1 9.8902 11.1098L9.1098 11.8902A0.375 0.375 0 0 0 9 12.1553L9 12.875A0.375 0.375 0 0 1 8.625 13.25L7.375 13.25A0.375 0.375 0 0 1 7 12.875L7 12.1553A0.375 0.375 0 0 0 6.8902 11.8902L6.1098 11.1098A0.375 0.375 0 0 1 6 10.8447ZM3.375 6.25A0.375 0.375 0 0 1 3 5.875L3 3.6553A0.375 0.375 0 0 1 3.1098 3.3902L5.3902 1.1098A0.375 0.375 0 0 1 5.6553 1L10.3447 1A0.375 0.375 0 0 1 10.6098 1.1098L12.8902 3.3902A0.375 0.375 0 0 1 13 3.6553L13 5.875A0.375 0.375 0 0 1 12.625 6.25L10.5 6.25A0.375 0.375 0 0 1 10.125 5.875L10.125 4.125A0.375 0.375 0 0 0 9.75 3.75L6.25 3.75A0.375 0.375 0 0 0 5.875 4.125L5.875 5.875A0.375 0.375 0 0 1 5.5 6.25Z"/><path class="twill-num" d="M1.5 7.625A0.375 0.375 0 0 1 1.875 7.25L14.125 7.25A0.375 0.375 0 0 1 14.5 7.625L14.5 11.5947A0.375 0.375 0 0 1 14.3902 11.8598L11.3598 14.8902A0.375 0.375 0 0 1 11.0947 15L1.875 15A0.375 0.375 0 0 1 1.5 14.625ZM6 10.1553A0.375 0.375 0 0 1 6.1098 9.8902L6.8902 9.1098A0.375 0.375 0 0 1 7.1553 9L8.8447 9A0.375 0.375 0 0 1 9.1098 9.1098L9.8902 9.8902A0.375 0.375 0 0 1 10 10.1553L10 10.8447A0.375 0.375 0 0 1 9.8902 11.1098L9.1098 11.8902A0.375 0.375 0 0 0 9 12.1553L9 12.875A0.375 0.375 0 0 1 8.625 13.25L7.375 13.25A0.375 0.375 0 0 1 7 12.875L7 12.1553A0.375 0.375 0 0 0 6.8902 11.8902L6.1098 11.1098A0.375 0.375 0 0 1 6 10.8447ZM3.375 6.25A0.375 0.375 0 0 1 3 5.875L3 3.6553A0.375 0.375 0 0 1 3.1098 3.3902L5.3902 1.1098A0.375 0.375 0 0 1 5.6553 1L10.3447 1A0.375 0.375 0 0 1 10.6098 1.1098L12.8902 3.3902A0.375 0.375 0 0 1 13 3.6553L13 5.875A0.375 0.375 0 0 1 12.625 6.25L10.5 6.25A0.375 0.375 0 0 1 10.125 5.875L10.125 4.125A0.375 0.375 0 0 0 9.75 3.75L6.25 3.75A0.375 0.375 0 0 0 5.875 4.125L5.875 5.875A0.375 0.375 0 0 1 5.5 6.25Z"/><path class="twill-thread" d="M1.5 7.625A0.375 0.375 0 0 1 1.875 7.25L14.125 7.25A0.375 0.375 0 0 1 14.5 7.625L14.5 11.5947A0.375 0.375 0 0 1 14.3902 11.8598L11.3598 14.8902A0.375 0.375 0 0 1 11.0947 15L1.875 15A0.375 0.375 0 0 1 1.5 14.625ZM6 10.1553A0.375 0.375 0 0 1 6.1098 9.8902L6.8902 9.1098A0.375 0.375 0 0 1 7.1553 9L8.8447 9A0.375 0.375 0 0 1 9.1098 9.1098L9.8902 9.8902A0.375 0.375 0 0 1 10 10.1553L10 10.8447A0.375 0.375 0 0 1 9.8902 11.1098L9.1098 11.8902A0.375 0.375 0 0 0 9 12.1553L9 12.875A0.375 0.375 0 0 1 8.625 13.25L7.375 13.25A0.375 0.375 0 0 1 7 12.875L7 12.1553A0.375 0.375 0 0 0 6.8902 11.8902L6.1098 11.1098A0.375 0.375 0 0 1 6 10.8447ZM3.375 6.25A0.375 0.375 0 0 1 3 5.875L3 3.6553A0.375 0.375 0 0 1 3.1098 3.3902L5.3902 1.1098A0.375 0.375 0 0 1 5.6553 1L10.3447 1A0.375 0.375 0 0 1 10.6098 1.1098L12.8902 3.3902A0.375 0.375 0 0 1 13 3.6553L13 5.875A0.375 0.375 0 0 1 12.625 6.25L10.5 6.25A0.375 0.375 0 0 1 10.125 5.875L10.125 4.125A0.375 0.375 0 0 0 9.75 3.75L6.25 3.75A0.375 0.375 0 0 0 5.875 4.125L5.875 5.875A0.375 0.375 0 0 1 5.5 6.25Z" pathLength="100"/></g></g></svg></div><h1 class="auth-big"><span>JavaScript</span> <span>required</span></h1></div>
+  </div></div>
+          <div class="auth-panel" data-step="say">
+            <!-- biome-ignore lint/a11y/useValidAnchor: The empty URL reloads this document with its original path and query. -->
+            <a class="button button--primary" href=""><svg class="" viewBox="0 0 24 24" aria-hidden="true"><use href="/entry/actions.svg#refresh-cw"/></svg>Reload</a>
           </div>
         </main>
       </div>

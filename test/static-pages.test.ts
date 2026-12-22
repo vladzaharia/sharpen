@@ -1,5 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import index from "../index.html?raw";
+import { stageMarkup } from "../src/accounts/pages";
 import { HOLLOW_CATALOG } from "../src/hollows";
 import { barePage, errorPage, signInPage } from "../src/web-routes";
 import bot from "../web/generated/bot.html?raw";
@@ -31,6 +33,27 @@ describe("static and access pages", () => {
     expect(html).toContain('class="site-top"');
     expect(footerOf(html)).toContain('href="/terms"');
     expect(footerOf(html).toLowerCase()).not.toContain("operated by");
+  });
+  it("gives the app without scripts the same sign-in page with one way on", () => {
+    const tags = (html: string) => html.replace(/\s+|\//g, "");
+    const noscript = index.slice(
+      index.indexOf("<noscript>"),
+      index.indexOf("</noscript>"),
+    );
+    expect(noscript).toContain('href="/access.css"');
+    expect(tags(noscript)).toContain(
+      tags(
+        stageMarkup({
+          step: "say",
+          lines: ["JavaScript", "required"],
+          emblem: { app: "auth", state: "bare" },
+        }),
+      ),
+    );
+    expect(headlineOf(noscript)).toBe("JavaScript required");
+    const panel = noscript.slice(noscript.indexOf("auth-panel"));
+    expect(panel.match(/<a /g)).toHaveLength(1);
+    expect(panel).toContain('href=""');
   });
   it("serves a generic error page that names what happened", async () => {
     const response = errorPage();
