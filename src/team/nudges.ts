@@ -1092,9 +1092,10 @@ export function queueAnsweredFor(
   // One waiting message per game and person, holding the latest answer. Only a new one counts.
   // Each gets its own id: a send in flight cannot take the next one with it, nor can Discord read it as a repeat.
   const waiting = sql.exec(
-    "DELETE FROM notices WHERE user_id = ? AND id LIKE ?",
+    // Not LIKE: a Durable Object refuses a pattern as long as a game's id makes it.
+    "DELETE FROM notices WHERE user_id = ?1 AND substr(id, 1, length(?2)) = ?2",
     who.discordId,
-    `game:${gameId}:answered:%`,
+    `game:${gameId}:answered:`,
   ).rowsWritten;
   if (!waiting) {
     const key = `answered-sends:${gameId}:${who.discordId}`;

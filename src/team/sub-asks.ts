@@ -648,8 +648,15 @@ onGameMerged(
   (sql, from, to) => {
     if (tableExists(sql, "sub_asks"))
       sql.exec("UPDATE sub_asks SET game_id = ? WHERE game_id = ?", to, from);
+    if (tableExists(sql, "sub_ask_sends"))
+      // The day's requests count against the game that survives.
+      sql.exec(
+        "UPDATE sub_ask_sends SET game_id = ? WHERE game_id = ?",
+        to,
+        from,
+      );
   },
-  { tables: ["sub_asks"], after: ["seats"] },
+  { tables: ["sub_asks", "sub_ask_sends"], after: ["seats"] },
 );
 
 export type AskedState = "asked" | "yes" | "no" | "no-reply";
