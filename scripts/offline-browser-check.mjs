@@ -838,7 +838,8 @@ async function failedInstall(browser) {
   const { context, page, source, files, cache } = await installed(browser);
   net.overrides.set("/sw-player.js", {
     type: "text/javascript",
-    body: `${source}\n//again`,
+    // Another version, so its cache starts empty and the file has to be asked for.
+    body: source.replace(/version:"[^"]+"/, 'version:"again"'),
   });
   net.overrides.set("/asset-guard.js", {
     status: 404,
