@@ -10,6 +10,7 @@ import { CalendarClock, Send } from "lucide-react";
 import {
   createContext,
   type ReactNode,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -30,6 +31,7 @@ import { AppFrame, OldPage } from "../frame";
 import { SharpeningOff } from "./bench/off";
 import benchStyles from "./bench.css?url";
 import styles from "./grind.css?url";
+import { pairJob } from "./jobs";
 import { grindPlaces } from "./places";
 import { GrindPlans } from "./work-tours";
 
@@ -39,19 +41,43 @@ type Bench = {
   name?: string;
   open: boolean;
   choose: () => void;
+  /** The players still to sharpen, in order, once the session is read. */
+  waiting?: string[];
+  /** What the menu says beside tonight's session. */
+  tonight?: string;
+  /** Sessions that have not started. */
+  ahead?: number;
 };
 const Tell = createContext<(bench: Bench | undefined) => void>(() => {});
 
-export function useBench({ event, name, open, choose }: Bench) {
+export function useBench({
+  event,
+  name,
+  open,
+  choose,
+  waiting,
+  tonight,
+  ahead,
+}: Bench) {
   const tell = useContext(Tell);
   const latest = useRef(choose);
   useLayoutEffect(() => {
     latest.current = choose;
   });
+  // A new list with the same players is not news.
+  const list = waiting?.join(",");
   useLayoutEffect(() => {
-    tell({ event, name, open, choose: () => latest.current() });
+    tell({
+      event,
+      name,
+      open,
+      choose: () => latest.current(),
+      waiting: list?.split(",").filter(Boolean),
+      tonight,
+      ahead,
+    });
     return () => tell(undefined);
-  }, [event, name, open, tell]);
+  }, [event, name, open, list, tonight, ahead, tell]);
 }
 
 /** Everything of Grind stands in this one frame, which stays from page to page. */
@@ -63,6 +89,34 @@ export function GrindFrame() {
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
   const [bench, setBench] = useState<Bench>();
+  // What the bench last read stays on the other pages of the same server: leaving it finishes nothing.
+  const [read, setRead] = useState<
+    Pick<Bench, "waiting" | "tonight" | "ahead"> & { guild: string }
+  >();
+  const tell = useCallback(
+    (next: Bench | undefined) => {
+      setBench(next);
+      if (!next) return;
+      const { waiting, tonight, ahead } = next;
+      setRead((last) => ({
+        ...(last?.guild === guild ? last : {}),
+        guild,
+        ...(waiting && { waiting, tonight }),
+        ...(ahead !== undefined && { ahead }),
+      }));
+    },
+    [guild],
+  );
+  const counted = read?.guild === guild ? read : undefined;
+  const jobs = useMemo(
+    () =>
+      counted?.waiting?.map((player, rank) => ({
+        id: pairJob(player),
+        place: "bench",
+        rank,
+      })),
+    [counted?.waiting],
+  );
   // A label opened from its code stays with its server.
   const direct = pathname.startsWith("/s/");
   const apps = useQuery(appsQuery());
@@ -82,6 +136,12 @@ export function GrindFrame() {
       ),
     [kept, router, bench?.event],
   );
+  const facts: Record<string, string | undefined> = {
+    "sharpening Tonight’s session": counted?.tonight,
+    "sharpening Sessions": counted?.ahead
+      ? `${counted.ahead} ahead`
+      : undefined,
+  };
   const on = moduleOn(scope, "sharpening");
   const switchingTo =
     pathname === grindPaths.schedule || pathname === grindPaths.import
@@ -111,7 +171,16 @@ export function GrindFrame() {
     <AppFrame
       app="sharpening"
       level={undefined}
-      entries={on ? entries : []}
+      entries={
+        on
+          ? entries.map((entry) =>
+              facts[entry.id]
+                ? { ...entry, fact: { text: facts[entry.id] as string } }
+                : entry,
+            )
+          : []
+      }
+      jobs={jobs}
       bar={bar}
       teams={NO_CRESTS}
       viewer={{ name: identity?.name, number: identity?.number }}
@@ -155,7 +224,7 @@ export function GrindFrame() {
           <GrindPlans pair={{ steps: ["grind-scan"], offer: false }} />
         )
       )}
-      <Tell.Provider value={setBench}>
+      <Tell.Provider value={tell}>
         {on ? <Outlet /> : <SharpeningOff />}
       </Tell.Provider>
     </AppFrame>

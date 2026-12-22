@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { appSwitch } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import { PINNED_NOW as now, setTextScale } from "../player-checks/fixture.mjs";
 import { staffProfile } from "../staff-fixture.mjs";
@@ -281,9 +282,9 @@ export async function grind({
       path: `${output}/grind-${width}-${scale}-${name}.png`,
     });
   const cue = coach(page);
-  const step = async (name, position, action = "Next") => {
+  const step = async (name, position, action = "Next", marker) => {
     if (action) await button(cue, action).click();
-    await checkCue(page, `grind-${name}`, position);
+    await checkCue(page, `grind-${name}`, position, marker);
     if (height < 430)
       await page.waitForFunction(() => {
         const card = document.querySelector(".coach");
@@ -376,7 +377,10 @@ export async function grind({
     await blocked.waitFor({ state: "detached" });
     await button(editor, "Tours").waitFor();
     assert.equal(await passes.inputValue(), "5");
-    assert.equal(await cue.count(), 0);
+    // Back on the draft, the same task is taken up where it was left.
+    await step("identity", "1 of 3", null);
+    await page.keyboard.press("Escape");
+    await cue.waitFor({ state: "detached" });
     await closeWork();
 
     // Opening a label dialog or reading the inventory does not look up a code,
@@ -389,7 +393,7 @@ export async function grind({
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "detached" });
     await chooseTour(page, "Find a pair");
-    await step("scan", "1 of 3", null);
+    await step("menu-scan", "1 of 3", null);
     assert.equal(new URL(page.url()).pathname, "/apps/sharpening");
     await page.keyboard.press("Escape");
     await cue.waitFor({ state: "detached" });
@@ -398,7 +402,7 @@ export async function grind({
     server.profileDenied = true;
     await show("", { ...event, reservation: server.next.discord_id });
     await button(editor, "Try again").waitFor();
-    await page.locator(".app-switcher .app-wordmark").click();
+    await appSwitch(page).click();
     await page.getByRole("link", { name: /Stride/ }).waitFor();
     assert.equal(await button(page, "Tours").count(), 0);
     await noHelp();
@@ -649,7 +653,12 @@ export async function grind({
     await offer(page).waitFor();
     await shot("invite");
     await button(offer(page), "Start tour").click();
-    await step("scan", "1 of 3", null);
+    await step(
+      "menu-scan",
+      "1 of 3",
+      null,
+      width <= 600 ? "shell-main" : undefined,
+    );
     await step("up-next", "2 of 3");
     await step("more", "3 of 3");
     await done();
@@ -715,21 +724,27 @@ export async function grind({
     await step("complete", "3 of 3");
     await done();
     if (await page.locator(".work-pane").count()) {
-      // Beside the pane the roster is in reach, with its search and first pair.
-      await chooseTour(page, "Find a pair");
-      await step("scan", "1 of 3", null);
-      await step("roster-search", "2 of 3");
-      await step("open-pair", "3 of 3");
-      await done();
+      // The pair in the pane has its own two tours. Finding one is taught on
+      // the bench, so it is not offered over an open form.
+      await button(page, "Tours").click();
+      const picker = page.getByRole("dialog", { name: "Tours", exact: true });
+      await picker.waitFor();
+      await button(picker, "Check the hollow").waitFor();
+      await button(picker, "Finish a pair").waitFor();
+      assert.equal(await button(picker, "Find a pair").count(), 0);
+      await page.keyboard.press("Escape");
+      await picker.waitFor({ state: "detached" });
     }
     await closeWork();
 
     // Change destinations through the live Bench instead of unloading the
     // document during a roster poll. Keep the event until explicitly cleared.
-    await page
-      .getByRole("navigation", { name: "Places" })
-      .getByRole("button", { name: "Everything" })
-      .click();
+    // A wide screen lists every place beside the page and has no bar.
+    if (width < 768)
+      await page
+        .getByRole("navigation", { name: "Places" })
+        .getByRole("button", { name: "Everything" })
+        .click();
     // The list comes before the bar, which may hold the same place.
     await page
       .getByRole("link", { name: "Walk-in", exact: true })
@@ -738,7 +753,8 @@ export async function grind({
     const chooser = button(page.locator("main"), "Session");
     await chooser.click();
     await page
-      .getByRole("button", { name: /Saturday skate/, current: true })
+      .locator('button[aria-current="true"]')
+      .filter({ hasText: "Saturday skate" })
       .waitFor();
     await page.getByRole("button", { name: "No session", exact: true }).click();
     await page.waitForURL((url) => !url.searchParams.has("event"));

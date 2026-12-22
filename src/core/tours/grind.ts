@@ -16,6 +16,7 @@ export const GRIND_PAGES = {
     "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/scan-setup.tsx",
     "apps/sharpening/frame.tsx",
+    "shell/bar.tsx",
   ],
   [walk]: [...workViews, "apps/sharpening/bench/walk-in.tsx"],
   [history]: rosterViews,
@@ -78,6 +79,15 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       {
         route: bench,
         anchor: "grind-scan",
+        kind: "point",
+        title: "Skate label",
+        body: "Match the label to this session.",
+      },
+      // Beside a waiting pair, Scan is in the bar on a phone and under More.
+      {
+        route: bench,
+        anchor: "grind-menu-scan",
+        narrowAnchor: "shell-main",
         kind: "point",
         title: "Skate label",
         body: "Match the label to this session.",

@@ -106,7 +106,9 @@ export async function chooseTour(page, label) {
   return picker;
 }
 
-export async function checkCue(page, name, progress) {
+// `marker` is the control the card stands beside, where a narrow screen has
+// another one than the step is named for.
+export async function checkCue(page, name, progress, marker = name) {
   const card = coach(page);
   await page
     .locator(`.coach[data-anchor="${name}"]:not([aria-busy=true])`)
@@ -122,42 +124,45 @@ export async function checkCue(page, name, progress) {
   if (progress)
     assert.equal(await card.locator(".coach-position").textContent(), progress);
   else assert.equal(await card.locator(".coach-position").count(), 0);
-  await page.waitForFunction((name) => {
-    const card = document
-      .querySelector(`.coach[data-anchor="${name}"]`)
-      ?.getBoundingClientRect();
-    const marker = Array.from(
-      document.querySelectorAll(`[data-tour="${name}"]`),
-    ).find((node) => node.getClientRects().length);
-    const control = (
-      marker?.dataset.tourControl
-        ? marker.querySelector(marker.dataset.tourControl)
-        : marker
-    )?.getBoundingClientRect();
-    if (!card || !control) return false;
-    for (const node of document.querySelectorAll(
-      ".coach:not(.coach--offer) :is(h2, .coach-footer button)",
-    )) {
-      const bounds = node.getBoundingClientRect();
-      if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
-        return false;
-    }
-    const gap = Math.max(
-      card.left - control.right,
-      control.left - card.right,
-      card.top - control.bottom,
-      control.top - card.bottom,
-    );
-    return (
-      gap >= 13 &&
-      card.right <= innerWidth + 1 &&
-      card.left >= 0 &&
-      card.top >= 0 &&
-      card.bottom <= innerHeight + 1 &&
-      control.top < innerHeight &&
-      control.bottom > 0 &&
-      document.documentElement.scrollWidth <= innerWidth
-    );
-  }, name);
+  await page.waitForFunction(
+    ([name, pointed]) => {
+      const card = document
+        .querySelector(`.coach[data-anchor="${name}"]`)
+        ?.getBoundingClientRect();
+      const marker = Array.from(
+        document.querySelectorAll(`[data-tour="${pointed}"]`),
+      ).find((node) => node.getClientRects().length);
+      const control = (
+        marker?.dataset.tourControl
+          ? marker.querySelector(marker.dataset.tourControl)
+          : marker
+      )?.getBoundingClientRect();
+      if (!card || !control) return false;
+      for (const node of document.querySelectorAll(
+        ".coach:not(.coach--offer) :is(h2, .coach-footer button)",
+      )) {
+        const bounds = node.getBoundingClientRect();
+        if (bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1)
+          return false;
+      }
+      const gap = Math.max(
+        card.left - control.right,
+        control.left - card.right,
+        card.top - control.bottom,
+        control.top - card.bottom,
+      );
+      return (
+        gap >= 13 &&
+        card.right <= innerWidth + 1 &&
+        card.left >= 0 &&
+        card.top >= 0 &&
+        card.bottom <= innerHeight + 1 &&
+        control.top < innerHeight &&
+        control.bottom > 0 &&
+        document.documentElement.scrollWidth <= innerWidth
+      );
+    },
+    [name, marker],
+  );
   return card;
 }

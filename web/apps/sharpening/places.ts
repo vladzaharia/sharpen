@@ -24,7 +24,15 @@ export function grindPlaces(
     link(grindPaths.walkIn, { event }),
   );
   return {
-    bar: { next: bench, main: walkIn },
+    // Walk-in stands on the page itself; the bar opens the scanner.
+    bar: {
+      next: bench,
+      main: entry(
+        "icon:scan-line",
+        "Scan",
+        link(routePaths.scan, { event, scan: "1" }),
+      ),
+    },
     entries: [
       {
         ...entry("icon:calendar-clock", "Tonight’s session", bench),

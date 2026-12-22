@@ -295,6 +295,25 @@ export function ScannerExperience({
     if (entry === "camera") start();
     else setView({ kind: entry });
   }
+  // The bar's Scan is a link, `?scan=1`. The entry it made becomes the open scanner, so Back
+  // closes it and returns to where Scan was pressed.
+  const asked = search.scan;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each press of the link
+  useEffect(() => {
+    if (!asked) return;
+    void navigate({
+      to: ".",
+      search: (current) => ({ ...current, scan: undefined }),
+      hash: true,
+      replace: true,
+      state: (current) => ({ ...current, grindScan: scanKey }),
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+    setReceipt("");
+    onStart();
+    start();
+  }, [asked]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (

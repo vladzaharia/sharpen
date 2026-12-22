@@ -306,7 +306,10 @@ function BenchTours({
     );
   return (
     <GrindPlans
-      pair={{ subject, steps: ["grind-scan", "grind-up-next", "grind-more"] }}
+      pair={{
+        subject,
+        steps: ["grind-menu-scan", "grind-up-next", "grind-more"],
+      }}
       hollow={{
         subject,
         steps: [

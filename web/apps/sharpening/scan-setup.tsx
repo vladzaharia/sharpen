@@ -333,7 +333,11 @@ function WorkSurface({
       ? upcoming.filter((item) => item.id !== target.id)
       : upcoming;
   const named = directCode || unavailable ? undefined : event;
+  const read = named && roster.data;
   useBench({
+    waiting: read ? read.order : undefined,
+    tonight: read?.order.length ? `${read.order.length} to go` : undefined,
+    ahead: upcoming.filter((item) => item.startsAt > now).length,
     event: named?.id,
     name: named?.description,
     open: sessions,
@@ -379,6 +383,15 @@ function WorkSurface({
   );
   if (error && !event) return <FailedBench error={error} retry={refresh} />;
   if (!target || unavailable) {
+    // With no session to stand at, the bar's Scan is for a Walk-in.
+    if (!directCode && !unavailable && !walkIn && search.scan)
+      return (
+        <Navigate
+          to={grindPaths.walkIn}
+          search={scopedSearch(search, guild, { scan: search.scan })}
+          replace
+        />
+      );
     if (!directCode)
       return (
         <NoSession
