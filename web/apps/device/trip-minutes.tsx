@@ -44,6 +44,8 @@ export function TravelTimes({
     : undefined;
   const changed = NAMES.some(([name]) => draft[name] !== settings.trip[name]);
   const form = useRef<HTMLFormElement>(null);
+  // Minutes out of range leave the draft alone; saving must still say so.
+  const [invalid, setInvalid] = useState(false);
   const hours = (
     [
       ["Leave", "leave"],
@@ -71,6 +73,7 @@ export function TravelTimes({
     <form
       ref={form}
       aria-label="Travel times"
+      onChange={(event) => setInvalid(!event.currentTarget.checkValidity())}
       onSubmit={(event) => {
         event.preventDefault();
         save({ ...settings, trip: draft });
@@ -102,7 +105,7 @@ export function TravelTimes({
         ))}
       </div>
       {problem}
-      <Button type="submit" disabled={!changed}>
+      <Button type="submit" disabled={!changed && !invalid}>
         Save times
       </Button>
     </form>

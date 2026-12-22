@@ -21,6 +21,7 @@ import {
   RowList,
   toast,
 } from "../../../packages/ui/src";
+import type { KitKind } from "../../../src/core/kit-tags";
 import { moduleOn } from "../../../src/core/module-registry";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { checkRange, type Preferences } from "../../../src/mobile/planner";
@@ -61,6 +62,8 @@ export function TripSettings({
   trouble,
   open,
   choose,
+  tag,
+  showTag,
 }: {
   page: SettingPage;
   phone: Phone;
@@ -75,6 +78,9 @@ export function TripSettings({
   /** Another page of the trip; none is the trip itself. */
   open: (page?: SettingPage) => void;
   choose: (id: string) => void;
+  /** Which tag the address names, so going back returns to the last one. */
+  tag: KitKind;
+  showTag: (kind: KitKind) => void;
 }) {
   const scope = useWorkspace();
   const { status, supports, settings } = phone;
@@ -314,7 +320,9 @@ export function TripSettings({
           close={() => open("times")}
         />
       )}
-      {page === "tags" && <Tags close={() => open("times")} />}
+      {page === "tags" && (
+        <Tags kind={tag} show={showTag} close={() => open("times")} />
+      )}
       {page === "widgets" && (
         <Widgets
           agenda={agenda}

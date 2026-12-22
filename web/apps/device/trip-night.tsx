@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
+import { dutyHeading } from "../../../src/copy";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { Touches } from "../../shell/side";
 import { ROW } from "../player/rows";
@@ -97,6 +98,13 @@ export function TripPane({
               {stop.name === "Arrive" && skates !== undefined && (
                 <small>Skate drop-off {short(plan, skates)}</small>
               )}
+              {stop.name === "Arrive" &&
+                plan.end > now &&
+                !!plan.duties?.length && (
+                  <small>
+                    {dutyHeading(plan.duties.length)} · {plan.duties.join(", ")}
+                  </small>
+                )}
             </div>
             {!!stop.lasts && <em>{stop.lasts} min</em>}
           </li>

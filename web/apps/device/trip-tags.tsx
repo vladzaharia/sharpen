@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { Printer } from "lucide-react";
-import { useState } from "react";
 import { encode } from "uqr";
 import { CopyButton, QRCode } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
@@ -18,14 +17,15 @@ import { useWorkspace } from "../../workspace";
 
 /** The code for the bag and the one for the rink, to print or to write on a tag. */
 export function Tags({
-  first = "bag",
+  kind,
+  show,
   close,
 }: {
-  first?: KitKind;
+  kind: KitKind;
+  show: (kind: KitKind) => void;
   close: () => void;
 }) {
   const { guild } = useWorkspace();
-  const [kind, setKind] = useState<KitKind>(first);
   const link = kitLink(kind, location.origin);
   return (
     <Task
@@ -53,7 +53,7 @@ export function Tags({
             { value: "bag", label: kitLabels.bag },
             { value: "rink", label: kitLabels.rink },
           ]}
-          onChange={setKind}
+          onChange={show}
         />
         <figure key={kind}>
           <QRCode

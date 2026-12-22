@@ -40,7 +40,8 @@ export function TripRow({
   return (
     <ListRow
       lead={<PlanSign plan={plan} />}
-      name={planName(plan)}
+      // A row says which team's practice it is; the poster does not need to.
+      name={plan.kind === "practice" ? plan.title : planName(plan)}
       meta={[`${day} ${clock(plan, plan.start)}`, ...ways].join(", ")}
       open={
         <button

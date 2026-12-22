@@ -167,6 +167,10 @@ export default function TripPage({ phone }: { phone: Phone }) {
           else detail.open(`trips.${to}`);
         }}
         choose={choose}
+        tag={detail.value?.split(".")[2] === "rink" ? "rink" : "bag"}
+        showTag={(kind) =>
+          detail.open(kind === "rink" ? "trips.tags.rink" : "trips.tags")
+        }
       />
     );
   return (

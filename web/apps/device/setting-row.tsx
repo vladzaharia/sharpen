@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useId } from "react";
 import { ListRow, Switch } from "../../../packages/ui/src";
 import type { Feature } from "./bridge";
 import type { useCommand } from "./phone";
@@ -35,17 +35,26 @@ export function SettingRow({
   change: (on: boolean) => void;
 }) {
   const { pending, failedAction, problem } = command;
+  const refusal = useId();
+  const refused = failedAction === action && !!problem;
   return (
     <ListRow
       lead={sign}
       name={name}
       meta={
-        failedAction === action && problem ? <Refusal>{problem}</Refusal> : meta
+        refused ? (
+          <span id={refusal}>
+            <Refusal>{problem}</Refusal>
+          </span>
+        ) : (
+          meta
+        )
       }
       action={
         <Switch
           label={name}
           hideLabel
+          aria-describedby={refused ? refusal : undefined}
           checked={on}
           pending={pending === action}
           disabled={blocked && pending !== action}
