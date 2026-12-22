@@ -71,11 +71,17 @@ const tick = async () => {
 function start(win = new FakeWindow(), load = true, exact = false) {
   let time = 0;
   const timers = new Set<() => void>();
+  const held: (() => void)[] = [];
+  const page = { draws: load, leaves: false };
   const history = shellHistory(createBrowserHistory({ window: win }), {
     go: (delta) => (exact ? win.goExactly(delta) : win.history.go(delta)),
     exact,
     drawn: () => win.drawn,
     now: () => time,
+    whenHere(then) {
+      if (page.leaves) held.push(then);
+      else then();
+    },
     stateless: () => win.entries[win.index]?.state === null,
     stamp: (state) => win.history.replaceState(state, ""),
     wait(_, then) {
@@ -85,7 +91,6 @@ function start(win = new FakeWindow(), load = true, exact = false) {
   });
   /** What the router is told. */
   const loads: string[] = [];
-  const page = { draws: load };
   const arrive = () => history.arrived(history.location.state.__TSR_key);
   history.subscribe(({ location, action }) => {
     loads.push(`${action.type} ${location.href}`);
@@ -140,6 +145,10 @@ function start(win = new FakeWindow(), load = true, exact = false) {
     layer,
     open,
     press,
+    stay: () => {
+      page.leaves = false;
+      for (const then of held.splice(0)) then();
+    },
     giveUp: async () => {
       for (const then of [...timers]) {
         timers.delete(then);
@@ -201,6 +210,17 @@ describe("one layer", () => {
     expect(sheet.closed).toEqual([]);
     expect(app.trail()[1]).toBe("[/game]");
     expect(app.loads).toEqual([]);
+  });
+  it("does not step back while the browser leaves the app", async () => {
+    const app = await onGame();
+    const sheet = await app.open("sheet");
+    app.page.leaves = true;
+    sheet.close();
+    await tick();
+    expect(app.win.queue).toEqual([]);
+    app.stay();
+    await app.settle();
+    expect(app.trail()[1]).toBe("[/game]");
   });
   it("leaves nothing when it opens and closes in one task", async () => {
     const app = await onGame();

@@ -25,7 +25,14 @@ const server = await createServer({
     {
       name: "page-paths",
       configureServer({ middlewares }) {
-        middlewares.use((request, _, next) => {
+        middlewares.use((request, response, next) => {
+          if (request.url === "/slow") {
+            setTimeout(() => {
+              response.setHeader("Content-Type", "text/html");
+              response.end("<!doctype html><title>Out</title><h1>Out</h1>");
+            }, 300);
+            return;
+          }
           if (request.url?.startsWith("/history.html"))
             request.url = "/history.html";
           next();
@@ -69,6 +76,23 @@ const orders = {
     await shut("Filters");
     await at("Games");
     assert.deepEqual(await loads(), before, "a layer loads no page");
+    await back();
+    await at("Home");
+  },
+  async "a sheet that closes while the app is left does not hold it back"({
+    page,
+    at,
+    open,
+    shut,
+    back,
+  }) {
+    await open("Filters");
+    await page.getByRole("button", { name: "Close while leaving" }).click();
+    await at("Out");
+    await back();
+    await at("Games");
+    await shut("Filters");
+    await page.waitForTimeout(200);
     await back();
     await at("Home");
   },
