@@ -1193,10 +1193,19 @@ export const guide = async (t, name) => {
 };
 /** A place of the app: in the side, or through Everything where only the bar stands. */
 export async function toPlace(page, name) {
-  const link = page.getByRole("link", { name, exact: true });
-  if (!(await link.first().isVisible()))
-    await page.getByRole("button", { name: "Everything", exact: true }).click();
-  await link.first().click();
+  const link = page.getByRole("link", { name, exact: true }).first();
+  const everything = page.getByRole("button", {
+    name: "Everything",
+    exact: true,
+  });
+  // The side may hold it in a shut group of the same name.
+  const group = page
+    .getByRole("navigation", { name: "Places" })
+    .getByRole("button", { name, exact: true, expanded: false });
+  await link.or(everything).or(group).first().waitFor();
+  if (!(await link.isVisible()))
+    await ((await everything.isVisible()) ? everything : group).click();
+  await link.click();
 }
 
 export const shot = async (t, name) => {
