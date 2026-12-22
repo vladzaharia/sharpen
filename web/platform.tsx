@@ -613,7 +613,7 @@ function Problems({
               disabled={busy}
               onClick={() => retry("retry/notices")}
             >
-              Retry notices
+              Send notices again
             </Button>
           )}
           {failedPosts > 0 && (
@@ -622,7 +622,7 @@ function Problems({
               disabled={busy}
               onClick={() => retry("retry/posts")}
             >
-              Retry posts
+              Send posts again
             </Button>
           )}
         </div>
@@ -721,7 +721,7 @@ function DetailView({ detail }: { detail: Detail }) {
     ) : write.error ? (
       <Notice tone="error">{write.error.message}</Notice>
     ) : (
-      <Notice>Retry requested.</Notice>
+      <Notice>Trying again.</Notice>
     ));
   const stale =
     (step === "resume" && !paused) || (step === "suspend" && paused);

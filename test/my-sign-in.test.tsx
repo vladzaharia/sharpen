@@ -248,7 +248,7 @@ describe("MySignInMethods", () => {
     };
     const out = html();
     expect(out).toContain("Request failed.");
-    expect(out).toContain("Retry");
+    expect(out).toContain("Try again");
   });
 });
 

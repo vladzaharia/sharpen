@@ -70,7 +70,7 @@ describe("stage parts", () => {
     expect(markup).toContain('role="alert"');
     expect(markup).toContain("Not loaded");
     expect(markup).toContain("Last updated 5:20 PM");
-    expect(markup).toContain("Retry");
+    expect(markup).toContain("Try again");
   });
 
   it("states an empty fact in one line", () => {

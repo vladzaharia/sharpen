@@ -1201,7 +1201,7 @@ describe("game day answers, MVP and lineup changes", () => {
     expect(t.server.mvp()).toEqual({ personId: "a", version: 1 });
   });
 
-  it("a move on a lineup someone else changed holds the moves after it; Retry sends them again in order", async () => {
+  it("a move on a lineup someone else changed holds the moves after it; Try again sends them again in order", async () => {
     const t = gameday();
     t.setOnline(false);
     await t.send(move("L1W1", "L1W2"));

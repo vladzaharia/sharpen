@@ -2148,7 +2148,7 @@ export const syncNowKey = (teamId: string) => `league-sync-now:${teamId}`;
 
 /**
  * Gives a failed logo job one more attempt, at most one league day, whether the planner or
- * Retry asks: a file that keeps failing is requested once a day after its five tries, not
+ * Try again asks: a file that keeps failing is requested once a day after its five tries, not
  * five times every cycle. False when today's attempt was already used or the job is not failed.
  */
 export function reviveLogo(core: Core, id: string, now: number): boolean {

@@ -286,7 +286,7 @@ function Retry({
 }) {
   return (
     <Button variant={secondary ? "secondary" : "primary"} onClick={onClick}>
-      <RotateCw size={16} aria-hidden /> Retry
+      <RotateCw size={16} aria-hidden /> Try again
     </Button>
   );
 }

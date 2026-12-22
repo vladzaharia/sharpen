@@ -136,6 +136,6 @@ describe("PersonSignIn", () => {
     };
     const out = html();
     expect(out).toContain("Read failed.");
-    expect(out).toContain("Retry");
+    expect(out).toContain("Try again");
   });
 });
