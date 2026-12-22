@@ -10,7 +10,12 @@ import {
 } from "vitest";
 import { LEAGUE_NOT_FOLLOWING, PHONE_REFUSED } from "../src/copy";
 import type { Actor } from "../src/settings";
-import { saveDutiesOn } from "../src/team/duties";
+import {
+  assignDuties,
+  gameDuties,
+  saveDutiesOn,
+  saveDutyOptIns,
+} from "../src/team/duties";
 import type { GamedaySnapshot } from "../src/team/gameday";
 import { removeTeamGames } from "../src/team/games";
 import {
@@ -501,10 +506,17 @@ describe("reads", () => {
       {
         duty: "beer",
         holder: { personId: "p1", name: "p1" },
+        skipped: false,
         version: 1,
         mayEdit: true,
       },
-      { duty: "pucks", holder: null, version: null, mayEdit: true },
+      {
+        duty: "pucks",
+        skipped: false,
+        holder: null,
+        version: null,
+        mayEdit: true,
+      },
     ]);
   });
 
@@ -996,6 +1008,128 @@ describe("duplicate delivery applies once", () => {
         ),
       ),
     ).toBe("bad-input");
+  });
+});
+
+describe("a duty skipped for one game", () => {
+  const act = async (who: Actor, game: string, action: string, extra = {}) =>
+    asOutcome(
+      await workshop().gamedayBenchAction(who, {
+        requestId: uuid(),
+        team: "t1",
+        game,
+        action,
+        duty: "beer",
+        ...extra,
+      }),
+    );
+  const row = (game: string) =>
+    inServer((sql) =>
+      sql
+        .exec<{
+          person_id: string | null;
+          counted: number;
+          skipped: number;
+          version: number;
+        }>(
+          "SELECT person_id, counted, skipped, version FROM game_duties WHERE game_id = ? AND duty = 'beer'",
+          game,
+        )
+        .one(),
+    );
+  const assign = (game: string) =>
+    inServer((sql) => {
+      saveDutyOptIns(sql, "p1", "t1", ["beer"], NOW);
+      assignDuties(sql, game, NOW);
+    });
+  const views = async (game: string) => ({
+    open: await inServer((sql) => gameDuties(sql, game).map((d) => d.duty)),
+    bench: (
+      asRead(await workshop().gamedayDuties(captain, { team: "t1", game }))
+        .view as { duties: { duty: string; skipped: boolean }[] }
+    ).duties.map((d) => [d.duty, d.skipped]),
+    standing: (await workshop().gamedayHome(captain, "t1")).view?.upcoming[0]
+      ?.standing,
+  });
+
+  it("frees the holder once, is open nowhere and costs nobody a turn", async () => {
+    const { g1 } = await seed();
+    await assign(g1);
+    expect(await row(g1)).toMatchObject({ person_id: "p1", version: 1 });
+    const input = {
+      requestId: uuid(),
+      team: "t1",
+      game: g1,
+      action: "skip-duty",
+      duty: "beer",
+    };
+    const first = saved(
+      asOutcome(await workshop().gamedayBenchAction(alternate, input)),
+    );
+    expect(first).toMatchObject({
+      changed: true,
+      current: { holder: null, skipped: true, version: 2 },
+    });
+    expect(
+      saved(asOutcome(await workshop().gamedayBenchAction(alternate, input))),
+    ).toEqual(first);
+    expect(saved(await act(captain, g1, "skip-duty"))).toMatchObject({
+      changed: false,
+    });
+    await assign(g1);
+    expect(await row(g1)).toEqual({
+      person_id: null,
+      counted: 0,
+      skipped: 1,
+      version: 2,
+    });
+    expect(await views(g1)).toMatchObject({
+      open: ["pucks"],
+      bench: [
+        ["beer", true],
+        ["pucks", false],
+      ],
+      standing: { duties: 1, openDuties: 1 },
+    });
+  });
+
+  it("goes back to the rotation when undone, and a pick by hand undoes it", async () => {
+    const { g1 } = await seed();
+    await assign(g1);
+    saved(await act(captain, g1, "skip-duty"));
+    expect(saved(await act(captain, g1, "unskip-duty"))).toMatchObject({
+      changed: true,
+      current: { holder: "p1", skipped: false },
+    });
+    expect(saved(await act(captain, g1, "unskip-duty"))).toMatchObject({
+      changed: false,
+    });
+    saved(await act(captain, g1, "skip-duty"));
+    expect(
+      saved(await act(captain, g1, "set-duty", { personId: "p1" })),
+    ).toMatchObject({ current: { holder: "p1", skipped: false } });
+    saved(await act(captain, g1, "skip-duty"));
+    expect(saved(await act(captain, g1, "clear-duty"))).toMatchObject({
+      changed: true,
+      current: { holder: null, skipped: false },
+    });
+  });
+
+  it("refuses a plain player, and a finished or cancelled game", async () => {
+    const { g1 } = await seed();
+    for (const action of ["skip-duty", "unskip-duty"])
+      expect(code(await act(player, g1, action))).toBe("not-captain");
+    for (const status of ["final", "cancelled"]) {
+      await inServer((sql) =>
+        sql.exec("UPDATE games SET status = ? WHERE id = ?", status, g1),
+      );
+      expect(await act(captain, g1, "skip-duty")).toMatchObject({
+        error: "This game has started.",
+      });
+    }
+    expect(
+      await inServer((sql) => sql.exec("SELECT 1 FROM game_duties").toArray()),
+    ).toEqual([]);
   });
 });
 

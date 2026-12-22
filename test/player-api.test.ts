@@ -1652,6 +1652,16 @@ describe("Player app fields", () => {
     const list = (await read("games", NOW, undefined, {})) as PlayerGames;
     expect(list.games[0]?.dutyCount).toEqual({ covered: 1, total: 2 });
     expect(JSON.stringify(list.games[0]?.dutyCount)).not.toContain("Mate");
+
+    // A skipped duty is not one to cover.
+    await inServer((sql) =>
+      sql.exec(
+        "INSERT INTO game_duties (game_id, duty, person_id, counted, set_by, set_at, skipped) VALUES (?, 'pucks', NULL, 0, 'cap', 0, 1)",
+        id,
+      ),
+    );
+    const after = (await read("games", NOW, undefined, {})) as PlayerGames;
+    expect(after.games[0]?.dutyCount).toEqual({ covered: 1, total: 1 });
   });
 
   it("someone only asked to sub gets none of the new names or counts", async () => {

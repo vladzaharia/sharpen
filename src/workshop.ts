@@ -3817,7 +3817,7 @@ export class Workshop extends DurableObject<Env> {
       throw error;
     }
   }
-  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty. */
+  /** Waitlist moves and duties: move-in, to-waitlist, move-up, move-down, set-duty, clear-duty, skip-duty, unskip-duty. */
   async gamedayBenchAction(actor: Actor, input: Record<string, unknown>) {
     return this.benchWrite(actor, "bench", input, (caller, now) =>
       bench.benchAction(this.ctx.storage.sql, caller, now, input),
