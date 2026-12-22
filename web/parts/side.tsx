@@ -80,10 +80,13 @@ const rink = (
 function Note({ close }: { close: () => void }) {
   const form = useId();
   const [when, setWhen] = useState("time");
+  // `?busy`: saving never ends.
+  const [busy, setBusy] = useState(false);
   return (
     <Task
       title="Add note"
       onClose={close}
+      busy={busy}
       footer={
         <Button type="submit" form={form} variant="primary">
           Save
@@ -95,7 +98,8 @@ function Note({ close }: { close: () => void }) {
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          close();
+          if (query.has("busy")) setBusy(true);
+          else close();
         }}
       >
         <SelectField
