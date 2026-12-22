@@ -175,9 +175,10 @@ h1 em {
 }
 /* The ticks share the count's line, so the apps stay above the fold on a phone. */
 .headcount .nr-capacity__ticks {
-  flex-basis: auto;
-  transform: none;
+  flex: 0 0 auto;
   gap: 4px;
+  margin-inline: 0;
+  transform: none;
 }
 .headcount .nr-capacity__ticks i {
   flex: none;
