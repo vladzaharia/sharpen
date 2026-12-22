@@ -121,9 +121,7 @@ describe("the game the menu stands on", () => {
     expect(teamGame([listed("final")], "sabers")?.id).toBe("sabers-final");
   });
   it("takes only the team's own game", () => {
-    expect(
-      teamGame([listed("scheduled", "other")], "sabers"),
-    ).toBeUndefined();
+    expect(teamGame([listed("scheduled", "other")], "sabers")).toBeUndefined();
   });
   it("has none without a team", () => {
     expect(teamGame([listed("scheduled")], undefined)).toBeUndefined();
