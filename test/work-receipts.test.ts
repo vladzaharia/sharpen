@@ -493,6 +493,8 @@ describe("sharpening receipts", () => {
       passes_per_blade: 9,
       cycles: 18,
       created_at: expect.any(Number),
+      completed_at: expect.any(Number),
+      note: "",
     });
     expect(view.walkups.find((w) => w.user_id === b)).toMatchObject({
       passes_per_blade: 7,

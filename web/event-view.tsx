@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { ArrowUpRight, CalendarDays, Clock3 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { cycles, pairs, passes, WALK_IN } from "../src/copy";
+import { cycles, pairs, passes, SHARPENER_NOTE, WALK_IN } from "../src/copy";
 import { OFFERS_LIVE } from "../src/core/offers";
 import { HOLLOW_CATALOG, hollowLabel } from "../src/hollows";
 import {
@@ -175,17 +175,25 @@ export function SessionWork({
   // not transfer a draft, even if both entries have the same display name.
   const booking = event.reservations.find((item) => item.user_id === player);
   const walkIn = event.walkups.find((item) => item.user_id === player);
+  const unsharpened = event.walkIns.some((item) => item.user_id === player);
   const identity = booking
     ? `slot:${booking.slot}`
-    : walkIn
-      ? `walk-in:${walkIn.created_at}`
-      : undefined;
+    : unsharpened
+      ? "walk-in"
+      : walkIn
+        ? `walk-in:${walkIn.created_at}`
+        : undefined;
   const previous = useRef<{ player?: string; identity?: string }>({});
   const removed = Boolean(
     player &&
       previous.current.player === player &&
       previous.current.identity &&
-      previous.current.identity !== identity,
+      previous.current.identity !== identity &&
+      // Settling or undoing a Walk-in keeps the same person's work open.
+      !(
+        identity?.startsWith("walk-in") &&
+        [identity, previous.current.identity].includes("walk-in")
+      ),
   );
   useLayoutEffect(() => {
     if (removed) {
@@ -512,6 +520,16 @@ function SessionPlayer({
         onClose={close}
       />
     );
+  const unsharpened = event.walkIns.find((item) => item.user_id === id);
+  if (unsharpened)
+    return (
+      <UnsharpenedWalkIn
+        event={event}
+        work={unsharpened}
+        inline={inline}
+        onClose={close}
+      />
+    );
   const context = profile.data;
   function refresh() {
     retry();
@@ -711,6 +729,54 @@ function RingUsage({
         </Link>
       </footer>
     </section>
+  );
+}
+
+/** A Walk-in still waiting, or not sharpened. */
+function UnsharpenedWalkIn({
+  event,
+  work,
+  onClose,
+  inline,
+}: {
+  event: EventRoster;
+  inline: boolean;
+  work: EventRoster["walkIns"][number];
+  onClose: () => void;
+}) {
+  return (
+    <WorkPane
+      inline={inline}
+      title={[work.number && `Jersey ${work.number}`, work.name]
+        .filter(Boolean)
+        .join(" · ")}
+      heading={WALK_IN}
+      onClose={onClose}
+      footer={<Button onClick={onClose}>Done</Button>}
+      player={
+        <WorkPlayer
+          name={work.name}
+          number={work.number}
+          detail={skateQualifier(event, work)}
+          outcome={bookingOutcome(work)}
+          prominent
+        />
+      }
+    >
+      <SelectedTours event={event.id} player={work.user_id} blocked />
+      <dl className="work-facts">
+        <div>
+          <dt>Hollow</dt>
+          <dd>{hollowLabel(work.hollow_id)}</dd>
+        </div>
+        {work.note && (
+          <div>
+            <dt>{SHARPENER_NOTE}</dt>
+            <dd>{work.note}</dd>
+          </div>
+        )}
+      </dl>
+    </WorkPane>
   );
 }
 

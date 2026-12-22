@@ -68,13 +68,14 @@ export function skateQualifier(event: EventRoster, person: Person) {
   const reservation = event.reservations.find(
     (r) => r.user_id === person.user_id,
   );
+  const walkIns = [...event.walkups, ...event.walkIns];
   if (reservation)
-    return event.reservations.some(same) || event.walkups.some(same)
+    return event.reservations.some(same) || walkIns.some(same)
       ? `Slot ${reservation.slot + 1}`
       : undefined;
-  const index = event.walkups.findIndex((w) => w.user_id === person.user_id);
+  const index = walkIns.findIndex((w) => w.user_id === person.user_id);
   if (index >= 0)
-    return event.walkups.some(same) ? `${WALK_IN} ${index + 1}` : WALK_IN;
+    return walkIns.some(same) ? `${WALK_IN} ${index + 1}` : WALK_IN;
 }
 
 type OpenRow = Pick<ComponentProps<typeof ListRow>, "open" | "action"> & {
@@ -121,7 +122,7 @@ function SkateRow({
             {slot ? `, slot ${slot}` : `, ${qualifier ?? WALK_IN}`}
             {roster &&
               label &&
-              `, ${outcome === "sharpened" ? "actual" : "booked"} ${label}`}
+              `, ${outcome === "sharpened" ? "actual " : slot ? "booked " : ""}${label}`}
             {outcome
               ? `, ${STATUS[outcome].label}`
               : change
@@ -215,6 +216,25 @@ export function WalkInRow({
   );
 }
 
+/** A Walk-in still waiting, or not sharpened. */
+function UnsharpenedRow({
+  work,
+  qualifier = WALK_IN,
+  ...row
+}: OpenRow & { work: EventRoster["walkIns"][number]; qualifier?: string }) {
+  return (
+    <SkateRow
+      {...row}
+      person={work}
+      hollow={work.hollow_id}
+      qualifier={qualifier}
+      meta={qualifier}
+      outcome={bookingOutcome(work)}
+      change={Boolean(work.hollow_change)}
+    />
+  );
+}
+
 export function SkateList({
   actions,
   children,
@@ -279,7 +299,15 @@ export function ReservationRows({
   onFind?: () => void;
   emptyAction?: ReactNode;
 }) {
-  const { term, setTerm, review, setReview, reservations, walkIns } = filter;
+  const {
+    term,
+    setTerm,
+    review,
+    setReview,
+    reservations,
+    walkIns,
+    unsharpened,
+  } = filter;
   const find = onFind && (
     <Button onClick={onFind} disabled={busy}>
       Find player
@@ -288,6 +316,7 @@ export function ReservationRows({
   if (
     !event.reservations.length &&
     !event.walkups.length &&
+    !event.walkIns.length &&
     !term &&
     review === "all"
   )
@@ -334,7 +363,7 @@ export function ReservationRows({
           }}
         />
       </search>
-      {!reservations.length && !walkIns.length ? (
+      {!reservations.length && !walkIns.length && !unsharpened.length ? (
         <Empty
           action={
             (!bench && find) || (
@@ -385,6 +414,15 @@ export function ReservationRows({
               />
             );
           })}
+          {unsharpened.map((w) => (
+            <UnsharpenedRow
+              key={`walk-in:${w.user_id}`}
+              roster
+              qualifier={skateQualifier(event, w)}
+              work={w}
+              open={open(w.user_id)}
+            />
+          ))}
           {walkIns.map((w) => (
             <WalkInRow
               key={`walkup:${w.user_id}`}

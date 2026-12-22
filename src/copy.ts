@@ -82,6 +82,9 @@ export const OFFER_SETTING_LABELS = {
 
 /** The one name for sharpening outside a session. */
 export const WALK_IN = "Walk-in";
+export const ADD_WALK_IN = "Add Walk-in";
+/** What a sharpener writes on a pair, and who reads it. */
+export const SHARPENER_NOTE = "Note for sharpeners";
 /** A rostered player taken out of tonight's lineup, on Discord and the web. */
 export const SCRATCH = "Scratch";
 

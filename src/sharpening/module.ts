@@ -5,6 +5,11 @@ import { bookable, type HollowStock } from "../hollows";
 import type { Reservation, SessionConfig } from "../model";
 import { phase, renderSession } from "../model";
 import { sessionLifecycle, workEndsAt } from "../session-state";
+import {
+  settledNoticeEdit,
+  settledNoticeReady,
+  settledNoticeSent,
+} from "./settled-notices";
 
 /** The Workshop reads the sharpening post kinds need. */
 export interface SharpeningHost {
@@ -94,7 +99,8 @@ export function sharpeningModule(host: SharpeningHost): Module {
       host.fulfilRequests();
     },
     // Outcomes are true whenever they arrive; "Hollow available" only while the hollow can still be booked.
-    noticeReady: (_, noticeId) => {
+    noticeReady: (core, noticeId) => {
+      if (settledNoticeReady(core.storage, noticeId)) return "drop";
       const hollow = REQUEST_NOTICE.exec(noticeId)?.[1];
       if (hollow === undefined) return "send";
       return host.stock().some((h) => h.id === hollow && bookable(h))
@@ -112,5 +118,8 @@ export function sharpeningModule(host: SharpeningHost): Module {
           Number(created),
         );
     },
+    noticeSent: (core, noticeId, userId, sent) =>
+      settledNoticeSent(core.storage, noticeId, userId, sent),
+    noticeEdit: (core, noticeId) => settledNoticeEdit(core.storage, noticeId),
   };
 }
