@@ -221,7 +221,9 @@ export function shell({
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
-  const settings = customize && !onward && status === 200;
+  // A step that went wrong keeps the header it had.
+  const settings =
+    customize && !onward && (status === 200 || themeAction !== undefined);
   const hint = art.identity?.jersey ?? jerseyHint;
   const jersey = chooseJersey(hint);
   const team = jersey
