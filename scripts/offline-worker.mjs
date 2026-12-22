@@ -173,11 +173,10 @@ async function compile(config, retire) {
 
 /** The version also covers the worker's code and the whole list, so a change to any is a new version. */
 export async function bundleWorker(config, { retire = RETIRE_WORKERS } = {}) {
-  const version = createHash("sha256")
-    .update(await compile(config, retire))
-    .digest("hex")
-    .slice(0, 16);
-  return compile({ ...config, version }, retire);
+  const code = await compile(config, retire);
+  const version = createHash("sha256").update(code).digest("hex").slice(0, 16);
+  // Stamped into the code that was hashed: compiling again can name things differently.
+  return code.replace(JSON.stringify(config.version), JSON.stringify(version));
 }
 
 const size = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;

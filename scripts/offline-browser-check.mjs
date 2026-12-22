@@ -51,6 +51,8 @@ async function preview() {
 const net = {
   down: false,
   held: null,
+  /** Says which requests are never answered. */
+  hang: null,
   minimum: null,
   /** Answers the API for a signed-in person. */
   api: null,
@@ -63,13 +65,14 @@ function proxy(upstream) {
     const path = new URL(request.url, "http://x").pathname;
     net.asked.push(path);
     if (net.down) return request.socket.destroy();
+    if (net.hang?.(path, request)) return;
     if (net.held && request.headers.accept?.includes("text/html"))
       await net.held.promise;
     const override = net.overrides.get(path);
     if (override) {
       response.writeHead(override.status ?? 200, {
         "Content-Type": override.type,
-        "Cache-Control": "no-store",
+        "Cache-Control": override.cacheControl ?? "no-store",
       });
       return response.end(override.body);
     }
@@ -895,6 +898,185 @@ async function plantedFiles(browser) {
   await context.close();
 }
 
+const save = (page, name, key, body, headers) =>
+  page.evaluate(
+    async ([cache, at, text, sent]) =>
+      (await caches.open(cache)).put(at, new Response(text, { headers: sent })),
+    [name, key, body, headers],
+  );
+const savedText = (page, name, key) =>
+  page.evaluate(
+    async ([cache, at]) =>
+      (
+        await (await caches.open(cache)).match(at, { ignoreVary: true })
+      )?.text(),
+    [name, key],
+  );
+
+/** A listed file is compared before every answer, whatever was compared before. */
+async function changedCopies(browser) {
+  const { context, page, files, cache } = await installed(browser);
+  const path = files.find((file) => /^\/assets\/.*\.js$/.test(file));
+  const right = readFileSync(`${assets}${path}`, "utf8");
+  const changed = "window.changed = true;";
+  const change = (name) =>
+    save(page, name, path, changed, { "Content-Type": "text/javascript" });
+  const served = () =>
+    page.evaluate(
+      (at) =>
+        fetch(at).then(
+          (response) => response.text(),
+          () => "failed",
+        ),
+      path,
+    );
+  const restored = () =>
+    until(
+      page,
+      async ([name, at, text]) =>
+        (await (
+          await (await caches.open(name)).match(at, { ignoreVary: true })
+        )?.text()) === text,
+      [cache, path, right],
+    );
+  for (const round of ["a changed copy", "one changed after it was compared"]) {
+    await change(cache);
+    assert.equal(await served(), right, round);
+    await restored();
+  }
+
+  const earlier = "sharpen-offline:player:v:0";
+  await page.evaluate(
+    async ([name, at]) => (await caches.open(name)).delete(at),
+    [cache, path],
+  );
+  await change(earlier);
+  assert.equal(await served(), right, "a changed copy of an earlier version");
+  assert.equal(await savedText(page, earlier, path), undefined);
+
+  await change(cache);
+  net.down = true;
+  assert.notEqual(await served(), changed, "a changed copy with no network");
+  net.down = false;
+  await context.close();
+}
+
+/** The server's bytes under a listed name are not this build's: at install, and later. */
+async function wrongBytes(browser) {
+  const path = "/asset-guard.js";
+  const other = { type: "text/javascript", body: "/* other */" };
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  net.overrides.set(path, other);
+  await page.goto(at("stride"));
+  await until(page, async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return !registration?.installing && !registration?.active;
+  });
+  await page.waitForTimeout(1000);
+  assert.equal(await registrations(page), 0, "nothing installs");
+  assert.deepEqual(await cacheNames(page), []);
+  net.overrides.clear();
+  await context.close();
+
+  const later = await installed(browser);
+  await later.page.evaluate(
+    async ([name, at]) => (await caches.open(name)).delete(at),
+    [later.cache, path],
+  );
+  net.overrides.set(path, other);
+  assert.equal(
+    await later.page.evaluate(async (at) => (await fetch(at)).text(), path),
+    other.body,
+    "the server's answer reaches the page",
+  );
+  await later.page.reload();
+  await settled(later.page);
+  await later.page.waitForTimeout(1000);
+  assert.equal(
+    await savedText(later.page, later.cache, path),
+    undefined,
+    "and is not saved",
+  );
+  net.overrides.clear();
+  await later.context.close();
+}
+
+/** A wrong answer the browser itself holds for a year does not stop an install. */
+async function staleBrowserCache(browser) {
+  const first = await installed(browser);
+  const loaded = await first.page.evaluate(() =>
+    performance.getEntriesByType("resource").map((entry) => entry.name),
+  );
+  const path = first.files.find(
+    (file) =>
+      /^\/assets\/.*\.js$/.test(file) &&
+      !loaded.some((name) => name.endsWith(file)),
+  );
+  await first.context.close();
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  net.overrides.set("/blank", html(BLANK));
+  net.overrides.set(path, {
+    type: "text/javascript",
+    body: "/* earlier */",
+    cacheControl: "public, max-age=31536000, immutable",
+  });
+  await page.goto(at("stride", "/blank"));
+  await page.evaluate(async (at) => (await fetch(at)).text(), path);
+  net.overrides.clear();
+  await page.goto(at("stride"));
+  await controlled(page);
+  const [cache] = (await cacheNames(page)).filter((name) =>
+    name.startsWith("sharpen-offline:player:v:"),
+  );
+  assert.equal(
+    await savedText(page, cache, path),
+    readFileSync(`${assets}${path}`, "utf8"),
+  );
+  await context.close();
+}
+
+/** Saved guides end with the version that saved them, and one without a date is never shown. */
+async function oldPages(browser) {
+  const context = await browser.newContext();
+  const page = await visit(context, at("docs"));
+  await settled(page);
+  const pages = "sharpen-offline:docs:pages";
+  const planted = "<body data-sharpen-ui>planted";
+  await page.goto(at("docs", "/captain"));
+  await until(page, async (name) => caches.has(name), pages);
+  await save(page, pages, "/captain", planted, { "Content-Type": "text/html" });
+  net.down = true;
+  const offline = await context.newPage();
+  const shown = await offline.goto(at("docs", "/captain")).then(
+    () => offline.content(),
+    () => "",
+  );
+  assert.doesNotMatch(shown, /planted/, "no date");
+  await offline.close();
+  net.down = false;
+
+  await save(page, pages, "/captain", planted, {
+    "Content-Type": "text/html",
+    Date: new Date().toUTCString(),
+  });
+  const version = /version:"([^"]+)"/.exec(built("docs"))[1];
+  net.overrides.set("/sw-docs.js", {
+    type: "text/javascript",
+    body: built("docs").replace(version, "next"),
+  });
+  await update(page);
+  await until(page, async () =>
+    (await caches.keys()).includes("sharpen-offline:docs:v:next"),
+  );
+  await idle(page);
+  assert.equal(await savedText(page, pages, "/captain"), undefined);
+  net.overrides.clear();
+  await context.close();
+}
+
 /** A second tab leaves the worker with few files or none; the next load of the app fills it again. */
 async function refilled(browser) {
   const { context, page, files, cache } = await installed(browser);
@@ -966,6 +1148,10 @@ async function fullStorage(browser) {
   const context = await browser.newContext();
   const page = await visit(context, at("docs"));
   await settled(page);
+  await page.goto(at("docs", "/captain"));
+  const guide = () =>
+    page.evaluate(async () => Boolean(await caches.match("/captain")));
+  await until(page, async () => Boolean(await caches.match("/captain")));
   const session = await context.newCDPSession(page);
   await session.send("Storage.overrideQuotaForOrigin", {
     origin: new URL(at("docs")).origin,
@@ -984,6 +1170,9 @@ async function fullStorage(browser) {
     ),
     "picture",
   );
+  await page.reload();
+  await page.waitForTimeout(1500);
+  assert.equal(await guide(), true, "a visit keeps the saved guide");
   net.overrides.clear();
   await context.close();
 }
@@ -1007,6 +1196,23 @@ async function unreachablePage(browser) {
   assert.equal(await registrations(page), 1);
   net.minimum = null;
   net.overrides.clear();
+  await context.close();
+}
+
+/** A request for the page that never ends counts as no page: the answers are not held. */
+async function hangingPage(browser) {
+  const { context, page } = await installed(browser);
+  net.minimum = "99";
+  net.hang = (path, request) =>
+    path === "/" && request.headers["sec-fetch-mode"] !== "navigate";
+  await page.reload();
+  await page
+    .getByRole("button", { name: "Retry" })
+    .first()
+    .waitFor({ timeout: 15_000 });
+  assert.equal(await registrations(page), 1);
+  net.hang = null;
+  net.minimum = null;
   await context.close();
 }
 
@@ -1058,11 +1264,16 @@ try {
       names,
       failedInstall,
       plantedFiles,
+      changedCopies,
+      wrongBytes,
+      staleBrowserCache,
+      oldPages,
       refilled,
       foreignPages,
       savedAddress,
       fullStorage,
       unreachablePage,
+      hangingPage,
       widerScope,
       apps,
       network,

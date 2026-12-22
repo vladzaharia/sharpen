@@ -10,6 +10,7 @@ import {
   retiredCaches,
   storable,
   surplus,
+  tooOld,
   type WorkerConfig,
 } from "../web/offline/files";
 
@@ -215,6 +216,7 @@ describe("what is stored", () => {
   });
 
   const page = {
+    app: "player" as const,
     files: ["/assets/index-abc.js", "/assets/index-abc.css"],
     mark: "/assets/index-abc.js",
   };
@@ -232,6 +234,13 @@ describe("what is stored", () => {
         page,
       ),
     ).toBe(false);
+  });
+
+  it("saves a guide whatever built files it names", () => {
+    const guide = { app: "docs" as const, files: [], mark: "data-sharpen-ui" };
+    const picture = '<use href="/assets/sharpen-home-abc.svg#draw"/>';
+    expect(complete(`<body data-sharpen-ui>${picture}`, guide)).toBe(true);
+    expect(complete(picture, guide)).toBe(false);
   });
 
   it("saves a page only when it names the app's start file", () => {
@@ -260,6 +269,20 @@ describe("limits", () => {
         now,
       ),
     ).toEqual(["a", "b"]);
+  });
+
+  it.each([
+    ["has no date", null],
+    ["has a date that cannot be read", "soon"],
+    ["is dated ahead", new Date(now + 60 * 60 * 1000).toUTCString()],
+    ["is past the limit", new Date(now - AGE_LIMIT_MS - 1000).toUTCString()],
+  ])("is too old when it %s", (_, date) => {
+    expect(tooOld(date, now)).toBe(true);
+  });
+
+  it("allows for clocks a little apart", () => {
+    expect(tooOld(new Date(now + 60_000).toUTCString(), now)).toBe(false);
+    expect(tooOld(new Date(now - 60_000).toUTCString(), now)).toBe(false);
   });
 
   it("keeps two earlier versions while a page is open and none after", () => {
