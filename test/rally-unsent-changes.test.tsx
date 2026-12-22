@@ -3,7 +3,12 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MARKER_COOKIE, MARKER_LENGTH } from "../src/core/marker";
-import { todayQuery } from "../web/apps/gameday/data";
+import {
+  todayQuery,
+  useCalendarGames,
+  useGameRead,
+  useHome,
+} from "../web/apps/gameday/data";
 import { RallyQueues } from "../web/apps/gameday/queues";
 import { useRemovePlayer, useSyncNow } from "../web/apps/gameday/team-ops";
 import { useOfflineQueue } from "../web/apps/queue";
@@ -113,8 +118,62 @@ afterEach(async () => {
 });
 
 describe("unsent changes belong to the person signed in", () => {
-  it("the profile every Rally screen reads removes another person's unsent changes", async () => {
+  /** The reads of Rally alone say who answered, maybe late; they touch no queue. */
+  async function leftAlone(path: string) {
+    // What a read set going has had its turns.
+    for (let turn = 0; turn < 5; turn++) await queued(theirs);
+    expect(await queued(theirs)).toEqual([theirs]);
+    expect(await queued(mine)).toEqual([mine]);
+    expect(requests.map((request) => request.path)).toEqual([path]);
+  }
+
+  it("the day's read leaves another person's unsent changes", async () => {
     await seed(mine, theirs);
+    answers["/api/gameday/today"] = () => Response.json({ viewer, now: 1 });
+    await new QueryClient().fetchQuery(todayQuery("g"));
+    await leftAlone("/api/gameday/today");
+  });
+
+  it.each([
+    ["the home page", "/api/gameday/home", () => useHome("g", "t")],
+    [
+      "the calendar",
+      "/api/gameday/calendar",
+      () =>
+        useCalendarGames("g", "t", viewer, {
+          from: "2026-12-01",
+          to: "2026-12-31",
+        }),
+    ],
+  ])("%s read leaves another person's unsent changes", async (_, path, use) => {
+    await seed(mine, theirs);
+    answers[path] = () =>
+      Response.json({ viewer, now: 1, guildId: "g", team: { id: "t" } });
+    const client = new QueryClient();
+    render<unknown>(use, undefined, client);
+    const [read] = client.getQueryCache().getAll();
+    await read?.fetch().catch(() => undefined);
+    await leftAlone(path);
+  });
+
+  const game = { id: "game", guildId: "g", viewer, now: 1, revision: 1 };
+  it.each([
+    ["a full game", game],
+    ["an unchanged game", { ...game, unchanged: true }],
+  ])("%s read leaves another person's unsent changes", async (_, answer) => {
+    await seed(mine, theirs);
+    answers["/api/gameday/game"] = () => Response.json(answer);
+    const client = new QueryClient();
+    render(() => useGameRead("g", "game"), undefined, client);
+    const [read] = client.getQueryCache().getAll();
+    // An unchanged answer with nothing cached is refused, after it has named the viewer.
+    await read?.fetch().catch(() => undefined);
+    await leftAlone("/api/gameday/game");
+  });
+
+  it("the profile's confirmation removes another person's unsent changes in that server", async () => {
+    await seed(mine, theirs);
+    rally(() => null);
     // The session this page belongs to, as its cookie names it.
     vi.stubGlobal("document", {
       cookie: `${MARKER_COOKIE}=${"m".repeat(MARKER_LENGTH)}`,
@@ -129,6 +188,7 @@ describe("unsent changes belong to the person signed in", () => {
     await queryClient.fetchQuery(profileQuery("g"));
     await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
     expect(await queued(mine)).toEqual([mine]);
+    expect(requests.map((request) => request.path)).toEqual(["/api/profile"]);
     queryClient.clear();
   });
 
