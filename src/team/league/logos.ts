@@ -2,6 +2,8 @@ import type { Core } from "../../core/module";
 import {
   type LogoPorts,
   refreshLeagueLogo,
+  releaseLogo,
+  reserveLogo,
   TeamLogos,
 } from "../../core/team-logos";
 import { InputError } from "../../model";
@@ -185,16 +187,14 @@ export function leagueLogoWake(
   return times;
 }
 
-/**
- * After a sync: each team on the league source gets its league image as an
- * emoji (design 5.3). A refusal at the per-server cap is recorded and shows as
- * "Not in Discord"; it is tried again an hour later.
- */
-export async function syncLeagueLogos(core: Core, nowMs = Date.now()) {
-  const { env, league } = core;
-  if (!env || !league) return;
+/** The logo calls for work the Workshop does itself, with no person asking. */
+export function coreLogoPorts(
+  core: Core & { league: NonNullable<Core["league"]> },
+  nowMs: number,
+): LogoPorts {
+  const { league } = core;
   const logos = new TeamLogos(core.storage.sql);
-  const ports: LogoPorts = {
+  return {
     state: async (teamId) => logos.state(teamId),
     store: async (hash, bytes, mime) => logos.store(hash, bytes, mime, nowMs),
     image: async (hash) => logos.image(hash),
@@ -206,11 +206,24 @@ export async function syncLeagueLogos(core: Core, nowMs = Date.now()) {
       return null;
     },
     used: async () => logos.used(),
+    reserve: async () => reserveLogo(core.storage.kv),
+    release: async (id, created) => releaseLogo(core.storage.kv, id, created),
     commit: async (teamId, expect, next) =>
       core.storage.transactionSync(() =>
         logos.commit(teamId, expect, next, nowMs),
       ),
   };
+}
+
+/**
+ * After a sync: each team on the league source gets its league image as an
+ * emoji (design 5.3). A refusal at the per-server cap is recorded and shows as
+ * "Not in Discord"; it is tried again an hour later.
+ */
+export async function syncLeagueLogos(core: Core, nowMs = Date.now()) {
+  const { env, league } = core;
+  if (!env || !league) return;
+  const ports = coreLogoPorts({ ...core, league }, nowMs);
   for (const team of pending(core, nowMs)) {
     let error: Refresh["error"];
     try {

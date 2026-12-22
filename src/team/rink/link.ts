@@ -5,6 +5,7 @@ import {
   rinkTaken,
 } from "../../copy";
 import type { Core } from "../../core/module";
+import { halted } from "../../core/platform";
 import { InputError } from "../../errors";
 import { PACKS, type PackId } from "../../stick-puck/packs";
 import { spSettings } from "../../stick-puck/settings";
@@ -113,9 +114,7 @@ const tableReady = (sql: Sql) =>
 
 /** Rink schedules work for this server now: Teams is on and whole, and the server is not paused. */
 const wanted = (core: Pick<Core, "storage">) =>
-  teamOn(core) &&
-  !teamBroken(core) &&
-  core.storage.kv.get("suspended") === undefined;
+  teamOn(core) && !teamBroken(core) && !halted(core.storage.kv);
 
 /** A link the feed is told about: schedules work and its team is not archived. */
 const live = (on: boolean, row: LinkRow) => on && row.archived_at === null;

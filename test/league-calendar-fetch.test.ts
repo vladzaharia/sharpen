@@ -52,7 +52,7 @@ afterAll(() => {
   if (stubbed) MODULES.push(teamStub);
 });
 
-type Page = () => Response;
+type Page = () => Response | Promise<Response>;
 const world = {
   dns: {} as Record<string, string[]>,
   pages: {} as Record<string, Page>,
@@ -345,5 +345,40 @@ describe("calendar link: a stored link through the feed", () => {
     await read(guild, LINK);
     await feed().scope(guild, "off");
     expect(await stored()).toEqual([]);
+  });
+
+  it("stores nothing for a link let go while it is being read", async () => {
+    const guild = await server();
+    world.dns["calendar.example.test"] = PUBLIC;
+    let running: LeagueFeed | undefined;
+    await runInDurableObject(feed(), (instance) => {
+      running = instance as LeagueFeed;
+    });
+    const stored = () =>
+      runInDurableObject(
+        feed(),
+        (_i, state) =>
+          state.storage.sql
+            .exec(
+              "SELECT key FROM responses WHERE key LIKE ?",
+              `ical:${guild}:%`,
+            )
+            .toArray().length,
+      );
+    const request = requestFor(guild, LINK);
+    for (const letGo of [
+      () => running?.forget(guild, [request.key]),
+      () => running?.scope(guild, "off"),
+    ]) {
+      world.pages[LINK] = async () => {
+        await letGo();
+        return ICS();
+      };
+      await feed().request(guild, `job-${++counter}`, request);
+      await drain();
+      expect(await stored()).toBe(0);
+    }
+    expect(pagesFetched()).toEqual([LINK, LINK]);
+    expect(answers(guild)).toMatchObject([{ refused: "scope" }]);
   });
 });

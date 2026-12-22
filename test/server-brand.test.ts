@@ -20,6 +20,7 @@ import {
 } from "../src/server-name";
 import { signInJersey } from "../src/sign-in-jersey";
 import { signInPage } from "../src/web-routes";
+import { Workshop } from "../src/workshop";
 import { namespace } from "./helpers";
 import { outbound } from "./setup";
 
@@ -394,6 +395,30 @@ describe("a server the bot has left", () => {
     expect(await namespace().getByName(guild).serverBrand()).not.toBeNull();
     const { html } = await page(gone, signServer(secret, gone));
     expect(html).not.toContain("entry-server");
+  });
+  it("tells a returned server again after a pass that failed part-way", async () => {
+    const stuck = "100000000000000009";
+    listing(guild, gone, stuck);
+    await sync();
+    // The second server the bot left cannot be reached, so the pass stops after telling the first.
+    const forget = Workshop.prototype.forgetServer;
+    const spy = vi
+      .spyOn(Workshop.prototype, "forgetServer")
+      .mockImplementation(async function (this: Workshop) {
+        const self = this as unknown as { ctx: DurableObjectState };
+        if (self.ctx.id.name === stuck) throw new Error("Unreachable");
+        await forget.call(this);
+      });
+    listing(guild);
+    await sync();
+    spy.mockRestore();
+    expect(await namespace().getByName(gone).serverBrand()).toBeNull();
+    listing(guild, gone);
+    await sync();
+    expect(await namespace().getByName(gone).serverBrand()).not.toBeNull();
+    await runInDurableObject(namespace().getByName(gone), (_, state) =>
+      expect(state.storage.kv.get("absent-since")).toBeUndefined(),
+    );
   });
   it("writes only a name that may be shown", async () => {
     outbound.mockImplementation(async () =>

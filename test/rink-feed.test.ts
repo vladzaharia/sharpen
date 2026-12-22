@@ -2285,6 +2285,47 @@ describe("league games", () => {
       expect(named()).toHaveLength(21);
     });
 
+    it("leaves a search for one more server when four have used all they may", async () => {
+      vi.setSystemTime(Date.parse("2026-12-02T08:00:00Z"));
+      await start();
+      for (let i = 0; i < 24; i++) {
+        await ask(`s${i % 4}`, `Team ${i}`, i % 2 ? "kraken" : "snoking");
+        await drain(Date.now() + 20 * MINUTE);
+      }
+      expect(named().length).toBeLessThan(20);
+      const before = named().length;
+      expect((await ask("s9", "Other")).status).toBe("pending");
+      await drain(Date.now() + 20 * MINUTE);
+      expect(named()).toHaveLength(before + 1);
+    });
+
+    it("sends an open search for another server when its own has none left today", async () => {
+      vi.setSystemTime(Date.parse("2026-12-02T08:00:00Z"));
+      await start();
+      for (let i = 0; i < 5; i++) {
+        await ask("s1", `Team ${i}`);
+        await drain(Date.now() + 20 * MINUTE);
+      }
+      await ask("s1", "Shared");
+      await ask("s1", "Last");
+      await drain(Date.now() + 40 * MINUTE);
+      expect(named()).toHaveLength(6);
+      const open = () =>
+        runInDurableObject(feed(), (_instance, state) =>
+          state.storage.sql
+            .exec<{ name: string }>(
+              "SELECT name FROM team_lookups WHERE want=1",
+            )
+            .toArray()
+            .map((row) => row.name),
+        );
+      const [held] = await open();
+      expect(held).toBeDefined();
+      expect((await ask("s2", held as string)).status).toBe("pending");
+      await drain(Date.now() + 20 * MINUTE);
+      expect(named()).toHaveLength(7);
+    });
+
     it("waits an hour after a failed search and drops it after 5 failures", async () => {
       expectLogs("rink_source_failed");
       site.teams = () => new Response("no", { status: 500 });

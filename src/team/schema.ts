@@ -2051,4 +2051,18 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    name: "team-0069-team-changed-review",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(hone_jobs)")
+          .toArray()
+          .some((c) => c.name === "team_changed")
+      )
+        sql.exec(
+          "ALTER TABLE hone_jobs ADD COLUMN team_changed INTEGER NOT NULL DEFAULT 0",
+        );
+    },
+  },
 ];
