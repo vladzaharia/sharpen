@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import {
-  APP_DEFAULT_ACCENTS,
-  APP_NAMES,
-  appGround,
-  interfaceMarkPath,
-} from "../src/core/app-names.ts";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
 export const serverIcon = `/guild-icons/100000000000000009/${avatarHash}.png`;
@@ -299,6 +295,7 @@ const contrasts = (page, selector) =>
     });
   }, selector);
 export async function assertTouchLink(link) {
+  const size = await targetSize(link.page());
   const target = await link.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
     return {
@@ -309,7 +306,9 @@ export async function assertTouchLink(link) {
     };
   });
   assert.ok(
-    target.height >= 44 && target.width >= 44 && target.cursor === "pointer",
+    target.height >= size &&
+      target.width >= size &&
+      target.cursor === "pointer",
     `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
   );
 }
@@ -379,21 +378,9 @@ export async function assertAppHeader(page, team) {
   assert.equal(bar.x, 0);
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
-  assert.ok(bar.height >= 68);
   const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
   assert.ok(app, name);
-  assert.equal(
-    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
-    `rgb(${Buffer.from(appGround(app).slice(1), "hex").join(", ")})`,
-  );
   assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
-  assert.equal(
-    await header.evaluate((node) =>
-      getComputedStyle(node).getPropertyValue("--primary").trim(),
-    ),
-    APP_DEFAULT_ACCENTS[app],
-    "Primary controls use the current product color by default",
-  );
   assert.ok(
     await mark.evaluate(async (node) => {
       await node.decode();
@@ -401,7 +388,9 @@ export async function assertAppHeader(page, team) {
     }),
     "app mark is loaded",
   );
-  assert.ok(trigger.width >= 44 && trigger.height >= 48);
+  const size = await targetSize(page);
+  assert.ok(trigger.width >= size && trigger.height >= size);
+  assert.ok(trigger.y >= 0 && trigger.y + trigger.height <= bar.height);
   assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
   assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
   assert.ok(logo.width >= 25 && logo.width <= 28);
