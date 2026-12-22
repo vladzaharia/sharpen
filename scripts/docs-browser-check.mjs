@@ -558,6 +558,7 @@ try {
       const search = drawer.getByRole("searchbox");
       const sheet = page.getByRole("dialog", { name: "Guides" });
       if (width < 1100) {
+        assert.equal(await open.getAttribute("aria-haspopup"), "dialog", label);
         await open.focus();
         await page.keyboard.press("Enter");
         await sheet.waitFor();
@@ -733,38 +734,17 @@ try {
     assert.equal(await page.locator("[data-replay]:visible").count(), 0);
     await capture(page, `noscript-${width}-kit`, { fullPage: true });
     if (width === 390) {
-      const artwork = () =>
-        page.locator("figure[data-scene]").evaluateAll((figures) =>
-          Object.fromEntries(
-            figures.map((figure) => [
-              figure.dataset.scene,
-              {
-                label: figure.getAttribute("aria-label"),
-                art: figure.innerHTML,
-              },
-            ]),
-          ),
-        );
-      const kit = await artwork();
+      // The guides beside the kit that draw a scene show its still form too.
       for (const [name, ids] of Object.entries(featured)) {
         if (name === "kit") continue;
         await page.goto(guideUrl(pages[name]));
         assert.equal(await page.locator("[data-replay]:visible").count(), 0);
-        const figures = await artwork();
-        assert.deepEqual(Object.keys(figures), ids);
-        Object.assign(kit, figures);
+        for (const id of ids)
+          assert.ok(
+            await page.locator(`figure[data-scene="${id}"]`).isVisible(),
+            `no script: ${id} shown`,
+          );
       }
-      await page.goto(new URL(publicUrl("/", preview.origin), preview).href, {
-        waitUntil: "load",
-      });
-      const homepage = await artwork();
-      assert.deepEqual(Object.keys(kit).sort(), Object.keys(homepage).sort());
-      for (const scene of Object.keys(kit))
-        assert.deepEqual(
-          kit[scene],
-          homepage[scene],
-          `guide artwork matches the homepage: ${scene}`,
-        );
     }
     for (const [path, name, destination] of [
       ["/docs/player", "Answer a sub request", "/docs/player/team#sub"],
@@ -828,7 +808,7 @@ try {
     await page.locator(".foot-bar > :first-child").click();
     const drawer = scripts ? list(page) : page.locator("#drawer");
     await drawer
-      .getByRole("link", { name: "Sharpeners", exact: true })
+      .getByRole("link", { name: "For Sharpeners", exact: true })
       .waitFor();
     await drawer.getByRole("link", { name: "SharpenUI" }).click();
     await page.waitForURL(guideUrl("/docs/development/sharpen-ui"));

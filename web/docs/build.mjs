@@ -660,7 +660,9 @@ for (const page of pages) {
     return fill[key];
   });
   // A script finds its parts by id, so a heading must not take one of theirs.
-  const ids = [...html.matchAll(/<[a-z][^<>]*?\sid="([^"]+)"/g)].map((m) => m[1]);
+  const ids = [...html.matchAll(/<[a-z][^<>]*?\sid="([^"]+)"/g)].map(
+    (m) => m[1],
+  );
   const twice = ids.filter((id, at) => ids.indexOf(id) !== at);
   if (twice.length) fail(page.file, `two elements with id ${twice.join(", ")}`);
   // The Worker fills these two public links per request.

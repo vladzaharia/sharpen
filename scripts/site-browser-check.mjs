@@ -265,6 +265,8 @@ async function checkArrivals(page) {
 
 /** A picture that went behind while it was large does not take the focus. */
 async function checkViewerFocus(page) {
+  // The last viewer's step back puts the focus back once more when it lands.
+  await page.waitForFunction(() => history.scrollRestoration === "auto");
   const box = page.locator('[data-shots="stride"]');
   await box.locator('.h-shot[data-at="0"]').press("Enter");
   const dialog = page.getByRole("dialog", { name: "Stride", exact: true });
