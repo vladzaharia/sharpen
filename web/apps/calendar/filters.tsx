@@ -13,7 +13,7 @@ import {
 import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
-import { useRinkBrowser } from "../../rinks/browse";
+import { UnderRinkGuide, useRinkBrowser } from "../../rinks/browse";
 import { calendarDay, calendarWindow } from "./dates";
 import { addsIce, kindFilters, pickedKinds, type What } from "./kinds";
 import type { CalendarFilters, CalendarMode, CalendarRange } from "./model";
@@ -98,6 +98,7 @@ export function CalendarFilter({
 }: Props) {
   const [filters, update] = useState(held);
   const [teamId, setTeamId] = useState(choices.teamId);
+  const [query, setQuery] = useState("");
   const { ice, teams } = choices;
   const possible = categoriesFor(choices).flatMap((type): What[] =>
     type === "team" ? ["game", "practice", "event"] : [type],
@@ -128,94 +129,106 @@ export function CalendarFilter({
     });
   }
   return (
-    <Sheet
-      title="Filter"
-      fact={filterWords(filters, choices, teamId)}
-      paint="snow"
-      onClose={close}
-      footer={
-        <>
-          <Button
-            onClick={() => {
-              update(cleared(filters.mode));
-              setTeamId(choices.teamId);
-            }}
-          >
-            Clear
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              close();
-              apply(filters, teamId);
-            }}
-          >
-            {visible.length ? `Show ${visible.length}` : "Nothing to show"}
-          </Button>
-        </>
-      }
-    >
-      <div className="calendar-schedule__filter">
-        <ModeSlab
-          value={filters.mode}
-          all={ice.types.length > 0}
-          onChange={(mode) => update({ ...filters, mode })}
-        />
-        {possible.length > 0 && (
-          <Group name="What">
-            <Chips
-              label="What"
-              options={possible.map((what) => ({
-                value: what,
-                label: WHAT[what].label,
-                sign: WHAT[what].sign,
-              }))}
-              value={picked.length ? picked : possible}
-              onChange={(next) =>
-                pick(next.length === possible.length ? [] : next)
-              }
-            />
-          </Group>
-        )}
-        {teams.length > 1 && (
-          <Group name="Teams">
-            <fieldset
-              className="calendar-schedule__filter-list"
-              aria-label="Teams"
+    <UnderRinkGuide>
+      <Sheet
+        title="Filter"
+        fact={filterWords(filters, choices, teamId)}
+        paint="snow"
+        onClose={close}
+        footer={
+          <>
+            <Button
+              onClick={() => {
+                update(cleared(filters.mode));
+                setTeamId(choices.teamId);
+              }}
             >
-              {teams.map((team) => (
-                <Checkbox
-                  key={team.id}
-                  label={
-                    <>
-                      <Crest team={team} size={32} decorative />
-                      {team.name}
-                    </>
-                  }
-                  checked={
-                    teamId
-                      ? team.id === teamId
-                      : filters.teams.includes(team.id)
-                  }
-                  onCheckedChange={() =>
-                    teamId
-                      ? setTeamId(team.id)
-                      : update({
-                          ...filters,
-                          teams: toggle(filters.teams, team.id),
-                        })
-                  }
-                />
-              ))}
-            </fieldset>
-          </Group>
-        )}
-        {ice.types.length > 0 && ice.arenas.length > 0 && (
-          <Rinks {...{ filters, choices, range, timeZone, update }} />
-        )}
-        {children}
-      </div>
-    </Sheet>
+              Clear
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                close();
+                apply(filters, teamId);
+              }}
+            >
+              {visible.length ? `Show ${visible.length}` : "Nothing to show"}
+            </Button>
+          </>
+        }
+      >
+        <div className="calendar-schedule__filter">
+          <ModeSlab
+            value={filters.mode}
+            all={ice.types.length > 0}
+            onChange={(mode) => update({ ...filters, mode })}
+          />
+          {possible.length > 0 && (
+            <Group name="What">
+              <Chips
+                label="What"
+                options={possible.map((what) => ({
+                  value: what,
+                  label: WHAT[what].label,
+                  sign: WHAT[what].sign,
+                }))}
+                value={picked.length ? picked : possible}
+                onChange={(next) =>
+                  pick(next.length === possible.length ? [] : next)
+                }
+              />
+            </Group>
+          )}
+          {teams.length > 1 && (
+            <Group name="Teams">
+              <fieldset
+                className="calendar-schedule__filter-list"
+                aria-label="Teams"
+              >
+                {teams.map((team) => (
+                  <Checkbox
+                    key={team.id}
+                    label={
+                      <>
+                        <Crest team={team} size={32} decorative />
+                        {team.name}
+                      </>
+                    }
+                    checked={
+                      teamId
+                        ? team.id === teamId
+                        : filters.teams.includes(team.id)
+                    }
+                    onCheckedChange={() =>
+                      teamId
+                        ? setTeamId(team.id)
+                        : update({
+                            ...filters,
+                            teams: toggle(filters.teams, team.id),
+                          })
+                    }
+                  />
+                ))}
+              </fieldset>
+            </Group>
+          )}
+          {ice.types.length > 0 && ice.arenas.length > 0 && (
+            <Rinks
+              {...{
+                filters,
+                choices,
+                range,
+                timeZone,
+                update,
+                query,
+                setQuery,
+              }}
+            />
+          )}
+          {children}
+        </div>
+      </Sheet>
+    </UnderRinkGuide>
   );
 }
 
@@ -249,11 +262,14 @@ function Rinks({
   range,
   timeZone,
   update,
+  query,
+  setQuery,
 }: Pick<Props, "filters" | "choices" | "range" | "timeZone"> & {
   update(next: CalendarFilters): void;
+  query: string;
+  setQuery(next: string): void;
 }) {
   const { rinks, region, types } = filters;
-  const [query, setQuery] = useState("");
   const browser = useRinkBrowser();
   const kinds = types.filter(isIce);
   const regions = listedRegions(ice, kinds);
