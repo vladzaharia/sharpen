@@ -168,55 +168,44 @@ function seat(viewport: HTMLElement) {
   if (!receipt) return;
   viewport.style.removeProperty("inset-block-end");
   viewport.removeAttribute("data-above");
+  // The viewport stands still while the receipt in it moves.
+  const rest = viewport.getBoundingClientRect();
+  if (!rest.height) return;
+  let { bottom } = rest;
   const layer = topLayer();
-  const box = receipt.getBoundingClientRect();
   const screen = layer?.parentElement?.getBoundingClientRect();
-  // offset* leave out the motion of a layer that is still coming.
   if (layer && screen) {
+    // offset* leave out the motion of a layer that is still coming.
     const top = screen.top + layer.offsetTop;
     const left = screen.left + layer.offsetLeft;
-    const style = getComputedStyle(receipt);
-    const bottom =
-      innerHeight - Number.parseFloat(getComputedStyle(viewport).bottom);
     if (
       top < bottom &&
-      top + layer.offsetHeight > bottom - receipt.offsetHeight &&
-      left < box.left + receipt.offsetWidth &&
-      left + layer.offsetWidth > 0
+      top + layer.offsetHeight > rest.top &&
+      left < rest.right &&
+      left + layer.offsetWidth > rest.left
     ) {
       // Two slopes lie on one another, so the strip reaches into the corner.
+      const slope = Number.parseFloat(
+        getComputedStyle(receipt).getPropertyValue("--tan"),
+      );
       const corner = phone()
-        ? Math.max(
-            0,
-            layer.offsetWidth *
-              (Number.parseFloat(style.getPropertyValue("--tan")) || 0) -
-              5,
-          )
+        ? Math.max(0, layer.offsetWidth * (slope || 0) - 5)
         : 0;
-      const above = top + corner - receipt.offsetHeight >= 0;
+      const above = top + corner - rest.height >= 0;
       const foot = layer.querySelector<HTMLElement>(".layer-footer");
-      const at = above
+      bottom = above
         ? top + corner - (corner ? 0 : 6)
         : top + (foot ? foot.offsetTop : layer.offsetHeight) - 6;
       viewport.style.setProperty(
         "inset-block-end",
-        `${Math.max(0, innerHeight - at)}px`,
+        `${Math.max(0, innerHeight - bottom)}px`,
       );
       viewport.toggleAttribute("data-above", above);
     }
   }
   // Snow on snow would be lost.
-  const now = receipt.getBoundingClientRect();
   const under = document
-    .elementsFromPoint(
-      Math.min(innerWidth - 1, now.left + receipt.offsetWidth / 2),
-      Math.max(
-        0,
-        innerHeight -
-          Number.parseFloat(getComputedStyle(viewport).bottom) -
-          receipt.offsetHeight / 2,
-      ),
-    )
+    .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
     .find((node) => !viewport.contains(node) && node.closest("[data-paint]"));
   receipt.toggleAttribute(
     "data-dark",
