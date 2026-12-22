@@ -1,0 +1,86 @@
+import { buildQueryClient, verdictOn } from "../query-client";
+import { createOffline } from "./client";
+import type { SavedRecord, Shelf } from "./saved";
+
+/** A phone's storage for tests: what is on it outlives a tab, and two tabs share it. */
+export function testPhone() {
+  const shelves = new Map<string, Map<string, SavedRecord>>();
+  const notes = new Map<string, string>();
+  const queue: { server: string; team?: string }[] = [];
+  const phone = {
+    marker: "marker-of-a" as string | undefined,
+    shelves,
+    notes,
+    queue,
+    /** Set to make the database fail, as a full or blocked one does. */
+    broken: false,
+    left: 0,
+    filesRemoved: 0,
+    records: () =>
+      [...shelves.values()].flatMap((shelf) => [...shelf.values()]),
+    text: () =>
+      JSON.stringify([
+        [...shelves].map(([name, shelf]) => [name, [...shelf]]),
+        [...notes],
+      ]),
+    /** One open page. A new one is a new start of the app. */
+    tab() {
+      const offline = createOffline({
+        notes: () => ({
+          getItem: (name) => notes.get(name) ?? null,
+          setItem: (name, value) => void notes.set(name, value),
+          removeItem: (name) => void notes.delete(name),
+        }),
+        shelf(person): Shelf {
+          const open = () => {
+            if (phone.broken) throw new Error("QuotaExceededError");
+            const shelf = shelves.get(person) ?? new Map<string, SavedRecord>();
+            shelves.set(person, shelf);
+            return shelf;
+          };
+          return {
+            get: async (key) => structuredClone(open().get(key)),
+            put: async (record) =>
+              void open().set(record.key, structuredClone(record)),
+            drop: async (gone) => {
+              const shelf = open();
+              for (const [key, record] of shelf)
+                if (gone(record)) shelf.delete(key);
+            },
+            servers: async () => [
+              ...new Set([...open().values()].flatMap((r) => r.server ?? [])),
+            ],
+          };
+        },
+        async removeShelves(keep) {
+          for (const name of shelves.keys())
+            if (name !== keep()) shelves.delete(name);
+        },
+        marker: () => phone.marker,
+        now: () => Date.now(),
+        after(ms, run) {
+          const timer = setTimeout(run, ms);
+          return () => clearTimeout(timer);
+        },
+        visible: () => true,
+        queue: {
+          clear: async () => void queue.splice(0),
+          drop: async (server, team) =>
+            void queue.splice(
+              0,
+              Infinity,
+              ...queue.filter(
+                (op) => op.server !== server || (team && op.team !== team),
+              ),
+            ),
+        },
+        files: async () => void phone.filesRemoved++,
+        judge: verdictOn,
+        onLeft: () => void phone.left++,
+      });
+      return { offline, client: buildQueryClient(offline) };
+    },
+  };
+  return phone;
+}
+export type TestPhone = ReturnType<typeof testPhone>;

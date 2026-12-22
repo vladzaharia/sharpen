@@ -238,6 +238,11 @@ export async function activityMember(
   return row?.live === 1;
 }
 
+// A person's own page, told apart from a background job or an Activity.
+const pages = new WeakSet<Request>();
+/** Whether this request read a session its browser holds. */
+export const heldSession = (request: Request) => pages.has(request);
+
 /** Reads a session. A write (any method but GET or HEAD) always reads the database; a GET does when the caller asks for `fresh`. */
 export async function readSession(
   request: Request,
@@ -295,6 +300,8 @@ export async function readSession(
     request.headers.has("X-Sharpen-Activity")
   )
     activityRows.set(request, found.session.id);
+  if (shaped && mayRenew && audience !== "link")
+    pages.add(originals.get(request) ?? request);
   // A read that is refused renews nothing.
   if (shaped && set.length) record(request, set);
   return shaped;

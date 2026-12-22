@@ -499,3 +499,23 @@ describe("offline queue controller", () => {
     expect(await t.store.list("q")).toEqual([]);
   });
 });
+
+it("removes what waits for one server, or for one team of it, and leaves the rest", async () => {
+  const store = memoryStore();
+  const ours = "sharpen-queue:gameday:one:me";
+  const other = "sharpen-queue:gameday:two:me";
+  const at = Date.now();
+  await store.append(ours, { opId: "a", at, payload: { team: "blue" } });
+  await store.append(ours, { opId: "b", at, payload: { team: "red" } });
+  await store.append(other, { opId: "c", at, payload: { team: "blue" } });
+  const ids = async (name: string) =>
+    (await store.list(name)).map(({ opId }) => opId);
+  await store.purge(
+    (name, payload) =>
+      name !== ours || (payload as { team: string }).team !== "blue",
+    at,
+  );
+  expect([await ids(ours), await ids(other)]).toEqual([["b"], ["c"]]);
+  await store.purge((name) => name !== ours, at);
+  expect([await ids(ours), await ids(other)]).toEqual([[], ["c"]]);
+});
