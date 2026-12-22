@@ -40,6 +40,16 @@ export function cleared(mode: CalendarFilters["mode"]): CalendarFilters {
   return { mode, types: [], rinks: [], teams: [] };
 }
 
+/** What still waits for an answer, the soonest first. */
+export const waiting = (items: CalendarItem[], now: number) =>
+  items
+    .filter((item) => item.asks && item.startsAt > now)
+    .sort((a, b) => a.startsAt - b.startsAt);
+
+/** Clear what is set and stay in the same list. With nothing but "No reply" set, leave it. */
+export const clearedFrom = (filters: CalendarFilters, narrowed: boolean) =>
+  cleared(narrowed ? filters.mode : "mine");
+
 /** Resolve filters against current grants before matching any rows. A stale
  * ice-only filter cannot blank out an otherwise usable team calendar. */
 export function calendarFilters(
@@ -152,6 +162,8 @@ export function calendarRows(
   filters: CalendarFilters,
   timeZone: string,
   now: number,
+  /** The plan that is open. It stays until it is closed, answered or not. */
+  keep?: string | null,
 ) {
   const window = iceFilter(range, filters, options.ice);
   const arenas = new Set(
@@ -159,7 +171,8 @@ export function calendarRows(
   );
   const items = [...options.items, ...options.ice.items]
     .filter((item) => {
-      if (filters.mode === "asks" && !item.asks) return false;
+      if (filters.mode === "asks" && !item.asks && item.key !== keep)
+        return false;
       if (isIce(item.kind)) {
         if (filters.mode === "mine" && !item.mine) return false;
         if (!window.types.includes(item.kind)) return false;
@@ -184,14 +197,20 @@ export function calendarRows(
         (!!item.teamId && filters.teams.includes(item.teamId))
       );
     })
-    .sort((a, b) => a.startsAt - b.startsAt);
+    .map((item) => ({
+      item,
+      day: calendarDay(item.startsAt, item.timeZone ?? timeZone),
+    }))
+    // By the day each is on where it is, then by the hour.
+    .sort(
+      (a, b) => a.day.localeCompare(b.day) || a.item.startsAt - b.item.startsAt,
+    );
   const byDay = new Map<string, CalendarItem[]>();
   const visible: { item: CalendarItem; day: string }[] = [];
   const seen = new Set<string>();
-  for (const item of items) {
+  for (const { item, day } of items) {
     if (seen.has(item.key)) continue;
     seen.add(item.key);
-    const day = calendarDay(item.startsAt, timeZone);
     const rows = byDay.get(day) ?? [];
     rows.push(item);
     byDay.set(day, rows);
@@ -219,11 +238,12 @@ export function calendarListing(
   now: number,
   busy = false,
   unavailable = false,
+  keep?: string | null,
 ) {
   const { ice } = options;
   const pending = busy || !!ice.busy;
   function list(filters: CalendarFilters) {
-    const rows = calendarRows(options, range, filters, timeZone, now);
+    const rows = calendarRows(options, range, filters, timeZone, now, keep);
     const incomplete =
       unavailable ||
       (typeof ice.unavailable === "function"

@@ -127,3 +127,40 @@ export function hereTime(startsAt: number, zone: string, reader: string) {
     timeZoneName: "shortGeneric",
   });
 }
+
+/** The plan an address has open, to carry through a change of the address. */
+export const openFields = (search: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.values(OPEN_FIELDS).map((field) => [
+      field,
+      search[field] as string | undefined,
+    ]),
+  );
+
+type Entry = {
+  __TSR_index: number;
+  pageDetail?: {
+    field: string;
+    from?: string;
+    depth: number;
+    index: number;
+  };
+};
+
+/** How many entries back stand the days that this plan was opened over. */
+export const openDepth = ({ pageDetail, __TSR_index }: Entry) =>
+  pageDetail && pageDetail.index === __TSR_index
+    ? Math.min(pageDetail.depth, __TSR_index)
+    : 0;
+
+/** The mark of the entry that shows a plan, as `usePageDetail` reads it. Opening
+ * adds an entry; another plan takes the place of the open one. */
+export function openMark(entry: Entry, field: string, replace: boolean) {
+  const depth = replace ? openDepth(entry) : 1;
+  return depth
+    ? { field, depth, index: entry.__TSR_index + (replace ? 0 : 1) }
+    : undefined;
+}
+
+/** How far a swipe or an arrow moves: a week of days, or the month's one day. */
+export const dayStep = (view: "agenda" | "month") => (view === "month" ? 1 : 7);
