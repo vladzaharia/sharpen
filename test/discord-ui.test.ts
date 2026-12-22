@@ -552,6 +552,13 @@ describe("player flows in Discord", () => {
           : nextId(),
       }),
     );
+    // An undo can still take it back, so it does not leave at once.
+    await runDurableObjectAlarm(workshop());
+    expect(await notices()).toHaveLength(1);
+    await runInDurableObject(workshop(), async (_, state) => {
+      state.storage.sql.exec("UPDATE notices SET next_attempt = 0");
+      await state.storage.setAlarm(Date.now());
+    });
     await runDurableObjectAlarm(workshop());
     const calls = outbound.mock.calls.map(([url]) => String(url));
     expect(calls.some((u) => u.endsWith("/users/@me/channels"))).toBe(true);
