@@ -1,8 +1,7 @@
 @layer features {
   /* The spotlight never captures a pointer or hides the user's work. */
   .tour-spot {
-    position: fixed;
-    z-index: 18;
+    position: absolute;
     border-radius: 0.65rem;
     outline: 2px solid var(--focus);
     pointer-events: none;
@@ -29,6 +28,22 @@
   }
   html[data-toast] .tour-layer[data-in-dialog] {
     inset-block-start: var(--toast-size);
+  }
+  /* In the top layer: without the look a browser gives a popover. */
+  .tour-layer[popover] {
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+  }
+  /* A list or menu that is open lies over the cue. */
+  body:has(:is(.select-popup, .row-menu-popup, .popup-positioner)[data-open])
+    .tour-layer[popover] {
+    visibility: hidden;
   }
   .coach {
     --focus: var(--accent);

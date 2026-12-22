@@ -182,6 +182,8 @@ function seat(viewport: HTMLElement) {
   // On a phone the strip lies over the page, which gets that much more room
   // at its end so anything under it can be scrolled clear.
   room(layer || !phone() ? 0 : rest.height);
+  // What a receipt inside a layer covers, the layer's body scrolls clear of.
+  let covers = 0;
   const screen = layer?.parentElement?.getBoundingClientRect();
   if (layer && screen) {
     // offset* leave out the motion of a layer that is still coming.
@@ -210,8 +212,10 @@ function seat(viewport: HTMLElement) {
         `${Math.max(0, innerHeight - bottom)}px`,
       );
       viewport.toggleAttribute("data-above", above);
+      if (!above) covers = rest.height;
     }
   }
+  layer?.style.setProperty("--receipt", `${covers}px`);
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
@@ -316,6 +320,7 @@ function ToastRegion() {
       unwatch();
       window.removeEventListener("resize", place);
       if (!viewport.querySelector(".toast")) room(0);
+      topLayer()?.style.removeProperty("--receipt");
       leave(
         [node],
         // The next one takes its place at once.

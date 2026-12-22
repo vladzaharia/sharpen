@@ -177,6 +177,10 @@
       & .layer-footer {
         padding-block: 6px;
       }
+      /* The compact footer has no room under the slant, so it loses it. */
+      & .modal:not(.modal--confirm, [data-volume="calm"] *) {
+        clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+      }
     }
   }
   /* With room for only one line, keep the caption and focus outline clear.

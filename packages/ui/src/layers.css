@@ -142,8 +142,10 @@
     overflow: auto;
     overscroll-behavior: contain;
     margin-block-start: calc(var(--rise) * -1);
-    padding: calc(var(--rise) + 14px) var(--layer-end) 20px var(--layer-start);
-    scroll-padding-block: calc(var(--rise) + 14px) 20px;
+    padding: calc(var(--rise) + 14px) var(--layer-end)
+      calc(20px + var(--receipt, 0px)) var(--layer-start);
+    scroll-padding-block: calc(var(--rise) + 14px)
+      calc(20px + var(--receipt, 0px));
     overflow-wrap: anywhere;
   }
   .layer-body:empty {
