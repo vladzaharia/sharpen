@@ -131,6 +131,7 @@
     flex: 1 1 4.5rem;
     flex-direction: column;
     gap: 0;
+    white-space: nowrap;
   }
   .filter-chips .segmented > .button > b {
     font-variant-numeric: tabular-nums;
