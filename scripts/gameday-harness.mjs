@@ -1157,6 +1157,8 @@ export const guide = async (t, name) => {
       if (
         box.width &&
         box.right > width + 1 &&
+        // A drawing clips its own lines. Its frame is measured like any other.
+        !node.ownerSVGElement &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
         getComputedStyle(node).position !== "fixed"
       )

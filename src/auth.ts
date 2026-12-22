@@ -8,7 +8,7 @@ import {
 import { base64url } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
-import { DELETE_ACCOUNT } from "./core/app-head";
+import { DELETE_ACCOUNT, REPORT_ABUSE } from "./core/app-head";
 import { platformOperators } from "./core/platform-operators";
 import { readAppearance } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
@@ -112,6 +112,16 @@ export function browserNavigation(request: Request) {
     !request.headers.get("Sec-Purpose")?.includes("prefetch") &&
     (destination === "document" ||
       (!destination && request.headers.get("Accept")?.includes("text/html")))
+  );
+}
+/** A form the browser posted as a page load, so its answer is a page somebody reads. */
+export function postedForm(request: Request) {
+  const destination = request.headers.get("Sec-Fetch-Dest");
+  return (
+    request.method === "POST" &&
+    (destination
+      ? destination === "document"
+      : Boolean(request.headers.get("Accept")?.includes("text/html")))
   );
 }
 // An approval is valid only alongside the browser session issued with it.
@@ -785,6 +795,7 @@ export async function accessPage(
   kind: Parameters<typeof accessError>[0],
   status: number,
   next?: string,
+  method?: string,
 ) {
   const session = await loginSession(request, env).catch(() => null);
   return accessError(
@@ -794,6 +805,7 @@ export async function accessPage(
     session?.csrf,
     new URL(request.url).origin,
     readAppearance(request),
+    method,
   );
 }
 export function validJsonWrite(request: Request, env: Env, csrf: string) {
@@ -823,7 +835,7 @@ export const safeReturnPath = (value: unknown) =>
 
 /** The destination `value` names, or null when it is absent or fails the checks. */
 export function checkedReturn(value: unknown): string | null {
-  if (value === DELETE_ACCOUNT) return value;
+  if (value === DELETE_ACCOUNT || value === REPORT_ABUSE) return value;
   if (
     typeof value !== "string" ||
     value.length > 300 ||

@@ -43,7 +43,9 @@ vi.mock("../web/staff-profile.css?url", () => ({ default: "/staff.css" }));
 vi.mock("../web/profile-form.css?url", () => ({
   default: "/profile-form.css",
 }));
-vi.mock("../web/my-sign-in.css?url", () => ({ default: "/my-sign-in.css" }));
+vi.mock("../web/apps/home/sign-in.css?url", () => ({
+  default: "/my-sign-in.css",
+}));
 // Layers portal out of server markup, so show their parts in place.
 vi.mock("../web/ui", async (original) => {
   const ui = await original<typeof import("../web/ui")>();
@@ -74,7 +76,7 @@ vi.mock("../web/ui", async (original) => {
   };
 });
 const { MySignInMethods, AddEmail, RemoveEmail } = await import(
-  "../web/my-sign-in"
+  "../web/apps/home/sign-in"
 );
 
 const discord = {
@@ -103,7 +105,11 @@ const data = (methods: unknown[], canChange = true) => ({
 });
 const html = () => renderToStaticMarkup(<MySignInMethods />);
 const buttonOf = (out: string, label: string) =>
-  out.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0] ?? "";
+  out.match(
+    new RegExp(
+      `<button(?:[^>]*aria-label="${label}"[^>]*>[^<]*|[^>]*>${label})</button>`,
+    ),
+  )?.[0] ?? "";
 
 describe("MySignInMethods", () => {
   it("lists the methods with who sees them and the add action", () => {
@@ -111,9 +117,9 @@ describe("MySignInMethods", () => {
     const out = html();
     expect(out).toContain(`<h2>${SIGN_IN_METHODS_HEADING}</h2>`);
     expect(out).toContain(METHODS_WHO_SEES);
-    expect(out.match(/<dt>/g)).toHaveLength(2);
+    expect(out.match(/<li /g)).toHaveLength(2);
     expect(out).toContain(
-      '<dd class="method-value" title="skater">skater</dd>',
+      '<span class="method-value" title="skater">skater</span>',
     );
     expect(buttonOf(out, ADD_EMAIL)).not.toContain("disabled");
     expect(out).not.toContain(`>${REMOVE}<`);
@@ -123,7 +129,7 @@ describe("MySignInMethods", () => {
     read = data([discord, withEmail]);
     const out = html();
     expect(out).toContain(
-      '<dd class="method-value" title="skater@example.com">skater@example.com</dd>',
+      '<span class="method-value" title="skater@example.com">skater@example.com</span>',
     );
     expect(buttonOf(out, REMOVE)).not.toContain("disabled");
     expect(out).not.toContain(ADD_EMAIL);
@@ -133,12 +139,12 @@ describe("MySignInMethods", () => {
     const long = "skater.with.a.very.long.name@example.com";
     read = data([discord, { ...withEmail, identity: long }]);
     const out = html();
-    expect(out).toContain(`title="${long}">${long}</dd>`);
+    expect(out).toContain(`title="${long}">${long}</span>`);
     expect(out.match(/class="method-value"/g)).toHaveLength(2);
     read = data([discord, without]);
     const bare = html();
     expect(bare.match(/class="method-value"/g)).toHaveLength(1);
-    expect(bare).toContain('<dd class="method-action">');
+    expect(bare).toContain(">Email<");
   });
 
   it("disables both actions with their labels when the session cannot change", () => {
@@ -216,15 +222,15 @@ describe("MySignInMethods", () => {
         without,
       ]);
       const older = html();
-      expect(older).not.toContain("<dt>Apple</dt>");
-      expect(older).toContain("<dt>Google</dt>");
+      expect(older).not.toContain(">Apple<");
+      expect(older).toContain(">Google<");
       expect(older).toContain(REMOVE);
       expect(older).toContain(ADD_EMAIL);
       vi.stubGlobal("navigator", {
         userAgent: `Browser SharpenAuth/2 ${agent}`,
       });
       const current = html();
-      expect(current).toContain("<dt>Apple</dt>");
+      expect(current).toContain(">Apple<");
       expect(current).toContain(LINK_CHOICE);
       expect(current).not.toContain("<form");
       expect(current).not.toContain("/auth/link/");
