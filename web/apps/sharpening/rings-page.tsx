@@ -439,6 +439,7 @@ function OfficeTable({
                 type="button"
                 className="grind-rings-page__table-name"
                 aria-haspopup="dialog"
+                data-tour={index ? undefined : "hollows-ring"}
                 onClick={() => choose({ kind: "details", ring })}
               >
                 <Drawn id={ring.id} />
