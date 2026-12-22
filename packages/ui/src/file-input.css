@@ -1,0 +1,112 @@
+@layer components {
+  .ui-file-input {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    gap: var(--space-sm);
+    padding: 0;
+    margin: 0;
+    border: none;
+    overflow-wrap: anywhere;
+  }
+
+  .ui-file-trigger {
+    position: relative;
+    justify-self: start;
+  }
+  .ui-file-trigger[data-drop] {
+    inline-size: 100%;
+    min-block-size: calc(var(--control-height) * 1.8);
+    background: var(--surface);
+    border: 2px dashed var(--line);
+  }
+  .ui-file-trigger[data-drop]:hover,
+  .ui-file-trigger[data-drag] {
+    border-color: var(--accent);
+  }
+  .ui-file-trigger[data-drag] {
+    background: var(--well);
+  }
+  .ui-file-trigger:has(input[aria-invalid="true"]) {
+    border-color: var(--danger);
+  }
+  .ui-file-trigger:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .ui-file-trigger > input[type="file"] {
+    min-block-size: 0;
+    padding: 0;
+    line-height: 1;
+    font-size: 1px;
+    border: 0;
+    overflow: hidden;
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    min-inline-size: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .ui-file-trigger > input[type="file"]::file-selector-button {
+    display: none;
+  }
+  .ui-file-trigger:has(input:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+    touch-action: auto;
+  }
+  .ui-file-trigger > input:disabled {
+    cursor: not-allowed;
+  }
+  .ui-file-input > .button {
+    justify-self: start;
+  }
+  .ui-file-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-file-row > div {
+    display: flex;
+    align-items: center;
+    flex: 1 1 min(100%, 10rem);
+    gap: var(--space-sm);
+    min-inline-size: 0;
+  }
+  .ui-file-preview {
+    flex: none;
+    inline-size: 56px;
+    block-size: 56px;
+  }
+  .ui-file-preview > img {
+    display: block;
+    border-radius: var(--radius-control);
+    object-fit: cover;
+  }
+  .ui-file-row > div > div {
+    display: grid;
+    gap: var(--space-xs);
+    min-inline-size: 0;
+  }
+  .ui-file-row > div > div > span {
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (forced-colors: active) {
+    .ui-file-trigger {
+      border-color: ButtonText;
+    }
+    .ui-file-trigger[data-drag] {
+      border-color: Highlight;
+    }
+    .ui-file-trigger:has(input:disabled) {
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+}

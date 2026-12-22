@@ -1,0 +1,20 @@
+@layer components {
+  .ui-inline-code {
+    font:
+      var(--text-sm) / 1.55 ui-monospace,
+      monospace;
+    font-variant-ligatures: none;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    -webkit-user-select: all;
+    user-select: all;
+  }
+  .ui-inline-code {
+    padding: 0.1em 0.25em;
+    background: var(--well);
+    color: var(--ink);
+    border-radius: var(--space-xs);
+    box-decoration-break: clone;
+  }
+}

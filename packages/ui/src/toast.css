@@ -1,0 +1,82 @@
+@layer components {
+  /* Only the visible receipt occupies space or receives pointer events. */
+  .toast-viewport {
+    position: fixed;
+    z-index: 60;
+    inset: auto 0
+      max(
+        12px,
+        calc(var(--app-nav-clearance, env(safe-area-inset-bottom)) + 8px)
+      );
+    inline-size: min(calc(100% - 16px), 26rem);
+    margin-inline: auto;
+    outline: 0;
+    background: var(--overlay);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-overlay);
+  }
+  html:not([data-toast]) .toast-viewport {
+    display: none;
+  }
+  html:has(.scrim) .toast-viewport {
+    inset-block: calc(
+        var(--layer-top, 0px) +
+        max(6px, env(safe-area-inset-top))
+      )
+      auto;
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-block-size: min(var(--toast-size), calc(var(--control-height) + 10px));
+    max-block-size: var(--toast-size);
+    padding: 4px 4px 4px 14px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    border-radius: inherit;
+    color: var(--ink);
+    pointer-events: auto;
+    outline-offset: -3px;
+  }
+  .toast > svg {
+    flex: none;
+    color: var(--completed);
+  }
+  .toast--error > svg {
+    color: var(--danger);
+  }
+  .toast--neutral > svg {
+    color: var(--muted);
+  }
+  .toast-title {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    max-block-size: min(3lh, calc(var(--toast-size) - 10px));
+    touch-action: pan-y pinch-zoom;
+    outline-offset: 1px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    margin: 0;
+    font: var(--weight-strong) var(--text-action) / 1.32 var(--body);
+    letter-spacing: var(--body-tracking);
+    word-spacing: normal;
+    text-wrap: pretty;
+  }
+  @media (min-width: 851px) {
+    .toast-viewport {
+      inset-inline: auto var(--pad);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .toast > svg {
+      animation: sharpen-pop var(--motion-pop) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .toast {
+      border: 1px solid currentColor;
+    }
+  }
+}

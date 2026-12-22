@@ -6,20 +6,6 @@ import {
   focused,
 } from "./shared.mjs";
 
-async function checkMotion(page, tab) {
-  const root = page.locator('fieldset[aria-labelledby="motion"]');
-  const count = (n) =>
-    root.getByRole("status").filter({ hasText: new RegExp(`^${n}$`) });
-  await button(root, "Add skater").press("Enter");
-  await count(2).waitFor();
-  await button(root, "Remove skater").click();
-  await count(1).waitFor();
-  await button(root, "Add skater").press(tab);
-  await checkDisabledAction(page, "Remove skater", "Enter", () =>
-    count(0).isVisible(),
-  );
-}
-
 async function checkColors(page, tab) {
   const picker = page.getByRole("combobox", { name: "Accent" });
   const apply = button(page, "Apply to page");
@@ -143,7 +129,6 @@ async function checkCarpool(page, tab) {
 }
 
 export async function check({ page, tab }) {
-  await checkMotion(page, tab);
   await checkColors(page, tab);
   await checkLockerCards(page);
   await checkCarpool(page, tab);

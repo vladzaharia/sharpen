@@ -11,9 +11,9 @@ import {
   useState,
 } from "react";
 import { Button, IconButton } from "./buttons.js";
-import { Notice } from "./feedback.js";
 import { layerOpener, nameFocusGuards } from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
+import { Notice } from "./states.js";
 
 const FIELD =
   'input:not([type="hidden"]),select,textarea,[role="combobox"],[role="radio"],[role="checkbox"]';

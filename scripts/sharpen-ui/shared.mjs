@@ -110,3 +110,32 @@ export async function checkInterruptedTransitions(control, properties) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
   }
 }
+
+export async function checkPopup(popup, ...triggers) {
+  await popup.waitFor();
+  const fits = await popup.evaluate(async (node) => {
+    await new Promise(requestAnimationFrame);
+    const rect = node.getBoundingClientRect();
+    return (
+      rect.top >= -1 &&
+      rect.left >= -1 &&
+      rect.bottom <= innerHeight + 1 &&
+      rect.right <= innerWidth + 1 &&
+      node.scrollWidth <= node.clientWidth + 1
+    );
+  });
+  assert(fits, `${popup} clips content`);
+  for (const trigger of triggers) {
+    const box = await popup.boundingBox();
+    const control = await trigger.boundingBox();
+    assert(
+      box &&
+        control &&
+        (box.y + box.height <= control.y ||
+          control.y + control.height <= box.y ||
+          box.x + box.width <= control.x ||
+          control.x + control.width <= box.x),
+      `${popup} covers its trigger`,
+    );
+  }
+}

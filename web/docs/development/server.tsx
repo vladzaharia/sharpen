@@ -11,7 +11,10 @@ import { previews as files } from "./groups/files-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as media } from "./groups/media-previews";
+import { previews as motion } from "./groups/motion-previews";
 import { previews as navigation } from "./groups/navigation-previews";
+import { previews as overlays } from "./groups/overlays-previews";
+import { previews as stage } from "./groups/stage-previews";
 import { previews as status } from "./groups/status-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup-previews";
@@ -32,9 +35,12 @@ const galleries = {
   actions,
   dates,
   color,
+  stage,
   navigation,
+  overlays,
   display,
   status,
+  motion,
   charts,
   media,
   files,

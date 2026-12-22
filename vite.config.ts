@@ -1,5 +1,6 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite";
+import { uiStyles, writeAppStyles } from "./scripts/ui-styles.ts";
 
 export default defineConfig(({ command }) => ({
   // The Cloudflare plugin also reads .env and copies credentials into process.env.
@@ -12,6 +13,7 @@ export default defineConfig(({ command }) => ({
     }),
   plugins: [
     cloudflare(),
+    uiStyles(writeAppStyles),
     {
       name: "reload-worker-modules",
       apply: "serve",
