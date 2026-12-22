@@ -12,6 +12,8 @@
   .ui-climb::before {
     content: "";
     inline-size: 100%;
+    /* Firefox otherwise holds the line at its unwrapped width. */
+    min-inline-size: 0;
     aspect-ratio: 1 / var(--climb);
   }
   .ui-climb[data-wide] {
