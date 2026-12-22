@@ -102,7 +102,7 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
-  .app[data-app="sharpening"] > .app-page:has(.grind-plan) {
+  .old-page:has(.grind-plan) {
     padding-block-end: 0;
   }
   @container grind-plan (width < 52rem) {

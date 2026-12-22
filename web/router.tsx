@@ -164,8 +164,16 @@ const labels = createRoute({
 const ScannerPage = gated(
   nested(async () => (await import("./apps/sharpening/scan-setup")).Scanner),
 );
-const scan = createRoute({
+const grind = createRoute({
   getParentRoute: () => root,
+  id: "grind",
+  component: lazyRouteComponent(
+    () => import("./apps/sharpening/frame"),
+    "GrindFrame",
+  ),
+});
+const scan = createRoute({
+  getParentRoute: () => grind,
   path: routePaths.scan,
   component: ScannerPage,
 });
@@ -174,7 +182,7 @@ const GrindToolsPage = gated(
 );
 const grindPages = Object.values(grindPaths).map((path) =>
   createRoute({
-    getParentRoute: () => root,
+    getParentRoute: () => grind,
     path,
     component: path === grindPaths.walkIn ? ScannerPage : GrindToolsPage,
   }),
@@ -187,7 +195,7 @@ const eventView = createRoute({
   ),
 });
 const labelScan = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => grind,
   path: routePaths.labelScan,
   caseSensitive: labelScanCaseSensitive,
   component: ScannerPage,
@@ -358,10 +366,8 @@ export const router = createRouter({
     season,
     rules,
     labels,
-    scan,
-    ...grindPages,
+    grind.addChildren([scan, ...grindPages, labelScan]),
     eventView,
-    labelScan,
     apps,
     gameday.addChildren([gamedayHome, gamedayView, gamedayGame]),
     stride.addChildren([

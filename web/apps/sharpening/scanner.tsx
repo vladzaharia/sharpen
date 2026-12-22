@@ -55,7 +55,8 @@ import {
 } from "../../ui";
 import { useCurrentPage } from "../../use-current-page";
 import { SignIn, scopedSearch } from "../../workspace";
-import { AppPage, AppShell } from "../shell";
+import { MyAppsLink } from "../directory";
+import { OldPage } from "../frame";
 import { type CameraFault, decodeQr, useCamera } from "./camera";
 import { orderedReservations } from "./roster";
 import { ScanReview } from "./scan-review";
@@ -99,8 +100,6 @@ export function ScannerExperience({
   roster,
   error,
   retry,
-  header,
-  cameraHeader,
   children,
   onStart,
   onChange,
@@ -113,8 +112,6 @@ export function ScannerExperience({
   roster?: EventRoster;
   error: Error | null;
   retry: () => void;
-  header: ReactNode;
-  cameraHeader: ReactNode;
   children: (
     enter: (entry: EntryMode) => void,
     pick: (player: Profile) => void,
@@ -504,23 +501,22 @@ export function ScannerExperience({
     ) : undefined;
   const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
   return (
-    <AppShell
-      app="sharpening"
-      title={APP_NAMES.sharpening}
-      label={armed ? "Skate label scanner" : APP_NAMES.sharpening}
-      header={armed ? cameraHeader : header}
-      dock={dock}
-      options={
-        view.kind === "options"
-          ? { title: "Scan skates", onClose: dismiss, children: options }
-          : undefined
-      }
-    >
-      <AppPage hidden={armed} inert={armed}>
+    <OldPage title={APP_NAMES.sharpening} kind="own">
+      <div hidden={armed} inert={armed}>
         {children(enter, (player) => void pick(player), view.kind)}
-      </AppPage>
+      </div>
       {armed && (
-        <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+        <div className="grind-camera">
+          <h1 className="sr-only">Skate label scanner</h1>
+          <video ref={camera.video} playsInline muted autoPlay aria-hidden />
+          {dock && <div className="app-dock">{dock}</div>}
+        </div>
+      )}
+      {view.kind === "options" && (
+        <Sheet title="Scan skates" onClose={dismiss}>
+          {options}
+          <MyAppsLink guild={guild} />
+        </Sheet>
       )}
       <input
         ref={image}
@@ -678,6 +674,6 @@ export function ScannerExperience({
           onOptions={armed ? toOptions : undefined}
         />
       )}
-    </AppShell>
+    </OldPage>
   );
 }
