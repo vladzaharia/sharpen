@@ -15,6 +15,7 @@ import {
   themeVariables,
 } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
+import { appSwitch } from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
   assertPickerInsets,
@@ -828,12 +829,17 @@ async function checkChooser(size, viewport) {
     .locator(".rule-layout [aria-busy=true]")
     .waitFor({ state: "hidden" });
   await page.evaluate(() => document.fonts.ready);
-  const position = await page.locator("#app-content").evaluate((node) => {
-    node.scrollTop = 120;
-    return node.scrollTop;
-  });
-  if (size === "compact") assert.ok(position > 0);
-  const trigger = page.getByRole("link", { name: "Stride, Switch apps" });
+  // The window scrolls the page, and from 1100 px the page's own column does.
+  const scrolled = (to) =>
+    page.evaluate((top) => {
+      const node = matchMedia("(min-width: 1100px)").matches
+        ? document.querySelector("main")
+        : document.scrollingElement;
+      if (top !== null) node.scrollTop = top;
+      return node.scrollTop;
+    }, to ?? null);
+  let position;
+  const trigger = appSwitch(page);
   const dialog = page.getByRole("dialog", { name: "Switch apps" });
   const current = dialog.locator('[aria-current="page"]');
   const home = dialog.getByRole("link", { name: "My apps", exact: true });
@@ -844,10 +850,7 @@ async function checkChooser(size, viewport) {
     await focused(trigger);
     assert.equal(page.url(), task);
     assert.equal(await query.inputValue(), "a");
-    assert.equal(
-      await page.locator("#app-content").evaluate((node) => node.scrollTop),
-      position,
-    );
+    assert.equal(await scrolled(), position);
   };
   const checkHome = async (link, guild) => {
     const href = new URL(await link.getAttribute("href"), origin);
@@ -857,8 +860,10 @@ async function checkChooser(size, viewport) {
       from: "app",
     });
   };
-  await checkHome(trigger, first);
-  await trigger.focus();
+  // The header may be above the screen: focus it without leaving the reading place.
+  position = await scrolled(120);
+  await trigger.evaluate((node) => node.focus({ preventScroll: true }));
+  if (size === "compact") assert.ok(position > 0);
   await page.keyboard.press("Enter");
   await focused(current);
   assert.equal(page.url(), task);
@@ -905,7 +910,7 @@ async function checkChooser(size, viewport) {
   );
   if (viewport.width < 700) assert.equal(box.y + box.height, viewport.height);
   else {
-    const anchor = await page.locator(".app-wordmark").boundingBox();
+    const anchor = await trigger.boundingBox();
     assert.ok(
       box.width < 400 &&
         box.x <= anchor.x + 16 &&
@@ -923,7 +928,9 @@ async function checkChooser(size, viewport) {
   await focused(current);
   await page.keyboard.press("Enter");
   await resumed();
-  await trigger.locator("strong").click();
+  // A press on the header is made from the top.
+  position = await scrolled(0);
+  await trigger.click();
   await focused(current);
   const tab =
     engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
@@ -939,7 +946,7 @@ async function checkChooser(size, viewport) {
   await focused(current);
   await page.mouse.click(viewport.width - 3, 4);
   await resumed();
-  await trigger.locator("svg").click();
+  await trigger.click();
   await focused(current);
   await switcher(dialog).click();
   await focused(
@@ -1306,7 +1313,7 @@ async function checkThemeAccess() {
     meFields: { teams: [team] },
   });
   const task = `${origin}/apps/player/rules?guild=${first}`;
-  const trigger = page.getByRole("link", { name: "Stride, Switch apps" });
+  const trigger = appSwitch(page);
   const chooser = page.getByRole("dialog", { name: "Switch apps" });
   const dialog = themeDialog(page);
   const button = pickerTrigger(page);
@@ -1317,7 +1324,7 @@ async function checkThemeAccess() {
     .addCookies([{ url: origin, name: "sharpen_icon", value: "pride" }]);
   await page.clock.setFixedTime(Date.UTC(2028, 0, 1));
   await page.goto(task);
-  const mark = () => trigger.locator(".app-header-mark").getAttribute("src");
+  const mark = () => trigger.locator("img").getAttribute("src");
   const tab = () =>
     page.locator('link[rel=icon][type="image/svg+xml"]').getAttribute("href");
   const light = productPalette("player", "team-light", team);
@@ -1354,7 +1361,7 @@ async function checkThemeAccess() {
     await choice(EDITIONS[value].label).check();
     assert.equal(await mark(), interfaceMark("player", value, team));
     assert.equal(await tab(), originalTab);
-    await trigger.locator(".app-header-mark").evaluate((img) => img.decode());
+    await trigger.locator("img").evaluate((img) => img.decode());
     await themeFill(page, productPalette("player", value, team)["--primary"]);
   }
   await choice("Team light").check();
@@ -1396,7 +1403,7 @@ async function checkThemeAccess() {
       await page.emulateMedia({ forcedColors: "active", colorScheme });
       // An SVG with explicit silver ink can disappear on a white system surface.
       for (const control of [
-        ".app-header .app-wordmark",
+        "header button:has(.shell-header__mark)",
         ".choice-heading .server-switch",
         ".select-trigger",
       ]) {
@@ -1445,7 +1452,7 @@ async function checkThemeAccess() {
   await themeFill(page, "#ffbc64");
   state.meFields.teams = [{ ...team, color: null }];
   await page.reload();
-  await page.locator(".app-header .header-team").waitFor();
+  await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
 
   // Only the active, authorized team wins on a multi-team account.
@@ -1466,15 +1473,19 @@ async function checkThemeAccess() {
   state.meFields.teams = state.meFields.teams.slice(0, 1);
   await page.reload();
   await page.locator(".game-hero").first().waitFor();
-  await page.locator(".app-header .header-team").waitFor();
+  await page.locator(".shell-header__team").first().waitFor();
   await themeFill(page, "#14d6ff");
   await page.goto(`${origin}/apps?from=app&guild=${first}`);
   await page.locator(".launcher-screen .app-row").first().waitFor();
   await themeFill(page, "#c9fa3d");
+  // On a phone the launcher's header keeps the picker under More.
+  const more = page.getByRole("banner").getByRole("button", { name: "More" });
+  await more.click();
   await button.click();
   await choice("Pride").check();
   await done.click();
-  await button.and(page.locator(":focus")).waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  await more.or(button).and(page.locator(":focus")).waitFor();
   await page.reload();
   await themeFill(page, "#ff87ad");
   await page.locator(".launcher-screen .app-row").first().click();
@@ -1519,7 +1530,7 @@ async function checkUnlock() {
     "iOS",
     phoneAgenda("player", first, PINNED_NOW, mePayload().teams, []),
   );
-  const mark = page.locator(".app-switcher .app-header-mark");
+  const mark = page.getByRole("banner").locator(".shell-header__mark img");
   const unlock = (id) =>
     page.getByRole("dialog", {
       name: `${EDITIONS[id].label} icon`,

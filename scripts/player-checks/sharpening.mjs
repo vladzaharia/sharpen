@@ -288,7 +288,11 @@ export default async function ({ browser, origin, output }) {
           .getByRole("button", { name: "Reserve" })
           .all())
           assert.equal(await button.isDisabled(), true);
-        assert.equal(await page.getByText("My skates").count(), 0);
+        // The directory names the place for everyone; the page shows no panel.
+        assert.equal(
+          await page.getByRole("main").getByText("My skates").count(),
+          0,
+        );
       } else {
         await page.locator(".player-sharp__when").first().waitFor();
         // Every open session shows; the one I hold is the card above, not a row.
