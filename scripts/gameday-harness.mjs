@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { Temporal } from "@js-temporal/polyfill";
 import { chromium } from "playwright";
-import { toPlace } from "./account-controls.mjs";
 import { fixtureMedia, seenEditions, serverIcon } from "./browser-media.mjs";
 import { creditFixture } from "./credit-checks.mjs";
 import { game, logo, now, people, slots } from "./gameday-fixture.mjs";

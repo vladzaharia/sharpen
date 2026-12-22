@@ -54,7 +54,9 @@ async function accountDuringLoad(page, url) {
         await scroll.evaluate((el) => {
           el.style.overflowAnchor = "none";
           const changes = new MutationObserver(() => {
-            const links = el.querySelector(".app-preferences .preference-links");
+            const links = el.querySelector(
+              ".app-preferences .preference-links",
+            );
             if (!/\d+ left/.test(links?.textContent)) return;
             changes.disconnect();
             el.dispatchEvent(new Event("scroll"));
