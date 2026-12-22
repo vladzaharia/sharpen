@@ -20,7 +20,6 @@ export function useArrivals(
   say: (title: string) => void,
 ) {
   const router = useRouter();
-  const pressed = usePressed();
   const awaited = useRef<() => void>(undefined);
   useEffect(() => () => awaited.current?.(), []);
   const count = useRef(0);
@@ -68,19 +67,19 @@ function whenDrawn(root: Element, last: Pressed) {
   return () => drawn.disconnect();
 }
 
-/** What was pressed last on each page, so that Back finds it again. */
-function usePressed() {
-  const [kept] = useState(() => new Map<string, Pressed>());
-  return {
-    keep(page: string, pressed: Pressed) {
-      kept.delete(page);
-      kept.set(page, pressed);
-      const [oldest] = kept.keys();
-      if (kept.size > 50 && oldest !== undefined) kept.delete(oldest);
-    },
-    on: (page: string) => kept.get(page),
-  };
-}
+/** What was pressed last on each page, so that Back finds it again. Kept outside the frame:
+ * a page that brings its own frame mounts a new one. */
+const lastPressed = new Map<string, Pressed>();
+const pressed = {
+  keep(page: string, last: Pressed) {
+    lastPressed.delete(page);
+    lastPressed.set(page, last);
+    const [oldest] = lastPressed.keys();
+    if (lastPressed.size > 50 && oldest !== undefined)
+      lastPressed.delete(oldest);
+  },
+  on: (page: string) => lastPressed.get(page),
+};
 
 /** The strip stays until it has said that the signal is back. */
 export function useStrip(on: boolean) {
