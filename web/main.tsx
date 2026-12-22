@@ -50,6 +50,8 @@ function followDraft({ target }: FocusEvent) {
   if (!viewport) return;
   const observer = new ResizeObserver(() => revealEditingField(target));
   observer.observe(viewport);
+  const body = target.closest(".layer-body");
+  if (body) observer.observe(body);
   observer.observe(target, { box: "border-box" });
   target.addEventListener("blur", () => observer.disconnect(), { once: true });
 }

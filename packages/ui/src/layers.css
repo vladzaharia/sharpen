@@ -160,6 +160,8 @@
   }
   .layer-footer {
     flex: none;
+    /* Where a receipt has to stand on the body, nothing lies under it. */
+    margin-block-start: var(--receipt, 0px);
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
