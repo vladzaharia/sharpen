@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { subWindows } from "../../../src/core/sub-window";
-import { cutoffs, deviceName, findTeams, nextUp, teamSweater } from "./words";
+import {
+  cutoffs,
+  deviceName,
+  findTeams,
+  homeProfile,
+  nextUp,
+  subShown,
+  teamSweater,
+} from "./words";
 
 const ZONE = "America/Los_Angeles";
 /** Thursday, 5:45 PM. */
@@ -68,4 +76,17 @@ it("calls a large touch screen a tablet", () => {
   expect(deviceName(true, 820)).toBe("This tablet");
   expect(deviceName(true, 390)).toBe("This phone");
   expect(deviceName(false, 900)).toBe("This phone");
+});
+
+it("shows the sent sub window until the answer, and the saved one after a refusal", () => {
+  const saved = { on: true, until: 100 };
+  expect(subShown(saved, { until: 200 })).toEqual({ on: true, until: 200 });
+  expect(subShown(saved, { until: null })).toEqual({ on: false, until: 100 });
+  expect(subShown(saved, undefined)).toBe(saved);
+});
+
+it("offers Register only where the club has Stride", () => {
+  expect(homeProfile([{ app: { id: "player" } }])).toBe("register");
+  expect(homeProfile([{ app: { id: "gameday" } }])).toBe("profile");
+  expect(homeProfile(undefined)).toBe("profile");
 });

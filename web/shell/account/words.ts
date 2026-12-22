@@ -96,6 +96,17 @@ export function teamSweater(
   );
 }
 
+/** The sub switch as it stands: what is on its way or held for a signal, else what is saved. */
+export const subShown = (
+  saved: { on: boolean; until: number },
+  held?: { until: number | null } | null,
+) =>
+  held ? { on: held.until !== null, until: held.until ?? saved.until } : saved;
+
+/** Without a player identity: Register where the club has Stride, else the person's page. */
+export const homeProfile = (rows: readonly { app: { id: string } }[] = []) =>
+  rows.some(({ app }) => app.id === "player") ? "register" : "profile";
+
 /** What the thing in the hand is called. */
 export const deviceName = (coarse: boolean, short: number) =>
   coarse && short >= 600 ? "This tablet" : "This phone";
