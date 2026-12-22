@@ -22,6 +22,12 @@
     --ink: var(--snow);
     --block: var(--ground);
   }
+  @media (max-width: 47.99em) {
+    .shell-shell:has(.rink-guide__plan) .shell-header__side {
+      --ink: #f3f7f8;
+      --block: #000;
+    }
+  }
   /* The game's page keeps its way back, over the plan. */
   .old-page.old-page--own:has(.rink-guide) {
     position: relative;
@@ -31,6 +37,9 @@
     position: absolute;
     z-index: 5;
     inset: calc(var(--head) + var(--safe-top)) auto auto 0;
+    --snow: #f3f7f8;
+    --ink: #f3f7f8;
+    color: #f3f7f8;
   }
   .rink-guide__plan {
     position: relative;

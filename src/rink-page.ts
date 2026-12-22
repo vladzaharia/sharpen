@@ -83,9 +83,12 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     })
     .on("noscript", {
       element(el) {
-        el.setInnerContent(plain(id, href, publicUrl("/player", url.origin)), {
-          html: true,
-        });
+        el.setInnerContent(
+          plain(id ?? null, href, publicUrl("/player", url.origin)),
+          {
+            html: true,
+          },
+        );
       },
     })
     .transform(page);

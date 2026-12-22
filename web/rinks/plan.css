@@ -394,6 +394,13 @@
     display: none;
   }
 
+  /* The land is dark in every theme, and so is what stands on it. */
+  [data-scheme="light"] .rink-plan {
+    --snow: #f3f7f8;
+    --ground: #000;
+    --accent: #14d6ff;
+    --on-accent: #000;
+  }
   .rink-plan {
     --ink: var(--snow);
     position: relative;
@@ -447,8 +454,10 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
-  .rink-plan:has([data-portrait]) .rink-plan__zoom {
-    grid-auto-flow: row;
+  @media (max-width: 47.99em) {
+    .rink-plan:has([data-portrait]) .rink-plan__zoom {
+      grid-auto-flow: row;
+    }
   }
   .rink-plan__zoom button {
     display: grid;
