@@ -99,14 +99,14 @@ export function withdrawSettledNotices(
 ) {
   const pair = `${sessionId}:${userId}`;
   // The colon after the id keeps `<pair>` and `<pair>:<settled at>` and nothing else.
-  const mine = "(id || ':') LIKE ? || ':%'";
+  const mine = "instr(id || ':', ?) = 1";
   storage.sql.exec(
     `DELETE FROM notices WHERE ${mine} AND id NOT IN (SELECT id FROM settled_notices)`,
-    `done:${pair}`,
+    `done:${pair}:`,
   );
   if (!replacement) {
     for (const kind of ["done", "undone"])
-      storage.sql.exec(`DELETE FROM notices WHERE ${mine}`, `${kind}:${pair}`);
+      storage.sql.exec(`DELETE FROM notices WHERE ${mine}`, `${kind}:${pair}:`);
     // A later undo edits the messages that did arrive.
     storage.sql.exec(
       "UPDATE settled_notices SET undone = NULL WHERE session_id = ? AND user_id = ?",

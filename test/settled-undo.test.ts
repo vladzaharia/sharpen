@@ -4,7 +4,11 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { SETTLED_NOTICE_DELAY_MS } from "../src/sharpening/settled-notices";
+import { enqueueNotice } from "../src/core/delivery";
+import {
+  SETTLED_NOTICE_DELAY_MS,
+  withdrawSettledNotices,
+} from "../src/sharpening/settled-notices";
 import {
   action,
   admin,
@@ -287,6 +291,27 @@ describe("undo of a settled pair", () => {
     await save(await undo(id));
     await deliver();
     expect(sentAs("PATCH")[0]?.text).toContain("not done yet");
+  });
+
+  it("finds the messages of a session with a long id, and only this pair's", async () => {
+    const id = crypto.randomUUID();
+    const pair = `${id}:${userId}`;
+    const left = await runInDurableObject(workshop(), (_, state) => {
+      for (const name of [
+        `done:${pair}`,
+        `done:${pair}:1`,
+        `undone:${pair}:1`,
+        `done:${pair}9:1`,
+        `done:${id}:9${userId}:1`,
+      ])
+        enqueueNotice(state.storage, { id: name, userId, message: {} });
+      withdrawSettledNotices(state.storage, id, userId);
+      return state.storage.sql
+        .exec<{ id: string }>("SELECT id FROM notices ORDER BY id")
+        .toArray()
+        .map((notice) => notice.id);
+    });
+    expect(left).toEqual([`done:${pair}9:1`, `done:${id}:9${userId}:1`].sort());
   });
 
   it("lets one of two sharpeners undo, once", async () => {
