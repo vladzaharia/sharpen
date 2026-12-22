@@ -2,6 +2,7 @@ import { ArrowRight, ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { PageBack } from "../../../shell/back";
 import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
@@ -302,9 +303,11 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
       <link rel="stylesheet" href={styles} precedence="hone-review" />
       <fieldset className="hr-content" disabled={props.busy}>
         <header className="hr-heading">
-          <IconButton label="Back" variant="quiet" onClick={back}>
-            <ChevronLeft size={22} aria-hidden />
-          </IconButton>
+          <PageBack onBack={back} disabled={props.busy}>
+            <IconButton label="Back" variant="quiet" onClick={back}>
+              <ChevronLeft size={22} aria-hidden />
+            </IconButton>
+          </PageBack>
           <h1>
             {reports?.goalies
               ? "Goalie review"
