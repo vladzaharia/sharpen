@@ -64,6 +64,11 @@
     inline-size: calc((var(--to) - var(--from)) * 100%);
     block-size: 16px;
     background: var(--tone);
+    scale: 1;
+    transform-origin: 0 0;
+  }
+  .hone-gap__fill[data-back] {
+    transform-origin: 100% 0;
   }
   .hone-gap__post {
     --plate: 24px;

@@ -53,19 +53,16 @@ export function TimeGap({
   const { share, ticks } = gapScale(from, to, room);
   const first = from <= to;
 
+  // It draws itself from your post to the other.
   useLayoutEffect(() => {
     if (!fill.current) return;
-    const transformOrigin = first ? "0 0" : "100% 0";
     const drawn = move(
       fill.current,
-      [
-        { transform: "scaleX(0)", transformOrigin },
-        { transform: "scaleX(1)", transformOrigin },
-      ],
-      { ms: 420, delay: 80 },
+      { scale: "1" },
+      { from: { scale: "0 1" }, ms: 420, delay: 80 },
     );
     return () => drawn.stop();
-  }, [first]);
+  }, []);
   useEffect(() => {
     if (!film) return;
     const { share } = gapScale(from, to, room);
@@ -102,6 +99,7 @@ export function TimeGap({
         <span
           ref={fill}
           className="hone-gap__fill"
+          data-back={!first || undefined}
           style={
             {
               "--from": share(Math.min(from, to)),
