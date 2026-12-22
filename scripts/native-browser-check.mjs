@@ -10,8 +10,8 @@ import { mockTours, offer } from "./tours/harness.mjs";
 // the same mounted frame through each pose so navigation state must survive.
 export async function checkRail(page, destinations, invitation) {
   const original = page.viewportSize();
-  const screen = page.locator(".app > .app-page");
-  const nav = page.locator(".app-nav");
+  const screen = page.getByRole("banner").first();
+  const nav = page.getByRole("navigation", { name: "Places" });
   await nav.waitFor();
   await page.evaluate(() => document.fonts.ready);
   const address = page.url();
@@ -46,13 +46,6 @@ export async function checkRail(page, destinations, invitation) {
       root.style.setProperty("--sharpen-rail-top", `${top}px`);
       root.style.setProperty("--sharpen-rail-bottom", "34px");
     }, pose);
-    await page.waitForFunction(
-      (bottom) =>
-        !!document.documentElement.style.getPropertyValue(
-          "--app-nav-clearance",
-        ) === bottom,
-      !!enlarged,
-    );
     const box = await nav.boundingBox();
     const content = await screen.boundingBox();
     assert.equal(content.width, 466 - width);
@@ -61,7 +54,6 @@ export async function checkRail(page, destinations, invitation) {
       assert.equal(box.x, content.x);
       assert.equal(box.width, content.width);
       assert.equal(box.y + box.height, 678);
-      assert.equal(content.y + content.height, box.y);
     } else {
       assert.deepEqual(box, {
         x: side === "left" ? 0 : 466 - width,
@@ -69,7 +61,6 @@ export async function checkRail(page, destinations, invitation) {
         width,
         height: 644 - top,
       });
-      assert.equal(content.y + content.height, 678);
     }
     if (invitation && !enlarged) {
       await page.waitForFunction(() => {
@@ -77,19 +68,19 @@ export async function checkRail(page, destinations, invitation) {
           .querySelector(".coach--offer")
           ?.getBoundingClientRect();
         const viewport = document
-          .querySelector(".app > .app-page")
+          .querySelector("header")
           .getBoundingClientRect();
         return (
           coach &&
           coach.left >= viewport.left &&
           coach.right <= viewport.right &&
-          coach.top >= viewport.top &&
-          coach.bottom <= viewport.bottom
+          coach.top >= 0 &&
+          coach.bottom <= innerHeight
         );
       });
       const start = invitation.getByRole("button", { name: "Start tour" });
       const rect = await start.boundingBox();
-      assert.ok(rect && rect.y + rect.height <= content.y + content.height);
+      assert.ok(rect && rect.y + rect.height <= (enlarged ? box.y : 678));
       await start.click({ trial: true });
       if (top === 174 && process.env.SHARPEN_SCREENSHOTS) {
         await page.screenshot({
@@ -103,7 +94,7 @@ export async function checkRail(page, destinations, invitation) {
         elements.map((element) => {
           const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
-          const label = element.querySelector("span");
+          const label = element.querySelector("span:not([class])");
           return (
             label.getBoundingClientRect().height <=
               parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&
@@ -135,12 +126,10 @@ export async function checkRail(page, destinations, invitation) {
     for (const key of ["inset-left", "inset-right", "rail-top", "rail-bottom"])
       root.style.removeProperty(`--sharpen-${key}`);
   });
-  await page.setViewportSize({ width: 820, height: 956 });
-  await page.waitForFunction(
-    () =>
-      !!document.documentElement.style.getPropertyValue("--app-nav-clearance"),
-  );
-  assert.equal((await nav.boundingBox()).width, 820);
+  // Without the report of a fold the four are back along the bottom.
+  const flat = await nav.boundingBox();
+  assert.deepEqual([flat.x, flat.width], [0, 466]);
+  assert.equal(flat.y + flat.height, 678);
   assert.equal(page.url(), address);
   await page.setViewportSize(original);
 }
@@ -490,9 +479,15 @@ export async function checkNative(browser, origin) {
       await fixtureMedia(page);
       const state = await mockPlayer(page, host);
       await page.goto(start);
-      const nav = page.locator(".app-nav");
-      const logo = page.locator(".app-switcher .app-wordmark");
-      await nav.getByRole("link", { name: "Settings" }).click();
+      const nav = page.getByRole("navigation", { name: "Places" });
+      const logo = page
+        .getByRole("banner")
+        .first()
+        .getByRole("link", { name: /^(Stride|Rally), home$/ });
+      await nav.getByRole("button", { name: "Everything" }).click();
+      await page
+        .getByRole("link", { name: "All settings", exact: true })
+        .click();
       await page.getByRole("heading", { name: "Settings", level: 1 }).waitFor();
       await page
         .getByRole("button", { name: "Sign out", exact: true })
@@ -544,7 +539,7 @@ export async function checkNative(browser, origin) {
         await offer(page)
           .getByRole("heading", { name: "Find public ice" })
           .waitFor();
-        await checkRail(page, 5, offer(page));
+        await checkRail(page, 4, offer(page));
         await logo.click();
         await page.locator(".player-ice").waitFor();
         // Keep a real unresolved reply error while editing and rotating.

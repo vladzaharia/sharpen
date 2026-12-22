@@ -37,10 +37,27 @@
     :root[data-native="iOS"] .layer-body textarea {
       max-block-size: calc(100cqh - 24px);
     }
-    /* In a short sheet, use any extra room for the message. Reserve
-       two lines for its label and spacing, plus the measured actions. */
+    /* Under a pinned title, the label and the whole draft fit between it
+       and the actions, so the line being typed never slides behind them. */
+    :root[data-native="iOS"]
+      :where(:is(.modal, .sheet):not([data-unpinned]))
+      .layer-body
+      textarea {
+      max-block-size: max(
+        2lh +
+        14px,
+        100cqh -
+        var(--layer-head) -
+        var(--layer-foot) -
+        1lh -
+        22px
+      );
+    }
+    /* Where the whole sheet scrolls, use any extra room for the message.
+       Reserve two lines for its label and spacing, plus the measured
+       actions. Under a pinned title this would not fit. */
     :root[data-native="iOS"][data-sharpen-keyboard-frame]
-      .sheet[data-scrollable]
+      .sheet[data-unpinned]
       .layer-body
       textarea {
       min-block-size: max(
@@ -151,11 +168,18 @@
         --draft-start: clamp(6px, 100cqh - var(--draft-line) - 6px, 1lh + 12px);
         scroll-padding-block: var(--draft-start) 6px;
       }
+      /* A tight line of padding, as --draft-line allows for: the form's
+         roomier one would cost the second line of a note. */
       & .layer-body textarea {
         max-block-size: calc(100cqh - var(--draft-start) - 6px);
+        padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
       }
       & .layer-footer {
         padding-block: 6px;
+      }
+      /* The compact footer has no room under the slant, so it loses it. */
+      & .modal:not(.modal--confirm, [data-volume="calm"] *) {
+        clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
       }
     }
   }
@@ -174,7 +198,7 @@
       padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
     }
   }
-  :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
+  :root:has(.shell-shell:is([data-app="player"], [data-app="gameday"])) {
     --sharpen-adaptive-edges: 1;
   }
   :root[data-sharpen-rail] {

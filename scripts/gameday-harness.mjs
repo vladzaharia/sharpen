@@ -1191,6 +1191,14 @@ export const guide = async (t, name) => {
   for (const word of FORBIDDEN)
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
+/** A place of the app: in the side, or through Everything where only the bar stands. */
+export async function toPlace(page, name) {
+  const link = page.getByRole("link", { name, exact: true });
+  if (!(await link.first().isVisible()))
+    await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await link.first().click();
+}
+
 export const shot = async (t, name) => {
   await guide(t, name);
   await t.page.screenshot({ path: `${output}/${name}-${t.size[0]}.png` });

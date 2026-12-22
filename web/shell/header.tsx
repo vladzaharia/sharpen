@@ -77,7 +77,7 @@ export function Header({
   tools?: Tool[];
   /** Missing where nobody may leave the app: its name then leads home. */
   switcher?: Opener;
-  notices?: Opener & { count: number };
+  notices?: Opener & { count: number; tour?: string };
   account: Opener;
   /** The field it lies on. */
   top: Field | null;
@@ -209,6 +209,7 @@ export function Header({
             {...opens(notices)}
             className={`${button} shell-header__bell`}
             title="Notices"
+            data-tour={notices.tour}
             aria-label={
               notices.count ? `Notices, ${notices.count} new` : "Notices"
             }

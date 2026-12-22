@@ -324,9 +324,7 @@ export async function run(h, size) {
     .waitFor();
   assert.equal(
     await other
-      .locator(
-        '.app-nav, .app-dock, .game-hero, .header-team, [data-tour="gd-alerts"]',
-      )
+      .locator('.app-dock, .game-hero, [data-tour="gd-alerts"]')
       .count(),
     0,
     "Revoked game controls remained in the frame",

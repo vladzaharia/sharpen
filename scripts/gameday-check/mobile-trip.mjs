@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { openAccount } from "../account-controls.mjs";
+import { toPlace } from "../gameday-harness.mjs";
 import {
   accountControls,
   button,
@@ -203,19 +204,13 @@ export async function run(h, size) {
     ]);
 
     await page.goto(`${h.url("/team/calendar")}&team=t1`);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Settings" })
-      .waitFor();
+    await page.getByRole("link", { name: "Next", exact: true }).waitFor();
     assert.equal(await button(page, "Phone").count(), 0);
     assert.equal(
       await page.getByRole("link", { name: "Back", exact: true }).count(),
       0,
     );
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Settings" })
-      .click();
+    await toPlace(page, "Settings");
     await button(page, "Team schedule").waitFor();
     const panel = await openAccount(page);
     assert.equal(

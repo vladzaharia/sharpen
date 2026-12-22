@@ -99,21 +99,26 @@ export function Launcher() {
       <Door
         signal={signal}
         server={
-          clubs.length > 0 && (
-            <ServerChoice
-              key={clubs.map(({ guildId }) => guildId).join(":")}
-              selected={selected}
-              servers={clubs}
-              onChange={(id) => {
-                rememberServer(id);
-                void navigate({
-                  to: "/apps",
-                  search: scopedSearch(search, id, { from: "app" }),
-                  replace: true,
-                  resetScroll: false,
-                });
-              }}
-            />
+          // The line is held while the list loads, so the name does not move when it arrives.
+          !list && !error ? (
+            <span />
+          ) : (
+            clubs.length > 0 && (
+              <ServerChoice
+                key={clubs.map(({ guildId }) => guildId).join(":")}
+                selected={selected}
+                servers={clubs}
+                onChange={(id) => {
+                  rememberServer(id);
+                  void navigate({
+                    to: "/apps",
+                    search: scopedSearch(search, id, { from: "app" }),
+                    replace: true,
+                    resetScroll: false,
+                  });
+                }}
+              />
+            )
           )
         }
         actions={
@@ -139,6 +144,9 @@ export function Launcher() {
             </ExternalLink>
             <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
             <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
+            <ExternalLink href="mailto:support@sharpen.here">
+              support@sharpen.here
+            </ExternalLink>
           </nav>
         }
       >

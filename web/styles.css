@@ -2110,6 +2110,10 @@
       min-block-size: 0;
       grid-template-rows: minmax(0, var(--hanger-height)) auto;
     }
+    /* Home stands under a header and its heading: the shirt and the name fit in what is left. */
+    .launcher-screen .wardrobe {
+      block-size: calc(100dvh - 10rem);
+    }
     .entry-body > h1:has(> span) {
       font-size: 2.4rem;
     }

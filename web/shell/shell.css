@@ -70,7 +70,8 @@
     container: shell-main / inline-size;
     min-inline-size: 0;
   }
-  .shell-shell__main > :is(.ui-stack, .shell-next) {
+  .shell-shell__main > :is(.ui-stack, .shell-next),
+  .shell-shell__main > .shell-next__jobs > .ui-stack {
     margin-block-end: calc(var(--nav) + var(--safe-bottom));
   }
   .shell-shell__main:focus {
@@ -235,6 +236,61 @@
   @media print {
     .shell-shell > :not(.shell-shell__main) {
       display: none;
+    }
+  }
+
+  /* A phone folded around its camera, as the installed app reports it: everything keeps
+     out of the column beside the system's controls, and the four stand in it. */
+  .shell-shell__page[data-sharpen-rail] {
+    container: rail-page / inline-size;
+  }
+  .shell-shell__page[data-sharpen-rail] .shell-shell {
+    padding-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+  }
+  @media (max-width: 47.99em) {
+    .shell-shell__page[data-sharpen-rail]
+      :is(
+        .shell-shell > .shell-header,
+        .shell-shell > .shell-signal,
+        .shell-everything[data-view],
+        .shell-bar
+      ) {
+      inset-inline: var(--sharpen-inset-left) var(--sharpen-inset-right);
+    }
+    /* The system may report the same column as a safe area. It is paid once. */
+    .shell-shell__page[data-sharpen-rail] .shell-shell > .shell-header {
+      padding-inline: 8px;
+    }
+    .shell-shell__page[data-sharpen-rail] .shell-bar {
+      padding-inline: 0;
+    }
+    /* With text too large for the column the four stay at the bottom. */
+    @container rail-page (inline-size >= 26rem) {
+      .shell-shell {
+        --nav: 0px;
+      }
+      .shell-shell__page[data-sharpen-rail] .shell-shell .shell-bar {
+        inset: var(--sharpen-rail-top) var(--rail-right)
+          var(--sharpen-rail-bottom) var(--rail-left);
+        grid-template: none / minmax(0, 1fr);
+        align-content: start;
+        inline-size: var(--rail-width-available);
+        padding: 0;
+        overflow: clip;
+      }
+      .shell-shell .shell-bar__place {
+        block-size: 72px;
+        font-size: 0.75rem;
+      }
+      .shell-shell .shell-bar__thumb {
+        inset: 0 0 auto;
+        inline-size: 100%;
+        block-size: 72px;
+        translate: 0 calc(var(--at) * 100%);
+      }
+      .shell-shell .shell-bar .shell-bar__thumb > i {
+        inset: 6px 0;
+      }
     }
   }
 }

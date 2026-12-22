@@ -1,6 +1,8 @@
 @layer shell {
   /* It lies on the field under it and lets every press beside its buttons through. */
   .shell-header {
+    --end: max(8px, env(safe-area-inset-right));
+
     position: absolute;
     z-index: 5;
     inset: var(--safe-top) 0 auto;
@@ -8,8 +10,7 @@
     align-items: center;
     justify-content: space-between;
     block-size: var(--head-own);
-    padding-inline: max(8px, env(safe-area-inset-left))
-      max(8px, env(safe-area-inset-right));
+    padding-inline: max(8px, env(safe-area-inset-left)) var(--end);
     pointer-events: none;
   }
   .shell-header__side {
@@ -152,8 +153,9 @@
   }
   @media (min-width: 48em) {
     .shell-header {
-      padding-inline: max(12px, env(safe-area-inset-left))
-        max(16px, env(safe-area-inset-right));
+      --end: max(16px, env(safe-area-inset-right));
+
+      padding-inline-start: max(12px, env(safe-area-inset-left));
     }
     /* The left end stands on the directory. */
     .shell-header__side:not(.shell-header__side--right) {
@@ -196,8 +198,8 @@
     --focus: var(--on-ice);
   }
   .shell-header[data-view="corner"] .shell-header__side--right {
-    margin: -4px -18px 0 0;
-    padding: 8px 18px 8px 26px;
+    margin: -4px calc(var(--end) * -1) 0 0;
+    padding: 8px var(--end) 8px 26px;
     background: var(--ground);
     clip-path: polygon(0 0, 100% 0, 100% 100%, calc(12px * var(--lip)) 100%);
   }

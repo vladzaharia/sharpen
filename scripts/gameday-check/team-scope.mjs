@@ -62,7 +62,7 @@ export async function run(h, size) {
       });
     });
     await page.goto(home("t2"));
-    const red = page.locator(".header-team").getByText("Red Team");
+    const red = page.getByRole("banner").getByText("Red Team");
     await page.getByText("Hawks", { exact: true }).waitFor();
     await red.waitFor();
     assert.deepEqual(
@@ -76,10 +76,7 @@ export async function run(h, size) {
     await page.getByRole("link", { name: /^Players/ }).click();
     await page.getByText("Red player").waitFor();
     assert.equal(await back(page).count(), 0);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Game day" })
-      .click();
+    await page.getByRole("link", { name: "Next", exact: true }).click();
     await page.waitForURL(home("t2"));
     await page.getByText("Hawks", { exact: true }).waitFor();
     await switchTo(page, "Blue Team");
@@ -188,10 +185,7 @@ export async function run(h, size) {
     await page.getByRole("button", { name: "Add event" }).waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await back(page).count(), 0);
-    await page
-      .locator(".app-nav")
-      .getByRole("link", { name: "Game day" })
-      .click();
+    await page.getByRole("link", { name: "Next", exact: true }).click();
     await page.waitForURL(home("t1"));
     await t.context.close();
   }

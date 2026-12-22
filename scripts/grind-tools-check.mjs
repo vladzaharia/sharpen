@@ -461,7 +461,8 @@ export async function checkGrindTools(browser, origin, fixture) {
       return route.fulfill({ json: { created: 1 } });
     };
     await Promise.all([page.waitForRequest("**/api/action**"), create.click()]);
-    await by("link", "Hollows").click();
+    await by("button", "Everything").click();
+    await by("link", "Rings", by("navigation", "Everything")).click();
     await by("heading", "Hollows").waitFor();
     const destination = page.url();
     scheduled.resolve();

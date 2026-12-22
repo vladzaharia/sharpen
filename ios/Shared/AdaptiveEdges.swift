@@ -195,7 +195,7 @@ final class AdaptiveEdges: NSObject, UIScrollViewDelegate {
 
     private static let layout = """
         globalThis.sharpenCancelLayout?.()
-        const mounted = () => document.querySelector('.app[data-app="player"],.app[data-app="gameday"]')
+        const mounted = () => document.querySelector('.shell-shell[data-app="player"],.shell-shell[data-app="gameday"]')
         if (side && !mounted()) {
             const ready = await new Promise(resolve => {
                 const finish = result => {

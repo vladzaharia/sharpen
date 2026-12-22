@@ -51,7 +51,7 @@ export type ShellProps = {
   teams: ReadonlyMap<string, CrestTeam>;
   /** Missing in an app that nobody leaves. */
   switcher?: Opener;
-  notices?: Opener & { count: number };
+  notices?: Opener & { count: number; tour?: string };
   account: Opener;
   tools?: Tool[];
   signal: Signal;
@@ -238,6 +238,7 @@ export function Shell({
           <div
             ref={root}
             className="shell-shell"
+            data-app={app}
             data-wing={three ? wing : undefined}
             data-strip={(strip.shown && !side) || undefined}
             onClickCapture={(event) => {
