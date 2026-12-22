@@ -48,12 +48,9 @@ export const examples = [
       Menu: "Pass label, a button element as trigger and menu children. Set open and onOpenChange or defaultOpen. Options include disabled, side, align and a popup className or ref.",
       MenuLink:
         "Set href and children or render a router link that forwards native anchor props and its ref. Mark the current page with aria-current.",
-      MenuGroup:
-        "Pass label and related menu children. The heading stays outside the keyboard order.",
+
       MenuItem:
         "Pass children and onClick. Use disabled to block activation and destructive for a removal.",
-      Submenu:
-        "Use label for the parent item and children for its choices. Supports disabled and the same placement options as Menu.",
     },
   },
   {
@@ -65,24 +62,6 @@ export const examples = [
     api: {
       Popover:
         "Pass label and children. Use a button as trigger or pass an anchor ref with open and onOpenChange. Supports defaultOpen, side, align, className and a popup ref. initialFocus and finalFocus accept a boolean or a ref.",
-      Tooltip:
-        "Pass a named, focusable trigger and noninteractive children. Use side and align for placement. Keep the action usable without the tip.",
-      Stepper:
-        "Pass label, unique step names in steps and the one-based current step. Keep navigation in separate controls.",
-    },
-  },
-  {
-    id: "line-notes",
-    title: "Line notes",
-    file: "LineNotes.tsx",
-    usage:
-      "Arrow keys move focus. Enter or Space changes panels. Switching panels preserves drafts.",
-    api: {
-      Tabs: "Pass label and items. Supply defaultValue or control value with onValueChange. Enable activateOnFocus for immediate selection.",
-    },
-    types: {
-      TabItem:
-        "Each item has a unique string value, label, panel and optional disabled flag. A type parameter can restrict the value to known names.",
     },
   },
   {
@@ -105,40 +84,19 @@ export const examples = [
     usage:
       "Keep parent links in reading order. Use one-based pages to move through the schedule.",
     api: {
-      Breadcrumbs:
-        "Pass ancestor links as children and current for the last item. Supply label to name the navigation.",
       Pagination:
         "Pass page, pageCount and an optional label. Supply onPageChange for local updates or href as a function from a page number to a URL.",
     },
   },
   {
-    id: "order-jersey",
-    title: "Multi-step form",
-    file: "JerseyOrder.tsx",
+    id: "period-tools",
+    title: "Game controls",
+    file: "PeriodTools.tsx",
     usage:
-      "Give each step stable fields. Keep jersey numbers as text so 00 survives review.",
+      "Place tools in a separate part of the page while retaining their React context. Arrow keys move through the menu and Escape closes it.",
     api: {
-      Wizard:
-        "Pass label, steps, a finish button label and onComplete for the final FormData. Back preserves prior values. Supply busy while saving, back and next to translate, or onStepChange for one-based progress.",
-    },
-    types: {
-      WizardStep:
-        "Each step has a unique id, a label and children. Set disabled to block progression during a check.",
-    },
-  },
-  {
-    id: "rink-walk",
-    title: "Guided tour",
-    file: "RinkWalk.tsx",
-    usage:
-      "Mount a tour beside visible controls. Moving between stops leaves the controls unchanged.",
-    api: {
-      GuidedTour:
-        "Supply steps, a one-based current position, onStepChange, a returnFocus ref and onClose. Unmount when closed. onClose receives true only when the last step is completed. Use labels to translate actions and position.",
-    },
-    types: {
-      TourStep:
-        "Provide a target ref and a title. Add content for a short instruction.",
+      Portal:
+        "Pass a DOM node as container, or null until the node exists. Omit container for the document body. Mount under the same ComponentProvider.",
     },
   },
 ] as const satisfies readonly Example[];
