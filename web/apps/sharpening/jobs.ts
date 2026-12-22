@@ -160,19 +160,100 @@ export function passRule({
   return { changed, least, start: Math.max(least, usual) };
 }
 
+/** The passes field once it is left: empty goes back to the usual count. */
+export function leftPasses(typed: string | undefined, least: number) {
+  if (!typed) return undefined;
+  return String(Math.min(MOST_PASSES, Math.max(least, Number(typed))));
+}
+
+/** What was set on a pair, for the hollow that was booked then. */
+export type Draft = { booked: string; passes?: string; hollow?: string };
+export function draftFor(kept: Draft | undefined, booked: string) {
+  const changed = !!kept && kept.booked !== booked;
+  return {
+    draft: kept && !changed ? kept : ({ booked } as Draft),
+    changed,
+  };
+}
+
+const OUTCOMES = {
+  sharpened: {
+    said: (name: string) => `${name}, sharpened`,
+    tone: "success",
+    undoable: true,
+  },
+  skipped: {
+    said: (name: string) => `${name}, not sharpened`,
+    tone: "neutral",
+    undoable: true,
+  },
+  removed: {
+    said: (name: string) => `${name} is off the bench`,
+    tone: "neutral",
+    undoable: false,
+  },
+} as const;
+export type Outcome = keyof typeof OUTCOMES;
+export type Attempt = {
+  input: Record<string, unknown> & { requestId: string };
+  said: string;
+  tone: "success" | "neutral";
+  undoable: boolean;
+  /** It was not acknowledged, so it may or may not have been recorded. */
+  failed?: boolean;
+};
+
+/** One thing tried on a pair, with its own message. The same input again is the same request. */
+export function attemptOf(
+  kept: Attempt | undefined,
+  outcome: Outcome,
+  name: string,
+  input: object,
+): Attempt {
+  const { said, tone, undoable } = OUTCOMES[outcome];
+  const { requestId, ...before } = kept?.input ?? { requestId: "" };
+  return {
+    input: {
+      ...input,
+      requestId:
+        requestId && JSON.stringify(before) === JSON.stringify(input)
+          ? requestId
+          : crypto.randomUUID(),
+    },
+    said: said(name),
+    tone,
+    undoable,
+  };
+}
+
 type Skate = {
   user_id: string;
   name: string;
   number: string | null;
 };
+export const sessionPeople = (event: EventRoster): Skate[] => [
+  ...event.reservations,
+  ...event.walkIns,
+  ...event.walkups,
+];
+
+/** Tells two people of one name and number apart, by the booked place of the one asked about. */
+export function slotWord(event: EventRoster, person: Skate, among: Skate[]) {
+  const twin = among.some(
+    (other) =>
+      other.user_id !== person.user_id &&
+      other.name === person.name &&
+      other.number === person.number,
+  );
+  const booking = event.reservations.find(
+    ({ user_id }) => user_id === person.user_id,
+  );
+  return twin && booking ? `Slot ${booking.slot + 1}` : undefined;
+}
 /** Everybody of the session who wears this number. */
 export function wearing(event: EventRoster, number: string): Skate[] {
   const seen = new Map<string, Skate>();
-  for (const entry of [
-    ...event.reservations,
-    ...event.walkIns,
-    ...event.walkups,
-  ])
+  for (const entry of sessionPeople(event))
     if (entry.number === number && !seen.has(entry.user_id))
       seen.set(entry.user_id, entry);
   return [...seen.values()];

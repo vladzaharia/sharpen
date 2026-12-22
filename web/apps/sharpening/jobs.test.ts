@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { EventRoster } from "../../client";
-import { benchJobs, finishedWork, passRule, walkInJobs, wearing } from "./jobs";
+import {
+  attemptOf,
+  benchJobs,
+  draftFor,
+  finishedWork,
+  leftPasses,
+  passRule,
+  slotWord,
+  walkInJobs,
+  wearing,
+} from "./jobs";
 
 const booked = (user_id: string, more = {}) => ({
   user_id,
@@ -126,5 +136,48 @@ describe("passes", () => {
       { changed: false, least: 1, start: 4 },
     );
     expect(passRule({ hollow: "a", current: "a", usual: 12 }).start).toBe(12);
+  });
+});
+
+describe("what is kept on a pair", () => {
+  it("tries the same thing again as the same request, with its own message", () => {
+    const first = attemptOf(undefined, "skipped", "Kim", { eventId: "s1" });
+    expect(first).toMatchObject({
+      said: "Kim, not sharpened",
+      tone: "neutral",
+      undoable: true,
+    });
+    const again = attemptOf(first, "skipped", "Kim", { eventId: "s1" });
+    expect(again.input.requestId).toBe(first.input.requestId);
+    const other = attemptOf(first, "removed", "Kim", { eventId: "s1", x: 1 });
+    expect(other).toMatchObject({
+      said: "Kim is off the bench",
+      undoable: false,
+    });
+    expect(other.input.requestId).not.toBe(first.input.requestId);
+  });
+  it("goes back to the usual count when the passes field is emptied", () => {
+    expect(leftPasses("", 1)).toBeUndefined();
+    expect(leftPasses("05", 1)).toBe("5");
+    expect(leftPasses("2", 10)).toBe("10");
+  });
+  it("drops a draft made for another booked hollow, and says so", () => {
+    const kept = { booked: "radius-1_2", passes: "9", hollow: "radius-5_8" };
+    expect(draftFor(kept, "radius-1_2")).toEqual({
+      draft: kept,
+      changed: false,
+    });
+    expect(draftFor(kept, "radius-3_4")).toEqual({
+      draft: { booked: "radius-3_4" },
+      changed: true,
+    });
+    expect(draftFor(undefined, "radius-3_4").changed).toBe(false);
+  });
+  it("tells two of one name and number apart by their slot", () => {
+    const kim = booked("u1", { name: "Kim", slot: 0 });
+    const twin = booked("u2", { name: "Kim", slot: 3 });
+    const event = roster({ reservations: [kim, twin, booked("bo")] });
+    expect(slotWord(event, twin, event.reservations)).toBe("Slot 4");
+    expect(slotWord(event, booked("bo"), event.reservations)).toBeUndefined();
   });
 });

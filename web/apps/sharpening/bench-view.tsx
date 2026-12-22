@@ -5,7 +5,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
@@ -15,14 +15,16 @@ import { grindPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Next } from "../../shell/next";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { type BenchActions, BenchProvider, type Draft } from "./bench/context";
+import { type BenchActions, BenchProvider } from "./bench/context";
 import { DoneBody, EmptyBody } from "./bench/done";
 import { PairBody, pairLook, waitingOf } from "./bench/pair";
 import { SessionBody, sessionLook } from "./bench/sessions";
 import { Fault, Retry } from "./bench/state";
 import { WalkInBody } from "./bench/walk-in";
 import {
+  type Attempt,
   benchJobs,
+  type Draft,
   finishedWork,
   type OtherSession,
   pairJob,
@@ -36,6 +38,20 @@ import {
   walkSteps,
   workSubject,
 } from "./work-tours";
+
+// Kept by session, so a look at the rings does not lose what was set on a pair.
+const sessionsKept = new Map<
+  string,
+  { drafts: Map<string, Draft>; attempts: Map<string, Attempt> }
+>();
+function keptFor(key: string) {
+  const kept = sessionsKept.get(key) ?? {
+    drafts: new Map(),
+    attempts: new Map(),
+  };
+  sessionsKept.set(key, kept);
+  return kept;
+}
 
 /** The bench: the pair in hand, who waits behind it, and what is finished. */
 export function BenchView({
@@ -68,7 +84,9 @@ export function BenchView({
   const navigate = useNavigate();
   const { history } = useRouter();
   const [adding, setAdding] = useState(walkIn);
-  const drafts = useRef(new Map<string, Draft>());
+  const { drafts, attempts } = keptFor(`${guild}:${event?.id ?? ""}`);
+  // A pair just added is not listed until the roster is read again.
+  const [wanted, setWanted] = useState<string>();
   const ends = event && workEndsAt(event);
   const now = useSessionClock(
     event && ends
@@ -91,6 +109,14 @@ export function BenchView({
     query.set("open", job);
     history.replace(`${pathname}?${query}${hash}`, state);
   };
+  const listed = !!wanted && !!event?.order.includes(wanted);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the asked pair is listed
+  useEffect(() => {
+    if (!wanted || !listed) return;
+    setWanted(undefined);
+    setAdding(false);
+    open(pairJob(wanted));
+  }, [wanted, listed]);
   const zoneHere = event?.timeZone ?? zone;
   const jobs = event
     ? benchJobs(event, sessions, adding)
@@ -131,14 +157,12 @@ export function BenchView({
           <Fault said="This session is closed" />
         ) : undefined,
         add: () => {
+          setWanted(undefined);
           setAdding(true);
           open(WALK_IN_JOB);
         },
         cancelAdd: () => setAdding(false),
-        show: (player) => {
-          setAdding(false);
-          open(pairJob(player));
-        },
+        show: setWanted,
         details: (player) =>
           void navigate({
             to: ".",
@@ -151,7 +175,8 @@ export function BenchView({
           }),
         choose: onChoose,
         sessions,
-        drafts: drafts.current,
+        drafts,
+        attempts,
       }}
     >
       <BenchTours
