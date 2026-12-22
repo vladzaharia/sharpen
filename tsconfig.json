@@ -26,6 +26,7 @@
     "test/promotion-messages.test.tsx",
     "test/promotion-export.test.tsx",
     "test/toast-order.test.tsx",
+    "test/parts-forms.test.tsx",
     "test/web-states.test.tsx",
     "test/team-scope.test.tsx",
     "test/settings-modules.test.tsx",

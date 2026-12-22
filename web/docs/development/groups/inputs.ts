@@ -97,6 +97,22 @@ export const examples = [
     },
   },
   {
+    id: "sub-requests",
+    title: "Off means closed",
+    file: "SubRequests.tsx",
+    usage:
+      "Turn the switch off to close what belongs to it, then on again. The time you chose is kept.",
+    api: {
+      SwitchBlock:
+        "Pass name, value, onChange and the fields that matter while it is on. Optional: sign, paint, pending, blocked, one word as fact on the closed line, and a message with tone waits or failed, which keeps it open.",
+      Reveal:
+        "Pass when and children. Closed, they are hidden from everybody and keep their values. Place it under its control.",
+    },
+    types: {
+      SwitchMessage: "Supply tone, text, action and onAction.",
+    },
+  },
+  {
     id: "find-subs",
     title: "Find subs",
     file: "FindSubs.tsx",
