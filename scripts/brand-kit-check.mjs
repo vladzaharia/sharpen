@@ -562,14 +562,27 @@ try {
     await checkLayout(tab, name, "");
     const discs = await tab.locator(".jersey-disc").count();
     if (discs < 6 * 12) failures.push(`${name}: only ${discs} jersey discs`);
-    // Keyboard: arrows move and choose in the answer group.
+    // Keyboard: an arrow moves the focus in the answer group and sends nothing; a press chooses.
     if (name === "phone") {
       const group = tab.getByRole("radiogroup", { name: "Your answer" });
-      await group.getByRole("radio", { name: "Maybe" }).focus();
+      const answer = (label) =>
+        group.getByRole("radio", { name: label, exact: true });
+      await answer("Maybe").focus();
+      await tab.keyboard.press("Space");
       await tab.keyboard.press("ArrowRight");
-      const chosen = await group.locator("[data-on]").textContent();
-      if ((chosen ?? "").trim() !== "Out")
-        failures.push(`answer: arrow chose "${chosen}"`);
+      try {
+        assert.ok(
+          await answer("Out").evaluate((el) => el === document.activeElement),
+          "the arrow moves the focus",
+        );
+        assert.ok(await answer("Maybe").isChecked(), "the arrow sends nothing");
+        await tab.keyboard.press("Space");
+        await group
+          .getByRole("radio", { name: "Out", checked: true })
+          .waitFor();
+      } catch (e) {
+        failures.push(`answer: ${e.message}`);
+      }
     }
     for (const section of sections) {
       try {
