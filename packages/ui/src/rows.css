@@ -57,15 +57,44 @@
     justify-content: center;
     min-inline-size: 0;
   }
+  /* A 22px box on the row's edge with 44px to press. */
   .list-row__check {
-    min-inline-size: 44px;
+    inline-size: 44px;
     min-block-size: 44px;
+    margin-inline: -11px;
   }
   .list-row__check > input {
-    inline-size: clamp(18px, 1.1rem, 30px);
-    block-size: clamp(18px, 1.1rem, 30px);
+    appearance: none;
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
     margin: 0;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1.75px var(--line-strong);
     cursor: pointer;
+  }
+  .list-row__check > input:is(:checked, :indeterminate) {
+    background-color: var(--on, var(--accent));
+    box-shadow: none;
+  }
+  .list-row__check > input::before {
+    content: "";
+    display: block;
+    block-size: 100%;
+    background: var(--on-ink, var(--on-accent));
+    clip-path: polygon(22% 47%, 13% 57%, 40% 82%, 87% 30%, 77% 21%, 39% 63%);
+    opacity: 0;
+    scale: 0.6;
+    transition:
+      opacity var(--time-fade) var(--ease),
+      scale var(--time-fade) var(--ease);
+  }
+  .list-row__check > input:indeterminate::before {
+    clip-path: inset(43% 23%);
+  }
+  .list-row__check > input:is(:checked, :indeterminate)::before {
+    opacity: 1;
+    scale: 1;
   }
   .list-row__check > input:disabled {
     cursor: not-allowed;
@@ -208,6 +237,19 @@
       grid-row: 1;
     }
   }
+  .list-rows:where([data-beside]) .list-row__action {
+    flex-wrap: wrap;
+  }
+  @container list-rows (14rem < width <= 34rem) {
+    .list-rows:where([data-beside]) .list-row__end {
+      grid-column: calc(var(--list-text-col) + 1);
+      grid-row: 1;
+      margin-block-start: 0;
+    }
+    .list-rows:where([data-beside]) .list-row__action {
+      justify-content: flex-end;
+    }
+  }
   @container list-rows (max-width: 14rem) {
     .list-rows .list-row {
       padding-inline: 0;
@@ -230,6 +272,19 @@
     }
     .list-row:has(.list-row__check, .list-row__lead) .list-row__end {
       grid-row: 3;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .list-row__check > input::before {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .list-row__check > input {
+      appearance: auto;
+    }
+    .list-row__check > input::before {
+      content: none;
     }
   }
 }

@@ -113,10 +113,36 @@
     cursor: pointer;
   }
   .ui-data-table__tick input {
+    appearance: none;
     inline-size: 22px;
     block-size: 22px;
     margin: 0;
-    accent-color: var(--accent);
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 1.75px var(--line-strong);
+    cursor: pointer;
+  }
+  .ui-data-table__tick input:is(:checked, :indeterminate) {
+    background: var(--accent);
+    box-shadow: none;
+  }
+  .ui-data-table__tick input::before {
+    content: "";
+    display: block;
+    block-size: 100%;
+    background: var(--on-accent);
+    clip-path: polygon(22% 47%, 13% 57%, 40% 82%, 87% 30%, 77% 21%, 39% 63%);
+    opacity: 0;
+    scale: 0.6;
+    transition:
+      opacity var(--time-fade) var(--ease),
+      scale var(--time-fade) var(--ease);
+  }
+  .ui-data-table__tick input:indeterminate::before {
+    clip-path: inset(43% 23%);
+  }
+  .ui-data-table__tick input:is(:checked, :indeterminate)::before {
+    opacity: 1;
+    scale: 1;
   }
   .ui-data-table__pages {
     display: flex;
@@ -152,14 +178,24 @@
     .ui-data-table .ui-data-table__extra {
       display: none;
     }
-    .ui-data-table tbody :is(th, td) {
-      block-size: 56px;
+    .ui-data-table :is(th, td) {
       padding-inline: 6px;
     }
+    .ui-data-table tbody :is(th, td) {
+      block-size: 56px;
+    }
+    .ui-data-table__bulk b {
+      flex-basis: 50%;
+    }
   }
-  @container data-table (min-width: 40rem) {
-    .ui-data-table tbody td:not(.ui-data-table__long) {
-      white-space: nowrap;
+  /* A status keeps its line. The name gives way. */
+  .ui-data-table tbody td:not(.ui-data-table__long) {
+    white-space: nowrap;
+  }
+  @media (min-width: 68.75em) and (pointer: fine) {
+    .ui-data-table tbody :is(th, td) {
+      block-size: 44px;
+      padding-block: 0;
     }
   }
   /* In em, so that large text stacks a row instead of pushing it sideways. */
@@ -237,7 +273,18 @@
       display: none;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-data-table__tick input::before {
+      transition: none;
+    }
+  }
   @media (forced-colors: active) {
+    .ui-data-table__tick input {
+      appearance: auto;
+    }
+    .ui-data-table__tick input::before {
+      content: none;
+    }
     .ui-data-table tbody tr:is([data-ticked], [aria-current]) {
       outline: 2px solid Highlight;
     }

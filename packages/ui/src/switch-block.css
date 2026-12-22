@@ -61,13 +61,13 @@
   .ui-switch-block [data-waits]::before {
     clip-path: polygon(0 0, 2.2% 0, 1.2% 100%, 0 100%);
   }
-  /* A black field has a lit edge. */
+  /* A black field has a lit edge. In calm nothing is a field. */
   .ui-switch-block
     :is([data-paint="trouble"], [data-paint="black"])[data-on]::after {
     content: "";
     position: absolute;
     inset: auto 0 0;
-    block-size: 5px;
+    block-size: calc(var(--lip, 1) * 5px);
     background: var(--edge);
     transform: skewY(var(--cut, 0));
     transform-origin: 0 100%;
@@ -151,12 +151,15 @@
     line-height: calc(1.05rem + var(--lip, 1) * 0.2625rem);
   }
 
-  /* The lever: heavy, cut, with a check when it is on. */
+  /* The lever: heavy, cut, with a check when it is on. In calm it is as
+     small as the switch in a row. */
   .ui-switch-block__lever {
+    --track: var(--word);
+    --way: calc(24px + var(--lip, 1) * 8px);
     position: relative;
     flex: none;
-    inline-size: 78px;
-    block-size: 42px;
+    inline-size: calc(56px + var(--lip, 1) * 22px);
+    block-size: calc(28px + var(--lip, 1) * 14px);
     border-radius: 7px;
     /* It answers the press; the words wait for the paint. */
     color: var(--word);
@@ -166,13 +169,18 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: currentcolor;
+    background: var(--track);
     opacity: 0.2;
+    /* Its groove stays dark while there is still paint under it. */
+    transition:
+      background-color 0s 120ms,
+      opacity 0s 120ms;
   }
   .ui-switch-block__lever > span {
     position: absolute;
-    inset: 4px auto 4px 6px;
-    inline-size: 34px;
+    inset-block: calc(3px + var(--lip, 1) * 1px);
+    inset-inline-start: calc(4px + var(--lip, 1) * 2px);
+    inline-size: calc(24px + var(--lip, 1) * 10px);
     display: grid;
     place-items: center;
     border-radius: 4px;
@@ -181,19 +189,21 @@
     transition: translate 320ms var(--spring-settle, ease-out);
   }
   .ui-switch-block__lever svg {
-    inline-size: 20px;
-    block-size: 20px;
+    inline-size: calc(15px + var(--lip, 1) * 5px);
+    block-size: calc(15px + var(--lip, 1) * 5px);
     stroke-width: 3.6;
     opacity: 0;
     transform: skewX(calc(var(--slant, 0) * -1));
   }
   .ui-switch-block [data-on] .ui-switch-block__lever > span {
-    translate: 32px 0;
+    translate: var(--way) 0;
   }
   .ui-switch-block [data-on]:not([data-waits]) .ui-switch-block__lever {
+    --track: var(--on);
     color: var(--on);
     &::before {
       opacity: calc(1 - var(--lip, 1) * 0.12);
+      transition: none;
     }
     & > span {
       background: var(--block);
@@ -204,7 +214,7 @@
   }
   /* Pressed, not saved yet: halfway, and the paint waits at the edge. */
   .ui-switch-block [data-waits] .ui-switch-block__lever > span {
-    translate: 16px 0;
+    translate: calc(var(--way) / 2) 0;
     background: none;
     box-shadow: inset 0 0 0 3px currentcolor;
   }
@@ -241,6 +251,12 @@
       :has(+ .ui-switch-block__says)
     ) {
     margin-block-end: calc(var(--rise) * 0.92);
+  }
+  /* What it says about a field stands under the field, not on it. */
+  .ui-switch-block__body
+    > :not(.ui-switch-block__value)
+    + .ui-switch-block__says {
+    margin-block-start: 4px;
   }
 
   .ui-switch-block__value {
@@ -382,7 +398,11 @@
     }
   }
 
-  /* One name over a half for each team: one slope runs through them. */
+  /* One name over a half for each team: one slope runs through them, and
+     in calm no line parts the name from what it names. */
+  .ui-switch-block:is(fieldset) > .ui-switch-block__face {
+    border-block-end: 0;
+  }
   .ui-switch-block__halves {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -413,9 +433,15 @@
   .ui-switch-block__half:nth-child(odd) > .ui-switch-block__line {
     padding-inline-start: var(--pad, 16px);
   }
+  /* The last lever stands under the levers above it. */
+  .ui-switch-block__half:is(:nth-child(even), :last-child)
+    > .ui-switch-block__line {
+    padding-inline-end: var(--pad, 16px);
+  }
   .ui-switch-block__half .ui-switch-block__lever {
-    inline-size: 60px;
-    block-size: 36px;
+    --way: 24px;
+    inline-size: calc(56px + var(--lip, 1) * 4px);
+    block-size: calc(28px + var(--lip, 1) * 8px);
   }
   .ui-switch-block__half .ui-switch-block__lever > span {
     inline-size: 24px;
@@ -423,18 +449,6 @@
   .ui-switch-block__half .ui-switch-block__lever svg {
     inline-size: 15px;
     block-size: 15px;
-  }
-  .ui-switch-block
-    [data-on].ui-switch-block__half
-    .ui-switch-block__lever
-    > span {
-    translate: 24px 0;
-  }
-  .ui-switch-block
-    [data-waits].ui-switch-block__half
-    .ui-switch-block__lever
-    > span {
-    translate: 12px 0;
   }
 
   /* A very small phone, or large text. */
@@ -465,6 +479,7 @@
     .ui-switch-block__face::before,
     .ui-switch-block__half::before,
     .ui-switch-block [data-on]::before,
+    .ui-switch-block__lever::before,
     .ui-switch-block__lever > span,
     .ui-switch-block__number > svg {
       transition: none;
