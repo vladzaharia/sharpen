@@ -1,3 +1,4 @@
+import { Link2, Plus } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Empty, Group } from "../../../../packages/ui/src";
 import { passes, WALK_IN } from "../../../../src/copy";
@@ -192,10 +193,12 @@ function Pairs() {
       </ul>
       {own.pairs.length > 0 && (
         <div className="stride-skates__btns is-wide">
-          <Button onClick={() => open({ is: "skate" })}>Log a skate</Button>
+          <Button onClick={() => open({ is: "skate" })}>
+            <Plus aria-hidden /> Log a skate
+          </Button>
           {linkable && (
             <Button onClick={() => open({ is: "link" })}>
-              Link sharpening
+              <Link2 aria-hidden /> Link sharpening
             </Button>
           )}
         </div>

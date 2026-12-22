@@ -2,7 +2,7 @@ import { CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
-import { byDepth, hollowWords } from "./blade";
+import { byDepth, hollowWords, isFire } from "./blade";
 import { useSkates } from "./context";
 import { EdgeSign } from "./steel";
 import type { Refusal } from "./use-reserve";
@@ -82,7 +82,12 @@ export function Curves({
     const on = row.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (long && on && row.current) row.current.scrollLeft = on.offsetLeft - 90;
   }, [long]);
-  const sorted = [...options].sort((a, b) => byDepth(a.label, b.label));
+  // A short row keeps the plain hollows together, as the shop lists them.
+  const sorted = [...options].sort(
+    (a, b) =>
+      (long ? 0 : +isFire(a.label) - +isFire(b.label)) ||
+      byDepth(a.label, b.label),
+  );
   return (
     <>
       <p className="stride-skates__scale is-wide" aria-hidden>
@@ -104,8 +109,9 @@ export function Curves({
             disabled={hollow.id === gone}
             onClick={() => onChange(hollow.id)}
           >
-            <EdgeSign hollow={hollow.label} />
-            <span>{hollowWords(hollow.label)}</span>
+            <EdgeSign hollow={hollow.label} className="stride-skates__foot" />
+            <span>{hollowWords(hollow.label).replace(" FIRE", "")}</span>
+            {isFire(hollow.label) && <small>FIRE</small>}
           </button>
         ))}
       </div>

@@ -19,25 +19,27 @@ import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { playerPaths } from "../../../routes";
 import { useWorkspace } from "../../../workspace";
-import type { SharpeningReservation } from "../api";
+import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
-import { dayWord, timeParts } from "../next/words";
-import { clock, playerSearch, weekday, weekdayLong } from "../shared";
+import { timeParts } from "../next/words";
+import {
+  clock,
+  dayNumber,
+  playerSearch,
+  weekday,
+  weekdayLong,
+} from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, firstSlot, useSkates } from "./context";
+import { bookable, firstSlot, sessionName, useSkates } from "./context";
 import { Laps } from "./laps";
 
 function LogSkate() {
   const { log, open } = useSkates();
   if (log.status !== "ready") return null;
   return (
-    <Action
-      sign={<Plus aria-hidden />}
-      onClick={() => open({ is: "skate" })}
-      data-tour="player-log-skate"
-    >
+    <Action sign={<Plus aria-hidden />} onClick={() => open({ is: "skate" })}>
       Log a skate
     </Action>
   );
@@ -73,9 +75,16 @@ function RequestHollow() {
   );
 }
 
+/** What the session comes before, or what it is called. */
+function titled(session: SharpeningSession, zone: string) {
+  if (session.game) return `, before ${sessionName(session, zone)}`;
+  const name = sessionName(session, zone);
+  return name === weekdayLong(session.startsAt, zone) ? "" : `, ${name}`;
+}
+
 /** The arrival I hold: its time on the clock, its slot and its hollow. */
 function Ticket({ slot }: { slot: SharpeningReservation }) {
-  const { zone, now } = useSkates();
+  const { zone } = useSkates();
   return (
     <div className="stride-skates__ticket">
       {slot.at === null ? (
@@ -88,7 +97,8 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
       <p>
         <b>Slot {slot.slot}</b>
         <span>
-          {dayWord(slot.at ?? slot.startsAt, now, zone)},{" "}
+          {weekday(slot.at ?? slot.startsAt, zone)}{" "}
+          {dayNumber(slot.at ?? slot.startsAt, zone)},{" "}
           {hollowWords(slot.hollow)}
         </span>
       </p>
@@ -108,8 +118,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
       {slot.canChange && (
         <Button
           variant="primary"
-          size="big"
-          wide
+          className={slot.canChange && slot.canCancel ? undefined : "is-alone"}
           blocked={changing}
           data-tour={
             slot.canCancel ? "player-reservation" : "player-change-only"
@@ -121,8 +130,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
       )}
       {slot.canCancel && (
         <Button
-          size="big"
-          wide
+          className={slot.canChange && slot.canCancel ? undefined : "is-alone"}
           blocked={cancelling}
           data-tour={slot.canChange ? undefined : "player-cancel-only"}
           onClick={() => cancel(slot)}
@@ -139,7 +147,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
         <Button
           variant="primary"
           size="big"
-          wide
+          className="is-alone"
           onClick={() => open({ is: "skate" })}
         >
           Log a skate
@@ -201,9 +209,7 @@ export function HomeDeck() {
         <Laps />
         <Climb>
           {weekdayLong(opening.startsAt, zone)}
-          {opening.game
-            ? `, before ${opening.game.name}`
-            : ` ${clock(opening.startsAt, zone)}`}
+          {titled(opening, zone)}
         </Climb>
         <Button
           variant="primary"
@@ -215,6 +221,14 @@ export function HomeDeck() {
           {first ? `Reserve ${clock(first, zone)}` : "Reserve a slot"}
         </Button>
         <Actions>
+          {sessions.length > 1 && (
+            <Action
+              sign={<CalendarClock aria-hidden />}
+              onClick={() => go({ is: "reserve", sessionId: opening.id })}
+            >
+              Other times
+            </Action>
+          )}
           {known ? (
             <Action
               sign={<ArrowUpDown aria-hidden />}

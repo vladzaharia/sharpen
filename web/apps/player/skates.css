@@ -1,7 +1,16 @@
 @layer screens {
   /* The field: the holder, the blade under it, the ice it stands on. All of it climbs with the cut. */
   .stride-skates__hero {
+    position: relative;
     padding: calc(var(--head) + var(--safe-top)) 0 0;
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan, 0)),
+      0 100%
+    );
   }
   .stride-skates__slope {
     position: relative;
@@ -205,11 +214,24 @@
   }
   .stride-skates__deck > .ui-climb {
     margin-top: 0;
+  }
+  .stride-skates__deck:not(.is-home) > .ui-climb {
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 82%;
   }
+  .stride-skates__deck.is-booked {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+  .stride-skates__deck.is-booked > :not(.ui-button, .button),
+  .stride-skates__deck.is-booked > .is-alone.is-alone {
+    grid-column: 1 / -1;
+  }
   .stride-skates__deck .ui-actions-row__item {
     min-height: 56px;
+  }
+  .stride-skates__deck.is-home > .ui-climb {
+    margin-bottom: 4px;
   }
   .stride-skates__trouble {
     margin: var(--gap) 0 0;
@@ -404,6 +426,9 @@
     font: 800 var(--t-lead) / 1.1 var(--heading);
     font-stretch: 82%;
   }
+  .stride-skates__sum > .button {
+    margin-right: -18px;
+  }
   .stride-skates__sum > small {
     flex: 1 0 100%;
     color: #c3ccd1;
@@ -549,8 +574,22 @@
     font-stretch: 82%;
   }
   .stride-skates__note {
+    position: relative;
     display: grid;
     gap: 6px;
+  }
+  .stride-skates__note textarea {
+    min-height: 76px;
+  }
+  .stride-skates__note > small {
+    color: #c3ccd1;
+    font-size: 0.9375rem;
+  }
+  .stride-skates__note > .stride-skates__count {
+    color: var(--snow);
+    position: absolute;
+    top: 2px;
+    right: 0;
   }
 
   @media (min-width: 768px) {
@@ -622,7 +661,14 @@
       grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
     }
     .stride-skates__deck.is-booked {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-columns: minmax(92px, auto) minmax(92px, auto) minmax(
+          0,
+          1fr
+        );
+      align-items: center;
+    }
+    .stride-skates__deck.is-booked > .is-wide {
+      grid-column: 3;
     }
     .stride-skates__deck
       > :is(

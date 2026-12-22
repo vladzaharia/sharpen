@@ -38,7 +38,7 @@ import {
 } from "./skates/context";
 import { Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
-import { RequestDeck, requestable } from "./skates/request";
+import { firstAsk, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
 import { EverythingElse, PageRows, Stall } from "./skates/rest";
 import { useSkateLog } from "./skates/use-skate-log";
@@ -169,7 +169,13 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
   const games = useMemo(
     () =>
       new Map(
-        [home?.lastGame, home?.hero?.game]
+        [
+          home?.lastGame,
+          home?.hero?.game,
+          ...(home?.stream ?? []).map((item) =>
+            item.kind === "game" ? item.game : null,
+          ),
+        ]
           .filter((game) => !!game)
           .map((game) => [game.id, game]),
       ),
@@ -219,7 +225,7 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
     open: setSheet,
     cancel: setCancelling,
   };
-  const asking = asked || (requestable(skates)[0]?.id ?? "");
+  const asking = asked || firstAsk(skates);
 
   const existing = data.reservations.find(
     ({ canChange, canCancel }) => canChange || canCancel,
@@ -262,7 +268,7 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
       : search.skates === "log"
         ? pairs.length
           ? { is: "skate", pairId: search.pair }
-          : { is: "pair", then: "skate" }
+          : { is: "pair", next: "skate" }
         : null;
   const shown = sheet ?? (log.status === "ready" ? shortcut : null);
   const close = () => {

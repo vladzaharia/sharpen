@@ -86,12 +86,11 @@ export class BladeStage {
     this.blades = [];
   }
 
-  /** One takes the middle, two share the ice. On a desk the cut edge at the right takes its share. */
+  /** One takes the middle, two share the ice. */
   private places(count: number): [number, number][] {
-    const W = this.el.clientWidth;
+    const usable = this.el.clientWidth;
     const H = this.el.clientHeight;
-    const pad = Number.parseFloat(getComputedStyle(this.el).paddingRight) || 0;
-    const usable = W - (innerWidth >= 1100 ? pad * 0.95 : 0);
+    this.size = `${usable} ${H}`;
     if (count === 1) {
       const w = Math.min(usable * 0.76, H * 1.7);
       return [[(usable - w) / 2, w]];
@@ -132,7 +131,6 @@ export class BladeStage {
 
   private paint() {
     const H = this.el.clientHeight;
-    this.size = `${this.el.clientWidth} ${H}`;
     const nodes: SVGPathElement[] = [];
     for (const blade of this.blades) {
       const { x, w, front, from, hollow, kind = "now" } = blade;

@@ -112,6 +112,27 @@
     color: var(--muted);
     font-size: var(--t-small);
   }
+  /* A pair in the menu of pairs, and what a skate is that cannot be moved. */
+  .stride-skates__pick {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .stride-skates__pick > small {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+  .stride-skates__fixed {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    font: 750 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 86%;
+  }
+
   .stride-skates__edge-sign {
     width: 36px;
     height: 30px;

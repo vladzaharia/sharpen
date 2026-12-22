@@ -146,10 +146,15 @@ export function Hero({ asking }: { asking: string }) {
         />
         <Blade className={mode} label={aria} blades={blades} />
         <p
-          className={`stride-skates__ice${ice.by ? " is-two" : ""}${due && atHome ? " is-due" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
+          className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${due && atHome ? " is-due" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
         >
           <span>{ice.say}</span>
-          {ice.by && <span>{ice.by}</span>}
+          {ice.by &&
+            (deck.is === "change" ? (
+              <span>{ice.by}</span>
+            ) : (
+              <small>{ice.by}</small>
+            ))}
         </p>
       </div>
     </div>

@@ -164,7 +164,7 @@ function Opened({
         save={save}
         onClose={onClose}
         onDone={(id) => {
-          if (sheet.is !== "pair" || sheet.then)
+          if (sheet.is !== "pair" || sheet.next)
             open({ is: "skate", pairId: id });
           else onClose();
         }}

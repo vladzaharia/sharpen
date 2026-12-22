@@ -4,7 +4,7 @@ import { feel } from "../../../../packages/ui/src/feel";
 import { useTeamText } from "../../team-text";
 import { useNeedsSignal } from "../next/signal";
 import { useWrite } from "../shared";
-import { hollowWords } from "./blade";
+import { hollowWords, inches } from "./blade";
 import { useSkates } from "./context";
 import { Curves, Refused } from "./deck-parts";
 import type { Refusal } from "./use-reserve";
@@ -19,6 +19,17 @@ export const requestable = ({
     ({ id, available }) =>
       !available && !data.requests.some(({ hollowId }) => hollowId === id),
   );
+
+/** The hollow to start from: the one closest to what they skate on. */
+export function firstAsk(skates: Pick<ReturnType<typeof useSkates>, "data">) {
+  const options = requestable(skates);
+  const own = inches(
+    (skates.data.current ?? skates.data.saved)?.label ?? "1/2",
+  );
+  const far = ({ label }: { label: string }) =>
+    Math.abs((inches(label) ?? 9) - (own ?? 0.5));
+  return [...options].sort((a, b) => far(a) - far(b))[0]?.id ?? "";
+}
 
 export function RequestDeck({
   hollow,
@@ -72,13 +83,14 @@ export function RequestDeck({
       <div className="stride-skates__note is-wide">
         <TextArea
           label="Note"
+          placeholder="For outdoor ice"
           rows={2}
           maxLength={NOTE_LIMIT}
           value={note}
           onChange={(event) => setNote(event.target.value)}
           aria-describedby="skates-note"
         />
-        <small aria-hidden>
+        <small aria-hidden className="stride-skates__count">
           {note.length}/{NOTE_LIMIT}
         </small>
         <small id="skates-note">Sharpeners see your note.</small>
@@ -94,12 +106,7 @@ export function RequestDeck({
       >
         Request {words}
       </Button>
-      <Button
-        size="big"
-        wide
-        disabled={busy}
-        onClick={() => go({ is: "home" })}
-      >
+      <Button wide disabled={busy} onClick={() => go({ is: "home" })}>
         Go back
       </Button>
       {sharing.dialog}

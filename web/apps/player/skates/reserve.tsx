@@ -147,12 +147,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
       >
         {at ? `Reserve ${clock(at, zone)}` : "Reserve"}
       </Button>
-      <Button
-        size="big"
-        wide
-        disabled={busy}
-        onClick={() => go({ is: "home" })}
-      >
+      <Button wide disabled={busy} onClick={() => go({ is: "home" })}>
         Go back
       </Button>
     </form>

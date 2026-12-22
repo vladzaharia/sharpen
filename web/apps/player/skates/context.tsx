@@ -25,7 +25,7 @@ export type Sheet =
   | { is: "log" }
   | { is: "skate"; entry?: SkateEntry; pairId?: string }
   | { is: "link"; entry?: SkateEntry; pairId?: string }
-  | { is: "pair"; pairId?: string; then?: "skate" };
+  | { is: "pair"; pairId?: string; next?: "skate" };
 
 export type Skates = {
   data: Read<PlayerSharpening>;
@@ -82,7 +82,7 @@ export const firstSlot = (
 
 /** A session goes by its game, by its own words, or by its day. */
 export function sessionName(session: SharpeningSession, zone: string) {
-  if (session.game) return session.game.name;
+  if (session.game) return session.game.opponent ?? session.game.teamName;
   const long = weekdayLong(session.startsAt, zone);
   const own = session.description?.trim();
   return own && own !== weekday(session.startsAt, zone) ? own : long;
