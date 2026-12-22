@@ -173,7 +173,7 @@ dependencies {
     implementation 'androidx.activity:activity:1.13.0'
     strideImplementation 'androidx.health.connect:connect-client:1.1.0'
     strideImplementation 'androidx.lifecycle:lifecycle-runtime:2.10.0'
-    strideImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+    strideImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
     implementation 'androidx.browser:browser:1.10.0'
     implementation 'androidx.core:core:1.18.0'
     implementation 'androidx.webkit:webkit:1.18.0'
