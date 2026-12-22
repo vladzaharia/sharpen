@@ -2,7 +2,7 @@ import { Field, SwitchBlock } from "@sharpen/ui";
 import { useState } from "react";
 
 export default function SubRequests() {
-  const [on, setOn] = useState(false);
+  const [on, setOn] = useState(true);
   return (
     <SwitchBlock name="Available to sub" value={on} onChange={setOn}>
       <Field label="Puck drop before">

@@ -35,8 +35,7 @@
     color: var(--ink);
   }
   .ui-addon > .button {
-    min-inline-size: var(--field-height);
-    min-block-size: var(--field-height);
+    min-inline-size: var(--control-height);
   }
   .inline-form > .ui-search {
     flex-basis: 9rem;

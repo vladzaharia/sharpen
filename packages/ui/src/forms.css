@@ -4,8 +4,8 @@
     align-items: center;
     gap: var(--control-gap);
     inline-size: 100%;
-    min-block-size: var(--field-height, var(--control-height));
-    padding-block: 8px;
+    min-block-size: var(--control-height);
+    padding-block: 6px;
     padding-inline-start: 14px;
     border: 0;
     border-radius: var(--radius-control, var(--radius));
@@ -74,17 +74,6 @@
   }
 
   /* Field: label, control, optional suffix, hint and inline error. */
-  .field,
-  .form-grid,
-  .inline-form,
-  .search-row {
-    /* One height for every control that shares a row. */
-    --field-height: max(3.25rem, var(--control-height));
-  }
-  :is(.inline-form, .search-row) > .button,
-  .form-grid > .button {
-    min-block-size: var(--field-height);
-  }
   .field {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -110,8 +99,8 @@
       textarea
     ) {
     inline-size: 100%;
-    min-block-size: var(--field-height);
-    padding: 12px 14px;
+    min-block-size: var(--control-height);
+    padding: 6px 14px;
     border: 0;
     border-radius: var(--radius-control, var(--radius));
     background-color: var(--raised);
