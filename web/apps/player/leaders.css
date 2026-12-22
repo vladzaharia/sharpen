@@ -29,7 +29,7 @@
   .stride-leaders__figure {
     margin: 0;
   }
-  .stride-leaders__figure > :not(.sr-only) {
+  .stride-leaders__figure > :is(b, span):not(.sr-only) {
     position: absolute;
     z-index: 1;
     inset-inline-start: 0;
@@ -50,11 +50,41 @@
     padding-block-end: 0.13em;
     font-size: min(16cqi, 24cqh);
   }
-  .stride-leaders__sweater {
+  .stride-leaders__figure > strong {
+    position: relative;
+    z-index: 1;
+    display: block;
+    font: 850 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 84%;
+  }
+  .stride-leaders__sweaters {
     position: absolute;
     inset-block-end: -4cqh;
     inset-inline-end: 0;
+    display: flex;
+    align-items: end;
+  }
+  .stride-leaders__sweater {
+    flex: none;
     inline-size: min(50cqi, 100cqh);
+  }
+  /* Those who share the lead stand side by side, and the words above them. */
+  .stride-leaders__art[data-tie="2"] {
+    --each: 31cqi;
+  }
+  .stride-leaders__art[data-tie="3"] {
+    --each: 23cqi;
+  }
+  .stride-leaders__art[data-tie] .stride-leaders__figure > b {
+    font-size: min(46cqi, 72cqh);
+  }
+  .stride-leaders__art[data-tie] .stride-leaders__sweater {
+    inline-size: min(var(--each), 78cqh);
+  }
+  .stride-leaders__art[data-tie]
+    .stride-leaders__sweater
+    + .stride-leaders__sweater {
+    margin-inline-start: calc(min(var(--each), 78cqh) * -0.2);
   }
   .stride-leaders__art[data-loading]::before {
     content: "";

@@ -24,7 +24,7 @@ import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerGames } from "./api";
 import styles from "./leaders.css?url";
-import { type LeaderStat, leaderRows } from "./leaders-rows";
+import { type LeaderStat, leaderRows, tieWords } from "./leaders-rows";
 import { PlayerLoading, playerSearch, plural } from "./shared";
 
 type Lines = NonNullable<PlayerGames["leaders"]>;
@@ -115,7 +115,8 @@ export function Leaders({
   const skaters = leaders?.points ?? [];
   const goalies = leaders?.goalies ?? [];
   const stat = STATS.find(({ value }) => value === by) ?? STATS[0];
-  const { top, best, rows, more } = leaderRows(skaters, by, all);
+  const { top, best, tied, rows, more } = leaderRows(skaters, by, all);
+  const tie = tieWords(tied);
   const me = useQuery(meQuery(guild));
   const colors = me.data?.teams.find(({ id }) => id === leaders?.teamId)
     ?.jerseyColors?.home;
@@ -153,27 +154,34 @@ export function Leaders({
           <div
             className="stride-leaders__art"
             data-loading={!data || undefined}
+            data-tie={tie && Math.min(tied.length, 3)}
           >
             {top && stat && (
               <>
                 <p key={by} className="stride-leaders__figure">
-                  <span className="sr-only">
-                    {top.mine ? "You" : top.name},{" "}
-                  </span>
+                  {tie ? (
+                    <strong>{tie} </strong>
+                  ) : (
+                    <span className="sr-only">
+                      {top.mine ? "You" : top.name},{" "}
+                    </span>
+                  )}
                   <b>{best}</b>
                   <span>
                     {best === 1 ? stat.one : stat.label.toLowerCase()}
                   </span>
                 </p>
-                {best > 0 && (
-                  <Sweater
-                    key={top.personId}
-                    className="stride-leaders__sweater"
-                    number={top.numeral ?? ""}
-                    name={firstName(top.name)}
-                    colors={colors}
-                  />
-                )}
+                <div className="stride-leaders__sweaters">
+                  {tied.slice(0, 3).map((line) => (
+                    <Sweater
+                      key={line.personId}
+                      className="stride-leaders__sweater"
+                      number={line.numeral ?? ""}
+                      name={firstName(line.name)}
+                      colors={colors}
+                    />
+                  ))}
+                </div>
               </>
             )}
           </div>
