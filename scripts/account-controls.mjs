@@ -58,7 +58,18 @@ export async function openTeams(page, team) {
  * @param {import("playwright").Page} page @param {string} name */
 export async function toPlace(page, name) {
   const link = page.getByRole("link", { name, exact: true });
-  if (!(await link.first().isVisible()))
-    await page.getByRole("button", { name: "Everything", exact: true }).click();
+  const all = page.getByRole("button", { name: "Everything", exact: true });
+  const side = page.getByRole("navigation", { name: "Places" });
+  // Whichever this width has, once the frame has drawn it.
+  await all.or(side).filter({ visible: true }).first().waitFor();
+  if (!(await link.first().isVisible())) {
+    if (await all.isVisible()) await all.click();
+    else {
+      // The side keeps the other groups shut: open them until the place shows.
+      const shut = side.getByRole("button", { expanded: false });
+      while (!(await link.first().isVisible()) && (await shut.count()))
+        await shut.first().click();
+    }
+  }
   await link.first().click();
 }
