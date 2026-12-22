@@ -32,7 +32,8 @@ export type PinStyle =
   | "station"
   | "parking"
   | "callout"
-  | "gate";
+  | "gate"
+  | "town";
 export type Pin = {
   id: string;
   style: PinStyle;
@@ -44,6 +45,8 @@ export type Pin = {
   icon?: PinIcon;
   label?: string;
   to?: Point;
+  /** The side a flag stands on, where it does not stand on its middle. */
+  anchor?: "start" | "end";
 };
 export function pin(
   id: string,
@@ -63,6 +66,7 @@ export type Drawing = {
   width: number;
   height: number;
   image?: string;
+  /** Turns a way that is written for the wide drawing. */
   transform?: string;
   pins: Pin[];
   streets?: {
@@ -73,6 +77,8 @@ export type Drawing = {
     names: [x: number, y: number, angle: number, label: string][];
   };
   path?: string;
+  /** The walls of the building from above, on an aerial picture. */
+  outline?: { at: string; d: string };
 };
 export type Approach = {
   name: string;

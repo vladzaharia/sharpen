@@ -55,6 +55,8 @@ export const renton: Survey = {
           0,
           "White canopy",
           "DoorOpen",
+          undefined,
+          [337.7, 274.3],
         ),
         pin(
           "@lot",
@@ -65,9 +67,14 @@ export const renton: Survey = {
           0,
           "Parking",
           "SquareParking",
+          undefined,
+          [276.8, 282.6],
         ),
       ],
-      image: "renton-upper.svg",
+      outline: {
+        at: "translate(454 302) scale(2.768)",
+        d: "M-43 -23L-34 -21 -35 -27 33 -31 36 11 46 10 49 29 6 34 4 17 -34 20 -35 15 -42 12Z",
+      },
     },
     narrow: {
       width: 604,
@@ -82,6 +89,8 @@ export const renton: Survey = {
           0,
           "White canopy",
           "DoorOpen",
+          undefined,
+          [186.2, 302.9],
         ),
         pin(
           "@lot",
@@ -92,9 +101,14 @@ export const renton: Survey = {
           0,
           "Parking",
           "SquareParking",
+          undefined,
+          [125.5, 311.2],
         ),
       ],
-      image: "renton-upper-portrait.svg",
+      outline: {
+        at: "translate(302 330.5) scale(2.758)",
+        d: "M-43 -23L-34 -21 -35 -27 33 -31 36 11 46 10 49 29 6 34 4 17 -34 20 -35 15 -42 12Z",
+      },
     },
   },
   places: {

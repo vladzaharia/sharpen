@@ -1,0 +1,497 @@
+@layer screens {
+  .rp-view {
+    position: absolute;
+    inset: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .rp-view::-webkit-scrollbar {
+    display: none;
+  }
+  .rp-view:is(
+    [data-kind="aerial"],
+    [data-kind="streets"],
+    [data-kind="region"]
+  ):not([data-loose]) {
+    overflow: clip;
+  }
+  .rp-view[data-loose] {
+    cursor: grab;
+  }
+  .rp-view[data-held] {
+    cursor: grabbing;
+    user-select: none;
+  }
+  .rp-view[data-held] .rp-pin {
+    pointer-events: none;
+  }
+  .rp-view[data-old] {
+    pointer-events: none;
+  }
+  .rp-map {
+    position: relative;
+    --font: max(calc(17 * var(--u)), min(0.8125rem, 15px));
+  } /* a drawing keeps its lettering to its own scale; the list and Find a place carry large text */
+  .rp-map > :is(.rp-art, .rp-over) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .rp-shot,
+  .rp-streets {
+    position: absolute;
+    max-width: none;
+    height: auto;
+  }
+  .rp-shot {
+    filter: saturate(0.82) brightness(0.74);
+  }
+  .rp-art text {
+    font-family: var(--body);
+    font-weight: 650;
+  }
+  .rp-map .rp-art text {
+    font-size: calc(max(18, 13 / var(--s, 1)) * 1px);
+  }
+  .rp-map .rp-art .is-under {
+    translate: 0 calc((max(18, 13 / var(--s, 1)) - 18) * 1px);
+  }
+
+  .rp-draw {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 26;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    stroke-dasharray: 1 1;
+    animation: rp-draw 1.1s cubic-bezier(0.45, 0.05, 0.3, 1) 160ms backwards;
+  }
+  .rink-plan[data-same] .rp-draw {
+    animation-duration: 620ms;
+    animation-delay: 0ms;
+  }
+  @keyframes rp-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  :is(
+    .rp-case,
+    .rp-way,
+    .rp-done,
+    .rp-lead__case,
+    .rp-lead__line,
+    .rp-house,
+    .rp-roof,
+    .rp-roof__case
+  ) {
+    fill: none;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .rp-case {
+    stroke: #06090a;
+    stroke-width: 13;
+  }
+  .rp-way {
+    stroke: var(--accent);
+    stroke-width: 6.5;
+    stroke-linecap: butt;
+    stroke-dasharray: 10 6;
+  }
+  .rp-done {
+    stroke: var(--accent);
+    stroke-width: 9;
+    visibility: hidden;
+    stroke-dasharray: 0 2;
+  }
+  .rp-stop {
+    fill: #000;
+    stroke: var(--accent);
+    stroke-width: 5;
+  }
+  .rp-roof {
+    fill: color-mix(in srgb, var(--accent) 16%, transparent);
+    stroke: var(--snow);
+    stroke-width: 1.5;
+  }
+  .rp-roof__case {
+    stroke: #000;
+    stroke-width: 3.4;
+  }
+  .rp-house {
+    fill: var(--snow);
+    stroke: #000;
+  }
+  .rp-street {
+    fill: #c4ced4;
+    stroke: #14181b;
+    stroke-width: 6;
+    paint-order: stroke;
+    font: 650 calc(max(19, 13 / var(--s, 1)) * 1px) / 1 var(--body);
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .rp-own {
+    fill: #000;
+    font: 850 calc(max(26, 15 / var(--s, 1)) * 1px) / 1 var(--heading);
+    font-stretch: 80%;
+    text-anchor: middle;
+    dominant-baseline: central;
+  }
+  .rp-town {
+    fill: #93a0a8;
+    font: 650 30px / 1 var(--body);
+    text-anchor: middle;
+  }
+  .rp-lead__case {
+    stroke: #000;
+    stroke-width: 8;
+  }
+  .rp-lead__line {
+    stroke: var(--snow);
+    stroke-width: 3.4;
+  }
+  .rp-lead circle {
+    fill: var(--snow);
+    stroke: #000;
+    stroke-width: 4;
+  }
+  .rp-lead[data-on] .rp-lead__line {
+    stroke: var(--accent);
+  }
+  .rp-lead[data-on] circle {
+    fill: var(--accent);
+  }
+  .rp-lead {
+    transition: opacity 160ms;
+  }
+  .rp-lead[data-dim] {
+    opacity: 0.2;
+  }
+  .rp-lead[data-near] .rp-lead__line {
+    stroke: var(--accent);
+  }
+  .rp-lead[data-near] circle {
+    fill: var(--accent);
+  }
+
+  /* Flags: black, square to the hand, lit when chosen */
+  .rp-pin {
+    position: absolute;
+    z-index: 1;
+    translate: -50% -50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0;
+    color: var(--snow);
+    font: 750 var(--font) / 1.05 var(--heading);
+    font-stretch: 86%;
+    white-space: nowrap;
+    text-align: center;
+    outline-offset: 2px;
+    --focus: var(--snow);
+    transition:
+      background-color 140ms,
+      color 140ms,
+      opacity 160ms;
+  }
+  .rp-pin::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+  }
+  .rp-pin svg {
+    flex: none;
+    inline-size: max(calc(26 * var(--u)), 18px);
+    block-size: max(calc(26 * var(--u)), 18px);
+  }
+  .rp-pin:is(
+    [data-kind="token"],
+    [data-kind="service"],
+    [data-kind="door"],
+    [data-kind="hall"],
+    [data-kind="callout"],
+    [data-kind="station"],
+    [data-kind="parking"],
+    [data-kind="gate"]
+  ) {
+    min-width: max(calc(46 * var(--u)), 28px);
+    min-height: max(calc(46 * var(--u)), 28px);
+    padding: 4px;
+    background: #000;
+    border-radius: 6px;
+  }
+  .rp-pin:has(> span):not([data-kind="rink"], [data-kind="town"]) {
+    padding-inline: 8px 9px;
+  }
+  .rp-pin[data-kind="door"] > b {
+    display: grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    background: var(--snow);
+    color: #000;
+  }
+  .rp-pin[data-kind="room"] {
+    font-size: max(calc(23 * var(--u)), min(0.8125rem, 15px));
+    font-weight: 800;
+    border-radius: 4px;
+  }
+  .rp-pin[data-kind="rink"] {
+    z-index: 0;
+    padding: 0 8px;
+    white-space: normal;
+    text-wrap: balance;
+    flex-direction: column;
+    gap: 2px;
+    color: #102631;
+    border-radius: calc(52 * var(--u));
+    --focus: #006885;
+    outline-offset: -5px;
+  }
+  .rp-pin[data-kind="rink"] b {
+    font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  .rp-pin[data-kind="rink"] b[data-digit] {
+    font-size: calc(52 * var(--u));
+  }
+  .rp-pin[data-kind="rink"] small {
+    font-size: max(calc(19 * var(--u)), min(0.75rem, 14px));
+  }
+  .rp-pin[data-kind="callout"] {
+    min-height: 36px;
+    font-size: min(0.9375rem, 17px);
+  }
+  .rp-pin[data-lit]:not([data-kind="rink"]),
+  .rp-pin[data-picked]:not([data-kind="rink"]) {
+    background: var(--accent);
+    color: #000;
+    z-index: 3;
+  }
+  .rp-pin[data-kind="rink"]:is([data-picked], [data-lit]) {
+    box-shadow: 0 0 0 max(calc(6 * var(--u)), 4px) var(--accent);
+  }
+  .rp-pin[data-kind="town"] {
+    min-height: 34px;
+    padding: 0 12px 1px 10px;
+    background: #000;
+    font-size: min(1rem, 17px);
+    font-weight: 800;
+    font-stretch: 80%;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+    outline-offset: -4px;
+    z-index: 2;
+  }
+  .rp-pin[data-anchor="start"] {
+    translate: 0 -50%;
+  }
+  .rp-pin[data-anchor="end"] {
+    translate: -100% -50%;
+    clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
+    padding: 0 10px 1px 13px;
+  }
+  .rp-pin:empty:empty:empty {
+    background: none;
+  }
+  .rp-pin:empty[data-picked] {
+    box-shadow: 0 0 0 4px var(--accent);
+  }
+  .rp-pin[data-dim][data-dim] {
+    background: #000;
+    color: #93a0a8;
+    z-index: 1;
+  }
+  .rink-plan[data-waiting] :is(.rp-pin, .rp-over) {
+    visibility: hidden;
+  }
+  .rp-pin[data-kind="town"][data-near] {
+    background: var(--accent);
+    color: #000;
+    z-index: 4;
+  }
+  .rp-pin[data-kind="town"][data-lit][data-near] {
+    background: var(--snow);
+  }
+  @media (hover: hover) {
+    .rp-pin:is([data-kind="room"], [data-kind="rink"]):not(
+      [data-picked]
+    ):hover {
+      background: color-mix(in srgb, var(--accent) 26%, transparent);
+    }
+    .rp-pin:not(
+      [data-kind="room"],
+      [data-kind="rink"],
+      [data-kind="town"],
+      [data-picked],
+      [data-lit]
+    ):hover {
+      color: var(--accent);
+    }
+  }
+
+  .rp-walker[hidden] {
+    display: none;
+  }
+  .rp-walker {
+    position: absolute;
+    display: block;
+    z-index: 5;
+    translate: -50% calc(-100% - 9px);
+    pointer-events: none;
+    --k-size: 36px;
+  }
+  .rp-walker > * {
+    display: block;
+    outline: 3px solid #000;
+    border-radius: 8px;
+  }
+  .rp-walker::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: calc(100% - 1px);
+    width: 14px;
+    height: 10px;
+    translate: -50% 0;
+    background: #000;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  .rp-walker:empty {
+    width: 20px;
+    height: 20px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: var(--snow);
+    outline: 4px solid #000;
+  }
+  .rp-walker:empty::after {
+    content: none;
+  }
+
+  .rp-pin[data-quiet][data-quiet][data-quiet] {
+    min-height: max(calc(46 * var(--u)), 28px);
+    padding: 4px;
+  }
+  .rp-pin[data-quiet] > span {
+    display: none;
+  }
+
+  .rink-plan {
+    --ink: var(--snow);
+    position: relative;
+    flex: 1;
+    min-block-size: 0;
+    margin-block-end: -1px;
+    overflow: clip;
+    isolation: isolate;
+    color: var(--snow);
+  }
+  .rink-plan__credit {
+    position: absolute;
+    z-index: 3;
+    right: 0;
+    bottom: 5px;
+    margin: 0;
+    transform: skewY(var(--cut));
+    transform-origin: 100% 100%;
+    translate: 0 calc(100cqi * var(--tan) * -1);
+    font-size: clamp(14px, 0.875rem, 17px);
+    font-weight: 600;
+  }
+  .rink-plan__credit > * {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--pad) 0 12px;
+    color: #dfe7eb;
+    text-decoration: none;
+    outline-offset: -4px;
+  }
+  .rink-plan[data-kind="aerial"] .rink-plan__credit > * {
+    min-height: 30px;
+    margin-bottom: -5px;
+    background: #000;
+    color: #fff;
+    clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  @media (hover: hover) {
+    .rink-plan__credit > :is(a, button):hover {
+      color: var(--accent);
+    }
+  }
+  .rink-plan__zoom {
+    position: absolute;
+    z-index: 5;
+    inset: auto auto 0 0;
+    display: grid;
+    grid-auto-flow: column;
+    gap: 4px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rink-plan__zoom button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    background: #000;
+    color: var(--snow);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+    outline-offset: -5px;
+  }
+  .rink-plan__zoom svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2.6;
+  }
+  .rink-plan__zoom button:disabled {
+    color: #7c8a93;
+  }
+  .rink-plan__zoom [data-back]:disabled {
+    visibility: hidden;
+  }
+  @media (hover: hover) {
+    .rink-plan__zoom button:not(:disabled):hover {
+      color: var(--accent);
+    }
+  }
+  .rink-plan__torn {
+    position: absolute;
+    z-index: 4;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 18px;
+    padding: 0 var(--pad) calc(100cqi * var(--tan) * 0.6);
+    background: #000;
+  }
+  @media (min-width: 1100px) {
+    .rink-plan__credit {
+      right: calc(var(--lean) * 0.62);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rp-draw {
+      animation: none;
+    }
+    .rp-pin,
+    .rp-lead {
+      transition: none;
+    }
+  }
+}
