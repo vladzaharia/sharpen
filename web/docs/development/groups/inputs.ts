@@ -9,7 +9,7 @@ export const examples = [
       "Install lucide-react as a direct dependency for the reset icon. Choose a reply, then confirm it, fill the spot or simulate an error. Reset offer cancels the pending reply.",
     api: {
       Button:
-        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
+        'Accepts native button props. The defaults are type="button" and variant="secondary". Other variants are primary, quiet, danger and ink. Set size="big" for the main action of a block and wide to fill its width. Set blocked to the reason it cannot be used: it keeps its label and focus, and a press says the reason. When a type="button" action disables itself, set aria-disabled="true" and omit onClick to keep focus.',
       IconButton: "Add a label to Button props and mark the icon decorative.",
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",
@@ -19,6 +19,7 @@ export const examples = [
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },
     types: {
+      Blockable: "Adds blocked, the reason a control cannot be used now.",
       Tone: "Use neutral, success, warning or error. Reserve success for completed work.",
     },
   },
@@ -107,6 +108,28 @@ export const examples = [
         "Use label and native search props. The clear button and Escape clear the text, call onChange and keep focus in the field.",
       Toggle:
         "Pass a stable label as children. Use pressed or defaultPressed and onPressedChange for an independent on or off action.",
+    },
+  },
+  {
+    id: "game-filters",
+    title: "Game filters",
+    file: "GameFilters.tsx",
+    usage:
+      "Arrow keys move between the chips and Space presses one. Any number can be on.",
+    api: {
+      Chips:
+        "Pass label, options, an array as value and onChange. The callback returns the chosen values in the order of the options. Set single for one at most. Each option takes a value, a label and an optional decorative sign.",
+    },
+  },
+  {
+    id: "jersey-number",
+    title: "Jersey number",
+    file: "JerseyNumber.tsx",
+    usage:
+      "Press the digits, or focus the pad and type. Escape clears the number.",
+    api: {
+      Keypad:
+        "Pass label, value, onChange and length, the most digits it takes. The value is text, so 0 and 00 differ. A digit after the last one begins a new number. Show the value beside the pad.",
     },
   },
 ] as const satisfies readonly Example[];

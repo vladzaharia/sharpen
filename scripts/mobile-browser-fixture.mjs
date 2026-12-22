@@ -263,7 +263,7 @@ export async function assertPickerInsets(dialog) {
     const rect = (selector) =>
       panel.querySelector(selector).getBoundingClientRect();
     const heading = (
-      panel.querySelector(".choice-heading .ui-segments") ??
+      panel.querySelector(".choice-heading .ui-slab") ??
       panel.querySelector(".choice-heading")
     ).getBoundingClientRect();
     const actions = rect(".theme-actions");

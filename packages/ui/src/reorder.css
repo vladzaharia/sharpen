@@ -1,0 +1,88 @@
+@layer parts {
+  .ui-reorder {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ui-reorder__row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px 12px;
+    min-inline-size: 0;
+    min-block-size: 56px;
+    border-block-start: 1px solid var(--rule);
+  }
+  .ui-reorder__row:where([data-paint] *) {
+    border-block-start-color: var(--off);
+  }
+  .ui-reorder__row:first-child {
+    border-block-start-color: transparent;
+  }
+  .ui-reorder[data-carries] > .ui-reorder__row:not([data-held]) {
+    transition: translate var(--time-reorder, 380ms) var(--spring-settle);
+  }
+  .ui-reorder__row[data-held] {
+    z-index: 1;
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--snow);
+  }
+  /* A phone keeps its outer 24 pixels, so a handle does not begin in them. */
+  .ui-reorder__grip {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 44px;
+    min-block-size: max(44px, var(--control-height));
+    margin-inline-start: max(0px, 24px - var(--pad));
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--dim);
+    cursor: grab;
+    outline-offset: -2px;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .ui-reorder__grip > svg {
+    inline-size: 22px;
+    block-size: 22px;
+    stroke-width: 2.4;
+  }
+  .ui-reorder__grip:disabled,
+  .ui-reorder__row:only-child > .ui-reorder__grip {
+    cursor: not-allowed;
+    touch-action: auto;
+  }
+  .ui-reorder__row[data-held] > .ui-reorder__grip {
+    color: var(--snow);
+    cursor: grabbing;
+  }
+  .ui-reorder__item {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    padding-block: 8px;
+    overflow-wrap: anywhere;
+  }
+  .ui-reorder__item > b {
+    font-weight: 700;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-reorder[data-carries] > .ui-reorder__row:not([data-held]) {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-reorder__row[data-held] {
+      outline: 2px solid Highlight;
+    }
+  }
+}

@@ -2,6 +2,38 @@ import type { Example } from "../catalog";
 
 export const examples = [
   {
+    id: "game-actions",
+    title: "Game actions",
+    file: "GameActions.tsx",
+    usage:
+      "Install lucide-react as a direct dependency for the icons. Press Running late, then choose the minutes. Calling is blocked and says why.",
+    api: {
+      Actions:
+        "Holds up to four quiet actions beside the main one. Native div props apply.",
+      Action:
+        "Pass a decorative sign and the word as children, with native button props. Set href for a link, or blocked to the reason it cannot be used.",
+      LatePick:
+        "Pass value and onChange. The value is 0 for on time, 5, 10, 15, 20 or 30 minutes, where 30 stands for half an hour or more. Use null before an answer. Optional props are label, pending and blocked.",
+    },
+    types: { LateMinutes: "One of 0, 5, 10, 15, 20 and 30." },
+  },
+  {
+    id: "final-score",
+    title: "Final score",
+    file: "FinalScore.tsx",
+    usage:
+      "Press plus, type a number or turn the wheel over a focused digit. The first goal lights both sides. Save the score to see who won.",
+    api: {
+      ScoreEntry:
+        "Pass home, away, value and onChange. A value of null leaves the digits unlit. Set readOnly once the score stands: the winner grows. Set --tall in CSS for another height and ref for the element.",
+    },
+    types: {
+      Score: "The goals of home and away, from 0 to 99.",
+      ScoreTeam:
+        "A CrestTeam with paint: a named color, or team as a hex color with an optional second color for the text on it.",
+    },
+  },
+  {
     id: "rink-directory",
     title: "Locker assignments",
     file: "RinkDirectory.tsx",

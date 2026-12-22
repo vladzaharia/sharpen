@@ -6,10 +6,12 @@ export const examples = [
     title: "Game reply",
     file: "GameReply.tsx",
     usage:
-      "Arrow keys change the selected reply. During a save, pass the last confirmed value and mark the new choice pending.",
+      "Arrow keys move between the replies and a press sends one. During a save, pass the last confirmed value and mark the new reply pending.",
     api: {
+      Choice:
+        "Pass label, value, onChange and two to five options. Add answer for a reply in green, amber and white, where arrow keys only move the focus. Without it the options are radio buttons. Set pending to the pressed value until it is confirmed. Set blocked to the reason it cannot change.",
       AnswerControl:
-        "Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
+        "The former reply control, drawn by Choice. Its arrow keys change the reply. Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
       HeadcountBar:
         "Show the available reply totals in counts. Set roll to animate a changed total in place.",
       CapacityTicks:
@@ -20,6 +22,8 @@ export const examples = [
     types: {
       Headcount:
         "Supply in, maybe, out and noReply. Include waitlist only when you have the count, even if it is zero.",
+      ChoiceItem:
+        "Each option has a value, a label and an optional decorative sign.",
       AnswerOption:
         "Each choice has a string value and label. Keep values unique within the group.",
     },

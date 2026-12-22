@@ -17,7 +17,7 @@ Find a component in the directory or the package’s `llms.txt`. Open Source and
 
 - Use the public exports and their TypeScript declarations. Keep shared behavior in the component. Keep network requests and application state in the caller.
 - Give each action a clear label. Supply `label` to `IconButton` and mark its icon decorative. Keep the action’s name while it is disabled.
-- Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed `AnswerControl` value separate from a pending answer.
+- Use `Form` with a `Field` around each native control. Use `Options` for a native select and `SelectField` for custom option content. Keep the last confirmed value of a `Choice` separate from a pending one. Give a control that cannot be used now its reason in `blocked`.
 - Show failures with a recovery action. Reuse a toast scope for a request and its retry. Preserve focus on dismissal and put the safe action first in destructive confirmations.
 - Keep jersey numbers as strings so `0` and `00` stay distinct. Pass a six-digit hex color to `palette` and apply the whole returned set of properties to the document root so portalled overlays inherit the same palette.
 - Attach `useChangeMotion` to the changed detail. Keep controls stationary and respect reduced motion and forced colors.

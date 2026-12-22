@@ -66,7 +66,44 @@ async function exportLine(page) {
   });
 }
 
+async function gameActions(page) {
+  const root = example(page, "game-actions");
+  await button(root, "Running late").press("Enter");
+  const late = root.getByRole("group", { name: "Minutes late" });
+  const ten = button(late, "10 minutes");
+  await button(late, "On time").press("ArrowRight");
+  await focused(page, button(late, "5 minutes"));
+  await page.keyboard.press("ArrowRight");
+  await focused(page, ten);
+  assert.equal(await ten.getAttribute("aria-pressed"), "false");
+  await page.keyboard.press("Enter");
+  assert.equal(await ten.getAttribute("aria-pressed"), "true");
+  const call = button(root, "Call");
+  await call.press("Enter");
+  await focused(page, call);
+  await page
+    .getByRole("dialog")
+    .filter({ hasText: "Calling needs a signal" })
+    .waitFor();
+}
+
+async function finalScore(page) {
+  const root = example(page, "final-score");
+  await button(root, "Ice Owls, one more").press("Enter");
+  await root.getByRole("textbox", { name: "Northshore, goals" }).fill("3");
+  await root
+    .getByRole("group", { name: "Ice Owls 1, Northshore 3", exact: true })
+    .waitFor();
+  await button(root, "Save score").press("Enter");
+  await root
+    .getByRole("img", { name: "Ice Owls 1, Northshore 3", exact: true })
+    .waitFor();
+  await checkLayout(page);
+}
+
 export async function check({ page }) {
+  await gameActions(page);
+  await finalScore(page);
   await rooms(page);
   await exportLine(page);
 }

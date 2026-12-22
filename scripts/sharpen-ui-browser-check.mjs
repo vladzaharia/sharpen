@@ -378,7 +378,7 @@ async function checkMissingScripts(page) {
   reader.on("pageerror", (error) => errors.push(error.message));
   const example = reader.locator(".kit-example:has(#game-reply)");
   const enabled = reader.locator("#ui-examples fieldset:enabled");
-  const reply = example.getByRole("radio", { name: "In", exact: true });
+  const reply = example.getByRole("button", { name: "In", exact: true });
   try {
     for (const [missing, available] of [
       [runtime, article],
@@ -395,11 +395,11 @@ async function checkMissingScripts(page) {
       await example.locator("summary").press("Enter");
       const source = example.locator("#code-game-reply");
       assert(await source.isVisible());
-      assert.match(await source.textContent(), /<AnswerControl/);
-      await example.locator('.kit-names a[href="#AnswerControl"]').click();
-      await example.locator("h2#AnswerControl:target").waitFor();
+      assert.match(await source.textContent(), /<Choice/);
+      await example.locator('.kit-names a[href="#Choice"]').click();
+      await example.locator("h2#Choice:target").waitFor();
       await example
-        .getByText("AnswerControl", { exact: true })
+        .getByText("Choice", { exact: true })
         .and(example.locator("dt"))
         .waitFor();
       assert(await source.isVisible());
@@ -408,6 +408,7 @@ async function checkMissingScripts(page) {
       await reader.reload();
       await example.locator("fieldset:enabled").waitFor();
       await reply.press("ArrowRight");
+      await reader.keyboard.press("Enter");
       await example.getByText("Maybe 1", { exact: true }).waitFor();
       assert.deepEqual(errors, []);
     }
@@ -500,7 +501,7 @@ async function checkDirectory(page) {
     assert.deepEqual(await links.allTextContents(), expected, term);
   }
   await input.fill("Game reply");
-  assert((await links.allTextContents()).includes("AnswerControl"));
+  assert((await links.allTextContents()).includes("Choice"));
   await input.fill("shot clock");
   await input.press("Enter");
   await focused(page, input);
@@ -515,7 +516,7 @@ async function checkDirectory(page) {
   await button(directory, "Clear").click();
   await focused(page, input);
   await input.fill("hockey");
-  assert((await links.allTextContents()).includes("AnswerControl"));
+  assert((await links.allTextContents()).includes("Choice"));
   const jump = page.locator(".guide-heading .jump:visible");
   if (await jump.count()) await jump.click();
   await page.locator('.toc a[href="#inputs"]').click();

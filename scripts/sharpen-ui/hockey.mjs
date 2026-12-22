@@ -27,9 +27,11 @@ async function checkHeadcount(items) {
 }
 
 export async function checkReply(group, level) {
-  const reply = group.getByRole("radiogroup", { name: "Your reply" });
-  const input = reply.getByRole("radio", { name: "In", exact: true });
-  assert(await input.isChecked());
+  const reply = group.getByRole("group", { name: "Your reply" });
+  const input = reply.getByRole("button", { name: "In", exact: true });
+  const holds = (button) =>
+    button.and(group.locator('[aria-pressed="true"]')).waitFor();
+  await holds(input);
   assert(
     await group.getByRole("heading", { level, name: /\S/ }).isVisible(),
     `Game reply needs a level ${level} heading`,
@@ -38,19 +40,26 @@ export async function checkReply(group, level) {
   assert.equal(await taken.count(), 14);
   const counts = group.locator(".nr-headcount li");
   await checkHeadcount(counts);
-  const maybe = reply.getByRole("radio", { name: "Maybe" });
+  const maybe = reply.getByRole("button", { name: "Maybe" });
   await checkInterruptedTransitions(maybe, [
     "background-color",
-    "stroke-dashoffset",
+    "color",
+    "color",
+    "translate",
   ]);
-  assert(await maybe.isChecked());
+  await holds(maybe);
   assert.equal(await taken.count(), 13);
+  // An arrow key only moves the focus.
   await maybe.press("ArrowLeft");
-  assert(await input.isChecked());
+  await focused(group.page(), input);
+  await holds(maybe);
+  await input.press("Enter");
+  await holds(input);
   assert.equal(await taken.count(), 14);
   await input.press("ArrowRight");
+  await maybe.press("Space");
   await focused(group.page(), maybe);
-  assert(await maybe.isChecked());
+  await holds(maybe);
   assert.deepEqual(await counts.allTextContents(), [
     "In 13",
     "Maybe 1",
@@ -60,7 +69,7 @@ export async function checkReply(group, level) {
   await checkHeadcount(counts);
   assert.equal(await taken.count(), 13);
   await reply.getByText("In", { exact: true }).click();
-  assert(await input.isChecked());
+  await holds(input);
   assert.equal(await taken.count(), 14);
 }
 

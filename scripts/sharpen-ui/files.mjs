@@ -55,15 +55,15 @@ async function checkPhoto(page) {
 
 async function checkOrder(page) {
   const order = demo(page, "practice-order");
-  const names = () =>
-    order.locator(".ui-sort-grip > span:last-child").allTextContents();
+  const names = () => order.locator(".ui-reorder__item").allTextContents();
   const first = await names();
+  const second = [first[1], first[0], ...first.slice(2)];
+  const grip = button(order, "Move Tight turns, arrow keys");
   const up = button(order, "Move Tight turns up");
-  const down = button(order, "Move Tight turns down");
   assert(await up.isDisabled());
-  await down.press("Enter");
-  await focused(page, down);
-  assert.deepEqual(await names(), [first[1], first[0], ...first.slice(2)]);
+  await grip.press("ArrowDown");
+  await focused(page, grip);
+  assert.deepEqual(await names(), second);
   assert.equal(
     await order.getByRole("status").textContent(),
     "Tight turns moved to 2 of 4.",
@@ -79,19 +79,19 @@ async function checkOrder(page) {
       .evaluate((row) =>
         row.scrollIntoView({ block: "center", behavior: "instant" }),
       );
-    const grip = await order.locator(".ui-sort-grip").first().boundingBox();
+    await page.waitForFunction(
+      () => !document.querySelector(".ui-reorder__row[data-held]"),
+    );
+    const from = await grip.boundingBox();
     const target = await rows.nth(1).boundingBox();
-    const x = grip.x + grip.width / 2;
-    await page.mouse.move(x, grip.y + grip.height / 2);
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(x, target.y + target.height * 0.75, { steps: 5 });
-    await order.locator('[data-insert="after"]').waitFor();
+    await order.locator("[data-carries]").waitFor();
     if (cancel) await page.keyboard.press("Escape");
     await page.mouse.up();
-    assert.deepEqual(
-      await names(),
-      cancel ? first : [first[1], first[0], ...first.slice(2)],
-    );
+    assert.deepEqual(await names(), cancel ? first : second);
   }
 }
 

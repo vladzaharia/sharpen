@@ -615,9 +615,6 @@ h1 em {
   }
 }
 @container answer (inline-size < 15.6rem) {
-  .answer-control__segment {
-    flex-basis: 100%;
-  }
   .reply-heading {
     display: grid;
     gap: 2px;
@@ -1021,11 +1018,6 @@ footer a:hover {
 }
 .app {
   overflow: clip;
-}
-.channel .answer-control__segment {
-  --check-gap: 0.25rem;
-  --check-size: 1.08em;
-  padding-inline: 2px;
 }
 .shot.phone:not(.short) .screen-frame img.dim {
   position: absolute;
@@ -1756,16 +1748,6 @@ footer a:hover {
     inline-size: 1px;
     clip-path: inset(50%);
     overflow: hidden;
-  }
-}
-@container story (inline-size < 19rem) {
-  .channel .answer-control__segment {
-    --check-gap: 0.15rem;
-    font-size: 0.89rem;
-    --check-size: 1em;
-  }
-  .channel .answer-control {
-    padding: 3px;
   }
 }
 @container story (inline-size < 16rem) {

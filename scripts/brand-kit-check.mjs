@@ -488,14 +488,14 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .answer-control__segment",
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .ui-slab__option",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
           `${el.className} overflows its column by ${el.scrollWidth - el.clientWidth}px`,
         );
     }
-    for (const el of all(".rink-slot:is(button), .answer-control__segment")) {
+    for (const el of all(".rink-slot:is(button), .ui-slab__option")) {
       const { width, height } = el.getBoundingClientRect();
       if (width < 44 || height < 44)
         problems.push(`${el.className} too small at ${width}x${height}`);
