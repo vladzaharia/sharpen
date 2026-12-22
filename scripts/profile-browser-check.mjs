@@ -4770,6 +4770,8 @@ try {
     assert.equal(resulted.goalsFor, "2");
     assert.equal(resulted.goalsAgainst, "1");
     // The league's own result lists the MVP and the sheet's goals, with nothing to enter.
+    // Closing the dialog is a step back through history, which would cancel a goto begun before it lands.
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/games/g-old?guild=${guildId}`);
     await page.getByText("MVP Jane Doe", { exact: true }).waitFor();
     await page.getByRole("heading", { name: "Goals", exact: true }).waitFor();
@@ -5213,6 +5215,7 @@ try {
       resetMessages.getByRole("button", { name: "Use defaults" }).click(),
     );
     assert.equal(usedDefaults.useDefaults, true);
+    await page.waitForFunction(() => !history.state?.layers);
     await page.goto(`${origin}/settings/offers?guild=${guildId}`);
     await page.getByRole("heading", { name: "Offers", exact: true }).waitFor();
     await screenshot("settings-offers");
@@ -5402,8 +5405,10 @@ try {
 
     async function chooseSession(eventId) {
       const title = upcoming.find((event) => event.id === eventId).description;
-      const nav = page.getByRole("navigation", { name: "Grind", exact: true });
-      await nav.waitFor();
+      // The frame's places: a bar on a phone, a column on a wide screen.
+      await page
+        .getByRole("navigation", { name: "Places", exact: true })
+        .waitFor();
       await page.getByRole("heading", { level: 1 }).first().waitFor();
       const session = page.getByRole("button", {
         name: "Session actions",
@@ -5688,18 +5693,32 @@ try {
     await chooseRun("Event", friday, "Start camera", "scan-start-event");
     await page.waitForFunction(
       () =>
-        document.querySelector(".app video")?.srcObject &&
+        document.querySelector(".grind-camera video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
-    await assertAppHeader(page, headerTeam);
+    // On the bench the header names the session, which also changes it.
+    await assertAppHeader(page, { name: "Friday game" });
     await screenshot("scanner-camera");
+    // The camera fills all that the frame leaves it: under the header, over the
+    // bar on a phone and beside the places on a wide screen.
+    const masthead = await page.getByRole("banner").boundingBox();
+    const places = await page
+      .getByRole("navigation", { name: "Places" })
+      .boundingBox();
+    const beside = places.width < width;
+    const left = beside ? places.x + places.width : 0;
     assert.deepEqual(
-      await page.locator(".app video").evaluate((video) => {
+      await page.locator(".grind-camera video").evaluate((video) => {
         const box = video.getBoundingClientRect();
-        return [box.width, box.height];
+        return [box.x, box.y, box.width, box.height];
       }),
-      [width, height],
+      [
+        left,
+        masthead.height,
+        width - left,
+        (beside ? height : places.y) - masthead.height,
+      ],
     );
     await page.evaluate((code) => {
       window.testQr = code;
@@ -5709,7 +5728,7 @@ try {
     await review.getByRole("button", { name: "Close", exact: true }).click();
     await page.waitForFunction(
       () =>
-        document.querySelector(".app video")?.srcObject &&
+        document.querySelector(".grind-camera video")?.srcObject &&
         document.querySelector(".scanner-status[role=status]")?.textContent ===
           "",
     );
@@ -6358,10 +6377,12 @@ try {
         path === "/games/g-next"
           ? page.getByRole("heading", {
               name: "Ice Owls vs Fog Hawks",
-              level: 1,
+              level: 2,
               exact: true,
             })
-          : page.getByRole("heading", { name: "Games", level: 2, exact: true });
+          : page
+              .getByRole("main")
+              .getByRole("heading", { name: "Games", level: 2, exact: true });
       await destination.waitFor();
     }
     const officeGame = new URL(
@@ -6376,10 +6397,11 @@ try {
         url.searchParams.get("tab") === "lineup",
     );
     await page
-      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 1 })
+      .getByRole("heading", { name: "Ice Owls vs Fog Hawks", level: 2 })
       .waitFor();
     await page.goBack();
     await page
+      .getByRole("main")
       .getByRole("heading", { name: "Games", level: 2, exact: true })
       .waitFor();
     await screenshot("captain-gameday");

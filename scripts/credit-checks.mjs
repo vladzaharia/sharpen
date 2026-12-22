@@ -265,9 +265,7 @@ export async function checkGrants(page, origin, guild, path) {
   });
   const button = (name) => page.getByRole("button", { name, exact: true });
   await button("Server actions").click();
-  await page
-    .getByRole("menuitem", { name: "Extra Usage", exact: true })
-    .click();
+  await page.getByRole("menuitem", { name: "Credits", exact: true }).click();
   await page.getByText("$14.224001", { exact: true }).waitFor();
   const total = page.getByText("Recorded total", { exact: true });
   await total.waitFor();

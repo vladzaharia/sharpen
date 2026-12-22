@@ -7,9 +7,9 @@ import { ChevronLeft } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DescriptionList, KeyValue } from "../packages/ui/src";
 import {
+  CREDITS_NAME,
   type CreditGrant,
   creditWords,
-  EXTRA_USAGE,
   MAX_GRANT,
 } from "../src/credits/catalog";
 import type { PlatformCredits } from "../src/credits/report";
@@ -254,7 +254,7 @@ export default function PlatformUsage({ guild }: { guild: string }) {
         >
           <ChevronLeft size={18} aria-hidden /> Server
         </a>
-        <PageHeading title={EXTRA_USAGE} />
+        <PageHeading title={CREDITS_NAME} />
       </div>
       <PrivateRead query={query}>
         {({ pages }) => {

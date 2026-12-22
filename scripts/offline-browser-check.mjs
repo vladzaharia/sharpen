@@ -58,12 +58,16 @@ const net = {
   api: null,
   overrides: new Map(),
   asked: [],
+  unanswered: new Set(),
 };
 
 function proxy(upstream) {
   const server = http.createServer(async (request, response) => {
     const path = new URL(request.url, "http://x").pathname;
     net.asked.push(path);
+    const waiting = { path };
+    net.unanswered.add(waiting);
+    response.once("close", () => net.unanswered.delete(waiting));
     if (net.down) return request.socket.destroy();
     if (net.hang?.(path, request)) return;
     if (net.held && request.headers.accept?.includes("text/html"))
@@ -137,10 +141,28 @@ const rendered = (page) =>
 async function until(page, check, argument) {
   const limit = Date.now() + 30_000;
   while (!(await page.evaluate(check, argument))) {
-    assert.ok(Date.now() < limit, `still waiting for ${check}`);
+    if (Date.now() >= limit)
+      assert.fail(
+        `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}, ${await workers(page)}`,
+      );
     await page.waitForTimeout(100);
   }
 }
+
+/** What the page's registration holds, for the message of a check that gave up. */
+const workers = (page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const { controller } = navigator.serviceWorker ?? {};
+    const states = ["installing", "waiting", "active"].map(
+      (place) => `${place}: ${registration?.[place]?.state ?? "none"}`,
+    );
+    return [
+      ...states,
+      `controller: ${controller?.state ?? "none"}`,
+      `caches: ${(await caches.keys()).join(" ") || "none"}`,
+    ].join(", ");
+  });
 
 async function visit(context, url) {
   const page = await context.newPage();
@@ -945,6 +967,62 @@ async function plantedFiles(browser) {
   await context.close();
 }
 
+/**
+ * The browser stops the old worker for the new one, and a request that arrives meanwhile starts it
+ * again. Chrome 160 then forgets that a new one waits, for as long as the page goes on asking.
+ */
+async function restartedWorker(browser) {
+  const { context, page, source, cache } = await installed(browser);
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration.update();
+    // One request after the other, from before the install ends to well after it.
+    for (let after = 0; after < 300; ) {
+      await (await fetch("/asset-guard.js")).text();
+      if (!registration.installing) after += 1;
+    }
+  });
+  await idle(page);
+  assert.ok(
+    (await cacheNames(page)).includes("sharpen-offline:player:v:next"),
+    "the new version was installed",
+  );
+  net.overrides.clear();
+  await context.close();
+}
+
+/** A new version waits while the old one saves pictures, so one that never arrives must not hold it. */
+async function stalledPicture(browser) {
+  let stalled;
+  net.hang = (path) => {
+    if (!path.startsWith("/rink-media/")) return false;
+    stalled ??= path;
+    return path === stalled;
+  };
+  const { context, page, source, cache } = await installed(browser);
+  const limit = Date.now() + 30_000;
+  while (!stalled) {
+    assert.ok(Date.now() < limit, "no rink picture was asked for");
+    await page.waitForTimeout(50);
+  }
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await update(page);
+  await until(page, async () =>
+    (await caches.keys()).includes("sharpen-offline:player:v:next"),
+  );
+  await idle(page);
+  net.hang = null;
+  net.overrides.clear();
+  await context.close();
+}
+
 const save = (page, name, key, body, headers) =>
   page.evaluate(
     async ([cache, at, text, sent]) =>
@@ -1318,6 +1396,8 @@ try {
       names,
       failedInstall,
       plantedFiles,
+      restartedWorker,
+      stalledPicture,
       changedCopies,
       wrongBytes,
       staleBrowserCache,

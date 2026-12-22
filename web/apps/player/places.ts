@@ -5,7 +5,7 @@ import {
   RULEBOOK,
   TRAINING_TITLES,
 } from "../../../src/copy";
-import { EXTRA_USAGE } from "../../../src/credits/catalog";
+import { CREDITS_NAME } from "../../../src/credits/catalog";
 import type { PlayerGameRow, PlayerHome } from "../../../src/player/views";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
@@ -297,7 +297,7 @@ export function stridePlaces(
     add(
       "settings",
       "icon:coins",
-      EXTRA_USAGE,
+      CREDITS_NAME,
       settings("extra-usage"),
       "credits rates activity",
     );

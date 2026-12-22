@@ -53,7 +53,7 @@ describe("Stride's places", () => {
   it("ends Hone+ with Credits, in place of the settings' entry", () => {
     const plus = Object.fromEntries(groups("plus"));
     expect(plus["Hone+"]?.at(-1)).toBe("Credits");
-    expect(plus.Settings).not.toContain("Extra Usage");
+    expect(plus.Settings).not.toContain("Credits");
     const credits = stridePlaces(everybody, "plus").find(
       ({ name }) => name === "Credits",
     );
@@ -61,7 +61,7 @@ describe("Stride's places", () => {
     expect(credits?.to).toContain("team=t1");
     const basic = Object.fromEntries(groups("basic"));
     expect(basic.Training).not.toContain("Credits");
-    expect(basic.Settings).toContain("Extra Usage");
+    expect(basic.Settings).toContain("Credits");
   });
 
   it("names neither before the team is known, and keeps the room in the bar", () => {

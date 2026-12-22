@@ -22,6 +22,7 @@ import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
 import { markSession, startsSession } from "./accounts/marker";
+import { afterPost } from "./accounts/moving";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
@@ -224,8 +225,8 @@ function marketingPage(
   return hashedPage(
     edition.html
       .replaceAll("{{install}}", install)
-      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
-      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
+      .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
     Boolean(preview),
@@ -1385,6 +1386,6 @@ export default {
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),
       );
-    return secured;
+    return afterPost(request, response, secured);
   },
 } satisfies ExportedHandler<Env>;
