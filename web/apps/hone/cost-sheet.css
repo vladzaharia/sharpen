@@ -89,48 +89,44 @@
     block-size: 20px;
   }
 
-  .hone-cost-sheet__desk,
+  /* A pane or sheet with no still: the price is its big thing. */
+  .hone-cost-sheet--desk .hone-cost-sheet__row {
+    padding-block-start: 8px;
+  }
+  .hone-cost-sheet--desk .hone-cost-sheet__cost > small {
+    margin-inline-start: 8px;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: 0;
+  }
+  .hone-cost-sheet--desk .hone-cost-sheet__then .crest {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .hone-cost-sheet--desk .hone-cost-sheet__then > small > svg {
+    color: var(--danger);
+  }
+
+  .hone-cost-sheet__desk-buttons,
   .hone-cost-sheet__line {
     --accent: var(--hone-accent);
     --on-accent: var(--ground);
   }
-  .hone-cost-sheet__desk {
+  .hone-cost-sheet__desk-buttons {
     --on: var(--accent);
     --on-ink: var(--on-accent);
-    position: relative;
-    isolation: isolate;
     display: grid;
-    gap: 14px;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
     inline-size: 100%;
   }
-  .hone-cost-sheet__desk .ui-cost,
   .hone-cost-sheet__line .ui-cost {
     gap: 6px 16px;
   }
-  .hone-cost-sheet__desk .ui-cost__left > .crest {
-    inline-size: 32px;
-    block-size: 32px;
-  }
-  .hone-cost-sheet__desk .ui-cost__left > span {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .hone-cost-sheet__desk small {
-    margin-inline-start: 4px;
-  }
-  .hone-cost-sheet__desk small,
   .hone-cost-sheet__line small {
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
   }
-  .hone-cost-sheet__desk-buttons {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .hone-cost-sheet__desk-short,
   .hone-cost-sheet__line-short {
     display: flex;
     align-items: center;
@@ -140,39 +136,11 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .hone-cost-sheet__desk-short > svg,
   .hone-cost-sheet__line-short > svg {
     flex: none;
     inline-size: 20px;
     block-size: 20px;
     color: var(--danger);
-  }
-  /* The edge above it is lit, as every trouble is, and climbs with the slope. */
-  .hone-cost-sheet__desk[data-short]::before,
-  .hone-cost-sheet__desk[data-short]::after {
-    position: absolute;
-    z-index: -1;
-    inset: calc(-10px - var(--rise)) calc(var(--layer-end) * -1) -16px
-      calc(var(--layer-start) * -1);
-    background: var(--ground);
-    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
-    pointer-events: none;
-    content: "";
-  }
-  .hone-cost-sheet__desk[data-short]::before {
-    z-index: 0;
-    inset-block-end: auto;
-    block-size: calc(var(--rise) + 5px);
-    background: var(--danger);
-    clip-path: polygon(0 calc(100% - 5px), 100% 0, 100% 5px, 0 100%);
-  }
-  .hone-cost-sheet__desk[data-short]:where([data-volume="calm"] *)::before {
-    inset-block-start: -10px;
-    block-size: 3px;
-    clip-path: none;
-  }
-  .hone-cost-sheet__desk[data-short]:where([data-volume="calm"] *)::after {
-    content: none;
   }
   .hone-cost-sheet__line {
     display: grid;

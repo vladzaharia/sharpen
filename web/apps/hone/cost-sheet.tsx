@@ -237,77 +237,76 @@ function Fare(props: Shown) {
   );
 }
 
+/** No still to show here: the price is the big thing under the head. */
 function Desk(props: Shown) {
   const { title, fact, cost, short, account, refusal, busy } = props;
   return (
     <Task
       title={title}
       fact={fact}
-      paint="snow"
+      paint={short ? "trouble" : "snow"}
       busy={busy}
       onClose={props.onClose}
       footer={
-        <div
-          className="hone-cost-sheet__desk"
-          data-short={short > 0 || undefined}
-        >
-          {short > 0 && (
-            <p className="hone-cost-sheet__desk-short" role="alert">
-              <CircleAlert aria-hidden="true" />
-              {plural(short, "credit")} short
-            </p>
-          )}
-          <Cost
-            price={
-              <>
-                <Roll value={cost} />
-                <small> {cost === 1 ? "credit" : "credits"}</small>
-              </>
-            }
-            left={
-              <>
-                {props.payer === "team" && props.club ? (
-                  <Crest team={props.club} size={32} decorative />
-                ) : props.payer === "player" ? (
-                  <Wallet aria-hidden="true" />
-                ) : null}
-                {account ? (
-                  <span>
-                    <Left {...props} />
-                  </span>
-                ) : (
-                  props.payer === "team" && (
-                    <span>{props.club?.name ?? "Team credits"}</span>
-                  )
-                )}
-              </>
-            }
-          />
-          <div className="hone-cost-sheet__desk-buttons">
-            <Button size="big" onClick={props.onClose} disabled={busy}>
-              {refusal ? "Close" : "Cancel"}
+        <div className="hone-cost-sheet__desk-buttons">
+          <Button size="big" onClick={props.onClose} disabled={busy}>
+            {refusal ? "Close" : "Cancel"}
+          </Button>
+          {short > 0 && props.credits ? (
+            <Button size="big" variant="primary" onClick={props.credits}>
+              <Coins aria-hidden="true" />
+              Credits
             </Button>
-            {short > 0 && props.credits ? (
-              <Button size="big" variant="primary" onClick={props.credits}>
-                <Coins aria-hidden="true" />
-                Credits
-              </Button>
-            ) : (
-              <Button
-                size="big"
-                variant="primary"
-                disabled={busy || short > 0 || !!refusal}
-                onClick={props.onConfirm}
-              >
-                {props.action}
-              </Button>
-            )}
-          </div>
+          ) : (
+            <Button
+              size="big"
+              variant="primary"
+              disabled={busy || short > 0 || !!refusal}
+              onClick={props.onConfirm}
+            >
+              {props.action}
+            </Button>
+          )}
         </div>
       }
     >
-      {props.children}
-      {refusal && <Notice tone="error">{refusal}</Notice>}
+      <div
+        className="hone-cost-sheet hone-cost-sheet--desk"
+        data-short={short > 0 || undefined}
+      >
+        <div className="hone-cost-sheet__row">
+          <span className="hone-cost-sheet__cost">
+            <Roll value={cost} />
+            <small> {cost === 1 ? "credit" : "credits"}</small>
+          </span>
+          <span className="hone-cost-sheet__then">
+            <span>
+              {props.payer === "team" && props.club ? (
+                <Crest team={props.club} size={32} decorative />
+              ) : props.payer === "player" ? (
+                <Wallet aria-hidden="true" />
+              ) : null}
+              {account ? (
+                <span>
+                  <Left {...props} />
+                </span>
+              ) : (
+                props.payer === "team" && (
+                  <span>{props.club?.name ?? "Team credits"}</span>
+                )
+              )}
+            </span>
+            {short > 0 && (
+              <small role="alert">
+                <CircleAlert aria-hidden="true" />
+                {plural(short, "credit")} short
+              </small>
+            )}
+          </span>
+        </div>
+        {props.children}
+        {refusal && <Notice tone="error">{refusal}</Notice>}
+      </div>
     </Task>
   );
 }
