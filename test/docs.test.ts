@@ -19,7 +19,6 @@ import { TOURS } from "../src/core/tours";
 import { authUrl, hostRole, publicUrl } from "../src/hosts";
 import messages from "../web/docs/discord-examples.json" with { type: "json" };
 import docs from "../web/generated/docs.json";
-import { image, photos } from "../web/site/ice/photos";
 import studies from "../web/site/page.html?raw";
 import { outbound } from "./setup";
 
@@ -391,7 +390,7 @@ describe("the guides under /docs", () => {
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
-  it("serves exactly the screenshots used by the guides and homepage", () => {
+  it("serves exactly the screenshots used by the guides", () => {
     const shown = new Set(
       [studies, ...Object.values(pages)].flatMap((html) =>
         [...html.matchAll(/(?:src|href)="(\/docs\/img\/[^"]+)"/g)].map(
@@ -399,13 +398,6 @@ describe("the guides under /docs", () => {
         ),
       ),
     );
-    // Some shots appear only after changing tabs or widening the window.
-    for (const gallery of Object.values(photos)) {
-      for (const [, phone, wide] of gallery) {
-        shown.add(image(phone));
-        if (wide) shown.add(image(wide));
-      }
-    }
     expect(shown).toEqual(images);
   });
 
