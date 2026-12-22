@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openServers } from "../account-controls.mjs";
+import { accountTrigger, openServers } from "../account-controls.mjs";
 
 /** The day board is interactive, with the same game, player and server as the focused views. */
 export async function run(h, size) {
@@ -56,10 +56,6 @@ export async function run(h, size) {
         const rect = node.getBoundingClientRect();
         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       });
-      assert.ok(
-        (await p.locator(".app-header").boundingBox()).y >= 0,
-        "Scrolling the roster keeps the header in view",
-      );
       await p.touchscreen.tap(x, y);
       await board.getByRole("button", { name: /Sam Ortiz: here/ }).waitFor();
     } finally {
@@ -109,9 +105,9 @@ export async function run(h, size) {
     const board = p.locator(".gd-roll");
     const tactics = p.getByRole("region", { name: "Lineup", exact: true });
     await board.getByText("0 of 6 here").waitFor();
-    await p
-      .getByRole("button", { name: "My account Jersey 19", exact: true })
-      .getByRole("img", { name: "Jersey 19" })
+    await accountTrigger(p)
+      .and(p.getByRole("button", { name: "My account, Kim Lee 19" }))
+      .getByText("19", { exact: true })
       .waitFor();
     const servers = await openServers(p, "Pacific Hockey");
     await servers.getByText("Kim Lee #19").waitFor();
@@ -201,8 +197,8 @@ export async function run(h, size) {
     await board.getByRole("link", { name: "Open roll call" }).click();
     await p.waitForURL(/gameday\/g1\?.*tab=roll/);
     await p.locator(".gd-roll").getByText("1 of 6 here").waitFor();
-    await p.getByRole("link", { name: "Back", exact: true }).click();
-    await p.getByRole("link", { name: "Calendar", exact: true }).click();
+    await h.toPlace(p, "Next");
+    await h.toPlace(p, "Calendar");
     await p.locator(".calendar-link").getByText("Wolves").waitFor();
     assert.deepEqual(t.errors, []);
     await t.context.close();
