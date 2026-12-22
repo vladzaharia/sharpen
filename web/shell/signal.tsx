@@ -67,7 +67,8 @@ export function SignalStrip({
       gone = true;
       clearTimeout(timer);
       // Gone again while it left: back in its place.
-      leaving?.cancel();
+      if (leaving)
+        for (const run of root.current?.getAnimations() ?? []) run.cancel();
     };
   }, [on, shown, sent]);
 
