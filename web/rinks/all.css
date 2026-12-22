@@ -75,6 +75,11 @@
   .rinks-all__none > p {
     margin: 0;
   }
+  .rinks-all__photo {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
   .rinks-all__credit {
     display: inline-flex;
     align-items: center;
