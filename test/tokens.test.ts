@@ -82,6 +82,20 @@ describe("the volume of a page", () => {
     expect(volumeOf("dashboard", "/teams")).toBe("calm");
   });
 
+  it("is loud for a trip, which keeps the address of a setting", () => {
+    const { settings } = playerPaths;
+    expect(volumeOf("player", settings, "?preference=trips&trip=a")).toBe(
+      "loud",
+    );
+    expect(volumeOf("player", settings, "?preference=trips.drive")).toBe(
+      "loud",
+    );
+    expect(volumeOf("player", settings, "?preference=calendar")).toBe("calm");
+    expect(volumeOf("dashboard", "/settings", "?preference=trips")).toBe(
+      "calm",
+    );
+  });
+
   it("is calm for setup, platform and settings in every app", () => {
     expect(volumeOf("player", playerPaths.settings)).toBe("calm");
     for (const app of Object.keys(APP_NAMES) as AppId[])

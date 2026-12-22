@@ -411,9 +411,11 @@ router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
   overlayStep = staysOnPage(fromLocation, toLocation);
 });
 
-router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
-  followVolume(toLocation.pathname);
-});
+// The second is for a page that changes its volume without a change of route.
+for (const moment of ["onBeforeRouteMount", "onResolved"] as const)
+  router.subscribe(moment, ({ toLocation }) => {
+    followVolume(toLocation.pathname, toLocation.searchStr);
+  });
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {
     syncProductHead(toLocation.pathname + toLocation.searchStr);

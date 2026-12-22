@@ -126,13 +126,17 @@ let previous: string[] = [];
 
 /** The attributes the Worker wrote, again: a page can come from a service
  * worker or change its app, its volume and its theme without a request. */
-function applyLook(look: Look, path = internalPath(new URL(location.href))) {
+function applyLook(
+  look: Look,
+  path = internalPath(new URL(location.href)),
+  search = location.search,
+) {
   const { app, choice, team } = look;
   shown = look;
   const root = document.documentElement;
   const { attributes, ground, darkFill } = pageLook(
     app,
-    volumeOf(app, path),
+    volumeOf(app, path, search),
     choice,
     team,
   );
@@ -173,8 +177,8 @@ function applyLook(look: Look, path = internalPath(new URL(location.href))) {
 }
 
 /** A place in the same app can speak more quietly, such as its settings. */
-export function followVolume(path: string) {
-  if (shown) applyLook(shown, path);
+export function followVolume(path: string, search: string) {
+  if (shown) applyLook(shown, path, search);
 }
 
 /** Clear team colors before a new workspace is checked. */
