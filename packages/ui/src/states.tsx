@@ -1,4 +1,4 @@
-import { CircleAlert, RotateCw, WifiOff } from "lucide-react";
+import { RotateCw, TriangleAlert, WifiOff } from "lucide-react";
 import { type ReactNode, useSyncExternalStore } from "react";
 import type { Tone } from "./badge.js";
 import { Button } from "./buttons.js";
@@ -32,8 +32,7 @@ export function Pending({ page }: { page?: boolean }) {
       aria-busy="true"
     >
       <span className="sr-only">Loading…</span>
-      {page && <span className="pending__title" aria-hidden="true" />}
-      {(page ? ["a", "b", "c"] : ["a"]).map((row) => (
+      {(page ? ["a", "b", "c", "d"] : ["a"]).map((row) => (
         <span className="pending__row" aria-hidden="true" key={row} />
       ))}
     </div>
@@ -79,7 +78,7 @@ export function Failure({
   );
   const message = online ? error.message : "No signal";
   useInlineFailure(error.message);
-  const Sign = online ? CircleAlert : WifiOff;
+  const Sign = online ? TriangleAlert : WifiOff;
   return (
     <div className="failure" role="alert" data-offline={!online || undefined}>
       <div className="failure__line">
@@ -92,8 +91,8 @@ export function Failure({
         </p>
         {action ??
           (retry && (
-            <Button onClick={retry}>
-              <RotateCw size={16} aria-hidden /> Retry
+            <Button variant="quiet" onClick={retry}>
+              Try again
             </Button>
           ))}
       </div>

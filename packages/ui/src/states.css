@@ -1,11 +1,10 @@
 @layer components {
   .empty {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
+    display: grid;
+    justify-items: start;
+    align-content: center;
     gap: 14px;
     min-block-size: var(--control-height);
-    padding-block: 0.25rem;
     color: var(--muted);
     font-weight: 600;
     overflow-wrap: anywhere;
@@ -14,14 +13,11 @@
     max-inline-size: 100%;
   }
   .empty > h3 {
-    flex-basis: 100%;
     margin: 0;
     color: var(--ink);
     font-size: var(--text-md);
   }
   .empty--poster {
-    flex-direction: column;
-    align-items: flex-start;
     padding-block: 32px;
   }
   .empty--poster > p,
@@ -30,24 +26,27 @@
     font-family: var(--font-display);
     font-stretch: 62%;
     font-weight: 900;
-    font-size: calc(var(--t-title, 1.75rem) * 2);
+    font-size: calc(var(--t-title, 1.75rem) * (1 + var(--lip, 1)));
     line-height: 0.95;
     text-wrap: balance;
   }
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
     container-type: inline-size;
-    inline-size: 100%;
-    max-inline-size: 40rem;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin-inline: calc(var(--bleed, 0px) * var(--lip, 1) * -1);
+    max-inline-size: 72rem;
   }
   .failure__line {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    min-block-size: var(--control-height);
-    margin-block: calc(100cqi * var(--tan, 0) + 4px) 12px;
-    padding: 4px 12px;
+    gap: 0 10px;
+    min-block-size: 44px;
+    margin-block: calc(100cqi * var(--tan, 0) + var(--lip, 1) * 4px) 12px;
+    padding-inline: calc(14px + var(--lip, 1) * 2px);
+    border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
     background: var(--surface);
     color: var(--ink);
     font-weight: 650;
@@ -62,7 +61,7 @@
     color: var(--warning);
   }
   .failure__line > p {
-    flex: 1 1 10rem;
+    flex: 1 1 8rem;
     min-inline-size: 0;
     overflow-wrap: anywhere;
   }
@@ -73,32 +72,68 @@
   }
   .failure .button {
     flex: none;
+    min-inline-size: 44px;
+    margin-inline: auto -12px;
+    padding-inline: 12px;
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
   }
+  @media (min-width: 48em) {
+    .failure__line > p {
+      flex: 0 1 auto;
+    }
+    .failure .button {
+      margin-inline-start: 0;
+    }
+  }
+  /* Ghosts stand where the rows will: a sign, a name, a rule under each. */
   .pending {
     display: grid;
-    gap: 8px;
     align-content: center;
     min-inline-size: min(100%, 8rem);
     min-block-size: var(--control-height);
   }
   .pending--page {
     align-content: start;
-    min-block-size: 16rem;
   }
-  .pending__title,
   .pending__row {
-    display: block;
-    block-size: 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .pending__row::after {
+    content: "";
+    block-size: 0.8em;
+    inline-size: min(40%, 14rem);
     border-radius: 2px;
     background: currentColor;
-    opacity: 0.14;
+    opacity: 0.28;
   }
-  .pending__title {
-    block-size: 32px;
-    inline-size: min(100%, 12rem);
+  .pending:not(.pending--page) > .pending__row::after {
+    inline-size: min(100%, 14rem);
   }
   .pending--page > .pending__row {
-    block-size: 56px;
+    min-block-size: 60px;
+    border-block-end: 1px solid var(--rule, var(--line));
+  }
+  .pending--page > .pending__row::before {
+    content: "";
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.28;
+  }
+  .pending--page > .pending__row:nth-child(3)::after {
+    inline-size: min(30%, 11rem);
+  }
+  .pending--page > .pending__row:nth-child(4)::after {
+    inline-size: min(24%, 9rem);
   }
   .in-flight {
     display: inline-flex;
@@ -110,28 +145,28 @@
   }
   .notice--success {
     color: var(--completed);
-    background: var(--tone-success);
   }
   .notice--warning,
   .warning {
     color: var(--warning);
+  }
+  .warning {
     background: var(--tone-warning);
   }
   .notice--error {
     color: var(--danger);
-    background: var(--tone-error);
   }
   .notice {
     display: block;
     min-block-size: 44px;
     padding: 0.7rem 0.8rem;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-    border-radius: var(--radius-control);
+    border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
     border-inline-start: 3px solid currentColor;
+    background: var(--surface);
+    font-weight: 650;
+    overflow-wrap: anywhere;
   }
   .notice--neutral {
-    background: var(--raised);
     border-inline-start-color: var(--line-strong);
   }
   .notice:has(> a) {
@@ -155,8 +190,8 @@
     }
   }
   @media (forced-colors: active) {
-    .pending__title,
-    .pending__row {
+    .pending__row::before,
+    .pending__row::after {
       forced-color-adjust: none;
       background: GrayText;
     }

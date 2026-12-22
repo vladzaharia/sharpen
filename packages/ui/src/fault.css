@@ -26,6 +26,10 @@
   .ui-fault[data-tone="success"]::before {
     background: var(--success);
   }
+  .ui-fault__sign {
+    color: var(--muted);
+    inline-size: 34px;
+  }
   .ui-fault__sign > svg {
     display: block;
     inline-size: 24px;
@@ -33,8 +37,8 @@
   }
   .ui-fault__what {
     display: grid;
-    flex: 1 1 10rem;
-    min-inline-size: 0;
+    min-inline-size: 9rem;
+    flex: 1 1 0;
   }
   .ui-fault__since {
     color: var(--muted);
@@ -43,7 +47,10 @@
   .ui-fault__do {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    justify-content: flex-end;
+    gap: 6px;
+    max-inline-size: 100%;
+    margin-inline-start: auto;
   }
   @media (forced-colors: active) {
     .ui-fault::before {

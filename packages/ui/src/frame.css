@@ -1,4 +1,7 @@
 @layer components {
+  .page-heading {
+    --band-side: 0px;
+  }
   .page-heading .actions {
     min-inline-size: 0;
     max-inline-size: 100%;
@@ -293,11 +296,12 @@
 }
 @layer parts {
   .ui-frame__page {
+    /* What a line that runs to the edge reaches over. */
+    --bleed: var(--pad, 16px);
     box-sizing: border-box;
     inline-size: 100%;
     min-inline-size: 0;
     max-inline-size: 48rem;
-    margin-inline: auto;
     padding: 10px var(--pad, 16px)
       calc(
         var(--nav, 0px) +
@@ -308,9 +312,6 @@
   }
   .ui-frame__page[data-wide] {
     max-inline-size: none;
-  }
-  .ui-frame__page > * + * {
-    margin-block-start: 26px;
   }
   @media (min-width: 48em) {
     .ui-frame__page {
