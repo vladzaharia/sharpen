@@ -18,7 +18,11 @@ function revealEditingField(field: Element) {
     field.scrollIntoView({ block: "center", inline: "nearest" });
     return;
   }
-  const layer = field.closest<HTMLElement>(".modal, .sheet");
+  const panel = field.closest<HTMLElement>(".modal, .sheet");
+  // The body scrolls under its head, or the whole panel where that is too little.
+  const layer = panel?.hasAttribute("data-unpinned")
+    ? panel
+    : (panel?.querySelector<HTMLElement>(":scope > .layer-body") ?? panel);
   if (!layer?.clientHeight) return;
   const box = field.getBoundingClientRect();
   const bounds = layer.getBoundingClientRect();

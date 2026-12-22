@@ -13,7 +13,7 @@ async function checkDialogs(page) {
   for (const [trigger, title, first] of [
     ["Edit note", "Edit note", note],
     ["Preview", "Ice Owls", page.getByRole("heading", { name: "Ice Owls" })],
-    ["Reset note", "Reset note?", button(page, "Cancel")],
+    ["Reset note", "Reset note?", button(page, "Keep note")],
   ]) {
     const control = button(page, trigger);
     await control.press("Enter");
@@ -75,6 +75,11 @@ async function checkDialogs(page) {
   await page
     .getByText("Bring light and dark jerseys.", { exact: true })
     .waitFor();
+  const undo = button(page, "Undo");
+  await undo.waitFor();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.getByText("Wear dark jerseys.", { exact: true }).waitFor();
+  await undo.waitFor({ state: "detached" });
 }
 
 async function checkMenu(page) {

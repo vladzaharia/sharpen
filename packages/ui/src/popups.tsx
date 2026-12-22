@@ -50,7 +50,7 @@ function arrive(popup: HTMLElement, anchor: Anchor) {
     popup,
     { opacity: 1, translate: "0 0" },
     {
-      from: { opacity: 0, translate: "0 -8px" },
+      from: { opacity: 0, translate: "0 -5px" },
       ms: 160,
     },
   );

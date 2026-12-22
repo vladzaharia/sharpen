@@ -1,5 +1,14 @@
-import { Button, ConfirmDialog, Field, Form, Modal, Sheet } from "@sharpen/ui";
-import { useId, useState } from "react";
+import {
+  Button,
+  ConfirmDialog,
+  clearToasts,
+  Field,
+  Form,
+  Modal,
+  Sheet,
+  toast,
+} from "@sharpen/ui";
+import { useEffect, useId, useState } from "react";
 
 const original = "Bring light and dark jerseys.";
 
@@ -8,6 +17,7 @@ export default function TeamNote() {
   const [note, setNote] = useState(original);
   const [layer, setLayer] = useState<"edit" | "preview" | "reset">();
   const close = () => setLayer(undefined);
+  useEffect(() => () => clearToasts("note"), []);
 
   return (
     <div className="stack">
@@ -44,7 +54,7 @@ export default function TeamNote() {
         </Modal>
       )}
       {layer === "preview" && (
-        <Sheet title="Ice Owls" onClose={close}>
+        <Sheet title="Ice Owls" paint="snow" fact="Tonight" onClose={close}>
           <p>{note}</p>
         </Sheet>
       )}
@@ -52,11 +62,16 @@ export default function TeamNote() {
         <ConfirmDialog
           title="Reset note?"
           confirm="Reset"
+          cancel="Keep note"
           tone="danger"
           onClose={close}
           onConfirm={() => {
             setNote(original);
             close();
+            toast("Note reset", "success", {
+              scope: "note",
+              undo: () => setNote(note),
+            });
           }}
         >
           Restore the original note for the Ice Owls.

@@ -1,4 +1,4 @@
-import { rememberPlace } from "./layer-stack.js";
+import { type Place, rememberPlace } from "./layer-stack.js";
 
 // WebKit exposes the guards as buttons so VoiceOver can follow focus.
 // Base UI sets their roles in a layout effect and provides no label prop.
@@ -61,7 +61,7 @@ export function trackLayerOpener() {
 }
 
 /** Where a layer that opens now gives focus back to. */
-export function layerOpener(): () => HTMLElement | undefined {
+export function layerOpener(): Place {
   return rememberPlace(
     typeof document === "undefined"
       ? null

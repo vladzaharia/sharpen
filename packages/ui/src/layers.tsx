@@ -435,8 +435,9 @@ function Layer({
             ref={attach}
             finalFocus={() => {
               const target = opener();
-              if (target) keepFocus(opener, target);
-              return target ?? true;
+              // Later than this, or it would take focus before it is given.
+              queueMicrotask(() => keepFocus(opener));
+              return target ?? false;
             }}
             className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}
             initialFocus={(type) =>
@@ -446,7 +447,11 @@ function Layer({
             {confirm ? (
               <header className="layer-heading">{heading}</header>
             ) : (
-              <header className="layer-heading" {...paintProps(paint)}>
+              <header
+                className="layer-heading"
+                data-edge=""
+                {...paintProps(paint)}
+              >
                 {sign && (
                   <span className="layer-sign" aria-hidden>
                     {sign}

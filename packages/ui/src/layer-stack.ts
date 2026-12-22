@@ -1,10 +1,14 @@
 import { type Motion, unseen, whileSeen } from "./motion.js";
 
+/** Finds an element again. With `near` also what now stands nearest to where it
+ * was, once it is gone. */
+export type Place = (near?: boolean) => HTMLElement | undefined;
+
 /** What opens over the page right now, lowest first. */
 const open: HTMLElement[] = [];
 const listeners = new Set<() => void>();
 /** Where focus goes from a layer that is gone. Kept after it closed: what opened from it may still ask. */
-const returns = new WeakMap<Element, () => HTMLElement | undefined>();
+const returns = new WeakMap<Element, Place>();
 
 export const topLayer = () => open.at(-1);
 /** A sheet or dialog came, left or changed its size. */
@@ -34,22 +38,22 @@ const usable = (node: HTMLElement) =>
   !node.matches(':disabled, [data-disabled], [aria-disabled="true"]') &&
   node.checkVisibility({ visibilityProperty: true });
 
-/** Remembers where an element stands. The answer finds it again or, once it is
- * gone, what now stands nearest to that place. */
-export function rememberPlace(node: Element | null) {
+/** Remembers where an element stands. */
+export function rememberPlace(node: Element | null): Place {
   const path: { parent: Element; index: number }[] = [];
   for (let at = node; at?.parentElement; at = at.parentElement)
     path.push({
       parent: at.parentElement,
       index: Array.prototype.indexOf.call(at.parentElement.children, at),
     });
-  return (): HTMLElement | undefined => {
+  return (near) => {
     if (!(node instanceof HTMLElement) || node === document.body)
       return undefined;
     if (usable(node)) return node;
     for (const { parent, index } of path) {
       const back = returns.get(parent);
-      if (back) return back();
+      if (back) return back(near);
+      if (!near) continue;
       if (!parent.isConnected || parent.closest("[inert]")) continue;
       if (parent.matches("main, body")) break;
       const after = [...parent.children].slice(index);
@@ -67,6 +71,7 @@ export function rememberPlace(node: Element | null) {
         if (found) return found;
       }
     }
+    if (!near) return undefined;
     const heading = document.querySelector<HTMLElement>("main h1, h1, main");
     if (!heading || !usable(heading)) return undefined;
     if (!heading.matches(FOCUSABLE)) heading.tabIndex = -1;
@@ -81,31 +86,39 @@ export function returnsTo(layer: Element, find: () => HTMLElement | undefined) {
 
 /** For so long after a layer closed, the page may still answer to it. */
 const SETTLING = 3000;
-/** Saving often takes the row away a moment after focus went back to it, or
- * holds its button until the answer is there. Focus was given to `given`. */
-export function keepFocus(
-  find: () => HTMLElement | undefined,
-  given: HTMLElement,
-) {
-  let at = given;
+/** For so long a page may give focus itself, because it knows better. */
+const CLAIM = 400;
+/** Saving often takes the row away a moment after its question closed, or holds
+ * its button until the answer is there. Focus follows, until the person does
+ * something else. */
+export function keepFocus(find: Place) {
   const layers = open.length;
-  const observer = new MutationObserver(() => {
-    const { activeElement } = document;
+  let near: HTMLElement | undefined;
+  let claim: ReturnType<typeof setTimeout> | undefined;
+  const look = () => {
     // Another layer has its own way to find its first control.
     if (open.length > layers) return stop();
-    if (activeElement !== document.body && activeElement !== at) return;
-    const next = find();
-    if (!next || next === activeElement) return;
-    at = next;
-    next.focus({ preventScroll: true });
-  });
+    const { activeElement } = document;
+    if (activeElement !== document.body && activeElement !== near) return;
+    const own = find();
+    if (own) own.focus({ preventScroll: true });
+    else if (activeElement === document.body)
+      claim ??= setTimeout(() => {
+        claim = undefined;
+        if (document.activeElement !== document.body) return;
+        near = find(true);
+        near?.focus({ preventScroll: true });
+      }, CLAIM);
+  };
+  const observer = new MutationObserver(look);
   const stop = () => {
     observer.disconnect();
-    clearTimeout(timer);
+    clearTimeout(claim);
+    clearTimeout(end);
     window.removeEventListener("pointerdown", stop, true);
     window.removeEventListener("keydown", stop, true);
   };
-  const timer = setTimeout(stop, SETTLING);
+  const end = setTimeout(stop, SETTLING);
   window.addEventListener("pointerdown", stop, true);
   window.addEventListener("keydown", stop, true);
   observer.observe(document.body, {
@@ -113,6 +126,7 @@ export function keepFocus(
     subtree: true,
     attributeFilter: ["disabled", "aria-disabled", "hidden", "inert"],
   });
+  look();
 }
 
 /**

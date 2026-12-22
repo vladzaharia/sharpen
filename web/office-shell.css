@@ -103,7 +103,7 @@
     container: office-menu / inline-size;
   }
   .office-menu .layer-body {
-    padding-block: var(--space-sm);
+    padding-block-end: var(--space-sm);
   }
   .office-popup {
     inline-size: min(19rem, var(--available-width));
