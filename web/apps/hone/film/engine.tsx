@@ -55,6 +55,16 @@ export default function FilmPicture({
       taken(side.current.querySelectorAll("canvas"));
   });
   const { id, start, end, camera } = film.source;
+  /** The goalie's clip that did not load. */
+  const [lost, setLost] = useState<string>();
+  const covered = useFilmValue(
+    film,
+    ({ seconds }) =>
+      !!net && seconds >= net.cut.start && seconds < net.cut.end,
+  );
+  // Without the goalie's picture for this second, the rink is there.
+  const alone =
+    net?.shows === "net" && !!clip && lost !== net.cut.id && covered;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -143,10 +153,7 @@ export default function FilmPicture({
         cued = true;
         deck.cue(start, end, at(seconds));
       },
-      near: (seconds) => {
-        const part = partAt(at(seconds));
-        return film.state.shown && !!part && part === partAt(drawn);
-      },
+      near: (seconds) => film.state.shown && deck.buffered(at(seconds)),
       speed: (rate) => deck.speed(rate),
     });
     return () => {
@@ -168,7 +175,7 @@ export default function FilmPicture({
       <div
         ref={side}
         className="hone-reel__side"
-        hidden={net?.shows === "net"}
+        hidden={alone}
       >
         <ReplaySurface
           {...view}
@@ -178,8 +185,14 @@ export default function FilmPicture({
         />
       </div>
       {net && clip && (
-        <div className="hone-reel__side" data-net="">
-          <Net film={film} cut={net.cut} load={clip} key={net.cut.id} />
+        <div className="hone-reel__side" data-net="" hidden={!covered}>
+          <Net
+            film={film}
+            cut={net.cut}
+            load={clip}
+            key={net.cut.id}
+            fail={() => setLost(net.cut.id)}
+          />
         </div>
       )}
     </>
@@ -190,10 +203,12 @@ function Net({
   film,
   cut,
   load,
+  fail,
 }: {
   film: Playhead;
   cut: NetCut;
   load: React.ComponentProps<typeof NetMovie>["load"];
+  fail: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   useFilmValue(film, ({ seconds }) => seconds);
@@ -212,7 +227,10 @@ function Net({
       state={film.state}
       rate={film.rate}
       small={false}
-      fail={() => setFailed(true)}
+      fail={() => {
+        setFailed(true);
+        fail();
+      }}
     />
   );
 }
