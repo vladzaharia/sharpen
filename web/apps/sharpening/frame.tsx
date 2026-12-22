@@ -28,7 +28,7 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { StaffAccount } from "../account-center";
 import { AppFrame, OldPage } from "../frame";
 import { SharpeningOff } from "./bench/off";
-import benchStyles from "./bench-view.css?url";
+import benchStyles from "./bench.css?url";
 import styles from "./grind.css?url";
 import { grindPlaces } from "./places";
 import { GrindPlans } from "./work-tours";
