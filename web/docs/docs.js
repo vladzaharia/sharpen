@@ -7,176 +7,222 @@
   motion();
   reduced.addEventListener("change", motion);
 
-  function navigation() {
-    const side = document.getElementById("drawer");
-    const search = side.querySelector("input");
-    const status = side.querySelector('[role="status"]');
-    const empty = side.querySelector(".no-guides");
-    const groups = [...side.querySelectorAll("[data-name]")];
-    for (const button of side.querySelectorAll("h2 button")) {
-      button.addEventListener("click", () =>
-        button.setAttribute(
-          "aria-expanded",
-          button.getAttribute("aria-expanded") !== "true",
-        ),
-      );
-    }
-    const normalize = (value) =>
-      value
-        .toLowerCase()
-        .replace(/[’']/g, "")
-        .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
-        .trim();
-    // A result is a real link to the documented API. Start with the rendered
-    // page URL so single-host previews and the public Guide behave alike.
-    const members = [...side.querySelectorAll("li[data-members]")].flatMap(
-      (item) =>
-        item.dataset.members.split(" ").map((entry) => {
-          const [name, alternatives = ""] = entry.split(":");
-          return { item, name, term: normalize(name), alternatives };
-        }),
-    );
-    let appliedQuery = "";
-    const filter = () => {
-      const query = normalize(search.value);
-      if (query === appliedQuery) return;
-      appliedQuery = query;
-      for (const result of side.querySelectorAll("[data-result]"))
-        result.remove();
-      const compact = query.replaceAll(" ", "");
-      const exact = members.some(({ term }) => term === compact);
-      for (const { item, name, term, alternatives } of members) {
-        if (
-          exact
-            ? term !== compact
-            : compact.length < 3 ||
-              !(term.includes(compact) || alternatives.includes(compact))
-        )
-          continue;
-        const result = document.createElement("li");
-        result.dataset.result = "";
-        const link = document.createElement("a");
-        link.href = item.querySelector("a").href;
-        link.hash = name;
-        link.textContent = name;
-        result.append(link);
-        item.parentNode.append(result);
-      }
-      let found = 0;
-      for (const group of groups) {
-        const matches = (link) =>
-          link.hasAttribute("data-result") ||
-          (!exact &&
-            normalize(
-              `${group.dataset.name} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
-            ).includes(query));
-        const button = group.querySelector("button");
-        if (!button) {
-          group.hidden = !matches(group);
-          if (!group.hidden) found++;
-          continue;
-        }
-        const items = [...group.querySelectorAll("li")];
-        for (const item of items) {
-          item.hidden = !matches(item);
-          if (!item.hidden) found++;
-        }
-        group.hidden = items.every((item) => item.hidden);
-        if (query) {
-          button.dataset.expanded ??= button.getAttribute("aria-expanded");
-          button.setAttribute("aria-expanded", "true");
-        } else if (button.dataset.expanded) {
-          button.setAttribute("aria-expanded", button.dataset.expanded);
-          delete button.dataset.expanded;
-        }
-      }
-      empty.hidden = found !== 0;
-      status.textContent = query
-        ? `${found} ${found === 1 ? "guide" : "guides"}`
-        : "";
-      side.scrollTop = 0;
-    };
-    search.addEventListener("input", filter);
-    empty.querySelector("button").addEventListener("click", () => {
-      search.value = "";
-      filter();
-      search.focus();
-    });
-    root.dataset.guides = "";
-    filter();
-    // Back and Forward can restore the field after DOMContentLoaded without an input event.
-    addEventListener("pageshow", filter);
+  const $ = (selector, within = document) => within.querySelector(selector);
+  const $$ = (selector, within = document) => [
+    ...within.querySelectorAll(selector),
+  ];
 
-    if (!("popover" in HTMLElement.prototype)) return;
-    root.dataset.popovers = "";
-    // The same links stay inline at larger sizes. Only compact menus enter the top layer.
-    for (const trigger of document.querySelectorAll(
-      ".top button.open, .guide-heading button.jump",
-    )) {
-      const menu = document.getElementById(
-        trigger.getAttribute("popovertarget"),
+  const normalize = (value) =>
+    value
+      .toLowerCase()
+      .replace(/[’']/g, "")
+      .replace(/[\s\p{Dash_Punctuation}]+/gu, " ")
+      .trim();
+
+  // Every guide is already a link in the list. A search shows the same links flat,
+  // each with its group. A result can also be an API, a link into its guide.
+  function searching() {
+    const form = $(".seek38");
+    const lists = $("[data-guides]");
+    if (!form || !lists) return;
+    const input = $("input", form);
+    const status = $('[role="status"]', form);
+    const hits = $(".hits");
+    const none = $(".nohits");
+    const seen = new Set();
+    const guides = $$("a[href]", lists)
+      .filter((link) => {
+        const group = link.closest("[data-group]");
+        if (!group || seen.has(link.pathname)) return false;
+        seen.add(link.pathname);
+        return true;
+      })
+      .map((link) => {
+        const group = link.closest("[data-group]").dataset.group;
+        return {
+          href: link.href,
+          title: link.textContent,
+          group,
+          name: normalize(link.textContent),
+          text: normalize(
+            `${group} ${link.textContent}, ${link.dataset.aliases ?? ""}`,
+          ),
+          members: (link.dataset.members ?? "")
+            .split(" ")
+            .filter(Boolean)
+            .map((entry) => {
+              const [name, alternatives = ""] = entry.split(":");
+              return { name, term: normalize(name), alternatives };
+            }),
+        };
+      });
+    const members = guides.flatMap((guide) =>
+      guide.members.map((member) => ({ ...member, guide })),
+    );
+    const find = (query) => {
+      const packed = query.replaceAll(" ", "");
+      const exact = members.filter(({ term }) => term === packed);
+      const apis = (
+        exact.length
+          ? exact
+          : packed.length < 3
+            ? []
+            : members.filter(
+                ({ term, alternatives }) =>
+                  term.includes(packed) || alternatives.includes(packed),
+              )
+      ).map(({ name, guide }) => ({
+        href: `${guide.href}#${name}`,
+        title: name,
+        group: guide.title,
+      }));
+      if (exact.length) return apis;
+      const found = guides.filter(({ text }) => text.includes(query));
+      return [
+        ...found.filter(({ name }) => name.includes(query)),
+        ...found.filter(({ name }) => !name.includes(query)),
+        ...apis,
+      ];
+    };
+    let applied = "";
+    const filter = () => {
+      const query = normalize(input.value);
+      if (query === applied) return;
+      applied = query;
+      const found = query ? find(query) : [];
+      hits.replaceChildren(
+        ...found.map(({ href, title, group }) => {
+          const item = document.createElement("li");
+          const link = document.createElement("a");
+          const name = document.createElement("b");
+          const of = document.createElement("span");
+          link.href = href;
+          name.textContent = title;
+          of.textContent = group;
+          link.append(name, " ", of);
+          item.append(link);
+          return item;
+        }),
       );
-      if (!menu.showPopover) continue;
-      const isOpen = () => menu.matches(":popover-open");
-      const showCurrent = () => {
-        const current = menu.querySelector("[aria-current]");
-        if (!current || !menu.clientHeight) return;
-        const focused = current.getBoundingClientRect();
-        const view = menu.getBoundingClientRect();
-        if (focused.top < view.top || focused.bottom > view.bottom)
-          menu.scrollTop +=
-            focused.top - view.top - (view.height - focused.height) / 2;
+      lists.hidden = Boolean(query);
+      hits.hidden = !found.length;
+      none.hidden = !query || found.length > 0;
+      const room = hits.closest(".hits38");
+      if (room) room.hidden = !query;
+      status.textContent = query
+        ? `${found.length} ${found.length === 1 ? "guide" : "guides"}`
+        : "";
+      const scroller = form.closest(".over38__body, .rail38");
+      if (scroller) scroller.scrollTop = 0;
+    };
+    const clear = () => {
+      input.value = "";
+      filter();
+      input.focus();
+    };
+    input.addEventListener("input", filter);
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && input.value) {
+        event.preventDefault();
+        clear();
+      } else if (event.key === "Enter" && !event.isComposing) {
+        const first = $("a", hits);
+        if (!hits.hidden && first) location.href = first.href;
+      }
+    });
+    $("button", none).addEventListener("click", clear);
+    // Back and Forward can restore the field after the page is ready, without an input event.
+    addEventListener("pageshow", filter);
+    filter();
+  }
+
+  // The lists stand beside the guide where they fit. On a phone and a tablet the
+  // same lists move into a sheet and back again.
+  function sheets() {
+    const template = $("#sheet");
+    if (!template) return;
+    const wide = matchMedia("(min-width: 1100px)");
+    for (const link of $$(".foot-bar a")) {
+      const nav = $(link.hash);
+      const inside = $(".rail38__in, .here__in", nav);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(...link.childNodes);
+      button.setAttribute("aria-haspopup", "dialog");
+      link.replaceWith(button);
+      const sheet = template.content.firstElementChild.cloneNode(true);
+      const left = link.dataset.sheet === "left";
+      const title = $("h2", sheet);
+      title.textContent = left ? "Guides" : "On this page";
+      title.id = `${nav.id}-title`;
+      sheet.setAttribute("aria-labelledby", title.id);
+      sheet.classList.add(left ? "over38--left" : "over38--foot");
+      document.body.append(sheet);
+      let leaving;
+      const close = (now) => {
+        if (!sheet.open || leaving) return;
+        sheet.classList.add("is-going");
+        leaving = setTimeout(
+          () => sheet.close(),
+          now || reduced.matches ? 0 : 160,
+        );
       };
-      const layout = () => {
-        if (trigger.getClientRects().length)
-          menu.setAttribute("popover", "auto");
-        else {
-          menu.removeAttribute("popover");
-          showCurrent();
-        }
-      };
-      layout();
-      new ResizeObserver(layout).observe(trigger);
-      menu.addEventListener("toggle", () => {
-        trigger.setAttribute("aria-expanded", isOpen());
-        if (isOpen()) showCurrent();
+      sheet.addEventListener("close", () => {
+        clearTimeout(leaving);
+        leaving = undefined;
+        sheet.classList.remove("is-going");
+        root.classList.remove("has-shut");
+        nav.append(inside);
       });
-      menu.addEventListener("click", (e) => {
+      sheet.addEventListener("cancel", (event) => {
+        if (event.target !== sheet) return;
+        event.preventDefault();
+        close();
+      });
+      sheet.addEventListener("click", (event) => {
         if (
-          e.target.closest("a") &&
-          isOpen() &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.shiftKey
+          event.target === sheet ||
+          event.target.closest(".over38__head button")
         )
-          menu.hidePopover();
-      });
-      menu.addEventListener("focusout", (e) => {
-        if (
-          e.relatedTarget &&
-          !menu.contains(e.relatedTarget) &&
-          e.relatedTarget !== trigger &&
-          isOpen()
+          close();
+        else if (
+          event.target.closest("a") &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey
         )
-          menu.hidePopover();
+          close(true);
       });
+      button.addEventListener("click", () => {
+        $(".over38__body", sheet).append(inside);
+        root.classList.add("has-shut");
+        sheet.showModal();
+        title.focus();
+        $("[aria-current]", inside)?.scrollIntoView({ block: "center" });
+      });
+      wide.addEventListener("change", () => close(true));
     }
+    const here = $(".rail38 [aria-current]");
+    const rail = $(".rail38");
+    if (here && wide.matches)
+      rail.scrollTop = here.offsetTop - rail.clientHeight / 2;
   }
 
   function contents() {
-    const links = [...document.querySelectorAll(".toc li a")];
+    const links = $$(".toc a");
     if (!links.length) return;
     const heads = links.map((a) => document.getElementById(a.hash.slice(1)));
-    const header = document.querySelector(".top");
+    const header = $(".h-bar");
+    const label = $(".foot-bar :nth-child(2) span");
     let current = -1;
     const sync = () => {
       const top = Math.max(0, header.getBoundingClientRect().bottom);
-      const line = top + (innerHeight - top) / 4;
+      const line = top + (innerHeight - top) * 0.3;
       const offsets = heads.map((h) =>
         h.getClientRects().length ? h.getBoundingClientRect().top : Infinity,
       );
       const end = scrollY + innerHeight >= root.scrollHeight - 1;
-      const target = document.querySelector(".guide-main :target");
+      const target = document.querySelector("main :target");
       const rect = target?.getBoundingClientRect();
       let at = offsets.findLastIndex((offset) => offset <= line);
       // A bookmark can point to a step or an API inside a section. Several
@@ -198,6 +244,7 @@
       links[current]?.removeAttribute("aria-current");
       links[at]?.setAttribute("aria-current", "true");
       current = at;
+      if (label) label.textContent = links[at]?.textContent ?? "On this page";
     };
     addEventListener("scroll", sync, { passive: true });
     addEventListener("resize", sync);
@@ -215,7 +262,7 @@
   // Firefox can stop scrolling as soon as part of a control is visible.
   // Let native Tab navigation finish before revealing a clipped target.
   function revealTabFocus() {
-    const header = document.querySelector(".top");
+    const header = $(".h-bar");
     let pending;
     const cancel = () => cancelAnimationFrame(pending);
     addEventListener("pointerdown", cancel, true);
@@ -231,8 +278,8 @@
           !active?.matches(":focus-visible")
         )
           return;
-        const rail = active.closest(":is(.side,.toc):not([popover],:target)");
-        if (!rail && !active.closest(".guide-main, .foot")) return;
+        const rail = active.closest(".rail38, .here, .over38");
+        if (!rail && !active.closest("main, .h-foot")) return;
         const target = rail || active.closest("label, .ui-binary") || active;
         const { top, bottom, height } = target.getBoundingClientRect();
         const style = getComputedStyle(target);
@@ -300,60 +347,65 @@
   }
 
   function viewer() {
-    const box = document.getElementById("lb");
+    const box = $("#view");
     if (!box?.showModal) return;
-    const big = box.querySelector("img");
-    const view = big.parentElement;
-    const zoom = box.querySelector(".magnify");
-    const magnify = (enlarged) => {
-      zoom.setAttribute("aria-pressed", enlarged);
-      view.tabIndex = enlarged ? 0 : -1;
-      view.scrollTo(0, 0);
+    const room = $(".h-view__room", box);
+    const big = $("img", box);
+    const zoom = $("[data-zoom]", box);
+    const enlarge = (on) => {
+      zoom.setAttribute("aria-pressed", on);
+      box.toggleAttribute("data-zoomed", on);
+      room.scrollTo(0, 0);
     };
-    zoom.addEventListener("click", () =>
-      magnify(zoom.getAttribute("aria-pressed") !== "true"),
-    );
-    for (const link of document.querySelectorAll(".shot .zoom")) {
+    const turn = () => enlarge(!box.hasAttribute("data-zoomed"));
+    zoom.addEventListener("click", turn);
+    big.addEventListener("click", turn);
+    $("[data-close]", box).addEventListener("click", () => box.close());
+    room.addEventListener("click", (event) => {
+      if (event.target === room) box.close();
+    });
+    for (const link of $$(".shot .zoom"))
       link.addEventListener("click", (event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
-        const img = link.querySelector("img");
+        const img = $("img", link);
         big.src = link.href;
         big.alt = img.alt;
         big.width = img.naturalWidth || img.width;
         big.height = img.naturalHeight || img.height;
-        magnify(false);
+        enlarge(false);
         box.showModal();
       });
-    }
-    box.addEventListener("click", (event) => {
-      if (event.target === box || event.target === view) box.close();
-    });
   }
 
+  async function take(code) {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      return true;
+    } catch {
+      getSelection().selectAllChildren(code);
+      return false;
+    }
+  }
   function copy() {
-    for (const button of document.querySelectorAll(".prose .cp")) {
-      const label = button.getAttribute("aria-label");
+    for (const button of $$(".prose .cp, .code38__copy")) {
+      const small = button.matches(".cp");
+      const code = $("code", button.parentElement);
+      const words = small ? button.getAttribute("aria-label") : "Copy";
+      const tell = (text) => {
+        if (small) button.setAttribute("aria-label", text);
+        else button.textContent = text;
+      };
       let timer;
       button.addEventListener("click", async () => {
-        const code = button.previousElementSibling;
-        try {
-          await navigator.clipboard.writeText(code.textContent);
-          button.classList.add("ok");
-          button.setAttribute("aria-label", "Copied");
-        } catch {
-          const range = new Range();
-          range.selectNodeContents(code);
-          const selection = getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-          button.setAttribute("aria-label", "Copy failed. Text selected.");
-        }
+        const done = await take(code);
+        button.classList.toggle("ok", done);
+        tell(done ? "Copied" : "Code selected. Copy it yourself.");
         clearTimeout(timer);
         timer = setTimeout(() => {
           button.classList.remove("ok");
-          button.setAttribute("aria-label", label);
+          tell(words);
         }, 1600);
       });
     }
@@ -379,8 +431,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    root.dataset.live = "";
     contents();
-    navigation();
+    searching();
+    sheets();
     revealTabFocus();
     tables();
     viewer();

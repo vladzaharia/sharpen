@@ -259,11 +259,6 @@ const legacy = homepage(html, "current")
     (_, css) =>
       `<style>${transformSync(css, { loader: "css", minifyWhitespace: true }).code}</style>`,
   );
-const { supportPage } = await renderModule("support.tsx");
-for (const name of ["bot", "emojis", "terms", "privacy"]) {
-  const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
-  writeGenerated(`${name}.html`, supportPage(name, article));
-}
 const { page: current, asset } = await buildHome(source, metadata);
 for (const [name, page] of [
   ["site", current],
