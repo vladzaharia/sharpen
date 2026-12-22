@@ -29,6 +29,8 @@ export type Scene = {
     text: string;
     corner: "top-left" | "top-right" | "bottom-left" | "bottom-right";
   }[];
+  /** Degrees the ice under a scene was turned from the lengthwise rink. */
+  turned?: -90 | 90;
 };
 
 export type Pair = {
