@@ -234,10 +234,11 @@ export default function TourEngine({
   const bodyId = useId();
   const positionId = useId();
 
-  // Shown as it is attached, so the first measure sees its box.
+  // Shown as it is attached, so the first measure sees its box. A dialog that just closed may still
+  // be the host for one commit: off the page, showing the layer would throw.
   const attachLayer = useCallback((node: HTMLDivElement | null) => {
     layer.current = node;
-    if (node?.popover) node.showPopover?.();
+    if (node?.popover && node.isConnected) node.showPopover?.();
   }, []);
 
   // The latest values, so the effects below run on state changes only.
