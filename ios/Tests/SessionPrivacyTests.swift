@@ -255,6 +255,17 @@ final class SessionPrivacyTests: XCTestCase {
         XCTAssertFalse(AppWebSession.covers(record: "example.com", host: "rally.sharpen.here"))
     }
 
+    /// Waits until an empty page stands on the app's own address. A simulator that is too slow for
+    /// that fails here, and not as a fault in the clearing.
+    @MainActor
+    private func open(_ web: WKWebView) async throws {
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        func stands() -> Bool { !web.isLoading && web.url?.host() == Product.current.host }
+        for _ in 0..<600 where !stands() { try await Task.sleep(for: .milliseconds(50)) }
+        guard stands() else { throw PageNeverLoaded() }
+    }
+    private struct PageNeverLoaded: Error {}
+
     @MainActor
     func testAClearRemovesWhatThePageStoredBeforeTheReply() async throws {
         let device = DeviceBridge()
@@ -276,8 +287,7 @@ final class SessionPrivacyTests: XCTestCase {
         config.websiteDataStore = AppWebSession.store
         let web = WKWebView(frame: .zero, configuration: config)
         device.attach(to: web, owner: owner)
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try await open(web)
         let cookie = try XCTUnwrap(
             HTTPCookie(properties: [
                 .name: "kept", .value: "1", .domain: Product.current.host, .path: "/",
@@ -340,8 +350,7 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try await open(web)
         // A clear that failed or ran out of time leaves this behind.
         UserDefaults.standard.set(true, forKey: "site-data-owed")
         _ = try await web.callAsyncJavaScript(
@@ -374,8 +383,7 @@ final class SessionPrivacyTests: XCTestCase {
         window.isHidden = false
         defer { window.isHidden = true }
         let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
-        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
-        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        try await open(web)
         UserDefaults.standard.set(true, forKey: "site-data-owed")
         let ok = try await web.callAsyncJavaScript(
             """
