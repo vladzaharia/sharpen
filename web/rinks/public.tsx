@@ -4,10 +4,13 @@ import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
 import { useProductTheme } from "../theme";
-import { Directory } from "./directory";
+import { AllRinks } from "./all";
+import { Alone } from "./alone";
 import { Guide } from "./guide";
-import { GuideStyles } from "./styles";
 
+const at = (path: string) => publicUrl(path, location.origin);
+
+/** The guides as anyone may read them, without an account. */
 export default function RinkPage() {
   useProductTheme("player", null);
   const id = guideId(location.pathname.split("/")[2]);
@@ -17,29 +20,33 @@ export default function RinkPage() {
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
-  const sheet = Number(params.get("sheet"));
-  const brand = (
-    <a
-      className="rg-brand display"
-      href={publicUrl("/docs/player/app", location.origin)}
-    >
-      <ProductIcon app="player" alt="" width="32" height="32" />
-      {APP_NAMES.player}
-    </a>
-  );
+  const sheet = Number(params.get("sheet")) || undefined;
   return (
-    <main className="rg-public">
+    <Alone
+      bar={
+        <>
+          <a className="rink-alone__logo" href={at("/docs/player/app")}>
+            <ProductIcon app="player" alt="" width="32" height="32" />
+            {APP_NAMES.player}
+          </a>
+          <nav className="rink-alone__nav" aria-label="Rinks and account">
+            <a href={at(publicRinkPath())}>Rinks</a>
+            <a href={at("/player")}>Sign in</a>
+          </nav>
+        </>
+      }
+    >
       {id ? (
         <Guide
           guide={rinkGuide(id)}
-          brand={brand}
           initialSheet={sheet}
+          browse={(next) => location.assign(at(publicRinkPath(next)))}
           navigation={{
             section: params.get("section") ?? undefined,
             topic: params.get("topic") ?? undefined,
             show(section, topic) {
               const url = new URL(
-                publicUrl(publicRinkPath(id, sheet), location.origin),
+                at(publicRinkPath(id, sheet)),
                 location.origin,
               );
               if (section !== "map") url.searchParams.set("section", section);
@@ -51,13 +58,8 @@ export default function RinkPage() {
           }}
         />
       ) : (
-        <div className="rg rg-index">
-          <GuideStyles />
-          <header className="rg-top">{brand}</header>
-          <h1>Seattle rink guides</h1>
-          <Directory />
-        </div>
+        <AllRinks />
       )}
-    </main>
+    </Alone>
   );
 }

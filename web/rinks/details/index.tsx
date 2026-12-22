@@ -64,7 +64,7 @@ function Details({ rows }: { rows: readonly Detail[] }) {
   );
 }
 
-function atRink(id: RinkGuideId, { arrival, kind }: Activity): Detail[] {
+export function atRink(id: RinkGuideId, { arrival, kind }: Activity): Detail[] {
   const rules =
     id === "iceplex"
       ? ice.rules

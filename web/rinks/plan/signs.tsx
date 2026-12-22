@@ -1,14 +1,19 @@
 import {
   Accessibility,
   Armchair,
+  ArrowUpDown,
   Banknote,
   Bike,
+  BookOpen,
   BriefcaseMedical,
   Building2,
   BusFront,
   Car,
+  ClipboardList,
+  Clock3,
   Coffee,
   ConciergeBell,
+  Copy,
   CreditCard,
   DoorClosed,
   DoorOpen,
@@ -19,7 +24,11 @@ import {
   Map as MapIcon,
   MapPin,
   Moon,
+  Navigation,
+  Phone,
   Route,
+  Search,
+  Share,
   Shirt,
   ShoppingBag,
   Snowflake,
@@ -66,6 +75,13 @@ const Scoreboard = () => (
   </Glyph>
 );
 
+const Puck = () => (
+  <Glyph>
+    <ellipse cx="12" cy="9" rx="10" ry="4" />
+    <path d="M2 9v6c0 2.2 4.5 4 10 4s10-1.8 10-4V9" />
+  </Glyph>
+);
+
 const icon = (Icon: LucideIcon) => () => <Icon aria-hidden strokeWidth={2.2} />;
 const drawn = {
   accessible: icon(Accessibility),
@@ -73,20 +89,28 @@ const drawn = {
   atm: icon(Banknote),
   back: icon(Undo2),
   bike: icon(Bike),
+  book: icon(BookOpen),
   building: icon(Building2),
   bus: icon(BusFront),
   car: icon(Car),
   card: icon(CreditCard),
   coffee: icon(Coffee),
+  copy: icon(Copy),
   desk: icon(ConciergeBell),
+  directions: icon(Navigation),
   door: icon(DoorOpen),
+  find: icon(Search),
+  hockey: Puck,
+  hours: icon(Clock3),
   ice: icon(Snowflake),
   lift: icon(Elevator),
+  list: icon(ClipboardList),
   map: icon(MapIcon),
   medical: icon(Hospital),
   moon: icon(Moon),
   parking: icon(SquareParking),
   people: icon(Users),
+  phone: icon(Phone),
   pin: icon(MapPin),
   restroom: Restroom,
   room: icon(DoorClosed),
@@ -94,8 +118,10 @@ const drawn = {
   score: Scoreboard,
   seat: icon(Armchair),
   screen: icon(Tv),
+  share: icon(Share),
   shirt: icon(Shirt),
   shop: icon(ShoppingBag),
+  swap: icon(ArrowUpDown),
   train: icon(TrainFront),
   utensils: icon(Utensils),
   walk: icon(Footprints),

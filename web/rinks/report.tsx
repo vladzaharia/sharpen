@@ -20,7 +20,7 @@ export type RoomContext = {
   refresh: QueryKey[];
 };
 
-function RoomForm({
+export function RoomForm({
   context,
   room,
   close,

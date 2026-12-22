@@ -1,0 +1,108 @@
+@layer screens {
+  .rink-all > .rink-guide__plan {
+    flex: none;
+    block-size: calc(100vw * 1.25);
+    padding-block-start: 0;
+  }
+  .rink-all__page {
+    padding: 26px var(--pad) 28px;
+  }
+  .rink-all__list {
+    display: grid;
+    gap: 8px;
+    align-content: start;
+  }
+  .rink-all__list > ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rink-all__list li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .rink-all__row {
+    display: grid;
+    grid-template-columns: 82px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    min-block-size: 66px;
+    padding-block: 6px;
+    box-sizing: border-box;
+    color: var(--snow);
+    text-decoration: none;
+  }
+  .rink-all__row b {
+    display: block;
+    font: 700 1rem / 1.2 var(--heading);
+    font-stretch: 92%;
+  }
+  .rink-all__row small,
+  .rink-all__row em {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-style: normal;
+    line-height: 1.35;
+  }
+  .rink-all__row strong {
+    font: 800 1.125rem / 1 var(--heading);
+    font-stretch: 86%;
+  }
+  .rink-all__row:is(:hover, [data-near]) b {
+    color: var(--accent);
+  }
+  .rink-all__shot {
+    display: block;
+    overflow: clip;
+    block-size: 50px;
+    background: var(--raised);
+    clip-path: polygon(0 7px, 100% 0, 100% calc(100% - 7px), 0 100%);
+  }
+  .rink-all__shot > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    object-position: 50% 62%;
+  }
+  .rink-all__none {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 66px;
+  }
+  .rink-all__none > p {
+    margin: 0;
+  }
+  .rink-all__credit {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    min-block-size: 44px;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  @media (min-width: 48em) {
+    .rink-all > .rink-guide__plan {
+      block-size: min(64dvh, 700px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    :is(.shell-shell__page, .rink-alone):has(.rink-all) {
+      --wing: clamp(446px, calc(100vw - var(--aisle, 0px) - 60dvh), 1000px);
+    }
+    .rink-all > .rink-guide__plan {
+      flex: 1 1 260px;
+      block-size: auto;
+    }
+    .rink-all__row {
+      grid-template-columns: 112px minmax(0, 1fr) auto;
+      gap: 18px;
+      min-block-size: 72px;
+    }
+    .rink-all__shot {
+      block-size: 58px;
+    }
+  }
+}

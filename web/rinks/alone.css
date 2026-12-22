@@ -1,0 +1,109 @@
+@layer screens {
+  .rink-alone {
+    --nav: 0px;
+    --screen: 100dvh;
+    position: relative;
+    min-block-size: 100dvh;
+    background: var(--ground);
+    color: var(--snow);
+    font-family: var(--body);
+  }
+  .rink-alone--over {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .rink-alone__bar {
+    position: absolute;
+    z-index: 5;
+    inset: 0 0 auto;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    block-size: var(--head);
+    margin-block-start: var(--safe-top);
+    padding-inline: var(--pad);
+  }
+  .rink-alone__main {
+    container: shell-main / inline-size;
+    min-inline-size: 0;
+  }
+  .rink-alone__logo {
+    display: inline-flex;
+    gap: 10px;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--snow);
+    font: 850 1.25rem / 1 var(--heading);
+    text-decoration: none;
+  }
+  .rink-alone__logo > img {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .rink-alone__nav {
+    display: flex;
+    gap: 6px 22px;
+    align-items: center;
+  }
+  .rink-alone__nav > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--snow);
+    font: 700 1rem / 1 var(--heading);
+    text-decoration: none;
+  }
+  .rink-alone__foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+    padding: 18px var(--pad) calc(18px + var(--safe-bottom));
+  }
+  .rink-alone__foot > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: #c3ccd1;
+    font: 700 var(--t-body) / 1 var(--heading);
+    text-decoration: none;
+  }
+  @media (min-width: 68.75em) {
+    .rink-alone {
+      --wing: clamp(400px, 31vw, 560px);
+      --screen: max(100dvh, 640px);
+      --lean: calc(var(--screen) * var(--tan));
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) var(--wing);
+      block-size: var(--screen);
+      overflow: clip;
+    }
+    .rink-alone__main {
+      block-size: 100%;
+      overflow-y: auto;
+      clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%);
+      scrollbar-width: none;
+    }
+    .rink-alone__pane {
+      position: relative;
+      margin-inline-start: calc(var(--lean) * -1);
+      overflow: clip;
+      clip-path: polygon(
+        calc(var(--lean) + 6px) 0,
+        100% 0,
+        100% 100%,
+        6px 100%
+      );
+    }
+    .rink-alone__bar > .rink-alone__nav {
+      padding: 0 20px 0 34px;
+      margin-inline-end: calc(var(--pad) * -1);
+      block-size: 100%;
+      background: var(--ground);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 12px 100%);
+    }
+  }
+}

@@ -164,7 +164,10 @@ function clearWords(
 ) {
   const rects = (items: Iterable<Element>) =>
     [...items].map((item) => item.getBoundingClientRect());
-  const flags = rects([...pins, ...box.querySelectorAll(".rp-credit")]);
+  const flags = rects([
+    ...pins,
+    ...box.querySelectorAll(".rink-plan__credit > *"),
+  ]);
   const arms = rects(map.querySelectorAll(".rp-lead[data-on] .rp-lead__line"));
   const house = map.querySelector(".rp-house")?.getBoundingClientRect();
   const home = map.getBoundingClientRect();

@@ -1,644 +1,518 @@
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import {
-  BookOpen,
-  Car,
-  ChevronDown,
+  Action,
+  ActionLink,
+  Actions,
+  Block,
+  Button,
   Clock,
-  DoorClosed,
-  Images,
-  Map as MapIcon,
-  MapPin,
-  Navigation,
-  Phone,
-  Search,
-  Shirt,
-  ShoppingBag,
-} from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
-import { ActionLink, Segmented } from "../../packages/ui/src";
+  Facts,
+  Poster,
+  Stack,
+  toast,
+} from "../../packages/ui/src";
+import type { Paint } from "../../packages/ui/src/paint";
+import { Slab } from "../../packages/ui/src/slab";
 import {
-  type RinkGuide as Facility,
   publicRinkPath,
+  type RinkGuide,
   type RinkGuideId,
 } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
-import { Button, Modal, SelectField, Sheet } from "../ui";
-import { AerialCredit, Credits, PhotoCredit, StreetCredit } from "./credits";
-import { Hockey, Hours, Services, Travel } from "./details";
+import { useFrame } from "../shell/frame";
+import { Touches } from "../shell/side";
+import { Styles } from "../shell/styles";
 import type { TravelMode } from "./details/guide";
-import { Directions, DirectionsMode } from "./directions";
-import { Directory } from "./directory";
-import { Finder } from "./find";
-import { InteractiveMap } from "./maps/canvas";
-import { media, pinLabel, type Survey, stopAt, type Way } from "./maps/model";
-import { roomDestination, roomMarker, sheetDestination } from "./maps/rooms";
+import styles from "./guide.css?url";
 import { surveys } from "./maps/surveys";
+import type { GuideNavigation } from "./navigation";
+import { type Panel, Panels, RinkFacts } from "./panels";
+import panels from "./panels.css?url";
+import { Plan, type PlanHandle } from "./plan";
+import { placeSign, RinkSign } from "./plan/signs";
+import type { DisplayRoom } from "./room";
+import { Steps, useSteps } from "./steps";
+import { type Layer, type RinkWay, useWay } from "./way";
 import {
-  chosenSite,
-  type GuideNavigation,
-  type GuideSection,
-  travelMode,
-  tripFor,
-} from "./navigation";
-import { currentRoomName, type DisplayRoom, roomOrigin } from "./room";
-import { GuideStyles } from "./styles";
+  addressLines,
+  doorName,
+  factSign,
+  halves,
+  hoursWord,
+  placePoster,
+  railPlaces,
+  rinkWords,
+  roomNumber,
+  tripFacts,
+  tripLine,
+  tripSign,
+  upToComma,
+} from "./words";
 
-export type GameVisit = {
+/** A game whose way this is. What the game knows of its start and its team is drawn. */
+export type GuideGame = {
   title: string;
+  /** "Tonight, Rink 2" or the sheet alone. */
+  when: string;
   sheet?: number;
-  room?: DisplayRoom;
-  report?: ReactNode;
+  room?: DisplayRoom | null;
+  paint?: Paint;
+  crest?: ReactElement;
+  time?: { time: string; suffix?: "AM" | "PM"; dateTime?: string };
+  /** The number this person wears. They walk the plan with it. */
+  number?: string;
+  share?: ReactNode;
 };
-type GuideProps = {
-  guide: Facility;
-  initialSheet?: number;
-  navigation: GuideNavigation;
-  game?: GameVisit;
-  brand?: ReactNode;
-  browse?: (id?: RinkGuideId) => void;
-};
-const tabs = [
-  ["map", "Map", MapIcon],
-  ["arrival", "Getting here", Car],
-  ["hockey", "Hockey", Shirt],
-  ["services", "Services", ShoppingBag],
-] as const;
+const MODES: { value: TravelMode; label: string }[] = [
+  { value: "drive", label: "Drive" },
+  { value: "transit", label: "Transit" },
+  { value: "walk", label: "Walk" },
+  { value: "bike", label: "Bike" },
+];
 
-const panels = {
-  hours: "Hours",
-  rooms: "Locker rooms",
-  search: "Find a place",
-  directions: "Directions",
-  sources: "Sources and credits",
-  directory: "Seattle rinks",
-};
-type Panel = keyof typeof panels;
+const sheets = ({ sheets: { length } }: RinkGuide) =>
+  length > 1 ? `${length} rinks` : undefined;
 
-function Steps({ way }: { way: Way }) {
+/** The levels and the signs of the places people look for. */
+function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
+  const { id, survey, layer } = way;
+  const levels = id === "iceplex";
   return (
-    <>
-      <ol className="rg-steps">
-        {way.steps.map(([title, detail]) => (
-          <li key={title}>
-            <strong>{title}</strong>
-            {detail}
-          </li>
-        ))}
-      </ol>
-      {way.tips?.length && (
-        <ul className="rg-tips">
-          {way.tips.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-function GameStops({
-  guide,
-  game,
-  dest,
-  pick,
-  roomId,
-  sheetId,
-}: {
-  guide: Facility;
-  game: GameVisit;
-  dest: string;
-  pick: (id: string) => void;
-  roomId: string;
-  sheetId?: string;
-}) {
-  const { room, sheet } = game;
-  return (
-    <section className="rg-game">
-      <h2>{game.title}</h2>
-      {sheetId && sheet && (
+    <div className="rink-guide__rail" data-bare={levels || undefined}>
+      <Slab<Layer>
+        label={levels ? "Level" : "View"}
+        value={layer}
+        onChange={way.setLayer}
+        options={
+          levels
+            ? [
+                { value: "floor", label: "1", say: "Level 1" },
+                { value: "upper", label: "2", say: "Level 2" },
+              ]
+            : [
+                { value: "floor", label: "Inside" },
+                { value: "upper", label: "Aerial" },
+              ]
+        }
+      />
+      <div className="rink-guide__signs">
+        {railPlaces(id, survey.places).map((place) => {
+          const on = way.chosen && way.dest === place.id;
+          return (
+            <button
+              key={place.id}
+              type="button"
+              aria-pressed={on}
+              aria-label={levels ? place.label : undefined}
+              onClick={() => (on ? way.room() : way.pick(place.id))}
+            >
+              <RinkSign name={placeSign(place.id)} />
+              <span>{place.label}</span>
+            </button>
+          );
+        })}
         <button
           type="button"
-          className="rg-game-stop"
-          aria-pressed={sheetId === dest}
-          onClick={() => pick(sheetId)}
+          aria-label={levels ? "Find a place" : undefined}
+          onClick={onFind}
         >
-          <MapPin size={18} aria-hidden="true" />
-          {guide.sheets[sheet - 1]}
+          <RinkSign name="find" />
+          <span>Find</span>
         </button>
-      )}
-      {room && (
-        <>
-          <button
-            type="button"
-            className="rg-game-stop"
-            aria-pressed={roomId === dest}
-            onClick={() => pick(roomId)}
-          >
-            <DoorClosed size={18} aria-hidden="true" />
-            {currentRoomName(room)}
-          </button>
-          {(room.source || game.report) && (
-            <div className="rg-game-status">
-              <span aria-live="polite">{roomOrigin(room)}</span>
-              {game.report}
-            </div>
-          )}
-          {room.label && !roomId.startsWith("l") && (
-            <p>Confirm the door with rink staff.</p>
-          )}
-        </>
-      )}
-    </section>
+      </div>
+    </div>
   );
 }
 
-function photoName(survey: Survey, ice: boolean) {
-  return ice
-    ? "Rink 1 · Starbucks"
-    : stopAt(survey.places, survey.doors[0]).name;
-}
+const Credit = ({ way }: { way: RinkWay }) =>
+  way.scene.kind === "aerial" ? (
+    <a
+      href="https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      USDA NAIP, October 2023
+    </a>
+  ) : way.scene.kind === "streets" ? (
+    <a
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      © OpenStreetMap
+    </a>
+  ) : undefined;
 
 export function Guide({
   guide,
-  game,
-  brand,
-  browse,
   initialSheet,
+  browse,
   navigation,
-}: GuideProps) {
-  const { id } = guide,
-    survey = surveys[id];
+  game,
+  over,
+}: {
+  guide: RinkGuide;
+  initialSheet?: number;
+  /** Another rink, or all of them. */
+  browse: (id?: RinkGuideId) => void;
+  navigation: GuideNavigation;
+  game?: GuideGame;
+  /** It lies over the page it was opened from. */
+  over?: boolean;
+}) {
+  const { id } = guide;
+  const survey = surveys[id];
+  const way = useWay({
+    guide,
+    survey,
+    sheet: game?.sheet ?? initialSheet,
+    room: game?.room,
+    navigation,
+  });
+  const wide = useFrame().pane !== null;
+  const plan = useRef<PlanHandle>(null);
+  const [full, setFull] = useState(false);
+  const [opened, open] = useState<Panel>();
+  const [facts, showFacts] = useState(false);
   const { section, topic, show } = navigation;
-  const opposite = id === "angel" ? "everett" : "angel";
-  const otherGuide =
-    id === "angel" ? "Community Rink guide" : "Main Rink guide";
-  const page = tabs.find(([key]) => key === section)?.[0] ?? "map";
-  const arrival = page === "arrival";
-  const [previousTrip, rememberTrip] = useState<{
-    mode: TravelMode;
-    site: string;
-  }>(() => tripFor(survey));
-  const { mode, site } = arrival ? tripFor(survey, topic) : previousTrip;
-  const [panel, open] = useState<Panel>();
-  const [photo, showPhoto] = useState<"front" | "ice">();
-  const [selected, setSelected] = useState<string>();
-  const [layer, setLayer] = useState<"floor" | "upper">();
-  const [from, setFrom] = useState(survey.doors[0]);
-  const map = useRef<HTMLDivElement>(null);
-  const roomId = roomDestination(id, survey, game?.room?.label);
-  const sheet = game?.sheet ?? initialSheet;
-  const sheetId = sheetDestination(guide, sheet);
-  const defaultStop = game?.room
-    ? roomId
-    : (sheetId ??
-      (id === "angel" ? "r2" : guide.sheets.length === 1 ? "r1" : "roomArea"));
-  // A new assignment replaces even a manually selected door. Leave the
-  // report form mounted so an open edit can show the updated posting.
-  const assignment = game?.room?.label;
-  const [lastAssignment, rememberAssignment] = useState(assignment);
-  if (lastAssignment !== assignment) {
-    rememberAssignment(assignment);
-    setSelected(undefined);
-    setLayer(undefined);
+  // Hockey and the rink itself have an address, the rest opens over the plan.
+  const panel: Panel | undefined =
+    opened ??
+    (section === "hockey"
+      ? "hockey"
+      : !wide && (facts || section === "services")
+        ? "rink"
+        : undefined);
+  function close() {
+    if (opened) return open(undefined);
+    showFacts(false);
+    if (section === "hockey" || section === "services") show("map");
   }
-  const dest = selected ?? defaultStop;
-  const place = stopAt(survey.places, dest);
-  const leg =
-    from === survey.doors[1] && place.alternate ? place.alternate : place.way;
-  const floor = place.upstairs ? "upper" : "floor";
-  const level = layer ?? floor;
-
-  const aerial = !arrival && id !== "iceplex" && level === "upper";
-  const stop = stopAt(survey.trips, site);
-  const drawing = arrival ? (survey.campus ?? stop.route) : survey[level];
-  const visible = level === floor;
-  const trace = arrival
-    ? stop.path
-    : aerial
-      ? undefined
-      : visible
-        ? leg.path
-        : leg.transfer;
-  const highlighted = arrival
-    ? `@${site}`
-    : aerial
-      ? from
-      : visible
-        ? roomMarker(id, dest)
-        : leg.transfer
-          ? "lift"
-          : "";
-  const caption = arrival
-    ? stop.hint
-    : aerial
-      ? "Entrance and parking"
-      : place.hint;
-  const isIce = photo === "ice";
-  const close = () => open(undefined);
-  function showPage(next: GuideSection) {
-    if (page === next) return;
-    if (arrival) {
-      rememberTrip({ mode, site });
-      setFrom(stop.entrance);
-    }
-    show(next, next === "arrival" ? `${mode}.${site}` : undefined);
-  }
-  function visit(key: string, nextMode = mode, openMap = arrival) {
-    rememberTrip({ mode: nextMode, site: key });
-    setFrom(stopAt(survey.trips, key).entrance);
-    if (openMap) show("arrival", `${nextMode}.${key}`);
-  }
-  function choose(mode: TravelMode) {
-    visit(chosenSite(mode, survey), mode);
+  function turn(next: Panel) {
+    if (next === "hockey") {
+      open(undefined);
+      show("hockey");
+    } else open(next);
   }
   function pick(key: string) {
-    close();
-    setLayer(undefined);
-    if (key.startsWith("@")) {
-      const next = key.slice(1);
-      visit(next, travelMode(next), true);
-    } else {
-      if (arrival || aerial) {
-        if (survey.doors.includes(key)) {
-          setFrom(key);
-          key = defaultStop;
-        } else if (
-          (id === "angel" || id === "everett") &&
-          (key === "arena" || key === "main")
-        ) {
-          // Both public entrances appear on the same site map.
-          key = key === "arena" ? "r2" : "r1";
-        }
-      }
-      if (page !== "map") show("map");
-      setSelected(key === defaultStop ? undefined : key);
-    }
+    open(undefined);
+    showFacts(false);
+    if (section === "hockey" || section === "services") show("map");
+    way.pick(key);
   }
-  function returnInside() {
-    setLayer(undefined);
-    setSelected(undefined);
-    showPage("map");
-    map.current?.scrollIntoView({ block: "nearest" });
-  }
-  const images = () => (
-    <button
-      type="button"
-      className="rg-entrance"
-      aria-label="Entrance view"
-      aria-haspopup="dialog"
-      onClick={() => showPhoto("front")}
-    >
-      <img alt={survey.alt} src={media(survey.photo)} />
-      <span>
-        <Images size={17} aria-hidden="true" />
-        Entrance view
-      </span>
-    </button>
+  const { arrival, dest, place, trip, mode, site, door } = way;
+  const words = rinkWords(id);
+  const steps = useSteps(plan, `${id} ${dest} ${way.from}`, way.way);
+  const walkable = way.scene.kind === "floor" && !!way.scene.trace?.wide;
+  const goto = game && !way.chosen ? "game" : "place";
+  const current = arrival ? "car" : way.chosen || game ? goto : "rink";
+
+  const other: RinkGuideId | undefined =
+    id === "angel" && ["desk", "r1", "main"].includes(dest)
+      ? "everett"
+      : id === "everett" && ["r2", "arena"].includes(dest)
+        ? "angel"
+        : undefined;
+  const doorStop = way.doors.includes(dest);
+  const otherDoor = place.alternate && !doorStop && (
+    <Action sign={<RinkSign name="swap" />} onClick={way.swap}>
+      Other door
+    </Action>
   );
-  const origins = Object.entries(survey.trips).filter(
-    ([key]) => travelMode(key) === mode,
+  const theRink = !wide && (
+    <Action sign={<RinkSign name="building" />} onClick={() => showFacts(true)}>
+      The rink
+    </Action>
   );
-  const front = stopAt(survey.places, stop.entrance);
-  const embedded = !!browse && !game;
-  // A narrow phone can put the selected sheet below the fold even with
-  // the contacts below the map. Reveal it once on entry, before exploring.
-  useLayoutEffect(() => {
-    if (!embedded || !sheetId || page !== "map") return;
-    const frame = requestAnimationFrame(() => {
-      const pin = map.current?.querySelector<HTMLElement>(
-        ".rg-map-pin[data-sheet]",
-      );
-      const dialog = pin?.closest(".rg-browser");
-      if (!pin || !dialog) return;
-      const below =
-        pin.getBoundingClientRect().bottom -
-        dialog.getBoundingClientRect().bottom;
-      if (below <= 0) return;
-      pin.focus({ preventScroll: true });
-      dialog.scrollTop += below + 12;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [embedded, sheetId, page]);
-  const directions = (
-    <Button
-      variant="primary"
-      aria-haspopup="dialog"
-      onClick={() => open("directions")}
-    >
-      <Navigation size={18} />
-      Directions
-    </Button>
+  const gettingHere = !wide && (
+    <Action sign={<RinkSign name="car" />} onClick={way.arrive}>
+      Getting here
+    </Action>
   );
-  const banner = (
-    <div className="rg-banner">
-      <div className="rg-name">
-        {!embedded && <h1>{guide.name}</h1>}
-        <p>
-          <MapPin size={16} aria-hidden="true" />
-          {guide.address}
-        </p>
-        <div className="rg-actions rg-contact">
-          {!embedded && directions}
-          <ActionLink href={`tel:${guide.phone}`} variant="secondary">
-            <Phone size={18} />
-            Call rink
-          </ActionLink>
-          <Button
-            variant="quiet"
-            aria-haspopup="dialog"
-            onClick={() => open("hours")}
-          >
-            <Clock size={18} />
-            Hours
+  const from = `From ${doorName(door.name)}`;
+  const there = (lines: string[], note?: string) => (
+    <div className="rink-guide__way">
+      <div className="rink-guide__goto">
+        <Poster lines={lines} cap={0.13} width={wide ? 0.96 : 0.5} />
+        {walkable && (
+          <Button variant="ink" size="big" onClick={steps.start}>
+            Take me there
           </Button>
-        </div>
+        )}
       </div>
-      {images()}
+      <Steps steps={steps} tips={way.way.tips} />
+      {note && <p className="rink-guide__confirm">{note}</p>}
+      <Actions>
+        {goto === "game" && gettingHere}
+        {goto === "place" && other && (
+          <Action
+            sign={<RinkSign name="building" />}
+            onClick={() => browse(other)}
+          >
+            {other === "angel" ? "Main rink guide" : "Community rink guide"}
+          </Action>
+        )}
+        {otherDoor}
+        {goto === "game" && game?.share}
+        {goto === "place" && id === "iceplex" && dest === "r1" && (
+          <Action sign={<RinkSign name="ice" />} onClick={() => open("ice")}>
+            See Rink 1
+          </Action>
+        )}
+        {goto === "place" && (
+          <Action sign={<RinkSign name="find" />} onClick={() => open("find")}>
+            Find
+          </Action>
+        )}
+        {goto === "place" && gettingHere}
+        {theRink}
+      </Actions>
     </div>
   );
+
+  async function share() {
+    const path = `${publicRinkPath(id)}?section=arrival&topic=${mode}.${site}`;
+    try {
+      await navigator.clipboard.writeText(publicUrl(path, location.origin));
+      toast("Link copied");
+    } catch {
+      toast("Copy the address of this page.", "error");
+    }
+  }
+
+  const rinkName = {
+    sign: <RinkSign name="pin" />,
+    name: guide.name,
+    fact: sheets(guide),
+  };
+  const [street] = addressLines(guide);
+  const rink = (
+    <Block
+      key="rink"
+      id="rink"
+      paint="accent"
+      shut={rinkName}
+      opened={{
+        sign: <RinkSign name="door" />,
+        name: `${words.over ? `${words.over}, ` : ""}${door.name}`,
+        fact: sheets(guide),
+      }}
+    >
+      <div className="rink-guide__goto">
+        <Poster lines={words.poster} cap={0.1} width={0.5} />
+        <Button variant="ink" size="big" onClick={() => open("directions")}>
+          Directions
+        </Button>
+      </div>
+      {!wide && (
+        <>
+          <div className="rink-guide__facts">
+            <button type="button" onClick={() => way.pick("roomArea")}>
+              <RinkSign name="screen" />
+              <span>{words.check}</span>
+            </button>
+            <button type="button" onClick={() => open("directions")}>
+              <RinkSign name="copy" />
+              <span>{street}</span>
+            </button>
+          </div>
+          <Actions>
+            {gettingHere}
+            <Action
+              sign={<RinkSign name="phone" />}
+              href={`tel:${guide.phone}`}
+            >
+              Call
+            </Action>
+            <Action
+              sign={<RinkSign name="hours" />}
+              onClick={() => open("hours")}
+            >
+              {hoursWord(id)}
+            </Action>
+            {theRink}
+          </Actions>
+        </>
+      )}
+    </Block>
+  );
+  const lost =
+    game?.room?.label && !roomNumber(way.first)
+      ? "Confirm the door with rink staff."
+      : undefined;
+  const gameBlock = game && (
+    <Block
+      key="game"
+      id="game"
+      paint={game.paint ?? "accent"}
+      shut={{
+        sign: game.crest ?? <RinkSign name="room" />,
+        name: game.room?.label
+          ? `Room ${game.room.label}`.replace(/^Room (?=\D)/, "")
+          : game.when,
+        fact: game.room?.label ? game.when : undefined,
+      }}
+      opened={{
+        sign: game.crest ?? <RinkSign name="room" />,
+        name: game.when,
+        fact: game.time && <Clock {...game.time} />,
+      }}
+    >
+      {there(placePoster(id, dest, place.name), lost)}
+    </Block>
+  );
+  const blocks: ReactElement[] = [];
+  if (current === "car")
+    blocks.push(
+      <Block
+        key="car"
+        id="car"
+        paint="accent"
+        shut={{ sign: <RinkSign name="car" />, name: trip.name }}
+        opened={{
+          sign: <RinkSign name={tripSign(site, mode)} />,
+          name: tripLine(site, mode, door.name),
+        }}
+      >
+        <div className="rink-guide__goto">
+          <Poster lines={halves(trip.name)} cap={0.1} width={0.5} />
+          <Button
+            variant="ink"
+            size="big"
+            onClick={() => way.inside(trip.entrance)}
+          >
+            I’m at the door
+          </Button>
+        </div>
+        <Facts
+          items={tripFacts(id, mode, trip.name).map((text) => ({
+            text,
+            sign: <RinkSign name={factSign(text)} />,
+          }))}
+        />
+        <div className="rink-guide__by">
+          <Slab<TravelMode>
+            label="How you’re coming"
+            value={mode}
+            onChange={way.choose}
+            options={MODES}
+          />
+          <Actions>
+            <Action
+              sign={<RinkSign name="directions" />}
+              onClick={() => open("directions")}
+            >
+              Directions
+            </Action>
+            <Action
+              sign={<RinkSign name="list" />}
+              onClick={() => open("details")}
+            >
+              Details
+            </Action>
+            <Action sign={<RinkSign name="share" />} onClick={share}>
+              Share
+            </Action>
+            <Action sign={<RinkSign name="map" />} onClick={() => way.inside()}>
+              Inside
+            </Action>
+          </Actions>
+        </div>
+      </Block>,
+      gameBlock || rink,
+    );
+  else if (current === "place") {
+    blocks.push(
+      <Block
+        key="place"
+        id="place"
+        paint="snow"
+        shut={{ sign: <RinkSign name={placeSign(dest)} />, name: place.name }}
+        opened={{
+          sign: <RinkSign name={placeSign(dest)} />,
+          name: upToComma(place.hint || place.name),
+          fact: way.doors.length > 1 && !doorStop ? from : undefined,
+        }}
+      >
+        {there(placePoster(id, dest, place.name))}
+      </Block>,
+    );
+    // On a phone the way needs the height; the sign in the rail leads back.
+    if (wide || game) blocks.push(gameBlock || rink);
+  } else if (gameBlock) {
+    blocks.push(gameBlock);
+    if (wide) blocks.push(rink);
+  } else blocks.push(rink);
+
+  function openBlock(next: string | null) {
+    if (next === null || next === current) return;
+    if (next === "rink" && game) return turn("rink");
+    if (arrival) way.inside();
+    way.room();
+  }
+  const about = (
+    <RinkFacts
+      guide={guide}
+      survey={survey}
+      arrival={arrival}
+      onPanel={turn}
+      onArrive={() => {
+        open(undefined);
+        showFacts(false);
+        way.arrive();
+      }}
+      onScreens={() => pick(survey.places.roomArea ? "roomArea" : way.first)}
+      onAll={() => browse()}
+    />
+  );
   return (
-    <div className="rg">
-      <GuideStyles />
-      <header className="rg-top">
-        {brand}
-        {embedded ? (
-          directions
-        ) : (
-          <Button
-            variant="quiet"
-            onClick={() => (browse ? browse() : open("directory"))}
-            aria-haspopup="dialog"
-          >
-            <span>Seattle rinks</span>
-            <ChevronDown size={17} />
-          </Button>
+    <div
+      className={over ? "rink-guide rink-guide--over" : "rink-guide"}
+      data-view={way.scene.kind}
+      data-block={current}
+      data-full={full || undefined}
+    >
+      <Styles href={styles} />
+      <Styles href={panels} />
+      <h1 className="sr-only">
+        {game ? `${game.title}, ${guide.name}` : guide.name}
+      </h1>
+      <section className="rink-guide__plan" aria-label="Plan">
+        <Plan
+          ref={plan}
+          scene={way.scene}
+          full={full}
+          onFull={setFull}
+          onPick={way.pick}
+          walker={game?.number ?? <RinkSign name="walk" />}
+          credit={<Credit way={way} />}
+        />
+        {way.scene.kind !== "streets" && !arrival && (
+          <Rail way={way} onFind={() => open("find")} />
         )}
-        <div className="rg-right">
-          <Button
-            variant="quiet"
-            aria-label="Find a place"
-            aria-haspopup="dialog"
-            onClick={() => open("search")}
-          >
-            <Search size={18} />
-            <span>Find a place</span>
-          </Button>
-          <Button
-            variant="quiet"
-            aria-label="Sources"
-            aria-haspopup="dialog"
-            onClick={() => open("sources")}
-          >
-            <BookOpen size={18} />
-            <span>Sources</span>
-          </Button>
-        </div>
-      </header>
-      {!embedded && banner}
-      <nav className="rg-tabs" aria-label="Rink guide">
-        {tabs.map(([key, name, Icon]) => (
-          <button
-            key={key}
-            type="button"
-            aria-current={page === key ? "page" : undefined}
-            onClick={() => showPage(key)}
-          >
-            <Icon size={18} aria-hidden="true" />
-            {name}
-          </button>
-        ))}
-      </nav>
-      <Hockey
-        id={id}
-        active={page === "hockey"}
-        selected={topic}
-        select={(next) => show("hockey", next)}
-      />
-      {page === "services" && <Services id={id} />}
-      {drawing && (arrival || page === "map") && (
-        <div
-          className="rg-layout"
-          data-has-game={(!!game && !arrival) || undefined}
-        >
-          {game && !arrival && (
-            <GameStops
-              guide={guide}
-              game={game}
-              dest={dest}
-              pick={pick}
-              roomId={roomId}
-              sheetId={sheetId}
-            />
-          )}
-          <div className="rg-chart" ref={map}>
-            <InteractiveMap
-              drawing={drawing}
-              title={arrival ? stop.name : place.name}
-              active={highlighted}
-              sheet={arrival || aerial ? undefined : sheetId}
-              path={trace}
-              narrowPath={!arrival && visible ? leg.narrowPath : undefined}
-              aerial={
-                aerial ? `${id === "angel" ? "everett" : id}.jpg` : undefined
-              }
-              label={(p) => pinLabel(survey, p)}
-              onPick={pick}
-              controls={
-                arrival ? (
-                  <DirectionsMode mode={mode} choose={choose} />
-                ) : (
-                  <Segmented
-                    label="Map layer"
-                    hideLabel
-                    value={level}
-                    onValueChange={(v) =>
-                      setLayer(v === "upper" ? "upper" : "floor")
-                    }
-                    options={[
-                      {
-                        value: "floor",
-                        label: id === "iceplex" ? "Level 1" : "Inside",
-                      },
-                      {
-                        value: "upper",
-                        label: id === "iceplex" ? "Level 2" : "Aerial",
-                      },
-                    ]}
-                  />
-                )
-              }
-              caption={
-                <div className="rg-caption">
-                  <span aria-live="polite">{caption}</span>
-                  {aerial ? (
-                    <AerialCredit />
-                  ) : arrival && !survey.campus ? (
-                    <StreetCredit />
-                  ) : (
-                    <button type="button" onClick={() => open("sources")}>
-                      Sources
-                    </button>
-                  )}
-                </div>
-              }
-            />
-            <div className="rg-actions rg-shortcuts">
-              {arrival ? (
-                <Button onClick={returnInside}>Inside from {front.name}</Button>
-              ) : (
-                <>
-                  <Button
-                    variant="quiet"
-                    onClick={() => open("rooms")}
-                    aria-haspopup="dialog"
-                  >
-                    Locker rooms
-                    <ChevronDown size={16} />
-                  </Button>
-                  {["desk", "wc1", "wc", "lift"]
-                    .filter(
-                      (k) =>
-                        survey.places[k] && (id !== "angel" || k !== "desk"),
-                    )
-                    .map((k) => (
-                      <Button variant="quiet" key={k} onClick={() => pick(k)}>
-                        {stopAt(survey.places, k).name}
-                      </Button>
-                    ))}
-                  {id === "iceplex" && (
-                    <Button
-                      variant="quiet"
-                      onClick={() => showPhoto("ice")}
-                      aria-haspopup="dialog"
-                    >
-                      See Rink 1
-                    </Button>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
-          <div className="rg-route">
-            {arrival ? (
-              <>
-                {origins.length > 1 ? (
-                  <SelectField
-                    label="From"
-                    value={site}
-                    onValueChange={(value) => visit(value)}
-                    options={origins.map(([value, x]) => ({
-                      value,
-                      label: x.name,
-                    }))}
-                  />
-                ) : (
-                  <h2>{stop.name}</h2>
-                )}
-                <Travel id={id} mode={mode} />
-              </>
-            ) : (
-              <>
-                <div className="rg-route-top">
-                  <h2>
-                    <button
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() => open("search")}
-                    >
-                      {place.name}
-                      <ChevronDown size={18} aria-hidden="true" />
-                    </button>
-                  </h2>
-                  {survey.doors.length > 1 && (
-                    <SelectField
-                      label="From"
-                      value={from}
-                      onValueChange={setFrom}
-                      options={survey.doors.map((value) => ({
-                        value,
-                        label: stopAt(survey.places, value).name,
-                      }))}
-                    />
-                  )}
-                </div>
-                {!visible && id === "iceplex" && (
-                  <Button onClick={() => setLayer(floor)}>
-                    Show Level {floor === "upper" ? 2 : 1}
-                  </Button>
-                )}
-                <Steps way={leg} />
-                {((id === "angel" && ["desk", "r1", "main"].includes(dest)) ||
-                  (id === "everett" && ["r2", "arena"].includes(dest))) &&
-                  (browse ? (
-                    <Button onClick={() => browse(opposite)}>
-                      {otherGuide}
-                    </Button>
-                  ) : (
-                    <ActionLink
-                      href={publicUrl(
-                        publicRinkPath(opposite),
-                        location.origin,
-                      )}
-                    >
-                      {otherGuide}
-                    </ActionLink>
-                  ))}
-              </>
-            )}
-          </div>
-        </div>
+      </section>
+      <div className="rink-guide__blocks">
+        <Stack label={guide.name} open={current} onOpen={openBlock}>
+          {blocks}
+        </Stack>
+      </div>
+      {wide && (
+        <Touches of={id} title={guide.name}>
+          {about}
+        </Touches>
       )}
-      {embedded && banner}
-      <footer className="rg-foot">
-        {browse ? (
-          <button type="button" onClick={() => browse()}>
-            All Seattle rinks
-          </button>
-        ) : (
-          <a href={publicUrl(publicRinkPath(), location.origin)}>
-            All Seattle rinks
-          </a>
-        )}
-        <button type="button" onClick={() => open("sources")}>
-          Sources and credits · Dec 20, 2026
-        </button>
-      </footer>
-      {panel && (
-        <Sheet title={panels[panel]} onClose={close}>
-          {panel === "hours" && <Hours id={id} />}
-          {panel === "directions" && (
-            <Directions guide={guide} mode={mode} choose={choose} />
-          )}
-          {panel === "directory" && <Directory active={id} />}
-          {(panel === "search" || panel === "rooms") && (
-            <Finder
-              rooms={panel === "rooms"}
-              guide={guide}
-              survey={survey}
-              onPick={pick}
-            />
-          )}
-          {panel === "sources" && (
-            <Credits id={id} evidence={survey.evidence} />
-          )}
-        </Sheet>
-      )}
-      {photo && (
-        <Modal
-          title={photoName(survey, isIce)}
-          wide
-          onClose={() => showPhoto(undefined)}
-        >
-          <div className="rg-details-stack">
-            <img
-              className="rg-photo"
-              src={media(isIce ? "rink-1.webp" : survey.photo)}
-              alt={isIce ? "Rink 1 seen from the bleachers" : survey.alt}
-            />
-            {!isIce && <p>{survey.landmark}</p>}
-            {id === "iceplex" && <PhotoCredit index={isIce ? 1 : 0} />}
-          </div>
-        </Modal>
-      )}
+      <Panels
+        open={panel}
+        guide={guide}
+        survey={survey}
+        mode={mode}
+        topic={topic}
+        onTopic={(kind) => show("hockey", kind)}
+        onPick={pick}
+        onClose={close}
+      >
+        {about}
+      </Panels>
     </div>
   );
 }
