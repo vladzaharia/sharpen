@@ -2,6 +2,8 @@ package here.sharpen.mobile;
 
 import android.graphics.Bitmap;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -42,9 +44,25 @@ class WebClient extends WebViewClient {
     }
 
     @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        return refused(routes, request, request.isForMainFrame());
+    }
+
+    private static WebResourceResponse refused(Routes routes, WebResourceRequest request, boolean main) {
         URI uri = Routes.https(request.getUrl().toString());
-        if (routes.embedded(uri, request.isForMainFrame(), request.getMethod())) return null;
+        if (routes.embedded(uri, main, request.getMethod())) return null;
         return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", Collections.emptyMap(), null);
+    }
+
+    /** A service worker's requests pass the same address check as a page's. */
+    static void guardServiceWorkers(Routes routes) {
+        ServiceWorkerController controller = ServiceWorkerController.getInstance();
+        controller.getServiceWorkerWebSettings().setAllowFileAccess(false);
+        controller.getServiceWorkerWebSettings().setAllowContentAccess(false);
+        controller.setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return refused(routes, request, false);
+            }
+        });
     }
 
     @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
