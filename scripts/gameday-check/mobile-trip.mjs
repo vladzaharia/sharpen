@@ -43,6 +43,18 @@ async function accountDuringLoad(page, url) {
           el.scrollTo({ top: 0, behavior: "instant" }),
         );
         await active.and(button(page, "Jump to Extra Usage")).waitFor();
+      } else {
+        // Without native scroll anchoring the jump's scroll event can arrive
+        // after the balance renders, before the resize notification.
+        await scroll.evaluate((el) => {
+          el.style.overflowAnchor = "none";
+          const changes = new MutationObserver(() => {
+            if (!el.querySelector(".extra-usage .credit-actions")) return;
+            changes.disconnect();
+            el.dispatchEvent(new Event("scroll"));
+          });
+          changes.observe(el, { childList: true, subtree: true });
+        });
       }
     } finally {
       credits.resolve();

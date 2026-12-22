@@ -97,6 +97,9 @@ export function SettingsLayout({
       scroll: page.scrollTop,
     });
     let jump: ReturnType<typeof position> | undefined;
+    const pinned = (target: ReturnType<typeof position>) =>
+      target.heading === document.activeElement &&
+      target.scroll === page.scrollTop;
     let lastFocus = document.activeElement;
     // Include invitation links, which focus their heading directly.
     const focused = () => {
@@ -109,12 +112,13 @@ export function SettingsLayout({
     let headings: HTMLHeadingElement[] = [];
     const track = () => {
       const top = page.scrollTop;
-      // The last few sections can share the same scroll position. Keep the
-      // requested one selected until it moves. Browser scroll anchoring can
-      // adjust scrollTop while late content loads without moving the target.
+      // A jump's own scroll event can arrive after the target moved but
+      // before resize runs. Native anchoring can also move the scroll
+      // position while leaving the target in place.
       if (
         jump?.heading.isConnected &&
-        Math.abs(jump.heading.getBoundingClientRect().top - jump.top) <= 1
+        (pinned(jump) ||
+          Math.abs(jump.heading.getBoundingClientRect().top - jump.top) <= 1)
       ) {
         jump.scroll = top;
         setCurrent(jump.heading);
@@ -135,11 +139,7 @@ export function SettingsLayout({
     // A late section (e.g. team credits) can push the focused heading down
     // without scrolling the page. Keep the jump until the person moves away.
     const reflow = () => {
-      if (
-        jump &&
-        jump.heading === document.activeElement &&
-        Math.abs(page.scrollTop - jump.scroll) <= 1
-      ) {
+      if (jump && pinned(jump)) {
         revealSection(jump.heading);
         jump = position(jump.heading);
       }
