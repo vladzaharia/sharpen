@@ -1,0 +1,10 @@
+import type { Volume } from "../../packages/ui/src/tokens.ts";
+import type { Product } from "../core/app-names.ts";
+
+/** How loud a page starts, from its app and its internal path without a query.
+ * The Worker and the router both ask here, so the first paint is the last. */
+export function volumeOf(app: Product, path: string): Volume {
+  if (app === "dashboard" || /\/(?:settings|setup|platform)(?:\/|$)/.test(path))
+    return "calm";
+  return app === "sharpening" ? "working" : "loud";
+}

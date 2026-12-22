@@ -24,36 +24,7 @@ import { DEFAULT_TIMEZONE } from "../src/zones";
 import { ApiError, type Hollow } from "./client";
 import { ProductIcon } from "./product-icon";
 
-export {
-  Badge,
-  Button,
-  Checkbox,
-  ComponentProvider,
-  ConfirmDialog,
-  clearToasts,
-  Empty,
-  Field,
-  Fieldset,
-  Form,
-  IconButton,
-  InFlight,
-  Modal,
-  Notice,
-  Options,
-  PageHeading,
-  Pagination,
-  Panel,
-  Pending,
-  SelectField,
-  type SelectOption,
-  Sheet,
-  Switch,
-  Table,
-  TextArea,
-  TextField,
-  type Tone,
-  toast,
-} from "../packages/ui/src";
+export * from "../packages/ui/src";
 
 /** The linked mark and wordmark in an app shell's menu. */
 export function Brand({
@@ -112,7 +83,7 @@ export function Crashed() {
   );
 }
 
-/** The team colour token's value in styles.css; a test keeps the two equal. */
+/** The team colour token's value in tokens-old.css; a check keeps the two equal. */
 export const TEAM_COLOR_FALLBACK = "#c9fa3d";
 
 /* One tone map and one status vocabulary */

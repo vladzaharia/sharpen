@@ -2,13 +2,13 @@ import {
   AnswerControl,
   CapacityTicks,
   HeadcountBar,
-  Heading,
   JerseyDisc,
   Panel,
 } from "@sharpen/ui";
 import { useState } from "react";
 
 export default function GameReply({ level = 3 }: { level?: 1 | 3 }) {
+  const Title = `h${level}` as const;
   const [reply, setReply] = useState("In");
   const counts = {
     in: 13 + Number(reply === "In"),
@@ -20,9 +20,7 @@ export default function GameReply({ level = 3 }: { level?: 1 | 3 }) {
   return (
     <Panel className="stack">
       <div className="spread">
-        <Heading level={level} size="md">
-          Ice Owls vs Northshore
-        </Heading>
+        <Title>Ice Owls vs Northshore</Title>
         <div className="actions">
           <JerseyDisc number="7" variant="me" size={40} />
           <strong>Sam</strong>

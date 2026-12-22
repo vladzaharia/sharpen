@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { button, checkDisabledAction, focused } from "./shared.mjs";
-import { checkInterruptedTransitions } from "./transitions.mjs";
+import {
+  button,
+  checkDisabledAction,
+  checkInterruptedTransitions,
+  focused,
+} from "./shared.mjs";
 
 const example = (page, id) => page.locator(`fieldset[aria-labelledby="${id}"]`);
 

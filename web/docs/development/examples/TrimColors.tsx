@@ -1,38 +1,37 @@
 import {
-  type ColorOption,
   ColorSwatch,
-  ColorSwatches,
   CopyButton,
-  Inline,
-  Stack,
+  formatColor,
+  parseColor,
+  RadioGroup,
 } from "@sharpen/ui";
 import { useState } from "react";
 
-const trim: ColorOption[] = [
+const trim = [
   { value: "ice", label: "Ice", color: "#f3f7f8" },
   { value: "ocean", label: "Ocean", color: "#169b88" },
   { value: "sand", label: "Sand", color: "#ffbc64" },
-  { value: "ink", label: "Ink", color: "#101214", disabled: true },
+  { value: "ink", label: "Ink", color: "#101214" },
 ];
 
 export default function TrimColors() {
   const [choice, setChoice] = useState("ocean");
   const current = trim.find((item) => item.value === choice);
   return (
-    <Stack>
-      <ColorSwatches
+    <div className="stack">
+      <RadioGroup
         label="Sleeve trim"
         options={trim}
         value={choice}
         onValueChange={setChoice}
       />
       {current && (
-        <Inline>
+        <div className="actions">
           <ColorSwatch value={current.color} label={current.label} />
-          <output>{current.color}</output>
+          <output>{formatColor(parseColor(current.color))}</output>
           <CopyButton text={current.color}>Copy hex</CopyButton>
-        </Inline>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 }

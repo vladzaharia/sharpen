@@ -1,7 +1,6 @@
 import {
   Button,
   DateField,
-  DatePicker,
   DateTimeField,
   Form,
   type LocalDateTime,
@@ -33,12 +32,12 @@ export default function IceBooking() {
         if (from !== null && to !== null) setMinutes((to - from) / 60);
       }}
     >
-      <DatePicker
+      <DateField
+        type="date"
         label="Ice date"
         name="date"
         required
         value={date}
-        unavailableDates={["2027-03-13"]}
         onValueChange={(value) => {
           setDate(value);
           setMinutes(undefined);

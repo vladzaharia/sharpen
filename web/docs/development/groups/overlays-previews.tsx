@@ -1,16 +1,15 @@
 import type { Previews } from "../catalog";
-import ArchiveLine from "../examples/ArchiveLine";
-import BenchMenu from "../examples/BenchMenu";
+import GameTour from "../examples/GameTour";
+import LineupActions from "../examples/LineupActions";
 import PeriodTools from "../examples/PeriodTools";
-import PracticeJournal from "../examples/PracticeJournal";
-import ReserveRink from "../examples/ReserveRink";
-import SquadSidebar from "../examples/SquadSidebar";
+import RinkDoors from "../examples/RinkDoors";
+import TeamNote from "../examples/TeamNote";
 import type { examples } from "./overlays";
+
 export const previews = {
-  "BenchMenu.tsx": BenchMenu,
-  "ReserveRink.tsx": ReserveRink,
-  "ArchiveLine.tsx": ArchiveLine,
-  "SquadSidebar.tsx": SquadSidebar,
-  "PracticeJournal.tsx": PracticeJournal,
+  "TeamNote.tsx": TeamNote,
+  "LineupActions.tsx": LineupActions,
+  "GameTour.tsx": GameTour,
+  "RinkDoors.tsx": RinkDoors,
   "PeriodTools.tsx": PeriodTools,
 } satisfies Previews<typeof examples>;

@@ -1,0 +1,38 @@
+@layer components {
+  .ui-descriptions {
+    container: descriptions / inline-size;
+    display: grid;
+    grid-template-columns: fit-content(42%) minmax(0, 1fr);
+    gap: var(--space-sm) var(--space);
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  .ui-pair {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    row-gap: var(--space-xs);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ui-pair > dt {
+    color: var(--dim);
+  }
+
+  .ui-pair > dd {
+    margin: 0;
+    min-inline-size: 0;
+    font-weight: var(--weight-strong);
+  }
+
+  .ui-descriptions[data-stacked] > .ui-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @container descriptions (max-width: 17rem) {
+    .ui-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

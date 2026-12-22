@@ -1,0 +1,300 @@
+@layer components {
+  .game-hero__top svg {
+    flex: none;
+    inline-size: 1.23em;
+    block-size: 1.23em;
+  }
+
+  /* The ice spans the page. Only its markings are clipped. */
+  .game-hero {
+    container: hero / inline-size;
+    min-inline-size: 0;
+    background: var(--ice);
+    color: var(--ink);
+    border-block-end: 1px solid var(--line);
+  }
+  .sport-stage {
+    position: relative;
+    isolation: isolate;
+  }
+  .sport-ice {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: clip;
+    pointer-events: none;
+    --markings: color-mix(in srgb, var(--ice-line) 38%, var(--ice));
+    color: var(--markings);
+  }
+  .sport-ice svg {
+    position: absolute;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+  .sport-ice > svg {
+    /* Keep the ice behind the score constant through a phase change. */
+    color: var(--markings);
+    inset: 0;
+    margin: auto;
+    inline-size: min(36%, 15.3125rem);
+    block-size: 100%;
+    opacity: 0.8;
+  }
+  .sport-ice > div {
+    position: absolute;
+    inset-block: 0;
+    inline-size: clamp(34%, 36cqi - 1rem, 36%);
+    border-inline-end: clamp(3px, 0.4cqi, 6px) solid;
+  }
+  .sport-ice > div:last-child {
+    inset-inline-end: 0;
+    scale: -1 1;
+  }
+  .sport-ice > div > svg {
+    inset-inline-start: 7%;
+    inline-size: clamp(4.25rem, 18cqi, 9.75rem);
+    block-size: auto;
+  }
+  .sport-ice > div > svg:where(:first-child) {
+    inset-block-end: 58%;
+  }
+  .sport-ice > div > svg:where(:last-child) {
+    inset-block-start: 58%;
+  }
+  .sport-board {
+    --columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    display: grid;
+    grid-template-columns: var(--columns);
+    align-items: center;
+    column-gap: 4px;
+    text-align: center;
+    max-inline-size: 60rem;
+    min-block-size: clamp(8.625rem, 21cqi, 10.25rem);
+    margin-inline: auto;
+    padding-block: 1rem;
+    padding-inline: max(5px, 1.5cqi, env(safe-area-inset-left))
+      max(5px, 1.5cqi, env(safe-area-inset-right));
+    overflow-wrap: anywhere;
+  }
+  .sport-board[data-practice] {
+    --columns: repeat(2, minmax(0, 1fr));
+    max-inline-size: 38rem;
+  }
+  .sport-matchup {
+    display: grid;
+    grid-area: 1 / 1 / 2 / -1;
+    grid-template-columns: var(--columns);
+    column-gap: inherit;
+    margin: 0;
+    font: 700 clamp(0.92rem, 0.73rem + 0.7cqi, 1.38rem) / 1.17 var(--font-body);
+    letter-spacing: -0.035em;
+    word-spacing: normal;
+    text-wrap: balance;
+    color: inherit;
+  }
+  .game-hero__team {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(5px, 0.8cqi, 7px);
+  }
+  .game-hero__team--right {
+    grid-column: -2;
+  }
+  .game-hero__team .crest {
+    inline-size: clamp(3.375rem, 16.5cqi, 5.25rem);
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+  .game-hero__name {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .game-hero__when {
+    --reading: clamp(2.4rem, 1.5rem + 7.2cqi, 4.95rem);
+    grid-area: 1 / 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    justify-items: center;
+    font:
+      var(--label-weight) clamp(0.79rem, 0.75rem + 0.23cqi, 0.99rem) / 1.2
+      var(--font-body);
+    letter-spacing: -0.018em;
+    font-variant-numeric: tabular-nums;
+    text-wrap: balance;
+  }
+  .game-hero__top {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: var(--accent);
+  }
+  .sport-reading {
+    max-inline-size: 100%;
+    line-height: 1;
+  }
+  .sport-reading:empty {
+    display: none;
+  }
+  .sport-reading .nr-seg small {
+    color: light-dark(#101214, var(--muted));
+  }
+  /* Keep tabular digits, the colon and the period inside the centre column. */
+  .sport-reading .nr-seg {
+    font-size: min(var(--reading), 12.5cqi);
+  }
+  .sport-reading .nr-seg[data-wide] {
+    font-size: min(var(--reading), 10.5cqi);
+  }
+  .sport-reading strong {
+    font:
+      var(--display-weight) calc(0.7 * var(--reading)) / 1 var(--font-display);
+    font-stretch: var(--display-width);
+  }
+  .sport-reading > s {
+    display: inline-flex;
+    position: relative;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .sport-reading > s::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    border-block-start: 0.12em solid;
+  }
+  .sport-detail {
+    color: var(--frost);
+  }
+  .sport-detail[data-won] {
+    color: var(--completed);
+  }
+  .sport-note {
+    padding: var(--space-sm) var(--gutter);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .game-hero > .facts-row {
+    justify-content: center;
+    gap: var(--space-sm) clamp(12px, 3.8cqi, 48px);
+    min-block-size: 3rem;
+    padding-block: 0.5rem;
+    padding-inline: max(7px, 2cqi, env(safe-area-inset-left))
+      max(7px, 2cqi, env(safe-area-inset-right));
+    border-block-start: 1px solid var(--line);
+    font-size: clamp(var(--text-xs), 0.7rem + 0.33cqi, var(--text-action));
+    font-weight: 610;
+    color: inherit;
+  }
+  .game-hero .facts-row__item {
+    gap: clamp(5px, 0.8cqi, 8px);
+  }
+  .game-hero .facts-row__item svg {
+    color: var(--muted);
+    inline-size: clamp(15px, 4.1cqi, 20px);
+    block-size: auto;
+  }
+  @container hero (inline-size < 24rem) {
+    .sport-matchup {
+      font-size: var(--text-sm);
+    }
+    .game-hero__when {
+      --reading: 2.7rem;
+    }
+    .game-hero > .facts-row {
+      column-gap: var(--space-sm);
+    }
+    .game-hero .facts-row__item {
+      gap: 3px;
+    }
+  }
+  /* Reserve room for two-digit hours and scores in short calendar rows. */
+  .game-hero[data-compact] .sport-board {
+    min-block-size: 6.5rem;
+    padding-block: var(--space-sm);
+    max-inline-size: 40rem;
+  }
+  .game-hero[data-compact] .game-hero__team .crest {
+    inline-size: 2.5rem;
+  }
+  .game-hero[data-compact] .sport-matchup {
+    font-size: var(--text-action);
+  }
+  .game-hero[data-compact] .game-hero__when {
+    --reading: 2rem;
+    gap: 3px;
+    font-size: var(--text-xs);
+  }
+  @container hero (inline-size < 19rem) {
+    .sport-board {
+      --columns: repeat(2, minmax(0, 1fr));
+      row-gap: var(--space);
+    }
+    .sport-matchup {
+      grid-row: 2;
+    }
+    .sport-board[data-practice] .game-hero__team {
+      grid-column: 1 / -1;
+    }
+    .game-hero__team .crest {
+      inline-size: 3rem;
+    }
+    .game-hero__when {
+      grid-column: 1 / -1;
+      --reading: 2.3rem;
+    }
+    .sport-reading .nr-seg,
+    .sport-reading .nr-seg[data-wide] {
+      font-size: min(var(--reading), 28cqi);
+    }
+    .sport-ice > div {
+      inline-size: 24%;
+    }
+  }
+  @container hero (inline-size < 12rem) {
+    .sport-matchup,
+    .game-hero[data-compact] .sport-matchup {
+      font-size: var(--text-xs);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .sport-ice {
+      display: none;
+    }
+    .game-hero {
+      background: Canvas;
+      color: CanvasText;
+    }
+    .game-hero__top,
+    .sport-reading > .nr-seg,
+    .sport-reading .nr-seg small,
+    .sport-detail,
+    .game-hero .facts-row__item svg {
+      color: CanvasText;
+    }
+  }
+}
+@layer print {
+  @media print {
+    .sport-ice {
+      display: none;
+    }
+    .game-hero {
+      background: white;
+      color: black;
+    }
+    .game-hero__top,
+    .sport-reading > .nr-seg,
+    .sport-reading .nr-seg small,
+    .sport-detail,
+    .sport-detail[data-won] {
+      color: black;
+    }
+  }
+}

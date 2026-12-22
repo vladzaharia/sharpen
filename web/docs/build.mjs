@@ -481,12 +481,16 @@ const guideStyles = (css) =>
     .replaceAll("./fonts/", "/fonts/")
     .replace(/:where\(\[data-sharpen-ui\]\) (?=[.a-z])/g, "");
 const clockFaces = postcss
-  .parse(readFileSync(join(DIR, "../../packages/ui/src/hockey.css"), "utf8"))
+  .parse(readFileSync(join(DIR, "../../packages/ui/src/segment.css"), "utf8"))
   .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
   .join("\n");
 // Static articles use the package's tokens, base rules, header and controls.
 // Drop unattached rules for overlays, selections, toasts and other live controls.
-const articleStyles = postcss.parse(guideStyles(ui.stylesFor(new Set())));
+const articleStyles = postcss.parse(
+  guideStyles(
+    ui.stylesFor(["tokens-old", "base", "buttons", "frame", "layout"]),
+  ),
+);
 articleStyles.walkAtRules("layer", (layer) => {
   if (!["components", "features"].includes(layer.params)) return;
   layer.walkRules((rule) => {

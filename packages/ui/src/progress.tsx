@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { Tone } from "./feedback.js";
+import type { Tone } from "./badge.js";
 import { useChangeMotion } from "./motion.js";
 
 type Reading = {

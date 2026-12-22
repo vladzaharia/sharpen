@@ -174,55 +174,11 @@ async function share(page, row) {
 }
 
 async function metrics(row) {
-  await text(row, 76);
-  await text(row, "+6");
-  await role(row, "img", "Pairs per day. 8, 14, 10, 0, 11, 15, 18").waitFor();
-  const meter = role(row, "meter", "Cycles left");
-  assert.equal(await attr(meter, "aria-valuetext"), "23 of 40");
-  const dial = row.locator(".ui-gauge circle").last();
-  assert.equal(await attr(dial, "stroke-dasharray"), "28.75 100");
-  await role(row, "switch", "Half circle").press("Space");
-  assert.equal(await attr(dial, "stroke-dasharray"), "57.5 100");
-  await text(row, "23 of 40");
-}
-
-async function drills(row) {
-  const field = role(row, "switch", "Compare away");
-  const table = row.locator("table");
-  const traces = row.locator(".ui-radar-plot g > path");
-  assert.deepEqual(await cells(table.locator("tbody tr").first()), [
-    "1. Passing",
-    "8",
-    "9",
-  ]);
-  assert.equal(await traces.count(), 2);
-  assert.notEqual(
-    await attr(traces.first(), "stroke-dasharray"),
-    await attr(traces.last(), "stroke-dasharray"),
-  );
-  await field.press("Space");
-  assert.equal(await traces.count(), 1);
-  assert.deepEqual(await cells(table.locator("tbody tr").first()), [
-    "1. Passing",
-    "8",
-  ]);
-  await field.check();
-  assert.equal(await traces.count(), 2);
-}
-
-async function calendar(row) {
-  const table = role(row, "table", "Sessions by day");
-  const day = (n) => table.locator(`td:has(time[datetime="2027-03-${n}"])`);
-  const before = await table.locator("td strong").allTextContents();
-  assert.equal(before.length, 13);
-  await text(day("09"), 0);
-  await text(day("11"), "No data");
-  await text(day("20"), 9);
-  assert.equal(await day("08").evaluate((cell) => cell.cellIndex), 0);
-  await role(row, "switch", "Start on Monday").press("Space");
-  assert.equal(await day("08").evaluate((cell) => cell.cellIndex), 1);
-  assert.deepEqual(await table.locator("td strong").allTextContents(), before);
-  assert.equal(await table.locator("time").count(), 14);
+  await text(row, "Pairs this week");
+  await text(row, "76");
+  await role(row, "switch", "This week").press("Space");
+  await text(row, "Pairs today");
+  await text(row, "18");
 }
 
 export async function check({ page, width, tab, focused }) {
@@ -230,8 +186,6 @@ export async function check({ page, width, tab, focused }) {
   await attendance(page, example("attendance-chart"), tab, focused, width);
   await share(page, example("hollow-share"));
   await metrics(example("session-metrics"));
-  await drills(example("drill-chart"));
-  await calendar(example("session-calendar"));
   assert.equal(
     await page
       .locator("#ui-examples svg")
