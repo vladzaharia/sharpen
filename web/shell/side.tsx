@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
+import { topLayer, watchLayers } from "../../packages/ui/src/layer-stack";
 import { ConfirmDialog, Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
 import { useFrame } from "./frame";
@@ -183,7 +184,23 @@ function useLastPane() {
   const { pane } = useFrame();
   const last = useRef(pane);
   if (pane) last.current = pane;
-  return { wide: pane !== null, pane: pane ?? last.current };
+  return {
+    wide: useAfterQuestion(pane !== null),
+    pane: pane ?? last.current,
+  };
+}
+
+/** Narrowed under an open question, it counts as wide until that is answered: a sheet that
+ * came now would stand over the question. */
+function useAfterQuestion(wide: boolean) {
+  const [held, setHeld] = useState(wide);
+  useLayoutEffect(() => {
+    if (wide || !topLayer()) return setHeld(wide);
+    return watchLayers(() => {
+      if (!topLayer()) setHeld(false);
+    });
+  }, [wide]);
+  return wide || held;
 }
 
 /** What the open thing touches: the third pane from 1100 px, below that a sheet behind
