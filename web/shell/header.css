@@ -196,6 +196,18 @@
     --block: var(--ground);
     --focus: var(--accent);
   }
+  .shell-header:is([data-view="ground"], [data-view="corner"])
+    .shell-header__side--right
+    .shell-header__mark {
+    background: none;
+    mask: none;
+  }
+  .shell-header:is([data-view="ground"], [data-view="corner"])
+    .shell-header__side--right
+    .shell-header__mark
+    > img {
+    opacity: 1;
+  }
   .shell-header[data-view="ice"] .shell-header__side--right {
     --ink: var(--on-ice);
     --block: var(--ice);

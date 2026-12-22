@@ -213,7 +213,7 @@ export function OldPage({
         id={id}
         title={title}
         paint={kind === "bare" ? "black" : "accent"}
-        low={kind === "low"}
+        low={kind === "low" || kind === "bare"}
         bare={kind === "bare"}
         wide={wide}
         sign={sign}

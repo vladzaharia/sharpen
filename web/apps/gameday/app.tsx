@@ -121,6 +121,8 @@ export function RallyFrame() {
       where={
         named && {
           name: named.name,
+          // Under a team stands its club, unless both have one name.
+          detail: team && team.name !== server?.name ? server?.name : undefined,
           sign: <Crest team={clubCrest(named)} size={28} decorative />,
         }
       }

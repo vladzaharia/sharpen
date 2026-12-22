@@ -5,19 +5,25 @@
     --half: calc(var(--tall) * var(--tan) / 2);
     --tall: 396px;
     --crest: min(38cqi, 18.5dvh, 270px);
-    --ink: var(--snow);
     position: relative;
     isolation: isolate;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
     flex: 1 0 clamp(300px, 42dvh, 420px);
     align-items: center;
-    /* The second height is that of a heading in larger text on three lines. */
-    padding-block: calc(var(--rise) + max(var(--over, 0px) + 16px, 4.2rem))
-      calc(var(--rise) + 36px);
+    /* The others are those of a heading in larger text on three lines. */
+    padding-block-start: calc(
+      var(--rise) +
+      max(var(--over, 0px) + 16px, 4.2rem, 9rem - 100px)
+    );
+    /* From the crests to the edge, and what the time takes of that. */
+    --foot: calc(var(--rise) + 36px);
+    --drop: calc(min(2.625rem, 10.4cqi) + 20px);
+    /* The names climb by the slope. Kept on both sides, so the middle stays. */
+    --clear: calc(var(--rise) * 0.8);
     /* The halves come in over it. */
     background: var(--block);
-    color: var(--snow);
+    color: var(--ink);
     overflow: clip;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     forced-color-adjust: none;
@@ -59,7 +65,7 @@
     inset: 56% auto auto 50%;
     inline-size: min(74cqi, 420px);
     aspect-ratio: 1;
-    border: 3px solid var(--snow);
+    border: 3px solid var(--ink);
     border-radius: 50%;
     opacity: 0.18;
     transform: translate(-50%, -50%);
@@ -68,6 +74,7 @@
     display: grid;
     place-items: center;
     min-inline-size: 0;
+    margin-block: var(--clear) calc(var(--foot) - var(--drop) + var(--clear));
     transform: translate(-2%, calc(var(--rise) * 0.24));
   }
   .ui-face-off__crest + .ui-face-off__crest {
@@ -77,10 +84,10 @@
     inline-size: var(--crest);
     block-size: var(--crest);
   }
-  /* Both names stand on the edge and climb with it. */
+  /* Both names stand on the edge and climb with it. A long one makes the
+     picture taller, so the crests keep their room. */
   .ui-face-off__foot {
-    position: absolute;
-    inset: auto 0 0;
+    grid-column: 1 / -1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: last baseline;
@@ -96,6 +103,9 @@
     font-weight: inherit;
     overflow-wrap: break-word;
     text-wrap: balance;
+  }
+  .ui-face-off__foot > b[data-long] {
+    font-size: 0.8em;
   }
   .ui-face-off__foot > b:last-child {
     text-align: end;
@@ -118,6 +128,7 @@
     .ui-face-off {
       --tall: 620px;
       --crest: min(38cqi, 250px);
+      --drop: calc(min(3.875rem, 10.4cqi) + 26px);
       flex-basis: 480px;
     }
     .ui-face-off__foot {
@@ -133,9 +144,11 @@
     .ui-face-off {
       --tall: 480px;
       --crest: min(28cqi, 34dvh, 330px);
+      --foot: calc(var(--rise) + 30px);
+      --drop: calc(min(7rem, 10cqi) + 34px);
+      --clear: 0px;
       flex-basis: 380px;
-      padding-block: calc(var(--over, 0px) + var(--rise) * 0.8)
-        calc(var(--rise) + 30px);
+      padding-block-start: calc(var(--over, 0px) + var(--rise) * 0.8);
     }
     .ui-face-off__dot {
       inset-block-start: 50%;
@@ -143,6 +156,9 @@
     }
     .ui-face-off__foot {
       font-size: min(3.25rem, 4.6cqi);
+    }
+    .ui-face-off__foot > b[data-long] {
+      font-size: 0.55em;
     }
     .ui-face-off__drop {
       padding: 18px 44px 16px;

@@ -109,6 +109,7 @@ function home({
           personId: "self",
           teams: [team],
           numeral: "8",
+          positions: [],
           registration: { memberships: [team] },
           accessAsks: [],
           leagueSuggestions: [],
