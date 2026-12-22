@@ -11,7 +11,6 @@ import {
   loadOps,
   MAX_AGE,
   memoryStore,
-  moveQueue,
   type Op,
   ownsQueue,
   type QueueStore,
@@ -563,7 +562,7 @@ describe("whose queued changes a device keeps", () => {
     await store.append("to", op("1", 1000));
     await store.append("from", op("2", 2000));
     await store.append("from", { ...op("3", 3000), sent: true });
-    await moveQueue(store, "from", "to");
+    await store.move("from", "to");
     expect(await store.list("from")).toEqual([]);
     expect(ids(await store.list("to"))).toEqual(["1", "2", "3"]);
     expect((await store.list("to"))[2]?.sent).toBe(true);

@@ -10,7 +10,7 @@ import { get } from "../../client";
 import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
-import { loadOps, moveQueue, type Op } from "../queue-store";
+import { loadOps, type Op } from "../queue-store";
 import { retryRead, useHome } from "./data";
 import { todayKey } from "./game-actions";
 import { useOnline } from "./gameday";
@@ -151,8 +151,7 @@ export function useSubQueue(session: QueueSession) {
       // Changes stored under the person's id join the queue named by their sign-in.
       beforeReplay: async (store) => {
         if (viewer?.personId)
-          await moveQueue(
-            store,
+          await store.move(
             `sharpen-queue:gameday-subs:${guild}:${viewer.personId}`,
             `sharpen-queue:gameday-subs:${guild}:discord:${viewer.discordId}`,
           );

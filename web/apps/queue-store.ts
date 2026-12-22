@@ -25,6 +25,8 @@ export type QueueStore = {
    * before it is posted; undefined when it is gone. Its body never changes after this.
    */
   markSent(name: string, op: Op): Promise<Op | undefined>;
+  /** Puts every operation of `from` into `to` in one step, in the order they were made, so a page that closes never loses one between the two. */
+  move(from: string, to: string): Promise<void>;
   /** Removes every queue (sign-out). */
   clearAll(): Promise<void>;
   /** False once operations only live as long as the page. */
@@ -73,14 +75,6 @@ function purged<T extends { name: string; at: number }>(
       );
 }
 
-export async function moveQueue(store: QueueStore, from: string, to: string) {
-  for (const op of await store.list(from)) {
-    // Removed first: the database holds one record per operation id.
-    await store.remove(from, op.opId);
-    await store.append(to, op);
-  }
-}
-
 export function memoryStore(): PurgeableStore {
   const data = new Map<string, Op[]>();
   return {
@@ -107,6 +101,12 @@ export function memoryStore(): PurgeableStore {
       if (!found) return undefined;
       found.sent = true;
       return structuredClone(found);
+    },
+    move: async (from, to) => {
+      const ops = data.get(from);
+      if (!ops || from === to) return;
+      data.set(to, [...(data.get(to) ?? []), ...ops]);
+      data.delete(from);
     },
     clearAll: async () => data.clear(),
     durable: () => false,
@@ -292,6 +292,21 @@ export function indexedDbStore(): PurgeableStore {
         // A database that can no longer be written still sends what it holds.
         return op;
       }
+    },
+    async move(from, to) {
+      await fallback.move(from, to);
+      await reach(() =>
+        transact<void>("readwrite", (store) => {
+          const request = store.index("name").openCursor(from);
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            // The key stays, and with it the place in the order.
+            cursor.update({ ...(cursor.value as Record), name: to });
+            cursor.continue();
+          };
+        }),
+      );
     },
     async clearAll() {
       await fallback.clearAll();
