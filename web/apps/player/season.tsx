@@ -140,7 +140,8 @@ function Ready({
   // A person without a league record has no season, only a sweater to fill in.
   const fresh = !person.registered || !person.personId;
   const lone = !fresh && !teams.length && !line;
-  const none = fresh || (!line && !season.waiting);
+  // Somebody linked to a league player has a season before they register.
+  const none = !person.personId || (!line && !season.waiting);
   const several = teams.length > 1 || season.seasons.length > 1;
   const best = season.season ? undefined : games[bestAt(games)];
   const numeral =
@@ -185,7 +186,7 @@ function Ready({
         line={
           inTeam ? (
             <p>{mates.read.data && "Played this season"}</p>
-          ) : fresh || lone ? undefined : (
+          ) : (fresh && (!person.personId || !line)) || lone ? undefined : (
             <>
               {several ? (
                 <button
@@ -205,7 +206,8 @@ function Ready({
                   aria-haspopup="dialog"
                   onClick={() => setTask("edit")}
                 >
-                  <SquarePen aria-hidden /> Edit
+                  <SquarePen aria-hidden />{" "}
+                  {person.registered ? "Edit" : "Register"}
                 </button>
               )}
             </>

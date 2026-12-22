@@ -1,5 +1,5 @@
 import { Check, Hourglass, X } from "lucide-react";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Button,
   Climb,
@@ -212,8 +212,12 @@ export function Claims({ person }: { person: PlayerMe }) {
   const name = useId();
   const [target, select] = useState<string>();
   const open = claims.filter(({ said }) => said !== "no");
-  const answered = open.find(({ said }) => said);
-  const asked = answered ? [] : open;
+  const answered = open.filter(({ said }) => said);
+  // A record that waits on somebody else leaves the others to be answered.
+  const settled = answered.some(
+    ({ said }) => said === "taken" || said === "linked",
+  );
+  const asked = settled ? [] : open.filter(({ said }) => !said);
   const several = asked.length > 1;
   const chosen = several
     ? asked.find(({ row }) => row.target === target)
@@ -226,27 +230,30 @@ export function Claims({ person }: { person: PlayerMe }) {
       <Group
         className="stride-claims"
         name={CLAIM_PROMPT}
-        data-tour={answered ? undefined : "player-claim"}
+        data-tour={answered.length ? undefined : "player-claim"}
       >
-        {answered?.said && answered.said !== "no" ? (
-          <>
-            <ClaimCard row={answered.row} said={answered.said} />
-            {answered.said === "asked" || answered.said === "contested" ? (
-              <Button
-                wide
-                blocked={noSignal}
-                disabled={busy !== null}
-                onClick={() => void deny(answered.row)}
-              >
-                {NOT_ME}
-              </Button>
-            ) : (
-              <Button wide onClick={() => seen(answered.row)}>
-                Got it
-              </Button>
-            )}
-          </>
-        ) : (
+        {answered.map(({ row, said }) =>
+          said && said !== "no" ? (
+            <Fragment key={row.target}>
+              <ClaimCard row={row} said={said} />
+              {said === "asked" || said === "contested" ? (
+                <Button
+                  wide
+                  blocked={noSignal}
+                  disabled={busy !== null}
+                  onClick={() => void deny(row)}
+                >
+                  {NOT_ME}
+                </Button>
+              ) : (
+                <Button wide onClick={() => seen(row)}>
+                  Got it
+                </Button>
+              )}
+            </Fragment>
+          ) : null,
+        )}
+        {asked.length > 0 && (
           <>
             <ul>
               {asked.map(({ row }) => {

@@ -169,7 +169,7 @@ function Ready({
         picked={club?.id}
         team={kit}
         line={
-          line && (
+          (line || clubs.length > 1) && (
             <>
               {clubs.length > 1 ? (
                 <button

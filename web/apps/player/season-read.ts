@@ -44,7 +44,7 @@ export function useMySeason(
       ...(team && { team }),
       ...(season && { season }),
     }),
-    enabled: !!person?.personId && person.registered,
+    enabled: !!person?.personId,
   });
   const { data, error } = results;
   const lost =
