@@ -68,10 +68,15 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         }
         if request.action == "clear" {
-            clear(signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
-            if request.otherPerson == true { AppWebSession.clearSiteData() }
-            replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            var site = clear(
+                signedOut: request.signedOut == true, revoked: request.revoked == true, scope: request.scope)
+            if site == nil, request.otherPerson == true { site = AppWebSession.clearSiteData() }
             if request.signedOut == true { owner?.signedOut() }
+            // The reply waits for the site's data, so it cannot take what the page writes next.
+            Task {
+                await site?.value
+                replyHandler(try? DeviceReply(id: request.id).encoded(), nil)
+            }
             return
         }
         // Serialize overlapping page refreshes and explicit actions. A sign-out invalidates
@@ -100,12 +105,14 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) {
+    /// Returns the removal of the site's data, where one was started.
+    @discardableResult
+    func clear(signedOut: Bool = false, revoked: Bool = false, scope: String? = nil) -> Task<Void, Never>? {
         let current = store.activeScope
         let affected = scope ?? current
         store.disconnect(scope: affected, revoked: revoked, signedOut: signedOut)
-        if signedOut { AppWebSession.clearSiteData() }
-        if !signedOut, let current, let affected, current != affected { return }
+        let site = signedOut ? AppWebSession.clearSiteData() : nil
+        if !signedOut, let current, let affected, current != affected { return site }
         generation += 1
         dismiss()
         #if STRIDE
@@ -121,6 +128,7 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         #endif
         store.clear()
         PlanNotifications.clear()
+        return site
     }
 
     #if STRIDE

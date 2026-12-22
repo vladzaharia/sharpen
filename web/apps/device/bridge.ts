@@ -271,7 +271,10 @@ export function send(command: DeviceCommand): Promise<Reply> {
       : window.setTimeout(
           fail,
           command.action === "clear"
-            ? 1500
+            ? // Removing the site's data takes longer, and the next person waits for it.
+              command.signedOut || command.otherPerson
+              ? 10000
+              : 1500
             : command.action === "icon"
               ? 8000
               : 120000,

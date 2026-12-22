@@ -89,7 +89,15 @@ final class AppController: UIViewController {
                 barButtonSystemItem: .cancel, target: self, action: #selector(closeSheet)
             )
         }
-        load(retryURL)
+        if AppWebSession.owesClear {
+            // Nothing loads until the owed clear has had another go.
+            Task {
+                await AppWebSession.clearSiteData().value
+                load(retryURL)
+            }
+        } else {
+            load(retryURL)
+        }
     }
 
     override func viewDidLayoutSubviews() {

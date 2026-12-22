@@ -234,4 +234,61 @@ final class SessionPrivacyTests: XCTestCase {
         XCTAssertFalse(AppWebSession.covers(record: "pen.here", host: "rally.sharpen.here"))
         XCTAssertFalse(AppWebSession.covers(record: "example.com", host: "rally.sharpen.here"))
     }
+
+    @MainActor
+    func testAClearRemovesWhatThePageStoredBeforeTheReply() async throws {
+        let device = DeviceBridge()
+        let owner = AppController(start: Product.current.home)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = AppWebSession.store
+        let web = WKWebView(frame: .zero, configuration: config)
+        device.attach(to: web, owner: owner)
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        let cookie = try XCTUnwrap(
+            HTTPCookie(properties: [
+                .name: "kept", .value: "1", .domain: Product.current.host, .path: "/",
+                .expires: Date(timeIntervalSinceNow: 600),
+            ]))
+        await AppWebSession.store.httpCookieStore.setCookie(cookie)
+
+        let script = """
+            const store = async () => {
+              await new Promise((done, failed) => {
+                const open = indexedDB.open("probe");
+                open.onupgradeneeded = () => open.result.createObjectStore("s");
+                open.onsuccess = () => { open.result.close(); done(); };
+                open.onerror = failed;
+              });
+              await (await caches.open("probe")).put("/probe", new Response("x"));
+            };
+            const found = async () => [
+              (await indexedDB.databases()).some((db) => db.name === "probe"),
+              await caches.has("probe"),
+            ];
+            await store();
+            const before = await found();
+            await window.webkit.messageHandlers.sharpenDevice.postMessage(
+              JSON.stringify({ v: 1, id: "clear-1", action: "clear", otherPerson: true }));
+            const after = await found();
+            await store();
+            await new Promise((done) => setTimeout(done, 1500));
+            return [...before, ...after, ...(await found())];
+            """
+        let result = try await web.callAsyncJavaScript(script, contentWorld: .page)
+        XCTAssertEqual(result as? [Bool], [true, true, false, false, true, true])
+        XCTAssertFalse(AppWebSession.owesClear)
+        let cookies = await AppWebSession.store.httpCookieStore.allCookies()
+        XCTAssertTrue(cookies.contains { $0.name == "kept" })
+        await AppWebSession.store.httpCookieStore.deleteCookie(cookie)
+        await AppWebSession.clearSiteData().value
+    }
+
+    @MainActor
+    func testAClearIsOwedUntilItHasFinished() async {
+        let removal = AppWebSession.clearSiteData()
+        XCTAssertTrue(AppWebSession.owesClear)
+        await removal.value
+        XCTAssertFalse(AppWebSession.owesClear)
+    }
 }
