@@ -276,12 +276,13 @@ export function Shell({
               back={
                 noBack
                   ? undefined
-                  : (own.step ??
+                  : (own.step?.press ??
                     (() =>
                       router.history.canGoBack()
                         ? router.history.back()
                         : void router.navigate(placeAt(router, bar.next))))
               }
+              backDisabled={own.step?.disabled}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}
