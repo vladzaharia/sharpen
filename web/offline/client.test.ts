@@ -8,7 +8,7 @@ import {
   savedHeaderQuery,
   scheduleQuery,
 } from "../apps/player/api";
-import { ApiError, profileQuery, serversQuery } from "../client";
+import { ApiError, profileQuery, request, serversQuery } from "../client";
 import { fill, type Get } from "./fill";
 import { testPhone } from "./test-phone";
 
@@ -47,6 +47,8 @@ const server = {
   refusals: new Map<string, () => Response>(),
   asked: [] as string[],
   title: "first",
+  /** The person's teams, whose games the lists hold. */
+  teams: ["blue", "purple"],
 };
 const token = (guildId: string) => ({ csrf: "secret-token", guildId });
 function reply(url: URL) {
@@ -78,23 +80,25 @@ function reply(url: URL) {
     return {
       ...token(guild),
       hero: null,
-      stream: [
-        {
-          kind: "unanswered",
-          actBy: 1,
-          game: { ...row("g1", "blue"), spot: server.title },
-        },
-      ],
+      stream: server.teams.slice(0, 1).map((team) => ({
+        kind: "unanswered",
+        actBy: 1,
+        game: { ...row("g1", team), spot: server.title },
+      })),
       lastGame: null,
       sharpening: [],
-      teams: [{ id: "blue", name: "Blue" }],
+      teams: server.teams.map((id) => ({ id, name: id })),
       timeZone: "America/Los_Angeles",
     };
   if (url.pathname === "/api/player/schedule")
     return {
       ...token(guild),
       teams: [],
-      items: [],
+      items: server.teams.map((team) => ({
+        type: "game",
+        startsAt: 1,
+        game: row(team, team),
+      })),
       arenas: [],
       regions: [],
       timeZone: "America/Los_Angeles",
@@ -153,6 +157,17 @@ async function tick(ms = 0) {
   await settle();
 }
 
+/** A promise the test settles when it likes. */
+function later<Value>() {
+  let resolve = (_: Value) => {};
+  let reject = (_: unknown) => {};
+  const promise = new Promise<Value>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   vi.stubGlobal("location", { origin: "https://sharpen.example", search: "" });
   vi.useFakeTimers({ now: START });
@@ -164,6 +179,7 @@ beforeEach(() => {
     reach: "up",
     asked: [],
     title: "first",
+    teams: ["blue", "purple"],
   });
   server.refusals.clear();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -181,8 +197,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const refuse = (status: number, error = "You can’t open this.") =>
-  Response.json({ error }, { status });
+const refuse = (
+  status: number,
+  error = "You can’t open this.",
+  code?: string,
+) => Response.json({ error, code }, { status });
 
 type Tab = ReturnType<ReturnType<typeof testPhone>["tab"]>;
 /** Reads as a screen does, and says what it would draw. */
@@ -194,7 +213,7 @@ function look({ client }: Tab, read: { queryKey: readonly unknown[] }) {
   return new QueryObserver(client, { ...read, retry: false });
 }
 /** Opens the app as `workspace.tsx` does: the servers, the person, then a page. */
-async function open(tab = phone.tab(), guild = ICE) {
+async function open(tab = phone.tab(), guild = ICE, withGame = true) {
   const seen = {
     servers: look<{ servers: unknown[] }>(tab, serversQuery(true)),
     profile: look<{ profile: { discord_id: string } }>(
@@ -209,7 +228,7 @@ async function open(tab = phone.tab(), guild = ICE) {
     seen.servers,
     seen.profile,
     seen.home,
-    seen.game,
+    ...(withGame ? [seen.game] : []),
   ] as QueryObserver<unknown>[]) {
     stops.push(observer.subscribe(() => {}));
     await tick(1);
@@ -225,6 +244,9 @@ const drawn = (observer: Pick<QueryObserver, "getCurrentResult">) =>
   observer.getCurrentResult();
 const spot = (app: Awaited<ReturnType<typeof open>>) =>
   app.home.getCurrentResult().data?.stream[0]?.game.spot;
+
+const keys = () =>
+  phone.records().map(({ key }) => (JSON.parse(key) as string[]).slice(1));
 
 describe("what was read", () => {
   it("is kept for its person, without the token, codes or a readable id in its name", async () => {
@@ -460,6 +482,39 @@ describe("the end of a copy", () => {
     expect(phone.records()).toEqual([]);
   });
 
+  it("comes for a page that stayed open too", async () => {
+    const app = await open();
+    server.reach = "down";
+    vi.setSystemTime(START + 2 * DAY);
+    phone.returned();
+    await tick(2_000);
+    expect(drawn(app.game).data).toBeUndefined();
+    expect(drawn(app.profile).data).toBeDefined();
+    expect(keys().some((key) => key.includes("game"))).toBe(false);
+    vi.setSystemTime(START + 20 * DAY);
+    void app.profile.refetch();
+    await tick(2_000);
+    expect(drawn(app.profile).data).toBeUndefined();
+  });
+
+  it("comes for an open page whose clock is turned back", async () => {
+    const app = await open();
+    server.reach = "down";
+    vi.setSystemTime(START - DAY);
+    void app.profile.refetch();
+    await tick(2_000);
+    expect(drawn(app.profile).data).toBeUndefined();
+  });
+
+  it("is not begun for an answer that has ended", async () => {
+    const app = await open();
+    vi.setSystemTime(START + 2 * DAY);
+    void app.game.refetch();
+    await tick(1);
+    expect(drawn(app.game).data).toBeDefined();
+    expect(keys().some((key) => key.includes("game"))).toBe(false);
+  });
+
   it("comes a day after the game for what names others", async () => {
     (await open()).close();
     vi.setSystemTime(START + 7_200_000 + DAY);
@@ -478,8 +533,6 @@ describe("the way out", () => {
       { server: MAPLE, team: "red" },
     );
   };
-  const keys = () =>
-    phone.records().map(({ key }) => (JSON.parse(key) as string[]).slice(1));
 
   it("signing out leaves nothing", async () => {
     const app = await open();
@@ -494,7 +547,7 @@ describe("the way out", () => {
   });
 
   it.each(["up", "down"] as const)(
-    "signing out on another host leaves nothing for the next start (%s)",
+    "signing out on another host leaves no answer for the next start (%s)",
     async (reach) => {
       (await open()).close();
       waiting();
@@ -509,11 +562,63 @@ describe("the way out", () => {
       expect(spot(app)).toBeUndefined();
       expect(drawn(app.profile).data).toBeUndefined();
       expect(phone.records()).toEqual([]);
+      // Unsent changes stay for the same person, whose note is all that is left.
+      expect(phone.queue).toHaveLength(3);
+      expect([...phone.notes.keys()]).toEqual(["sharpen-sender"]);
+      expect(phone.removed).toEqual([]);
+      app.close();
+
+      server.refusals.clear();
+      server.reach = "up";
+      phone.marker = "marker-of-b";
+      server.person = LEE;
+      await open();
       expect(phone.queue).toEqual([]);
-      expect(phone.notes.size).toBe(0);
       expect(phone.removed).toEqual(["files", "device"]);
     },
   );
+
+  it("a marker that cannot be read closes the store and leaves unsent changes", async () => {
+    const app = await open();
+    waiting();
+    phone.marker = undefined;
+    void app.home.refetch();
+    await tick(1);
+    expect(phone.records()).toEqual([]);
+    expect(phone.queue).toHaveLength(3);
+    expect(phone.removed).toEqual([]);
+    // The server still answers the person, and gives them a new marker.
+    expect(spot(app)).toBe("first");
+    phone.marker = "marker-again";
+    void app.profile.refetch();
+    await tick(1);
+    expect(phone.queue).toHaveLength(3);
+    expect(app.offline.held()?.marker).toBe("marker-again");
+  });
+
+  it("whose changes wait stays noted until they are gone", async () => {
+    const app = await open();
+    waiting();
+    phone.marker = undefined;
+    const emptied = later<void>();
+    phone.emptied = emptied.promise;
+    const out = app.offline.signedOut();
+    await settle();
+    expect(app.offline.person.holder()).toBeUndefined();
+    expect([...phone.notes.keys()]).toEqual(["sharpen-sender"]);
+    emptied.resolve();
+    await out;
+    expect(phone.notes.size).toBe(0);
+  });
+
+  it("changes nobody is noted for go when somebody else is confirmed", async () => {
+    phone.queue.push(
+      { server: ICE, team: "blue", who: KIM },
+      { server: ICE, team: "blue", who: LEE },
+    );
+    await open();
+    expect(phone.queue).toEqual([{ server: ICE, team: "blue", who: KIM }]);
+  });
 
   it("an ended session deletes the answers and leaves unsent changes for the same person", async () => {
     const app = await open();
@@ -593,7 +698,8 @@ describe("the way out", () => {
     const holder = app.offline.person.holder();
     for (const record of phone.records())
       expect(record.person).toBe(holder?.person);
-    expect(keys().some((key) => key.includes("game"))).toBe(false);
+    // The page asked again as the second person.
+    expect(app.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
   });
 
   it("an open page forgets the session that was replaced in another tab", async () => {
@@ -605,6 +711,145 @@ describe("the way out", () => {
     expect(phone.left).toBe(1);
     expect(drawn(app.home).status).toBe("error");
     expect(phone.records()).toEqual([]);
+  });
+
+  it.each([
+    ["signed out", undefined, "down"],
+    ["signed out and the next one in", "marker-of-b", "down"],
+    ["signed out and the next one in", "marker-of-b", "hanging"],
+    ["signed out and the next one in", "marker-of-b", "up"],
+  ] as const)(
+    "a second tab forgets the person who %s in the first (%s, %s)",
+    async (_, marker, reach) => {
+      const [one, two] = [await open(), await open()];
+      // A Rally page nobody has open any more, and one that is.
+      for (const id of ["g1", "g9"])
+        two.client.setQueryData(["workshop", ICE, "gameday-game", id], KIM);
+      const rally = look<string>(two.tab, {
+        queryKey: ["workshop", ICE, "gameday-game", "g1"],
+        staleTime: Number.POSITIVE_INFINITY,
+        queryFn: () => new Promise(() => {}),
+      } as { queryKey: readonly unknown[] });
+      const stop = rally.subscribe(() => {});
+      phone.marker = undefined;
+      await one.offline.signedOut();
+      one.close();
+      phone.marker = marker;
+      server.person = LEE;
+      server.title = "of the second person";
+      server.reach = reach;
+      phone.returned();
+      await tick(2_000);
+      const memory = JSON.stringify(
+        two.client
+          .getQueryCache()
+          .getAll()
+          .map(({ state }) => state.data ?? null),
+      );
+      expect(memory).not.toContain(KIM);
+      expect(memory).not.toContain("first");
+      expect(spot(two)).toBe(
+        reach === "up" ? "of the second person" : undefined,
+      );
+      stop();
+    },
+  );
+
+  it("an answer for the last session is not shown in this one", async () => {
+    const app = await open();
+    const late = later<Response>();
+    const answer = Response.json(
+      reply(new URL(`https://x.example/api/player?guild=${ICE}`)),
+    );
+    vi.mocked(fetch).mockImplementationOnce(() => late.promise);
+    void app.home.refetch();
+    await tick(1);
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    server.title = "of the second person";
+    late.resolve(answer);
+    await tick(1);
+    expect(spot(app)).toBe("of the second person");
+  });
+
+  it("a refusal of the last session takes nothing from this one", async () => {
+    const old = await open();
+    const late = later<Response>();
+    vi.mocked(fetch).mockImplementationOnce(() => late.promise);
+    void old.profile.refetch();
+    const rally = later<never>();
+    old.client.setQueryData(["workshop", ICE, "gameday-game", "g1"], 1);
+    const stop = new QueryObserver(old.client, {
+      queryKey: ["workshop", ICE, "gameday-game", "g1"],
+      retry: false,
+      staleTime: 0,
+      meta: { team: () => "purple" },
+      queryFn: () =>
+        old.offline.marker() === "marker-of-b"
+          ? new Promise(() => {})
+          : rally.promise,
+    }).subscribe(() => {});
+    await tick(1);
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    const next = await open();
+    waiting();
+    const saved = phone.records().length;
+    late.resolve(refuse(403));
+    rally.reject(new ApiError("No.", 403));
+    await tick(1);
+    expect(phone.queue).toHaveLength(3);
+    expect(phone.records().length).toBeGreaterThanOrEqual(saved);
+    expect(next.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
+    stop();
+  });
+
+  it("a third person who signs in while the first one's data goes keeps theirs", async () => {
+    const CAM = "200000000000000003";
+    const first = await open();
+    server.refusals.set("/api/player", () => refuse(401));
+    void first.home.refetch();
+    await tick(1);
+    first.close();
+    server.refusals.clear();
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    const other = phone.tab();
+    phone.onDevice = () => {
+      phone.marker = "marker-of-c";
+      server.person = CAM;
+      other.offline.person.confirm(CAM, "marker-of-c", ICE);
+      phone.queue.push({ server: ICE, team: "blue" });
+    };
+    const second = await open();
+    expect(other.offline.held()?.marker).toBe("marker-of-c");
+    expect(phone.queue).toEqual([{ server: ICE, team: "blue" }]);
+    expect(phone.removed).toEqual(["files", "device"]);
+    expect(second.profile.getCurrentResult().data?.profile.discord_id).toBe(
+      CAM,
+    );
+  });
+
+  it("a team the person is no longer on takes all that holds its data", async () => {
+    const app = await open();
+    const other = look(app.tab, gameQuery(ICE, "purple1"));
+    const plans = look(app.tab, scheduleQuery(ICE, {}));
+    const stops = [other, plans].map((read) => read.subscribe(() => {}));
+    await tick(1);
+    app.close();
+    for (const stop of stops) stop();
+    waiting();
+    server.teams = ["purple"];
+    const next = await open(phone.tab(), ICE, false);
+    expect(keys()).toEqual([
+      [true],
+      [ICE, "profile", "self"],
+      [ICE, "player", "game", "purple1"],
+      [ICE, "player", "home"],
+    ]);
+    // The answers alone are gone: only a refusal takes unsent changes.
+    expect(phone.queue).toHaveLength(3);
+    next.close();
   });
 
   it("a lost server takes its own answers and changes along", async () => {
@@ -651,7 +896,6 @@ describe("the way out", () => {
       [true],
       [ICE, "profile", "self"],
       [ICE, "player", "game", "purple1"],
-      [ICE, "player", "schedule", {}],
     ]);
     expect(phone.queue).toEqual([
       { server: ICE, team: "purple" },
@@ -727,7 +971,10 @@ describe("the way out", () => {
     ["a missing page in between", () => new Response("", { status: 404 })],
     ["too many requests", () => refuse(429)],
     ["a server that is down", () => refuse(503)],
-  ])("%s wipes nothing", async (_, response) => {
+    ["Teams switched off", () => refuse(403, "Teams are off.", "teams-off")],
+    ["a code of a later server", () => refuse(403, "Later.", "timed-out")],
+    ["a missing page with such a code", () => refuse(404, "Later.", "later")],
+  ])("%s wipes nothing", async (name, response) => {
     const app = await open();
     waiting();
     const before = phone.records().length;
@@ -735,8 +982,21 @@ describe("the way out", () => {
     server.refusals.set("/api/profile", response);
     void app.home.refetch();
     void app.profile.refetch();
+    app.client.setQueryData(["workshop", ICE, "gameday-game", "g1"], 1);
+    const rally = new QueryObserver<unknown>(app.client, {
+      queryKey: ["workshop", ICE, "gameday-game", "g1"],
+      retry: false,
+      staleTime: 0,
+      meta: { team: () => "blue" },
+      queryFn: async () => (await request("/api/player")).json(),
+    });
+    const stop = rally.subscribe(() => {});
     await tick(1);
-    expect(spot(app)).toBe("first");
+    stop();
+    // Access that may come back hides what was read; anything else leaves it.
+    const hidden = name.includes("code") || name.includes("Teams");
+    expect(spot(app)).toBe(hidden ? undefined : "first");
+    expect(rally.getCurrentResult().data).toEqual(hidden ? undefined : 1);
     expect(phone.records()).toHaveLength(before);
     expect(phone.queue).toHaveLength(3);
   });

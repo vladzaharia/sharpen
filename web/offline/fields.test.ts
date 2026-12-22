@@ -1,5 +1,13 @@
 import { SELF } from "cloudflare:test";
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { PlayerGame } from "../../src/player/views";
 import { teamModule } from "../../src/team/module";
 import {
@@ -32,7 +40,7 @@ vi.hoisted(() => {
 });
 
 const ROW =
-  "id rink room.label room.source room.reportedBy room.reportedAt room.revision room.canReport jersey teamId teamName opponent opponentLogo kind home startsAt endsAt timeZone state previousStartsAt reconfirm place duties spot clash teamLogo teamColor opponentTeamLogo opponentColor mark mine.status mine.late mine.runningLate.at mine.runningLate.minutes mine.leavesEarly mine.note mine.away mine.version waitlist.place waitlist.seat clashWith.id clashWith.name clashWith.startsAt clashWith.out result.score result.unofficial result.goalsFor result.goalsAgainst result.decidedIn result.forfeit result.mvp result.mvpPersonId result.mvpNumeral dutyCount.covered dutyCount.total myLine.goalie myLine.goals myLine.assists myLine.points myLine.pim myLine.saves myLine.goalsAgainst guest.state guest.seat guest.position guest.askId guest.until guest.closesAt guest.turnEnded".split(
+  "id rink room.label room.source room.reportedAt room.revision room.canReport jersey teamId teamName opponent opponentLogo kind home startsAt endsAt timeZone state previousStartsAt reconfirm place duties spot clash teamLogo teamColor opponentTeamLogo opponentColor mine.status mine.late mine.runningLate.at mine.runningLate.minutes mine.leavesEarly mine.note mine.away mine.version waitlist.place waitlist.seat clashWith.id clashWith.name clashWith.startsAt clashWith.out result.score result.unofficial result.goalsFor result.goalsAgainst result.decidedIn result.forfeit dutyCount.covered dutyCount.total myLine.goalie myLine.goals myLine.assists myLine.points myLine.pim myLine.saves myLine.goalsAgainst guest.state guest.seat guest.position guest.askId guest.until guest.closesAt guest.turnEnded".split(
     " ",
   );
 const EVENT =
@@ -45,11 +53,21 @@ const ASK = [
   ..."seat position askId until closesAt turnEnded".split(" "),
   ...under("game", ROW),
 ];
+const ICE = [
+  ..."key kind kindName title rinkId rinkName monday startsAt endsAt surface lockerRooms gear name group spots goingCount goingSkaters goingGoalies mine as state canGo goingAs defaultAs source.url source.areaName source.timeZone".split(
+    " ",
+  ),
+];
+const OFFER =
+  "sessionId gameId description startsAt free hollow hollowId expiresAt".split(
+    " ",
+  );
+const MVP = under("result", ["mvp", "mvpPersonId", "mvpNumeral"]);
 const HERO = [
   ..."stage lockerRoom jersey until counts.skaters.in counts.skaters.max counts.goalies.in counts.goalies.max counts.waitlist.skaters counts.waitlist.goalies lineup.slot lineup.label lineup.mates.slot lineup.mates.personId lineup.mates.name lineup.mates.numeral lineup.mates.position lineup.goalie.personId lineup.goalie.name lineup.goalie.numeral".split(
     " ",
   ),
-  ...under("game", ROW),
+  ...under("game", [...ROW, ...MVP]),
   ...under("events", EVENT),
   ...under(
     "announcements",
@@ -59,20 +77,32 @@ const HERO = [
   ),
 ];
 const COMMON =
-  "guildId serverClock.serverSeconds serverClock.receivedAtMs gameDay now timeZone".split(
+  "guildId serverClock.serverSeconds serverClock.receivedAtMs gameDay now".split(
     " ",
   );
+const HEADER = [
+  ..."guildId serverClock.serverSeconds serverClock.receivedAtMs personId name numeral timeZone".split(
+    " ",
+  ),
+  ...["teams", "memberships"].flatMap((list) =>
+    "id name numeral logo color role hone jerseyColors.home.primary jerseyColors.home.secondary jerseyColors.away.primary jerseyColors.away.secondary"
+      .split(" ")
+      .map((field) => `${list}.${field}`),
+  ),
+];
 const ALLOWED = {
+  header: HEADER,
   servers:
     "servers.id servers.name servers.icon servers.member servers.administrator servers.manager servers.operator servers.scheduler".split(
       " ",
     ),
   profile:
-    "now timeZone enabledModules administrator manager operator scheduler settings gameday player guildId hollows.id hollows.label hollows.kind hollows.guide.position hollows.guide.bite hollows.guide.glide hollows.guide.summary hollows.guide.source clock.serverSeconds clock.receivedAtMs server.id server.name server.icon server.member server.administrator server.manager server.operator server.scheduler teams.id teams.name teams.role_ids teams.logo_emoji_id teams.logo_emoji_name teams.label_color profile.discord_id profile.discord_name profile.avatar profile.registered_at profile.preferred_hollow profile.current_hollow profile.team_name profile.person.id profile.person.name profile.person.number profile.person.team_id profile.person.team_override profile.team.id profile.team.name profile.team.role_ids profile.team.logo_emoji_id profile.team.logo_emoji_name profile.team.label_color ".split(
+    "now timeZone enabledModules administrator manager operator scheduler settings gameday player guildId hollows.id hollows.label hollows.kind hollows.guide.position hollows.guide.bite hollows.guide.glide hollows.guide.summary hollows.guide.source clock.serverSeconds clock.receivedAtMs server.id server.name server.icon server.member server.administrator server.manager server.operator server.scheduler teams.id teams.name teams.role_ids teams.logo_emoji_id teams.logo_emoji_name teams.label_color profile.discord_id profile.discord_name profile.avatar profile.registered_at profile.preferred_hollow profile.current_hollow profile.team_name profile.person.id profile.person.name profile.person.number profile.person.team_id profile.person.team_override profile.team.id profile.team.name profile.team.role_ids profile.team.logo_emoji_id profile.team.logo_emoji_name profile.team.label_color profile.reservations.session_id profile.reservations.description profile.reservations.channel_id profile.reservations.starts_at profile.reservations.session_starts_at profile.reservations.slot profile.reservations.hollow_id profile.reservations.completed_at profile.reservations.actual_hollow_id profile.reservations.actual_cycles_per_blade profile.reservations.actual_pairs profile.reservations.outcome profile.reservations.cancelled profile.reservations.hollow_change profile.history.id profile.history.session_id profile.history.description profile.history.hollow_id profile.history.created_at profile.history.cycles profile.history.passes_per_blade profile.used_hollows.hollow_id profile.used_hollows.completed profile.used_hollows.last_used".split(
       " ",
     ),
   home: [
     ...COMMON,
+    "timeZone",
     "teams.id",
     "teams.name",
     "stream.kind",
@@ -80,11 +110,19 @@ const ALLOWED = {
     "stream.startsAt",
     ...under("hero", HERO),
     ...under("stream.game", ROW),
+    ...under("stream.ask", ASK),
     ...under("stream.event", EVENT),
+    ...under("stream.session", ICE),
     ...under("lastGame", ROW),
+    ...under("sharpening", OFFER),
+    ...under(
+      "availableIce",
+      "kind kindName rinkId rinkName surface group startsAt endsAt".split(" "),
+    ),
   ],
   schedule: [
     ...COMMON,
+    "timeZone",
     "from",
     "to",
     "iceTimeZone",
@@ -92,17 +130,25 @@ const ALLOWED = {
     "teams.name",
     "items.type",
     "items.startsAt",
+    ..."items.sessionId items.description items.slot items.hollow regions.id regions.name".split(
+      " ",
+    ),
     ...under("items.game", ROW),
     ...under("items.event", EVENT),
+    ...under("items.session", ICE),
+    ..."arenas.rinkId arenas.name arenas.region arenas.count arenas.knownThrough arenas.urls.stick-puck arenas.urls.drop-in".split(
+      " ",
+    ),
   ],
   game: [
     ...COMMON,
-    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedBy room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.holder".split(
+    ..."statsFor runningLate lockerRoom jersey rink room.label room.source room.reportedAt room.revision room.canReport duties.duty duties.personId duties.mine duties.mayPass duties.holder".split(
       " ",
     ),
-    ...under("game", ROW),
+    ...under("game", [...ROW, ...MVP]),
     ...under("hero", HERO),
     ...under("ask", ASK),
+    ...under("sharpening", OFFER),
     ...under(
       "whoIsIn",
       "header.skaters.in header.skaters.max header.goalies groups.key groups.rows.personId groups.rows.numeral groups.rows.name groups.rows.position groups.rows.sub groups.rows.late groups.rows.lateMinutes groups.rows.leavesEarly groups.rows.reconfirm groups.rows.duties groups.rows.place gap.maybe gap.maybeName duties.duty duties.personId duties.name viewerIsSub skatersTogether".split(
@@ -137,16 +183,7 @@ function paths(value: unknown, at = ""): string[] {
     paths(item, at ? `${at}.${key}` : key),
   );
 }
-const HEADER = [
-  ..."guildId serverClock.serverSeconds serverClock.receivedAtMs personId name numeral timeZone".split(
-    " ",
-  ),
-  ...["teams", "memberships"].flatMap((list) =>
-    "id name numeral logo color role hone jerseyColors.home jerseyColors.away jerseyColors.light jerseyColors.dark"
-      .split(" ")
-      .map((field) => `${list}.${field}`),
-  ),
-];
+
 const NEW = "a field nobody listed";
 /** The same answer from a later server that says more in every object. */
 function grown(value: unknown): unknown {
@@ -179,6 +216,15 @@ function check<Data, Fields>(
   expect(JSON.stringify(keptOf(keep, grown(answer)))).not.toContain(NEW);
   return JSON.stringify(kept);
 }
+
+const keepOf = <Data, Fields, Key extends readonly unknown[]>({
+  ahead: { keep },
+}: {
+  ahead: Ahead<Data, Fields, Key>;
+}) => {
+  if (keep === "never") throw new Error("This read keeps nothing.");
+  return keep;
+};
 
 let restore = () => {};
 beforeAll(() => {
@@ -257,14 +303,6 @@ it("keeps only listed fields of what the server really answers", async () => {
     expect(response.status, path).toBe(200);
     return response.json();
   };
-  const keepOf = <Data, Fields, Key extends readonly unknown[]>({
-    ahead: { keep },
-  }: {
-    ahead: Ahead<Data, Fields, Key>;
-  }) => {
-    if (keep === "never") throw new Error("This read keeps nothing.");
-    return keep;
-  };
   const stored = [
     check(
       keepOf(profileQuery(guildId)),
@@ -310,101 +348,543 @@ it("keeps only listed fields of what the server really answers", async () => {
   expect(stored.slice(1).join()).not.toContain(people.cap.id);
 });
 
-it("keeps only listed fields of the server list", () => {
-  const { keep } = serversQuery(true).ahead;
-  if (keep === "never") throw new Error("This read keeps nothing.");
-  check(
-    keep,
-    {
-      servers: [
-        { id: guildId, name: "Ice Owls", icon: null, member: true },
-        { id: "1", name: "Hogs", manager: true, operator: false },
-      ],
-      installUrl: "https://discord.com/install",
-    },
-    ALLOWED.servers,
+/**
+ * An answer that fills every place of a list: `ID` names a value the app reads
+ * as an identifier, a state or an address; every other text is words somebody
+ * may have written.
+ */
+const OTHER = people.both.id;
+const IDENTIFIERS = new Set(
+  "id statsFor key kind type state stage status source teamId gameId personId askId rinkId sessionId hollowId target mvpPersonId opponentLogo teamLogo opponentTeamLogo teamColor opponentColor logo color role hone timeZone iceTimeZone guildId url urls stick-puck drop-in monday from to knownThrough region as goingAs defaultAs seat position slot numeral mvpNumeral jersey duties duty myAnswer audience time savePct score decidedIn maybe discord_id avatar preferred_hollow current_hollow team_id number role_ids logo_emoji_id logo_emoji_name label_color enabledModules icon session_id channel_id hollow_id actual_hollow_id outcome bite glide home away primary secondary".split(
+    " ",
+  ),
+);
+/** Writes another person's id into every text that is words. */
+function mentioned(value: unknown, field = ""): unknown {
+  if (typeof value === "string")
+    return IDENTIFIERS.has(field) ? value : `${value} <@${OTHER}> ${OTHER}`;
+  if (Array.isArray(value)) return value.map((item) => mentioned(item, field));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, mentioned(item, key)]),
   );
-});
+}
 
-it("keeps only listed fields of a game with everything in it", () => {
-  const slot = {
-    slot: "C",
-    personId: "p2",
-    name: `Lee <@${people.both.id}>`,
-    numeral: "9",
+const teamRow = { id: "t1", name: "Blue" };
+const row = {
+  id: "g1",
+  rink: "Rink 2",
+  room: {
+    label: "3",
+    source: "rink",
+    reportedAt: 1,
+    revision: 1,
+    canReport: true,
+    reportedBy: "Reporter",
+  },
+  jersey: "dark",
+  teamId: "t1",
+  teamName: "Blue",
+  opponent: "Wolves",
+  opponentLogo: "/l.png",
+  kind: "league",
+  home: true,
+  startsAt: now,
+  endsAt: now + 3600,
+  timeZone: "America/Los_Angeles",
+  state: "scheduled",
+  previousStartsAt: 1,
+  reconfirm: false,
+  place: "<:rink:100000000000000777> Rink 2",
+  duties: ["pucks"],
+  spot: "Line 1",
+  clash: true,
+  teamLogo: "/l.png",
+  teamColor: "#000",
+  opponentTeamLogo: "/l.png",
+  opponentColor: "#000",
+  mark: "No-show",
+  mine: {
+    status: "in",
+    late: false,
+    runningLate: { at: now, minutes: 5 },
+    leavesEarly: false,
+    note: "My own note",
+    away: false,
+    version: 1,
+  },
+  waitlist: { place: 1, seat: "skater" },
+  clashWith: { id: "g2", name: "Hogs", startsAt: now, out: "Out" },
+  result: {
+    score: "Won 5–3",
+    unofficial: false,
+    goalsFor: 5,
+    goalsAgainst: 3,
+    decidedIn: "OT",
+    forfeit: false,
+    mvp: "Lee Most Valuable",
+    mvpPersonId: "p2",
+    mvpNumeral: "9",
+  },
+  dutyCount: { covered: 1, total: 2 },
+  myLine: {
+    goalie: false,
+    goals: 1,
+    assists: 1,
+    points: 2,
+    pim: 2,
+    saves: 0,
+    goalsAgainst: 0,
+  },
+  guest: {
+    state: "asked",
+    seat: "skater",
     position: "C",
-    mine: false,
-  };
-  const row = {
+    askId: "a",
+    until: 1,
+    closesAt: 1,
+    turnEnded: false,
+  },
+};
+const event = {
+  gameId: "g1",
+  id: "e1",
+  teamId: "t1",
+  teamName: "Blue",
+  timeZone: "America/Los_Angeles",
+  myAnswerVersion: 1,
+  title: "Drinks",
+  startsAt: now,
+  endsAt: now,
+  place: "Back door",
+  note: "Bring cash",
+  cancelled: false,
+  myAnswer: "in",
+  canAnswer: true,
+  counts: { in: 1, maybe: 1, out: 1 },
+  game: {
     id: "g1",
-    teamId: "t1",
+    opponent: "Wolves",
+    kind: "league",
+    status: "scheduled",
     startsAt: now,
-    endsAt: now + 3600,
-    mark: "No-show",
-    room: { label: "3", reportedBy: "Reporter", canReport: true },
-    mine: { status: "in", runningLate: { at: now, minutes: 5 } },
-    waitlist: { place: 1, seat: "skater" },
-    clashWith: { id: "g2", name: "Hogs", startsAt: now, out: "Out" },
-    result: { score: "Won 5–3", mvp: "Lee" },
-    dutyCount: { covered: 1, total: 2 },
-    myLine: { goals: 1, pim: 2 },
-    guest: { state: "asked", askId: "a" },
-  };
-  const full = {
-    csrf: "secret-token",
-    guildId,
+    endsAt: now,
+    timeZone: "America/Los_Angeles",
+    linkedStartsAt: now,
+  },
+};
+const session = {
+  key: "k",
+  kind: "drop-in",
+  kindName: "Drop in",
+  title: "Friday",
+  rinkId: "r1",
+  rinkName: "Iceplex",
+  monday: "2029-12-31",
+  startsAt: now,
+  endsAt: now,
+  surface: "Rink 1",
+  lockerRooms: "1 and 2",
+  gear: "Full",
+  name: "Morning",
+  group: "Adults",
+  spots: "2 left",
+  goingCount: 1,
+  goingSkaters: 1,
+  goingGoalies: 0,
+  mine: true,
+  as: "skater",
+  state: "open",
+  canGo: true,
+  goingAs: ["skater"],
+  defaultAs: "skater",
+  source: { url: "https://x.example", areaName: "Seattle", timeZone: "UTC" },
+};
+const offer = {
+  sessionId: "s1",
+  gameId: "g1",
+  description: "Before the game",
+  startsAt: now,
+  free: 1,
+  hollow: "1/2",
+  hollowId: "h1",
+  expiresAt: now,
+};
+const { guest, ...plain } = row;
+const ask = { ...guest, game: row };
+const slot = {
+  slot: "C",
+  personId: "p2",
+  name: "Lee",
+  numeral: "9",
+  position: "C",
+  mine: false,
+};
+const hero = {
+  stage: "final",
+  lockerRoom: "3",
+  jersey: "dark",
+  until: now,
+  game: row,
+  events: [event],
+  announcements: [
+    {
+      id: "a",
+      gameId: "g1",
+      audience: "team",
+      createdAt: 1,
+      updatedAt: 1,
+      version: 1,
+      dismissed: false,
+      text: "Bring pucks",
+      by: "Kim",
+      canBlock: true,
+    },
+  ],
+  counts: {
+    skaters: { in: 1, max: 10 },
+    goalies: { in: 1, max: 1 },
+    waitlist: { skaters: 0, goalies: 0 },
+  },
+  lineup: { slot: "C", label: "L1", mates: [slot], goalie: slot },
+};
+const team = {
+  ...teamRow,
+  numeral: "19",
+  logo: "/l.png",
+  color: "#000",
+  role: "C",
+  hone: "plus",
+  jerseyColors: {
+    home: { primary: "#111111", secondary: "#222222" },
+    away: { primary: "#333333", secondary: "#444444" },
+  },
+};
+const envelope = {
+  csrf: "secret-token",
+  guildId,
+  gameDay: true,
+  now,
+  timeZone: "America/Los_Angeles",
+  serverClock: { serverSeconds: now, receivedAtMs: 0 },
+};
+const FULL = {
+  home: {
+    ...envelope,
+    hero,
+    stream: [
+      { kind: "ask", actBy: 1, ask },
+      { kind: "time-changed", actBy: 1, game: plain },
+      { kind: "unanswered", actBy: 1, game: row },
+      { kind: "game", actBy: null, startsAt: now, game: row },
+      { kind: "ice", actBy: null, startsAt: now, session },
+      { kind: "event", actBy: null, startsAt: now, event },
+    ],
+    availableIce: [session],
+    lastGame: row,
+    sharpening: [offer],
+    teams: [teamRow],
+  },
+  schedule: {
+    ...envelope,
+    from: "2029-12-31",
+    to: "2030-01-31",
+    iceTimeZone: "UTC",
+    teams: [teamRow],
+    items: [
+      { type: "game", startsAt: now, game: row },
+      ...["accepted", "closed"].map((state) => ({
+        type: "game",
+        startsAt: now,
+        game: { ...row, guest: { ...guest, state } },
+      })),
+      {
+        type: "sharpening",
+        startsAt: now,
+        sessionId: "s1",
+        description: "Before the game",
+        slot: 1,
+        hollow: "1/2",
+      },
+      { type: "ice", startsAt: now, session },
+      { type: "event", startsAt: now, event },
+    ],
+    arenas: [
+      {
+        rinkId: "r1",
+        name: "Iceplex",
+        region: "north",
+        count: 1,
+        knownThrough: "2030-01-31",
+        urls: {
+          "stick-puck": "https://x.example",
+          "drop-in": "https://x.example",
+        },
+      },
+    ],
+    regions: [{ id: "north", name: "North" }],
+  },
+  game: {
+    ...envelope,
+    statsFor: "p1",
+    runningLate: true,
+    lockerRoom: "3",
+    jersey: "dark",
+    rink: "Rink 2",
     room: row.room,
     game: row,
-    hero: {
-      stage: "final",
-      game: row,
-      counts: {
-        skaters: { in: 1, max: null },
-        goalies: { in: 1, max: 1 },
-        waitlist: { skaters: 0, goalies: 0 },
-      },
-      announcements: [
+    hero,
+    whoIsIn: {
+      header: { skaters: { in: 1, max: 10 }, goalies: 1 },
+      groups: [
         {
-          id: "a",
-          text: `Ask <@${people.both.id}>`,
-          by: "Kim",
-          canBlock: true,
+          key: "in",
+          rows: [
+            {
+              ...slot,
+              sub: true,
+              late: true,
+              lateMinutes: 5,
+              leavesEarly: true,
+              reconfirm: true,
+              duties: ["pucks"],
+              place: 1,
+            },
+          ],
         },
       ],
-      lineup: { slot: "C", label: "L1", mates: [slot], goalie: slot },
-    },
-    whoIsIn: {
-      header: { skaters: { in: 1, max: null }, goalies: 1 },
-      groups: [{ key: "in", rows: [{ ...slot, late: true }] }],
       gap: { maybe: "p2", maybeName: "Lee" },
       duties: [{ duty: "pucks", personId: "p2", name: "Lee" }],
       viewerIsSub: false,
+      skatersTogether: true,
     },
-    duties: [{ duty: "pucks", personId: "p2", holder: "Lee", mine: false }],
-    sharpening: null,
-    ask: { askId: "a", seat: "skater", game: row },
+    duties: [
+      {
+        duty: "pucks",
+        personId: "p2",
+        holder: "Lee",
+        mine: false,
+        mayPass: true,
+      },
+    ],
+    sharpening: offer,
+    ask,
     lineup: { lines: [{ label: "L1", slots: [slot] }], goalies: [slot] },
     played: {
-      goalies: [{ ...slot, saves: 20 }],
+      goalies: [{ ...slot, saves: 20, savePct: ".900" }],
       skaters: [{ ...slot, g: 1, a: 1, p: 2, pim: 4 }],
       goals: ["Lee"],
-      goalRows: [{ period: 1, time: "1:00", scorer: "Lee", assists: ["Kim"] }],
+      goalRows: [
+        {
+          period: 1,
+          overtime: true,
+          time: "1:00",
+          scorer: "Lee",
+          numeral: "9",
+          mine: false,
+          assists: ["Kim"],
+        },
+      ],
     },
-    opponent: { name: "Wolves", skaters: [{ name: "Max", games: 3 }] },
-  };
+    opponent: {
+      name: "Wolves",
+      skaters: [{ name: "Max", games: 3, goals: 1, assists: 1, points: 2 }],
+    },
+  },
+  profile: {
+    ...envelope,
+    enabledModules: ["team"],
+    administrator: false,
+    manager: false,
+    operator: false,
+    scheduler: false,
+    settings: false,
+    gameday: true,
+    player: true,
+    server: {
+      id: guildId,
+      name: "Ice Owls",
+      icon: "/i.png",
+      member: true,
+      administrator: false,
+      manager: false,
+      operator: false,
+      scheduler: false,
+    },
+    hollows: [
+      {
+        id: "h1",
+        label: "1/2",
+        kind: "standard",
+        guide: {
+          position: "all",
+          bite: 3,
+          glide: 3,
+          summary: "Even",
+          source: "Shop",
+        },
+      },
+    ],
+    teams: [
+      {
+        ...teamRow,
+        role_ids: ["1"],
+        logo_emoji_id: "1",
+        logo_emoji_name: "blue",
+        label_color: "#000",
+      },
+    ],
+    profile: {
+      discord_id: people.cap.id,
+      discord_name: "Kim",
+      avatar: "abc",
+      registered_at: 1,
+      preferred_hollow: "h1",
+      current_hollow: "h1",
+      team_name: "Blue",
+      person: {
+        id: "p1",
+        name: "Kim",
+        number: "19",
+        team_id: "t1",
+        team_override: "Reds",
+      },
+      team: {
+        ...teamRow,
+        role_ids: ["1"],
+        logo_emoji_id: "1",
+        logo_emoji_name: "blue",
+        label_color: "#000",
+      },
+      codes: [{ code: "SECRETCODE" }],
+      reservations: [
+        {
+          session_id: "s1",
+          description: "Before the game",
+          channel_id: "1",
+          starts_at: 1,
+          session_starts_at: 1,
+          slot: 1,
+          hollow_id: "h1",
+          completed_at: 1,
+          actual_hollow_id: "h1",
+          actual_cycles_per_blade: 1,
+          actual_pairs: 1,
+          outcome: "done",
+          cancelled: 0,
+          hollow_change: 0,
+        },
+      ],
+      history: [
+        {
+          id: "1",
+          session_id: "s1",
+          description: "Before the game",
+          hollow_id: "h1",
+          created_at: 1,
+          cycles: 1,
+          passes_per_blade: 1,
+        },
+      ],
+      used_hollows: [{ hollow_id: "h1", completed: 1, last_used: 1 }],
+    },
+  },
+  header: {
+    ...envelope,
+    personId: "p1",
+    name: "Kim",
+    numeral: "19",
+    phone: "+12065550142",
+    registration: { number: "19", memberships: [team] },
+    teams: [team],
+    accessAsks: [],
+  },
+  servers: {
+    servers: [
+      {
+        id: guildId,
+        name: "Ice Owls",
+        icon: "/i.png",
+        member: true,
+        administrator: false,
+        manager: false,
+        operator: false,
+        scheduler: false,
+      },
+    ],
+    installUrl: "https://discord.com/install",
+  },
+};
+
+describe.each([
+  ["header", keepHeader],
+  ["servers", keepOf(serversQuery(true))],
+  ["profile", keepOf(profileQuery(guildId))],
+  ["home", keepOf(homeQuery(guildId))],
+  ["schedule", keepOf(scheduleQuery(guildId))],
+  ["game", keepOf(gameQuery(guildId, "g1"))],
+] as [keyof typeof FULL, Kept<unknown>][])(
+  "%s, with everything in it",
+  (name, keep) => {
+    const kept = () => check(keep, FULL[name], ALLOWED[name]);
+
+    it("keeps the listed fields, each of them filled here", () => {
+      const text = kept();
+      const filled = new Set(paths(keptOf(keep, FULL[name])));
+      expect(ALLOWED[name].filter((path) => !filled.has(path))).toEqual([]);
+      for (const secret of [
+        "secret-token",
+        "SECRETCODE",
+        "No-show",
+        "Reporter",
+        "canBlock",
+        "discord.com/install",
+        "+12065550142",
+      ])
+        expect(text).not.toContain(secret);
+    });
+
+    it("keeps nobody else's id, whatever somebody wrote", () => {
+      const text = JSON.stringify(keptOf(keep, mentioned(FULL[name])));
+      expect(text).not.toContain(OTHER);
+      if (name === "game") expect(text).toContain("<:rink:100000000000000777>");
+    });
+  },
+);
+
+it("names the most valuable player only in what ends a day after the game", () => {
+  const text = (keep: Kept<unknown>, answer: unknown) =>
+    JSON.stringify(keptOf(keep, answer));
+  const home = keepOf(homeQuery(guildId)) as unknown as Kept<unknown>;
+  const schedule = keepOf(scheduleQuery(guildId)) as unknown as Kept<unknown>;
+  expect(text(schedule, FULL.schedule)).not.toContain("Most Valuable");
+  expect(text(home, { ...FULL.home, hero: null })).not.toContain(
+    "Most Valuable",
+  );
+  expect(text(home, FULL.home)).toContain("Most Valuable");
+  const day = 86_400_000;
+  expect(home.until(FULL.home, row.endsAt * 1000)).toBe(
+    row.endsAt * 1000 + day,
+  );
+});
+
+it("keeps the reader's note until the game is over", () => {
   if (keepGame === "never") throw new Error("This read keeps nothing.");
-  const text = check(keepGame, full, ALLOWED.game);
-  for (const secret of [
-    "secret-token",
-    "No-show",
-    "Reporter",
-    "canBlock",
-    people.both.id,
-  ])
-    expect(text).not.toContain(secret);
-  const restored = keepGame.restore(
-    keptOf(keepGame, full) as Parameters<typeof keepGame.restore>[0],
-  ) as PlayerGame & { csrf: string };
+  const over = {
+    ...FULL.game,
+    game: { ...row, state: "final" },
+    hero: null,
+    ask: null,
+  };
+  const open = keptOf(keepGame, FULL.game) as Parameters<
+    typeof keepGame.restore
+  >[0];
+  expect(JSON.stringify(open)).toContain("My own note");
+  const noted = JSON.stringify(
+    keptOf(keepGame, { ...over, hero: { ...hero, game: over.game } }),
+  );
+  expect(noted).not.toContain("My own note");
+  const restored = keepGame.restore(open) as PlayerGame & { csrf: string };
   expect(restored.csrf).toBe("");
   expect(restored.lineup?.lines[0]?.slots[0]?.personId).toBe("p2");
 });

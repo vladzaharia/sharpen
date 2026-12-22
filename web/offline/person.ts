@@ -11,10 +11,12 @@ export type Holder = {
   confirmedAt: number;
   /** When reads were last fetched ahead, in epoch ms. */
   filledAt?: number;
+  /** The teams the server last listed for the person, by server. */
+  teams?: Record<string, string[]>;
 };
 export type Notes = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-const HOLDER = "sharpen-holder";
+export const HOLDER = "sharpen-holder";
 /** Outlives the holder when a session expires, so that unsent changes meet only their own person. */
 const SENDER = "sharpen-sender";
 
@@ -29,11 +31,12 @@ type Dependencies = {
 };
 
 /**
- * "none": nobody was confirmed. "held": the same session. "left": signed out,
- * here or on another Sharpen site. "changed": another session, or a clock that
- * stands before the last confirmation.
+ * "none": nobody was confirmed. "held": the same session. "changed": another
+ * session, none that can be told (signed out on another Sharpen site, or a
+ * browser that dropped the marker), or a clock that stands before the last
+ * confirmation. Only the server can say who it is now.
  */
-export type Standing = "none" | "held" | "left" | "changed";
+export type Standing = "none" | "held" | "changed";
 
 export function createPerson({ notes, marker, now }: Dependencies) {
   const attempt = <T>(run: (notes: Notes) => T): T | undefined => {
@@ -77,9 +80,7 @@ export function createPerson({ notes, marker, now }: Dependencies) {
     standing(): Standing {
       const held = holder();
       if (!held) return "none";
-      const current = marker();
-      if (!current) return "left";
-      return current === held.marker && now() >= held.confirmedAt
+      return marker() === held.marker && now() >= held.confirmedAt
         ? "held"
         : "changed";
     },
@@ -108,10 +109,25 @@ export function createPerson({ notes, marker, now }: Dependencies) {
       const held = holder();
       if (held) write(HOLDER, { ...held, filledAt: at } satisfies Holder);
     },
-    /** Forgets the person. `sender` too, when their unsent changes go as well. */
-    forget({ sender: alsoSender }: { sender: boolean }) {
-      remove(HOLDER);
-      if (alsoSender) remove(SENDER);
+    /** The teams of an earlier answer that this one no longer lists. */
+    teamsLost: (server: string, listed: string[]) =>
+      (holder()?.teams?.[server] ?? []).filter((id) => !listed.includes(id)),
+    /** Notes the teams the server listed. */
+    listed(server: string, teams: string[]) {
+      const held = holder();
+      if (held)
+        write(HOLDER, {
+          ...held,
+          teams: { ...held.teams, [server]: teams },
+        } satisfies Holder);
+    },
+    /** Names whose unsent changes wait; undefined when there is no note of it. */
+    sender: () => sender()?.tag,
+    /** Forgets the person. Whose changes wait stays noted. */
+    forget: () => remove(HOLDER),
+    /** Forgets whose changes waited, unless somebody else's do by now. */
+    forgetSender(tag: string | undefined) {
+      if (sender()?.tag === tag) remove(SENDER);
     },
   };
 }

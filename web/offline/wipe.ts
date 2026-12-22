@@ -1,10 +1,13 @@
 import type { Person } from "./person";
+import type { Who } from "./policy";
 import type { Part, Saved } from "./saved";
 
 /** The changes that wait to be sent. */
 export type Queue = {
   clear(): Promise<void>;
   drop(server: string, team?: string): Promise<void>;
+  /** Removes what somebody other than `who` left. */
+  keepOnly(server: string, who: Who): Promise<void>;
 };
 
 type Dependencies = {
@@ -35,14 +38,14 @@ export function createWipe({
     await Promise.allSettled(steps);
   };
   /** The note goes first: without it no database opens again. */
-  function answers(sender: boolean) {
+  function answers() {
     const known = person.holder()?.person;
     onWipe();
-    person.forget({ sender });
+    person.forget();
     return removeShelves(() => person.holder()?.person, known);
   }
-  /** The session ended by itself. Unsent changes wait for the same person. */
-  const ended = () => all([answers(false)]);
+  /** The session ended, or cannot be told. Unsent changes wait for the same person. */
+  const ended = () => all([answers()]);
   /** Deletes a part of the saved answers. If it cannot be taken out alone, everything saved goes. */
   async function part(gone: Part) {
     onWipe();
@@ -50,10 +53,18 @@ export function createWipe({
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }
   /** Signed out on purpose in this app, which tells the phone itself. */
-  const signedOut = () => all([answers(true), queue.clear(), files()]);
+  const signedOut = () => {
+    // Whose changes wait stays noted until they are gone, also when the page closes in between.
+    const owner = person.sender();
+    const emptied = async () => {
+      await queue.clear();
+      person.forgetSender(owner);
+    };
+    return all([answers(), emptied(), files()]);
+  };
   return {
     signedOut,
-    /** Signed out on another Sharpen site, or somebody else signed in. The phone app comes last: it reaches less than the page does. */
+    /** The server named somebody else. The phone app comes last: it reaches less than the page does. */
     async replaced() {
       await signedOut();
       await all([device()]);

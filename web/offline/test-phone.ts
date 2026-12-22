@@ -1,4 +1,5 @@
-import { buildQueryClient, verdictOn } from "../query-client";
+import type { QueryClient } from "@tanstack/react-query";
+import { buildQueryClient, leaveSession, verdictOn } from "../query-client";
 import { createOffline } from "./client";
 import type { SavedRecord, Shelf } from "./saved";
 
@@ -6,7 +7,8 @@ import type { SavedRecord, Shelf } from "./saved";
 export function testPhone() {
   const shelves = new Map<string, Map<string, SavedRecord>>();
   const notes = new Map<string, string>();
-  const queue: { server: string; team?: string }[] = [];
+  const queue: { server: string; team?: string; who?: string }[] = [];
+  const tabs: (() => void)[] = [];
   const phone = {
     marker: "marker-of-a" as string | undefined,
     shelves,
@@ -15,8 +17,14 @@ export function testPhone() {
     /** Set to make the database fail, as a full or blocked one does. */
     broken: false,
     left: 0,
+    /** Tells every open page that the person is back, or that another tab changed the note. */
+    returned: () => tabs.forEach((run) => void run()),
     /** What was removed beside the answers, in order. */
     removed: [] as ("files" | "device")[],
+    /** What clearing the queue waits for. */
+    emptied: Promise.resolve(),
+    /** Runs while the phone app clears. */
+    onDevice: () => {},
     /** Set once the server asked for a newer build. */
     outdated: false,
     records: () =>
@@ -67,7 +75,10 @@ export function testPhone() {
         },
         visible: () => true,
         queue: {
-          clear: async () => void queue.splice(0),
+          async clear() {
+            await phone.emptied;
+            queue.splice(0);
+          },
           drop: async (server, team) =>
             void queue.splice(
               0,
@@ -76,14 +87,28 @@ export function testPhone() {
                 (op) => op.server !== server || (team && op.team !== team),
               ),
             ),
+          keepOnly: async (_, { discordId }) =>
+            void queue.splice(
+              0,
+              Infinity,
+              ...queue.filter(({ who }) => !who || who === discordId),
+            ),
         },
+        onReturn: (run) => void tabs.push(run),
         files: async () => void phone.removed.push("files"),
-        device: async () => void phone.removed.push("device"),
+        async device() {
+          phone.removed.push("device");
+          phone.onDevice();
+        },
         outdated: () => phone.outdated,
         judge: verdictOn,
-        onLeft: () => void phone.left++,
+        onLeft(asking) {
+          phone.left++;
+          leaveSession(client, asking);
+        },
       });
-      return { offline, client: buildQueryClient(offline) };
+      const client: QueryClient = buildQueryClient(offline);
+      return { offline, client };
     },
   };
   return phone;

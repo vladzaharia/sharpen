@@ -1,12 +1,13 @@
 import { type Query, QueryCache, QueryClient } from "@tanstack/react-query";
-import { ACCESS_ERRORS } from "../src/copy";
 import { clearDevice } from "./apps/device/bridge";
-import { clearQueues, dropQueues } from "./apps/queue";
+import { clearQueues, dropQueues, purgeQueues } from "./apps/queue";
 import { ApiError, embedded, retireProfileReads } from "./client";
 import { createOffline, type Offline, type Verdict } from "./offline/client";
 import { openShelf, removeShelves } from "./offline/database";
 import { currentMarker } from "./offline/marker";
+import { HOLDER } from "./offline/person";
 import { beingReplaced, removeWorker } from "./offline/register";
+import { isStale, mayPass } from "./refusals";
 
 /** What a failed request says about access: only Sharpen's own answers take any away. */
 export function verdictOn(error: unknown): Verdict {
@@ -14,24 +15,45 @@ export function verdictOn(error: unknown): Verdict {
     return "silent";
   if (error.status >= 500) return "silent";
   if (error.status === 401) return "over";
+  if (mayPass(error)) return "paused";
   if (error.status === 404) return "missing";
-  return error.status === 403 && error.message !== ACCESS_ERRORS.stale
-    ? "refused"
-    : "answered";
+  return error.status === 403 && !isStale(error) ? "refused" : "answered";
 }
 
 /** A hidden team or person can return 404 as well as an explicit denial. */
 export const accessLost = (error: unknown) =>
   ["over", "refused", "missing"].includes(verdictOn(error));
 
-/** Empties the page of what an earlier session read, without stopping what is being read now. */
-function leaveSession(client: QueryClient) {
+/** Empties the page of what an earlier session read. A read that is `asking` goes on by itself, one that says nothing yet is left alone, any other starts again. */
+export function leaveSession(
+  client: QueryClient,
+  asking: (query: Query) => boolean,
+) {
   const cache = client.getQueryCache();
+  const goesOn = (query: Query) =>
+    query.state.fetchStatus !== "idle" && asking(query);
+  const says = ({ state }: Query) =>
+    state.data !== undefined || state.status === "error";
   for (const query of cache.getAll())
-    if (query.state.fetchStatus !== "idle")
+    if (goesOn(query))
       query.setState({ data: undefined, dataUpdatedAt: 0, status: "pending" });
-    else if (!query.getObserversCount()) cache.remove(query);
-  void client.resetQueries({ fetchStatus: "idle" });
+    else if (says(query) && !query.getObserversCount()) cache.remove(query);
+  void client.resetQueries({
+    predicate: (query) => says(query) && !goesOn(query),
+  });
+}
+
+/** Runs `run` when the person comes back to the page, or another tab changed who is confirmed. */
+function onReturn(run: () => void) {
+  if (typeof window === "undefined" || embedded) return;
+  window.addEventListener("storage", ({ key }) => {
+    if (key === null || key === HOLDER) run();
+  });
+  window.addEventListener("pageshow", run);
+  window.addEventListener("focus", run);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") run();
+  });
 }
 
 export function buildQueryClient(offline: Offline) {
@@ -39,7 +61,9 @@ export function buildQueryClient(offline: Offline) {
     queryCache: new QueryCache({
       onSuccess: (_, query) => offline.shown(query as Query),
       onError(error, query) {
-        if (!accessLost(error)) return;
+        const verdict = verdictOn(error);
+        const hidden = verdict === "paused" || accessLost(error);
+        if (!hidden && !offline.hasEnded(query as Query)) return;
         const [scope, guild, resource, person] = query.queryKey;
         const own =
           scope === "workshop" &&
@@ -48,11 +72,13 @@ export function buildQueryClient(offline: Offline) {
           person === "self"
             ? guild
             : undefined;
-        if (own) retireProfileReads(client, own, "denied");
-        void offline.denied(query, error, {
-          server: own,
-          team: query.meta?.team?.(query.state.data),
-        });
+        if (hidden && own) retireProfileReads(client, own, "denied");
+        if (accessLost(error))
+          void offline.denied(query, error, {
+            asked: offline.askedUnder(query as Query),
+            server: own,
+            team: query.meta?.team?.(query.state.data),
+          });
         // A network failure after a denial must not revive the last good read.
         // Preserve the error and observers so recovery remains an explicit retry.
         // Also applies to memberships and platform pages outside a workshop.
@@ -87,11 +113,12 @@ export const offline = createOffline({
   },
   visible: () =>
     typeof document !== "undefined" && document.visibilityState === "visible",
-  queue: { clear: clearQueues, drop: dropQueues },
+  queue: { clear: clearQueues, drop: dropQueues, keepOnly: purgeQueues },
+  onReturn,
   files: removeWorker,
   device: () => clearDevice({ otherPerson: true }),
   outdated: beingReplaced,
   judge: verdictOn,
-  onLeft: () => leaveSession(queryClient),
+  onLeft: (asking) => leaveSession(queryClient, asking),
 });
 export const queryClient: QueryClient = buildQueryClient(offline);

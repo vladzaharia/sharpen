@@ -1,5 +1,5 @@
 import type { ProfileContext, Server } from "./client";
-import { type Keep, pick, untilOwn } from "./offline/policy";
+import { type Keep, pick, untilOwn, words } from "./offline/policy";
 import { type ServerClock, serverNowMs } from "./server-clock";
 
 /** A clock that still runs after the page is gone. */
@@ -9,17 +9,18 @@ export const keptClock = (sample?: ServerClock): ServerClock | undefined =>
     receivedAtMs: Date.now(),
   };
 
-const server = (value: Server) =>
-  pick(value, [
+const server = (value: Server) => ({
+  ...pick(value, [
     "id",
-    "name",
     "icon",
     "member",
     "administrator",
     "manager",
     "operator",
     "scheduler",
-  ]);
+  ]),
+  ...words(value, ["name"]),
+});
 
 type Servers = { servers: Server[]; installUrl?: string };
 /** `member`: the list of every server the person is in, not only those they run. */
@@ -27,6 +28,7 @@ export const keepServers = (
   member: boolean,
 ): Keep<Servers, { servers: Server[] }> => ({
   of: "person",
+  teams: () => [],
   names: false,
   version: 1,
   opens: member
@@ -59,14 +61,12 @@ const profileFields = (data: ProfileContext) => {
       "guildId",
     ]),
     hollows: data.hollows.map((hollow) => ({
-      ...pick(hollow, ["id", "label", "kind"]),
-      guide: pick(hollow.guide, [
-        "position",
-        "bite",
-        "glide",
-        "summary",
-        "source",
-      ]),
+      ...pick(hollow, ["id", "kind"]),
+      ...words(hollow, ["label"]),
+      guide: {
+        ...pick(hollow.guide, ["position", "bite", "glide"]),
+        ...words(hollow.guide, ["summary", "source"]),
+      },
     })),
     clock: keptClock(data.serverClock),
     server: data.server && server(data.server),
@@ -74,25 +74,21 @@ const profileFields = (data: ProfileContext) => {
     profile: {
       ...pick(profile, [
         "discord_id",
-        "discord_name",
         "avatar",
         "registered_at",
         "preferred_hollow",
         "current_hollow",
-        "team_name",
       ]),
-      person: pick(profile.person, [
-        "id",
-        "name",
-        "number",
-        "team_id",
-        "team_override",
-      ]),
+      ...words(profile, ["discord_name", "team_name"]),
+      person: {
+        ...pick(profile.person, ["id", "number", "team_id"]),
+        ...words(profile.person, ["name", "team_override"]),
+      },
       team: profile.team && team(profile.team),
-      reservations: profile.reservations.map((row) =>
-        pick(row, [
+      reservations: profile.reservations.map((row) => ({
+        ...words(row, ["description"]),
+        ...pick(row, [
           "session_id",
-          "description",
           "channel_id",
           "starts_at",
           "session_starts_at",
@@ -106,41 +102,50 @@ const profileFields = (data: ProfileContext) => {
           "cancelled",
           "hollow_change",
         ]),
-      ),
-      history: profile.history.map((row) =>
-        pick(row, [
+      })),
+      history: profile.history.map((row) => ({
+        ...words(row, ["description"]),
+        ...pick(row, [
           "id",
           "session_id",
-          "description",
           "hollow_id",
           "created_at",
           "cycles",
           "passes_per_blade",
         ]),
-      ),
+      })),
       used_hollows: profile.used_hollows.map((row) =>
         pick(row, ["hollow_id", "completed", "last_used"]),
       ),
     },
   };
 };
-const team = (value: ProfileContext["teams"][number]) =>
-  pick(value, [
+const team = (value: ProfileContext["teams"][number]) => ({
+  ...pick(value, [
     "id",
-    "name",
     "role_ids",
     "logo_emoji_id",
     "logo_emoji_name",
     "label_color",
-  ]);
+  ]),
+  ...words(value, ["name"]),
+});
 
 export const keepProfile = (
   grants: (viewer: ProfileContext) => string,
 ): Keep<ProfileContext, ReturnType<typeof profileFields>> => ({
   of: "person",
+  // It names the server's teams, and none of their games or players.
+  teams: () => [],
   names: false,
   version: 1,
-  opens: { person: ({ profile }) => profile.discord_id, grants },
+  opens: {
+    person: ({ profile }) => ({
+      discordId: profile.discord_id,
+      personId: profile.person?.id ?? null,
+    }),
+    grants,
+  },
   fields: profileFields,
   restore: ({ clock, profile, ...kept }) => ({
     ...kept,

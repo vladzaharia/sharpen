@@ -109,12 +109,9 @@ export async function removeShelves(
   known?: string,
 ) {
   if (typeof indexedDB === "undefined") return;
-  try {
-    const listed = (await indexedDB.databases?.()) ?? [];
-    const names = new Set(listed.flatMap(({ name }) => name ?? []));
-    if (known) names.add(PREFIX + known);
-    await Promise.all(
-      [...names]
+  const removeOthers = (names: string[]) =>
+    Promise.all(
+      names
         .filter((name) => name.startsWith(PREFIX) && name !== PREFIX + keep())
         .map(async (name) => {
           const open = connections.get(name);
@@ -123,6 +120,11 @@ export async function removeShelves(
           await remove(name);
         }),
     );
+  try {
+    // The one that is known goes first: a browser may fail to list the rest.
+    if (known) await removeOthers([PREFIX + known]);
+    const listed = (await indexedDB.databases?.()) ?? [];
+    await removeOthers(listed.flatMap(({ name }) => name ?? []));
   } catch {
     // A browser that keeps nothing has nothing to delete.
   }

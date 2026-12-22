@@ -20,6 +20,7 @@ const base = {
 };
 const keep: Keep<Answer, { name: string }> = {
   of: "person",
+  teams: () => [],
   names: false,
   version: 1,
   fields: ({ name }) => ({ name }),

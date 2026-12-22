@@ -10,6 +10,8 @@ export type SavedRecord = {
   /** Undefined for what belongs to no server, such as the list of them. */
   server?: string;
   team?: string;
+  /** Every team whose data is in it. */
+  teams: string[];
   version: number;
   savedAt: number;
   confirmedAt: number;
@@ -37,9 +39,7 @@ const inPart = (record: SavedRecord, part: Part) => {
   if ("key" in part) return record.key === part.key;
   if (record.server !== part.server) return false;
   if ("names" in part) return record.names;
-  // The person's own answers may name the team's players.
-  if ("team" in part)
-    return record.of === "team" ? record.team === part.team : record.names;
+  if ("team" in part) return record.teams.includes(part.team);
   return true;
 };
 
@@ -90,6 +90,9 @@ export function createSaved(
       >,
     ) {
       try {
+        // What has ended by now is not written, and its older copy goes.
+        if (!(now() < record.until))
+          return await shelf(holder).drop(({ key }) => key === record.key);
         await shelf(holder).put({
           ...record,
           person: holder.person,

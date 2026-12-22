@@ -1,3 +1,4 @@
+import { jerseyColors } from "../../../src/core/jerseys";
 import type {
   IceSession,
   LineupSlot,
@@ -21,6 +22,7 @@ import {
   untilOthersInGame,
   untilOwn,
   withoutIds,
+  words,
 } from "../../offline/policy";
 import type { MyTeam, PlayerMe, Read } from "./api";
 import { headerOf, type PlayerHeader } from "./header";
@@ -28,14 +30,16 @@ import { headerOf, type PlayerHeader } from "./header";
 /*
  * The fields of Stride's reads that stay on the phone. People are named by the
  * id of their player record, never by a Discord id. Left out everywhere: the
- * token for writes, a no-show, who reported a room.
+ * token for writes, a no-show, who reported a room, the reader's note on a game
+ * that is over. Words come through `words`: anybody may have written an id into them.
  */
 
 const each = <From, To>(rows: From[] | undefined, keep: (row: From) => To) =>
   (rows ?? []).map(keep);
 
 const room = (value: TeamRoom): TeamRoom => ({
-  ...pick(value, ["label", "source", "reportedAt", "revision", "canReport"]),
+  ...pick(value, ["source", "reportedAt", "revision", "canReport"]),
+  ...words(value, ["label"]),
   reportedBy: null,
 });
 
@@ -54,14 +58,13 @@ const guest = (value: NonNullable<PlayerGameRow["guest"]>) => {
   ]);
 };
 
+/** A game as a list shows it. It names nobody but the reader. */
 const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
+  ...words(row, ["rink", "teamName", "opponent", "place", "spot"]),
   ...pick(row, [
     "id",
-    "rink",
     "jersey",
     "teamId",
-    "teamName",
-    "opponent",
     "opponentLogo",
     "kind",
     "home",
@@ -71,9 +74,7 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
     "state",
     "previousStartsAt",
     "reconfirm",
-    "place",
     "duties",
-    "spot",
     "clash",
     "teamLogo",
     "teamColor",
@@ -83,33 +84,27 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
   ...(row.room && { room: room(row.room) }),
   ...(row.guest && { guest: guest(row.guest) }),
   mine: row.mine && {
-    ...pick(row.mine, [
-      "status",
-      "late",
-      "leavesEarly",
-      "note",
-      "away",
-      "version",
-    ]),
+    ...pick(row.mine, ["status", "late", "leavesEarly", "away", "version"]),
+    ...(row.state === "final" ? { note: "" } : words(row.mine, ["note"])),
     runningLate:
       row.mine.runningLate && pick(row.mine.runningLate, ["at", "minutes"]),
   },
   waitlist: row.waitlist && pick(row.waitlist, ["place", "seat"]),
-  clashWith:
-    row.clashWith && pick(row.clashWith, ["id", "name", "startsAt", "out"]),
-  result:
-    row.result &&
-    pick(row.result, [
+  clashWith: row.clashWith && {
+    ...pick(row.clashWith, ["id", "startsAt"]),
+    ...words(row.clashWith, ["name", "out"]),
+  },
+  result: row.result && {
+    ...pick(row.result, [
       "score",
       "unofficial",
       "goalsFor",
       "goalsAgainst",
       "decidedIn",
       "forfeit",
-      "mvp",
-      "mvpPersonId",
-      "mvpNumeral",
     ]),
+    mvp: null,
+  },
   mark: null,
   ...(row.dutyCount && {
     dutyCount: pick(row.dutyCount, ["covered", "total"]),
@@ -126,6 +121,20 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
     ]),
   }),
 });
+
+/** The one game a copy is about, with its MVP: such a copy ends a day after the game. */
+const fullGame = (row: PlayerGameRow): PlayerGameRow => {
+  const { result, ...rest } = gameRow(row);
+  return {
+    ...rest,
+    result: result &&
+      row.result && {
+        ...result,
+        ...pick(row.result, ["mvpPersonId", "mvpNumeral"]),
+        ...words(row.result, ["mvp"]),
+      },
+  };
+};
 
 const ask = (value: PlayerAsk): PlayerAsk => ({
   ...pick(value, [
@@ -144,29 +153,28 @@ const event = (value: TeamEvent): TeamEvent => ({
     "gameId",
     "id",
     "teamId",
-    "teamName",
     "timeZone",
     "myAnswerVersion",
-    "title",
     "startsAt",
     "endsAt",
-    "place",
     "cancelled",
     "myAnswer",
     "canAnswer",
   ]),
-  note: withoutIds(value.note),
+  ...words(value, ["teamName", "title", "place", "note"]),
   ...(value.game && {
-    game: pick(value.game, [
-      "id",
-      "opponent",
-      "kind",
-      "status",
-      "startsAt",
-      "endsAt",
-      "timeZone",
-      "linkedStartsAt",
-    ]),
+    game: {
+      ...pick(value.game, [
+        "id",
+        "kind",
+        "status",
+        "startsAt",
+        "endsAt",
+        "timeZone",
+        "linkedStartsAt",
+      ]),
+      ...words(value.game, ["opponent"]),
+    },
   }),
   counts: pick(value.counts, ["in", "maybe", "out"]),
 });
@@ -175,19 +183,10 @@ const ice = (value: IceSession): IceSession => ({
   ...pick(value, [
     "key",
     "kind",
-    "kindName",
-    "title",
     "rinkId",
-    "rinkName",
     "monday",
     "startsAt",
     "endsAt",
-    "surface",
-    "lockerRooms",
-    "gear",
-    "name",
-    "group",
-    "spots",
     "goingCount",
     "goingSkaters",
     "goingGoalies",
@@ -198,22 +197,36 @@ const ice = (value: IceSession): IceSession => ({
     "goingAs",
     "defaultAs",
   ]),
+  ...words(value, [
+    "kindName",
+    "title",
+    "rinkName",
+    "surface",
+    "lockerRooms",
+    "gear",
+    "name",
+    "group",
+    "spots",
+  ]),
   ...(value.source && {
-    source: pick(value.source, ["url", "areaName", "timeZone"]),
+    source: {
+      ...pick(value.source, ["url", "timeZone"]),
+      ...words(value.source, ["areaName"]),
+    },
   }),
 });
 
-const offer = (value: SharpeningOffer): SharpeningOffer =>
-  pick(value, [
+const offer = (value: SharpeningOffer): SharpeningOffer => ({
+  ...pick(value, [
     "sessionId",
     "gameId",
-    "description",
     "startsAt",
     "free",
-    "hollow",
     "hollowId",
     "expiresAt",
-  ]);
+  ]),
+  ...words(value, ["description", "hollow"]),
+});
 
 const announcement = (value: GameAnnouncement): GameAnnouncement => ({
   ...pick(value, [
@@ -225,8 +238,7 @@ const announcement = (value: GameAnnouncement): GameAnnouncement => ({
     "version",
     "dismissed",
   ]),
-  text: withoutIds(value.text),
-  by: value.by && withoutIds(value.by),
+  ...words(value, ["text", "by"]),
 });
 
 const seat = <Value extends { name: string }, Key extends keyof Value>(
@@ -238,8 +250,9 @@ const limits = (value: { in: number; max: number | null }) =>
   pick(value, ["in", "max"]);
 
 const hero = (value: PlayerGame["hero"]): PlayerGame["hero"] => ({
-  ...pick(value, ["stage", "lockerRoom", "jersey", "until"]),
-  game: gameRow(value.game),
+  ...pick(value, ["stage", "jersey", "until"]),
+  ...words(value, ["lockerRoom"]),
+  game: fullGame(value.game),
   ...(value.events && { events: each(value.events, event) }),
   ...(value.announcements && {
     announcements: each(value.announcements, announcement),
@@ -251,7 +264,8 @@ const hero = (value: PlayerGame["hero"]): PlayerGame["hero"] => ({
   },
   ...(value.lineup && {
     lineup: {
-      ...pick(value.lineup, ["slot", "label"]),
+      ...pick(value.lineup, ["slot"]),
+      ...words(value.lineup, ["label"]),
       mates: each(value.lineup.mates, (mate) =>
         seat(mate, ["slot", "personId", "numeral", "position"]),
       ),
@@ -288,7 +302,17 @@ const item = (value: StreamItem): StreamItem => {
 };
 
 const teams = (value: { id: string; name: string }[]) =>
-  each(value, (team) => pick(team, ["id", "name"]));
+  each(value, (team) => ({
+    ...pick(team, ["id"]),
+    ...words(team, ["name"]),
+  }));
+/** The teams of the games and events in a list. */
+const teamsOf = (rows: (StreamItem | PlayerSchedule["items"][number])[]) =>
+  rows.flatMap((row) => {
+    if ("game" in row) return row.game.teamId;
+    if ("ask" in row) return row.ask.game.teamId;
+    return "event" in row ? row.event.teamId : [];
+  });
 
 /** Whose copy it is, and the clock it was read with. */
 const envelope = (data: Read<object>) => ({
@@ -303,18 +327,10 @@ const homeFields = (data: Read<PlayerHome>) => ({
   hero: data.hero && hero(data.hero),
   stream: each(data.stream, item),
   ...(data.availableIce && {
-    availableIce: each(data.availableIce, (row) =>
-      pick(row, [
-        "kind",
-        "kindName",
-        "rinkId",
-        "rinkName",
-        "surface",
-        "group",
-        "startsAt",
-        "endsAt",
-      ]),
-    ),
+    availableIce: each(data.availableIce, (row) => ({
+      ...pick(row, ["kind", "rinkId", "startsAt", "endsAt"]),
+      ...words(row, ["kindName", "rinkName", "surface", "group"]),
+    })),
   }),
   lastGame: data.lastGame && gameRow(data.lastGame),
   sharpening: each(data.sharpening, offer),
@@ -322,6 +338,14 @@ const homeFields = (data: Read<PlayerHome>) => ({
 });
 export const keepHome: Keep<Read<PlayerHome>, ReturnType<typeof homeFields>> = {
   of: "person",
+  teams: ({ hero, stream, lastGame }) => [
+    ...(hero ? [hero.game, ...(hero.events ?? [])] : []).map(
+      ({ teamId }) => teamId,
+    ),
+    ...teamsOf(stream),
+    ...(lastGame ? [lastGame.teamId] : []),
+  ],
+  myTeams: ({ teams }) => teams.map(({ id }) => id),
   names: true,
   version: 1,
   fields: homeFields,
@@ -342,14 +366,10 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
       case "game":
         return { ...pick(row, ["type", "startsAt"]), game: gameRow(row.game) };
       case "sharpening":
-        return pick(row, [
-          "type",
-          "startsAt",
-          "sessionId",
-          "description",
-          "slot",
-          "hollow",
-        ]);
+        return {
+          ...pick(row, ["type", "startsAt", "sessionId", "slot"]),
+          ...words(row, ["description", "hollow"]),
+        };
       case "ice":
         return {
           ...pick(row, ["type", "startsAt"]),
@@ -360,17 +380,19 @@ const scheduleFields = (data: Read<PlayerSchedule>) => ({
     }
   }),
   arenas: each(data.arenas, (arena) => ({
-    ...pick(arena, ["rinkId", "name", "region", "count", "knownThrough"]),
+    ...pick(arena, ["rinkId", "region", "count", "knownThrough"]),
+    ...words(arena, ["name"]),
     urls: pick(arena.urls, ["stick-puck", "drop-in"]),
   })),
-  regions: each(data.regions, (region) => pick(region, ["id", "name"])),
+  regions: teams(data.regions),
 });
-/** Counts and the reader's own answers; nobody else is named. */
+/** Counts and the reader's own answers; nobody else is named, no MVP either. */
 export const keepSchedule: Keep<
   Read<PlayerSchedule>,
   ReturnType<typeof scheduleFields>
 > = {
   of: "person",
+  teams: ({ items }) => teamsOf(items),
   names: false,
   version: 1,
   fields: scheduleFields,
@@ -413,17 +435,10 @@ const slot = (value: LineupSlot): LineupSlot =>
 
 const gameFields = (data: Read<PlayerGame>) => ({
   ...envelope(data),
-  ...pick(data, [
-    "gameDay",
-    "now",
-    "statsFor",
-    "runningLate",
-    "lockerRoom",
-    "jersey",
-    "rink",
-  ]),
+  ...pick(data, ["gameDay", "now", "statsFor", "runningLate", "jersey"]),
+  ...words(data, ["lockerRoom", "rink"]),
   ...(data.room && { room: room(data.room) }),
-  game: gameRow(data.game),
+  game: fullGame(data.game),
   hero: hero(data.hero),
   whoIsIn: whosIn(data.whoIsIn),
   duties: each(data.duties, (duty) => ({
@@ -451,16 +466,16 @@ const gameFields = (data: Read<PlayerGame>) => ({
   ...(data.lineup && {
     lineup: {
       lines: each(data.lineup.lines, (line) => ({
-        label: line.label,
+        ...words(line, ["label"]),
         slots: each(line.slots, slot),
       })),
       goalies: each(data.lineup.goalies, slot),
     },
   }),
   opponent: data.opponent && {
-    name: data.opponent.name,
+    ...words(data.opponent, ["name"]),
     skaters: each(data.opponent.skaters, (row) =>
-      pick(row, ["name", "games", "goals", "assists", "points"]),
+      seat(row, ["games", "goals", "assists", "points"]),
     ),
   },
 });
@@ -475,22 +490,17 @@ export const keepGame: Keep<Read<PlayerGame>, ReturnType<typeof gameFields>> = {
     Math.min(untilOwn(confirmed), untilOthersInGame(game.endsAt)),
 };
 
-const ownTeam = (value: MyTeam) =>
-  pick(value, [
-    "id",
-    "name",
-    "numeral",
-    "logo",
-    "color",
-    "jerseyColors",
-    "role",
-    "hone",
-  ]);
+const ownTeam = (value: MyTeam) => ({
+  ...pick(value, ["id", "numeral", "logo", "color", "role", "hone"]),
+  ...words(value, ["name"]),
+  jerseyColors: jerseyColors(value.jerseyColors),
+});
 const headerFields = (me: Read<PlayerMe>) => {
   const header = headerOf(me);
   return {
     ...envelope(header),
-    ...pick(header, ["personId", "name", "numeral", "timeZone"]),
+    ...pick(header, ["personId", "numeral", "timeZone"]),
+    ...words(header, ["name"]),
     teams: each(header.teams, ownTeam),
     memberships: each(header.memberships, ownTeam),
   };
@@ -502,6 +512,8 @@ export const keepHeader: KeptPart<
   ReturnType<typeof headerFields>
 > = {
   of: "person",
+  teams: ({ teams }) => teams.map(({ id }) => id),
+  myTeams: ({ teams }) => teams.map(({ id }) => id),
   names: false,
   version: 1,
   fields: headerFields,

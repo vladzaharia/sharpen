@@ -1,12 +1,15 @@
 type Whose<Data> =
-  | { of: "person" }
+  /** A person's own answer says which teams' data is in it: it goes with any of them. */
+  | { of: "person"; teams(data: Data): string[] }
   /** A team's answer goes with the team: it says which one it was for. */
   | { of: "team"; team(data: Data): string };
 
+export type Who = { discordId: string; personId: string | null };
+
 /** What an answer tells the app about who is signed in, before a page opens with it. */
 type Opens<Data> = {
-  /** The Discord id of the person the server answered. Another person's copies go first. */
-  person?(data: Data): string;
+  /** Who the server answered. Another person's copies go first. */
+  person?(data: Data): Who;
   /** Changes with the person's roles and modules in the server. The server's copies go when it does. */
   grants?(data: Data): string;
   /** Every server the person belongs to. Copies of any other server go. */
@@ -20,6 +23,8 @@ type Stored<Data, Fields> = Whose<Data> & {
   version: number;
   /** What is written. A field that is not named here is not written. */
   fields(data: Data): Fields;
+  /** Every team the person is on. What was kept of any other team goes. */
+  myTeams?(data: Data): string[];
   /** When it ends, in epoch ms. `confirmed` is when the server last confirmed the person. */
   until(data: Data, confirmed: number): number;
 };
@@ -64,6 +69,25 @@ export function pick<Value extends object, Key extends keyof Value>(
   return picked;
 }
 
-/** A name or a note without the Discord id it may carry: a mention, or an account that never set a name. */
+/** Words somebody wrote, without the Discord id they may carry: a mention, or an account that never set a name. An emoji's own id stays. */
 export const withoutIds = (text: string) =>
-  text.replace(/<@!?\d+>|\d{15,}/g, "").trim();
+  text
+    .replace(
+      /(<a?:\w+:\d+>)|<[@#][!&]?\d+>|\d{15,}/g,
+      (_, emoji) => emoji ?? "",
+    )
+    .trim();
+
+/** The named fields, their words `withoutIds`. */
+export function words<Value extends object, Key extends keyof Value>(
+  value: Value,
+  keys: readonly Key[],
+): Pick<Value, Key> {
+  const picked = pick(value, keys);
+  for (const key of keys) {
+    const text = picked[key];
+    if (typeof text === "string")
+      picked[key] = withoutIds(text) as Value[Key] & string;
+  }
+  return picked;
+}

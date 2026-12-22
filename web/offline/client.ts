@@ -36,15 +36,24 @@ export type Dependencies = {
   /** Whether this page is about to be replaced by a newer build. */
   outdated(): boolean;
   judge(error: unknown): Verdict;
-  /** Another session is open in the browser than the one this page read with: nothing it holds is shown any longer. */
-  onLeft(): void;
+  /** Another session is open in the browser than the one this page read with: nothing it holds is shown any longer. A read that is `asking` asks again by itself. */
+  onLeft(asking: (query: Query) => boolean): void;
+  /** Calls `run` whenever the person returns to the page or another tab changed who is confirmed. */
+  onReturn(run: () => void): void;
 };
 /**
  * What a failed request says. "over": the session ended. "refused", "missing":
- * the server took access away. "answered": any other refusal of ours.
+ * the server took access away. "paused": it gives none for now: what was read
+ * is not shown, and nothing is deleted. "answered": any other refusal of ours.
  * "silent": no answer of ours came.
  */
-export type Verdict = "over" | "refused" | "missing" | "answered" | "silent";
+export type Verdict =
+  | "over"
+  | "refused"
+  | "missing"
+  | "paused"
+  | "answered"
+  | "silent";
 
 export type Asking<Data, Fields> = {
   keep: Kept<Data, Fields>;
@@ -61,6 +70,19 @@ type StandIn = {
 /** A read's server is in its key, as in `workspaceKey`. */
 const serverOf = ([scope, server]: QueryKey) =>
   scope === "workshop" && typeof server === "string" ? server : undefined;
+
+/** When an answer ends; undefined for one in another shape, which is shown and not kept. */
+function endOf<Data, Fields>(
+  keep: Kept<Data, Fields>,
+  data: Data,
+  confirmed: number,
+) {
+  try {
+    return keep.until(data, confirmed);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Ties the saved answers to the query client: shows them first, asks the server, keeps what it answers. */
 export function createOffline(dependencies: Dependencies) {
@@ -84,9 +106,26 @@ export function createOffline(dependencies: Dependencies) {
   const session = new WeakMap<Query, string | undefined>();
   /** The running fetch of each query; one that was replaced shows nothing. */
   const turns = new WeakMap<Query, symbol>();
+  /** When what a query shows ends, as its record does. */
+  const ends = new WeakMap<Query, number>();
+  /** The session each query last began to ask under. */
+  const began = new WeakMap<Query, string | undefined>();
+  /** The session this page reads with. */
+  let page: string | undefined;
+  /** Who the server last named on this page, also where no marker tells sessions apart. */
+  let named: string | undefined;
 
   const isLost = (error: unknown) =>
     ["over", "refused", "missing"].includes(judge(error));
+  /** Whether a failure leaves no copy in its place. */
+  const hides = (error: unknown) => isLost(error) || judge(error) === "paused";
+  /** Whether what a query shows has ended, or was read by a clock that has since been turned back. */
+  const hasEnded = (query: Query) => {
+    const end = ends.get(query);
+    return (
+      end !== undefined && !(now() < end && now() >= query.state.dataUpdatedAt)
+    );
+  };
   const patience = () =>
     new Promise<undefined>((resolve) => {
       after(PATIENCE, () => resolve(undefined));
@@ -126,15 +165,22 @@ export function createOffline(dependencies: Dependencies) {
     return clear(wipe.replaced);
   };
 
+  function empty() {
+    signal.forget();
+    dependencies.onLeft((query) => turns.has(query));
+  }
+  /** Empties the page when it was read under another session than the one that is open now. */
+  function leave() {
+    const left = page !== undefined && page !== marker();
+    page = marker();
+    if (left) empty();
+  }
+
   let started = false;
-  /** Compares the phone with the session that is open now. */
+  /** Compares the page and the phone with the session that is open now. */
   async function settle() {
-    const standing = person.standing();
-    if (standing === "left" || standing === "changed") {
-      const other = person.holder()?.marker !== marker();
-      void (standing === "left" ? replaced() : ended());
-      if (started && other) dependencies.onLeft();
-    }
+    if (person.standing() === "changed") void ended();
+    leave();
     if (!started) {
       started = true;
       const holder = person.holder();
@@ -167,7 +213,7 @@ export function createOffline(dependencies: Dependencies) {
     try {
       const data = keep.restore(record.kept as Fields);
       restoredUnder(holder.marker);
-      return { data, at: record.savedAt };
+      return { data, at: record.savedAt, until: record.until };
     } catch {
       return undefined;
     }
@@ -182,9 +228,14 @@ export function createOffline(dependencies: Dependencies) {
     const { opens } = asking.keep;
     const server = serverOf(asking.queryKey);
     if (opens?.person) {
-      const id = opens.person(data);
-      if (person.isOther(id)) await replaced();
-      person.confirm(id, current, server);
+      const who = opens.person(data);
+      if (person.isOther(who.discordId)) await replaced();
+      // Without a note of whose changes wait, only their names tell.
+      else if (server && !person.sender())
+        await soon(dependencies.queue.keepOnly(server, who));
+      // Somebody else may have signed in meanwhile.
+      if (marker() !== current) return;
+      person.confirm(who.discordId, current, server);
     }
     const holder = held();
     if (!holder) return;
@@ -250,11 +301,24 @@ export function createOffline(dependencies: Dependencies) {
       stop();
     }
     signal.answered();
+    const who = keep.opens?.person?.(data).discordId;
+    if (who) {
+      if (named !== undefined && named !== who) empty();
+      named = who;
+    }
     // A marker that was there before and after names the session that answered.
     if (!before || marker() !== before) return data;
     try {
+      const server = serverOf(queryKey);
       if (keep.opens) {
         await opened({ keep, queryKey }, data, before);
+        asked = round;
+      }
+      if (keep.myTeams && server && held()) {
+        const teams = keep.myTeams(data);
+        for (const team of person.teamsLost(server, teams))
+          await clear(() => wipe.outdated({ server, team }));
+        person.listed(server, teams);
         asked = round;
       }
       const holder = person.holder();
@@ -262,8 +326,10 @@ export function createOffline(dependencies: Dependencies) {
         key,
         of: keep.of,
         names: keep.names,
-        server: serverOf(queryKey),
-        ...(keep.of === "team" ? { team: keep.team(data) } : {}),
+        server,
+        ...(keep.of === "team"
+          ? { team: keep.team(data), teams: [keep.team(data)] }
+          : { teams: keep.teams(data) }),
         version: keep.version,
         until: keep.until(data, person.holder()?.confirmedAt ?? now()),
         kept: keep.fields(data),
@@ -299,22 +365,43 @@ export function createOffline(dependencies: Dependencies) {
       (error: unknown) => ({ error }),
     );
     const mine =
-      session.has(query) && session.get(query) === current
+      session.has(query) && session.get(query) === current && !hasEnded(query)
         ? (query.state.data as Data | undefined)
         : undefined;
     const copy =
       mine !== undefined
-        ? { data: mine, at: query.state.dataUpdatedAt }
+        ? {
+            data: mine,
+            at: query.state.dataUpdatedAt,
+            until: ends.get(query),
+          }
         : await Promise.race([
             soon(lookup(asking)),
             outcome.then((first) =>
               "data" in first ? undefined : soon(lookup(asking)),
             ),
           ]);
-    const arrived = async () => {
-      const data = await request;
+    const show = (data: Data, until: number | undefined) => {
       session.set(query, current);
+      if (until === undefined) ends.delete(query);
+      else ends.set(query, until);
       return data;
+    };
+    const arrived = async (): Promise<Data> => {
+      const result = await outcome;
+      // Another session is open by now: what this one was told, or refused, is not for it.
+      if (
+        current !== undefined &&
+        marker() !== current &&
+        turns.get(query) === turn
+      )
+        return answer(asking, query);
+      if ("error" in result) throw result.error;
+      const { data } = result;
+      return show(
+        data,
+        endOf(asking.keep, data, person.holder()?.confirmedAt ?? now()),
+      );
     };
     if (!copy) return arrived();
     // After a change the old copy is known to be wrong: only a failure brings it back.
@@ -325,19 +412,18 @@ export function createOffline(dependencies: Dependencies) {
         : undefined;
     // The wait may have outlived the session, or the fetch that asked.
     if (
-      (first && ("data" in first || isLost(first.error))) ||
+      (first && ("data" in first || hides(first.error))) ||
       marker() !== current ||
       turns.get(query) !== turn ||
       dependencies.outdated()
     )
       return arrived();
-    session.set(query, current);
     standIns.set(query, {
       at: copy.at,
       invalidated,
-      ...(first ? {} : { request }),
+      ...(first ? {} : { request: arrived() }),
     });
-    return copy.data;
+    return show(copy.data, copy.until);
   }
 
   /** The oldest copy among the reads somebody is looking at. */
@@ -352,7 +438,7 @@ export function createOffline(dependencies: Dependencies) {
   function follow(query: Query, request: Promise<unknown>) {
     const initialPromise = request.catch((error: unknown) => {
       const { data, dataUpdatedAt, isInvalidated } = query.state;
-      if (isLost(error) || data === undefined) throw error;
+      if (hides(error) || data === undefined || hasEnded(query)) throw error;
       standIns.set(query, { at: dataUpdatedAt, invalidated: isInvalidated });
       return data;
     });
@@ -362,6 +448,8 @@ export function createOffline(dependencies: Dependencies) {
 
   /** Called once for each success of a query: a copy keeps its own age, and its request goes on. */
   function shown(query: Query) {
+    // A read that keeps nothing may be the first to see another session.
+    if (!turns.has(query)) queueMicrotask(leave);
     const standIn = standIns.get(query);
     standIns.delete(query);
     if (!standIn) behind.delete(query);
@@ -379,12 +467,19 @@ export function createOffline(dependencies: Dependencies) {
   /**
    * The server took access away: what it covered goes from the phone. `server`
    * when it is the whole server, `team` when a read that is not kept names one.
+   * `asked` is the session that asked; a refusal of an earlier one says nothing
+   * about this one.
    */
   function denied(
     query: Pick<Query, "queryKey">,
     error: unknown,
-    { server, team: shown }: { server?: string; team?: string } = {},
+    {
+      asked,
+      server,
+      team: shown,
+    }: { asked: string | undefined; server?: string; team?: string },
   ): Promise<void> {
+    if (!asked || asked !== marker()) return Promise.resolve();
     const verdict = judge(error);
     if (verdict === "over") return ended();
     if (server) return clear(() => wipe.lost(server));
@@ -406,6 +501,14 @@ export function createOffline(dependencies: Dependencies) {
           : wipe.outdated({ server: of, team }));
       else await wipe.outdated({ key });
     });
+  }
+
+  /** The person is back: the page and the phone let go of what has ended. */
+  async function returned() {
+    await settle();
+    await client?.resetQueries({ predicate: hasEnded });
+    const holder = held();
+    if (holder) await saved.sweep(holder);
   }
 
   let waiting = false;
@@ -442,14 +545,25 @@ export function createOffline(dependencies: Dependencies) {
     retry,
     held,
     lookup,
+    /** The session a query last began to ask under. */
+    askedUnder: (query: Query) => began.get(query),
+    hasEnded,
+    marker,
     /** Signed out in this app. */
-    signedOut,
+    signedOut() {
+      page = undefined;
+      return signedOut();
+    },
     /** Somebody was blocked in this server. */
     blocked: (server: string) => clear(() => wipe.blocked(server)),
     isLost,
     attach(to: QueryClient) {
       client = to;
-      to.getQueryCache().subscribe(({ type, query }) => {
+      dependencies.onReturn(() => void returned());
+      to.getQueryCache().subscribe((event) => {
+        const { type, query } = event;
+        if (event.type === "updated" && event.action.type === "fetch")
+          began.set(query, marker());
         if (type === "removed") behind.delete(query);
         if (
           type === "removed" ||

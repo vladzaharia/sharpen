@@ -61,6 +61,7 @@ export function fill(
     const { keep, queryKey, queryFn } = ahead;
     if (keep === "never" || (metered && !next)) return undefined;
     await turn();
+    const asked = offline.marker();
     try {
       abort.signal.throwIfAborted();
       // The page on the screen has just read it.
@@ -83,7 +84,7 @@ export function fill(
         abort.abort(error);
         throw error;
       }
-      await offline.denied({ queryKey }, error);
+      await offline.denied({ queryKey }, error, { asked });
       return undefined;
     } finally {
       done();
