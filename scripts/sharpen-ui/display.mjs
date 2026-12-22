@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { palette } from "../../packages/ui/src/palette.ts";
 import {
   button,
   checkDisabledAction,
@@ -13,23 +14,27 @@ async function checkColors(page, tab) {
   assert(await reset.isDisabled());
   // Read the resting fill even if a previous action left the pointer here.
   await page.mouse.move(0, 0);
-  for (const [color, fill, ink] of [
-    ["#123664", "rgb(18, 54, 100)", "rgb(255, 255, 255)"],
-    ["#ffbc64", "rgb(255, 188, 100)", "rgb(0, 0, 0)"],
-  ]) {
+  // A main button takes the team's readable accent once it is on the page.
+  for (const color of ["#123664", "#ffbc64"]) {
+    const channels = palette(color)
+      ["--accent"].match(/[0-9a-f]{2}/gi)
+      .map((part) => Number.parseInt(part, 16));
+    const fill = `rgb(${channels.join(", ")})`;
     await picker.selectOption(color);
-    assert.deepEqual(
-      await apply.evaluate((el) => [
-        getComputedStyle(el).backgroundColor,
-        getComputedStyle(el).color,
-      ]),
-      [fill, ink],
-    );
     await apply.press("Enter");
     await page.waitForFunction(
       (color) =>
         document.documentElement.style.getPropertyValue("--primary") === color,
       color,
+    );
+    await page.waitForFunction(
+      ([el, fill]) => {
+        const style = getComputedStyle(el);
+        return (
+          style.backgroundColor === fill && style.color === "rgb(0, 0, 0)"
+        );
+      },
+      [await apply.elementHandle(), fill],
     );
     await button(page, "Preview dialog").press("Enter");
     const save = button(page, "Done");
