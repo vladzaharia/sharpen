@@ -443,15 +443,30 @@ async function subAvailability(browser, origin, output) {
   );
   assert.notEqual(moved.until, on.until);
   assert.equal(moved.expectedVersion, 1);
+  // Arrows only move the mark: nothing is shared until Enter.
+  const times = controls.getByRole("radio");
+  await times.first().waitFor({ state: "hidden" });
+  await cutoff.click();
+  await controls.getByRole("radio", { checked: true }).focus();
+  const sent = state.actions.length;
+  await page.keyboard.press("ArrowRight");
+  // Longer than the slats take to fold after a save.
+  await page.waitForTimeout(600);
+  assert.equal(state.actions.length, sent);
+  assert.equal(await times.first().count(), 1);
+  const keyed = await saves(() => page.keyboard.press("Enter"));
+  assert.notEqual(keyed.until, moved.until);
+  assert.equal(keyed.expectedVersion, 2);
+  await times.first().waitFor({ state: "hidden" });
   await page.screenshot({ path: `${output}/home-account.png` });
   const off = await saves(() => signal.click());
   assert.equal(off.until, null);
-  assert.equal(off.expectedVersion, 2);
+  assert.equal(off.expectedVersion, 3);
   await cutoff.waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
   await accountPanel(page).waitFor({ state: "hidden" });
   await accountTrigger(page).and(page.locator(":focus")).waitFor();
-  assert.equal(state.actions.length, 3);
+  assert.equal(state.actions.length, 4);
   await context.close();
 }
 

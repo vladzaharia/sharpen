@@ -261,7 +261,7 @@ export function RallyAccount({
             />
           </>
         )}
-        {identity && !appWindow() && <ProfileDoor />}
+        {(embedded || (identity && !appWindow())) && <ProfileDoor />}
         <AccountPageDoor rally={{ team: team?.id }} />
         {empty && <SignOutDoor />}
         <PhoneDoor more={!!phone} />

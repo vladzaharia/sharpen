@@ -33,6 +33,11 @@ export async function checkActivity(browser, origin, fixture, output) {
 
 // Discord owns the session, the server and the device.
 async function assertDiscordAccount(panel) {
+  // Inside Discord the card is the only door to the person's own page.
+  assert.equal(
+    await panel.getByRole("link", { name: "My profile", exact: true }).count(),
+    1,
+  );
   for (const name of [/^Switch club/, "Sign out", /^This (phone|tablet)/])
     assert.equal(
       await panel.getByRole("button", { name }).count(),

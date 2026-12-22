@@ -12,7 +12,7 @@ export function useSubWindow(data: Read<PlayerMe>, inline = true) {
   const { isBusy, write } = useProfileWrite();
   const [said, say] = useState("");
   const [failed, fail] = useState<{ message: string; tried: SubWindow }>();
-  const [picked, pick] = useState<number>();
+  const [sent, setSent] = useState<SubWindow>();
   const [waiting, wait] = useState<SubWindow | null>(null);
   const zone = data.timeZone ?? DEFAULT_TIMEZONE;
   const saved = data.prefs?.subAvailableUntil;
@@ -24,11 +24,12 @@ export function useSubWindow(data: Read<PlayerMe>, inline = true) {
     true,
   );
   const active = saved && saved > now ? saved : undefined;
-  const choices = subWindows(now, zone, active ?? picked);
+  const choices = subWindows(now, zone, active);
   const until = choices[0]?.until;
   const send = useCallback(
     async (subWindow: SubWindow) => {
       fail(undefined);
+      setSent(subWindow);
       const outcome = await write(
         "sub-window",
         "settings-save",
@@ -40,11 +41,11 @@ export function useSubWindow(data: Read<PlayerMe>, inline = true) {
           saysChanged: inline,
         },
       );
+      setSent(undefined);
       if (!outcome.ok) {
         if (inline) fail({ message: outcome.message, tried: subWindow });
         return;
       }
-      pick(undefined);
       const end = subWindow.until;
       const time =
         end &&
@@ -99,9 +100,9 @@ export function useSubWindow(data: Read<PlayerMe>, inline = true) {
     said,
     failed,
     waiting,
+    sent,
     saving: isBusy("sub-window"),
     change,
-    pick,
     cancel: () => wait(null),
     /** Sends what was tried again, against what is saved now. */
     retry: () => failed && change(failed.tried.until ?? null),

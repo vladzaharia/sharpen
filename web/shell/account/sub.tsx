@@ -1,5 +1,5 @@
 import { CircleAlert, Clock, Hand } from "lucide-react";
-import { type PointerEvent, useId, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useId, useRef, useState } from "react";
 import { SwitchBlock, SwitchBlockValue } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import type { SwitchMessage } from "../../../packages/ui/src/switch-block";
@@ -7,7 +7,7 @@ import { SUB_AVAILABLE, SUB_BEFORE, subAudience } from "../../../src/copy";
 import type { PlayerMe, Read } from "../../apps/player/api";
 import { useRoom } from "./context";
 import { useSubWindow } from "./sub-window";
-import { type Cutoff, cutoffs } from "./words";
+import { type Cutoff, cutoffs, subShown } from "./words";
 
 /** A time stands this long before the slats fold. */
 const SEEN = 420;
@@ -27,7 +27,14 @@ function Slats({
   const name = useId();
   const [over, pass] = useState<number>();
   const row = useRef<HTMLFieldSetElement>(null);
-  const shown = over ?? value;
+  // The arrow keys only move the mark; Enter, Space or leaving saves it.
+  const moved = useRef<number>(undefined);
+  const [marked, mark] = useState<number>();
+  const move = (until?: number) => {
+    moved.current = until;
+    mark(until);
+  };
+  const shown = over ?? marked ?? value;
   const under = (event: PointerEvent) => {
     const at = [...(row.current?.children ?? [])].findIndex((slat) => {
       const { left, right } = slat.getBoundingClientRect();
@@ -44,6 +51,7 @@ function Slats({
       onPointerDown={(event) => {
         if (disabled || event.button) return;
         event.currentTarget.setPointerCapture(event.pointerId);
+        move(undefined);
         pass(under(event));
       }}
       onPointerMove={(event) => {
@@ -59,6 +67,19 @@ function Slats({
         onChange(over);
       }}
       onPointerCancel={() => pass(undefined)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        move(undefined);
+        onChange(shown);
+      }}
+      onBlur={(event) => {
+        const next = moved.current;
+        if (next === undefined) return;
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        move(undefined);
+        onChange(next);
+      }}
     >
       {list.map(({ until, label, time, unit, hours }) => (
         <label
@@ -73,7 +94,7 @@ function Slats({
             className="sr-only"
             aria-label={label}
             checked={until === shown}
-            onChange={() => onChange(until)}
+            onChange={() => move(until)}
           />
           <i style={{ height: `${16 + hours * 10.5}%` }} aria-hidden />
           <b aria-hidden>
@@ -92,6 +113,10 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
   const room = useRoom();
   const box = useRef<HTMLDivElement>(null);
   const open = room.view === "until";
+  const folding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Another view, or none, is not for this fold to close.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view is the trigger
+  useEffect(() => () => clearTimeout(folding.current), [room.view]);
   const choose = () => {
     // The panel keeps its height while the rest of it is away.
     const main = box.current?.parentElement;
@@ -100,11 +125,12 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
   };
   const prefs = data.prefs;
   if (!prefs || prefs.subRequests === "off" || !sub.until) return null;
-  const tried = sub.waiting ?? sub.failed?.tried;
   const held = sub.saving || !!sub.waiting;
-  // What the person chose stays, also when it was not saved.
-  const value = tried ? tried.until !== null : !!sub.active;
-  const until = tried?.until ?? sub.until;
+  // A refused change falls back to what is saved.
+  const { on: value, until } = subShown(
+    { on: !!sub.active, until: sub.until },
+    sub.sent ?? sub.waiting,
+  );
   const list = cutoffs(sub.choices, sub.now, sub.zone);
   const chosen =
     list.find((item) => item.until === until) ??
@@ -119,12 +145,13 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
         action: "Cancel",
         onAction: sub.cancel,
       }
-    : refused && !late
+    : refused && !(late && value)
       ? {
           tone: "failed",
           text: refused,
           action: "Try again",
-          onAction: () => void sub.retry(),
+          // Off again, a time that has passed gives way to the soonest one.
+          onAction: () => (late ? sub.change(until) : void sub.retry()),
         }
       : null;
   return (
@@ -176,7 +203,8 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
                 disabled={held}
                 onChange={(next) => {
                   if (next !== until || late) sub.change(next);
-                  setTimeout(room.back, SEEN);
+                  clearTimeout(folding.current);
+                  folding.current = setTimeout(room.back, SEEN);
                 }}
               />
             )}
