@@ -319,7 +319,14 @@
     color: var(--on-accent);
   }
 
-  /* A phone on its side: the room goes to what is written. */
+  /* A phone on its side: a slope across it would take a third of the form. */
+  @container layer-screen (height < 22rem) {
+    .modal,
+    .sheet {
+      --cut: 0deg;
+      --tan: 0;
+    }
+  }
   @container layer-screen (height < 20rem) {
     .layer-heading,
     [data-volume="calm"] .layer-heading {

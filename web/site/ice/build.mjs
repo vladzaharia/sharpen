@@ -108,8 +108,8 @@ function stylesheet(napkin, components) {
       "tokens-old",
       "tokens",
       "base",
-      // The illustrated lineup uses its own markings and sweaters.
-      ...components.filter((name) => name !== "rink"),
+      // The illustrated lineup uses its own markings and sweaters, and nothing here shows a toast.
+      ...components.filter((name) => name !== "rink" && name !== "toast"),
     ]),
     iceStyles,
     ink(napkin.styles),
