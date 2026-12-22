@@ -471,9 +471,13 @@ async function people(browser) {
   });
   // The phone app's side of the page: what it is told, and how many caches were left by then.
   const told = [];
-  await context.exposeFunction("phoneApp", (message) =>
-    told.push(JSON.parse(message)),
-  );
+  // How often it was told that the server has confirmed somebody.
+  let confirmed = 0;
+  await context.exposeFunction("phoneApp", (text) => {
+    const message = JSON.parse(text);
+    if (message.action === "confirmed") confirmed++;
+    else told.push(message);
+  });
   await context.addInitScript(() => {
     window.sharpenDevice = {
       async postMessage(message) {
@@ -576,6 +580,10 @@ async function people(browser) {
   }
   net.down = false;
   assert.deepEqual(told, [], "a start without a network clears nothing");
+  assert.ok(
+    confirmed,
+    "the phone app knows that the first person is confirmed",
+  );
 
   const leaving = await context.newPage();
   await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
@@ -599,6 +607,7 @@ async function people(browser) {
   assert.equal(await early.evaluate(() => window.drawn), false);
   await early.close();
   assert.deepEqual(told, [], "nobody else is confirmed yet");
+  confirmed = 0;
   net.down = false;
   net.api = await playerApi((text) =>
     text
@@ -612,11 +621,17 @@ async function people(browser) {
   assert.equal((await next.locator("#root").textContent()).trim(), "");
   assert.deepEqual(await kept(next), { answers: [], holder: null });
   assert.equal(told.length, 1, "the picture stays until the phone app answers");
+  assert.equal(
+    confirmed,
+    0,
+    "nobody is confirmed before the phone app is empty",
+  );
   await next.getByText("Otters").first().waitFor();
   assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
   assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
   assert.deepEqual(told, [{ action: "clear", otherPerson: true, left: 0 }]);
+  assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
   net.overrides.clear();
   await context.close();
