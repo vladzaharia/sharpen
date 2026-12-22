@@ -48,7 +48,7 @@ export function Card({
     <svg
       ref={ref}
       viewBox={`0 0 100 ${tall}`}
-      className="stride-share__card"
+      className="stride-card"
       aria-hidden
     >
       <rect width="100" height={tall} fill="#000" />

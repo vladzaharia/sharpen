@@ -11,8 +11,8 @@
     margin: calc(100cqi * var(--tan) * -1 + 5px) calc(var(--gutter, 16px) * -1)
       0;
     padding-block: var(--lift);
-    background: var(--rink-board);
-    color: var(--rink-ink);
+    background: var(--ice-face);
+    color: var(--ice-ink);
     clip-path: polygon(
       0 var(--lift),
       100% 0,
@@ -43,7 +43,7 @@
     overflow: visible;
   }
   .stride-flow__lead {
-    fill: var(--rink-lead);
+    fill: var(--ice-lead);
   }
   .stride-flow__edge {
     fill: none;
@@ -191,8 +191,8 @@
     --plate: 34px;
   }
   .stride-flow__teller p {
-    --plate-face: var(--tile-hover);
-    --plate-ink: var(--white);
+    --plate-face: var(--paint);
+    --plate-ink: var(--paint-ink);
   }
   .stride-flow__teller p[data-mine] {
     --plate-face: var(--accent);
@@ -219,6 +219,8 @@
     opacity: 0.7;
   }
   .stride-flow__do {
+    /* Painted steel in both themes; the ring stays the page's. */
+    --focus: var(--accent);
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 8px;
@@ -227,9 +229,10 @@
     min-height: 60px;
   }
   .stride-flow__do > .button:not(.button--primary) {
-    --button: var(--tile);
+    --button: var(--paint);
+    --button-ink: var(--paint-ink);
     --button-line: transparent;
-    --button-hover: var(--tile-hover);
+    --button-hover: var(--paint-off);
   }
   .stride-flow__do > .button--primary {
     --button: var(--accent);

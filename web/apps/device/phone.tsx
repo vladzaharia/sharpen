@@ -211,6 +211,17 @@ function gamePlan(phone: Phone, match: Match) {
   return plan;
 }
 
+/** What the phone knows against a trip that is still ahead. It stands on the page,
+ * beside the answer, and not only with the trip's controls. */
+export function TripClash(match: Match) {
+  const phone = usePhone();
+  if (!phone?.native || phone.agenda?.app !== "player") return null;
+  const { snapshot } = phone;
+  const plan = gamePlan(phone, match);
+  if (!snapshot || !plan || plan.start <= snapshot.at) return null;
+  return <PrivateClash phone={phone} plan={plan} />;
+}
+
 export function PhoneButton({
   returning = false,
   ...match
@@ -243,9 +254,6 @@ export function PhoneButton({
   );
   return (
     <>
-      {player && !returning && plan.start > snapshot.at && (
-        <PrivateClash phone={phone} plan={plan} />
-      )}
       {follow ? (
         <div className="phone-trip">
           {details}

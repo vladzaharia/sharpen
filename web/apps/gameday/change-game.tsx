@@ -3,7 +3,6 @@ import {
   Failure,
   Form,
   Pending,
-  Sheet,
   TextField,
   toast,
 } from "../../../packages/ui/src";
@@ -12,6 +11,7 @@ import {
   OPPONENT_MAX,
   RINK_MAX,
 } from "../../../src/team/limits";
+import { Task } from "../../shell/side";
 import { dayLabel } from "../../team/format";
 import { CancelIt } from "./change-event";
 import type { CalendarRead } from "./data";
@@ -209,13 +209,13 @@ export function ChangeGame({
       />
     );
   return (
-    <Sheet title="Change" onClose={onClose} className="rally-entry">
+    <Task title="Change" onClose={onClose} className="rally-entry">
       {read.error ? (
         <Failure error={read.error} retry={() => void read.refetch()} />
       ) : (
         <Pending />
       )}
-    </Sheet>
+    </Task>
   );
 }
 

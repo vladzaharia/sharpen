@@ -17,7 +17,6 @@ import {
   useState,
 } from "react";
 import { SESSION_POSTS } from "../../../src/copy";
-import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
 import { Crest, clubCrest } from "../../brand";
@@ -181,7 +180,12 @@ export function GrindPage({
   const [title] = useState(
     () =>
       grindPlaces((path) => path).entries.find((entry) => entry.to === pathname)
-        ?.name ?? APP_NAMES.sharpening,
+        ?.name ??
+      (pathname === grindPaths.schedule
+        ? "New session"
+        : pathname === grindPaths.import
+          ? "Import schedule"
+          : "Skate label"),
   );
   return (
     <OldPage

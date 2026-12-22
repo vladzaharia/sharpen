@@ -20,6 +20,7 @@ import { gated } from "./sharpening-gate";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
 import { pageMoves } from "./shell/moves";
+import { staysOnPage } from "./shell/page-overlay";
 import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
@@ -317,7 +318,7 @@ const playerHone = playerRoute(
 );
 const playerSharpening = playerRoute(
   playerPaths.sharpening,
-  () => import("./apps/player/sharpening"),
+  () => import("./apps/player/skates"),
   "SharpeningPage",
 );
 const playerProfile = playerRoute(
@@ -342,6 +343,9 @@ const playerSettings = playerRoute(
 );
 
 const history = browserHistory();
+
+/** Whether the step under way leaves the page as it is, with only a chooser or menu on or off. */
+let overlayStep = false;
 
 export const router = createRouter({
   history,
@@ -395,13 +399,17 @@ export const router = createRouter({
   defaultPendingComponent: WorkspacePending,
   defaultPreload: "intent",
   // Each setup step focuses its heading and brings the first choice into view.
-  scrollRestoration: ({ location }) => location.pathname !== "/setup",
+  scrollRestoration: ({ location }) =>
+    !overlayStep && location.pathname !== "/setup",
   // Chromium's headless shell crashes on a page's transition inside Discord's frame.
   defaultViewTransition: !embedded && pageMoves(history.lastMove),
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 
 connectLayers(history, router);
+router.subscribe("onBeforeLoad", ({ fromLocation, toLocation }) => {
+  overlayStep = staysOnPage(fromLocation, toLocation);
+});
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
   followVolume(toLocation.pathname);

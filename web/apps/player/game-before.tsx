@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Shield, Trophy } from "lucide-react";
+import { CalendarDays, Globe, Shield, Trophy } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import {
   Actions,
@@ -34,6 +34,7 @@ import { type GameView, useView } from "./game/view";
 import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
 import styles from "./game-before.css?url";
 import { ACTION, crestOf, DirectionsAction, gameLine } from "./next/parts";
+import { hereTimes, SUB_ENDED } from "./next/sub-words";
 import {
   apart,
   dayWord,
@@ -44,7 +45,13 @@ import {
   teamPaint,
   timeParts,
 } from "./next/words";
-import { dateShort, opponentTeam, playerSearch, subSeat } from "./shared";
+import {
+  dateShort,
+  opponentTeam,
+  playerSearch,
+  subSeat,
+  useLeaveGame,
+} from "./shared";
 import { SubAnswer, Until } from "./sub-answer";
 
 type Part = Omit<BlockProps, "pinned" | "heading">;
@@ -59,22 +66,36 @@ export function Before() {
   // Somebody else took the spot while this page was open. It stays readable.
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
+  const left = useLeaveGame(data.game.id);
+  const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
-    return <Blocks parts={afterwards(view)} />;
+    return <Blocks chosen={chosen} parts={afterwards(view)} />;
   if (ended)
-    return <Blocks parts={[subPart(view, ended.ask, poster, ended.how)]} />;
+    return (
+      <Blocks
+        chosen={chosen}
+        parts={[subPart(view, ended.ask, poster, ended.how)]}
+      />
+    );
   if (ask)
     return (
       <Blocks
+        chosen={chosen}
         parts={[
-          subPart(view, ask, poster, undefined, (how) =>
-            setEnded({ ask, how }),
+          subPart(
+            view,
+            ask,
+            poster,
+            undefined,
+            (how) => setEnded({ ask, how }),
+            left,
           ),
         ]}
       />
     );
-  if (guest?.state === "closed") return <Blocks parts={[closedPart(view)]} />;
-  return <Evening />;
+  if (guest?.state === "closed")
+    return <Blocks chosen={chosen} parts={[closedPart(view)]} />;
+  return <Evening chosen={chosen} />;
 }
 type End = "taken" | "closed";
 /** The published lineup stays readable once a game was played. */
@@ -96,7 +117,7 @@ function afterwards(view: GameView): Part[] {
 const over = ({ state }: GameView) =>
   state === "ended" || state === "final" || state === "forfeit";
 
-function Evening() {
+function Evening({ chosen }: { chosen: Chosen }) {
   const view = useView();
   const { data, team } = view;
   const { game, lineup, opponent } = data;
@@ -110,7 +131,7 @@ function Evening() {
   if (last && last.id !== game.id) parts.push(lastPart(last, guild, view.now));
   for (const [at, part] of parts.entries())
     part.paint = apart(part.paint, parts[at - 1]?.paint);
-  return <Blocks parts={parts} />;
+  return <Blocks chosen={chosen} parts={parts} />;
 }
 
 /** Before the first answer: what Next already knows of the game stands, the rest waits. */
@@ -125,6 +146,7 @@ export function Unread({
 }) {
   const { guild } = useWorkspace();
   const home = useQuery(homeQuery(guild)).data;
+  const chosen: Chosen = useRef(undefined);
   const game = [
     home?.hero?.game,
     home?.lastGame,
@@ -144,6 +166,7 @@ export function Unread({
     );
   return (
     <Blocks
+      chosen={chosen}
       parts={[
         {
           id: "tonight",
@@ -162,13 +185,23 @@ export function Unread({
   );
 }
 
+/**
+ * What the reader last opened. It stays open when the evening turns into what
+ * came after it, though the blocks are then drawn anew.
+ */
+type Chosen = RefObject<string | null | undefined>;
+
 /** The blocks of the evening. One is open, its neighbours are never of its color. */
-function Blocks({ parts }: { parts: Part[] }) {
+function Blocks({ parts, chosen }: { parts: Part[]; chosen: Chosen }) {
   const { line } = useSearch({ strict: false });
   const detail = usePageDetail("detail");
   const [first] = parts;
-  const [wish, setWish] = useState<string | null>(
-    line || detail.value === "lineup" ? "line" : (first?.id ?? null),
+  const [wish, setWish] = useState<string | null>(() =>
+    chosen.current !== undefined
+      ? chosen.current
+      : line || detail.value === "lineup"
+        ? "line"
+        : (first?.id ?? null),
   );
   const open = parts.some(({ id }) => id === wish)
     ? wish
@@ -187,7 +220,14 @@ function Blocks({ parts }: { parts: Part[] }) {
   return (
     <div className="stride-game-before" style={ON_ICE}>
       <Styles href={styles} />
-      <Stack label="This game" open={open} onOpen={setWish}>
+      <Stack
+        label="This game"
+        open={open}
+        onOpen={(id) => {
+          chosen.current = id;
+          setWish(id);
+        }}
+      >
         {parts.map((part) => (
           <Block key={part.id} {...part} />
         ))}
@@ -391,19 +431,18 @@ export function ToResults() {
   );
 }
 
-const ENDED: Record<End, [string, string]> = {
-  taken: ["Spot", "taken"],
-  closed: ["Invite", "closed"],
-};
 function subPart(
   view: GameView,
   ask: PlayerAsk,
   poster: RefObject<HTMLDivElement | null>,
   ended?: End,
   onEnd: (how: End) => void = () => undefined,
+  left?: () => Promise<boolean>,
 ): Part {
   const { now } = view;
   const { game } = ask;
+  const { startsAt, timeZone } = ask.game;
+  const here = hereTimes(ask, startsAt, timeZone, !!ended);
   return {
     id: "sub",
     paint: "snow",
@@ -420,7 +459,7 @@ function subPart(
         <div ref={poster}>
           <Poster
             lede={!ended && <Until ask={ask} now={now} />}
-            lines={ended ? ENDED[ended] : ["Can you sub?"]}
+            lines={ended ? SUB_ENDED[ended] : ["Can you sub?"]}
           />
         </div>
         {!ended && ask.turnEnded && (
@@ -430,7 +469,14 @@ function subPart(
           className="stride-game-before__tonight-in"
           data-tour="player-position"
         >
-          <Facts items={[{ icon: Shield, text: subSeat(ask) }]} />
+          <Facts
+            items={[
+              { icon: Shield, text: subSeat(ask) },
+              ...[here.deadline, here.puck].flatMap((text) =>
+                text ? [{ icon: Globe, text }] : [],
+              ),
+            ]}
+          />
           <PlaceFacts who={false} />
         </div>
         <Foot className="stride-game-before__foot">
@@ -442,6 +488,7 @@ function subPart(
               game={ask.game}
               now={now}
               onEnd={onEnd}
+              left={left}
               joined={() =>
                 poster.current && finish(poster.current, { kind: "sub" })
               }
@@ -462,7 +509,7 @@ const closedPart = (view: GameView): Part => ({
   shut: gameLine(view.data.game, startOf(view.data.game, view.now)),
   children: (
     <div className="stride-game-before__sub">
-      <Poster lines={ENDED.closed} />
+      <Poster lines={SUB_ENDED.closed} />
       <PlaceFacts who={false} />
       <Foot className="stride-game-before__foot">
         <ToCalendar main />

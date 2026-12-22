@@ -154,12 +154,11 @@ async function practiceEnd({ browser, origin, output }) {
       await route.fulfill({ json });
     });
     await page.goto(playerUrl(origin));
-    const hero = page.locator(".game-hero");
-    await hero.getByText("In progress", { exact: true }).waitFor();
-    await link(page, "Game details").click();
-    const lineup = page.locator(".pgame-published");
-    await button(lineup, "Line 1").click();
-    await lineup.getByText("15 minutes late").waitFor();
+    const hero = page.getByRole("region", { name: "Next", exact: true });
+    await hero.getByText("On the ice", { exact: true }).waitFor();
+    await link(page, "Open game").click();
+    await page.getByRole("button", { name: /Lineup$/ }).click();
+    await page.getByRole("heading", { name: "Line 1", exact: true }).waitFor();
     const next = page.waitForRequest(`${api}/games/g1?*`);
     data.now = data.game.endsAt - 1;
     data.rink = "Iceplex Rink 3";
@@ -167,21 +166,27 @@ async function practiceEnd({ browser, origin, output }) {
     await page.clock.fastForward(21000);
     await next;
     await page.clock.fastForward(6000);
-    await hero.getByText("Ended", { exact: true }).waitFor();
-    await lineup.getByText("Published lineup").waitFor();
+    const over = page.getByText("Practice is over", { exact: true });
+    // What the reader was looking at is still open after the end.
+    const lineup = page.getByRole("region", { name: "Lineup", exact: true });
+    const teammate = lineup.getByRole("link", { name: "Ann Wu", exact: true });
+    await page
+      .getByRole("button", { name: /^Opponent Watch/ })
+      .waitFor({ state: "detached" });
+    await teammate.waitFor();
+    await page.getByRole("button", { name: /^Practice/ }).click();
+    await over.waitFor();
     pending.resolve();
     // Wait until the delayed read has actually painted.
-    await hero.getByText(data.rink, { exact: true }).waitFor();
+    await link(page, data.rink).waitFor();
     await settle(page);
-    assert.match(await lineup.textContent(), /Published lineup.*Ann Wu/);
+    await over.waitFor();
+    const main = page.getByRole("main");
     assert.doesNotMatch(
-      await page.locator(".pgame").textContent(),
+      await main.textContent(),
       /late|skaters|Who’s in|Open goal|Awaiting result|No score reported/i,
     );
-    assert.equal(
-      await page.locator(".pgame-mine,.pgame-replies,.pgame-skaters").count(),
-      0,
-    );
+    assert.equal(await page.getByRole("radio").count(), 0);
     await page.screenshot({ path: `${output}/practice-ended.png` });
     await setTextScale(page, 200);
     await settle(page);
@@ -194,20 +199,17 @@ async function practiceEnd({ browser, origin, output }) {
     await setTextScale(page, null);
     data.now = data.game.endsAt + 3 * 3600;
     home.now = data.now;
-    await link(page, "Return to Home").click();
-    await hero.getByText("Ended", { exact: true }).waitFor();
-    await page.getByText("Your line").waitFor();
-    await page.getByText("11 skaters", { exact: false }).waitFor();
-    assert.doesNotMatch(
-      await page.locator(".player-ice").textContent(),
-      /late|of 11|No goalie/i,
-    );
+    await backTo(page, "Home").click();
+    await settle(page);
+    await page.clock.fastForward(21000);
+    await hero.getByRole("heading", { name: /^Practice Ended/ }).waitFor();
+    assert.doesNotMatch(await hero.textContent(), /late|of 11|No goalie/i);
     await page.screenshot({ path: `${output}/practice-ended-home.png` });
-    await link(page, "Game details").click();
-    await lineup.getByText("Published lineup").waitFor();
-    await button(lineup, "Line 1").click();
-    await lineup.getByText("Ann Wu").waitFor();
+    await link(page, "Practice details").click();
+    await page.getByRole("button", { name: /Lineup$/ }).click();
+    await teammate.waitFor();
     assert.doesNotMatch(await lineup.textContent(), /late/i);
+    assert.equal(await lineup.getByRole("img", { name: /late/i }).count(), 0);
   } finally {
     pending.resolve();
     await context.close();

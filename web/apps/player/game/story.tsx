@@ -79,11 +79,12 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     if (!story.open) story.showModal();
     story.focus({ preventScroll: true });
     if (!unseen()) rise(story);
-    // The page behind stays where it is.
+    // The page under the story does not scroll while it is open.
     const root = document.documentElement;
+    const overflow = root.style.overflow;
     root.style.overflow = "hidden";
     return () => {
-      root.style.overflow = "";
+      root.style.overflow = overflow;
     };
   }, []);
 
@@ -231,6 +232,7 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
       className="stride-story"
       aria-label="The recap as a story"
       data-scheme="dark"
+      data-night
       onKeyDown={keys}
       onCancel={(event) => {
         event.preventDefault();

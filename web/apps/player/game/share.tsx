@@ -5,13 +5,13 @@ import {
   Actions,
   Button,
   Segmented,
-  Sheet,
   Switch,
   toast,
 } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../../packages/ui/src/motion";
 import { nativeClient } from "../../../../src/core/native-client";
+import { Task } from "../../../shell/side";
 import { Styles } from "../../../shell/styles";
 import { finalLine } from "../next/words";
 import { Card, picturesOf } from "./card";
@@ -122,7 +122,7 @@ function Sharing({ facts, onClose }: { facts: Facts; onClose: () => void }) {
   const saves =
     !native || canShare([new File([""], "a.png", { type: "image/png" })]);
   return (
-    <Sheet
+    <Task
       title="Share"
       paint="snow"
       className="stride-share"
@@ -205,7 +205,7 @@ function Sharing({ facts, onClose }: { facts: Facts; onClose: () => void }) {
           onCheckedChange={setNames}
         />
       )}
-    </Sheet>
+    </Task>
   );
 }
 
@@ -276,7 +276,7 @@ function Picker({
           aria-pressed={kind === chosen}
           onClick={() => onChoose(kind)}
         >
-          <span>{children(kind)}</span>
+          <span data-paint="steel">{children(kind)}</span>
           <b>{name}</b>
         </button>
       ))}

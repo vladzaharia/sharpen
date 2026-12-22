@@ -4,13 +4,7 @@ import { useSessionClock } from "../../../session-clock";
 import { useRemembered } from "../../../shell/memory";
 import { useWorkspace } from "../../../workspace";
 import { AnswersContext, withWaiting } from "../answers";
-import type {
-  IceSession,
-  PlayerGameRow,
-  PlayerHome,
-  PlayerMe,
-  Read,
-} from "../api";
+import type { PlayerGameRow, PlayerHome, PlayerMe, Read } from "../api";
 import {
   comingUp,
   deadlines,

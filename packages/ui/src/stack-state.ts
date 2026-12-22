@@ -7,7 +7,7 @@ export type Place = {
   form: Form;
   first: boolean;
   last: boolean;
-  /** Nothing else to open, so its line is no button. */
+  /** Open with nothing else to open, so its line is no button. */
   only: boolean;
 };
 /** Why a job left: done, so the line changes, or taken away by somebody else. */
@@ -48,7 +48,8 @@ export function placeOf<T extends Job>(
     form: open === null ? "stripe" : id === open ? "open" : "shut",
     first: jobs[0]?.id === id,
     last: jobs.at(-1)?.id === id,
-    only: jobs.length === 1,
+    // Shut, even a single job needs its button, or nothing opens it.
+    only: jobs.length === 1 && open === id,
   };
 }
 

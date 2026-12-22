@@ -186,14 +186,7 @@ export function GameFrame({
             }
           />
         )}
-        <div
-          className={
-            information
-              ? "app-content gd-work"
-              : "app-content gd-work rally-base__work"
-          }
-          data-docked={!information || undefined}
-        >
+        <div className="app-content gd-work">
           {information ? (
             <>
               <GameLinks props={props} onOptions={() => setOptions(true)} />
@@ -236,7 +229,7 @@ export function GameFrame({
           )}
         </div>
         {!information && (
-          <div className="app-dock gd-dock" data-tour-clear="">
+          <div className="app-dock gd-dock" data-tour-clear="" data-docked="">
             <Dock
               sync={sync}
               status={status}

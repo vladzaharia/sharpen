@@ -1,10 +1,11 @@
 import { CircleAlert } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
-import { Button, Field, Sheet } from "../../../packages/ui/src";
+import { Button, Field } from "../../../packages/ui/src";
 import { Slab } from "../../../packages/ui/src/slab";
+import { Task } from "../../shell/side";
 import { zoneLabel } from "../../team/format";
 
-/** The one sheet of the calendar's entries: its form, what was refused above
+/** The one task of the calendar's entries: its form, what was refused above
  * the button, and the button across the whole width. */
 export function EntrySheet({
   title,
@@ -31,7 +32,7 @@ export function EntrySheet({
   children: ReactNode;
 }) {
   return (
-    <Sheet
+    <Task
       title={title}
       fact={fact}
       busy={busy}
@@ -60,7 +61,7 @@ export function EntrySheet({
       }
     >
       {children}
-    </Sheet>
+    </Task>
   );
 }
 

@@ -10,7 +10,13 @@ import {
   TrafficCone,
   Users,
 } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  type ReactElement,
+  type ReactNode,
+  Suspense,
+} from "react";
 import { Action, Clock, Crest, type Fact } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
@@ -29,6 +35,13 @@ import {
   timeParts,
   whoWords,
 } from "./words";
+
+const Door = lazy(() => import("./rink-door"));
+export const RinkDoor = (place: ComponentProps<typeof Door>) => (
+  <Suspense fallback={null}>
+    <Door {...place} />
+  </Suspense>
+);
 
 export const crestOf = (game: PlayerGameRow) =>
   isPractice(game) ? (
@@ -154,8 +167,9 @@ export function placeFacts(
       : []),
   ];
 }
-export const whoFact = ({ hero }: Night): Fact[] => {
-  const words = whoWords(hero?.counts ?? null);
+/** Who is in. A net that is still open is named too. */
+export const whoFact = ({ hero }: Night, open = false): Fact[] => {
+  const words = whoWords(hero?.counts ?? null, open);
   return words ? [{ icon: Users, text: words }] : [];
 };
 export const spotFact = (game: PlayerGameRow): Fact[] =>

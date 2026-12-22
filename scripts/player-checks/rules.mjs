@@ -156,8 +156,10 @@ export default async function ({ browser, origin, output }) {
     await page.goto(
       `${playerUrl(origin, "/games/g1")}&origin=schedule&day=2026-12-12&teams=t1`,
     );
+    // The game page keeps its Rulebook way among its details.
+    await page.getByRole("button", { name: /^Details/ }).click();
     const shortcut = page
-      .locator(".pgame")
+      .getByRole("dialog", { name: "Details" })
       .getByRole("link", { name: "Rulebook" });
     await shortcut.focus();
     await settle(page);

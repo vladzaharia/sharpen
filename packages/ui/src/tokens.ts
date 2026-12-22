@@ -1,5 +1,3 @@
-import { ICE } from "./ice.ts";
-
 /** How strongly the system speaks. A volume inside another may only be quieter. */
 export type Volume = "loud" | "working" | "calm";
 
@@ -143,13 +141,6 @@ export const fixed = {
   black: "#000000",
   white: "#ffffff",
   tile: "#20272b",
-  "tile-hover": "#2f363c",
-  "tile-line": "#39434a",
-  "rink-board": "#f3f7f8",
-  "rink-ink": ICE.ink,
-  "rink-blue": ICE.blue,
-  "rink-red": ICE.red,
-  "rink-lead": "#7fd6f7",
 };
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",

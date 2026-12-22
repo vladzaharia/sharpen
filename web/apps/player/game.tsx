@@ -61,6 +61,8 @@ export function GamePage() {
     game.data?.guildId === guild && game.data.game.id === gameId
       ? game.data
       : undefined;
+  // The row this page was opened from takes the focus again, also after a reload.
+  useGameBack(gameId);
   const gone =
     !gameId || (game.error instanceof ApiError && game.error.status === 404);
   if (tab === "rink" && !gone)

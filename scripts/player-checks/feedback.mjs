@@ -89,6 +89,10 @@ export default async function feedback({ browser, origin }) {
     await out.tap();
     await leave.tap();
     await ice.getByRole("button", { name: "Out", pressed: true }).waitFor();
+    // The press shows at once; the receipt is the server's reply.
+    await page
+      .locator(".toast--success:visible", { hasText: /^Out for/ })
+      .waitFor();
     await settled();
 
     await open("/sharpening");

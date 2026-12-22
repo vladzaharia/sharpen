@@ -1,7 +1,8 @@
 import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { TIMING_CHOICES, timingWords } from "../../../src/copy";
-import { Button, Form, Modal, SelectField, TextArea } from "../../ui";
+import { Task } from "../../shell/side";
+import { Button, Form, SelectField, TextArea } from "../../ui";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
 import { GameAnswer, type useAnswerer, useWrite } from "./shared";
@@ -32,7 +33,7 @@ export function NoteModal({
   const timed = row.mine?.status !== "out";
   const removing = !!row.mine?.note && !note.trim();
   return (
-    <Modal
+    <Task
       title={row.mine?.note ? "Edit note" : "Add note"}
       onClose={onClose}
       busy={busy !== null}
@@ -94,7 +95,7 @@ export function NoteModal({
         </div>
       </Form>
       {sharing.dialog}
-    </Modal>
+    </Task>
   );
 }
 

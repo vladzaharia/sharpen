@@ -12,12 +12,12 @@ import { homeQuery, type PlayerHome, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { useGameTour } from "./game-tour";
 import { trainingTeam } from "./jobs";
+import { Join } from "./join";
 import { HomeProvider } from "./next/context";
-import { useHomeState } from "./next/data";
+import { useHomeState, useKept } from "./next/data";
 import styles from "./next.css?url";
 import { NextBasic } from "./next-basic";
 import { NextPlus } from "./next-plus";
-import { NoGames } from "./no-games";
 import { GameClock } from "./shared";
 
 /** The first page of Stride: what to do now, answered where it stands. */
@@ -65,6 +65,7 @@ function Loaded({ data }: { data: Read<PlayerHome> }) {
     </div>
   );
   const state = useHomeState(data, me);
+  const [kept] = useKept();
   const { hero, stream } = state.data;
   const ask = stream.find((item) => item.kind === "ask");
   const row = hero?.game ?? ask?.ask.game;
@@ -78,17 +79,19 @@ function Loaded({ data }: { data: Read<PlayerHome> }) {
     late: hero?.stage === "day",
     home: true,
   });
-  // Somebody the club does not know yet, or without a team, has something else to do first.
+  // Somebody the club does not know yet, or without a team, has something else to do first,
+  // once they have read how their last invitation ended.
   if (
     !row &&
     !stream.length &&
+    !Object.keys(kept).length &&
     (me ? !me.registered || !me.teams.length : !data.teams.length)
   )
     return (
-      <PlayerPage title="Next" kind="bare" className="app-content">
+      <HomeProvider value={state}>
         {unread}
-        <NoGames teams={data.teams} />
-      </PlayerPage>
+        <Join teams={data.teams} />
+      </HomeProvider>
     );
   const next = stream
     .flatMap((item) => ("game" in item ? [item.game] : []))

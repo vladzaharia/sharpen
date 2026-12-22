@@ -862,7 +862,7 @@ async function claimsChecks(browser, origin, output) {
     });
 
     // Not me: one write naming the target; the row leaves and the other stays.
-    for (const button of ["That's me", "Not me"])
+    for (const button of ["That’s me", "Not me"])
       assert.ok(await panel.getByRole("button", { name: button }).isDisabled());
     await rows
       .first()
@@ -881,10 +881,10 @@ async function claimsChecks(browser, origin, output) {
     // That's me, waiting for a Captain: a card stands in its place and says so in words.
     const card = panel.locator(".stride-claim[data-said]");
     state.claimResult = "claimed";
-    await panel.getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That’s me" }).click();
     await card.getByText("Waiting for a Captain").waitFor();
     assert.equal(
-      await panel.getByRole("button", { name: "That's me" }).count(),
+      await panel.getByRole("button", { name: "That’s me" }).count(),
       0,
     );
     await settled(page);
@@ -901,7 +901,7 @@ async function claimsChecks(browser, origin, output) {
     ];
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
-    await panel.getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That’s me" }).click();
     await card.getByText("A Captain or manager will sort it out").waitFor();
     assert.equal(await card.getByText("Waiting for a Captain").count(), 0);
 
@@ -911,7 +911,7 @@ async function claimsChecks(browser, origin, output) {
     view.suggestions = [second];
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
-    await panel.getByRole("button", { name: "That's me" }).click();
+    await panel.getByRole("button", { name: "That’s me" }).click();
     await card.getByText("Linked").waitFor();
     await panel.getByRole("button", { name: "Got it" }).click();
     await panel.waitFor({ state: "detached" });
