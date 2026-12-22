@@ -80,6 +80,23 @@ describe("season link", () => {
       expect(stored(sql)).toEqual([{ provider: "khl", league_ref: "9941" }]);
     }));
 
+  it("links up to 12 seasons for one team", () =>
+    inServer((sql) => {
+      const team = new Profiles(sql).saveTeam({ name: "Blue Team" });
+      setSource(sql, team, "khl");
+      const season = (ref: number, teamRef = 11260) =>
+        link(
+          sql,
+          team,
+          `https://krakenhockeyleague.com/team/${teamRef}?season=${ref}`,
+        );
+      for (let ref = 2001; ref <= 2012; ref++) season(ref);
+      expect(() => season(2013)).toThrow("A team links up to 12 seasons.");
+      // Another league team for a linked season replaces it.
+      season(2012, 11261);
+      expect(stored(sql)).toHaveLength(12);
+    }));
+
   it("stores no link for a team with no league and a link no source names", () =>
     inServer((sql) => {
       const team = new Profiles(sql).saveTeam({ name: "Blue Team" });

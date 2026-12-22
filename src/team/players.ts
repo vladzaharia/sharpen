@@ -1287,6 +1287,9 @@ export function applyPlayerAction(
   throw new InputError("Unknown action.");
 }
 
+/** Enough for years of seasons in a couple of leagues; each one can add fetches to the shared daily budget. */
+const MAX_SEASON_LINKS = 12;
+
 /** Links a team to a league team for a season, from a pasted league team URL or the refs (6.1); the import is planned on the next wake. */
 export function seasonLink(
   sql: Sql,
@@ -1341,6 +1344,21 @@ export function seasonLink(
     .toArray()[0]?.ref;
   if (options.skipSame && latest === targetRef)
     return { targetRef, unchanged: true };
+  // A new season counts against the cap; another league team for a season already linked replaces it.
+  const others = sql
+    .exec<{ total: number }>(
+      "SELECT COUNT(*) AS total FROM available_league_links WHERE team_id = ? AND NOT (provider = ? AND league_ref = ? AND season_ref = ?)",
+      teamId,
+      source.id,
+      target.leagueRef,
+      target.seasonRef,
+    )
+    .one().total;
+  if (others >= MAX_SEASON_LINKS)
+    throw new InputError(
+      `A team links up to ${MAX_SEASON_LINKS} seasons. Delete an old one first.`,
+      "url",
+    );
   confirm(sql, "team-league", teamId, targetRef, actorId);
   return { targetRef };
 }

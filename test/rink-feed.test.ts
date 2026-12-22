@@ -2231,6 +2231,22 @@ describe("league games", () => {
       expect((await ask("s1", "A1")).status).toBe("pending");
     });
 
+    it("sends 6 searches a day for one server and leaves the rest of the day to others", async () => {
+      const midnight = Date.parse("2026-12-02T08:00:00Z");
+      vi.setSystemTime(midnight);
+      await start();
+      for (let i = 0; i < 6; i++) {
+        expect((await ask("s1", `Team ${i}`)).status).toBe("pending");
+        await drain(Date.now() + 20 * MINUTE);
+      }
+      expect(await ask("s1", "Team 6")).toEqual({ status: "busy" });
+      expect((await ask("s2", "Other")).status).toBe("pending");
+      await drain(Date.now() + 20 * MINUTE);
+      expect(named()).toHaveLength(7);
+      vi.setSystemTime(midnight + DAY + MINUTE);
+      expect((await ask("s1", "Team 6")).status).toBe("pending");
+    });
+
     it("sends searches after the schedule and games requests", async () => {
       await start();
       await register("s1", "kraken", 13465);
