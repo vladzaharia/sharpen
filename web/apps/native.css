@@ -177,7 +177,7 @@
   :root[data-native="iOS"] .player-ice__summary .player-count {
     min-inline-size: 0;
   }
-  :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
+  :root:has(.shell-shell:is([data-app="player"], [data-app="gameday"])) {
     --sharpen-adaptive-edges: 1;
   }
   :root[data-sharpen-rail] {
