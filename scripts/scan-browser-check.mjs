@@ -625,8 +625,7 @@ try {
   assert.equal(await nextRow.count(), 0);
   assert.deepEqual(changes, []);
 
-  // A scanner review can be left with browser Back even while saving.
-  // The completion is still acknowledged, but must not pop Sessions.
+  // A scanner review stays until its save is over, whatever is pressed.
   const code = "0123456789AB";
   skaters.push(directory[2]);
   await page.route("**/api/label?*", (route) =>
@@ -657,17 +656,18 @@ try {
     click("Complete reservation", noel),
   ]);
   assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
+  // Back is refused while the sheet saves; it shuts the sheet once that is over.
+  await noel.getByRole("button", { name: "Close", disabled: true }).waitFor();
   await page.goBack();
+  assert.ok(await noel.isVisible());
+  complete(directory[2]);
+  saving.resolve();
+  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
+  if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   await click("Everything", places);
   await by("link", "Sessions", everything).click();
   await by("heading", "Sessions").waitFor();
-  const destination = page.url();
-  complete(directory[2]);
-  saving.resolve();
-  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
-  assert.equal(page.url(), destination);
-  assert.ok(await by("heading", "Sessions").isVisible());
   assert.deepEqual(failures, []);
   await checkGrindTools(browser, preview.origin, fixture);
 } finally {

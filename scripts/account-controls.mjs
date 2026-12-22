@@ -91,13 +91,9 @@ export async function closeAccount(page) {
 export async function pickTeam(page, name, from) {
   const choices = await openTeams(page, from);
   await teamChoice(page, name).click();
-  // The patch's choice shuts on a press; the card's stays and marks the new team.
-  await choices
-    .getByRole("button", { name, pressed: true })
-    .or(accountPanel(page).getByRole("button", { name: /^Switch team/ }))
-    .first()
-    .waitFor();
-  await closeAccount(page);
+  await choices.waitFor({ state: "hidden" });
+  // Where the address names the team, the whole account shuts with the choice.
+  if (await accountPanel(page).isVisible()) await closeAccount(page);
 }
 
 /** Front Office narrows the page it is on: its teams stand on the card itself.
@@ -105,9 +101,9 @@ export async function pickTeam(page, name, from) {
 export async function showTeam(page, on, name) {
   const panel = await openAccount(page);
   const shown = panel.getByRole("region", { name: `Show on ${on}` });
+  // The office's menu shuts as the page takes the new team.
   await shown.getByRole("button", { name }).click();
-  await shown.getByRole("button", { name, pressed: true }).waitFor();
-  await closeAccount(page);
+  await panel.waitFor({ state: "hidden" });
 }
 
 /** A place of the app: in the side, or through Everything where only the bar stands.
