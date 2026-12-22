@@ -206,7 +206,6 @@ async function keepPage(key: string, response: Response) {
     await (await caches.open(VERSION)).put(SHELL, unaddressed(response));
   } else {
     const pages = await caches.open(PAGES);
-    await pages.delete(key, ANY_VARIANT);
     await pages.put(key, unaddressed(response));
     await trim(PAGES, PAGE_LIMIT);
   }
