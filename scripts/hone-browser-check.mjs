@@ -1078,6 +1078,97 @@ async function check(size, options, run) {
   }
 }
 
+/** @param {Harness} t */
+async function openFilm(t) {
+  const address = new URL(t.page.url());
+  address.searchParams.set("section", "replays");
+  address.searchParams.set("game", gameId);
+  await t.page.goto(address.href);
+  await t.page.getByRole("slider").first().waitFor();
+}
+
+/** The replay's own controls: keys, the Follow row and the bar that
+ * stays when the film is scrolled away.
+ * @param {Harness} t */
+async function replayControls(t) {
+  const { page } = t;
+  await openFilm(t);
+  const gear = page.locator(".hone-keys button[aria-label^=Settings]");
+  const knobs = page.getByRole("region", { name: "Settings", exact: true });
+  await gear.click();
+  await knobs.getByRole("radio", { name: "2×" }).check();
+  assert.equal(await gear.getAttribute("aria-label"), "Settings, 2× speed");
+  await knobs.getByRole("radio", { name: "1×", exact: true }).check();
+  for (const from of [
+    knobs.getByRole("radio", { name: "1×", exact: true }),
+    knobs.getByRole("switch", { name: "Mark skaters" }),
+  ]) {
+    if (!(await knobs.count())) await gear.click();
+    await from.press("Escape");
+    await knobs.waitFor({ state: "detached" });
+    assert.ok(await gear.evaluate((e) => e === document.activeElement));
+  }
+
+  await gear.click();
+  await knobs.getByRole("button", { name: "Pick a jersey" }).click();
+  await knobs.getByLabel("Follow a jersey").selectOption({ index: 1 });
+  const stop = knobs.getByRole("button", { name: "Stop", exact: true });
+  await stop.waitFor();
+  const size = page.viewportSize();
+  assert.ok(size);
+  for (const [width, text] of [
+    [size.width, "100%"],
+    [320, "100%"],
+    [size.width, "200%"],
+  ]) {
+    await page.setViewportSize({ width: Number(width), height: size.height });
+    await page.evaluate((v) => {
+      document.documentElement.style.fontSize = v;
+    }, String(text));
+    const broken = await stop.evaluate((button) => {
+      const row = button.parentElement;
+      const lines = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.y)))
+          .size;
+      };
+      return {
+        name: lines(row.querySelector("b")),
+        stop: button.getBoundingClientRect().height,
+        font: Number.parseFloat(getComputedStyle(button).fontSize),
+        over: row.scrollWidth - row.clientWidth,
+      };
+    });
+    const where = `${width} ${text} ${JSON.stringify(broken)}`;
+    assert.equal(broken.name, 1, where);
+    assert.ok(broken.stop < Math.max(50, broken.font * 2.5), where);
+    assert.ok(broken.over <= 10, where);
+  }
+  await page.setViewportSize(size);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+  await stop.click();
+  await gear.click();
+
+  if (t.size[0] !== "phone") return;
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  const bar = page.locator(".hone-keys__mini");
+  await bar.waitFor();
+  const pause = bar.getByRole("button", { name: "Pause" });
+  if (await pause.count()) await pause.click();
+  const clock = bar.locator(".hone-keys__mini-clock");
+  const before = await clock.textContent();
+  await bar.getByRole("button", { name: /^Play/ }).click();
+  await page.waitForFunction(
+    (was) =>
+      document.querySelector(".hone-keys__mini-clock")?.textContent !== was,
+    before,
+  );
+  await pause.click();
+}
+
 /** @param {Harness} t @param {Traffic} traffic */
 async function practiceDraft(t, traffic) {
   const { page } = t;
@@ -1917,6 +2008,9 @@ async function runChecks() {
           checkLearning(capture),
         );
     if (process.argv.includes("--learning")) return;
+  }
+  for (const size of [sizes[0], sizes[2]]) {
+    await check(size, { tier: "plus", drawn: true }, replayControls);
   }
   for (const size of sizes) {
     await checkScrimmages(size);

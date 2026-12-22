@@ -13,6 +13,7 @@ import {
   Video,
 } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
+import { PUCK_UNSEEN } from "../../../../src/copy";
 import { controlLabels } from "./game-log";
 import { replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
@@ -23,7 +24,7 @@ export function angleName({ net, view, fixed }: Desk) {
   return fixed || view === "pano" ? "Pano" : "Auto";
 }
 
-function PlayKey({ desk }: { desk: Desk }) {
+function PlayKey({ desk, press }: { desk: Desk; press?(): void }) {
   const { playing, ended, loading } = desk.state;
   const label = playing ? "Pause" : ended ? "Play again" : "Play";
   const Sign = playing ? Pause : ended ? RotateCcw : Play;
@@ -34,7 +35,7 @@ function PlayKey({ desk }: { desk: Desk }) {
       aria-label={label}
       title={label}
       disabled={loading && !playing}
-      onClick={desk.toggle}
+      onClick={press ?? desk.toggle}
     >
       <Sign aria-hidden />
     </button>
@@ -121,6 +122,7 @@ export function Keys({
       )}
       <button
         type="button"
+        data-settings
         aria-expanded={open === "settings"}
         aria-label={
           rate === "1" ? "Settings" : `Settings, ${speedName(rate)} speed`
@@ -178,7 +180,7 @@ export function MiniBar({
   }, [under]);
   return (
     <div className="hone-keys__mini" hidden={!away}>
-      <PlayKey desk={desk} />
+      <PlayKey desk={desk} press={desk.toggleUnseen} />
       <span className="hone-keys__mini-clock">
         {replayClock(desk.state.seconds)}
       </span>
@@ -190,7 +192,7 @@ export function MiniBar({
           <span className="sr-only">Puck control </span>
           {!desk.state.loading && desk.control
             ? controlLabels[desk.control.control]
-            : "Unobserved"}
+            : PUCK_UNSEEN}
         </strong>
       )}
       <button

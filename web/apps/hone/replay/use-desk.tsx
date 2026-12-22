@@ -229,6 +229,7 @@ export function useDesk({
     return spans && JSON.stringify([number, spans]);
   }, [log, windows, number]);
   const [queue, setQueue] = useState<string>();
+  const unseen = useRef(false);
   const running =
     !!queue && queue === sequenceKey && !studying && shift !== undefined;
   const completed = useEffectEvent((start: number, end: number) => {
@@ -638,7 +639,9 @@ export function useDesk({
       typeof IntersectionObserver === "undefined"
         ? null
         : new IntersectionObserver(([entry]) => {
-            if (entry && !entry.isIntersecting) pause();
+            // Play asked for out of sight holds until the film has been seen.
+            if (entry?.isIntersecting) unseen.current = false;
+            else if (entry && !unseen.current) pause();
           });
     observer?.observe(picture.current);
     return () => {
@@ -874,6 +877,11 @@ export function useDesk({
       unfreeze();
       deck.current?.play();
     }
+  }
+  /** From the bar that stays when the film is scrolled away. */
+  function toggleUnseen() {
+    unseen.current = !state.playing;
+    toggle();
   }
   /** Rests the film until the answer is called. */
   function hold() {
@@ -1132,6 +1140,7 @@ export function useDesk({
     onStep,
     back,
     toggle,
+    toggleUnseen,
     swap,
     capture,
     drill,

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { Options, Switch } from "../../../../packages/ui/src";
 import { Slab } from "../../../../packages/ui/src/slab";
+import { PUCK_UNSEEN } from "../../../../src/copy";
 import { stamp } from "./clock";
 import { controlLabels } from "./game-log";
 import { speedNames } from "./keys";
@@ -161,7 +162,7 @@ export function Knobs({
             <span>
               {!state.loading && desk.control
                 ? controlLabels[desk.control.control]
-                : "Unobserved"}
+                : PUCK_UNSEEN}
             </span>
           </div>
         )}
@@ -174,7 +175,7 @@ export function Knobs({
 export function Follow({ desk }: { desk: Desk }) {
   const { net, overlay, paused, choices, following, readings, image } = desk;
   return (
-    <div className="hone-knobs__nudge">
+    <div className="hone-knobs__nudge hone-knobs__nudge--follow">
       <b>Follow</b>
       {following && (
         <button type="button" onClick={() => image.current?.reset()}>

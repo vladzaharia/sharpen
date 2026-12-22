@@ -105,6 +105,21 @@
       background: var(--film-key);
     }
   }
+  /* Name and Stop hold one row; the choice goes under them when short of room. */
+  .hone-knobs__nudge--follow {
+    flex-wrap: wrap;
+  }
+  .hone-knobs__nudge--follow > b {
+    flex: 1 0 auto;
+  }
+  .hone-knobs__nudge--follow > button {
+    white-space: nowrap;
+  }
+  .hone-knobs__nudge--follow > :not(b, button) {
+    flex: 1 1 13rem;
+    min-width: 0;
+    margin-bottom: 6px;
+  }
   .hone-knobs__nudge--puck span {
     font-weight: 700;
   }

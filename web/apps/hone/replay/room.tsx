@@ -390,6 +390,20 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
     const { key, target } = event;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
     if (event.altKey || !(target instanceof Element)) return;
+    // Escape leaves Settings from its radios and switches too, and hands the
+    // focus to the key that opened it. An open picker keeps its own Escape.
+    if (
+      key === "Escape" &&
+      open === "settings" &&
+      !target.closest("select, option, dialog, [role=dialog]")
+    ) {
+      event.preventDefault();
+      set(undefined);
+      document
+        .querySelector<HTMLElement>(".hone-keys [data-settings]")
+        ?.focus({ preventScroll: true });
+      return;
+    }
     // Someone is typing, choosing or in a layer over the page.
     if (target.closest("input, select, textarea, dialog, [role=dialog]"))
       return;
