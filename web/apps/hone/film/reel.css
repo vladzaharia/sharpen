@@ -122,15 +122,18 @@
     opacity: 0;
     transition: opacity 140ms var(--ease);
   }
-  .hone-reel__over > * {
-    pointer-events: auto;
-  }
   .hone-reel__cut:is([data-over], :focus-within) > .hone-reel__over {
     opacity: 1;
+  }
+  .hone-reel__cut:is([data-over], :focus-within) > .hone-reel__over > * {
+    pointer-events: auto;
   }
   @media (hover: hover) {
     .hone-reel__cut:hover > .hone-reel__over {
       opacity: 1;
+    }
+    .hone-reel__cut:hover > .hone-reel__over > * {
+      pointer-events: auto;
     }
   }
   /* It is on its way: a line runs along the lower edge. */
