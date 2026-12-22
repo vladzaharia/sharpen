@@ -31,9 +31,12 @@ export default defineConfig(({ mode }) => ({
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),
               );
-            return new Response("<!doctype html><title>Sharpen</title>", {
-              headers: { "Content-Type": "text/html; charset=utf-8" },
-            });
+            return new Response(
+              '<!doctype html><html lang="en"><title>Sharpen</title>',
+              {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              },
+            );
           },
         },
         bindings: {

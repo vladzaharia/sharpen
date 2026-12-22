@@ -11,11 +11,7 @@ import {
   interfaceMark,
   launcherIcon,
 } from "../src/core/app-icons";
-import {
-  APP_MARK_ACCENTS,
-  APP_THEME,
-  interfaceMarkPath,
-} from "../src/core/app-names";
+import { APP_MARK_ACCENTS, interfaceMarkPath } from "../src/core/app-names";
 import {
   availableEditions,
   nextUnlock,
@@ -26,13 +22,16 @@ import {
   isTheme,
   type Preference,
   type Product,
-  productPalette,
   readTheme,
+  startingTeam,
   type TeamPalette,
   type Theme,
   themeCookie,
+  themeVariables,
 } from "../src/core/theme";
 import { internalPath } from "../src/hosts";
+import { pageLook } from "../src/shell/look";
+import { volumeOf } from "../src/shell/volume";
 import { installed, send } from "./apps/device/bridge";
 
 type Choices = Record<Preference, Theme> & { pack: IconPack };
@@ -116,32 +115,55 @@ export function useInterfaceMark(app: Product = "launcher") {
   );
 }
 
+type Look = {
+  app: Product;
+  choice: Theme;
+  /** Null where there is no team, undefined until somebody knows. */
+  team?: TeamPalette | null;
+};
+let shown: Look | undefined;
 let previous: string[] = [];
-function applyPalette(app: Product, choice: Theme, team?: TeamPalette) {
+
+/** The attributes the Worker wrote, again: a page can come from a service
+ * worker or change its app, its volume and its theme without a request. */
+function applyLook(look: Look, path = internalPath(new URL(location.href))) {
+  const { app, choice, team } = look;
+  shown = look;
   const root = document.documentElement;
-  const colors = productPalette(app, choice, team);
-  const light = choice === "team-light" && !!colors["--ground"];
-  root.dataset.product = app;
-  root.dataset.theme = choice;
+  const { attributes, ground, darkFill } = pageLook(
+    app,
+    volumeOf(app, path),
+    choice,
+    team,
+  );
+  for (const [name, value] of Object.entries(attributes))
+    root.setAttribute(name, value);
+  if (!attributes["data-scheme"]) root.removeAttribute("data-scheme");
   if (choice === "pride")
     root.style.setProperty("--pride-marker", `url("${prideStripe}")`);
   else root.style.removeProperty("--pride-marker");
-  if (colors["--ground"]) root.dataset.scheme = light ? "light" : "dark";
-  else delete root.dataset.scheme;
-  root.toggleAttribute("data-dark-fill", colors["--primary-ink"] === "#fff");
-  for (const token of previous)
-    if (!(token in colors))
-      root.style.removeProperty(`--palette${token.slice(1)}`);
-  previous = Object.keys(colors);
-  for (const [token, value] of Object.entries(colors))
-    root.style.setProperty(`--palette${token.slice(1)}`, value);
+  root.toggleAttribute("data-dark-fill", darkFill);
+  // The style sheet knows every theme but a team's.
+  const own =
+    choice.startsWith("team") && team !== undefined
+      ? themeVariables(app, choice, team ?? undefined)
+      : {};
+  for (const name of previous)
+    if (!(name in own)) root.style.removeProperty(name);
+  previous = Object.keys(own);
+  for (const [name, value] of Object.entries(own))
+    root.style.setProperty(name, value);
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", colors["--ground"] ?? APP_THEME);
+    ?.setAttribute("content", ground);
 
   let changed = false;
   for (const id of Object.keys(APP_MARK_ACCENTS) as Product[]) {
-    const src = interfaceMark(id, choice, team);
+    const src = interfaceMark(
+      id,
+      choice,
+      team === undefined ? startingTeam : (team ?? undefined),
+    );
     if (marks.get(id) !== src) {
       marks.set(id, src);
       changed = true;
@@ -150,11 +172,16 @@ function applyPalette(app: Product, choice: Theme, team?: TeamPalette) {
   if (changed) for (const listener of listeners) listener();
 }
 
+/** A place in the same app can speak more quietly, such as its settings. */
+export function followVolume(path: string) {
+  if (shown) applyLook(shown, path);
+}
+
 /** Clear team colors before a new workspace is checked. */
 export function resetTheme() {
   const url = new URL(location.href);
   const app = entryApp(internalPath(url) + url.search) ?? "launcher";
-  applyPalette(app, currentTheme());
+  applyLook({ app, choice: currentTheme() });
 }
 
 export type ProductTheme = ReturnType<typeof useProductTheme>;
@@ -187,7 +214,7 @@ function useEditions() {
   return { now, editions: availableEditions(now) };
 }
 
-export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
+export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
   const releases = useEditions();
   const device =
     (app === "player" || app === "gameday") && installed(app) ? app : undefined;
@@ -207,12 +234,13 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette) {
   const [preview, setPreview] = useState<Draft>();
   const pack = preview?.pack ?? saved.pack;
   const [differentClub, setDifferentClub] = useState(false);
-  const team = differentClub ? undefined : activeTeam;
+  const known = differentClub ? undefined : activeTeam;
+  const team = known ?? undefined;
   const choice = preview?.theme ?? saved.theme;
   const icon = preview?.icon ?? saved.icon;
   useLayoutEffect(() => {
-    applyPalette(app, choice, team);
-  }, [app, choice, team]);
+    applyLook({ app, choice, team: known });
+  }, [app, choice, known]);
   useLayoutEffect(() => resetTheme, []);
   useEffect(() => {
     const refresh = () => {

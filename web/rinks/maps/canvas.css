@@ -58,7 +58,7 @@
     overflow: hidden;
     container-type: inline-size;
   }
-  :root[data-product="gameday"] .rg-map {
+  :root[data-app="gameday"] .rg-map {
     --map-route: #ff7281;
   }
   .rg-map-layer {

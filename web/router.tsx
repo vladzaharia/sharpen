@@ -17,6 +17,7 @@ import {
 } from "./routes";
 import { SetupEntry } from "./setup/entry";
 import { gated } from "./sharpening-gate";
+import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
   NotFound,
@@ -369,6 +370,9 @@ export const router = createRouter({
   rewrite: hostRewrite(new URL(location.href), embedded, installedWindow()),
 });
 
+router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
+  followVolume(toLocation.pathname);
+});
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {
     syncProductHead(toLocation.pathname + toLocation.searchStr);

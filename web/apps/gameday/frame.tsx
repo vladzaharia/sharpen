@@ -127,7 +127,9 @@ export function GameHeader({
   return (
     <AppHeader
       app="gameday"
-      themeTeams={!teamLoading && roster?.guildId === guild ? roster.teams : []}
+      themeTeams={
+        !teamLoading && roster?.guildId === guild ? roster.teams : undefined
+      }
       themeTeamId={themeTeamId === undefined ? (team?.id ?? null) : themeTeamId}
       back={back}
       nav={
