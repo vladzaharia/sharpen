@@ -116,8 +116,40 @@ export function PhoneRow({
     read.discordId && /^\d{17,20}$/.test(read.discordId)
       ? `https://discord.com/users/${read.discordId}`
       : null;
+  // The number is the team's to keep, whoever the reader has blocked.
+  const number = editing ? (
+    <EditPhone
+      guild={guild}
+      csrf={csrf}
+      team={team}
+      personId={personId}
+      current={read.phone}
+      onDone={(phone) => {
+        if (phone !== undefined) setContact({ ...read, phone });
+        setEditing(false);
+      }}
+    />
+  ) : (
+    <p className="gd-contact-line">
+      <span>{line}</span>
+      {contact && (
+        <Button
+          variant="quiet"
+          className="gd-contact-edit"
+          onClick={() => setEditing(true)}
+        >
+          {read.phone ? "Edit" : "Add number"}
+        </Button>
+      )}
+    </p>
+  );
   if (blocked)
-    return <Blocked guild={guild} entry={blocked} onUnblocked={readAgain} />;
+    return (
+      <div className="gd-contact" data-ready="">
+        <Blocked guild={guild} entry={blocked} onUnblocked={readAgain} />
+        {number}
+      </div>
+    );
   return (
     <div className="gd-contact" data-ready={contact ? "" : undefined}>
       <div className="gd-contact-actions">
@@ -140,32 +172,7 @@ export function PhoneRow({
           }
         />
       </div>
-      {editing ? (
-        <EditPhone
-          guild={guild}
-          csrf={csrf}
-          team={team}
-          personId={personId}
-          current={read.phone}
-          onDone={(phone) => {
-            if (phone !== undefined) setContact({ ...read, phone });
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <p className="gd-contact-line">
-          <span>{line}</span>
-          {contact && (
-            <Button
-              variant="quiet"
-              className="gd-contact-edit"
-              onClick={() => setEditing(true)}
-            >
-              {read.phone ? "Edit" : "Add number"}
-            </Button>
-          )}
-        </p>
-      )}
+      {number}
       {!editing && read.discordId && (
         <BlockButton
           guild={guild}
@@ -202,6 +209,8 @@ function EditPhone({
   // One request id per form: a second tap after a lost answer replays rather than applies twice.
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   async function save() {
+    // Nothing typed where nothing shows: a number hidden from the reader stays.
+    if (current === null && !value.trim()) return onDone();
     setBusy(true);
     setError(null);
     try {

@@ -264,6 +264,12 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
         (changes.icon && !isTheme(changes.icon))
       )
         return "This edition isn’t available yet.";
+      // The colors first: a phone that refuses an icon keeps them all the same.
+      if (changes.theme) {
+        const { theme } = changes;
+        saveTheme(theme);
+        setSaved((last) => ({ ...last, theme }));
+      }
       if (changes.icon) {
         if (!canChangeIcon) return "App icons aren’t available on this phone.";
         const reply = await send({
@@ -275,9 +281,8 @@ export function useProductTheme(app: Product, activeTeam?: TeamPalette | null) {
         saveDeviceChoice(iconKey(app), changes.icon);
         if (changes.pack) saveDeviceChoice(packKey(app), changes.pack);
       }
-      if (changes.theme) saveTheme(changes.theme);
       setSaved((last) => ({
-        theme: changes.theme ?? last.theme,
+        theme: last.theme,
         icon: changes.icon ?? last.icon,
         pack: (changes.icon && changes.pack) || last.pack,
       }));

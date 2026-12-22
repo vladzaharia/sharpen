@@ -883,16 +883,6 @@
   .theme-option > svg {
     color: var(--accent);
   }
-  .theme-actions {
-    display: flex;
-    gap: 12px;
-    margin-block-start: var(--space-sm);
-    flex-shrink: 0;
-  }
-  .theme-actions .button {
-    flex: 1 1 0;
-    padding-inline: 6px;
-  }
   @media (min-width: 44rem) and (height > 29rem) {
     .choice-dialog:has(.theme-form) {
       --left: calc(100dvw - var(--size) - var(--choice-gap));
@@ -3390,6 +3380,13 @@
     display: block;
     margin-inline: auto;
     border-radius: 25px;
+  }
+  .theme-editions {
+    margin: var(--space-sm) 0 0;
+    padding-inline: 4px;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    color: var(--muted);
   }
   @media screen and (forced-colors: none) {
     :root[data-theme="pride"]

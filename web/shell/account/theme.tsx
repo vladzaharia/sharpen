@@ -61,16 +61,42 @@ export function useLooks(theme: ProductTheme) {
   const [failed, fail] = useState<Changes>();
   const [said, say] = useState("");
   const saving = useRef(false);
+  const next = useRef<{ changes: Changes; done: string }>(undefined);
+  const write = useRef(save);
+  write.current = save;
+  /** A press made while another saves waits its turn, and the last one wins. */
   async function wear(changes: Changes, done = "") {
-    if (saving.current) return false;
+    if (saving.current) {
+      next.current = { changes, done };
+      return false;
+    }
     saving.current = true;
     say("");
-    const error = await save(changes);
+    let now = { changes, done };
+    let refused: Changes | undefined;
+    for (;;) {
+      const error = await write.current(now.changes);
+      // A later choice of colors says nothing about a refused icon.
+      if (error) refused = now.changes;
+      else if (now.changes.icon) refused = undefined;
+      const later = next.current;
+      if (!later) break;
+      next.current = undefined;
+      const { pack } = now.changes;
+      now = {
+        done: later.done,
+        // The pack just chosen may not have been drawn yet.
+        changes: {
+          ...(later.changes.icon && pack && { pack }),
+          ...later.changes,
+        },
+      };
+    }
     saving.current = false;
-    fail(error ? changes : undefined);
-    feel(error ? "failure" : "tick");
-    if (!error) say(done);
-    return !error;
+    fail(refused);
+    feel(refused ? "failure" : "tick");
+    if (!refused) say(now.done);
+    return !refused;
   }
   const icons = icon !== worn.icon || pack !== worn.pack;
   return {
@@ -179,7 +205,7 @@ export function Looks({
           }
         />
       )}
-      {icons && failed && (
+      {failed && (
         <div
           className="shell-theme__fail"
           role="alert"

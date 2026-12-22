@@ -4,6 +4,7 @@ import type { Core } from "../src/core/module";
 import type { Actor } from "../src/settings";
 import { applyMergeAction } from "../src/team/merge";
 import { noticeReady, nudgeNoticeId, queueNudge } from "../src/team/nudges";
+import { setPhone } from "../src/team/phone";
 import {
   inServer,
   now,
@@ -306,6 +307,20 @@ describe("Private contact controls", () => {
         person: "player",
       }),
     ).toMatchObject({ phone: "+14155550132" });
+  });
+  it("lets a Captain who blocked a player keep the team's number for them, never the other way", async () => {
+    const write = (phone: string) =>
+      inServer((sql) =>
+        setPhone(sql, "cap", "player", phone, now, {
+          roles: { captainRoleId: "captain", alternateRoleId: "alternate" },
+          manager: true,
+        }),
+      );
+    const { blocked } = await list(people.cap, block("player"));
+    await write("+14155550133");
+    await list(people.cap, undo(blocked[0]?.id ?? ""));
+    await list(people.player, block());
+    await expect(write("+14155550134")).rejects.toThrow("Only the player");
   });
   it("rechecks personal nudges at dispatch, including after a move, without losing unrelated nudges", async () => {
     const send = (sender: string, ids: string[]) =>
