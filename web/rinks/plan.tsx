@@ -159,6 +159,18 @@ function Picture({
 }
 
 const on = (yes: unknown) => (yes ? "" : undefined);
+/** Where a flag stands, as shares of its drawing. */
+const spotOf = ({ style }: HTMLElement) => ({
+  x: Number.parseFloat(style.left) / 100,
+  y: Number.parseFloat(style.top) / 100,
+});
+/** Whether the middle of a flag is inside the window. */
+function inSight(pin: HTMLElement, window: HTMLElement) {
+  const at = pin.getBoundingClientRect();
+  const box = window.getBoundingClientRect();
+  const [x, y] = [at.left + at.width / 2, at.top + at.height / 2];
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
 const BOXED = new Set(["room", "rink"]);
 
 function View({
@@ -270,6 +282,19 @@ function View({
     walk.current?.stop();
     if (camera.current) rested(camera.current.fitted);
   }, [shapes, scene.pick, scene.lit, trace, scene.words]);
+
+  // Zoomed in, a new mark that stands out of sight comes to the middle.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new mark moves the picture.
+  useLayoutEffect(() => {
+    const eye = camera.current;
+    if (!eye || eye.fitted || !view.current) return;
+    const pin = map.current?.querySelector<HTMLElement>(
+      "[data-picked], [data-lit]",
+    );
+    if (!pin || inSight(pin, view.current)) return;
+    eye.read();
+    eye.look(eye.scale, spotOf(pin));
+  }, [scene.pick, scene.lit]);
 
   return (
     <div ref={view} className="rinks-plan__view" data-kind={kind}>
@@ -450,12 +475,7 @@ export function Plan({
       camera.current?.map.querySelector<HTMLElement>("[data-picked]");
     camera.current?.zoom(
       by,
-      chosen
-        ? {
-            x: Number.parseFloat(chosen.style.left) / 100,
-            y: Number.parseFloat(chosen.style.top) / 100,
-          }
-        : null,
+      chosen ? spotOf(chosen) : null,
       prefersReducedMotion() ? 0 : 260,
     );
   };

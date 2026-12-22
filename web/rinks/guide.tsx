@@ -173,30 +173,33 @@ export function Guide({
   const plan = useRef<PlanHandle>(null);
   const [full, setFull] = useState(false);
   const [opened, open] = useState<Panel>();
-  const [facts, showFacts] = useState(false);
   const { section, topic, show } = navigation;
   // Hockey and the rink itself have an address, the rest opens over the plan.
   const panel: Panel | undefined =
     opened ??
     (section === "hockey"
       ? "hockey"
-      : !wide && (facts || section === "services")
+      : !wide && section === "services"
         ? "rink"
         : undefined);
   function close() {
     if (opened) return open(undefined);
-    showFacts(false);
     if (section === "hockey" || section === "services") show("map");
   }
   function turn(next: Panel) {
-    if (next === "hockey") {
+    const kept =
+      next === "hockey"
+        ? "hockey"
+        : next === "rink" && !wide
+          ? "services"
+          : undefined;
+    if (kept) {
       open(undefined);
-      show("hockey");
+      show(kept);
     } else open(next);
   }
   function pick(key: string) {
     open(undefined);
-    showFacts(false);
     if (section === "hockey" || section === "services") show("map");
     way.pick(key);
   }
@@ -234,7 +237,7 @@ export function Guide({
     </Action>
   );
   const theRink = !wide && (
-    <Action sign={<RinkSign name="building" />} onClick={() => showFacts(true)}>
+    <Action sign={<RinkSign name="building" />} onClick={() => turn("rink")}>
       The rink
     </Action>
   );
@@ -536,7 +539,6 @@ export function Guide({
         onPanel={turn}
         onArrive={() => {
           open(undefined);
-          showFacts(false);
           way.arrive();
         }}
         onScreens={() => pick(survey.places.roomArea ? "roomArea" : way.first)}
