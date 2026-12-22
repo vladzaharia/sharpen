@@ -200,6 +200,7 @@ export function usePairWork({
             preferred: preferred_hollow,
           }));
         }
+        toast("Hollows saved.", "success", { scope: `pair-${player}` });
         void work.profile.refetch().then(() => {
           if (here.current) setEdited(undefined);
         });

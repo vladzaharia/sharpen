@@ -52,7 +52,7 @@ function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
   }
   return (
     <div data-tour={receipt.booked ? "grind-receipt" : "grind-walk-receipt"}>
-      <p className="grind-pair__stamp">
+      <p className="grind-receipt__stamp">
         {cut && receipt.actual ? (
           <Ring id={receipt.actual} figures />
         ) : (
@@ -60,7 +60,7 @@ function ReceiptBody({ receipt, number, letter, session, zone }: Shown) {
         )}
         <b>{cut ? "Sharpened" : "Not sharpened"}</b>
       </p>
-      <dl className="grind-pair__rows">
+      <dl className="grind-receipt__rows">
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -243,7 +243,7 @@ export function CorrectTask({
       ) : (
         <>
           {cut ? (
-            <div className="grind-pair__flip" data-tour="grind-outcome">
+            <div className="grind-receipt__flip" data-tour="grind-outcome">
               <span>
                 {receipt.actual && <Ring id={receipt.actual} figures />}
                 <b>Sharpened</b>
@@ -261,7 +261,7 @@ export function CorrectTask({
             </div>
           )}
           <NoteField work={fix} note={note} />
-          <ul className="grind-pair__fallout">
+          <ul className="grind-receipt__fallout">
             {cut && !!receipt.usage && receipt.actual && (
               <li>
                 <Undo2 aria-hidden />

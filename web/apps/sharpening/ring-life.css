@@ -1,0 +1,51 @@
+/* What is left on a ring, drawn round it. */
+@layer screens {
+  .grind-ring-life {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+  }
+  .grind-ring-life > svg:first-child {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: rotate(-0.25turn);
+  }
+  .grind-ring-life > svg:first-child circle {
+    fill: none;
+    stroke: var(--steel);
+    stroke-width: 7;
+  }
+  .grind-ring-life > svg:first-child circle[data-part] {
+    stroke: var(--accent);
+    transform-origin: 62px 62px;
+    animation: grind-dash 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .grind-ring-life > svg:first-child circle[data-part="held"] {
+    stroke-opacity: 0.46;
+  }
+  .grind-ring-life .grind-bench__ring.grind-bench__ring {
+    inline-size: 80%;
+    animation: grind-roll 620ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @keyframes grind-dash {
+    from {
+      opacity: 0;
+      transform: rotate(-0.4turn);
+    }
+  }
+  @keyframes grind-roll {
+    from {
+      transform: rotate(-0.55turn);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grind-ring-life > svg:first-child circle[data-part],
+    .grind-ring-life .grind-bench__ring.grind-bench__ring {
+      animation: none;
+    }
+  }
+}

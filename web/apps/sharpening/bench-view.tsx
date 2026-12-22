@@ -8,6 +8,7 @@ import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
 import { useEffect, useReducer, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
+import { gameDay } from "../../../src/core/game-clock";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { EventRoster } from "../../client";
@@ -254,6 +255,17 @@ export function BenchView({
                     </span>
                   ),
                 }}
+                opened={
+                  event && {
+                    sign: <CheckCheck aria-hidden />,
+                    name: gameDay(event.startsAt, now, event.timeZone),
+                    fact: (
+                      <span data-tour="grind-done">
+                        <Sharpened event={event} />
+                      </span>
+                    ),
+                  }
+                }
               >
                 {event && <DoneBody event={event} />}
               </Block>
@@ -313,7 +325,7 @@ export function BenchView({
 
 function Sharpened({ event }: { event: EventRoster }) {
   const count = finishedWork(event).filter((item) => item.sharpened).length;
-  return <small>{count} sharpened</small>;
+  return <>{count} sharpened</>;
 }
 
 /** The first pair in the server's order is the example; a filter or a draft cannot change it. */

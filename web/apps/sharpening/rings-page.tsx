@@ -28,6 +28,7 @@ import { grindPaths, isGrindPath } from "../../routes";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
+import lifeStyles from "./ring-life.css?url";
 import { Replaced, type StockTask, useStock } from "./ring-panes";
 import css from "./rings-page.css?url";
 import { life, onOffer, type Ring, remaining, wishes } from "./stock";
@@ -78,6 +79,7 @@ export function StockGate({
       action={data || refused ? undefined : action}
     >
       <Styles href={css} />
+      <Styles href={lifeStyles} />
       {data || refused ? (
         <div className="grind-rings-page__none">
           <h2>Sharpening access required</h2>
@@ -197,6 +199,7 @@ function Stock({ data }: { data: Dashboard }) {
       }
     >
       <Styles href={css} />
+      <Styles href={lifeStyles} />
       <div
         className="grind-rings-page__stock"
         data-office={!grind || undefined}

@@ -319,6 +319,8 @@ export function PairBody({
                     sessionId: event.id,
                     completedAt,
                   })
+                  // Undone before the bench moved on, this pair is still here.
+                  .then(() => setSaved(false))
                   .catch((error: Error) =>
                     pair.booked && UNDO_CLOSED.test(error.message)
                       ? bench.correct(player)

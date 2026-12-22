@@ -1,5 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
-import { CircleDot, RefreshCw } from "lucide-react";
+import { CalendarClock, CircleDot } from "lucide-react";
 import {
   Action,
   Actions,
@@ -7,11 +8,16 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
+import { media } from "../../../../packages/ui/src/tokens";
 import { passes, WALK_IN } from "../../../../src/copy";
-import type { EventRoster } from "../../../client";
+import { hollowLabel } from "../../../../src/hollows";
+import { dashboardQuery, type EventRoster } from "../../../client";
 import { grindPaths } from "../../../routes";
+import { useMedia } from "../../../shell/shell";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { finishedWork, sessionPeople, slotWord } from "../jobs";
+import { byCut, life } from "../stock";
+import { RingLife } from "../stock-parts";
 import { inches } from "./art";
 import { useBenchState } from "./context";
 import { ScanAct } from "./pair";
@@ -33,7 +39,7 @@ function Beside() {
       >
         Rings
       </Way>
-      <Action sign={<RefreshCw aria-hidden />} onClick={bench.onSwitch}>
+      <Action sign={<CalendarClock aria-hidden />} onClick={bench.onSwitch}>
         Session
       </Action>
     </Actions>
@@ -70,9 +76,32 @@ export function EmptyBody() {
   );
 }
 
+/** The rings this session's pairs went over, with what is left on each. */
+function Spent({ used }: { used: string[] }) {
+  const { guild } = useWorkspace();
+  const { data } = useQuery(dashboardQuery(guild));
+  const rings = data?.hollows.filter(({ id }) => used.includes(id)).sort(byCut);
+  if (!data || !rings?.length) return null;
+  return (
+    <ul className="grind-bench__spent" aria-label="Rings">
+      {rings.map((ring) => (
+        <li key={ring.id}>
+          <RingLife ring={ring} settings={data.settings} figures />
+          <b>
+            <span className="sr-only">{hollowLabel(ring.id)}, </span>
+            {life(ring, data.settings).left} left
+          </b>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DoneBody({ event }: { event: EventRoster }) {
   const bench = useBenchState();
   const work = finishedWork(event);
+  // Only there is the room for them; the page of the rings is a press away.
+  const wide = useMedia(media.three);
   const waiting = event.order.length;
   return (
     <div className="grind-bench__finished">
@@ -125,6 +154,11 @@ export function DoneBody({ event }: { event: EventRoster }) {
         <AddWalkIn />
         <Beside />
       </div>
+      {wide && (
+        <Spent
+          used={work.flatMap((item) => (item.sharpened ? item.hollow : []))}
+        />
+      )}
     </div>
   );
 }

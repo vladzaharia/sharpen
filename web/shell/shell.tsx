@@ -60,7 +60,7 @@ export type ShellProps = {
   children: ReactNode;
 };
 
-const useMedia = (query: string) =>
+export const useMedia = (query: string) =>
   useSyncExternalStore(
     useCallback(
       (turned) => {

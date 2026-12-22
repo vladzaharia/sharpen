@@ -104,7 +104,7 @@ export function RingLife({
   const { left, full, held } = life(ring, settings);
   const dash = (cycles: number) => `${(cycles / full) * ROUND} ${ROUND}`;
   return (
-    <span className="grind-rings-page__life" key={ring.generation}>
+    <span className="grind-ring-life" key={ring.generation}>
       <svg viewBox="0 0 124 124" aria-hidden="true">
         <circle cx="62" cy="62" r="56" />
         {held > 0 && (

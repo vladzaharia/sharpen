@@ -606,6 +606,60 @@
     .grind-bench__walkin > .grind-bench__rows {
       grid-column: 1 / -1;
     }
+    .grind-bench__finished {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      gap: 0 72px;
+    }
+    .grind-bench__finished:has(> .grind-bench__fault) {
+      grid-template-rows: auto auto auto 1fr;
+    }
+    .grind-bench__finished > * {
+      grid-column: 1;
+    }
+    .grind-bench__finished > .grind-bench__fault,
+    .grind-bench__finished > .grind-bench__say {
+      grid-column: 1 / -1;
+    }
+    .grind-bench__finished > .grind-bench__ways {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      align-self: start;
+      gap: 16px;
+      margin-block: 40px 0;
+    }
+    .grind-bench__finished > .grind-bench__spent {
+      grid-area: 2 / 2 / span 2;
+    }
+    .grind-bench__finished:has(> .grind-bench__fault) > .grind-bench__spent {
+      grid-row: 3 / span 2;
+    }
+    .grind-bench__spent {
+      display: flex;
+      flex-wrap: wrap;
+      place-content: safe center;
+      gap: 18px 34px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .grind-bench__spent li {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      font: 850 var(--t-lead) / 1 var(--heading);
+      font-stretch: 82%;
+    }
+    .grind-bench__spent .grind-ring-life {
+      inline-size: 168px;
+    }
+    .grind-bench__spent .grind-ring-life > svg:first-child circle {
+      stroke: var(--off);
+    }
+    .grind-bench__spent .grind-ring-life > svg:first-child circle[data-part] {
+      stroke: var(--ink);
+    }
     .grind-bench__typed {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
       gap: 0 24px;
@@ -651,7 +705,9 @@
     }
   }
   @container (min-width: 900px) {
-    .grind-bench .ui-stack__inside:has(.grind-bench__pair) > :first-child {
+    .grind-bench
+      .ui-stack__inside:has(.grind-bench__pair, .grind-bench__finished)
+      > :first-child {
       margin-block-start: -56px;
     }
     .grind-bench__work > .grind-bench__fault {
@@ -698,6 +754,14 @@
     .grind-bench__picks button {
       background: var(--off);
     }
+  }
+
+  /* A pane over the bench would cut these in half. The action Hollow has the tiles,
+     and the keypad is back when the pane is closed. */
+  .grind-bench__picks:is([data-wing="over"] *),
+  .grind-bench__walkin:is([data-wing="over"] *)
+    > :not(.grind-bench__typed, .grind-bench__fault) {
+    visibility: hidden;
   }
 
   /* Finished: light runs along the edge and the ring spins once. */

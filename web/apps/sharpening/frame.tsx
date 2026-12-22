@@ -42,6 +42,8 @@ import styles from "./grind.css?url";
 import { pairJob } from "./jobs";
 import pairStyles from "./pair.css?url";
 import { grindPlaces } from "./places";
+import receiptStyles from "./receipt.css?url";
+import lifeStyles from "./ring-life.css?url";
 import { cutWords } from "./stock-parts";
 import { GrindPlans } from "./work-tours";
 
@@ -205,7 +207,16 @@ export function GrindFrame() {
         on
           ? entries.map((entry) =>
               facts[entry.id]
-                ? { ...entry, fact: { text: facts[entry.id] as string } }
+                ? {
+                    ...entry,
+                    fact: {
+                      text: facts[entry.id] as string,
+                      // Somebody waits for an answer.
+                      ...(entry.id === "sharpening Hollow requests" && {
+                        tone: "warn" as const,
+                      }),
+                    },
+                  }
                 : entry,
             )
           : []
@@ -246,6 +257,8 @@ export function GrindFrame() {
       <link rel="stylesheet" href={styles} precedence="grind" />
       <Styles href={benchStyles} />
       <Styles href={pairStyles} />
+      <Styles href={receiptStyles} />
+      <Styles href={lifeStyles} />
       {direct ? (
         <GrindPlans />
       ) : (
