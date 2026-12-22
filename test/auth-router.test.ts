@@ -350,7 +350,7 @@ describe("the auth page", () => {
     ] as const) {
       const url = at("auth.sharpen.here", `/?next=${encodeURIComponent(path)}`);
       expect(await (await SELF.fetch(url)).text()).toContain(
-        `<h1>Sign in to <span>${name}</span></h1>`,
+        `<h1 class="auth-big"><span>Sign in</span> <span>to ${name}</span></h1>`,
       );
       expect(await where(url, cookie)).toBe(destination);
     }
@@ -575,7 +575,9 @@ describe("script-free theme picker", () => {
       'type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg"',
     );
     expect(html).toContain(`<img src="${interfaceMark("auth", "team-light")}"`);
-    expect(html).toContain('<image href="/app-icons/gameday/snow.svg"');
+    expect(html).toContain(
+      'class="auth-emblem" src="/app-icons/gameday/snow.svg"',
+    );
     expect(html).not.toContain("/app-icons/gameday/editions/");
     expect(html).not.toMatch(/<script|<style| style=/);
   });

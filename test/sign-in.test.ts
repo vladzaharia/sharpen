@@ -519,15 +519,19 @@ describe("sign-in screen", () => {
       `https://auth.sharpen.here/?next=${encodeURIComponent(path)}`,
     );
     const html = await response.text();
-    expect(html).toContain(`<h1>Sign in to <span>${name}</span></h1>`);
+    expect(html).toContain(
+      `<h1 class="auth-big"><span>Sign in</span> <span>to ${name}</span></h1>`,
+    );
     expect(html).toContain('class="site-lockup"');
     expect(html).toContain('src="/app-icons/auth/snow.svg"');
     expect(html).toContain(`data-app="${app}"`);
     expect(html).toContain(
       `href="/auth/discord?next=${encodeURIComponent(path)}"`,
     );
-    expect(html).toContain(`<image href="/app-icons/${app}/snow.svg"`);
-    expect(html).toContain('href="/entry/sweater.svg#front"');
+    expect(html).toContain(
+      `class="auth-emblem" src="/app-icons/${app}/snow.svg"`,
+    );
+    expect(html).not.toContain("sweater.svg");
     expect(html).not.toContain("<script");
   });
 
@@ -535,7 +539,7 @@ describe("sign-in screen", () => {
     const response = await visit(`${origin}/signin`);
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
     expect(html).not.toContain("Sign in to Sharpen");
     const links = [
       ...html.matchAll(
@@ -568,9 +572,11 @@ describe("sign-in screen", () => {
   });
   it("keeps the sign-in screen at /signin, not at the root", async () => {
     const root = await (await visit(`${origin}/`)).text();
-    expect(root).not.toContain("<h1>Sign in</h1>");
+    expect(root).not.toContain(
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
+    );
     expect(await (await visit(`${origin}/signin`)).text()).toContain(
-      "<h1>Sign in</h1>",
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
     );
   });
   it("returns to the requested in-app URL", async () => {
@@ -656,7 +662,9 @@ describe("signed-in visitors", () => {
       redirect: "manual",
     });
     expect(response.status).toBe(200);
-    expect(await response.text()).not.toContain("<h1>Sign in</h1>");
+    expect(await response.text()).not.toContain(
+      '<h1 class="auth-big"><span>Sign in</span></h1>',
+    );
   });
 });
 
@@ -740,7 +748,7 @@ describe("a server named by the link", () => {
     const html = await (await visit(`${origin}/signin?guild=${guild}`)).text();
     expect(outbound).not.toHaveBeenCalled();
     expect(html).not.toContain("guild-icons");
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
     const plain = await (await visit(`${origin}/signin`)).text();
     expect(
       html
@@ -807,7 +815,7 @@ describe("the server named by a signed link", () => {
     const { status, html } = await page(`guild=${guild}&sig=${sig}`);
     expect(status).toBe(200);
     expect(html).toContain(
-      `<h1>Sign in</h1><div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="20" height="20" alt=""><span>Harbor Skate Club</span></div>`,
+      `<div class="entry-server"><img src="/guild-icons/${guild}/${icon}.png" width="20" height="20" alt=""><span>Harbor Skate Club</span></div>`,
     );
     // No call to Discord for it, and `/` shows it too.
     expect(outbound).not.toHaveBeenCalled();

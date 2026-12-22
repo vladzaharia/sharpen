@@ -138,7 +138,7 @@ describe("the browser sign-in handoff", () => {
     expect(html).toContain("#00");
     expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(2);
     expect(html).toContain("/app-icons/gameday/snow.svg");
-    expect(html).toContain("Continue to Rally");
+    expect(html).toContain("Opening Rally");
     const target = `https://rally.sharpen.here/?team=3&#38;guild=${guildId}`;
     expect(html).toContain(`content="0;url=${target}"`);
     expect(html).toContain(`href="${target}" rel="noreferrer"`);

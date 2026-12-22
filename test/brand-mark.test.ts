@@ -119,10 +119,14 @@ describe("brand mark", () => {
       );
       expect(
         html.includes('Sharpen <span class="entry-auth">Auth</span>'),
-      ).toBe(app === "auth");
+      ).toBe(app === "auth" && !html.includes("auth-page"));
       if (app === "auth") {
         expect(html).toContain('data-app="auth"');
-        expect(html).toContain('<image href="/app-icons/auth/snow.svg"');
+        expect(html).toContain(
+          html.includes("auth-page")
+            ? 'class="auth-emblem" src="/app-icons/auth/snow.svg"'
+            : '<image href="/app-icons/auth/snow.svg"',
+        );
         expect(html.includes('rel="manifest"')).toBe(Boolean(installable));
       }
     }

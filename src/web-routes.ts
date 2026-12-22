@@ -3,6 +3,7 @@ import {
   SIGN_IN_METHODS,
   type SignInMethod,
 } from "./accounts/methods.ts";
+import { BUZZER, type Stage, seam, stageMarkup } from "./accounts/pages.ts";
 import {
   CODE_EXPIRED,
   CODE_LABEL,
@@ -37,6 +38,7 @@ import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
   APP_NAMES,
+  interfaceMarkPath,
   type Product,
 } from "./core/app-names.ts";
 import {
@@ -191,6 +193,7 @@ export function shell({
   onward,
   themeAction,
   customize = true,
+  stage,
   ...art
 }: SweaterProps & {
   title: string;
@@ -204,6 +207,8 @@ export function shell({
   onward?: string;
   themeAction?: string;
   customize?: boolean;
+  /** The "one thing on a page" face; without it the older wardrobe frame. */
+  stage?: Stage;
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
@@ -221,7 +226,7 @@ export function shell({
     .map(([key, value]) => `${key}:${value}`)
     .join(";");
   const style = nonce
-    ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}
+    ? `<style nonce="${nonce}">:is(.access-surface, .auth-stage) .sweater{${kit}}
     @media screen and (forced-colors:none) {
       :root[data-app][data-theme]{${themeCss(app, theme, team)};${scheme === "light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
       ${(["team", "team-light", "team-dark"] as const)
@@ -239,11 +244,27 @@ export function shell({
       : undefined,
   );
   const name =
-    brand === "auth"
+    brand === "auth" && !stage
       ? 'Sharpen <span class="entry-auth">Auth</span>'
       : "Sharpen";
   const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
+  const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
+  const body = stage
+    ? `<body class="access-page auth-page">${skip}
+    <div class="auth">${header}
+      <main id="main" tabindex="-1"><div class="auth-stage">${stageMarkup(stage, interfaceMarkPath(app, "snow"))}</div>
+        <div class="auth-panel">${actions}</div></main>
+      ${footer}
+    </div>`
+    : `<body class="access-page">${skip}
+    <div class="access-surface">
+      <div class="wardrobe">${header}${sweater({ app, ...art, jersey }, Boolean(onward))}</div>
+      <div class="entry-content">
+        <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
+        ${footer}
+      </div>
+    </div>`;
   const response = new Response(
     `<!doctype html><html lang="en" ${Object.entries(attributes)
       .map(([name, value]) => `${name}="${value}"`)
@@ -257,15 +278,8 @@ export function shell({
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css">${style}</head>
-    <body class="access-page"><a class="skip-link" href="#main">Skip to content</a>
-    <div class="access-surface">
-      <div class="wardrobe">${header}${sweater({ app, ...art, jersey }, Boolean(onward))}</div>
-      <div class="entry-content">
-        <main id="main" class="entry-body" tabindex="-1">${heading}<div class="access-actions">${actions}</div></main>
-        ${footer}
-      </div>
-    </div>${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
+    <link rel="stylesheet" href="/access.css">${style}${stage?.script ? `<script defer src="${stage.script}"></script>` : ""}</head>
+    ${body}${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -395,23 +409,11 @@ function emailForm(
   const form = (body: string, button: string, extra = "") =>
     `<form class="stack sign-in-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${extra}${body}<button type="submit" class="button button--secondary">${button}</button></form>`;
   if (step.kind === "code")
-    return (
-      form(
-        `${addressLine(step.address, CODE_SENT_BEFORE, CODE_SENT_AFTER)}
-      <div class="field">
-        <label for="sign-in-code">${CODE_LABEL}</label>
-        <input id="sign-in-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
-        ${error("sign-in-error")}
-      </div>`,
-        SIGN_IN,
-        `${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}`,
-      ) + another
-    );
+    return `<form class="stack sign-in-form" id="sign-in-code-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}</form><button type="submit" form="sign-in-code-form" class="button button--primary">${SIGN_IN}</button>${another}`;
   if (step.kind === "password")
     return (
       form(
-        `${addressLine(step.address)}
-      <div class="field">
+        `<div class="field">
         <label for="sign-in-password">${PASSWORD_LABEL}</label>
         <input id="sign-in-password" type="password" name="password" autocomplete="current-password" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
         ${error("sign-in-error")}
@@ -429,6 +431,22 @@ function emailForm(
     CONTINUE,
     hidden("step", "email"),
   );
+}
+
+/** What the stage says at each step. The code's field stands on it, under the words. */
+function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
+  if (step.kind === "password")
+    return {
+      lines: ["Enter your", "password"],
+      below: addressLine(step.address),
+    };
+  if (step.kind === "code")
+    return {
+      lines: ["Enter", "your code"],
+      script: "/entry/code.js",
+      below: `<div class="auth-code"><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label><input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error ? CODE_WRONG : undefined)}${addressLine(step.address, CODE_SENT_BEFORE, CODE_SENT_AFTER)}`,
+    };
+  return { lines: app ? ["Sign in", `to ${APP_NAMES[app]}`] : ["Sign in"] };
 }
 
 /** Discord, then Google and Apple side by side, then "or" and the email field. */
@@ -457,7 +475,12 @@ function signInActions(
     discord.length + row.length
       ? `<p class="sign-in-or"><span>${SIGN_IN_OR}</span></p>`
       : "";
-  return `${discord.join("")}${providers}${divider}${emailForm(next, origin, step, sheet)}`;
+  const ways = `${discord.join("")}${providers}`;
+  const own = emailForm(next, origin, step, sheet);
+  // On a code or a password the step comes first and the other ways stand under it.
+  return step.kind === "email"
+    ? `${ways}${divider}${own}`
+    : `${own}${divider}${ways}`;
 }
 
 /** The one sign-in screen for a signed-out person. `next` is already validated. */
@@ -486,7 +509,8 @@ export function signInPage(
           : step.error
             ? 400
             : 200,
-    heading: `<h1>${app ? `Sign in to <span>${APP_NAMES[app]}</span>` : title}</h1>${entryServer(server)}`,
+    stage: stepStage(app, step),
+    server,
     actions: signInActions(next, origin, step, userAgent, sheet, env),
     // After an unsuccessful POST the destination came from the form body.
     themeAction:
@@ -540,7 +564,10 @@ export function emailLinkPage(
     ...appearance,
     status: page.kind === "expired" ? 400 : 200,
     app: app ?? undefined,
-    heading: `<h1>${escapeHtml(heading)}</h1>`,
+    stage: {
+      lines: [heading],
+      art: page.kind === "expired" ? BUZZER : undefined,
+    },
     actions,
     origin,
   });
@@ -561,7 +588,10 @@ export function unknownEmailPage(
     title: UNKNOWN_EMAIL_HEADING,
     ...appearance,
     app: entryApp(next) ?? undefined,
-    heading: `<h1>${UNKNOWN_EMAIL_HEADING}</h1>`,
+    stage: {
+      lines: [UNKNOWN_EMAIL_HEADING],
+      art: seam(DISCORD_METHOD.button.mark, "@"),
+    },
     actions: `<form method="post" action="${escapeHtml(authAction("/auth/email/attach", origin))}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" class="${DISCORD_METHOD.button.className}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</button></form>`,
     origin,
   });
@@ -576,12 +606,14 @@ export function unknownProviderPage(
   sheet?: string,
 ) {
   const title = providerNotLinked(label);
+  const mark =
+    SIGN_IN_METHODS.find((method) => method.label === label)?.button.mark ?? "";
   const interactive = `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`;
   return shell({
     title: escapeHtml(title),
     ...appearance,
     app: entryApp(next) ?? undefined,
-    heading: `<h1>${escapeHtml(title)}</h1>`,
+    stage: { lines: [title], art: seam(DISCORD_METHOD.button.mark, mark) },
     actions: sheet
       ? methodAction(DISCORD_METHOD, next, undefined, sheet)
       : `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>`,
@@ -601,7 +633,7 @@ function confirmPage(
     title: escapeHtml(title),
     ...appearance,
     app: entryApp(next) ?? undefined,
-    heading: `<h1>${escapeHtml(title)}</h1>`,
+    stage: { lines: [title] },
     actions: `<form method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${LINK_CHOICE}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
     origin,
   });
@@ -676,8 +708,11 @@ export function handoffPage(
     theme,
     identity,
     onward,
-    heading: `<div class="entry-person handoff-person"><h1><bdi>${escapeHtml(identity.name)}</bdi> <span class="entry-number">#${escapeHtml(identity.number)}</span></h1></div>`,
-    actions: `<a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue to ${app ? APP_NAMES[app] : "my apps"}</a>`,
+    stage: {
+      lines: [],
+      art: `${sweater({ app: app ?? "auth", identity, jersey: chooseJersey(identity.jersey) }, true)}<h1 class="auth-opening"><span class="sr-only">Signed in as <bdi>${escapeHtml(identity.name)}</bdi>, #${escapeHtml(identity.number)}. </span>Opening ${app ? APP_NAMES[app] : "my apps"}</h1>`,
+    },
+    actions: `<a class="button button--primary" id="continue" href="${onward}" rel="noreferrer">Continue</a>`,
   });
 }
 
@@ -744,11 +779,15 @@ export function accessError(
   signOutToken?: string,
   origin?: string,
   appearance?: Appearance,
+  methodId?: string,
 ) {
+  // The way that was being signed in with, so that it is the one named and offered again.
+  const method =
+    SIGN_IN_METHODS.find((each) => each.id === methodId) ?? DISCORD_METHOD;
   const title = {
     expired: "Sign in again",
-    cancelled: "Discord sign-in cancelled",
-    discord: "Discord sign-in failed",
+    cancelled: `${method.label} sign-in cancelled`,
+    discord: `${method.label} sign-in failed`,
     setup: "Sign-in unavailable",
     missing: "Page not found",
   }[kind];
@@ -757,16 +796,22 @@ export function accessError(
       ? homeAction(origin)
       : kind === "setup"
         ? `<a class="button button--primary" href="${login(next)}">Try again</a>`
-        : discordAction(
-            next,
-            kind === "expired" ? "Sign in with Discord" : "Try again",
-          );
+        : kind === "expired"
+          ? discordAction(next, "Sign in with Discord")
+          : methodAction(method, next, "Try again");
   return shell({
     title,
     ...appearance,
     status,
     brand: kind === "missing" ? errorBrand(origin) : "auth",
     app: entryApp(next),
+    stage:
+      kind === "missing" || kind === "setup"
+        ? undefined
+        : {
+            lines: [title],
+            art: kind === "expired" ? undefined : seam(method.button.mark, "?"),
+          },
     actions: action + signOut(signOutToken),
     origin,
   });

@@ -305,7 +305,7 @@ describe("the lookup on the sign-in page", () => {
     const { status, html } = await page();
     expect(status).toBe(200);
     expect(html).not.toContain("entry-server");
-    expect(html).toContain("<h1>Sign in</h1>");
+    expect(html).toContain('<h1 class="auth-big"><span>Sign in</span></h1>');
   });
   it("is the plain page with status 200 when the lookup is slower than the bound", async () => {
     stub(() => new Promise(() => undefined));
