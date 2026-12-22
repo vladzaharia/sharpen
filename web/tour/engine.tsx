@@ -2,6 +2,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
 import {
   type CSSProperties,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -221,6 +222,12 @@ export default function TourEngine({
   const titleId = useId();
   const bodyId = useId();
   const positionId = useId();
+
+  // Shown as it is attached, so the first measure sees its box.
+  const attachLayer = useCallback((node: HTMLDivElement | null) => {
+    layer.current = node;
+    if (node?.popover) node.showPopover?.();
+  }, []);
 
   // The latest values, so the effects below run on state changes only.
   const live = useRef({ record, onEnd, reach, open });
@@ -644,7 +651,14 @@ export default function TourEngine({
       }
     : { left: 0, top: 0, visibility: "hidden" };
   return createPortal(
-    <>
+    <div
+      className="tour-layer"
+      data-in-dialog={host ? "" : undefined}
+      // A sheet clips everything inside it to its cut head; the top layer is
+      // the way out that leaves the card inside the dialog's focus trap.
+      popover={host ? "manual" : undefined}
+      ref={attachLayer}
+    >
       {spot && (
         <div
           className="tour-spot"
@@ -657,106 +671,100 @@ export default function TourEngine({
           }}
         />
       )}
-      <div
-        className="tour-layer"
-        data-in-dialog={host ? "" : undefined}
-        ref={layer}
+      <section
+        ref={card}
+        className="coach"
+        role="dialog"
+        aria-modal="false"
+        aria-busy={busy || undefined}
+        aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
+        data-anchor={view.step.anchor}
+        data-across={place?.across ? "" : undefined}
+        data-limited={
+          place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
+        }
+        aria-describedby={view.step.body ? bodyId : undefined}
+        data-side={place?.side}
+        style={cardStyle}
       >
+        {place?.arrow !== undefined && (
+          <i className="coach-arrow" style={{ left: place.arrow }} />
+        )}
+        {!!reading?.track && (
+          <span
+            aria-hidden
+            className="coach-scroll"
+            style={{ top: reading.top, height: reading.track }}
+          >
+            <i style={{ top: reading.offset, height: reading.length }} />
+          </span>
+        )}
         <section
-          ref={card}
-          className="coach"
-          role="dialog"
-          aria-modal="false"
-          aria-busy={busy || undefined}
-          aria-labelledby={of > 1 ? `${titleId} ${positionId}` : titleId}
-          data-anchor={view.step.anchor}
-          data-across={place?.across ? "" : undefined}
-          data-limited={
-            place?.maxHeight && place.maxHeight >= 142 ? "" : undefined
-          }
-          aria-describedby={view.step.body ? bodyId : undefined}
-          data-side={place?.side}
-          style={cardStyle}
+          className="coach-copy"
+          ref={copy}
+          aria-labelledby={reading ? titleId : undefined}
+          tabIndex={reading ? 0 : undefined}
         >
-          {place?.arrow !== undefined && (
-            <i className="coach-arrow" style={{ left: place.arrow }} />
-          )}
-          {!!reading?.track && (
-            <span
-              aria-hidden
-              className="coach-scroll"
-              style={{ top: reading.top, height: reading.track }}
+          <header className="coach-heading">
+            <h2 id={titleId} ref={heading} tabIndex={-1}>
+              {view.step.title}
+            </h2>
+            <IconButton
+              label={TOUR_COPY.close}
+              variant="quiet"
+              onClick={() => dispatch({ type: "close" })}
             >
-              <i style={{ top: reading.offset, height: reading.length }} />
+              <X size={16} aria-hidden />
+            </IconButton>
+          </header>
+          {view.step.body && <p id={bodyId}>{view.step.body}</p>}
+        </section>
+        <footer className="coach-footer">
+          {of > 1 && (
+            <span id={positionId} className="coach-position">
+              {TOUR_COPY.position(n, of)}
+              <span aria-hidden>
+                <i style={{ transform: `scaleX(${n / of})` }} />
+              </span>
             </span>
           )}
-          <section
-            className="coach-copy"
-            ref={copy}
-            aria-labelledby={reading ? titleId : undefined}
-            tabIndex={reading ? 0 : undefined}
-          >
-            <header className="coach-heading">
-              <h2 id={titleId} ref={heading} tabIndex={-1}>
-                {view.step.title}
-              </h2>
-              <IconButton
-                label={TOUR_COPY.close}
-                variant="quiet"
-                onClick={() => dispatch({ type: "close" })}
-              >
-                <X size={16} aria-hidden />
-              </IconButton>
-            </header>
-            {view.step.body && <p id={bodyId}>{view.step.body}</p>}
-          </section>
-          <footer className="coach-footer">
-            {of > 1 && (
-              <span id={positionId} className="coach-position">
-                {TOUR_COPY.position(n, of)}
-                <span aria-hidden>
-                  <i style={{ transform: `scaleX(${n / of})` }} />
-                </span>
-              </span>
-            )}
-            {view.back && (
-              <Button
-                variant="quiet"
-                disabled={busy}
-                onClick={() => dispatch({ type: "back" })}
-              >
-                {TOUR_COPY.back}
-              </Button>
-            )}
-            {view.step.kind === "do" ? (
-              // Move only keyboard focus. A person always activates their
-              // control themselves, including when it opens a real dialog.
-              <Button
-                variant="quiet"
-                disabled={busy}
-                onClick={() => {
-                  if (tour.overview) dispatch({ type: "skip" });
-                  else
-                    actionOf(anchorOf(tour, state.index))?.focus({
-                      preventScroll: true,
-                    });
-                }}
-              >
-                {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                disabled={busy}
-                onClick={() => dispatch({ type: "next" })}
-              >
-                {view.last ? TOUR_COPY.done : TOUR_COPY.next}
-              </Button>
-            )}
-          </footer>
-        </section>
-      </div>
-    </>,
+          {view.back && (
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => dispatch({ type: "back" })}
+            >
+              {TOUR_COPY.back}
+            </Button>
+          )}
+          {view.step.kind === "do" ? (
+            // Move only keyboard focus. A person always activates their
+            // control themselves, including when it opens a real dialog.
+            <Button
+              variant="quiet"
+              disabled={busy}
+              onClick={() => {
+                if (tour.overview) dispatch({ type: "skip" });
+                else
+                  actionOf(anchorOf(tour, state.index))?.focus({
+                    preventScroll: true,
+                  });
+              }}
+            >
+              {tour.overview ? TOUR_COPY.skip : TOUR_COPY.focus}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => dispatch({ type: "next" })}
+            >
+              {view.last ? TOUR_COPY.done : TOUR_COPY.next}
+            </Button>
+          )}
+        </footer>
+      </section>
+    </div>,
     host ?? document.body,
   );
 }

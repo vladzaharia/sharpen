@@ -220,8 +220,8 @@ function seat(viewport: HTMLElement) {
         `${Math.max(0, innerHeight - bottom)}px`,
       );
       viewport.toggleAttribute("data-above", above);
-      // Above the buttons it lies on the body, which ends where it begins.
-      if (!above && foot) reserved = rest.height + 6;
+      // What it covers of the layer, the body gives up or scrolls clear of.
+      if (!above) reserved = rest.height + 6;
     }
   }
   reserve(layer, reserved);

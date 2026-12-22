@@ -1048,8 +1048,11 @@ async function practiceDraft(t, traffic) {
     name: "Discard unsaved changes?",
   });
   await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.waitFor({ state: "detached" });
   await page.waitForURL(training);
-  await page.goForward();
+  // The question took a history entry of its own, so nothing lies ahead: the
+  // draft is reached through its button.
+  await button(page, "My plan").click();
   assert.equal(await minutes.inputValue(), "42");
   await button(page, "Back").click();
   await button(page, "My plan").waitFor();

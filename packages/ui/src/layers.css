@@ -146,6 +146,11 @@
     scroll-padding-block: calc(var(--rise) + 14px) 20px;
     overflow-wrap: anywhere;
   }
+  /* With no buttons to stand on, a receipt covers the end of the body. */
+  .layer-body:where(:not(:has(~ .layer-footer))) {
+    padding-block-end: calc(20px + var(--receipt, 0px));
+    scroll-padding-block-end: calc(20px + var(--receipt, 0px));
+  }
   .layer-body:empty {
     display: none;
   }

@@ -148,10 +148,10 @@
           padding-inline-end: max(16px, env(safe-area-inset-right));
         }
         /* There is height here for all the words of a narrow receipt. */
-        & .toast-line {
+        & .toast > .toast-line {
           padding-inline: 12px 14px;
         }
-        & .toast-title {
+        & .toast .toast-title {
           max-block-size: none;
         }
         /* Keep each time together when it fits. A visitor in another zone
