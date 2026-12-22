@@ -44,7 +44,11 @@
     flex-wrap: wrap;
     gap: 8px;
     min-inline-size: 0;
-    margin-inline-start: auto;
+    /* It takes what is left of the line: a button that is a little wider than
+       its stated size then never pushes the next one down. */
+    flex: 1 0 auto;
+    justify-content: flex-end;
+    max-inline-size: 100%;
   }
   .ui-band__sign > svg {
     display: block;

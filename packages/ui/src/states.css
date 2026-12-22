@@ -185,8 +185,10 @@
     }
   }
   @media (forced-colors: active) {
-    .pending__row::before,
-    .pending__row::after {
+    .pending > .pending__row::before,
+    .pending--page > .pending__row::before,
+    .pending > .pending__row::after,
+    .pending--page > .pending__row::after {
       forced-color-adjust: none;
       background: GrayText;
       opacity: 1;
