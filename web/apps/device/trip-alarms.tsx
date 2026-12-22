@@ -9,12 +9,12 @@ import {
   toast,
 } from "../../../packages/ui/src";
 import type { Plan } from "../../../src/mobile/model";
-import { Button } from "../../ui";
+import { Badge, Button } from "../../ui";
 import { dayInWords } from "../player/next/words";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
 import { Refusal, SWITCHES } from "./setting-row";
-import { clock, wakeAt } from "./timeline";
+import { afterPacking, clock, wakeAt } from "./timeline";
 import { PlanSign, planName } from "./trip-list";
 
 type Wake = { id: string; plan?: Plan; time: number; on: boolean };
@@ -90,7 +90,12 @@ export function Alarms({
                 mine && failedAction === "wake" && problem ? (
                   <Refusal>{problem}</Refusal>
                 ) : plan ? (
-                  `${planName(plan)}, ${dayInWords(plan.start / 1000, now / 1000, plan.zone)}`
+                  <>
+                    {`${planName(plan)}, ${dayInWords(plan.start / 1000, now / 1000, plan.zone)}`}
+                    {afterPacking(plan, wake.time) && (
+                      <Badge tone="warning">Alarm after packing time</Badge>
+                    )}
+                  </>
                 ) : undefined
               }
               action={

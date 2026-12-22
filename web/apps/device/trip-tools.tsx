@@ -222,6 +222,8 @@ export function Tools({
             Drive time
           </Action>
         )}
+        {followMain &&
+          bag(ACTION, inAction(<Package aria-hidden />, "Pack my bag"))}
         {part === "night" && wayAct("Directions")}
         {part === "arrive" && row && guide && <OpenGame id={row.id} />}
         {part === "arrive" &&
@@ -236,7 +238,7 @@ export function Tools({
             {inAction(<MapIcon aria-hidden />, "Rink guide")}
           </GameDetailsLink>
         )}
-        {mayFollow && !followMain && part !== "arrive" && (
+        {mayFollow && !followMain && (part !== "arrive" || follows) && (
           <Action
             sign={<Smartphone aria-hidden />}
             disabled={blocked}

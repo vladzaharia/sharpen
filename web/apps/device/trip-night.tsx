@@ -10,10 +10,11 @@ import { Group, ListRow, RowList } from "../../../packages/ui/src";
 import { dutyHeading } from "../../../src/copy";
 import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { Touches } from "../../shell/side";
+import { Badge } from "../../ui";
 import { ROW } from "../player/rows";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
-import { clock, wakeAt } from "./timeline";
+import { afterPacking, clock, wakeAt } from "./timeline";
 import { TripRow } from "./trip-list";
 import { type Part, type Stop, short } from "./trip-words";
 
@@ -206,7 +207,14 @@ export function WithPhone({
                   ? "Alarm"
                   : "Wake reminder"
             }
-            meta={clock(plan, mine?.time ?? wake)}
+            meta={
+              <>
+                {clock(plan, mine?.time ?? wake)}
+                {afterPacking(plan, mine?.time ?? wake) && (
+                  <Badge tone="warning">Alarm after packing time</Badge>
+                )}
+              </>
+            }
             open={button(
               () =>
                 void run(
