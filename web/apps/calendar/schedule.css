@@ -699,12 +699,12 @@
       outline-color: Highlight;
     }
   }
-}
 
-/* Two games: the way out of each, side by side. */
-.cal-two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 8px;
+  /* Two games: the way out of each, side by side. */
+  .cal-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
 }
