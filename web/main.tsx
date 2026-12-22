@@ -37,7 +37,11 @@ function revealEditingField(field: Element) {
   const remaining = layer.scrollHeight - layer.clientHeight - layer.scrollTop;
   if (remaining <= offset + 1) layer.scrollTop = layer.scrollHeight;
   else if (offset < 0 || box.bottom > bottom) layer.scrollTop += offset;
-  // WebKit can keep the old internal offset when a draft loses a row.
+  showLastLine(field);
+}
+
+/** WebKit can keep the old internal offset when a draft loses a row. */
+function showLastLine(field: HTMLTextAreaElement) {
   if (field.selectionStart === field.value.length)
     field.scrollTop = field.scrollHeight;
 }
@@ -48,10 +52,32 @@ function followDraft({ target }: FocusEvent) {
   if (!(target instanceof HTMLTextAreaElement)) return;
   const viewport = target.closest(".modal-viewport, .sheet-viewport");
   if (!viewport) return;
-  const observer = new ResizeObserver(() => revealEditingField(target));
+  // WebKit can report the offset from before a resize once more after it.
+  // That is not the person scrolling, so the last line comes back.
+  let held = false;
+  const left = new AbortController();
+  const { signal } = left;
+  const observer = new ResizeObserver(() => {
+    revealEditingField(target);
+    held = true;
+  });
+  target.addEventListener("scroll", () => held && showLastLine(target), {
+    signal,
+  });
+  for (const move of ["pointerdown", "wheel", "keydown", "beforeinput"])
+    target.addEventListener(
+      move,
+      () => {
+        held = false;
+      },
+      { passive: true, signal },
+    );
   observer.observe(viewport);
+  const body = target.closest(".layer-body");
+  if (body) observer.observe(body);
   observer.observe(target, { box: "border-box" });
-  target.addEventListener("blur", () => observer.disconnect(), { once: true });
+  signal.addEventListener("abort", () => observer.disconnect());
+  target.addEventListener("blur", () => left.abort(), { once: true });
 }
 
 /** Measure Dynamic Type independently of rem so updating the root never
