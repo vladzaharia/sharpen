@@ -52,13 +52,15 @@ async function start(
   windows = 0,
   extra: object = {},
   origin = ORIGIN,
+  waiting: object | null = null,
 ) {
   const listeners = new Map<string, (event: unknown) => void>();
   const registration: {
     scope: string;
     installing?: object | null;
     waiting?: object | null;
-  } = { scope: `${ORIGIN}/` };
+  } = { scope: `${ORIGIN}/`, waiting };
+  const skipWaiting = vi.fn(async () => {});
   const hashes = Object.fromEntries(
     Object.entries(FILES).map(([path, body]) => [
       path,
@@ -72,7 +74,7 @@ async function start(
       claim: async () => {},
       matchAll: async () => Array(windows).fill({}),
     },
-    skipWaiting: async () => {},
+    skipWaiting,
     addEventListener: (type: string, on: (event: unknown) => void) =>
       listeners.set(type, on),
   });
@@ -123,7 +125,7 @@ async function start(
     await work;
     return response;
   };
-  return { run, get, registration };
+  return { run, get, registration, skipWaiting };
 }
 
 beforeEach(() => {
@@ -175,6 +177,39 @@ describe("tidying", () => {
     current.registration.installing = null;
     await current.run("activate");
     expect(versions()).toEqual([version("2")]);
+  });
+});
+
+describe("a new version that waits", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("is told to go on by a worker started after it, once the pages are quiet", async () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    const old = await start("1", 0, {}, ORIGIN, { postMessage });
+    await old.get("/assets/app-1.js");
+    vi.advanceTimersByTime(900);
+    await old.get("/assets/app-1.js");
+    vi.advanceTimersByTime(900);
+    expect(postMessage).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(postMessage.mock.calls).toEqual([["activate"]]);
+  });
+
+  it("is left to the browser by a worker that ran before it", async () => {
+    vi.useFakeTimers();
+    const postMessage = vi.fn();
+    const old = await start("1");
+    old.registration.waiting = { postMessage };
+    await old.get("/assets/app-1.js");
+    vi.runAllTimers();
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("asks to take over when it is told", async () => {
+    const next = await start("2");
+    await next.run("message", "activate");
+    expect(next.skipWaiting).toHaveBeenCalledOnce();
   });
 });
 
