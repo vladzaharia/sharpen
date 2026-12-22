@@ -40,6 +40,10 @@ updates:
     groups:
       pip:
         update-types: [minor, patch]
+    ignore:
+      # 5.1 has no classic DNN engine, which film reading uses.
+      - dependency-name: opencv-python-headless
+        versions: [">=5.1"]
   # Dependabot leaves android/gradle/verification-metadata.xml alone, so its pull request fails
   # until this runs on its branch and the file is committed: bash android/update-verification.sh
   - package-ecosystem: gradle

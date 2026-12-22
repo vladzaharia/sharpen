@@ -4,7 +4,9 @@ import type { MethodId } from "./methods";
 
 export const ACCOUNT_EVENTS_TABLE = "account_events";
 export type AccountEventKind =
-  "signed-out-everywhere" | "method-added" | "method-removed";
+  | "signed-out-everywhere"
+  | "method-added"
+  | "method-removed";
 
 /** Declares the `account_events` table so the schema test covers it. The table is written by `signOutEverywhere` only. */
 export const accountEvents = () =>

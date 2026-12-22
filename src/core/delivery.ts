@@ -3,7 +3,8 @@ import type { Message } from "../protocol";
 import type { Module, Post } from "./module";
 
 export type KindResult<T> =
-  { ok: true; value: T } | { ok: false; error: unknown };
+  | { ok: true; value: T }
+  | { ok: false; error: unknown };
 
 /** Runs one PostKind call for one post without side effects; a throw comes back as a value. */
 export function callKind<T>(call: () => T): KindResult<T> {

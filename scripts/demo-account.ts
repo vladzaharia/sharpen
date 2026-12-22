@@ -32,7 +32,12 @@ export interface Deps {
 }
 
 export type Command =
-  "list" | "create" | "adopt" | "reset" | "disable" | "enable";
+  | "list"
+  | "create"
+  | "adopt"
+  | "reset"
+  | "disable"
+  | "enable";
 export interface Args {
   command: Command;
   username?: string;

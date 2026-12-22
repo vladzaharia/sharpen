@@ -9,7 +9,12 @@ import type { FilmExample, ReviewReturn } from "./review/model";
 export { honeEntry } from "./links";
 
 export type LearnPage =
-  "development" | "goalies" | "path" | "findings" | "coaching" | "watch";
+  | "development"
+  | "goalies"
+  | "path"
+  | "findings"
+  | "coaching"
+  | "watch";
 export type Screen =
   | LearnPage
   | "onice"

@@ -176,7 +176,8 @@ function ownHost(host: string, deny: readonly string[]): boolean {
 }
 
 export type LinkCheck =
-  { ok: true; url: string; host: string } | { ok: false; code: RefusalCode };
+  | { ok: true; url: string; host: string }
+  | { ok: false; code: RefusalCode };
 
 /**
  * The syntax and host rules of a link: https only (`webcal://` becomes `https://`), no credentials, the default port,

@@ -136,7 +136,13 @@ export const colors = {
 export const scrim = "#000000b8";
 
 export type NamedPaint =
-  "accent" | "snow" | "steel" | "black" | "trouble" | "warning" | "danger";
+  | "accent"
+  | "snow"
+  | "steel"
+  | "black"
+  | "trouble"
+  | "warning"
+  | "danger";
 export const paints: Record<NamedPaint, { paint: string; ink: string }> = {
   accent: { paint: "#c9fa3d", ink: "#000000" },
   snow: { paint: colors.snow, ink: "#000000" },

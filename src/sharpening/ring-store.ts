@@ -2,7 +2,11 @@ import { InputError } from "../errors";
 import { HOLLOW_CATALOG, type HollowStock } from "../hollows";
 
 export type RingAction =
-  "usage" | "unusage" | "replace" | "remaining" | "inventory";
+  | "usage"
+  | "unusage"
+  | "replace"
+  | "remaining"
+  | "inventory";
 
 const TABLES = {
   workshop: { rings: "hollows", history: "ring_history" },

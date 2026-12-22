@@ -1,5 +1,10 @@
 export type PrintLayout =
-  "letter" | "a4" | "cards-letter" | "cards-a4" | "card" | "card-bleed";
+  | "letter"
+  | "a4"
+  | "cards-letter"
+  | "cards-a4"
+  | "card"
+  | "card-bleed";
 type Rect = [number, number, number, number];
 type Placement = { label: string; url: string; box: Rect };
 

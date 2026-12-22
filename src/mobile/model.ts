@@ -24,7 +24,12 @@ export function deviceAppAt(path: string): DeviceApp | null {
   return null;
 }
 export type PlanKind =
-  "game" | "practice" | "event" | "ice" | "sharpening" | "busy";
+  | "game"
+  | "practice"
+  | "event"
+  | "ice"
+  | "sharpening"
+  | "busy";
 /** The same window applies even if the captain has no personal return trip. */
 export const TEAM_WRAP_MS = 60 * 60_000;
 export type TeamTask = "bench" | "attendance" | "mvp" | "complete";

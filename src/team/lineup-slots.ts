@@ -1,7 +1,12 @@
 import { SCRATCH } from "../copy";
 
 export type SlotKind =
-  "line" | "pair" | "goal" | "spare" | "unplaced" | "scratch";
+  | "line"
+  | "pair"
+  | "goal"
+  | "spare"
+  | "unplaced"
+  | "scratch";
 export const slotKind = (slot: string): SlotKind =>
   slot.startsWith("L")
     ? "line"

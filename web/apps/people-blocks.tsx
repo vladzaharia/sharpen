@@ -20,7 +20,8 @@ import { useTabletUp } from "../use-tablet-up";
 const path = "/api/people/blocks";
 const key = (guild: string) => [...workspaceKey(guild), "people-blocks"];
 type Choice =
-  ({ action: "block" } & BlockSource) | { action: "unblock"; id: string };
+  | ({ action: "block" } & BlockSource)
+  | { action: "unblock"; id: string };
 type Selection = { choice: Choice; name: string };
 
 function Confirm({

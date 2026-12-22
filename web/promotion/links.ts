@@ -6,7 +6,11 @@ import type { Distribution, Promotion } from "../../src/promotion";
 export type Product = keyof Promotion;
 export type Selection = Product | "sharpen";
 export type Edition =
-  "generic" | "available" | "stores" | "internal" | "closed";
+  | "generic"
+  | "available"
+  | "stores"
+  | "internal"
+  | "closed";
 export type Device = "both" | "iPhone" | "Android";
 export type Link = {
   label: string;

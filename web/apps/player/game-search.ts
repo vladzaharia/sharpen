@@ -5,7 +5,11 @@ import type { GamesParams } from "./api";
 
 type Query = Record<string, unknown>;
 export type GameOrigin =
-  "home" | "games" | "schedule" | "profile" | "sharpening";
+  | "home"
+  | "games"
+  | "schedule"
+  | "profile"
+  | "sharpening";
 
 // Bound opaque IDs before a read. The server checks the actual team and season.
 function id(value: unknown) {

@@ -397,7 +397,8 @@ function WidgetVideo({
 }
 
 type PhoneMaterial =
-  { material: "steps"; app: Product } | { material: "widgets"; app: "sharpen" };
+  | { material: "steps"; app: Product }
+  | { material: "widgets"; app: "sharpen" };
 
 function PhoneHandout({
   app,

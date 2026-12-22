@@ -3,7 +3,8 @@ import { MATCH_POSITIONS, TEAM_LINEUPS } from "../../src/copy";
 import { ConfirmDialog, Switch } from "../ui";
 
 export type LineupChange =
-  { lineupEnabled: boolean } | { matchPositions: boolean };
+  | { lineupEnabled: boolean }
+  | { matchPositions: boolean };
 
 /** Shared by the team page and Rally. Turning off lineups withdraws upcoming publications. */
 export function LineupOptions({

@@ -47,7 +47,11 @@ export function playerPage(
 }
 
 export type Status =
-  "conflict" | "review" | "league-only" | "not-on-league" | "ignored";
+  | "conflict"
+  | "review"
+  | "league-only"
+  | "not-on-league"
+  | "ignored";
 export const STATUS_FILTERS = [
   "review",
   "conflict",

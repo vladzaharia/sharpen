@@ -1041,7 +1041,10 @@ export type RosterConflict = ConflictBase & {
 };
 /** A version conflict waiting for review; stored so it survives a reload. */
 export type Conflict =
-  MarkConflict | AnswerConflict | MvpConflict | RosterConflict;
+  | MarkConflict
+  | AnswerConflict
+  | MvpConflict
+  | RosterConflict;
 export const isMarkConflict = (conflict: Conflict): conflict is MarkConflict =>
   !conflict.kind || conflict.kind === "mark";
 
