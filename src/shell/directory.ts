@@ -27,20 +27,23 @@ export type Entry = {
   sheet?: string;
 };
 
-/** Front Office trains nobody: without Hone+ it has nothing to put in that group. */
+/** Before the level is known, neither Hone+ nor Training is named. */
 export function groupsFor(
   app: AppId,
-  level: Level,
+  level: Level | undefined,
 ): { id: GroupId; name: string }[] {
-  return APP_GROUPS[app]
-    .filter(
-      (id) => id !== "training" || app !== "dashboard" || level === "plus",
-    )
-    .map((id) => ({
-      id,
-      name: id === "training" ? trainingName(level) : PLACE_GROUP_NAMES[id],
-    }));
+  return APP_GROUPS[app].flatMap((id) => {
+    if (id !== "training") return { id, name: PLACE_GROUP_NAMES[id] };
+    return level ? { id, name: trainingName(level) } : [];
+  });
 }
+
+/** The places a team at this level has. A list, a fact or a bar takes its entries from here. */
+export const entriesFor = (
+  entries: Entry[],
+  level: Level | undefined,
+): Entry[] =>
+  entries.filter((entry) => entry.needs !== "plus" || level === "plus");
 
 const LETTERS: Record<string, string> = {
   ß: "ss",
@@ -114,11 +117,13 @@ export function search(
   entries: Entry[],
   answers: Entry[],
   query: string,
+  level: Level | undefined,
 ): Entry[] {
+  const places = entriesFor(entries, level);
   const typed = wordsOf(query);
-  if (!typed.length) return query.trim() ? [] : entries;
+  if (!typed.length) return query.trim() ? [] : places;
   const whole = typed.join("");
-  const known = [...answers, ...entries].map((entry) => {
+  const known = [...entriesFor(answers, level), ...places].map((entry) => {
     const name = wordsOf(entry.name);
     const number = entry.sign.startsWith("plate:") ? entry.sign.slice(6) : "";
     return {

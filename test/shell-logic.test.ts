@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AppId } from "../src/core/app-names";
-import { type Entry, groupsFor, search } from "../src/shell/directory";
+import {
+  type Entry,
+  entriesFor,
+  groupsFor,
+  search,
+} from "../src/shell/directory";
 import { type Job, nextJobs } from "../src/shell/jobs";
 import { type Level, levelOf, trainingName } from "../src/shell/level";
 import { placeOf } from "../src/shell/places";
@@ -18,7 +23,7 @@ const place = (
 });
 
 describe("groups of places", () => {
-  const names = (app: AppId, level: Level) =>
+  const names = (app: AppId, level: Level | undefined) =>
     groupsFor(app, level).map((group) => group.name);
   it("has Hone+ or Training, never both, and Settings last", () => {
     for (const app of ["player", "gameday"] as const) {
@@ -53,6 +58,7 @@ describe("groups of places", () => {
       "Team",
       "Sharpening",
       "Ice Times",
+      "Training",
       "Settings",
     ]);
     for (const level of ["plus", "basic", "off"] as const)
@@ -60,12 +66,51 @@ describe("groups of places", () => {
   });
   it("reads the level from what the server sends", () => {
     expect(
-      (["plus", undefined, "training"] as const).map((hone) =>
-        trainingName(levelOf(hone)),
-      ),
-    ).toEqual(["Hone+", "Training", "Training"]);
-    expect([levelOf(undefined), levelOf("training")]).toEqual(["basic", "off"]);
+      ([{ hone: "plus" }, {}, { hone: "training" }] as const).map(levelOf),
+    ).toEqual(["plus", "basic", "off"]);
+    expect((["plus", "basic", "off"] as const).map(trainingName)).toEqual([
+      "Hone+",
+      "Training",
+      "Training",
+    ]);
   });
+  it("names neither Hone+ nor Training before the team is loaded", () => {
+    const level = levelOf(undefined);
+    expect(level).toBeUndefined();
+    expect(names("player", level)).toEqual([
+      "Games",
+      "Team",
+      "Ice Times",
+      "Settings",
+    ]);
+  });
+});
+
+describe("places of Hone+", () => {
+  const film = place("Last game", {
+    needs: "plus",
+    words: "replay",
+    fact: { text: "Won 4–2" },
+  });
+  const drills = place("Drills");
+  const credits = place("Film credits", { needs: "plus" });
+  it("are there with it", () => {
+    expect(entriesFor([film, drills], "plus")).toEqual([film, drills]);
+    expect(search([film, drills], [credits], "replay", "plus")).toEqual([film]);
+    expect(search([drills], [credits], "film", "plus")).toEqual([credits]);
+  });
+  it.each(["basic", "off", undefined] as const)(
+    "are nowhere on a team at %s",
+    (level) => {
+      expect(entriesFor([film, drills], level)).toEqual([drills]);
+      for (const query of ["last game", "replay", "won 4", "film", "lsat gmae"])
+        expect(search([film, drills], [credits], query, level)).toEqual([]);
+      expect(search([film, drills], [credits], "", level)).toEqual([drills]);
+      expect(placeOf(film.to, entriesFor([film, drills], level))).toBe(
+        undefined,
+      );
+    },
+  );
 });
 
 describe("search", () => {
@@ -97,10 +142,10 @@ describe("search", () => {
     place("Change my hollow", { words: "sharpening depth" }),
   ];
   const find = (query: string) =>
-    search(entries, answers, query).map((entry) => entry.name);
+    search(entries, answers, query, "plus").map((entry) => entry.name);
 
   it("shows the places as they stand without a query", () => {
-    expect(search(entries, answers, "  ")).toBe(entries);
+    expect(search(entries, answers, "  ", "plus")).toEqual(entries);
   });
   it("puts names before words, and answers first among equals", () => {
     expect(find("kim")).toEqual(["Kim", "Leaders"]);
@@ -199,6 +244,9 @@ describe("jobs", () => {
     const jobs = [job("a", 1, { until: 1000 }), job("b", 2, { until: 1001 })];
     expect(ids(jobs)).toEqual(["b"]);
     expect(ids(jobs, {}, 1001)).toEqual([]);
+  });
+  it("sets no limit where the time could not be read", () => {
+    expect(ids([job("a", 1, { until: Number.NaN })])).toEqual(["a"]);
   });
 });
 
