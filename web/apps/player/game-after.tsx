@@ -11,7 +11,6 @@ import {
   Poster,
   ScoreEntry,
   Sweater,
-  toast,
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { assistsOf, goalsOf, pointsOf } from "../../../src/copy";
@@ -19,6 +18,7 @@ import { playerPaths } from "../../routes";
 import { useRemembered } from "../../shell/memory";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
@@ -28,11 +28,12 @@ import { Again, clothOf, Flow } from "./game/flow";
 import { goalSteps } from "./game/goals";
 import { isWhole } from "./game/lead";
 import { useReplay } from "./game/replay";
+import { StoryButton } from "./game/story";
 import { DetailsAction, PlaceFacts } from "./game/tonight";
 import { useView } from "./game/view";
 import styles from "./game-after.css?url";
 import { ToResults } from "./game-before";
-import { finalLine, scoreOf, teamPaint } from "./next/words";
+import { scoreOf, teamPaint } from "./next/words";
 import {
   dateShort,
   myLineWords,
@@ -143,29 +144,17 @@ function Score() {
         />
       </div>
       <Flow steps={steps} whole={whole} replay={replay}>
-        <Share words={finalLine(game)} />
+        <Share />
+        {team && <StoryButton />}
       </Flow>
     </section>
   );
 }
 
-function Share({ words }: { words: string }) {
-  const share = async () => {
-    const url = `${location.origin}${location.pathname}`;
-    try {
-      if (navigator.share)
-        await navigator.share({ title: words, text: words, url });
-      else {
-        await navigator.clipboard.writeText(`${words} ${url}`);
-        toast("Copied", "success");
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      toast("Couldn't share it. Try again.", "error");
-    }
-  };
+function Share() {
+  const detail = usePageDetail("detail");
   return (
-    <Button variant="primary" size="big" onClick={() => void share()}>
+    <Button variant="primary" size="big" onClick={() => detail.open("share")}>
       <Share2 aria-hidden /> Share
     </Button>
   );

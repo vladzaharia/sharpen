@@ -30,7 +30,9 @@ import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { Details } from "./game/details";
 import { Room, roomContext } from "./game/room";
+import { ShareSheet } from "./game/share";
 import { useMatchup } from "./game/state";
+import { Story } from "./game/story";
 import { useView, ViewContext } from "./game/view";
 import { Who } from "./game/who";
 import { After } from "./game-after";
@@ -160,6 +162,14 @@ function Sheets() {
       return <Details coach={!them && !ended} onClose={detail.close} />;
     case "room":
       return <Room onClose={detail.close} />;
+    case "story":
+      return ended && team && scoreOf(data.game) ? (
+        <Story onClose={detail.close} />
+      ) : null;
+    case "share":
+      return ended && scoreOf(data.game) ? (
+        <ShareSheet onClose={detail.close} />
+      ) : null;
     case "note":
       return team && data.game.mine ? (
         <NoteModal row={data.game} onClose={detail.close} />

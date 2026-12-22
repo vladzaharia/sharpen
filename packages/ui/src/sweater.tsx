@@ -110,6 +110,85 @@ export function Cloth({ kit, front }: { kit: SweaterKit; front?: boolean }) {
   );
 }
 
+/** The collar, the name and the number. */
+function Back({
+  number,
+  name,
+  kit,
+}: Pick<SweaterProps, "number" | "name"> & { kit: SweaterKit }) {
+  const written = (name ?? "").trim().toUpperCase();
+  const digits = numerals(number);
+  const tall = written ? 66 : 74;
+  // Three digits are set as wide as the back allows.
+  const scale = Math.min(tall / 146, 86 / (digits?.width ?? 1));
+  const top = (written ? 74 : 62) + (tall - 146 * scale) / 2;
+  const other = digits ? "" : (number ?? "").trim().slice(0, 3).toUpperCase();
+  return (
+    <>
+      <path
+        d="M75 17Q100 23 125 17 119 29 100 29.5 81 29 75 17Z"
+        fill={kit.stripe}
+      />
+      <path
+        d="M80 19Q100 24 120 19 115 25.5 100 26 85 25.5 80 19Z"
+        opacity=".55"
+      />
+      {written && (
+        <text
+          className="ui-sweater__text"
+          x="100"
+          y="64"
+          fontSize="17"
+          fill={kit.number}
+          stroke={kit.rim}
+          textLength={written.length > 6 ? 72 : undefined}
+          lengthAdjust="spacingAndGlyphs"
+        >
+          {written}
+        </text>
+      )}
+      {digits?.glyphs.map(({ key, x, d }) => (
+        <path
+          key={key}
+          transform={`translate(${(100 + (x - digits.width / 2) * scale).toFixed(2)} ${top.toFixed(2)}) scale(${scale.toFixed(4)})`}
+          d={d}
+          fill={kit.number}
+          stroke={kit.rim}
+          strokeWidth={16}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+      ))}
+      {other && (
+        <text
+          className="ui-sweater__text"
+          x="100"
+          y={written ? 131 : 126}
+          fontSize={other.length > 2 ? 44 : 62}
+          fill={kit.number}
+          stroke={kit.rim}
+        >
+          {other}
+        </text>
+      )}
+    </>
+  );
+}
+
+/** The back alone, to stand in a drawing of its own. Its box is 200 by 200. */
+export function SweaterBack({
+  colors,
+  ...written
+}: Pick<SweaterProps, "number" | "name" | "colors">) {
+  const kit = sweaterKit(colors);
+  return (
+    <>
+      <Cloth kit={kit} />
+      <Back {...written} kit={kit} />
+    </>
+  );
+}
+
 /** A team's sweater. Its outline follows `--ink`, so it stands out from the
  * ice and from every paint. Size it with `--sweater` or its box. */
 export function Sweater({
@@ -129,13 +208,6 @@ export function Sweater({
   const [failed, setFailed] = useState<string>();
   const kit = sweaterKit(colors);
   const front = side === "front";
-  const written = (name ?? "").trim().toUpperCase();
-  const digits = numerals(number);
-  const tall = written ? 66 : 74;
-  // Three digits are set as wide as the back allows.
-  const scale = Math.min(tall / 146, 86 / (digits?.width ?? 1));
-  const top = (written ? 74 : 62) + (tall - 146 * scale) / 2;
-  const other = digits ? "" : (number ?? "").trim().slice(0, 3).toUpperCase();
   const initials =
     crest?.initials?.trim() ||
     (crest?.name ?? "")
@@ -199,54 +271,7 @@ export function Sweater({
             )}
           </>
         ) : (
-          <>
-            <path
-              d="M75 17Q100 23 125 17 119 29 100 29.5 81 29 75 17Z"
-              fill={kit.stripe}
-            />
-            <path
-              d="M80 19Q100 24 120 19 115 25.5 100 26 85 25.5 80 19Z"
-              opacity=".55"
-            />
-            {written && (
-              <text
-                className="ui-sweater__text"
-                x="100"
-                y="64"
-                fontSize="17"
-                fill={kit.number}
-                stroke={kit.rim}
-                textLength={written.length > 6 ? 72 : undefined}
-                lengthAdjust="spacingAndGlyphs"
-              >
-                {written}
-              </text>
-            )}
-            {digits?.glyphs.map(({ key, x, d }) => (
-              <path
-                key={key}
-                transform={`translate(${(100 + (x - digits.width / 2) * scale).toFixed(2)} ${top.toFixed(2)}) scale(${scale.toFixed(4)})`}
-                d={d}
-                fill={kit.number}
-                stroke={kit.rim}
-                strokeWidth={16}
-                strokeLinejoin="round"
-                paintOrder="stroke"
-              />
-            ))}
-            {other && (
-              <text
-                className="ui-sweater__text"
-                x="100"
-                y={written ? 131 : 126}
-                fontSize={other.length > 2 ? 44 : 62}
-                fill={kit.number}
-                stroke={kit.rim}
-              >
-                {other}
-              </text>
-            )}
-          </>
+          <Back number={number} name={name} kit={kit} />
         )}
       </svg>
     </span>
