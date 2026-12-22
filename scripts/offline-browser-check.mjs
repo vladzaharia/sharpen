@@ -141,13 +141,28 @@ const rendered = (page) =>
 async function until(page, check, argument) {
   const limit = Date.now() + 30_000;
   while (!(await page.evaluate(check, argument))) {
-    assert.ok(
-      Date.now() < limit,
-      `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}`,
-    );
+    if (Date.now() >= limit)
+      assert.fail(
+        `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}, ${await workers(page)}`,
+      );
     await page.waitForTimeout(100);
   }
 }
+
+/** What the page's registration holds, for the message of a check that gave up. */
+const workers = (page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    const { controller } = navigator.serviceWorker ?? {};
+    const states = ["installing", "waiting", "active"].map(
+      (place) => `${place}: ${registration?.[place]?.state ?? "none"}`,
+    );
+    return [
+      ...states,
+      `controller: ${controller?.state ?? "none"}`,
+      `caches: ${(await caches.keys()).join(" ") || "none"}`,
+    ].join(", ");
+  });
 
 async function visit(context, url) {
   const page = await context.newPage();
