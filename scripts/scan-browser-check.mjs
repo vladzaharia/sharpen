@@ -159,6 +159,8 @@ try {
   await heading(current);
   await by("button", "My account, Jamie 00").waitFor();
   const controls = await openAccount(page);
+  await controls.getByRole("link", { name: /^Hollows/ }).waitFor();
+  await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
   assert.equal(
     await controls.getByRole("link", { name: "Server settings" }).count(),
     0,
