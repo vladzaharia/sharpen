@@ -100,10 +100,8 @@ beforeEach(() => {
   failing = new Set();
   vi.stubGlobal("caches", store);
   vi.stubGlobal("fetch", async (input: string | Request) => {
-    const path = new URL(
-      typeof input === "string" ? input : input.url,
-      ORIGIN,
-    ).pathname;
+    const path = new URL(typeof input === "string" ? input : input.url, ORIGIN)
+      .pathname;
     asked.push(path);
     if (failing.has(path)) throw new TypeError("Failed to fetch");
     const page = path === "/";
@@ -160,6 +158,15 @@ describe("an install that fails", () => {
     asked = [];
     await (await start("1")).run("install");
     expect(asked.sort()).toEqual(["/", "/assets/page-2.js"]);
+  });
+
+  it("is made up by a page that asks for the files alone", async () => {
+    const current = await start("1");
+    await current.run("install");
+    store.all.get(version("1"))?.delete("/fonts/inter.woff2");
+    await current.run("message", "files");
+    expect(store.all.get(version("1"))?.has("/fonts/inter.woff2")).toBe(true);
+    expect(store.all.has(`${PREFIX}media:1`)).toBe(false);
   });
 
   it("asks again for a kept file that is no longer this build's", async () => {

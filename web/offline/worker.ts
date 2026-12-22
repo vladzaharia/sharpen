@@ -299,6 +299,7 @@ async function media() {
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 worker.addEventListener("message", (event) => {
+  if (event.data === "files") event.waitUntil(refill());
   if (event.data === "media") event.waitUntil(refill().then(media));
 });
 worker.addEventListener("fetch", (event) => {
