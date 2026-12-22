@@ -420,10 +420,7 @@ function Nothing({
           )}
           <Actions>
             {all && (
-              <Action
-                sign={<CalendarDays aria-hidden />}
-                onClick={all}
-              >
+              <Action sign={<CalendarDays aria-hidden />} onClick={all}>
                 All events
               </Action>
             )}

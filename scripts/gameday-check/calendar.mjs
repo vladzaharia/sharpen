@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { backControl, openTeams, toPlace } from "../account-controls.mjs";
-import { openBeside, settled } from "../calendar-lines.mjs";
 import { openWithHeaderFocus } from "../browser-media.mjs";
+import { openBeside, settled } from "../calendar-lines.mjs";
 import { calendarIcePayload, setTextScale } from "../player-checks/fixture.mjs";
 
 const day = "2026-12-11";

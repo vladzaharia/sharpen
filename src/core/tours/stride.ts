@@ -37,7 +37,7 @@ export const STRIDE_PAGES = {
     "apps/calendar/schedule.tsx",
     "apps/calendar/head.tsx",
     "apps/calendar/ice-day.tsx",
-    "apps/calendar/ice-pick.tsx",
+    "apps/calendar/day.tsx",
   ],
   "/apps/player/settings": ["apps/player/settings.tsx"],
 } as const;

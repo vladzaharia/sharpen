@@ -308,7 +308,8 @@
   }
   .calendar-schedule__days
     .ui-strip[data-form="stripe"]
-    .calendar-schedule__day-states > span {
+    .calendar-schedule__day-states
+    > span {
     white-space: normal;
     text-align: start;
   }

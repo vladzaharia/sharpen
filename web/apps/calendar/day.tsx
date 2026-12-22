@@ -34,7 +34,7 @@ export function dayBlocks(
       paint,
       place,
       before: at < opened,
-      tour: item.key === guided ? "player-ice-time" : undefined,
+      guided: item.key === guided,
     });
   });
 }
@@ -52,7 +52,7 @@ function dayBlock(
     paint,
     place,
     before,
-    tour,
+    guided,
   }: {
     day: string;
     zone: string;
@@ -64,7 +64,7 @@ function dayBlock(
     place(name: string): string;
     /** It comes before the open one, and stays above it. */
     before: boolean;
-    tour?: string;
+    guided?: boolean;
   },
 ) {
   const { look, startsAt } = item;
@@ -87,7 +87,7 @@ function dayBlock(
       paint={paint}
       pinned={before}
       line={more}
-      tour={tour}
+      tour={guided ? "player-ice-time" : undefined}
       shut={{
         name: look.name,
         sign: (
@@ -163,7 +163,7 @@ function dayBlock(
         ),
       }}
     >
-      <IceGuide value={!!tour}>{item.body}</IceGuide>
+      <IceGuide value={!!guided}>{item.body}</IceGuide>
     </Block>
   );
 }

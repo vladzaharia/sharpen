@@ -95,10 +95,7 @@ export function CalendarHead({
           onChange={show}
         />
         {onFilter && (
-          <span
-            className="calendar-schedule__head-filter"
-            data-tour={tour}
-          >
+          <span className="calendar-schedule__head-filter" data-tour={tour}>
             <IconButton
               label={`Filter, ${set}`}
               aria-haspopup="dialog"

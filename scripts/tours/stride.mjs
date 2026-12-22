@@ -333,7 +333,9 @@ async function joinAndReserve({ page, player, open, shot, width }) {
       (session) => session.full || session.closed,
     );
     await open("/sharpening", "strideSlot");
-    await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
+    await page
+      .getByRole("heading", { name: "Sessions", exact: true })
+      .waitFor();
     assert.equal(await target(page, "player-reserve").count(), 0);
     assert.equal(await offer(page).count(), 0);
   }
