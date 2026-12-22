@@ -794,7 +794,11 @@ async function privateReplies(t) {
   });
   await page.goto(url(""));
   await command(page, "sync");
-  await page.locator(".player-ice").getByText("In", { exact: true }).click();
+  await page
+    .getByRole("main")
+    .getByText("In", { exact: true })
+    .first()
+    .click();
   await busy.getByText(/Thu, Dec 10 · 6:15 PM – 9:20 PM/).waitFor();
   assert.ok((await busy.textContent()).includes("Ice Hogs"));
   await snap(t, "home-conflict");
