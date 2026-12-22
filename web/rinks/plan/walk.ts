@@ -13,9 +13,9 @@ export class Walk {
 
   private stand(part: number, tell?: (part: number) => void) {
     const { map } = this;
-    const way = map.querySelector<SVGPathElement>(".rp-way");
-    const done = map.querySelector<SVGPathElement>(".rp-done");
-    const walker = map.querySelector<HTMLElement>(".rp-walker");
+    const way = map.querySelector<SVGPathElement>(".rinks-plan__way");
+    const done = map.querySelector<SVGPathElement>(".rinks-plan__done");
+    const walker = map.querySelector<HTMLElement>(".rinks-plan__walker");
     const matrix = way?.getCTM();
     if (!way || !done || !walker || !matrix) return;
     const { x, y } = way.getPointAtLength(way.getTotalLength() * part);
@@ -39,7 +39,7 @@ export class Walk {
     still: boolean,
     { from = this.at, tell }: WalkOptions = {},
   ): boolean {
-    const way = this.map.querySelector<SVGPathElement>(".rp-way");
+    const way = this.map.querySelector<SVGPathElement>(".rinks-plan__way");
     if (!way) return false;
     this.stop();
     if (still) {

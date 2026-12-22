@@ -18,7 +18,7 @@ export function useDrag(box: RefObject<HTMLElement | null>) {
       dragged.current = false;
       const view =
         event.target instanceof Element
-          ? event.target.closest<HTMLElement>(".rp-view[data-loose]")
+          ? event.target.closest<HTMLElement>(".rinks-plan__view[data-loose]")
           : null;
       if (event.pointerType !== "mouse" || event.button || !view) return;
       held = {

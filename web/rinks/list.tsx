@@ -30,7 +30,7 @@ function Row({
   return (
     <li>
       <a
-        className="rink-all__row"
+        className="rinks-all__row"
         data-near={near || undefined}
         href={publicUrl(publicRinkPath(id), location.origin)}
         onPointerEnter={() => onNear(id)}
@@ -44,7 +44,7 @@ function Row({
           onOpen(id);
         }}
       >
-        <span className="rink-all__shot">
+        <span className="rinks-all__shot">
           <img src={media(surveys[id].photo)} alt="" loading="lazy" />
         </span>
         <span>
@@ -85,7 +85,7 @@ export function RinkList({
   return (
     <>
       <Styles href={styles} />
-      <search className="rink-all__list">
+      <search className="rinks-all__list">
         <SearchField
           label="Search rinks"
           hideLabel
@@ -107,7 +107,7 @@ export function RinkList({
             ))}
           </ul>
         ) : (
-          <div className="rink-all__none">
+          <div className="rinks-all__none">
             <p>No rinks found.</p>
             <Button onClick={() => want("")}>Clear search</Button>
           </div>

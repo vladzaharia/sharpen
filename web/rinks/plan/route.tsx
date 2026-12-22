@@ -1,4 +1,4 @@
-import { useId } from "react";
+import type { CSSProperties } from "react";
 import type { Drawing, Pin, Trace } from "../maps/model";
 
 const startOf = (way: string) => {
@@ -8,37 +8,37 @@ const startOf = (way: string) => {
 
 /** The way in: a line that is drawn once, and what is walked of it. */
 export function Route({ trace, turn }: { trace: Trace; turn?: string }) {
-  const id = useId();
   if (typeof trace !== "string")
     return (
       <g transform={turn}>
-        <circle className="rp-stop" cx={trace[0]} cy={trace[1]} r="9" />
+        <circle
+          className="rinks-plan__stop"
+          cx={trace[0]}
+          cy={trace[1]}
+          r="9"
+        />
       </g>
     );
   const start = startOf(trace);
   return (
-    <>
-      <defs>
-        <mask
-          id={id}
-          maskUnits="userSpaceOnUse"
-          x="-200"
-          y="-200"
-          width="1400"
-          height="1400"
-        >
-          <path className="rp-draw" d={trace} pathLength="1" />
-        </mask>
-      </defs>
-      <g transform={turn}>
-        <g mask={`url(#${id})`}>
-          <path className="rp-case" d={trace} />
-          <path className="rp-way" d={trace} />
-        </g>
-        <path className="rp-done" d={trace} pathLength="1" />
-        {start && <circle className="rp-stop" {...start} r="8" />}
+    <g transform={turn}>
+      <g
+        className="rinks-plan__trace"
+        style={
+          start
+            ? ({
+                "--x": `${start.cx}px`,
+                "--y": `${start.cy}px`,
+              } as CSSProperties)
+            : undefined
+        }
+      >
+        <path className="rinks-plan__case" d={trace} />
+        <path className="rinks-plan__way" d={trace} />
       </g>
-    </>
+      <path className="rinks-plan__done" d={trace} pathLength="1" />
+      {start && <circle className="rinks-plan__stop" {...start} r="8" />}
+    </g>
   );
 }
 
@@ -56,9 +56,9 @@ export function Leader({
   const [x, y] = pin.to;
   const line = `M${x} ${y}L${pin.x} ${pin.y}`;
   return (
-    <g className="rp-lead" {...marks}>
-      <path className="rp-lead__case" d={line} />
-      <path className="rp-lead__line" d={line} />
+    <g className="rinks-plan__lead" {...marks}>
+      <path className="rinks-plan__lead-case" d={line} />
+      <path className="rinks-plan__lead-line" d={line} />
       <circle cx={x} cy={y} r="8" />
     </g>
   );
@@ -77,8 +77,8 @@ export function Over({
   if (aerial && outline)
     return (
       <g transform={outline.at}>
-        <path className="rp-roof__case" d={outline.d} />
-        <path className="rp-roof" d={outline.d} />
+        <path className="rinks-plan__roof-case" d={outline.d} />
+        <path className="rinks-plan__roof" d={outline.d} />
       </g>
     );
   if (!streets) return null;
@@ -87,20 +87,20 @@ export function Over({
     <>
       <g transform={`translate(${center.join(" ")}) scale(${scale})`}>
         <path
-          className="rp-house"
+          className="rinks-plan__house"
           d={streets.outline}
           style={{ strokeWidth: 3 / scale }}
         />
       </g>
       {scale > 1.5 && (
-        <text className="rp-own" x={center[0]} y={center[1]}>
+        <text className="rinks-plan__own" x={center[0]} y={center[1]}>
           {name}
         </text>
       )}
       {streets.names.map(([x, y, angle, street]) => (
         <text
           key={`${x} ${y}`}
-          className="rp-street"
+          className="rinks-plan__street"
           transform={`translate(${x} ${y}) rotate(${angle})`}
         >
           {street}

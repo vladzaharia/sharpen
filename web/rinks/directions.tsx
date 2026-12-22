@@ -51,9 +51,9 @@ export function Directions({
 }) {
   const [street, town] = addressLines(guide);
   return (
-    <div className="rink-panel">
-      <ul className="rink-panel__rows">
-        <li className="rink-panel__address" data-copy>
+    <div className="rinks-panels">
+      <ul className="rinks-panels__rows">
+        <li className="rinks-panels__address" data-copy>
           <RinkSign name="pin" />
           <span>
             <b>{street}</b>
@@ -65,7 +65,7 @@ export function Directions({
         </li>
       </ul>
       {choose && <ComeBy mode={mode} choose={choose} />}
-      <div className="rink-panel__maps">
+      <div className="rinks-panels__maps">
         <ActionLink
           variant="primary"
           size="big"

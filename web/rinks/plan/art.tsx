@@ -22,7 +22,7 @@ export function lettered(art: string) {
 /** The drawing of a floor. It never changes while the app is open, and it is kept for a rink
  * without a signal. */
 export const artQuery = (file: string) => ({
-  queryKey: ["rink-plan", file],
+  queryKey: ["rinks-plan", file],
   queryFn: async ({ signal }: { signal: AbortSignal }) => {
     const answer = await fetch(media(file), { signal });
     if (!answer.ok) throw new Error("The plan didn’t load.");

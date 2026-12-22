@@ -33,7 +33,7 @@ export function NoGuide({
   const maps = new URL("https://www.google.com/maps/search/?api=1");
   maps.searchParams.set("query", rink);
   return (
-    <div className="rink-guide rink-guide--missing">
+    <div className="rinks-guide rinks-guide--missing">
       <Styles href={styles} />
       <Stack label={rink || "Rink guide"} open="missing" onOpen={() => {}}>
         <Block
@@ -42,7 +42,7 @@ export function NoGuide({
           pinned
           shut={{ sign: <RinkSign name="pin" />, name: rink || "Rink guide" }}
         >
-          <div className="rink-guide__goto">
+          <div className="rinks-guide__goto">
             <Poster
               as="h1"
               lines={
@@ -52,7 +52,7 @@ export function NoGuide({
               width={1}
             />
           </div>
-          <div className="rink-guide__bare" aria-hidden="true" />
+          <div className="rinks-guide__bare" aria-hidden="true" />
           {rink ? (
             <>
               <ActionLink
@@ -82,7 +82,7 @@ export function NoGuide({
           {list}
         </Touches>
       ) : (
-        <div className="rink-all__page">{list}</div>
+        <div className="rinks-all__page">{list}</div>
       )}
     </div>
   );

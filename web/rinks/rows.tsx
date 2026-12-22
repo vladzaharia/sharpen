@@ -10,7 +10,7 @@ export const away = (href: string) =>
 export function Links({ items }: { items: readonly GuideLink[] }) {
   if (!items.length) return null;
   return (
-    <span className="rink-panel__links">
+    <span className="rinks-panels__links">
       {items.map(({ label, href }) => (
         <a key={href} href={href} {...away(href)}>
           {label}
@@ -21,9 +21,9 @@ export function Links({ items }: { items: readonly GuideLink[] }) {
 }
 export function Facts({ items }: { items: readonly Detail[] }) {
   return (
-    <ul className="rink-panel__rows">
+    <ul className="rinks-panels__rows">
       {items.map(([title, text, ...links]) => (
-        <li key={title} className="rink-panel__fact">
+        <li key={title} className="rinks-panels__fact">
           <b>{title}</b>
           <p>{text}</p>
           <Links items={links} />
@@ -61,11 +61,11 @@ export function Way({
   return (
     <li>
       {href ? (
-        <a className="rink-panel__way" href={href} {...away(href)}>
+        <a className="rinks-panels__way" href={href} {...away(href)}>
           {inside}
         </a>
       ) : (
-        <button className="rink-panel__way" type="button" onClick={onClick}>
+        <button className="rinks-panels__way" type="button" onClick={onClick}>
           {inside}
         </button>
       )}

@@ -56,14 +56,14 @@ export function Alone({
     <FrameContext value={frame}>
       <Styles href={styles} />
       <div
-        className={over ? "rink-alone rink-alone--over" : "rink-alone"}
+        className={over ? "rinks-alone rinks-alone--over" : "rinks-alone"}
         data-volume="loud"
       >
-        <header className="rink-alone__bar">{bar}</header>
-        <main className="rink-alone__main" id="main">
+        <header className="rinks-alone__bar">{bar}</header>
+        <main className="rinks-alone__main" id="main">
           {children}
         </main>
-        {wide && <div className="rink-alone__pane" ref={setPane} />}
+        {wide && <div className="rinks-alone__pane" ref={setPane} />}
       </div>
     </FrameContext>
   );

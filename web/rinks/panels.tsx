@@ -65,20 +65,20 @@ export function RinkFacts({
   const facts = facilities[guide.id];
   const [street, town] = addressLines(guide);
   return (
-    <div className="rink-panel rink-panel--rink">
+    <div className="rinks-panels rinks-panels--rink">
       <button
         type="button"
-        className="rink-panel__photo"
+        className="rinks-panels__photo"
         aria-label="Open the picture of the entrance"
         onClick={() => onPanel("photo")}
       >
         <img src={media(survey.photo)} alt="" />
       </button>
-      <div className="rink-panel__name">
+      <div className="rinks-panels__name">
         <Climb>{guide.name}</Climb>
       </div>
-      <ul className="rink-panel__rows">
-        <li className="rink-panel__address">
+      <ul className="rinks-panels__rows">
+        <li className="rinks-panels__address">
           <RinkSign name="pin" />
           <span>
             <b>{street}</b>
@@ -95,7 +95,7 @@ export function RinkFacts({
           onClick={onScreens}
         />
       </ul>
-      <div className="rink-panel__ways">
+      <div className="rinks-panels__ways">
         <Button
           variant={arrival ? "primary" : "secondary"}
           aria-pressed={arrival}
@@ -130,7 +130,7 @@ export function RinkFacts({
         <Facts items={facts.access} />
       </Group>
       <Group name="More">
-        <ul className="rink-panel__rows">
+        <ul className="rinks-panels__rows">
           <Way sign="map" name="All rinks" onClick={onAll} />
           <Way sign="book" name="Sources" onClick={() => onPanel("sources")} />
         </ul>
@@ -152,7 +152,7 @@ function Hockey({
   const all = activities[id];
   const play = all.find(({ kind }) => kind === selected) ?? all[0];
   return (
-    <div className="rink-panel">
+    <div className="rinks-panels">
       {all.length > 1 && (
         <Segmented
           label="Activity"
@@ -169,7 +169,7 @@ function Hockey({
       <Facts items={play.details} />
       <Group name="Bring">
         <CheckboxGroup
-          className="rink-panel__bag"
+          className="rinks-panels__bag"
           label="Bring"
           hideLabel
           value={packed[play.kind] ?? []}
@@ -212,7 +212,7 @@ function Find({
     : (rooms[0]?.[0] ?? places[0]?.[0] ?? (trips[0] && `@${trips[0][0]}`));
   return (
     <form
-      className="rink-panel"
+      className="rinks-panels"
       onSubmit={(event) => {
         event.preventDefault();
         if (first) onPick(first);
@@ -225,10 +225,10 @@ function Find({
         value={wanted}
         onChange={(event) => want(event.target.value)}
       />
-      {!wanted.trim() && <p className="rink-panel__told">{survey.rooms}</p>}
+      {!wanted.trim() && <p className="rinks-panels__told">{survey.rooms}</p>}
       {rooms.length > 0 && (
         <section
-          className="rink-panel__rooms"
+          className="rinks-panels__rooms"
           data-few={rooms.length <= 12 || undefined}
           aria-label="Locker rooms"
         >
@@ -245,10 +245,10 @@ function Find({
         </section>
       )}
       {lost && (
-        <p className="rink-panel__told">Confirm the door with rink staff.</p>
+        <p className="rinks-panels__told">Confirm the door with rink staff.</p>
       )}
       {(places.length > 0 || trips.length > 0) && (
-        <div className="rink-panel__signs">
+        <div className="rinks-panels__signs">
           {places.map(([key, place]) => (
             <button type="button" key={key} onClick={() => onPick(key)}>
               <RinkSign name={placeSign(key)} />
@@ -270,7 +270,7 @@ function Find({
         </div>
       )}
       {!first && (
-        <div className="rink-panel__none">
+        <div className="rinks-panels__none">
           <p>No mapped location.</p>
           <Button onClick={() => onPick(staff)}>Find staff</Button>
         </div>
@@ -329,9 +329,9 @@ export function Panels({
         <Find guide={guide} survey={survey} onPick={onPick} />
       )}
       {open === "hours" && (
-        <div className="rink-panel">
+        <div className="rinks-panels">
           <Facts items={facilities[id].hours} />
-          <p className="rink-panel__told">Pacific time, December 2026</p>
+          <p className="rinks-panels__told">Pacific time, December 2026</p>
         </div>
       )}
       {open === "hockey" && (
@@ -339,10 +339,10 @@ export function Panels({
       )}
       {open === "directions" && <Directions guide={guide} mode={mode} />}
       {open === "details" && (
-        <div className="rink-panel">
-          <ul className="rink-panel__rows">
+        <div className="rinks-panels">
+          <ul className="rinks-panels__rows">
             {travel[id][mode].map(([title, text, ...links]) => (
-              <li key={title} className="rink-panel__stop">
+              <li key={title} className="rinks-panels__stop">
                 <RinkSign name={factSign(title)} />
                 <div>
                   <b>{title}</b>
@@ -355,7 +355,7 @@ export function Panels({
         </div>
       )}
       {(open === "photo" || open === "ice") && (
-        <figure className="rink-panel__shot">
+        <figure className="rinks-panels__shot">
           <img
             src={media(open === "ice" ? "rink-1.webp" : survey.photo)}
             alt={open === "ice" ? "Rink 1 seen from the bleachers" : survey.alt}

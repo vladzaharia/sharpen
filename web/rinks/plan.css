@@ -1,189 +1,184 @@
 @layer screens {
-  .rp-view {
+  .rinks-plan__view {
     position: absolute;
     inset: 0;
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
   }
-  .rp-view::-webkit-scrollbar {
+  .rinks-plan__view::-webkit-scrollbar {
     display: none;
   }
-  .rp-view:is(
+  .rinks-plan__view:is(
     [data-kind="aerial"],
     [data-kind="streets"],
     [data-kind="region"]
   ):not([data-loose]) {
     overflow: clip;
   }
-  .rp-view[data-loose] {
+  .rinks-plan__view[data-loose] {
     cursor: grab;
   }
-  .rp-view[data-held] {
+  .rinks-plan__view[data-held] {
     cursor: grabbing;
     user-select: none;
   }
-  .rp-view[data-held] .rp-pin {
+  .rinks-plan__view[data-held] .rinks-plan__pin {
     pointer-events: none;
   }
-  .rp-view[data-old] {
+  .rinks-plan__view[data-old] {
     pointer-events: none;
   }
-  .rp-map {
+  .rinks-plan__map {
     position: relative;
     --font: max(calc(17 * var(--u)), min(0.8125rem, 15px));
   } /* a drawing keeps its lettering to its own scale; the list and Find a place carry large text */
-  .rp-map > :is(.rp-art, .rp-over) {
+  .rinks-plan__map > :is(.rinks-plan__art, .rinks-plan__over) {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     overflow: visible;
   }
-  .rp-shot,
-  .rp-streets {
+  .rinks-plan__shot,
+  .rinks-plan__streets {
     position: absolute;
     max-width: none;
     height: auto;
   }
-  .rp-shot {
+  .rinks-plan__shot {
     filter: saturate(0.82) brightness(0.74);
   }
-  .rp-art text {
+  .rinks-plan__art text {
     font-family: var(--body);
     font-weight: 650;
   }
-  .rp-map .rp-art text {
+  .rinks-plan__map .rinks-plan__art text {
     font-size: calc(max(18, 13 / var(--s, 1)) * 1px);
   }
-  .rp-map .rp-art .is-under {
+  .rinks-plan__map .rinks-plan__art .is-under {
     translate: 0 calc((max(18, 13 / var(--s, 1)) - 18) * 1px);
   }
 
-  .rp-draw {
-    fill: none;
-    stroke: #fff;
-    stroke-width: 26;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-    stroke-dasharray: 1 1;
-    animation: rp-draw 1.1s cubic-bezier(0.45, 0.05, 0.3, 1) 160ms backwards;
+  /* The way in opens from the door it starts at. */
+  .rinks-plan__trace {
+    animation: rinks-plan-draw 1.1s cubic-bezier(0.45, 0.05, 0.3, 1) 160ms
+      backwards;
   }
-  .rink-plan[data-same] .rp-draw {
+  .rinks-plan[data-same] .rinks-plan__trace {
     animation-duration: 620ms;
     animation-delay: 0ms;
   }
-  @keyframes rp-draw {
+  @keyframes rinks-plan-draw {
     from {
-      stroke-dashoffset: 1;
+      clip-path: circle(0 at var(--x) var(--y)) view-box;
     }
     to {
-      stroke-dashoffset: 0;
+      clip-path: circle(1100px at var(--x) var(--y)) view-box;
     }
   }
-  :is(
-    .rp-case,
-    .rp-way,
-    .rp-done,
-    .rp-lead__case,
-    .rp-lead__line,
-    .rp-house,
-    .rp-roof,
-    .rp-roof__case
-  ) {
+  .rinks-plan__case,
+  .rinks-plan__way,
+  .rinks-plan__done,
+  .rinks-plan__lead-case,
+  .rinks-plan__lead-line,
+  .rinks-plan__house,
+  .rinks-plan__roof,
+  .rinks-plan__roof-case {
     fill: none;
     stroke-linejoin: round;
     stroke-linecap: round;
   }
-  .rp-case {
-    stroke: #06090a;
+  .rinks-plan__case {
+    stroke: var(--ground);
     stroke-width: 13;
   }
-  .rp-way {
+  .rinks-plan__way {
     stroke: var(--accent);
     stroke-width: 6.5;
     stroke-linecap: butt;
     stroke-dasharray: 10 6;
   }
-  .rp-done {
+  .rinks-plan__done {
     stroke: var(--accent);
     stroke-width: 9;
     visibility: hidden;
     stroke-dasharray: 0 2;
   }
-  .rp-stop {
-    fill: #000;
+  .rinks-plan__stop {
+    fill: var(--ground);
     stroke: var(--accent);
     stroke-width: 5;
   }
-  .rp-roof {
-    fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  .rinks-plan__roof {
+    fill: var(--accent);
+    fill-opacity: 0.16;
     stroke: var(--snow);
     stroke-width: 1.5;
   }
-  .rp-roof__case {
-    stroke: #000;
+  .rinks-plan__roof-case {
+    stroke: var(--ground);
     stroke-width: 3.4;
   }
-  .rp-house {
+  .rinks-plan__house {
     fill: var(--snow);
-    stroke: #000;
+    stroke: var(--ground);
   }
-  .rp-street {
-    fill: #c4ced4;
-    stroke: #14181b;
+  .rinks-plan__street {
+    fill: var(--dim);
+    stroke: var(--land);
     stroke-width: 6;
     paint-order: stroke;
     font: 650 calc(max(19, 13 / var(--s, 1)) * 1px) / 1 var(--body);
     text-anchor: middle;
     dominant-baseline: central;
   }
-  .rp-own {
-    fill: #000;
+  .rinks-plan__own {
+    fill: var(--ground);
     font: 850 calc(max(26, 15 / var(--s, 1)) * 1px) / 1 var(--heading);
     font-stretch: 80%;
     text-anchor: middle;
     dominant-baseline: central;
   }
-  .rp-town {
-    fill: #93a0a8;
+  .rinks-plan__town {
+    fill: var(--dim);
     font: 650 30px / 1 var(--body);
     text-anchor: middle;
   }
-  .rp-lead__case {
-    stroke: #000;
+  .rinks-plan__lead-case {
+    stroke: var(--ground);
     stroke-width: 8;
   }
-  .rp-lead__line {
+  .rinks-plan__lead-line {
     stroke: var(--snow);
     stroke-width: 3.4;
   }
-  .rp-lead circle {
+  .rinks-plan__lead circle {
     fill: var(--snow);
-    stroke: #000;
+    stroke: var(--ground);
     stroke-width: 4;
   }
-  .rp-lead[data-on] .rp-lead__line {
+  .rinks-plan__lead[data-on] .rinks-plan__lead-line {
     stroke: var(--accent);
   }
-  .rp-lead[data-on] circle {
+  .rinks-plan__lead[data-on] circle {
     fill: var(--accent);
   }
-  .rp-lead {
+  .rinks-plan__lead {
     transition: opacity 160ms;
   }
-  .rp-lead[data-dim] {
+  .rinks-plan__lead[data-dim] {
     opacity: 0.2;
   }
-  .rp-lead[data-near] .rp-lead__line {
+  .rinks-plan__lead[data-near] .rinks-plan__lead-line {
     stroke: var(--accent);
   }
-  .rp-lead[data-near] circle {
+  .rinks-plan__lead[data-near] circle {
     fill: var(--accent);
   }
 
   /* Flags: black, square to the hand, lit when chosen */
-  .rp-pin {
+  .rinks-plan__pin {
     position: absolute;
     z-index: 1;
     translate: -50% -50%;
@@ -207,7 +202,7 @@
       color 140ms,
       opacity 160ms;
   }
-  .rp-pin::before {
+  .rinks-plan__pin::before {
     content: "";
     position: absolute;
     left: 50%;
@@ -216,12 +211,12 @@
     width: max(100%, 44px);
     height: max(100%, 44px);
   }
-  .rp-pin svg {
+  .rinks-plan__pin svg {
     flex: none;
     inline-size: max(calc(26 * var(--u)), 18px);
     block-size: max(calc(26 * var(--u)), 18px);
   }
-  .rp-pin:is(
+  .rinks-plan__pin:is(
     [data-kind="token"],
     [data-kind="service"],
     [data-kind="door"],
@@ -234,65 +229,69 @@
     min-width: max(calc(46 * var(--u)), 28px);
     min-height: max(calc(46 * var(--u)), 28px);
     padding: 4px;
-    background: #000;
+    background: var(--ground);
     border-radius: 6px;
   }
-  .rp-pin:has(> span):not([data-kind="rink"], [data-kind="town"]) {
+  .rinks-plan__pin:has(> span):not([data-kind="rink"], [data-kind="town"]) {
     padding-inline: 8px 9px;
   }
-  .rp-pin[data-kind="door"] > b {
+  .rinks-plan__pin[data-kind="door"] > b {
     display: grid;
     place-items: center;
     width: 1.5em;
     height: 1.5em;
     background: var(--snow);
-    color: #000;
+    color: var(--ground);
   }
-  .rp-pin[data-kind="room"] {
+  .rinks-plan__pin[data-kind="room"] {
     font-size: max(calc(23 * var(--u)), min(0.8125rem, 15px));
     font-weight: 800;
     border-radius: 4px;
   }
-  .rp-pin[data-kind="rink"] {
+  .rinks-plan__pin[data-kind="rink"] {
     z-index: 0;
     padding: 0 8px;
     white-space: normal;
     text-wrap: balance;
     flex-direction: column;
     gap: 2px;
-    color: #102631;
+    color: var(--ground);
     border-radius: calc(52 * var(--u));
-    --focus: #006885;
+    --focus: var(--ground);
     outline-offset: -5px;
   }
-  .rp-pin[data-kind="rink"] b {
+  .rinks-plan__pin[data-kind="rink"] b {
     font: 850 max(calc(34 * var(--u)), min(1.0625rem, 19px)) / 1 var(--heading);
     font-stretch: 80%;
   }
-  .rp-pin[data-kind="rink"] b[data-digit] {
+  .rinks-plan__pin[data-kind="rink"] b[data-digit] {
     font-size: calc(52 * var(--u));
   }
-  .rp-pin[data-kind="rink"] small {
+  .rinks-plan__pin[data-kind="rink"] small {
     white-space: nowrap;
     font-size: max(calc(19 * var(--u)), min(0.75rem, 14px));
   }
-  .rp-pin[data-kind="callout"] {
+  .rinks-plan__pin[data-kind="callout"] {
     min-height: 36px;
     font-size: min(0.9375rem, 17px);
   }
-  .rp-pin[data-lit]:not([data-kind="rink"]),
-  .rp-pin[data-picked]:not([data-kind="rink"]) {
+  .rinks-plan__pin[data-lit]:not([data-kind="rink"]),
+  .rinks-plan__pin[data-picked]:not([data-kind="rink"]) {
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
     z-index: 3;
   }
-  .rp-pin[data-kind="rink"]:is([data-picked], [data-lit], [data-ours]) {
+  .rinks-plan__pin[data-kind="rink"]:is(
+    [data-picked],
+    [data-lit],
+    [data-ours]
+  ) {
     box-shadow: 0 0 0 max(calc(6 * var(--u)), 4px) var(--accent);
   }
-  .rp-pin[data-kind="town"] {
+  .rinks-plan__pin[data-kind="town"] {
     min-height: 34px;
     padding: 0 12px 1px 10px;
-    background: #000;
+    background: var(--ground);
     font-size: min(1rem, 17px);
     font-weight: 800;
     font-stretch: 80%;
@@ -300,43 +299,43 @@
     outline-offset: -4px;
     z-index: 2;
   }
-  .rp-pin[data-anchor="start"] {
+  .rinks-plan__pin[data-anchor="start"] {
     translate: 0 -50%;
   }
-  .rp-pin[data-anchor="end"] {
+  .rinks-plan__pin[data-anchor="end"] {
     translate: -100% -50%;
     clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
     padding: 0 10px 1px 13px;
   }
-  .rp-pin:empty:empty:empty {
+  .rinks-plan__pin:empty:empty:empty {
     background: none;
   }
-  .rp-pin:empty[data-picked] {
+  .rinks-plan__pin:empty[data-picked] {
     box-shadow: 0 0 0 4px var(--accent);
   }
-  .rp-pin[data-dim][data-dim] {
-    background: #000;
-    color: #93a0a8;
+  .rinks-plan__pin[data-dim][data-dim] {
+    background: var(--ground);
+    color: var(--dim);
     z-index: 1;
   }
-  .rink-plan[data-waiting] :is(.rp-pin, .rp-over) {
+  .rinks-plan[data-waiting] :is(.rinks-plan__pin, .rinks-plan__over) {
     visibility: hidden;
   }
-  .rp-pin[data-kind="town"][data-near] {
+  .rinks-plan__pin[data-kind="town"][data-near] {
     background: var(--accent);
-    color: #000;
+    color: var(--on-accent);
     z-index: 4;
   }
-  .rp-pin[data-kind="town"][data-lit][data-near] {
+  .rinks-plan__pin[data-kind="town"][data-lit][data-near] {
     background: var(--snow);
   }
   @media (hover: hover) {
-    .rp-pin:is([data-kind="room"], [data-kind="rink"]):not(
+    .rinks-plan__pin:is([data-kind="room"], [data-kind="rink"]):not(
       [data-picked]
     ):hover {
-      background: color-mix(in srgb, var(--accent) 26%, transparent);
+      box-shadow: inset 0 0 0 3px var(--accent);
     }
-    .rp-pin:not(
+    .rinks-plan__pin:not(
       [data-kind="room"],
       [data-kind="rink"],
       [data-kind="town"],
@@ -347,10 +346,10 @@
     }
   }
 
-  .rp-walker[hidden] {
+  .rinks-plan__walker[hidden] {
     display: none;
   }
-  .rp-walker {
+  .rinks-plan__walker {
     position: absolute;
     display: block;
     z-index: 5;
@@ -358,12 +357,12 @@
     pointer-events: none;
     --k-size: 36px;
   }
-  .rp-walker > * {
+  .rinks-plan__walker > * {
     display: block;
-    outline: 3px solid #000;
+    outline: 3px solid var(--ground);
     border-radius: 8px;
   }
-  .rp-walker::after {
+  .rinks-plan__walker::after {
     content: "";
     position: absolute;
     left: 50%;
@@ -371,38 +370,37 @@
     width: 14px;
     height: 10px;
     translate: -50% 0;
-    background: #000;
+    background: var(--ground);
     clip-path: polygon(0 0, 100% 0, 50% 100%);
   }
-  .rp-walker:empty {
+  .rinks-plan__walker:empty {
     width: 20px;
     height: 20px;
     translate: -50% -50%;
     border-radius: 50%;
     background: var(--snow);
-    outline: 4px solid #000;
+    outline: 4px solid var(--ground);
   }
-  .rp-walker:empty::after {
+  .rinks-plan__walker:empty::after {
     content: none;
   }
 
-  .rp-pin[data-quiet][data-quiet][data-quiet] {
+  .rinks-plan__pin[data-quiet][data-quiet][data-quiet] {
     min-height: max(calc(46 * var(--u)), 28px);
     padding: 4px;
   }
-  .rp-pin[data-quiet] > span {
+  .rinks-plan__pin[data-quiet] > span {
     display: none;
   }
 
   /* The land is dark in every theme, and so is what stands on it. */
-  [data-scheme="light"] .rink-plan {
-    --snow: #f3f7f8;
-    --ground: #000;
-    --accent: #14d6ff;
-    --on-accent: #000;
+  .rinks-plan:is([data-scheme="light"] *) {
+    --accent: var(--paint-ink);
+    --on-accent: var(--paint);
   }
-  .rink-plan {
-    --ink: var(--snow);
+  .rinks-plan {
+    --snow: var(--paint-ink);
+    --ground: var(--paint);
     position: relative;
     flex: 1;
     min-block-size: 0;
@@ -411,7 +409,7 @@
     isolation: isolate;
     color: var(--snow);
   }
-  .rink-plan__credit {
+  .rinks-plan__credit {
     position: absolute;
     z-index: 3;
     right: 0;
@@ -423,28 +421,28 @@
     font-size: clamp(14px, 0.875rem, 17px);
     font-weight: 600;
   }
-  .rink-plan__credit > * {
+  .rinks-plan__credit > * {
     display: flex;
     align-items: center;
     min-height: 44px;
     padding: 0 var(--pad) 0 12px;
-    color: #dfe7eb;
+    color: var(--snow);
     text-decoration: none;
     outline-offset: -4px;
   }
-  .rink-plan[data-kind="aerial"] .rink-plan__credit > * {
+  .rinks-plan[data-kind="aerial"] .rinks-plan__credit > * {
     min-height: 30px;
     margin-bottom: -5px;
-    background: #000;
-    color: #fff;
+    background: var(--ground);
+    color: var(--snow);
     clip-path: polygon(7px 0, 100% 0, 100% 100%, 0 100%);
   }
   @media (hover: hover) {
-    .rink-plan__credit > :is(a, button):hover {
+    .rinks-plan__credit > :is(a, button):hover {
       color: var(--accent);
     }
   }
-  .rink-plan__zoom {
+  .rinks-plan__zoom {
     position: absolute;
     z-index: 5;
     inset: auto auto calc(100cqi * var(--tan)) 0;
@@ -455,39 +453,44 @@
     transform-origin: 0 100%;
   }
   @media (max-width: 47.99em) {
-    .rink-plan:has([data-portrait]) .rink-plan__zoom {
+    .rinks-plan:has([data-portrait]) .rinks-plan__zoom {
       grid-auto-flow: row;
     }
   }
-  .rink-plan__zoom button {
+  .rinks-plan__zoom button {
     display: grid;
     place-items: center;
     width: 44px;
     height: 44px;
     border: 0;
-    background: #000;
+    background: var(--ground);
     color: var(--snow);
     cursor: pointer;
     clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
     outline-offset: -5px;
   }
-  .rink-plan__zoom svg {
+  .rinks-plan__zoom svg {
     width: 20px;
     height: 20px;
     stroke-width: 2.6;
   }
-  .rink-plan__zoom button:disabled {
-    color: #7c8a93;
+  .rinks-plan__zoom button:disabled {
+    color: var(--dim);
   }
-  .rink-plan:not(:has([data-portrait])) .rink-plan__zoom [data-back]:disabled {
+  .rinks-plan__zoom button:disabled svg {
+    opacity: 0.6;
+  }
+  .rinks-plan:not(:has([data-portrait]))
+    .rinks-plan__zoom
+    [data-back]:disabled {
     visibility: hidden;
   }
   @media (hover: hover) {
-    .rink-plan__zoom button:not(:disabled):hover {
+    .rinks-plan__zoom button:not(:disabled):hover {
       color: var(--accent);
     }
   }
-  .rink-plan__torn {
+  .rinks-plan__torn {
     position: absolute;
     z-index: 4;
     inset: 0;
@@ -496,19 +499,19 @@
     justify-items: start;
     gap: 18px;
     padding: 0 var(--pad) calc(100cqi * var(--tan) * 0.6);
-    background: #000;
+    background: var(--ground);
   }
   @media (min-width: 1100px) {
-    .rink-plan__credit {
+    .rinks-plan__credit {
       right: calc(var(--lean) * 0.62);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .rp-draw {
+    .rinks-plan__trace {
       animation: none;
     }
-    .rp-pin,
-    .rp-lead {
+    .rinks-plan__pin,
+    .rinks-plan__lead {
       transition: none;
     }
   }

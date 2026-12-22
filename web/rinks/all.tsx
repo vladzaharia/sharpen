@@ -1,4 +1,4 @@
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { Block, Button, Clock, Poster, Stack } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import {
@@ -12,6 +12,7 @@ import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
+import { useCover } from "./cover";
 import guideStyles from "./guide.css?url";
 import { RinkList } from "./list";
 import { pinLabel } from "./maps/model";
@@ -46,6 +47,14 @@ export function AllRinks({
   foot?: ReactNode;
 }) {
   const wide = useFrame().pane !== null;
+  const page = useRef<HTMLDivElement>(null);
+  useCover(page, {
+    over,
+    // The two columns of rinks need more than a pane.
+    wing: wide
+      ? "clamp(446px, calc(100vw - var(--aisle, 0px) - 60dvh), 1000px)"
+      : undefined,
+  });
   const [wanted, want] = useState("");
   const [near, setNear] = useState<RinkGuideId | null>(null);
   const [full, setFull] = useState(false);
@@ -73,7 +82,7 @@ export function AllRinks({
       onOpen={onOpen}
     >
       <a
-        className="rink-all__credit"
+        className="rinks-all__credit"
         href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html"
         target="_blank"
         rel="noopener noreferrer"
@@ -84,8 +93,11 @@ export function AllRinks({
   );
   return (
     <div
+      ref={page}
       className={
-        over ? "rink-guide rink-all rink-guide--over" : "rink-guide rink-all"
+        over
+          ? "rinks-guide rinks-all rinks-guide--over"
+          : "rinks-guide rinks-all"
       }
       data-view="region"
       data-full={full || undefined}
@@ -93,7 +105,8 @@ export function AllRinks({
       <Styles href={guideStyles} />
       <Styles href={styles} />
       <h1 className="sr-only">All rinks</h1>
-      <section className="rink-guide__plan" aria-label="Map">
+      <section className="rinks-guide__plan" aria-label="Map">
+        <div className="rinks-guide__land" data-paint="black" />
         <Plan
           scene={scene}
           near={near}
@@ -104,7 +117,7 @@ export function AllRinks({
         />
       </section>
       {tonight ? (
-        <div className="rink-guide__blocks">
+        <div className="rinks-guide__blocks">
           <Stack label="Next game" open="tonight" onOpen={() => {}}>
             <Block
               id="tonight"
@@ -116,7 +129,7 @@ export function AllRinks({
                 fact: tonight.time && <Clock {...tonight.time} />,
               }}
             >
-              <div className="rink-guide__goto">
+              <div className="rinks-guide__goto">
                 <Poster
                   lines={rinkWords(rinkGuide(tonight.rink).id).poster}
                   cap={0.13}
@@ -134,7 +147,7 @@ export function AllRinks({
           </Stack>
         </div>
       ) : (
-        <div className="rink-guide__blocks">
+        <div className="rinks-guide__blocks">
           <Stack label="Rinks" open="all" onOpen={() => {}}>
             <Block
               id="all"
@@ -156,7 +169,7 @@ export function AllRinks({
           {foot}
         </Touches>
       ) : (
-        <div className="rink-all__page">
+        <div className="rinks-all__page">
           {list}
           {foot}
         </div>

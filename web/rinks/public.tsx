@@ -28,7 +28,7 @@ export default function RinkPage() {
   }, []);
   const sheet = Number(params.get("sheet")) || undefined;
   const foot = (
-    <nav className="rink-alone__foot" aria-label="More">
+    <nav className="rinks-alone__foot" aria-label="More">
       {FOOT.map(([name, path]) => (
         <a key={name} href={at(path)}>
           {name}
@@ -40,11 +40,11 @@ export default function RinkPage() {
     <Alone
       bar={
         <>
-          <a className="rink-alone__logo" href={at("/docs/player/app")}>
+          <a className="rinks-alone__logo" href={at("/docs/player/app")}>
             <ProductIcon app="player" alt="" width="32" height="32" />
             {APP_NAMES.player}
           </a>
-          <nav className="rink-alone__nav" aria-label="Rinks and account">
+          <nav className="rinks-alone__nav" aria-label="Rinks and account">
             {id && (
               <a href={at(publicRinkPath())}>
                 <RinkSign name="map" />

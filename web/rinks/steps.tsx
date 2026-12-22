@@ -37,7 +37,7 @@ export function Steps({
   tips?: string[];
 }) {
   return (
-    <ol className="rink-guide__steps" data-walking={walking || undefined}>
+    <ol className="rinks-guide__steps" data-walking={walking || undefined}>
       {list.map(([title, detail], index) => (
         <li
           // biome-ignore lint/suspicious/noArrayIndexKey: a way may pass one door twice

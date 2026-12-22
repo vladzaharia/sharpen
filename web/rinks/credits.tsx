@@ -6,7 +6,7 @@ import { photos, sources } from "./sources";
 
 export function PhotoCredit({ index }: { index: number }) {
   return (
-    <span className="rink-panel__credit">
+    <span className="rinks-panels__credit">
       <a href={photos[index]} target="_blank" rel="noopener noreferrer">
         SounderBruce
       </a>{" "}
@@ -24,11 +24,11 @@ export function PhotoCredit({ index }: { index: number }) {
 export function Sources({ id, survey }: { id: RinkGuideId; survey: Survey }) {
   const open = "https://www.openstreetmap.org/copyright";
   return (
-    <div className="rink-panel">
-      <p className="rink-panel__told">{survey.evidence}</p>
+    <div className="rinks-panels">
+      <p className="rinks-panels__told">{survey.evidence}</p>
       {sources[id].map(([name, links]) => (
         <Group key={name} name={name}>
-          <ul className="rink-panel__rows">
+          <ul className="rinks-panels__rows">
             {links.map(([text, href]) => (
               <Way key={text} name={text} href={href} />
             ))}
@@ -37,18 +37,18 @@ export function Sources({ id, survey }: { id: RinkGuideId; survey: Survey }) {
       ))}
       <Group name="Maps and pictures">
         {id === "iceplex" ? (
-          <ul className="rink-panel__rows">
-            <li className="rink-panel__fact">
+          <ul className="rinks-panels__rows">
+            <li className="rinks-panels__fact">
               <b>East entrance</b>
               <PhotoCredit index={0} />
             </li>
-            <li className="rink-panel__fact">
+            <li className="rinks-panels__fact">
               <b>Rink 1</b>
               <PhotoCredit index={1} />
             </li>
           </ul>
         ) : (
-          <ul className="rink-panel__rows">
+          <ul className="rinks-panels__rows">
             <Way name="© OpenStreetMap contributors" href={open} />
             <Way name="Street data" href={media("streets.json")} />
             <Way

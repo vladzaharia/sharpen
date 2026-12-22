@@ -109,7 +109,7 @@ function Picture({
   if (kind === "region")
     return (
       <img
-        className="rp-art"
+        className="rinks-plan__art"
         src={media("seattle.svg")}
         alt=""
         draggable={false}
@@ -119,7 +119,7 @@ function Picture({
     const its = shotOf(drawing);
     return (
       <img
-        className="rp-shot"
+        className="rinks-plan__shot"
         src={media(shot)}
         alt=""
         draggable={false}
@@ -135,7 +135,7 @@ function Picture({
     const { center, scale } = streets;
     return (
       <img
-        className="rp-streets"
+        className="rinks-plan__streets"
         src={media(streets.base)}
         alt=""
         draggable={false}
@@ -149,7 +149,7 @@ function Picture({
   }
   return (
     <svg
-      className="rp-art"
+      className="rinks-plan__art"
       viewBox={`0 0 ${width} ${height}`}
       aria-hidden="true"
     >
@@ -269,15 +269,15 @@ function View({
   }, [shapes, scene.pick, scene.lit, trace, scene.words]);
 
   return (
-    <div ref={view} className="rp-view" data-kind={kind}>
+    <div ref={view} className="rinks-plan__view" data-kind={kind}>
       <div
         ref={map}
-        className="rp-map"
+        className="rinks-plan__map"
         data-portrait={on(height > width && kind !== "region")}
       >
         <Picture scene={scene} drawing={drawing} shapes={shapes} />
         <svg
-          className="rp-over"
+          className="rinks-plan__over"
           viewBox={`0 0 ${width} ${height}`}
           aria-hidden="true"
         >
@@ -287,7 +287,7 @@ function View({
             name={scene.name}
           />
           {kind === "region" && (
-            <text className="rp-town" x={176} y={628}>
+            <text className="rinks-plan__town" x={176} y={628}>
               Seattle
             </text>
           )}
@@ -308,7 +308,7 @@ function View({
           <button
             key={`${pin.id} ${pin.x} ${pin.y}`}
             type="button"
-            className="rp-pin"
+            className="rinks-plan__pin"
             data-kind={pin.style}
             data-pin={pin.id}
             data-anchor={pin.anchor}
@@ -336,7 +336,7 @@ function View({
           </button>
         ))}
         {typeof trace === "string" && (
-          <span className="rp-walker" hidden>
+          <span className="rinks-plan__walker" hidden>
             {walker}
           </span>
         )}
@@ -356,7 +356,7 @@ function nearest(
 ) {
   if (hit.dataset.kind !== "room" || !detail) return null;
   const rooms = hit.parentElement?.querySelectorAll<HTMLElement>(
-    ".rp-pin[data-kind=room]",
+    ".rinks-plan__pin[data-kind=room]",
   );
   let best: string | null = null;
   let least = Number.POSITIVE_INFINITY;
@@ -461,7 +461,8 @@ export function Plan({
   return (
     <div
       ref={box}
-      className="rink-plan"
+      className="rinks-plan"
+      data-paint="black"
       data-kind={kind}
       data-waiting={on(waiting)}
       data-torn={on(torn)}
@@ -479,10 +480,10 @@ export function Plan({
           onZoomed={zoomed}
         />
       )}
-      {credit && <p className="rink-plan__credit">{credit}</p>}
+      {credit && <p className="rinks-plan__credit">{credit}</p>}
       {kind !== "region" && !torn && (
         // biome-ignore lint/a11y/useSemanticElements: a set of buttons, not a set of fields.
-        <div className="rink-plan__zoom" role="group" aria-label="Zoom">
+        <div className="rinks-plan__zoom" role="group" aria-label="Zoom">
           {onFull && (
             <button
               type="button"
@@ -524,7 +525,7 @@ export function Plan({
         </div>
       )}
       {torn && (
-        <div className="rink-plan__torn" role="alert">
+        <div className="rinks-plan__torn" role="alert">
           <Poster lines={["The plan", "didn’t load"]} />
           <Button variant="primary" onClick={() => again()}>
             <RefreshCw aria-hidden />

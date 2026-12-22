@@ -4,7 +4,7 @@ type Seat = { x: number; y: number; w: number; h: number; pin: HTMLElement };
 const all = (root: Element, selector: string) => [
   ...root.querySelectorAll<HTMLElement>(selector),
 ];
-const FLAGS = ".rp-pin:not([data-kind=room], [data-kind=rink])";
+const FLAGS = ".rinks-plan__pin:not([data-kind=room], [data-kind=rink])";
 const EDGE = 16;
 const px = (value: string) => Number.parseFloat(value) || 0;
 const seat = (pin: HTMLElement): Seat => ({
@@ -38,7 +38,7 @@ function pull(pin: HTMLElement, { box, view, map }: Window) {
     x < EDGE
       ? EDGE - x
       : Math.min(0, box.clientWidth - EDGE - x - pin.offsetWidth);
-  const stop = map.querySelector(".rp-stop")?.getBoundingClientRect();
+  const stop = map.querySelector(".rinks-plan__stop")?.getBoundingClientRect();
   if (pin.dataset.kind !== "door" || !stop) return by;
   const own = pin.getBoundingClientRect();
   if (Math.abs(stop.y - own.y) > 60) return by;
@@ -52,7 +52,7 @@ function pull(pin: HTMLElement, { box, view, map }: Window) {
 }
 
 function pullIn(at: Window) {
-  const flags = all(at.map, ".rp-pin:has(> span)").filter(
+  const flags = all(at.map, ".rinks-plan__pin:has(> span)").filter(
     (pin) => !pin.dataset.anchor,
   );
   const others = all(at.map, FLAGS);
@@ -105,8 +105,8 @@ function makeRoom({ map, box }: Window, scale: number) {
   const low = Math.max(28, 46 * scale);
   // What a word may not lie on: a locker room, and the name on the ice.
   const rooms = [
-    ...all(map, ".rp-pin[data-kind=room]").map(seat),
-    ...all(map, ".rp-pin[data-kind=rink]").map((pin) => {
+    ...all(map, ".rinks-plan__pin[data-kind=room]").map(seat),
+    ...all(map, ".rinks-plan__pin[data-kind=rink]").map((pin) => {
       const name = pin.querySelector<HTMLElement>("b");
       return {
         ...seat(pin),
@@ -116,10 +116,13 @@ function makeRoom({ map, box }: Window, scale: number) {
     }),
   ];
   // From upstairs the ice below is named in the drawing itself.
-  const ice = [...map.querySelectorAll(".rp-art text")]
+  const ice = [...map.querySelectorAll(".rinks-plan__art text")]
     .filter((text) => /^Rink\b/.test(text.textContent.trim()))
     .map((text) => text.getBoundingClientRect());
-  const way = pointsOf(map.querySelector<SVGPathElement>(".rp-way"), scale);
+  const way = pointsOf(
+    map.querySelector<SVGPathElement>(".rinks-plan__way"),
+    scale,
+  );
   for (const flag of [...list].sort((a, b) => b.w - a.w)) {
     const { pin } = flag;
     if (!pin.querySelector(":scope > span")) continue;
@@ -186,23 +189,27 @@ function clearWords(
     [...items].map((item) => item.getBoundingClientRect());
   const flags = rects([
     ...pins,
-    ...box.querySelectorAll(".rink-plan__credit > *"),
+    ...box.querySelectorAll(".rinks-plan__credit > *"),
   ]);
-  const arms = rects(map.querySelectorAll(".rp-lead[data-on] .rp-lead__line"));
-  const house = map.querySelector(".rp-house")?.getBoundingClientRect();
+  const arms = rects(
+    map.querySelectorAll(".rinks-plan__lead[data-on] .rinks-plan__lead-line"),
+  );
+  const house = map
+    .querySelector(".rinks-plan__house")
+    ?.getBoundingClientRect();
   const home = map.getBoundingClientRect();
   for (const word of map.querySelectorAll<SVGTextElement>(
-    ".rp-art text, .rp-own, .rp-street",
+    ".rinks-plan__art text, .rinks-plan__own, .rinks-plan__street",
   )) {
     const own = word.getBoundingClientRect();
     const outside =
-      word.matches(".rp-own") &&
+      word.matches(".rinks-plan__own") &&
       house &&
       (own.left < house.left ||
         own.right > house.right ||
         arms.some((arm) => meets(arm, own)));
     const onWay =
-      word.matches(".rp-street") &&
+      word.matches(".rinks-plan__street") &&
       way.some(
         ({ x, y }) =>
           x + home.left > own.left &&

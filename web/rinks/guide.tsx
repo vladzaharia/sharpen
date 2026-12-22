@@ -21,10 +21,12 @@ import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
+import { useCover } from "./cover";
 import { ComeBy } from "./directions";
 import styles from "./guide.css?url";
 import { surveys } from "./maps/surveys";
 import type { GuideNavigation } from "./navigation";
+import old from "./old.css?url";
 import { type Panel, Panels, RinkFacts } from "./panels";
 import panels from "./panels.css?url";
 import { Plan, type PlanHandle } from "./plan";
@@ -71,7 +73,7 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
   const { id, survey, layer } = way;
   const levels = id === "iceplex";
   return (
-    <div className="rink-guide__rail" data-bare={levels || undefined}>
+    <div className="rinks-guide__rail" data-bare={levels || undefined}>
       <Slab<Layer>
         label={levels ? "Level" : "View"}
         value={layer}
@@ -88,7 +90,7 @@ function Rail({ way, onFind }: { way: RinkWay; onFind: () => void }) {
               ]
         }
       />
-      <div className="rink-guide__signs">
+      <div className="rinks-guide__signs">
         {railPlaces(id, survey.places).map((place) => {
           const on = way.chosen && way.dest === place.id;
           return (
@@ -166,6 +168,8 @@ export function Guide({
     navigation,
   });
   const wide = useFrame().pane !== null;
+  const page = useRef<HTMLDivElement>(null);
+  useCover(page, { over });
   const plan = useRef<PlanHandle>(null);
   const [full, setFull] = useState(false);
   const [opened, open] = useState<Panel>();
@@ -259,10 +263,10 @@ export function Guide({
   const services = tall && goto === "place" && dest === "desk";
   const there = (lines: string[], note?: string) => (
     <div
-      className="rink-guide__way"
+      className="rinks-guide__way"
       data-turns={tall && (goto === "game" || services) ? "later" : undefined}
     >
-      <div className="rink-guide__goto">
+      <div className="rinks-guide__goto">
         <Poster lines={lines} cap={0.13} width={wide ? 0.96 : 0.5} />
         {walkable && (
           <Button variant="ink" size="big" onClick={steps.start}>
@@ -279,7 +283,7 @@ export function Guide({
         />
       )}
       <Steps steps={steps} tips={way.way.tips} />
-      {note && <p className="rink-guide__confirm">{note}</p>}
+      {note && <p className="rinks-guide__confirm">{note}</p>}
       <Actions>
         {goto === "game" && gettingHere}
         {goto === "place" && other && (
@@ -334,7 +338,7 @@ export function Guide({
         fact: sheets(guide),
       }}
     >
-      <div className="rink-guide__goto">
+      <div className="rinks-guide__goto">
         <Poster lines={words.poster} cap={0.1} width={0.5} />
         <Button variant="ink" size="big" onClick={() => open("directions")}>
           Directions
@@ -342,7 +346,7 @@ export function Guide({
       </div>
       {!wide && (
         <>
-          <div className="rink-guide__facts">
+          <div className="rinks-guide__facts">
             <button type="button" onClick={() => way.pick("roomArea")}>
               <RinkSign name="screen" />
               <span>{words.check}</span>
@@ -388,7 +392,7 @@ export function Guide({
         fact: !tall ? (
           game.time && <Clock {...game.time} />
         ) : (
-          <span className="rink-guide__when">
+          <span className="rinks-guide__when">
             {game.time && <Clock {...game.time} />}
             <small>{game.when}</small>
           </span>
@@ -411,7 +415,7 @@ export function Guide({
           name: tripLine(site, mode, door.name),
         }}
       >
-        <div className="rink-guide__goto">
+        <div className="rinks-guide__goto">
           <Poster lines={halves(trip.name)} cap={0.1} width={0.5} />
           <Button
             variant="ink"
@@ -427,7 +431,7 @@ export function Guide({
             sign: <RinkSign name={factSign(text)} />,
           }))}
         />
-        <div className="rink-guide__by">
+        <div className="rinks-guide__by">
           <ComeBy mode={mode} choose={way.choose} />
           <Actions>
             <Action
@@ -467,7 +471,7 @@ export function Guide({
             fact: `By ${doorName(survey.places[survey.doors[1] ?? ""]?.name ?? "")}`,
           }}
         >
-          <div className="rink-guide__goto">
+          <div className="rinks-guide__goto">
             <Poster lines={["Upstairs"]} cap={0.11} width={0.54} />
             <Button variant="ink" size="big" onClick={() => way.pick("lift")}>
               Take me up
@@ -533,18 +537,21 @@ export function Guide({
   );
   return (
     <div
-      className={over ? "rink-guide rink-guide--over" : "rink-guide"}
+      ref={page}
+      className={over ? "rinks-guide rinks-guide--over" : "rinks-guide"}
       data-view={way.scene.kind}
       data-block={current}
       data-full={full || undefined}
       data-tall={tall || undefined}
     >
       <Styles href={styles} />
+      <Styles href={old} />
       <Styles href={panels} />
       <h1 className="sr-only">
         {game ? `${game.title}, ${guide.name}` : guide.name}
       </h1>
-      <section className="rink-guide__plan" aria-label="Plan">
+      <section className="rinks-guide__plan" aria-label="Plan">
+        <div className="rinks-guide__land" data-paint="black" />
         <Plan
           ref={plan}
           scene={{
@@ -562,7 +569,7 @@ export function Guide({
           <Rail way={way} onFind={() => open("find")} />
         )}
       </section>
-      <div className="rink-guide__blocks">
+      <div className="rinks-guide__blocks">
         <Stack label={guide.name} open={current} onOpen={openBlock}>
           {blocks}
         </Stack>
