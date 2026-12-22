@@ -48,7 +48,7 @@ type DutyOp = {
   expectedVersion?: number | null;
 };
 
-const dutyName = (duty: string) =>
+export const dutyName = (duty: string) =>
   DUTY_NAMES[duty as keyof typeof DUTY_NAMES] ?? duty;
 const byName = (a: Seat, b: Seat) => a.name.localeCompare(b.name);
 
@@ -109,6 +109,88 @@ export function useDutyQueue(session: QueueSession) {
 }
 
 /**
+ * A game's duties, each with who has it here and now. A Set goes through the offline queue (its own list, since the
+ * game screen's queue posts elsewhere) and shows at once; the answer, or a fresh read, is what stays.
+ */
+export function useDuties({
+  guild,
+  team,
+  gameId,
+  people,
+}: {
+  guild: string;
+  team: string;
+  gameId: string;
+  people: readonly Person[];
+}) {
+  const read = useQuery({
+    queryKey: dutyKey(guild, team, gameId),
+    queryFn: ({ signal }) =>
+      get<Read>("/api/gameday/bench/duties", {
+        guild,
+        values: { team, game: gameId },
+        signal,
+      }),
+    refetchOnMount: "always",
+    retry: retryRead,
+  });
+  const { duties: offline } = useRallyQueues();
+
+  // What waits to be sent: the newest per duty, so a Set shows at once.
+  const waiting = useMemo(() => {
+    const held = new Map<string, string | null>();
+    for (const op of offline.ops) {
+      const payload = op.payload as DutyOp;
+      if (payload.team === team && payload.game === gameId)
+        held.set(
+          payload.duty,
+          payload.action === "clear-duty" ? null : payload.personId,
+        );
+    }
+    return held;
+  }, [offline.ops, gameId, team]);
+
+  const eligible = read.data?.eligible;
+  const held = read.data?.duties;
+  const nameOf = (id: string) =>
+    eligible?.find((seat) => seat.personId === id)?.name ??
+    people.find((person) => person.id === id)?.name ??
+    "";
+  return {
+    read,
+    eligible: eligible ?? [],
+    nameOf,
+    duties: useMemo(
+      () =>
+        held?.map((duty) => ({
+          ...duty,
+          pending: waiting.has(duty.duty),
+          holder: waiting.has(duty.duty)
+            ? (waiting.get(duty.duty) ?? null)
+            : (duty.holder?.personId ?? null),
+        })),
+      [held, waiting],
+    ),
+    send(
+      duty: Pick<Duty, "duty" | "version">,
+      personId: string | null,
+    ): Promise<unknown> {
+      return offline.queue
+        .enqueue({
+          action: personId ? "set-duty" : "clear-duty",
+          team,
+          game: gameId,
+          duty: duty.duty,
+          personId,
+          // A change of mine that still waits has a version I cannot know yet; the server settles that order.
+          ...(waiting.has(duty.duty) ? {} : { expectedVersion: duty.version }),
+        } satisfies DutyOp)
+        .then(() => offline.queue.replay());
+    },
+  };
+}
+
+/**
  * A game's duties on Home: each one with who has it, and Set to give it to a player who is in.
  * A Set goes through the offline queue (its own list, since the game screen's queue posts elsewhere) and shows
  * at once, marked as saving until the server answers; the answer, or a fresh read, is what stays.
@@ -129,34 +211,13 @@ export function DutiesPanel({
   beforeStart: boolean;
   people: Person[];
 }) {
-  const key = dutyKey(guild, team, gameId);
-  const read = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) =>
-      get<Read>("/api/gameday/bench/duties", {
-        guild,
-        values: { team, game: gameId },
-        signal,
-      }),
-    refetchOnMount: "always",
-    retry: retryRead,
+  const { read, duties, eligible, nameOf, send } = useDuties({
+    guild,
+    team,
+    gameId,
+    people,
   });
   const [choosing, setChoosing] = useState<string | null>(null);
-  const { duties: offline } = useRallyQueues();
-
-  // What waits to be sent: the newest per duty, so a Set shows at once.
-  const waiting = useMemo(() => {
-    const held = new Map<string, string | null>();
-    for (const op of offline.ops) {
-      const payload = op.payload as DutyOp;
-      if (payload.team === team && payload.game === gameId)
-        held.set(
-          payload.duty,
-          payload.action === "clear-duty" ? null : payload.personId,
-        );
-    }
-    return held;
-  }, [offline.ops, gameId, team]);
 
   const numbers = useMemo(
     () => new Map(people.map((person) => [person.id, person.number])),
@@ -186,31 +247,11 @@ export function DutiesPanel({
       </section>
     );
   }
-  const data = read.data;
-  if (!data) return count ? <Holding count={count} /> : null;
-  if (!data.duties.length) return null;
-  const { duties, eligible } = data;
-  const names = new Map(eligible.map((seat) => [seat.personId, seat.name]));
-  const nameOf = (id: string) =>
-    names.get(id) ?? people.find((person) => person.id === id)?.name ?? "";
+  if (!duties) return count ? <Holding count={count} /> : null;
+  if (!duties.length) return null;
   const picking =
     beforeStart &&
     duties.find((duty) => duty.mayEdit && duty.duty === choosing);
-
-  const send = (duty: Duty, personId: string | null) => {
-    setChoosing(null);
-    void offline.queue
-      .enqueue({
-        action: personId ? "set-duty" : "clear-duty",
-        team,
-        game: gameId,
-        duty: duty.duty,
-        personId,
-        // A change of mine that still waits has a version I cannot know yet; the server settles that order.
-        ...(waiting.has(duty.duty) ? {} : { expectedVersion: duty.version }),
-      } satisfies DutyOp)
-      .then(() => offline.queue.replay());
-  };
 
   return (
     <>
@@ -223,10 +264,7 @@ export function DutiesPanel({
         </header>
         <ul className="gd-duty-rows">
           {duties.map((duty) => {
-            const pending = waiting.has(duty.duty);
-            const holder = pending
-              ? (waiting.get(duty.duty) ?? null)
-              : (duty.holder?.personId ?? null);
+            const { pending, holder } = duty;
             return (
               <li
                 key={duty.duty}
@@ -272,12 +310,11 @@ export function DutiesPanel({
           title={dutyName(picking.duty)}
           seats={eligible}
           numbers={numbers}
-          holder={
-            waiting.has(picking.duty)
-              ? (waiting.get(picking.duty) ?? null)
-              : (picking.holder?.personId ?? null)
-          }
-          onChoose={(personId) => send(picking, personId)}
+          holder={picking.holder}
+          onChoose={(personId) => {
+            setChoosing(null);
+            void send(picking, personId);
+          }}
           onClose={() => setChoosing(null)}
         />
       )}

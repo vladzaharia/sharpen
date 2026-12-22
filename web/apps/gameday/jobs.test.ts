@@ -1,0 +1,216 @@
+import { describe, expect, it } from "vitest";
+import { nextJobs } from "../../../src/shell/jobs";
+import {
+  type DayGame,
+  type DayRead,
+  goalieMissing,
+  rallyJobs,
+  skatersIn,
+  type Upcoming,
+} from "./jobs";
+
+const START = 1_800_000_000;
+const seat = (slot: string, personId: string | null) => ({ slot, personId });
+const person = (id: string, name: string) => ({ id, name, number: "9" });
+
+const game = (over: Partial<Record<keyof DayGame, unknown>> = {}) =>
+  ({
+    id: "g1",
+    teamId: "t1",
+    startsAt: START,
+    endsAt: START + 4500,
+    lineupEnabled: true,
+    roster: {
+      state: "published",
+      slots: [
+        seat("G1", "gil"),
+        seat("L1C", "you"),
+        seat("L1W1", "sam"),
+        seat("P1L", "nik"),
+      ],
+      published: { slots: [] },
+    },
+    people: [
+      person("gil", "Gil"),
+      person("pat", "Pat"),
+      person("moe", "Moe"),
+      person("dee", "Dee"),
+    ],
+    answers: [],
+    alerts: [],
+    watch: [],
+    eligibility: null,
+    standing: {
+      in: 10,
+      noReply: 0,
+      lineup: "published",
+      hasGoalie: true,
+      nudge: { count: 0, people: [] },
+      duties: 0,
+    },
+    ...over,
+  }) as unknown as DayGame;
+
+const emptyNet = {
+  roster: {
+    state: "published",
+    slots: [seat("G1", null), seat("L1C", "you")],
+    published: { slots: [] },
+  },
+};
+const asked = (...names: string[]) => ({
+  in: 10,
+  noReply: names.length,
+  lineup: "published",
+  hasGoalie: true,
+  nudge: {
+    count: names.length,
+    people: names.map((name) => person(name, name)),
+  },
+  duties: 0,
+});
+const sub = (personId: string, kind: string) => ({
+  personId,
+  status: "in",
+  sub: { kind },
+});
+
+const read = (over: Partial<DayRead> = {}): DayRead => ({
+  now: START - 38 * 60,
+  step: "lineup",
+  today: game(),
+  upcoming: [],
+  played: [],
+  minDressed: 7,
+  duties: [],
+  roll: { here: 0, total: 11, missing: 11 },
+  replied: new Set(),
+  ...over,
+});
+const ids = (over: Partial<DayRead>) =>
+  nextJobs(rallyJobs(read(over)), {}, (START - 38 * 60) * 1000).map(
+    ({ id }) => id,
+  );
+
+describe("what a Captain does next", () => {
+  it("puts the empty net above everything else", () => {
+    expect(
+      ids({
+        today: game({
+          ...emptyNet,
+          standing: asked("pat"),
+          watch: [{ name: "Rae", games: 10, goals: 9, assists: 4 }],
+        }),
+        step: "roll",
+        duties: [
+          { duty: "beer", holder: "sam", mayEdit: true, pending: false },
+          { duty: "water", holder: null, mayEdit: true, pending: false },
+        ],
+        upcoming: [{ id: "g2", startsAt: START + 604_800 } as Upcoming],
+      }),
+    ).toEqual([
+      "goalie:g1",
+      "reply:g1",
+      "duty:g1:water",
+      "watch:g1",
+      "roll:g1",
+      "week:g2",
+    ]);
+  });
+
+  it("asks for the lineup once a goalie said yes", () => {
+    const today = game({ ...emptyNet, answers: [sub("dee", "goalie")] });
+    expect(goalieMissing(today)).toBe(false);
+    expect(ids({ today })).toEqual(["accepted:g1:dee", "ready:g1"]);
+  });
+
+  it("reads the goalie from the replies where there is no lineup", () => {
+    const off = { lineupEnabled: false, roster: null };
+    expect(goalieMissing(game({ ...off, fallbackGoalies: [] }))).toBe(true);
+    expect(goalieMissing(game({ ...off, fallbackGoalies: ["gil"] }))).toBe(
+      false,
+    );
+  });
+
+  it("says late outs with the goalie, or on their own", () => {
+    const alerts = [
+      { kind: "late-out", personId: "moe", slot: "L1W2" },
+      { kind: "late-out", personId: "dee", slot: "P1R" },
+    ];
+    const [first, ...others] = rallyJobs(
+      read({ today: game({ ...emptyNet, alerts }) }),
+    );
+    expect(first).toMatchObject({
+      kind: "goalie",
+      trouble: { out: ["Moe", "Dee"], short: null },
+    });
+    expect(others.some(({ kind }) => kind === "trouble")).toBe(false);
+    expect(ids({ today: game({ alerts }) })[0]).toBe("trouble:g1");
+  });
+
+  it("counts who is short from the rulebook, else from the team", () => {
+    const short = (over: object) =>
+      rallyJobs(read({ today: game(over) })).find(
+        ({ kind }) => kind === "trouble",
+      );
+    expect(
+      short({ eligibility: { belowStart: { count: 5, minimum: 7 } } }),
+    ).toMatchObject({ trouble: { short: { count: 5, minimum: 7 } } });
+    expect(
+      short({
+        alerts: [{ kind: "below-min" }],
+        standing: { ...asked(), in: 4 },
+      }),
+    ).toMatchObject({ trouble: { short: { count: 4, minimum: 7 } } });
+    expect(short({})).toBeUndefined();
+  });
+
+  it("gives way as soon as an answer is marked", () => {
+    const today = game({ standing: asked("pat") });
+    expect(ids({ today })[0]).toBe("reply:g1");
+    expect(ids({ today, replied: new Set(["pat"]) })).toEqual(["ready:g1"]);
+  });
+
+  it("offers no duty that somebody has or that the person may not give", () => {
+    const duty = { duty: "water", holder: null, mayEdit: true, pending: false };
+    expect(ids({ duties: [{ ...duty, mayEdit: false }] })).toEqual([
+      "ready:g1",
+    ]);
+    expect(
+      ids({ duties: [{ ...duty, holder: "sam", pending: true }] }),
+    ).toEqual(["ready:g1"]);
+  });
+
+  it("is ready when everybody is marked", () => {
+    const roll = { here: 11, total: 11, missing: 0 };
+    expect(ids({ step: "roll" })).toEqual(["roll:g1"]);
+    expect(ids({ step: "roll", roll })).toEqual(["ready:g1"]);
+  });
+
+  it("keeps only the roll call once the puck has dropped", () => {
+    expect(
+      ids({
+        now: START + 60,
+        step: "roll",
+        today: game({ ...emptyNet, standing: asked("pat") }),
+      }),
+    ).toEqual(["roll:g1"]);
+  });
+
+  it("closes a game until its wrap-up is written", () => {
+    const over = { now: START + 9000, step: "after" as const };
+    expect(ids(over)).toEqual(["wrap:g1"]);
+    expect(
+      ids({
+        ...over,
+        played: [{ id: "g1", wrapUp: false }] as unknown as DayRead["played"],
+      }),
+    ).toEqual([]);
+  });
+
+  it("counts skaters who are not out, and none without a lineup", () => {
+    const answers = [{ personId: "sam", status: "out" }];
+    expect(skatersIn(game({ answers }))).toEqual({ forwards: 1, defenders: 1 });
+    expect(skatersIn(game({ lineupEnabled: false }))).toBeNull();
+  });
+});

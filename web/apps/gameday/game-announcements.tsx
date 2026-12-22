@@ -45,7 +45,7 @@ export function GameContext({ game }: { game: Game }) {
   );
 }
 
-function Composer({
+export function Composer({
   game,
   now,
   change,

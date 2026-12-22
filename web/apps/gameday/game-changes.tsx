@@ -2,13 +2,14 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { ArrowRight, Goal, TriangleAlert } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { findWho, NO_GOALIE } from "../../../src/copy";
-import { sameSpot, slotKind, slotTitle } from "../../../src/team/lineup-slots";
+import { slotTitle } from "../../../src/team/lineup-slots";
 import { useChangeMotion } from "../../brand";
 import { serverNowMs } from "../../session-clock";
 import { Button, Pending, Sheet } from "../../ui";
 import { scopedSearch } from "../../workspace";
 import type { ScreenProps } from "./frame";
 import { gameLink } from "./game-links";
+import { goalieMissing, openGoal, placementChanges } from "./jobs";
 import { moveOp } from "./lineup-model";
 import type { Game } from "./ops";
 import { askingNow, askWindow, useAskClock } from "./sub-parts";
@@ -19,27 +20,6 @@ const FindSubPanel = lazy(() =>
     default: FindSubPanel,
   })),
 );
-
-/** A person saying yes and a captain publishing their place are separate decisions. */
-export function placementChanges(
-  game: Pick<Game, "roster" | "answers" | "people" | "lineupEnabled">,
-) {
-  if (game.lineupEnabled === false) return [];
-  const roster = game.roster;
-  return game.answers.flatMap(({ sub, personId, status }) => {
-    if (!sub || status !== "in") return [];
-    const slot = roster?.slots.find((s) => s.personId === personId)?.slot;
-    const name = game.people.find((person) => person.id === personId)?.name;
-    if (!name || (slot && slotKind(slot) === "scratch")) return [];
-    const unplaced = !slot || slotKind(slot) === "unplaced";
-    const staged =
-      roster?.state === "published" &&
-      !roster.published?.slots.some(
-        (s) => s.personId === personId && sameSpot(s.slot, slot),
-      );
-    return unplaced || staged ? [{ kind: sub.kind, name, slot, unplaced }] : [];
-  });
-}
 
 function Decision({
   title,
@@ -181,14 +161,10 @@ export function GameChanges({ props }: { props: ScreenProps }) {
   const { game, guild, online, ops, conflicts, send } = props;
   const { beforeStart, lineupOpen } = props.time;
   const [asking, setAsking] = useState(false);
-  const slots = game.roster?.slots ?? [];
-  const open = slots.find((s) => slotKind(s.slot) === "goal" && !s.personId);
+  const open = openGoal(game);
   const goalie = game.alerts.find((a) => a.kind === "goalie-out");
   const placements = placementChanges(game);
-  const needsGoalie =
-    (game.lineupEnabled === false && game.fallbackGoalies
-      ? game.fallbackGoalies.length === 0
-      : open || goalie) && !placements.some((sub) => sub.kind === "goalie");
+  const needsGoalie = goalieMissing(game);
   const previous = open?.vacatedBy ?? goalie?.personId;
   const scratches = game.alerts.filter(
     (a) => a.kind === "late-out" && !a.slot?.startsWith("G"),

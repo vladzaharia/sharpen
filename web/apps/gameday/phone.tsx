@@ -25,7 +25,7 @@ export function shownPhone(phone: string) {
   return us ? `(${us[1]}) ${us[2]}-${us[3]}` : phone;
 }
 
-function useContact(guild: string, team: string, person: string) {
+export function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
   useEffect(() => {
     const controller = new AbortController();
