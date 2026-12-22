@@ -382,7 +382,8 @@ async function agenda(browser, origin, output, width) {
   await assertTouchLink(guides);
   await guides.click();
   const directory = page.locator(".rinks-guide");
-  await directory.getByRole("list", { name: "Rinks" }).waitFor();
+  // At a wide width the list stands in the pane beside the map.
+  await page.getByRole("list", { name: "Rinks" }).waitFor();
   assert.equal(query(page).get("venue"), "seattle");
   await page.goBack();
   await directory.waitFor({ state: "hidden" });
