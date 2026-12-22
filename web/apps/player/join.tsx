@@ -35,7 +35,7 @@ import { useHome } from "./next/context";
 import { ACTION, inAction } from "./next/parts";
 import { useNeedsSignal } from "./next/signal";
 import { RegisterDialog } from "./register-sheet";
-import { playerSearch, roleName, useProfileWrite } from "./shared";
+import { clubSearch, roleName, useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
 
 const JOB = [{ id: "join", kind: "join" as const, place: "next", rank: 0 }];
@@ -144,7 +144,7 @@ function Teamless({
   const { isBusy, write } = useProfileWrite();
   const noSignal = useNeedsSignal("Your request needs a signal");
   const listed = me ? profileTeams(me) : teams;
-  const search = playerSearch(scope.guild);
+  const search = clubSearch(scope.guild);
   const ice = moduleOn(scope, "stick-puck");
   return (
     <>
@@ -215,7 +215,7 @@ function CalendarLink() {
     <Link
       className={ACTION}
       to={playerPaths.schedule}
-      search={playerSearch(guild)}
+      search={clubSearch(guild)}
     >
       {inAction(<CalendarDays aria-hidden />, "Calendar")}
     </Link>

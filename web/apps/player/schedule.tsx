@@ -52,7 +52,7 @@ import { PlayerPage } from "./app";
 import { CalendarGame } from "./calendar-game";
 import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
 import { ALL_TEAMS } from "./preferred-team";
-import { GameClock, PlayerLoading, playerSearch } from "./shared";
+import { clubSearch, GameClock, PlayerLoading } from "./shared";
 
 const BagPage = lazy(() => import("../device/bag"));
 
@@ -378,7 +378,7 @@ function PersonalAgenda({
             ref={more}
             className="button button--quiet player-more-link"
             to={playerPaths.schedule}
-            search={playerSearch(guild)}
+            search={clubSearch(guild)}
           >
             Calendar <ChevronRight size={17} aria-hidden />
           </Link>

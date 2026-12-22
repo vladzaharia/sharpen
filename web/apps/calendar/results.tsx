@@ -28,11 +28,12 @@ import { GameDetailsLink } from "../player/game-link";
 import { crestOf } from "../player/next/parts";
 import { isPractice, nameOf, teamPaint } from "../player/next/words";
 import {
+  clubSearch,
   dateShort,
   myLineWords,
   NoShowBadge,
-  playerSearch,
 } from "../player/shared";
+import { calendarDay } from "./dates";
 import { ComingRow } from "./pane";
 import { marginsOf, READ_AT_ONCE, recordOf, runWords } from "./record";
 
@@ -227,7 +228,10 @@ export function ComingGames({
                 open={
                   <Link
                     to={playerPaths.schedule}
-                    search={{ ...playerSearch(guild), replyGame: game.id }}
+                    search={clubSearch(guild, {
+                      day: calendarDay(game.startsAt, game.timeZone),
+                      replyGame: game.id,
+                    })}
                   />
                 }
               />

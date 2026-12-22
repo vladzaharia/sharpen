@@ -1,3 +1,4 @@
+import { embedded } from "../../../client";
 import { useWorkspace } from "../../../workspace";
 import { finalLine } from "../next/words";
 import { SharePane } from "../share-pane";
@@ -17,7 +18,7 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
         facts={facts}
         list={sharedOf(facts)}
         words={sharedWords(finalLine(data.game), facts)}
-        url={gameUrl(location.origin, location.pathname, guild)}
+        url={gameUrl(new URL(location.href), guild, embedded)}
         onClose={onClose}
       />
     )

@@ -32,10 +32,10 @@ import { GameDetailsLink } from "../game-link";
 import type { GameJob } from "../jobs";
 import {
   clock,
+  clubSearch,
   NoShowBadge,
   opponentTeam,
   ownTeam,
-  playerSearch,
 } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import { ComingUp, LastGame, MyLine, NightPane } from "./night";
@@ -96,7 +96,7 @@ export function LiveBody({ job }: { job: GameJob }) {
       />
       <Foot className="stride-next__foot">
         {leads ? (
-          <Link className={big} to="/apps/gameday" search={playerSearch(guild)}>
+          <Link className={big} to="/apps/gameday" search={clubSearch(guild)}>
             {APP_NAMES.gameday}
           </Link>
         ) : (
@@ -233,10 +233,7 @@ export function FinalBody({ job }: { job: GameJob }) {
             <Link
               className={ACTION}
               to={playerPaths.games}
-              search={(current) => ({
-                ...playerSearch(guild)(current),
-                segment: "results",
-              })}
+              search={clubSearch(guild, { segment: "results" })}
             >
               {inAction(<Trophy aria-hidden />, "Results")}
             </Link>
@@ -244,7 +241,7 @@ export function FinalBody({ job }: { job: GameJob }) {
           <Link
             className={ACTION}
             to={playerPaths.schedule}
-            search={playerSearch(guild)}
+            search={clubSearch(guild)}
           >
             {inAction(<CalendarDays aria-hidden />, "Calendar")}
           </Link>
@@ -288,8 +285,6 @@ function PlainTime({ at, zone }: { at: number; zone: string }) {
     </>
   );
 }
-
-type Side = { id: string; name: string; at: number; out: string };
 
 export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
   const {

@@ -6,7 +6,7 @@ import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useWorkspace } from "../../workspace";
 import { gamesQuery, type MyTeam } from "./api";
-import { playerSearch } from "./shared";
+import { clubSearch } from "./shared";
 
 export type Mate = {
   personId: string;
@@ -94,10 +94,7 @@ export function TeamRail({
               <Link
                 to={mate.mine ? playerPaths.profile : playerPaths.person}
                 params={mate.mine ? {} : { personId: mate.personId }}
-                search={{
-                  ...playerSearch(guild),
-                  ...(team && { team: team.id }),
-                }}
+                search={clubSearch(guild, { ...(team && { team: team.id }) })}
                 data-me={mate.mine || undefined}
               >
                 <Sweater

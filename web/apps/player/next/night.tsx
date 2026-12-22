@@ -42,12 +42,12 @@ import { ROW, TIMED } from "../rows";
 import {
   ANSWER_WORDS,
   clock,
+  clubSearch,
   dateShort,
   finalScore,
   myLineWords,
   opponentTeam,
   ownTeam,
-  playerSearch,
 } from "../shared";
 import { useHome } from "./context";
 import { MyCrease } from "./crease";
@@ -208,7 +208,7 @@ function Times({ game }: { game: PlayerGameRow }) {
 function Ways() {
   const { tripOf, data } = useHome();
   const scope = useWorkspace();
-  const search = playerSearch(scope.guild);
+  const search = clubSearch(scope.guild);
   const phone = !!data.hero && !!tripOf(data.hero.game);
   return (
     <>
@@ -333,7 +333,7 @@ export function Replies({
                         <Link
                           to={playerPaths.person}
                           params={{ personId: row.personId }}
-                          search={playerSearch(guild)}
+                          search={clubSearch(guild)}
                         />
                       }
                     />
@@ -376,7 +376,7 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
         <Link
           className={buttonClass({ variant: "quiet" })}
           to={playerPaths.schedule}
-          search={playerSearch(guild)}
+          search={clubSearch(guild)}
         >
           Calendar
         </Link>

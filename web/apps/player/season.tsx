@@ -33,7 +33,7 @@ import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
 import { ShareSeason } from "./season-share";
 import { PickTask, RecordTask } from "./season-tasks";
 import { TeamRail, useMates } from "./season-team";
-import { playerSearch, useNow } from "./shared";
+import { clubSearch, useNow } from "./shared";
 import { SuspendedStrip, useSuspension } from "./suspension";
 
 const refused = (error: unknown) =>
@@ -372,7 +372,7 @@ function None({
 }) {
   const { guild, go } = useSeasonPlace();
   const now = useNow(person.serverClock);
-  const search = playerSearch(guild);
+  const search = clubSearch(guild);
   const next = person.nextGame;
   const calendar = (words: string, primary = true) => (
     <Link

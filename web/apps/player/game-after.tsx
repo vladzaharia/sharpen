@@ -38,11 +38,11 @@ import { ToResults } from "./game-before";
 import before from "./game-before.css?url";
 import { scoreOf, teamPaint } from "./next/words";
 import {
+  clubSearch,
   dateShort,
   myLineWords,
   opponentTeam,
   ownTeam,
-  playerSearch,
   plural,
 } from "./shared";
 
@@ -241,7 +241,7 @@ function Everybody({ played }: { played: Played }) {
         <Link
           to={playerPaths.person}
           params={{ personId: row.personId }}
-          search={playerSearch(guild)}
+          search={clubSearch(guild)}
         >
           {row.name}
         </Link>

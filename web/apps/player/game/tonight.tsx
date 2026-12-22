@@ -3,6 +3,7 @@ import {
   Clock3,
   DoorOpen,
   Ellipsis,
+  Hourglass,
   MapPin,
   Shirt,
   SquarePen,
@@ -28,6 +29,7 @@ import {
 } from "../../../../src/copy";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { usePageDetail } from "../../../use-page-search";
+import { untilWords } from "../../calendar/dates";
 import { TripClash } from "../../device/phone";
 import { AlertReply } from "../../device/reply";
 import { useDropOut } from "../drop-out";
@@ -35,7 +37,6 @@ import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
 import { Away, DirectionsAction } from "../next/parts";
-import { useNeedsSignal } from "../next/signal";
 import { isPractice } from "../next/words";
 import {
   clock,
@@ -87,6 +88,14 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
           },
         ]
       : []),
+    ...(game.state === "cancelled" || game.state === "postponed"
+      ? []
+      : [
+          {
+            icon: Hourglass,
+            text: untilWords(game.startsAt, game.endsAt, game.timeZone),
+          },
+        ]),
     ...(room
       ? [{ icon: DoorOpen, text: press(room.label || "Locker room", "room") }]
       : // The schedule's room, where nobody can report another one.

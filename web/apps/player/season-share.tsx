@@ -6,7 +6,7 @@ import { scoreOf } from "./next/words";
 import { useSteps } from "./season-best";
 import { bestAt, figureOf, type SeasonGame } from "./season-log";
 import { SharePane } from "./share-pane";
-import { dateShort, ownTeam, playerSearch } from "./shared";
+import { clubSearch, dateShort, ownTeam } from "./shared";
 
 /** As many games as the picture has room for. */
 const SHOWN = 11;
@@ -46,7 +46,7 @@ export function ShareSeason({
   const { href } = router.buildLocation({
     to: playerPaths.person,
     params: { personId: person.personId },
-    search: playerSearch(guild),
+    search: clubSearch(guild),
   });
   return (
     <SharePane

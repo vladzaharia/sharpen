@@ -8,11 +8,11 @@ import { useWorkspace } from "../../workspace";
 import { CalendarTime } from "../calendar/row";
 import type { PlayerGameRow, PlayerGames } from "./api";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
-import { ALL_TEAMS } from "./preferred-team";
 import {
   AnswerBlock,
   addDays,
   clock,
+  clubSearch,
   DutyLine,
   dateShort,
   dayKey,
@@ -24,7 +24,6 @@ import {
   opponentTeam,
   ownTeam,
   PlayerEmpty,
-  playerSearch,
   previousTime,
   Reconfirm,
   TimeChangedBadge,
@@ -32,8 +31,6 @@ import {
   WaitlistLine,
   weekday,
 } from "./shared";
-
-const _ALL = ALL_TEAMS.id;
 
 /** Keep the game link and its controls separate keyboard targets. */
 function GameItem({
@@ -172,7 +169,7 @@ export function Upcoming({ data }: { data: PlayerGames }) {
           <Link
             className="button button--primary"
             to={playerPaths.schedule}
-            search={playerSearch(guild)}
+            search={clubSearch(guild)}
           >
             View calendar
           </Link>

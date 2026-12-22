@@ -44,7 +44,7 @@ import { lookOf } from "./season-look";
 import { useSeasonPlace } from "./season-read";
 import { PickTask } from "./season-tasks";
 import { type Mates, useMates } from "./season-team";
-import { dateShort, playerSearch } from "./shared";
+import { type ClubSearch, clubSearch, dateShort } from "./shared";
 
 const TITLE = "Player";
 const togetherWords = (kind: string) =>
@@ -83,7 +83,7 @@ export function PersonPage({ id }: { id: string }) {
           <div className="stride-season__stand">
             <Link
               to={playerPaths.profile}
-              search={{ ...playerSearch(guild), view: "team" }}
+              search={clubSearch(guild, { view: "team" })}
               className={buttonClass({
                 variant: "primary",
                 size: "big",
@@ -185,11 +185,10 @@ function Ready({
               )}
               <Link
                 to={playerPaths.profile}
-                search={{
-                  ...playerSearch(guild),
+                search={clubSearch(guild, {
                   view: "team",
                   ...(club && { team: club.id }),
-                }}
+                })}
               >
                 <Shirt aria-hidden />
                 {mates.mates.length ? "Played this season" : "Team"}
@@ -251,7 +250,7 @@ function Ready({
                 <Crew
                   mates={mates}
                   current={person.personId}
-                  search={{ ...playerSearch(guild), ...search }}
+                  search={clubSearch(guild, search)}
                 />
               </Foot>
             </div>
@@ -372,7 +371,7 @@ function Crew({
 }: {
   mates: Mates;
   current: string;
-  search: Record<string, string | undefined>;
+  search: ClubSearch;
 }) {
   const row = useRef<HTMLUListElement>(null);
   // Only the row moves, never the page.

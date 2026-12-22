@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
-import { Globe, MapIcon, StickyNote } from "lucide-react";
+import { Clock3, Globe, MapIcon, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Group, ListRow, RowList, Sheet } from "../../../../packages/ui/src";
+import { timingWords } from "../../../../src/copy";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { playerPaths } from "../../../routes";
 import { calendarTime } from "../../calendar/dates";
@@ -10,6 +11,7 @@ import { PlayerCoach } from "../../hone/entry";
 import { RulebookLink } from "../../rulebook-link";
 import { AfterEvent } from "../after";
 import { Duties } from "../duties";
+import { timingOf } from "../game-reply";
 import { ROW } from "../rows";
 import { currentOffer, dateShort, OfferRow } from "../shared";
 import { News } from "./news";
@@ -39,6 +41,14 @@ export function Details({
   const offer =
     active && currentOffer(data.sharpening, now) ? data.sharpening : null;
   const { visitor } = calendarTime(game);
+  const { mine } = game;
+  const timing =
+    mine && mine.status !== "out"
+      ? timingWords(
+          timingOf(mine.late, mine.leavesEarly),
+          mine.runningLate?.minutes,
+        )
+      : null;
   return (
     <Sheet
       title="Details"
@@ -47,10 +57,13 @@ export function Details({
       onClose={onClose}
     >
       <News />
-      {game.mine?.note && (
+      {(mine?.note || timing) && (
         <Group name="Your note">
           <RowList label="Your note" cells={{ lead: true }}>
-            <ListRow lead={<StickyNote aria-hidden />} name={game.mine.note} />
+            {timing && <ListRow lead={<Clock3 aria-hidden />} name={timing} />}
+            {mine?.note && (
+              <ListRow lead={<StickyNote aria-hidden />} name={mine.note} />
+            )}
           </RowList>
         </Group>
       )}

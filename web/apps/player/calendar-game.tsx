@@ -74,12 +74,12 @@ import {
   timeParts,
 } from "./next/words";
 import {
+  clubSearch,
   dutyWords,
   NoShowBadge,
   opponentTeam,
   ordinal,
   ownTeam,
-  playerSearch,
   previousTime,
   subSeat,
   useAnswerer,
@@ -205,10 +205,7 @@ function Done({ row, now }: Props) {
             <Link
               className={ACTION}
               to={playerPaths.games}
-              search={(current) => ({
-                ...playerSearch(guild)(current),
-                segment: "results",
-              })}
+              search={clubSearch(guild, { segment: "results" })}
             >
               {inAction(<Trophy aria-hidden />, "Results")}
             </Link>

@@ -32,7 +32,7 @@ import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./preferred-team";
 import { useOpenView, VIEWS } from "./season-frame";
-import { GameClock, PlayerLoading, playerSearch, plural } from "./shared";
+import { clubSearch, GameClock, PlayerLoading, plural } from "./shared";
 import { SkipGames } from "./skip-games";
 
 // Upcoming has a tab only while it is shown: the menu leads to it.
@@ -296,7 +296,7 @@ export function GamesPage() {
                 <Link
                   className={buttonClass({})}
                   to={playerPaths.schedule}
-                  search={playerSearch(guild)}
+                  search={clubSearch(guild)}
                 >
                   Calendar
                 </Link>

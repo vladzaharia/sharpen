@@ -1,6 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { originOf } from "../../../../src/hosts";
+import { CANONICAL_ORIGIN } from "../../../../src/origin";
 import type { PlayerMe } from "../api";
 import { keptResults } from "../game-search";
 import { Card } from "./card";
@@ -92,8 +94,17 @@ describe("a final", () => {
     expect(sharedWords("Beat Wolves 2–0", plain)).toBe("Beat Wolves 2–0");
   });
   it("links with the server and nothing else", () => {
-    expect(gameUrl("https://a.test", "/games/g", "123")).toBe(
+    const page = new URL("https://a.test/games/g?detail=share");
+    expect(gameUrl(page, "123", false)).toBe(
       "https://a.test/games/g?guild=123",
+    );
+  });
+  it("links to the public site from inside Discord", () => {
+    const proxied = new URL(
+      "https://1.discordsays.com/apps/player/games/g?frame_id=2",
+    );
+    expect(gameUrl(proxied, "123", true)).toBe(
+      `${originOf(CANONICAL_ORIGIN, "player")}/apps/player/games/g?guild=123`,
     );
   });
   it("leaves teammates' numbers off the picture with their names", () => {

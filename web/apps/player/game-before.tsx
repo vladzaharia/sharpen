@@ -48,9 +48,9 @@ import {
   timeParts,
 } from "./next/words";
 import {
+  clubSearch,
   dateShort,
   opponentTeam,
-  playerSearch,
   subSeat,
   useLeaveGame,
 } from "./shared";
@@ -350,7 +350,7 @@ function lastPart(last: PlayerGameRow, guild: string, now: number): Part {
             className={buttonClass({ variant: "primary", size: "big" })}
             to={playerPaths.game}
             params={{ gameId: last.id }}
-            search={playerSearch(guild)}
+            search={clubSearch(guild)}
           >
             Recap
           </Link>
@@ -422,7 +422,7 @@ export function ToResults() {
     <Link
       className={buttonClass({ variant: "primary", size: "big" })}
       to={playerPaths.schedule}
-      search={{ ...playerSearch(guild), view: "results" }}
+      search={clubSearch(guild, { view: "results" })}
     >
       <Trophy aria-hidden /> Results
     </Link>
@@ -524,7 +524,7 @@ export function ToCalendar({ main = false }: { main?: boolean }) {
         main ? buttonClass({ variant: "primary", size: "big" }) : ACTION
       }
       to={playerPaths.schedule}
-      search={playerSearch(guild)}
+      search={clubSearch(guild)}
     >
       {main && <CalendarDays aria-hidden />} Calendar
     </Link>

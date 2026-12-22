@@ -29,7 +29,7 @@ import { BestNight, hasPlus } from "./season-best";
 import { keptOf, type SeasonGame } from "./season-log";
 import {
   ANSWER_WORDS,
-  playerSearch,
+  clubSearch,
   roleName,
   useNow,
   useProfileWrite,
@@ -174,11 +174,10 @@ function Teams({ person }: { person: PlayerMe }) {
                 person.teams.some(({ id }) => id === team.id) ? (
                   <Link
                     to={playerPaths.profile}
-                    search={{
-                      ...playerSearch(guild),
+                    search={clubSearch(guild, {
                       view: "team",
                       team: team.id,
-                    }}
+                    })}
                   />
                 ) : undefined
               }
@@ -240,7 +239,7 @@ function skatesRow(person: PlayerMe) {
 
 function More({ person }: { person: PlayerMe }) {
   const scope = useWorkspace();
-  const search = playerSearch(scope.guild);
+  const search = clubSearch(scope.guild);
   const skates = skatesRow(person);
   return (
     <Group name="More">

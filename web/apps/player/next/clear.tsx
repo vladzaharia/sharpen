@@ -19,7 +19,7 @@ import { scopedSearch, useWorkspace } from "../../../workspace";
 import { calendarDay } from "../../calendar/dates";
 import { GoalNet, Stick } from "../../calendar/signs";
 import { TIMED } from "../rows";
-import { clock, dayNumber, playerSearch, weekday } from "../shared";
+import { clock, clubSearch, dayNumber, weekday } from "../shared";
 import { useHome } from "./context";
 import { Floor } from "./floor";
 import iceNear from "./ice-near.css?url";
@@ -55,7 +55,7 @@ export function FindIce({
 export function Clear() {
   const { ahead, now, data } = useHome();
   const { guild } = useWorkspace();
-  const search = playerSearch(guild);
+  const search = clubSearch(guild);
   return (
     <>
       <Facts

@@ -25,7 +25,7 @@ import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerGames } from "./api";
 import styles from "./leaders.css?url";
 import { type LeaderStat, leaderRows, tieWords } from "./leaders-rows";
-import { PlayerLoading, playerSearch, plural } from "./shared";
+import { clubSearch, PlayerLoading, plural } from "./shared";
 
 type Lines = NonNullable<PlayerGames["leaders"]>;
 type Goalie = Lines["goalies"][number];
@@ -51,7 +51,7 @@ function PersonLink({
     <Link
       to={line.mine ? playerPaths.profile : playerPaths.person}
       params={line.mine ? {} : { personId: line.personId }}
-      search={playerSearch(guild)}
+      search={clubSearch(guild)}
     >
       {children}
     </Link>

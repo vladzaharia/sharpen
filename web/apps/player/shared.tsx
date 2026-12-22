@@ -13,7 +13,7 @@ import {
   Beer,
   ChevronDown,
   ClipboardList,
-  Clock,
+  type Clock,
   Cookie,
   Disc3,
   Droplet,
@@ -33,24 +33,17 @@ import {
 } from "react";
 import {
   DUTY_NAMES,
-  dropOutOfWords,
   HOLLOW_CHANGE_PASSES,
-  LATE_CHOICES,
-  lateMinutesWords,
   matchupName,
   NO_SHOW,
   NO_THANKS,
   ON_TIME,
   OPPONENT_FALLBACK,
   passesPerBlade,
-  RUNNING_LATE,
   runningLateWords,
   STILL_IN,
-  sameDayWords,
   TIME_CHANGED,
-  UNOFFICIAL,
 } from "../../../src/copy";
-import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { HERO_FROM_HOUR } from "../../../src/player/timing";
 import {
@@ -63,7 +56,6 @@ import {
   useChangeMotion,
 } from "../../brand";
 import { type Hollow, profileQuery } from "../../client";
-import { RinkPlace } from "../../rinks/event";
 import type { Search } from "../../router";
 import {
   type ServerClock,
@@ -86,9 +78,7 @@ import { useCurrentPage } from "../../use-current-page";
 import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
-import { EventOverview, useEventOverview } from "../calendar/event-overview";
-import { CalendarRow, CalendarTime } from "../calendar/row";
-import { eventCountsWords } from "../calendar/words";
+import { CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
 import { BlockButton } from "../people-blocks";
 import { useWaiting } from "./answers";
@@ -109,9 +99,17 @@ import {
 } from "./api";
 import { GameDetailsLink, gamePlaceLink, useGameBack } from "./game-link";
 
+/** `symbol` makes TypeScript refuse a spread: a spread function adds nothing to a link. */
+export type ClubSearch = ((current: Search) => Search) & symbol;
+
 /** Retain only the embedded activity context and this club, never another game's filters. */
-export const playerSearch = (guild: string) => (current: Search) =>
-  scopedSearch(current, guild);
+export const clubSearch = (guild: string, extra?: Search) =>
+  ((current: Search) =>
+    scopedSearch(current, guild, extra)) as unknown as ClubSearch;
+
+/** The settings page still spreads this one. Delete it once that page uses `clubSearch`. */
+export const playerSearch: (guild: string) => (current: Search) => Search =
+  clubSearch;
 
 export function roleName(role: PlayerMe["teams"][number]["role"] | undefined) {
   if (role === "captain") return "Captain";
@@ -311,43 +309,6 @@ export function DutyIcon({ duty }: { duty: string }) {
   return <Icon className="player-duty-icon" size={20} aria-hidden />;
 }
 
-/** A clash: the other game I am In for within three hours, and the button that answers Out there. */
-export function ClashLine({ row }: { row: PlayerGameRow }) {
-  const { busy, write } = useWrite();
-  const [asking, setAsking] = useState(false);
-  const other = row.clashWith;
-  if (!other || row.state !== "scheduled") return null;
-  const out = async (confirmed = false) => {
-    await write("out-other", "answer", {
-      gameId: other.id,
-      status: "out",
-      ...(confirmed ? { confirmed: true } : {}),
-    }).then((outcome) => {
-      if (!outcome.ok && outcome.kind === "confirm") setAsking(true);
-    });
-  };
-  return (
-    <div className="player-clash">
-      <p>{sameDayWords(other.name, clock(other.startsAt, row.timeZone))}</p>
-      <Button disabled={busy !== null} onClick={() => void out()}>
-        {other.out}
-      </Button>
-      {asking ? (
-        <ConfirmDialog
-          title={dropOutOfWords(other.name)}
-          confirm="Out"
-          tone="danger"
-          onClose={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            void out(true);
-          }}
-        />
-      ) : null}
-    </div>
-  );
-}
-
 /** One duty line: its mark beside "You're on beer". */
 export function DutyLine({
   duty,
@@ -363,71 +324,6 @@ export function DutyLine({
       <DutyIcon duty={duty} />
       {dutyWords(duty)}
     </Tag>
-  );
-}
-
-/** An assigned player can pass the same duty on Home or Game details. */
-export function PlayerDuties({
-  row,
-  assignments,
-  heading = "Duties",
-  summary,
-}: {
-  row: PlayerGameRow;
-  assignments: readonly {
-    duty: string;
-    mayPass: boolean;
-    holder?: string | null;
-    mine?: boolean;
-  }[];
-  heading?: string;
-  summary?: string | null;
-}) {
-  const { busy, write } = useWrite();
-  const started = useGameStarted(row);
-  if (row.guest || !(assignments.length || summary)) return null;
-  return (
-    <section className="player-duties">
-      <header>
-        <h2>{heading}</h2>
-        {summary && <span className="player-note">{summary}</span>}
-      </header>
-      {assignments.map(({ duty, mayPass, holder, mine }) => {
-        const label = knownDuty(duty) ? DUTY_NAMES[duty] : duty;
-        return (
-          <div className="pgame-duty" key={duty}>
-            {mine === false ? (
-              <>
-                <span>{label}</span>
-                <span className="player-note">{holder || "Unassigned"}</span>
-              </>
-            ) : (
-              <DutyLine duty={duty} as="span" />
-            )}
-            {mine !== false &&
-              mayPass &&
-              row.state === "scheduled" &&
-              !started && (
-                <Button
-                  aria-label={
-                    assignments.length > 1 ? `Can’t do it, ${label}` : undefined
-                  }
-                  disabled={busy !== null}
-                  onClick={async () => {
-                    const outcome = await write(duty, "cant-do-it", {
-                      gameId: row.id,
-                      duty,
-                    });
-                    if (outcome.ok) outcome.notify(`${label} passed.`);
-                  }}
-                >
-                  Can’t do it
-                </Button>
-              )}
-          </div>
-        );
-      })}
-    </section>
   );
 }
 
@@ -796,80 +692,6 @@ export function useAnswerer(
   };
 }
 
-/** Running late: one button that says how late once set; it opens the choices, and On time takes it back. */
-export function LateControl({
-  row,
-  busy,
-  runningLate,
-  onTime,
-}: {
-  row: PlayerGameRow;
-  busy: boolean;
-  runningLate: (minutes?: number) => Promise<boolean>;
-  onTime: () => Promise<boolean>;
-}) {
-  const [choosing, setChoosing] = useState(false);
-  const minutes = row.mine?.runningLate?.minutes ?? null;
-  const set = row.mine?.runningLate != null;
-  return (
-    <>
-      <Button
-        className="player-late"
-        data-tour="player-late"
-        variant="secondary"
-        data-late={set || undefined}
-        disabled={busy}
-        aria-haspopup="dialog"
-        onClick={() => setChoosing(true)}
-      >
-        <Clock size={19} aria-hidden />
-        <span
-          className="player-late__label"
-          data-longest={runningLateWords(LATE_CHOICES.at(-1))}
-        >
-          <span>{set ? runningLateWords(minutes) : RUNNING_LATE}</span>
-        </span>
-      </Button>
-      {choosing ? (
-        <Sheet
-          title={RUNNING_LATE}
-          busy={busy}
-          onClose={() => setChoosing(false)}
-        >
-          <fieldset className="player-late__choices">
-            <legend className="sr-only">How late</legend>
-            {LATE_CHOICES.map((choice) => (
-              <Button
-                key={choice}
-                variant={set && minutes === choice ? "primary" : "secondary"}
-                aria-label={lateMinutesWords(choice)}
-                aria-pressed={set && minutes === choice}
-                disabled={busy}
-                onClick={async () => {
-                  if (await runningLate(choice)) setChoosing(false);
-                }}
-              >
-                {choice === 30 ? "30+" : choice} min
-              </Button>
-            ))}
-            {set && (
-              <Button
-                variant="ink"
-                disabled={busy}
-                onClick={async () => {
-                  if (await onTime()) setChoosing(false);
-                }}
-              >
-                {ON_TIME}
-              </Button>
-            )}
-          </fieldset>
-        </Sheet>
-      ) : null}
-    </>
-  );
-}
-
 /** Keep the selected radio focused through a save. Native disabled fieldsets
  * discard focus on the first arrow press. */
 export function GameAnswer({
@@ -1054,127 +876,6 @@ export function ReplyChoices({
   );
 }
 
-export function TeamEventRow({
-  event,
-  timeZone,
-  now,
-  origin,
-}: {
-  event: TeamEvent;
-  timeZone: string;
-  now?: number;
-  origin?: "home" | "schedule";
-}) {
-  const detail = useEventOverview(event.id);
-  // The game's own list already belongs to that game. Do not claim an
-  // event URL for a repeated row on the game page.
-  const [local, setLocal] = useState(false);
-  const show = origin ? detail.open : () => setLocal(true);
-  const dismiss = origin ? detail.close : () => setLocal(false);
-  const { value, busy, answer, counts } = useEventAnswerer(event, dismiss);
-  const words = eventCountsWords(counts);
-  const motion = useChangeMotion<HTMLSpanElement>(words || undefined, "count");
-  const zone = event.timeZone ?? timeZone;
-  const tick = useSessionClock([event], zone, useContext(GameClock));
-  const date = dateShort(event.startsAt, zone);
-  const team = event.teamName;
-  const subject = [event.title, team, date].filter(Boolean).join(", ");
-  const game = event.game?.id === event.gameId ? event.game : null;
-  const canReply = event.canAnswer && !event.cancelled && tick < event.endsAt;
-  const open = origin ? detail.selected : local && canReply;
-  // Extending an event after it closed must not bring back a dismissed sheet.
-  useEffect(() => {
-    if (!canReply) setLocal(false);
-  }, [canReply]);
-  const clock = {
-    startsAt: event.startsAt,
-    endsAt: event.endsAt,
-    timeZone: zone,
-  };
-  return (
-    <CalendarRow
-      {...clock}
-      now={now}
-      title={event.title}
-      team={team}
-      link={origin ? detail.title : undefined}
-      place={event.place}
-      placeAction={
-        event.place &&
-        eventRinkGuide(event.place) && (
-          <RinkPlace rink={event.place}>{event.place}</RinkPlace>
-        )
-      }
-      action={
-        canReply ? (
-          <ReplyButton
-            text={value ? ANSWER_WORDS[value] : "Reply"}
-            label={subject}
-            open={show}
-          />
-        ) : null
-      }
-    >
-      {event.cancelled && (
-        <span>
-          <Badge>Cancelled</Badge>
-        </span>
-      )}
-      {!event.cancelled && tick >= event.endsAt && <span>Ended</span>}
-      {event.note && <span>{event.note}</span>}
-      {game && origin && (
-        <GameDetailsLink
-          origin={origin}
-          gameId={game.id}
-          className="calendar-related"
-        >
-          {game.kind === "practice"
-            ? "Practice"
-            : game.opponent || OPPONENT_FALLBACK}
-          {` · ${dateShort(game.startsAt, game.timeZone)}`}
-          {game.status === "cancelled"
-            ? " · Cancelled"
-            : game.status === "postponed"
-              ? " · Postponed"
-              : game.startsAt !== game.linkedStartsAt
-                ? " · Time changed"
-                : null}
-        </GameDetailsLink>
-      )}
-      {words && <span ref={motion}>{words}</span>}
-      {open && (
-        <EventOverview
-          event={{ ...event, counts }}
-          team={team}
-          zone={zone}
-          now={tick}
-          busy={busy}
-          close={dismiss}
-          answer={!canReply && value ? ANSWER_WORDS[value] : undefined}
-          footer={
-            canReply && (
-              <ReplyChoices value={value} busy={busy} answer={answer} />
-            )
-          }
-          link={
-            game && origin
-              ? (contents) => (
-                  <GameDetailsLink
-                    origin={origin}
-                    gameId={game.id}
-                    className="calendar-next"
-                  >
-                    {contents}
-                  </GameDetailsLink>
-                )
-              : undefined
-          }
-        />
-      )}
-    </CalendarRow>
-  );
-}
-
 /* Badges: exceptions and outcomes only. */
 
 export const TimeChangedBadge = () => (
@@ -1197,26 +898,6 @@ export function gameStatus(
   if (row.state === "final" && row.mark) return "no-show";
   if (row.reconfirm) return "time-changed";
   return null;
-}
-
-/** The badge for `gameStatus`; nothing for a default state. */
-export function GameStatusBadge({
-  row,
-}: {
-  row: Pick<PlayerGameRow, "state" | "mark" | "reconfirm">;
-}) {
-  switch (gameStatus(row)) {
-    case "cancelled":
-      return <Badge>Cancelled</Badge>;
-    case "postponed":
-      return <Badge>Postponed</Badge>;
-    case "no-show":
-      return <NoShowBadge />;
-    case "time-changed":
-      return <TimeChangedBadge />;
-    default:
-      return null;
-  }
 }
 
 /* Rows. */
@@ -1901,30 +1582,6 @@ export const finalScore = ({ result }: PlayerGameRow) =>
     : result?.goalsFor != null && result.goalsAgainst != null
       ? `${result.goalsFor}–${result.goalsAgainst}`
       : "Final";
-
-export function GameResult({ row }: { row: PlayerGameRow }) {
-  const result = row.result;
-  const score = useChangeMotion<HTMLSpanElement>(
-    result?.score ?? undefined,
-    "count",
-  );
-  const gf = result?.goalsFor;
-  const ga = result?.goalsAgainst;
-  const outcome =
-    gf == null || ga == null || gf === ga ? "" : gf > ga ? "win" : "loss";
-  return (
-    <span
-      ref={score}
-      className={`player-result ${outcome ? `player-result--${outcome}` : ""}`}
-    >
-      {row.kind === "practice"
-        ? "Ended"
-        : result?.score ||
-          (result?.forfeit ? "Forfeit" : "Final · No score reported")}
-      {result?.unofficial && ` · ${UNOFFICIAL}`}
-    </span>
-  );
-}
 
 /* Loading holds the room the page will fill, so nothing jumps. */
 

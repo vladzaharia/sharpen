@@ -23,7 +23,7 @@ import { GameDetailsLink } from "../player/game-link";
 import { ACTION, DirectionsAction, inAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
-import { ANSWER_WORDS, playerSearch, useEventAnswerer } from "../player/shared";
+import { ANSWER_WORDS, clubSearch, useEventAnswerer } from "../player/shared";
 import { untilWords } from "./dates";
 import { hereFact } from "./here";
 import type { DayLook } from "./model";
@@ -200,7 +200,7 @@ export function SharpeningDay({
             wide: true,
           })}
           to={playerPaths.sharpening}
-          search={playerSearch(guild)}
+          search={clubSearch(guild)}
         >
           Details
         </Link>

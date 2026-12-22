@@ -25,7 +25,7 @@ import { calendarPlan } from "../device/plans";
 import { type IceSession, sharpeningQuery } from "../player/api";
 import { usePlayerIdentity } from "../player/app";
 import { dayWord, timeParts } from "../player/next/words";
-import { clock, playerSearch, plural } from "../player/shared";
+import { clock, clubSearch, plural } from "../player/shared";
 import { cycleOf, dueWords } from "../player/skates/cycle";
 import { useSkateLog } from "../player/skates/use-skate-log";
 import { calendarDay } from "./dates";
@@ -253,7 +253,7 @@ function Skates({
             )
           }
           open={
-            <Link to={playerPaths.sharpening} search={playerSearch(guild)}>
+            <Link to={playerPaths.sharpening} search={clubSearch(guild)}>
               {null}
             </Link>
           }

@@ -17,7 +17,7 @@ import type { WhosIn } from "../../../../src/team/whos-in";
 import { playerPaths } from "../../../routes";
 import { useWorkspace } from "../../../workspace";
 import { ROW } from "../rows";
-import { ordinal, playerSearch, plural } from "../shared";
+import { clubSearch, ordinal, plural } from "../shared";
 import { Named } from "./named";
 import { useView } from "./view";
 import { replyGroups } from "./words";
@@ -129,7 +129,7 @@ export function Who({ onClose }: { onClose(): void }) {
                     <Link
                       to={playerPaths.person}
                       params={{ personId: row.personId }}
-                      search={playerSearch(guild)}
+                      search={clubSearch(guild)}
                     />
                   }
                 />

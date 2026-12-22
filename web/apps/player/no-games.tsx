@@ -8,7 +8,7 @@ import { meQuery, type PlayerHome } from "./api";
 import { Claims } from "./claim";
 import { PlayerTeams } from "./profile-teams";
 import { RegisterDialog } from "./register-sheet";
-import { PlayerLoading, playerSearch } from "./shared";
+import { clubSearch, PlayerLoading } from "./shared";
 import { profileTeams } from "./teams";
 
 /** The results page of somebody without a game: what is missing, and the way to it. */
@@ -30,7 +30,7 @@ export function NoGames({
   } = useQuery({ ...meQuery(guild), retry: false });
   if (isPending) return <PlayerLoading hero={false} />;
   if (isError) return <Failure error={error} retry={() => void refetch()} />;
-  const search = playerSearch(guild);
+  const search = clubSearch(guild);
   const me = person?.guildId === guild ? person : undefined;
   const listed = me ? profileTeams(me) : teams;
   const rostered = teams.length > 0 || listed.length > 0;

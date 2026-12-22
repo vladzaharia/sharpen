@@ -164,7 +164,7 @@ function Night({
         {played ? <After /> : <Before />}
         {/* A sheet waiting for its styles must not take the page with it. */}
         <Suspense>
-          <Sheets />
+          <Sheets played={played} />
         </Suspense>
       </Place>
     </ViewContext>
@@ -172,7 +172,7 @@ function Night({
 }
 
 /** Each stands in the address, so Back closes it and a link opens it. */
-function Sheets() {
+function Sheets({ played }: { played: boolean }) {
   const { data, team } = useView();
   const detail = usePageDetail("detail");
   const them = team && !!data.opponent?.skaters.length;
@@ -182,7 +182,13 @@ function Sheets() {
     case "replies":
       return team ? <Who onClose={detail.close} /> : null;
     case "details":
-      return <Details coach={!them && !ended && !off} onClose={detail.close} />;
+      // A final with no score and no report has no film on the page.
+      return (
+        <Details
+          coach={ended ? !played : !them && !off}
+          onClose={detail.close}
+        />
+      );
     case "room":
       return <Room onClose={detail.close} />;
     case "story":

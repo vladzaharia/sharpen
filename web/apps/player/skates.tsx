@@ -39,10 +39,10 @@ import {
 import { usePlayerIdentity } from "./app";
 import {
   clock,
+  clubSearch,
   dayNumber,
   GameClock,
   monthName,
-  playerSearch,
   useNow,
   useWrite,
   weekday,
@@ -230,7 +230,7 @@ function useLogLayer(log: LogState) {
     else
       void navigate({
         to: playerPaths.sharpening,
-        search: playerSearch(guild),
+        search: clubSearch(guild),
         replace: true,
         resetScroll: false,
       });

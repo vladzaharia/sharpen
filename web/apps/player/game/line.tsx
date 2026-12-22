@@ -11,7 +11,7 @@ import { playerPaths } from "../../../routes";
 import { usePageChange } from "../../../use-page-search";
 import { useWorkspace } from "../../../workspace";
 import type { PlayerGame } from "../api";
-import { playerSearch } from "../shared";
+import { clubSearch } from "../shared";
 import { Named } from "./named";
 import { useView } from "./view";
 import { goaliesOf, type Seat, shifts, startWords, unitName } from "./words";
@@ -134,7 +134,7 @@ function Unit({
               className="stride-game-before__who"
               to={playerPaths.person}
               params={{ personId }}
-              search={playerSearch(guild)}
+              search={clubSearch(guild)}
               aria-current={mine || undefined}
             >
               <Plate number={numeral} me={mine} size={40} />

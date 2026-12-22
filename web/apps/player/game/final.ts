@@ -1,4 +1,6 @@
 import { BY_FORFEIT } from "../../../../src/copy";
+import { internalPath, publicUrl } from "../../../../src/hosts";
+import { CANONICAL_ORIGIN } from "../../../../src/origin";
 import type { PlayerGame, PlayerMe } from "../api";
 import { profileTeams } from "../teams";
 
@@ -27,8 +29,15 @@ export const sharedWords = (words: string, facts: Said) =>
   [words, marked(facts)].filter(Boolean).join(". ");
 
 /** Somebody in several servers lands in this one. Nothing else goes along. */
-export const gameUrl = (origin: string, pathname: string, guild: string) =>
-  `${origin}${pathname}?${new URLSearchParams({ guild })}`;
+export const gameUrl = (page: URL, guild: string, inDiscord: boolean) =>
+  new URL(
+    publicUrl(
+      `${internalPath(page)}?${new URLSearchParams({ guild })}`,
+      // Inside Discord the page is served by Discord's proxy.
+      inDiscord ? CANONICAL_ORIGIN : page.origin,
+    ),
+    page.origin,
+  ).href;
 
 export function forfeitWords(
   result?: { goalsFor: number | null; goalsAgainst: number | null } | null,

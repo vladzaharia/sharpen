@@ -1,13 +1,12 @@
-import { NotebookPen } from "lucide-react";
 import { useState } from "react";
-import { TIMING_CHOICES, timingWords } from "../../../src/copy";
+import { TIMING_CHOICES } from "../../../src/copy";
 import { Task } from "../../shell/side";
 import { Button, Form, SelectField, TextArea } from "../../ui";
 import { useTeamText } from "../team-text";
 import type { PlayerGameRow, Timing } from "./api";
-import { GameAnswer, type useAnswerer, useWrite } from "./shared";
+import { useWrite } from "./shared";
 
-const timingOf = (late: boolean, early: boolean): Timing =>
+export const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
 
 export function NoteModal({
@@ -97,53 +96,5 @@ export function NoteModal({
       </Form>
       {sharing.dialog}
     </Task>
-  );
-}
-
-/** Quick game responses and the private note stay together on Home and Game details. */
-export function GameReply({
-  full,
-  row,
-  value,
-  busy,
-  answer,
-}: Pick<ReturnType<typeof useAnswerer>, "value" | "busy" | "answer"> & {
-  row: PlayerGameRow;
-  full: boolean;
-}) {
-  const [noting, setNoting] = useState(false);
-  const { mine } = row;
-  const timing =
-    mine && value !== "out"
-      ? timingWords(
-          timingOf(mine.late, mine.leavesEarly),
-          mine.runningLate?.minutes,
-        )
-      : null;
-  return (
-    <div className="pgame-mine__bar">
-      <GameAnswer
-        guide={full ? "full" : "open"}
-        value={value}
-        busy={busy}
-        answer={answer}
-      />
-      <div className="pgame-note-row">
-        <div>
-          {timing && <strong>{timing}</strong>}
-          {mine?.note && <p>{mine.note}</p>}
-          <span>For Captains and Alternates</span>
-        </div>
-        <Button
-          aria-haspopup="dialog"
-          disabled={busy !== null || value === null}
-          onClick={() => setNoting(true)}
-        >
-          <NotebookPen size={17} aria-hidden />
-          {mine?.note ? "Edit note" : "Add note"}
-        </Button>
-      </div>
-      {noting && <NoteModal row={row} onClose={() => setNoting(false)} />}
-    </div>
   );
 }
