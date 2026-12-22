@@ -1,6 +1,6 @@
 /* My apps: your own sweater, close up. The apps are the stripes round it. */
 @layer screens {
-  .my-apps {
+  .home-apps {
     --room: 0px;
     --bar: max(56px, 2.7rem);
     --yoke-h: 134px;
@@ -8,31 +8,44 @@
     --collar-y: 25px;
     --axis: 0.5;
   }
-  .my-apps .shell-door {
+  .home-apps .shell-door {
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-block-size: max(100dvh, 620px);
     grid-template-rows: minmax(0, 1fr) auto;
-    background: #000;
+    background: var(--ground);
     overflow: clip;
   }
-  .my-apps .shell-door__main {
+  .home-apps .shell-door__main {
     display: grid;
   }
-  .my-apps:has(.shell-door[data-strip]) {
+  .home-apps:has(.shell-door[data-strip]) {
     --room: 54px;
   }
-  .my-apps[data-look="light"] .shell-door__head {
-    --ink: var(--plate-ink);
+  /* The header's words are longer here, so the collar makes way. */
+  .home-apps[data-state="unavailable"] {
+    --axis: 0.62;
   }
-  .my-apps h1:focus {
+  .home-apps[data-look="light"] .shell-door__head {
+    --ink: var(--plate-ink);
+    --block: var(--yoke);
+  }
+  /* On a yoke in the team's colour the mark takes the header's ink. */
+  .home-apps[data-look="light"] .shell-door__mark {
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+  }
+  .home-apps[data-look="light"] .shell-door__mark > img {
+    opacity: 0;
+  }
+  .home-apps h1:focus {
     outline: none;
   }
-  .my-apps__page {
+  .home-apps__page {
     display: grid;
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     min-inline-size: 0;
   }
-  .my-apps__plane {
+  .home-apps__plane {
     position: relative;
     display: grid;
     grid-template: minmax(230px, 1fr) auto auto / minmax(0, 1fr);
@@ -41,11 +54,10 @@
     padding-block-start: calc(var(--safe-top) + max(62px, 3rem) + var(--room));
     transform: skewY(var(--cut));
     transform-origin: 0 0;
-    transition: padding-block-start 300ms var(--ease);
   }
 
   /* The number at the far end of the header switches the club and holds the account. */
-  .my-apps__me {
+  .home-apps__me {
     position: absolute;
     z-index: 6;
     inset: var(--safe-top) max(8px, env(safe-area-inset-right)) auto auto;
@@ -54,10 +66,10 @@
     block-size: var(--head-own);
     color: var(--snow);
   }
-  .my-apps[data-look="light"] .my-apps__me {
+  .home-apps[data-look="light"] .home-apps__me {
     color: var(--plate-ink);
   }
-  .my-apps__me > button {
+  .home-apps__me > button {
     display: grid;
     place-items: center;
     inline-size: 44px;
@@ -69,18 +81,30 @@
     color: inherit;
     cursor: pointer;
   }
-  .my-apps:has(.my-apps__me) .shell-door__head {
+  .home-apps__me .ui-plate__face {
+    fill: var(--snow);
+  }
+  .home-apps__me .ui-plate__text {
+    fill: var(--ground);
+  }
+  .home-apps[data-look="light"] .home-apps__me .ui-plate__face {
+    fill: var(--plate-ink);
+  }
+  .home-apps[data-look="light"] .home-apps__me .ui-plate__text {
+    fill: var(--yoke);
+  }
+  .home-apps:has(.home-apps__me) .shell-door__head {
     padding-inline-end: calc(max(8px, env(safe-area-inset-right)) + 48px);
   }
 
   /* ---------- Cloth ---------- */
-  .my-apps__cloth {
+  .home-apps__cloth {
     position: absolute;
     z-index: 0;
     inset: -170px 0 0 -70px;
     pointer-events: none;
   }
-  .my-apps__cut {
+  .home-apps__cut {
     position: absolute;
     inset: 0;
     background: var(--cloth);
@@ -88,76 +112,78 @@
     overflow: clip;
     transition: background-color 220ms;
   }
-  .my-apps__cut > * {
+  .home-apps__cut > * {
     position: absolute;
   }
-  .my-apps__mesh {
+  .home-apps__mesh {
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
-    fill: #000;
+    fill: var(--ground);
     opacity: 0.16;
   }
-  .my-apps[data-look="light"] .my-apps__mesh {
+  .home-apps[data-look="light"] .home-apps__mesh {
     opacity: 0.075;
   }
-  .my-apps__folds {
+  .home-apps__folds {
     inset: 170px 0 0 70px;
     inline-size: calc(100% - 70px);
     block-size: calc(100% - 170px);
-    fill: #000;
+    fill: var(--ground);
     opacity: 0.08;
   }
-  .my-apps__yoke {
+  .home-apps__yoke {
     top: 170px;
     left: 70px;
     inline-size: calc(100% - 70px);
     block-size: calc(var(--yoke-h) + var(--room));
     overflow: visible;
-    transition: block-size 300ms var(--ease);
   }
-  .my-apps__yoke--wide {
+  .home-apps__yoke--wide {
     display: none;
   }
-  .my-apps__shoulders {
-    fill: var(--yoke);
-    transition: fill 220ms;
+  .home-apps__shoulders {
+    color: var(--yoke);
+    fill: currentColor;
+    transition: color 220ms;
   }
-  .my-apps__pipe {
+  .home-apps__pipe {
     fill: none;
-    stroke: var(--pipe);
+    color: var(--pipe);
+    stroke: currentColor;
     stroke-width: 6;
-    transition: stroke 220ms;
+    transition: color 220ms;
   }
-  .my-apps__collar {
+  .home-apps__collar {
     top: calc(170px + var(--collar-y));
     left: calc(70px + (100% - 70px) * var(--axis) - var(--collar-w) / 2);
     inline-size: var(--collar-w);
     overflow: visible;
   }
-  .my-apps__tag {
+  .home-apps__tag {
     fill: var(--pipe);
     opacity: 0.85;
   }
-  .my-apps__rib {
-    fill: var(--rib);
-    transition: fill 220ms;
+  .home-apps__rib {
+    color: var(--rib);
+    fill: currentColor;
+    transition: color 220ms;
   }
-  .my-apps__ribs {
+  .home-apps__ribs {
     fill: none;
-    stroke: #000;
+    stroke: var(--ground);
     stroke-width: 1.6;
     opacity: 0.35;
   }
 
   /* ---------- Name and number ---------- */
-  .my-apps__you {
+  .home-apps__you {
     position: relative;
     z-index: 3;
     min-block-size: 0;
     pointer-events: none;
   }
-  .my-apps__back {
+  .home-apps__back {
     position: absolute;
     inset: 0;
     display: block;
@@ -166,58 +192,65 @@
     padding: 4px 16px 20px;
     overflow: visible;
   }
-  .my-apps__face,
-  .my-apps__plate-in {
+  /* The two places hang under the yoke, where a name would push them. */
+  .home-apps__back:not(:has(.home-apps__plate-in)) {
+    padding-block-start: 46px;
+  }
+  .home-apps__face,
+  .home-apps__plate-in {
     transform-box: fill-box;
     transform-origin: 50% 50%;
   }
-  .my-apps__rim {
-    fill: var(--rim);
-    stroke: var(--rim);
+  .home-apps__rim {
+    color: var(--rim);
+    fill: currentColor;
+    stroke: currentColor;
     stroke-width: 13;
     stroke-linejoin: round;
-    transition: fill 220ms;
+    transition: color 220ms;
   }
-  .my-apps__number {
-    fill: var(--num);
-    transition: fill 220ms;
+  .home-apps__number {
+    color: var(--num);
+    fill: currentColor;
+    transition: color 220ms;
   }
-  .my-apps__thread {
+  .home-apps__thread {
     fill: none;
     stroke: var(--rim);
     stroke-width: 1.3;
   }
-  .my-apps__holes {
+  .home-apps__holes {
     fill: none;
     stroke: var(--thread-ink);
     stroke-width: 1.6;
     stroke-dasharray: 5 4;
     opacity: 0.62;
   }
-  .my-apps__patch {
-    fill: var(--yoke);
-    stroke: var(--yoke);
+  .home-apps__patch {
+    color: var(--yoke);
+    fill: currentColor;
+    stroke: currentColor;
     stroke-width: 3;
     stroke-linejoin: round;
-    transition: 220ms;
-    transition-property: fill, stroke;
+    transition: color 220ms;
   }
-  .my-apps__stitch {
+  .home-apps__stitch {
     fill: none;
     stroke: var(--pipe);
     stroke-width: 0.9;
     stroke-dasharray: 3 2.4;
     opacity: 0.75;
   }
-  .my-apps__back text {
+  .home-apps__back text {
     fill: var(--plate-ink);
     font: 850 27px / 1 var(--heading);
     font-stretch: 112%;
     letter-spacing: 0.04em;
     word-spacing: 0.12em;
   }
-  .my-apps__place {
-    fill: #00000014;
+  .home-apps__place {
+    fill: var(--ground);
+    fill-opacity: 0.08;
     stroke: var(--thread-ink);
     stroke-width: 2.4;
     stroke-dasharray: 8 6;
@@ -225,7 +258,7 @@
   }
 
   /* ---------- Nothing to open ---------- */
-  .my-apps__says {
+  .home-apps__says {
     position: relative;
     z-index: 3;
     display: grid;
@@ -235,7 +268,7 @@
     color: var(--thread-ink);
     pointer-events: none;
   }
-  .my-apps__big {
+  .home-apps__big {
     margin: 0;
     font: 900 4rem / 0.84 var(--heading);
     font-stretch: 62%;
@@ -243,17 +276,17 @@
     word-spacing: 0.07em;
     white-space: nowrap;
   }
-  .my-apps__big > span {
+  .home-apps__big > span {
     display: block;
     inline-size: max-content;
     margin-inline-start: -0.02em;
   }
-  .my-apps__big > span + span {
+  .home-apps__big > span + span {
     margin-block-start: 0.09em;
   }
 
   /* ---------- The stripes ---------- */
-  .my-apps__hem {
+  .home-apps__hem {
     --h: 64px;
 
     position: relative;
@@ -263,20 +296,20 @@
     min-block-size: calc(4 * var(--h) + 15px);
     margin-block-end: 12px;
   }
-  .my-apps__hem[data-count="2"] {
+  .home-apps__hem:is([data-count="1"], [data-count="2"]) {
     --up: 1.3;
   }
-  .my-apps__hem:not([data-bare])::before {
+  .home-apps__hem:not([data-bare])::before {
     content: "";
     position: absolute;
     inset: -5px 0;
-    background: #000;
+    background: var(--ground);
     outline: 1px solid transparent;
   }
-  .my-apps__stripe {
+  .home-apps__stripe {
     --focus: var(--dye);
-    --paint: #14d6ff;
-    --dye: #000;
+    --paint: var(--own);
+    --dye: var(--ground);
 
     position: relative;
     flex: 1 1 0;
@@ -286,69 +319,59 @@
     text-decoration: none;
     overflow: clip;
     transition:
-      flex-grow 380ms var(--ease),
       background-color 200ms,
       color 200ms;
   }
-  .my-apps__stripe:last-child {
+  .home-apps__stripe:last-child {
     margin-block-end: 0;
   }
-  .my-apps__stripe:focus-visible {
+  .home-apps__stripe:focus-visible {
     outline: 3px solid var(--dye);
     outline-offset: -6px;
   }
-  .my-apps__stripe[data-id="gameday"] {
-    --paint: #ff5064;
+  .home-apps[data-look="lime"] .home-apps__stripe {
+    --paint: var(--pipe);
   }
-  .my-apps__stripe[data-id="sharpening"] {
-    --paint: #24fa94;
-  }
-  .my-apps__stripe[data-id="admin"] {
-    --paint: #c9fa3d;
-  }
-  .my-apps[data-look="lime"] .my-apps__stripe {
-    --paint: #c9fa3d;
-  }
-  .my-apps:is([data-look="team"], [data-look="dark"], [data-look="edition"])
-    .my-apps__stripe {
+  .home-apps:is([data-look="team"], [data-look="dark"], [data-look="edition"])
+    .home-apps__stripe {
     --paint: var(--team);
     --dye: var(--team-ink);
   }
-  .my-apps:is([data-look="dark"], [data-look="edition"])
-    .my-apps__stripe:nth-child(even) {
+  .home-apps:is([data-look="dark"], [data-look="edition"])
+    .home-apps__stripe:nth-child(even) {
     --paint: var(--two);
     --dye: var(--two-ink);
   }
-  .my-apps[data-look="light"] .my-apps__stripe:nth-child(odd) {
+  .home-apps[data-look="light"] .home-apps__stripe:nth-child(odd) {
     --paint: var(--deep);
     --dye: var(--deep-ink);
   }
-  .my-apps[data-look="light"] .my-apps__stripe:nth-child(even) {
+  .home-apps[data-look="light"] .home-apps__stripe:nth-child(even) {
     --paint: var(--team);
     --dye: var(--team-ink);
   }
-  .my-apps[data-look="pride"] .my-apps__stripe:nth-child(1) {
-    --paint: #ff455b;
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(1) {
+    --paint: var(--pride-1);
   }
-  .my-apps[data-look="pride"] .my-apps__stripe:nth-child(2) {
-    --paint: #ff9423;
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(2) {
+    --paint: var(--pride-2);
   }
-  .my-apps[data-look="pride"] .my-apps__stripe:nth-child(3) {
-    --paint: #ffe033;
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(3) {
+    --paint: var(--pride-3);
   }
-  .my-apps[data-look="pride"] .my-apps__stripe:nth-child(4) {
-    --paint: #31e278;
+  .home-apps[data-look="pride"] .home-apps__stripe:nth-child(4) {
+    --paint: var(--pride-4);
   }
-  .my-apps[data-look="pride"] .my-apps__hem:not([data-bare])::after {
+  .home-apps[data-look="pride"] .home-apps__hem:not([data-bare])::after {
     content: "";
     position: absolute;
     inset: calc(100% + 2px) 0 auto;
     block-size: 8px;
-    border: solid #46a0ff;
+    border: solid var(--pride-5);
     border-width: 4px 0;
-    border-block-end-color: #bc81ff;
+    border-block-end-color: var(--pride-6);
   }
-  .my-apps__in {
+  .home-apps__in {
     display: flex;
     flex-wrap: wrap;
     align-items: last baseline;
@@ -358,7 +381,7 @@
     padding-inline: 16px;
     transition: translate 200ms var(--ease);
   }
-  .my-apps__mark {
+  .home-apps__mark {
     flex: none;
     align-self: center;
     inline-size: calc(40px * var(--up, 1));
@@ -367,7 +390,7 @@
     mask: var(--mark) center / contain no-repeat;
     transition: translate 200ms var(--ease);
   }
-  .my-apps__in > b {
+  .home-apps__in > b {
     font: 900 calc(min(2.5rem, 14.5vw) * var(--up, 1)) / 1 var(--heading);
     font-stretch: 64%;
     letter-spacing: -0.012em;
@@ -375,7 +398,7 @@
     white-space: nowrap;
     transition: translate 200ms var(--ease);
   }
-  .my-apps__fact {
+  .home-apps__fact {
     display: grid;
     justify-items: end;
     align-items: last baseline;
@@ -389,65 +412,60 @@
     text-align: end;
     text-wrap: balance;
   }
-  .my-apps__fact > span:has(.ui-segment) {
+  .home-apps__fact > span:has(.ui-segment) {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: flex-end;
     gap: 0 7px;
   }
-  .my-apps__fact > small {
+  .home-apps__fact > small {
     font: 700 0.875rem / 1.1 var(--body);
     letter-spacing: 0;
     word-spacing: 0;
   }
-  .my-apps__fact .ui-segment {
+  .home-apps__fact .ui-segment {
     color: inherit;
+    font-family: "Sharpen Clock Plain", var(--heading);
     font-size: 1.25em;
   }
-  .my-apps__fact .ui-segment small {
+  .home-apps__fact .ui-segment small {
+    color: inherit;
     font-size: max(12px, 0.5em);
   }
-  .my-apps__stripe:active .my-apps__in {
+  .home-apps__stripe:active .home-apps__in {
     translate: 6px 0;
   }
   @media (hover: hover) {
-    .my-apps__stripe:hover :is(.my-apps__mark, b) {
+    .home-apps__stripe:hover :is(.home-apps__mark, b) {
       translate: 5px 0;
     }
   }
-  /* Under a pointer a door stands ajar: its stripe takes room from the others, and never leaves the pointer. */
-  @media (hover: hover) and (min-width: 768px) {
-    .my-apps__stripe:is(:hover, :focus-visible) {
-      flex-grow: 1.32;
-    }
-  }
-
   /* No apps, or none that loaded: only the stitching where the stripes go. */
-  .my-apps__hem[data-bare] {
+  .home-apps__hem[data-bare] {
     --h: 30px;
 
     pointer-events: none;
   }
-  .my-apps .my-apps__hem[data-bare] .my-apps__stripe {
+  .home-apps .home-apps__hem[data-bare] .home-apps__stripe {
     margin-block-end: 5px;
-    background: #00000026;
+    background: none;
   }
-  .my-apps__hem[data-bare] .my-apps__stripe::before,
-  .my-apps__hem[data-bare] .my-apps__stripe::after {
+  .home-apps__hem[data-bare] .home-apps__stripe::before,
+  .home-apps__hem[data-bare] .home-apps__stripe::after {
     content: "";
     position: absolute;
     inset: 1px 0 auto;
     border-block-start: 2px dashed var(--thread-ink);
     opacity: 0.4;
   }
-  .my-apps__hem[data-bare] .my-apps__stripe::after {
+  .home-apps__hem[data-bare] .home-apps__stripe::after {
     inset: auto 0 1px;
   }
-  .my-apps__page[data-busy] .my-apps__hem[data-bare] {
+  .home-apps__page[data-busy] .home-apps__hem[data-bare] {
     overflow: clip;
   }
-  .my-apps__page[data-busy] .my-apps__hem[data-bare]::after {
+  .home-apps__page[data-busy] .home-apps__hem[data-bare]::after {
     content: "";
     position: absolute;
     z-index: 2;
@@ -455,9 +473,9 @@
     inline-size: 34%;
     background: var(--snow);
     clip-path: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%);
-    animation: my-apps-resurface 760ms cubic-bezier(0.4, 0, 0.5, 1) infinite;
+    animation: home-apps-resurface 760ms cubic-bezier(0.4, 0, 0.5, 1) infinite;
   }
-  @keyframes my-apps-resurface {
+  @keyframes home-apps-resurface {
     from {
       translate: -110% 0;
     }
@@ -467,38 +485,38 @@
   }
 
   /* Nobody's number yet: Register stands on the cloth, under the two empty places. */
-  .my-apps__join {
+  .home-apps__join {
     position: relative;
     z-index: 3;
     margin: 0 var(--pad) 16px;
   }
 
   /* ---------- Below the hem ---------- */
-  .my-apps__foot {
+  .home-apps__foot {
     position: relative;
     z-index: 4;
     display: grid;
     gap: 6px;
     padding-inline: var(--pad);
   }
-  .my-apps__why {
+  .home-apps__why {
     margin: 0;
-    color: #cfd7db;
+    color: var(--frost);
     font-size: 0.9375rem;
     line-height: 1.45;
     text-align: center;
     text-wrap: balance;
   }
-  .my-apps__foot .ui-button:disabled {
-    background: #20282d;
-    color: #9aa6ad;
+  .home-apps__foot .button:disabled {
+    background: var(--raised);
+    color: var(--muted);
     opacity: 1;
   }
-  .my-apps__acts {
+  .home-apps__acts {
     display: flex;
     gap: 4px;
   }
-  .my-apps__acts > * {
+  .home-apps__acts > * {
     flex: 1 1 0;
     display: grid;
     justify-items: center;
@@ -517,248 +535,285 @@
     cursor: pointer;
     transition: scale 120ms var(--ease);
   }
-  .my-apps__acts > :disabled {
+  .home-apps__acts > :disabled {
     opacity: 0.5;
     cursor: default;
   }
-  .my-apps__acts svg {
+  .home-apps__acts svg {
     display: block;
     inline-size: 22px;
     block-size: 22px;
     stroke-width: 2.2;
   }
-  .my-apps__acts > *:active {
+  .home-apps__acts > *:active {
     scale: 0.94;
   }
   @media (hover: hover) {
-    .my-apps__acts > *:not(:disabled):hover {
-      background: color-mix(in srgb, currentColor 12%, transparent);
+    .home-apps__acts > *:not(:disabled):hover {
+      background: var(--raised);
     }
   }
-  .my-apps .shell-door__foot {
+  .home-apps .shell-door__foot {
     position: relative;
     z-index: 4;
   }
-  .my-apps .shell-door__links {
+  .home-apps .shell-door__links {
     gap: 0;
   }
-  .my-apps .shell-door__links > a {
+  .home-apps .shell-door__links > a {
     justify-content: center;
     padding-inline: 8px;
-    color: #b9c3c9;
+    color: var(--muted);
   }
-  .my-apps .shell-door__links > a:first-child {
+  .home-apps .shell-door__links > a:first-child {
     margin-inline-start: -8px;
   }
-  .my-apps .shell-door__links > a:last-child {
+  .home-apps .shell-door__links > a:last-child {
     margin-inline-end: -8px;
   }
 
   /* ---------- Tablet ---------- */
   @media (min-width: 768px) {
-    .my-apps {
+    .home-apps[data-state] {
+      --axis: 0.5;
+    }
+    .home-apps {
       --yoke-h: 170px;
       --collar-w: 190px;
       --collar-y: 46px;
     }
-    .my-apps:has(.shell-door[data-strip]) {
+    .home-apps:has(.shell-door[data-strip]) {
       --room: 88px;
     }
-    .my-apps .shell-door__actions > .my-apps__narrow {
-      display: none;
-    }
-    .my-apps__plane {
+    .home-apps__plane {
       padding-block-start: calc(
         var(--safe-top) +
         max(74px, 3.4rem) +
         var(--room)
       );
     }
-    .my-apps__me {
+    .home-apps__me {
       inset-inline-end: 14px;
     }
-    .my-apps:has(.my-apps__me) .shell-door__head {
+    .home-apps:has(.home-apps__me) .shell-door__head {
       padding-inline: 24px 62px;
     }
-    .my-apps__hem {
+    .home-apps__hem {
       --h: 112px;
     }
-    .my-apps__back {
+    .home-apps__back {
       padding: 6px 40px 34px;
     }
-    .my-apps__in {
+    .home-apps__in {
       gap: 22px;
       padding-inline: 28px;
     }
-    .my-apps__mark {
+    .home-apps__mark {
       inline-size: calc(68px * var(--up, 1));
       block-size: calc(68px * var(--up, 1));
     }
-    .my-apps__in > b {
+    .home-apps__in > b {
       font-size: calc(4.75rem * var(--up, 1));
     }
-    .my-apps__fact {
+    .home-apps__fact {
       font-size: 2rem;
     }
-    .my-apps__fact > small {
+    .home-apps__fact > small {
       font-size: var(--t-body);
     }
-    .my-apps__hem[data-bare] {
+    .home-apps__hem[data-bare] {
       --h: 48px;
     }
-    .my-apps__join {
+    .home-apps__join {
       justify-self: center;
       min-inline-size: 340px;
       margin-block-end: 26px;
     }
-    .my-apps__foot {
+    .home-apps__foot {
       grid-template-columns: 1fr 1fr;
       align-items: center;
       gap: 12px 24px;
       padding-block-start: 12px;
     }
-    .my-apps__why {
+    .home-apps__why {
       grid-column: 1 / -1;
       font-size: 1rem;
       text-align: start;
     }
   }
 
+  /* The collar has the middle of the header, so its actions stay in the menu. */
+  @media (min-width: 768px) and (max-width: 1099.98px) {
+    .home-apps__back:not(:has(.home-apps__plate-in)) {
+      padding-block-start: 86px;
+    }
+    .home-apps .shell-door__more {
+      display: grid;
+    }
+    .home-apps .shell-door__actions[popover] {
+      position: fixed;
+      display: none;
+      min-inline-size: 12rem;
+      padding: 4px;
+      border: 1px solid var(--rule);
+      background: var(--raised);
+      color: var(--snow);
+    }
+    .home-apps .shell-door__actions[popover]:popover-open {
+      display: grid;
+    }
+  }
+
   /* ---------- Desktop: the stripes run right round it, under the number ---------- */
   @media (min-width: 1100px) {
-    .my-apps {
+    .home-apps .shell-door__actions > .home-apps__narrow {
+      display: none;
+    }
+    .home-apps[data-state] {
+      --axis: 0.235;
+    }
+    .home-apps {
       --yoke-h: clamp(190px, 14vw, 250px);
       --collar-w: clamp(230px, 17vw, 330px);
       --collar-y: clamp(38px, 2.7vw, 52px);
-      --axis: 0.235;
     }
-    .my-apps:has(.shell-door[data-strip]) {
+    .home-apps:has(.shell-door[data-strip]) {
       --room: 0px;
     }
-    .my-apps__yoke {
+    /* The strip crosses the yoke, so what is sewn on moves down from under it. */
+    .home-apps:has(.shell-door[data-strip])
+      :is(.home-apps__you, .home-apps__hem:not([data-bare]), .home-apps__join) {
+      translate: 0 48px;
+    }
+    .home-apps:has(.shell-door[data-strip])
+      :is(.home-apps__big, .home-apps__foot) {
+      translate: 0 30px;
+    }
+    .home-apps__yoke {
       display: none;
     }
-    .my-apps__yoke--wide {
+    .home-apps__yoke--wide {
       display: block;
     }
-    .my-apps__plane {
+    .home-apps__plane {
       grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     }
-    .my-apps__you,
-    .my-apps__says,
-    .my-apps__hem,
-    .my-apps__join {
+    .home-apps__you,
+    .home-apps__says,
+    .home-apps__hem,
+    .home-apps__join {
       grid-area: 1 / 1;
     }
-    .my-apps__you {
+    .home-apps__you {
       inline-size: 47%;
     }
-    .my-apps__back {
+    .home-apps__back {
       padding: 0 24px 26px 48px;
     }
-    .my-apps__hem {
+    .home-apps__hem {
       --h: clamp(118px, 14vh, 164px);
 
       align-self: center;
       margin: 60px 0 0;
     }
-    .my-apps__in {
+    .home-apps__in {
       padding-inline: 48.5% 28px;
     }
-    .my-apps__in > b {
+    .home-apps__in > b {
       font-size: calc(clamp(3.75rem, 5.2vw, 6.5rem) * var(--up, 1));
     }
-    .my-apps__mark {
+    .home-apps__mark {
       inline-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
       block-size: calc(clamp(56px, 5vw, 92px) * var(--up, 1));
     }
-    .my-apps__fact {
+    .home-apps__fact {
       font-size: clamp(1.75rem, 1.95vw, 2.25rem);
     }
-    .my-apps__hem[data-bare] {
+    .home-apps__hem[data-bare] {
       --h: 34px;
 
       align-self: end;
       margin-block-end: 40px;
     }
-    .my-apps__join {
+    .home-apps__join {
       place-self: end start;
       inline-size: calc(47% - 96px);
       min-inline-size: 0;
       margin: 0 0 34px 48px;
     }
     /* The stripes run under them here: blank cloth, not a hole. */
-    .my-apps__place {
+    .home-apps__place {
       fill: var(--cloth);
-      stroke: color-mix(in srgb, var(--thread-ink) 66%, var(--cloth));
+      fill-opacity: 1;
+      stroke: var(--muted);
       opacity: 1;
     }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
-    .my-apps__says {
+    .home-apps__says {
       inline-size: 80%;
       padding: 0 48px 350px;
     }
-    .my-apps__foot {
+    .home-apps__foot {
       position: absolute;
       inset: auto auto 262px 48px;
       grid-template-columns: 340px auto;
       gap: 12px 28px;
       padding: 0;
     }
-    .my-apps__foot[data-why] {
+    .home-apps__foot[data-why] {
       inset-block-end: 250px;
     }
-    .my-apps__why {
+    .home-apps__why {
       font-size: 1.125rem;
     }
-    .my-apps__acts {
+    .home-apps__acts {
       gap: 12px;
     }
-    .my-apps__acts > * {
+    .home-apps__acts > * {
       min-inline-size: 84px;
       white-space: nowrap;
     }
-    .my-apps .shell-door__foot {
+    .home-apps .shell-door__foot {
       position: absolute;
       inset: auto 0 0;
       justify-content: flex-end;
       padding: 0 28px 10px;
       pointer-events: none;
     }
-    .my-apps .shell-door__links {
+    .home-apps .shell-door__links {
       flex: none;
       pointer-events: auto;
     }
   }
   @media (min-width: 1100px) and (max-height: 860px) {
-    .my-apps__hem[data-bare] {
+    .home-apps__hem[data-bare] {
       --h: 24px;
 
       margin-block-end: 32px;
     }
-    .my-apps__says {
+    .home-apps__says {
       padding-block-end: 284px;
     }
-    .my-apps__foot {
+    .home-apps__foot {
       inset-block-end: 202px;
     }
-    .my-apps__foot[data-why] {
+    .home-apps__foot[data-why] {
       inset-block-end: 190px;
     }
-    .my-apps[data-state="none"] .my-apps__says {
+    .home-apps[data-state="none"] .home-apps__says {
       padding-block-end: 306px;
     }
   }
   @media (min-width: 1100px) and (max-height: 780px) {
-    .my-apps__hem:not([data-bare]) {
+    .home-apps__hem:not([data-bare]) {
       --h: 100px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .my-apps :is(.my-apps__plane, .my-apps__plane *, .my-apps__acts *) {
+    .home-apps :is(.home-apps__plane, .home-apps__plane *, .home-apps__acts *) {
       transition: none;
     }
-    .my-apps__page[data-busy] .my-apps__hem[data-bare]::after {
+    .home-apps__page[data-busy] .home-apps__hem[data-bare]::after {
       inline-size: 100%;
       clip-path: none;
       opacity: 0.18;

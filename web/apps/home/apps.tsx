@@ -28,7 +28,11 @@ import { move, unseen } from "../../../packages/ui/src/motion";
 import { Clock } from "../../../packages/ui/src/segment";
 import { ACCESS_ERRORS, MY_APPS, MY_PROFILE } from "../../../src/copy";
 import { PINNED_HOME } from "../../../src/core/app-head";
-import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
+import {
+  APP_DEFAULT_ACCENTS,
+  APP_NAMES,
+  interfaceMarkPath,
+} from "../../../src/core/app-names";
 import { directAppPath, pickServer } from "../../../src/core/app-selection";
 import { hostMode, publicUrl } from "../../../src/hosts";
 import { isSnowflake } from "../../../src/protocol";
@@ -155,7 +159,7 @@ export function MyApps() {
   const sharing = useSharePage();
   return (
     <div
-      className="my-apps"
+      className="home-apps"
       data-look={kit.look}
       data-state={state}
       style={kit.style}
@@ -205,7 +209,7 @@ export function MyApps() {
             {state === "apps" && sharing && (
               <button
                 type="button"
-                className="my-apps__narrow"
+                className="home-apps__narrow"
                 onClick={sharing.share}
               >
                 <Share2 size={20} strokeWidth={2.3} aria-hidden />
@@ -213,7 +217,7 @@ export function MyApps() {
               </button>
             )}
             {state === "apps" && handoff && (
-              <a className="my-apps__narrow" href={handoff.href}>
+              <a className="home-apps__narrow" href={handoff.href}>
                 <Smartphone size={20} strokeWidth={2.3} aria-hidden />
                 {handoff.label}
               </a>
@@ -234,7 +238,7 @@ export function MyApps() {
         }
       >
         {!embedded && !target && (list || error) && (
-          <div className="my-apps__me">
+          <div className="home-apps__me">
             <HomeAccount
               clubs={clubs}
               selected={selected}
@@ -289,7 +293,9 @@ function Page({
     if (asked.current !== "sent") return;
     asked.current = undefined;
     root.current
-      ?.querySelector<HTMLElement>(state === "apps" ? ".my-apps__stripe" : "h1")
+      ?.querySelector<HTMLElement>(
+        state === "apps" ? ".home-apps__stripe" : "h1",
+      )
       ?.focus();
   }, [busy, state, root]);
   const again = () => {
@@ -299,13 +305,13 @@ function Page({
   return (
     <div
       ref={root}
-      className="my-apps__page"
+      className="home-apps__page"
       data-busy={state === "loading" || (busy && !!poster) || undefined}
     >
-      <div className="my-apps__plane">
+      <div className="home-apps__plane">
         <Cloth />
         {poster ? (
-          <div className="my-apps__says">
+          <div className="home-apps__says">
             <Poster {...poster} />
           </div>
         ) : (
@@ -313,7 +319,7 @@ function Page({
             <h1 className="sr-only" tabIndex={-1}>
               {MY_APPS}
             </h1>
-            <div className="my-apps__you">
+            <div className="home-apps__you">
               {state === "apps" && (
                 <Back
                   key={`${club?.guildId}:${club?.identity?.number}`}
@@ -333,7 +339,7 @@ function Page({
           <a
             className={buttonClass(
               { variant: "primary", size: "big" },
-              "my-apps__join",
+              "home-apps__join",
             )}
             href={appHref(
               `${playerPaths.profile}?${new URLSearchParams({ guild: club.guildId })}`,
@@ -346,9 +352,9 @@ function Page({
         {state === "apps" && club ? (
           <Hem key={club.guildId} club={club} />
         ) : (
-          <div className="my-apps__hem" data-bare="" aria-hidden="true">
+          <div className="home-apps__hem" data-bare="" aria-hidden="true">
             {["a", "b", "c", "d"].map((line) => (
-              <span key={line} className="my-apps__stripe" />
+              <span key={line} className="home-apps__stripe" />
             ))}
           </div>
         )}
@@ -394,7 +400,7 @@ function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
     return () => removeEventListener("resize", size);
   }, [lines, cap]);
   return (
-    <h1 ref={heading} className="my-apps__big" tabIndex={-1}>
+    <h1 ref={heading} className="home-apps__big" tabIndex={-1}>
       {/* One heading in two lines: the space between them is for those who hear it. */}
       <span>{lines[0]} </span>
       <span>{lines[1]}</span>
@@ -409,7 +415,7 @@ function Hem({ club }: { club: Club }) {
   useLayoutEffect(() => {
     if (unseen()) return;
     hem.current
-      ?.querySelectorAll(".my-apps__stripe")
+      ?.querySelectorAll(".home-apps__stripe")
       .forEach((stripe, index) => {
         move(
           stripe,
@@ -422,7 +428,7 @@ function Hem({ club }: { club: Club }) {
   return (
     <nav
       ref={hem}
-      className="my-apps__hem"
+      className="home-apps__hem"
       aria-label="Apps"
       data-count={club.rows.length}
       onKeyDown={(event) => {
@@ -448,10 +454,11 @@ function Hem({ club }: { club: Club }) {
             ? ""
             : teams;
         const preload = APP_PRELOAD[app.id];
+        const own = { "--own": APP_DEFAULT_ACCENTS[app.id] } as CSSProperties;
         const face = (
-          <span className="my-apps__in" key={app.id}>
+          <span className="home-apps__in" key={app.id}>
             <span
-              className="my-apps__mark"
+              className="home-apps__mark"
               aria-hidden="true"
               style={
                 {
@@ -466,8 +473,8 @@ function Hem({ club }: { club: Club }) {
         return embedded && app.embedded === "browser" ? (
           <ExternalLink
             key={app.id}
-            className="my-apps__stripe"
-            data-id={app.id}
+            className="home-apps__stripe"
+            style={own}
             href={appHref(
               `${app.route}?guild=${encodeURIComponent(club.guildId)}`,
             )}
@@ -477,8 +484,8 @@ function Hem({ club }: { club: Club }) {
         ) : (
           <Link
             key={app.id}
-            className="my-apps__stripe"
-            data-id={app.id}
+            className="home-apps__stripe"
+            style={own}
             to={app.route}
             search={search}
             onPointerEnter={() => void preload?.()}
@@ -496,7 +503,7 @@ function Waiting({ context }: { context: string }) {
   const fact = factOf(context);
   if (!fact) return null;
   return (
-    <span className="my-apps__fact">
+    <span className="home-apps__fact">
       {fact.about && <small>{fact.about}</small>}
       <span>
         {fact.words} {fact.clock && <Clock {...fact.clock} />}
@@ -536,9 +543,9 @@ function Foot({
         ? ACCESS_ERRORS.limited
         : undefined;
   return (
-    <div className="my-apps__foot" data-why={why ? "" : undefined}>
+    <div className="home-apps__foot" data-why={why ? "" : undefined}>
       {why && (
-        <p className="my-apps__why" role={waiting ? "alert" : undefined}>
+        <p className="home-apps__why" role={waiting ? "alert" : undefined}>
           {why}
         </p>
       )}
@@ -569,7 +576,7 @@ function Foot({
           Try again
         </Button>
       )}
-      <div className="my-apps__acts">
+      <div className="home-apps__acts">
         {install && (state === "none" || lost) && (
           <ExternalLink
             href={install.href}
