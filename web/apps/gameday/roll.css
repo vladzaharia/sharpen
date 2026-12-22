@@ -112,6 +112,9 @@
     cursor: pointer;
   }
   .rally-roll__at {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 6px 0 0;
     font-weight: 650;
   }
@@ -129,19 +132,122 @@
     inline-size: min(64cqi, 360px);
     opacity: 0.55;
   }
-  /* Nobody dresses: the sweaters stay on the rail. */
+  /* Nobody dresses: the sweaters stay on the rail, in the light of the room. */
   .rally-roll__rail {
-    --sweater: 100%;
-    flex: 1 1 auto;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    align-content: center;
-    gap: 8px;
-    margin: 18px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
-    padding: 0 var(--pad-r) 0 var(--pad);
-    border-block-start: 6px solid currentColor;
+    --w: min(18cqi, 50cqb);
+    --drop: calc(100cqi * var(--tan));
+    position: relative;
+    flex: 1 0 auto;
+    aspect-ratio: 2.12;
+    max-block-size: 260px;
+    margin: 16px calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    container-type: size;
+    overflow: clip;
+  }
+  .rally-roll__rail::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--frost);
+    clip-path: polygon(
+      0 var(--drop),
+      100% 0,
+      100% calc(100% - var(--drop)),
+      0 100%
+    );
+  }
+  .rally-roll__rail::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--drop) + 16cqb) 0 auto;
+    block-size: 6px;
+    background: var(--steel);
+    opacity: 0.72;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
+  }
+  .rally-roll__rail > span {
+    --sweater: 100%;
+    --x: calc((var(--i) + 0.5) * 100cqi / 5);
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: var(--x);
+    inset-block-start: calc(16cqb + (100cqi - var(--x)) * var(--tan) + 2px);
+    inline-size: var(--w);
+    translate: -50% 0;
+  }
+  .rally-roll__rail > span > * {
+    transform-origin: 50% 0;
+    animation: rally-hang 900ms calc(260ms + var(--i) * 70ms) ease-in-out
+      backwards;
+  }
+  @keyframes rally-hang {
+    0% {
+      translate: 0 -26px;
+      rotate: none;
+    }
+    30% {
+      translate: 0 0;
+      rotate: calc(var(--cut) * -1.8);
+    }
+    55% {
+      rotate: calc(var(--cut) * 1.2);
+    }
+    78% {
+      rotate: calc(var(--cut) * -0.6);
+    }
+    100% {
+      rotate: none;
+    }
+  }
+  .rally-roll__foot--beside > .button {
+    min-block-size: 60px;
+    font-size: var(--t-lead, 1.125rem);
+    font-weight: 750;
+  }
+  /* The time that no longer holds is struck through; the day under it stays. */
+  .rally-roll__struck {
+    display: grid;
+    justify-items: start;
+  }
+  .rally-roll__struck > :first-child {
+    position: relative;
+  }
+  .rally-roll__struck > :first-child::after {
+    content: "";
+    position: absolute;
+    inset: 44% -4% auto;
+    block-size: 4px;
+    background: var(--ice-red);
+    transform: skewY(var(--cut));
+  }
+  @media (min-width: 68.75em) {
+    .rally-roll__rail {
+      --w: min(17cqi, 58cqb);
+      max-block-size: min(36cqi, 420px);
+      flex-basis: 30cqi;
+      aspect-ratio: auto;
+    }
+    /* Beside the header, not under it: the line of the page starts at the top. */
+    .rally-roll__full
+      .ui-stack__block[data-first]
+      .ui-stack__inside
+      > .ui-strip {
+      margin-block-start: calc(var(--rise) * -0.7);
+    }
+    .rally-roll__full .ui-poster[data-capped] {
+      --tall: 0.18;
+    }
+    /* The way on takes the left half, the quiet actions the right one. */
+    .rally-roll__foot--beside:has(> :nth-child(2)) {
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-roll__rail > span > * {
+      animation: none;
+    }
   }
   @media (min-width: 48em) {
     .rally-roll__board .ui-board__places {

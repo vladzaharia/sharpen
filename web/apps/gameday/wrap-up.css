@@ -6,6 +6,10 @@
   .rally-wrap-up__score {
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
+  /* Both halves are dark paint, and a lit digit is white on either. */
+  .rally-wrap-up__score .ui-score-entry__half {
+    color: var(--snow);
+  }
   .rally-wrap-up__star {
     position: relative;
     flex: 1 1 auto;
@@ -18,6 +22,7 @@
     position: absolute;
     inset: auto 0 6px auto;
     inline-size: min(48cqi, 340px);
+    rotate: var(--cut);
     transition:
       translate var(--time-enter) var(--spring-settle),
       opacity var(--time-fade) linear;
@@ -37,8 +42,7 @@
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
   }
-  .rally-wrap-up__penalties > .rally-roll__main.button {
-    flex: none;
+  .rally-wrap-up__penalties > .rally-roll__foot {
     margin-block-start: auto;
   }
   .rally-wrap-up__choose > .rally-roll__main + .rally-roll__main {
@@ -58,6 +62,10 @@
   .rally-wrap-up__final .ui-score-entry__half {
     --crest: min(20cqi, 132px);
     --wide: min(23cqi, 150px);
+  }
+  .rally-wrap-up__facts > .ui-climb {
+    font-size: 1.875rem;
+    font-weight: 900;
   }
   .rally-wrap-up__facts > ul {
     display: grid;
@@ -91,6 +99,25 @@
     gap: 16px;
   }
   @media (min-width: 68.75em) {
+    .rally-wrap-up__score,
+    .rally-wrap-up__score .ui-score-entry {
+      --tall: clamp(320px, 100dvh - 490px, 560px);
+    }
+    .rally-wrap-up__final .rally-wrap-up__score,
+    .rally-wrap-up__final .ui-score-entry {
+      --tall: clamp(350px, 100dvh - 440px, 640px);
+    }
+    .rally-wrap-up__final .rally-wrap-up__score {
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        calc(100% - var(--tall) * var(--tan)) 100%,
+        0 100%
+      );
+    }
+    .rally-wrap-up__facts > .ui-climb {
+      font-size: 2.5rem;
+    }
     .rally-wrap-up__final:has(.ui-score-entry) {
       grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
       gap: 12px 28px;
@@ -106,7 +133,7 @@
       min-block-size: 30cqi;
     }
     .rally-wrap-up__sweater {
-      inline-size: min(40cqi, 38dvh);
+      inline-size: min(40cqi, 46dvh);
     }
     .rally-wrap-up__picks .ui-board__places {
       grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));

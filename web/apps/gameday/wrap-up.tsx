@@ -31,7 +31,6 @@ import type { Paint } from "../../../packages/ui/src/paint";
 import { winner } from "../../../packages/ui/src/score-entry";
 import { Slab } from "../../../packages/ui/src/slab";
 import { resultAction, UNOFFICIAL } from "../../../src/copy";
-import { DetailsPlace } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { useTourPlan } from "../../tour/context";
 import { Button, ConfirmDialog } from "../../ui";
@@ -40,12 +39,14 @@ import { RallyActions } from "../device/phone";
 import { needsOf, pendingKeys } from "./alerts-model";
 import { useAttendance } from "./attendance";
 import {
+  BenchDetails,
   BenchPage,
   homeOf,
   LineupAction,
   lineOf,
   Meanwhile,
   paintOf,
+  playedOn,
   Queue,
   ShutBlock,
 } from "./bench";
@@ -76,16 +77,6 @@ const ENDED = [
   { value: "OT", label: "Overtime" },
   { value: "SO", label: "Shootout" },
 ] satisfies { value: Ended; label: string }[];
-/** "Thu 17": the day it was played. */
-const playedOn = ({ startsAt, timeZone }: ScreenProps["game"]) =>
-  (["weekday", "day"] as const)
-    .map((part) =>
-      new Intl.DateTimeFormat("en-US", {
-        [part]: part === "day" ? "numeric" : "short",
-        timeZone,
-      }).format(startsAt * 1000),
-    )
-    .join(" ");
 const words = ({ home, away }: Score) => `${home}–${away}`;
 
 /** The two teams of the scoreboard, ours on the left. */
@@ -177,6 +168,9 @@ function ResultBody({
         >
           Save score
         </Button>
+        <Actions>
+          <BenchDetails />
+        </Actions>
       </div>
       {asking && score && (
         <ConfirmDialog
@@ -326,6 +320,9 @@ function MvpBody({
             </Button>
           )}
         </div>
+        <Actions>
+          <BenchDetails />
+        </Actions>
       </div>
       {clear && mvp && (
         <ConfirmDialog
@@ -461,7 +458,7 @@ function FinalBody({
           </ul>
         </div>
       </div>
-      <div className="rally-roll__foot">
+      <div className="rally-roll__foot rally-roll__foot--beside">
         {next ? (
           <Link
             className="button button--primary rally-roll__main"
@@ -493,7 +490,7 @@ function FinalBody({
               {inAction(<CalendarDays aria-hidden />, "Calendar")}
             </Link>
           )}
-          <DetailsPlace />
+          <BenchDetails />
         </Actions>
       </div>
     </>
@@ -553,7 +550,7 @@ export function WrapUp(props: ScreenProps) {
   );
   if (roll.closed)
     return (
-      <BenchPage props={props} title="Wrap up" paint="steel">
+      <BenchPage props={props} title="Wrap up" paint="steel" full>
         <ShutBlock props={props} name="Wrap up" />
       </BenchPage>
     );
@@ -625,6 +622,9 @@ export function WrapUp(props: ScreenProps) {
         <>
           <LeagueSays props={props} />
           <Climb as="p">No score yet</Climb>
+          <Actions>
+            <BenchDetails />
+          </Actions>
         </>
       ),
     mvp: () => (
@@ -651,7 +651,10 @@ export function WrapUp(props: ScreenProps) {
         <>
           <Poster cap={0.1} lines={["Nobody", "is in"]} />
           <div className="rally-roll__foot">
-            <LineupAction {...props} />
+            <Actions>
+              <LineupAction {...props} />
+              <BenchDetails />
+            </Actions>
           </div>
         </>
       ),
@@ -659,13 +662,18 @@ export function WrapUp(props: ScreenProps) {
       <div className="rally-wrap-up__penalties">
         <Penalties game={game} ops={ops} send={send} />
         <GameSuspensions guild={guild} game={game} />
-        <Button
-          variant="primary"
-          className="rally-roll__main"
-          onClick={() => go("penalties")}
-        >
-          Done
-        </Button>
+        <div className="rally-roll__foot rally-roll__foot--beside">
+          <Button
+            variant="primary"
+            className="rally-roll__main"
+            onClick={() => go("penalties")}
+          >
+            Done
+          </Button>
+          <Actions>
+            <BenchDetails />
+          </Actions>
+        </div>
       </div>
     ),
     final: () => <FinalBody props={props} came={came} open={setOpen} />,
@@ -681,6 +689,8 @@ export function WrapUp(props: ScreenProps) {
       .filter((job) => job !== open && (job !== "final" || score || practice))
       .sort((a, b) => waits(a) - waits(b)),
   ];
+  // Only the marks have a list to stand beside them; every other page runs to the edge.
+  const players = open === "roll" && roll.ids.length > 0;
   return (
     <div className="rally-wrap-up">
       <Styles href={styles} />
@@ -688,12 +698,11 @@ export function WrapUp(props: ScreenProps) {
         props={props}
         title="Wrap up"
         paint={open ? look[open].paint : "black"}
-        sideTitle={open === "roll" ? "Players" : undefined}
+        full={!players}
+        sideTitle={players ? "Players" : undefined}
         side={
           <>
-            {open === "roll" && roll.ids.length > 0 && (
-              <Players props={props} roll={roll} />
-            )}
+            {players && <Players props={props} roll={roll} />}
             {online && <RallyActions game={game} />}
           </>
         }

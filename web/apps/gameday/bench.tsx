@@ -1,7 +1,15 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, CloudOff, MapPin, Users } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { CalendarDays, CloudOff, Ellipsis, MapPin, Users } from "lucide-react";
 import {
+  type CSSProperties,
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
+import {
+  Action,
   Actions,
   Block,
   Climb,
@@ -12,7 +20,7 @@ import {
 import type { Paint } from "../../../packages/ui/src/paint";
 import { paintProps } from "../../../packages/ui/src/paint";
 import { DetailsPlace, Place } from "../../shell/place";
-import { Touches } from "../../shell/side";
+import { Task, Touches } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { stamp } from "../../team/format";
 import { Button } from "../../ui";
@@ -21,7 +29,7 @@ import { useTell } from "../frame";
 import { useGameAlerts } from "./alerts";
 import { calendarLink } from "./calendar-search";
 import type { Home } from "./data";
-import { ACTION, gameLine, inAction, ourPaint } from "./day/parts";
+import { ACTION, Face, gameLine, inAction, ourPaint } from "./day/parts";
 import { firstName } from "./day/words";
 import dayStyles from "./day.css?url";
 import { DockStatus } from "./dock";
@@ -46,6 +54,17 @@ export const lineOf = (props: Of, more?: Parameters<typeof gameLine>[2]) =>
 export const paintOf = (props: Of): Paint =>
   props.game.team ? ourPaint(homeOf(props)) : "accent";
 
+/** "Thu 17": the day it was played. */
+export const playedOn = ({ startsAt, timeZone }: Of["game"]) =>
+  (["weekday", "day"] as const)
+    .map((part) =>
+      new Intl.DateTimeFormat("en-US", {
+        [part]: part === "day" ? "numeric" : "short",
+        timeZone,
+      }).format(startsAt * 1000),
+    )
+    .join(" ");
+
 /** The other parts of this game, each one press away. */
 export function useTabLink({ game, guild }: ScreenProps) {
   const search = useSearch({ strict: false });
@@ -64,7 +83,26 @@ export function LineupAction(props: ScreenProps) {
   );
 }
 
-/** A page at the bench: what it is about fills the ice, the rest is in the side pane. */
+const OpenDetails = createContext<(() => void) | null>(null);
+
+/** "Details" in the row of quiet actions, on a page that runs to the edge at every width. */
+export function BenchDetails() {
+  const open = useContext(OpenDetails);
+  return open ? (
+    <Action
+      sign={<Ellipsis aria-hidden />}
+      aria-haspopup="dialog"
+      onClick={open}
+    >
+      Details
+    </Action>
+  ) : (
+    <DetailsPlace />
+  );
+}
+
+/** A page at the bench: what it is about fills the ice, the rest is in the side pane, or with
+ * `full` behind "Details". */
 export function BenchPage({
   props,
   title,
@@ -73,6 +111,7 @@ export function BenchPage({
   sideTitle = "Details",
   fact,
   layers,
+  full = false,
   children,
 }: {
   props: ScreenProps;
@@ -82,6 +121,7 @@ export function BenchPage({
   sideTitle?: string;
   fact?: ReactNode;
   layers?: ReactNode;
+  full?: boolean;
   children: ReactNode;
 }) {
   const { game, change } = props;
@@ -89,33 +129,50 @@ export function BenchPage({
   const to = useTabLink(props);
   const actions = useGameActions(props);
   const alerts = useGameAlerts(props);
+  const [details, setDetails] = useState(false);
+  const hide = () => setDetails(false);
+  const pane = (
+    <div className="rally-day__pane rally-roll__side">
+      {side}
+      <div className="rally-day__menu">
+        <Link className="button button--secondary" {...to("game")}>
+          Game details
+        </Link>
+        <Link className="button button--secondary" {...change}>
+          Change game
+        </Link>
+        {actions.menu(hide)}
+      </div>
+    </div>
+  );
   useTell({ team: game.team ? { ...game.team, guildId } : undefined });
   return (
     <div className="rally-day rally-roll">
       <Styles href={dayStyles} />
       <Styles href={styles} />
       <Place bare id={`${title} ${game.id}`} title={title} paint={paint}>
-        <div className="shell-next__jobs">{children}</div>
-      </Place>
-      <Touches
-        of={`${title} ${game.id}`}
-        title={sideTitle}
-        paint="black"
-        fact={fact}
-      >
-        <div className="rally-day__pane rally-roll__side">
-          {side}
-          <div className="rally-day__menu">
-            <Link className="button button--secondary" {...to("game")}>
-              Game details
-            </Link>
-            <Link className="button button--secondary" {...change}>
-              Change game
-            </Link>
-            {actions.menu(() => {})}
+        <OpenDetails value={full ? () => setDetails(true) : null}>
+          <div className={`shell-next__jobs${full ? " rally-roll__full" : ""}`}>
+            {children}
           </div>
-        </div>
-      </Touches>
+        </OpenDetails>
+      </Place>
+      {!full ? (
+        <Touches
+          of={`${title} ${game.id}`}
+          title={sideTitle}
+          paint="black"
+          fact={fact}
+        >
+          {pane}
+        </Touches>
+      ) : (
+        details && (
+          <Task title="Details" paint="black" onClose={hide}>
+            {pane}
+          </Task>
+        )
+      )}
       {alerts.sheet}
       {actions.layers}
       {layers}
@@ -274,6 +331,13 @@ export function ShutBlock({
   const early = game.status !== "cancelled" && game.status !== "postponed";
   const word = game.status === "cancelled" ? "Cancelled" : "Postponed";
   const colors = homeOf(props).team?.jerseyColors?.home;
+  const struck = {
+    fact: (
+      <span className="rally-roll__struck">
+        <Face at={game.startsAt} zone={game.timeZone} word={playedOn(game)} />
+      </span>
+    ),
+  };
   if (early)
     return (
       <OneBlock id="early" heading={name} paint="steel" opened={lineOf(props)}>
@@ -293,25 +357,37 @@ export function ShutBlock({
           </Button>
           <Actions>
             <LineupAction {...props} />
-            <DetailsPlace />
+            <BenchDetails />
           </Actions>
         </div>
       </OneBlock>
     );
   return (
-    <OneBlock id="off" heading={word} paint="steel" opened={lineOf(props)}>
+    <OneBlock
+      id="off"
+      heading={word}
+      paint="steel"
+      opened={lineOf(props, struck)}
+    >
       <Poster cap={0.1} lines={[word]} />
       {game.rink && (
         <p className="rally-roll__at">
           <MapPin aria-hidden /> {game.rink}
         </p>
       )}
+      {game.status === "postponed" && <Climb as="p">No new time yet</Climb>}
       <div className="rally-roll__rail" aria-hidden>
-        {game.people.slice(0, 5).map((person) => (
-          <Sweater key={person.id} number={person.number} colors={colors} />
+        {game.people.slice(0, 5).map((person, at) => (
+          <span key={person.id} style={{ "--i": at } as CSSProperties}>
+            <Sweater
+              number={person.number}
+              name={firstName(person.name)}
+              colors={colors}
+            />
+          </span>
         ))}
       </div>
-      <div className="rally-roll__foot">
+      <div className="rally-roll__foot rally-roll__foot--beside">
         {restore}
         <Actions>
           <Link
@@ -320,7 +396,7 @@ export function ShutBlock({
           >
             {inAction(<CalendarDays aria-hidden />, "Calendar")}
           </Link>
-          <DetailsPlace />
+          <BenchDetails />
         </Actions>
       </div>
     </OneBlock>

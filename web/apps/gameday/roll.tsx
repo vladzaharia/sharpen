@@ -564,7 +564,7 @@ export function RollCall(props: ScreenProps) {
   );
   if (closed)
     return (
-      <BenchPage props={props} title="Roll call" paint="steel">
+      <BenchPage props={props} title="Roll call" paint="steel" full>
         <ShutBlock props={props} name="Roll call" opens={props.time.opens} />
       </BenchPage>
     );
