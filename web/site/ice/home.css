@@ -173,10 +173,14 @@ h1 em {
   gap: 10px;
   font-size: inherit;
 }
+/* The ticks share the count's line, so the apps stay above the fold on a phone. */
 .headcount .nr-capacity__ticks {
+  flex-basis: auto;
+  transform: none;
   gap: 4px;
 }
 .headcount .nr-capacity__ticks i {
+  flex: none;
   width: 5px;
   height: 16px;
   transform: skewX(-12deg);
