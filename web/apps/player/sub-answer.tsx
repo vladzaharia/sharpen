@@ -3,10 +3,19 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
+import { useCurrentPage } from "../../use-current-page";
 import { useWorkspace } from "../../workspace";
-import { type PlayerAsk, type PlayerGameRow, playerKey, useAct } from "./api";
+import {
+  gameQuery,
+  type PlayerAsk,
+  type PlayerGameRow,
+  playerKey,
+  useAct,
+} from "./api";
+import { useGameBack } from "./game-link";
 import { useNeedsSignal } from "./next/signal";
 import { subDeadline } from "./next/sub-words";
 import { dayInWords } from "./next/words";
@@ -40,7 +49,7 @@ export function SubAnswer({
   left,
 }: {
   ask: Pick<PlayerAsk, "askId" | "until" | "closesAt">;
-  game: Pick<PlayerGameRow, "startsAt" | "timeZone">;
+  game: Pick<PlayerGameRow, "id" | "startsAt" | "timeZone">;
   now: number;
   /** Somebody else has the spot, or the invitation is over. */
   onEnd(how: "taken" | "closed"): void;
@@ -51,6 +60,9 @@ export function SubAnswer({
 }) {
   const { guild } = useWorkspace();
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const back = useGameBack();
+  const isCurrent = useCurrentPage();
   const act = useAct(guild);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const [sure, setSure] = useState(false);
@@ -79,6 +91,11 @@ export function SubAnswer({
       if (!answer.ok) return toast(answer.message, "error", scope);
       const { state } = answer.data;
       const day = weekdayLong(game.startsAt, game.timeZone);
+      // A passed or lost spot takes the game away with it. A passed one leaves
+      // the game's page; a lost one stays readable. Neither reads it again.
+      const { queryKey } = gameQuery(guild, game.id);
+      const detail = client.getQueryCache().find({ queryKey });
+      const open = state !== "subbing" && detail?.isActive();
       if (state === "taken" || state === "closed") end.current(state);
       else {
         if (state === "subbing") await joined?.();
@@ -89,7 +106,14 @@ export function SubAnswer({
         );
         if (state === "passed" && (await left?.())) return;
       }
-      await client.invalidateQueries({ queryKey: playerKey(guild) });
+      if (open && state === "passed" && isCurrent()) {
+        await navigate(back);
+        detail?.reset();
+      }
+      await client.invalidateQueries({
+        queryKey: playerKey(guild),
+        predicate: (query) => !open || query !== detail,
+      });
     },
   });
   const day = dayInWords(game.startsAt, now, game.timeZone);

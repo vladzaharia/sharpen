@@ -217,14 +217,16 @@ export default async function ({ browser, origin, output }) {
     const decision = Promise.withResolvers();
     state.wait = decision.promise;
     await goto(detail);
+    // Passing is for good, so it is asked about first. Back sends nothing.
+    const dialog = page.getByRole("dialog");
     await button("Can’t play").tap();
-    // Passing is for good, so it is asked about first.
+    await dialog.getByRole("button", { name: "Back", exact: true }).tap();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(state.actions.length, 0);
+    await button("Can’t play").tap();
     await Promise.all([
       page.waitForRequest(`${origin}/api/player/action?*`),
-      page
-        .getByRole("dialog")
-        .getByRole("button", { name: "Can’t play", exact: true })
-        .tap(),
+      dialog.getByRole("button", { name: "Can’t play", exact: true }).tap(),
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
@@ -400,8 +402,12 @@ export default async function ({ browser, origin, output }) {
       await page.getByRole("paragraph").filter({ hasText: receipt }).waitFor();
       await button(choice).waitFor({ state: "detached" });
     }
-    if (outcome === "passed") {
-      await page.waitForURL(playerUrl(origin, "/games"));
+    // Passing leaves the page. A spot somebody else has stays readable.
+    // Neither reads the game again, which is no longer mine to read.
+    if (["passed", "taken"].includes(outcome)) {
+      if (outcome === "passed")
+        await page.waitForURL(playerUrl(origin, "/games"));
+      else await settle(page);
       assert.equal(state.invalidReads, 0);
       assert.equal(await page.getByText("Not found.").count(), 0);
     }

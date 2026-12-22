@@ -67,13 +67,20 @@ export function Before() {
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
   const left = useLeaveGame(data.game.id);
+  const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
-    return <Blocks parts={afterwards(view)} />;
+    return <Blocks chosen={chosen} parts={afterwards(view)} />;
   if (ended)
-    return <Blocks parts={[subPart(view, ended.ask, poster, ended.how)]} />;
+    return (
+      <Blocks
+        chosen={chosen}
+        parts={[subPart(view, ended.ask, poster, ended.how)]}
+      />
+    );
   if (ask)
     return (
       <Blocks
+        chosen={chosen}
         parts={[
           subPart(
             view,
@@ -86,8 +93,9 @@ export function Before() {
         ]}
       />
     );
-  if (guest?.state === "closed") return <Blocks parts={[closedPart(view)]} />;
-  return <Evening />;
+  if (guest?.state === "closed")
+    return <Blocks chosen={chosen} parts={[closedPart(view)]} />;
+  return <Evening chosen={chosen} />;
 }
 type End = "taken" | "closed";
 /** The published lineup stays readable once a game was played. */
@@ -109,7 +117,7 @@ function afterwards(view: GameView): Part[] {
 const over = ({ state }: GameView) =>
   state === "ended" || state === "final" || state === "forfeit";
 
-function Evening() {
+function Evening({ chosen }: { chosen: Chosen }) {
   const view = useView();
   const { data, team } = view;
   const { game, lineup, opponent } = data;
@@ -123,7 +131,7 @@ function Evening() {
   if (last && last.id !== game.id) parts.push(lastPart(last, guild, view.now));
   for (const [at, part] of parts.entries())
     part.paint = apart(part.paint, parts[at - 1]?.paint);
-  return <Blocks parts={parts} />;
+  return <Blocks chosen={chosen} parts={parts} />;
 }
 
 /** Before the first answer: what Next already knows of the game stands, the rest waits. */
@@ -138,6 +146,7 @@ export function Unread({
 }) {
   const { guild } = useWorkspace();
   const home = useQuery(homeQuery(guild)).data;
+  const chosen: Chosen = useRef(undefined);
   const game = [
     home?.hero?.game,
     home?.lastGame,
@@ -157,6 +166,7 @@ export function Unread({
     );
   return (
     <Blocks
+      chosen={chosen}
       parts={[
         {
           id: "tonight",
@@ -175,13 +185,23 @@ export function Unread({
   );
 }
 
+/**
+ * What the reader last opened. It stays open when the evening turns into what
+ * came after it, though the blocks are then drawn anew.
+ */
+type Chosen = RefObject<string | null | undefined>;
+
 /** The blocks of the evening. One is open, its neighbours are never of its color. */
-function Blocks({ parts }: { parts: Part[] }) {
+function Blocks({ parts, chosen }: { parts: Part[]; chosen: Chosen }) {
   const { line } = useSearch({ strict: false });
   const detail = usePageDetail("detail");
   const [first] = parts;
-  const [wish, setWish] = useState<string | null>(
-    line || detail.value === "lineup" ? "line" : (first?.id ?? null),
+  const [wish, setWish] = useState<string | null>(() =>
+    chosen.current !== undefined
+      ? chosen.current
+      : line || detail.value === "lineup"
+        ? "line"
+        : (first?.id ?? null),
   );
   const open = parts.some(({ id }) => id === wish)
     ? wish
@@ -200,7 +220,14 @@ function Blocks({ parts }: { parts: Part[] }) {
   return (
     <div className="stride-game-before" style={ON_ICE}>
       <Styles href={styles} />
-      <Stack label="This game" open={open} onOpen={setWish}>
+      <Stack
+        label="This game"
+        open={open}
+        onOpen={(id) => {
+          chosen.current = id;
+          setWish(id);
+        }}
+      >
         {parts.map((part) => (
           <Block key={part.id} {...part} />
         ))}

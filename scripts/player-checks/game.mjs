@@ -1008,7 +1008,9 @@ async function assertStates(browser, origin, output) {
       // The opponent's published lines: under the team's name, best first; no section without them.
       const them = page.getByRole("table", { name: "Leaders of Ice Hogs" });
       if (name === "opponent" || name === "published") {
-        await page.getByRole("button", { name: /^vs Ice Hogs/ }).click();
+        await page
+          .getByRole("button", { name: /Ice Hogs (Watch |Game prep)/ })
+          .click();
         await them.waitFor();
         assert.deepEqual(
           await them.getByRole("rowheader").allTextContents(),
