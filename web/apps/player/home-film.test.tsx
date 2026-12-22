@@ -35,6 +35,10 @@ vi.mock("../shell", async (original) => ({
   ...(await original<typeof import("../shell")>()),
   AppShell: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("../../offline/fill", async (original) => ({
+  ...(await original<typeof import("../../offline/fill")>()),
+  useFill: () => {},
+}));
 vi.mock("./player.css?url", () => ({ default: "/player.css" }));
 vi.mock("../hone/styles", () => ({ HoneStyles: () => null }));
 vi.mock("./claims", () => ({ PlayerTeams: () => null, Claims: () => null }));

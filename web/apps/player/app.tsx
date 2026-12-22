@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { CalendarDays, Disc3, Goal, House, Settings } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
+import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
+import { useFill } from "../../offline/fill";
 import { ProductIcon } from "../../product-icon";
+import { accessRefused } from "../../query-client";
 import { playerPaths } from "../../routes";
+import { serverNowMs } from "../../server-clock";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { TeamPicker } from "../account-center";
@@ -22,10 +26,11 @@ import {
   type HeaderTeam,
   HeaderTeamLabel,
 } from "../shell";
-import { meQuery, type PlayerMe, type Read } from "./api";
+import { playerPlan } from "./ahead";
+import { meQuery, type PlayerMe, type Read, savedHeaderQuery } from "./api";
+import { headerOf, type PlayerHeader } from "./header";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
-import { profileTeams } from "./shared";
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
@@ -50,16 +55,16 @@ type Team = HeaderTeam & { id?: string };
 // Keep the header slot while registration determines both the club and the Rally shortcut.
 function PlayerTeam({
   selected,
-  me,
+  header,
   loading,
 }: {
   selected?: Team;
-  me?: PlayerMe;
+  header?: PlayerHeader;
   loading: boolean;
 }) {
   const { server } = useWorkspace();
   if (loading) return null;
-  const teams = me ? profileTeams(me) : [];
+  const teams = header?.memberships ?? [];
   const team =
     teams.find((entry) => entry.id === selected?.id) ??
     selected ??
@@ -125,6 +130,19 @@ export function PlayerApp({
   const scope = useWorkspace();
   const { guild } = scope;
   const teamOn = moduleOn(scope, "team");
+  const { timeZone } =
+    useQuery({
+      ...profileQuery(guild),
+      enabled: false,
+    }).data ?? {};
+  useFill((get) =>
+    playerPlan(
+      guild,
+      scope,
+      serverNowMs(scope.serverClock) / 1000,
+      timeZone,
+    )(get),
+  );
   const identity = useQuery({
     ...meQuery(guild),
     enabled: teamOn,
@@ -134,6 +152,16 @@ export function PlayerApp({
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
       : undefined;
+  const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
+  const header = useMemo(
+    () =>
+      me
+        ? headerOf(me)
+        : teamOn && !accessRefused(identity.error)
+          ? (saved.data ?? undefined)
+          : undefined,
+    [me, teamOn, identity.error, saved.data],
+  );
   const current = useSearch({ strict: false });
   const search = scopedSearch(current, guild);
   const page = useRouterState({
@@ -169,12 +197,12 @@ export function PlayerApp({
         ? playerPaths.profile
         : selectedPage;
   const onHone = page === playerPaths.hone;
-  const contextual = me?.teams.find(
+  const contextual = header?.teams.find(
     (t) =>
       t.id ===
       (themeTeamId ?? selected?.id ?? (onHone ? current.team : undefined)),
   );
-  const preference = usePreferredTeam(me);
+  const preference = usePreferredTeam(header);
   const preferred =
     !onHone && !teamPicker && page !== playerPaths.game
       ? preference.preferred
@@ -182,13 +210,13 @@ export function PlayerApp({
   const honeTeam =
     contextual ??
     preferred ??
-    (!onHone && me?.teams.length === 1 ? me.teams[0] : undefined);
-  const memberships = me ? profileTeams(me) : [];
+    (!onHone && header?.teams.length === 1 ? header.teams[0] : undefined);
+  const memberships = header?.memberships ?? [];
   const number =
     memberships.find((team) => team.id === honeTeam?.id)?.numeral ||
-    (me?.numeral &&
-    !memberships.some((team) => team.numeral && team.numeral !== me.numeral)
-      ? me.numeral
+    (header?.numeral &&
+    !memberships.some((team) => team.numeral && team.numeral !== header.numeral)
+      ? header.numeral
       : undefined);
   const tabs = TABS.filter(({ to }) =>
     to === playerPaths.games || to === playerPaths.hone
@@ -205,9 +233,7 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
-          themeTeams={
-            teamOn && !teamLoading && identity.isSuccess && me ? me.teams : []
-          }
+          themeTeams={(!teamLoading && header?.teams) || []}
           themeTeamId={
             themeTeamId === undefined
               ? (selected?.id ?? preferred?.id)
@@ -252,13 +278,14 @@ export function PlayerApp({
           context={
             <PlayerTeam
               selected={selected ?? preferred}
-              me={me}
-              loading={teamLoading || identity.isLoading}
+              header={header}
+              loading={teamLoading || (identity.isLoading && !header)}
             />
           }
           identity={
             <PlayerAccount
               me={me}
+              header={header}
               number={number}
               current={honeTeam}
               onTeam={preference.select}

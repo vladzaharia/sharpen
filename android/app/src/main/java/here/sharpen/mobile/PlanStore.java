@@ -53,11 +53,24 @@ final class PlanStore {
                 ? new Sample(snapshot, previous.elapsed(), previous.wall(), boot)
                 : new Sample(snapshot, SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot);
         if (!sample.valid()) return null;
-        if (!copy.edit().putLong("last", snapshot.at()).putString("scope", snapshot.scope())
+        SharedPreferences.Editor changes = copy.edit();
+        if (!same || snapshot.at() != last) changes.remove("paused");
+        if (!changes.putLong("last", snapshot.at()).putString("scope", snapshot.scope())
                 .putString("copy", snapshot.json())
                 .putLong("elapsed", sample.elapsed()).putLong("wall", sample.wall())
                 .putInt("boot", boot).commit()) throw new IllegalStateException("Could not save game");
         return sample;
+    }
+
+    /** Hides the copy until a newer read of the plan is saved. It still expires. */
+    @SuppressLint("ApplySharedPref")
+    void pause() {
+        copy.edit().putBoolean("paused", true).commit();
+    }
+
+    /** The copy for anything that shows it. */
+    Sample shown() {
+        return copy.getBoolean("paused", false) ? null : read();
     }
 
     Sample read() {
@@ -100,7 +113,7 @@ final class PlanStore {
     void clear(boolean forgetScope) {
         // Android < 11 does not notify preference listeners on clear().
         SharedPreferences.Editor changes = copy.edit().remove("copy").remove("last")
-                .remove("elapsed").remove("wall").remove("boot");
+                .remove("elapsed").remove("wall").remove("boot").remove("paused");
         if (forgetScope) changes.remove("scope");
         changes.commit();
     }

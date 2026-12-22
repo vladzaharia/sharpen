@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MARKER_COOKIE, MARKER_LENGTH } from "../src/core/marker";
 import {
   todayQuery,
   useCalendarGames,
@@ -11,6 +12,8 @@ import {
 import { RallyQueues } from "../web/apps/gameday/queues";
 import { useRemovePlayer, useSyncNow } from "../web/apps/gameday/team-ops";
 import { useOfflineQueue } from "../web/apps/queue";
+import { profileQuery } from "../web/client";
+import { queryClient } from "../web/query-client";
 import { useSignOut } from "../web/workspace";
 
 const page = vi.hoisted(() => {
@@ -115,12 +118,20 @@ afterEach(async () => {
 });
 
 describe("unsent changes belong to the person signed in", () => {
-  it("the day's read removes another person's unsent changes", async () => {
+  /** The reads of Rally alone say who answered, maybe late; they touch no queue. */
+  async function leftAlone(path: string) {
+    // What a read set going has had its turns.
+    for (let turn = 0; turn < 5; turn++) await queued(theirs);
+    expect(await queued(theirs)).toEqual([theirs]);
+    expect(await queued(mine)).toEqual([mine]);
+    expect(requests.map((request) => request.path)).toEqual([path]);
+  }
+
+  it("the day's read leaves another person's unsent changes", async () => {
     await seed(mine, theirs);
     answers["/api/gameday/today"] = () => Response.json({ viewer, now: 1 });
     await new QueryClient().fetchQuery(todayQuery("g"));
-    await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
-    expect(await queued(mine)).toEqual([mine]);
+    await leftAlone("/api/gameday/today");
   });
 
   it.each([
@@ -134,26 +145,22 @@ describe("unsent changes belong to the person signed in", () => {
           to: "2026-12-31",
         }),
     ],
-  ])(
-    "%s read removes another person's unsent changes",
-    async (_, path, use) => {
-      await seed(mine, theirs);
-      answers[path] = () =>
-        Response.json({ viewer, now: 1, guildId: "g", team: { id: "t" } });
-      const client = new QueryClient();
-      render<unknown>(use, undefined, client);
-      const [read] = client.getQueryCache().getAll();
-      await read?.fetch().catch(() => undefined);
-      await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
-      expect(await queued(mine)).toEqual([mine]);
-    },
-  );
+  ])("%s read leaves another person's unsent changes", async (_, path, use) => {
+    await seed(mine, theirs);
+    answers[path] = () =>
+      Response.json({ viewer, now: 1, guildId: "g", team: { id: "t" } });
+    const client = new QueryClient();
+    render<unknown>(use, undefined, client);
+    const [read] = client.getQueryCache().getAll();
+    await read?.fetch().catch(() => undefined);
+    await leftAlone(path);
+  });
 
   const game = { id: "game", guildId: "g", viewer, now: 1, revision: 1 };
   it.each([
     ["a full game", game],
     ["an unchanged game", { ...game, unchanged: true }],
-  ])("%s read removes another person's unsent changes", async (_, answer) => {
+  ])("%s read leaves another person's unsent changes", async (_, answer) => {
     await seed(mine, theirs);
     answers["/api/gameday/game"] = () => Response.json(answer);
     const client = new QueryClient();
@@ -161,8 +168,28 @@ describe("unsent changes belong to the person signed in", () => {
     const [read] = client.getQueryCache().getAll();
     // An unchanged answer with nothing cached is refused, after it has named the viewer.
     await read?.fetch().catch(() => undefined);
+    await leftAlone("/api/gameday/game");
+  });
+
+  it("the profile's confirmation removes another person's unsent changes in that server", async () => {
+    await seed(mine, theirs);
+    rally(() => null);
+    // The session this page belongs to, as its cookie names it.
+    vi.stubGlobal("document", {
+      cookie: `${MARKER_COOKIE}=${"m".repeat(MARKER_LENGTH)}`,
+      visibilityState: "visible",
+      addEventListener: () => {},
+    });
+    answers["/api/profile"] = () =>
+      Response.json({
+        now: 1,
+        profile: { discord_id: viewer.discordId, person: { id: "p1" } },
+      });
+    await queryClient.fetchQuery(profileQuery("g"));
     await vi.waitFor(async () => expect(await queued(theirs)).toEqual([]));
     expect(await queued(mine)).toEqual([mine]);
+    expect(requests.map((request) => request.path)).toEqual(["/api/profile"]);
+    queryClient.clear();
   });
 
   it.each([
@@ -178,7 +205,7 @@ describe("unsent changes belong to the person signed in", () => {
     const left = new Promise<string>((resolve) => {
       page.assign = resolve;
     });
-    render(useSignOut).signOut();
+    render(useSignOut, undefined, queryClient).signOut();
     await left;
     expect(await queued(mine)).toEqual([]);
     expect(await queued(theirs)).toEqual([]);

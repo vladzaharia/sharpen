@@ -18,11 +18,15 @@ const gone = (name: string, domain?: string) =>
   `${name}=; ${domain ? `Domain=${domain}; ` : ""}Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 const both = (name: string) => [gone(name, DOMAIN), gone(name)];
 const legacyClears = LEGACY.flatMap(both);
+const MARKER_COPY = "sharpen_marker=; Path=/; Max-Age=0; Secure; SameSite=Lax";
 const libraryClear = (name: string) =>
   `${name}=; Max-Age=0; Domain=${DOMAIN}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 const signOutClears = [TOKEN, DATA, "__Secure-sharpen.dont_remember"]
   .map(libraryClear)
-  .concat(legacyClears);
+  .concat(legacyClears, [
+    `sharpen_marker=; Domain=${DOMAIN}; Path=/; Max-Age=0; Secure; SameSite=Lax`,
+    MARKER_COPY,
+  ]);
 const HOSTS = [
   "sharpen.here",
   "go.sharpen.here",
@@ -113,6 +117,25 @@ const sessionOf = (response: Response) =>
     .join("=") ?? "";
 
 describe("one sign-in on every host", () => {
+  it("starts each session with a marker every host's page can read", async () => {
+    const marker = async () => {
+      const { callback } = await signIn("rally.sharpen.here", "/");
+      const [value = "", copy] = cookies(callback).filter((c) =>
+        c.startsWith("sharpen_marker="),
+      );
+      expect(value).toMatch(
+        /^sharpen_marker=[A-Za-z0-9_-]{22}; Domain=sharpen\.here; /,
+      );
+      expect(value).not.toContain("HttpOnly");
+      expect(copy).toBe(
+        "sharpen_marker=; Path=/; Max-Age=0; Secure; SameSite=Lax",
+      );
+      expect(sessionOf(callback)).not.toContain(value.slice(15, 37));
+      return value;
+    };
+    expect(await marker()).not.toBe(await marker());
+  });
+
   it("returns a browser directly to the account deletion page after Discord", async () => {
     const { callback, done } = await signIn(
       "auth.sharpen.here",
@@ -152,6 +175,7 @@ describe("one sign-in on every host", () => {
       ...legacyClears,
       gone(TOKEN),
       gone(DATA),
+      MARKER_COPY,
     ]);
     expect(issued[0]).toMatch(
       /Max-Age=2592000; Domain=sharpen\.here; Path=\/; HttpOnly; Secure; SameSite=Lax$/,

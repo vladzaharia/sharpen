@@ -59,7 +59,7 @@ enum HockeySearch {
         let store = PhoneStore.current
         guard activity.activityType == CSSearchableItemActionType,
             let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-            let card = store.card(), store.settings(card.schedule).search == true
+            let card = store.shown(), store.settings(card.schedule).search == true
         else { return nil }
         return SearchEntry.entries(card.schedule, now: card.time(at: Date().milliseconds))
             .first(where: { $0.id == id })?.destination

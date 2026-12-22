@@ -23,6 +23,8 @@ export const ACCESS_ERRORS = {
   membership: "We couldn’t check your Discord access. Try again in a moment.",
   denied:
     "You don’t have access to this server. Check your Discord account or ask a server admin.",
+  "timed-out": "You’re timed out in this server. Try again when it ends.",
+  screening: "Finish joining this server in Discord, then try again.",
   limited: "Please wait a minute before refreshing again.",
   stale: "This page is out of date.",
 };

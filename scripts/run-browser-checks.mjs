@@ -26,6 +26,7 @@ const suites = [
   "scan-browser-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "offline-browser-check",
   "parts-shots --check",
 ];
 

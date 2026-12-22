@@ -48,6 +48,7 @@
     "test/player-invitations.test.ts",
     "test/settings-fields.test.ts",
     "test/client-hosts.test.ts",
-    "test/rally-unsent-changes.test.tsx"
+    "test/rally-unsent-changes.test.tsx",
+    "test/offline-worker.test.ts"
   ]
 }

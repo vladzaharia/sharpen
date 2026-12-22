@@ -7,7 +7,7 @@ import {
   type SettingsData,
   settingsQuery,
 } from "./client";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import { Failure, Pending, useRecoveryFocus } from "./ui";
 import { SignIn, useWorkspace } from "./workspace";
 
@@ -17,7 +17,7 @@ export function QueryFailure({
   accessAction,
   ...props
 }: ComponentProps<typeof Failure> & { accessAction?: ReactNode }) {
-  const blocked = accessLost(error);
+  const blocked = accessRefused(error);
   const root = useRecoveryFocus(blocked);
   if (!blocked) return <Failure error={error} action={action} {...props} />;
   return (
@@ -55,7 +55,7 @@ export function QueryContent<T>({
     />
   );
   if (query.isPending) return <Pending page />;
-  if (query.isError && (query.data === undefined || accessLost(query.error)))
+  if (query.isError && (query.data === undefined || accessRefused(query.error)))
     return failure;
   return (
     <>

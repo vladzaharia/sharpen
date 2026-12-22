@@ -355,7 +355,10 @@ describe("guild details cache and role loss", () => {
       const results = await Promise.all(
         Array.from({ length: 8 }, () => instance.readGuildActor(user, id)),
       );
-      expect(results.every((result) => result?.id === user)).toBe(true);
+      expect(results).toEqual(
+        results.map(() => expect.objectContaining({ id: user })),
+      );
+      expect(results).toHaveLength(8);
       expect(memberCalls()).toBe(1);
       outbound.mockResolvedValueOnce(new Response(null, { status: 404 }));
       expect(await instance.readGuildActor(user, id)).toBeNull();

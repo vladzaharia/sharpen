@@ -20,6 +20,51 @@ enum AppWebSession {
     #else
         static let store = WKWebsiteDataStore.default()
     #endif
+
+    // What pages keep for use without a network. Cookies are not part of it.
+    static let siteData: Set<String> = [
+        WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeFetchCache,
+        WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+    ]
+
+    private static let owed = "site-data-owed"
+    static var owesClear: Bool { UserDefaults.standard.bool(forKey: owed) }
+    static func settleClear() { UserDefaults.standard.removeObject(forKey: owed) }
+
+    /// An open page can hold a clear back, so a start waits this long and no longer.
+    static func wait(for clear: Task<Void, Never>, within limit: Duration = .seconds(8)) async {
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        Task {
+            await clear.value
+            end.finish()
+        }
+        Task {
+            try? await Task.sleep(for: limit)
+            end.finish()
+        }
+        for await _ in ended {}
+    }
+
+    /// Records are named for a domain, which covers its subdomains.
+    static func covers(record: String, host: String) -> Bool {
+        host == record || host.hasSuffix("." + record)
+    }
+
+    /// For a sign-out on purpose or another person only. A session that just expired
+    /// keeps it: unsent changes wait there.
+    /// Owed until it finishes, and the next start repeats one that is still owed.
+    @discardableResult
+    static func clearSiteData() -> Task<Void, Never> {
+        let hosts = [Product.current.host, Product.current.auth]
+        UserDefaults.standard.set(true, forKey: owed)
+        return Task {
+            let records = await store.dataRecords(ofTypes: siteData).filter { record in
+                hosts.contains { covers(record: record.displayName, host: $0) }
+            }
+            await store.removeData(ofTypes: siteData, for: records)
+            settleClear()
+        }
+    }
 }
 
 enum SessionCookie {

@@ -24,6 +24,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import {
   Frame,
@@ -41,7 +42,7 @@ import { Crest, clubCrest } from "../brand";
 import { appsQuery, embedded, type Server } from "../client";
 import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
-import { accessLost } from "../query-client";
+import { accessRefused } from "../query-client";
 import type { playerPaths } from "../routes";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
@@ -55,6 +56,7 @@ import {
 } from "../workspace";
 import { AccountTheme } from "./account-center";
 import { ChoiceDialog } from "./choice-dialog";
+import { siteClear } from "./device/bridge";
 import {
   AppLinks,
   ClubProfileLink,
@@ -148,9 +150,32 @@ export function AppMark({ app }: { app: Interface }) {
   );
 }
 
+/** The app's own picture, before anything of anybody may be shown. */
+export function AppStart({
+  app,
+  children,
+}: {
+  app: Interface;
+  children?: ReactNode;
+}) {
+  return (
+    <main className="app-start" aria-label={appName(app)} aria-busy>
+      <ProductIcon app={app} width="96" height="96" alt="" />
+      {children}
+    </main>
+  );
+}
+
 /** Until the workspace is known, only the requested app is safe to show. */
 export function AppPending({ app }: { app: AppId }) {
   useProductTheme(app);
+  // The phone app is still removing what somebody else left: its start picture stays.
+  const starting = useSyncExternalStore(
+    siteClear.subscribe,
+    siteClear.get,
+    () => false,
+  );
+  if (starting) return <AppStart app={app} />;
   return (
     <main aria-label={appName(app)}>
       <header className="app-header" aria-hidden>
@@ -199,7 +224,8 @@ function AppChooser({
   }, [selected, guild, setDifferentClub]);
   const club = clubs.find(({ guildId }) => guildId === selected);
   const retry = useMembershipRefresh("apps", !!list && !club);
-  const fallback = !list && !accessLost(error) && server && selected === guild;
+  const fallback =
+    !list && !accessRefused(error) && server && selected === guild;
   const canSwitch = clubs.length > (club ? 1 : 0);
   const canTour =
     !!tours?.items.length &&

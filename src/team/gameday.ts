@@ -27,6 +27,7 @@ import {
   suspendedPeople,
 } from "./gameday-captain-view";
 import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
+import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
 import { nudgeReach } from "./nudges";
@@ -177,7 +178,8 @@ type Sql = Pick<SqlStorage, "exec">;
  *     decisions a Captain's, and answering for a player needs the player on that team.
  *     Every read and action names its team and `gamedayTeam` checks it: a team the caller may not open and one
  *     that does not exist both answer 403 not-captain. A game id is no different: one that names no game and
- *     one of a team the caller may not open give the same 403 not-captain body (`unseenGame`).
+ *     one of a team the caller may not open, gone or not, give the same 403 not-captain body (`unseenGame`).
+ *     Only who may open the team learns that its game is gone (`missingGame`).
  *   today and game answers (unchanged ones too) carry
  *     `viewer: {discordId, personId | null}`, the signed-in person.
  *   A device keeps the `revision` of every result and ignores a poll answer
@@ -189,7 +191,7 @@ type Sql = Pick<SqlStorage, "exec">;
  *   teams-off       403  Teams is off                                           keep and retry
  *   stale-page      403  CSRF or origin check failed (page out of date)         keep and retry after reload
  *   unknown-action  400  this server does not know the action                   keep until 48 h
- *   unknown-game    404  the caller's own team's game was archived (a merged game is followed to its survivor) drop
+ *   unknown-game    404  the caller's own team's game was archived or deleted (a merged game is followed to its survivor) drop
  *   game-closed     409  cancelled, postponed, archived, or more than 18 h ahead  drop
  *   bad-input       400  a value the action does not accept                     drop
  *   not-on-roster   409  the player is not on the game's team or lineup list     drop
@@ -505,12 +507,14 @@ export const touchGame = (sql: Sql, gameId: string) =>
     gameId,
   );
 
-/** The game an id names, following the redirect a merge left when the id was absorbed into another game. */
-export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
+/** What an id names, following the redirect a merge left when the id was absorbed into another game: that game, or the team of one that was deleted. */
+function follow(sql: Sql, gameId: unknown): { game?: Game; team?: string } {
   let id = gameId;
   for (let hop = 0; hop <= MAX_REDIRECTS && typeof id === "string"; hop += 1) {
     const game = findGame(sql, id);
-    if (game) return game;
+    if (game) return { game, team: game.team_id };
+    const team = goneGameTeam(sql, id);
+    if (team) return { team };
     const moved = sql
       .exec<{ result: string }>(
         "SELECT result FROM gameday_ops WHERE id = ?",
@@ -519,8 +523,21 @@ export function resolveGame(sql: Sql, gameId: unknown): Game | undefined {
       .toArray()[0];
     id = moved ? (JSON.parse(moved.result) as { to: string }).to : null;
   }
-  return undefined;
+  return {};
 }
+
+export const resolveGame = (sql: Sql, gameId: unknown): Game | undefined =>
+  follow(sql, gameId).game;
+
+/** The refusal for an id without a game of its own: gone, to who may open the team it was of; anybody else gets `unseenGame`. */
+export const missingGame = (
+  sql: Sql,
+  caller: Pick<GamedayCaller, "rank" | "manager">,
+  gameId: unknown,
+) =>
+  gamedayAccess(sql, caller, follow(sql, gameId).team)
+    ? new GamedayRefusal("Game not found.", "unknown-game")
+    : unseenGame();
 
 /** The game an op is for, refused unless the caller is Captain or Alternate of its team right now and the game is on. */
 export function opGame(
@@ -530,7 +547,7 @@ export function opGame(
   gameId: unknown,
 ): Game {
   const game = resolveGame(sql, gameId);
-  if (!game) throw unseenGame();
+  if (!game) throw missingGame(sql, caller, gameId);
   gamedayTeam(sql, caller, game.team_id);
   if (game.status === "cancelled")
     throw new GamedayRefusal("Game cancelled.", "game-closed");
@@ -1572,7 +1589,7 @@ export type GamedaySnapshot = Omit<
   myLine?: GameLine;
 };
 
-/** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of; unchanged when the device's revision is current. */
+/** `GET /api/gameday/game`: one game of a team the caller is Captain or Alternate of, or the game it was merged into; unchanged when the device's revision of that very game is current. */
 export function gamedayGame(
   sql: Sql,
   caller: GamedayCaller,
@@ -1591,14 +1608,15 @@ export function gamedayGame(
       dismissedAnnouncements?: ReturnType<typeof dismissedAnnouncements>;
     }
   | null {
-  const game = findGame(sql, gameId);
-  if (!game) throw unseenGame();
+  const game = resolveGame(sql, gameId);
+  if (!game) throw missingGame(sql, caller, gameId);
   gamedayTeam(sql, caller, game.team_id);
   if (game.archived_at !== null) return null;
   const room = caller.rank(game.team_id)
-    ? teamRoom(sql, gameId, now)
+    ? teamRoom(sql, game.id, now)
     : undefined;
   if (
+    game.id === gameId &&
     since !== null &&
     since === game.gameday_revision &&
     audience ===
@@ -1624,7 +1642,7 @@ export function gamedayGame(
   }
   const snapshot = gamedaySnapshot(
     sql,
-    gameId,
+    game.id,
     zone,
     now,
     links,
@@ -1642,8 +1660,8 @@ export function gamedayGame(
   return {
     ...snapshot,
     information,
-    goalRows: resultSummary(sql, gameId, viewer).goalRows,
-    myLine: viewer ? gameLines(sql, viewer, [gameId]).get(gameId) : undefined,
+    goalRows: resultSummary(sql, game.id, viewer).goalRows,
+    myLine: viewer ? gameLines(sql, viewer, [game.id]).get(game.id) : undefined,
   };
 }
 

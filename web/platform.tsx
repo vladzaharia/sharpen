@@ -49,7 +49,7 @@ import { FilterBar, ListRow, RowList } from "./list";
 import styles from "./platform.css?url";
 import { FilmReview } from "./platform-film";
 import { PrivateRead } from "./platform-read";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { SignInMethodsSection } from "./sign-in-methods";
 import {
@@ -694,7 +694,7 @@ function DetailView({ detail }: { detail: Detail }) {
       await client.invalidateQueries({ queryKey: ["platform"] });
     },
     onError: async (error, { action }) => {
-      if (accessLost(error)) {
+      if (accessRefused(error)) {
         // Retire the open action and its values before checking current access.
         await client.resetQueries({ queryKey });
         // A stale form can be refused even when the fresh read succeeds.

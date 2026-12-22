@@ -36,7 +36,7 @@ public final class WidgetTeam extends Activity {
             return;
         }
         PlanStore.SERIAL.execute(() -> {
-            Sample sample = new PlanStore(this).read();
+            Sample sample = new PlanStore(this).shown();
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 if (lock && sample != null && sample.valid()) chooseView(id, sample);
@@ -132,7 +132,7 @@ public final class WidgetTeam extends Activity {
     private void enableLock(int id, WidgetKind kind, String scope, String team) {
         // A sign-out while the dialog is open must not restore the old opt-in.
         PlanStore.SERIAL.execute(() -> {
-            Sample current = new PlanStore(this).read();
+            Sample current = new PlanStore(this).shown();
             AppWidgetProviderInfo info = AppWidgetManager.getInstance(this).getAppWidgetInfo(id);
             if (current == null || !scope.equals(current.snapshot().scope()) || info == null
                     || !LockWidget.component(this).equals(info.provider)) {
@@ -152,7 +152,7 @@ public final class WidgetTeam extends Activity {
     }
 
     private void complete(int id) {
-        PlanStore.SERIAL.execute(() -> GameWidget.update(this, new PlanStore(this).read()));
+        PlanStore.SERIAL.execute(() -> GameWidget.update(this, new PlanStore(this).shown()));
         confirmed(id);
     }
 

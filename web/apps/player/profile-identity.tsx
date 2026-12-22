@@ -10,13 +10,8 @@ import { useWorkspace } from "../../workspace";
 import { BlockButton } from "../people-blocks";
 import type { MyTeam, PlayerMe, PlayerProfile, PlayerTeam, Read } from "./api";
 import { compact, Stats, statsFor } from "./season";
-import {
-  playerSearch,
-  plural,
-  profileTeams,
-  roleName,
-  useTabletUp,
-} from "./shared";
+import { playerSearch, plural, roleName, useTabletUp } from "./shared";
+import { profileTeams } from "./teams";
 
 /** The route determines whose record this is. Extra fields can never grant personal actions. */
 export type ProfileTarget =
