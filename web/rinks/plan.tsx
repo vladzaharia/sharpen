@@ -212,7 +212,10 @@ function View({
   // A new picture: it stands as a whole, and the last one goes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the place it came from is read once.
   useLayoutEffect(() => {
-    const [window, its, sheet] = [box.current, view.current, map.current];
+    const [its, sheet] = [view.current, map.current];
+    // Not `box.current`: coming back from a wait for a stylesheet, this runs
+    // before the box around it has its ref again.
+    const window = its?.parentElement as HTMLDivElement | null;
     if (!window || !its || !sheet) return;
     const stand = { kind, rink, level };
     const eye = new Camera(window, its, sheet, drawing, kind, rested);

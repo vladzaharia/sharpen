@@ -1,4 +1,10 @@
-import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Entry } from "../../src/shell/directory";
 import { type Frame, FrameContext } from "../shell/frame";
 import { Styles } from "../shell/styles";
@@ -32,6 +38,11 @@ export function Alone({
   children: ReactNode;
 }) {
   const [pane, setPane] = useState<HTMLElement | null>(null);
+  // Never forgotten: a panel waiting for its stylesheet hides this page, which
+  // detaches the ref. Clearing here would unmount the panel and loop forever.
+  const keep = useCallback((node: HTMLElement | null) => {
+    if (node) setPane(node);
+  }, []);
   const wide = useSyncExternalStore(
     watch,
     () => matchMedia(roomy).matches,
@@ -63,7 +74,7 @@ export function Alone({
         <main className="rinks-alone__main" id="main">
           {children}
         </main>
-        {wide && <div className="rinks-alone__pane" ref={setPane} />}
+        {wide && <div className="rinks-alone__pane" ref={keep} />}
       </div>
     </FrameContext>
   );
