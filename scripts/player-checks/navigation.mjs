@@ -277,6 +277,19 @@ async function teamShortcuts(browser, origin, output) {
   await goalies
     .getByRole("switch", { name: /Purple Team/, checked: true })
     .waitFor();
+  // Text can grow while the sheet is already open at the same phone width.
+  for (const percent of [200, 100]) {
+    await setTextScale(page, percent);
+    await settle(page);
+    const heading = panel.getByRole("heading", { name: "My account" });
+    assert.ok(
+      await heading.evaluate((el) => {
+        const line = Number.parseFloat(getComputedStyle(el).lineHeight);
+        return el.offsetHeight <= line + 1 && el.scrollWidth <= el.clientWidth;
+      }),
+      `Account title fits at ${percent}%`,
+    );
+  }
   assert.equal(await accountTrigger(page).locator(".jersey-disc").count(), 0);
   assert.deepEqual(reads, []);
   await panel.getByRole("button", { name: "Switch team, All teams" }).click();
