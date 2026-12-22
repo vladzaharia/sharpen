@@ -18,4 +18,11 @@
     inline-size: 22px;
     block-size: 22px;
   }
+  /* A short phone keeps the answer above the bar. */
+  @media (max-height: 600px) {
+    .stride-no-goalie {
+      min-block-size: 36px;
+      margin-block-start: 0;
+    }
+  }
 }
