@@ -325,61 +325,31 @@ export const assertReadable = async (page, selector, label) => {
 
 export const headerTeam = { id: "t1", name: "Ice Owls", logo: null };
 
-/** All four app bars start at the viewport edge, including above a sidebar. */
+/** The frame's header spans the top edge and holds the app, the team and the account. */
 export async function assertAppHeader(page, team) {
-  const header = page.locator(".app-header");
-  const picker = header.locator(".app-switcher");
-  const brand = picker.locator(".app-wordmark");
-  await brand.waitFor();
-  const name = await brand.locator("strong").textContent();
-  const switcher = picker.getByRole("link", {
-    name: `${name}, Switch apps`,
-    exact: true,
-  });
+  const header = page.getByRole("banner");
+  const switcher = header
+    .getByRole("button", { name: /, switch app$/ })
+    .or(header.getByRole("link", { name: /, home$/ }));
   await switcher.waitFor();
-  assert.equal(await picker.locator("a,button").count(), 1);
-  assert.ok(
-    await switcher.evaluate(
-      (node) =>
-        node.matches('a.app-wordmark[href][aria-haspopup="dialog"]') &&
-        node.tabIndex === 0 &&
-        node.querySelector("strong") &&
-        node.querySelector("img") &&
-        !!node.querySelector("svg"),
-    ),
-    "The whole brand switches apps and links to My apps",
-  );
-  const mark = header.locator(".app-header-mark");
-  await mark.waitFor();
-  if (team) {
-    assert.equal(
-      await header
-        .locator(".app-header-title, .header-team > span")
-        .first()
-        .textContent(),
-      team.name,
-    );
-    const crest = await header
-      .locator(":scope > .crest, .header-team > .crest")
-      .boundingBox();
-    if (crest) {
-      assert.equal(crest.width, 22);
-      assert.equal(crest.height, 22);
-    } else {
-      // A narrow header carries the selection in its control instead of a second label.
-      assert.ok(
-        await header.locator(".team-control, .header-team").first().isVisible(),
-      );
-    }
-  }
+  const name = (await switcher.getAttribute("aria-label")).split(",")[0];
+  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
+  assert.ok(app, name);
+  if (team) await header.getByText(team.name).waitFor();
+  const account = header.getByRole("button", { name: /^My account/ });
+  await account.waitFor();
   const bar = await header.boundingBox();
-  const trigger = await switcher.boundingBox();
-  const logo = await mark.boundingBox();
   assert.equal(bar.x, 0);
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
-  const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
-  assert.ok(app, name);
+  const size = await targetSize(page);
+  for (const control of [switcher, account]) {
+    const box = await control.boundingBox();
+    assert.ok(box.width >= size && box.height >= size);
+    assert.ok(box.y >= 0 && box.y + box.height <= bar.height);
+    assert.ok(box.x >= 0 && box.x + box.width <= bar.width);
+  }
+  const mark = switcher.locator("img");
   assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
   assert.ok(
     await mark.evaluate(async (node) => {
@@ -388,22 +358,12 @@ export async function assertAppHeader(page, team) {
     }),
     "app mark is loaded",
   );
-  const size = await targetSize(page);
-  assert.ok(trigger.width >= size && trigger.height >= size);
-  assert.ok(trigger.y >= 0 && trigger.y + trigger.height <= bar.height);
-  assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
-  assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
-  assert.ok(logo.width >= 25 && logo.width <= 28);
-  assert.equal(logo.height, logo.width);
-  assert.ok(
-    Math.abs(logo.y + logo.height / 2 - trigger.y - trigger.height / 2) < 1,
-    "app mark and switcher align",
-  );
-  const rail = page.locator(
-    ".sidebar:visible, [data-app=player] .app-dock:visible",
-  );
-  if (await rail.count()) {
-    const bounds = await rail.boundingBox();
-    if (bounds.width < bar.width) assert.equal(bounds.y, bar.height);
-  }
 }
+
+/** The way out of a page that the bar does not hold: the header's arrow on a
+ * phone, the page's own named link from 768 px. Only one of the two shows. */
+export const backTo = (page, place) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: `Back to ${place}`, exact: true }));
