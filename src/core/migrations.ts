@@ -392,6 +392,12 @@ export const CORE_MIGRATIONS: Migration[] = [
       addColumns(sql, "pending_completions", [["player_id", "TEXT"]]);
     },
   },
+  {
+    // A corrected pair keeps the time its work was first recorded.
+    name: "core-0016-first-completed",
+    run: (sql) =>
+      addColumns(sql, "reservations", [["first_completed_at", "INTEGER"]]),
+  },
 ];
 
 /**

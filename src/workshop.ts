@@ -4878,7 +4878,12 @@ export class Workshop extends DurableObject<Env> {
     if (!booking.completed_at) return;
     if (!correct || (booking.outcome === "sharpened") === pairs > 0)
       throw new InputError("This reservation is already recorded.");
-    this.reopen(config, booking, booking.confirmation_note ?? "");
+    this.reopen(
+      config,
+      booking,
+      booking.confirmation_note ?? "",
+      booking.first_completed_at ?? booking.completed_at,
+    );
   }
   /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */
   private undoSettled(sessionId: string, userId: string, completedAt: number) {
@@ -4921,6 +4926,7 @@ export class Workshop extends DurableObject<Env> {
     config: SessionConfig,
     booking: Reservation | WalkIn,
     note: string,
+    firstCompletedAt: number | null = null,
   ) {
     const userId = booking.user_id;
     const reserved = "slot" in booking;
@@ -4947,6 +4953,13 @@ export class Workshop extends DurableObject<Env> {
       config.id,
       userId,
     );
+    if (reserved)
+      this.ctx.storage.sql.exec(
+        "UPDATE reservations SET first_completed_at = ? WHERE session_id = ? AND user_id = ?",
+        firstCompletedAt,
+        config.id,
+        userId,
+      );
     this.dirty(config.id);
   }
   /** Only a player's latest cut says what is on the skates. An older one hands what it replaced to the cut after it. */
@@ -5005,6 +5018,31 @@ export class Workshop extends DurableObject<Env> {
       );
   }
 
+  /** The ring of a hollow that was in place at a time. */
+  private ringGenerationAt(ring: HollowStock, at: number) {
+    return (
+      this.ctx.storage.sql
+        .exec<{ generation: number }>(
+          "SELECT generation FROM ring_history WHERE hollow_id = ? AND replaced_at >= ? ORDER BY generation LIMIT 1",
+          ring.id,
+          at,
+        )
+        .toArray()[0]?.generation ?? ring.generation
+    );
+  }
+  /** A reading by hand already counts the cycles before it. */
+  private ringReadSince(hollow: string, generation: number, at: number) {
+    return (
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM ring_adjustments WHERE hollow_id = ? AND generation = ? AND created_at >= ? LIMIT 1",
+          hollow,
+          generation,
+          at,
+        )
+        .toArray().length > 0
+    );
+  }
   // A correction takes the recorded ring use back out of the shared pool.
   private reverseUsage(id: string): void {
     const usage = this.ctx.storage.sql
@@ -5033,24 +5071,18 @@ export class Workshop extends DurableObject<Env> {
         "The original equipment for this sharpening could not be verified.",
       );
     this.ctx.storage.sql.exec("DELETE FROM usage_log WHERE id = ?", id);
-    // A reading by hand already counts the work before it.
-    if (
-      this.ctx.storage.sql
-        .exec(
-          "SELECT 1 FROM ring_adjustments WHERE hollow_id = ? AND generation = ? AND created_at >= ? LIMIT 1",
-          usage.hollow_id,
-          usage.generation,
-          usage.created_at,
-        )
-        .toArray().length
-    )
-      return;
     this.changeEquipment(
       "unusage",
       {
         hollow: usage.hollow_id,
         uses: usage.uses,
-        cycles: usage.cycles,
+        cycles: this.ringReadSince(
+          usage.hollow_id,
+          usage.generation,
+          usage.created_at,
+        )
+          ? 0
+          : usage.cycles,
         generation: usage.generation,
         at: usage.created_at,
       },
@@ -8463,6 +8495,8 @@ export class Workshop extends DurableObject<Env> {
         pairs,
         actorId,
         cyclesPerBlade,
+        undefined,
+        booking.first_completed_at ?? undefined,
       );
     this.record(
       pairs ? "completed" : "not-sharpened",
@@ -8559,6 +8593,8 @@ export class Workshop extends DurableObject<Env> {
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
     expectedGeneration?: unknown,
+    /** When a corrected pair was first recorded; new work has none. */
+    firstAt?: number,
   ): void {
     if (
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
@@ -8578,7 +8614,11 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("This ring was replaced.", "generation");
     const cycles = ringCycles(cyclesPerBlade, uses);
-    const at = Date.now();
+    const at = firstAt ?? Date.now();
+    const generation =
+      firstAt === undefined
+        ? currentRing.generation
+        : this.ringGenerationAt(currentRing, firstAt);
     const inserted = this.ctx.storage.sql
       .exec(
         "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation, pool_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
@@ -8588,14 +8628,24 @@ export class Workshop extends DurableObject<Env> {
         actorId,
         at,
         cycles,
-        currentRing.generation,
+        generation,
         this.equipmentId(),
       )
       .toArray();
     if (inserted.length) {
       this.changeEquipment(
         "usage",
-        { hollow, uses, cycles, generation: currentRing.generation },
+        {
+          hollow,
+          uses,
+          cycles:
+            firstAt !== undefined &&
+            this.ringReadSince(hollow, generation, firstAt)
+              ? 0
+              : cycles,
+          generation,
+          at: firstAt,
+        },
         `usage:${id}:${crypto.randomUUID()}`,
       );
     }

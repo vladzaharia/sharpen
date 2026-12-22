@@ -564,7 +564,17 @@ describe("ring use after the ring was read or replaced", () => {
     expect(await used()).toBe(220);
     expect(await save(await undo(id))).toHaveProperty("result");
     expect(await row(id)).toMatchObject({ completed_at: null });
-    expect(await used()).toBe(220);
+    expect(await ring()).toMatchObject({
+      uses: 0,
+      ring_uses: 0,
+      cycles_used: 220,
+    });
+    await save(settle(id));
+    expect(await ring()).toMatchObject({
+      uses: 1,
+      ring_uses: 1,
+      cycles_used: 232,
+    });
   });
 
   it("keeps a reading by hand when the pair before it is corrected", async () => {
@@ -603,10 +613,20 @@ describe("ring use after the ring was read or replaced", () => {
     await read(peerId);
     await save(await undo(id));
     expect(await row(id)).toMatchObject({ completed_at: null });
-    expect(await used()).toBe(220);
+    expect(await ring()).toMatchObject({
+      uses: 0,
+      ring_uses: 0,
+      cycles_used: 220,
+    });
+    await save(settle(id));
+    expect(await ring()).toMatchObject({
+      uses: 1,
+      ring_uses: 1,
+      cycles_used: 232,
+    });
   });
 
-  it("leaves the use with the ring that did the work when it was replaced", async () => {
+  it("leaves the cycles with the ring that did the work when it was replaced", async () => {
     const id = await session();
     await save(settle(id));
     const equipment = await workshop().equipmentDescriptor(
@@ -622,12 +642,217 @@ describe("ring use after the ring was read or replaced", () => {
       requestId: request(),
     });
     expect(await save(await undo(id))).toHaveProperty("result");
-    expect(await ring()).toMatchObject({ generation: 2, cycles_used: 0 });
+    expect(await ring()).toMatchObject({
+      generation: 2,
+      uses: 0,
+      ring_uses: 0,
+      cycles_used: 0,
+    });
     expect((await workshop().dashboard(admin)).ringHistory[0]).toMatchObject({
-      ring_uses: 1,
+      ring_uses: 0,
       cycles_used: 12,
     });
     expect(await row(id)).toMatchObject({ completed_at: null });
+  });
+});
+
+describe.each([
+  ["one server", false],
+  ["a shared pool", true],
+])("ring use of a corrected pair in %s", (_name, shared) => {
+  const minuteLater = () => vi.setSystemTime(Date.now() + 60_000);
+  let reader = guildId;
+  /** In a shared pool, the other server reads and replaces the rings. */
+  const start = async () => {
+    const id = await session();
+    reader = guildId;
+    if (shared) {
+      reader = nextId();
+      await namespace()
+        .getByName(reader)
+        .connectEquipment(
+          admin,
+          reader,
+          await workshop().equipmentDescriptor(admin, guildId),
+        );
+    }
+    return id;
+  };
+  const change = async (payload: Record<string, unknown>) => {
+    const at = namespace().getByName(reader);
+    const { epoch } = await at.equipmentDescriptor(admin, reader);
+    minuteLater();
+    await at.mutate(admin, reader, {
+      requestId: request(),
+      hollow: booked,
+      generation: 1,
+      equipmentEpoch: epoch,
+      ...payload,
+    });
+    minuteLater();
+  };
+  const read = (hollow = booked) =>
+    change({ action: "ring-remaining", hollow, remaining: 100 });
+  const correct = async (id: string, over: Record<string, unknown>) => {
+    expect(
+      await save(
+        settle(id, { correct: true, hollowChangeConfirmed: true, ...over }),
+      ),
+    ).toHaveProperty("result");
+    minuteLater();
+  };
+  const used = async (hollow = booked) => (await ring(hollow))?.cycles_used;
+  /** Pairs on the hollow, on the ring in place, and on the rings before it. */
+  const counted = async (hollow = booked) => {
+    const now = await ring(hollow);
+    return [
+      now?.uses,
+      now?.ring_uses,
+      ...(await workshop().dashboard(admin)).ringHistory
+        .filter((old) => old.hollow_id === hollow)
+        .map((old) => old.ring_uses),
+    ];
+  };
+
+  it.each([
+    ["other passes", { cyclesPerBlade: 9 }],
+    ["another note", { note: "Left heel is soft" }],
+    ["more pairs", { pairs: 3 }],
+  ])("keeps the reading with %s", async (_change, over) => {
+    const id = await start();
+    await save(settle(id));
+    await read();
+    await correct(id, { pairs: 0 });
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([0, 0]);
+    await correct(id, over);
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([1, 1]);
+    // A second round, and the undo of the last one, are still the same work.
+    await correct(id, { pairs: 0 });
+    await correct(id, over);
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([1, 1]);
+    await save(await undo(id));
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([0, 0]);
+  });
+
+  it("keeps a reading made between two corrections", async () => {
+    const id = await start();
+    await save(settle(id));
+    minuteLater();
+    await correct(id, { pairs: 0 });
+    expect(await used()).toBe(0);
+    await read();
+    await correct(id, {});
+    expect(await used()).toBe(220);
+    expect(await counted()).toEqual([1, 1]);
+  });
+
+  it("charges the corrected passes when nobody read the ring", async () => {
+    const id = await start();
+    await read();
+    await save(settle(id));
+    minuteLater();
+    await correct(id, { pairs: 0 });
+    expect(await used()).toBe(220);
+    await correct(id, { cyclesPerBlade: 9 });
+    expect(await used()).toBe(238);
+    await save(await undo(id));
+    expect(await used()).toBe(220);
+  });
+
+  it("charges another hollow read before the work", async () => {
+    const id = await start();
+    await read(other);
+    await save(settle(id));
+    await read();
+    await correct(id, { pairs: 0 });
+    await correct(id, { hollow: other, cyclesPerBlade: 10 });
+    expect(await used()).toBe(220);
+    expect(await used(other)).toBe(240);
+    expect(await counted()).toEqual([0, 0]);
+    expect(await counted(other)).toEqual([1, 1]);
+  });
+
+  it("leaves another hollow read after the work", async () => {
+    const id = await start();
+    await save(settle(id));
+    await read(other);
+    await correct(id, { pairs: 0 });
+    await correct(id, { hollow: other, cyclesPerBlade: 10 });
+    expect(await used()).toBe(0);
+    expect(await used(other)).toBe(220);
+    expect(await counted()).toEqual([0, 0]);
+    expect(await counted(other)).toEqual([1, 1]);
+    await save(await undo(id));
+    expect(await used(other)).toBe(220);
+    expect(await counted(other)).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["the same hollow", booked, 12],
+    ["another hollow", other, 0],
+  ])(
+    "counts the pair on the replaced ring with %s",
+    async (_name, hollow, cycles) => {
+      const id = await start();
+      await save(settle(id));
+      await change({ action: "replace-ring", hollow });
+      const old = async () =>
+        (await workshop().dashboard(admin)).ringHistory[0]?.cycles_used;
+      await correct(id, { pairs: 0 });
+      expect(await counted(hollow)).toEqual([0, 0, 0]);
+      await correct(id, { hollow, cyclesPerBlade: 10 });
+      expect(await counted(hollow)).toEqual([1, 0, 1]);
+      expect(await old()).toBe(cycles);
+      expect(await used(hollow)).toBe(0);
+      await save(await undo(id));
+      expect(await counted(hollow)).toEqual([0, 0, 0]);
+      expect(await old()).toBe(cycles);
+      // Recorded again it is new work, on the ring in place.
+      await save(
+        settle(id, { hollow, hollowChangeConfirmed: true, cyclesPerBlade: 10 }),
+      );
+      expect(await counted(hollow)).toEqual([1, 1, 0]);
+      expect(await used(hollow)).toBe(20);
+    },
+  );
+
+  it("charges a pair recorded again after an undo", async () => {
+    const id = await start();
+    await save(settle(id));
+    await read();
+    await correct(id, { pairs: 0 });
+    await save(await undo(id));
+    expect(await used()).toBe(220);
+    await save(settle(id));
+    expect(await used()).toBe(232);
+    expect(await counted()).toEqual([1, 1]);
+  });
+
+  it("shows the time of the correction", async () => {
+    const id = await start();
+    await save(settle(id));
+    minuteLater();
+    await correct(id, { pairs: 0 });
+    const at = Date.now();
+    await correct(id, {});
+    expect(await row(id)).toMatchObject({ completed_at: at });
+    expect(
+      await stored("SELECT created_at FROM events WHERE kind = 'completed'"),
+    ).toEqual([{ created_at: at }]);
+  });
+
+  it("refuses a correction to the same outcome and leaves the ring", async () => {
+    const id = await start();
+    await save(settle(id));
+    await read();
+    expect(
+      await save(settle(id, { correct: true, cyclesPerBlade: 9 })),
+    ).toMatchObject({ error: "This reservation is already recorded." });
+    expect(await used()).toBe(220);
   });
 });
 
