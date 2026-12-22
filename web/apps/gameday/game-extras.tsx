@@ -8,7 +8,7 @@ import { reviewReason } from "./event-model";
 import { useTeamEvents } from "./events";
 import { GameFilm } from "./film";
 import type { ScreenProps } from "./frame";
-import { RallyAnnouncements } from "./game-announcements";
+import { RallyAnnouncements, RallyNotice } from "./game-announcements";
 import { type Game, gameTeam } from "./ops";
 import { useRallyQueues } from "./queues";
 
@@ -77,6 +77,25 @@ function CurrentGameFilm({ props }: { props: ScreenProps }) {
   ) : null;
 }
 
+/** The game, the team and the reader on the page are the ones the private parts were loaded for. */
+function useMayRead({ game, guild }: ScreenProps) {
+  const { team, viewer, privateUnavailable } = useRallyQueues();
+  return (
+    !privateUnavailable &&
+    game.guildId === guild &&
+    game.teamId === team &&
+    game.team?.id === team &&
+    game.viewer.discordId === viewer.discordId &&
+    game.viewer.personId === viewer.personId
+  );
+}
+
+export function GameNoticeFor({ props }: { props: ScreenProps }) {
+  return useMayRead(props) ? (
+    <RallyNotice game={props.game} now={props.time.nowMs / 1000} />
+  ) : null;
+}
+
 /** The film and Hone parts of a game, and `said` between them for whoever may read this game. */
 export function GameExtras({
   props,
@@ -85,17 +104,9 @@ export function GameExtras({
   props: ScreenProps;
   said?: ReactNode;
 }) {
-  const { game, guild, home, time } = props;
-  const { team, viewer, privateUnavailable } = useRallyQueues();
-  if (
-    privateUnavailable ||
-    game.guildId !== guild ||
-    game.teamId !== team ||
-    game.team?.id !== team ||
-    game.viewer.discordId !== viewer.discordId ||
-    game.viewer.personId !== viewer.personId
-  )
-    return null;
+  const { game, home, time } = props;
+  const { team } = useRallyQueues();
+  if (!useMayRead(props)) return null;
   const now = time.nowMs / 1000;
   const filmAccess =
     game.status !== "cancelled" &&

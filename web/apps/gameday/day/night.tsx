@@ -14,6 +14,7 @@ import { dutyName, useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
 import { Composer } from "../game-announcements";
+import { GameNoticeFor } from "../game-extras";
 import { type DayGame, rallyJobs } from "../jobs";
 import { FillSlot, PlayerSheet } from "../lineup";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
@@ -143,6 +144,7 @@ export function GameNight({
           />
         </div>
       )}
+      <GameNoticeFor props={props} />
       <RallyNext jobs={jobs} />
       {reviewing && props.conflicts.length > 0 && (
         <ConflictReview
@@ -183,6 +185,21 @@ export function GameNight({
           game={game}
           now={now}
           change={change}
+          onRemove={() => {
+            if (change.action !== "announcement-edit") return;
+            if (!message && review)
+              void drafts.remove(offline.store, review.opId);
+            const { gameId, team, audience, announcementId, expectedVersion } =
+              change;
+            setMessage({
+              gameId,
+              team,
+              audience,
+              announcementId,
+              expectedVersion,
+              action: "announcement-remove",
+            });
+          }}
           onClose={() => {
             if (!message && review)
               void drafts.remove(offline.store, review.opId);

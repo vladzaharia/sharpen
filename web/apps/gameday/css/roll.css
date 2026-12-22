@@ -122,6 +122,16 @@
   .gd-roll:has([data-tour="gd-roll-status"]:focus) .gd-roll-head {
     position: relative;
   }
+  /* A short screen between two bars: the count scrolls away, and a jersey that takes the focus
+     clears the dock. */
+  @media (max-height: 28rem) {
+    :root[data-app="gameday"] .gd-roll .gd-roll-head {
+      position: relative;
+    }
+    :root[data-app="gameday"] .gd-roll :is(button, a) {
+      scroll-margin-block-end: 3rem;
+    }
+  }
   .gd-roll-tools {
     display: flex;
     align-items: center;

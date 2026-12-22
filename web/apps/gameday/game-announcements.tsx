@@ -13,7 +13,11 @@ import { RowMenu, RowMenuItem } from "../../row-menu";
 import { dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Field, Form, Notice, Sheet } from "../../ui";
 import { CalendarTime } from "../calendar/row";
-import { AnnouncementText, GameAnnouncements } from "../game-announcements";
+import {
+  AnnouncementNotice,
+  AnnouncementText,
+  GameAnnouncements,
+} from "../game-announcements";
 import { useTeamText } from "../team-text";
 import { type AnnouncementChange, waitingForGame } from "./announcement-queue";
 import { gameKey, todayKey } from "./data";
@@ -50,11 +54,14 @@ export function Composer({
   now,
   change,
   onClose,
+  onRemove,
 }: {
   game: Game;
   now: number;
   change: AnnouncementChange;
   onClose: () => void;
+  /** Where the list has no menu, the edit sheet is the way to remove. */
+  onRemove?: () => void;
 }) {
   const id = useId();
   const { announcements } = useRallyQueues();
@@ -145,6 +152,15 @@ export function Composer({
       onClose={onClose}
       footer={
         <>
+          {onRemove && change.action === "announcement-edit" && (
+            <Button
+              variant="danger"
+              disabled={busy || removed}
+              onClick={onRemove}
+            >
+              <Trash2 size={16} aria-hidden /> Remove
+            </Button>
+          )}
           <Button disabled={busy} onClick={onClose}>
             {removed ? "Close" : changed ? "Keep latest" : "Cancel"}
           </Button>
@@ -195,6 +211,29 @@ export function Composer({
   );
 }
 
+const readerOf = (game: Game, home?: boolean) => ({
+  guild: game.guildId,
+  team: game.teamId,
+  viewer: game.viewer.discordId,
+  csrf: game.csrf,
+  queryKey: home
+    ? [...todayKey(game.guildId), "home", game.teamId]
+    : gameKey(game.guildId, game.id),
+});
+
+/** The unread announcement over Rally's home. */
+export function RallyNotice({ game, now }: { game: Game; now: number }) {
+  return (
+    <AnnouncementNotice
+      gameId={game.id}
+      reader={readerOf(game, true)}
+      announcements={game.announcements}
+      now={now}
+      timeZone={game.timeZone}
+    />
+  );
+}
+
 export function RallyAnnouncements({
   game,
   now,
@@ -228,15 +267,7 @@ export function RallyAnnouncements({
     <div>
       <GameAnnouncements
         gameId={game.id}
-        reader={{
-          guild: game.guildId,
-          team: game.teamId,
-          viewer: game.viewer.discordId,
-          csrf: game.csrf,
-          queryKey: home
-            ? [...todayKey(game.guildId), "home", game.teamId]
-            : gameKey(game.guildId, game.id),
-        }}
+        reader={readerOf(game, home)}
         announcements={game.announcements}
         now={now}
         timeZone={game.timeZone}
