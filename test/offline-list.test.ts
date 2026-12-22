@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { offlineList } from "../scripts/offline-worker.mjs";
+import { docsHtml, docsSitemap } from "../src/docs";
+import { complete } from "../web/offline/files";
 import docsLayout from "../web/docs/layout.html?raw";
 
 const chunk = (
@@ -160,5 +162,25 @@ describe("the offline list", () => {
     expect(() => offlineList("gameday", without, publicDir)).toThrow(
       "web/apps/gameday/",
     );
+  });
+});
+
+describe("the guides", () => {
+  it("can save every page of the sitemap", async () => {
+    const origin = "https://docs.sharpen.here";
+    const paths = [
+      ...(await docsSitemap().text()).matchAll(/<loc>([^<]*)</g),
+    ].map(([, address]) => new URL(address!).pathname);
+    expect(paths.length).toBeGreaterThan(40);
+    const worker = { app: "docs" as const, files: [], mark: "data-sharpen-ui" };
+    expect(
+      paths.filter(
+        (path) =>
+          !complete(
+            docsHtml(`/docs${path.replace(/\/$/, "")}`, origin, "") ?? "",
+            worker,
+          ),
+      ),
+    ).toEqual([]);
   });
 });

@@ -133,16 +133,20 @@ export function storable(response: ResponseFacts, as: "page" | "file") {
   );
 }
 
-/** Whether a page is the app's own and every built file it names is on the list, so the saved page can start. */
+/**
+ * Whether a page is the app's own and can start from what is saved: every built file an app's page
+ * names is on the list. A guide reads without its files.
+ */
 export function complete(
   html: string,
-  { files, mark }: Pick<WorkerConfig, "files" | "mark">,
+  { app, files, mark }: Pick<WorkerConfig, "app" | "files" | "mark">,
 ) {
   return (
     html.includes(mark) &&
-    (html.match(/\/assets\/[^"'\s()<>?#\\]+/g) ?? []).every((path) =>
-      files.includes(path),
-    )
+    (app === "docs" ||
+      (html.match(/\/assets\/[^"'\s()<>?#\\]+/g) ?? []).every((path) =>
+        files.includes(path),
+      ))
   );
 }
 

@@ -215,6 +215,7 @@ describe("what is stored", () => {
   });
 
   const page = {
+    app: "player" as const,
     files: ["/assets/index-abc.js", "/assets/index-abc.css"],
     mark: "/assets/index-abc.js",
   };
@@ -232,6 +233,13 @@ describe("what is stored", () => {
         page,
       ),
     ).toBe(false);
+  });
+
+  it("saves a guide whatever built files it names", () => {
+    const guide = { app: "docs" as const, files: [], mark: "data-sharpen-ui" };
+    const picture = '<use href="/assets/sharpen-home-abc.svg#draw"/>';
+    expect(complete(`<body data-sharpen-ui>${picture}`, guide)).toBe(true);
+    expect(complete(picture, guide)).toBe(false);
   });
 
   it("saves a page only when it names the app's start file", () => {
