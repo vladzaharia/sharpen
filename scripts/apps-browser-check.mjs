@@ -1330,6 +1330,12 @@ function reloadNamingRequests(page) {
   page.context().on("requestfinished", settle);
   page.context().on("requestfailed", settle);
   return async () => {
+    // A sheet shuts by a step back in history, and the browser drops a reload that
+    // starts in the middle of one: wait until its mark is gone from the entry.
+    await page.waitForFunction(() => {
+      const { layers, appChooser, themePicker } = history.state ?? {};
+      return !layers && !appChooser && !themePicker;
+    });
     try {
       await page.reload();
     } catch (error) {
@@ -1496,7 +1502,9 @@ async function checkThemeAccess() {
   assert.equal(await choice("Team color").isChecked(), true);
   assert.equal(await page.locator('[style*="#123664"]').count(), 0);
   await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
+  await chooser.waitFor({ state: "detached" });
   state.apps = apps;
   state.meFields.teams = [{ ...team, color: "#ffbc64" }];
   await reload();
