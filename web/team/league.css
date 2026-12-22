@@ -160,14 +160,14 @@
   }
   /* Center both controls on the first line even when the title wraps. */
   .season-heading > .button,
-  .season-heading .page-heading > .actions {
+  .season-heading .page-heading .actions {
     margin-block-start: max(
       0px,
       (var(--text-display) * var(--leading-tight) - var(--control-height)) /
       2
     );
   }
-  .season-heading .page-heading > h1 {
+  .season-heading .page-heading h1 {
     padding-block-start: max(0px, (var(--control-height) - 1lh) / 2);
   }
   @container season-title (inline-size < 26rem) {
@@ -177,7 +177,7 @@
     .season-heading .page-heading {
       row-gap: var(--space-xs);
     }
-    .season-heading .page-heading > .actions {
+    .season-heading .page-heading .actions {
       gap: var(--space-xs);
     }
   }

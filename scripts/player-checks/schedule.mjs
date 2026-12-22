@@ -1142,7 +1142,7 @@ async function feeds(browser, origin, output) {
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("types"), "team,drop-in");
   state.scheduleFail = false;
-  await button(page, "Retry").click();
+  await button(page, "Try again").click();
   await row(page, "Team dinner").waitFor();
 
   state.iceFail = true;
@@ -1158,7 +1158,7 @@ async function feeds(browser, origin, output) {
   await page.locator(".calendar[data-view=agenda]").waitFor();
   assert.equal(query(page).get("types"), "team,drop-in");
   state.iceFail = false;
-  await button(page, "Retry").click();
+  await button(page, "Try again").click();
   await row(page, "Drop-In").filter({ hasText: "Kraken" }).waitFor();
 
   await visit();

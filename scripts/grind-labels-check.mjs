@@ -216,7 +216,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     holdImage = undefined;
     await dialog.getByText(imageFailure).waitFor();
     imageFailure = undefined;
-    await by("button", "Retry", dialog).click();
+    await by("button", "Try again", dialog).click();
     await image.waitFor();
     await by("combobox", "Height", dialog).selectOption("1.5");
     await by("spinbutton", "Copies", dialog).fill("2");
@@ -278,8 +278,8 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     holdDetails.resolve();
     holdDetails = undefined;
     await image.waitFor();
-    // Back during a fresh print read retires its sheet. A late response must
-    // not open the print dialog after the operator has chosen another code.
+    // Back cannot leave a label whose print is being read, so the print that
+    // arrives is for the code still on the screen.
     holdImage = Promise.withResolvers();
     const started = page.waitForRequest(
       (request) => new URL(request.url()).pathname === "/api/profile-label",
@@ -287,9 +287,17 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     await print.click();
     await started;
     await page.goBack();
-    await player.waitFor();
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("code"), codes[0]);
     holdImage.resolve();
     holdImage = undefined;
+    await page.waitForFunction(() => window.printed.length === 3);
+    await page
+      .locator(".print-sheet img")
+      .first()
+      .waitFor({ state: "detached" });
+    await page.goBack();
+    await player.waitFor();
     await by("button", "Clear filters").click();
     await spare.click();
     const unassigned = by("dialog", `Label ${codes[1]}`);
@@ -307,7 +315,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     assert.equal(writes.at(-1).expectedProfileId, person.discord_id);
     assert.equal(writes.at(-1).profileId, null);
     assert.equal(writes.at(-1).code, codes[1]);
-    assert.equal(await page.evaluate(() => window.printed.length), 2);
+    assert.equal(await page.evaluate(() => window.printed.length), 3);
     await page.goBack();
     await player.click();
     await image.waitFor();

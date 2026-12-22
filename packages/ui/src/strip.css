@@ -1,0 +1,264 @@
+@layer parts {
+  /* The band climbs and everything on it climbs along: name, fact and sign on
+     one baseline. A caller that cuts the band itself needs no cut from here. */
+  .ui-strip {
+    --rise: calc(100cqi * var(--tan));
+    --quiet: calc(1 - var(--lip));
+    --size: var(--t-lead);
+    --sign: 32px;
+    position: relative;
+    margin: 0;
+    font: inherit;
+    letter-spacing: normal;
+  }
+  .ui-strip[data-alone] {
+    --focus: var(--snow);
+    display: flow-root;
+    background: var(--waiting);
+    color: var(--snow);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+    border-block-end: calc(1px * var(--quiet)) solid var(--rule);
+  }
+  .ui-strip__place {
+    container-type: inline-size;
+    /* Not cut itself, it lies over the right half of the strip above it. */
+    pointer-events: none;
+  }
+  .ui-strip__place > .ui-strip {
+    pointer-events: auto;
+  }
+  .ui-strip__place + .ui-strip__place {
+    margin-block-start: calc(var(--gap) - 100% * var(--tan));
+  }
+  .ui-strip__press {
+    position: relative;
+    display: grid;
+    align-items: center;
+    inline-size: 100%;
+    min-block-size: var(--band);
+    margin: 0;
+    margin-block-start: var(--rise);
+    padding: 0;
+    padding-inline: var(--pad) var(--pad-r);
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    text-decoration: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: calc(750 + 50 * var(--lip)) var(--size) / 1.1 var(--heading);
+    font-stretch: calc(86% - 4% * var(--lip));
+    letter-spacing: -0.015em;
+    word-spacing: 0.06em;
+    outline-offset: -5px;
+  }
+  .ui-strip__line,
+  .ui-strip__words {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0 10px;
+    min-inline-size: 0;
+  }
+  .ui-strip__words {
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  .ui-strip__sign {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: var(--sign);
+    margin-block: -8px;
+  }
+  /* A clock may stand on an open line. The name keeps to its baseline, and
+     the middle of the sign to the middle of the name. */
+  .ui-strip[data-form="open"] :is(.ui-strip__line, .ui-strip__words) {
+    align-items: baseline;
+  }
+  .ui-strip__sign::before {
+    content: "\200b";
+    inline-size: 0;
+    margin-inline-end: -10px;
+  }
+  .ui-strip__sign > :only-child {
+    margin-inline: auto;
+  }
+  .ui-strip__sign > svg:not([viewBox="0 0 40 40"]) {
+    stroke-width: 2.4;
+  }
+  .ui-strip__name {
+    flex: 1 1 5em;
+    min-inline-size: min-content;
+    max-inline-size: 100%;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+    padding-block: 2px;
+  }
+  .ui-strip__fact {
+    min-inline-size: min-content;
+    max-inline-size: 100%;
+    overflow-wrap: break-word;
+    margin-inline-start: auto;
+    padding-inline-start: 8px;
+    text-align: end;
+  }
+  .ui-strip__fact small {
+    display: block;
+    margin-block-start: 3px;
+    font: 650 0.875rem / 1 var(--body);
+    letter-spacing: 0;
+  }
+
+  /* Waiting: dark, with its sign on a tab of its paint. The tab is larger
+     than the band on three sides, so that only the cut ends it. In calm it is
+     no more than the ground of a sign that brings a paint. */
+  .ui-strip__tab {
+    display: none;
+  }
+  .ui-strip[data-form="shut"] .ui-strip__tab {
+    --under: -2px;
+    position: absolute;
+    display: block;
+    inset-block: calc(-2px * var(--lip) + 10px * var(--quiet))
+      calc(var(--under) * var(--lip) + 10px * var(--quiet));
+    inset-inline-start: calc(
+      -100vh *
+      var(--lip) +
+      (var(--pad) - 2px) *
+      var(--quiet)
+    );
+    inline-size: calc(
+      (100vh + var(--pad) + var(--sign) + 10px) *
+      var(--lip) +
+      (var(--sign) + 4px) *
+      var(--quiet)
+    );
+    border-radius: calc(var(--radius) * var(--quiet));
+    background: var(--block);
+    transform: skewX(var(--slant));
+    transform-origin: 100% 0;
+  }
+  .ui-strip[data-form="shut"] .ui-strip__sign {
+    margin-inline-end: 10px;
+    color: var(--ink);
+  }
+  .ui-strip[data-lit] .ui-strip__tab {
+    background: var(--edge);
+  }
+  /* The last one of a stack may be taller than its line. */
+  .ui-strip[data-last][data-form="shut"] .ui-strip__tab {
+    --under: -100vh;
+  }
+  .ui-strip[data-form="shut"][data-lit] .ui-strip__sign {
+    color: var(--block);
+  }
+
+  .ui-strip[data-form="open"] .ui-strip__press {
+    min-block-size: calc(var(--band) + 5px);
+  }
+
+  /* Every job shut: they share the height like the stripes on a sweater. */
+  .ui-strip[data-form="stripe"] {
+    --size: calc(var(--t-title) * var(--lip) + var(--t-lead) * var(--quiet));
+    --sign: calc(48px - 16px * var(--quiet));
+    flex: 1;
+    display: flex;
+  }
+  .ui-strip[data-form="stripe"] .ui-strip__press {
+    font-stretch: calc(74% + 12% * var(--quiet));
+    line-height: 1.02;
+  }
+  .ui-strip[data-form="stripe"] .ui-strip__fact {
+    font-size: var(--t-lead);
+    font-stretch: 82%;
+  }
+
+  /* The block or the strip around it cuts the picture with its own two edges. */
+  .ui-strip[data-art] {
+    --wide: max(0px, min(42cqi, 100cqi - 10.5rem));
+    --tall: 112px;
+    min-block-size: calc(var(--rise) + var(--tall));
+  }
+  .ui-strip[data-art] .ui-strip__press {
+    min-block-size: calc(var(--tall) + 10px);
+    padding-inline-end: calc(var(--wide) + 4px);
+  }
+  .ui-strip__art {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: var(--wide);
+    overflow: clip;
+    pointer-events: none;
+    clip-path: polygon(calc(24px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  @media (hover: hover) {
+    .ui-strip__fact {
+      transition: translate 160ms var(--ease);
+    }
+    .ui-strip__press:hover .ui-strip__fact {
+      translate: 4px 0;
+    }
+    .ui-strip[data-form="open"] .ui-strip__press:hover .ui-strip__fact {
+      translate: none;
+    }
+  }
+  @media (min-width: 48em) {
+    .ui-strip {
+      --size: calc(1.375rem - 0.25rem * var(--quiet));
+      --sign: 38px;
+    }
+    /* It climbs a long way here, so the fact stands right after the name. */
+    .ui-strip[data-form="shut"] .ui-strip__name {
+      flex: 0 1 auto;
+    }
+    .ui-strip[data-form="shut"] .ui-strip__fact {
+      margin-inline-start: 0;
+      padding-inline-start: 6px;
+      color: var(--muted);
+      text-align: start;
+    }
+    .ui-strip[data-form="stripe"] {
+      --size: calc(2.75rem * var(--lip) + var(--t-lead) * var(--quiet));
+      --sign: calc(72px - 40px * var(--quiet));
+    }
+    .ui-strip[data-form="stripe"] .ui-strip__press {
+      font-stretch: calc(68% + 18% * var(--quiet));
+    }
+    .ui-strip[data-form="stripe"] .ui-strip__fact {
+      font-size: calc(var(--t-title) - 0.5rem * var(--quiet));
+    }
+    .ui-strip[data-form="stripe"] .ui-strip__line {
+      gap: 18px;
+    }
+    .ui-strip[data-art] {
+      --wide: max(0px, min(46cqi, 100cqi - 14rem));
+      --tall: 128px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-strip__fact {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-strip .ui-strip__tab.ui-strip__tab {
+      display: none;
+    }
+    .ui-strip[data-form][data-form] .ui-strip__sign {
+      color: inherit;
+    }
+    .ui-strip[data-alone] {
+      border-block-end: 1px solid;
+    }
+  }
+}

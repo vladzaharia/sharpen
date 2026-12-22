@@ -542,7 +542,7 @@ describe("the logo job", () => {
     });
   });
 
-  it("limits Retry to once in 15 minutes", async () => {
+  it("limits Try again to once in 15 minutes", async () => {
     await inServer((ctx) => {
       ctx.sql.exec(
         "INSERT INTO league_jobs (id, team_id, kind, payload, due_at, state, attempts, updated_at) VALUES (?, 't1', 'logo', ?, 0, 'failed', 5, 0)",
@@ -600,7 +600,7 @@ describe("the logo job", () => {
     });
   });
 
-  it("asks for a permanently failing file at most once a day after its first five tries, Retry included", async () => {
+  it("asks for a permanently failing file at most once a day after its first five tries, Try again included", async () => {
     await inServer(async (ctx) => {
       addGame(ctx.sql, tomorrow, THEIRS);
       const perDay = new Map<string, number>();
@@ -622,7 +622,7 @@ describe("the logo job", () => {
         }
       }
       const days = [...perDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
-      // The first day holds the five tries and the one Retry; every later day holds one.
+      // The first day holds the five tries and the one Try again; every later day holds one.
       expect(days[0]?.[1]).toBeLessThanOrEqual(6);
       for (const [, count] of days.slice(1))
         expect(count).toBeLessThanOrEqual(1);

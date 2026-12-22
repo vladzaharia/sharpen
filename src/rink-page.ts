@@ -1,15 +1,20 @@
+import { paintFirst } from "./app-install";
 import {
   guideId,
   publicRinkPath,
   RINK_GUIDES,
   rinkGuide,
 } from "./core/rink-guides";
+import { readTheme } from "./core/theme";
 import { publicUrl } from "./hosts";
+import { pageLook } from "./shell/look";
+import { volumeOf } from "./shell/volume";
 
 /** A public guide is safe to open from an ice listing or a shared link.
  * Only the signed game route reads a team's posting. Even a link preview
  * or a browser without JavaScript gets the venue and contact information. */
-export async function rinkPage(url: URL, assets: Fetcher) {
+export async function rinkPage(request: Request, assets: Fetcher) {
+  const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "");
   const id = guideId(path.slice("/rinks/".length));
   if (path !== publicRinkPath(id))
@@ -20,7 +25,19 @@ export async function rinkPage(url: URL, assets: Fetcher) {
   if (!page.ok) return page;
   const href = (slug?: typeof id) =>
     publicUrl(publicRinkPath(slug), url.origin);
-  return new HTMLRewriter()
+  // The guide's client draws it as the player app with no team.
+  const look = pageLook(
+    "player",
+    volumeOf("player", path),
+    readTheme(request.headers.get("Cookie")),
+    null,
+  );
+  const painted = paintFirst(new HTMLRewriter(), look)
+    .on('meta[name="theme-color"]', {
+      element(meta) {
+        meta.setAttribute("content", look.ground);
+      },
+    })
     .on("title", {
       element(el) {
         el.setInnerContent(title);
@@ -45,4 +62,6 @@ export async function rinkPage(url: URL, assets: Fetcher) {
       },
     })
     .transform(page);
+  painted.headers.set("Cache-Control", "private, no-store");
+  return painted;
 }

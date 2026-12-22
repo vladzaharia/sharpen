@@ -9,6 +9,7 @@ import {
   dark,
   durations,
   eases,
+  fonts,
   frame,
   media,
   type NamedPaint,
@@ -17,19 +18,16 @@ import {
   type Sizes,
   type SpringName,
   scrim,
+  shadows,
   springFallbacks,
   springs,
   type as text,
   type Volume,
   volumes,
 } from "../packages/ui/src/tokens.ts";
-import { APP_DEFAULT_ACCENTS, type Product } from "../src/core/app-names.ts";
+import { APP_DEFAULT_ACCENTS } from "../src/core/app-names.ts";
 import { editionNames } from "../src/core/editions.ts";
-import {
-  productPalette,
-  type TeamPalette,
-  type Theme,
-} from "../src/core/theme.ts";
+import { startingTeam, themeVariables } from "../src/core/theme.ts";
 
 type Declarations = Record<string, string>;
 
@@ -133,14 +131,13 @@ const block = (prelude: string, ...parts: string[]) =>
   `${prelude} {\n${indent(parts.join(""))}}\n`;
 const written = "/* Written by scripts/build-tokens.mjs. */\n";
 
-/** Pages without a volume are drawn by tokens-old.css, which gives some of the
- * same names other meanings. No weight, so a volume on the root still wins. */
-const root = ":root:where([data-volume])";
+const root = ":root";
 const volumeSelector: Record<Volume, string[]> = {
   loud: [root, '[data-volume="loud"]'],
   working: ['[data-volume="working"]'],
   calm: ['[data-volume="calm"]'],
 };
+const everywhere = Object.values(volumeSelector).flat();
 const still = "@media (prefers-reduced-motion: reduce)";
 
 function volumeRules(volume: Volume) {
@@ -261,6 +258,10 @@ export function tokenStyles() {
           ]),
         ),
         "--scrim": scrim,
+        "--shadow-overlay": shadows.overlay,
+        "--shadow-sheet": shadows.sheet,
+        "--heading": fonts.heading,
+        "--body": fonts.body,
         "--accent": themed("accent", accent.edge),
         "--on-accent": themed("on-accent", accent.ink),
         "--accent-tint": themed(
@@ -314,62 +315,33 @@ export function tokenStyles() {
       block(
         still,
         rule(
-          Object.values(volumeSelector).flat(),
+          everywhere,
           spring(() => "linear"),
         ),
+      ),
+      block(
+        "@media (prefers-contrast: more)",
+        rule(everywhere, {
+          "--muted": "var(--frost)",
+          "--dim": "var(--muted)",
+          "--rule": "var(--line-strong)",
+        }),
+      ),
+      block(
+        "@media (forced-colors: active)",
+        rule(everywhere, {
+          "--accent": "LinkText",
+          "--accent-tint": "Canvas",
+          "--focus": "Highlight",
+        }),
       ),
       ...paintRules(),
     ].join("\n"),
   )}`;
 }
 
-/** What a theme hands to the token rules. */
-export function themeVariables(
-  app: Product,
-  choice: Theme,
-  team?: TeamPalette,
-): Declarations {
-  const tokens = productPalette(app, choice, team);
-  // A field can be too dark as a line, so the line has its own tone.
-  const accent = tokens["--ground"]
-    ? tokens["--accent"]
-    : tokens["--primary-edge"];
-  const own = {
-    ground: tokens["--ground"],
-    surface: tokens["--surface"],
-    raised: tokens["--raised"],
-    steel: tokens["--steel"],
-    rule: tokens["--rule"],
-    waiting: tokens["--surface"],
-    snow: tokens["--snow"],
-    frost: tokens["--frost"],
-    muted: tokens["--muted"],
-    "line-strong": tokens["--line-strong"],
-    success: tokens["--completed"],
-    warning: tokens["--warning"],
-    danger: tokens["--danger"],
-    "tone-success": tokens["--tone-success"],
-    "tone-warning": tokens["--tone-warning"],
-    "tone-error": tokens["--tone-error"],
-  } satisfies Record<keyof Neutrals | keyof typeof colors, string | undefined>;
-  return {
-    "--theme-accent": accent,
-    "--theme-on-accent": paintColors(accent).ink,
-    "--theme-accent-tint": tokens["--selected"],
-    ...paintVariables(accentColors(tokens["--primary"]), "--theme-paint"),
-    ...Object.fromEntries(
-      Object.entries(own).flatMap(([name, value]) =>
-        value ? [[`--theme-${name}`, value]] : [],
-      ),
-    ),
-  };
-}
-
 export function themeStyles() {
   const apps = names(APP_DEFAULT_ACCENTS);
-  // The first response cannot know the team. It starts without a color of its
-  // own and never shows the app's.
-  const unknown: TeamPalette = { color: colors.snow };
   return `${written}${block(
     "@layer tokens",
     block(
@@ -387,7 +359,7 @@ export function themeStyles() {
         ...(["team", "team-light", "team-dark"] as const).map((choice) =>
           rule(`:root[data-theme="${choice}"]`, {
             ...(choice === "team-light" && { "color-scheme": "light" }),
-            ...themeVariables("launcher", choice, unknown),
+            ...themeVariables("launcher", choice, startingTeam),
           }),
         ),
       ].join("\n"),

@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import {
   APP_ACCENT,
+  APP_INK,
   APP_SNOW,
-  APP_THEME,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
 import { SWEATER } from "../../src/core/sweater.ts";
@@ -21,7 +21,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 ${read("drawings.css")}
 ${read("bench.css")}
 *{box-sizing:border-box}
-body{margin:0;display:grid;grid-template-columns:1fr 600px;align-items:center;width:1200px;height:630px;background:${APP_THEME};color:${APP_SNOW};font-family:Archivo,sans-serif}
+body{margin:0;display:grid;grid-template-columns:1fr 600px;align-items:center;width:1200px;height:630px;background:${APP_INK};color:${APP_SNOW};font-family:Archivo,sans-serif}
 main{padding-left:62px}
 header{display:flex;align-items:center;gap:16px;font-size:57px;font-weight:820;letter-spacing:-.04em}
 h1{margin:68px 0 0;font-size:108px;font-weight:855;font-stretch:80%;letter-spacing:-.036em;line-height:.975}

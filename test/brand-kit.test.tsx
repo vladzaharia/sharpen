@@ -1,5 +1,4 @@
 import { CalendarDays, DoorOpen } from "lucide-react";
-import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -19,14 +18,6 @@ vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
   useId: () => "group",
 }));
-
-const inputs = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
-  if (Array.isArray(node)) return node.flatMap(inputs);
-  if (!isValidElement<{ children?: ReactNode }>(node)) return [];
-  if (node.type === "input")
-    return [node as ReactElement<Record<string, unknown>>];
-  return inputs(node.props.children);
-};
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 
@@ -54,12 +45,11 @@ describe("JerseyDisc", () => {
       expect(out).toContain(`jersey-disc--${state}`);
     }
   });
-  it("draws a glyph chip for marked states only", () => {
-    expect(html(<JerseyDisc number="7" rollCall="here" />)).toContain(
-      "jersey-disc__glyph",
-    );
-    expect(html(<JerseyDisc number="7" rollCall="notMarked" />)).not.toContain(
-      "jersey-disc__glyph",
+  it("draws a sign for marked states only", () => {
+    const marked = /<circle/;
+    expect(html(<JerseyDisc number="7" rollCall="here" />)).toMatch(marked);
+    expect(html(<JerseyDisc number="7" rollCall="notMarked" />)).not.toMatch(
+      marked,
     );
   });
   it("sizes and variants", () => {
@@ -94,10 +84,11 @@ describe("AnswerControl", () => {
     expect(out).toContain('aria-label="Your answer"');
     expect(out.match(/type="radio"/g)).toHaveLength(3);
     expect(out.match(/checked=""/g)).toHaveLength(1);
-    expect(out).toMatch(/checked=""[^>]*value="maybe"/);
-    expect(out.match(/is-chosen/g)).toHaveLength(1);
+    expect(out).toMatch(
+      /value="maybe"[^>]*checked=""|checked=""[^>]*value="maybe"/,
+    );
   });
-  it("marks only the submitted answer and keeps the confirmed check", () => {
+  it("shows the submitted answer and keeps the confirmed one", () => {
     const out = html(
       <AnswerControl
         label="Going"
@@ -107,25 +98,10 @@ describe("AnswerControl", () => {
         onChange={() => {}}
       />,
     );
-    expect(out.match(/data-sending/g)).toHaveLength(1);
-    expect(out).toMatch(/data-sending="true"[^>]*><input[^>]*value="out"/);
+    expect(out).toContain('aria-busy="true"');
+    expect(out).toContain('data-answer="no"');
     expect(out.match(/checked=""/g)).toHaveLength(1);
-    expect(out).toMatch(/checked=""[^>]*value="in"/);
-  });
-  it("reports the value of the option that changed", () => {
-    const onChange = vi.fn();
-    const tree = AnswerControl({
-      label: "Going",
-      options: [options[0], options[1], options[2]],
-      value: "maybe",
-      onChange,
-    });
-    const radios = inputs(tree);
-    expect(radios).toHaveLength(3);
-    for (const radio of radios) (radio.props.onChange as () => void)();
-    expect(onChange.mock.calls.map((call) => call[0])).toEqual(
-      options.map((option) => option.value),
-    );
+    expect(out).toMatch(/value="in"[^>]*checked=""|checked=""[^>]*value="in"/);
   });
   it("is keyboard operable: native radios share one name, only the chosen is in tab order", () => {
     const out = html(
@@ -138,7 +114,7 @@ describe("AnswerControl", () => {
     );
     const names = new Set(out.match(/name="[^"]+"/g));
     expect(names.size).toBe(1);
-    expect(out).not.toContain("is-chosen");
+    expect(out).not.toContain("checked");
     expect(out).not.toContain('tabindex="-1"');
   });
 });

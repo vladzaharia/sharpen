@@ -85,7 +85,7 @@ describe("a load that never answers", () => {
     const html = renderToStaticMarkup(
       <Failure error={error as ApiError} retry={() => undefined} />,
     );
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
     expect(html).not.toContain("Loading");
   });
 
@@ -185,7 +185,7 @@ describe("shared states", () => {
       /<button[^>]*aria-label="Theme picker"[^>]*aria-expanded="false"/,
     );
     expect(html).toContain("No apps available for this account.");
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
     expect(html).toContain("App guide");
   });
 

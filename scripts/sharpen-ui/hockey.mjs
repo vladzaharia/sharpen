@@ -27,9 +27,11 @@ async function checkHeadcount(items) {
 }
 
 export async function checkReply(group, level) {
-  const reply = group.getByRole("radiogroup", { name: "Your reply" });
-  const input = reply.getByRole("radio", { name: "In", exact: true });
-  assert(await input.isChecked());
+  const reply = group.getByRole("group", { name: "Your reply" });
+  const input = reply.getByRole("button", { name: "In", exact: true });
+  const holds = (button) =>
+    button.and(group.locator('[aria-pressed="true"]')).waitFor();
+  await holds(input);
   assert(
     await group.getByRole("heading", { level, name: /\S/ }).isVisible(),
     `Game reply needs a level ${level} heading`,
@@ -38,19 +40,27 @@ export async function checkReply(group, level) {
   assert.equal(await taken.count(), 14);
   const counts = group.locator(".nr-headcount li");
   await checkHeadcount(counts);
-  const maybe = reply.getByRole("radio", { name: "Maybe" });
+  const maybe = reply.getByRole("button", { name: "Maybe" });
   await checkInterruptedTransitions(maybe, [
     "background-color",
-    "stroke-dashoffset",
+    "background-color",
+    "color",
+    "color",
+    "translate",
   ]);
-  assert(await maybe.isChecked());
+  await holds(maybe);
   assert.equal(await taken.count(), 13);
+  // An arrow key only moves the focus.
   await maybe.press("ArrowLeft");
-  assert(await input.isChecked());
+  await focused(group.page(), input);
+  await holds(maybe);
+  await input.press("Enter");
+  await holds(input);
   assert.equal(await taken.count(), 14);
   await input.press("ArrowRight");
+  await maybe.press("Space");
   await focused(group.page(), maybe);
-  assert(await maybe.isChecked());
+  await holds(maybe);
   assert.deepEqual(await counts.allTextContents(), [
     "In 13",
     "Maybe 1",
@@ -60,7 +70,7 @@ export async function checkReply(group, level) {
   await checkHeadcount(counts);
   assert.equal(await taken.count(), 13);
   await reply.getByText("In", { exact: true }).click();
-  assert(await input.isChecked());
+  await holds(input);
   assert.equal(await taken.count(), 14);
 }
 
@@ -146,29 +156,6 @@ async function checkClock(page) {
   assert.equal(await group.locator(".facts-row__item").count(), 2);
 }
 
-async function checkLineup(page) {
-  const line = page.getByRole("list", { name: "Line 1" });
-  assert.equal(await line.getByRole("listitem").count(), 6);
-  assert.equal(await line.getByRole("button").count(), 1);
-  const wing = line.getByRole("button", { name: /Right wing/ });
-  await wing.press("Enter");
-  const sheet = page.getByRole("dialog", { name: "Right wing" });
-  const place = sheet.locator(".line-diagram [data-active]");
-  assert.equal(await place.getAttribute("data-place"), "RW");
-  await page.keyboard.press("Escape");
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Open/);
-  await wing.click();
-  await button(sheet, "Add to lineup").click();
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Rowan Lee/);
-  await wing.getByRole("img", { name: "Jersey 18" }).waitFor();
-  await wing.press("Space");
-  await button(sheet, "Clear spot").press("Enter");
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Open/);
-}
-
 async function checkBooking(page) {
   const session = example(page, "skate-booking");
   const reserve = button(session, "Reserve");
@@ -211,7 +198,6 @@ async function checkBooking(page) {
 export async function check({ page, tab }) {
   await checkReply(example(page, "game-reply"), 3);
   await checkClock(page);
-  await checkLineup(page);
   await checkBooking(page);
 
   await button(page, "Load roster").click();

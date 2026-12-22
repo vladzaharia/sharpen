@@ -161,7 +161,7 @@ function PickSheet({
       scope,
     );
     // A lost reply may follow a committed choice. Reconcile from the same
-    // read as the other app, and useAct retains the request id for Retry.
+    // read as the other app, and useAct retains the request id for Try again.
     if (result.ok) {
       onClose();
       const reminder =

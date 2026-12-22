@@ -4,7 +4,7 @@
     grid-auto-rows: max-content;
     overflow-wrap: anywhere;
   }
-  .player-page > .page-heading > h1 {
+  .player-page > .page-heading h1 {
     flex-basis: auto;
   }
   @container player (width < 11rem) {

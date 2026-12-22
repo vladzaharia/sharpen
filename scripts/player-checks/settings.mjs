@@ -411,7 +411,7 @@ export default async function ({ browser, origin, output }) {
         waitUntil: "domcontentloaded",
       });
       if (kind === "failure")
-        await page.getByRole("button", { name: /retry/i }).waitFor();
+        await page.getByRole("button", { name: /try again/i }).waitFor();
       else await page.locator(".player-loading").waitFor();
       await noOverflow(page, `settings ${kind} ${width}`);
       await page.screenshot({

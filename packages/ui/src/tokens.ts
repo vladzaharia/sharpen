@@ -134,6 +134,15 @@ export const colors = {
   "tone-error": "#402422",
 } as const;
 export const scrim = "#000000b8";
+export const fonts = {
+  heading: "Archivo, system-ui, sans-serif",
+  body: "Inter, system-ui, sans-serif",
+} as const;
+/** Only under what lies above the page. */
+export const shadows = {
+  overlay: "0 6px 24px #0005",
+  sheet: "0 18px 60px #0007",
+} as const;
 
 export type NamedPaint =
   | "accent"

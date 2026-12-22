@@ -235,7 +235,8 @@ html:not([data-popovers]) :is(button.open,button.jump) { display: none; }
 @container guide (width < 26rem) {
   .top { gap: var(--space-xs); }
   .top .button { padding-inline: 6px; }
-  .top .signin { padding-inline: 2px; margin-inline-end: 6px; }
+  .top .signin { padding-inline: 2px; margin-inline-end: 0; }
+  .top .add { padding-inline: 4px; }
 }
 @container guide (width < 23.5rem) {
   .top .open span { display: none; }

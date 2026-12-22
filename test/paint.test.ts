@@ -8,30 +8,42 @@ import {
 import { contrast } from "../packages/ui/src/palette";
 import { paints, type Volume, volumes } from "../packages/ui/src/tokens";
 import styles from "../packages/ui/src/tokens.css?raw";
-import { themeStyles, themeVariables } from "../scripts/token-styles";
+import { themeStyles } from "../scripts/token-styles";
 import { APP_DEFAULT_ACCENTS, type Product } from "../src/core/app-names";
 import { editionNames } from "../src/core/editions";
-import type { Theme } from "../src/core/theme";
+import { type Theme, themeVariables } from "../src/core/theme";
 
 type Attributes = Record<string, string>;
 type Values = Record<string, string>;
 
-// Colors never stand in a media query, so every rule here applies.
-const rules = [...styles.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
-  ([, selectors = "", body = ""], order) => {
-    const values: Values = Object.fromEntries(
-      [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [
-        match[1],
-        match[2],
-      ]),
-    );
-    return selectors.split(",").map((selector) => ({
-      parts: selector.trim().split(/\s+/),
-      weight: selector.match(/\[|:root/g)?.length ?? 0,
-      order,
-      values,
-    }));
-  },
+const query = /@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g;
+
+// Without the rules of a media query every rule here applies.
+const rulesOf = (css: string) =>
+  [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
+    ([, selectors = "", body = ""], order) => {
+      const values: Values = Object.fromEntries(
+        [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [
+          match[1],
+          match[2],
+        ]),
+      );
+      return selectors.split(",").map((selector) => ({
+        parts: selector.trim().split(/\s+/),
+        weight: selector.match(/\[|:root/g)?.length ?? 0,
+        order,
+        values,
+      }));
+    },
+  );
+const rules = rulesOf(styles.replace(query, ""));
+/** As `rules`, for somebody who asks for more contrast. */
+const highContrast = rulesOf(
+  styles.replace(query, (block) =>
+    block.startsWith("@media (prefers-contrast: more)")
+      ? block.slice(block.indexOf("{") + 1, -1)
+      : "",
+  ),
 );
 
 const matches = (part: string, element: Attributes) =>
@@ -42,10 +54,13 @@ const matches = (part: string, element: Attributes) =>
   );
 
 /** What the browser computes for the last of nested elements. */
-function computed(path: { attributes: Attributes; style?: Values }[]) {
+function computed(
+  path: { attributes: Attributes; style?: Values }[],
+  applied = rules,
+) {
   let inherited: Values = {};
   path.forEach(({ attributes, style }, depth) => {
-    const own = rules
+    const own = applied
       .filter(({ parts }) => {
         const [last = "", above] = [...parts].reverse();
         return (
@@ -298,6 +313,18 @@ describe("paint", () => {
         expect(contrast(edge, ground), color).toBeGreaterThanOrEqual(3);
       }
   });
+
+  it.each(Object.keys(volumes))(
+    "strengthens quiet words and lines on a %s page that asks for contrast",
+    (volume) => {
+      const root = { attributes: { root: "", "data-volume": volume } };
+      const value = computed([root], highContrast);
+      expect(value("muted")).toBe(value("frost"));
+      expect(value("dim")).toBe(value("frost"));
+      expect(value("rule")).toBe(value("line-strong"));
+      expect(computed([root])("muted")).not.toBe(value("muted"));
+    },
+  );
 
   it("turns calm inside a louder page", () => {
     const root = page(["gameday", "app"], "loud");

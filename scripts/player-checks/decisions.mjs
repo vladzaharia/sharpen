@@ -180,16 +180,19 @@ export default async function decisions({ browser, origin, output }) {
   const before = await targets();
   await radio("In").focus();
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
   await page.locator('.player-answer[aria-disabled="true"]').waitFor();
   assert.ok(
     await radio("Maybe").evaluate((el) => el === document.activeElement),
   );
   assert.deepEqual(await targets(), before);
+  // The choice moves at once; what is saved stays checked until the answer.
   assert.equal(
-    await answerBar.locator("[data-sending] input").inputValue(),
+    await answerBar.locator("[data-on] input").inputValue(),
     "maybe",
   );
-  assert.equal(await answerBar.locator(".is-chosen input").inputValue(), "in");
+  assert.equal(await answerBar.locator("input:checked").inputValue(), "in");
+  assert.equal(await answerBar.locator(".ui-slab__wait").count(), 1);
   assert.equal(
     await answerBar
       .locator(".player-answer")
@@ -201,8 +204,9 @@ export default async function decisions({ browser, origin, output }) {
     .locator('.player-answer[aria-disabled="false"] input[value=maybe]:checked')
     .waitFor();
   assert.deepEqual(await targets(), before);
-  assert.equal(await answerBar.locator("[data-sending]").count(), 0);
+  assert.equal(await answerBar.locator(".ui-slab__wait").count(), 0);
   await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
   await page
     .locator('.player-answer[aria-disabled="false"] input[value=out]:checked')
     .waitFor();
@@ -251,6 +255,8 @@ export default async function decisions({ browser, origin, output }) {
     document.documentElement.style.fontSize = "200%";
     return document.fonts.ready;
   });
+  // Answers that do not fit side by side stand up in the next frame.
+  await answerBar.locator(".answer-control[data-tall]").waitFor();
   const stacked = await targets();
   await page.locator(".pgame-mine").getByText("In", { exact: true }).click();
   await page.getByText(/3rd on the skater waitlist/).waitFor();

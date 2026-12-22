@@ -1773,7 +1773,7 @@ export class Workshop extends DurableObject<Env> {
       leagueLogos: on ? leagueLogoStates(this.leagueCore()) : {},
     };
   }
-  /** Retry after a failed league logo fetch (managers). */
+  /** Try again after a failed league logo fetch (managers). */
   async logoRetry(actor: Actor, teamId: string) {
     this.pauseRefusal();
     this.requireManager(actor);
@@ -5337,7 +5337,7 @@ export class Workshop extends DurableObject<Env> {
         error:
           error instanceof DiscordError && error.status === 403
             ? "Enable Server Members Intent for the Discord application."
-            : "Discord member sync failed. Retry sync.",
+            : "Discord member sync failed. Try the sync again.",
       });
       this.ctx.storage.kv.put("member-sync", {
         ...job,
@@ -5350,7 +5350,7 @@ export class Workshop extends DurableObject<Env> {
         error:
           error instanceof DiscordError && error.status === 403
             ? "Enable Server Members Intent for the Discord application."
-            : "Discord member sync failed. Retry sync.",
+            : "Discord member sync failed. Try the sync again.",
       });
     }
   }

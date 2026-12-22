@@ -56,6 +56,60 @@ async function checkFrame(page) {
   await focused(page, open);
 }
 
+async function checkStack(page) {
+  const stack = page.getByRole("region", { name: "Game jobs", exact: true });
+  const line = (name) => stack.getByRole("button", { name });
+  const open = async (name) =>
+    assert.equal(await line(name).getAttribute("aria-expanded"), "true", name);
+  await line("Bring pucks").press("Enter");
+  await stack.getByText("Friday", { exact: true }).waitFor();
+  await focused(page, stack.getByRole("button", { expanded: true }));
+  await open("Bring pucks");
+  await checkLayout(page);
+
+  // The open job leaves, the next one opens and its line takes the focus.
+  await button(stack, "Done").press("Enter");
+  await focused(page, line("Ice time"));
+  await open("Ice time");
+  await button(stack, "Hand over").press("Enter");
+  await stack.getByText("$15", { exact: true }).waitFor();
+  // One job has no line to press.
+  await stack.getByRole("button", { expanded: true }).waitFor({
+    state: "detached",
+  });
+  assert.equal(await stack.getByRole("heading").count(), 1);
+  await checkLayout(page);
+}
+
+async function checkLineChange(page) {
+  await button(page, "Next skater").press("Enter");
+  const next = page.getByRole("heading", { name: /^Nik/ });
+  await next.waitFor();
+  await page
+    .getByRole("heading", { name: /^Kim/ })
+    .waitFor({ state: "detached" });
+  await focused(
+    page,
+    page.getByRole("region", { name: "Nik, stall 11", exact: true }),
+  );
+}
+
+async function checkStrips(page) {
+  const bench = page.getByRole("button", { name: /^Bench/ });
+  await bench.press("Enter");
+  await page.getByRole("button", { name: "Bench Visitors" }).waitFor();
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Game jobs", exact: true })
+      .last()
+      .getAttribute("href"),
+    "#game-jobs",
+  );
+}
+
 export async function check({ page }) {
   await checkFrame(page);
+  await checkStack(page);
+  await checkLineChange(page);
+  await checkStrips(page);
 }

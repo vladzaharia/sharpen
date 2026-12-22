@@ -1,5 +1,6 @@
 import { MapPin, UserRound } from "lucide-react";
 import type { ReactNode, Ref } from "react";
+import { Band } from "./band.js";
 import { type Fact, FactsRow } from "./facts-row.js";
 import { useChangeMotion } from "./motion.js";
 
@@ -54,17 +55,19 @@ export function SessionHero({
   if (staff?.trim()) items.push({ icon: UserRound, text: staff.trim() });
   items.push(...facts);
   return (
-    <section
+    <Band
+      low
+      paint="accent"
       ref={ref}
       className="sport-session"
       data-compact={compact || undefined}
+      name={title}
+      heading={Heading}
+      headingId={headingId}
+      action={
+        actions && <div className="sport-session__actions">{actions}</div>
+      }
     >
-      <div className="session-title">
-        <Heading id={headingId} tabIndex={headingId ? -1 : undefined}>
-          {title}
-        </Heading>
-        {actions && <div className="sport-session__actions">{actions}</div>}
-      </div>
       {(when || progress) && (
         <div className="session-when">
           {when && <span ref={schedule}>{when}</span>}
@@ -81,6 +84,6 @@ export function SessionHero({
         </div>
       )}
       <FactsRow items={items} />
-    </section>
+    </Band>
   );
 }

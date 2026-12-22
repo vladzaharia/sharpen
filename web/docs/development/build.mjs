@@ -110,10 +110,10 @@ function publishAsset(directory, contents, extension) {
   return `/assets/${name}`;
 }
 
-function publish(directory, script) {
+function publish(directory, contents, extension = "js") {
   return {
-    src: publishAsset(directory, script, "js"),
-    integrity: `sha384-${createHash("sha384").update(script).digest("base64")}`,
+    src: publishAsset(directory, contents, extension),
+    integrity: `sha384-${createHash("sha384").update(contents).digest("base64")}`,
   };
 }
 
@@ -138,7 +138,7 @@ function prepareAssets() {
     const html = read(manifest);
     for (const file of readdirSync(assets)) {
       if (
-        !/^sharpen-ui-[0-9a-f]{8}\.(js|tgz|zip)$/.test(file) ||
+        !/^sharpen-ui-[0-9a-f]{8}\.(js|css|tgz|zip)$/.test(file) ||
         html.includes(file)
       )
         continue;
@@ -200,12 +200,7 @@ async function client(options, ui, key) {
   });
   return {
     code: browser.outputFiles[0].contents,
-    // The header of every Guide page is written in its template.
-    styles: ui.stylesFor([
-      ...foundation,
-      "frame",
-      ...bundledStyles(browser.metafile),
-    ]),
+    components: bundledStyles(browser.metafile),
   };
 }
 
@@ -271,7 +266,7 @@ function movedBookmarks() {
   })()`;
 }
 
-export async function buildDevelopment(ui) {
+export async function buildDevelopment(ui, finishStyles) {
   const directory = mkdtempSync(join(dirname(ui.archive), ".examples-"));
   try {
     assert.deepEqual(
@@ -347,6 +342,16 @@ export async function buildDevelopment(ui) {
     const index = read(join(ui.directory, "llms.txt"));
     const links = await directoryLinks(ui);
     const css = read(join(here, "guide.css"));
+    // One cached sheet for every article, in the order of the installed file.
+    // The header of every Guide page is written in its template.
+    const styles = finishStyles(
+      ui.stylesFor([
+        ...foundation,
+        "frame",
+        ...scripts.flatMap(({ components }) => components),
+      ]),
+    );
+    const sheet = publish(directory, Buffer.from(styles), "css");
     return {
       archive: download(directory, resources.archive, {
         name: basename(ui.archive),
@@ -406,7 +411,7 @@ export async function buildDevelopment(ui) {
             code.replace(/\{{2,}/g, (run) => "&#123;".repeat(run.length)),
           ),
           css: css + shared.join(""),
-          styles: scripts[i].styles,
+          sheet,
           scripts: [runtime, publish(directory, scripts[i].code)],
           markdown: resources.examples,
         };

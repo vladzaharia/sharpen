@@ -1,0 +1,310 @@
+@layer parts {
+  .ui-slab {
+    --slab: var(--raised);
+    --slab-ink: var(--snow);
+    --thumb-fill: var(--on);
+    --thumb-ink: var(--on-ink);
+    --slab-height: var(--control-height);
+    --lead: 0;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    min-inline-size: 0;
+    min-block-size: var(--slab-height);
+    border-radius: var(--radius);
+    background: var(--slab);
+    color: var(--slab-ink);
+    overflow: clip;
+    /* The base file fades what is disabled. */
+    opacity: 1;
+  }
+  /* On paint the chosen part is solid ink, the rest the paint a shade deeper. */
+  .ui-slab:where([data-paint] *) {
+    --slab: var(--off);
+    --slab-ink: var(--off-ink);
+    --thumb-ink: var(--block);
+  }
+  .ui-slab:where([data-volume="calm"] *) {
+    --slab: var(--raised);
+    --slab-ink: var(--muted);
+    --thumb-fill: var(--steel);
+    --thumb-ink: var(--snow);
+  }
+  .ui-slab[data-big] {
+    --slab-height: var(--thumb);
+  }
+  .ui-slab[data-answer] {
+    --slab-ink: var(--snow);
+    --thumb-ink: var(--ground);
+  }
+  .ui-slab[data-answer]:where([data-paint] *) {
+    --slab: var(--ground);
+  }
+  /* Black on black would leave only the words. */
+  .ui-slab[data-answer]:where(
+    [data-paint="black"] *,
+    [data-paint="trouble"] *,
+    [data-quiet] *
+  ) {
+    --slab: var(--off);
+  }
+  .ui-slab[data-answer]:where([data-volume="calm"] *) {
+    --slab: var(--raised);
+  }
+  .ui-slab[data-answer="yes"] {
+    --thumb-fill: var(--success);
+  }
+  .ui-slab[data-answer="perhaps"] {
+    --thumb-fill: var(--warning);
+  }
+  .ui-slab[data-answer="no"] {
+    --thumb-fill: var(--snow);
+  }
+  .ui-slab[data-lead] {
+    --lead: 0.6;
+    grid-template-columns: minmax(0, 1.6fr);
+  }
+
+  .ui-slab__option {
+    --focus: var(--slab-ink);
+    position: relative;
+    display: grid;
+    min-inline-size: 0;
+    min-block-size: var(--slab-height);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--slab-ink);
+    font: 750 var(--t-body) / 1.1 var(--heading);
+    font-stretch: 90%;
+    text-align: center;
+    cursor: pointer;
+    outline-offset: -4px;
+    touch-action: manipulation;
+    opacity: 1;
+  }
+  .ui-slab__option[data-closed] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .ui-slab:where([data-volume="calm"] *) > .ui-slab__option {
+    font-family: var(--body);
+    font-stretch: 100%;
+    font-weight: 650;
+  }
+  .ui-slab[data-answer] > .ui-slab__option {
+    font-size: var(--t-lead);
+    font-weight: 800;
+  }
+  .ui-slab__option[data-on] {
+    --focus: var(--thumb-ink);
+    color: var(--thumb-ink);
+  }
+  .ui-slab__option > input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    appearance: none;
+    border-radius: inherit;
+    outline-offset: -4px;
+    opacity: 1;
+    cursor: inherit;
+  }
+  .ui-slab__words {
+    transition: color var(--time-fade);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0 7px;
+    min-inline-size: 0;
+    padding: 4px 6px;
+    overflow-wrap: normal;
+  }
+  /* The label around it takes the press. */
+  .ui-slab[data-answer] > .ui-slab__option > input {
+    pointer-events: none;
+  }
+  .ui-slab__words > span {
+    min-inline-size: min-content;
+  }
+  .ui-slab__sign {
+    display: flex;
+    flex: none;
+  }
+  .ui-slab__sign > svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 3;
+  }
+
+  .ui-slab__thumb {
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(100% / (var(--n) + var(--lead)));
+    translate: calc((var(--i) + var(--lead)) * 100%) 0;
+    transition: translate var(--time-layer-out) var(--spring-settle);
+  }
+  .ui-slab__thumb > i {
+    position: absolute;
+    inset: 0 -5px;
+    transform: skewX(var(--slant));
+    background: var(--thumb-fill);
+    transition: background-color var(--time-fade);
+  }
+  .ui-slab__thumb[data-first] > i {
+    inset-inline-start: calc(var(--lead) * -100% - 30px);
+  }
+  .ui-slab__thumb[data-last] > i {
+    inset-inline-end: -30px;
+  }
+  .ui-slab:where([data-volume="calm"] *) > .ui-slab__thumb > i {
+    inset: 3px;
+    border-radius: 4px;
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+  .ui-slab:where([data-volume="calm"] *) > .ui-slab__thumb[data-first] > i {
+    inset-inline-start: calc(var(--lead) * -100% + 3px);
+  }
+  .ui-slab[data-answer]:where([data-volume="calm"] *) > .ui-slab__thumb > i {
+    box-shadow: none;
+  }
+
+  /* Nothing chosen yet: the seam stands between all of them. */
+  .ui-slab[data-none] > .ui-slab__option + .ui-slab__option::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: -2px;
+    inline-size: 4px;
+    transform: skewX(var(--slant));
+    background: var(--block);
+  }
+
+  .ui-slab[data-tall] {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+  }
+  .ui-slab[data-tall] .ui-slab__words {
+    overflow-wrap: anywhere;
+  }
+  .ui-slab[data-tall] .ui-slab__words > span {
+    min-inline-size: 0;
+  }
+  .ui-slab[data-tall] > .ui-slab__thumb {
+    inset-block-end: auto;
+    inline-size: 100%;
+    block-size: calc(100% / var(--n));
+    translate: 0 calc(var(--i) * 100%);
+  }
+  .ui-slab[data-tall] > .ui-slab__thumb > i {
+    inset: 0;
+    transform: none;
+  }
+  .ui-slab[data-tall][data-none] > .ui-slab__option + .ui-slab__option::before {
+    inset: -1px 0 auto;
+    inline-size: auto;
+    block-size: 2px;
+    transform: none;
+  }
+
+  /* What was pressed is not confirmed: a stroke runs under it. */
+  .ui-slab__wait {
+    position: absolute;
+    inset: auto 0 6px;
+    inline-size: 26%;
+    block-size: 3px;
+    margin-inline: auto;
+    background: currentColor;
+    transform: skewX(var(--slant));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-slab__wait {
+      animation: ui-slab-wait 880ms ease-in-out infinite alternate;
+    }
+  }
+  @keyframes ui-slab-wait {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 100% 0;
+    }
+  }
+
+  .ui-slab[data-off] {
+    --slab: var(--surface);
+    --slab-ink: var(--muted);
+    --thumb-fill: var(--steel);
+    --thumb-ink: var(--snow);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+  .ui-slab[data-off]:where([data-paint] *) {
+    --slab: transparent;
+    --slab-ink: var(--dim);
+    --thumb-fill: var(--off);
+    --thumb-ink: var(--off-ink);
+    box-shadow: inset 0 0 0 1px var(--off);
+  }
+  .ui-slab[data-off]:where([data-volume="calm"] *) {
+    --slab: var(--surface);
+    --thumb-fill: var(--raised);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+  .ui-slab[data-off] > .ui-slab__option {
+    cursor: not-allowed;
+  }
+
+  /* While the room is measured. Words that stand in the middle would run out
+     on both sides, and only one side counts. */
+  .ui-slab[data-fit] > .ui-slab__option > .ui-slab__words {
+    justify-content: start;
+  }
+  /* The check and its gap. */
+  .ui-slab[data-answer][data-fit]
+    > .ui-slab__option
+    > .ui-slab__words:not(:has(.ui-slab__sign)) {
+    padding-inline-start: 33px;
+  }
+  @media (hover: hover) {
+    .ui-slab:not([data-off]) > .ui-slab__option:not([data-on]):hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-slab__thumb,
+    .ui-slab__thumb > i,
+    .ui-slab__words {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-slab {
+      border: 1px solid ButtonText;
+    }
+    .ui-slab__option[data-on] {
+      --focus: HighlightText;
+      forced-color-adjust: none;
+      color: HighlightText;
+    }
+    .ui-slab__thumb > i {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+    .ui-slab[data-none] > .ui-slab__option + .ui-slab__option::before {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+    .ui-slab[data-off] > .ui-slab__option:not([data-on]) {
+      color: GrayText;
+    }
+  }
+}

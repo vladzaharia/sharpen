@@ -92,16 +92,22 @@ export async function checkLeagueControls({
     const sheet = page.locator(".league-decision-sheet");
     const onPhone = await sheet.isVisible();
     if (onPhone)
+      // The shell goes back through the Navigation API where the browser has it.
       await page.evaluate(() => {
         const back = history.back.bind(history);
-        let calls = 0;
-        history.back = () => {
-          calls++;
-        };
+        const traverse = window.navigation?.traverseTo;
+        const held = [];
+        history.back = () => held.push(back);
+        if (traverse)
+          window.navigation.traverseTo = (key) => {
+            held.push(() => traverse.call(window.navigation, key));
+            return {};
+          };
         window.finishReview = () => {
           history.back = back;
-          if (calls === 1) back();
-          return calls;
+          if (traverse) window.navigation.traverseTo = traverse;
+          if (held.length === 1) held[0]();
+          return held.length;
         };
       });
     await button("Keep ours").click();

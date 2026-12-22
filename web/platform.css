@@ -140,6 +140,10 @@
       grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-areas: "back heading tools";
     }
+    /* A second line of tools would push the page down when a server is paused. */
+    .platform-tools {
+      flex-wrap: nowrap;
+    }
     .platform-back span {
       display: none;
     }

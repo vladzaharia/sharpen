@@ -462,7 +462,7 @@ const screens = [
           },
         });
       }),
-    ready: (p) => button(p, "Retry").waitFor(),
+    ready: (p) => button(p, "Try again").waitFor(),
     photo: { fit: true },
   },
   {

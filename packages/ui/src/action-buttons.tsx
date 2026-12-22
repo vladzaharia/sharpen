@@ -1,16 +1,21 @@
 import type { ComponentProps } from "react";
-import type { Button } from "./buttons.js";
+import { type ButtonLook, buttonClass } from "./buttons.js";
 
 type LinkProps = ComponentProps<"a"> & { href: string };
 
 export function ActionLink({
   variant = "inline",
+  size,
+  wide,
   className = "",
   ...props
-}: LinkProps & {
-  variant?: "inline" | ComponentProps<typeof Button>["variant"];
-}) {
+}: LinkProps &
+  Omit<ButtonLook, "variant"> & {
+    variant?: "inline" | ButtonLook["variant"];
+  }) {
   const classes =
-    variant === "inline" ? "ui-action-link" : `button button--${variant}`;
-  return <a {...props} className={`${classes} ${className}`} />;
+    variant === "inline"
+      ? `ui-action-link ${className}`
+      : buttonClass({ variant, size, wide }, className);
+  return <a {...props} className={classes} />;
 }

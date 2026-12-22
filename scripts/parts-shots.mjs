@@ -16,9 +16,11 @@ const args = process.argv.slice(2);
 const check = args.includes("--check");
 const wanted = args.find((arg) => !arg.startsWith("--"));
 const folder = resolve(import.meta.dirname, "../web/parts");
+// A .tsx with a page of its own is a harness, not a part.
 const parts = readdirSync(folder)
   .filter((file) => file.endsWith(".tsx") && file !== "main.tsx")
   .map((file) => file.slice(0, -4))
+  .filter((name) => !existsSync(join(folder, `${name}.html`)))
   .filter((name) => !wanted || name === wanted);
 assert(parts.length, `No web/parts/${wanted}.tsx`);
 const output =
@@ -52,7 +54,9 @@ function layoutProblems(touch) {
   for (const node of document.querySelectorAll(
     "main :is(a[href], button, input, select, textarea, summary, [role=button], [role=slider], [tabindex='0'])",
   )) {
-    if (node.closest("p") || !node.checkVisibility()) continue;
+    // A library keeps the value for a form in a field that nobody can press.
+    if (node.closest("p, [aria-hidden=true]") || !node.checkVisibility())
+      continue;
     const { width, height } = (
       node.closest("label") ?? node
     ).getBoundingClientRect();
@@ -134,47 +138,56 @@ const browser = await chromium.launch();
 const failed = [];
 try {
   const { port } = server.httpServer.address();
-  for (const part of parts)
-    for (const { name, volume, width, text, ...media } of views) {
-      const touch = width < 1440;
-      const context = await browser.newContext({
-        viewport: { width, height: 844 },
-        hasTouch: touch,
-        ...media,
-      });
-      const page = await context.newPage();
-      const problems = [];
-      page.on("pageerror", (error) => problems.push(error.message));
-      page.on("console", (message) => {
-        if (message.type() === "error") problems.push(message.text());
-      });
-      await page.goto(
-        `http://127.0.0.1:${port}/web/parts/index.html?part=${part}&volume=${volume}`,
+  const waiting = parts.flatMap((part) =>
+    views.map((view) => ({ part, view })),
+  );
+  // Every page has a browser context of its own, so two share the time and nothing else.
+  async function take() {
+    for (let next = waiting.shift(); next; next = waiting.shift())
+      await look(next.part, next.view);
+  }
+  /** @param {string} part */
+  async function look(part, { name, volume, width, text, ...media }) {
+    const touch = width < 1440;
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      hasTouch: touch,
+      ...media,
+    });
+    const page = await context.newPage();
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error") problems.push(message.text());
+    });
+    await page.goto(
+      `http://127.0.0.1:${port}/web/parts/index.html?part=${part}&volume=${volume}`,
+    );
+    await page.locator("main").waitFor();
+    if (text)
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, text);
+    await page.evaluate(() => document.fonts.ready);
+    if (check) {
+      problems.push(
+        ...(await page.evaluate(layoutProblems, touch)),
+        ...(await unnamed(page)),
+        ...(await checkFocus(page)),
       );
-      await page.locator("main").waitFor();
-      if (text)
-        await page.evaluate((size) => {
-          document.documentElement.style.fontSize = size;
-        }, text);
-      await page.evaluate(() => document.fonts.ready);
-      if (check) {
-        problems.push(
-          ...(await page.evaluate(layoutProblems, touch)),
-          ...(await unnamed(page)),
-          ...(await checkFocus(page)),
-        );
-        const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
-        if (existsSync(drive))
-          await (await import(pathToFileURL(drive).href)).check({ page });
-      } else
-        await page.screenshot({
-          path: join(output, `${part}-${name}.png`),
-          fullPage: true,
-          animations: "disabled",
-        });
-      failed.push(...problems.map((text) => `${part} ${name}: ${text}`));
-      await context.close();
-    }
+      const drive = join(import.meta.dirname, "parts", `${part}.mjs`);
+      if (existsSync(drive))
+        await (await import(pathToFileURL(drive).href)).check({ page });
+    } else
+      await page.screenshot({
+        path: join(output, `${part}-${name}.png`),
+        fullPage: true,
+        animations: "disabled",
+      });
+    failed.push(...problems.map((text) => `${part} ${name}: ${text}`));
+    await context.close();
+  }
+  await Promise.all([take(), take()]);
 } finally {
   await browser.close();
   await server.close();

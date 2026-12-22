@@ -283,7 +283,7 @@
     "rows": [
       [
         {
-          "label": "{{e:sync}} Retry",
+          "label": "{{e:sync}} Try again",
           "style": 2
         }
       ],

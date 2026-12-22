@@ -391,6 +391,7 @@ async function pendingChanges(h) {
   await page.goto(home);
   await tab.click();
   await ready(page);
+  const month = page.url();
   const edit = Promise.withResolvers();
   server.action = () => edit.promise;
   await row(page, "game-g1")
@@ -400,11 +401,22 @@ async function pendingChanges(h) {
   await form.getByLabel("Date").fill("2027-01-11");
   const changed = await t.written(() => button(form, "Save changes").click());
   assert.equal(changed.gameId, "g1");
+  // Back closes a sheet, but not one that is still saving.
+  await form.locator('button[type="submit"]:disabled').waitFor();
   await page.goBack();
-  await tab.waitFor();
+  await form.waitFor();
+  assert.equal(page.url(), month);
   edit.resolve();
   await page.getByText("Game saved.").waitFor();
-  assert.equal(page.url(), home);
+  await form.waitFor({ state: "detached" });
+  // Calendar follows the game to its new day. Back returns, then reaches Game day.
+  await page.waitForURL((u) => u.searchParams.get("day") === "2027-01-11");
+  await page.goBack();
+  await page.waitForURL(month);
+  await ready(page);
+  assert.equal(await form.count(), 0);
+  await page.goBack();
+  await page.waitForURL(home);
 
   await tab.click();
   await page.waitForURL((u) => u.searchParams.get("day") === day);
@@ -439,7 +451,11 @@ async function pendingChanges(h) {
     assert.equal(added.action, "game-add");
     assert.equal(added.teamId, "t1");
     if (leave) {
+      // Back waits for the save. Going further, as from a held Back button, leaves.
+      await sheet.locator('button[type="submit"]:disabled').waitFor();
       await page.goBack();
+      await sheet.waitFor();
+      await page.evaluate(() => history.go(-2));
       await ready(page);
     }
     reply.resolve();

@@ -73,7 +73,7 @@ export async function checkGameDates({
     await page.getByText("Server changed.").waitFor();
     assert.equal(await button("Add game").count(), 0);
     data = model;
-    await button("Retry").click();
+    await button("Try again").click();
     await page.locator('[data-tour="office-next-game"]').waitFor();
     assert.equal(await rows.count(), 2);
     assert.match(await upcoming.textContent(), /2 games/);
@@ -344,9 +344,9 @@ export async function checkGameRights({
     response = { json: final };
     await page.goto(`${game("g-old")}&part=posts`);
     await button("Check again").waitFor();
-    assert.equal(await button("Retry").count(), 1);
+    assert.equal(await button("Try again").count(), 1);
     await screenshot("game-final-post");
-    await button("Retry").click();
+    await button("Try again").click();
     await page.getByText("Retrying.", { exact: true }).waitFor();
     assert.equal(payloads[0].action, "post-retry");
     assert.equal(payloads[0].key, "result");
@@ -404,7 +404,7 @@ export async function checkGameRights({
     await page.locator(".game-hero").waitFor();
     for (const name of [
       "Edit",
-      "Retry",
+      "Try again",
       "Game actions",
       "Restore game",
       "Check again",

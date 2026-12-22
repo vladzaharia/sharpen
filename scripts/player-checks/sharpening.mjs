@@ -247,7 +247,7 @@ export default async function ({ browser, origin, output }) {
       });
       if (name === "loading") await page.locator(".player-loading").waitFor();
       else if (name === "failure")
-        await page.getByRole("button", { name: /retry/i }).waitFor();
+        await page.getByRole("button", { name: /try again/i }).waitFor();
       else if (name === "empty") {
         const empty = page.getByText("No sessions open.", { exact: true });
         const skates = page.getByRole("heading", { name: "My skates" });

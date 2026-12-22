@@ -16,7 +16,7 @@
   .calendar-row {
     display: grid;
     align-items: center;
-    grid-template-columns: 2rem minmax(0, 1fr) clamp(5.5rem, 16cqi, 6.25rem);
+    grid-template-columns: 2rem minmax(0, 1fr) clamp(6rem, 16cqi, 6.25rem);
     gap: var(--space-sm) clamp(10px, 2cqi, 20px);
     padding-block: clamp(12px, 2.5cqi, 17px);
     scroll-margin-block: 8px;
@@ -182,7 +182,7 @@
     .calendar-action {
       grid-column: 2;
       justify-self: start;
-      min-inline-size: min(100%, 5.5rem);
+      min-inline-size: min(100%, 6rem);
       max-inline-size: 100%;
     }
     .calendar-action > .button {

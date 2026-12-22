@@ -272,7 +272,11 @@ describe("a saved page", () => {
   });
 
   it("of a guide goes out with that guide's hashes, or not at all", async () => {
-    const hashes = { script: "'sha256-a'", style: "'sha256-b'" };
+    const hashes = {
+      script: "'sha256-a'",
+      style: "'sha256-b'",
+      sheet: "/assets/sharpen-ui-1.css",
+    };
     const docs = await start(
       "1",
       0,
@@ -286,7 +290,10 @@ describe("a saved page", () => {
     failing.add("/unknown");
     const page = await docs.get("/player", "navigate");
     expect(page?.headers.get("Content-Security-Policy")).toBe(
-      hashedPolicy(hashes, "; worker-src 'self'"),
+      hashedPolicy(hashes, "https://docs.sharpen.here", "; worker-src 'self'"),
+    );
+    expect(page?.headers.get("Content-Security-Policy")).toContain(
+      "style-src-elem 'sha256-b' https://docs.sharpen.here/assets/sharpen-ui-1.css;",
     );
     await expect(docs.get("/unknown", "navigate")).rejects.toThrow();
   });

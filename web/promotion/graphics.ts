@@ -1,10 +1,10 @@
 import { encode } from "uqr";
 import {
   APP_DEFAULT_ACCENTS,
+  APP_INK,
   APP_MARK_ACCENTS,
   APP_NAMES,
   APP_SNOW,
-  APP_THEME,
 } from "../../src/core/app-names";
 import assets from "../generated/promotion-assets.json";
 import type { Link, Selection } from "./links";
@@ -15,7 +15,7 @@ export const VIVID = {
   player: APP_DEFAULT_ACCENTS.player,
   gameday: APP_DEFAULT_ACCENTS.gameday,
   pennant: APP_MARK_ACCENTS.gameday.snow,
-  ink: APP_THEME,
+  ink: APP_INK,
   snow: APP_SNOW,
 } as const;
 
@@ -85,7 +85,7 @@ export function mark(app: Data["app"], dark: boolean) {
             : colors.ink
           : dark
             ? APP_SNOW
-            : APP_THEME;
+            : APP_INK;
       return `<path fill="${fill}" fill-rule="evenodd" d="${path}"/>`;
     })
     .join("");

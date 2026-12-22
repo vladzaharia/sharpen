@@ -147,7 +147,7 @@ export async function run(h, size) {
     });
     await t.page.goto(url());
     await t.page.getByText("You are offline.").waitFor();
-    await t.page.getByRole("button", { name: "Retry" }).first().waitFor();
+    await t.page.getByRole("button", { name: "Try again" }).first().waitFor();
     await shot(t, "home-offline");
     await t.context.close();
   }

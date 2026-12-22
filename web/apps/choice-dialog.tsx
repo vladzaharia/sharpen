@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { createPortal } from "react-dom";
+import { useBackCloses } from "../shell/layers";
 import { focusAfterDialog, IconButton } from "../ui";
 
 /** App and server choices share a native sheet and an anchored position on wide screens. */
@@ -23,12 +24,14 @@ export function ChoiceDialog({
   heading?: ReactNode;
   anchor: RefObject<HTMLElement | null>;
   end?: boolean;
-  onClose: () => void;
+  /** `false` says that the dialog is busy and stays. */
+  onClose: () => unknown;
   children: ReactNode;
   focusKey?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismiss = useEffectEvent(onClose);
+  useBackCloses(true, onClose);
   useLayoutEffect(() => {
     const panel = dialog.current;
     const trigger = anchor.current;

@@ -382,7 +382,7 @@ export function Finish({
         ) : (
           <Button variant="primary" disabled={running} onClick={submit}>
             {failed
-              ? "Retry"
+              ? "Try again"
               : checked
                 ? "Finish"
                 : state("check")

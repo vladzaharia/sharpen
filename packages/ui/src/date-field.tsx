@@ -55,7 +55,7 @@ export function DateField(props: LocalProps) {
   } = props;
   const problem = issue(props);
   return (
-    <Field label={label} className="ui-date-field">
+    <Field label={label} error={props.error} className="ui-date-field">
       <input
         ref={(node) => {
           node?.setCustomValidity(problem);
@@ -100,7 +100,7 @@ export function DateTimeField({
   timeLabel?: string;
 }) {
   return (
-    <fieldset disabled={disabled}>
+    <fieldset className="ui-date-time" disabled={disabled}>
       <legend>{label}</legend>
       <div className="form-grid ui-local-pair">
         <DateField

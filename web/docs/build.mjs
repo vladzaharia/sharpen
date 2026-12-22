@@ -24,7 +24,7 @@ import { buildUi } from "../../scripts/build-ui.mjs";
 import { DELETE_ACCOUNT } from "../../src/core/app-head.ts";
 import {
   APP_NAMES,
-  APP_THEME,
+  appGround,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
 import {
@@ -134,6 +134,13 @@ function readPage(file) {
   };
 }
 
+const guideStyles = (css) =>
+  css
+    .replaceAll("./fonts/", "/fonts/")
+    .replace(/:where\(\[data-sharpen-ui\]\) (?=[.a-z])/g, "");
+const compact = (code, loader) =>
+  transformSync(code, { loader, minify: true, target: "es2022" }).code;
+
 // The renderer resolves the package unpacked from the very archive readers download.
 // Each build imports a private, short-lived module, including during parallel previews.
 const ui = await buildUi();
@@ -157,7 +164,12 @@ async function renderer() {
   }
 }
 const { directory, frame, replay, symbols, messageExamples } = await renderer();
-const { pages: examples, files, archive, starter } = await buildDevelopment(ui);
+const {
+  pages: examples,
+  files,
+  archive,
+  starter,
+} = await buildDevelopment(ui, (css) => compact(guideStyles(css), "css"));
 const tags = {
   path: KIT_SHEET,
   src: "/assets/stride-tags.pdf",
@@ -476,10 +488,6 @@ const script = readFileSync(join(DIR, "docs.js"), "utf8");
 // Keep the guard on universal and pseudo selectors that can match html itself.
 if (!/<html\b[^>]*\bdata-sharpen-ui\b/.test(template))
   throw new Error("The Guide root must opt into SharpenUI");
-const guideStyles = (css) =>
-  css
-    .replaceAll("./fonts/", "/fonts/")
-    .replace(/:where\(\[data-sharpen-ui\]\) (?=[.a-z])/g, "");
 const clockFaces = postcss
   .parse(readFileSync(join(DIR, "../../packages/ui/src/segment.css"), "utf8"))
   .nodes.filter((node) => node.type === "atrule" && node.name === "font-face")
@@ -488,9 +496,21 @@ const clockFaces = postcss
 // Drop unattached rules for overlays, selections, toasts and other live controls.
 const articleStyles = postcss.parse(
   guideStyles(
-    ui.stylesFor(["tokens-old", "base", "buttons", "frame", "layout"]),
+    ui.stylesFor([
+      "tokens-old",
+      "tokens",
+      "base",
+      "buttons",
+      "frame",
+      "layout",
+    ]),
   ),
 );
+// An article is one loud page without a painted field.
+articleStyles.walkRules((rule) => {
+  if (rule.selectors.every((one) => /\[data-(paint|volume|scheme)/.test(one)))
+    rule.remove();
+});
 articleStyles.walkAtRules("layer", (layer) => {
   if (!["components", "features"].includes(layer.params)) return;
   layer.walkRules((rule) => {
@@ -498,8 +518,6 @@ articleStyles.walkAtRules("layer", (layer) => {
       rule.remove();
   });
 });
-const compact = (code, loader) =>
-  transformSync(code, { loader, minify: true, target: "es2022" }).code;
 const hash = (body) =>
   `'sha256-${createHash("sha256").update(body).digest("base64")}'`;
 
@@ -514,6 +532,19 @@ function exampleScript(page, { src, integrity }) {
   )
     fail(page.file, "invalid example bundle or integrity hash");
   return `<script defer src="${src}" integrity="${integrity}"></script>`;
+}
+
+function exampleStyles(page, { src, integrity }) {
+  if (
+    page.group !== "development" ||
+    !/^\/assets\/[a-z0-9-]+-[a-f0-9]{8}\.css$/.test(src) ||
+    integrity !==
+      `sha384-${createHash("sha384")
+        .update(readFileSync(join(PUBLIC, src)))
+        .digest("base64")}`
+  )
+    fail(page.file, "invalid example styles or integrity hash");
+  return `<link rel="stylesheet" href="${src}" integrity="${integrity}">\n`;
 }
 
 // A regular article and an interactive example have the same size limit.
@@ -572,7 +603,7 @@ for (const page of pages) {
     title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
-    theme: APP_THEME,
+    theme: appGround("launcher"),
     shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
     alternate: page.markdown
       ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`
@@ -581,7 +612,7 @@ for (const page of pages) {
       page.group === "none" ? '<meta name="robots" content="noindex">\n' : "",
     style: compact(
       [
-        dev ? guideStyles(page.styles) : articleStyles.toString(),
+        !dev && articleStyles.toString(),
         css,
         body.includes('class="dc') && discord,
         body.includes('class="download-links"') && downloads,
@@ -601,6 +632,7 @@ for (const page of pages) {
           : script,
       "js",
     ),
+    sheet: page.sheet ? exampleStyles(page, page.sheet) : "",
     symbols: symbols(shell),
     frame: shell,
     examples: scripts.map((script) => exampleScript(page, script)).join(""),
@@ -647,6 +679,7 @@ for (const page of pages) {
     ...(scripts.length
       ? { bundle: scripts.map(({ integrity }) => `'${integrity}'`).join(" ") }
       : {}),
+    ...(page.sheet ? { sheet: page.sheet.src } : {}),
   };
   built[page.path] = html;
   if (page.group !== "none") index.push(page.path);

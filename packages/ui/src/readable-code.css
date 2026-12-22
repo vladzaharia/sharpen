@@ -12,8 +12,8 @@
   }
   .ui-inline-code {
     padding: 0.1em 0.25em;
-    background: var(--well);
-    color: var(--ink);
+    background: var(--off, var(--steel));
+    color: var(--off-ink, var(--snow));
     border-radius: var(--space-xs);
     box-decoration-break: clone;
   }

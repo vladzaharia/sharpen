@@ -155,7 +155,7 @@ export async function run(h, size) {
     await page.getByText("No teams.").waitFor();
     await shot(t, "scope-empty");
     server.teams = teams;
-    await page.getByRole("button", { name: "Retry" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
     await page.getByText("Wolves", { exact: true }).waitFor();
 
     let failure = "games";
@@ -173,7 +173,7 @@ export async function run(h, size) {
     await noOverflow(t, "games unavailable");
     await shot(t, "scope-games-unavailable");
     failure = "";
-    await failurePanel.getByRole("button", { name: "Retry" }).click();
+    await failurePanel.getByRole("button", { name: "Try again" }).click();
     await page.locator(".calendar-link").getByText("Wolves").waitFor();
     failure = "events";
     await page.reload();
@@ -182,7 +182,7 @@ export async function run(h, size) {
     await noOverflow(t, "events unavailable");
     await shot(t, "scope-events-unavailable");
     failure = "";
-    await failurePanel.getByRole("button", { name: "Retry" }).click();
+    await failurePanel.getByRole("button", { name: "Try again" }).click();
     await failurePanel.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.getByRole("button", { name: "Add event" }).waitFor();

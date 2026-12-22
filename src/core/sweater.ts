@@ -1,16 +1,19 @@
-import { contrastingInk, isColor } from "../../packages/ui/src/palette.ts";
+import {
+  contrastingInk,
+  isColor,
+  readable,
+} from "../../packages/ui/src/palette.ts";
 import { ownerOf } from "../hosts.ts";
 import type { PlayerIdentity } from "../player/registration.ts";
 import {
+  APP_INK,
   APP_SNOW,
-  APP_THEME,
   type AppId,
   interfaceMarkPath,
   type Product,
 } from "./app-names.ts";
 import { cleanMark } from "./clean-mark.ts";
 import { type JerseyHint, type JerseyPair, jerseyColors } from "./jerseys.ts";
-import { readable } from "./team-theme.ts";
 
 export function entryApp(path: string): AppId | undefined {
   const role = ownerOf(path);
@@ -53,7 +56,7 @@ export function sweaterFor({ app, guild, identity, jersey }: SweaterProps) {
   const custom = sweaterStyle(jersey);
   const number = identity?.number;
   if (!number || !/^\d{1,2}$/.test(number)) {
-    const ink = custom?.color === "#000" ? APP_THEME : APP_SNOW;
+    const ink = custom?.color === "#000" ? APP_INK : APP_SNOW;
     return {
       side: "front",
       kit: custom ? "team" : "dark",

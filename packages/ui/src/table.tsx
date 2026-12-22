@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Empty } from "./states.js";
+import { DataTable } from "./data-table.js";
 
 export function Table({
   label,
@@ -19,59 +19,22 @@ export function Table({
   empty?: ReactNode;
   numeric?: number[];
 }) {
-  if (!rows.length) return <Empty>{empty}</Empty>;
-  const align = (index: number) =>
-    numeric.includes(index) ? "num" : undefined;
   return (
-    <section
-      className={`table-scroll ${wide ? "table-scroll--wide" : ""} ${
-        widths ? "table-scroll--fixed table-scroll--roomy" : ""
-      }`}
-      aria-label={label}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: the scroll region is keyboard scrollable.
-      tabIndex={0}
-    >
-      <table>
-        {widths && (
-          <colgroup>
-            {widths.map((width, index) => (
-              <col key={headers[index]} style={{ inlineSize: width }} />
-            ))}
-          </colgroup>
-        )}
-        <thead>
-          <tr>
-            {headers.map((header, index) => (
-              <th key={header} scope="col" className={align(index)}>
-                {header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ key, cells, className }) => (
-            <tr key={key} className={className}>
-              {cells.map((cell, index) =>
-                index === 0 ? (
-                  <th key={headers[index]} scope="row">
-                    {cell}
-                  </th>
-                ) : (
-                  <td
-                    key={headers[index]}
-                    className={align(index)}
-                    data-label={
-                      headers[index] === "Actions" ? "" : headers[index]
-                    }
-                  >
-                    {cell}
-                  </td>
-                ),
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+    <DataTable
+      label={label}
+      none={empty}
+      stackEarly={wide || !!widths}
+      columns={headers.map((header, index) => ({
+        key: header,
+        label: header,
+        num: numeric.includes(index),
+        width: widths?.[index],
+      }))}
+      rows={rows.map(({ key, cells, className }) => ({
+        id: key,
+        cells,
+        className,
+      }))}
+    />
   );
 }

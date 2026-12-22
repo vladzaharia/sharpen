@@ -309,12 +309,6 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  .trip-periods .ui-segments {
-    background: var(--surface);
-  }
-  .trip-periods .ui-choice {
-    padding-inline: var(--space-sm);
-  }
   .trip-row > :first-child {
     flex: 1 1 8rem;
   }

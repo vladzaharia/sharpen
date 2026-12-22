@@ -20,11 +20,11 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
-  .grind-tools > .page-heading > h1 {
+  .grind-tools > .page-heading h1 {
     flex-basis: auto;
     text-wrap: balance;
   }
-  .grind-tools > .page-heading > .actions:empty {
+  .grind-tools > .page-heading .actions:empty {
     display: none;
   }
   @container app-header (width < 18rem) {
@@ -111,13 +111,13 @@
   }
   .grind-bench .sport-session {
     padding-block: clamp(18px, 2.2dvw, 24px);
+  }
+  .grind-bench .sport-session > div {
+    display: grid;
     gap: 10px;
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .grind-bench .session-title {
-    display: contents;
-  }
-  .grind-bench .sport-session__actions {
+  .grind-bench .sport-session > div > div:has(.sport-session__actions) {
     grid-area: 1 / 2 / 3;
     justify-content: end;
   }

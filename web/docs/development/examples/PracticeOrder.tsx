@@ -1,4 +1,4 @@
-import { SortableList, type SortItem } from "@sharpen/ui";
+import { Reorder, type SortItem } from "@sharpen/ui";
 import { useState } from "react";
 
 const drills: SortItem[] = [
@@ -10,5 +10,5 @@ const drills: SortItem[] = [
 
 export default function PracticeOrder() {
   const [items, move] = useState(drills);
-  return <SortableList label="Drills" items={items} onChange={move} />;
+  return <Reorder label="Drills" items={items} onChange={move} />;
 }

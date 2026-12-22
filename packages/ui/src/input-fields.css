@@ -34,16 +34,31 @@
     flex: none;
     color: var(--ink);
   }
+  .ui-addon > .button {
+    min-inline-size: var(--control-height);
+  }
   .inline-form > .ui-search {
     flex-basis: 9rem;
   }
+  .ui-search .ui-input-row {
+    position: relative;
+  }
   .ui-search .ui-addon:first-child {
     position: absolute;
-    inset-inline-start: 12px;
+    inset-inline-start: 14px;
     pointer-events: none;
   }
+  /* The way to clear it stands in the field, as tall as the field. */
+  .ui-search .ui-addon:last-child {
+    position: absolute;
+    inset: 0 0 0 auto;
+  }
+  .ui-search .ui-addon > .button {
+    background: none;
+    outline-offset: -4px;
+  }
   .ui-search .ui-input-row > input {
-    padding-inline-start: 38px;
+    padding-inline: 44px var(--control-height);
   }
   .ui-search input::-webkit-search-cancel-button,
   .ui-number input::-webkit-inner-spin-button,
@@ -55,6 +70,7 @@
     appearance: textfield;
     text-align: center;
     padding-inline: var(--space-xs);
+    font: 800 1.25rem / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
 }

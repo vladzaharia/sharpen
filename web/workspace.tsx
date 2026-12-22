@@ -73,6 +73,8 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
+import { leave } from "./shell/history";
+import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
 import {
   Button,
@@ -225,8 +227,7 @@ export function useSignOut() {
     await clearDevice({ signedOut: true });
     const installed = appWindow();
     const href = signedOutHref(location, installed);
-    if (installed) location.replace(href);
-    else location.assign(href);
+    leave(href, installed ? "replace" : "assign");
   }
   return { pending, signOut: () => void signOut() };
 }
@@ -288,7 +289,7 @@ function Retry({
 }) {
   return (
     <Button variant={secondary ? "secondary" : "primary"} onClick={onClick}>
-      <RotateCw size={16} aria-hidden /> Retry
+      <RotateCw size={16} aria-hidden /> Try again
     </Button>
   );
 }
@@ -327,7 +328,7 @@ function SignInRedirect() {
       searchStr !== "?section=library" ||
       !hash
     ) {
-      location.replace(signInUrl(next));
+      leave(signInUrl(next), "replace");
       return;
     }
     // Only old library links need the drill catalog before signing in.
@@ -338,7 +339,7 @@ function SignInRedirect() {
         () => next,
       )
       .then((destination) => {
-        if (active) location.replace(signInUrl(destination));
+        if (active) leave(signInUrl(destination), "replace");
       });
     return () => {
       active = false;
@@ -808,7 +809,7 @@ function WorkspaceScope() {
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
-      location.replace(signInUrl(pathname + searchStr));
+      leave(signInUrl(pathname + searchStr), "replace");
   }, [self, error, pathname, searchStr]);
 
   if (
@@ -889,6 +890,8 @@ function WorkspaceScope() {
     servers: servers.filter((item) => item.operator),
   };
   const key = profileAccessKey(own.data);
+  // The screens below start anew with this key, so nothing shows what another person or server left.
+  rememberFor(`${guild}:${own.data.profile.discord_id}`);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
     return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;
@@ -1199,6 +1202,7 @@ function DashboardShell({
       ) : (
         <AppHeader
           app="player"
+          themeTeams={[]}
           context={<StaffServer servers={servers} />}
           identity={<StaffAccount servers={servers} onSelect={selectServer} />}
         >

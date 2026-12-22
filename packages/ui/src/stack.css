@@ -1,0 +1,198 @@
+@layer parts {
+  .ui-stack {
+    position: relative;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+    overflow: clip;
+    isolation: isolate;
+  }
+  .ui-stack:focus {
+    outline: none;
+  }
+  /* The block moves, its field is cut, and what is inside may move on it. */
+  .ui-stack__block {
+    --rise: calc(100cqi * var(--tan));
+    --quiet: calc(1 - var(--lip));
+    --edge-top: var(--rise);
+    --edge-foot: var(--rise);
+    position: relative;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    margin-block-start: calc(var(--gap) - var(--rise));
+    /* It is not cut, and lies over the right half of the line above it. */
+    pointer-events: none;
+  }
+  .ui-stack__block[data-first] {
+    /* Level, and drawn on above itself: so the edge leans when it comes up. */
+    --edge-top: 0px;
+    margin-block-start: 0;
+  }
+  /* Without a stack to cut it, its level edge is its own. */
+  .ui-stack__block[data-alone] {
+    clip-path: inset(0);
+  }
+  .ui-stack__block[data-last] {
+    --edge-foot: 0px;
+  }
+  .ui-stack__block[data-form="open"] {
+    flex: 1 0 auto;
+  }
+  .ui-stack__field {
+    --rise: calc(100cqi * var(--tan));
+    pointer-events: auto;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    background: var(--block);
+    color: var(--ink);
+    border-block-end: calc(1px * var(--quiet)) solid var(--rule);
+    clip-path: polygon(
+      0 var(--edge-top),
+      100% calc(var(--edge-top) - var(--rise)),
+      100% calc(100% - var(--edge-foot)),
+      0 100%
+    );
+    transition: background-color 200ms;
+  }
+  .ui-stack__inside {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .ui-stack__block[data-first] > .ui-stack__field::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--rise) * -1) 0 100%;
+    background: inherit;
+  }
+  .ui-stack__block[data-form="shut"] > .ui-stack__field {
+    --focus: var(--snow);
+    background: var(--waiting);
+    color: var(--snow);
+  }
+  /* The lit edge, on trouble and on anything quiet. Longer than the field
+     below, so that only the cut ends it. */
+  .ui-stack__block:is([data-paint="trouble"], [data-quiet]):not(
+      [data-form="shut"],
+      [data-last]
+    )
+    > .ui-stack__field::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 -4px;
+    block-size: calc(12px * var(--lip));
+    background: var(--edge);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    pointer-events: none;
+  }
+
+  .ui-stack__block[data-first] > .ui-stack__field > .ui-stack__inside {
+    padding-block-start: calc(var(--head) + var(--safe-top));
+  }
+  .ui-stack__block[data-form="open"] > .ui-stack__field > .ui-stack__inside {
+    padding-block-end: calc(var(--rise) + 2px + 18px * var(--quiet));
+  }
+  .ui-stack__block[data-form="open"]:is([data-paint="trouble"], [data-quiet])
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-end: calc(var(--rise) + 20px);
+  }
+  .ui-stack__block[data-form="open"][data-last]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-end: 14px;
+  }
+  .ui-stack__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 12px;
+    padding-inline: var(--pad) var(--pad-r);
+  }
+  .ui-stack__body > :last-child:not(:only-child) {
+    margin-block-start: auto;
+  }
+
+  .ui-stack__block:is([data-gone], [data-floor]) {
+    position: absolute;
+    inset-inline: 0;
+    margin: 0;
+  }
+  .ui-stack__block:is([data-gone], [data-floor]) > .ui-stack__field {
+    pointer-events: none;
+  }
+  /* A move that ends must not lay anything out while others still run. */
+  .ui-stack[data-moving] > .ui-stack__block,
+  .ui-stack[data-moving]
+    > .ui-stack__block
+    > .ui-stack__field
+    > .ui-stack__inside {
+    translate: 0px 0px;
+  }
+  /* While the stack moves, each block brings the black of the blade along on
+     its upper edge. At rest that is where the ground is black already. */
+  .ui-stack[data-moving] > .ui-stack__block:not([data-floor])::before {
+    content: "";
+    position: absolute;
+    inset: calc(var(--rise) - var(--gap)) 0 auto;
+    block-size: calc(var(--gap) + 2px);
+    background: var(--ground);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .ui-stack[data-moving] > .ui-stack__block[data-first]::before {
+    inset-block-start: calc(var(--gap) * -1);
+  }
+
+  /* The whole list: every block shut, sharing the height. */
+  .ui-stack__block[data-form="stripe"] {
+    flex: calc(1 * var(--lip)) 0 auto;
+    min-block-size: calc((var(--rise) + 4rem) * var(--lip));
+    max-block-size: calc(
+      (var(--rise) + 10.5rem) *
+      var(--lip) +
+      100cqi *
+      var(--quiet)
+    );
+  }
+  .ui-stack__block[data-form="stripe"][data-first] {
+    flex-grow: calc(1.35 * var(--lip));
+    max-block-size: none;
+  }
+
+  @media (min-width: 48em) {
+    .ui-stack__body {
+      gap: 20px;
+    }
+  }
+  /* The header stands beside the stack here, not on it. */
+  @media (min-width: 68.75em) {
+    .ui-stack__block[data-first] > .ui-stack__field > .ui-stack__inside {
+      padding-block-start: calc(8px * var(--lip));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui-stack__field {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-stack__field::after,
+    .ui-stack__field::before {
+      forced-color-adjust: none;
+    }
+    .ui-stack__field {
+      border-block-end: 1px solid;
+    }
+  }
+}

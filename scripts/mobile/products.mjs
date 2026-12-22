@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { launcherIcons } from "../../src/core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
+  APP_INK,
   APP_NAMES,
-  APP_THEME,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
 import { unlockAt } from "../../src/core/editions.ts";
@@ -63,7 +63,7 @@ ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = ${names.slice(1).join(" ")}
   }
   await contents("");
   for (const [name, hex] of [
-    ["Ink", APP_THEME],
+    ["Ink", APP_INK],
     ["AccentColor", APP_DEFAULT_ACCENTS[id]],
   ]) {
     const [red, green, blue] = hex

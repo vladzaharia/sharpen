@@ -5,6 +5,7 @@ export * from "./groups/dates.js";
 export * from "./groups/display.js";
 export * from "./groups/files.js";
 export * from "./groups/hockey.js";
+export * from "./groups/ice.js";
 export * from "./groups/inputs.js";
 export * from "./groups/media.js";
 export * from "./groups/motion.js";

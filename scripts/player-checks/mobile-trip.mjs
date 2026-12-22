@@ -445,7 +445,7 @@ async function calendars(t) {
   await page.evaluate(() => {
     delete window.conflictError;
   });
-  await button(sheet(page), "Retry").click();
+  await button(sheet(page), "Try again").click();
   await sheet(page).locator(".trip-fit").first().waitFor();
   const checked = await command(page, "conflicts");
   assert.equal(checked.enabled, false);

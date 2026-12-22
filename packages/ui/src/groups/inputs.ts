@@ -1,10 +1,10 @@
+export { Choice, type ChoiceItem, Segmented } from "../choice.js";
 export {
   Checkbox,
   CheckboxGroup,
   type ChoiceOption,
   Fieldset,
   RadioGroup,
-  Segmented,
   Switch,
 } from "../choices.js";
 export {
@@ -17,8 +17,14 @@ export {
 export {
   InputGroup,
   NumberField,
-  SearchField,
   TextArea,
   TextField,
 } from "../input-fields.js";
-export { Toggle } from "../toggles.js";
+export { Reveal } from "../reveal.js";
+export {
+  SwitchBlock,
+  SwitchBlockValue,
+  type SwitchHalf,
+  SwitchHalves,
+  type SwitchMessage,
+} from "../switch-block.js";

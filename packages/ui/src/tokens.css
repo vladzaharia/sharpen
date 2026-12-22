@@ -1,6 +1,6 @@
 /* Written by scripts/build-tokens.mjs. */
 @layer tokens {
-  :root:where([data-volume]) {
+  :root {
     color-scheme: dark;
     --snow: var(--theme-snow, #f3f7f8);
     --frost: var(--theme-frost, #e6edef);
@@ -13,6 +13,10 @@
     --tone-warning: var(--theme-tone-warning, #3b3022);
     --tone-error: var(--theme-tone-error, #402422);
     --scrim: #000000b8;
+    --shadow-overlay: 0 6px 24px #0005;
+    --shadow-sheet: 0 18px 60px #0007;
+    --heading: Archivo, system-ui, sans-serif;
+    --body: Inter, system-ui, sans-serif;
     --accent: var(--theme-accent, #c9fa3d);
     --on-accent: var(--theme-on-accent, #000000);
     --accent-tint: var(--theme-accent-tint, #2b3421);
@@ -43,7 +47,7 @@
   }
 
   @supports (animation-timing-function: linear(0, 1)) {
-    :root:where([data-volume]) {
+    :root {
       --spring-settle: linear(
         0,
         0.031,
@@ -156,7 +160,7 @@
   }
 
   @media (min-width: 48em) {
-    :root:where([data-volume]) {
+    :root {
       --pad: 24px;
       --head: 64px;
       --nav: 0px;
@@ -164,7 +168,7 @@
   }
 
   @media (min-width: 68.75em) {
-    :root:where([data-volume]) {
+    :root {
       --pad: 28px;
       --lean: calc(100dvh * var(--tan));
       --pad-r: calc(var(--lean) + 20px);
@@ -174,7 +178,7 @@
     }
   }
 
-  :root:where([data-volume]),
+  :root,
   [data-volume="loud"] {
     --cut: -5deg;
     --tan: 0.0875;
@@ -208,7 +212,7 @@
     --focus: var(--accent);
   }
   @media (min-width: 48em) {
-    :root:where([data-volume]),
+    :root,
     [data-volume="loud"] {
       --thumb: 64px;
       --band: 58px;
@@ -302,7 +306,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :root:where([data-volume]),
+    :root,
     [data-volume="loud"],
     [data-volume="working"],
     [data-volume="calm"] {
@@ -310,6 +314,28 @@
       --spring-hop: linear;
       --spring-digit: linear;
       --spring-pop: linear;
+    }
+  }
+
+  @media (prefers-contrast: more) {
+    :root,
+    [data-volume="loud"],
+    [data-volume="working"],
+    [data-volume="calm"] {
+      --muted: var(--frost);
+      --dim: var(--muted);
+      --rule: var(--line-strong);
+    }
+  }
+
+  @media (forced-colors: active) {
+    :root,
+    [data-volume="loud"],
+    [data-volume="working"],
+    [data-volume="calm"] {
+      --accent: LinkText;
+      --accent-tint: Canvas;
+      --focus: Highlight;
     }
   }
 

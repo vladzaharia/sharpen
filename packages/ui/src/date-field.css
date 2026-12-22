@@ -8,16 +8,23 @@
     container: ui-local-pair / inline-size;
   }
   .ui-date-field input {
-    padding-inline: var(--space-sm);
+    font-variant-numeric: tabular-nums;
   }
-  @container ui-date-entry (max-width: 28rem) {
-    .ui-date-field input {
-      font-size: var(--text-sm);
-    }
+  /* One name for both, and which is which in small. */
+  .ui-date-time > legend {
+    margin-block-end: 6px;
+    padding: 0;
+    font-weight: 700;
   }
-  @container ui-local-pair (max-width: 23rem) {
+  .ui-date-time .ui-date-field > label {
+    color: var(--muted);
+    font-size: var(--t-small, 0.8125rem);
+    font-weight: 600;
+  }
+  /* The type keeps its size, or a phone zooms in; the room beside it shrinks. */
+  @container ui-local-pair (max-width: 24rem) {
     .ui-date-field input {
-      font-size: var(--text-sm);
+      padding-inline: 10px;
     }
   }
 }

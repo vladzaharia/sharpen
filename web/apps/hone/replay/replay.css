@@ -547,9 +547,6 @@
       .rp-camera {
         grid-column: 1;
       }
-      .ui-segments > .ui-choice {
-        padding-inline: var(--space-sm);
-      }
       .rp-adjust:not([hidden]),
       .rp-toolset:first-child,
       .rp-step .rp-nudge {

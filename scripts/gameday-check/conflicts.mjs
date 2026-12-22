@@ -33,7 +33,7 @@ export async function run(h, size) {
     await t.context.close();
   }
 
-  // Someone else got there first: a move offers Retry or Discard.
+  // Someone else got there first: a move offers Try again or Discard.
   {
     const t = await open(size, (s) => {
       const seen = lineupGame();
@@ -62,7 +62,7 @@ export async function run(h, size) {
     await noOverflow(t, "move conflict");
     await shot(t, "move-conflict");
     const retried = await t.written(
-      () => t.page.getByRole("button", { name: "Retry" }).click(),
+      () => t.page.getByRole("button", { name: "Try again" }).click(),
       (p) => p.action === "roster-move",
     );
     assert.equal(retried.expectedRevision, 4);

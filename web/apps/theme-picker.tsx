@@ -155,7 +155,8 @@ export function ThemeButton({
           title={title}
           anchor={anchor}
           onClose={() => {
-            if (!busy) router.history.back();
+            if (busy) return false;
+            router.history.back();
           }}
           heading={
             canChangeIcon ? (

@@ -9,7 +9,6 @@ import {
   type ReactNode,
   useEffect,
   useRef,
-  useState,
 } from "react";
 import {
   Badge,
@@ -252,43 +251,6 @@ export function ReservationRow({
       </button>
     );
   return <div className="reservation-row">{content}</div>;
-}
-
-export function Avatar({
-  name,
-  src,
-  size = 30,
-}: {
-  name: string;
-  src?: string | null;
-  size?: number;
-}) {
-  const [failed, setFailed] = useState<string>();
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-  return src && src !== failed ? (
-    <img
-      className="avatar"
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      loading="lazy"
-      onError={() => setFailed(src)}
-    />
-  ) : (
-    <span
-      className="avatar"
-      aria-hidden
-      style={{ width: size, height: size, fontSize: size * 0.43 }}
-    >
-      {initials || "–"}
-    </span>
-  );
 }
 
 export function RingImage({

@@ -17,5 +17,9 @@ export {
   type RinkSlot,
   TacticalRink,
 } from "../rink.js";
-export { SegmentScore, type SegmentSize, SegmentTime } from "../segment.js";
+export {
+  SegmentScore,
+  type SegmentSize,
+  SegmentTime,
+} from "../segment.js";
 export { SessionHero, type SessionHeroProps } from "../session-hero.js";

@@ -138,7 +138,10 @@ export function offlineList(app, bundle, publicDir, pages) {
     ...publicFiles(publicDir, `app-icons/${ICON_FOLDERS[app]}`, (name) =>
       name.endsWith(".svg"),
     ),
-    ...(app === "docs" ? [] : ["/asset-guard.js"]),
+    ...(app === "docs"
+      ? // The style sheets that guides share.
+        new Set(Object.values(pages ?? {}).flatMap(({ sheet }) => sheet ?? []))
+      : ["/asset-guard.js"]),
     ...["ring-icons", "entry"]
       .filter((folder) => built.code.includes(`/${folder}/`))
       .flatMap((folder) => publicFiles(publicDir, folder)),

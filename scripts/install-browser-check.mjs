@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import {
+  APP_INK,
   APP_MARK_ACCENTS,
   APP_SNOW,
-  APP_THEME,
+  appGround,
 } from "../src/core/app-names.ts";
 import { checkAuthHandoff } from "./auth-handoff-browser-check.mjs";
 
@@ -54,7 +55,7 @@ async function checkIcons(request, id) {
     assert.equal(hasAlpha, false, `${id}: leave the mask to the launcher`);
     if (file !== "512-maskable") continue;
     const rgb = await icon.raw().toBuffer();
-    const ink = Number.parseInt(APP_THEME.slice(1), 16);
+    const ink = Number.parseInt(APP_INK.slice(1), 16);
     for (let i = 0; i < width * height; i++) {
       if (rgb.readUIntBE(3 * i, 3) === ink) continue;
       const x = (i % width) + 0.5 - width / 2;
@@ -166,7 +167,7 @@ try {
     );
     assert.equal(
       await attribute('meta[name="theme-color"]', "content"),
-      APP_THEME,
+      appGround(id),
       `${id}: status bar`,
     );
     assert.match(
@@ -205,8 +206,8 @@ try {
       /application\/manifest\+json/,
     );
     const json = await response.json();
-    assert.equal(json.theme_color, APP_THEME);
-    assert.equal(json.background_color, APP_THEME);
+    assert.equal(json.theme_color, appGround(id));
+    assert.equal(json.background_color, appGround(id));
     assert.equal(json.display, "fullscreen");
     assert.equal(json.start_url, start);
     assert.equal(json.id, address.pathname);
@@ -237,7 +238,7 @@ try {
     await tab.goto(`${origin}/app-icons/${id}/favicon.svg`);
     for (const colorScheme of ["light", "dark"]) {
       await tab.emulateMedia({ colorScheme });
-      const expected = [APP_THEME, APP_SNOW, APP_MARK_ACCENTS[id].snow];
+      const expected = [APP_INK, APP_SNOW, APP_MARK_ACCENTS[id].snow];
       const fills = await tab
         .locator("rect,path")
         .evaluateAll((paths) =>

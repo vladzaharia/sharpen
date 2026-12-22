@@ -23,14 +23,29 @@
     --sharpen-clock-ink: light-dark(black, white);
   }
   .nr-seg {
+    --clock-cut: light-dark(
+      color-mix(in srgb, var(--accent) 45%, black),
+      var(--accent)
+    );
     display: inline-grid;
-    align-items: baseline;
     text-align: center;
-    font:
-      400 min(var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)), 23vi) / 1
-      "Sharpen Clock",
-      "Sharpen Clock Plain",
-      var(--font-display);
+    font-size: min(var(--reading, clamp(2rem, 1rem + 12cqi, 3.25rem)), 23vi);
+  }
+  .nr-seg--compact {
+    --reading: 2rem;
+  }
+  .nr-seg small {
+    font-size: max(0.36em, 0.75rem);
+  }
+}
+@layer parts {
+  .ui-segment {
+    display: inline-flex;
+    align-items: baseline;
+    font-family: "Sharpen Clock", "Sharpen Clock Plain", var(--heading);
+    font-weight: 400;
+    font-stretch: 100%;
+    line-height: 1;
     letter-spacing: normal;
     word-spacing: normal;
     /* Preserve fractional advances. Rounding each Linux glyph separately
@@ -39,34 +54,89 @@
     font-variant-numeric: tabular-nums;
     font-feature-settings: var(--clock-feature, normal);
     font-palette: inherit;
-    /* The selected stroke follows the theme. The light font palette uses
-       black for the remaining strokes and needs a darker accent. */
-    color: light-dark(
-      color-mix(in srgb, var(--accent) 45%, black),
-      var(--accent)
-    );
+    /* The cut stroke. The others are white, or black on a light page. */
+    color: var(--clock, var(--clock-cut, var(--edge)));
     white-space: nowrap;
   }
+  .ui-segment.nr-seg {
+    display: inline-grid;
+  }
+  .ui-segment:where([data-scheme="light"] *) {
+    font-palette: light;
+  }
   @container style(--sharpen-clock-ink: black) {
-    .nr-seg {
+    .ui-segment {
       font-palette: light;
     }
   }
+  /* A field of paint has one ink, whatever its color. */
+  .ui-segment:where(
+    [data-paint]:not([data-quiet], [data-volume="calm"], [data-volume="calm"] *)
+      *
+  ) {
+    font-family: "Sharpen Clock Plain", var(--heading);
+    color: var(--clock, var(--ink));
+  }
+  .ui-segment small {
+    margin-inline-start: 0.24em;
+    color: var(--ink);
+    font-family: var(--heading);
+    font-size: 0.36em;
+    font-weight: 820;
+    font-stretch: 82%;
+    letter-spacing: -0.02em;
+  }
+  .ui-segment.nr-seg small {
+    font-size: max(0.36em, 0.75rem);
+  }
+  .ui-segment__face {
+    position: relative;
+    isolation: isolate;
+    display: inline-block;
+  }
+  .ui-segment__face[data-unlit]::before {
+    content: attr(data-unlit);
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    font-family: "Sharpen Clock Plain", var(--heading);
+    color: var(--off);
+  }
+  /* Without a time the shape alone keeps the line. */
+  .ui-segment__face:empty::after {
+    content: "\200b";
+  }
+  .ui-segment__digits {
+    display: flex;
+  }
+  .ui-segment__digit {
+    position: relative;
+    display: inline-block;
+    overflow: clip;
+  }
+  .ui-segment__digit i {
+    display: block;
+    font-style: normal;
+  }
+  .ui-segment__was {
+    position: absolute;
+    inset: 0;
+    /* Only seen on its way out. */
+    translate: 0 -105%;
+  }
+
   @media print, (forced-colors: active) {
     /* Forced colors can suppress color fonts. Keep the same glyph advances. */
-    .nr-seg {
-      font-family: "Sharpen Clock Plain", var(--font-display);
+    .ui-segment,
+    .ui-segment:where([data-paint] *) {
+      font-family: "Sharpen Clock Plain", var(--heading);
       color: CanvasText;
     }
-  }
-  .nr-seg--compact {
-    --reading: 2rem;
-  }
-  .nr-seg small {
-    color: light-dark(#101214, var(--ink));
-    font: var(--display-weight) max(0.36em, 0.75rem) / 1 var(--font-display);
-    font-stretch: var(--display-width);
-    letter-spacing: -0.024em;
-    margin-inline-start: 0.28em;
+    .ui-segment__face[data-unlit]::before {
+      color: GrayText;
+    }
+    .ui-segment small {
+      color: CanvasText;
+    }
   }
 }

@@ -48,7 +48,7 @@
     color: #d7e4ed;
     isolation: isolate;
   }
-  :where(:root[data-product="gameday"]) .rg-preview {
+  :where(:root[data-app="gameday"]) .rg-preview {
     --map-route: #ff8490;
   }
   .rg-preview:empty {

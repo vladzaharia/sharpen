@@ -502,7 +502,9 @@ try {
         await shot("access");
         await layout("access");
         unavailable = false;
-        await page.getByRole("button", { name: "Retry", exact: true }).click();
+        await page
+          .getByRole("button", { name: "Try again", exact: true })
+          .click();
       }
       await step("Choose modules", "1-modules");
       await page.waitForURL(
@@ -675,7 +677,7 @@ try {
         assert.equal(await postPanel.isChecked(), true);
         await shot("7-failed");
         await layout("failed");
-        await next("Retry").click();
+        await next("Try again").click();
       }
       await next("Finish").waitFor();
       for (const write of kept.writes.filter(
@@ -828,7 +830,7 @@ async function setupRecovery({
   assert.equal(await page.getByRole("switch").count(), 0);
   await point("paused");
   kept.paused = false;
-  await next("Retry").click();
+  await next("Try again").click();
   await heading("Choose modules");
   for (const { name } of MODULES) {
     const control = switchFor(name);
@@ -962,7 +964,7 @@ async function setupRecovery({
   await heading("Setup interrupted");
   await consent.uncheck();
   kept.clearFindings = true;
-  await next("Retry").click();
+  await next("Try again").click();
   await next("Finish").click();
   await heading("Setup complete");
   assert.equal(

@@ -1,23 +1,36 @@
 @layer features {
   .ui-disclosure > .ui-disclosure {
-    padding-inline-start: var(--space);
+    padding-inline-start: var(--pad);
   }
+  /* A line between two rows, as in any list. */
   .accordion > .ui-disclosure + .ui-disclosure {
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rule);
   }
   .ui-disclosure > summary {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: 12px;
+    min-block-size: max(44px, var(--control-height));
+    font-weight: 700;
     list-style: none;
   }
   .ui-disclosure > summary::-webkit-details-marker {
     display: none;
   }
   .ui-disclosure[open] {
-    padding-block-end: var(--space-sm);
+    padding-block-end: 14px;
   }
-  .ui-disclosure[open] > summary > svg {
+  .ui-disclosure[open] > summary > svg:first-child {
     rotate: 90deg;
+  }
+  @media (hover: hover) {
+    .ui-disclosure > summary:hover > svg:first-child {
+      color: var(--accent);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ui-disclosure > summary > svg:first-child {
+      transition: rotate var(--time-fade, 120ms) var(--ease, ease-out);
+    }
   }
 }

@@ -16,11 +16,12 @@ import snow from "../public/app-icons/launcher/snow.svg?raw";
 import four from "../public/brand/four-reverse.svg?raw";
 import {
   APP_ACCENT,
+  APP_INK,
   APP_MARK_ACCENTS,
   APP_NAMES,
   APP_SNOW,
-  APP_THEME,
   type AppId,
+  appGround,
   appMarkPath,
   interfaceMarkPath,
 } from "../src/core/app-names";
@@ -40,13 +41,15 @@ import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
 import terms from "../web/generated/terms.html?raw";
 
+const GROUND = appGround("launcher");
+
 describe("brand mark", () => {
   it("the served mark is the source mark", () => {
     expect(four).toBe(source);
   });
   it("static pages use the shared theme and preload the current fonts", () => {
     for (const html of [bot, emojis, privacy, terms]) {
-      expect(html).toContain(`content="${APP_THEME}"`);
+      expect(html).toContain(`content="${GROUND}"`);
       expect(html).toContain('href="/fonts/inter-latin.woff2"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
     }
@@ -62,7 +65,7 @@ describe("brand mark", () => {
     }
   });
   it("uses both Slot Cut paths inside the circular bot avatar", () => {
-    expect(icon).toContain(`fill="${APP_THEME}"`);
+    expect(icon).toContain(`fill="${APP_INK}"`);
     expect(icon).toContain('viewBox="0 0 16 16"');
     expect(icon).toContain("translate(8 8) scale(0.75) translate(-8 -8)");
     const marks = slotCut.match(/<path [^>]*\/>/g) ?? [];
@@ -118,14 +121,14 @@ describe("brand mark", () => {
         html.includes('Sharpen <span class="entry-auth">Auth</span>'),
       ).toBe(app === "auth");
       if (app === "auth") {
-        expect(html).toContain('data-product="auth"');
+        expect(html).toContain('data-app="auth"');
         expect(html).toContain('<image href="/app-icons/auth/snow.svg"');
         expect(html.includes('rel="manifest"')).toBe(Boolean(installable));
       }
     }
   });
   it("the app shell uses its own theme and licensed faces", () => {
-    expect(index).toContain(`content="${APP_THEME}"`);
+    expect(index).toContain(`content="${GROUND}"`);
     expect(index).toContain('<meta name="color-scheme" content="dark"');
     for (const font of ["inter", "archivo"]) {
       expect(index).toContain(`href="/fonts/${font}-latin.woff2"`);
@@ -133,7 +136,7 @@ describe("brand mark", () => {
   });
   it("the sign-in shell preloads the fonts without scripts", async () => {
     const html = await signInPage().text();
-    expect(html).toContain(`content="${APP_THEME}"`);
+    expect(html).toContain(`content="${GROUND}"`);
     expect(html).toContain('<meta name="color-scheme" content="dark"');
     for (const font of ["inter", "archivo"]) {
       expect(html).toContain(
@@ -164,7 +167,7 @@ describe("brand mark", () => {
       expect(dark).toBe(drawing);
       expect(light).toBe(
         drawing
-          .replaceAll(APP_SNOW, APP_THEME)
+          .replaceAll(APP_SNOW, APP_INK)
           .replaceAll(accent.snow, accent.ink),
       );
       const paths = drawing.match(/ d="[^"]+"/g);
@@ -197,7 +200,7 @@ describe("brand mark", () => {
         expect(file).toBe(
           original
             ?.replaceAll("#169B88", accent)
-            .replaceAll("#F2F5F4", variant === "ink" ? APP_THEME : APP_SNOW),
+            .replaceAll("#F2F5F4", variant === "ink" ? APP_INK : APP_SNOW),
         );
         expect(file).toContain(`fill="${accent}"`);
       }

@@ -194,7 +194,7 @@ describe("private reads", () => {
       <QueryContent query={query}>{(value) => <p>{value}</p>}</QueryContent>,
     );
     expect(html).toContain(member);
-    expect(html).toContain("Retry");
+    expect(html).toContain("Try again");
   });
 
   it("does not keep an inactive denied read for a later mount", async () => {

@@ -18,9 +18,11 @@
   }
   .ui-breakdown > svg {
     display: block;
-    inline-size: 100%;
-    block-size: 1.3rem;
-    border-radius: 5px;
+    inline-size: calc(100% - 6px);
+    block-size: 1.625rem;
+    margin-inline: 3px;
+    overflow: hidden;
+    transform: skewX(var(--slant, -9deg));
   }
   .ui-breakdown:where([data-view="pie"], [data-view="donut"]) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
@@ -30,6 +32,7 @@
     justify-self: center;
     inline-size: min(100%, 12rem);
     block-size: auto;
+    transform: none;
   }
   .ui-breakdown dl > div {
     display: grid;
@@ -40,10 +43,10 @@
     padding-block: var(--space-sm);
   }
   .ui-breakdown dl > div + div {
-    border-block-start: 1px solid var(--line);
+    border-block-start: 1px solid var(--rule);
   }
   .ui-breakdown dd {
-    font-weight: var(--weight-strong);
+    font-weight: 800;
     text-align: end;
   }
   .ui-breakdown[data-view="bar"] dl {
@@ -65,13 +68,15 @@
   .ui-breakdown-bar {
     position: absolute;
     inset: auto 0 var(--space-xs);
-    block-size: 6px;
-    background: var(--line);
+    block-size: 8px;
+    background: var(--off, var(--steel));
+    /* A cut, not a skew: a share of nothing then takes no room. */
+    clip-path: polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%);
   }
   .ui-breakdown-bar > span {
     position: absolute;
     block-size: 100%;
-    background: var(--accent);
+    background: var(--on, var(--accent));
   }
   .ui-breakdown-bar > i {
     position: absolute;
@@ -84,6 +89,8 @@
       --surface: Canvas;
       --ground: Canvas;
       --accent: CanvasText;
+      --on: CanvasText;
+      --off: Canvas;
       --ink: CanvasText;
       --muted: CanvasText;
       --line: GrayText;

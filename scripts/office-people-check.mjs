@@ -346,7 +346,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
       assert.equal(await rows.count(), 0);
       assert.equal(await count.textContent(), "");
       error = undefined;
-      await button("Retry").click();
+      await button("Try again").click();
       await rows.waitFor();
     }
     empty = true;

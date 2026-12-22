@@ -26,6 +26,7 @@ import {
   officeMenu,
   openOfficeGroup,
   openStaffActions,
+  targetSize,
 } from "./office-navigation.mjs";
 import { checkOfficeService } from "./office-service-check.mjs";
 import { administrator, staffProfile } from "./staff-fixture.mjs";
@@ -346,7 +347,7 @@ try {
       ["Modules on", "Registered profiles", "Sharpenings", "Failed sync"],
     );
     assert.deepEqual(
-      await totals.locator(".ui-metric > strong").allTextContents(),
+      await totals.locator(".ui-metric > strong .sr-only").allTextContents(),
       ["3", "9", String(fixture.stats.completed), "1"],
     );
     await assertTapTargets(totals.getByRole("link"));
@@ -459,6 +460,7 @@ try {
         );
       }
     }
+    const size = await targetSize(page);
     const tabs = await tabBar.locator("a,button").all();
     assert.deepEqual(await tabBar.locator("a, button").allTextContents(), [
       "Home",
@@ -469,7 +471,7 @@ try {
     ]);
     for (const tab of tabs) {
       const box = await tab.boundingBox();
-      assert.ok(box.height >= 44 && box.width >= 44, "tab tap target");
+      assert.ok(box.height >= size && box.width >= size, "tab tap target");
     }
     assert.equal(
       await tabBar.locator("[aria-current='page']").count(),
@@ -667,21 +669,19 @@ try {
         .getByRole("list", { name: "Rings" })
         .getByRole("button", { name: /actions$/ }),
     );
-    async function assertSubmittedError(dialog, sticky) {
+    async function assertSubmittedError(dialog, pinned) {
       const state = await dialog.getByRole("alert").evaluate((error) => {
-        const footer = error
-          .closest('[role="dialog"]')
-          .querySelector(".layer-footer");
+        const layer = error.closest('[role="dialog"]');
         const { top, bottom, left, width } = error.getBoundingClientRect();
         return {
-          sticky: getComputedStyle(footer).position === "sticky",
+          pinned: !layer.hasAttribute("data-unpinned"),
           focused: document.activeElement === error,
           visible: [top + 3, (top + bottom) / 2, bottom - 3].every((y) =>
             error.contains(document.elementFromPoint(left + width / 2, y)),
           ),
         };
       });
-      assert.deepEqual(state, { sticky, focused: true, visible: true });
+      assert.deepEqual(state, { pinned, focused: true, visible: true });
     }
 
     if (name === "phone")

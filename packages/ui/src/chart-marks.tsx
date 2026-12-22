@@ -1,7 +1,12 @@
 import { type Point, percent } from "./chart-data.js";
 
 export const ink = (index: number) =>
-  ["var(--accent)", "var(--ink)", "var(--muted)", "var(--ink)"][index % 4];
+  [
+    "var(--on, var(--accent))",
+    "var(--ink)",
+    "var(--dim, var(--muted))",
+    "var(--ink)",
+  ][index % 4];
 export const dash = (index: number) =>
   [undefined, "7 4", "2 3", "9 3 2 3"][index % 4];
 

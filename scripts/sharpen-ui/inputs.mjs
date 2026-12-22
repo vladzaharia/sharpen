@@ -58,7 +58,7 @@ async function checkOffers(page, reduced) {
     .getByRole("alert")
     .getByText("Reply failed.", { exact: true })
     .waitFor();
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await button(page, "Fill spot").click();
   await page.getByText("Spot already filled.", { exact: true }).waitFor();
   await reset.click();
@@ -72,7 +72,7 @@ async function checkOffers(page, reduced) {
 
 async function checkForms(page, tab) {
   const form = page.getByRole("form", { name: "Roster entry" });
-  const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const jersey = form.getByRole("textbox", { name: "Jersey number" });
   const sizes = await form
     .locator("input:not([aria-hidden]), select, button")
     .evaluateAll((controls) =>
@@ -197,7 +197,6 @@ export async function check({ page, reduced, tab }) {
   await checkSwitch(page);
   await checkIceTime(page);
   await checkInvites(page);
-  await checkFilters(page);
 }
 
 async function checkSwitch(page) {
@@ -225,7 +224,7 @@ async function checkSwitch(page) {
   await page.getByText("Couldn’t update Teams.", { exact: true }).waitFor();
   await focused(page, toggle);
   assert((await toggle.isEnabled()) && (await toggle.isChecked()));
-  await button(page, "Retry").press("Enter");
+  await button(page, "Try again").press("Enter");
   await pending.press("Enter");
   await focused(page, toggle);
   assert(!(await toggle.isChecked()));
@@ -340,38 +339,4 @@ async function checkInvites(page) {
   assert.equal(await formValue(form, "reminders"), "all");
   await submit.press("Enter");
   await form.getByText("Sub invites saved for Forward.").waitFor();
-}
-async function checkFilters(page) {
-  const root = page.locator('fieldset[aria-labelledby="find-subs"]');
-  const search = root.getByRole("searchbox", { name: "Player name" });
-  const box = (name) => root.getByRole("checkbox", { name, exact: true });
-  const available = button(root, "Available only");
-  const empty = root.getByText("No matching subs.", { exact: true });
-  const row = (name) => root.getByText(name, { exact: true });
-  assert(await box("Center").isDisabled());
-  await box("Defense").press("Space");
-  assert.equal(await row("Jo Chen").count(), 0);
-  await box("Wing").click();
-  await row("Jo Chen").waitFor();
-  await row("Alex Park").waitFor();
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await search.fill("Sam");
-  await empty.waitFor();
-  await search.press("Escape");
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert(await box("Wing").isChecked());
-  await box("Wing").click();
-  await box("Defense").click();
-  await search.fill("Ortiz");
-  await row("Sam Ortiz").waitFor();
-  await available.press("Enter");
-  await empty.waitFor();
-  await button(root, "Clear Player name").click();
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await available.click();
-  await row("Sam Ortiz").waitFor();
-  await checkLayout(page);
 }

@@ -53,7 +53,10 @@ try {
   await page.goto(`${origin}/apps/sharpening?guild=${guild}`);
   const alert = page.getByRole("alert");
   await alert.getByText("Sign in with Discord.").waitFor();
-  assert.equal(await alert.getByRole("button", { name: "Retry" }).count(), 0);
+  assert.equal(
+    await alert.getByRole("button", { name: "Try again" }).count(),
+    0,
+  );
   const signIn = alert.getByRole("link", { name: "Sign in", exact: true });
   assert.match(
     (await signIn.getAttribute("href")) ?? "",

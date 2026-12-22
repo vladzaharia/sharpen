@@ -23,4 +23,29 @@ export const examples = [
         "Measure a quantity with label, value, min and max. The default range is 0 to 100. Set id, tone and valueText as needed. Use Progress for work in motion.",
     },
   },
+  {
+    id: "leave-before",
+    title: "Leave before",
+    file: "LeaveBefore.tsx",
+    usage: "Drag the ruler or use the arrow keys.",
+    api: {
+      Ruler:
+        "Pass label, min, max and value. onSeek runs while dragging, onCommit once when it lets go. ticks sets the distance between marks and unit follows the value.",
+      Cost: "Pass price and what is left, above the button that spends.",
+    },
+  },
+  {
+    id: "fix-list",
+    title: "What needs fixing",
+    file: "FixList.tsx",
+    usage:
+      "Put the fix beside what is wrong. Once it is done, the row says so and drops its action.",
+    api: {
+      Fault:
+        "Stands in a list. Pass name, and as needed since, sign, action, a warning or error tone, and resolved once it is fixed.",
+    },
+    types: {
+      FaultProps: "What is wrong, since when and the fix.",
+    },
+  },
 ] as const satisfies readonly Example[];

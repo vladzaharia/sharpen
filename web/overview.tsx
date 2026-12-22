@@ -266,7 +266,7 @@ export function HomeSummary({
               error={new Error("Couldn’t check ring life.")}
               action={
                 <Button disabled={fetching} onClick={retry}>
-                  <RotateCw size={16} aria-hidden /> Retry
+                  <RotateCw size={16} aria-hidden /> Try again
                 </Button>
               }
             />

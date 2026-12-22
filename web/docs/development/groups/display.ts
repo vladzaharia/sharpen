@@ -68,4 +68,42 @@ export const examples = [
         "Pass a string such as a branch, filename or identifier. Selecting the token selects its entire text.",
     },
   },
+  {
+    id: "night-plan",
+    title: "Practice plan",
+    file: "NightPlan.tsx",
+    usage: "Pick a step to light it.",
+    api: {
+      Facts:
+        "Pass up to six facts, each with text and an optional sign, tone or href. A fact with an href is underlined.",
+      PlanBar:
+        "Pass label and parts with minutes and a name. Set state to done, now or free.",
+      ToScale: "The same parts down the page. Add time and detail to a part.",
+      Steps:
+        "Pass label, items and the index of the current one. Add onPick to make steps pressable.",
+    },
+    types: {
+      PlanPart: "Set minutes and name. time and detail show in ToScale.",
+    },
+  },
+  {
+    id: "pair-queue",
+    title: "Sharpening queue",
+    file: "PairQueue.tsx",
+    usage:
+      "Arrows walk the rows, Space ticks, Shift with an arrow ticks a stretch, Enter opens and Escape lets go.",
+    api: {
+      DataTable:
+        "Pass label, columns and rows with cells in column order. Sorting is yours: pass sort and onSort. Add selected and onSelect for ticks, bulk for actions on them, onOpen for rows that open, and none for an empty table.",
+      Toolbar: "Pass label. Buttons in ToolbarItem share one tab stop.",
+      ToolbarItem: "Wrap one button.",
+    },
+    types: {
+      DataColumn:
+        "Set key and label. num sets figures to the end, sort makes the heading press, extra leaves the column out on a phone.",
+      DataRow: "Set id and cells. name labels the row's checkbox.",
+      RowId: "A string or a number.",
+      Sort: "A column key and ascending or descending.",
+    },
+  },
 ] as const satisfies readonly Example[];

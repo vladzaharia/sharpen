@@ -1,36 +1,20 @@
 @layer components {
-  /* Session controls stay in the title row as the count changes. */
   .sport-session {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-sm);
+    --band-side: 0px;
+    --band-min: var(--control-height);
     padding-block-start: clamp(18px, 2.2dvw, 24px);
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));
-    min-inline-size: 0;
-    overflow-wrap: anywhere;
   }
   .sport-session[data-compact] {
     padding: 0;
-    inline-size: 100%;
   }
-  .session-title,
   .sport-session__actions,
   .session-when {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--space-xs) var(--space);
-  }
-  .session-title {
-    justify-content: space-between;
-    column-gap: var(--space-sm);
-  }
-  .session-title > :is(h1, h2, h3) {
-    flex: 1 1 min-content;
-    min-inline-size: min(100%, 9rem);
-    margin: 0;
-    text-wrap: balance;
   }
   .sport-session__actions {
     gap: var(--space-sm);

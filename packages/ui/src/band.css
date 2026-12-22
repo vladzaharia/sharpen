@@ -1,0 +1,145 @@
+@layer parts {
+  /* The shell sets --band-top and --band-side where its header lies over the band. */
+  .ui-band {
+    container-type: inline-size;
+    min-inline-size: 0;
+    inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .ui-band__field {
+    --rise: calc(100cqi * var(--tan, 0));
+    padding: var(--band-top, 16px) var(--pad-r, var(--pad, 16px))
+      calc(var(--rise) + 14px - var(--lip, 1) * 4px) var(--pad, 16px);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .ui-band__line,
+  .ui-band--low > .ui-band__field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .ui-band__line {
+    min-block-size: 44px;
+  }
+  .ui-band__name {
+    margin: 0;
+    min-inline-size: 0;
+    font-family: var(--font-display);
+    font-stretch: 78%;
+    font-weight: 800;
+    font-size: var(--t-title, 1.75rem);
+    line-height: 1;
+  }
+  .ui-band__fact {
+    font-family: var(--font-display);
+    font-stretch: 82%;
+    font-weight: 800;
+    font-size: var(--t-lead, 1.25rem);
+  }
+  .ui-band__action {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-inline-size: 0;
+    /* It takes what is left of the line: a button that is a little wider than
+       its stated size then never pushes the next one down. */
+    flex: 1 0 auto;
+    justify-content: flex-end;
+    max-inline-size: 100%;
+  }
+  .ui-band__sign > svg {
+    display: block;
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  /* Calm has no tab and smaller type: --lip is 1 where the tab is, 0 there. */
+  .ui-band--low > .ui-band__field {
+    gap: calc(10px + var(--lip, 1) * 4px);
+    min-block-size: var(
+      --band-min,
+      calc(var(--band-top, 0px) + 60px + var(--lip, 1) * 4px)
+    );
+    padding: var(--band-top, 0px) var(--band-side, var(--pad, 16px))
+      calc((1 - var(--lip, 1)) * 14px);
+    background: transparent;
+    color: var(--snow, inherit);
+    clip-path: none;
+    --focus: var(--accent);
+  }
+  .ui-band--low > .ui-band__field > .ui-band__sign {
+    display: grid;
+    align-content: center;
+    box-sizing: border-box;
+    inline-size: calc(var(--pad, 16px) + 24px + var(--lip, 1) * 22px);
+    min-block-size: 52px;
+    margin-inline: calc(var(--band-side, var(--pad, 16px)) * -1)
+      calc(var(--lip, 1) * 2px);
+    padding-inline-start: var(--pad, 16px);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 10px * var(--lip, 1)) 100%,
+      0 100%
+    );
+    transform: skewY(var(--slope));
+  }
+  .ui-band--low .ui-band__sign > svg {
+    inline-size: calc(24px + var(--lip, 1) * 2px);
+    block-size: calc(24px + var(--lip, 1) * 2px);
+  }
+  .ui-band--low .ui-band__name {
+    font-stretch: calc(78% - var(--lip, 1) * 8%);
+    font-weight: calc(850 + var(--lip, 1) * 50);
+    font-size: calc(var(--t-title, 1.75rem) + var(--lip, 1) * 0.5rem);
+  }
+  .ui-band--low .ui-band__fact {
+    color: var(--muted);
+    font-stretch: calc(100% - var(--lip, 1) * 18%);
+    font-weight: calc(600 + var(--lip, 1) * 200);
+    font-size: calc(1rem + var(--lip, 1) * 0.25rem);
+  }
+  .ui-band--low
+    > .ui-band__field
+    > :not(.ui-band__sign, .ui-climb, .ui-band__action) {
+    flex-basis: 100%;
+  }
+  @media (min-width: 48em) {
+    .ui-band__field {
+      padding-block-start: var(--band-top, 24px);
+    }
+    .ui-band--low > .ui-band__field {
+      min-block-size: var(
+        --band-min,
+        calc(var(--band-top, 0px) + 64px + var(--lip, 1) * 24px)
+      );
+      padding: var(--band-top, 0px) var(--band-side, var(--pad-r, 28px)) 0
+        var(--band-side, var(--pad, 28px));
+    }
+    .ui-band--low .ui-band__name {
+      font-size: calc(var(--t-title, 1.75rem) + var(--lip, 1) * 1rem);
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-band__field {
+      border-block-end: 1px solid CanvasText;
+    }
+    .ui-band--low > .ui-band__field > .ui-band__sign {
+      border: 1px solid CanvasText;
+    }
+  }
+  @media print {
+    .ui-band__field {
+      background: none;
+      color: inherit;
+      clip-path: none;
+    }
+    .ui-band__action {
+      display: none;
+    }
+  }
+}

@@ -1,7 +1,8 @@
+import { mix } from "../../packages/ui/src/palette.ts";
 import {
+  APP_INK,
   APP_MARK_ACCENTS,
   APP_SNOW,
-  APP_THEME,
   interfaceMarkPath,
   type Product,
 } from "./app-names.ts";
@@ -10,7 +11,6 @@ import { EDITIONS, type Edition, editionNames, isEdition } from "./editions.ts";
 import { imageLayers } from "./icon-layers.ts";
 import paths from "./mark-paths.json" with { type: "json" };
 import { primaryArt } from "./primary-art.ts";
-import { mix } from "./team-theme.ts";
 import {
   contrast,
   contrastingInk,
@@ -40,7 +40,7 @@ export type IconColors = {
 // Team color puts the label across the tile. The two jersey schemes put
 // color on the mark instead, so the same hue never selects the same art.
 function teamTile(background: string) {
-  const ink = contrastingInk(background) === "#000" ? APP_THEME : APP_SNOW;
+  const ink = contrastingInk(background) === "#000" ? APP_INK : APP_SNOW;
   let accent: string = ink;
   for (const amount of [0.4, 0.3, 0.2, 0.1]) {
     const candidate = mix(ink, background, amount);
@@ -66,13 +66,13 @@ export function iconColors(
   if (choice === "app")
     return {
       pack,
-      background: APP_THEME,
+      background: APP_INK,
       ink: APP_SNOW,
       accent: APP_MARK_ACCENTS[app].snow,
     };
   return {
     pack,
-    background: tokens["--ground"] ?? APP_THEME,
+    background: tokens["--ground"] ?? APP_INK,
     ink: tokens["--snow"] ?? APP_SNOW,
     accent: tokens["--primary-edge"],
   };
@@ -124,7 +124,7 @@ const tones = {
 const teamIcons = Object.entries(tones).flatMap(([tone, [dark, light]]) => [
   {
     name: `Dark${tone}`,
-    background: tone === "Lime" ? APP_THEME : mix("#080f17", dark, 0.1),
+    background: tone === "Lime" ? APP_INK : mix("#080f17", dark, 0.1),
     ink: APP_SNOW,
     accent: dark,
     pack: "enamel" as const,
@@ -132,7 +132,7 @@ const teamIcons = Object.entries(tones).flatMap(([tone, [dark, light]]) => [
   {
     name: `Light${tone}`,
     background: mix(APP_SNOW, light, 0.05),
-    ink: APP_THEME,
+    ink: APP_INK,
     accent: light,
     pack: "enamel" as const,
   },

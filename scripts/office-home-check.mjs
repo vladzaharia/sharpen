@@ -132,7 +132,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     const problem = main.getByRole("alert").filter({ hasText: "ring life" });
     await problem.waitFor();
     ringCount = 1;
-    await problem.getByRole("button", { name: "Retry" }).click();
+    await problem.getByRole("button", { name: "Try again" }).click();
     await main.getByText("1 low ring").waitFor();
     assert.equal(await result.locator("[data-outcome]").count(), 10);
     const times = main.getByText(/Next attempt/);
@@ -146,16 +146,16 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     await failure.waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await failed.count(), 0);
-    await totals.getByText("11", { exact: true }).waitFor();
+    await totals.locator(".ui-roll__cells", { hasText: /^11$/ }).waitFor();
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
     fail = "home";
     await refresh();
     await failure.waitFor();
     assert.equal(await totals.count(), 0);
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
 
     await failed.tap();
@@ -245,7 +245,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
       .getByRole("dialog", { name: "Switch server" })
       .getByRole("button", { name: "Harbor Hockey" })
       .click();
-    await totals.getByText("24", { exact: true }).waitFor();
+    await totals.locator(".ui-roll__cells", { hasText: /^24$/ }).waitFor();
     await main.getByText("No sync history.").waitFor();
     assert.equal(await result.count(), 0);
     assert.equal(await totals.getByText("11", { exact: true }).count(), 0);

@@ -175,10 +175,12 @@ async function share(page, row) {
 
 async function metrics(row) {
   await text(row, "Pairs this week");
-  await text(row, "76");
+  const counted = (value) =>
+    row.locator(".ui-roll__cells", { hasText: new RegExp(`^${value}$`) });
+  await counted(76).waitFor();
   await role(row, "switch", "This week").press("Space");
   await text(row, "Pairs today");
-  await text(row, "18");
+  await counted(18).waitFor();
 }
 
 export async function check({ page, width, tab, focused }) {

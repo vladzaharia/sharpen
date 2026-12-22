@@ -1,41 +1,13 @@
 import { formatColor, parseColor } from "../../packages/ui/src/color-value.ts";
-import { contrast, palette } from "../../packages/ui/src/palette.ts";
+import {
+  contrast,
+  mix,
+  palette,
+  readable,
+} from "../../packages/ui/src/palette.ts";
 import type { JerseyColors } from "./jerseys.ts";
 
 export type Scheme = "light" | "dark";
-
-export function mix(a: string, b: string, weight: number) {
-  const byte = (s: string, i: number) => Number.parseInt(s.slice(i, i + 2), 16);
-  return (
-    "#" +
-    [1, 3, 5]
-      .map((i) =>
-        Math.round(byte(a, i) * (1 - weight) + byte(b, i) * weight)
-          .toString(16)
-          .padStart(2, "0"),
-      )
-      .join("")
-  );
-}
-
-/** Find the smallest change that works on every surface. Test the actual
- * rounded sRGB value that will be painted, including at middle greys. */
-export function readable(
-  color: string,
-  surface: string,
-  ink: string,
-  ratio: number,
-) {
-  if (contrast(color, surface) >= ratio) return color;
-  let low = 0,
-    high = 1;
-  for (let i = 0; i < 9; i++) {
-    const weight = (low + high) / 2;
-    if (contrast(mix(color, ink, weight), surface) >= ratio) high = weight;
-    else low = weight;
-  }
-  return mix(color, ink, high);
-}
 
 /** Consider both jerseys as a set. A vivid detail can outrank a large white
  * or black panel. Prefer a complementary hue for the surface tint and let

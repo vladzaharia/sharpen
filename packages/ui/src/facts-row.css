@@ -1,25 +1,52 @@
 @layer components {
   .facts-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.9rem;
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(9.4rem, 34%)), 1fr)
+      );
+    gap: 7px 14px;
     margin: 0;
     padding: 0;
     list-style: none;
-    color: var(--muted);
-    font-size: var(--text-sm);
+    font-weight: 650;
   }
-  .facts-row__item {
+  @media (min-width: 48em) {
+    .facts-row {
+      grid-template-columns: repeat(
+          auto-fit,
+          minmax(min(100%, max(9.4rem, 28%)), 1fr)
+        );
+    }
+  }
+  .facts-row__item,
+  .facts-row__item > a {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 8px;
     min-inline-size: 0;
+    min-block-size: 24px;
     overflow-wrap: anywhere;
+  }
+  .facts-row__item[data-status-tone] {
+    color: var(--status-color);
+  }
+  .facts-row__item > a {
+    min-block-size: 44px;
+    margin-block: -4px;
+    color: inherit;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+    outline-offset: -2px;
   }
   .facts-row__item svg {
     flex: none;
-    inline-size: 1.23em;
-    block-size: 1.23em;
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.3;
+  }
+  .facts-row__sign {
+    display: flex;
+    flex: none;
   }
 }

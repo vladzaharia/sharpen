@@ -1171,13 +1171,14 @@ export const guide = async (t, name) => {
     // A row shows an icon only for a state it has: never an empty ring or an action icon on every row.
     const icons = [];
     for (const row of document.querySelectorAll(".player-row")) {
-      const stray = [...row.querySelectorAll("svg")].filter(
-        (icon) => !icon.closest(".roll-disc"),
+      // A number plate is a drawing. Only the sign at its corner is an icon.
+      const drawn = [...row.querySelectorAll("svg, .ui-plate__mark")].filter(
+        (icon) => !icon.matches(".ui-plate > svg"),
       );
+      const stray = drawn.filter((icon) => !icon.closest(".roll-disc"));
       if (
         stray.length ||
-        (row.matches(".player-row--none, .player-row--running") &&
-          row.querySelector("svg"))
+        (row.matches(".player-row--none, .player-row--running") && drawn.length)
       )
         icons.push(row.textContent?.slice(0, 20));
     }

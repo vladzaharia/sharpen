@@ -1,5 +1,5 @@
 import { encode, QrCodeDataType } from "uqr";
-import { APP_ACCENT, APP_SNOW, APP_THEME } from "./core/app-names.ts";
+import { APP_ACCENT, APP_INK, APP_SNOW } from "./core/app-names.ts";
 import { contrast, isColor, palette } from "./core/theme.ts";
 import { InputError } from "./errors.ts";
 import digits from "./label-digits.json" with { type: "json" };
@@ -46,7 +46,7 @@ const xml = (value: string) =>
 export type LabelTheme = "dark" | "light";
 
 const colors = {
-  dark: { paper: APP_THEME, dots: APP_ACCENT, ink: APP_SNOW },
+  dark: { paper: APP_INK, dots: APP_ACCENT, ink: APP_SNOW },
   light: { paper: "#ffffff", dots: "#000000", ink: "#000000" },
 } as const;
 

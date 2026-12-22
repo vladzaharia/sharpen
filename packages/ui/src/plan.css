@@ -1,0 +1,79 @@
+@layer parts {
+  .ui-plan {
+    display: flex;
+    gap: 4px;
+    block-size: 26px;
+    margin: 0 3px;
+    padding: 0;
+    list-style: none;
+    transform: skewX(var(--slant));
+  }
+  .ui-plan:not([data-scale]) > li {
+    flex-basis: 0;
+    min-inline-size: 5px;
+    background: var(--ink);
+    opacity: 0.88;
+  }
+  .ui-plan:not([data-scale]) > li[data-state="done"] {
+    opacity: 0.42;
+  }
+  .ui-plan:not([data-scale]) > li[data-state="now"] {
+    background: var(--on, var(--accent));
+    opacity: 1;
+  }
+  .ui-plan:not([data-scale]) > li[data-state="free"] {
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
+    opacity: 1;
+  }
+  .ui-plan[data-scale] {
+    display: grid;
+    gap: 0;
+    block-size: auto;
+    margin: 0;
+    transform: none;
+  }
+  .ui-plan[data-scale] > li {
+    display: grid;
+    grid-template-columns: minmax(3.5rem, max-content) minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0 12px;
+    padding-block: 9px;
+    border-block-start: 1px solid var(--rule);
+    overflow-wrap: anywhere;
+  }
+  .ui-plan[data-scale] time {
+    font: 850 var(--t-lead, 1.25rem) / 1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-plan[data-scale] div {
+    grid-column: 2;
+  }
+  .ui-plan[data-scale] em {
+    grid-column: 3;
+    font: 900 var(--t-title, 1.75rem) / 0.8 var(--heading);
+    font-stretch: 66%;
+    font-style: normal;
+  }
+  .ui-plan[data-scale] > li[data-state="done"],
+  .ui-plan[data-scale] > li[data-state="free"] {
+    color: var(--dim, var(--muted));
+  }
+  .ui-plan[data-scale] > li[data-state="now"] time {
+    color: var(--on, var(--accent));
+  }
+  @media (forced-colors: active) {
+    .ui-plan:not([data-scale]) > li {
+      border: 1px solid CanvasText;
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+    .ui-plan:not([data-scale]) > li[data-state="now"] {
+      background: Highlight;
+    }
+    .ui-plan:not([data-scale]) > li[data-state="free"] {
+      background: Canvas;
+    }
+  }
+}
