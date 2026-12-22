@@ -1,0 +1,60 @@
+@layer screens {
+  .stride-claim {
+    --l: var(--pad, 16px);
+    --r: var(--pad-r, 16px);
+    --rise: calc((100cqi + var(--l) + var(--r)) * var(--tan));
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 calc(var(--r) * -1) 14px calc(var(--l) * -1);
+    padding: calc(var(--rise) + 6px) var(--r) calc(var(--rise) + 10px) var(--l);
+    overflow: clip;
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .stride-claim__say {
+    position: relative;
+    z-index: 1;
+    min-block-size: min(36cqi, 170px);
+  }
+  .stride-claim__sweater {
+    --sweater: min(45cqi, 200px);
+    position: absolute;
+    inset-block-start: calc(var(--rise) * 0.95);
+    inset-inline-end: calc(var(--r) - 10px);
+  }
+  .stride-claim[data-said="taken"] > .stride-claim__sweater {
+    opacity: 0.45;
+  }
+  .stride-claim__line {
+    position: relative;
+    z-index: 1;
+    max-inline-size: 56%;
+    margin: 8px 0 0;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 80%;
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stride-claim__sweater {
+      animation: stride-claim-in 520ms ease-out both;
+    }
+  }
+  @keyframes stride-claim-in {
+    from {
+      transform: translate(40%, 60%) rotate(calc(var(--cut) * -2));
+    }
+    60% {
+      transform: translate(0, -7%) rotate(calc(var(--cut) * 0.8));
+    }
+    to {
+      transform: none;
+    }
+  }
+}
