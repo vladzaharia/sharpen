@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { RULEBOOK, SUBS } from "../../../src/copy";
 import { ApiError } from "../../client";
 import { serverNowMs } from "../../session-clock";
 import { plural } from "../../team/format";
@@ -94,6 +94,18 @@ const views = import.meta.glob<{
   default: ComponentType<ViewProps>;
   title: string;
 }>("./views/*.tsx");
+
+/** A view's heading before its file is in, or when the file cannot be had. */
+const VIEW_NAMES: Record<string, string> = {
+  calendar: "Calendar",
+  discipline: "Suspensions",
+  "find-sub": "Find sub",
+  hone: "Hone",
+  players: "Players",
+  rules: RULEBOOK,
+  settings: "Settings",
+  subs: SUBS,
+};
 
 /** What a team view is given: the team Game Day is showing, and the day's read. */
 export type ViewProps = {
@@ -216,12 +228,19 @@ function TeamView({ view }: { view: string }) {
         ? [team]
         : [],
     ).length > 0;
-  const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
+  const frame = (
+    children: ReactNode,
+    title = loaded.data?.title ?? VIEW_NAMES[view] ?? "Page not found",
+  ) => (
     <RallyPage
       title={title}
       // These screens have a heading of their own.
       kind={
-        calendar || view === "hone" || view === "subs" || view === "settings"
+        !load ||
+        calendar ||
+        view === "hone" ||
+        view === "subs" ||
+        view === "settings"
           ? "own"
           : "low"
       }
@@ -285,7 +304,6 @@ function TeamView({ view }: { view: string }) {
     >
       <View key={team.id} team={team} guild={guild} today={today} />
     </RallyQueues>,
-    loaded.data?.title,
   );
 }
 

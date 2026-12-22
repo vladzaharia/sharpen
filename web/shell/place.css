@@ -12,6 +12,15 @@
   .shell-place__details {
     display: contents;
   }
+  /* One long word stays whole on a narrow screen with large text. */
+  @media (max-width: 47.99em) {
+    .shell-place .ui-band__name {
+      font-size: min(
+        calc(var(--t-title, 1.75rem) + var(--lip, 1) * 0.5rem),
+        20cqi
+      );
+    }
+  }
   @media (min-width: 68.75em) {
     .shell-place {
       --band-top: 24px;

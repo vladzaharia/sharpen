@@ -5,7 +5,8 @@
     stroke: none;
   }
   @media screen and (forced-colors: none) {
-    :root {
+    :root,
+    [data-night] {
       --hone-accent: #12e8ca;
     }
     :root[data-scheme="light"] {

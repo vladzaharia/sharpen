@@ -25,6 +25,7 @@ import { teachingSetup } from "../../../../src/team/coaching/reads";
 import { topics } from "../../../../src/team/coaching/topics";
 import type { GoalieOptions } from "../../../../src/team/coaching/video-api";
 import { get, workspaceKey } from "../../../client";
+import { PageBack } from "../../../shell/back";
 import { stamp } from "../../../team/format";
 import { Failure, Pending } from "../../../ui";
 import { CostLine, useAccount, useClub } from "../cost-sheet";
@@ -616,14 +617,16 @@ export function Camera({
     <div className="app-content hone-video">
       <link rel="stylesheet" href={styles} precedence="hone-video" />
       <header className="hv-line">
-        <IconButton
-          label="Back"
-          variant="quiet"
-          disabled={busy}
-          onClick={onBack}
-        >
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
+        <PageBack onBack={onBack} disabled={busy}>
+          <IconButton
+            label="Back"
+            variant="quiet"
+            disabled={busy}
+            onClick={onBack}
+          >
+            <ChevronLeft size={22} aria-hidden />
+          </IconButton>
+        </PageBack>
         <h1>Behind the net</h1>
         <IconButton
           label="Refresh"

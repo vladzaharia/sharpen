@@ -3,6 +3,10 @@
 @layer tokens, base, components, layout, features, print;
 @import "../../../rinks/report.css";
 @layer features {
+  /* The frame ends a docked page at its dock. The room a receipt needs is given above it. */
+  .gd-page--docked > .gd-work {
+    padding-block-end: calc(var(--space-sm) + var(--toast, 0px));
+  }
   .game-line {
     margin: 0;
     color: var(--muted);
@@ -128,7 +132,7 @@
   .filter-chips:where(:not(.gd-lines, .gd-roll-filters))
     :where(.segmented)
     > .button:where(:has(b)) {
-    flex: 1 1 4.5rem;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 0;
     white-space: nowrap;

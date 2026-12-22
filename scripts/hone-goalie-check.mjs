@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { openAccount } from "./account-controls.mjs";
 import { origin } from "./gameday-harness.mjs";
-import { setGoalie, visitHone } from "./hone-menu.mjs";
+import { setGoalie, toSettings, visitHone } from "./hone-menu.mjs";
 import { person, playerUrl } from "./player-checks/fixture.mjs";
 
 /** @typedef {import("./hone-browser-fixture.mjs").Harness} Harness */
@@ -104,10 +104,7 @@ export function checkGoalie(capture) {
       assert.equal(page.url(), here);
       await page.keyboard.press("Escape");
       await quick.waitFor({ state: "hidden" });
-      await page
-        .locator(".app-nav")
-        .getByRole("link", { name: "Settings" })
-        .click();
+      await toSettings(page);
       await page
         .getByRole("switch", { name: "Hone+ for Goalies", checked: true })
         .waitFor();

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Resvg } from "@resvg/resvg-js";
 import jsQR from "jsqr";
 import { publicUrl } from "../../src/hosts.ts";
+import { toPlace } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   accountControls,
@@ -611,7 +612,10 @@ async function bagAndRink(t) {
   await snap(t, "rink");
   await button(page, "Directions").click();
   assert.equal((await command(page, "directions")).plan, base.id);
-  await page.getByRole("link", { name: "Pack my bag" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Pack my bag" })
+    .click();
   const packed = page.getByRole("checkbox", { name: "Dark jersey" });
   await packed.click();
   await snap(t, "bag");
@@ -645,7 +649,7 @@ async function bagAndRink(t) {
   // A pinned second game should survive the change between bag and rink.
   await page.waitForURL((url) => url.searchParams.get("trip") === base.id);
   const first = page.url();
-  await page.getByRole("combobox").click();
+  await page.getByRole("combobox", { name: "Game or practice" }).click();
   await page.getByRole("option", { name: /Purple Team practice/ }).click();
   const goalie = page.getByRole("checkbox", { name: "Mask and throat guard" });
   await goalie.waitFor();
@@ -659,18 +663,27 @@ async function bagAndRink(t) {
   assert.equal(page.url(), second);
   await page.reload();
   await goalie.waitFor();
-  await page.getByRole("link", { name: "At the rink" }).click();
-  await page.getByRole("link", { name: "Pack my bag" }).waitFor();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "At the rink" })
+    .click();
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Pack my bag" })
+    .waitFor();
   assert.equal(new URL(page.url()).searchParams.get("trip"), "game-g2");
   assert.ok(
     (
-      await page.getByRole("link", { name: "Open game" }).getAttribute("href")
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: "Open game" })
+        .getAttribute("href")
     ).includes("/games/g2"),
   );
   await page.goto(`${url("/schedule")}&kit=bag&trip=game-removed`);
   await page.getByText("That game changed. Choose another.").waitFor();
   assert.equal(await page.getByRole("checkbox").count(), 0);
-  await page.getByRole("combobox").click();
+  await page.getByRole("combobox", { name: "Game or practice" }).click();
   await page.getByRole("option", { name: /Purple Team practice/ }).click();
   await goalie.waitFor();
   await page.reload();
@@ -989,10 +1002,7 @@ export default async function run(options) {
     try {
       assert.equal(await button(t.page, "Phone").count(), 0);
       if (platform) await gameDay(t);
-      await t.page
-        .locator(".app-nav")
-        .getByRole("link", { name: "Settings" })
-        .click();
+      await toPlace(t.page, "All settings");
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
       if (platform) await accountControls(t.page, (name) => snap(t, name));

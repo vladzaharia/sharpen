@@ -25,6 +25,9 @@ export type FaceOffProps = {
   fresh?: boolean;
 };
 
+/** Such a name is set smaller, or it would reach its crest. */
+const long = ({ name }: FaceOffTeam) => name.length > 30 || undefined;
+
 /** Two teams on one picture, cut by the slope, with the game on the seam. */
 export function FaceOff({ home, away, children, fresh }: FaceOffProps) {
   const node = useRef<HTMLDivElement>(null);
@@ -77,9 +80,9 @@ export function FaceOff({ home, away, children, fresh }: FaceOffProps) {
       <div className="ui-face-off__crest">{home.crest}</div>
       <div className="ui-face-off__crest">{away.crest}</div>
       <div className="ui-face-off__foot">
-        <b>{home.name}</b>
+        <b data-long={long(home)}>{home.name}</b>
         <div className="ui-face-off__drop">{children}</div>
-        <b>{away.name}</b>
+        <b data-long={long(away)}>{away.name}</b>
       </div>
     </div>
   );
