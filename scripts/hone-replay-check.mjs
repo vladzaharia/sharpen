@@ -21,6 +21,62 @@ const clock = (page) => page.getByRole("slider", { name: "Game clock" });
 const playback = (page, name) => button(page.locator(".rp-screen"), name);
 
 /** @param {Page} page @param {string=} profile */
+/** The film's clock, in seconds, as the console states it.
+ * @param {import("playwright").Page} page */
+export const seconds = async (page) =>
+  Number(
+    (
+      await page.locator('[aria-label="Film"] p time').getAttribute("datetime")
+    )?.slice(2, -1),
+  );
+/** A time read off the film, to within a pointer's precision.
+ * @param {number} actual @param {number} expected */
+export const near = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 0.05, `${actual} != ${expected}`);
+/** Where a time sits on the whole game's line.
+ * @param {import("playwright").Page} page @param {number} at */
+export async function linePoint(page, at) {
+  const line = page.getByRole("slider", { name: /^The whole game/ });
+  await line.scrollIntoViewIfNeeded();
+  const box = await line.boundingBox();
+  const length = Number(await line.getAttribute("aria-valuemax"));
+  assert.ok(box && length > 0);
+  return { x: box.x + (box.width * at) / length, y: box.y + box.height / 2 };
+}
+/** @param {import("playwright").Page} page @param {number} at */
+export async function seek(page, at) {
+  const point = await linePoint(page, at);
+  await page.mouse.click(point.x, point.y);
+}
+/** @param {import("playwright").Page} page @param {string | RegExp} name */
+export async function angleIs(page, name) {
+  const source = typeof name === "string" ? name : `(${name.source})`;
+  await page
+    .getByRole("button", { name: new RegExp(`^Angle, ${source}$`) })
+    .waitFor();
+}
+/** @param {import("playwright").Page} page @param {string} name */
+export async function chooseAngle(page, name) {
+  await page.getByRole("button", { name: /^Angle, / }).click();
+  await page
+    .getByRole("group", { name: "Angle", exact: true })
+    .getByRole("button", { name, exact: true })
+    .click();
+  await angleIs(page, name);
+}
+/** @param {import("playwright").Page} page @param {string} speed */
+export async function chooseSpeed(page, speed) {
+  const settings = page
+    .getByRole("region", { name: "Film", exact: true })
+    .getByRole("button", { name: /^Settings/ });
+  await settings.click();
+  await page
+    .getByRole("region", { name: "Settings", exact: true })
+    .getByRole("radio", { name: speed, exact: true })
+    .check();
+  await settings.click();
+}
+
 export async function privateScreen(page, profile) {
   // The film room also contains an independent lesson with public references.
   const root = page.locator(".hone-scrimmages, .replay-room, .hr-games");
