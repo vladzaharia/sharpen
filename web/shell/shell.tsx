@@ -286,6 +286,7 @@ export function Shell({
               hrefOf={hrefOf}
               onGo={go}
               calm={calm}
+              aside={side}
               view={
                 open && side
                   ? calm
@@ -303,6 +304,7 @@ export function Shell({
             {!side && stripAt("head")}
             <div
               className="shell-shell__places"
+              data-night={side ? "" : undefined}
               onClickCapture={(event) => {
                 const link =
                   event.target instanceof Element &&
