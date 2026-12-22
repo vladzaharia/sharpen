@@ -264,7 +264,7 @@ export async function profileRoute(
         session.key,
         "operators",
       );
-      if (known.servers?.some((server) => server.id === guildId)) {
+      if (known?.some((server) => server.id === guildId)) {
         const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
           session.id,
           url.searchParams.get("event") ?? "",
@@ -275,7 +275,11 @@ export async function profileRoute(
       // The full request below reports the failure.
     }
   }
-  const auth = await authenticate(request, env, url);
+  const auth = await authenticate(request, env, url, false, () =>
+    url.pathname === "/api/gameday/action"
+      ? gamedayRefusal("This page is out of date.", "stale-page")
+      : jsonError("This page is out of date.", 403),
+  );
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
   const workshop = sessionWorkshop(env, auth.session, guildId);
