@@ -47,12 +47,19 @@ export type Where = {
 const button = "shell-header__button";
 
 /** An app's sign: in the ink on a field, in its colors on the ground. */
-export const AppMark = ({ app }: { app: AppId }) => (
+export const AppMark = ({
+  app,
+  night,
+}: {
+  app: AppId;
+  /** On the black of the places. */
+  night?: boolean;
+}) => (
   <span
     className="shell-header__mark"
     style={{ "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties}
   >
-    <ProductIcon app={app} alt="" width="26" height="26" />
+    <ProductIcon app={app} night={night} alt="" width="26" height="26" />
   </span>
 );
 
@@ -80,6 +87,7 @@ export function Header({
   onGo,
   view,
   calm,
+  aside,
 }: {
   app: AppId;
   where?: Where;
@@ -99,12 +107,14 @@ export function Header({
   /** What stands under its right end, when that is not the field. */
   view?: "ground" | "ice" | "corner" | "search";
   calm: boolean;
+  /** The places stand under its left half. */
+  aside?: boolean;
 }) {
   const field = top ? paintProps(top.paint, top.quiet) : {};
   const name = APP_NAMES[app];
   const mark = (
     <>
-      <AppMark app={app} />
+      <AppMark app={app} night={aside} />
       <b className="shell-header__app">{name}</b>
     </>
   );
@@ -126,7 +136,12 @@ export function Header({
       data-calm={calm || undefined}
       style={{ "--ice": ICE.sheet, "--on-ice": ICE.ink } as CSSProperties}
     >
-      <div {...field} className="shell-header__side">
+      {/* Over the places it is as black as they are, also on a light page. */}
+      <div
+        {...field}
+        className="shell-header__side"
+        data-night={aside ? "" : undefined}
+      >
         {back && (
           <button
             type="button"
