@@ -52,7 +52,10 @@ export function rememberPlace(node: Element | null): Place {
     if (usable(node)) return node;
     for (const { parent, index } of path) {
       const back = returns.get(parent);
-      if (back) return back(near);
+      // Only through what is gone: under a question that closes, its sheet is
+      // still deaf for a moment, but it stays.
+      if (back && (!parent.isConnected || parent.closest("[data-leaving]")))
+        return back(near);
       if (!near) continue;
       if (!parent.isConnected || parent.closest("[inert]")) continue;
       if (parent.matches("main, body")) break;
