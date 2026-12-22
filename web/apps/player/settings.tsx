@@ -3,6 +3,7 @@ import {
   Link,
   useNavigate,
   useRouter,
+  useRouterState,
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowLeft, Car, Coins, Flag, KeyRound } from "lucide-react";
@@ -140,12 +141,16 @@ export function SettingsPage() {
     refetchOnMount: "always",
   });
   const me = read.data;
+  // Linking a sign-in in an installed app takes the view out of the address.
+  const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
     search.preference || search.tab === "trips"
       ? "trips"
       : search.tab === "extra-usage" || search.tab === "account"
         ? search.tab
-        : undefined;
+        : linking
+          ? "account"
+          : undefined;
   let body: ReactNode;
   if (inner === "trips" && phone)
     body = (

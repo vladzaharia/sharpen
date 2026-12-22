@@ -1018,7 +1018,7 @@ async function playerControls(page, shot) {
         .evaluate((node) => node.href),
       new URL(publicUrl(path, origin), origin).href,
     );
-  await button(page, "Settings").click();
+  await page.locator(".stride-settings__back").click();
   await external("Report", "/signin?report=abuse");
   await button(page, "Blocked people").waitFor();
   await page.getByRole("link", { name: "Sign-in and account" }).click();
@@ -1043,7 +1043,13 @@ export default async function run(options) {
       await t.page.getByRole("link", { name: "Trips and alarms" }).click();
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
-      if (platform) await playerControls(t.page, (name) => snap(t, name));
+      if (platform) {
+        await playerControls(t.page, (name) => snap(t, name));
+        // The controls end in the account view; the trips stand beside it.
+        await t.page.locator(".stride-settings__back").click();
+        await t.page.getByRole("link", { name: "Trips and alarms" }).click();
+        await button(t.page, "Travel times").waitFor();
+      }
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
         const trips = t.page.url();

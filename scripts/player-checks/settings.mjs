@@ -254,7 +254,9 @@ export default async function ({ browser, origin, output }) {
       await signal.press("Space");
       await page.getByText("Turns on when connected").waitFor();
       await context.setOffline(false);
-      await signal.and(page.locator(":checked")).waitFor();
+      await page
+        .getByRole("switch", { name: "Available to sub", checked: true })
+        .waitFor();
       await page.getByText("Turns on when connected").waitFor({
         state: "hidden",
       });
@@ -358,7 +360,10 @@ export default async function ({ browser, origin, output }) {
         waitUntil: "domcontentloaded",
       });
       if (kind === "failure")
-        await page.getByRole("button", { name: /try again/i }).waitFor();
+        await page
+          .getByRole("button", { name: /try again/i })
+          .first()
+          .waitFor();
       else
         await sheet(page)
           .locator(".ui-loading, [aria-busy=true]")
@@ -819,8 +824,11 @@ async function emptyPreferences(browser, origin) {
         .waitFor();
       assert.deepEqual(state.actions.at(-1).subPositions, expected);
     }
-    assert.ok(await position("Center").isDisabled());
-    await page.getByText("Turn sub requests off instead").waitFor();
+    // The last position stays on, and pressing it says what to do instead.
+    await position("Center").click();
+    await page.getByText("Turn sub requests off instead").first().waitFor();
+    assert.ok(await position("Center").isChecked());
+    assert.equal(state.actions.length, 3);
     // At the end of the list a toast can obscure the Goalie switch.
     const goalie = position("Goalie");
     await goalie.scrollIntoViewIfNeeded();

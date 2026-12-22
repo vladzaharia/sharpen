@@ -202,8 +202,19 @@ export async function phoneFeatures(page, shot) {
       if (action === "widgetTraining" && size.width >= 1100) {
         // Let the desktop popup finish closing before switching to a phone.
         await page.locator(".select-positioner").waitFor({ state: "hidden" });
+        const close = async () => {
+          await button(features, "Close").click();
+          await features.waitFor({ state: "hidden" });
+        };
+        // Stride's settings leave the side for a sheet, which would open over
+        // this one. Open it again on the narrow screen.
+        await close();
         try {
           await page.setViewportSize({ width: 390, height: 844 });
+          await page
+            .locator(".shell-side--task")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
           await shot("widget-training");
           await page.setViewportSize({ width: 320, height: 680 });
           await setTextScale(page, 200);
@@ -224,7 +235,14 @@ export async function phoneFeatures(page, shot) {
           await shot("widget-large-text");
         } finally {
           await setTextScale(page, null);
+          await close();
           await page.setViewportSize(size);
+          await page
+            .locator(".shell-side--sheet")
+            .waitFor({ state: "detached" });
+          await button(page, "Phone features").click();
+          await widgetPicker.click();
+          await page.getByRole("option", { name: choice, exact: true }).click();
         }
       }
       await add.click();
