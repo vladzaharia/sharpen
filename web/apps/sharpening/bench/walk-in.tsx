@@ -20,6 +20,7 @@ import {
   toast,
 } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
+import { clock } from "../../../../src/core/game-clock";
 import { playerHollow } from "../../../../src/hollows";
 import type { Profile } from "../../../../src/profiles";
 import {
@@ -178,7 +179,7 @@ export function WalkInBody({
     </Button>
   );
   const word = done
-    ? `Already recorded${done.sharpened ? ` at ${inches(done.hollow)}` : ""}`
+    ? `Already recorded at ${clock(done.at / 1000, bench.zone)}`
     : waits
       ? "On the bench"
       : player
@@ -212,20 +213,22 @@ export function WalkInBody({
             lines={[player?.name ?? (number || "Number?")]}
             cap={0.16}
           />
-          {word && <p>{word}</p>}
+          {done?.sharpened && <p>{inches(done.hollow)}</p>}
+          {word && (done ? <small>{word}</small> : <p>{word}</p>)}
           {!word && player && chosen && (
-            <p>
-              {inches(chosen)}
+            <>
+              <p>{inches(chosen)}</p>
               {profile?.current_hollow && profile.current_hollow !== chosen && (
-                <small> was {inches(profile.current_hollow)}</small>
+                <small>was {inches(profile.current_hollow)}</small>
               )}
-            </p>
+            </>
           )}
         </div>
         <Sweater
           number={number || null}
           name={player?.name}
           className="grind-bench__sweater"
+          colors={profile?.team?.jerseyColors?.home}
         />
       </div>
       {found.length > 1 && !player && (

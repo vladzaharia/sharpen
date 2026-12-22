@@ -312,7 +312,8 @@ export function ScannerExperience({
     });
     setReceipt("");
     onStart();
-    start();
+    if (asked === "find") setView({ kind: "people" });
+    else start();
   }, [asked]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
@@ -689,8 +690,6 @@ export function ScannerExperience({
             else returnToWork();
           }}
           onNext={armed ? dismiss : undefined}
-          onFind={armed ? toPeople : undefined}
-          onOptions={armed ? toOptions : undefined}
         />
       )}
     </>

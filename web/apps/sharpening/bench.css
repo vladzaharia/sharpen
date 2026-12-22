@@ -445,13 +445,13 @@
   .grind-bench__who {
     padding-block-start: 6px;
   }
-  .grind-bench__who p:last-child:not(:first-child) {
+  .grind-bench__who p:not(:first-child) {
     margin: 8px 0 0;
     font: 850 var(--t-title) / 1.05 var(--heading);
   }
   .grind-bench__who small {
-    font-size: var(--t-body);
-    font-weight: 650;
+    display: block;
+    font: 800 var(--t-body) / 1.15 var(--heading);
   }
   .grind-bench__sweater {
     inline-size: 100%;

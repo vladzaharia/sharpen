@@ -81,7 +81,9 @@ export function DoneBody({ event }: { event: EventRoster }) {
         <Poster
           as="p"
           lines={
-            waiting ? [`${work.length}/${work.length + waiting}`] : ["All done"]
+            waiting
+              ? [`${work.length}/${work.length + waiting}`]
+              : ["All pairs done"]
           }
           cap={waiting ? 0.19 : 0.16}
         />

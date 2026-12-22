@@ -38,7 +38,15 @@ export function grindPlaces(
         ...entry("icon:calendar-clock", "Tonight’s session", bench),
         words: "bench scan pairs queue",
       },
-      { ...walkIn, words: "find player scan add pair" },
+      {
+        ...entry(
+          "icon:search",
+          "Find player",
+          link(routePaths.scan, { event, scan: "find" }),
+        ),
+        words: "name search",
+      },
+      { ...walkIn, words: "add pair" },
       {
         ...entry("icon:inbox", "Hollow requests", link(grindPaths.requests)),
         words: "requests approve decline",

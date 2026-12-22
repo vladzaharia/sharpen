@@ -177,3 +177,9 @@ export function wearing(event: EventRoster, number: string): Skate[] {
       seen.set(entry.user_id, entry);
   return [...seen.values()];
 }
+
+/** The passes field once it is left: empty goes back to the usual count. */
+export function leftPasses(typed: string | undefined, least: number) {
+  if (!typed) return undefined;
+  return String(Math.min(MOST_PASSES, Math.max(least, Number(typed))));
+}

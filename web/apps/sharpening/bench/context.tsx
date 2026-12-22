@@ -27,12 +27,17 @@ export type Bench = BenchActions & {
   show: (player: string) => void;
   /** The page of one pair: its receipt, its correction, its hollows. */
   details: (player: string) => void;
+  /** The same page at its correction, once an undo came too late. */
+  correct: (player: string) => void;
   choose: (session: string) => void;
   sessions: OtherSession[];
-  /** Passes and hollow set on a pair, kept while another one is open. */
+  /** Passes, hollow and note set on a pair, kept while another one is open. */
   drafts: Map<string, Draft>;
+  /** Shows a draft again that the page of the pair has changed. */
+  redraw: () => void;
+  edition: number;
 };
-export type Draft = { passes?: string; hollow?: string };
+export type Draft = { passes?: string; hollow?: string; note?: string };
 
 const Context = createContext<Bench | undefined>(undefined);
 export const BenchProvider = Context.Provider;

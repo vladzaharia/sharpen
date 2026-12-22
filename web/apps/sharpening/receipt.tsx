@@ -1,0 +1,278 @@
+import { ArrowRight, Repeat, ScanLine, Send, Undo2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Button, Plate } from "../../../packages/ui/src";
+import { cycles, WALK_IN } from "../../../src/copy";
+import { clock } from "../../../src/core/game-clock";
+import type { EventRoster, ProfileContext } from "../../client";
+import type { priorWork } from "../../player";
+import { Task } from "../../shell/side";
+import { inches } from "./bench/art";
+import { type Draft, useNeedsSignal } from "./bench/context";
+import { Jot } from "./bench/jot";
+import { Ring } from "./bench/ring";
+import {
+  FixButton,
+  HollowTiles,
+  NoteField,
+  PassStep,
+  Said,
+} from "./pair-parts";
+import { type Trouble, usePairWork, type WorkRead } from "./pair-work";
+import { SelectedTours, WorkTours } from "./work-tours";
+
+export type Receipt = NonNullable<ReturnType<typeof priorWork>>;
+type Shown = {
+  receipt: Receipt;
+  number: string;
+  session: boolean;
+  zone: string;
+};
+
+/** What was recorded, as it was recorded. */
+function ReceiptBody({ receipt, number, session, zone }: Shown) {
+  const cut = receipt.outcome === "sharpened";
+  const rows: [string, ReactNode][] = [
+    ["Already recorded at", clock(receipt.completedAt / 1000, zone)],
+    [
+      "Booked",
+      receipt.booked
+        ? inches(receipt.booked)
+        : session
+          ? WALK_IN
+          : `${WALK_IN}, no session`,
+    ],
+  ];
+  if (cut) {
+    if (receipt.actual) rows.push(["Actual", inches(receipt.actual)]);
+    if (receipt.passes) rows.push(["Passes", receipt.passes]);
+    if (receipt.pairs) rows.push(["Pairs", receipt.pairs]);
+    if (receipt.usage) rows.push(["Ring usage", cycles(receipt.usage)]);
+  }
+  return (
+    <div data-tour={receipt.booked ? "grind-receipt" : "grind-walk-receipt"}>
+      <p className="grind-one__stamp">
+        {cut && receipt.actual ? (
+          <Ring id={receipt.actual} figures />
+        ) : (
+          <Plate number={number} />
+        )}
+        <b>{cut ? "Sharpened" : "Not sharpened"}</b>
+      </p>
+      <dl className="grind-one__rows">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+export function ReceiptTask({
+  name,
+  note,
+  tour,
+  onClose,
+  onCorrect,
+  onAgain,
+  onNext,
+  ...shown
+}: Shown & {
+  name: string;
+  note?: string | null;
+  tour: { player: string; event?: string; slot?: number };
+  onClose: () => void;
+  onCorrect?: () => void;
+  onAgain?: () => void;
+  /** Back to the camera, for the next pair. */
+  onNext?: () => void;
+}) {
+  const { receipt } = shown;
+  const noSignal = useNeedsSignal("Correcting a record needs a signal");
+  return (
+    <Task
+      title={`${name}’s receipt`}
+      paint="steel"
+      className="grind-one"
+      fact={<WorkTours />}
+      onClose={onClose}
+      footer={
+        (onCorrect || onAgain || onNext) && (
+          <>
+            {onCorrect && (
+              <Button
+                size="big"
+                wide
+                blocked={noSignal}
+                data-tour="grind-correct"
+                onClick={onCorrect}
+              >
+                Correct
+              </Button>
+            )}
+            {onAgain && (
+              <Button
+                variant={onNext ? undefined : "primary"}
+                size="big"
+                wide
+                onClick={onAgain}
+              >
+                <Repeat aria-hidden />
+                Sharpen again
+              </Button>
+            )}
+            {onNext && (
+              <Button variant="primary" size="big" wide onClick={onNext}>
+                <ScanLine aria-hidden />
+                Scan next
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      <SelectedTours
+        {...tour}
+        completed={receipt.completedAt}
+        review={
+          receipt.booked
+            ? "booking"
+            : receipt.outcome === "sharpened"
+              ? "walk"
+              : "cancelled"
+        }
+      />
+      <ReceiptBody {...shown} />
+      {note && <Jot>{note}</Jot>}
+    </Task>
+  );
+}
+
+/** Turns one outcome into the other. The hollow and the passes are asked only when there are any. */
+export function CorrectTask({
+  work,
+  context,
+  player,
+  event,
+  name,
+  note,
+  late,
+  stop,
+  onBack,
+  onDone,
+  ...shown
+}: Shown & {
+  work: WorkRead;
+  context: ProfileContext;
+  player: string;
+  event: EventRoster;
+  name: string;
+  note: string;
+  /** An undo came too late. */
+  late: boolean;
+  stop?: Trouble;
+  onBack: () => void;
+  onDone: (outcome: "sharpened" | "skipped") => void;
+}) {
+  const { receipt, number } = shown;
+  const [draft, keep] = useState<Draft>({});
+  const fix = usePairWork({
+    work,
+    context,
+    player,
+    event,
+    correcting: true,
+    stop,
+    draft,
+    keep,
+    onDone,
+  });
+  const noSignal = useNeedsSignal("Correcting a record needs a signal");
+  const { trouble, busy, locked, valid } = fix;
+  const cut = receipt.outcome === "sharpened";
+  const final = trouble && !trouble.fix;
+  const said =
+    trouble?.said ?? (late ? `${name} already has the message.` : "");
+  const back = (
+    <Button size="big" disabled={busy} onClick={onBack}>
+      Back
+    </Button>
+  );
+  return (
+    <Task
+      title={`Correct ${name}`}
+      paint="steel"
+      className="grind-one grind-one--fix"
+      busy={busy}
+      onClose={onBack}
+      footer={
+        trouble ? (
+          <>
+            <Said>{trouble.said}</Said>
+            {!final && back}
+            <FixButton
+              trouble={trouble}
+              busy={busy}
+              blocked={noSignal}
+              onBack={onBack}
+            />
+          </>
+        ) : (
+          <>
+            {said && <Said>{said}</Said>}
+            {back}
+            <Button
+              variant="primary"
+              size="big"
+              blocked={noSignal}
+              disabled={locked || (!cut && !valid)}
+              onClick={() => fix.record(cut)}
+            >
+              {cut ? "Not sharpened" : "Sharpened"}
+            </Button>
+          </>
+        )
+      }
+    >
+      {final ? (
+        <ReceiptBody {...shown} />
+      ) : (
+        <>
+          {cut ? (
+            <div className="grind-one__flip" data-tour="grind-outcome">
+              <span>
+                {receipt.actual && <Ring id={receipt.actual} figures />}
+                <b>Sharpened</b>
+              </span>
+              <ArrowRight aria-label="to" />
+              <span>
+                <Plate number={number} />
+                <b>Not sharpened</b>
+              </span>
+            </div>
+          ) : (
+            <div data-tour="grind-outcome">
+              <HollowTiles catalog={context.hollows} work={fix} />
+              <PassStep work={fix} meter={false} />
+            </div>
+          )}
+          <NoteField work={fix} note={note} />
+          <ul className="grind-one__fallout">
+            {cut && !!receipt.usage && receipt.actual && (
+              <li>
+                <Undo2 aria-hidden />
+                {`${cycles(receipt.usage)} ${receipt.usage === 1 ? "goes" : "go"} back on the ${inches(receipt.actual)} ring.`}
+              </li>
+            )}
+            <li>
+              <Send aria-hidden />
+              {`${name} gets a message.`}
+            </li>
+          </ul>
+        </>
+      )}
+    </Task>
+  );
+}

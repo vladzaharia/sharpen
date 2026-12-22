@@ -32,6 +32,7 @@ import { SharpeningOff } from "./bench/off";
 import benchStyles from "./bench.css?url";
 import styles from "./grind.css?url";
 import { pairJob } from "./jobs";
+import pairStyles from "./pair.css?url";
 import { grindPlaces } from "./places";
 import { GrindPlans } from "./work-tours";
 
@@ -215,6 +216,7 @@ export function GrindFrame() {
       <WorkStyles />
       <link rel="stylesheet" href={styles} precedence="grind" />
       <Styles href={benchStyles} />
+      <Styles href={pairStyles} />
       {direct ? (
         <GrindPlans />
       ) : (

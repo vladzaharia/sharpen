@@ -7,21 +7,30 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { CalendarPlus, History, RefreshCw, ScanLine } from "lucide-react";
+import {
+  CalendarPlus,
+  History,
+  RefreshCw,
+  ScanLine,
+  UserPlus,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Action, Button } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import { WALK_IN } from "../../../src/copy";
+import { passes, WALK_IN } from "../../../src/copy";
+import { clock } from "../../../src/core/game-clock";
+import { workEndsAt } from "../../../src/session-state";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import {
   ApiError,
   appHref,
+  type EventRoster,
   embedded,
   get,
   type SharpeningEvents,
   workspaceKey,
 } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
-import { SessionWork } from "../../event-view";
 import { grindPaths, routePaths } from "../../routes";
 import { nextRinkDay, useSessionClock } from "../../session-clock";
 import { WorkChoice, type WorkTarget } from "../../sharpening";
@@ -33,13 +42,14 @@ import {
   useWorkspace,
 } from "../../workspace";
 import { rememberRun, runKey, storedRun } from "../run";
-import { Glove } from "./bench/pair";
+import { inches } from "./bench/art";
+import { Glove, waitingOf } from "./bench/pair";
 import { SessionTask, Way } from "./bench/sessions";
 import { Bare, BenchState, Fault } from "./bench/state";
-import { BenchView } from "./bench-view";
+import { BenchView, keptFor } from "./bench-view";
 import { GrindPage, useBench } from "./frame";
 import { ScannerExperience } from "./scanner";
-import { BehindScanner, GrindPlans, walkSteps } from "./work-tours";
+import { GrindPlans, walkSteps } from "./work-tours";
 
 declare module "@tanstack/react-router" {
   interface HistoryState {
@@ -173,6 +183,47 @@ function FailedBench({
   );
 }
 
+type End = { name?: string; lines: string[]; lede?: string };
+/** Why the session cannot be worked on, in the words of what is known about it. */
+function endOf(
+  roster: EventRoster | undefined,
+  error: Error | null,
+  listed: Sessions[number] | undefined,
+  zone: string | undefined,
+): End {
+  const lede = "No longer available";
+  if (roster?.status === "cancelled") return { lines: ["Cancelled"], lede };
+  if (error instanceof ApiError && [400, 404].includes(error.status))
+    return { lines: ["Removed"], lede };
+  const ends = roster ? workEndsAt(roster) : listed?.endsAt;
+  if (roster || listed)
+    return {
+      lines: ["Closed"],
+      lede: ends ? `Since ${clock(ends, zone ?? DEFAULT_TIMEZONE)}` : undefined,
+    };
+  return { lines: ["No longer", "available"] };
+}
+
+/** What was set on a pair when its session went away. */
+function unsaved(guild: string, session?: string, roster?: EventRoster) {
+  if (!session || !roster) return [];
+  const { drafts } = keptFor(`${guild}:${session}`);
+  return [...drafts].flatMap(([player, draft]) => {
+    const pair = waitingOf(roster, player);
+    if (!pair || !(draft.hollow || draft.passes || draft.note)) return [];
+    return [
+      [
+        pair.name,
+        inches(draft.hollow ?? pair.hollow_id),
+        draft.passes && passes(Number(draft.passes)),
+        draft.note,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    ];
+  });
+}
+
 /** No session to stand at: none today, or the one asked for has closed. */
 function NoSession({
   sessions,
@@ -182,7 +233,7 @@ function NoSession({
 }: {
   sessions: Sessions;
   zone?: string;
-  gone: boolean;
+  gone?: End & { unsaved: string[]; onSwitch: () => void };
   onChoose: (id: string) => void;
 }) {
   const { guild, scheduler } = useWorkspace();
@@ -202,25 +253,35 @@ function NoSession({
         }}
       />
       <BenchState
-        name={gone ? "Session" : "Tonight"}
+        name={gone ? (gone.name ?? "Session") : "Tonight"}
         sessions={sessions}
         zone={zone}
         onChoose={onChoose}
       >
-        {gone && <Fault said="This session is no longer available" />}
-        <Bare
-          lines={gone ? ["Closed"] : ["No sessions"]}
-          skate={gone ? "off" : undefined}
-        >
-          <Link
-            className={MAIN}
-            data-tour="grind-walk"
-            to={grindPaths.walkIn}
-            search={kept}
-          >
-            {WALK_IN}
-          </Link>
+        {gone?.unsaved.map((said) => (
+          <Fault key={said} said={`Not saved: ${said}`} />
+        ))}
+        <Bare lines={gone?.lines ?? ["No sessions"]} lede={gone?.lede}>
+          {gone ? (
+            <Button variant="primary" size="big" wide onClick={gone.onSwitch}>
+              Switch session
+            </Button>
+          ) : (
+            <Link
+              className={MAIN}
+              data-tour="grind-walk"
+              to={grindPaths.walkIn}
+              search={kept}
+            >
+              {WALK_IN}
+            </Link>
+          )}
           <Glove>
+            {gone && (
+              <Way to={grindPaths.walkIn} search={kept} sign={UserPlus}>
+                {WALK_IN}
+              </Way>
+            )}
             {scheduler && (
               <Way to={grindPaths.schedule} search={kept} sign={CalendarPlus}>
                 Schedule
@@ -321,6 +382,9 @@ function WorkSurface({
       : undefined;
   const roster = useEventRoster(guild, event?.id ?? "", !!event);
   const workError = roster.error || error;
+  // Whose pairs they were, once the session itself is gone.
+  const people = useRef<EventRoster>(undefined);
+  if (roster.data?.order.length) people.current = roster.data;
   const unavailable =
     target?.kind === "event" &&
     (!event ||
@@ -328,10 +392,17 @@ function WorkSurface({
         [400, 404].includes(roster.error.status)) ||
       (roster.data &&
         (!roster.data.workOpen || roster.data.status === "cancelled")));
+  const listed =
+    target?.kind === "event"
+      ? data.events.find(({ id }) => id === target.id)
+      : undefined;
   const available =
     unavailable && target?.kind === "event"
       ? upcoming.filter((item) => item.id !== target.id)
       : upcoming;
+  const lost = unavailable
+    ? (roster.data ?? people.current ?? listed)?.description
+    : undefined;
   const named = directCode || unavailable ? undefined : event;
   const read = named && roster.data;
   useBench({
@@ -339,7 +410,7 @@ function WorkSurface({
     tonight: read?.order.length ? `${read.order.length} to go` : undefined,
     ahead: upcoming.filter((item) => item.startsAt > now).length,
     event: named?.id,
-    name: named?.description,
+    name: named?.description ?? lost,
     open: sessions,
     choose: chooseSessions,
   });
@@ -367,7 +438,7 @@ function WorkSurface({
       });
     }
   }
-  const chooser = sessions && !unavailable && (
+  const chooser = sessions && (
     <SessionTask
       sessions={available}
       current={event?.id}
@@ -394,12 +465,24 @@ function WorkSurface({
       );
     if (!directCode)
       return (
-        <NoSession
-          sessions={available}
-          zone={data.timeZone}
-          gone={!!unavailable}
-          onChoose={choose}
-        />
+        <>
+          <NoSession
+            sessions={available}
+            zone={data.timeZone}
+            gone={
+              unavailable
+                ? {
+                    ...endOf(roster.data, roster.error, listed, data.timeZone),
+                    name: lost,
+                    unsaved: unsaved(guild, target?.id, people.current),
+                    onSwitch: () => chooseSessions(),
+                  }
+                : undefined
+            }
+            onChoose={choose}
+          />
+          {chooser}
+        </>
       );
     const valid =
       choice?.kind === "adhoc" ||
@@ -449,8 +532,6 @@ function WorkSurface({
         {chooser}
       </>
     );
-  // The page of one pair is still the one from before.
-  const pairPage = !walkIn && !!search.reservation;
   const again = () => {
     refresh();
     if (event) void roster.refetch();
@@ -458,7 +539,7 @@ function WorkSurface({
   return (
     <ScannerExperience
       key={event?.id ?? "walkin"}
-      bare={!directCode && !pairPage}
+      bare={!directCode}
       guild={guild}
       servers={servers}
       target={target}
@@ -490,29 +571,18 @@ function WorkSurface({
         };
         return (
           <>
-            {pairPage && event && roster.data ? (
-              <BehindScanner value={actions.scanning}>
-                <SessionWork
-                  event={roster.data}
-                  error={workError}
-                  retry={again}
-                  grind={actions}
-                />
-              </BehindScanner>
-            ) : (
-              <BenchView
-                event={event && roster.data}
-                walkIn={walkIn}
-                sessions={available.filter(({ id }) => id !== event?.id)}
-                zone={data.timeZone}
-                now={now}
-                error={workError}
-                retry={again}
-                actions={{ ...actions, pick }}
-                resting={actions.scanning}
-                onChoose={choose}
-              />
-            )}
+            <BenchView
+              event={event && roster.data}
+              walkIn={walkIn}
+              sessions={available.filter(({ id }) => id !== event?.id)}
+              zone={data.timeZone}
+              now={now}
+              error={workError}
+              retry={again}
+              actions={{ ...actions, pick }}
+              resting={actions.scanning}
+              onChoose={choose}
+            />
             {chooser}
           </>
         );

@@ -5,7 +5,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
@@ -29,6 +29,7 @@ import {
   WALK_IN_JOB,
   walkInJobs,
 } from "./jobs";
+import { PairOver } from "./pair-over";
 import {
   benchWalkSteps,
   GrindPlans,
@@ -36,6 +37,14 @@ import {
   walkSteps,
   workSubject,
 } from "./work-tours";
+
+/** What is set on the pairs of a session and not recorded, also while its bench is left. */
+const kept = new Map<string, { drafts: Map<string, Draft> }>();
+export function keptFor(session: string) {
+  const found = kept.get(session) ?? { drafts: new Map<string, Draft>() };
+  kept.set(session, found);
+  return found;
+}
 
 /** The bench: the pair in hand, who waits behind it, and what is finished. */
 export function BenchView({
@@ -68,7 +77,9 @@ export function BenchView({
   const navigate = useNavigate();
   const { history } = useRouter();
   const [adding, setAdding] = useState(walkIn);
-  const drafts = useRef(new Map<string, Draft>());
+  const { drafts } = keptFor(`${guild}:${event?.id ?? ""}`);
+  const [edition, redraw] = useReducer((n: number) => n + 1, 0);
+  const [late, setLate] = useState<string>();
   const ends = event && workEndsAt(event);
   const now = useSessionClock(
     event && ends
@@ -90,6 +101,22 @@ export function BenchView({
     const query = new URLSearchParams(asked);
     query.set("open", job);
     history.replace(`${pathname}?${query}${hash}`, state);
+  };
+  const details = (player: string) => {
+    setLate(undefined);
+    void navigate({
+      to: ".",
+      search: scopedSearch(search, guild, {
+        event: event?.id,
+        reservation: player,
+        // The pair stays open behind its page.
+        open: event?.order.includes(player)
+          ? pairJob(player)
+          : (search.open as string | undefined),
+      }),
+      state: { workPlayer: event?.id },
+      resetScroll: false,
+    });
   };
   const zoneHere = event?.timeZone ?? zone;
   const jobs = event
@@ -139,19 +166,16 @@ export function BenchView({
           setAdding(false);
           open(pairJob(player));
         },
-        details: (player) =>
-          void navigate({
-            to: ".",
-            search: scopedSearch(search, guild, {
-              event: event?.id,
-              reservation: player,
-            }),
-            state: { workPlayer: event?.id },
-            resetScroll: false,
-          }),
+        details,
+        correct: (player) => {
+          details(player);
+          setLate(player);
+        },
         choose: onChoose,
         sessions,
-        drafts: drafts.current,
+        drafts,
+        redraw,
+        edition,
       }}
     >
       <BenchTours
@@ -247,6 +271,25 @@ export function BenchView({
           }}
         />
       </div>
+      {event && search.reservation && !walkIn && !resting && (
+        <PairOver
+          key={`${event.id}:${search.reservation}`}
+          event={event}
+          player={search.reservation}
+          late={late === search.reservation}
+          behind={
+            (search.open ?? pairJob(first ?? "")) ===
+              pairJob(search.reservation) && !adding
+          }
+          stop={
+            error
+              ? { said: "Not loaded", fix: { label: "Retry", run: retry } }
+              : canWork
+                ? undefined
+                : { said: "This session is closed" }
+          }
+        />
+      )}
     </BenchProvider>
   );
 }

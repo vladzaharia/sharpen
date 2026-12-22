@@ -13,12 +13,21 @@ export const GRIND_PAGES = {
     "apps/sharpening/bench-view.tsx",
     "apps/sharpening/bench/pair.tsx",
     "apps/sharpening/bench/sessions.tsx",
+    "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/receipt.tsx",
     "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/scan-setup.tsx",
     "apps/sharpening/frame.tsx",
     "shell/bar.tsx",
   ],
-  [walk]: [...workViews, "apps/sharpening/bench/walk-in.tsx"],
+  [walk]: [
+    ...workViews,
+    "apps/sharpening/bench/walk-in.tsx",
+    "apps/sharpening/pair.tsx",
+    "apps/sharpening/pair-parts.tsx",
+    "apps/sharpening/receipt.tsx",
+  ],
   [history]: rosterViews,
 } as const;
 

@@ -1,0 +1,290 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { feel } from "../../../packages/ui/src/feel";
+import { reservationArrival } from "../../../src/session-state";
+import { DEFAULT_SETTINGS } from "../../../src/settings";
+import { bookingOutcome, ringCycles } from "../../../src/sharpening/work";
+import {
+  ApiError,
+  type EventRoster,
+  type ProfileContext,
+  workspaceKey,
+} from "../../client";
+import { useWrite } from "../../use-write";
+import { useWorkspace } from "../../workspace";
+import type { Draft } from "./bench/context";
+import { waitingOf } from "./bench/pair";
+import { MOST_PASSES, passRule } from "./jobs";
+import type { useWorkProfile } from "./player-query";
+
+export type WorkRead = ReturnType<typeof useWorkProfile>;
+/** What stands in the way, and the one thing that puts it right. */
+export type Trouble = {
+  said: string;
+  fix?: { label: string; run: () => void } | "sign-in";
+};
+
+/** What a record is checked against, as it was when the form opened. */
+const snapshotOf = ({ equipment, profile }: ProfileContext) => ({
+  epoch: equipment?.epoch,
+  id: equipment?.id,
+  rings: Object.fromEntries(
+    (equipment?.rings ?? []).map(({ id, generation }) => [id, generation]),
+  ) as Record<string, number>,
+  current: profile.current_hollow,
+  preferred: profile.preferred_hollow,
+});
+
+/** Refusals that no second try can turn round. */
+const FINAL =
+  /different equipment|could not be verified|session is over|was cancelled/u;
+
+export function usePairWork({
+  work,
+  context,
+  player,
+  event,
+  correcting = false,
+  gone = false,
+  stop,
+  draft,
+  keep,
+  onDone,
+}: {
+  work: WorkRead;
+  context: ProfileContext;
+  player: string;
+  event?: EventRoster;
+  correcting?: boolean;
+  /** The reservation this was opened for is no longer the player’s. */
+  gone?: boolean;
+  /** What stops every record of the session. */
+  stop?: Trouble;
+  draft: Draft;
+  keep: (draft: Draft) => void;
+  onDone: (outcome: "sharpened" | "skipped", completedAt?: number) => void;
+}) {
+  const { guild } = useWorkspace();
+  const client = useQueryClient();
+  // Sent at once even without a signal: a write held back would record later, unasked.
+  const write = useWrite(guild, context.csrf, true, "always");
+  const [saved, setSaved] = useState(false);
+  const [seen, setSeen] = useState(() => snapshotOf(context));
+  const { profile, equipment } = context;
+  const own = {
+    current: profile.current_hollow ?? "",
+    preferred: profile.preferred_hollow ?? "",
+  };
+  const [edited, setEdited] = useState<typeof own>();
+  const holes = edited ?? own;
+  const known = Boolean(holes.current && holes.preferred);
+  const pair = event && waitingOf(event, player);
+  const booking = work.booking;
+  const asked = booking?.hollow_id || pair?.hollow_id || holes.preferred;
+  const hollow = draft.hollow ?? asked;
+  const { changed, least, start } = passRule({
+    hollow,
+    booked: booking?.hollow_id,
+    hollowChange:
+      holes.current === own.current
+        ? Boolean((booking ?? pair)?.hollow_change)
+        : holes.current !== hollow,
+    current: holes.current,
+    usual: equipment?.cyclesPerBlade ?? DEFAULT_SETTINGS.cyclesPerBlade,
+  });
+  const passes = Number(draft.passes ?? start);
+  const valid =
+    Number.isInteger(passes) && passes >= least && passes <= MOST_PASSES;
+  const ring = equipment?.rings?.find(({ id }) => id === hollow);
+  const usage = ringCycles(passes || 0);
+
+  const fresh = snapshotOf(context);
+  const reversing =
+    correcting && !!booking && bookingOutcome(booking) === "sharpened";
+  const ringChanged =
+    !reversing &&
+    (seen.epoch !== fresh.epoch ||
+      seen.id !== fresh.id ||
+      seen.rings[hollow] !== fresh.rings[hollow]);
+  const hollowsChanged =
+    seen.current !== fresh.current || seen.preferred !== fresh.preferred;
+  const refused = write.error instanceof ApiError ? write.error : undefined;
+  const unconfirmed = write.isError && !(refused && refused.status < 500);
+  const reread = () => {
+    write.reset();
+    void client.invalidateQueries({ queryKey: workspaceKey(guild) });
+    void work.profile.refetch();
+  };
+  const retry = { label: "Retry", run: reread };
+  const trouble: Trouble | undefined = unconfirmed
+    ? {
+        said: "Not saved.",
+        fix: { label: "Try again", run: () => void again() },
+      }
+    : refused?.status === 401
+      ? { said: "Session expired.", fix: "sign-in" }
+      : stop
+        ? stop
+        : gone || work.changed || !work.confirmed
+          ? { said: "This reservation changed", fix: retry }
+          : ringChanged
+            ? {
+                said: "Ring changed",
+                fix: {
+                  label: "Use current ring",
+                  run: () => {
+                    write.reset();
+                    setSeen(fresh);
+                  },
+                },
+              }
+            : hollowsChanged
+              ? {
+                  said: "Hollows changed",
+                  fix: {
+                    label: "Use latest",
+                    run: () => {
+                      write.reset();
+                      setEdited(undefined);
+                      setSeen(fresh);
+                    },
+                  },
+                }
+              : refused
+                ? {
+                    said: refused.message,
+                    fix: FINAL.test(refused.message) ? undefined : retry,
+                  }
+                : work.profile.error
+                  ? { said: "Not loaded", fix: retry }
+                  : undefined;
+  const locked = write.isPending || saved || !!trouble;
+
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  async function send(
+    input: object,
+    outcome: "sharpened" | "skipped" | "hollows",
+  ) {
+    try {
+      const result = (await write.mutateAsync(input)) as {
+        completedAt?: number;
+        profile?: ProfileContext["profile"];
+      };
+      if (outcome === "hollows") {
+        if (result.profile) {
+          const { current_hollow, preferred_hollow } = result.profile;
+          setSeen((was) => ({
+            ...was,
+            current: current_hollow,
+            preferred: preferred_hollow,
+          }));
+        }
+        void work.profile.refetch().then(() => {
+          if (here.current) setEdited(undefined);
+        });
+        return;
+      }
+      setSaved(true);
+      feel("success");
+      onDone(outcome, result.completedAt);
+    } catch {
+      feel("failure");
+    }
+  }
+  // A lost answer may follow a record that was made: the same request is sent, word for word.
+  const again = () => {
+    const input = write.variables as { action?: string; pairs?: number };
+    return send(
+      input,
+      input.action === "profile-hollows"
+        ? "hollows"
+        : input.pairs === 0
+          ? "skipped"
+          : "sharpened",
+    );
+  };
+  const fields = {
+    currentHollow: holes.current,
+    preferredHollow: holes.preferred,
+    expectedCurrentHollow: profile.current_hollow,
+    expectedPreferredHollow: profile.preferred_hollow,
+  };
+  const record = (skipped: boolean) =>
+    void send(
+      {
+        action: booking ? "profile-complete" : "profile-sharpen",
+        profileId: player,
+        sessionId: booking?.session_id,
+        slot: booking?.slot,
+        expectedBookedHollow: booking?.hollow_id,
+        expectedCompletedAt: booking
+          ? (booking.completed_at ?? null)
+          : undefined,
+        eventId: booking ? undefined : event?.id,
+        hollow: skipped ? booking?.hollow_id : hollow,
+        pairs: skipped ? 0 : undefined,
+        correct: correcting,
+        equipmentEpoch: equipment?.epoch,
+        ringGeneration: skipped ? undefined : ring?.generation,
+        cyclesPerBlade: skipped ? 0 : passes,
+        hollowChangeConfirmed: !skipped && changed,
+        confirmProfileHollows: known && !skipped,
+        // A Walk-in with no session has nowhere to keep a note.
+        note: event ? draft.note : undefined,
+        ...fields,
+      },
+      skipped ? "skipped" : "sharpened",
+    );
+  const saveHollows = () =>
+    void send(
+      { action: "profile-hollows", profileId: player, ...fields },
+      "hollows",
+    );
+  const at =
+    booking && event
+      ? {
+          slot: event.startsAt + booking.slot * event.slotMinutes * 60,
+          arrival: reservationArrival(
+            event.startsAt,
+            booking,
+            event.slotMinutes,
+          ),
+        }
+      : undefined;
+  return {
+    pair,
+    booking,
+    at,
+    asked,
+    hollow,
+    changed,
+    least,
+    passes,
+    valid,
+    ring,
+    usage,
+    left: ring && ring.remaining - usage,
+    own,
+    holes,
+    known,
+    edited: !!edited,
+    editHoles: (next: Partial<typeof own>) => {
+      write.reset();
+      setEdited({ ...holes, ...next });
+    },
+    trouble,
+    locked,
+    busy: write.isPending,
+    record,
+    saveHollows,
+    draft,
+    keep,
+  };
+}
+export type PairWork = ReturnType<typeof usePairWork>;

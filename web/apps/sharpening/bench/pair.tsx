@@ -57,6 +57,7 @@ import { MOST_PASSES, passRule } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
+import { Jot } from "./jot";
 import { Ring } from "./ring";
 import { Fault } from "./state";
 
@@ -120,6 +121,9 @@ const snapshotOf = ({ equipment, profile }: ProfileContext): Snapshot => ({
   preferred: profile.preferred_hollow,
 });
 
+/** Past this an outcome is corrected, not taken back. */
+export const UNDO_CLOSED = /Undo is closed/u;
+
 type Trouble = { said: string; fix?: ReactNode };
 
 export function PairBody({
@@ -147,6 +151,10 @@ export function PairBody({
     bench.drafts.set(player, next);
     setDraft(next);
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page of the pair changed it
+  useEffect(() => {
+    setDraft((now) => bench.drafts.get(player) ?? now);
+  }, [bench.edition]);
   const body = useRef<HTMLDivElement>(null);
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
   if (context && !seen) setSeen(snapshotOf(context));
@@ -264,7 +272,11 @@ export function PairBody({
                     completedAt,
                   })
                   .catch((error: Error) =>
-                    toast(error.message, "error", { scope: `pair-${player}` }),
+                    pair.booked && UNDO_CLOSED.test(error.message)
+                      ? bench.correct(player)
+                      : toast(error.message, "error", {
+                          scope: `pair-${player}`,
+                        }),
                   )
             : undefined,
       });
@@ -300,6 +312,7 @@ export function PairBody({
         preferredHollow: profile.preferred_hollow ?? "",
         expectedCurrentHollow: profile.current_hollow,
         expectedPreferredHollow: profile.preferred_hollow,
+        note: draft.note,
       },
       skipped ? `${pair.name}, not sharpened` : `${pair.name}, sharpened`,
       true,
@@ -321,7 +334,10 @@ export function PairBody({
   const choose = (id: string) => {
     feel("tick");
     // The number of passes belongs to the hollow it was set for.
-    keep({ hollow: id === pair.hollow_id ? undefined : id });
+    keep({
+      note: draft.note,
+      hollow: id === pair.hollow_id ? undefined : id,
+    });
     setLayer(undefined);
   };
   const was =
@@ -374,6 +390,7 @@ export function PairBody({
       <Blade hollow={hollow}>
         {!trouble && bench.fault}
         {trouble && <Fault {...trouble} />}
+        {pair.note && <Jot>{pair.note}</Jot>}
         <div className="grind-bench__stand">
           <div className="grind-bench__side">
             <div className="grind-bench__passes" data-tour="grind-passes">
@@ -608,7 +625,7 @@ export function PairBody({
 }
 
 /** Five hollows around the booked one, so the tiles keep still when another is picked. */
-function nearest(rings: Hollow[], booked: string, picked: string) {
+export function nearest(rings: Hollow[], booked: string, picked: string) {
   const at = rings.findIndex(({ id }) => id === booked);
   const from = Math.max(0, Math.min(at - 2, rings.length - 5));
   const near = rings.slice(from, from + 5);
