@@ -37,7 +37,7 @@
   .rally-wrap-up__picks .ui-board__tick {
     display: none;
   }
-  .rally-wrap-up__penalties > .rally-roll__main {
+  .rally-wrap-up__penalties > .rally-roll__main.button {
     flex: none;
     margin-block-start: auto;
   }
