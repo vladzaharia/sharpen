@@ -515,16 +515,11 @@ export const profileAccessKey = (viewer: ProfileContext) =>
 
 /** Access to the viewer's profile gates every page in this server. The app
  * switcher also contains registrations and shortcuts from the old grants. */
-export function retireProfileReads(
-  client: QueryClient,
-  guild: string,
-  reason: "account" | "grants" | "denied",
-) {
+export function retireProfileReads(client: QueryClient, guild: string) {
   const cache = client.getQueryCache();
   const pages = cache.findAll({
-    queryKey: reason === "account" ? ["workshop"] : workspaceKey(guild),
-    predicate: ({ queryKey: key }) =>
-      key[1] !== guild || key[2] !== "profile" || key[3] !== "self",
+    queryKey: workspaceKey(guild),
+    predicate: ({ queryKey: key }) => key[2] !== "profile" || key[3] !== "self",
   });
   for (const page of pages) {
     // Removing a subscribed query lets the outgoing page recreate it and
@@ -535,15 +530,8 @@ export function retireProfileReads(
   const apps = cache.find({ queryKey: appsQuery().queryKey });
   apps?.reset();
   apps?.invalidate();
-  // A new person must never see the previous operator's server choices.
   // Denial loads alternatives separately and a grant change keeps the viewer.
-  const lists = { queryKey: ["servers"] };
-  if (reason === "account")
-    for (const query of cache.findAll(lists)) query.reset();
-  void client.invalidateQueries({
-    ...lists,
-    refetchType: reason === "account" ? "active" : "none",
-  });
+  void client.invalidateQueries({ queryKey: ["servers"], refetchType: "none" });
 }
 
 export const profileQuery = (guild: string, id?: string) =>
@@ -565,13 +553,9 @@ export const profileQuery = (guild: string, id?: string) =>
           previous &&
           profileAccessKey(previous) !== profileAccessKey(viewer)
         ) {
-          retireProfileReads(
-            client,
-            guild,
-            previous.profile.discord_id === viewer.profile.discord_id
-              ? "grants"
-              : "account",
-          );
+          // For somebody else the offline store empties the whole page.
+          if (previous.profile.discord_id === viewer.profile.discord_id)
+            retireProfileReads(client, guild);
         } else previousClock = previous?.serverClock;
       }
       return {

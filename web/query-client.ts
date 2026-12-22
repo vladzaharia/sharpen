@@ -32,18 +32,23 @@ export const accessRefused = (error: unknown) =>
 export function leaveSession(
   client: QueryClient,
   asking: (query: Query) => boolean,
+  answered?: Query,
 ) {
   const cache = client.getQueryCache();
   const goesOn = (query: Query) =>
     query.state.fetchStatus !== "idle" && asking(query);
-  const says = ({ state }: Query) =>
-    state.data !== undefined || state.status === "error";
+  // One that was reset on the way, and waits for nothing, asks too.
+  const says = (query: Query) =>
+    query.state.data !== undefined ||
+    query.state.status === "error" ||
+    (query.state.fetchStatus === "idle" && query.getObserversCount() > 0);
   for (const query of cache.getAll())
-    if (goesOn(query))
+    if (query === answered) continue;
+    else if (goesOn(query))
       query.setState({ data: undefined, dataUpdatedAt: 0, status: "pending" });
     else if (says(query) && !query.getObserversCount()) cache.remove(query);
   void client.resetQueries({
-    predicate: (query) => says(query) && !goesOn(query),
+    predicate: (query) => query !== answered && says(query) && !goesOn(query),
   });
 }
 
@@ -75,7 +80,7 @@ export function buildQueryClient(offline: Offline) {
           person === "self"
             ? guild
             : undefined;
-        if (hidden && own) retireProfileReads(client, own, "denied");
+        if (hidden && own) retireProfileReads(client, own);
         if (accessLost(error))
           void offline.denied(query, error, {
             asked: offline.askedUnder(query as Query),
@@ -125,6 +130,6 @@ export const offline = createOffline({
   },
   outdated: beingReplaced,
   judge: verdictOn,
-  onLeft: (asking) => leaveSession(queryClient, asking),
+  onLeft: (asking, answered) => leaveSession(queryClient, asking, answered),
 });
 export const queryClient: QueryClient = buildQueryClient(offline);

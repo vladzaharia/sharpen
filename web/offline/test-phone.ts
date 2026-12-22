@@ -120,9 +120,9 @@ export function testPhone() {
         },
         outdated: () => phone.outdated,
         judge: verdictOn,
-        onLeft(asking) {
+        onLeft(asking, answered) {
           phone.left++;
-          leaveSession(client, asking);
+          leaveSession(client, asking, answered);
         },
       });
       const client: QueryClient = buildQueryClient(offline);

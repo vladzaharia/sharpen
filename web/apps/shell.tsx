@@ -150,6 +150,22 @@ export function AppMark({ app }: { app: Interface }) {
   );
 }
 
+/** The app's own picture, before anything of anybody may be shown. */
+export function AppStart({
+  app,
+  children,
+}: {
+  app: Interface;
+  children?: ReactNode;
+}) {
+  return (
+    <main className="app-start" aria-label={appName(app)} aria-busy>
+      <ProductIcon app={app} width="96" height="96" alt="" />
+      {children}
+    </main>
+  );
+}
+
 /** Until the workspace is known, only the requested app is safe to show. */
 export function AppPending({ app }: { app: AppId }) {
   useProductTheme(app);
@@ -159,12 +175,7 @@ export function AppPending({ app }: { app: AppId }) {
     siteClear.get,
     () => false,
   );
-  if (starting)
-    return (
-      <main className="app-start" aria-label={appName(app)} aria-busy>
-        <ProductIcon app={app} width="96" height="96" alt="" />
-      </main>
-    );
+  if (starting) return <AppStart app={app} />;
   return (
     <main aria-label={appName(app)}>
       <header className="app-header" aria-hidden>

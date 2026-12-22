@@ -72,6 +72,7 @@ import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
+import { SessionCover } from "./session-cover";
 import { TourProvider } from "./tour/launch";
 import {
   Button,
@@ -650,9 +651,15 @@ export function Workspace() {
   return (
     <RuleHistory value={rules}>
       <LegacyHostNotice />
+      <PageCover />
       {launcher ? <Outlet /> : <WorkspaceScope />}
     </RuleHistory>
   );
+}
+
+function PageCover() {
+  const { pathname, searchStr } = useLocation();
+  return <SessionCover app={entryApp(pathname + searchStr) ?? "launcher"} />;
 }
 
 /** Keep the same frame while access, page code and styles arrive. In

@@ -22,6 +22,7 @@ const KIM = "200000000000000001";
 const LEE = "200000000000000002";
 const START = Date.parse("2030-01-01T12:00:00Z");
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 const row = (id: string, team: string) =>
   ({
@@ -522,6 +523,44 @@ describe("the end of a copy", () => {
     expect(keys().some((key) => key.includes("game"))).toBe(false);
   });
 
+  it("gives an answer that had ended when it came a short life on the page", async () => {
+    const app = await open();
+    vi.setSystemTime(START + 3 * DAY);
+    void app.game.refetch();
+    await tick(1);
+    const states: string[] = [];
+    const stop = app.game.subscribe(({ data, status }) =>
+      states.push(data ? "content" : status),
+    );
+    const reads = () =>
+      server.asked.filter((path) => path.includes("games")).length;
+    const before = reads();
+    for (let i = 0; i < 3; i++) {
+      phone.returned();
+      await tick(1);
+    }
+    expect(reads()).toBe(before);
+    server.reach = "down";
+    void app.game.refetch();
+    await tick(2_000);
+    expect(drawn(app.game).data).toBeDefined();
+
+    // After that it is read again in place.
+    server.reach = "up";
+    vi.setSystemTime(START + 3 * DAY + HOUR);
+    phone.returned();
+    await tick(1);
+    expect(reads()).toBeGreaterThan(before + 1);
+    expect(new Set(states)).toEqual(new Set(["content"]));
+
+    vi.setSystemTime(START + 3 * DAY + 2 * HOUR);
+    server.reach = "down";
+    phone.returned();
+    await tick(2_000);
+    expect(drawn(app.game).data).toBeUndefined();
+    stop();
+  });
+
   it("comes a day after the game for what names others", async () => {
     (await open()).close();
     vi.setSystemTime(START + 7_200_000 + DAY);
@@ -819,15 +858,148 @@ describe("the way out", () => {
     expect(app.profile.getCurrentResult().data?.profile.discord_id).toBe(LEE);
   });
 
-  it("an open page forgets the session that was replaced in another tab", async () => {
+  it.each([
+    ["the same person", KIM, 0],
+    ["somebody else", LEE, 1],
+  ])(
+    "an open page is covered under a new marker until the server names %s",
+    async (_, who, emptied) => {
+      const app = await open();
+      const drafts: boolean[] = [];
+      const stop = app.home.subscribe(({ data }) => drafts.push(!!data));
+      phone.marker = "marker-of-b";
+      server.person = who;
+      server.reach = "down";
+      phone.returned();
+      expect(app.offline.cover.get()).toBe(true);
+      await tick(2_000);
+      expect(app.offline.cover.get()).toBe(true);
+      expect([phone.left, phone.records()]).toEqual([0, []]);
+      expect(drafts).not.toContain(false);
+
+      server.reach = "up";
+      server.title = "read again";
+      await tick(20_000);
+      expect(app.offline.cover.get()).toBe(false);
+      expect(phone.left).toBe(emptied);
+      expect(drafts.includes(false)).toBe(who === LEE);
+      expect(spot(app)).toBe("read again");
+      expect(app.profile.getCurrentResult().data?.profile.discord_id).toBe(who);
+      stop();
+    },
+  );
+
+  it("a refused session empties the page it was covered for", async () => {
+    const app = await open();
+    phone.marker = undefined;
+    for (const path of ["profile", "player", "player/games/g1"])
+      server.refusals.set(`/api/${path}`, () => refuse(401));
+    phone.returned();
+    expect(app.offline.cover.get()).toBe(true);
+    await tick(1);
+    expect(app.offline.cover.get()).toBe(false);
+    expect(phone.left).toBe(1);
+    expect(drawn(app.home).data).toBeUndefined();
+  });
+
+  it("nothing of the first person comes back when a read is given up", async () => {
     const app = await open();
     phone.marker = "marker-of-b";
-    server.reach = "down";
-    void app.home.refetch();
-    await tick(2_000);
+    server.person = LEE;
+    server.title = "of the second person";
+    phone.returned();
+    // The lists go with the page, and take the server and its reads along for a moment.
+    const stops = app.client.getQueryCache().subscribe(({ query, type }) => {
+      if (type !== "updated" || query.queryKey[0] === "workshop") return;
+      if (query.state.data === undefined) app.close();
+    });
+    await tick(1);
+    stops();
+    const memory = app.client
+      .getQueryCache()
+      .getAll()
+      .map(({ state }) => state.data);
+    expect(JSON.stringify(memory)).not.toContain(KIM);
+    expect(JSON.stringify(memory)).not.toContain('"first"');
+    expect(app.offline.cover.get()).toBe(false);
+  });
+
+  it("a page that stops asking who it is does not stay covered", async () => {
+    const app = await open();
+    phone.marker = "marker-of-b";
+    server.reach = "hanging";
+    phone.returned();
+    await tick(1);
+    expect(app.offline.cover.get()).toBe(true);
+    app.close();
+    await tick(1);
+    expect(app.offline.cover.get()).toBe(false);
     expect(phone.left).toBe(1);
-    expect(drawn(app.home).status).toBe("error");
-    expect(phone.records()).toEqual([]);
+  });
+
+  it("a page that was read without a marker is covered when one appears", async () => {
+    phone.marker = undefined;
+    const app = await open();
+    expect(spot(app)).toBe("first");
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    server.title = "of the second person";
+    phone.returned();
+    expect(app.offline.cover.get()).toBe(true);
+    await tick(1);
+    expect(app.offline.cover.get()).toBe(false);
+    expect(phone.left).toBe(1);
+    expect(spot(app)).toBe("of the second person");
+  });
+
+  it.each([
+    ["with it", KIM],
+    ["with somebody else", LEE],
+  ])(
+    "a first answer asked without a marker is shown once it is known whether one came %s",
+    async (_, who) => {
+      phone.marker = undefined;
+      const late = later<Response>();
+      const first = Response.json(
+        reply(new URL(`https://x.example/api/profile?guild=${ICE}`)),
+      );
+      const { client, offline } = phone.tab();
+      const profile = new QueryObserver<{ profile: { discord_id: string } }>(
+        client,
+        { ...(profileQuery(ICE) as object), retry: false } as never,
+      );
+      const seen = new Set<string | undefined>();
+      const stop = profile.subscribe(({ data }) => {
+        if (!offline.cover.get()) seen.add(data?.profile.discord_id);
+      });
+      vi.mocked(fetch).mockImplementationOnce(() => late.promise);
+      void profile.refetch();
+      await tick(1);
+      phone.marker = "marker-of-b";
+      server.person = who;
+      late.resolve(first);
+      await tick(1);
+      seen.delete(undefined);
+      expect([...seen]).toEqual([who]);
+      expect(offline.cover.get()).toBe(false);
+      stop();
+    },
+  );
+
+  it("a page opened from the phone knows the same person again", async () => {
+    (await open()).close();
+    server.reach = "down";
+    const app = await open();
+    await tick(2_000);
+    server.reach = "up";
+    phone.marker = "marker-again";
+    const shown: boolean[] = [];
+    app.home.subscribe(({ data }) => shown.push(!!data));
+    phone.returned();
+    expect(app.offline.cover.get()).toBe(true);
+    await tick(20_000);
+    expect(app.offline.cover.get()).toBe(false);
+    expect(new Set(shown)).toEqual(new Set([true]));
   });
 
   it.each([
@@ -857,6 +1029,9 @@ describe("the way out", () => {
       server.reach = reach;
       phone.returned();
       await tick(2_000);
+      // Without an answer nobody knows whose page it is: it stays, out of sight.
+      expect(two.offline.cover.get()).toBe(reach !== "up");
+      if (reach !== "up") return stop();
       const memory = JSON.stringify(
         two.client
           .getQueryCache()
@@ -865,9 +1040,7 @@ describe("the way out", () => {
       );
       expect(memory).not.toContain(KIM);
       expect(memory).not.toContain("first");
-      expect(spot(two)).toBe(
-        reach === "up" ? "of the second person" : undefined,
-      );
+      expect(spot(two)).toBe("of the second person");
       stop();
     },
   );

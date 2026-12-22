@@ -602,6 +602,73 @@ async function people(browser) {
   await context.close();
 }
 
+/** A page that somebody types in, while their session or the person changes in another tab. */
+async function covered(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const signIn = (letter) =>
+    context.addCookies([
+      {
+        name: "sharpen_marker",
+        value: letter.repeat(22),
+        url: at("stride"),
+      },
+    ]);
+  await signIn("f");
+  net.api = await playerApi();
+  const page = await visit(context, at("stride", `/?guild=${guildId}`));
+  await page.getByText("Ice Hogs").first().waitFor();
+  // Goes with the page if the page is taken down.
+  await page.evaluate(() => {
+    const draft = document.createElement("textarea");
+    document.querySelector(".app-content").append(draft);
+    draft.focus();
+  });
+  const draft = page.locator("textarea");
+  await page.keyboard.type("Running late");
+  const cover = page.locator(".session-cover");
+  const back = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  net.down = true;
+  await signIn("g");
+  await back();
+  await cover.waitFor();
+  await cover.getByText("You are offline.").waitFor();
+  assert.equal(await draft.isVisible(), false);
+  assert.equal(await page.getByText("Ice Hogs").first().isVisible(), false);
+  const folder = process.env.SCREENSHOTS;
+  if (folder)
+    for (const [name, width, height] of [
+      ["phone", 390, 844],
+      ["tablet", 820, 1180],
+      ["desktop", 1440, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.screenshot({ path: `${folder}/covered-${name}.png` });
+    }
+
+  net.down = false;
+  await cover.waitFor({ state: "detached" });
+  assert.equal(await draft.inputValue(), "Running late");
+  await page.keyboard.type(", sorry");
+  assert.equal(await draft.inputValue(), "Running late, sorry");
+
+  net.api = await playerApi((text) =>
+    text
+      .replaceAll("Ice Hogs", "Otters")
+      .replaceAll("200000000000000001", "200000000000000002"),
+  );
+  await signIn("h");
+  await back();
+  await page.getByText("Otters").first().waitFor();
+  assert.equal(await cover.count(), 0);
+  assert.equal(await page.getByText("Ice Hogs").count(), 0);
+  net.api = null;
+  await context.close();
+}
+
 /** What the phone app is told when the read of its plan is refused. */
 async function plans(browser) {
   const context = await browser.newContext({
@@ -1003,6 +1070,7 @@ try {
       minimumBuild,
       withoutWorkers,
       people,
+      covered,
       plans,
     ]) {
       await check(chrome);

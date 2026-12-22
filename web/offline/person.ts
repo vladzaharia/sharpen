@@ -91,6 +91,8 @@ export function createPerson({ notes, marker, now }: Dependencies) {
       const left = sender();
       return left !== undefined && left.tag !== tag(left.salt, id);
     },
+    /** Whether `held` was noted for this person. */
+    isNamed: (held: Holder, id: string) => held.person === tag(held.marker, id),
     /** Notes the person the server confirmed under this marker. False where nothing can be kept. */
     confirm(id: string, current: string, server?: string): boolean {
       const held = holder();

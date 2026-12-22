@@ -5,6 +5,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 import { attach } from "./attached";
+import { createCover } from "./cover";
 import { restoredUnder } from "./marker";
 import { createPerson, type Holder, type Notes } from "./person";
 import type { Kept, KeptPart, Who } from "./policy";
@@ -16,6 +17,8 @@ import { createWipe, type Queue } from "./wipe";
 export const PATIENCE = 1_500;
 /** How long an answer may take before the signal counts as gone, in ms. */
 const SLOW = 4_000;
+/** How long the page holds an answer that had ended when it came, in ms. */
+const BRIEFLY = 15 * 60_000;
 /** How often the app asks again by itself while there is no signal, in ms. */
 const AGAIN = 15_000;
 
@@ -42,8 +45,8 @@ export type Dependencies = {
   /** Whether this page is about to be replaced by a newer build. */
   outdated(): boolean;
   judge(error: unknown): Verdict;
-  /** Another session is open in the browser than the one this page read with: nothing it holds is shown any longer. A read that is `asking` asks again by itself. */
-  onLeft(asking: (query: Query) => boolean): void;
+  /** Another session is open in the browser than the one this page read with: nothing it holds is shown any longer, but for what was `answered` in this one. A read that is `asking` who it is goes on. */
+  onLeft(asking: (query: Query) => boolean, answered?: Query): void;
   /** Calls `run` whenever the person returns to the page or another tab changed who is confirmed. */
   onReturn(run: () => void): void;
 };
@@ -96,6 +99,7 @@ export function createOffline(dependencies: Dependencies) {
   const person = createPerson(dependencies);
   const saved = createSaved((holder) => dependencies.shelf(holder.person), now);
   const signal = createSignal();
+  const cover = createCover();
   const keeper = () => person.holder()?.person;
   let client: QueryClient | undefined;
 
@@ -116,10 +120,18 @@ export function createOffline(dependencies: Dependencies) {
   const ends = new WeakMap<Query, number>();
   /** The session each query last began to ask under. */
   const began = new WeakMap<Query, string | undefined>();
+  /** Answers that had ended when they came. */
+  const brief = new WeakSet<Query>();
+  /** The reads that say who is signed in. */
+  const introductions = new WeakSet<Query>();
   /** The session this page reads with. */
   let page: string | undefined;
   /** Who the server last named on this page, also where no marker tells sessions apart. */
   let named: string | undefined;
+  /** Whose saved answers this page showed before the server named anybody. */
+  let restored: Holder | undefined;
+  /** Set from when the server named somebody else until the page is emptied. */
+  let leaving = false;
 
   const isLost = (error: unknown) =>
     ["over", "refused", "missing"].includes(judge(error));
@@ -183,15 +195,60 @@ export function createOffline(dependencies: Dependencies) {
     return holdFor(wiped.then(() => dependencies.device.clear(kept)));
   };
 
-  function empty() {
+  function empty(answered?: Query) {
     signal.forget();
-    dependencies.onLeft((query) => turns.has(query));
+    dependencies.onLeft((query) => introductions.has(query), answered);
   }
-  /** Empties the page when it was read under another session than the one that is open now. */
+  /** The reads on the page that say who is signed in. */
+  const askers = () =>
+    client?.getQueryCache().findAll({
+      type: "active",
+      predicate: (query) => introductions.has(query),
+    }) ?? [];
+  /** Covers the page when it was read under another session than the one that is open now. */
   function leave() {
-    const left = page !== undefined && page !== marker();
+    const known = named !== undefined || restored !== undefined;
+    const changed = page !== marker() && (page !== undefined || known);
     page = marker();
-    if (left) empty();
+    if (!changed) return;
+    const asking = askers();
+    // Nothing here would say who it is.
+    if (!known || !asking.length) return reveal(undefined);
+    cover.draw();
+    for (const query of asking)
+      if (query.state.fetchStatus === "idle" || began.get(query) !== page)
+        void client?.refetchQueries({ queryKey: query.queryKey, exact: true });
+  }
+  /** The server named `who`, or refused to: the page stays for the person it was read by, and is emptied for anybody else. */
+  function reveal(who: string | undefined) {
+    const same =
+      !leaving &&
+      who !== undefined &&
+      (named === undefined
+        ? restored !== undefined && person.isNamed(restored, who)
+        : named === who);
+    const covered = cover.get();
+    const known = named !== undefined || restored !== undefined;
+    named = who;
+    restored = undefined;
+    if (who === undefined) left();
+    else if (same) {
+      cover.lift();
+      // The rest of the page still holds the token of the session before.
+      if (covered)
+        void client?.invalidateQueries({
+          predicate: (query) => !introductions.has(query),
+        });
+    } else if (known || covered) {
+      // Emptied once the answer is in: the page may stop asking when it is taken down.
+      leaving = true;
+      cover.draw();
+    }
+  }
+  function left(answered?: Query) {
+    leaving = false;
+    empty(answered);
+    cover.lift();
   }
 
   let started = false;
@@ -317,7 +374,11 @@ export function createOffline(dependencies: Dependencies) {
       // A page that closed takes its request with it; that says nothing.
       if (!(error instanceof Error && error.name === "AbortError")) {
         if (judge(error) === "silent") lost();
-        else signal.answered();
+        else {
+          signal.answered();
+          const told = keep.opens?.person || judge(error) === "over";
+          if (told && cover.get() && before === marker()) reveal(undefined);
+        }
       }
       throw error;
     } finally {
@@ -326,10 +387,8 @@ export function createOffline(dependencies: Dependencies) {
     signal.answered();
     await phone;
     const who = keep.opens?.person?.(data).discordId;
-    if (who) {
-      if (named !== undefined && named !== who) empty();
-      named = who;
-    }
+    // Under another marker it is late.
+    if (who && before === marker()) reveal(who);
     // A marker that was there before and after names the session that answered.
     if (!before || marker() !== before) return data;
     try {
@@ -380,6 +439,7 @@ export function createOffline(dependencies: Dependencies) {
     const turn = Symbol();
     turns.set(query, turn);
     standIns.delete(query);
+    if (asking.keep.opens?.person) introductions.add(query);
     await settle();
     const current = marker();
     const invalidated = query.state.isInvalidated;
@@ -411,21 +471,28 @@ export function createOffline(dependencies: Dependencies) {
       else ends.set(query, until);
       return data;
     };
+    const holder = held();
     const arrived = async (): Promise<Data> => {
       const result = await outcome;
       // Another session is open by now: what this one was told, or refused, is not for it.
+      // A first marker may have come with the answer or with somebody else: who it is, is asked again.
       if (
-        current !== undefined &&
+        (current !== undefined || introductions.has(query)) &&
         marker() !== current &&
         turns.get(query) === turn
       )
         return answer(asking, query);
       if ("error" in result) throw result.error;
       const { data } = result;
-      return show(
+      const end = endOf(
+        asking.keep,
         data,
-        endOf(asking.keep, data, person.holder()?.confirmedAt ?? now()),
+        person.holder()?.confirmedAt ?? now(),
       );
+      const over = end !== undefined && end <= now();
+      if (over) brief.add(query);
+      else brief.delete(query);
+      return show(data, over ? now() + BRIEFLY : end);
     };
     if (!copy) return arrived();
     // After a change the old copy is known to be wrong: only a failure brings it back.
@@ -447,6 +514,7 @@ export function createOffline(dependencies: Dependencies) {
       invalidated,
       ...(first ? {} : { request: arrived() }),
     });
+    if (mine === undefined && named === undefined) restored = holder;
     return show(copy.data, copy.until);
   }
 
@@ -476,8 +544,10 @@ export function createOffline(dependencies: Dependencies) {
     if (!turns.has(query)) queueMicrotask(leave);
     const standIn = standIns.get(query);
     standIns.delete(query);
-    if (!standIn) behind.delete(query);
-    else {
+    if (!standIn) {
+      behind.delete(query);
+      if (leaving && introductions.has(query)) left(query);
+    } else {
       behind.add(query);
       query.setState({
         dataUpdatedAt: standIn.at,
@@ -527,7 +597,14 @@ export function createOffline(dependencies: Dependencies) {
   /** The person is back: the page and the phone let go of what has ended. */
   async function returned() {
     await settle();
-    await client?.resetQueries({ predicate: hasEnded });
+    const inPlace = (query: Query) =>
+      brief.has(query) && query.getObserversCount() > 0;
+    void client?.refetchQueries({
+      predicate: (query) => hasEnded(query) && inPlace(query),
+    });
+    await client?.resetQueries({
+      predicate: (query) => hasEnded(query) && !inPlace(query),
+    });
     const holder = held();
     if (holder) await saved.sweep(holder);
   }
@@ -558,6 +635,7 @@ export function createOffline(dependencies: Dependencies) {
 
   return {
     signal,
+    cover,
     person,
     answer,
     fresh,
@@ -586,6 +664,11 @@ export function createOffline(dependencies: Dependencies) {
         if (event.type === "updated" && event.action.type === "fetch")
           began.set(query, marker());
         if (type === "removed") behind.delete(query);
+        // The page moved on from the read that would have said who it is.
+        if (type === "observerRemoved" && cover.get())
+          queueMicrotask(() => {
+            if (cover.get() && !askers().length) reveal(undefined);
+          });
         if (
           type === "removed" ||
           type === "observerAdded" ||
