@@ -1,0 +1,109 @@
+@layer screens {
+  .hone-gap {
+    --tone: var(--danger);
+    container-type: inline-size;
+    min-inline-size: 0;
+    color: var(--ink);
+  }
+  .hone-gap[data-good] {
+    --tone: var(--success);
+  }
+  /* On a bright field the ink measures, not a tone. */
+  .hone-gap:where(
+    [data-paint]:not(
+        [data-paint="trouble"],
+        [data-paint="black"],
+        [data-paint="steel"],
+        [data-quiet]
+      )
+      *
+  ) {
+    --tone: var(--ink);
+  }
+  .hone-gap__say {
+    display: flex;
+    align-items: baseline;
+    gap: 0.32em;
+    margin: max(16px, calc(100cqi * var(--tan) * 0.45)) 0 0;
+    font: 850 min(var(--t-title), 9cqi) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-gap__say b {
+    color: var(--tone);
+    font: 900 min(5.25rem, 30cqi) / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+  }
+  .hone-gap__rule {
+    position: relative;
+    block-size: 62px;
+    margin: 10px 0 0;
+    border-block-end: 1.5px solid var(--dim);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-gap__tick {
+    position: absolute;
+    bottom: 0;
+    inline-size: 1.25px;
+    block-size: 8px;
+    background: var(--dim);
+  }
+  .hone-gap__tick[data-long] {
+    block-size: 15px;
+    background: currentColor;
+  }
+  .hone-gap__fill {
+    position: absolute;
+    bottom: 0;
+    left: calc(var(--from) * 100%);
+    inline-size: calc((var(--to) - var(--from)) * 100%);
+    block-size: 16px;
+    background: var(--tone);
+  }
+  .hone-gap__post {
+    --plate: 24px;
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    left: calc(var(--at) * 100%);
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    block-size: 58px;
+    padding-inline-start: 8px;
+    border-inline-start: 3px solid currentColor;
+    font: 700 0.9375rem / 24px var(--body);
+    white-space: nowrap;
+  }
+  .hone-gap__post > svg {
+    margin-block-start: 3px;
+  }
+  .hone-gap__post[data-left] {
+    padding-inline: 0 8px;
+    border-inline: 0 solid currentColor;
+    border-inline-end-width: 3px;
+    translate: -100% 0;
+  }
+  .hone-gap__head {
+    position: absolute;
+    z-index: 1;
+    bottom: 0;
+    left: calc(var(--at) * 100%);
+    inline-size: 3px;
+    block-size: 32px;
+    background: var(--on);
+  }
+  @media (forced-colors: active) {
+    .hone-gap__fill,
+    .hone-gap__tick,
+    .hone-gap__head {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+  }
+}

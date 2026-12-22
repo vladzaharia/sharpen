@@ -1,0 +1,238 @@
+@layer screens {
+  .hone-reel {
+    --accent: var(--hone);
+    --hone-accent: var(--hone);
+    container-type: inline-size;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .hone-reel--bleed {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hone-reel__cut {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    overflow: clip;
+    block-size: var(--reel, 230px);
+    background: var(--film-empty);
+    color: var(--film-ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .hone-reel__still,
+  .hone-reel__side,
+  .hone-reel__play,
+  .hone-reel__over {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-reel__still {
+    object-fit: cover;
+  }
+  .hone-reel__side {
+    container-type: size;
+    overflow: clip;
+  }
+  /* The film keeps its shape, so a press lands where it was aimed. */
+  .hone-reel__film,
+  .hone-reel__side > video {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    inline-size: max(100cqw, 177.78cqh);
+    block-size: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: none;
+    translate: -50% -50%;
+  }
+  .hone-reel__cut:not([data-shown]) > .hone-reel__side {
+    opacity: 0;
+  }
+  /* Two pictures of the same second, parted by a leaning seam. */
+  .hone-reel__cut[data-net="both"] > .hone-reel__side {
+    --half: calc(var(--seam, 50%) + var(--reel-lean));
+    inline-size: var(--half);
+  }
+  .hone-reel__cut[data-net="both"] {
+    --reel-lean: calc(var(--reel, 230px) * var(--tan) / 2);
+  }
+  .hone-reel__cut[data-net="both"] > .hone-reel__side[data-net] {
+    inset-inline: auto 0;
+    inline-size: calc(100% - var(--seam, 50%) + var(--reel-lean));
+    clip-path: polygon(
+      calc(var(--reel-lean) * 2 + 3px) 0,
+      100% 0,
+      100% 100%,
+      3px 100%
+    );
+  }
+  .hone-reel__cut[data-net="both"] > .hone-reel__side:not([data-net]) {
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - var(--reel-lean) * 2) 100%,
+      0 100%
+    );
+  }
+  .hone-reel__play {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    outline-offset: -8px;
+    --focus: var(--hone);
+  }
+  .hone-reel__play > span {
+    display: grid;
+    place-items: center;
+    inline-size: 76px;
+    block-size: 64px;
+    background: var(--film);
+    clip-path: polygon(
+      calc(12px * var(--lip)) 0,
+      100% 0,
+      calc(100% - 12px * var(--lip)) 100%,
+      0 100%
+    );
+    transition: scale 160ms var(--spring-settle);
+  }
+  .hone-reel__play svg {
+    fill: currentColor;
+  }
+  @media (hover: hover) {
+    .hone-reel__play:hover > span {
+      scale: 1.08;
+    }
+  }
+  /* What belongs on the picture comes with the pointer or the first press. */
+  .hone-reel__over {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 140ms var(--ease);
+  }
+  .hone-reel__over > * {
+    pointer-events: auto;
+  }
+  .hone-reel__cut:is([data-over], :focus-within) > .hone-reel__over {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    .hone-reel__cut:hover > .hone-reel__over {
+      opacity: 1;
+    }
+  }
+  /* It is on its way: a line runs along the lower edge. */
+  .hone-reel__wait {
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 5px;
+    overflow: clip;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-reel__wait::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    inline-size: 40%;
+    background: var(--hone);
+    animation: hone-reel-wait 1100ms var(--ease) infinite;
+  }
+  @keyframes hone-reel-wait {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+  /* What went wrong, on the lower edge like a name. */
+  .hone-reel__off {
+    position: absolute;
+    z-index: 1;
+    inset: auto auto 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+    min-block-size: 44px;
+    max-inline-size: 100%;
+    margin: 0;
+    padding: 0 24px 1px var(--pad);
+    background: var(--film);
+    color: var(--film-ink);
+    font: 750 1rem / 1.2 var(--heading);
+    font-stretch: 88%;
+    clip-path: polygon(
+      0 0,
+      calc(100% - 12px * var(--lip)) 0,
+      100% 100%,
+      0 100%
+    );
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .hone-reel__off > button {
+    min-block-size: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--hone);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    outline-offset: -4px;
+  }
+
+  /* A drill is as tall as it is drawn, and level above. */
+  .hone-reel--drill > .hone-reel__cut {
+    block-size: auto;
+    padding-block-end: calc(var(--rise) * 0.8);
+    background: var(--sheet);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .hone-reel--drill .hone-rink {
+    border-radius: 0;
+  }
+
+  @media (min-width: 48em) {
+    .hone-reel__cut {
+      block-size: var(--reel, 380px);
+    }
+    .hone-reel__cut[data-net="both"] {
+      --reel-lean: calc(var(--reel, 380px) * var(--tan) / 2);
+    }
+  }
+  /* On a desktop the film is the biggest thing on its page. */
+  @media (min-width: 68.75em) {
+    .hone-reel__cut {
+      block-size: max(420px, var(--reel, clamp(420px, 54dvh, 580px)));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hone-reel__wait::before {
+      inline-size: 100%;
+      opacity: 0.5;
+      animation: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-reel__play > span,
+    .hone-reel__off {
+      border: 1px solid CanvasText;
+    }
+  }
+}

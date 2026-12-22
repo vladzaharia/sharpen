@@ -1,0 +1,164 @@
+@layer screens {
+  .hone-ruler {
+    container-type: inline-size;
+    min-inline-size: 0;
+    margin-block-end: calc(var(--rows, 0) * 1.5rem);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .hone-ruler--film {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --focus: var(--hone);
+  }
+  .hone-ruler--bleed {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* Right after a reel it closes up to the cut. */
+  .hone-ruler:where(.hone-reel + *) {
+    margin-block-start: 4px;
+  }
+  .hone-ruler__strip {
+    display: flex;
+    block-size: max(58px, 3.625rem);
+    background: var(--film);
+    color: var(--film-ink);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .hone-ruler__go {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 60px;
+    padding: 0;
+    border: 0;
+    background: var(--film-key);
+    color: inherit;
+    cursor: pointer;
+    outline-offset: -5px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+  }
+  .hone-ruler__slider {
+    flex: 1;
+    display: flex;
+    min-inline-size: 0;
+  }
+  .hone-ruler__room {
+    flex: 1;
+    display: flex;
+    min-inline-size: 0;
+    padding-inline: 16px 26px;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  /* At rest the flag never stands in the 24 px that belong to the phone. */
+  .hone-ruler__slider:first-child .hone-ruler__room {
+    padding-inline: 26px;
+  }
+  .hone-ruler__track {
+    position: relative;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .hone-ruler__track > svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.25;
+  }
+  .hone-ruler__go > :not([data-line]) {
+    fill: currentColor;
+  }
+  .hone-ruler__track path {
+    vector-effect: non-scaling-stroke;
+  }
+  .hone-ruler__long {
+    stroke: var(--muted);
+    stroke-width: 1.75;
+  }
+  .hone-ruler__mark {
+    position: absolute;
+    bottom: 0;
+    inline-size: 4px;
+    block-size: 27px;
+    margin-inline-start: -2px;
+    background: var(--film-ink);
+  }
+  .hone-ruler__mark:is([data-kind="goal"], [data-kind="save"]) {
+    block-size: 34px;
+    background: var(--accent);
+  }
+  .hone-ruler__mark[data-kind="offside"] {
+    background: var(--danger);
+  }
+  .hone-ruler__name {
+    position: absolute;
+    top: 100%;
+    padding: calc(var(--row, 0) * 1.5rem + 5px) 6px 0 7px;
+    border-inline-start: 2px solid var(--line-strong);
+    color: var(--ink);
+    font: 650 0.875rem / 1.2rem var(--body);
+    white-space: nowrap;
+  }
+  .hone-ruler__name[data-turned] {
+    padding-inline: 7px 6px;
+    border-inline: 0 solid var(--line-strong);
+    border-inline-end-width: 2px;
+    translate: -100% 0;
+  }
+  .hone-ruler__flag {
+    inline-size: 44px;
+    block-size: 100%;
+  }
+  .hone-ruler__flag::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: calc(50% - 1.5px);
+    inline-size: 3px;
+    background: var(--accent);
+  }
+  .hone-ruler__flag b {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    min-inline-size: 44px;
+    padding: 5px 13px 5px 8px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: 850 1.125rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
+  }
+  .hone-ruler__flag b[data-end] {
+    left: auto;
+    right: 50%;
+    padding: 5px 8px 5px 13px;
+    text-align: end;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(7px * var(--lip)) 100%);
+  }
+  .hone-ruler__flag:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  @media (forced-colors: active) {
+    .hone-ruler__strip {
+      border: 1px solid CanvasText;
+    }
+    .hone-ruler__mark,
+    .hone-ruler__flag::before {
+      background: CanvasText;
+      forced-color-adjust: none;
+    }
+    .hone-ruler__track > svg,
+    .hone-ruler__long {
+      stroke: CanvasText;
+    }
+  }
+}

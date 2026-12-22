@@ -1,0 +1,140 @@
+@layer screens {
+  .hone-still {
+    --accent: var(--hone);
+    --hone-accent: var(--hone);
+    --focus: var(--hone);
+    --lift: calc(var(--ratio, 1.7778) * var(--tan) * 100%);
+    position: relative;
+    display: block;
+    flex: none;
+    container-type: inline-size;
+    overflow: clip;
+    inline-size: var(--still, 104px);
+    aspect-ratio: var(--ratio, 1.7778);
+    padding: 0;
+    border: 0;
+    background: var(--film-empty);
+    color: var(--film-ink);
+    text-align: start;
+    outline-offset: -5px;
+    clip-path: polygon(
+      0 var(--lift),
+      100% 0,
+      100% calc(100% - var(--lift)),
+      0 100%
+    );
+  }
+  .hone-still:where(button) {
+    cursor: pointer;
+  }
+  .hone-still > :is(img, .hone-reel__side) {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .hone-still .hone-reel__film {
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .hone-still > .hone-reel__side {
+    opacity: 0;
+    transition: opacity 140ms var(--ease);
+  }
+  .hone-still:is([data-shown], [data-paints]) > .hone-reel__side {
+    opacity: 1;
+  }
+  /* How far it has run, along its lower edge. */
+  .hone-still::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 0;
+    block-size: 5px;
+    background: var(--hone);
+    transform: skewY(var(--cut)) scaleX(var(--at, 0));
+    transform-origin: 0 100%;
+  }
+  /* A time or a name on the lower edge, climbing with it. */
+  .hone-still__name {
+    position: absolute;
+    z-index: 1;
+    inset: auto auto 0 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-block-size: 23px;
+    max-inline-size: 100%;
+    padding: 0 13px 1px 7px;
+    background: var(--film);
+    font: 800 0.875rem / 1 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
+    clip-path: polygon(0 0, calc(100% - 7px * var(--lip)) 0, 100% 100%, 0 100%);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    transition: opacity 140ms var(--ease);
+  }
+  .hone-still__name > svg,
+  .hone-still__go > svg {
+    flex: none;
+    fill: currentColor;
+  }
+  .hone-still__go {
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 var(--lift) auto;
+    display: grid;
+    place-items: center;
+    inline-size: 46px;
+    block-size: 36px;
+    padding-inline-start: 5px;
+    background: var(--film);
+    clip-path: polygon(calc(8px * var(--lip)) 0, 100% 0, 100% 100%, 0 100%);
+    transition: opacity 140ms var(--ease);
+  }
+  /* While it plays nothing lies on the picture. */
+  .hone-still[data-shown] > :is(.hone-still__name, .hone-still__go) {
+    opacity: 0;
+  }
+  @container (max-width: 149px) {
+    .hone-still__go {
+      display: none;
+    }
+  }
+
+  /* Large, at the head of a page or a pane. */
+  .hone-still--wide {
+    inline-size: auto;
+  }
+  .hone-still--wide:where(button) {
+    inline-size: 100%;
+  }
+  .hone-still--bleed {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .hone-still--bleed:where(button) {
+    inline-size: calc(100% + var(--pad) + var(--pad-r));
+  }
+  .hone-still--wide > .hone-still__name {
+    min-block-size: 32px;
+    padding: 0 18px 1px var(--pad);
+    font-size: 1rem;
+  }
+  @media (min-width: 48em) {
+    .hone-still:not(.hone-still--wide) {
+      inline-size: var(--still, 128px);
+    }
+    .hone-still--wide > .hone-still__name {
+      min-block-size: 38px;
+      font-size: 1.125rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .hone-still__name,
+    .hone-still__go {
+      border: 1px solid CanvasText;
+    }
+  }
+}
