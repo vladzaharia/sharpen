@@ -6,6 +6,7 @@ import {
 } from "./accounts/methods.ts";
 import {
   breakLines,
+  clubCloth,
   type Stage,
   stageMarkup,
   stageStyles,
@@ -148,13 +149,15 @@ export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // The icon is only ever a same-origin path built from a checked hash.
 const SERVER_ICON = /^\/guild-icons\/\d{15,25}\/(?:a_)?[a-f\d]{32}\.png$/;
-const entryServer = (server: ServerBrand | undefined) => {
+const entryServer = (server: ServerBrand | undefined, crest = false) => {
   const name = cleanServerName(server?.name);
   if (!server || !name) return "";
   const icon =
     server.icon && SERVER_ICON.test(server.icon)
       ? `<img src="${escapeHtml(server.icon)}" width="20" height="20" alt="">`
-      : "";
+      : crest
+        ? `<b class="entry-crest" aria-hidden="true">${escapeHtml(Array.from(name)[0]?.toUpperCase() ?? "")}</b>`
+        : "";
   return `<div class="entry-server">${icon}<span>${escapeHtml(name)}</span></div>`;
 };
 type AccessError = "expired" | "cancelled" | "discord" | "setup" | "missing";
@@ -246,6 +249,7 @@ export function shell({
           return `:root[data-app] #theme-picker [value="${mode}"]{${teamSample(option)}}`;
         })
         .join("")}
+      ${stage && jersey && theme === "app" ? `.auth{${clubCloth(jersey)}}` : ""}
     }</style>`
     : "";
   const tabs = productHead(
@@ -264,7 +268,7 @@ export function shell({
   const body = stage
     ? `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
-      <main id="main" tabindex="-1">${stageMarkup(stage, entryServer(server))}
+      <main id="main" tabindex="-1">${stageMarkup(stage, entryServer(server, true))}
         <div class="auth-panel" data-step="${stage.step}">${actions}</div></main>
       ${footer}
     </div>`

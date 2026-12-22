@@ -1,4 +1,10 @@
+import {
+  contrastingInk,
+  mix,
+  readable,
+} from "../../packages/ui/src/palette.ts";
 import { posterShape, runOf } from "../../packages/ui/src/poster-shape.ts";
+import type { JerseyPair } from "../core/jerseys.ts";
 import { CLOTH, type Emblem, emblem } from "./art.ts";
 
 /** "One thing on a page": a sweater that says it in large letters, and a black panel that does it.
@@ -46,6 +52,32 @@ export const stageStyles = [
     (lines) => `.auth-poster[data-lines="${lines}"]{--lines:${lines}}`,
   ),
 ].join("");
+
+/** The sweater in a server's own colours. The page around it is black, so a black sweater is lifted off it. */
+export function clubCloth({ primary, secondary }: JerseyPair) {
+  const cloth = readable(primary, "#000000", "#ffffff", 1.25);
+  const dark = contrastingInk(cloth) === "#fff";
+  const yoke = dark ? mix(cloth, "#000000", 0.48) : secondary;
+  const bar = contrastingInk(yoke);
+  const words = dark ? "#fff" : readable(secondary, cloth, "#000000", 7);
+  const pipe = dark
+    ? readable(secondary, yoke, "#ffffff", 3)
+    : mix(secondary, bar === "#fff" ? "#ffffff" : "#000000", 0.55);
+  return Object.entries({
+    cloth,
+    yoke,
+    pipe,
+    rib: pipe,
+    num: words,
+    rim: dark ? yoke : "#fff",
+    ink: words,
+    mesh: dark ? 0.16 : 0.075,
+    "bar-ink": bar,
+    "plate-ink": bar,
+  })
+    .map(([key, value]) => `--${key}:${value}`)
+    .join(";");
+}
 
 /** `server` is the markup of the server that sent somebody here: its name goes on the plate
  * and its own picture on the shoulder. */

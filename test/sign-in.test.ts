@@ -5,8 +5,10 @@ import {
   parseUserInput,
 } from "better-auth/db";
 import { describe, expect, it, vi } from "vitest";
+import { contrast } from "../packages/ui/src/palette";
 import { accounts } from "../src/accounts";
 import { emblem } from "../src/accounts/art";
+import { clubCloth } from "../src/accounts/pages";
 import {
   loginSession,
   readCookie,
@@ -15,8 +17,10 @@ import {
   signCookie,
   signInDestination,
 } from "../src/auth";
+import type { Product } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { signServer } from "../src/server-link";
+import { signInPage } from "../src/web-routes";
 import { fakeDiscord } from "./fakes/discord";
 import { namespace } from "./helpers";
 import { signedIn } from "./session";
@@ -510,7 +514,7 @@ describe("return destination", () => {
 });
 
 describe("sign-in screen", () => {
-  it.each([
+  it.each<[string, Product, string]>([
     ["/apps/player", "player", "Stride"],
     ["/apps/gameday", "gameday", "Rally"],
     ["/apps/sharpening", "sharpening", "Grind"],
@@ -535,6 +539,48 @@ describe("sign-in screen", () => {
       '<script defer src="/entry/sign-in.js">',
     ]);
   });
+
+  it("wears the server's own colours until a theme is chosen", async () => {
+    const pair = { primary: "#16345a", secondary: "#8fd3ff" };
+    const server = {
+      name: "Lakeside",
+      icon: null,
+      jersey: {
+        jerseyColors: { home: pair, away: pair },
+        expectedSide: "home" as const,
+      },
+    };
+    const page = (theme: "app" | "lime") =>
+      signInPage("/apps/player", server, origin, theme).text();
+    const own = await page("app");
+    expect(own).toContain(".auth{--cloth:#16345a;");
+    expect(own).toContain('<b class="entry-crest" aria-hidden="true">L</b>');
+    expect(await page("lime")).not.toContain("--cloth:");
+  });
+
+  it.each([
+    ["#000000", "#ffffff"],
+    ["#ffffff", "#000000"],
+    ["#f4581c", "#000000"],
+    ["#ffb81c", "#003087"],
+    ["#c8102e", "#c8102e"],
+    ["#808080", "#8a8a8a"],
+  ])(
+    "keeps the words readable on a %s and %s sweater",
+    (primary, secondary) => {
+      const colour = Object.fromEntries(
+        clubCloth({ primary, secondary })
+          .split(";")
+          .map((rule) => rule.slice(2).split(":")),
+      );
+      const long = (value: string) =>
+        value.length === 4 ? value.replace(/[^#]/g, "$&$&") : value;
+      const between = (a: string, b: string) =>
+        contrast(long(colour[a]), long(colour[b]));
+      expect(between("ink", "cloth")).toBeGreaterThanOrEqual(4.5);
+      expect(between("bar-ink", "yoke")).toBeGreaterThanOrEqual(4.5);
+    },
+  );
 
   it("offers the primary action alone, then the legal links", async () => {
     const response = await visit(`${origin}/signin`);
@@ -829,7 +875,7 @@ describe("the server named by a signed link", () => {
     await brand(guild, "Harbor Skate Club", null);
     const { html } = await page(`guild=${guild}&sig=${sig}`);
     expect(html).toContain(
-      '<div class="entry-server"><span>Harbor Skate Club</span></div>',
+      '<div class="entry-server"><b class="entry-crest" aria-hidden="true">H</b><span>Harbor Skate Club</span></div>',
     );
     expect(html).not.toContain("/guild-icons/");
   });
