@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import sharp from "sharp";
 import {
-  APP_BACKGROUND,
   APP_MARK_ACCENTS,
+  appGround,
   interfaceMarkPath,
 } from "../src/core/app-names.ts";
 import { startupImages } from "../src/core/app-startup.ts";
@@ -11,6 +11,7 @@ import { startupImages } from "../src/core/app-startup.ts";
 // own mark. Safari saves the matching portrait and landscape images at install.
 for (const id of Object.keys(APP_MARK_ACCENTS)) {
   const drawing = `public${interfaceMarkPath(id, "snow")}`;
+  const background = appGround(id);
   const folder = `public/app-icons/${id}/startup`;
   await mkdir(folder, { recursive: true });
   await Promise.all(
@@ -20,13 +21,13 @@ for (const id of Object.keys(APP_MARK_ACCENTS)) {
       const y = (height - size) / 2;
       await sharp(drawing, { density: 144 })
         .resize(size, size)
-        .flatten({ background: APP_BACKGROUND })
+        .flatten({ background })
         .extend({
           top: Math.floor(y),
           bottom: Math.ceil(y),
           left: Math.floor(x),
           right: Math.ceil(x),
-          background: APP_BACKGROUND,
+          background,
         })
         .png({ compressionLevel: 9 })
         .toFile(`${folder}/${file}`);

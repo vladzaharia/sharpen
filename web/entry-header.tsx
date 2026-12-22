@@ -15,7 +15,7 @@ export function EntryHeader({
   team?: TeamPalette;
   children?: ReactNode;
 }) {
-  const theme = useProductTheme(app, team);
+  const theme = useProductTheme(app, team ?? null);
   return (
     <header className="site-top">
       <span className="site-lockup">

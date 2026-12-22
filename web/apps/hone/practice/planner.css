@@ -42,13 +42,6 @@
     flex: 1 1 0;
     padding-inline: var(--space-sm);
   }
-  :root:not([data-dark-fill])
-    :is(.hp-setup, .hp-log)
-    .segmented
-    > .button[aria-pressed="true"]:enabled {
-    color: var(--accent);
-    border-block-end-color: currentColor;
-  }
   .hp-names > summary {
     padding-block: var(--space-sm);
     overflow-wrap: anywhere;

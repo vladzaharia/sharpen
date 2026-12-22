@@ -4,9 +4,9 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
+  APP_INK,
   APP_MARK_ACCENTS,
   APP_SNOW,
-  APP_THEME,
   appMarkPath,
   interfaceMarkPath,
 } from "../src/core/app-names.ts";
@@ -45,7 +45,7 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
         .replaceAll("#F2F5F4", APP_SNOW);
   const ink = snow
     .replaceAll(accent.snow, accent.ink)
-    .replaceAll(APP_SNOW, APP_THEME);
+    .replaceAll(APP_SNOW, APP_INK);
   // The live preview, browser tile and phone launchers use these exact paths.
   const shapes = [
     ...snow.matchAll(/<path [^>]*?fill="(#[\da-f]+)"[^>]*? d="([^"]+)"/gi),
@@ -71,7 +71,7 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
     .replaceAll('="256"', '="32"')
     .replace(
       "<path",
-      `<rect width="16" height="16" rx="3.5" fill="${APP_THEME}"/><g transform="translate(8 8) scale(${12 / 14}) translate(-8 -8)"><path`,
+      `<rect width="16" height="16" rx="3.5" fill="${APP_INK}"/><g transform="translate(8 8) scale(${12 / 14}) translate(-8 -8)"><path`,
     )
     .replace("</svg>", "</g></svg>");
   await writeFile(`${dir}/favicon.svg`, favicon);
@@ -93,13 +93,13 @@ for (const [app, accent] of Object.entries(APP_MARK_ACCENTS)) {
     const inset = (size - drawing) / 2;
     await sharp(asset(interfaceMarkPath(app, "snow")), { density: 144 })
       .resize(drawing, drawing)
-      .flatten({ background: APP_THEME })
+      .flatten({ background: APP_INK })
       .extend({
         top: inset,
         bottom: inset,
         left: inset,
         right: inset,
-        background: APP_THEME,
+        background: APP_INK,
       })
       .png()
       .toFile(`${dir}/${name}.png`);

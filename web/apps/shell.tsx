@@ -578,9 +578,12 @@ export function AppHeader({
           grant.teams?.some((team) => team.id === id),
         )
       : (themeTeams ?? teams);
+  // Until the grants and the teams are read nobody knows whose page this is.
+  const waiting = grants.isPending || (!staff && !themeTeams);
   const theme = useProductTheme(
     app,
-    grant ? activeTeam(eligible, themeTeamId) : undefined,
+    (grant && activeTeam(eligible, themeTeamId)) ??
+      (waiting ? undefined : null),
   );
   useLayoutEffect(() => {
     const root = document.documentElement;

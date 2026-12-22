@@ -6,8 +6,9 @@ import {
   productForHost,
   productHead,
 } from "./core/app-head";
-import { APP_THEME, type Product } from "./core/app-names";
+import type { Product } from "./core/app-names";
 import { APPS } from "./core/apps";
+import { readTheme } from "./core/theme";
 import {
   hostMode,
   hostRole,
@@ -15,6 +16,8 @@ import {
   legacyAppRole,
   ownerOf,
 } from "./hosts";
+import { pageLook } from "./shell/look";
+import { volumeOf } from "./shell/volume";
 import { dashboardPage } from "./web-routes";
 
 /** Public manifest and tab icon lifetime. Session pages keep no-store. */
@@ -113,18 +116,35 @@ export async function appInstallRoute(
   const framed =
     url.searchParams.has("frame_id") ||
     request.headers.get("Sec-Fetch-Dest") === "iframe";
-  return appDocument(env, url, id, framed ? undefined : product === id);
+  return appDocument(env, request, id, framed ? undefined : product === id);
 }
 
 /** Render the app head only after the caller has admitted the route. */
 export async function appDocument(
   env: Env,
-  url: URL,
+  request: Request,
   id: Product,
   hosted?: boolean,
 ) {
+  const url = new URL(request.url);
+  const { attributes, ground } = pageLook(
+    id,
+    volumeOf(id, internalPath(url)),
+    readTheme(request.headers.get("Cookie")),
+  );
   const page = await env.ASSETS.fetch(new Request(new URL("/index.html", url)));
   return new HTMLRewriter()
+    .on("html", {
+      element(root) {
+        for (const [name, value] of Object.entries(attributes))
+          root.setAttribute(name, value);
+      },
+    })
+    .on('meta[name="color-scheme"]', {
+      element(meta) {
+        meta.setAttribute("content", attributes["data-scheme"] ?? "dark");
+      },
+    })
     .on(
       'link[rel="icon"], link[rel="apple-touch-icon"], meta[name="theme-color"]',
       {
@@ -136,7 +156,7 @@ export async function appDocument(
     .on("title", {
       element(title) {
         title.before(
-          `<meta name="theme-color" content="${APP_THEME}">${productHead(id, hosted)}`,
+          `<meta name="theme-color" content="${ground}">${productHead(id, hosted)}`,
           { html: true },
         );
         title.setInnerContent(PRODUCT_NAMES[id]);

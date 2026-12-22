@@ -1,3 +1,5 @@
+import { volumes } from "../../packages/ui/src/tokens.ts";
+
 /** What each app is called. No server imports, so the client can read it. */
 export const APP_NAMES = {
   player: "Stride",
@@ -11,9 +13,11 @@ export type AppId = keyof typeof APP_NAMES;
 export type Product = AppId | "launcher" | "auth";
 export const appMarkPath = (app: AppId) => `/app-icons/${app}/mark.svg`;
 
-/** Installed apps and the shared header use the same ink as the phone status bar. */
-export const APP_THEME = "#101214";
-export const APP_BACKGROUND = APP_THEME;
+/** The dark of icons, marks and artwork. */
+export const APP_INK = "#101214";
+/** What a page of this app stands on, from its launch image to its status bar. */
+export const appGround = (app: Product) =>
+  volumes[app === "dashboard" ? "calm" : "loud"].neutrals.ground;
 export const APP_SNOW = "#f3f7f8";
 export const APP_ACCENT = "#c9fa3d";
 const SHARPEN_ACCENTS = { ink: "#638000", snow: APP_ACCENT } as const;
