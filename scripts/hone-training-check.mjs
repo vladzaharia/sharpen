@@ -134,15 +134,20 @@ async function landscape(t, step) {
       await controls(t).button(step).click();
       const chart = await board.locator(":scope > svg").boundingBox();
       const tools = await board.locator(".hone-tools").boundingBox();
-      const pane = await page.locator(".app-page").boundingBox();
-      assert.ok(chart && tools && pane);
+      // What a person sees of the page: the screen, less the header over its top and the
+      // bar across its bottom. A wide phone has neither bar nor header in the way.
+      const header = await page.locator(".shell-header").boundingBox();
+      const bar = await page.locator(".shell-bar").boundingBox();
+      assert.ok(chart && tools);
+      const top = Math.max(0, header ? header.y + header.height : 0);
+      const bottom = bar ? Math.min(size.height, bar.y) : size.height;
       assert.ok(
         chart.x + chart.width <= tools.x,
         "Keep the demo beside its steps",
       );
       for (const box of [chart, tools]) {
         assert.ok(
-          box.y >= pane.y && box.y + box.height <= pane.y + pane.height,
+          box.y >= top && box.y + box.height <= bottom,
           `Show the demo and controls together at ${size.width}px`,
         );
       }

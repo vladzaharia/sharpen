@@ -12,6 +12,7 @@ import worker from "../src/index";
 import { fakeApple } from "./fakes/apple";
 import { fakeGoogle } from "./fakes/google";
 import { generateKey, withCredentials } from "./fakes/oauth-keys";
+import { expectMoved, moveOf } from "./moved";
 import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
 
@@ -98,7 +99,7 @@ const start = async (
   return response;
 };
 const locationOf = (response: Response) =>
-  response.headers.get("Location") ?? "";
+  response.headers.get("Location") ?? moveOf(response);
 
 /** The provider's side of an attempt: where the callback sends the browser. */
 async function answer(provider: Provider, jar: Jar, target: URL, sub: string) {
@@ -197,8 +198,7 @@ async function link(person: TestSession, provider: Provider, sub: string) {
     csrf: person.csrf,
     next: NEXT,
   });
-  expect(started.status).toBe(303);
-  const target = new URL(locationOf(started));
+  const target = new URL(expectMoved(started));
   expect(target.origin).toBe(
     provider === "apple" ? APPLE : "https://accounts.google.com",
   );
@@ -259,8 +259,7 @@ describe("linking Apple or Google from My Profile on the web", () => {
       expect(await rowsOf(person.accountId, provider)).toBe(0);
       // The same request with the token goes to the provider.
       const ok = await start(provider, new Jar(person), fields);
-      expect(ok.status).toBe(303);
-      expect(locationOf(ok)).toContain(
+      expect(expectMoved(ok)).toContain(
         provider === "apple" ? APPLE : "accounts.google.com",
       );
       expect(await rowsOf(person.accountId, provider)).toBe(0);
@@ -315,7 +314,7 @@ describe("linking Apple or Google from My Profile on the web", () => {
         csrf: racer.csrf,
         next: NEXT,
       });
-      expect(started.status).toBe(303);
+      expectMoved(started);
       await hold(racer.accountId, provider, `${provider}-sub-first`);
       const late = await answer(
         provider,

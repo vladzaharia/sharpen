@@ -71,6 +71,9 @@
     --target: max(48px, 1.7rem);
     --control-padding: 6px clamp(10px, 0.95rem, 16px);
     --control-gap: 8px;
+    /* Above the font's own line, which Firefox will not let an input go under, so
+       controls grown by their text stay one height. */
+    --control-leading: 1.25;
     --button-height: var(--control-height);
     --radius-control: var(--radius);
     --radius-panel: var(--radius);

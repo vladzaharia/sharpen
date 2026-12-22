@@ -58,12 +58,16 @@ const net = {
   api: null,
   overrides: new Map(),
   asked: [],
+  unanswered: new Set(),
 };
 
 function proxy(upstream) {
   const server = http.createServer(async (request, response) => {
     const path = new URL(request.url, "http://x").pathname;
     net.asked.push(path);
+    const waiting = { path };
+    net.unanswered.add(waiting);
+    response.once("close", () => net.unanswered.delete(waiting));
     if (net.down) return request.socket.destroy();
     if (net.hang?.(path, request)) return;
     if (net.held && request.headers.accept?.includes("text/html"))
@@ -137,7 +141,10 @@ const rendered = (page) =>
 async function until(page, check, argument) {
   const limit = Date.now() + 30_000;
   while (!(await page.evaluate(check, argument))) {
-    assert.ok(Date.now() < limit, `still waiting for ${check}`);
+    assert.ok(
+      Date.now() < limit,
+      `still waiting for ${check}, unanswered: ${[...net.unanswered].map(({ path }) => path).join(" ") || "nothing"}`,
+    );
     await page.waitForTimeout(100);
   }
 }
@@ -447,6 +454,10 @@ const queueChange = (page) =>
       }),
   );
 
+/** Words that the page shows: the header's closed list holds the team's name too. */
+const shown = (page, text) =>
+  page.getByText(text).filter({ visible: true }).first();
+
 /** The page, its worker, the saved answers and the queue together, for one person and then the next. */
 async function people(browser) {
   const context = await browser.newContext({
@@ -498,9 +509,9 @@ async function people(browser) {
 
   async function reads() {
     const page = await visit(context, home);
-    await page.getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     await page.goto(game);
-    await page.getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     const limit = Date.now() + 30_000;
     for (;;) {
       const saved = await keptReads(page);
@@ -562,7 +573,7 @@ async function people(browser) {
     if (url !== home) {
       net.api = usual;
       await paused.getByRole("button", { name: "Try again" }).click();
-      await paused.getByText("Ice Hogs").first().waitFor();
+      await shown(paused, "Ice Hogs").waitFor();
     }
     await paused.close();
   }
@@ -573,8 +584,13 @@ async function people(browser) {
     const page = await context.newPage();
     const response = await page.goto(url);
     assert.equal(response.fromServiceWorker(), true, "the page is saved");
-    await page.getByText("Ice Hogs").first().waitFor();
-    await page.locator(".header-team").waitFor();
+    await shown(page, "Ice Hogs").waitFor();
+    // The header names the team in view: a game's own team on its page.
+    await page
+      .getByRole("banner")
+      .getByText(url === game ? "Blue Team" : "Ice Owls", { exact: true })
+      .filter({ visible: true })
+      .waitFor();
     assert.equal(await page.evaluate(() => window.drawn), true);
     await page.close();
   }
@@ -626,7 +642,7 @@ async function people(browser) {
     0,
     "nobody is confirmed before the phone app is empty",
   );
-  await next.getByText("Otters").first().waitFor();
+  await shown(next, "Otters").waitFor();
   assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
   assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
@@ -653,7 +669,7 @@ async function covered(browser) {
   await signIn("f");
   net.api = await playerApi();
   const page = await visit(context, at("stride", `/?guild=${guildId}`));
-  await page.getByText("Ice Hogs").first().waitFor();
+  await shown(page, "Ice Hogs").waitFor();
   // Goes with the page if the page is taken down.
   await page.evaluate(() => {
     const draft = document.createElement("textarea");
@@ -672,7 +688,7 @@ async function covered(browser) {
   await cover.waitFor();
   await cover.getByText("You are offline.").waitFor();
   assert.equal(await draft.isVisible(), false);
-  assert.equal(await page.getByText("Ice Hogs").first().isVisible(), false);
+  assert.equal(await shown(page, "Ice Hogs").count(), 0);
   const folder = process.env.SCREENSHOTS;
   if (folder)
     for (const [name, width, height] of [
@@ -697,7 +713,7 @@ async function covered(browser) {
   );
   await signIn("h");
   await back();
-  await page.getByText("Otters").first().waitFor();
+  await shown(page, "Otters").waitFor();
   assert.equal(await cover.count(), 0);
   assert.equal(await page.getByText("Ice Hogs").count(), 0);
   net.api = null;
@@ -743,7 +759,7 @@ async function plans(browser) {
     );
     await page.goto(at("stride", `/?guild=${guildId}`));
     await refused;
-    await page.getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     await settled(page);
     await page.close();
   };
@@ -932,6 +948,34 @@ async function plantedFiles(browser) {
   }, path);
   assert.notEqual(served, "planted");
   assert.equal(kept, served, "a changed file is fetched again");
+  net.overrides.clear();
+  await context.close();
+}
+
+/** A new version waits while the old one saves pictures, so one that never arrives must not hold it. */
+async function stalledPicture(browser) {
+  let stalled;
+  net.hang = (path) => {
+    if (!path.startsWith("/rink-media/")) return false;
+    stalled ??= path;
+    return path === stalled;
+  };
+  const { context, page, source, cache } = await installed(browser);
+  const limit = Date.now() + 30_000;
+  while (!stalled) {
+    assert.ok(Date.now() < limit, "no rink picture was asked for");
+    await page.waitForTimeout(50);
+  }
+  net.overrides.set("/sw-player.js", {
+    type: "text/javascript",
+    body: source.replace(cache.split(":").at(-1), "next"),
+  });
+  await update(page);
+  await until(page, async () =>
+    (await caches.keys()).includes("sharpen-offline:player:v:next"),
+  );
+  await idle(page);
+  net.hang = null;
   net.overrides.clear();
   await context.close();
 }
@@ -1309,6 +1353,7 @@ try {
       names,
       failedInstall,
       plantedFiles,
+      stalledPicture,
       changedCopies,
       wrongBytes,
       staleBrowserCache,
