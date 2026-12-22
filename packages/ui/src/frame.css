@@ -315,6 +315,10 @@
   .ui-frame__page[data-wide] {
     max-inline-size: none;
   }
+  /* A docked page ends at its dock, or the dock rises into a receipt at the end of the scroll. */
+  .ui-frame__page:has(> * > [data-docked]) {
+    padding-block-end: var(--app-nav-clearance, 0px);
+  }
   @media (min-width: 48em) {
     .ui-frame__page {
       padding: 20px var(--pad-r, 28px) 60px var(--pad, 28px);
