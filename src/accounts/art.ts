@@ -31,13 +31,13 @@ const back = (box: string, inner: string) =>
   `<svg class="auth-back" viewBox="${box}">${inner}</svg>`;
 
 /** An app's mark, as tall as a number. */
-const markBack = (app: Product) =>
+const markBack = (app: Product, state?: "loose" | "bare") =>
   back(
     "0 42 166 166",
     twill(
       paths[app].map(({ d }) => d).join(""),
       "translate(10 52) scale(9.125)",
-      " twill-mark",
+      ` twill-mark${state ? ` is-${state}` : ""}`,
     ),
   );
 
@@ -71,8 +71,8 @@ function numberBack(label: string, number: string) {
     return piece;
   });
   return back(
-    `0 0 ${w} 208`,
-    `<g class="plate"><path class="plate-patch" d="M${w / 2 - half} 6H${w / 2 + half}V38H${w / 2 - half}Z"/><path class="plate-thread" d="M${w / 2 - half + 3} 9H${w / 2 + half - 3}V35H${w / 2 - half + 3}Z"/><text x="${w / 2}" y="31.6" text-anchor="middle" textLength="${words.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${escapeText(label)}</text></g>${numerals.join("")}`,
+    label ? `0 0 ${w} 208` : `0 42 ${w} 166`,
+    `${label ? `<g class="plate"><path class="plate-patch" d="M${w / 2 - half} 6H${w / 2 + half}V38H${w / 2 - half}Z"/><path class="plate-thread" d="M${w / 2 - half + 3} 9H${w / 2 + half - 3}V35H${w / 2 - half + 3}Z"/><text x="${w / 2}" y="31.6" text-anchor="middle" textLength="${words.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${escapeText(label)}</text></g>` : ""}${numerals.join("")}`,
   );
 }
 
@@ -80,7 +80,13 @@ function numberBack(label: string, number: string) {
 const CLOCK = `<span class="auth-clock">0:00</span>`;
 
 /** What a seam joins: a way to sign in by its own mark, or one of our signs. */
-export type Piece = "discord" | "google" | "apple" | "mail" | "auth";
+export type Piece =
+  | "discord"
+  | "google"
+  | "apple"
+  | "mail"
+  | "auth"
+  | "user-round";
 const piece = (what: Piece) => {
   const mark = SIGN_IN_METHODS.find(({ id }) => id === what)?.button.mark;
   const drawing =
@@ -93,16 +99,16 @@ const piece = (what: Piece) => {
 const THREAD = `d="M0 10H200" vector-effect="non-scaling-stroke"`;
 
 export type Emblem =
-  | { app: Product }
-  | { sign: "mail" | "smartphone" }
+  | { app: Product; state?: "loose" | "bare" }
+  | { sign: "mail" | "smartphone" | "clock" | "key-round" | "logout" }
   | { name: string; number: string }
-  | { from: Piece; to: Piece; seam: "open" | "torn" }
+  | { from: Piece; to: Piece; seam: "open" | "torn" | "sewn" }
   | "clock";
 
 /** What is sewn on the back at this step. */
 export function emblem(what: Emblem) {
   if (what === "clock") return CLOCK;
-  if ("app" in what) return markBack(what.app);
+  if ("app" in what) return markBack(what.app, what.state);
   if ("sign" in what) return signBack(what.sign);
   if ("number" in what) return numberBack(what.name, what.number);
   return `<div class="auth-seam" data-seam="${what.seam}">${piece(what.from)}<svg viewBox="0 0 200 20" preserveAspectRatio="none"><path class="seam-holes" ${THREAD}/><path class="seam-thread" ${THREAD}/></svg>${piece(what.to)}</div>`;

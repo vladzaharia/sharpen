@@ -1,7 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { HOLLOW_CATALOG } from "../src/hollows";
-import { errorPage, signInPage } from "../src/web-routes";
+import { barePage, errorPage, signInPage } from "../src/web-routes";
 import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
@@ -14,6 +14,9 @@ const operator = "Operated by Polaris Key LLC";
 const footerOf = (html: string) =>
   html.slice(html.indexOf("<footer"), html.indexOf("</footer>"));
 
+const headlineOf = (html: string) =>
+  html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]?.replace(/<[^>]+>/g, "");
+
 describe("static and access pages", () => {
   it("serves the not-found page in the brand with one link home", async () => {
     const response = await SELF.fetch(`${origin}/no-such-page`, {
@@ -21,7 +24,7 @@ describe("static and access pages", () => {
     });
     expect(response.status).toBe(404);
     const html = await response.text();
-    expect(html).toContain("<h1>Page not found</h1>");
+    expect(headlineOf(html)).toContain("Page not found");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main.match(/<a /g)).toHaveLength(1);
     expect(main).toContain('href="/"');
@@ -33,9 +36,10 @@ describe("static and access pages", () => {
     const response = errorPage();
     expect(response.status).toBe(500);
     const html = await response.text();
-    expect(html).toContain("<h1>Something went wrong</h1>");
+    expect(headlineOf(html)).toBe("Something went wrong");
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
-    expect(main.match(/<a /g)).toHaveLength(1);
+    expect(main.match(/<a /g)).toHaveLength(2);
+    expect(main).toContain('href=""');
     expect(main).toContain('href="/"');
   });
   it("serves the error page for an unhandled failure on a page request only", async () => {
@@ -50,12 +54,21 @@ describe("static and access pages", () => {
       headers: { Accept: "text/html" },
     });
     expect(failed.status).toBe(500);
-    expect(await failed.text()).toContain("<h1>Something went wrong</h1>");
+    expect(headlineOf(await failed.text())).toBe("Something went wrong");
     const api = await SELF.fetch(`${origin}/hollow-images/${hollow}`);
     expect(api.status).toBe(500);
     expect(await api.json()).toEqual({
       error: "Couldn’t complete the request.",
     });
+  });
+  it("re-posts a sign-out that could not finish with its token", async () => {
+    const response = barePage("signout", 503, origin, 't"ok');
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const html = await response.text();
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).toContain('value="t&#34;ok"');
+    expect(html).not.toContain("<script src");
   });
   it("shares one header and footer across the static pages and sign-in", async () => {
     const signIn = await signInPage().text();
@@ -114,7 +127,9 @@ describe("demo account sign-in", () => {
     async (path, host, action) => {
       const next = `${path}?view=all&filter=">`;
       const html = await signInPage(next, undefined, host).text();
-      expect(html).not.toContain("<script");
+      expect(html.match(/<script[^>]*>/g)).toEqual([
+        '<script defer src="/entry/sign-in.js">',
+      ]);
       expect(html).toMatch(
         /Continue with Discord[\s\S]+<form class="stack sign-in-form"/,
       );
@@ -138,8 +153,8 @@ describe("demo account sign-in", () => {
     expect(html).toMatch(
       /type="password" name="password" autocomplete="current-password"[^>]* required/,
     );
-    expect(html).toContain(
-      'id="sign-in-error" role="alert">Incorrect email or password.',
+    expect(html).toMatch(
+      /id="sign-in-error" role="alert">.*?Incorrect email or password\./,
     );
     expect(html).not.toMatch(/<input [^>]*type="password"[^>]*value=/);
     expect(html).toContain(`action="${auth}/signin"`);
