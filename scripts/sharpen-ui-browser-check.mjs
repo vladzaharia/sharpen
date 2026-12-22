@@ -100,6 +100,24 @@ async function checkScript(page, response, script) {
   );
 }
 
+async function checkStyles(page, response) {
+  const link = page.locator('head link[rel="stylesheet"]');
+  const src = await link.getAttribute("href");
+  assert.match(src, /^\/assets\/sharpen-ui-[\da-f]{8}\.css$/);
+  const address = new URL(src, response.url()).href;
+  assert(response.headers()["content-security-policy"].includes(address));
+  const asset = await page.request.get(address);
+  assert(asset.ok());
+  assert.equal(
+    await link.getAttribute("integrity"),
+    `sha384-${createHash("sha384")
+      .update(await asset.body())
+      .digest("base64")}`,
+  );
+  // The browser applied it: the policy and the integrity both let it in.
+  assert(await link.evaluate((node) => node.sheet !== null));
+}
+
 async function checkReference(page, response, { key, examples }) {
   const scripts = await page.locator("script[defer][src][integrity]").all();
   assert.equal(scripts.length, 2);
@@ -628,6 +646,7 @@ try {
         else
           await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       }
+      await checkStyles(page, response);
       await checkLayout(page, scripts);
       if (key === "setup") {
         await page
