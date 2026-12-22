@@ -292,7 +292,7 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
 };
 const playerHome = playerRoute(
   playerPaths.home,
-  () => import("./apps/player/home"),
+  () => import("./apps/player/next"),
   "HomePage",
 );
 const playerSchedule = playerRoute(

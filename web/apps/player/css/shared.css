@@ -679,4 +679,27 @@
       text-decoration: underline;
     }
   }
+  /* The days ahead of somebody without a team. */
+  .player-home__side {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(18px, 2dvw, 28px);
+    align-content: start;
+  }
+  .player-stream-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .player-more-link.button {
+    color: var(--accent-ink);
+    padding-inline: 2px;
+    font-size: var(--text-sm);
+    gap: 6px;
+  }
+  .player-home__stream .player-row {
+    padding-inline: 0;
+  }
 }

@@ -1,0 +1,207 @@
+import { ClipboardList, Layers, Play, Route, Users } from "lucide-react";
+import { Actions, Facts, Foot, Poster } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
+import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
+import { reviewHistory } from "../../../../src/team/coaching/review-summary";
+import { scoring } from "../../../../src/team/coaching/scrimmage-review";
+import {
+  scrimmageKey,
+  sessionJersey,
+} from "../../../../src/team/coaching/scrimmage-types";
+import type { Turn } from "../../../shell/next";
+import { type HubData, clock as length } from "../../hone/data";
+import { HoneLink } from "../../hone/entry";
+import { HoneMark } from "../../hone/mark";
+import type { Look } from "./context";
+import type { LeadDrill } from "./drill";
+import { ACTION, inAction, LaterAction } from "./parts";
+
+/* With Hone+: the latest film. */
+
+export type Film = {
+  data: HubData;
+  session: NonNullable<HubData["scrimmages"]>["sessions"][number];
+};
+/** The film of the person who reads. Somebody in net has their drill instead. */
+export function latestFilm(
+  data: HubData | null | undefined,
+  person: string,
+  goalie: boolean,
+): Film | null {
+  const session = data?.scrimmages?.sessions[0];
+  if (!data || !session) return null;
+  if (data.practice?.self && data.practice.self.id !== person) return null;
+  const inNet = data.practice?.position
+    ? data.practice.position === "goalie"
+    : goalie;
+  return inNet ? null : { data, session };
+}
+const ownLine = ({ session }: Film) =>
+  session.skaters.find(({ number }) => number === session.myNumber);
+/** The scrimmage whose review is this person's own. */
+export function ownReview(film: Film) {
+  const { data, session } = film;
+  const game = scrimmageKey(session.date);
+  return ownLine(film) &&
+    data.practice?.self &&
+    reviewHistory(data, false)?.some(({ gameId }) => gameId === game)
+    ? game
+    : undefined;
+}
+const monthDay = (date: string) =>
+  new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date.slice(0, 10)}T12:00:00Z`));
+
+export function filmLook({ session }: Film): Look {
+  const { score } = scoring(session);
+  return {
+    paint: "black",
+    shut: {
+      sign: <HoneMark plus />,
+      name: `Scrimmage ${score}`,
+      fact: monthDay(session.date),
+    },
+    opened: {
+      sign: <HoneMark plus />,
+      name: "Latest scrimmage",
+      fact: monthDay(session.date),
+    },
+  };
+}
+
+export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
+  const { data, session } = film;
+  const mine = ownLine(film);
+  const reviewed = ownReview(film);
+  const times: [string, string | number][] =
+    mine && mine.shifts > 0
+      ? [
+          ["Ice time", length(mine.seconds)],
+          [mine.shifts === 1 ? "Shift" : "Shifts", mine.shifts],
+          ["Average", length(Math.round(mine.seconds / mine.shifts))],
+          ["Longest", length(mine.longest)],
+        ]
+      : [
+          ["Length", length(session.endsAt - session.startsAt)],
+          ["Skaters", session.skaters.length],
+        ];
+  return (
+    <>
+      {/* The film part of web/apps/hone/film stands here: a still that plays the session. */}
+      <Poster
+        lede={mine ? sessionJersey(session, mine.number) : session.rink}
+        lines={[scoring(session).score]}
+        cap={0.2}
+      />
+      <dl className="stride-next__times">
+        {times.map(([word, value]) => (
+          <div key={word}>
+            <dt>{word}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Foot className="stride-next__foot">
+        <HoneLink
+          className={buttonClass({
+            variant: "primary",
+            size: "big",
+            wide: true,
+          })}
+          team={data.team}
+          section="scrimmages"
+          game={session.date}
+          replay="0"
+        >
+          <Play aria-hidden /> Watch replay
+        </HoneLink>
+        <Actions>
+          <HoneLink className={ACTION} team={data.team} section="scrimmages">
+            {inAction(<Layers aria-hidden />, "Scrimmages")}
+          </HoneLink>
+          {reviewed && (
+            <HoneLink
+              className={ACTION}
+              team={data.team}
+              section="findings"
+              game={reviewed}
+            >
+              {inAction(<ClipboardList aria-hidden />, "My review")}
+            </HoneLink>
+          )}
+          <LaterAction {...turn} />
+        </Actions>
+      </Foot>
+    </>
+  );
+}
+
+/* Without: a drill to try. */
+
+export const drillLook = ({ x }: LeadDrill): Look => ({
+  paint: "snow",
+  shut: {
+    sign: <Route aria-hidden />,
+    name: x.title,
+    fact: `${x.minutes} min`,
+  },
+});
+
+export function DrillBody({
+  drill,
+  team,
+  turn,
+}: {
+  drill: LeadDrill;
+  team: string;
+  turn: Turn;
+}) {
+  const { i, x, detail, group, planned, Picture } = drill;
+  return (
+    <>
+      <HoneLink
+        className="stride-next__drill"
+        team={team}
+        section={i}
+        detail={detail}
+      >
+        <span className="sr-only">{x.title}</span>
+        <Picture x={x} />
+      </HoneLink>
+      <Facts items={[{ icon: Users, text: group }]} />
+      <Foot className="stride-next__foot">
+        <HoneLink
+          className={buttonClass({
+            variant: "primary",
+            size: "big",
+            wide: true,
+          })}
+          team={team}
+          section={i}
+          detail={detail}
+        >
+          <Play aria-hidden /> Start drill
+        </HoneLink>
+        <Actions>
+          <HoneLink
+            className={ACTION}
+            team={team}
+            section={planned ? "plan" : "onice"}
+          >
+            {inAction(
+              <ClipboardList aria-hidden />,
+              planned ? "My plan" : TRAINING_TITLES.onice,
+            )}
+          </HoneLink>
+          <HoneLink className={ACTION} team={team} section="goalies">
+            {inAction(<Layers aria-hidden />, GOALIE_TRAINING)}
+          </HoneLink>
+          <LaterAction {...turn} />
+        </Actions>
+      </Foot>
+    </>
+  );
+}

@@ -1,8 +1,10 @@
 import type {
   Hero,
+  IceSession,
   PlayerAsk,
   PlayerGameRow,
   PlayerHome,
+  PlayerMe,
   SharpeningOffer,
   TeamEvent,
 } from "../../../src/player/views";
@@ -15,10 +17,8 @@ export type Ending = "taken" | "closed" | "reserved" | "expired";
 export type Slot = { slot: number | null; at: number | null };
 
 type Of<Kind extends string, Holds> = Job & { kind: Kind } & Holds;
-export type GameJob = Of<
-  "game" | "moved" | "waitlist" | "live" | "final",
-  Night
->;
+type Moment = "game" | "moved" | "waitlist" | "live" | "final";
+export type GameJob = { [Kind in Moment]: Of<Kind, Night> }[Moment];
 export type SubJob = Of<"sub", { ask: PlayerAsk; ended?: Ending }>;
 export type OfferJob = Of<
   "offer",
@@ -223,6 +223,19 @@ export const deadlines = ({ hero, stream, sharpening }: JobsRead) => [
   ...sharpening.map(({ expiresAt }) => expiresAt),
 ];
 
+type IceAhead = {
+  kind: "ice";
+  id: string;
+  startsAt: number;
+  session: IceSession;
+};
+type EventAhead = {
+  kind: "event";
+  id: string;
+  startsAt: number;
+  event: TeamEvent;
+};
+
 /** What is ahead and asks for nothing, for the clean sheet and the pane beside it. */
 export function comingUp({ hero, stream }: JobsRead, now: number) {
   const jobs = new Set(
@@ -238,11 +251,11 @@ export function comingUp({ hero, stream }: JobsRead, now: number) {
     game,
   }));
   const linked = new Set(hero?.events?.map(({ id }) => id));
-  const rest = stream.flatMap((item) =>
+  const rest = stream.flatMap((item): (IceAhead | EventAhead)[] =>
     item.kind === "ice" && item.session.endsAt > now
       ? [
           {
-            kind: "ice" as const,
+            kind: "ice",
             id: `ice-${item.session.key}`,
             startsAt: item.startsAt,
             session: item.session,
@@ -251,7 +264,7 @@ export function comingUp({ hero, stream }: JobsRead, now: number) {
       : item.kind === "event" && !linked.has(item.event.id)
         ? [
             {
-              kind: "event" as const,
+              kind: "event",
               id: `event-${item.event.id}`,
               startsAt: item.startsAt,
               event: item.event,
@@ -265,3 +278,21 @@ export function comingUp({ hero, stream }: JobsRead, now: number) {
     .sort((a, b) => a.startsAt - b.startsAt);
 }
 export type Ahead = ReturnType<typeof comingUp>[number];
+
+/** Whose training closes the stack: a club that the person belongs to on this server. A
+ * membership somebody only asked for never starts a read. */
+export function trainingTeam(
+  me: PlayerMe | undefined,
+  here: PlayerHome["teams"],
+  wanted: readonly (string | null | undefined)[],
+) {
+  if (!me?.registered || !me.personId) return;
+  const own = me.teams.filter(
+    ({ id, hone }) => hone && here.some((team) => team.id === id),
+  );
+  for (const id of wanted) {
+    const team = own.find((team) => team.id === id);
+    if (team) return team;
+  }
+  return own.length === 1 ? own[0] : undefined;
+}

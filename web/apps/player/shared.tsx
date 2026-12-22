@@ -90,7 +90,6 @@ import {
   eventCountsWords,
   useEventOverview,
 } from "../calendar/event-overview";
-import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
 import { BlockButton } from "../people-blocks";
@@ -100,14 +99,12 @@ import {
   type Actions,
   type AnswerStatus,
   gameQuery,
-  type IceSession,
   type Outcome,
   type PlayerGameRow,
   type PlayerInvitation,
   type PlayerMe,
   playerKey,
   type SharpeningOffer,
-  type StreamItem,
   sharpeningQuery,
   type TeamEvent,
   useAct,
@@ -1274,21 +1271,6 @@ export function Row({
   );
 }
 
-/** "[R] Red Team vs Ice Hogs [H]"; it opens the game. */
-export function TeamsLine({
-  row,
-  origin = "schedule",
-}: {
-  row: PlayerGameRow;
-  origin?: "schedule" | "home";
-}) {
-  return (
-    <GameDetailsLink className="player-teams" origin={origin} gameId={row.id}>
-      <b>{matchupName(row.teamName, row)}</b>
-    </GameDetailsLink>
-  );
-}
-
 /** One fact in a row's line; an icon only where a caller asks for one. */
 export function Fact({
   icon: Icon,
@@ -1302,30 +1284,6 @@ export function Fact({
       {Icon ? <Icon aria-hidden /> : null}
       {children}
     </span>
-  );
-}
-
-/** Time, with the old time struck through while a move is recent, and the place. */
-export function GameFacts({
-  row,
-  place = true,
-}: {
-  row: PlayerGameRow;
-  place?: boolean;
-}) {
-  return (
-    <p className="player-facts">
-      <Fact>{dateShort(row.startsAt, row.timeZone)}</Fact>
-      <Fact>
-        <b>{clock(row.startsAt, row.timeZone)}</b>
-        {row.previousStartsAt ? (
-          <s className="player-was">was {previousTime(row)}</s>
-        ) : null}
-      </Fact>
-      {place && row.place ? (
-        <Fact>{gamePlaceLink(row, "home") ?? row.place}</Fact>
-      ) : null}
-    </p>
   );
 }
 
@@ -1365,88 +1323,6 @@ export function Reconfirm({
       </Button>
       {dialog}
     </div>
-  );
-}
-
-/** My answer as one light button that opens the three-way control. */
-export function AnswerChip({ row }: { row: PlayerGameRow }) {
-  const { value, busy, answer, dialog } = useAnswerer(row);
-  const [open, setOpen] = useState(false);
-  const choices = useRef<HTMLFieldSetElement>(null);
-  const started = useGameStarted(row);
-  useEffect(() => {
-    if (open) choices.current?.scrollIntoView({ block: "nearest" });
-  }, [open]);
-  if (started) return null;
-  return (
-    <>
-      <Button
-        className="player-chip"
-        variant={value === "in" ? "primary" : "secondary"}
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-        disabled={busy !== null}
-      >
-        {value ? ANSWER_WORDS[value] : "Answer"}
-      </Button>
-      {open ? (
-        <fieldset
-          ref={choices}
-          className="player-answer player-answer--open"
-          disabled={busy !== null}
-        >
-          <AnswerControl
-            label="Your answer"
-            options={ANSWER_OPTIONS}
-            value={value}
-            onChange={(next) => {
-              setOpen(false);
-              void answer(next as AnswerStatus);
-            }}
-          />
-        </fieldset>
-      ) : null}
-      {dialog}
-    </>
-  );
-}
-
-/** The matchup, day and place lead to the game. The answer remains a separate target. */
-function GameStreamRow({ row }: { row: PlayerGameRow }) {
-  const unanswered = !row.guest && !row.mine && row.state === "scheduled";
-  const reconfirm = row.reconfirm;
-  return (
-    <Row
-      leading={
-        <Crest
-          team={row.kind === "practice" ? ownTeam(row) : opponentTeam(row)}
-          size={32}
-          decorative
-        />
-      }
-      rail={needsAnswer(row)}
-      action={
-        !row.guest && !unanswered && !reconfirm && row.state === "scheduled" ? (
-          <AnswerChip row={row} />
-        ) : undefined
-      }
-    >
-      <GameStatusBadge row={row} />
-      <WaitlistLine row={row} />
-      <GameDetailsLink className="player-fixture" origin="home" gameId={row.id}>
-        <b>{matchupName(row.teamName, row)}</b>
-      </GameDetailsLink>
-      <GameFacts row={row} />
-      {row.duties.map((duty) => (
-        <DutyLine className="player-row__note" duty={duty} key={duty} />
-      ))}
-      {row.guest ? (
-        <GuestGame row={row} />
-      ) : reconfirm ? (
-        <Reconfirm row={row} />
-      ) : null}
-      {unanswered && !reconfirm ? <AnswerBlock row={row} /> : null}
-    </Row>
   );
 }
 
@@ -1704,26 +1580,6 @@ export function SubReply({
         }}
       />
     </div>
-  );
-}
-
-export function IceStreamRow({
-  session,
-  now,
-  timeZone,
-}: {
-  session: IceSession;
-  now: number;
-  timeZone: string;
-}) {
-  const serverClock = useContext(GameClock);
-  return (
-    <IceRow
-      session={session}
-      now={now}
-      timeZone={timeZone}
-      serverClock={serverClock}
-    />
   );
 }
 
@@ -2024,24 +1880,13 @@ export function OfferRow({
   );
 }
 
-export function OfferRows({
-  offers,
-  now,
-  timeZone,
-}: {
-  offers: SharpeningOffer[];
-  now: number;
-  timeZone: string;
-}) {
-  return offers.map((offer) => (
-    <OfferRow
-      key={offer.sessionId}
-      offer={offer}
-      now={now}
-      timeZone={timeZone}
-    />
-  ));
-}
+/** "5–3", or why there is no score. */
+export const finalScore = ({ result }: PlayerGameRow) =>
+  result?.forfeit
+    ? "Forfeit"
+    : result?.goalsFor != null && result.goalsAgainst != null
+      ? `${result.goalsFor}–${result.goalsAgainst}`
+      : "Final";
 
 export function GameResult({ row }: { row: PlayerGameRow }) {
   const result = row.result;
@@ -2065,63 +1910,6 @@ export function GameResult({ row }: { row: PlayerGameRow }) {
       {result?.unofficial && ` · ${UNOFFICIAL}`}
     </span>
   );
-}
-
-/** Last game: the final and its score line. */
-export function LastGameRow({ row, now }: { row: PlayerGameRow; now: number }) {
-  const line = myLineWords(row.myLine);
-  const venue = gamePlaceLink(row, "home");
-  return (
-    <Row day={{ ...row, now }}>
-      <p className="player-row__note">Last game</p>
-      <TeamsLine row={row} origin="home" />
-      <p className="player-facts">
-        <Fact>
-          <GameResult row={row} />
-        </Fact>
-        {line ? <Fact>{line}</Fact> : null}
-        {venue && <Fact>{venue}</Fact>}
-        <GameStatusBadge row={row} />
-      </p>
-    </Row>
-  );
-}
-
-/** One stream item as its row. */
-export function StreamRow({
-  item,
-  now,
-  timeZone,
-}: {
-  item: StreamItem;
-  now: number;
-  timeZone: string;
-}) {
-  switch (item.kind) {
-    case "ask":
-      return (
-        <li className="player-row player-row--rail player-row--ask">
-          <SubReply row={item.ask.game} ask={item.ask} showGame />
-        </li>
-      );
-    case "time-changed":
-    case "unanswered":
-    case "game":
-      return <GameStreamRow row={item.game} />;
-    case "ice":
-      return (
-        <IceStreamRow session={item.session} now={now} timeZone={timeZone} />
-      );
-    case "event":
-      return (
-        <TeamEventRow
-          event={item.event}
-          timeZone={timeZone}
-          now={now}
-          origin="home"
-        />
-      );
-  }
 }
 
 /* Loading holds the room the page will fill, so nothing jumps. */

@@ -174,9 +174,6 @@
       padding-block: clamp(0px, (100cqh - 14px - 1lh) / 2, 6px);
     }
   }
-  :root[data-native="iOS"] .player-ice__summary .player-count {
-    min-inline-size: 0;
-  }
   :root:has(.app:is([data-app="player"], [data-app="gameday"])) {
     --sharpen-adaptive-edges: 1;
   }

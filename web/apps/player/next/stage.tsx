@@ -1,0 +1,83 @@
+import type { ReactElement } from "react";
+import { Block, type BlockProps } from "../../../../packages/ui/src";
+import { Next, type Turn } from "../../../shell/next";
+import type { StrideJob } from "../jobs";
+import { Clear } from "./clear";
+import { type JobOf, type Look, useHome } from "./context";
+import { useJobs } from "./data";
+import { EventBody, eventLook } from "./event";
+import { GameBody, gameLook } from "./game";
+import {
+  ClashBody,
+  clashLook,
+  FinalBody,
+  finalLook,
+  LiveBody,
+  liveLook,
+} from "./moments";
+import { OfferBody, offerLook } from "./offer";
+import { SubBody, subLook } from "./sub";
+import { apart } from "./words";
+
+/** What waits last differs with and without Hone+: `next-plus.tsx` and `next-basic.tsx` say it. */
+export type LastOf = {
+  job: JobOf<"film" | "drill">;
+  draw(job: LastOf["job"], turn: Turn): ReactElement<BlockProps>;
+};
+
+/** Every kind of job and the block that draws it. A kind without one does not compile. */
+export function StrideNext({ last }: { last?: LastOf }) {
+  const home = useHome();
+  const jobs = useJobs(last?.job);
+  // The jobs lie on one another in this order, so each takes a paint that the one above has not.
+  let above: Look["paint"] | undefined;
+  const block = (
+    job: StrideJob,
+    look: Look,
+    body: ReactElement,
+    pinned?: boolean,
+  ) => {
+    above = apart(look.paint, above);
+    return (
+      <Block key={job.id} id={job.id} pinned={pinned} {...look} paint={above}>
+        {body}
+      </Block>
+    );
+  };
+  const game = (job: JobOf<"game" | "moved" | "waitlist">, turn: Turn) =>
+    block(
+      job,
+      gameLook(job, home),
+      <GameBody job={job} turn={turn} />,
+      job.pinned,
+    );
+  const drawn = (job: LastOf["job"], turn: Turn) => {
+    if (last?.job.id !== job.id) throw new Error("Nothing waits last");
+    return last.draw(job, turn);
+  };
+  return (
+    <Next
+      jobs={jobs}
+      rest={<Clear />}
+      render={{
+        game,
+        moved: game,
+        waitlist: game,
+        live: (job) =>
+          block(job, liveLook(job), <LiveBody job={job} />, job.pinned),
+        final: (job) =>
+          block(job, finalLook(job, home), <FinalBody job={job} />),
+        clash: (job, turn) =>
+          block(job, clashLook(job, home), <ClashBody job={job} turn={turn} />),
+        sub: (job, turn) =>
+          block(job, subLook(job, home), <SubBody job={job} turn={turn} />),
+        offer: (job, turn) =>
+          block(job, offerLook(job, home), <OfferBody job={job} turn={turn} />),
+        event: (job, turn) =>
+          block(job, eventLook(job, home), <EventBody job={job} turn={turn} />),
+        film: drawn,
+        drill: drawn,
+      }}
+    />
+  );
+}

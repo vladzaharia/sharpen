@@ -82,17 +82,6 @@
     font-weight: 400;
     line-height: 1.38;
   }
-  .player-final:has(+ .hone-footer),
-  .player-ice:has(+ .hone-footer) {
-    border-end-end-radius: 0;
-    border-end-start-radius: 0;
-  }
-  .player-home__game:has(> .hone-footer) {
-    row-gap: 0;
-  }
-  .player-home__game .hone-footer + * {
-    margin-block-start: var(--space);
-  }
   .button.hone-draft-check {
     justify-content: space-between;
     min-inline-size: 0;

@@ -137,7 +137,7 @@ it("refuses the layer of another folder", () => {
 it("leaves files of old pages alone", () => {
   expect(
     styleProblems(
-      "web/apps/player/css/home.css",
+      "web/apps/player/css/games.css",
       "@layer features { .home { color: red !important; } }",
     ),
   ).toEqual([]);

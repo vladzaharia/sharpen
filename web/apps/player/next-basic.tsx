@@ -1,0 +1,57 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Block } from "../../../packages/ui/src";
+import { useWorkspace } from "../../workspace";
+import { type HubData, honeQuery } from "../hone/data";
+import { lastJob } from "./jobs";
+import type { LeadDrill } from "./next/drill";
+import { type LastOf, StrideNext } from "./next/stage";
+import { DrillBody, drillLook } from "./next/training";
+
+/** Next of a team without Hone+: the drill that its training opens with waits last. */
+export function NextBasic({
+  team,
+  goalie,
+  wait = false,
+}: {
+  team?: string;
+  goalie: boolean;
+  wait?: boolean;
+}) {
+  const { guild } = useWorkspace();
+  const read = useQuery({
+    ...honeQuery(guild, team ?? "", false),
+    enabled: !!team && !wait,
+  });
+  const drill = useDrill(read.isError ? undefined : read.data, goalie);
+  const last: LastOf | undefined =
+    team && drill
+      ? {
+          job: lastJob("drill", team),
+          draw: (job, turn) => (
+            <Block key={job.id} id={job.id} {...drillLook(drill)}>
+              <DrillBody drill={drill} team={team} turn={turn} />
+            </Block>
+          ),
+        }
+      : undefined;
+  return <StrideNext last={last} />;
+}
+
+/** Nobody waits for it: without the catalogue there is one job less. */
+function useDrill(data: HubData | undefined, goalie: boolean) {
+  const [drill, setDrill] = useState<LeadDrill | null>(null);
+  useEffect(() => {
+    let gone = false;
+    if (!data) return;
+    void import("./next/drill")
+      .then(
+        ({ leadDrill }) => !gone && setDrill(leadDrill(data, goalie) || null),
+      )
+      .catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [data, goalie]);
+  return drill;
+}

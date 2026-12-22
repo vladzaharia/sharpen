@@ -2,10 +2,19 @@ import { describe, expect, it } from "vitest";
 import type {
   Hero,
   PlayerGameRow,
+  PlayerHome,
+  PlayerMe,
   StreamItem,
 } from "../../../src/player/views";
 import { nextJobs } from "../../../src/shell/jobs";
-import { comingUp, type JobsRead, type Kept, strideJobs } from "./jobs";
+import {
+  comingUp,
+  type JobsRead,
+  type Kept,
+  type StrideJob,
+  strideJobs,
+  trainingTeam,
+} from "./jobs";
 
 const NOW = 1_000_000;
 const HOUR = 3600;
@@ -49,7 +58,7 @@ const kinds = (read: Partial<JobsRead>, kept: Kept = {}, put = {}) =>
       ),
       put,
       NOW * 1000,
-    ) as { kind: string; id: string }[]
+    ) as StrideJob[]
   ).map(({ kind }) => kind);
 
 describe("what comes up in Next", () => {
@@ -178,4 +187,33 @@ it("lists what is ahead and asks for nothing", () => {
     "game-tonight",
     "game-later",
   ]);
+});
+
+describe("whose training closes the stack", () => {
+  const club = (id: string, hone?: "plus" | "training") => ({ id, hone });
+  const me = (more: object = {}) =>
+    ({
+      registered: true,
+      personId: "self",
+      teams: [club("a", "plus"), club("b", "training"), club("c")],
+      ...more,
+    }) as unknown as PlayerMe;
+  const here = (...ids: string[]) =>
+    ids.map((id) => ({ id })) as unknown as PlayerHome["teams"];
+  const all = here("a", "b", "c");
+  it("is the chosen team, else the one of the next game", () => {
+    expect(trainingTeam(me(), all, ["b", "a"])?.id).toBe("b");
+    expect(trainingTeam(me(), all, [undefined, "a"])?.id).toBe("a");
+    expect(trainingTeam(me(), here("a"), [undefined])?.id).toBe("a");
+    expect(trainingTeam(me(), all, [undefined])).toBeUndefined();
+  });
+  it.each([
+    ["not registered", me({ registered: false }), all],
+    ["unknown to the club", me({ personId: null }), all],
+    ["of another server", me(), here("z")],
+    ["without training", me({ teams: [club("c")] }), all],
+    ["not read yet", undefined, all],
+  ])("reads nothing for somebody %s", (_, who, teams) => {
+    expect(trainingTeam(who, teams, ["a"])).toBeUndefined();
+  });
 });

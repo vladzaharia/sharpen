@@ -1,0 +1,195 @@
+@layer screens {
+  /* What a person says late, and who sees it. */
+  .stride-next__late {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stride-next__late > p {
+    flex: 1;
+    margin: 0;
+    font-size: var(--t-small);
+    font-weight: 650;
+  }
+  .stride-next__late > .button {
+    flex: 0 0 44%;
+  }
+  .stride-next__note {
+    margin: 0;
+    max-inline-size: 60ch;
+    overflow-wrap: anywhere;
+  }
+  /* Times side by side, their words under them. */
+  .stride-next__times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    margin: 0;
+  }
+  .stride-next__times > div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 3px;
+  }
+  .stride-next__times dt {
+    color: inherit;
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .stride-next__times dd {
+    margin: 0;
+    font: 850 var(--t-title) / 0.95 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  .stride-next__ticks {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+  }
+  .stride-next__ticks i {
+    block-size: 14px;
+    background: var(--steel);
+  }
+  .stride-next__ticks i[data-on] {
+    background: var(--accent);
+  }
+  .stride-next__after {
+    display: grid;
+    gap: 10px;
+  }
+  /* The ice runs up to the slanted head and to both edges of the pane. */
+  .stride-next__ice {
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .stride-next__board {
+    --tall: 220px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  /* A result to read is lower than one to enter: what you did stands under it. */
+  .stride-next__board .ui-score-entry__half {
+    --crest: min(17cqi, 72px);
+    --wide: min(17cqi, 76px);
+  }
+  /* The place in a row of facts is as tall as a finger and moves nothing. */
+  .stride-next__place {
+    display: flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block: -8px;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+  }
+  .stride-next__sweater {
+    display: block;
+    inline-size: clamp(5rem, 26cqi, 9rem);
+  }
+  /* Two games, one over the other, each in the colors of its team. */
+  .stride-next__both {
+    display: grid;
+    gap: var(--gap);
+    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0;
+    list-style: none;
+  }
+  .stride-next__both > li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-block-size: 88px;
+    padding: 10px var(--pad-r) 10px var(--pad);
+    background: var(--block);
+    color: var(--ink);
+  }
+  .stride-next__both > li > a {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    align-content: center;
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .stride-next__both b {
+    display: block;
+    font: 800 var(--t-lead) / 1.05 var(--heading);
+    font-stretch: 82%;
+  }
+  .stride-next__both small {
+    display: block;
+    margin-block-start: 4px;
+    font-size: var(--t-small);
+  }
+  .stride-next__both > li > span {
+    font-size: var(--t-title);
+  }
+  .stride-next__leave {
+    display: grid;
+    gap: 8px;
+  }
+  .stride-next__drill {
+    display: block;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    background: var(--frost);
+  }
+  .stride-next__drill > svg {
+    max-block-size: 38dvh;
+  }
+  /* The finished sheet under the clean block, cut like it. */
+  .stride-next__floor {
+    position: relative;
+    flex: 1 1 200px;
+    min-block-size: 190px;
+    margin: 6px calc(var(--pad-r) * -1) -14px calc(var(--pad) * -1);
+    overflow: clip;
+    background: var(--steel);
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  .stride-next__floor > * {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+  }
+  .stride-next__floor > div {
+    background: var(--frost);
+  }
+  .stride-next__floor [data-line] {
+    stroke: var(--ice-red);
+    stroke-width: 3;
+  }
+  .stride-next__floor [data-line="blue"] {
+    stroke: var(--accent);
+    stroke-width: 9;
+  }
+  .stride-next__floor [data-dot] {
+    fill: var(--ice-red);
+  }
+  .stride-next__floor > [data-machine] {
+    inset: auto var(--pad-r) 12% auto;
+    inline-size: auto;
+    block-size: 50%;
+    max-block-size: 170px;
+  }
+  .stride-next__floor [data-part="dark"] {
+    fill: var(--ground);
+  }
+  .stride-next__floor [data-part="blade"] {
+    fill: var(--accent);
+  }
+  .stride-next__floor [data-part="body"] {
+    fill: var(--steel);
+  }
+  .stride-next__floor [data-part="snow"] {
+    fill: var(--snow);
+  }
+  .stride-next__floor [data-part="driver"] {
+    fill: var(--accent);
+  }
+  @media (min-width: 68.75em) {
+    .stride-next__leave {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+}

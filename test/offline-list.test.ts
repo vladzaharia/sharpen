@@ -44,7 +44,7 @@ const bundle = {
     css: ["index.css"],
   }),
   ...chunk("react", "node_modules/react/index.js"),
-  ...chunk("home", "web/apps/player/home.tsx", { dynamicImports: ["film"] }),
+  ...chunk("home", "web/apps/player/next.tsx", { dynamicImports: ["film"] }),
   ...chunk("film", "web/apps/hone/index.tsx"),
   ...chunk("gameday", "web/apps/gameday/gameday.tsx"),
   ...chunk("tools", "web/apps/sharpening/tools.tsx", {

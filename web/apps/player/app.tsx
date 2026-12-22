@@ -50,6 +50,7 @@ import {
   savedHeaderQuery,
 } from "./api";
 import { headerOf } from "./header";
+import { strideJobs } from "./jobs";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
@@ -207,6 +208,11 @@ export function StrideFrame() {
   const home = useQuery({ ...homeQuery(guild), enabled: false }).data;
   const read = teamOn && home?.guildId === guild ? home : undefined;
   const games = useMemo(() => gamesAhead(read), [read]);
+  // The slats of the bar: how many things wait. Film and drills are no duty.
+  const jobs = useMemo(
+    () => (read ? strideJobs(read, {}, read.now) : undefined),
+    [read],
+  );
   const crests = useMemo(() => crestsOf(games, opponentTeam), [games]);
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
@@ -266,6 +272,7 @@ export function StrideFrame() {
       app="player"
       level={level}
       entries={entries}
+      jobs={jobs}
       bar={bar}
       teams={crests}
       viewer={{ name: header?.name, number }}
