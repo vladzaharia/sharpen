@@ -2213,9 +2213,15 @@ describe("Player API routes", () => {
     expect(other.lastGames.map((game) => game.gameId)).toEqual([last]);
     const noRoles = await login([]);
     expect(await upcomingGames(noRoles)).toEqual([sub]);
-    expect((await get(`/api/player/games/${upcoming}`, noRoles)).status).toBe(
-      404,
-    );
+    // A game of a team the reader is not on and one that never was answer the same.
+    for (const id of [upcoming, "never"]) {
+      const unseen = await get(`/api/player/games/${id}`, noRoles);
+      expect(unseen.status).toBe(404);
+      expect(await unseen.json()).toEqual({
+        error: "Not found.",
+        code: "unknown-game",
+      });
+    }
     expect((await get(`/api/player/games/${sub}`, noRoles)).status).toBe(200);
     await inServer((sql) =>
       sql
