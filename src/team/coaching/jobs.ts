@@ -418,10 +418,17 @@ const failures = new Map([
   ["input", "Check the recording and its duration."],
   ["invalid_media", "Check the recording and its duration."],
   ["duration", "Check the recording and its duration."],
+  [
+    "invalid_video",
+    "This film can’t be read. Export it as MP4 and upload it again.",
+  ],
   ["timeout", "Analysis time ran out."],
 ]);
-const failure = (code?: string) =>
-  failures.get(code ?? "") ?? "Couldn’t complete the review.";
+const failure = (code?: string, recording = false) =>
+  // A LiveBarn recording is nobody's file to export again.
+  failures.get(
+    recording && code === "invalid_video" ? "invalid_media" : (code ?? ""),
+  ) ?? "Couldn’t complete the review.";
 // Stored details can also include old operator messages. Only send recognized copy.
 const publicFailures = new Set([...failures.values(), failure()]);
 
@@ -631,7 +638,12 @@ export function lifecycle(
       "UPDATE hone_jobs SET state=?,coverage=?,error=?,updated=? WHERE id=?",
       state,
       saved ? JSON.stringify(saved) : null,
-      uncertain ? "Cost unconfirmed. Funds held." : failure(update.error),
+      uncertain
+        ? "Cost unconfirmed. Funds held."
+        : failure(
+            update.error,
+            !!(JSON.parse(j.request) as Dispatch["request"]).recording,
+          ),
       now,
       j.id,
     );

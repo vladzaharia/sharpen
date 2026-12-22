@@ -2,6 +2,25 @@ import { chromium } from "playwright-core";
 
 const watch = "https://watch.livebarn.com";
 const login = "https://auth.watch.livebarn.com";
+// LiveBarn, plus the hosts its sign-in page loads its bot check and form from.
+// Every other name fails to resolve.
+const resolve =
+  "MAP * ~NOTFOUND, EXCLUDE livebarn.com, EXCLUDE *.livebarn.com, EXCLUDE *.awswaf.com, EXCLUDE cdn.auth0.com";
+
+export async function launch(browserType = chromium) {
+  const options = {
+    headless: true,
+    executablePath: process.env.HONE_BROWSER_PATH || undefined,
+    args: [`--host-resolver-rules=${resolve}`],
+  };
+  try {
+    return await browserType.launch({ ...options, chromiumSandbox: true });
+  } catch {
+    // The sandbox needs kernel namespaces that some container runtimes withhold.
+    process.stderr.write("sign_in_browser_without_sandbox\n");
+    return await browserType.launch(options);
+  }
+}
 
 /**
  * Use the provider's sign-in form in a clean browser. No cookies or account
@@ -10,10 +29,7 @@ const login = "https://auth.watch.livebarn.com";
  */
 export async function signIn(email, password) {
   if (!email || !password) throw new Error("unauthorized");
-  const browser = await chromium.launch({
-    headless: true,
-    executablePath: process.env.HONE_BROWSER_PATH || undefined,
-  });
+  const browser = await launch();
   try {
     const page = await browser.newPage();
     page.setDefaultTimeout(25000);
