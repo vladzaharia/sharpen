@@ -1,0 +1,98 @@
+import { CalendarDays, Compass, Map as RinkMap } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  Action,
+  Actions,
+  Block,
+  Button,
+  Foot,
+  Poster,
+  Stack,
+} from "../../../packages/ui/src";
+import { useRinkBrowser } from "../../rinks/browse";
+import { DetailsPlace } from "../../shell/place";
+import { useWorkspace } from "../../workspace";
+
+/** Find ice with nothing to show: why, and the way on. */
+export function NoIce({
+  lines,
+  name,
+  sheet,
+  children,
+}: {
+  lines: string[];
+  name: string;
+  sheet?: "drawn" | "missing";
+  children: ReactNode;
+}) {
+  return (
+    <Stack label="Ice" open="none" onOpen={() => {}}>
+      <Block
+        id="none"
+        paint="steel"
+        shut={{ name }}
+        opened={{ sign: <Compass aria-hidden />, name }}
+      >
+        <Poster lines={lines} cap={sheet === "drawn" ? 0.24 : 0.2} />
+        {sheet && <Sheet missing={sheet === "missing"} />}
+        <Foot className="calendar-schedule__foot">{children}</Foot>
+      </Block>
+    </Stack>
+  );
+}
+
+/** Public ice is not to be had here at all. */
+export function IceShut({ off, close }: { off: boolean; close(): void }) {
+  const { server } = useWorkspace();
+  const { show } = useRinkBrowser();
+  return (
+    <NoIce
+      name={server?.name ?? "Public ice"}
+      lines={off ? ["Public ice", "is off"] : ["No rinks", "listed"]}
+      sheet={off ? "drawn" : "missing"}
+    >
+      <Button size="big" wide variant="primary" onClick={close}>
+        <CalendarDays aria-hidden />
+        Calendar
+      </Button>
+      <Actions>
+        <Action sign={<RinkMap aria-hidden />} onClick={() => show()}>
+          All rinks
+        </Action>
+        <span hidden>
+          <DetailsPlace />
+        </span>
+      </Actions>
+    </NoIce>
+  );
+}
+
+const DOTS = [
+  [38, 26],
+  [38, 74],
+  [162, 26],
+  [162, 74],
+] as const;
+
+/** A sheet of ice with its lines, or the empty place of one. */
+const Sheet = ({ missing }: { missing: boolean }) => (
+  <div className="calendar-find-ice__sheet" data-missing={missing || undefined}>
+    <svg viewBox="-1 -1 202 102" aria-hidden="true">
+      <rect width="200" height="100" rx="27" />
+      {!missing && (
+        <>
+          <g data-line="blue">
+            <path d="M74 0V100M126 0V100" />
+            <circle cx="100" cy="50" r="15" />
+          </g>
+          <g data-line="red">
+            <path d="M100 0V100M11 9V91M189 9V91" />
+            {DOTS.map(([x, y]) => (
+              <circle key={`${x}-${y}`} cx={x} cy={y} r="15" />
+            ))}
+          </g>
+        </>
+      )}
+    </svg>
+  </div>
+);

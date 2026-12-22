@@ -39,14 +39,19 @@ import { dayWord, timeParts } from "../player/next/words";
 import { clock } from "../player/shared";
 import { useIceTrip } from "../player/trip";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
-import { iceClock, iceCount, iceLabels, iceRole } from "./ice-listings";
-import { iceVenue } from "./ice-pick";
+import {
+  iceClock,
+  iceCount,
+  iceLabels,
+  iceRole,
+  iceVenue,
+} from "./ice-listings";
 import type { DayLook } from "./model";
 import { CalendarEntry } from "./row";
 import { GoalNet, Stick } from "./signs";
 import { TrainingLink } from "./training";
 
-const signOf = ({ kind }: IceSession, size: number) =>
+export const signOf = ({ kind }: IceSession, size: number) =>
   kind === "drop-in" ? <GoalNet size={size} /> : <Stick size={size} />;
 
 /** Open ice, cooler than the snow of a drop-in. */
@@ -89,11 +94,14 @@ export function IceDay({
   now,
   timeZone,
   serverClock,
+  found,
 }: {
   session: IceSession;
   now: number;
   timeZone: string;
   serverClock?: ServerClock;
+  /** Find ice knows the way there and back, and stays open after an answer. */
+  found?: { trip: { leave: number; back: number }; onDone(): void };
 }) {
   const { close } = usePageDetail("iceTime");
   const offline = !useIceOnline();
@@ -102,7 +110,7 @@ export function IceDay({
   const expired = iceExpired(session, now);
   const { choices, current, pending, error, available, save } = useIceChoice(
     session,
-    { expired, offline, serverClock, onDone: close },
+    { expired, offline, serverClock, onDone: found?.onDone ?? close },
   );
   const { kind, source, startsAt, mine, spots, gear } = session;
   const venue = iceVenue(session);
@@ -113,7 +121,8 @@ export function IceDay({
     : expired !== "Ended" && eventVenue(venue)?.checkIn;
   const day = dayWord(startsAt, now, timeZone);
   const time = timeParts(startsAt, timeZone);
-  const trip = useIceTrip(session);
+  const planned = useIceTrip(session);
+  const trip = found?.trip ?? planned;
   const going =
     mine &&
     (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");

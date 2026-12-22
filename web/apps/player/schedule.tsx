@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Stack } from "../../../packages/ui/src";
+import { Pending, Stack } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
@@ -17,6 +17,7 @@ import { roomRefresh } from "../../rinks/room";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Empty, Failure, focusAfterDialog } from "../../ui";
+import { usePageDetail } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
@@ -26,6 +27,7 @@ import {
   SharpeningDay,
   sharpeningLook,
 } from "../calendar/event-sheet";
+import { FindIcePage } from "../calendar/find-ice-page";
 import { useCalendarIce } from "../calendar/ice";
 import type {
   CalendarIce,
@@ -38,6 +40,7 @@ import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { calendarIce } from "../device/ice-trips";
 import { Kit } from "../device/kit";
 import { FindIceButton } from "../device/phone";
+import { usePhone } from "../device/phone-state";
 import { scheduleTypes } from "./ahead";
 import { type Answers, AnswersContext, withWaiting } from "./answers";
 import { type ScheduleItem, scheduleQuery } from "./api";
@@ -192,6 +195,16 @@ function StrideCalendar({ home }: { home: boolean }) {
       retry={() => void query.refetch()}
     />
   );
+  const page = usePageDetail("preference");
+  const phone = usePhone();
+  const { agenda, snapshot } = phone ?? {};
+  const finds = page.value?.split(".")[0] === "ice" && !phone?.unavailable;
+  const found = useRef(finds);
+  useEffect(() => {
+    if (found.current && !finds)
+      focusAfterDialog(() => document.querySelector("[data-find-ice]"));
+    found.current = finds;
+  }, [finds]);
   if (home)
     return (
       <PlayerPage
@@ -245,44 +258,57 @@ function StrideCalendar({ home }: { home: boolean }) {
       themeTeamId={selected?.id ?? null}
     >
       <GameClock value={clock}>
-        <Calendar
-          publicIceGuide
-          findsIce={ice.types.length > 0}
-          actions={
-            ice.types.length > 0 && (
-              <FindIceButton search={calendarIce(range.day, filters, ice)} />
-            )
-          }
-          guild={guild}
-          range={range}
-          search={search}
-          timeZone={zone}
-          now={now}
-          items={items}
-          teams={teams}
-          ice={ice}
-          sharpening={sharpening}
-          busy={loading || (!!clock && serverDay !== today)}
-          unavailable={failed}
-          notice={notice}
-          onChange={(selection, _, replace) =>
-            void navigate({
-              to: playerPaths.schedule,
-              search: scopedSearch(search, guild, {
-                ...selection,
-                // Filling in the day of an address leaves the rink guide over it open.
-                ...(replace && {
-                  venue: search.venue,
-                  pad: search.pad,
-                  venuePage: search.venuePage,
-                  venueTopic: search.venueTopic,
+        {finds && phone && agenda && snapshot && agenda.guild === guild ? (
+          <FindIcePage
+            phone={phone}
+            agenda={agenda}
+            snapshot={snapshot}
+            search={calendarIce(range.day, filters, ice)}
+            plans={items}
+          />
+        ) : finds && phone?.failed ? (
+          <Failure
+            error={new Error("Couldn’t refresh your plans.")}
+            retry={phone.refresh}
+          />
+        ) : finds && phone ? (
+          <Pending />
+        ) : (
+          <Calendar
+            publicIceGuide
+            findsIce={ice.types.length > 0}
+            actions={ice.types.length > 0 && <FindIceButton />}
+            guild={guild}
+            range={range}
+            search={search}
+            timeZone={zone}
+            now={now}
+            items={items}
+            teams={teams}
+            ice={ice}
+            sharpening={sharpening}
+            busy={loading || (!!clock && serverDay !== today)}
+            unavailable={failed}
+            notice={notice}
+            onChange={(selection, _, replace) =>
+              void navigate({
+                to: playerPaths.schedule,
+                search: scopedSearch(search, guild, {
+                  ...selection,
+                  // Filling in the day of an address leaves the rink guide over it open.
+                  ...(replace && {
+                    venue: search.venue,
+                    pad: search.pad,
+                    venuePage: search.venuePage,
+                    venueTopic: search.venueTopic,
+                  }),
                 }),
-              }),
-              replace,
-              resetScroll: false,
-            })
-          }
-        />
+                replace,
+                resetScroll: false,
+              })
+            }
+          />
+        )}
       </GameClock>
     </PlayerPage>
   );

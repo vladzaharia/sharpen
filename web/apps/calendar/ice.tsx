@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSessionClock } from "../../session-clock";
-import { Failure, Notice } from "../../ui";
 import { iceQuery } from "../player/api";
 import { IceDay, iceLook } from "./ice-day";
 import { canPickIce, iceCoverage, rinkListings } from "./ice-listings";
+import { IceFailed, IceGap } from "./ice-trouble";
 import type { CalendarIce, CalendarRange } from "./model";
+import { Trouble } from "./trouble";
 
 const empty = { items: [], types: [], regions: [], arenas: [] };
 
@@ -38,17 +39,14 @@ export function useCalendarIce(
     data.status === "unavailable"
   ) {
     const message = query.isPaused
-      ? "Rink times unavailable offline."
-      : "Rink times unavailable.";
+      ? "Rink times unavailable offline"
+      : "Rink times unavailable";
     return {
       ...empty,
       ...clock,
       unavailable: true,
       notice: (
-        <Failure
-          error={new Error(message)}
-          retry={() => void query.refetch()}
-        />
+        <IceFailed retry={() => void query.refetch()}>{message}</IceFailed>
       ),
     };
   }
@@ -58,9 +56,9 @@ export function useCalendarIce(
       ...clock,
       notice: ({ mode }) =>
         mode === "all" && (
-          <Notice>
+          <Trouble>
             {data.status === "off" ? "Public ice is off" : "No rinks listed"}
-          </Notice>
+          </Trouble>
         ),
     };
   }
@@ -97,7 +95,7 @@ export function useCalendarIce(
     unavailable: (filter) => iceCoverage(data, filter)?.any === false,
     notice: (filter) => {
       const coverage = iceCoverage(data, filter);
-      return coverage && <Notice>{coverage.label}</Notice>;
+      return coverage && <IceGap coverage={coverage} />;
     },
   };
 }

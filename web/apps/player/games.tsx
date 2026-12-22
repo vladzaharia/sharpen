@@ -26,11 +26,12 @@ import { type GamesParams, type GamesSegment, gamesQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch } from "./game-search";
 import { Leaders } from "./games-leaders";
-import { SkipGames, Upcoming } from "./games-upcoming";
+import { Upcoming } from "./games-upcoming";
 import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
 import { ALL_TEAMS } from "./quick-settings";
 import { GameClock, PlayerLoading, playerSearch, plural } from "./shared";
+import { SkipGames } from "./skip-games";
 
 const SEGMENTS: { value: GamesSegment; label: string }[] = [
   { value: "upcoming", label: "Upcoming" },
@@ -289,6 +290,7 @@ export function GamesPage() {
       {skipping && skip.length > 0 && !leaders ? (
         <SkipGames
           games={skip}
+          teams={data?.teams ?? []}
           team={picked}
           onClose={() => setSkipping(false)}
         />
