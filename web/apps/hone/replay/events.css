@@ -1,0 +1,67 @@
+@layer screens {
+  .replay-kinds {
+    display: flex;
+    margin-inline: calc(var(--pad) * -1 + 6px);
+  }
+  .replay-panel--events .ui-slab {
+    margin-top: 8px;
+  }
+  .replay-kinds button {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 3px;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-height: 64px;
+    font: 650 var(--t-small) / 1 var(--body);
+    color: var(--film-dim);
+    outline-offset: -3px;
+  }
+  .replay-kinds b {
+    font: 900 2rem / 0.8 var(--heading);
+    font-stretch: 66%;
+  }
+  .replay-kinds button::after {
+    content: "";
+    position: absolute;
+    inset: auto 4px 0;
+    height: 5px;
+    background: var(--accent);
+    transform: skewX(var(--slant)) scaleX(0);
+    transition: transform 200ms var(--spring-settle);
+  }
+  .replay-kinds button[aria-pressed="true"] {
+    color: var(--film-ink);
+  }
+  .replay-kinds button[aria-pressed="true"]::after {
+    transform: skewX(var(--slant));
+  }
+  @media (min-width: 68.75em) {
+    .replay-panel--events .replay-kinds {
+      margin-inline: -10px;
+    }
+    .replay-panel--events .replay-list {
+      padding-top: 14px;
+    }
+  }
+  @media (max-width: 379px) {
+    .replay-kinds button {
+      font-size: 0.75rem;
+      letter-spacing: -0.02em;
+    }
+  }
+  .replay-kinds {
+    flex-wrap: wrap;
+  }
+  .replay-kinds b {
+    font-size: min(2rem, 40px);
+  }
+  .replay-kinds {
+    row-gap: 8px;
+  }
+}

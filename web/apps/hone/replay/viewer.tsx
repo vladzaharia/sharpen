@@ -5,7 +5,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Empty, Failure, InFlight } from "../../../../packages/ui/src";
+import { InFlight } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   type ReplayHighlight,
@@ -26,7 +26,7 @@ import { ReadContext } from "./context";
 import { currentStudy, type ReplayLessons } from "./film-practice";
 import { isHighlightId } from "./game-log";
 import { Player } from "./player";
-import styles from "./replay.css?url";
+import { type Heading, NoFilm } from "./room";
 import type { ReviewFrame } from "./stops";
 import { type Jump, ranges, validIndex, type Window } from "./timeline";
 
@@ -51,6 +51,8 @@ export type ViewProps = {
   netId?: string;
   review?: ReviewFrame;
   fallback?: ReactNode;
+  /** The page's own head. Without it the film stands in another page. */
+  heading?: Heading;
 };
 
 export function Viewer(props: ViewProps) {
@@ -161,48 +163,64 @@ export function Viewer(props: ViewProps) {
     return () => controller.abort();
   }, [load, id, history, clip, error, resumeHighlight, netId]);
   if (missing === id && props.fallback) return props.fallback;
-  return (
-    <div className="replay">
-      {styles && (
-        <link rel="stylesheet" href={styles} precedence="replay-room" />
-      )}
-      {error ? (
-        <Failure
-          error={new Error("Replay unavailable.")}
-          retry={() => {
+  const { heading } = props;
+  if (error)
+    return (
+      <NoFilm view="failed" heading={heading}>
+        <p role="alert">Replay unavailable</p>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
             update(undefined);
             updateExamples(undefined);
             setHighlights(undefined);
             fail(false);
           }}
-        />
-      ) : !load ||
-        !media ||
-        media.id !== id ||
-        (history && props.bookmark && examples?.id !== id) ? (
-        <div className="replay-pending">
-          <InFlight>Loading replay</InFlight>
-        </div>
-      ) : !currentStudy(
-          props.bookmark,
-          props.lessons,
-          examples?.id === id ? examples.plays : undefined,
-          highlights?.id === id ? highlights.items : undefined,
-        ) ? (
-        <Empty>Example unavailable.</Empty>
-      ) : (
-        <Player
-          key={id}
-          {...props}
-          clip={clip}
-          load={load}
-          index={media.index}
-          plays={examples?.id === id ? examples.plays : []}
-          highlights={highlights?.id === id ? highlights.items : undefined}
-          puckPaths={highlights?.id === id ? highlights.paths : undefined}
-          unavailable={() => fail(true)}
-        />
-      )}
-    </div>
+        >
+          Try again
+        </button>
+      </NoFilm>
+    );
+  if (
+    !load ||
+    !media ||
+    media.id !== id ||
+    (history && props.bookmark && examples?.id !== id)
+  )
+    return (
+      <NoFilm view="loading" heading={heading}>
+        <InFlight>Loading replay</InFlight>
+      </NoFilm>
+    );
+  const plays = examples?.id === id ? examples.plays : undefined;
+  const items = highlights?.id === id ? highlights.items : undefined;
+  if (!currentStudy(props.bookmark, props.lessons, plays, items))
+    return (
+      <NoFilm view="noclip" heading={heading}>
+        <p role="status">Clip unavailable</p>
+        {heading?.game && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => heading.game && heading.select?.(heading.game)}
+          >
+            Watch the game
+          </button>
+        )}
+      </NoFilm>
+    );
+  return (
+    <Player
+      key={id}
+      {...props}
+      clip={clip}
+      load={load}
+      index={media.index}
+      plays={plays ?? []}
+      highlights={items}
+      puckPaths={highlights?.id === id ? highlights.paths : undefined}
+      unavailable={() => fail(true)}
+    />
   );
 }

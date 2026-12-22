@@ -1,5 +1,3 @@
-import { ChevronLeft } from "lucide-react";
-import { Empty, Field, IconButton, Options } from "../../../../packages/ui/src";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
   printKey,
@@ -10,7 +8,7 @@ import { dayLabel } from "../../../team/format";
 import type { HubData, ReplayReturn } from "../data";
 import { replayLessons } from "./film-practice";
 import { moments } from "./moments";
-import styles from "./replay.css?url";
+import { type Heading, NoFilm } from "./room";
 import { Viewer } from "./viewer";
 
 type Props = {
@@ -94,64 +92,44 @@ export function Replays({
     : game
       ? title(game)
       : "";
+  const heading: Heading = {
+    name: label || "Game film",
+    back: onBack,
+    game: session?.date ?? game?.id,
+    games: scrimmage
+      ? []
+      : games.map((other) => ({ id: other.id, name: title(other) })),
+    select,
+  };
+  if (!id)
+    return (
+      <NoFilm view="empty" heading={heading}>
+        <p role="status">No film of this game</p>
+      </NoFilm>
+    );
+  const saved = bookmark?.game === choice ? bookmark : undefined;
   return (
-    <div className="app-content replay-room">
-      {styles && (
-        <link rel="stylesheet" href={styles} precedence="replay-room" />
-      )}
-      <header className="replay-header">
-        <IconButton variant="quiet" onClick={onBack} label="Back">
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
-        <h1>{scrimmage ? "Scrimmage replay" : "Game replays"}</h1>
-        {!scrimmage && games.length > 1 ? (
-          <Field label="Game">
-            <Options
-              value={game?.id ?? ""}
-              empty={game ? undefined : "Choose game"}
-              onChange={(e) => select?.(e.currentTarget.value)}
-              options={games.map((g) => ({
-                id: g.id,
-                name: title(g),
-              }))}
-            />
-          </Field>
-        ) : (
-          label && <span className="replay-meta">{label}</span>
-        )}
-      </header>
-      {id ? (
-        <Viewer
-          key={id}
-          id={id}
-          at={at}
-          session={session}
-          openIce={iceSelection(game, number)}
-          number={number}
-          recap={recap}
-          playerView={playerView}
-          jumps={game ? moments(data, game, staff) : []}
-          bookmark={bookmark?.game === choice ? bookmark : undefined}
-          lessons={replayLessons(
-            data,
-            staff,
-            id,
-            game,
-            recap,
-            bookmark?.game === choice ? bookmark?.study : undefined,
-          )}
-          learn={
-            learn &&
-            ((detail, position) =>
-              learn(detail, { game: session?.date ?? id, ...position }))
-          }
-          practice={(i, detail, position) =>
-            practice(i, detail, { game: session?.date ?? id, ...position })
-          }
-        />
-      ) : (
-        <Empty>Replay unavailable.</Empty>
-      )}
-    </div>
+    <Viewer
+      key={id}
+      heading={heading}
+      id={id}
+      at={at}
+      session={session}
+      openIce={iceSelection(game, number)}
+      number={number}
+      recap={recap}
+      playerView={playerView}
+      jumps={game ? moments(data, game, staff) : []}
+      bookmark={saved}
+      lessons={replayLessons(data, staff, id, game, recap, saved?.study)}
+      learn={
+        learn &&
+        ((detail, position) =>
+          learn(detail, { game: session?.date ?? id, ...position }))
+      }
+      practice={(i, detail, position) =>
+        practice(i, detail, { game: session?.date ?? id, ...position })
+      }
+    />
   );
 }

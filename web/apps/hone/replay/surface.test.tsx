@@ -7,7 +7,6 @@ import type {
 } from "../../../../src/team/coaching/replay-format";
 import * as deck from "./deck";
 import { camera, focusCamera, videoMesh } from "./lens";
-import { freezeStep } from "./player";
 import {
   contact,
   type JerseyList,
@@ -18,6 +17,7 @@ import {
   ReplaySurface,
   replayFrameAllowed,
 } from "./surface";
+import { freezeStep } from "./use-desk";
 
 vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
 vi.mock("./lens", async (importOriginal) => ({

@@ -1,0 +1,187 @@
+@layer screens {
+  .replay-knobs[data-docked] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--film-off) var(--film);
+  }
+  .replay-knobs .replay-nudge:has(> .switch:not(:disabled)) {
+    cursor: pointer;
+  }
+  .replay-knobs {
+    --ink: var(--film-ink);
+    --block: var(--film);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
+    --focus: var(--film-ink);
+    --on: var(--hone);
+    --on-ink: var(--hone-ink);
+    --off: var(--film-off);
+    --off-ink: var(--film-ink);
+    background: var(--film);
+    color: var(--film-ink);
+    margin: calc(-10px - 100cqi * var(--tan)) calc(var(--pad) * -1) 0;
+    padding: calc(100cqi * var(--tan) + 8px) var(--pad) 18px;
+  }
+  .replay-knobs[hidden] {
+    display: none;
+  }
+  .replay-knobs__name {
+    margin: 0 0 12px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .replay-knobs__set {
+    display: grid;
+    column-gap: 32px;
+  }
+  .replay-nudge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 50px;
+    text-align: left;
+    border-bottom: 1px solid var(--rule);
+  }
+  .replay-nudge > b {
+    flex: 1;
+    font-weight: 700;
+  }
+  .replay-nudge > .ui-binary {
+    flex: 1;
+  }
+  .replay-nudge > div:not(.ui-binary, .ui-slab) {
+    display: grid;
+    grid-template-columns: 44px 58px 44px;
+    align-items: center;
+    text-align: center;
+    margin-right: -10px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 84%;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-nudge button {
+    min-height: 44px;
+  }
+  .replay-nudge > div:not(.ui-slab) > button {
+    display: grid;
+    place-items: center;
+    --icon-size: 22px;
+    --icon-stroke: 2.6;
+  }
+  .replay-nudge > button:not(.switch, .replay-skater) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    font-weight: 700;
+    --icon-size: 18px;
+    --icon-stroke: 2.6;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-nudge > button:not(.switch, .replay-skater):last-child {
+    margin-right: -10px;
+  }
+  .replay-nudge > button[hidden] {
+    display: none;
+  }
+  .replay-nudge button:disabled {
+    opacity: 0.36;
+  }
+  .replay-nudge .replay-skater {
+    min-height: 44px;
+    gap: 8px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .replay-nudge .replay-skater .ui-plate {
+    --k-size: 32px;
+  }
+  .replay-nudge .replay-skater svg {
+    --icon-size: 18px;
+  }
+  @media (hover: hover) {
+    .replay-nudge button:not(.switch):hover:not(:disabled),
+    button.replay-nudge:hover {
+      background: var(--film-key);
+    }
+  }
+  .replay-nudge--puck span {
+    font-weight: 700;
+  }
+  .replay-nudge--puck em {
+    margin-left: 10px;
+    font-style: normal;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-crew {
+    padding-block: 10px 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .replay-crew[hidden] {
+    display: none;
+  }
+  .replay-knobs .replay-acts {
+    margin-top: 10px;
+  }
+  .replay[data-full] .replay-knobs:not([hidden]) {
+    visibility: visible;
+    position: fixed;
+    z-index: 32;
+    inset: auto 0 calc(var(--under) + var(--safe-bottom)) auto;
+    width: min(100%, 400px);
+    max-height: calc(100dvh - var(--under) - 20px);
+    height: auto;
+    margin: 0;
+    padding: 16px 20px;
+    overflow-y: auto;
+    clip-path: none;
+    background: var(--film);
+  }
+  .replay[data-full] .replay-knobs__set {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (orientation: portrait) {
+    .replay[data-full] .replay-knobs:not([hidden]) {
+      width: 100%;
+      max-height: 44dvh;
+    }
+  }
+  @media (max-height: 500px) {
+    .replay[data-full] .replay-knobs__name {
+      display: none;
+    }
+  }
+  @media (min-width: 48em) {
+    .replay-knobs {
+      margin-top: calc(-14px - 100cqi * var(--tan));
+    }
+    .replay-knobs__set {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .replay-knobs__set > :is(.ui-slab, .replay-crew) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .replay .replay-knobs {
+      background: var(--film);
+    }
+    .replay .replay-knobs__set {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .replay .replay-knobs__name {
+      margin-bottom: 14px;
+    }
+    .replay-nudge {
+      min-height: 48px;
+    }
+  }
+  @media (min-width: 48em) and (max-width: 68.74em), (min-width: 1260px) {
+    .replay-nudge[data-spare] {
+      display: none;
+    }
+  }
+}

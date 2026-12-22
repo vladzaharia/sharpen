@@ -1,0 +1,246 @@
+@layer screens {
+  .replay-gamebar {
+    --k: 44px;
+    --in: calc(var(--edge) + var(--k) + 8px);
+    --out: var(--in);
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 54px;
+    padding: 10px var(--edge) 0;
+  }
+  .replay-gamebar > button {
+    display: grid;
+    place-items: center;
+    width: var(--k);
+    height: 44px;
+    --icon-size: 21px;
+    --icon-fill: currentColor;
+  }
+  .replay-gamebar__fan {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 13px;
+    background: var(--film-key);
+    --tip: calc(var(--in) + (100% - var(--in) - var(--out)) * var(--now, 0));
+    clip-path: polygon(
+      0 0,
+      calc(100% - var(--short, 0px)) 0,
+      calc(var(--tip) + 1.5px) 100%,
+      calc(var(--tip) - 1.5px) 100%
+    );
+    pointer-events: none;
+  }
+  .replay-game {
+    position: relative;
+    flex: 1;
+    align-self: stretch;
+    margin: 0 8px;
+    cursor: pointer;
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+    outline-offset: -1px;
+  }
+  .replay-game i {
+    position: absolute;
+    left: calc(var(--p) * 100%);
+    top: 50%;
+  }
+  .replay-game__rail {
+    inset-inline: calc(var(--p) * 100%) auto;
+    width: calc(100% / 3 - 2px);
+    height: 6px;
+    margin-top: -3px;
+    background: var(--film-rule);
+  }
+  .replay-game__shift {
+    width: max(3px, calc(var(--w) * 100%));
+    height: 6px;
+    margin-top: -3px;
+    background: var(--film-dim);
+    transition:
+      height 200ms var(--spring-settle),
+      margin 200ms var(--spring-settle);
+  }
+  .replay-game:not([data-of="shot"], [data-of="goal"]) .replay-game__shot {
+    display: none;
+  }
+  .replay-game__shot {
+    width: 1px;
+    height: 5px;
+    margin-top: 6px;
+    background: var(--film-dim);
+  }
+  .replay-game__shot[data-us] {
+    background: var(--film-ink);
+  }
+  .replay-game__gap {
+    width: max(4px, calc(var(--w) * 100%));
+    height: 11px;
+    margin-top: -5.5px;
+    background: var(--film);
+    box-shadow:
+      -1px 0 var(--film-dim),
+      1px 0 var(--film-dim);
+  }
+  .replay-game__goal {
+    width: 6px;
+    height: 17px;
+    margin: -22px 0 0 -3px;
+    background: var(--film-ink);
+    transform: skewX(var(--slant));
+  }
+  .replay-game__goal[data-them] {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--film-dim);
+  }
+  .replay-game__goal[data-mine] {
+    background: var(--accent);
+  }
+  .replay-game__net {
+    --k-size: 19px;
+    margin: 5px 0 0 -9.5px;
+    color: var(--film-ink);
+  }
+  .replay-game__net svg {
+    display: block;
+  }
+  .replay-game__sight {
+    width: 1.5px;
+    height: 6px;
+    margin-top: 8px;
+    background: var(--accent);
+  }
+  .replay-game__at {
+    left: calc(var(--now, 0) * 100%);
+    top: 3px;
+    bottom: 7px;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--film);
+  }
+  .replay-game__say {
+    position: absolute;
+    z-index: 3;
+    bottom: calc(100% - 4px);
+    left: clamp(0px, calc(var(--aim, 0) * 100% - 60px), calc(100% - 120px));
+    width: 120px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 0;
+    background: var(--film);
+    font: 800 0.9375rem / 1 var(--heading);
+    font-stretch: 82%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .replay-game__say[hidden] {
+    display: none;
+  }
+  .replay-game[data-of="sight"] .replay-game__shift {
+    height: 11px;
+    margin-top: -5.5px;
+    background: var(--film-dim);
+  }
+  .replay-game[data-of="sight"] .replay-game__shot {
+    display: none;
+  }
+  .replay-game[data-of="goal"] .replay-game__shot,
+  .replay-game[data-of="goal"] .replay-game__shift,
+  .replay-game[data-of="shot"] .replay-game__shift {
+    opacity: 0.25;
+  }
+  @media (hover: hover) {
+    .replay-gamebar > button:hover:not(:disabled),
+    .replay-keys
+      button:not(
+        .replay-keys__play,
+        [aria-pressed="true"],
+        [aria-expanded="true"]
+      ):hover:not(:disabled) {
+      background: var(--film-key);
+    }
+  }
+  @media (min-width: 48em) {
+    .replay-gamebar {
+      height: 60px;
+      padding-top: 14px;
+    }
+    .replay-gamebar__fan {
+      height: 17px;
+    }
+    .replay-game__goal {
+      width: 7px;
+      height: 19px;
+      margin: -25px 0 0 -3.5px;
+    }
+    .replay-game__net {
+      --k-size: 22px;
+      margin: 6px 0 0 -11px;
+    }
+  }
+  .replay-gamebar--clip {
+    display: none;
+  }
+  .replay[data-clip] .replay-gamebar {
+    display: none;
+  }
+  .replay[data-clip] .replay-gamebar--clip {
+    display: flex;
+  }
+  .replay-gamebar--clip p {
+    margin: 0 2px;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .replay-gamebar--clip p b {
+    font: inherit;
+    color: var(--film-ink);
+  }
+  .replay-gamebar.replay-gamebar--clip > .button {
+    width: auto;
+    margin-left: auto;
+    margin-right: 10px;
+    height: 40px;
+    min-height: 40px;
+    display: flex;
+    font-size: 1rem;
+  }
+  .replay-gamebar--clip > button {
+    --icon-stroke: 3;
+    --icon-fill: none;
+  }
+  .replay-gamebar--clip > button:disabled {
+    opacity: 0.36;
+  }
+  @media (max-width: 47.99em) {
+    .replay[data-set] .replay-gamebar {
+      display: none;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .replay-gamebar {
+      --out: calc(var(--from-cut) + var(--in));
+      padding-right: calc(var(--from-cut) + var(--edge));
+    }
+    .replay[data-full] .replay-gamebar {
+      --out: var(--in);
+    }
+  }
+  .replay-gamebar--clip :is(p, .button) {
+    white-space: nowrap;
+  }
+  @media (max-width: 379px) {
+    .replay-gamebar--clip p {
+      font-size: 1rem;
+    }
+    .replay-gamebar--clip .button {
+      padding-inline: 10px;
+      font-size: 0.9375rem;
+    }
+  }
+}

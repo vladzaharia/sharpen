@@ -14,6 +14,7 @@ import { Chapters, nextMoment, reviewEvents } from "./plays";
 import { routeData, skatePath } from "./route-data";
 import { canUseShifts, mapReview } from "./scope";
 import { events, type Jump } from "./timeline";
+import type { Way } from "./way";
 
 const blue = printKey(19, 9);
 const purple = printKey(85, 11);
@@ -86,6 +87,18 @@ vi.mock("./sightings", async (original) => ({
     loading: false,
   }),
 }));
+vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
+vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
+vi.mock("./replay.css?url", () => ({ default: "/replay.css" }));
+vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
+const opens = vi.hoisted((): { way: Way } => ({ way: "film" }));
+vi.mock("./way", async (original) => ({
+  ...(await original<typeof import("./way")>()),
+  firstWay: () => opens.way,
+}));
 vi.mock("./route-load", () => ({
   useMotion: (): MotionPoint[] => [[2_000_000, 1, 40, 15, 0, 0]],
 }));
@@ -94,8 +107,9 @@ vi.mock("../../../../packages/ui/src", async (original) => {
   return { ...ui, Options: vi.fn(ui.Options), Segmented: vi.fn(ui.Segmented) };
 });
 
-function player(selection?: number | null) {
-  const html = renderToStaticMarkup(
+function page(way: Way, selection?: number | null) {
+  opens.way = way;
+  return renderToStaticMarkup(
     <Player
       id="game-example"
       at={2}
@@ -120,37 +134,39 @@ function player(selection?: number | null) {
       unavailable={vi.fn()}
     />,
   );
-  const map = html
-    .split('<section class="rp-map" aria-label="Player view"')[1]
-    ?.split('class="rp-log"')[0];
-  const main = html.split('class="rp-log"')[1];
-  if (!map || !main) throw Error("Missing map or main timeline");
-  return { html, map, main };
+}
+/** The rink, the clips beside the film, and everything that happened. */
+function player(selection?: number | null) {
+  return {
+    map: page("heat", selection),
+    main: page("film", selection),
+    events: page("events", selection),
+  };
 }
 
 describe("Comparing jerseys in Player view", () => {
   it.each([purple, otherKit])(
     "keeps personal events off the map of shirt %i",
     (key) => {
-      const { html, map, main } = player(key);
+      const { map, main, events } = player(key);
       expect(map).not.toContain('data-mark="player"');
       expect(map.match(/data-mark="cue"/g)).toHaveLength(1);
       expect(map).toContain('data-mark="ours"');
-      expect(html).not.toContain("Video estimates");
+      expect(map).not.toContain("Video estimates");
       expect(main).toContain("My reception");
-      expect(main).toContain("You controlled the puck");
+      expect(events).toContain("You controlled the puck");
       expect(main).toContain("Outlet support");
     },
   );
 
   it("restores the grounded jersey on return without borrowing the manual selection", () => {
     for (const selected of [undefined, blue]) {
-      const { html, map } = player(selected);
-      expect(html).toContain("Video estimates · #19 · Blue");
+      const { map, main } = player(selected);
+      expect(main).toContain("Video estimates · #19 · Blue");
       expect(map).toContain('data-mark="player"');
       expect(map).toContain('data-mark="personal"');
     }
-    expect(player(null).html).toContain("Video estimates · #19");
+    expect(player(null).main).toContain("Video estimates · #19");
   });
 
   it("does not assign a report color using #0, a saved choice or a different player's print", () => {

@@ -220,7 +220,6 @@ function Net({
       load={load}
       state={film.state}
       rate={film.rate}
-      small={false}
       fail={() => {
         setFailed(true);
         fail();

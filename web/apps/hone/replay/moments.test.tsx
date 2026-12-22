@@ -81,19 +81,19 @@ describe("Game review", () => {
     expect(jumps[1]?.moment?.scope).toBe("Against North");
     expect(jumps[3]?.detail).toContain("Watch for");
   });
-  it("names the audience beside the video when the decision is below the fold", () => {
+  it("says whose moment it is with its answer", () => {
     const jumps = moments({ plus: true, evidence }, movie);
-    for (const [i, title] of [
-      [0, "My focus"],
-      [2, "Team focus"],
+    for (const [i, whose] of [
+      [0, "You · "],
+      [2, "Team · "],
     ] as const) {
       const moment = jumps[i]?.moment;
       if (!moment) throw Error("Missing moment");
-      const compact = renderToStaticMarkup(<Advice moment={moment} inline />);
-      expect(compact).toContain(`<h2>${title}</h2>`);
-      expect(renderToStaticMarkup(<Advice moment={moment} />)).toContain(
-        "<h2>Next time</h2>",
+      const answer = renderToStaticMarkup(
+        <Decision moment={moment} watch={vi.fn()} />,
       );
+      expect(answer).toContain(`<strong>${whose}`);
+      expect(answer).toContain("<h2>Next time</h2>");
     }
   });
   it("withholds unrelated people, missing grants, other films and out-of-bounds events", () => {
@@ -164,12 +164,7 @@ describe("Game review", () => {
     ).toBe(false);
     const render = (moment: Moment) =>
       renderToStaticMarkup(
-        <Decision
-          moment={moment}
-          back={vi.fn()}
-          watch={vi.fn()}
-          practice={vi.fn()}
-        />,
+        <Decision moment={moment} watch={vi.fn()} practice={vi.fn()} />,
       );
     expect(render(bench)).toContain("How to counter");
     expect(render(goalie)).toContain("In net");
@@ -224,7 +219,6 @@ describe("Game review", () => {
         const markup = renderToStaticMarkup(
           <Decision
             moment={moment}
-            back={noop}
             watch={noop}
             freeze={noop}
             practice={noop}

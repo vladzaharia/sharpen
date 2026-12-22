@@ -27,6 +27,15 @@ vi.mock("../../../../packages/ui/src", async (original) => {
   return { ...ui, Button: vi.fn(ui.Button) };
 });
 
+vi.mock("./motion-chart.css?url", () => ({ default: "/chart.css" }));
+vi.mock("./surface.css?url", () => ({ default: "/surface.css" }));
+vi.mock("./replay.css?url", () => ({ default: "/replay.css" }));
+vi.mock("../../../shell/styles", () => ({ Styles: () => null }));
+vi.mock("../../../shell/stage", () => ({ useTop: () => {} }));
+vi.mock("../../../offline/signal", () => ({
+  useSignal: () => ({ on: true }),
+}));
+
 // Only replace the asynchronous file reader. Use the actual replay, study
 // projection, controls and history for every outbound and return visit.
 vi.mock("./viewer", () => ({
@@ -615,7 +624,7 @@ describe("Practice from an authorized replay", () => {
         { game: game.id, at: shot.at, read: highlightId(shot) },
         { ...data(competition), ...changes },
       );
-      expect(html).toContain("Replay unavailable");
+      expect(html).toContain("No film of this game");
       expect(html).not.toMatch(
         /Practice from film|Low sweep shot|Watch highlight|North/,
       );

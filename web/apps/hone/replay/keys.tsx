@@ -1,0 +1,188 @@
+import {
+  ArrowUp,
+  ChevronDown,
+  FastForward,
+  Map as MapIcon,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  Rewind,
+  RotateCcw,
+  SlidersHorizontal,
+} from "lucide-react";
+import { type RefObject, useEffect, useState } from "react";
+import { replayClock } from "./timeline";
+import type { Desk } from "./use-desk";
+
+export function angleName({ net, view, fixed }: Desk) {
+  if (net && net.selected !== "rink")
+    return net.selected === "net" ? "Goalie view" : "Both angles";
+  return fixed || view === "pano" ? "Pano" : "Auto";
+}
+
+function PlayKey({ desk }: { desk: Desk }) {
+  const { playing, ended, loading } = desk.state;
+  const label = playing ? "Pause" : ended ? "Play again" : "Play";
+  const Sign = playing ? Pause : ended ? RotateCcw : Play;
+  return (
+    <button
+      type="button"
+      className="replay-keys__play"
+      aria-label={label}
+      title={label}
+      disabled={loading && !playing}
+      onClick={desk.toggle}
+    >
+      <Sign aria-hidden />
+    </button>
+  );
+}
+
+/** Everything the hand needs while the film runs, under the picture. */
+export function Keys({
+  desk,
+  open,
+  set,
+  playerView,
+}: {
+  desk: Desk;
+  open?: "angle" | "settings";
+  set(open?: "angle" | "settings"): void;
+  /** The ice from above, where the film can show it. */
+  playerView?: { on: boolean; toggle(): void };
+}) {
+  const { state, first, last, go, rate, wide } = desk;
+  const full = wide ? "Exit full screen" : "Full screen";
+  const angles = desk.index.lens || desk.net || desk.fixed;
+  return (
+    <div className="replay-keys">
+      <button
+        type="button"
+        data-jump
+        aria-label="Back 5 seconds"
+        title="Back 5 seconds"
+        disabled={state.seconds <= first}
+        onClick={() => go(state.seconds - 5)}
+      >
+        <Rewind aria-hidden />
+      </button>
+      <PlayKey desk={desk} />
+      <button
+        type="button"
+        data-jump
+        aria-label="Forward 5 seconds"
+        title="Forward 5 seconds"
+        disabled={state.seconds >= last - 1 / 30}
+        onClick={() => go(state.seconds + 5)}
+      >
+        <FastForward aria-hidden />
+      </button>
+      <p className="replay-keys__clock">
+        {replayClock(state.seconds)}{" "}
+        <small className="replay-keys__of">
+          <span className="sr-only">of </span>
+          {replayClock(desk.index.seconds)}
+        </small>
+      </p>
+      <span className="replay-keys__room" />
+      {angles && (
+        <button
+          type="button"
+          className="replay-keys__word"
+          aria-expanded={open === "angle"}
+          aria-label={`Angle, ${angleName(desk)}`}
+          onClick={() => set(open === "angle" ? undefined : "angle")}
+        >
+          {angleName(desk)}
+          <ChevronDown aria-hidden />
+        </button>
+      )}
+      {playerView && (
+        <button
+          type="button"
+          className="replay-keys__word"
+          data-playerview
+          aria-label="Player view"
+          title="Player view"
+          aria-pressed={playerView.on}
+          onClick={playerView.toggle}
+        >
+          <MapIcon aria-hidden />
+          <span>Player view</span>
+        </button>
+      )}
+      <button
+        type="button"
+        aria-expanded={open === "settings"}
+        aria-label={
+          rate === "1" ? "Settings" : `Settings, ${speedName(rate)} speed`
+        }
+        title="Settings"
+        onClick={() => set(open === "settings" ? undefined : "settings")}
+      >
+        {rate === "1" ? <SlidersHorizontal aria-hidden /> : speedName(rate)}
+      </button>
+      <button
+        type="button"
+        aria-label={full}
+        title={full}
+        aria-pressed={wide}
+        onClick={desk.fullscreen}
+      >
+        {wide ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+      </button>
+    </div>
+  );
+}
+
+const speeds: Record<string, string> = {
+  "0.25": "¼×",
+  "0.5": "½×",
+  "1": "1×",
+  "1.5": "1½×",
+  "2": "2×",
+};
+export const speedName = (rate: string) => speeds[rate] ?? `${rate}×`;
+export const speedNames = Object.entries(speeds).map(([value, label]) => ({
+  value,
+  label,
+}));
+speedNames.sort((a, b) => Number(a.value) - Number(b.value));
+
+/** On a phone the film may be scrolled away. This holds on to it. */
+export function MiniBar({
+  desk,
+  under,
+}: {
+  desk: Desk;
+  under: RefObject<HTMLElement | null>;
+}) {
+  const [away, set] = useState(false);
+  useEffect(() => {
+    const film = under.current;
+    if (!film) return;
+    const seen = new IntersectionObserver(([entry]) => {
+      if (entry)
+        set(!entry.isIntersecting && entry.boundingClientRect.bottom < 80);
+    });
+    seen.observe(film);
+    return () => seen.disconnect();
+  }, [under]);
+  return (
+    <div className="replay-mini" hidden={!away}>
+      <PlayKey desk={desk} />
+      <span className="replay-mini__clock">
+        {replayClock(desk.state.seconds)}
+      </span>
+      <button
+        type="button"
+        className="replay-mini__up"
+        onClick={() => under.current?.scrollIntoView({ block: "center" })}
+      >
+        Back to the film
+        <ArrowUp aria-hidden />
+      </button>
+    </div>
+  );
+}

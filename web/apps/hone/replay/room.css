@@ -1,0 +1,527 @@
+@layer screens {
+  .replay-view {
+    position: relative;
+    container-type: inline-size;
+    --r: calc(100cqi * var(--tan));
+    --edge: calc(var(--pad) - 10px);
+    --k-play-mark-ink: var(--film);
+    pointer-events: none;
+  }
+  .replay-view > * {
+    pointer-events: auto;
+  }
+  .replay-view {
+    --at: 50;
+  }
+  .replay-view[data-moved] .replay-pane,
+  .replay[data-full] .replay-pane {
+    touch-action: none;
+  }
+  .replay[data-full] .replay-view:not(:has([data-awake])) .replay-pane {
+    cursor: none;
+  }
+  .replay-view:has([data-awake]) .replay-face {
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+    transition-duration: 120ms, 260ms;
+    transition-timing-function: linear, var(--spring-settle);
+  }
+  .replay-view:has([data-awake]) .replay-face:focus-visible,
+  .replay-view:has([data-awake]) .replay-face :focus-visible {
+    transition: none;
+  }
+  .replay-view:has([data-awake]) .replay-bug {
+    pointer-events: none;
+  }
+  .replay-live {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .replay-word > span {
+    display: block;
+    width: max-content;
+  }
+  .replay-live__who {
+    flex: none;
+    padding-bottom: 0.3em;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    text-align: right;
+  }
+  @media (min-width: 68.75em) {
+    .replay {
+      --wing: 0px;
+    }
+  }
+  .replay {
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+  }
+  .replay {
+    --pad-r: var(--pad);
+  }
+  .replay > .replay-view,
+  .replay > .replay-name,
+  .replay > .replay-block__body {
+    position: relative;
+    z-index: 1;
+  }
+  .replay > .replay-view {
+    z-index: 2;
+  }
+  .replay > .replay-block__body {
+    gap: 10px;
+    padding-inline: var(--pad);
+  }
+  .replay .replay-live {
+    margin-top: 4px;
+  }
+  .replay-name {
+    height: var(--name);
+  }
+  .replay .replay-name__press {
+    margin-top: var(--rise);
+  }
+  .replay-name b {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .replay-name b svg {
+    --icon-size: 18px;
+    --icon-stroke: 3;
+  }
+  .replay-name {
+    position: relative;
+  }
+  .replay-name__press .hone-mark__plus {
+    padding-left: calc(var(--pad) + 14px);
+  }
+  .replay-name__up {
+    position: absolute;
+    left: 0;
+    top: var(--rise);
+    width: calc(var(--pad) + 76px);
+    height: calc(var(--name) - 6px);
+    display: flex;
+    align-items: center;
+    padding-left: calc(var(--pad) - 9px);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    color: var(--hone);
+    --focus: var(--hone);
+    outline-offset: -4px;
+    --icon-size: 21px;
+    --icon-stroke: 3.2;
+  }
+  @media (hover: hover) {
+    .replay-name__up:hover svg {
+      translate: -3px 0;
+    }
+    .replay-name__up svg {
+      transition: translate 160ms var(--spring-settle);
+    }
+  }
+  .replay[data-off] [data-angle-name] {
+    opacity: 0;
+  }
+  .replay {
+    --name: 46px;
+    --under: 154px;
+    --pic: clamp(230px, 100dvh - 494px, 460px);
+  }
+  .replay[data-view="follow"] {
+    --pic: clamp(180px, 100dvh - 654px, 320px);
+  }
+  .replay[data-view="events"] {
+    --pic: 236px;
+  }
+  .replay[data-view="moment"],
+  .replay[data-view="answer"] {
+    --pic: clamp(200px, 100dvh - 568px, 420px);
+  }
+  .replay:is(
+    [data-view="goalie"],
+    [data-view="netloading"],
+    [data-view="netfailed"]
+  ) {
+    --pic: clamp(230px, 100dvh - 552px, 480px);
+  }
+  .replay-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-inline: -8px;
+  }
+  .replay-modes button {
+    position: relative;
+    isolation: isolate;
+    flex: 1 1 auto;
+    min-width: max-content;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    min-height: 54px;
+    font: 650 var(--t-small) / 1.1 var(--body);
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+  }
+  .replay-modes svg {
+    --icon-size: 22px;
+    --icon-stroke: 2.3;
+  }
+  .replay-modes i {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    transform: skewX(var(--slant)) scaleY(0);
+    transform-origin: 50% 100%;
+    background: var(--ink);
+    transition: transform 220ms var(--spring-settle);
+  }
+  .replay-modes button[aria-pressed="true"] i {
+    transform: skewX(var(--slant));
+  }
+  .replay-modes button[aria-pressed="true"] {
+    color: var(--block);
+    --focus: var(--block);
+    outline-offset: -5px;
+  }
+  @media (hover: hover) {
+    .replay-modes button:not([aria-pressed="true"]):hover {
+      background: color-mix(in srgb, var(--ink) 12%, transparent);
+    }
+  }
+  .replay-panel[hidden] {
+    display: none;
+  }
+  .hone-moments small {
+    padding-left: 4px;
+    font: 650 var(--t-small) / 1 var(--body);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+  }
+  .replay[data-view="events"] .replay-modes {
+    order: -1;
+  }
+  .replay[data-view="events"] > .replay-block__body {
+    padding-bottom: 24px;
+  }
+  .replay[data-set] > .replay-block__body {
+    padding-bottom: 0;
+  }
+  .replay[data-set] > .replay-block__body > :not(.replay-knobs) {
+    display: none;
+  }
+  .replay-block__body .replay-knobs .ui-slab {
+    background: var(--film-key);
+    color: var(--film-ink);
+  }
+  .replay-block__body .replay-knobs .ui-slab button[aria-pressed="true"] {
+    color: var(--film);
+    --focus: var(--film);
+  }
+  .replay[data-full] {
+    clip-path: none;
+    overflow: visible;
+    z-index: 30;
+  }
+  .replay[data-full] > .replay-view {
+    --pic: 100dvh;
+    --r: 0px;
+    --cut: 0deg;
+    --tan: 0;
+    --pad: 20px;
+    position: fixed;
+    z-index: 30;
+    inset: 0;
+    margin: 0;
+    background: var(--film);
+  }
+  .replay[data-full] .replay-view:has([data-awake]) .replay-console {
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+    transition-timing-function: linear, var(--spring-settle);
+  }
+  .replay[data-full] [data-playerview] {
+    display: none;
+  }
+  .replay[data-full] > .replay-block__body {
+    z-index: 31;
+    visibility: hidden;
+  }
+  @media (orientation: portrait) {
+    .replay[data-full]:is([data-view="moment"], [data-view="answer"]):not(
+        [data-set],
+        [data-playing]
+      )
+      > .replay-view {
+      --pic: calc(54dvh - var(--under) - var(--safe-bottom));
+    }
+  }
+  @media (max-height: 500px) {
+    .replay[data-full] {
+      --under: 104px;
+    }
+  }
+  @media (min-width: 48em) {
+    .replay {
+      --name: 56px;
+      --under: 182px;
+      --pic: clamp(380px, 100dvh - 640px, 660px);
+    }
+    .replay[data-view="follow"] {
+      --pic: clamp(300px, 100dvh - 830px, 460px);
+    }
+    .replay[data-view="heat"] {
+      --pic: 270px;
+    }
+    .replay[data-view="heat"] {
+      --ice: clamp(300px, 100dvh - 880px, 520px);
+    }
+    .replay[data-view="events"] {
+      --pic: 380px;
+    }
+    .replay[data-view="moment"],
+    .replay[data-view="answer"] {
+      --pic: clamp(380px, 100dvh - 760px, 600px);
+    }
+    .replay[data-view="goalie"] {
+      --pic: clamp(400px, 100dvh - 760px, 600px);
+    }
+    .replay > .replay-block__body {
+      gap: 14px;
+    }
+    .replay-modes button {
+      min-height: 60px;
+    }
+    .replay[data-full] > .replay-view {
+      --pad: 28px;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .replay[data-view="heat"]:not([data-full]) .replay-view {
+      display: none;
+    }
+    .replay[data-view="heat"] {
+      --ice: clamp(248px, 100dvh - 506px, 560px);
+    }
+    .replay[data-set] {
+      --pic: clamp(180px, 100dvh - 600px, 300px);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .replay[data-quiet]::after {
+      background: var(--hone);
+    }
+    .replay {
+      --across: 480px;
+    }
+    .replay,
+    .replay[data-view] {
+      --name: 58px;
+      --under: 184px;
+      --pic: calc(100dvh - 58px - 184px - 138px);
+    }
+    .replay {
+      display: grid;
+      grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) calc(
+          var(--across) -
+          var(--lean)
+        );
+      min-height: 0;
+      height: 100dvh;
+      padding: 0;
+      overflow: clip;
+      flex: none;
+      clip-path: none;
+      --rise: calc((100cqi - var(--across) + var(--lean)) * var(--tan));
+    }
+    .replay > .replay-block__body {
+      display: contents;
+    }
+    .replay > .replay-name {
+      grid-area: 1 / 1;
+    }
+    .replay .replay-name__press {
+      min-height: 46px;
+      margin-top: calc(var(--rise) + 4px);
+      padding-right: calc(var(--pad) + 6px);
+    }
+    .replay > .replay-view {
+      grid-area: 2 / 1;
+    }
+    .replay .replay-panel:not(.replay-panel--live) {
+      position: relative;
+      z-index: 3;
+      grid-area: 1 / 2 / 4 / 3;
+      margin: 0 0 0 calc(var(--lean) * -1);
+      padding: calc(46px + 7rem) 28px 28px calc(var(--lean) + 24px);
+      background: var(--block);
+      min-height: 0;
+      height: 100dvh;
+      container-type: inline-size;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--ink) 40%, var(--block))
+        transparent;
+      clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
+    }
+    .replay :is(.replay-panel--clips, .replay-panel--games) {
+      --block: var(--film);
+      --ink: var(--film-ink);
+      color: var(--ink);
+      --rule: var(--film-rule);
+      --muted: var(--film-dim);
+    }
+    .replay-panel--clips .replay-rows {
+      margin: 6px 0 14px;
+    }
+    :is(.replay-panel--clips, .replay-panel--games) .replay-row small {
+      color: var(--muted);
+    }
+    .replay-panel--clips .replay-row .hone-still {
+      width: 136px;
+    }
+    .replay-panel--clips .replay-row b {
+      font-size: 1.0625rem;
+    }
+    .replay-panel--clips .replay-row .hone-still b {
+      font-size: 0.9375rem;
+    }
+    .replay-panel--clips .replay-times {
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+    }
+    .replay-panel--clips .replay-times small {
+      color: var(--muted);
+    }
+    .replay::after {
+      content: "";
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      top: 0;
+      bottom: 0;
+      right: calc(var(--across) - var(--lean) - 5px);
+      width: calc(var(--lean) + 5px);
+      background: var(--film);
+      clip-path: polygon(calc(100% - 5px) 0, 100% 0, 5px 100%, 0 100%);
+    }
+    .replay .replay-modes {
+      grid-area: 1 / 2 / 4 / 3;
+      position: relative;
+      z-index: 5;
+      order: 0;
+      align-self: start;
+      margin: 78px 22px 0 18px;
+    }
+    .replay-modes button {
+      min-height: 58px;
+    }
+    .replay .replay-modes {
+      isolation: isolate;
+    }
+    .replay .replay-modes::before {
+      content: "";
+      position: absolute;
+      z-index: -2;
+      inset: -78px -22px -4px -12px;
+      background: var(--block);
+    }
+    .replay:is(
+        [data-view="default"],
+        [data-view="loading"],
+        [data-view="failed"],
+        [data-view="empty"],
+        [data-view="noclip"]
+      )
+      .replay-modes {
+      --ink: var(--film-ink);
+      --block: var(--film);
+      color: var(--ink);
+    }
+    .replay[data-set] > .replay-block__body > .replay-modes,
+    .replay[data-set]
+      > .replay-block__body
+      > .replay-panel--live:not([hidden]) {
+      display: flex;
+    }
+    .replay[data-set]
+      > .replay-block__body
+      > .replay-panel--live:not([hidden]) {
+      display: block;
+    }
+    .replay[data-set] .replay-modes {
+      --ink: var(--film-ink);
+      --block: var(--film);
+      color: var(--ink);
+    }
+    .replay .replay-panel--live {
+      grid-area: 3 / 1;
+      padding: 0 calc(var(--lean) + 24px) 0 28px;
+    }
+    .replay .replay-live {
+      margin: 4px 0 0;
+    }
+    .replay-word[data-headline] {
+      --word: 4.75rem;
+    }
+    .replay-live__who {
+      font-size: var(--t-title);
+    }
+    .replay-view {
+      --from-cut: calc((var(--name) + var(--pic)) * var(--tan));
+    }
+  }
+  @media (max-width: 68.74em) {
+    .replay:not([data-view="default"]) .replay-panel--live {
+      display: none;
+    }
+  }
+  @media (max-width: 359px) {
+    .replay-modes button {
+      font-size: 0.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .replay-modes i,
+    .replay-kinds button::after {
+      transition: none;
+    }
+  }
+  .replay .replay-name :is(b, em) {
+    font-size: min(var(--t-lead), 22px);
+  }
+  .replay-live__who {
+    font-size: min(var(--t-lead), 28px);
+  }
+  @media (min-width: 68.75em) {
+    .replay-word[data-headline] {
+      --word: min(4.75rem, 80px);
+    }
+    .replay-live__who {
+      font-size: min(var(--t-title), 32px);
+    }
+  }
+  @container (max-width: 18rem) {
+    .replay-panel :is(.replay-who, .replay-stand) {
+      flex-wrap: wrap;
+    }
+  }
+  @media (max-height: 500px) {
+    .replay[data-full] {
+      --under: 116px;
+    }
+  }
+}

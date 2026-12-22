@@ -4,6 +4,7 @@ import { goalieQuestions } from "../../../../src/team/coaching/goalie-questions"
 import { goalieCounters, roleOf } from "../../../../src/team/coaching/reads";
 import type { ReplayListing } from "../../../../src/team/coaching/replay-format";
 import {
+  type ClipMarker,
   type ControlWindow,
   type Finding,
   type Metric,
@@ -26,6 +27,9 @@ export type Moment = ReviewFrame & {
   hits: number;
   seen: number;
   unclear: number;
+  /** The clip it was found in, by which its pictures are kept. */
+  clip?: string;
+  stills?: ClipMarker["stills"];
 };
 
 // A game can have a failed recovery copy and a later analyzed recording.
@@ -95,6 +99,8 @@ export function moments(
             hits: g.hits,
             seen: g.seen,
             unclear: g.unclear,
+            clip: c.id,
+            ...(c.stills && { stills: c.stills }),
           };
           items.set(id, {
             moment,
@@ -145,11 +151,9 @@ const focus: Partial<Record<Metric, string>> = {
 
 export function Advice({
   moment,
-  inline,
   practice,
 }: {
   moment: Moment;
-  inline?: boolean;
   practice?: (i: number, setup: string) => void;
 }) {
   const { key, matched, goalie } = moment;
@@ -159,12 +163,6 @@ export function Advice({
   const counter =
     opponent && matched && goalie ? goalieCounters[key] : undefined;
   const skaters = goalie && !counter && topic.kind !== "goalie";
-  const heading =
-    inline && moment.scope === "You"
-      ? "My focus"
-      : inline && moment.scope === "Team"
-        ? "Team focus"
-        : "Next time";
   const drill = skaters ? undefined : drillFor(key, opponent && goalie);
   return (
     <>
@@ -182,7 +180,7 @@ export function Advice({
                 ? counter
                   ? "In net"
                   : "How to counter"
-                : heading}
+                : "Next time"}
           </h2>
           <p>{counter?.action ?? topic.action}</p>
           {!counter && topic.more && (
@@ -200,70 +198,49 @@ export function Advice({
   );
 }
 
+/** What the film shows at a moment, and what to do about it next time. */
 export function Decision({
   moment,
-  back,
   watch,
   freeze,
   practice,
-  inlineAdvice,
-  next,
 }: {
   moment: Moment;
-  back: () => void;
   watch: () => void;
   freeze?: () => void;
   practice?: (i: number, setup: string) => void;
-  inlineAdvice?: boolean;
-  next?: () => void;
 }) {
   const { key, matched, decision, scope, hits, seen } = moment;
   const topic = topics[key];
-  const opponent = topic.kind === "scout";
-  const otherLook = opponent && !matched;
   return (
-    <section className="rp-stack">
-      <header className="rp-line">
-        <IconButton label="All moments" variant="quiet" onClick={back}>
-          <ChevronLeft size={21} aria-hidden />
-        </IconButton>
-        <h2>{topic.name}</h2>
-      </header>
-      <Panel className="rp-study">
-        <strong>
-          {scope} · {teaching(key, matched)}
-        </strong>
-        {matched ? (
-          <p>{topic.observed}</p>
-        ) : otherLook ? (
-          <p>{questions[key][1]}</p>
-        ) : (
-          <p>{focus[key]}</p>
-        )}
-        <Button variant="primary" onClick={watch}>
-          <Play size={17} aria-hidden />
-          Watch play
-        </Button>
-        {freeze && (
-          <Button onClick={freeze}>
-            <Pause size={17} aria-hidden />
-            Freeze at {replayClock(decision)}
-          </Button>
-        )}
-        <p className="replay-meta">
-          Seen in {hits} of {seen} reviewed {seen === 1 ? "play" : "plays"}
-          {moment.unclear > 0 && ` · ${moment.unclear} unclear, excluded`}
-          <br />
-          {topic.denom}
-        </p>
-      </Panel>
-      {!inlineAdvice && <Advice moment={moment} practice={practice} />}
-      {next && (
-        <Button variant="quiet" onClick={next}>
-          Next moment
-          <ArrowRight aria-hidden size={18} />
+    <div className="replay-answer">
+      <strong>
+        {scope} · {teaching(key, matched)}
+      </strong>
+      <p>
+        {matched
+          ? topic.observed
+          : topic.kind === "scout"
+            ? questions[key][1]
+            : focus[key]}
+      </p>
+      <Button variant="primary" onClick={watch}>
+        <Play aria-hidden />
+        Watch play
+      </Button>
+      {freeze && (
+        <Button onClick={freeze}>
+          <Pause aria-hidden />
+          Freeze at {replayClock(decision)}
         </Button>
       )}
-    </section>
+      <p className="replay-meta">
+        Seen in {hits} of {seen} reviewed {seen === 1 ? "play" : "plays"}
+        {moment.unclear > 0 && ` · ${moment.unclear} unclear, excluded`}
+        <br />
+        {topic.denom}
+      </p>
+      <Advice moment={moment} practice={practice} />
+    </div>
   );
 }

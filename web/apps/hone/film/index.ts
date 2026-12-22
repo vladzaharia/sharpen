@@ -1,7 +1,12 @@
 export { type DrillItem, DrillRow, DrillStill } from "./drills";
 export type { FilmView } from "./engine";
 export { TimeGap } from "./gap";
-export { type FilmMoment, FilmMoments, type MomentPart } from "./moments";
+export {
+  type FilmMoment,
+  FilmMoments,
+  type MomentPart,
+  partAt,
+} from "./moments";
 export {
   type FilmSource,
   type FilmState,

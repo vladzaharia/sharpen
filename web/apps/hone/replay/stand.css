@@ -1,0 +1,452 @@
+@layer base {
+  .replay button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+  }
+}
+@layer screens {
+  /* The page stands on its own paint, from the header to the foot. */
+  .replay {
+    --film-dim: color-mix(in srgb, var(--film-ink) 70%, var(--film));
+    --film-rule: color-mix(in srgb, var(--film-ink) 20%, var(--film));
+    --film-off: color-mix(in srgb, var(--film-ink) 38%, var(--film));
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    container-type: inline-size;
+    min-width: 0;
+    min-height: 100dvh;
+    padding-top: calc(var(--head) + var(--safe-top));
+    padding-bottom: calc(var(--nav, 0px) + var(--safe-bottom) + 24px);
+    background: var(--block);
+    color: var(--ink);
+  }
+  .replay svg.lucide {
+    flex: none;
+    width: var(--icon-size, 1.25rem);
+    height: var(--icon-size, 1.25rem);
+    stroke-width: var(--icon-stroke, 2.2);
+    fill: var(--icon-fill, none);
+  }
+  .replay :is(h3, p, ol, ul) {
+    margin: 0;
+  }
+  .replay :is(ol, ul) {
+    padding: 0;
+    list-style: none;
+  }
+  .replay :disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .replay-block__body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 10px;
+  }
+  .replay-panel {
+    display: grid;
+    align-content: start;
+    gap: 20px;
+    min-width: 0;
+  }
+  .replay-panel > section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+  }
+  .replay-panel__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+  }
+  .replay-panel__head span {
+    opacity: 0.7;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-stops:not(:empty) {
+    display: grid;
+    gap: 12px;
+  }
+  .replay-panel:not(:has(> *)) {
+    display: none;
+  }
+
+  .replay-panel--live {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: min(4.8rem, 24cqi);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  /* Long words shrink until they fit beside who it was. */
+  .replay-word {
+    flex: 1;
+    min-width: 0;
+    height: 0.9em;
+    font:
+      900 min(var(--word, 5.75rem), 27cqi, 150cqi / var(--n, 5)) / 0.9
+      var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    white-space: nowrap;
+  }
+  @media (min-width: 48em) {
+    .replay-word {
+      --word: 8.5rem;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .replay-word {
+      --word: min(6.75rem, 120px);
+      font-size: min(var(--word), 96cqi / var(--n, 5));
+    }
+  }
+
+  .replay-stage .replay-looking:empty {
+    padding: 0;
+    background: none;
+  }
+  .replay-word[data-past] {
+    opacity: 0.45;
+  }
+
+  .replay-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    padding-block: 5px;
+    text-align: start;
+  }
+  .replay-rows > li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .replay-row__still {
+    flex: none;
+  }
+  .replay-row__still .hone-still {
+    width: 112px;
+  }
+  .replay-row__words {
+    flex: 1;
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .replay-row__words b {
+    font: 800 1.0625rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .replay-row__words small,
+  .replay-row time {
+    font: 600 var(--t-small) / 1.2 var(--body);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+  }
+  .replay-row[aria-current] {
+    box-shadow: inset 4px 0 0 var(--accent);
+    padding-inline-start: 12px;
+  }
+  .replay-games button {
+    width: 100%;
+    min-height: 52px;
+    text-align: start;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+  .replay-games li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .replay-games button[aria-current] {
+    box-shadow: inset 4px 0 0 var(--accent);
+    padding-inline-start: 14px;
+  }
+  @media (hover: hover) {
+    :is(.replay-row, .replay-games button):hover {
+      background: color-mix(in srgb, currentcolor 9%, transparent);
+    }
+  }
+
+  .replay {
+    --rise: calc(100cqi * var(--tan));
+  }
+  .replay-name__press {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: calc(var(--name) - 6px);
+    margin-top: var(--rise);
+    padding-right: var(--pad);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    text-align: start;
+    outline-offset: -4px;
+  }
+  .replay-name__press > svg,
+  .replay-name__press .hone-mark {
+    flex: none;
+  }
+  .replay-name__press b {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--heading);
+    font-stretch: 82%;
+    font-weight: 850;
+  }
+  .replay-name__press b span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .replay-name__press em {
+    flex: none;
+    font-family: var(--heading);
+    font-stretch: 82%;
+    font-style: normal;
+    font-weight: 750;
+  }
+
+  .replay-asked {
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .replay-asked__name {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: -10px;
+    font-weight: 650;
+  }
+  .replay-asked__question {
+    margin: 0;
+    font: 850 clamp(1.75rem, 8.4cqi, 2.5rem) / 0.98 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .replay-asked__said {
+    margin: 0;
+    font: 800 1.25rem / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .replay-asked__look {
+    display: grid;
+    font-weight: 600;
+  }
+  .replay-asked__look > p {
+    grid-area: 1 / 1;
+    margin: 0;
+    text-wrap: balance;
+    transition: opacity var(--quick, 120ms) linear;
+  }
+  .replay-asked__look > [aria-hidden] {
+    opacity: 0;
+  }
+  .replay .replay-asked__next {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    font: 800 1.125rem / 1 var(--heading);
+    font-stretch: 82%;
+    border-top: 1px solid var(--rule);
+  }
+  .replay .replay-meta {
+    color: color-mix(in srgb, var(--ink) 74%, var(--block));
+  }
+  .replay-answer {
+    display: grid;
+    gap: 12px;
+  }
+  .replay-answer > :is(p, h2) {
+    margin: 0;
+  }
+  .replay-answer > h2 {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 80%;
+  }
+  @media (min-width: 68.75em) {
+    .replay-asked__question {
+      font-size: 2.75rem;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .replay-asked__look > p {
+      transition: none;
+    }
+  }
+
+  .replay[data-view="moment"] .replay-panel {
+    --accent: var(--ink);
+    --on-accent: var(--block);
+  }
+  @media (max-width: 47.99em) {
+    .replay[data-view="heat"] .replay-mini {
+      display: none;
+    }
+    .replay .replay-name__up {
+      display: none;
+    }
+    .replay .replay-name__press .hone-mark__plus {
+      padding-left: var(--pad);
+    }
+  }
+
+  /* The followed picture fills the stage; the whole rink stands in it whole. */
+  .replay:not([data-full], [data-clip])
+    .replay-stage:not([data-whole], [data-angle])
+    .hone-replay-surface {
+    inset: 50% auto auto 50%;
+    width: max(100%, var(--pic) * 16 / 9);
+    height: max(100%, 100cqi * 9 / 16);
+    translate: -50% -50%;
+  }
+
+  /* The strip of the film that has gone by. */
+  .replay-tape {
+    position: relative;
+    height: calc(var(--k-play-strip) + 4px);
+  }
+  .replay-tape__film {
+    position: absolute;
+    inset: 4px 0 0;
+    overflow: clip;
+    background: var(--film-empty);
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  .replay-tape__film > span {
+    position: absolute;
+    inset-block: 0;
+    overflow: clip;
+    box-shadow: inset -1px 0 0 var(--film);
+  }
+  .replay-tape__film canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .replay-tape__ahead {
+    position: absolute;
+    inset: 0 0 0 calc(var(--now) * 100%);
+    background: color-mix(in srgb, var(--film) 55%, transparent);
+  }
+  .replay-tape__mark {
+    position: absolute;
+    bottom: 0;
+    width: 3px;
+    height: 12px;
+    margin-left: -1.5px;
+    background: var(--film-ink);
+  }
+  .replay-tape__mark[data-mine] {
+    background: var(--hone);
+  }
+  .replay-tape__mark[data-tall] {
+    height: 20px;
+  }
+  .replay-tape__at {
+    position: absolute;
+    inset-block: 0;
+    left: calc(var(--now) * 100%);
+    width: 4px;
+    margin-left: -2px;
+    background: var(--hone);
+    pointer-events: none;
+  }
+  .replay-tape__say {
+    position: absolute;
+    z-index: 2;
+    bottom: calc(100% + 6px);
+    left: clamp(28px, var(--now) * 100%, 100% - 28px);
+    padding: 5px 8px;
+    translate: -50% 0;
+    background: var(--film);
+    color: var(--film-ink);
+    font: 800 var(--t-small) / 1 var(--heading);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The dark field says what is with the film. */
+  .replay[data-off] .replay-stage {
+    display: grid;
+    place-items: center;
+    color: var(--film-ink);
+  }
+  .replay[data-off] .replay-wait {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    text-align: center;
+    font: 750 var(--t-lead) / 1.2 var(--heading);
+    font-stretch: 82%;
+  }
+
+  /* The page brings its own top, back and sides. */
+  .old-page:has(.replay:not([data-clip])) > .old-page__back {
+    display: none;
+  }
+  .old-page.old-page--own:has(.replay:not([data-clip])) {
+    padding-block: 0;
+  }
+  @media (min-width: 68.75em) {
+    .replay:not([data-clip]) {
+      padding-block: 0;
+      min-height: 0;
+    }
+  }
+  /* Where the browser has no full screen for a page, the page itself is it. */
+  .shell-shell:has(.replay[data-full]) {
+    .shell-shell__main {
+      container-type: normal;
+      clip-path: none;
+      z-index: 30;
+    }
+    :is(.shell-shell__places, .shell-shell__top, .shell-shell__side) {
+      visibility: hidden;
+    }
+  }
+
+  /* Inside another page only the film and its controls stand. */
+  .replay[data-clip] {
+    display: flex;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    overflow: visible;
+    --rise: 0px;
+    --pic: clamp(200px, 56cqi, 560px);
+    background: none;
+    color: inherit;
+  }
+  .replay[data-clip]::after {
+    content: none;
+  }
+  .replay[data-clip] .replay-panel {
+    position: static;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    clip-path: none;
+    background: none;
+    color: inherit;
+  }
+}

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  firstWay,
+  gaps,
+  happened,
+  nearestStudy,
+  neighbor,
+  outcome,
+  stripWindow,
+} from "./way";
+
+const entries = [
+  { at: 10, name: "Pass" },
+  { at: 12, name: "Shift 1", shift: 0 },
+  { at: 30, stamp: 32, name: "Goal" },
+];
+
+describe("the ways to watch", () => {
+  it("comes back to the view that was left", () => {
+    expect(firstWay(undefined, false, false)).toBe("film");
+    expect(firstWay({ mode: "line" } as never, true, false)).toBe("line");
+    expect(firstWay(undefined, true, false)).toBe("heat");
+    expect(firstWay(undefined, true, true)).toBe("question");
+  });
+
+  it("names what happened only while it is news, and never a shift", () => {
+    expect(happened(entries, 9)).toBeUndefined();
+    expect(happened(entries, 13)?.name).toBe("Pass");
+    expect(happened(entries, 31)).toBeUndefined();
+    expect(happened(entries, 32)?.name).toBe("Goal");
+  });
+
+  it("steps from moment to moment", () => {
+    expect(neighbor(entries, 11, 1)?.name).toBe("Goal");
+    expect(neighbor(entries, 11, -1)).toBeUndefined();
+    expect(neighbor(entries, 32, -1)?.name).toBe("Pass");
+    expect(neighbor(entries, 32, 1)).toBeUndefined();
+  });
+
+  it("keeps the playhead of a long film in the middle, except at its ends", () => {
+    const game = { start: 0, end: 3600 };
+    expect(stripWindow(game, 100)).toEqual({ start: 85, end: 115 });
+    expect(stripWindow(game, 3)).toEqual({ start: 0, end: 30 });
+    expect(stripWindow(game, 3599)).toEqual({ start: 3570, end: 3600 });
+    expect(stripWindow({ start: 5, end: 40 }, 6)).toEqual({
+      start: 5,
+      end: 40,
+    });
+  });
+
+  it("finds where there is no film", () => {
+    expect(
+      gaps([
+        { start: 0, end: 10 },
+        { start: 10, end: 20 },
+        { start: 25, end: 40 },
+      ]),
+    ).toEqual([{ start: 20, end: 25 }]);
+  });
+
+  it("says how the game ended", () => {
+    const goals = (us: number, them: number) => [
+      ...Array(us).fill({ forTeam: true }),
+      ...Array(them).fill({ forTeam: false }),
+    ];
+    expect(outcome(goals(4, 2))).toBe("Won 4–2");
+    expect(outcome(goals(0, 1))).toBe("Lost 0–1");
+    expect(outcome(goals(2, 2))).toBe("Tied 2–2");
+  });
+
+  it("opens the next question, or the last one after it", () => {
+    const highlight = {} as never;
+    const list = [
+      { at: 5, name: "Zone entry", highlight },
+      { at: 20, name: "Rush", highlight },
+      { at: 40, name: "Goal" },
+    ];
+    expect(nearestStudy(list, 0)?.name).toBe("Zone entry");
+    expect(nearestStudy(list, 12)?.name).toBe("Rush");
+    expect(nearestStudy(list, 60)?.name).toBe("Rush");
+    expect(nearestStudy([{ at: 1, name: "Goal" }], 0)).toBeUndefined();
+  });
+});

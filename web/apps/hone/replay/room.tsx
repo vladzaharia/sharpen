@@ -1,0 +1,633 @@
+import { ChevronDown, ChevronLeft } from "lucide-react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useState,
+} from "react";
+import { Sheet } from "../../../../packages/ui/src";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { useTop } from "../../../shell/stage";
+import { FilmStyles } from "../film/styles";
+import { PlusMark } from "../mark";
+import { Angles } from "./angles";
+import anglesStyles from "./angles.css?url";
+import { ClipsList } from "./clips-list";
+import eventsStyles from "./events.css?url";
+import { GameLine } from "./game-line";
+import gameLineStyles from "./game-line.css?url";
+import { atEvent, controlLabels } from "./game-log";
+import { Stage } from "./glass";
+import glassStyles from "./glass.css?url";
+import heatStyles from "./heat.css?url";
+import { IceMap } from "./ice-map";
+import { JerseyFrames } from "./jersey-frames";
+import { angleName, Keys, MiniBar } from "./keys";
+import keysStyles from "./keys.css?url";
+import { Knobs } from "./knobs";
+import knobsStyles from "./knobs.css?url";
+import { Overview } from "./overview";
+import { Chapters } from "./plays";
+import { Question } from "./question";
+import questionStyles from "./question.css?url";
+import legacy from "./replay.css?url";
+import roomStyles from "./room.css?url";
+import seenStyles from "./seen.css?url";
+import shiftsStyles from "./shifts.css?url";
+import { Sightings } from "./sightings";
+import standStyles from "./stand.css?url";
+import { ReviewStops } from "./stops";
+import { FilmStrip } from "./strip";
+import { replayClock } from "./timeline";
+import type { Desk } from "./use-desk";
+import {
+  firstWay,
+  happened,
+  nearestStudy,
+  neighbor,
+  outcome,
+  stripWindow,
+  type Way,
+} from "./way";
+import { Ways } from "./ways";
+
+/** What stands over the film: which game it is, and the way to the others. */
+export type Heading = {
+  name: string;
+  fact?: string;
+  back(): void;
+  games: readonly { id: string; name: string }[];
+  game?: string;
+  select?(id: string): void;
+};
+
+const sheets = [
+  standStyles,
+  roomStyles,
+  glassStyles,
+  keysStyles,
+  gameLineStyles,
+  anglesStyles,
+  knobsStyles,
+  questionStyles,
+  shiftsStyles,
+  seenStyles,
+  heatStyles,
+  eventsStyles,
+];
+
+type View =
+  | "default"
+  | "events"
+  | "loading"
+  | "failed"
+  | "empty"
+  | "noclip"
+  | "follow"
+  | "heat"
+  | "moment"
+  | "goalie";
+
+const panels: Record<Way, string> = {
+  film: "clips",
+  question: "moment",
+  line: "follow",
+  heat: "heat",
+  events: "events",
+};
+
+const paintOf = (view: View): [Paint, boolean] =>
+  view === "moment"
+    ? ["snow", false]
+    : view === "events"
+      ? ["black", false]
+      : ["plus", view === "follow" || view === "heat"];
+
+function Top({ paint, quiet }: { paint: Paint; quiet: boolean }) {
+  useTop(paint, quiet);
+  return null;
+}
+
+/** The page around a film: its paint, its name, and what stands below. */
+export function Frame({
+  view,
+  heading,
+  children,
+  room,
+  desk,
+  open,
+  onKeyDown,
+}: {
+  view: View;
+  /** Without one the film stands inside another page. */
+  heading?: Heading;
+  children: ReactNode;
+  room?: RefObject<HTMLElement | null>;
+  desk?: Desk;
+  open?: "angle" | "settings";
+  onKeyDown?: (event: React.KeyboardEvent) => void;
+}) {
+  const [paint, quiet] = paintOf(view);
+  const [choosing, choose] = useState(false);
+  const goals = desk?.session?.goals;
+  const result = heading?.fact ?? (goals?.length ? outcome(goals) : undefined);
+  return (
+    <section
+      {...paintProps(paint, quiet)}
+      className="replay"
+      aria-label="Film"
+      ref={room}
+      data-view={view}
+      data-clip={heading ? undefined : ""}
+      data-full={desk?.wide || undefined}
+      data-set={open === "settings" || undefined}
+      data-playing={desk?.state.playing || undefined}
+      data-off={desk ? undefined : ""}
+      onKeyDown={onKeyDown}
+    >
+      <link rel="stylesheet" href={legacy} precedence="features" />
+      {sheets.map((href) => (
+        <FilmStyles key={href} href={href} />
+      ))}
+      {heading && (
+        <>
+          <Top paint={paint} quiet={quiet} />
+          <div className="replay-name">
+            <button
+              type="button"
+              className="replay-name__press"
+              aria-haspopup="dialog"
+              onClick={() => choose(true)}
+            >
+              <PlusMark label="Hone+" tag={!quiet && paint !== "black"} />
+              <b>
+                <span>{heading.name}</span>
+                <ChevronDown aria-hidden />
+              </b>
+              {result && <em>{result}</em>}
+            </button>
+            <button
+              type="button"
+              className="replay-name__up"
+              aria-label="Back to Hone+"
+              onClick={heading.back}
+            >
+              <ChevronLeft aria-hidden />
+            </button>
+          </div>
+          {choosing && <Games heading={heading} close={() => choose(false)} />}
+        </>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function Games({ heading, close }: { heading: Heading; close(): void }) {
+  return (
+    <Sheet title="Game film" paint="plus" onClose={close}>
+      <ul className="replay-games">
+        {heading.games.map((game) => (
+          <li key={game.id}>
+            <button
+              type="button"
+              aria-current={game.id === heading.game || undefined}
+              onClick={() => {
+                if (game.id !== heading.game) heading.select?.(game.id);
+                close();
+              }}
+            >
+              {game.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
+
+/** A dark field where the film would be, and what can be done about it. */
+export function NoFilm({
+  view,
+  heading,
+  children,
+}: {
+  view: "loading" | "failed" | "empty" | "noclip";
+  heading?: Heading;
+  children: ReactNode;
+}) {
+  const others = heading?.games.filter((game) => game.id !== heading.game);
+  return (
+    <Frame view={view} heading={heading}>
+      <div className="replay-view">
+        <div className="replay-stage">
+          <div className="replay-wait">{children}</div>
+        </div>
+      </div>
+      {view !== "loading" && !!others?.length && (
+        <div className="replay-block__body">
+          <section
+            className="replay-panel replay-panel--games"
+            aria-label="Other games"
+          >
+            <h3 className="replay-panel__head">Other games</h3>
+            <ul className="replay-games">
+              {others.map((game) => (
+                <li key={game.id}>
+                  <button
+                    type="button"
+                    onClick={() => heading?.select?.(game.id)}
+                  >
+                    {game.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+/** The film page: the picture, what controls it, and the ways to watch. */
+export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
+  const { state, net, log, session, bookmark, own, index, studying } = desk;
+  const now = state.seconds;
+  const [way, setWay] = useState<Way>(() =>
+    firstWay(bookmark?.chart ?? undefined, desk.map, studying),
+  );
+  const [open, set] = useState<"angle" | "settings">();
+  // Whatever opens a question, a row, the line or another page, shows it.
+  const stop = desk.moment ?? desk.study?.play ?? desk.highlight;
+  const [shown, show] = useState(stop);
+  if (shown !== stop) {
+    show(stop);
+    if (stop) setWay("question");
+    else if (way === "question") setWay("film");
+  }
+  const charts = own && !!index.lens;
+  const study = nearestStudy(log.entries, now);
+  function go(next: Way) {
+    if (next === "question") {
+      if (!stop && study) desk.pick(study);
+      setWay(next);
+      return;
+    }
+    if (next === "line" || next === "heat") {
+      desk.setMode(next);
+      if (!desk.map) {
+        desk.showMap(true);
+        desk.track(true);
+      }
+      if (next === "line") desk.trail(true);
+    } else if (next === "film") {
+      desk.showMap(false);
+      if (stop) desk.back();
+    }
+    setWay(next);
+  }
+  const playerView = charts
+    ? {
+        on: way === "line" || way === "heat",
+        toggle: () => go(way === "line" || way === "heat" ? "film" : "line"),
+      }
+    : undefined;
+  const view: View =
+    way === "question" && stop
+      ? "moment"
+      : way === "line"
+        ? "follow"
+        : way === "heat"
+          ? "heat"
+          : way === "events"
+            ? "events"
+            : net && net.selected !== "rink"
+              ? "goalie"
+              : "default";
+  const skip = (direction: 1 | -1) => {
+    const entry = neighbor(log.entries, now, direction);
+    if (entry) desk.pick(entry);
+  };
+  const angles = [
+    ...(index.lens && !desk.fixed ? ["Auto"] : []),
+    "Pano",
+    ...(net?.cut ? ["Goalie view", "Both angles"] : []),
+  ];
+  const nextAngle = () => {
+    const name = angles[(angles.indexOf(angleName(desk)) + 1) % angles.length];
+    if (name === "Goalie view") net?.choose("net");
+    else if (name === "Both angles") net?.choose("both");
+    else {
+      net?.choose("rink");
+      desk.angle(name === "Pano" ? "pano" : "auto");
+    }
+  };
+  function press(event: {
+    key: string;
+    shiftKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    altKey: boolean;
+    defaultPrevented: boolean;
+    target: EventTarget | null;
+    preventDefault(): void;
+  }) {
+    const { key, target } = event;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || !(target instanceof Element)) return;
+    // Someone is typing, choosing or in a layer over the page.
+    if (target.closest("input, select, textarea, dialog, [role=dialog]"))
+      return;
+    const button = target.closest("button, a, [role=slider], [role=radio]");
+    if (key === " " && button && !button.classList.contains("replay-pane"))
+      return;
+    if (key.startsWith("Arrow") && (event.shiftKey || button)) return;
+    const { image, lockedCamera } = desk;
+    const does: Record<string, (() => void) | false | undefined> = {
+      " ": desk.toggle,
+      k: desk.toggle,
+      j: () => desk.go(now - 5),
+      ArrowLeft: () => desk.go(now - 5),
+      l: () => desk.go(now + 5),
+      ArrowRight: () => desk.go(now + 5),
+      ",": () => desk.go(now - 0.2, true),
+      ".": () => desk.go(now + 0.2, true),
+      PageUp: () => skip(-1),
+      PageDown: () => skip(1),
+      "+": !lockedCamera && (() => image.current?.zoom(1)),
+      "=": !lockedCamera && (() => image.current?.zoom(1)),
+      "-": !lockedCamera && (() => image.current?.zoom(-1)),
+      "0": !lockedCamera && (() => image.current?.reset()),
+      a: angles.length > 1 && nextAngle,
+      m: !lockedCamera && (() => desk.markSkaters(!desk.overlay)),
+      s:
+        own &&
+        !net?.netOnly &&
+        (desk.following
+          ? () => image.current?.reset()
+          : () => {
+              set("settings");
+              desk.focusPicker.current = true;
+              desk.preparePick();
+            }),
+      f: desk.fullscreen,
+      Escape: open
+        ? () => set(undefined)
+        : desk.wide && !document.fullscreenElement
+          ? () => desk.expand(false)
+          : undefined,
+    };
+    const action = does[key.length === 1 ? key.toLowerCase() : key];
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+  // Nothing on the page has to hold the focus for its keys to work.
+  const loose = useEffectEvent((event: KeyboardEvent) => {
+    if (document.activeElement === document.body) press(event);
+  });
+  useEffect(() => {
+    if (!heading) return;
+    const listen = (event: KeyboardEvent) => loose(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, [heading]);
+  // Unlike a scroll, turning a phone on its side asks for the whole screen.
+  const { wide, expand } = desk;
+  const lying = useEffectEvent((on: boolean) => {
+    if (!document.fullscreenElement && wide !== on) expand(on);
+  });
+  useEffect(() => {
+    if (!heading) return;
+    const side = matchMedia(
+      "(orientation: landscape) and (max-height: 500px) and (pointer: coarse)",
+    );
+    const turn = () => lying(side.matches);
+    turn();
+    side.addEventListener("change", turn);
+    return () => side.removeEventListener("change", turn);
+  }, [heading]);
+
+  const range = desk.range ?? { start: 0, end: index.seconds };
+  const strip = stripWindow(range, now);
+  const word = happened(log.entries, now);
+  // Between two things the film shows, the nearest one stands with its time.
+  const near =
+    neighbor(log.entries, now + 2, -1) ?? neighbor(log.entries, now, 1);
+  const opened =
+    stop &&
+    log.entries.find(
+      (entry) => (entry.moment ?? entry.play ?? entry.highlight) === stop,
+    );
+  const live =
+    opened?.name ??
+    word?.name ??
+    (desk.control
+      ? desk.control.control === "player"
+        ? "Your puck"
+        : controlLabels[desk.control.control]
+      : near?.name);
+  const beside =
+    (opened ? replayClock(atEvent(opened)) : word?.detail) ??
+    (!word && !desk.control && near ? replayClock(atEvent(near)) : undefined);
+  const report = !!desk.report && !studying;
+  return (
+    <Frame
+      view={view}
+      heading={heading}
+      room={desk.room}
+      desk={desk}
+      open={open}
+      onKeyDown={press}
+    >
+      <div className="replay-view">
+        <Stage desk={desk} recenter={open === "settings"} />
+        {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
+        <div className="replay-console" role="group" aria-label="Playback">
+          <FilmStrip
+            range={range}
+            now={now}
+            entries={log.entries}
+            passed={desk.passed}
+            seek={desk.go}
+            hold={desk.hold}
+          />
+          <GameLine
+            seconds={index.seconds}
+            spans={desk.windows}
+            log={desk.clockLog}
+            now={now}
+            strip={(strip.end - strip.start) / (index.seconds || 1)}
+            cuts={net?.cuts}
+            sightings={desk.times}
+            of={desk.times?.length ? "sight" : undefined}
+            seek={desk.leave}
+            hold={desk.hold}
+            skip={skip}
+          />
+          <Keys desk={desk} open={open} set={set} playerView={playerView} />
+        </div>
+        {open === "angle" && (
+          <Angles desk={desk} close={() => set(undefined)} />
+        )}
+      </div>
+      <div className="replay-block__body">
+        {open === "settings" && <Knobs desk={desk} playerView={playerView} />}
+        <section
+          className="replay-panel replay-panel--live"
+          aria-label="On the film now"
+        >
+          <p
+            className="replay-word"
+            data-past={(!opened && !word && !desk.control) || undefined}
+            style={
+              {
+                "--n": Math.max(3, live?.length ?? 0),
+              } as React.CSSProperties
+            }
+          >
+            {live}
+          </p>
+          <p className="replay-live__who">{beside}</p>
+        </section>
+        {heading && (
+          <Ways
+            way={way}
+            set={go}
+            off={{
+              question: !study && !stop,
+              line: !charts,
+              heat: !charts,
+              events: !log.entries.length && !log.shifts.length,
+            }}
+          />
+        )}
+        <div className={`replay-panel replay-panel--${panels[way]}`}>
+          {(desk.clip || desk.jersey || (desk.stops && !desk.moment)) && (
+            <div className="replay-stops">
+              {desk.jersey && (
+                <JerseyFrames
+                  frames={desk.jersey}
+                  current={
+                    state.playing || state.loading || state.ended
+                      ? undefined
+                      : now
+                  }
+                  freeze={(time) => {
+                    desk.freeze(time);
+                    desk.inspect({ id: desk.witnessId, time });
+                    desk.image.current?.reset();
+                  }}
+                />
+              )}
+              {desk.stops && !desk.moment && (
+                <ReviewStops
+                  stops={desk.stops}
+                  current={
+                    state.playing || state.loading || state.ended
+                      ? undefined
+                      : now
+                  }
+                  freeze={desk.freeze}
+                />
+              )}
+              {desk.clip && (
+                <button type="button" className="button" onClick={desk.swap}>
+                  {desk.extended ? "Back to the clip" : "Watch in the game"}
+                </button>
+              )}
+            </div>
+          )}
+          {way === "film" && <ClipsList desk={desk} />}
+          {way === "film" && report && desk.report && (
+            <section aria-label="Figures">
+              <Overview
+                report={desk.report}
+                grounded={desk.grounded}
+                comparing={undefined}
+                scope={desk.scope}
+                shift={desk.shift}
+                goals={session?.goals}
+              />
+            </section>
+          )}
+          {way === "question" && stop && <Question desk={desk} />}
+          {(way === "line" || way === "heat") && desk.showPlayer && (
+            <section aria-label={way === "line" ? "Skate line" : "Heat map"}>
+              <IceMap
+                seconds={index.seconds}
+                points={desk.points}
+                scope={desk.range}
+                log={desk.mapLog}
+                paths={desk.paths}
+                showPuck={desk.showTrail && !state.loading && !state.ended}
+                findPuck={desk.findPuck}
+                shirt={desk.shirt}
+                viewer={desk.viewer}
+                hint={desk.skater?.number ?? desk.report?.number}
+                choose={desk.chooseMapJersey}
+                catalog={desk.catalog}
+                loading={desk.loadingJerseys}
+                mode={desk.mode}
+                setMode={(mode) => go(mode === "line" ? "line" : "heat")}
+                now={now}
+                seek={desk.findPosition}
+                pick={(jump) => desk.pick(jump, true)}
+              />
+              {desk.report && (
+                <Overview
+                  report={desk.report}
+                  grounded={desk.grounded}
+                  comparing={desk.shirt ?? desk.picked?.number}
+                  scope={desk.scope}
+                  shift={desk.shift}
+                  goals={session?.goals}
+                />
+              )}
+              {desk.selected !== undefined && !!desk.times?.length && (
+                <Sightings
+                  number={desk.selected}
+                  times={desk.times}
+                  now={now}
+                  jump={(t) =>
+                    desk.selected !== undefined &&
+                    desk.findJersey(desk.selected, t)
+                  }
+                />
+              )}
+            </section>
+          )}
+          {way === "events" && (
+            <section aria-label="Events">
+              <Chapters
+                groups={desk.groups}
+                log={log}
+                scope={desk.scope}
+                filter={desk.eventFilter}
+                onFilterChange={desk.setEventFilter}
+                select={desk.pick}
+                current={desk.current}
+                observations={desk.showPlayer ? desk.observations : undefined}
+                shirt={desk.showPlayer ? desk.shirt : undefined}
+                shift={desk.shift}
+                shiftNumber={desk.skater?.number}
+                watchAll={
+                  desk.sequenceKey ? () => desk.chooseShift(0, true) : undefined
+                }
+                stopAfter={
+                  desk.running ? () => desk.setQueue(undefined) : undefined
+                }
+                choose={desk.chooseShift}
+                watch={desk.watch}
+              />
+            </section>
+          )}
+        </div>
+      </div>
+      {heading && <MiniBar desk={desk} under={desk.box} />}
+    </Frame>
+  );
+}

@@ -1,0 +1,245 @@
+@layer screens {
+  .replay-ask .replay-big {
+    margin-top: 0;
+  }
+  .replay-duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .replay-duo:has(> :last-child[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .replay-duo > .button {
+    min-height: var(--thumb);
+  }
+  .replay-duo__side {
+    width: var(--thumb);
+    padding: 0;
+  }
+  .replay-duo__side svg {
+    --icon-size: 24px;
+  }
+  .replay-more-rows {
+    padding-top: 10px;
+    --rule: color-mix(in srgb, var(--ink) 22%, var(--block));
+  }
+  .replay-more-rows .replay-row small {
+    color: color-mix(in srgb, var(--ink) 74%, var(--block));
+  }
+  .replay-more-rows .replay-btn--wide {
+    margin-top: 10px;
+  }
+  .replay-panel--moment {
+    display: grid;
+    gap: 12px;
+  }
+  .replay-ask {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .replay-ask[hidden] {
+    display: none;
+  }
+  .replay-more {
+    font-weight: 600;
+    order: 2;
+    margin: 0;
+  }
+  .replay-frames,
+  .replay-panel--goalie .hone-moments {
+    --frame: 54px;
+    margin-bottom: 0;
+  }
+  .replay-frames {
+    margin-top: calc(100cqi * var(--tan) * 0.8);
+  }
+  .replay-panel--goalie {
+    display: grid;
+    gap: 12px;
+    padding-top: 10px;
+  }
+  .replay-panel--goalie .replay-big {
+    margin-top: 0;
+  }
+  .replay-panel--goalie .replay-what,
+  .replay-panel--moment .replay-what {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 84%;
+  }
+  .replay-what b {
+    font: inherit;
+  }
+  :is(.replay-ask, .replay-panel--goalie) .button--primary em {
+    margin-left: auto;
+    font-style: normal;
+  }
+  :is(.replay-ask, .replay-panel--goalie) .button--primary {
+    justify-content: flex-start;
+    white-space: nowrap;
+  }
+  @media (max-width: 379px) {
+    .replay-ask .replay-duo {
+      gap: 6px;
+    }
+    .replay-ask .replay-duo .button--primary {
+      padding-inline: 12px;
+      font-size: 1.125rem;
+    }
+  }
+  @media (max-width: 47.99em) and (max-height: 790px) {
+    .replay-panel--goalie {
+      gap: 8px;
+    }
+    .replay-ask {
+      gap: 8px;
+    }
+    .replay-panel--moment {
+      gap: 8px;
+    }
+  }
+  .replay-more b {
+    font-weight: 850;
+  }
+  .replay-shirts {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    min-height: 44px;
+  }
+  .replay-shirts b {
+    flex: 1;
+    font-weight: 700;
+  }
+  .replay-shirts button {
+    min-height: 44px;
+    padding: 0 12px;
+    font: 800 1.0625rem / 1 var(--heading);
+    font-stretch: 80%;
+    font-variant-numeric: tabular-nums;
+    outline-offset: -3px;
+  }
+  .replay-shirts button:last-child:not([aria-pressed="true"]) {
+    margin-right: -12px;
+  }
+  .replay-shirts button[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--block);
+    --focus: var(--block);
+  }
+  .replay-steps[hidden] {
+    display: none;
+  }
+  .replay-often {
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    font-weight: 650;
+    color: inherit;
+    border-block: 1px solid color-mix(in srgb, var(--ink) 22%, var(--block));
+    --icon-size: 18px;
+  }
+  .replay-often b {
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 70%;
+  }
+  .replay-often svg {
+    margin-left: auto;
+  }
+  .replay-step__n {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    font: 900 1.125rem / 1 var(--heading);
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .replay-step[aria-current="true"] .replay-step__n {
+    background: var(--film);
+    color: var(--hone);
+    box-shadow: none;
+  }
+  .replay-steps {
+    --rule: color-mix(in srgb, var(--ink) 22%, var(--block));
+  }
+  .replay-steps .replay-row em {
+    color: inherit;
+  }
+  .replay-steps .replay-row small {
+    color: color-mix(in srgb, var(--ink) 80%, var(--block));
+  }
+  .replay[data-full]:is([data-view="moment"], [data-view="answer"]):not(
+      [data-set],
+      [data-playing]
+    )
+    .replay-panel--moment {
+    visibility: visible;
+    position: fixed;
+    z-index: 32;
+    inset: auto 0 calc(var(--under) + var(--safe-bottom)) auto;
+    width: min(100%, 420px);
+    max-height: calc(100dvh - var(--under) - 20px);
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 40px 20px 18px;
+    overflow-y: auto;
+    background: var(--block);
+    clip-path: none;
+  }
+  @media (orientation: portrait) {
+    .replay[data-full] .replay-panel--moment {
+      width: 100%;
+      max-height: 46dvh;
+      height: 46dvh;
+      padding-top: 24px;
+    }
+  }
+  @media (min-width: 48em) {
+    .replay-panel:is(.replay-panel--goalie, .replay-panel--moment) {
+      padding-top: 14px;
+    }
+    .replay-frames,
+    .replay-panel--goalie .hone-moments {
+      --frame: 92px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .replay-panel--moment {
+      align-content: start;
+      gap: 22px;
+    }
+    .replay
+      .replay-panel:is(.replay-panel--moment, .replay-panel--goalie):not(
+        .replay-panel--live
+      ) {
+      padding-top: max(186px, 46px + 7.6rem);
+    }
+    .replay-panel--moment .hone-moments {
+      align-self: start;
+    }
+    .replay-panel--moment .replay-ask {
+      gap: 22px;
+    }
+    .replay-panel--goalie {
+      align-content: start;
+      gap: 18px;
+    }
+  }
+  @media (max-width: 47.99em) {
+    .replay-panel--goalie {
+      padding-top: 0;
+    }
+    .replay-panel:is(.replay-panel--goalie, .replay-panel--moment) {
+      padding-top: 6px;
+    }
+  }
+  .replay-panel--goalie {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

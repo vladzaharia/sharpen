@@ -1,0 +1,167 @@
+import { LocateFixed, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { InFlight } from "../../../../packages/ui/src";
+import { printLabel } from "../../../../src/team/coaching/replay-print";
+import { ReplaySurface } from "./surface";
+import type { Desk } from "./use-desk";
+
+const rest = 3000;
+
+/** The picture and the little that may stand on it. Nothing does while it
+ * plays, until somebody asks: a first tap wakes the glass, a second plays. */
+export function Stage({
+  desk,
+  recenter,
+}: {
+  desk: Desk;
+  /** With the settings open a press only says where to look. */
+  recenter: boolean;
+}) {
+  const { state, net, image, index, view, fixed, own, following, searching } =
+    desk;
+  const [awake, wake] = useState(false);
+  const picked = useRef(false);
+  useEffect(() => {
+    if (!awake || !state.playing) return;
+    const sleep = setTimeout(() => wake(false), rest);
+    return () => clearTimeout(sleep);
+  }, [awake, state.playing]);
+  const follows = following && !net?.netOnly && view === "auto";
+  return (
+    <div
+      className="replay-stage"
+      ref={desk.box}
+      data-angle={
+        net?.movie ? (net.selected === "both" ? "both" : "net") : undefined
+      }
+      data-whole={view !== "auto" || undefined}
+      data-awake={awake || !state.playing || undefined}
+      onPointerMove={(event) => {
+        if (event.pointerType === "mouse" && !awake) wake(true);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") wake(false);
+      }}
+    >
+      {/* The keyboard has its own button on the picture. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: see above */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: see above */}
+      <div
+        className="replay-film"
+        ref={desk.picture}
+        hidden={net?.netOnly || undefined}
+        onClick={(event) => {
+          const { pointerType } = event.nativeEvent as PointerEvent;
+          if (picked.current) {
+            picked.current = false;
+            return;
+          }
+          if (recenter || state.loading) return;
+          if (pointerType === "touch" && !awake) return wake(true);
+          desk.toggle();
+        }}
+      >
+        <ReplaySurface
+          ref={image}
+          lens={index.lens}
+          pano={fixed || view === "pano"}
+          overlay={desk.overlay}
+          skateLine={desk.line && desk.overlay}
+          opening={desk.opening}
+          puckPaths={desk.paths}
+          showPuck={desk.showTrail}
+          puckFocus={desk.puck ? desk.puckFocus : undefined}
+          onManualChange={desk.aim}
+          onFollowChange={desk.follow}
+          onSearching={desk.search}
+          onViewChange={desk.paused ? desk.angle : undefined}
+          onJerseys={own ? desk.setJerseys : undefined}
+          onJerseyPick={
+            own
+              ? (...pick) => {
+                  picked.current = true;
+                  desk.pickJersey(...pick);
+                }
+              : undefined
+          }
+          focus={desk.step ?? desk.witness}
+        />
+      </div>
+      {net?.movie}
+      {net?.unavailable && (
+        <div className="replay-wait" role="alert">
+          <p>Goalie clip unavailable</p>
+          <button type="button" className="button" onClick={net.retry}>
+            Try again
+          </button>
+        </div>
+      )}
+      {state.loading &&
+        !net?.unavailable &&
+        (!net?.netOnly || state.playing) && (
+          <div className="replay-wait">
+            <InFlight>Loading video</InFlight>
+          </div>
+        )}
+      <div className="replay-glass">
+        <button
+          type="button"
+          className="replay-pane"
+          aria-label={state.playing ? "Pause the picture" : "Play the picture"}
+          aria-keyshortcuts="Space K J L , . A M S F + - 0"
+          onClick={desk.toggle}
+        />
+        {!!desk.session && <Score desk={desk} />}
+        <div className="replay-foot">
+          <p className="replay-looking" role="status">
+            {follows && searching !== undefined && (
+              <>
+                <Search aria-hidden />
+                {searching === null
+                  ? "Player out of view"
+                  : `Looking for ${printLabel(searching)}`}
+              </>
+            )}
+          </p>
+          <button
+            type="button"
+            className="replay-unfollow replay-face"
+            hidden={!follows}
+            onClick={() => image.current?.reset()}
+          >
+            <X aria-hidden />
+            Stop following
+          </button>
+          <button
+            type="button"
+            className="replay-backto"
+            aria-label="Center the picture"
+            title="Center the picture"
+            hidden={!desk.manual || follows || desk.lockedCamera}
+            onClick={() => image.current?.reset()}
+          >
+            <LocateFixed aria-hidden />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Score({ desk: { session, state } }: { desk: Desk }) {
+  if (!session?.goals.length) return null;
+  const before = session.goals.filter(
+    (goal) => (goal.watchAt ?? goal.at) <= state.seconds,
+  );
+  const us = before.filter((goal) => goal.forTeam).length;
+  return (
+    <p className="replay-bug replay-face">
+      <span className="replay-bug__side" data-us>
+        <small>Us</small> <b>{us}</b>
+      </span>
+      <span className="replay-bug__side" data-them>
+        <small>{session.opponent}</small> <b>{before.length - us}</b>
+      </span>
+    </p>
+  );
+}
