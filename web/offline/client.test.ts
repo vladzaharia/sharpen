@@ -11,6 +11,7 @@ import {
 import { ApiError, profileQuery, request, serversQuery } from "../client";
 import { REMOUNT } from "../query-client";
 import { fill, type Get } from "./fill";
+import { createPerson } from "./person";
 import { testPhone } from "./test-phone";
 
 vi.hoisted(() => {
@@ -1513,4 +1514,60 @@ it("an error of ours is told apart from any other", async () => {
   for (const status of [403, 404])
     expect(app.offline.isLost(denial(status))).toBe(false);
   expect(app.offline.isLost(new TypeError("Failed to fetch"))).toBe(false);
+});
+
+describe("what else is on the phone", () => {
+  it("a read that keeps nothing is enough to notice another session", async () => {
+    const app = await open();
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    await app.client.fetchQuery({ queryKey: ["plain"], queryFn: () => 1 });
+    await tick(REMOUNT);
+    expect(drawn(app.profile).data?.profile.discord_id).toBe(LEE);
+    app.close();
+  });
+
+  it("whose changes wait stays noted when an earlier person is forgotten", () => {
+    const notes = new Map<string, string>();
+    const person = createPerson({
+      notes: () => ({
+        getItem: (name) => notes.get(name) ?? null,
+        setItem: (name, value) => void notes.set(name, value),
+        removeItem: (name) => void notes.delete(name),
+      }),
+      marker: () => "marker-of-b",
+      now: () => Date.now(),
+    });
+    person.confirm(KIM, "marker-of-a");
+    const earlier = person.sender();
+    person.confirm(LEE, "marker-of-b");
+    person.forgetSender(earlier);
+    person.forget();
+    expect(person.isOther(KIM)).toBe(true);
+  });
+
+  it("an answer that ended and is on no page goes on the way back", async () => {
+    const app = await open();
+    app.close();
+    app.client.clear();
+    expect(keys()).toContainEqual([ICE, "player", "game", "g1"]);
+    vi.setSystemTime(START + 2 * DAY);
+    phone.returned();
+    await tick(1);
+    expect(keys()).not.toContainEqual([ICE, "player", "game", "g1"]);
+  });
+
+  it("an answer written while another tab signed out does not stay", async () => {
+    const other = phone.tab();
+    const app = await open(phone.tab(), ICE, false);
+    phone.onPut = () => {
+      phone.onPut = () => undefined;
+      return other.offline.signedOut();
+    };
+    const stop = look(app.tab, gameQuery(ICE, "g1")).subscribe(() => {});
+    await tick(1);
+    expect(phone.records()).toEqual([]);
+    stop();
+    app.close();
+  });
 });

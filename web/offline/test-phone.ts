@@ -27,6 +27,8 @@ export function testPhone() {
     removed: [] as string[],
     /** What clearing the queue waits for. */
     emptied: Promise.resolve(),
+    /** Runs before an answer is written; it may take its time. */
+    onPut: (): unknown => undefined,
     /** Runs while the phone app clears; it may take its time. */
     onDevice: (): unknown => undefined,
     /** Set while an earlier clear never reached the phone app: how it is sent again. */
@@ -59,8 +61,10 @@ export function testPhone() {
           };
           return {
             get: async (key) => structuredClone(open().get(key)),
-            put: async (record) =>
-              void open().set(record.key, structuredClone(record)),
+            put: async (record) => {
+              await phone.onPut();
+              open().set(record.key, structuredClone(record));
+            },
             drop: async (gone) => {
               const shelf = open();
               for (const [key, record] of shelf)
