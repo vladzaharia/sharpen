@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
+import { useWorkspace } from "../../workspace";
 import { OldPage } from "../frame";
 import type { GameBack } from "../shell";
 import type { Today } from "./ops";
@@ -14,10 +15,11 @@ export function RallyPage({
   team?: Today["teams"][number];
   back?: GameBack;
 }) {
+  const { guild: guildId } = useWorkspace();
   return (
     <OldPage
       {...page}
-      team={team}
+      team={team && { ...team, guildId }}
       className={`rally-page ${className}`}
       back={
         back &&

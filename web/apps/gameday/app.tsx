@@ -5,10 +5,10 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
-import { appsQuery, embedded } from "../../client";
+import { ApiError, appsQuery, embedded } from "../../client";
 import type { Search } from "../../router";
 import { serverNowMs } from "../../server-clock";
 import { useTourTeam } from "../../tour/context";
@@ -17,7 +17,7 @@ import { AppFrame, PageTells, usePageFacts } from "../frame";
 import { calendarLink } from "./calendar-search";
 import { useToday } from "./data";
 import type { Today } from "./ops";
-import { rallyBar, rallyPlaces } from "./places";
+import { rallyBar, rallyPlaces, standingTeam } from "./places";
 import { RallyAccount } from "./team";
 import { RallyTells, type RallyTold } from "./tells";
 
@@ -33,12 +33,15 @@ export function RallyFrame() {
     () => (next: Partial<RallyTold>) =>
       setTold((known) => ({ ...known, ...next })),
   );
-  const team = facts.team as Today["teams"][number] | undefined;
+  const team = facts.team as
+    | (Today["teams"][number] & { guildId: string })
+    | undefined;
+  const last = useRef<typeof team>(undefined);
   const loading = !!facts.teamLoading;
   useTourTeam(team?.id);
   // A disabled query can still hold the roster from before a game refusal. Only a game asks here;
   // the other pages read the list themselves.
-  const list = useToday(guild, Boolean(gameId && team));
+  const list = useToday(guild, Boolean(gameId && (team || last.current)));
   const roster = !gameId || team ? list.data : undefined;
   const apps = useQuery({ ...appsQuery(), enabled: false });
   const identity =
@@ -48,8 +51,20 @@ export function RallyFrame() {
           ?.servers.find((item) => item.guildId === guild)?.identity
       : undefined;
 
+  const known = standingTeam(last.current, {
+    guild,
+    team,
+    teams: list.data?.teams,
+    refused:
+      list.error instanceof ApiError && [401, 403].includes(list.error.status),
+  });
+  last.current = known;
+  const day = known ? list.data : undefined;
+
   // Discord's own parameters stay with every link inside its window.
-  const kept = JSON.stringify(scopedSearch(current, guild, { team: team?.id }));
+  const kept = JSON.stringify(
+    scopedSearch(current, guild, { team: known?.id }),
+  );
   const link = useMemo(() => {
     const own = JSON.parse(kept) as Search;
     return (path: string, values: Search = {}) =>
@@ -57,14 +72,14 @@ export function RallyFrame() {
   }, [kept, router]);
   const calendar = JSON.stringify(
     view === "calendar" || current.origin === "schedule"
-      ? calendarLink(current, guild, team?.id).search
+      ? calendarLink(current, guild, known?.id).search
       : {},
   );
-  const now = serverNowMs(roster?.serverClock) / 1000;
-  const next = roster?.games
+  const now = serverNowMs(day?.serverClock) / 1000;
+  const next = day?.games
     .filter(
       (game) =>
-        game.teamId === team?.id &&
+        game.teamId === known?.id &&
         game.status === "scheduled" &&
         game.startsAt >= now,
     )
@@ -76,17 +91,17 @@ export function RallyFrame() {
     new Intl.DateTimeFormat("en-US", {
       weekday: "short",
       day: "numeric",
-      timeZone: roster?.timeZone,
+      timeZone: day?.timeZone,
     }).format(lineup.startsAt * 1000);
-  const coaching = team?.coaching !== false;
-  const level = levelOf(team);
+  const coaching = known?.coaching !== false;
+  const level = levelOf(known);
   const { counts } = told;
   const entries = useMemo(
     () =>
       rallyPlaces(
         {
           link,
-          team: team?.id,
+          team: known?.id,
           coaching,
           counts,
           calendar: JSON.parse(calendar) as Search,
@@ -94,7 +109,7 @@ export function RallyFrame() {
         },
         level,
       ),
-    [link, team?.id, coaching, counts, calendar, lineupId, when, level],
+    [link, known?.id, coaching, counts, calendar, lineupId, when, level],
   );
   const bar = useMemo(
     () => rallyBar(link("/apps/gameday"), entries),

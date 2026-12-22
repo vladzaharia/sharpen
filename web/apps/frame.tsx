@@ -43,7 +43,7 @@ const NOBODY: Job[] = [];
 /** What a page tells the frame it stands in. */
 type PageFacts = {
   /** The team of the page, for the header. */
-  team?: HeaderTeam & { id?: string };
+  team?: HeaderTeam & { id?: string; guildId?: string };
   /** The choice of teams in My account, when the page has its own. */
   teamPicker?: TeamPicker;
   /** The team whose colors it takes. Null for none, missing for the one in the header. */
