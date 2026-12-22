@@ -65,13 +65,13 @@ export function IceBeside({
   const times = planned ? (
     <CalendarTrip session={session} />
   ) : (
-    <dl className="calendar-ice-day__times">
+    <dl className="calendar-ice-beside__times">
       {[
         ["Leave", trip?.leave] as const,
         ["Ice time", startsAt] as const,
         trip
-              ? (["Home", trip.back] as const)
-              : (["Until", session.endsAt] as const),
+          ? (["Home", trip.back] as const)
+          : (["Until", session.endsAt] as const),
       ].map(
         ([label, at]) =>
           typeof at === "number" && (
@@ -245,7 +245,7 @@ function Skates({
             !mine &&
             due && (
               <span
-                className="calendar-ice-day__due"
+                className="calendar-ice-beside__due"
                 data-soon={soon || undefined}
               >
                 {due}
@@ -270,7 +270,7 @@ function Training({ session, ended }: { session: IceSession; ended: boolean }) {
     !staff && me?.registered && me.personId ? me.teams[0] : undefined;
   const link = <TrainingLink session={session} ended={ended} />;
   if (ended || !team)
-    return <div className="calendar-ice-day__training">{link}</div>;
+    return <div className="calendar-ice-beside__training">{link}</div>;
   return (
     <Group name="Take a drill">
       <Suspense>

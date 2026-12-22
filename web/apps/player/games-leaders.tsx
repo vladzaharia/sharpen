@@ -130,8 +130,8 @@ export function Leaders({
     return (
       <>
         <Styles href={styles} />
-        <div className="player-leaders__top" {...paintProps("snow")}>
-          <div className="player-leaders__none">
+        <div className="stride-leaders__top" {...paintProps("snow")}>
+          <div className="stride-leaders__none">
             <Poster as="h2" lines={LEADERS_EMPTY.split(/ (?=\S+$)/)} />
           </div>
         </div>
@@ -142,21 +142,21 @@ export function Leaders({
     <>
       <Styles href={styles} />
       {(!data || top) && (
-        <div className="player-leaders__top" {...paintProps("snow")}>
+        <div className="stride-leaders__top" {...paintProps("snow")}>
           <Slab
-            className="player-leaders__by"
+            className="stride-leaders__by"
             label="Leaders by"
             options={STATS.map(({ value, label }) => ({ value, label }))}
             value={by}
             onChange={setBy}
           />
           <div
-            className="player-leaders__art"
+            className="stride-leaders__art"
             data-loading={!data || undefined}
           >
             {top && stat && (
               <>
-                <p key={by} className="player-leaders__figure">
+                <p key={by} className="stride-leaders__figure">
                   <span className="sr-only">
                     {top.mine ? "You" : top.name},{" "}
                   </span>
@@ -168,7 +168,7 @@ export function Leaders({
                 {best > 0 && (
                   <Sweater
                     key={top.personId}
-                    className="player-leaders__sweater"
+                    className="stride-leaders__sweater"
                     number={top.numeral ?? ""}
                     name={firstName(top.name)}
                     colors={colors}
@@ -185,7 +185,7 @@ export function Leaders({
         </div>
       )}
       {rows.length > 0 && (
-        <div className="player-leaders__skaters">
+        <div className="stride-leaders__skaters">
           <table>
             <thead>
               <tr>

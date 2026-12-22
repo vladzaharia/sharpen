@@ -123,7 +123,7 @@ export function IceDay({
         lede={expired ?? (going ? `${day}, ${going}` : day)}
         lines={[expired ? day : time.time]}
         width={expired ? 1 : 0.6}
-        cap={found && !expired ? 0.155 : undefined}
+        cap={found && !expired ? 0.125 : undefined}
         aside={
           expired ? undefined : (
             <>
@@ -174,7 +174,7 @@ export function IceDay({
         )}
         {!expired && (
           <div
-            className="calendar-ice-day__answer"
+            className="calendar-ice-beside__answer"
             data-tour={guide ? "player-ice-going" : undefined}
           >
             {kind === "drop-in" && roles.some(available) ? (

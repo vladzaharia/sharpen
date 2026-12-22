@@ -33,11 +33,14 @@ export default function IceDrills({
   }, [data, goalie]);
   if (!isPending && !drills.length) return null;
   return (
-    <ul className="calendar-ice-day__drills" aria-busy={isPending || undefined}>
+    <ul
+      className="calendar-ice-beside__drills"
+      aria-busy={isPending || undefined}
+    >
       {drills.map(({ i, x }) => (
         <li key={i}>
           <HoneLink className="" team={team} section={i} detail={setupCode(x)}>
-            <span className="calendar-ice-day__ice">
+            <span className="calendar-ice-beside__ice">
               <DrillPreview x={x} />
             </span>
             <b>{x.title}</b>

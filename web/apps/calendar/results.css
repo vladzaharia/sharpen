@@ -25,8 +25,7 @@
   }
   /* Black in the field, with the accent on what is chosen. */
   .calendar-results__hero:is([data-record], [data-leaders])
-    .calendar-results__hero-slab,
-  .player-leaders__by {
+    .calendar-results__hero-slab {
     --off: var(--ground);
     --off-ink: var(--snow);
     --on: var(--accent);

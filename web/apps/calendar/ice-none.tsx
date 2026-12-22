@@ -44,7 +44,7 @@ export function NoIce({
         shut={{ name }}
         opened={{ sign: <Compass aria-hidden />, name }}
       >
-        <Poster lines={lines} cap={sheet === "drawn" ? 0.24 : 0.2} />
+        <Poster lines={lines} cap={0.2} />
         {sheet && <Sheet missing={sheet === "missing"} />}
         <Foot className="calendar-schedule__foot">{children}</Foot>
       </Block>

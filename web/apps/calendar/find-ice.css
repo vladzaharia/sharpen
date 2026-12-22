@@ -262,6 +262,12 @@
     stroke-width: 1.4;
     stroke-dasharray: 5 4;
   }
+  /* Under the week the time is smaller, so its answers stay above the bar. */
+  @media (max-width: 767px) {
+    .calendar-find-ice .ui-poster[data-capped] {
+      --tall: 0.105;
+    }
+  }
   @media (max-width: 767px) and (max-height: 780px) {
     .calendar-find-ice__board {
       --row: 22px;
@@ -287,6 +293,13 @@
     .calendar-find-ice__skate svg {
       inline-size: 22px;
       block-size: 22px;
+    }
+  }
+  /* The ice runs on under the slab's slanted edge. */
+  @media (min-width: 1100px) {
+    .calendar-find-ice__sheet {
+      margin-inline-end: calc(var(--pad) * -1 - 80px);
+      padding-inline-end: calc(var(--pad) + 80px);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
