@@ -1,0 +1,109 @@
+@layer screens {
+  /* The answers stay black on snow and frost in every theme. */
+  .calendar-ice-day__answer .ui-slab[data-answer] {
+    --slab: var(--black);
+    --slab-ink: var(--white);
+  }
+  .calendar-ice-day__times {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 4px 0 6px;
+  }
+  .calendar-ice-day__times dt {
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.3 var(--body);
+  }
+  .calendar-ice-day__times dd {
+    margin: 0;
+    font: 850 1.625rem / 1.1 var(--heading);
+    font-stretch: 74%;
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-ice-day__times > :last-child:not(:first-child) {
+    text-align: end;
+  }
+  .calendar-ice-day__due {
+    color: var(--muted);
+    font: 650 var(--t-small) / 1.2 var(--body);
+  }
+  .calendar-ice-day__due[data-soon] {
+    color: var(--warning);
+  }
+  .calendar-ice-day__training {
+    margin-block-start: 20px;
+  }
+  .calendar-ice-day__drills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    min-block-size: 132px;
+    margin: 14px 0 10px;
+    padding: 0;
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .calendar-ice-day__drills a {
+    display: grid;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .calendar-ice-day__ice {
+    position: relative;
+    display: block;
+    block-size: 84px;
+    overflow: hidden;
+    background: var(--sheet, #e9f1f7);
+  }
+  .calendar-ice-day__ice > svg {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    inline-size: 170%;
+    block-size: auto;
+    max-inline-size: none;
+    translate: -50% -50%;
+    transition: scale 240ms var(--ease);
+  }
+  .calendar-ice-day__drills b {
+    margin-block-start: 4px;
+    font: 800 var(--t-body) / 1.1 var(--heading);
+    font-stretch: 78%;
+  }
+  .calendar-ice-day__drills small {
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--body);
+  }
+  @media (hover: hover) {
+    .calendar-ice-day__drills a:hover b {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .calendar-ice-day__drills a:hover svg {
+      scale: 1.05;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .calendar-ice-day__drills li {
+      animation: calendar-ice-drill 320ms ease-out backwards;
+    }
+    .calendar-ice-day__drills li:nth-child(2) {
+      animation-delay: 60ms;
+    }
+    .calendar-ice-day__drills li:nth-child(3) {
+      animation-delay: 120ms;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .calendar-ice-day__ice > svg {
+      transition: none;
+    }
+  }
+}
+@keyframes calendar-ice-drill {
+  from {
+    opacity: 0;
+    translate: 18px 0;
+  }
+}

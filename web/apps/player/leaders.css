@@ -1,0 +1,212 @@
+@layer screens {
+  .player-leaders__top {
+    --cut-rise: calc(100cqi * var(--tan));
+    position: relative;
+    margin-block-start: -1px;
+    padding: 0 var(--pad-r) var(--cut-rise) var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut-rise)), 0 100%);
+  }
+  .player-leaders__none {
+    padding-block: 36px 40px;
+  }
+
+  .player-leaders__art {
+    position: relative;
+    block-size: min(62cqi, 31dvh);
+    min-block-size: 190px;
+    margin-block-start: 12px;
+    container-type: size;
+  }
+  .player-leaders__figure {
+    margin: 0;
+  }
+  .player-leaders__figure > :not(.sr-only) {
+    position: absolute;
+    z-index: 1;
+    inset-inline-start: 0;
+    font: 900 1rem / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    white-space: nowrap;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .player-leaders__figure > b:not(.sr-only) {
+    inset-block-end: 27%;
+    margin-inline-start: -0.02em;
+    font-size: min(56cqi, 88cqh);
+  }
+  .player-leaders__figure > span:not(.sr-only) {
+    inset-block-end: 1%;
+    padding-block-end: 0.13em;
+    font-size: min(16cqi, 24cqh);
+  }
+  .player-leaders__sweater {
+    position: absolute;
+    inset-block-end: -4cqh;
+    inset-inline-end: 0;
+    inline-size: min(50cqi, 100cqh);
+  }
+  .player-leaders__art[data-loading]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 28%;
+    inline-size: 40cqi;
+    block-size: 60%;
+    background: var(--ink);
+    opacity: 0.12;
+    transform: skewY(var(--cut));
+  }
+
+  .player-leaders__skaters {
+    padding-block-end: 8px;
+  }
+  .player-leaders__skaters > button {
+    inline-size: calc(100% - var(--pad) - var(--pad-r));
+    margin: 12px var(--pad-r) 0 var(--pad);
+  }
+  .player-leaders__skaters table {
+    display: grid;
+    gap: 4px;
+    inline-size: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  .player-leaders__skaters :is(thead, tbody) {
+    display: grid;
+    gap: 4px;
+  }
+  .player-leaders__skaters tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(4, 2.55rem);
+    align-items: center;
+    padding-inline: var(--pad) var(--pad-r);
+    border: 0;
+  }
+  .player-leaders__skaters :is(th, td) {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 650 var(--t-body) / 1.2 var(--body);
+    text-align: end;
+  }
+  .player-leaders__skaters th:first-child {
+    color: var(--snow);
+    text-align: start;
+  }
+  .player-leaders__skaters thead th {
+    padding-block: 10px;
+    font: 700 var(--t-small) / 1 var(--body);
+  }
+  .player-leaders__skaters thead h2 {
+    margin: 0;
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .player-leaders__skaters [data-by] {
+    color: var(--snow);
+  }
+  .player-leaders__skaters td[data-by] {
+    font: 900 1.5rem / 1 var(--heading);
+    font-stretch: 70%;
+  }
+
+  /* The row's bar is as long as its share of the best. */
+  .player-leaders__skaters tbody tr {
+    min-block-size: 50px;
+    isolation: isolate;
+  }
+  .player-leaders__skaters tbody tr > th::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: calc(100% * var(--v));
+    min-inline-size: calc(var(--pad) + 42px);
+    background: color-mix(in srgb, var(--snow) 13%, var(--ground));
+    clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+  }
+  .player-leaders__skaters tbody a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 50px;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: none;
+  }
+  .player-leaders__skaters tbody a > :last-child {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .player-leaders__skaters tr[data-mine] > th::before {
+    background: color-mix(in srgb, var(--accent) 38%, var(--ground));
+  }
+  .player-leaders__skaters tr[data-first] > th::before {
+    background: var(--snow);
+  }
+  .player-leaders__skaters tr[data-first] > :is(th, td) {
+    color: var(--ground);
+  }
+  .player-leaders__skaters tr[data-first][data-mine] > th::before {
+    background: var(--accent);
+  }
+  .player-leaders__skaters tr[data-first][data-mine] > :is(th, td) {
+    color: var(--on-accent);
+  }
+  @media (hover: hover) {
+    .player-leaders__skaters tbody a:hover > :last-child {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  @media (min-width: 68.75em) {
+    .player-leaders__skaters tr {
+      grid-template-columns: minmax(0, 1fr) repeat(4, 3.5rem);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .player-leaders__sweater {
+      animation: player-leaders-up 480ms var(--ease) backwards;
+    }
+    .player-leaders__figure > :not(.sr-only) {
+      animation: player-leaders-in 260ms var(--ease) backwards;
+    }
+    .player-leaders__skaters tbody tr > th::before {
+      animation: player-leaders-bar 380ms var(--ease) backwards;
+      transition: inline-size 380ms var(--ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .player-leaders__skaters tbody tr > th::before {
+      display: none;
+    }
+    .player-leaders__skaters tr > :is(th, td) {
+      color: CanvasText;
+    }
+  }
+}
+@keyframes player-leaders-up {
+  from {
+    translate: 0 40%;
+    opacity: 0;
+  }
+}
+@keyframes player-leaders-in {
+  from {
+    translate: -24px 0;
+    opacity: 0;
+  }
+}
+@keyframes player-leaders-bar {
+  from {
+    inline-size: 0;
+  }
+}

@@ -29,7 +29,7 @@ import { type BoardDay, IceBoard, type Mark } from "./ice-board-view";
 import { IceDay, iceLook, signOf } from "./ice-day";
 import { IceHoursTask } from "./ice-hours";
 import { iceCoverage, iceLabels, iceVenue } from "./ice-listings";
-import { IceShut, NoIce } from "./ice-none";
+import { IceShut, NextDays, NoIce } from "./ice-none";
 import { IceRefine } from "./ice-refine";
 import { type Source, useIceSearch } from "./ice-search";
 import { IceGap } from "./ice-trouble";
@@ -262,6 +262,7 @@ export function FindIcePage({
         })
       : null;
   const shut = ice?.status === "off" || ice?.status === "unconfigured";
+  const empty = shut || failed || (!found.pending && !visible.length);
   const head = (
     <header className="calendar-schedule__head calendar-find-ice__head">
       <div className="calendar-find-ice__title">
@@ -436,6 +437,7 @@ export function FindIcePage({
           </div>
         </>
       )}
+      {empty && <NextDays plans={plans} now={now} zone={zone} />}
       {task === "hours" && (
         <IceHoursTask
           hours={hours}

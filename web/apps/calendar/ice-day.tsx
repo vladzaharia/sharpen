@@ -15,41 +15,31 @@ import {
   Button,
   Choice,
   Climb,
-  Clock,
   Facts,
   Failure,
   Foot,
-  Group,
-  ListRow,
   Poster,
-  RowList,
 } from "../../../packages/ui/src";
 import { colors } from "../../../packages/ui/src/tokens";
-import { IM_GOING, iceRoomHeading, POSTED_BY_RINK } from "../../../src/copy";
+import { IM_GOING } from "../../../src/copy";
 import { eventVenue, RinkPlace } from "../../rinks/event";
 import type { ServerClock } from "../../server-clock";
 import { DetailsPlace } from "../../shell/place";
-import { Touches } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
-import { CalendarTrip } from "../device/calendar-trip";
 import type { IceSession } from "../player/api";
 import { DirectionsAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
 import { clock } from "../player/shared";
 import { useIceTrip } from "../player/trip";
+import { IceBeside } from "./ice-beside";
+import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
-import {
-  iceClock,
-  iceCount,
-  iceLabels,
-  iceRole,
-  iceVenue,
-} from "./ice-listings";
+import { iceClock, iceLabels, iceRole, iceVenue } from "./ice-listings";
 import type { DayLook } from "./model";
 import { CalendarEntry } from "./row";
 import { GoalNet, Stick } from "./signs";
-import { TrainingLink } from "./training";
 
 export const signOf = ({ kind }: IceSession, size: number) =>
   kind === "drop-in" ? <GoalNet size={size} /> : <Stick size={size} />;
@@ -114,11 +104,8 @@ export function IceDay({
   );
   const { kind, source, startsAt, mine, spots, gear } = session;
   const venue = iceVenue(session);
-  const { visitor, rink } = iceClock(session, timeZone);
+  const { visitor } = iceClock(session, timeZone);
   const { title, subtitle } = iceLabels(session);
-  const checkIn = session.lockerRooms
-    ? `${session.lockerRooms} · ${POSTED_BY_RINK}`
-    : expired !== "Ended" && eventVenue(venue)?.checkIn;
   const day = dayWord(startsAt, now, timeZone);
   const time = timeParts(startsAt, timeZone);
   const planned = useIceTrip(session);
@@ -126,7 +113,6 @@ export function IceDay({
   const going =
     mine &&
     (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");
-  const zone = source?.timeZone;
   const place = [venue.rink, venue.surface].filter(Boolean).join(" ");
   const roles = choices.flatMap((choice) =>
     choice === "going" ? [] : [choice],
@@ -137,6 +123,7 @@ export function IceDay({
         lede={expired ?? (going ? `${day}, ${going}` : day)}
         lines={[expired ? day : time.time]}
         width={expired ? 1 : 0.6}
+        cap={found && !expired ? 0.155 : undefined}
         aside={
           expired ? undefined : (
             <>
@@ -172,7 +159,7 @@ export function IceDay({
           },
           ...(subtitle ? [{ icon: Info, text: subtitle }] : []),
           ...(session.goingCount > 0
-            ? [{ icon: Users, text: iceCount(session) }]
+            ? [{ icon: Users, text: `${session.goingCount} going` }]
             : []),
           ...(gear ? [{ icon: Shirt, text: gear }] : []),
           ...(visitor ? [{ icon: Info, text: visitor }] : []),
@@ -186,7 +173,10 @@ export function IceDay({
           />
         )}
         {!expired && (
-          <div data-tour={guide ? "player-ice-going" : undefined}>
+          <div
+            className="calendar-ice-day__answer"
+            data-tour={guide ? "player-ice-going" : undefined}
+          >
             {kind === "drop-in" && roles.some(available) ? (
               <Choice<"skater" | "goalie">
                 answer
@@ -244,30 +234,15 @@ export function IceDay({
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Touches
-        of={`ice-${session.key}`}
-        title={title}
-        paint="black"
-        fact={<Clock {...timeParts(startsAt, timeZone)} />}
-      >
-        {!expired && !offline && <CalendarTrip session={session} />}
-        {(checkIn || (source && rink && zone !== timeZone)) && (
-          <Group name="At the rink">
-            <RowList label="At the rink" cells={{ fact: true }}>
-              {checkIn && (
-                <ListRow
-                  name={iceRoomHeading(session.lockerRooms)}
-                  meta={checkIn}
-                />
-              )}
-              {source && rink && <ListRow name={source.areaName} fact={rink} />}
-            </RowList>
-          </Group>
-        )}
-        {!offline && (
-          <TrainingLink session={session} ended={expired === "Ended"} />
-        )}
-      </Touches>
+      <Styles href={beside} />
+      <IceBeside
+        session={session}
+        now={now}
+        timeZone={timeZone}
+        trip={trip}
+        over={expired ?? undefined}
+        offline={offline}
+      />
     </>
   );
 }

@@ -1,194 +1,252 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  Button,
+  Group,
+  ListRow,
+  Plate,
+  Poster,
+  RowList,
+} from "../../../packages/ui/src";
+import { paintProps } from "../../../packages/ui/src/paint";
+import { Slab } from "../../../packages/ui/src/slab";
+import { Sweater } from "../../../packages/ui/src/sweater";
 import {
   LEADERS_EMPTY,
   LEADERS_GOALIES,
   LEADERS_SKATERS,
 } from "../../../src/copy";
-import { JerseyDisc } from "../../brand";
 import { playerPaths } from "../../routes";
-import { Button, Empty, Panel } from "../../ui";
+import { useFrame } from "../../shell/frame";
+import { Touches } from "../../shell/side";
+import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
-import type { PlayerGames } from "./api";
-import { playerSearch, plural } from "./shared";
+import { meQuery, type PlayerGames } from "./api";
+import styles from "./leaders.css?url";
+import { type LeaderStat, leaderRows } from "./leaders-rows";
+import { PlayerLoading, playerSearch, plural } from "./shared";
 
-const SHOWN = 5;
+type Lines = NonNullable<PlayerGames["leaders"]>;
+type Goalie = Lines["goalies"][number];
 
-function Who({
-  personId,
-  name,
-  numeral,
-  mine,
+const STATS: { value: LeaderStat; label: string; one: string; head: string }[] =
+  [
+    { value: "goals", label: "Goals", one: "goal", head: "G" },
+    { value: "assists", label: "Assists", one: "assist", head: "A" },
+    { value: "points", label: "Points", one: "point", head: "P" },
+  ];
+
+const firstName = (name: string) => name.split(" ")[0] ?? name;
+
+function PersonLink({
+  line,
+  children,
 }: {
-  personId: string;
-  name: string;
-  numeral?: string;
-  mine: boolean;
+  line: { personId: string; mine?: boolean };
+  children?: ReactNode;
 }) {
   const { guild } = useWorkspace();
   return (
     <Link
-      className="player-who"
-      to={playerPaths.person}
-      params={{ personId }}
+      to={line.mine ? playerPaths.profile : playerPaths.person}
+      params={line.mine ? {} : { personId: line.personId }}
       search={playerSearch(guild)}
     >
-      <JerseyDisc
-        number={numeral}
-        size={32}
-        variant={mine ? "me" : "default"}
-      />
-      <span className="player-who__name">{name}</span>
+      {children}
     </Link>
   );
 }
 
-export function Leaders({ data }: { data: PlayerGames }) {
-  const [all, setAll] = useState(false);
-  const leaders = data.leaders;
-  if (!leaders || (!leaders.points.length && !leaders.goalies.length))
-    return <Empty>{LEADERS_EMPTY}.</Empty>;
-  const skaters = leaders.points;
-  const shown = all ? skaters : skaters.slice(0, SHOWN);
-  const top = [...skaters].sort((a, b) => b.goals - a.goals)[0];
-  const goalLeader =
-    top && top.goals > 1
-      ? `${top.name.split(" ")[0]} leads with ${plural(top.goals, "goal")}.`
-      : null;
-  const goalies = leaders.goalies;
-  const shutouts = goalies.some((line) => line.shutouts !== undefined);
-  const best = [...goalies].sort(
-    (a, b) => (b.shutouts ?? 0) - (a.shutouts ?? 0),
-  )[0];
-  const shutoutLeader = best?.shutouts
-    ? `${best.name.split(" ")[0]} has ${plural(best.shutouts, "shutout")}.`
-    : null;
+function Goalies({ goalies }: { goalies: Goalie[] }) {
   return (
-    <div className="player-leaders">
-      {skaters.length ? (
-        <Panel>
-          <table className="player-table">
+    <Group name={LEADERS_GOALIES}>
+      <RowList
+        label={LEADERS_GOALIES}
+        cells={{ lead: true, fact: true, last: false }}
+      >
+        {goalies.map((line) => (
+          <ListRow
+            key={line.personId}
+            lead={<Plate number={line.numeral} me={line.mine} size={36} />}
+            name={line.mine ? "You" : line.name}
+            meta={[
+              plural(line.games, "game"),
+              plural(line.saves, "save"),
+              line.shutouts !== undefined && plural(line.shutouts, "shutout"),
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            fact={
+              <>
+                <span className="sr-only">Save percentage </span>
+                {line.savePct ?? "–"}
+              </>
+            }
+            open={<PersonLink line={line} />}
+          />
+        ))}
+      </RowList>
+    </Group>
+  );
+}
+
+/** The pane keeps its place, so the page does not move while it is read. */
+const Beside = ({ children }: { children?: ReactNode }) => (
+  <Touches of="leaders" title={LEADERS_GOALIES} paint="black">
+    {children}
+  </Touches>
+);
+
+/** The team's best on the ice: their number, then everyone behind them. */
+export function Leaders({
+  data,
+  failed,
+}: {
+  /** Unset while it is read. */
+  data?: PlayerGames;
+  failed?: ReactNode;
+}) {
+  const [all, setAll] = useState(false);
+  const [by, setBy] = useState<LeaderStat>("goals");
+  const { guild } = useWorkspace();
+  const { pane } = useFrame();
+  const leaders = data?.leaders;
+  const skaters = leaders?.points ?? [];
+  const goalies = leaders?.goalies ?? [];
+  const stat = STATS.find(({ value }) => value === by) ?? STATS[0];
+  const { top, best, rows, more } = leaderRows(skaters, by, all);
+  const me = useQuery(meQuery(guild));
+  const colors = me.data?.teams.find(({ id }) => id === leaders?.teamId)
+    ?.jerseyColors?.home;
+  if (failed)
+    return (
+      <>
+        <div className="calendar-results__list">{failed}</div>
+        {pane && <Beside />}
+      </>
+    );
+  if (data && !skaters.length && !goalies.length)
+    return (
+      <>
+        <Styles href={styles} />
+        <div className="player-leaders__top" {...paintProps("snow")}>
+          <div className="player-leaders__none">
+            <Poster as="h2" lines={LEADERS_EMPTY.split(/ (?=\S+$)/)} />
+          </div>
+        </div>
+        {pane && <Beside />}
+      </>
+    );
+  return (
+    <>
+      <Styles href={styles} />
+      {(!data || top) && (
+        <div className="player-leaders__top" {...paintProps("snow")}>
+          <Slab
+            className="player-leaders__by"
+            label="Leaders by"
+            options={STATS.map(({ value, label }) => ({ value, label }))}
+            value={by}
+            onChange={setBy}
+          />
+          <div
+            className="player-leaders__art"
+            data-loading={!data || undefined}
+          >
+            {top && stat && (
+              <>
+                <p key={by} className="player-leaders__figure">
+                  <span className="sr-only">
+                    {top.mine ? "You" : top.name},{" "}
+                  </span>
+                  <b>{best}</b>
+                  <span>
+                    {best === 1 ? stat.one : stat.label.toLowerCase()}
+                  </span>
+                </p>
+                {best > 0 && (
+                  <Sweater
+                    key={top.personId}
+                    className="player-leaders__sweater"
+                    number={top.numeral ?? ""}
+                    name={firstName(top.name)}
+                    colors={colors}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {!data && (
+        <div className="calendar-results__list">
+          <PlayerLoading hero={false} />
+        </div>
+      )}
+      {rows.length > 0 && (
+        <div className="player-leaders__skaters">
+          <table>
             <thead>
               <tr>
-                <th scope="col" className="player-table__title">
+                <th scope="col">
                   <h2>{LEADERS_SKATERS}</h2>
                 </th>
                 <th scope="col" title="Games played">
                   GP
                 </th>
-                <th scope="col" title="Goals">
-                  G
-                </th>
-                <th scope="col" title="Assists">
-                  A
-                </th>
-                <th scope="col" title="Points">
-                  P
-                </th>
+                {STATS.map(({ value, label, head }) => (
+                  <th
+                    key={value}
+                    scope="col"
+                    title={label}
+                    data-by={value === by || undefined}
+                  >
+                    {head}
+                  </th>
+                ))}
               </tr>
-              {goalLeader ? (
-                <tr className="player-table__summary">
-                  <td colSpan={5}>
-                    <p className="player-note">
-                      <b>{goalLeader}</b>
-                    </p>
-                  </td>
-                </tr>
-              ) : null}
             </thead>
             <tbody>
-              {shown.map((line) => (
+              {rows.map((line) => (
                 <tr
                   key={line.personId}
-                  className={line.mine ? "player-table__me" : undefined}
+                  data-first={(best > 0 && line[by] === best) || undefined}
+                  data-mine={line.mine || undefined}
+                  style={{ "--v": best ? line[by] / best : 0 } as CSSProperties}
                 >
                   <th scope="row">
-                    <Who
-                      personId={line.personId}
-                      name={line.name}
-                      numeral={line.numeral}
-                      mine={line.mine === true}
-                    />
+                    <PersonLink line={line}>
+                      <Plate number={line.numeral} me={line.mine} size={34} />
+                      <span>{line.mine ? "You" : line.name}</span>
+                    </PersonLink>
                   </th>
                   <td>{line.games}</td>
-                  <td>{line.goals}</td>
-                  <td>{line.assists}</td>
-                  <td>
-                    <b>{line.points}</b>
-                  </td>
+                  {STATS.map(({ value }) => (
+                    <td key={value} data-by={value === by || undefined}>
+                      {line[value]}
+                    </td>
+                  ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          {skaters.length > SHOWN ? (
-            <Button
-              variant="quiet"
-              className="player-more"
-              aria-expanded={all}
-              onClick={() => setAll((was) => !was)}
-            >
+          {more && (
+            <Button wide aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? "Top 5" : `All ${skaters.length} skaters`}
             </Button>
-          ) : null}
-        </Panel>
-      ) : null}
-      {goalies.length ? (
-        <Panel>
-          <table className="player-table player-table--goalies">
-            <thead>
-              <tr>
-                <th scope="col" className="player-table__title">
-                  <h2>{LEADERS_GOALIES}</h2>
-                </th>
-                <th scope="col" title="Games played">
-                  GP
-                </th>
-                <th scope="col" title="Save percentage">
-                  Sv%
-                </th>
-                {shutouts ? (
-                  <th scope="col" title="Shutouts">
-                    SO
-                  </th>
-                ) : null}
-              </tr>
-              {shutoutLeader ? (
-                <tr className="player-table__summary">
-                  <td colSpan={shutouts ? 4 : 3}>
-                    <p className="player-note">
-                      <b>{shutoutLeader}</b>
-                    </p>
-                  </td>
-                </tr>
-              ) : null}
-            </thead>
-            <tbody>
-              {goalies.map((line) => (
-                <tr
-                  key={line.personId}
-                  className={line.mine ? "player-table__me" : undefined}
-                >
-                  <th scope="row">
-                    <Who
-                      personId={line.personId}
-                      name={line.name}
-                      numeral={line.numeral}
-                      mine={line.mine === true}
-                    />
-                  </th>
-                  <td>{line.games}</td>
-                  <td>{line.savePct ?? "–"}</td>
-                  {shutouts ? (
-                    <td>
-                      <b>{line.shutouts ?? 0}</b>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Panel>
-      ) : null}
-    </div>
+          )}
+        </div>
+      )}
+      {pane ? (
+        <Beside>{goalies.length > 0 && <Goalies goalies={goalies} />}</Beside>
+      ) : (
+        goalies.length > 0 && (
+          <div className="calendar-results__list">
+            <Goalies goalies={goalies} />
+          </div>
+        )
+      )}
+    </>
   );
 }

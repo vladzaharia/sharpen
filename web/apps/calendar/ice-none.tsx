@@ -1,3 +1,4 @@
+import { Link, useSearch } from "@tanstack/react-router";
 import { CalendarDays, Compass, Map as RinkMap } from "lucide-react";
 import type { ReactNode } from "react";
 import {
@@ -6,12 +7,22 @@ import {
   Block,
   Button,
   Foot,
+  Group,
   Poster,
+  RowList,
   Stack,
 } from "../../../packages/ui/src";
 import { useRinkBrowser } from "../../rinks/browse";
+import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
-import { useWorkspace } from "../../workspace";
+import { Touches } from "../../shell/side";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { calendarDay } from "./dates";
+import type { CalendarItem } from "./model";
+import { ComingRow } from "./pane";
+import { openAddress } from "./words";
+
+const DAYS = 6;
 
 /** Find ice with nothing to show: why, and the way on. */
 export function NoIce({
@@ -64,6 +75,59 @@ export function IceShut({ off, close }: { off: boolean; close(): void }) {
         </span>
       </Actions>
     </NoIce>
+  );
+}
+
+/** Beside no ice: what stands in the calendar already. */
+export function NextDays({
+  plans,
+  now,
+  zone,
+}: {
+  plans: CalendarItem[];
+  now: number;
+  zone: string;
+}) {
+  const { guild } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const coming = plans
+    .filter(
+      (plan) =>
+        !plan.canPick && !plan.look.off && (plan.endsAt ?? plan.startsAt) > now,
+    )
+    .sort((a, b) => a.startsAt - b.startsAt)
+    .slice(0, DAYS);
+  return (
+    <Touches of="ice-none" title="Your next days" paint="black">
+      <Group name="Your next days" fact={coming.length ? undefined : "None"}>
+        <RowList label="Your next days" cells={{ lead: true, fact: true }}>
+          {coming.map((plan) => {
+            const address = openAddress(plan.key);
+            return (
+              <ComingRow
+                key={plan.key}
+                look={plan.look}
+                startsAt={plan.startsAt}
+                zone={zone}
+                open={
+                  address ? (
+                    <Link
+                      to={playerPaths.schedule}
+                      search={scopedSearch(search, guild, {
+                        day: calendarDay(plan.startsAt, zone),
+                        [address.field]: address.id,
+                      })}
+                    >
+                      {null}
+                    </Link>
+                  ) : undefined
+                }
+              />
+            );
+          })}
+        </RowList>
+      </Group>
+    </Touches>
   );
 }
 

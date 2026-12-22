@@ -240,6 +240,7 @@
     display: block;
     inline-size: 100%;
     max-inline-size: 640px;
+    max-block-size: 29dvh;
     margin-inline: auto;
     fill: none;
     stroke-width: 0.8;
@@ -258,6 +259,7 @@
   }
   .calendar-find-ice__sheet[data-missing] rect {
     stroke: var(--snow);
+    stroke-width: 1.4;
     stroke-dasharray: 5 4;
   }
   @media (max-width: 767px) and (max-height: 780px) {

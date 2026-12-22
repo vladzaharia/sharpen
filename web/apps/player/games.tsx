@@ -16,13 +16,14 @@ import { ApiError } from "../../client";
 import { playerPaths } from "../../routes";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
+import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
 import { useCurrentPage } from "../../use-current-page";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { ComingGames, ResultList, SeasonRecord } from "../calendar/results";
 import styles from "../calendar/results.css?url";
 import strips from "../calendar/schedule.css?url";
-import { type GamesParams, type GamesSegment, gamesQuery } from "./api";
+import { type GamesParams, gamesQuery } from "./api";
 import { PlayerPage } from "./app";
 import { gamesParams, gamesSearch } from "./game-search";
 import { Leaders } from "./games-leaders";
@@ -106,18 +107,6 @@ export function GamesPage() {
     (leaders
       ? (teams.find((entry) => entry.id === data?.leaders?.teamId) ?? teams[0])
       : undefined);
-  if (
-    data &&
-    !games.isError &&
-    !teams.length &&
-    !data.games.length &&
-    !data.leaders
-  )
-    return (
-      <PlayerPage title="Games" sign="games">
-        <NoGames teams={teams} />
-      </PlayerPage>
-    );
   const shown = results
     ? (data ?? (known.current?.segment === "results" ? known.current : null))
     : null;
@@ -137,7 +126,20 @@ export function GamesPage() {
     ...(leaders ? [] : [{ id: ALL, name: "All seasons" }]),
     ...seasons,
   ];
-  const field = results ? teamField(color) : "black";
+  const field = results ? teamField(color) : leaders ? "snow" : "black";
+  useTop(field);
+  if (
+    data &&
+    !games.isError &&
+    !teams.length &&
+    !data.games.length &&
+    !data.leaders
+  )
+    return (
+      <PlayerPage title="Games" sign="games">
+        <NoGames teams={teams} />
+      </PlayerPage>
+    );
   const waiting = games.isPending || missingTeam || missingSeason;
   return (
     <PlayerPage
@@ -169,6 +171,7 @@ export function GamesPage() {
         <div
           className="calendar-results__hero"
           data-record={results || undefined}
+          data-leaders={leaders || undefined}
           {...paintProps(field)}
         >
           <div className="calendar-results__hero-slab">
@@ -183,9 +186,15 @@ export function GamesPage() {
               }
             />
           </div>
-          {(seasons.length > (leaders ? 1 : 0) || segment === "upcoming") && (
+          {(seasons.length > 0 || segment === "upcoming") && (
             <div className="calendar-results__hero-line">
-              {seasons.length > 0 && (
+              {leaders && seasons.length === 1 && (
+                <p className="calendar-results__season">
+                  <span className="sr-only">Season, </span>
+                  {seasons[0]?.name}
+                </p>
+              )}
+              {seasons.length > (leaders ? 1 : 0) && (
                 <Menu
                   label="Season"
                   align="start"
@@ -248,18 +257,29 @@ export function GamesPage() {
               </div>
             )
           )
+        ) : leaders ? (
+          <Leaders
+            data={waiting || games.isError ? undefined : games.data}
+            failed={
+              !waiting &&
+              games.isError && (
+                <Failure
+                  error={games.error}
+                  retry={() => void games.refetch()}
+                />
+              )
+            }
+          />
         ) : (
           <div className="calendar-results__list player-games">
             {waiting ? (
               <PlayerLoading hero={false} />
             ) : games.isError ? (
               <Failure error={games.error} retry={() => void games.refetch()} />
-            ) : segment === "upcoming" ? (
+            ) : (
               <GameClock value={games.data.serverClock}>
                 <Upcoming data={games.data} />
               </GameClock>
-            ) : (
-              <Leaders data={games.data} />
             )}
           </div>
         )}
