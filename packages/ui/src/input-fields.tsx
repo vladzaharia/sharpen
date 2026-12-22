@@ -30,12 +30,14 @@ export function TextField({
   error,
   hideLabel,
   type = "text",
+  hint,
   ...input
-}: Label & NativeInput & { type?: TextType }) {
+}: Label & NativeInput & { type?: TextType; hint?: ReactNode }) {
   return (
     <Field
       label={label}
       error={error}
+      hint={hint}
       className={hideLabel ? "ui-label-hidden" : ""}
     >
       <input type={type} {...input} />
@@ -250,6 +252,7 @@ export function SearchField({
     >
       <input
         type="search"
+        enterKeyHint="search"
         {...control}
         onKeyDown={(event) => {
           onKeyDown?.(event);

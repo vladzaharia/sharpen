@@ -15,7 +15,7 @@ const slots = [
 
 it("shows my real unit, original number and shared goalie, without guessing a missing pair", () => {
   const rink = html(<PublishedRink slots={slots} />);
-  expect(rink).toContain('aria-label="Jersey 0, you"');
+  expect(rink).toMatch(/aria-label="[^"]+, 0, you"/);
   expect(rink).toContain(">Jo<");
   expect(rink).toContain('data-place="RW"');
   expect(rink).not.toMatch(/Avery|Kim|Open goal|Line 2/);

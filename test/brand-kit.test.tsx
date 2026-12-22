@@ -54,12 +54,11 @@ describe("JerseyDisc", () => {
       expect(out).toContain(`jersey-disc--${state}`);
     }
   });
-  it("draws a glyph chip for marked states only", () => {
-    expect(html(<JerseyDisc number="7" rollCall="here" />)).toContain(
-      "jersey-disc__glyph",
-    );
-    expect(html(<JerseyDisc number="7" rollCall="notMarked" />)).not.toContain(
-      "jersey-disc__glyph",
+  it("draws a sign for marked states only", () => {
+    const marked = /<circle/;
+    expect(html(<JerseyDisc number="7" rollCall="here" />)).toMatch(marked);
+    expect(html(<JerseyDisc number="7" rollCall="notMarked" />)).not.toMatch(
+      marked,
     );
   });
   it("sizes and variants", () => {

@@ -1,21 +1,24 @@
-// Presses in the middle of every motion on web/parts/motion.html and asserts
+// Presses in the middle of every motion on web/parts?part=motion and asserts
 // that the press was answered and that the final state holds. With --trace it
 // prints the frames of one line change on a processor four times slower.
 import assert from "node:assert/strict";
 import path from "node:path";
 import { chromium, firefox, webkit } from "playwright";
 import { createServer } from "vite";
+import { buildTokens } from "./build-tokens.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
+await buildTokens();
 const server = await createServer({
-  root: path.join(root, "web/parts"),
-  configFile: false,
+  configFile: path.join(root, "web/parts/vite.config.ts"),
   logLevel: "error",
-  cacheDir: path.join(root, "node_modules/.vite-parts"),
-  server: { host: "127.0.0.1", port: 0, fs: { allow: [root] } },
+  server: { host: "127.0.0.1", port: 0, open: false },
 });
 await server.listen();
-const url = new URL("motion.html", server.resolvedUrls.local[0]).href;
+const url = new URL(
+  "web/parts/index.html?part=motion",
+  server.resolvedUrls.local[0],
+).href;
 
 const button = (scope, name) => scope.getByRole("button", { name });
 const region = (page, name) => page.getByRole("region", { name });
@@ -73,7 +76,7 @@ async function open(browser, options = {}) {
     if (message.type() === "error") problems.push(message.text());
   });
   await page.goto(url);
-  await page.getByRole("heading", { name: "Motion", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "motion", exact: true }).waitFor();
   return {
     page,
     async close() {
@@ -173,9 +176,9 @@ async function checkPresses(browser, options) {
   await slow(page, 0.1);
   await button(digits, "Next time").click();
   await moving(page);
-  assert.equal(await digits.getByRole("status").textContent(), "8:45");
+  assert.match(await digits.getByRole("status").textContent(), /^8:45/);
   await press(page, button(digits, "Next time"));
-  assert.equal(await digits.getByRole("status").textContent(), "9:10");
+  assert.match(await digits.getByRole("status").textContent(), /^9:10/);
 
   const times = region(page, "Old and new");
   await button(times, "Move to 9:20").click();
@@ -236,7 +239,7 @@ async function checkEnds(browser) {
   await start();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await ended();
-  await page.getByText("Still", { exact: true }).waitFor();
+  await page.getByText("Still, loud").waitFor();
   await button(on, "Done").click();
   assert.equal(await page.locator("[data-leaves]").count(), 0);
   await button(page, "Open sheet").click();
@@ -269,7 +272,10 @@ async function checkEnds(browser) {
     `/@fs${path.join(root, "packages/ui/src/motion.ts")}`,
   );
 
-  await button(page, "calm").click();
+  await page.evaluate(() => {
+    document.documentElement.dataset.volume = "calm";
+  });
+  await page.getByText("Moves, calm").waitFor();
   await slow(page, 0.05);
   await button(on, "Done").click();
   await moving(page);

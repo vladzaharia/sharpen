@@ -7,6 +7,8 @@ import { AppPending } from "./apps/shell";
 import { clockFeature } from "./brand/clock-feature";
 import { queryClient } from "./query-client";
 import { router } from "./router";
+import { guardEdge } from "./shell/edge";
+import { onLayer } from "./shell/layers";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
@@ -110,8 +112,9 @@ if (root) {
     'link[rel="stylesheet"]:not([data-precedence])',
   ))
     sheet.dataset.precedence = "foundation";
+  guardEdge();
   createRoot(root).render(
-    <ComponentProvider>
+    <ComponentProvider onLayer={onLayer}>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <Suspense

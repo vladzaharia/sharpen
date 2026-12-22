@@ -5,6 +5,7 @@ import InviteSettings from "../examples/InviteSettings";
 import ModuleAccess from "../examples/ModuleAccess";
 import RosterEntry from "../examples/RosterEntry";
 import SubOffer from "../examples/SubOffer";
+import SubRequests from "../examples/SubRequests";
 import type { examples } from "./inputs";
 
 export const previews = {
@@ -14,4 +15,5 @@ export const previews = {
   "IceTime.tsx": IceTime,
   "InviteSettings.tsx": InviteSettings,
   "FindSubs.tsx": FindSubs,
+  "SubRequests.tsx": SubRequests,
 } satisfies Previews<typeof examples>;
