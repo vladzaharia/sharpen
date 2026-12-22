@@ -7,7 +7,7 @@ export type DragOptions = {
   start?(down: PointerEvent, delta: number): boolean;
   /** Pixels from the element's own place, and pixels per millisecond. */
   move(delta: number, velocity: number): void;
-  /** `end(0, 0)` when it was cancelled. */
+  /** `end(0, 0)` when it was cancelled, or let go before it moved. */
   end(delta: number, velocity: number): void;
 };
 
@@ -59,9 +59,9 @@ export function drag(
       : 0;
   };
 
-  /** Ends the gesture. Returns whether something was carried. */
+  /** Ends the gesture. Returns how far it had come. */
   const release = () => {
-    if (!hand) return false;
+    if (!hand) return;
     const { down, stage } = hand;
     hand = null;
     taken.delete(down.pointerId);
@@ -69,10 +69,12 @@ export function drag(
     document.removeEventListener("selectstart", prevent, true);
     if (element.hasPointerCapture(down.pointerId))
       element.releasePointerCapture(down.pointerId);
-    return stage === "drags";
+    return stage;
   };
+  /** `start` has answered, so `end` is owed. */
   const cancel = () => {
-    if (release()) end(0, 0);
+    const stage = release();
+    if (stage && stage !== "open") end(0, 0);
   };
 
   const onDown = (event: Event) => {
@@ -134,7 +136,10 @@ export function drag(
     if (!hand || event.pointerId !== hand.down.pointerId) return;
     const delta = along(event) - hand.zero;
     const speed = velocity(event.timeStamp);
-    if (!release()) return;
+    const stage = release();
+    // It never moved, so it is still a press.
+    if (stage === "chosen") return end(0, 0);
+    if (stage !== "drags") return;
     // Letting go of something carried is not a press on it.
     window.addEventListener("click", halt, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", halt, true));
