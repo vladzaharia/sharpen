@@ -1,23 +1,14 @@
 @layer screens {
   /* The rest of the page: sessions, pairs, requests, what was sharpened. */
-  .stride-skates__page {
-    display: grid;
-    gap: 26px;
-    padding: 6px var(--pad-r) 40px var(--pad);
-  }
-  .stride-skates__rest {
-    display: grid;
-    gap: 26px;
-  }
-  .stride-skates__rows {
+  .stride-skates-rest__rows {
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .stride-skates__rows > li + li {
+  .stride-skates-rest__rows > li + li {
     border-top: 1px solid var(--rule);
   }
-  .stride-skates__row {
+  .stride-skates-rest__row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -32,68 +23,68 @@
     text-align: left;
     text-decoration: none;
   }
-  button.stride-skates__row {
+  .stride-skates-rest__row:is(button) {
     cursor: pointer;
   }
-  .stride-skates__row > div:not(.stride-skates__btns) {
+  .stride-skates-rest__row > div:not(.stride-skates-rest__btns) {
     flex: 1 1 6rem;
     min-width: min-content;
   }
-  .stride-skates__row b {
+  .stride-skates-rest__row b {
     display: block;
     font-weight: 700;
     overflow-wrap: anywhere;
   }
-  .stride-skates__row small {
+  .stride-skates-rest__row small {
     display: block;
     color: var(--muted);
     font-size: var(--t-small);
   }
-  .stride-skates__row > em {
+  .stride-skates-rest__row > em {
     flex: none;
     color: var(--muted);
     font-size: var(--t-small);
     font-style: normal;
     text-align: right;
   }
-  .stride-skates__log .stride-skates__row {
+  .stride-skates-rest__log .stride-skates-rest__row {
     min-height: 60px;
   }
-  .stride-skates__log .stride-skates__row > em {
+  .stride-skates-rest__log .stride-skates-rest__row > em {
     font-weight: 600;
   }
-  .stride-skates__btns {
+  .stride-skates-rest__btns {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
-  .stride-skates__btns.is-wide > * {
+  .stride-skates-rest__btns.is-wide > * {
     flex: 1 1 0;
     min-width: fit-content;
   }
-  .stride-skates__sign {
+  .stride-skates-rest__sign {
     flex: none;
     display: grid;
     place-items: center;
     width: 36px;
   }
-  .stride-skates__sign > svg {
+  .stride-skates-rest__sign > svg {
     width: 22px;
     height: 22px;
   }
-  .stride-skates__day {
+  .stride-skates-rest__day {
     flex: none;
     width: 44px;
     text-align: center;
     font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 78%;
   }
-  .stride-skates__day small {
+  .stride-skates-rest__day small {
     display: block;
     font: 650 var(--t-small) / 1.2 var(--body);
     font-stretch: normal;
   }
-  .stride-skates__who {
+  .stride-skates-rest__who {
     flex: 1 1 6rem;
     min-width: 0;
     display: grid;
@@ -102,33 +93,33 @@
     color: inherit;
     text-decoration: none;
   }
-  a.stride-skates__who b {
+  .stride-skates-rest__who:is(a) b {
     justify-self: start;
     text-decoration: underline 1.5px
       color-mix(in srgb, currentColor 45%, transparent);
     text-underline-offset: 4px;
   }
-  .stride-skates__who small {
+  .stride-skates-rest__who small {
     color: var(--muted);
     font-size: var(--t-small);
   }
   /* A pair in the menu of pairs, and what a skate is that cannot be moved. */
-  .stride-skates__pick {
+  .stride-skates-rest__pick {
     display: flex;
     flex: 1;
     align-items: baseline;
     justify-content: space-between;
     gap: 16px;
   }
-  .stride-skates__pick > small {
+  .stride-skates-rest__pick > small {
     color: var(--muted);
     font-size: 0.9375rem;
   }
-  .stride-skates__form {
+  .stride-skates-rest__form {
     display: grid;
     gap: 18px;
   }
-  .stride-skates__fixed {
+  .stride-skates-rest__fixed {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -137,24 +128,24 @@
     font-stretch: 86%;
   }
 
-  .stride-skates__edge-sign {
+  .stride-skates-rest__edge-sign {
     width: 36px;
     height: 30px;
     flex: none;
   }
-  .stride-skates__edge-sign .stride-skates__edge-steel {
-    fill: #cdd7dd;
+  .stride-skates-rest__edge-sign .stride-skates__edge-steel {
+    fill: var(--frost);
   }
-  .stride-skates__edge-sign .stride-skates__edge-gap {
+  .stride-skates-rest__edge-sign .stride-skates__edge-gap {
     fill: none;
   }
-  .stride-skates__edge-sign .stride-skates__edge-line {
+  .stride-skates-rest__edge-sign .stride-skates__edge-line {
     fill: none;
     stroke: var(--accent);
     stroke-width: 2.6;
     vector-effect: non-scaling-stroke;
   }
-  .stride-skates__ticks {
+  .stride-skates-rest__ticks {
     display: flex;
     gap: 3px;
     height: 14px;
@@ -162,14 +153,14 @@
     max-width: 220px;
     transform: skewX(var(--slant));
   }
-  .stride-skates__ticks i {
+  .stride-skates-rest__ticks i {
     flex: 1;
-    background: #465259;
+    background: var(--steel);
   }
-  .stride-skates__ticks i.is-on {
+  .stride-skates-rest__ticks i.is-on {
     background: var(--accent);
   }
-  .stride-skates__cutline {
+  .stride-skates-rest__cutline {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -178,9 +169,8 @@
     margin-top: 18px;
     padding: 0 20px 0 12px;
     border: 0;
-    background: #f3f7f8;
-    color: #000;
-    --focus: #000;
+    background: var(--block);
+    color: var(--ink);
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
     text-align: left;
@@ -188,32 +178,32 @@
     outline-offset: -4px;
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
   }
-  .stride-skates__cutline:first-child {
+  .stride-skates-rest__cutline:first-child {
     margin-top: 0;
   }
-  .stride-skates__cutline > span {
+  .stride-skates-rest__cutline > span {
     flex: 1;
   }
-  .stride-skates__cutline em {
+  .stride-skates-rest__cutline em {
     font-style: normal;
   }
-  .stride-skates__cutline .stride-skates__edge-sign {
+  .stride-skates-rest__cutline .stride-skates-rest__edge-sign {
     width: 34px;
     height: 26px;
   }
-  .stride-skates__cutline .stride-skates__edge-steel {
-    fill: #000;
+  .stride-skates-rest__cutline .stride-skates__edge-steel {
+    fill: var(--ink);
   }
-  .stride-skates__cutline .stride-skates__edge-line {
-    stroke: #000;
+  .stride-skates-rest__cutline .stride-skates__edge-line {
+    stroke: var(--ink);
   }
 
   /* At the head of the pane: the pair itself, on the ice. */
-  .stride-skates__stall {
+  .stride-skates-rest__stall {
     position: relative;
     overflow: clip;
     aspect-ratio: 85 / 78;
-    background: #f8fbfc;
+    background: var(--block);
     container-type: inline-size;
     clip-path: polygon(
       0 0,
@@ -222,16 +212,16 @@
       0 100%
     );
   }
-  .stride-skates__stall::after {
-    content: "";
+  .stride-skates-rest__floor {
     position: absolute;
-    inset: auto 0 -6cqi;
+    left: 0;
+    bottom: -6cqi;
+    width: 100%;
     height: 24cqi;
-    background: #cfe3ec;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .stride-skates__skate {
+  .stride-skates-rest__skate {
     position: absolute;
     z-index: 1;
     left: 20cqi;
@@ -241,141 +231,9 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
-  .stride-skates__skate-boot {
-    fill: #2d343a;
-  }
-  .stride-skates__skate-panel {
-    fill: #3b444b;
-  }
-  .stride-skates__skate-cap {
-    fill: #454f57;
-  }
-  .stride-skates__skate-tongue {
-    fill: #dfe7eb;
-  }
-  .stride-skates__skate-liner {
-    fill: #7f8d96;
-  }
-  .stride-skates__skate-trim {
-    fill: var(--accent);
-  }
-  .stride-skates__skate-stitch {
-    fill: none;
-    stroke: #74828b;
-    stroke-width: 1.6;
-  }
-  .stride-skates__skate-lace {
-    fill: none;
-    stroke: #f3f7f8;
-    stroke-width: 4;
-    stroke-linecap: round;
-  }
-  .stride-skates__skate-sole {
-    fill: #55616a;
-  }
-  .stride-skates__skate-holder {
-    fill: var(--accent);
-  }
-  .stride-skates__skate-steel {
-    fill: #aebbc3;
-  }
-  .stride-skates__skate-edge {
-    fill: none;
-    stroke: #f8fbfc;
-    stroke-width: 1.8;
-  }
-  .stride-skates__stall.is-empty .stride-skates__skate :is(path, g) {
-    fill: #ccd8de;
-    stroke: none;
-  }
-  .stride-skates__stall.is-empty
-    :is(
-      .stride-skates__skate-stitch,
-      .stride-skates__skate-lace,
-      .stride-skates__skate-edge
-    ) {
-    display: none;
-  }
-  @media (min-width: 768px) {
-    .stride-skates__page {
-      padding-top: 20px;
-      padding-bottom: 60px;
-    }
-  }
-  @media (min-width: 1100px) {
-    .stride-skates__page > .stride-skates__rest {
-      display: none;
-    }
-  }
-  .stride-skates__empty {
+  .stride-skates-rest__empty {
     margin: 12px 0 0;
     color: var(--muted);
     font-size: 14px;
-  }
-  /* The button above adds the first pair already. */
-  .stride-skates__deck.is-first ~ .stride-skates__page .stride-skates__pairs {
-    display: none;
-  }
-  .stride-skates__page:not(:has(> :not(.stride-skates__rest))) {
-    padding-top: 14px;
-  }
-
-  /* The ice comes up from under the blade. */
-  @media (prefers-reduced-motion: no-preference) {
-    .stride-skates__deck > * {
-      animation: stride-skates-up 420ms calc(50ms + var(--i, 0) * 34ms) ease-out
-        backwards;
-    }
-    .stride-skates__refused.stride-skates__refused {
-      animation: stride-skates-no 240ms ease-out backwards;
-    }
-    .stride-skates__ticket.stride-skates__ticket {
-      animation: stride-skates-ticket 480ms 120ms ease-out backwards;
-    }
-    .stride-skates__laps .is-new i::before {
-      animation: stride-skates-slat 480ms ease-out backwards;
-    }
-    .stride-skates__ice.is-chosen > :last-child {
-      animation: stride-skates-cut 260ms cubic-bezier(0.2, 1.5, 0.5, 1);
-    }
-  }
-  @keyframes stride-skates-up {
-    from {
-      translate: 0 44px;
-      opacity: 0;
-    }
-    62% {
-      translate: 0 -6px;
-      opacity: 1;
-    }
-  }
-  @keyframes stride-skates-ticket {
-    from {
-      translate: 0 60px;
-      opacity: 0;
-    }
-    62% {
-      translate: 0 -8px;
-      opacity: 1;
-    }
-  }
-  @keyframes stride-skates-no {
-    from {
-      translate: -28px 0;
-      opacity: 0;
-    }
-  }
-  @keyframes stride-skates-slat {
-    from {
-      scale: 1 0.2;
-    }
-    60% {
-      scale: 1 1.22;
-    }
-  }
-  @keyframes stride-skates-cut {
-    from {
-      translate: 0 -14px;
-    }
   }
 }

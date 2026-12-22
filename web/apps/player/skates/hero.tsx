@@ -17,7 +17,7 @@ function Holder({ cut }: { cut: string }) {
   const still = deck.is !== "home" || !pairs.length;
   const name = <span>{pair?.name ?? "My skates"}</span>;
   return (
-    <div className="stride-skates__holder">
+    <div {...paintProps("black")} className="stride-skates__holder">
       {still ? (
         <button type="button" disabled>
           <IceSkate aria-hidden />
@@ -39,7 +39,7 @@ function Holder({ cut }: { cut: string }) {
             const used = log.log ? cycleOf(log.log, one.id).skates.length : 0;
             return (
               <MenuItem key={one.id} onClick={() => hold(one.id)}>
-                <span className="stride-skates__pick">
+                <span className="stride-skates-rest__pick">
                   <b>{one.name}</b>
                   <small>
                     {used} of {plural(one.interval, "skate")}
@@ -65,14 +65,14 @@ export function Bare({ paint }: { paint: "accent" | "steel" }) {
   return (
     <div {...paintProps(paint)} className="stride-skates__hero" aria-hidden>
       <div className="stride-skates__slope">
-        <div className="stride-skates__holder">
+        <div {...paintProps("black")} className="stride-skates__holder">
           <span>
             <IceSkate aria-hidden />
             My skates
           </span>
         </div>
         <Blade label="" blades={[{ hollow: FLAT, word: " " }]} />
-        <p className="stride-skates__ice">
+        <p {...paintProps("snow")} className="stride-skates__ice">
           {paint === "steel" && <i className="stride-skates__ghost" />}
         </p>
       </div>
@@ -171,7 +171,8 @@ export function Hero({ asking }: { asking: string }) {
           blades={blades}
         />
         <p
-          className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${due && atHome ? " is-due" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
+          {...paintProps(due && atHome ? "warning" : "snow")}
+          className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
         >
           <span>{ice.say}</span>
           {ice.by &&

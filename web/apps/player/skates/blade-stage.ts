@@ -22,10 +22,25 @@ type Standing = BladeView & {
 const SVG = "http://www.w3.org/2000/svg";
 const PRE = "stride-skates";
 
-const path = (d: string, name: string) => {
+/** The steel is black on every cloth. An old blade lets the cloth through. */
+const STEEL = "#000";
+const PAINT = {
+  now: { fill: STEEL },
+  face: { fill: "#1a2226" },
+  line: { fill: "none", stroke: "#f3f7f8" },
+  old: { fill: STEEL, "fill-opacity": "0.34" },
+  oldface: { fill: STEEL, "fill-opacity": "0.18" },
+  oldline: { fill: "none", stroke: "#f3f7f8" },
+  gone: { fill: "none", stroke: STEEL },
+  ask: { fill: "none", stroke: STEEL },
+};
+
+const path = (d: string, name: keyof typeof PAINT) => {
   const node = document.createElementNS(SVG, "path");
   node.setAttribute("d", d);
   node.setAttribute("class", `${PRE}__${name}`);
+  for (const [key, value] of Object.entries(PAINT[name]))
+    node.setAttribute(key, value);
   return node;
 };
 
@@ -173,6 +188,7 @@ export class BladeStage {
   private stamp(blade: Standing, H: number) {
     const { stamp, hollow, from, word, w, x } = blade;
     stamp.dataset.kind = blade.kind ?? "now";
+    stamp.dataset.paint = stamp.dataset.kind === "now" ? "black" : "accent";
     const text = word ?? hollowSize(hollow);
     const fire = !word && isFire(hollow);
     if (stamp.dataset.is !== `${text}${fire}`) {

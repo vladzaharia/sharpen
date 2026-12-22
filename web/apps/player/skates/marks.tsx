@@ -16,7 +16,7 @@ export function Day({
   month?: boolean;
 }) {
   return (
-    <span className="stride-skates__day">
+    <span className="stride-skates-rest__day">
       {dayNumber(at, zone)}
       <small>{month ? monthName(at, zone) : weekday(at, zone)}</small>
     </span>
@@ -24,7 +24,7 @@ export function Day({
 }
 
 export const Sign = ({ children }: { children: ReactNode }) => (
-  <span className="stride-skates__sign">{children}</span>
+  <span className="stride-skates-rest__sign">{children}</span>
 );
 
 /** The mark of what was skated: whom it was against, or what it was. */

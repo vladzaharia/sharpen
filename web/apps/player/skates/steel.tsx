@@ -67,7 +67,7 @@ export function EdgeSign({
       viewBox="0 0 100 30"
       preserveAspectRatio="none"
       aria-hidden
-      className={className ?? "stride-skates__edge-sign"}
+      className={className ?? "stride-skates-rest__edge-sign"}
     >
       <path className="stride-skates__edge-steel" d={`M0 0V30L${line}V0Z`} />
       <path className="stride-skates__edge-gap" d={`M${line}Z`} />

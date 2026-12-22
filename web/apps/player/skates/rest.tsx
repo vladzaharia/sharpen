@@ -1,6 +1,7 @@
 import { Link2, Plus } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
+import { paintProps } from "../../../../packages/ui/src/paint";
 import { passes, WALK_IN } from "../../../../src/copy";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
@@ -25,12 +26,12 @@ function AlsoBooked() {
   if (booked.length < 2) return null;
   return (
     <Group name="Also booked">
-      <ul className="stride-skates__rows">
+      <ul className="stride-skates-rest__rows">
         {booked.slice(1).map((slot) => {
           const at = slot.at ?? slot.startsAt;
           const day = dayInWords(at, now, zone);
           return (
-            <li key={slot.sessionId} className="stride-skates__row">
+            <li key={slot.sessionId} className="stride-skates-rest__row">
               <Day at={at} zone={zone} />
               <div>
                 <b>{slot.at === null ? day : clock(slot.at, zone)}</b>
@@ -38,7 +39,7 @@ function AlsoBooked() {
                   Slot {slot.slot}, {hollowWords(slot.hollow)}
                 </small>
               </div>
-              <span className="stride-skates__btns">
+              <span className="stride-skates-rest__btns">
                 {slot.canChange && (
                   <Button
                     blocked={changing}
@@ -74,7 +75,7 @@ function Sessions() {
   if (!sessions.length) return null;
   return (
     <Group name="Sessions">
-      <ul className="stride-skates__rows">
+      <ul className="stride-skates-rest__rows">
         {sessions.map((session) => {
           const free = bookable(session, now) && available.length > 0;
           const name = sessionName(session, zone);
@@ -88,19 +89,19 @@ function Sessions() {
             </>
           );
           return (
-            <li key={session.id} className="stride-skates__row">
+            <li key={session.id} className="stride-skates-rest__row">
               <Day at={session.startsAt} zone={zone} />
               <SessionMark session={session} />
               {session.game ? (
                 <GameDetailsLink
                   origin="sharpening"
                   gameId={session.game.id}
-                  className="stride-skates__who"
+                  className="stride-skates-rest__who"
                 >
                   {words}
                 </GameDetailsLink>
               ) : (
-                <span className="stride-skates__who">{words}</span>
+                <span className="stride-skates-rest__who">{words}</span>
               )}
               <Button
                 aria-label={`Reserve, ${name}, ${dayInWords(session.startsAt, now, zone)}`}
@@ -142,19 +143,19 @@ function Pairs() {
       action={<Button onClick={() => open({ is: "pair" })}>Add pair</Button>}
     >
       {own.pairs.length === 0 && (
-        <p className="stride-skates__empty">No pairs yet</p>
+        <p className="stride-skates-rest__empty">No pairs yet</p>
       )}
-      <ul className="stride-skates__rows">
+      <ul className="stride-skates-rest__rows">
         {own.pairs.map((pair) => {
           const { skates } = cycleOf(own, pair.id);
           const steel = steelOf(own, pair.id, data);
           const used = skates.length;
           return (
-            <li key={pair.id} className="stride-skates__row">
+            <li key={pair.id} className="stride-skates-rest__row">
               <div>
                 <b>{pair.name}</b>
                 {pair.interval <= 40 && (
-                  <div className="stride-skates__ticks" aria-hidden>
+                  <div className="stride-skates-rest__ticks" aria-hidden>
                     {Array.from({ length: pair.interval }, (_, index) => (
                       <i
                         // biome-ignore lint/suspicious/noArrayIndexKey: marks without a name
@@ -183,7 +184,7 @@ function Pairs() {
         })}
       </ul>
       {own.pairs.length > 0 && (
-        <div className="stride-skates__btns is-wide">
+        <div className="stride-skates-rest__btns is-wide">
           <Button onClick={() => open({ is: "skate" })}>
             <Plus aria-hidden /> Log a skate
           </Button>
@@ -219,9 +220,9 @@ function Requested() {
       }
     >
       {data.requests.length > 0 && (
-        <ul className="stride-skates__rows">
+        <ul className="stride-skates-rest__rows">
           {data.requests.map(({ hollowId, hollow, note, createdAt }) => (
-            <li key={hollowId} className="stride-skates__row">
+            <li key={hollowId} className="stride-skates-rest__row">
               <EdgeSign hollow={hollow} />
               <div>
                 <b>{hollowWords(hollow)}</b>
@@ -268,9 +269,12 @@ function Sharpened() {
         )
       }
     >
-      <ul className="stride-skates__rows">
+      <ul className="stride-skates-rest__rows">
         {data.history.slice(0, shown).map((row) => (
-          <li key={`${row.sessionId}:${row.at}`} className="stride-skates__row">
+          <li
+            key={`${row.sessionId}:${row.at}`}
+            className="stride-skates-rest__row"
+          >
             <Day at={row.at} zone={zone} month />
             <EdgeSign hollow={row.hollow} />
             <div>
@@ -319,12 +323,13 @@ export function EverythingElse() {
 export function EmptyStall({ label }: { label?: string }) {
   return (
     <div
-      className="stride-skates__stall is-empty layer-fill"
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      {...paintProps("snow")}
+      className="stride-skates-rest__stall layer-fill"
+      {...(label
+        ? { role: "img", "aria-label": label }
+        : { "aria-hidden": true })}
     >
-      <SkateArt />
+      <SkateArt bare />
     </div>
   );
 }
@@ -336,7 +341,8 @@ export function Stall() {
   if (!pairs.length) return <EmptyStall label="No skates here yet" />;
   return (
     <div
-      className="stride-skates__stall layer-fill"
+      {...paintProps("snow")}
+      className="stride-skates-rest__stall layer-fill"
       role="img"
       aria-label={pair ? `${pair.name}, on the ice` : "Your skates, on the ice"}
     >

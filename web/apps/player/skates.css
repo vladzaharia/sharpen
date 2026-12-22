@@ -27,9 +27,8 @@
     gap: 12px;
     min-height: 50px;
     padding: 0 var(--pad-r) 0 var(--pad);
-    background: #000;
-    color: #fff;
-    --focus: #fff;
+    background: var(--block);
+    color: var(--ink);
     font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 82%;
     letter-spacing: -0.015em;
@@ -89,7 +88,7 @@
   .stride-skates__holder em {
     flex: none;
     font-style: normal;
-    color: #c3ccd1;
+    color: var(--dim);
     white-space: nowrap;
   }
   .stride-skates__steel {
@@ -109,37 +108,19 @@
     height: 100%;
     overflow: visible;
   }
-  .stride-skates__now {
-    fill: #000;
-  }
-  .stride-skates__face {
-    fill: #1a2226;
-  }
   .stride-skates__line,
   .stride-skates__oldline {
-    fill: none;
-    stroke: #f3f7f8;
     stroke-width: 4;
     stroke-linejoin: round;
   }
   .stride-skates__oldline {
     opacity: 0.55;
   }
-  .stride-skates__old {
-    fill: color-mix(in srgb, var(--block) 66%, #000);
-  }
-  .stride-skates__oldface {
-    fill: color-mix(in srgb, var(--block) 54%, #000);
-  }
   .stride-skates__gone {
-    fill: none;
-    stroke: #000;
     stroke-width: 2;
     stroke-dasharray: 3 5;
   }
   .stride-skates__ask {
-    fill: none;
-    stroke: #000;
     stroke-width: 4;
     stroke-dasharray: 12 8;
   }
@@ -148,7 +129,7 @@
     left: 0;
     top: 0;
     transform-origin: 0 0;
-    color: #fff;
+    color: var(--ink);
     font: 900 100px / 0.8 var(--heading);
     font-stretch: 62%;
     letter-spacing: -0.014em;
@@ -162,14 +143,10 @@
     line-height: 0.8;
     letter-spacing: 0;
   }
-  .stride-skates__stamp:is([data-kind="ask"], [data-kind="old"]) {
-    color: #000;
-  }
   .stride-skates__spark {
     position: absolute;
     width: 22px;
     height: 4px;
-    background: #fff;
     pointer-events: none;
   }
   .stride-skates__wheel {
@@ -189,8 +166,8 @@
     gap: 14px;
     margin: 0;
     padding: 12px var(--pad-r) 13px var(--pad);
-    background: #f3f7f8;
-    color: #000;
+    background: var(--block);
+    color: var(--ink);
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 76%;
     letter-spacing: -0.02em;
@@ -213,9 +190,6 @@
     font: inherit;
     font-stretch: inherit;
     letter-spacing: inherit;
-  }
-  .stride-skates__ice.is-due {
-    background: #ffbd60;
   }
 
   /* What stands under the ice. */
@@ -315,7 +289,7 @@
     place-items: center;
     width: 100%;
     height: 46px;
-    color: #dbe3e7;
+    color: var(--frost);
   }
   .stride-skates__laps i::before {
     content: "";
@@ -323,14 +297,14 @@
     z-index: -1;
     inset: 0;
     transform: skewX(var(--slant));
-    box-shadow: inset 0 0 0 2px #5c6870;
+    box-shadow: inset 0 0 0 2px var(--line-strong);
   }
   .stride-skates__laps i > svg {
     width: 24px;
     height: 24px;
   }
   .stride-skates__laps .is-on i {
-    color: #000;
+    color: var(--on-accent);
   }
   .stride-skates__laps .is-on i::before {
     background: var(--accent);
@@ -352,10 +326,10 @@
   }
   /* Skated on the next cut: the slat is steel already. */
   .stride-skates__laps .is-fresh i {
-    color: #000;
+    color: var(--ground);
   }
   .stride-skates__laps .is-fresh i::before {
-    background: #f3f7f8;
+    background: var(--snow);
     box-shadow: none;
   }
 
@@ -366,7 +340,7 @@
     margin: 0 0 -6px;
     font: 750 0.9375rem / 1 var(--heading);
     font-stretch: 86%;
-    color: #c3ccd1;
+    color: var(--muted);
   }
   .stride-skates__curves {
     display: grid;
@@ -424,7 +398,7 @@
   }
   .stride-skates__curves .stride-skates__edge-line {
     fill: none;
-    stroke: #f3f7f8;
+    stroke: var(--snow);
     stroke-width: 3;
     vector-effect: non-scaling-stroke;
   }
@@ -435,8 +409,8 @@
   }
   .stride-skates__curves button[aria-pressed="true"] {
     background: var(--accent);
-    color: #000;
-    --focus: #000;
+    color: var(--on-accent);
+    --focus: var(--on-accent);
   }
   .stride-skates__curves button:disabled {
     opacity: 0.38;
@@ -465,7 +439,7 @@
   }
   .stride-skates__sum > small {
     flex: 1 0 100%;
-    color: #c3ccd1;
+    color: var(--muted);
     font: 650 0.9375rem / 1.2 var(--body);
   }
   .stride-skates__sum > span {
@@ -534,8 +508,8 @@
   }
   .stride-skates__when button[aria-pressed="true"] {
     background: var(--accent);
-    color: #000;
-    --focus: #000;
+    color: var(--on-accent);
+    --focus: var(--on-accent);
     clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
   }
   .stride-skates__when button[aria-pressed="true"] small {
@@ -543,10 +517,10 @@
   }
   .stride-skates__when button:disabled {
     opacity: 1;
-    color: #8d9aa2;
+    color: var(--muted);
     cursor: default;
   }
-  .stride-skates__when button:disabled .stride-skates__sign > * {
+  .stride-skates__when button:disabled .stride-skates-rest__sign > * {
     opacity: 0.5;
   }
   .stride-skates__when small.is-refused {
@@ -564,7 +538,7 @@
   }
   .stride-skates__ticket .ui-segment {
     font-size: min(5.25rem, 16.5cqi);
-    color: #f3f7f8;
+    color: var(--snow);
   }
   .stride-skates__ticket p {
     display: grid;
@@ -593,8 +567,8 @@
       calc(36cqi * var(--tan, 0)) calc(var(--pad) * -1);
     padding: 10px var(--pad-r) 11px var(--pad);
     border-top: calc(3px + 2px * var(--lip, 1)) solid var(--danger);
-    background: #000;
-    color: #f3f7f8;
+    background: var(--ground);
+    color: var(--snow);
     font-weight: 700;
     line-height: 1.3;
     transform: skewY(var(--cut));
@@ -635,7 +609,7 @@
     min-height: 76px;
   }
   .stride-skates__note > small {
-    color: #c3ccd1;
+    color: var(--muted);
     font-size: 0.9375rem;
   }
   .stride-skates__note > .stride-skates__count {
@@ -820,6 +794,94 @@
     }
     .stride-skates__ticket .ui-segment {
       font-size: 14.8cqi;
+    }
+  }
+
+  /* The rest of the page, under the deck. */
+  .stride-skates__page {
+    display: grid;
+    gap: 26px;
+    padding: 6px var(--pad-r) 40px var(--pad);
+  }
+  .stride-skates__rest {
+    display: grid;
+    gap: 26px;
+  }
+  @media (min-width: 768px) {
+    .stride-skates__page {
+      padding-top: 20px;
+      padding-bottom: 60px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .stride-skates__page > .stride-skates__rest {
+      display: none;
+    }
+  }
+  /* The button above adds the first pair already. */
+  .stride-skates__deck.is-first ~ .stride-skates__page .stride-skates__pairs {
+    display: none;
+  }
+  .stride-skates__page:not(:has(> :not(.stride-skates__rest))) {
+    padding-top: 14px;
+  }
+
+  /* The ice comes up from under the blade. */
+  @media (prefers-reduced-motion: no-preference) {
+    .stride-skates__deck > * {
+      animation: stride-skates-up 420ms calc(50ms + var(--i, 0) * 34ms) ease-out
+        backwards;
+    }
+    .stride-skates__refused.stride-skates__refused {
+      animation: stride-skates-no 240ms ease-out backwards;
+    }
+    .stride-skates__ticket.stride-skates__ticket {
+      animation: stride-skates-ticket 480ms 120ms ease-out backwards;
+    }
+    .stride-skates__laps .is-new i::before {
+      animation: stride-skates-slat 480ms ease-out backwards;
+    }
+    .stride-skates__ice.is-chosen > :last-child {
+      animation: stride-skates-cut 260ms cubic-bezier(0.2, 1.5, 0.5, 1);
+    }
+  }
+  @keyframes stride-skates-up {
+    from {
+      translate: 0 44px;
+      opacity: 0;
+    }
+    62% {
+      translate: 0 -6px;
+      opacity: 1;
+    }
+  }
+  @keyframes stride-skates-ticket {
+    from {
+      translate: 0 60px;
+      opacity: 0;
+    }
+    62% {
+      translate: 0 -8px;
+      opacity: 1;
+    }
+  }
+  @keyframes stride-skates-no {
+    from {
+      translate: -28px 0;
+      opacity: 0;
+    }
+  }
+  @keyframes stride-skates-slat {
+    from {
+      scale: 1 0.2;
+    }
+    60% {
+      scale: 1 1.22;
+    }
+  }
+  @keyframes stride-skates-cut {
+    from {
+      translate: 0 -14px;
     }
   }
 }

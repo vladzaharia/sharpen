@@ -127,7 +127,7 @@ export function SkateForm({
       >
         <Form
           id="skates-skate"
-          className="stride-skates__form"
+          className="stride-skates-rest__form"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -161,7 +161,7 @@ export function SkateForm({
         >
           <PairSlab log={log} value={pair} onChange={setPair} />
           {cut && (
-            <div className="stride-skates__fixed">
+            <div className="stride-skates-rest__fixed">
               <EdgeSign hollow={row?.hollow ?? ""} />
               <b>
                 {row ? `Sharpened ${hollowWords(row.hollow)}` : "Sharpened"},{" "}
@@ -170,7 +170,7 @@ export function SkateForm({
             </div>
           )}
           {entry && !cut && !timed && (
-            <div className="stride-skates__fixed">
+            <div className="stride-skates-rest__fixed">
               <b>
                 {entryName(entry, games)}, {dateShort(entry.at, zone)},{" "}
                 {clock(entry.at, zone)}
@@ -276,7 +276,7 @@ export function LinkForm({
     >
       <Form
         id="skates-link"
-        className="stride-skates__form"
+        className="stride-skates-rest__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!cut) return;

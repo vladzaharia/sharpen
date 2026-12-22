@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Button, Empty } from "../../../packages/ui/src";
+import { paintProps } from "../../../packages/ui/src/paint";
 import { passes } from "../../../src/copy";
 import { Task } from "../../shell/side";
 import { clock, dayNumber, monthName, plural } from "./shared";
@@ -35,12 +36,12 @@ function LogList({
     run = [];
     if (!rows.length) return;
     parts.push(
-      <ul key={rows[0]?.id} className="stride-skates__rows">
+      <ul key={rows[0]?.id} className="stride-skates-rest__rows">
         {rows.map((entry) => (
           <li key={entry.id}>
             <button
               type="button"
-              className="stride-skates__row"
+              className="stride-skates-rest__row"
               onClick={() => open({ is: "skate", entry })}
             >
               <Day at={entry.at} zone={zone} month />
@@ -75,7 +76,8 @@ function LogList({
       <button
         key={entry.id}
         type="button"
-        className="stride-skates__cutline"
+        {...paintProps("snow")}
+        className="stride-skates-rest__cutline"
         onClick={() => open({ is: "skate", entry })}
       >
         {cut && <EdgeSign hollow={cut.hollow} />}
@@ -104,7 +106,7 @@ function LogList({
         </Button>
       }
     >
-      <div className="stride-skates__log">
+      <div className="stride-skates-rest__log">
         {parts.length ? parts : <Empty>No skates yet</Empty>}
         {all.length > shown && (
           <Button wide onClick={() => setShown(shown + MORE)}>
