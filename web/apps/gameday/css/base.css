@@ -2,18 +2,11 @@
 /* The layer order again, so these files rank the same whichever stylesheet the page reaches first. */
 @layer tokens, base, components, layout, features, print;
 @import "../../../rinks/report.css";
-/* A docked page ends at its dock, or the dock rises into a receipt at the end of the scroll. The room
-   a receipt needs is given above the dock instead. */
-@layer screens {
-  .ui-frame__page:has(> .gd-page--docked) {
-    padding-block-end: var(--app-nav-clearance, 0px);
-  }
+@layer features {
+  /* The frame ends a docked page at its dock. The room a receipt needs is given above it. */
   .gd-page--docked > .gd-work {
     padding-block-end: calc(var(--space-sm) + var(--toast, 0px));
   }
-}
-
-@layer features {
   .game-line {
     margin: 0;
     color: var(--muted);

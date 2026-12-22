@@ -4,17 +4,22 @@
 export const accountTrigger = (page) =>
   page.locator("header").getByRole("button", { name: /^My account/ });
 
-/** A sheet on a phone, a pane beside the page wider.
+/** A sheet on a phone, a card in the corner wider: a dialog at every width.
  * @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export const accountPanel = (page) => {
   const name = { name: "My account", exact: true };
-  return page.getByRole("dialog", name).or(page.getByRole("region", name));
+  return page.getByRole("dialog", name);
 };
 
-/** The header's app switch. An installed app has a way home there instead.
+/** The header's app switch: a button in the frame, a link in Front Office's header. An
+ * installed app has a way home there instead.
  * @param {import("playwright").Page} page */
-export const appSwitch = (page) =>
-  page.getByRole("banner").getByRole("button", { name: /, switch app$/ });
+export const appSwitch = (page) => {
+  const banner = page.getByRole("banner");
+  return banner
+    .getByRole("button", { name: /, switch app$/ })
+    .or(banner.getByRole("link", { name: /, Switch apps$/ }));
+};
 
 /** Back to the page this one belongs to: in the header on a phone, in the page wider.
  * @param {import("playwright").Page} page */

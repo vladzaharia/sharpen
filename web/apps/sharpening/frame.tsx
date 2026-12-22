@@ -16,7 +16,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { Crest, clubCrest } from "../../brand";
 import { appsQuery, rememberServer } from "../../client";
@@ -168,7 +167,12 @@ export function GrindPage({
   const [title] = useState(
     () =>
       grindPlaces((path) => path).entries.find((entry) => entry.to === pathname)
-        ?.name ?? APP_NAMES.sharpening,
+        ?.name ??
+      (pathname === grindPaths.schedule
+        ? "New session"
+        : pathname === grindPaths.import
+          ? "Import schedule"
+          : "Skate label"),
   );
   return (
     <OldPage

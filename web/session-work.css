@@ -57,8 +57,7 @@
       align-items: center;
       column-gap: var(--space-sm);
     }
-    .sport-session:has(.session-grind, .grind-next)
-      :is(.session-title, .sport-session__actions) {
+    .sport-session:has(.session-grind, .grind-next) .sport-session__actions {
       display: contents;
     }
     .sport-session:has(.session-grind, .grind-next) h1 {
@@ -78,9 +77,6 @@
       padding-inline: var(--space-xs);
     }
     @container work-title (width < 13rem) {
-      .sport-session:has(.session-grind) .session-title h1 {
-        grid-column: 1 / -1;
-      }
       .sport-session:has(.session-grind) .sport-session__actions {
         display: flex;
         grid-area: 3 / 1 / auto / -1;

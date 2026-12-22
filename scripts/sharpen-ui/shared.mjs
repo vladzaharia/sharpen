@@ -6,7 +6,23 @@ export const focused = async (page, locator) =>
   locator.and(page.locator(":focus")).waitFor();
 
 export async function checkLayout(page, scripts = true) {
-  if (scripts) await page.evaluate(() => document.fonts.ready);
+  if (scripts)
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      // What is still on its way out is clipped, but its box reaches outside.
+      // Measure the page after its motion. Loops and scroll effects never end.
+      const moving = () =>
+        document
+          .getAnimations()
+          .filter(
+            (animation) =>
+              animation.playState === "running" &&
+              Number.isFinite(animation.effect.getComputedTiming().endTime),
+          );
+      for (let list = moving(); list.length; list = moving())
+        await Promise.allSettled(list.map((animation) => animation.finished));
+      await new Promise(requestAnimationFrame);
+    });
   else {
     // Firefox with scripts disabled never runs page promise callbacks. Poll from Node.
     const signal = AbortSignal.timeout(30_000);

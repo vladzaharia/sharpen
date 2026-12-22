@@ -129,6 +129,28 @@ export function rallyPlaces(
   return entries;
 }
 
+/**
+ * The team that Rally's places, bar and links stand on, never a game's content. The page's own, else
+ * the last one of this server, so that a game being read or refused takes no place away. It goes
+ * once the server says this person has no such team.
+ */
+export function standingTeam<T extends { id: string; guildId?: string }>(
+  last: T | undefined,
+  now: {
+    guild: string;
+    /** The team the page told, if any. */
+    team?: T;
+    /** The teams of the day's read, once there is one. */
+    teams?: readonly { id: string }[];
+    refused: boolean;
+  },
+): T | undefined {
+  if (now.team?.guildId === now.guild) return now.team;
+  if (now.refused || last?.guildId !== now.guild) return;
+  if (now.teams && !now.teams.some(({ id }) => id === last.id)) return;
+  return last;
+}
+
 /** The team's lineup when a game takes one, else its calendar. */
 export function rallyBar(next: string, entries: Entry[]): Bar {
   const named = (id: string) => entries.find((entry) => entry.id === id);
