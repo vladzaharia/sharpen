@@ -795,9 +795,10 @@ async function plantedFiles(browser) {
           headers: { "Content-Type": "text/javascript" },
         });
       await (await caches.open(current)).put(listed, planted());
-      await (
-        await caches.open("elsewhere")
-      ).put("/assets/elsewhere.js", planted());
+      await (await caches.open("elsewhere")).put(
+        "/assets/elsewhere.js",
+        planted(),
+      );
     },
     [cache, path],
   );
