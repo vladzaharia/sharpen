@@ -1,6 +1,6 @@
 import { Link2, Plus } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Empty, Group } from "../../../../packages/ui/src";
+import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { passes, WALK_IN } from "../../../../src/copy";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
@@ -8,7 +8,7 @@ import { dayInWords } from "../next/words";
 import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, sessionName, useSkates } from "./context";
+import { bookable, nextOpening, sessionName, useSkates } from "./context";
 import { cycleOf, steelOf } from "./cycle";
 import { Day } from "./marks";
 import { requestable } from "./request";
@@ -130,7 +130,7 @@ export function PageRows() {
 
 function Pairs() {
   const { data, log, zone, open } = useSkates();
-  if (log.status !== "ready" || !log.log) return null;
+  if (!log.log) return null;
   const { log: own } = log;
   const linkable = own.pairs.some(
     ({ id }) => suggestions(own, data, id).cuts.length > 0,
@@ -138,20 +138,11 @@ function Pairs() {
   return (
     <Group
       name="Pairs"
-      action={
-        own.pairs.length > 0 && (
-          <Button onClick={() => open({ is: "pair" })}>Add pair</Button>
-        )
-      }
+      className="stride-skates__pairs"
+      action={<Button onClick={() => open({ is: "pair" })}>Add pair</Button>}
     >
       {own.pairs.length === 0 && (
-        <Empty
-          action={
-            <Button onClick={() => open({ is: "pair" })}>Add pair</Button>
-          }
-        >
-          No pairs yet
-        </Empty>
+        <p className="stride-skates__empty">No pairs yet</p>
       )}
       <ul className="stride-skates__rows">
         {own.pairs.map((pair) => {
@@ -213,7 +204,9 @@ function Requested() {
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
   const more = requestable(skates).length > 0;
-  if (!data.requests.length && !more) return null;
+  // The deck above asks for a hollow itself unless it reserves a slot.
+  const asks = more && !skates.booked.length && nextOpening(skates);
+  if (!data.requests.length && !asks) return null;
   return (
     <Group
       name="Requested"
@@ -270,7 +263,6 @@ function Sharpened() {
     <Group
       name="Sharpened"
       action={
-        log.status === "ready" &&
         !!log.log?.pairs.length && (
           <Button onClick={() => open({ is: "log" })}>Skate log</Button>
         )
@@ -324,15 +316,29 @@ export function EverythingElse() {
   );
 }
 
+export function EmptyStall({ label }: { label?: string }) {
+  return (
+    <div
+      className="stride-skates__stall is-empty layer-fill"
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      <SkateArt />
+    </div>
+  );
+}
+
 export function Stall() {
   const { log, pairId } = useSkates();
   const pairs = log.log?.pairs ?? [];
   const pair = pairs.find(({ id }) => id === pairId);
+  if (!pairs.length) return <EmptyStall label="No skates here yet" />;
   return (
     <div
-      className={`stride-skates__stall layer-fill${pairs.length ? "" : " is-empty"}`}
+      className="stride-skates__stall layer-fill"
       role="img"
-      aria-label={pair ? `${pair.name}, on the ice` : "No skates here yet"}
+      aria-label={pair ? `${pair.name}, on the ice` : "Your skates, on the ice"}
     >
       <SkateArt />
     </div>

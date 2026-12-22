@@ -7,7 +7,7 @@ import type { SharpeningReservation } from "../api";
 import { useNeedsSignal } from "../next/signal";
 import { clock, dayNumber, weekday } from "../shared";
 import { hollowWords } from "./blade";
-import { firstSlot, sessionName, useSkates } from "./context";
+import { firstSlot, useSkates } from "./context";
 import { Curves, OnSkatesNow, Refused } from "./deck-parts";
 import { useReserve } from "./use-reserve";
 
@@ -20,10 +20,11 @@ export function ChangeDeck({
 }) {
   const { data, zone, available, onSkates, told, want, setWant, go } =
     useSkates();
+  const { refusal, setRefusal } = useSkates();
   const noSignal = useNeedsSignal(
     slot ? "Changing a slot needs a signal" : "Reserving needs a signal",
   );
-  const { reserve, busy, refusal, setRefusal } = useReserve();
+  const { reserve, busy } = useReserve();
   const session = data.sessions.find(({ id }) => id === sessionId);
   const chosen = HOLLOW_CATALOG.find(({ id }) => id === want);
   const gone = available.some(({ id }) => id === want) ? undefined : chosen?.id;
@@ -45,12 +46,11 @@ export function ChangeDeck({
       className="stride-skates__deck is-change"
       onSubmit={(event) => {
         event.preventDefault();
-        const name = session ? sessionName(session, zone) : slot?.description;
         void reserve(
           {
             id: sessionId,
             startsAt: starts,
-            name: name || weekday(starts, zone),
+            name: "",
           },
           want,
           Boolean(slot),

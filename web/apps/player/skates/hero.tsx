@@ -14,7 +14,7 @@ function Holder({ cut }: { cut: string }) {
   const { log, pairId, hold, open, deck } = useSkates();
   const pairs = log.log?.pairs ?? [];
   const pair = pairs.find(({ id }) => id === pairId);
-  const still = deck.is !== "home" || log.status === "broken" || !log.log;
+  const still = deck.is !== "home" || !pairs.length;
   const name = <span>{pair?.name ?? "My skates"}</span>;
   return (
     <div className="stride-skates__holder">
@@ -60,10 +60,31 @@ function Holder({ cut }: { cut: string }) {
   );
 }
 
+/** The steel without a hollow, while nothing is known about it. */
+export function Bare({ paint }: { paint: "accent" | "steel" }) {
+  return (
+    <div {...paintProps(paint)} className="stride-skates__hero" aria-hidden>
+      <div className="stride-skates__slope">
+        <div className="stride-skates__holder">
+          <span>
+            <IceSkate aria-hidden />
+            My skates
+          </span>
+        </div>
+        <Blade label="" blades={[{ hollow: FLAT, word: " " }]} />
+        <p className="stride-skates__ice">
+          {paint === "steel" && <i className="stride-skates__ghost" />}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** The blade as it is under this pair, on the ice it stands on. */
 export function Hero({ asking }: { asking: string }) {
   const { data, zone, log, pairId, deck, want, told, onSkates, available } =
     useSkates();
+  const { refusal, sessions } = useSkates();
   const pair = log.log?.pairs.find(({ id }) => id === pairId);
   const used = log.log && pair ? cycleOf(log.log, pair.id).skates.length : null;
   const label = (id: string | null) =>
@@ -120,7 +141,7 @@ export function Hero({ asking }: { asking: string }) {
   } else if (noPair && !steel.hollow) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
-    ice = { say: "No pair in the log" };
+    ice = { say: sessions.length ? "No pair in the log" : "No sessions open" };
   } else if (pair && used !== null)
     ice = {
       say: dueWords(used, pair.interval),
@@ -144,7 +165,11 @@ export function Hero({ asking }: { asking: string }) {
                   : ""
           }
         />
-        <Blade className={mode} label={aria} blades={blades} />
+        <Blade
+          className={`${mode}${refusal ? " is-refused" : ""}`}
+          label={aria}
+          blades={blades}
+        />
         <p
           className={`stride-skates__ice${deck.is === "change" ? " is-two" : ""}${due && atHome ? " is-due" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
         >

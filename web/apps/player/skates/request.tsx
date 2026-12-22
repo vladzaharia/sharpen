@@ -7,7 +7,6 @@ import { useWrite } from "../shared";
 import { hollowWords, inches } from "./blade";
 import { useSkates } from "./context";
 import { Curves, Refused } from "./deck-parts";
-import type { Refusal } from "./use-reserve";
 
 const NOTE_LIMIT = 200;
 
@@ -42,7 +41,7 @@ export function RequestDeck({
   const { go } = skates;
   const options = requestable(skates);
   const [note, setNote] = useState("");
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const { refusal, setRefusal } = skates;
   const noSignal = useNeedsSignal("Requesting needs a signal");
   const { write, isBusy } = useWrite();
   const sharing = useTeamText();

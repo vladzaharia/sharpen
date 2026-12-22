@@ -1,16 +1,11 @@
-import { useState } from "react";
 import { feel } from "../../../../packages/ui/src/feel";
 import { clock, useWrite, weekdayLong } from "../shared";
 import { useSkates } from "./context";
 
-/** What the shop said no to, and about which session. */
-export type Refusal = { words: string; about: string };
-
 /** Takes a slot, or changes the hollow of the one I have. */
 export function useReserve() {
-  const { onSkates, told, zone, go, data } = useSkates();
+  const { onSkates, told, zone, go, data, setRefusal } = useSkates();
   const { write, isBusy } = useWrite();
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const reserve = async (
     session: { id: string; startsAt: number; name: string },
     hollow: string,
@@ -32,7 +27,11 @@ export function useReserve() {
     if (!outcome.ok) {
       if (outcome.kind === "failed") {
         feel("failure");
-        setRefusal({ words: outcome.message, about: session.name });
+        setRefusal({
+          words: outcome.message,
+          about: session.name,
+          session: session.id,
+        });
       }
       return;
     }
@@ -45,5 +44,5 @@ export function useReserve() {
     );
     go({ is: "home" });
   };
-  return { reserve, busy: isBusy("reserve"), refusal, setRefusal };
+  return { reserve, busy: isBusy("reserve") };
 }

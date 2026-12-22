@@ -3,9 +3,8 @@ import { useEffect, useRef } from "react";
 import { SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { byDepth, hollowWords, isFire } from "./blade";
-import { useSkates } from "./context";
+import { type Refusal, useSkates } from "./context";
 import { EdgeSign } from "./steel";
-import type { Refusal } from "./use-reserve";
 
 /** The shop's own words over the button they are about. */
 export function Refused({ refusal }: { refusal: Refusal | null }) {
@@ -19,7 +18,8 @@ export function Refused({ refusal }: { refusal: Refusal | null }) {
     <div ref={box} className="stride-skates__refused is-wide" role="alert">
       <CircleAlert aria-hidden />
       <p>
-        <b>{refusal.about}</b> {refusal.words}
+        {refusal.about && <b>{refusal.about} </b>}
+        {refusal.words}
       </p>
     </div>
   );

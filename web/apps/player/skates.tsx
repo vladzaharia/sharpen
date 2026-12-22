@@ -1,12 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  Failure,
-  Pending,
-} from "../../../packages/ui/src";
+import { ConfirmDialog, Failure } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { playerPaths } from "../../routes";
@@ -24,7 +19,6 @@ import {
   type SharpeningReservation,
   sharpeningQuery,
 } from "./api";
-import { PlayerPage } from "./app";
 import { dayWord } from "./next/words";
 import { clock, GameClock, playerSearch, useNow, useWrite } from "./shared";
 import { SkateLogView } from "./skate-log-view";
@@ -32,15 +26,16 @@ import { ChangeDeck } from "./skates/change";
 import {
   bookable,
   type Deck,
+  type Refusal,
   type Sheet,
   type Skates,
   SkatesProvider,
 } from "./skates/context";
-import { Hero } from "./skates/hero";
+import { Bare, Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
 import { firstAsk, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
-import { EverythingElse, PageRows, Stall } from "./skates/rest";
+import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
 import { useSkateLog } from "./skates/use-skate-log";
 import styles from "./skates.css?url";
 import rest from "./skates-rest.css?url";
@@ -59,16 +54,54 @@ export function SharpeningPage() {
         <GameClock value={data.serverClock}>
           <Loaded key={guild} data={data} />
         </GameClock>
-      ) : query.isError ? (
-        <PlayerPage title={TITLE} kind="bare" className="app-content">
-          <Failure error={query.error} retry={() => void query.refetch()} />
-        </PlayerPage>
       ) : (
-        <Place id="skates" title={TITLE} paint="accent" bare>
-          <Pending page />
-        </Place>
+        <>
+          <Place
+            id="skates"
+            title={TITLE}
+            paint={query.isError ? "accent" : "steel"}
+            bare
+          >
+            {query.isError ? (
+              <div className="stride-skates">
+                <Bare paint="accent" />
+                <Failure
+                  error={query.error}
+                  retry={() => void query.refetch()}
+                />
+              </div>
+            ) : (
+              <Waiting />
+            )}
+          </Place>
+          <Touches of="skates" title={TITLE}>
+            <EmptyStall />
+          </Touches>
+        </>
       )}
     </>
+  );
+}
+
+/** The first read: the page's own shape, without its facts. */
+function Waiting() {
+  return (
+    <div className="stride-skates" role="status" aria-label="Loading">
+      <Bare paint="steel" />
+      <div className="stride-skates__deck is-home">
+        <ol className="stride-skates__laps" aria-hidden>
+          {["a", "b", "c", "d", "e", "f"].map((id) => (
+            <li key={id}>
+              <span>
+                <i />
+              </span>
+            </li>
+          ))}
+        </ol>
+        <i className="stride-skates__ghost is-line" />
+        <i className="stride-skates__ghost is-button" />
+      </div>
+    </div>
   );
 }
 
@@ -134,6 +167,7 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
   }).data;
   const [held, hold] = useState<string>();
   const [deck, setDeck] = useState<Deck>({ is: "home" });
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
     null,
@@ -220,8 +254,11 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
       // A slot that is changed starts from its own hollow.
       if (next.is === "change" && next.slot) setWant(next.slot.hollowId);
       if (next.is === "home") setWant(undefined);
+      setRefusal(null);
       go(next);
     },
+    refusal,
+    setRefusal,
     open: setSheet,
     cancel: setCancelling,
   };
@@ -291,14 +328,16 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
           <Hero asking={asking} />
           {deck.is === "home" &&
             (log.status === "broken" || log.status === "stale") && (
-              <div className="stride-skates__trouble" role="alert">
-                <p>
-                  {log.status === "broken"
-                    ? "Can’t open the skate log on this device."
-                    : "Couldn’t update the skate log."}
-                </p>
-                <Button onClick={log.retry}>Try again</Button>
-              </div>
+              <Failure
+                error={
+                  new Error(
+                    log.status === "broken"
+                      ? "Can’t open the skate log on this device."
+                      : "Couldn’t update the skate log.",
+                  )
+                }
+                retry={log.retry}
+              />
             )}
           {deck.is === "home" && <HomeDeck />}
           {deck.is === "reserve" && <ReserveDeck sessionId={deck.sessionId} />}

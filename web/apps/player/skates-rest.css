@@ -303,6 +303,15 @@
       display: none;
     }
   }
+  .stride-skates__empty {
+    margin: 12px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  /* The button above adds the first pair already. */
+  .stride-skates__deck.is-first ~ .stride-skates__page .stride-skates__pairs {
+    display: none;
+  }
   .stride-skates__page:not(:has(> :not(.stride-skates__rest))) {
     padding-top: 14px;
   }

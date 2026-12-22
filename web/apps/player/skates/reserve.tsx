@@ -49,10 +49,11 @@ export function SessionMark({ session }: { session: SharpeningSession }) {
 
 export function ReserveDeck({ sessionId }: { sessionId: string }) {
   const skates = useSkates();
-  const { data, now, zone, onSkates, told, want, go } = skates;
+  const { data, now, zone, onSkates, told, want, go, refusal, setRefusal } =
+    skates;
   const [picked, setPicked] = useState(sessionId);
   const noSignal = useNeedsSignal("Reserving needs a signal");
-  const { reserve, busy, refusal, setRefusal } = useReserve();
+  const { reserve, busy } = useReserve();
   const all = [...data.sessions].sort((a, b) => a.startsAt - b.startsAt);
   const free = (session: SharpeningSession) =>
     !session.mine && bookable(session, now);
@@ -64,7 +65,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
   const at = chosen && firstSlot(chosen, { onSkates: current || null, want });
   return (
     <form
-      className="stride-skates__deck is-reserve"
+      className={`stride-skates__deck is-reserve${refusal && !chosen ? " is-shut" : ""}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (chosen)
@@ -102,7 +103,13 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
                 <SessionMark session={session} />
                 <div>
                   <b>{sessionName(session, zone)}</b>
-                  <small>
+                  <small
+                    className={
+                      !open && refusal?.session === session.id
+                        ? "is-refused"
+                        : undefined
+                    }
+                  >
                     {open &&
                       !parts &&
                       `From ${clock(session.startsAt, zone)}, `}

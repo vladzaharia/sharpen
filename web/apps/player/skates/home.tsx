@@ -32,12 +32,12 @@ import {
 } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
-import { bookable, firstSlot, sessionName, useSkates } from "./context";
+import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
 import { Laps } from "./laps";
 
 function LogSkate() {
   const { log, open } = useSkates();
-  if (log.status !== "ready") return null;
+  if (!log.log) return null;
   return (
     <Action sign={<Plus aria-hidden />} onClick={() => open({ is: "skate" })}>
       Log a skate
@@ -46,7 +46,7 @@ function LogSkate() {
 }
 function OpenLog() {
   const { log, open } = useSkates();
-  if (log.status !== "ready" || !log.log?.entries.length) return null;
+  if (!log.log?.entries.length) return null;
   return (
     <Action sign={<History aria-hidden />} onClick={() => open({ is: "log" })}>
       Skate log
@@ -138,12 +138,8 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
           Cancel slot
         </Button>
       )}
-      {shut && (
-        <p className="stride-skates__sum">
-          <span>Changes closed</span>
-        </p>
-      )}
-      {shut && log.status === "ready" && (
+      {shut && <Climb>Changes closed</Climb>}
+      {shut && log.log && (
         <Button
           variant="primary"
           size="big"
@@ -164,7 +160,7 @@ function Booked({ slot }: { slot: SharpeningReservation }) {
 
 export function HomeDeck() {
   const skates = useSkates();
-  const { data, now, zone, booked, sessions, available, want, log } = skates;
+  const { data, now, zone, booked, sessions, want, log } = skates;
   const { go, open } = skates;
   const { guild } = useWorkspace();
   if (!data.registered)
@@ -193,10 +189,8 @@ export function HomeDeck() {
   const [slot] = booked;
   if (slot) return <Booked slot={slot} />;
 
-  const opening = available.length
-    ? sessions.find((session) => bookable(session, now))
-    : undefined;
-  const noPair = log.status === "ready" && !log.log?.pairs.length;
+  const opening = nextOpening(skates);
+  const noPair = log.log?.pairs.length === 0;
   if (opening) {
     const known = HOLLOW_CATALOG.some(({ id }) => id === want);
     const first = firstSlot(opening, skates);
@@ -221,7 +215,7 @@ export function HomeDeck() {
           {first ? `Reserve ${clock(first, zone)}` : "Reserve a slot"}
         </Button>
         <Actions>
-          {sessions.length > 1 && (
+          {sessions.length > 1 && first && (
             <Action
               sign={<CalendarClock aria-hidden />}
               onClick={() => go({ is: "reserve", sessionId: opening.id })}
@@ -259,7 +253,7 @@ export function HomeDeck() {
     ({ closed, opensAt }) => !closed && opensAt !== null && opensAt > now,
   );
   return (
-    <div className="stride-skates__deck is-home">
+    <div className={`stride-skates__deck is-home${noPair ? " is-first" : ""}`}>
       <Laps />
       {!noPair && (
         <Climb>
@@ -268,7 +262,7 @@ export function HomeDeck() {
             : "No sessions open"}
         </Climb>
       )}
-      {log.status === "ready" && (
+      {log.log && (
         <Button
           variant="primary"
           size="big"
@@ -279,11 +273,6 @@ export function HomeDeck() {
         </Button>
       )}
       <Actions>
-        {later && (
-          <Action sign={<CalendarClock aria-hidden />} disabled>
-            Reserve
-          </Action>
-        )}
         <RequestHollow />
         <OpenLog />
         <FindIce />

@@ -27,6 +27,9 @@ export type Sheet =
   | { is: "link"; entry?: SkateEntry; pairId?: string }
   | { is: "pair"; pairId?: string; next?: "skate" };
 
+/** What the shop said no to, and about which session or hollow. */
+export type Refusal = { words: string; about: string; session?: string };
+
 export type Skates = {
   data: Read<PlayerSharpening>;
   now: number;
@@ -53,6 +56,9 @@ export type Skates = {
   games: Map<string, PlayerGameRow>;
   deck: Deck;
   go: (deck: Deck) => void;
+  /** Stands over the buttons until something else is chosen. */
+  refusal: Refusal | null;
+  setRefusal: (refusal: Refusal | null) => void;
   open: (sheet: Sheet) => void;
   cancel: (slot: SharpeningReservation) => void;
 };
@@ -69,6 +75,12 @@ export const bookable = (session: SharpeningSession, now: number) =>
   !session.closed &&
   !session.full &&
   (session.opensAt === null || session.opensAt <= now);
+
+/** The next session a slot can be reserved in now. */
+export const nextOpening = ({ available, sessions, now }: Skates) =>
+  available.length
+    ? sessions.find((session) => bookable(session, now))
+    : undefined;
 
 /** The time I would get, when it is certain: nobody has a slot yet, and my
     hollow stays, so the first one is the start itself. A changed hollow goes last. */
@@ -94,5 +106,5 @@ export function entryName(entry: SkateEntry, games: Skates["games"]) {
   if (entry.kind === "outing") return "Skate";
   if (entry.kind === "cut") return "Sharpening";
   const game = games.get(entry.ref);
-  return game?.opponent ? `vs ${opponentOf(game)}` : "Game";
+  return game?.opponent ? opponentOf(game) : "Game";
 }
