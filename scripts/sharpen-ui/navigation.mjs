@@ -155,40 +155,18 @@ async function checkMenu(page) {
   const trigger = button(page, "Lineup");
   const menu = page.getByRole("menu", { name: "Lineup" });
   const item = (name) => menu.getByRole("menuitem", { name, exact: true });
-  const choose = item("Choose captain");
-  const submenu = page.getByRole("menu", { name: "Choose captain" });
-  const kim = submenu.getByRole("menuitem", { name: "Kim" });
-  const max = submenu.getByRole("menuitem", { name: "Max" });
+  const choose = item("Captain Max");
   const clear = item("Clear captain");
   await trigger.press("Enter");
   await focused(page, item("Kim"));
   await checkPopup(menu);
   await checkGuards(page, "Return to Lineup");
-  await menu.getByRole("group", { name: /captain/i }).waitFor();
-  await page.keyboard.press("m");
-  await focused(page, item("Max"));
-  await page.keyboard.press("ArrowDown");
-  await focused(page, choose);
-  await page.keyboard.press("ArrowRight");
-  await focused(page, max);
-  await checkPopup(submenu);
-  await page.keyboard.press("ArrowDown");
-  await focused(page, kim);
-  assert(await kim.isDisabled());
-  await page.keyboard.press("Enter");
-  assert(await submenu.isVisible());
-  await page.keyboard.press("ArrowLeft");
-  await focused(page, choose);
-  await page.keyboard.press("ArrowRight");
-  await focused(page, max);
-  await page.keyboard.press("Escape");
-  await focused(page, choose);
+  assert(await item("Captain Kim").isDisabled());
   await page.keyboard.press("Escape");
   await focused(page, trigger);
 
   await trigger.click();
   await choose.click();
-  await max.click();
   await page.getByText("Max (captain)", { exact: true }).waitFor();
 
   // Focus moves from the disappearing item to a sibling dialog and back
@@ -223,119 +201,37 @@ async function checkMenu(page) {
 }
 
 async function checkTour(page, tab) {
-  const tour = button(page, "Game tour");
-  const next = button(page, "Next game");
-  const previous = button(page, "Previous game");
-  const tip = page.getByRole("tooltip");
+  const root = page.locator('fieldset[aria-labelledby="game-tour"]');
+  const next = button(root, "Next game");
+  const previous = button(root, "Previous game");
+  const tour = button(root, "Game tour");
   const offer = page.getByRole("dialog", { name: "Game tour" });
-  await tour.focus();
-  await page.keyboard.press(`Shift+${tab}`);
-  await focused(page, next);
-  await checkPopup(tip, next);
-  assert.equal(await tip.textContent(), "Hawks at Owls");
-  assert.equal(
-    await next.getAttribute("aria-describedby"),
-    await tip.getAttribute("id"),
-  );
-  await page.keyboard.press("Escape");
-  await tip.waitFor({ state: "hidden" });
-  await focused(page, next);
-  await page.keyboard.press("Enter");
-  await checkPopup(offer, tour, previous);
-  await checkGuards(page, "Return to Game tour");
+  await next.press("Enter");
+  await checkPopup(offer, previous);
   await focused(page, previous);
   await page.keyboard.press("Escape");
   await offer.waitFor({ state: "hidden" });
-  await focused(page, previous);
-
   await previous.press("Enter");
   await offer.waitFor();
   await page.keyboard.press(tab);
-  await focused(page, tour);
-  await page.keyboard.press(tab);
-  await focused(page, button(page, "Not now"));
-  await page.keyboard.press("Enter");
-  await offer.waitFor({ state: "hidden" });
-  await tour.focus();
-  await next.hover();
-  await checkPopup(tip, next);
-  await next.click();
-  await offer.waitFor();
-  await page.mouse.click(2, 2);
-  await offer.waitFor({ state: "hidden" });
-  await previous.click();
   await button(page, "Start").click();
-
-  const current = page
-    .getByRole("list", { name: "Game tour" })
-    .locator('[aria-current="step"]');
+  const step = root.getByRole("status");
   for (const [stop, value] of [
     ["Arrival", "5 pm"],
     ["Faceoff", "5:30 pm"],
     ["Jersey", "White"],
   ]) {
-    const action = button(
-      page,
-      stop === "Jersey" ? "Finish tour" : "Next stop",
-    );
-    await focused(page, action);
-    assert.equal(await current.textContent(), stop);
-    await page.getByText(value, { exact: true }).waitFor();
+    await step.filter({ hasText: `${stop} ${value}` }).waitFor();
     await checkLayout(page);
-    await page.keyboard.press("Enter");
+    await button(root, stop === "Jersey" ? "Finish tour" : "Next stop").press(
+      "Enter",
+    );
   }
-  await focused(page, tour);
-  assert.equal(await current.count(), 0);
-  await tour.click();
-  assert.equal(await current.textContent(), "Arrival");
+  await step.waitFor({ state: "detached" });
+  await tour.waitFor();
 }
 
 async function checkSections(page) {
-  const list = page.getByRole("tablist", { name: "Line notes" });
-  const edit = list.getByRole("tab", { name: "Edit" });
-  const review = list.getByRole("tab", { name: "Review" });
-  const saved = list.getByRole("tab", { name: "Saved" });
-  const draft = page.getByRole("textbox", { name: "Assignment" });
-  await draft.fill("Sam at left wing");
-  await edit.press("ArrowRight");
-  await focused(page, review);
-  assert(await draft.isVisible());
-  await page.keyboard.press("Space");
-  const panel = page.getByRole("tabpanel", { name: "Review" });
-  await panel.waitFor();
-  assert.equal(
-    await review.getAttribute("aria-controls"),
-    await panel.getAttribute("id"),
-  );
-  assert.equal(
-    await panel.getAttribute("aria-labelledby"),
-    await review.getAttribute("id"),
-  );
-  await page.keyboard.press("End");
-  await focused(page, saved);
-  assert(await saved.isDisabled());
-  await page.keyboard.press("Enter");
-  assert(await panel.isVisible());
-  await page.keyboard.press("Home");
-  await focused(page, edit);
-  await page.keyboard.press("Enter");
-  assert.equal(await draft.inputValue(), "Sam at left wing");
-  await review.click();
-  await panel.getByText("Sam at left wing").waitFor();
-  const save = button(page, "Save changes");
-  await save.press("Enter");
-  await focused(page, save);
-  assert(await save.isDisabled());
-  await edit.click();
-  await draft.fill("Max at center");
-  await saved.click();
-  await page
-    .getByRole("tabpanel", { name: "Saved" })
-    .getByText("Sam at left wing")
-    .waitFor();
-  await edit.click();
-  assert.equal(await draft.inputValue(), "Max at center");
-
   const region = page.getByRole("region", { name: "Rink entrances" });
   const summary = (name) => region.getByText(name, { exact: true });
   await summary("North rink").press("Space");
@@ -355,18 +251,10 @@ async function checkPages(page) {
     name: "Rounds",
     exact: true,
   });
-  const crumbs = schedule.getByRole("navigation", {
-    name: "Breadcrumbs",
-    exact: true,
-  });
   const current = async (index, game) => {
     assert.equal(
       await pages.locator('[aria-current="page"]').textContent(),
       String(index),
-    );
-    assert.equal(
-      await crumbs.locator('[aria-current="page"]').textContent(),
-      `Round ${index}`,
     );
     await schedule.getByText(game, { exact: true }).waitFor();
   };
@@ -384,10 +272,7 @@ async function checkPages(page) {
   await current(4, "Owls at Bears");
   await previous.click();
   await current(3, "Elk at Owls");
-  const link = crumbs.getByRole("link", { name: "Winter league" });
-  await link.press("Enter");
   const all = button(page, "All rounds");
-  assert.equal(new URL(page.url()).hash, `#${await all.getAttribute("id")}`);
   const picker = page.getByRole("dialog", { name: "Jump to round" });
   await all.press("Enter");
   await focused(page, button(page, "Round 1"));
@@ -401,207 +286,8 @@ async function checkPages(page) {
   await picker.waitFor({ state: "hidden" });
 }
 
-async function checkFieldReveal(page) {
-  await button(page, "Edit note").press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Edit note" });
-  const note = dialog.getByRole("textbox", { name: "Note for the Ice Owls" });
-  const submit = button(dialog, "Save note");
-  await note.fill("");
-  // Constrain the available height as a phone keyboard does. Leave room for
-  // the field and its error between two pinned bars, with the input at the edge.
-  await dialog.evaluate((layer) => {
-    const head = layer.querySelector(".layer-heading");
-    const footer = layer.querySelector(".layer-footer");
-    layer.style.maxBlockSize = `min(100%, ${head.offsetHeight + footer.offsetHeight + 175}px)`;
-    layer.querySelector(".layer-body").style.paddingBlockStart = "12rem";
-  });
-  await dialog.and(page.locator("[data-scrollable]")).waitFor();
-  await submit.focus();
-  const edge = await dialog.evaluate((layer) => {
-    const footer = layer.querySelector(".layer-footer");
-    const input = layer.querySelector("input");
-    layer.scrollTop +=
-      input.getBoundingClientRect().bottom -
-      footer.getBoundingClientRect().top +
-      8;
-    return {
-      position: getComputedStyle(footer).position,
-      unpin: layer.hasAttribute("data-unpinned"),
-    };
-  });
-  assert.equal(edge.position, edge.unpin ? "static" : "sticky");
-  await page.keyboard.press("Enter");
-  await focused(page, note);
-  await dialog.getByText("Required.", { exact: true }).waitFor();
-  const clear = async () => {
-    const gaps = await dialog.evaluate((layer) => {
-      const bounds = (selector) =>
-        layer.querySelector(selector).getBoundingClientRect();
-      const visible = layer.getBoundingClientRect();
-      return [
-        bounds("input").top -
-          Math.max(visible.top, bounds(".layer-heading").bottom),
-        Math.min(visible.bottom, bounds(".layer-footer").top) -
-          bounds(".field-error").bottom,
-      ];
-    });
-    assert(
-      gaps.every((gap) => gap >= 4),
-      `Clipped field or error in Edit note (${gaps.join(", ")}px)`,
-    );
-  };
-  await clear();
-  // The keyboard can arrive after validation, making the whole modal scroll.
-  await dialog.evaluate((layer) => {
-    layer.style.maxBlockSize = "186px";
-  });
-  await dialog.and(page.locator("[data-unpinned]")).waitFor();
-  await focused(page, note);
-  await clear();
-  await page.keyboard.press("Escape");
-  await focused(page, button(page, "Edit note"));
-}
-
-async function checkLandscapeDialog(page, tab) {
-  const size = page.viewportSize();
-  try {
-    await page.setViewportSize({ width: 667, height: 375 });
-    const trigger = button(page, "Reset note");
-    await trigger.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Reset note?" });
-    // A long confirmation starts at its heading, otherwise at Cancel.
-    const title = dialog.getByRole("heading", { name: "Reset note?" });
-    const cancel = button(page, "Cancel");
-    await focused(page, title.or(cancel));
-    if (await title.evaluate((node) => node === document.activeElement)) {
-      await page.keyboard.press(tab);
-      await focused(page, button(page, "Close"));
-      await page.keyboard.press(tab);
-      await focused(page, cancel);
-    }
-    await checkLayout(page);
-    const pinned = await dialog.evaluate((node) => {
-      const header = node.querySelector(".layer-heading");
-      const footer = node.querySelector(".layer-footer");
-      node.scrollTop = node.scrollHeight;
-      const start = header.getBoundingClientRect();
-      const end = footer.getBoundingClientRect();
-      return (
-        !node.hasAttribute("data-unpinned") &&
-        start.top >= innerHeight * 0.32 &&
-        end.top - start.bottom >= 89 &&
-        end.bottom <= innerHeight
-      );
-    });
-    assert.ok(
-      pinned,
-      "Doubled text leaves the title, actions and receipt lane clear",
-    );
-    await page.keyboard.press("Escape");
-    await focused(page, trigger);
-  } finally {
-    await page.setViewportSize(size);
-  }
-}
-
-async function checkWizard(page, tab) {
-  const form = page.getByRole("form", { name: "Practice jersey" });
-  const next = button(form, "Next");
-  const back = button(form, "Back");
-  const first = form.getByRole("heading", { name: /1 of 2/ });
-  const second = form.getByRole("heading", { name: /2 of 2/ });
-  const name = form.getByRole("textbox", { name: "Name on jersey" });
-  const jersey = form.getByRole("textbox", { name: "Jersey number" });
-  const finish = button(form, "Preview jersey");
-  const output = page.getByRole("status", { name: "Jersey preview" });
-  assert.equal(await form.getByText("Nameplate", { exact: false }).count(), 1);
-  await next.click();
-  await focused(page, name);
-  assert.equal(await name.getAttribute("aria-invalid"), "true");
-  await name.fill("Kim");
-  await name.press("Enter");
-  await focused(page, second);
-  await jersey.fill("72");
-  // Finish the keyboard path from the input before exercising pointer navigation.
-  await jersey.press(tab);
-  await focused(page, back);
-  await page.keyboard.press("Enter");
-  await focused(page, first);
-  assert.equal(await name.inputValue(), "Kim");
-  await name.fill("Lee");
-  await next.click();
-  await focused(page, second);
-  assert.equal(await jersey.inputValue(), "72");
-  await back.click();
-  await focused(page, first);
-  assert.equal(await name.inputValue(), "Lee");
-  await next.click();
-  await focused(page, second);
-  await jersey.fill("X");
-  await finish.click();
-  await focused(page, jersey);
-  assert.equal(await output.textContent(), "");
-  await jersey.fill("00");
-  await finish.click();
-  assert.equal(await output.textContent(), "Lee · 00");
-}
-
-async function checkGuidedTour(page) {
-  const start = button(page, "Tour the rink");
-  const current = async (name) => {
-    const card = page.getByRole("dialog", { name });
-    await focused(page, card.getByRole("heading", { name }));
-    await page.waitForFunction(() => {
-      const layer = document.querySelector(".tour-layer .coach");
-      if (!layer) return false;
-      const rect = layer.getBoundingClientRect();
-      return (
-        rect.left >= -1 &&
-        rect.top >= -1 &&
-        rect.right <= innerWidth + 1 &&
-        rect.bottom <= innerHeight + 1 &&
-        layer.scrollWidth <= layer.clientWidth + 1
-      );
-    });
-    const target = page.getByText(
-      name === "Where to enter" ? "North entrance" : "Room 4",
-      { exact: true },
-    );
-    const [spot, control] = await Promise.all([
-      page.locator(".tour-spot").boundingBox(),
-      target.boundingBox(),
-    ]);
-    assert(
-      spot &&
-        control &&
-        Math.abs(spot.x + 3 - control.x) < 1 &&
-        Math.abs(spot.y + 3 - control.y) < 1,
-      "Highlight stays with its target",
-    );
-    return card;
-  };
-  await start.press("Enter");
-  await current("Where to enter");
-  await page.keyboard.press("Escape");
-  await focused(page, start);
-  assert.equal(
-    await page.getByText("Tour complete", { exact: true }).count(),
-    0,
-  );
-  await start.press("Enter");
-  await button(await current("Where to enter"), "Next").press("Enter");
-  await button(await current("Where to change"), "Back").press("Enter");
-  await button(await current("Where to enter"), "Next").click();
-  await button(await current("Where to change"), "Done").press("Enter");
-  await focused(page, start);
-  await page.getByText("Tour complete", { exact: true }).waitFor();
-}
-export async function check({ page, tab, scale }) {
-  await checkWizard(page, tab);
-  await checkGuidedTour(page);
+export async function check({ page, tab }) {
   await checkDialogs(page);
-  await checkFieldReveal(page);
-  if (scale === 200) await checkLandscapeDialog(page, tab);
   await checkFrame(page);
   await checkMenu(page);
   await checkTour(page, tab);

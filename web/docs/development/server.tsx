@@ -5,25 +5,14 @@ import { type Article, groups, hasRootBookmark, type Sources } from "./catalog";
 import { previews as actions } from "./groups/actions-previews";
 import { previews as charts } from "./groups/charts-previews";
 import { previews as color } from "./groups/color-previews";
-import { previews as conversation } from "./groups/conversation-previews";
-import { previews as data } from "./groups/data-previews";
 import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
-import { previews as editor } from "./groups/editor-previews";
-import { previews as fields } from "./groups/fields-previews";
 import { previews as files } from "./groups/files-previews";
 import { previews as hockey } from "./groups/hockey-previews";
 import { previews as inputs } from "./groups/inputs-previews";
-import { previews as maps } from "./groups/maps-previews";
 import { previews as media } from "./groups/media-previews";
 import { previews as navigation } from "./groups/navigation-previews";
-import { previews as overlays } from "./groups/overlays-previews";
-import { previews as selection } from "./groups/selection-previews";
 import { previews as status } from "./groups/status-previews";
-import { previews as structure } from "./groups/structure-previews";
-import { previews as transitions } from "./groups/transitions-previews";
-import { previews as typography } from "./groups/typography-previews";
-import { previews as utilities } from "./groups/utilities-previews";
 import { Guide } from "./guide";
 import { previews as setup } from "./setup-previews";
 
@@ -41,25 +30,14 @@ const galleries = {
   setup,
   inputs,
   actions,
-  fields,
-  selection,
   dates,
   color,
   navigation,
-  overlays,
   display,
-  typography,
   status,
-  data,
-  structure,
   charts,
   media,
-  maps,
   files,
-  editor,
-  conversation,
-  transitions,
-  utilities,
   hockey,
 };
 export const publicNames = Object.keys(ui);
