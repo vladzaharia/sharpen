@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Compass, Shield } from "lucide-react";
+import { Check, Compass, Hourglass, Shield } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   Actions,
@@ -83,7 +83,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           lede={
             <>
               <span>{game.teamName}</span>
-              {!ended && (
+              {!ended && !ask.turnEnded && (
                 <small
                   data-tour={
                     ask.until < ask.closesAt ? "player-turn" : "player-deadline"
@@ -105,6 +105,14 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           items={[
             { icon: Shield, text: subSeat(ask) },
             ...placeFacts({ game }),
+            ...(ask.turnEnded && !ended
+              ? [
+                  {
+                    icon: Hourglass,
+                    text: subDeadline(ask, now, zone),
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
