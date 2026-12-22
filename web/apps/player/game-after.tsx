@@ -1,24 +1,16 @@
 import { Link } from "@tanstack/react-router";
 import { Share2, Trophy } from "lucide-react";
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef } from "react";
 import {
   Actions,
   Button,
   Climb,
-  Crest,
   celly,
   Foot,
   Plate,
   Poster,
   ScoreEntry,
   Sweater,
-  toast,
 } from "../../../packages/ui/src";
 import { type Paint, paintProps } from "../../../packages/ui/src/paint";
 import { assistsOf, goalsOf, pointsOf } from "../../../src/copy";
@@ -26,25 +18,24 @@ import { playerPaths } from "../../routes";
 import { useRemembered } from "../../shell/memory";
 import { useTop } from "../../shell/stage";
 import { Styles } from "../../shell/styles";
+import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
 import { ON_ICE } from "./game/face";
 import { Figures } from "./game/figures";
-import {
-  assistWords,
-  type GoalStep,
-  goalSteps,
-  periodWords,
-  spread,
-} from "./game/goals";
+import { Again, clothOf, Flow } from "./game/flow";
+import { goalSteps } from "./game/goals";
+import { isWhole } from "./game/lead";
 import { LineBody } from "./game/line";
+import { useReplay } from "./game/replay";
+import { StoryButton } from "./game/story";
 import { DetailsAction, PlaceFacts } from "./game/tonight";
 import { useView } from "./game/view";
 import styles from "./game-after.css?url";
 import { ToResults } from "./game-before";
 import before from "./game-before.css?url";
-import { finalLine, scoreOf, teamPaint } from "./next/words";
+import { scoreOf, teamPaint } from "./next/words";
 import {
   dateShort,
   myLineWords,
@@ -102,10 +93,6 @@ function Published() {
   );
 }
 
-/** A team keeps one color; the numbers and the trim are white. */
-const clothOf = (color?: string) =>
-  color ? { primary: color, secondary: "#ffffff" } : undefined;
-
 const NONE: string[] = [];
 function Score() {
   const { data, team } = useView();
@@ -113,148 +100,79 @@ function Score() {
   const score = scoreOf(game);
   const board = useRef<HTMLDivElement>(null);
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
-  const won = !!score && score.home > score.away;
-  const first = team && won && !cheered.includes(game.id);
-  useEffect(() => {
-    if (!first || !board.current) return;
-    setCheered((before) => [...before.slice(-20), game.id]);
+  const { decidedIn, unofficial } = game.result ?? {};
+  const steps = team && played ? goalSteps(played) : [];
+  const whole = !!score && isWhole(steps, score, !!decidedIn);
+  const first = team && !!score && !cheered.includes(game.id);
+  const cheer = () => {
+    if (!score || score.home <= score.away || !board.current) return;
     celly(board.current, {
       kind: "win",
       colors: game.teamColor ? [game.teamColor] : undefined,
     });
-  }, [first, game.id, game.teamColor, setCheered]);
+  };
+  const replay = useReplay({
+    steps: whole ? steps : [],
+    board,
+    auto: first,
+    onEnd: cheer,
+  });
+  const latest = useRef(cheer);
+  latest.current = cheer;
+  const { playing, shown } = replay;
+  useEffect(() => {
+    if (!first) return;
+    setCheered((before) => [...before.slice(-20), game.id]);
+    if (!playing) latest.current();
+  }, [first, playing, game.id, setCheered]);
   if (!score) return null;
-  const steps = team && played ? goalSteps(played) : [];
+  const [home, away] = (shown && steps[shown - 1]?.score) || [0, 0];
   const side = (which: ReturnType<typeof ownTeam>) => ({
     ...which,
     paint: teamPaint(which.colour),
   });
-  const { decidedIn, unofficial } = game.result ?? {};
   return (
     <section {...paintProps("black")} className="stride-game-after__score">
-      <Climb as="div">
-        <b>
-          {unofficial ? "Unofficial" : "Final"}
-          {decidedIn && `, ${decidedIn}`}
-        </b>{" "}
-        {dateShort(game.startsAt, game.timeZone)}
-      </Climb>
-      <div ref={board} className="stride-game-after__board">
+      <div className="stride-game-after__when">
+        {whole && <Again replay={replay} />}
+        <Climb as="div">
+          {playing ? (
+            <b key="clock" ref={replay.clock} />
+          ) : (
+            <>
+              <b>
+                {unofficial ? "Unofficial" : "Final"}
+                {decidedIn && `, ${decidedIn}`}
+              </b>{" "}
+              {dateShort(game.startsAt, game.timeZone)}
+            </>
+          )}
+        </Climb>
+      </div>
+      <div
+        ref={board}
+        className="stride-game-after__board"
+        data-playing={playing || undefined}
+      >
         <ScoreEntry
           readOnly
-          value={score}
+          value={playing ? { home, away } : score}
           home={side(ownTeam(game))}
           away={side(opponentTeam(game))}
         />
       </div>
-      <Goals steps={steps}>
-        <Share words={finalLine(game)} />
-      </Goals>
+      <Flow steps={steps} whole={whole} replay={replay}>
+        <Share />
+        {team && <StoryButton />}
+      </Flow>
     </section>
   );
 }
 
-/** The goals on the ice, each a step up from the one before. Pressing one tells it. */
-function Goals({
-  steps,
-  children,
-}: {
-  steps: GoalStep[];
-  children: ReactNode;
-}) {
-  const { data } = useView();
-  const [asked, setAsked] = useState<string>();
-  const told =
-    steps.find(({ key }) => key === asked) ??
-    steps.filter(({ ours }) => ours).at(-1) ??
-    steps.at(-1);
-  const at = spread(steps);
-  const them = opponentTeam(data.game);
-  const { teamColor } = data.game;
+function Share() {
+  const detail = usePageDetail("detail");
   return (
-    <>
-      {steps.length > 0 && (
-        <ol
-          className="stride-game-after__steps"
-          aria-label="Goals"
-          style={{ "--steps": steps.length } as CSSProperties}
-        >
-          {["1st", "2nd", "3rd"].map((period) => (
-            <li key={period} className="stride-game-after__period" aria-hidden>
-              {period}
-            </li>
-          ))}
-          {steps.map((step, index) => (
-            <li
-              key={step.key}
-              style={
-                {
-                  "--x": `${at[index]}%`,
-                  "--up": step.score[0] - step.score[1],
-                } as CSSProperties
-              }
-            >
-              <button
-                type="button"
-                className="stride-game-after__goal"
-                aria-pressed={step === told}
-                aria-label={`${[periodWords(step), step.time].filter(Boolean).join(" ")}. ${step.ours?.scorer ?? them.name} scores, ${step.score.join("–")}`}
-                onClick={() => setAsked(step.key)}
-              >
-                {step.ours ? (
-                  <Sweater
-                    number={step.ours.numeral}
-                    colors={clothOf(teamColor)}
-                  />
-                ) : (
-                  <Crest team={them} size={32} decorative />
-                )}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="stride-game-after__teller">
-        {told && (
-          <p aria-live="polite">
-            {told.ours ? (
-              <Plate number={told.ours.numeral || null} me={told.ours.mine} />
-            ) : (
-              <Crest team={them} size={32} decorative />
-            )}
-            <span>
-              <b>{told.ours?.scorer ?? them.name}</b>{" "}
-              {told.ours && <small>{assistWords(told.ours.assists)}</small>}
-            </span>
-            <b>
-              {[periodWords(told), told.time].filter(Boolean).join(" ") ||
-                told.score.join("–")}
-            </b>
-          </p>
-        )}
-        {children}
-      </div>
-    </>
-  );
-}
-
-function Share({ words }: { words: string }) {
-  const share = async () => {
-    const url = `${location.origin}${location.pathname}`;
-    try {
-      if (navigator.share)
-        await navigator.share({ title: words, text: words, url });
-      else {
-        await navigator.clipboard.writeText(`${words} ${url}`);
-        toast("Copied", "success");
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      toast("Couldn't share it. Try again.", "error");
-    }
-  };
-  return (
-    <Button variant="primary" size="big" onClick={() => void share()}>
+    <Button variant="primary" size="big" onClick={() => detail.open("share")}>
       <Share2 aria-hidden /> Share
     </Button>
   );

@@ -9,106 +9,59 @@
     position: relative;
   }
   /* The line of the board lies on it, clear of the bar above. */
-  .stride-game-after__score > .ui-climb {
+  .stride-game-after__when {
     position: absolute;
     z-index: 2;
     top: calc(var(--over) + 14px);
-    color: var(--ink);
     left: var(--gutter, 16px);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink);
     font: 850 var(--t-lead) / 1.1 var(--heading);
+  }
+  .stride-game-after__when > .ui-climb {
+    font: inherit;
+    font-stretch: 78%;
+  }
+  .stride-game-after__when b {
+    font-weight: inherit;
   }
   .stride-game-after__board {
     --tall: 100px;
     margin: 0 calc(var(--gutter, 16px) * -1);
   }
-  /* A result a player reads: both halves alike, the digits as tall as they go. */
+  .stride-game-after__score {
+    container-type: inline-size;
+  }
+  /* A result a player reads: the digits as tall as they go. */
   .stride-game-after__score .ui-score-entry__board {
     --snow: var(--ink);
-    --split: 50%;
-    --aside: 0px;
+    --lean: 18px;
     margin-top: calc(var(--rise) * -1);
     padding-top: calc(var(--over) + var(--rise) + 44px);
     padding-bottom: calc(var(--rise) + 10px);
     grid-template-rows: repeat(3, auto);
   }
   .stride-game-after__score .ui-score-entry__half {
-    --crest: min(23cqi, 110px);
-    --wide: min(29cqi, 150px);
+    --crest: min(25cqi, 110px);
+    --wide: min(25.6cqi, 150px);
     grid-row: span 3;
   }
-  .stride-game-after__score .ui-score-entry__half > * {
+  /* Nobody has won while the goals are playing. */
+  .stride-game-after__board[data-playing] .ui-score-entry__board {
+    --split: 50%;
+    --aside: 0px;
+  }
+  .stride-game-after__board[data-playing] .ui-score-entry__half > * {
     scale: 1;
+  }
+  /* The winner stays as large as both stood; the other one steps back. */
+  .stride-game-after__score .ui-score-entry {
+    --grown: 1;
   }
   .stride-game-after__score .ui-score-entry__by {
     display: none;
-  }
-  .stride-game-after__steps {
-    position: relative;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    height: 150px;
-    margin: calc(100vw * var(--tan) / -2) calc(var(--gutter, 16px) * -1) 0;
-    padding: 0;
-    overflow: clip;
-    border-top: 3px solid var(--ice-red);
-    background: var(--sheet);
-    color: var(--blue);
-    list-style: none;
-    transform: skewY(var(--cut));
-  }
-  .stride-game-after__period {
-    padding: 8px 10px;
-    font: 850 var(--t-lead) / 1 var(--heading);
-  }
-  .stride-game-after__period + .stride-game-after__period {
-    border-left: 7px solid var(--blue);
-  }
-  .stride-game-after__steps > li:not(.stride-game-after__period) {
-    position: absolute;
-    bottom: calc(16px + clamp(-1, var(--up), 3) * 14px);
-    left: calc(var(--x) + 1%);
-  }
-  .stride-game-after__goal {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: pointer;
-    transition: scale 160ms ease-out;
-  }
-  .stride-game-after__goal > * {
-    max-width: 46px;
-    max-height: 46px;
-  }
-  .stride-game-after__goal:hover {
-    scale: 1.1;
-  }
-  .stride-game-after__goal[aria-pressed="true"] {
-    scale: 1.2;
-  }
-  .stride-game-after__teller > .button--primary {
-    --button: var(--accent);
-    --button-ink: var(--on-accent);
-  }
-  .stride-game-after__teller {
-    display: grid;
-    gap: 16px;
-    padding: calc(50vw * var(--tan) + 6px) 0 34px;
-  }
-  .stride-game-after__teller p {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: 10px;
-    margin: 0;
-    font: 800 var(--t-lead) / 1.1 var(--heading);
-  }
-  .stride-game-after__teller small {
-    font: 600 var(--t-small) / 1.2 var(--body);
-    opacity: 0.8;
   }
   .stride-game-after__mine {
     background: var(--block);
@@ -172,18 +125,29 @@
   }
   @media (min-width: 768px) {
     .stride-game-after__score .ui-score-entry__board {
-      padding-top: calc(var(--over) + var(--rise) + 50px);
+      padding-top: calc(var(--over) + var(--rise) + 64px);
+      padding-bottom: calc(var(--rise) + 18px);
     }
     .stride-game-after__score .ui-score-entry__half {
-      --crest: min(17cqi, 170px);
-      --wide: min(17cqi, 190px);
+      --crest: min(17cqi, 156px);
+      --wide: min(17cqi, 188px);
       grid-template-rows: auto auto;
       grid-template-columns: auto auto;
       align-content: center;
-      column-gap: 5cqi;
+      justify-content: center;
+      column-gap: min(5cqi, 56px);
     }
+    .stride-game-after__when {
+      top: calc(var(--over) + 40px);
+      font-size: 1.75rem;
+    }
+    /* The smaller side draws together, its crest and its digits. */
     .stride-game-after__score .ui-score-entry__crest {
       align-self: end;
+      transform-origin: 100% 100%;
+    }
+    .stride-game-after__score .ui-score-entry__digits {
+      transform-origin: 0 50%;
     }
     .stride-game-after__score .ui-score-entry__name {
       grid-row: 2;
@@ -200,13 +164,6 @@
       gap: 40px;
       padding-top: 70px;
     }
-    .stride-game-after__teller {
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-    }
-    .stride-game-after__teller p {
-      grid-template-columns: auto auto auto 1fr;
-    }
   }
   @media (min-width: 1100px) {
     .stride-game-after {
@@ -216,11 +173,6 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 56px;
       align-items: start;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .stride-game-after__goal {
-      transition: none;
     }
   }
 }

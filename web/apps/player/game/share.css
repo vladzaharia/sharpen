@@ -1,0 +1,105 @@
+@layer screens {
+  .stride-card {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .stride-share__foot {
+    display: grid;
+    flex: 1;
+    gap: 10px;
+    min-width: 0;
+  }
+  .stride-share__pick {
+    /* The height a card may take: what the sheet's title and controls leave. */
+    --room: max(120px, 100dvh - 505px);
+    position: relative;
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+    margin: -4px calc(var(--layer-pad, 16px) * -1) 0;
+    padding: 4px 22% 8px;
+    border: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .stride-share__pick[data-shape="square"] {
+    padding-inline: 16%;
+  }
+  .stride-share__pick button {
+    display: grid;
+    flex: none;
+    gap: 8px;
+    justify-items: center;
+    width: min(56vw, 20dvh, var(--room) * 9 / 16);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    scroll-snap-align: center;
+  }
+  .stride-share__pick[data-shape="square"] button {
+    width: min(68vw, 42dvh, var(--room));
+  }
+  @media (min-width: 1100px) {
+    .stride-share__pick:not([data-shape="square"]) button {
+      width: min(56vw, 24.4dvh, var(--room) * 9 / 16);
+    }
+  }
+  @media (max-height: 700px) {
+    .stride-share__pick {
+      padding-block: 0;
+    }
+    .stride-share__pick button {
+      gap: 2px;
+    }
+  }
+  .stride-share__pick span {
+    display: block;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    background: #20272b;
+    opacity: 0.6;
+    transition: opacity 180ms;
+  }
+  .stride-share__pick[data-shape="square"] span {
+    aspect-ratio: 1;
+  }
+  .stride-share__pick b {
+    position: relative;
+    padding: 4px 2px 8px;
+    font: 800 var(--t-body) / 1.2 var(--heading);
+    font-stretch: 84%;
+  }
+  .stride-share__pick b::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: var(--accent);
+    scale: 0 1;
+    transition: scale 200ms var(--ease);
+  }
+  .stride-share__pick button[aria-pressed="true"] {
+    color: var(--ink);
+  }
+  .stride-share__pick [aria-pressed="true"] span {
+    opacity: 1;
+  }
+  .stride-share__pick [aria-pressed="true"] b::after {
+    scale: 1;
+  }
+  @media (hover: hover) {
+    .stride-share__pick button:hover span {
+      opacity: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stride-share__pick :is(span, b::after) {
+      transition: none;
+    }
+  }
+}
