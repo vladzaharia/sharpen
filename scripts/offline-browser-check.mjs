@@ -195,6 +195,29 @@ async function startsOffline(page, label) {
   }
 }
 
+async function planWorks(page) {
+  const map = page.locator(
+    ".rinks-plan__view:not([data-old]) .rinks-plan__map",
+  );
+  // The map is a sized origin for what lies on it, not a box with a height.
+  await map.waitFor({ state: "attached" });
+  const zoom = page.getByRole("button", { name: "Zoom in" });
+  await zoom.waitFor();
+  const before = await map.evaluate(
+    (node) => node.getBoundingClientRect().width,
+  );
+  await zoom.click();
+  await until(
+    page,
+    (width) =>
+      document
+        .querySelector(".rinks-plan__view:not([data-old]) .rinks-plan__map")
+        .getBoundingClientRect().width > width,
+    before,
+  );
+  assert.equal(await page.getByText("Something went wrong").count(), 0);
+}
+
 async function apps(browser) {
   for (const host of ["stride", "rally", "grind", "frontoffice", "docs"]) {
     const context = await browser.newContext();
@@ -224,8 +247,9 @@ async function apps(browser) {
   await page.goto(at("", "/rinks/everett"));
   await startsOffline(page, "rink guide");
   net.down = true;
+  // Wide enough for the pane beside the guide, and never opened before.
   await page.goto(at("", "/rinks/kent-valley"));
-  await rendered(page);
+  await planWorks(page);
   net.down = false;
   await context.close();
 }

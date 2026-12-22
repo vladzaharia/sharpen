@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { UserRoundMinus } from "lucide-react";
+import { Ellipsis, UserRoundMinus, UserRoundX } from "lucide-react";
 import { useState } from "react";
-import { ListRow } from "../../packages/ui/src";
+import { Action, ListRow, Menu, MenuItem } from "../../packages/ui/src";
 import type { BlockList, BlockSource } from "../../src/team/blocks";
 import { get, post, profileQuery, workspaceKey } from "../client";
 import { offlineOf } from "../offline/attached";
@@ -110,12 +110,15 @@ export function BlockButton({
   name,
   account,
   onBlocked,
+  more,
 }: {
   guild: string;
   target: BlockSource;
   name?: string | null;
   account?: string;
   onBlocked?: () => void;
+  /** In an actions row, behind "More". */
+  more?: boolean;
 }) {
   const [selection, choose] = useState<Selection>();
   const client = useQueryClient();
@@ -126,20 +129,29 @@ export function BlockButton({
   )
     return null;
   const sender = target.source !== "player";
+  const label = sender ? "Block sender" : "Block player";
+  const ask = () =>
+    choose({
+      choice: { action: "block", ...target },
+      name: name?.trim() || (sender ? "this sender" : "this player"),
+    });
   return (
     <>
-      <Button
-        variant="quiet"
-        aria-haspopup="dialog"
-        onClick={() =>
-          choose({
-            choice: { action: "block", ...target },
-            name: name?.trim() || (sender ? "this sender" : "this player"),
-          })
-        }
-      >
-        {sender ? "Block sender" : "Block player"}
-      </Button>
+      {more ? (
+        <Menu
+          label="More"
+          trigger={<Action sign={<Ellipsis aria-hidden="true" />}>More</Action>}
+        >
+          <MenuItem destructive onClick={ask}>
+            <UserRoundX aria-hidden="true" />
+            {label}
+          </MenuItem>
+        </Menu>
+      ) : (
+        <Button variant="quiet" aria-haspopup="dialog" onClick={ask}>
+          {label}
+        </Button>
+      )}
       {selection && (
         <Confirm
           guild={guild}

@@ -215,7 +215,6 @@
   }
   .profile-panel,
   .profile-season,
-  .profile-claims,
   .profile-teams {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -277,7 +276,7 @@
   .profile-rulings {
     order: 7;
   }
-  .profile-claims,
+  .stride-claims,
   .profile-rulings[data-active],
   .profile-teams:has(.button) {
     order: -1;
@@ -491,42 +490,6 @@
   .profile-ruling {
     display: grid;
     gap: 5px;
-  }
-  .profile-claims label:has(:disabled) {
-    cursor: default;
-  }
-  .profile-claims input {
-    flex: none;
-  }
-  .profile-claims .claim-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding-block: 12px;
-  }
-  .profile-claims label.claim-row:not(:has(:disabled)) {
-    cursor: pointer;
-  }
-  .claim-row__who {
-    display: grid;
-    gap: 4px;
-    flex: 1;
-    min-inline-size: 0;
-  }
-  .claim-row__who span,
-  .claim-row__state {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .claim-row__act {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .claim-row__act > * {
-    flex: 1 1 6rem;
   }
   .profile-ruling .appeal-deadline:not([data-passed]) > span {
     color: var(--warning);

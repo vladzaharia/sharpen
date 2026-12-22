@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Shield, Trophy } from "lucide-react";
+import { CalendarDays, Globe, Shield, Trophy } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import {
   Actions,
@@ -34,6 +34,7 @@ import { type GameView, useView } from "./game/view";
 import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
 import styles from "./game-before.css?url";
 import { ACTION, crestOf, DirectionsAction, gameLine } from "./next/parts";
+import { hereTimes, SUB_ENDED } from "./next/sub-words";
 import {
   apart,
   dayWord,
@@ -44,7 +45,13 @@ import {
   teamPaint,
   timeParts,
 } from "./next/words";
-import { dateShort, opponentTeam, playerSearch, subSeat } from "./shared";
+import {
+  dateShort,
+  opponentTeam,
+  playerSearch,
+  subSeat,
+  useLeaveGame,
+} from "./shared";
 import { SubAnswer, Until } from "./sub-answer";
 
 type Part = Omit<BlockProps, "pinned" | "heading">;
@@ -59,6 +66,7 @@ export function Before() {
   // Somebody else took the spot while this page was open. It stays readable.
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
+  const left = useLeaveGame(data.game.id);
   const chosen: Chosen = useRef(undefined);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
     return <Blocks chosen={chosen} parts={afterwards(view)} />;
@@ -74,8 +82,13 @@ export function Before() {
       <Blocks
         chosen={chosen}
         parts={[
-          subPart(view, ask, poster, undefined, (how) =>
-            setEnded({ ask, how }),
+          subPart(
+            view,
+            ask,
+            poster,
+            undefined,
+            (how) => setEnded({ ask, how }),
+            left,
           ),
         ]}
       />
@@ -418,19 +431,18 @@ export function ToResults() {
   );
 }
 
-const ENDED: Record<End, [string, string]> = {
-  taken: ["Spot", "taken"],
-  closed: ["Invite", "closed"],
-};
 function subPart(
   view: GameView,
   ask: PlayerAsk,
   poster: RefObject<HTMLDivElement | null>,
   ended?: End,
   onEnd: (how: End) => void = () => undefined,
+  left?: () => Promise<boolean>,
 ): Part {
   const { now } = view;
   const { game } = ask;
+  const { startsAt, timeZone } = ask.game;
+  const here = hereTimes(ask, startsAt, timeZone, !!ended);
   return {
     id: "sub",
     paint: "snow",
@@ -447,7 +459,7 @@ function subPart(
         <div ref={poster}>
           <Poster
             lede={!ended && <Until ask={ask} now={now} />}
-            lines={ended ? ENDED[ended] : ["Can you sub?"]}
+            lines={ended ? SUB_ENDED[ended] : ["Can you sub?"]}
           />
         </div>
         {!ended && ask.turnEnded && (
@@ -457,7 +469,14 @@ function subPart(
           className="stride-game-before__tonight-in"
           data-tour="player-position"
         >
-          <Facts items={[{ icon: Shield, text: subSeat(ask) }]} />
+          <Facts
+            items={[
+              { icon: Shield, text: subSeat(ask) },
+              ...[here.deadline, here.puck].flatMap((text) =>
+                text ? [{ icon: Globe, text }] : [],
+              ),
+            ]}
+          />
           <PlaceFacts who={false} />
         </div>
         <Foot className="stride-game-before__foot">
@@ -469,6 +488,7 @@ function subPart(
               game={ask.game}
               now={now}
               onEnd={onEnd}
+              left={left}
               joined={() =>
                 poster.current && finish(poster.current, { kind: "sub" })
               }
@@ -489,7 +509,7 @@ const closedPart = (view: GameView): Part => ({
   shut: gameLine(view.data.game, startOf(view.data.game, view.now)),
   children: (
     <div className="stride-game-before__sub">
-      <Poster lines={ENDED.closed} />
+      <Poster lines={SUB_ENDED.closed} />
       <PlaceFacts who={false} />
       <Foot className="stride-game-before__foot">
         <ToCalendar main />

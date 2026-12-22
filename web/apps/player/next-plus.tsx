@@ -17,8 +17,7 @@ export function NextPlus({
 }) {
   const data = useCurrentFilmAccess(team, false);
   const film = latestFilm(data, person, goalie);
-  if (!film)
-    return <NextBasic team={team} goalie={goalie} wait={data === undefined} />;
+  if (!film) return <NextBasic team={team} goalie={goalie} shared />;
   const last: LastOf = {
     job: lastJob("film", team),
     draw: (job, turn) => (
