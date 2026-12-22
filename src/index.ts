@@ -1010,6 +1010,14 @@ async function route(
       return Response.json(outcome.result);
     }
     if (!operator && payload.action !== "schedule") return operatorRequired();
+    if (payload.action === "equipment-detach")
+      return Response.json(
+        await workshop.detachEquipmentServer(
+          auth.actor,
+          guildId,
+          payload.target,
+        ),
+      );
     if (payload.action === "equipment-pool")
       return Response.json(
         await connectEquipment(

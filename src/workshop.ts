@@ -149,12 +149,15 @@ import {
   writeInit,
 } from "./core/onboarding";
 import {
+  ABSENCE_GRACE_MS,
   auditRows,
   cleanSummary,
   DIRECTORY_ACTIONS,
+  departed,
   findServer,
   finishGeneration,
   HEARTBEAT_MS,
+  halted,
   listServers,
   markRemoved,
   openGeneration,
@@ -194,7 +197,15 @@ import {
   teamPostChannel,
   verifiedChannels,
 } from "./core/slots";
-import { TeamLogos } from "./core/team-logos";
+import {
+  freePlace,
+  freeTeamEmojis,
+  holdPlace,
+  releaseLogo,
+  reserveLogo,
+  restoreTeamEmojis,
+  TeamLogos,
+} from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
@@ -493,7 +504,11 @@ import {
   linkServers,
   sealLink,
 } from "./team/league/link-secret";
-import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import {
+  coreLogoPorts,
+  leagueLogoStates,
+  retryLogo,
+} from "./team/league/logos";
 import {
   dashboardLink,
   leagueFeatures,
@@ -906,6 +921,22 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async claimLabel(code: string, guildId: string, labelId: string) {
+    return this.claim(code, guildId, labelId);
+  }
+  /** Claims a batch in one call. A code already held is replaced, and the codes stored are returned in order. */
+  async claimLabels(
+    guildId: string,
+    labels: readonly { code: string; labelId: string }[],
+  ) {
+    return this.ctx.storage.transactionSync(() =>
+      labels.map(({ code, labelId }) => {
+        let claimed = this.claim(code, guildId, labelId);
+        while (!claimed) claimed = this.claim(newLabelCode(), guildId, labelId);
+        return claimed;
+      }),
+    );
+  }
+  private claim(code: string, guildId: string, labelId: string) {
     if (!validCode(code) || !isSnowflake(guildId))
       throw new InputError("This label is not recognised.");
     const key = `${guildId}:${labelId}`;
@@ -938,23 +969,24 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async publishLabels(labels: SkateLabel[], guildId: string) {
-    const registry = this.env.WORKSHOPS.getByName("label-directory");
-    for (const label of labels) {
-      let proposed = label.code;
-      let code = await registry.claimLabel(proposed, guildId, label.id);
-      while (!code) {
-        proposed = newLabelCode();
-        code = await registry.claimLabel(proposed, guildId, label.id);
-      }
-      if (code !== label.code)
-        this.ctx.storage.transactionSync(() => {
-          this.ctx.storage.sql.exec(
-            "UPDATE skate_labels SET code=? WHERE id=?",
-            code,
-            label.id,
-          );
-        });
-    }
+    const unclaimed = labels.filter((label) => !label.published_at);
+    if (!unclaimed.length) return;
+    const codes = await this.env.WORKSHOPS.getByName(
+      "label-directory",
+    ).claimLabels(
+      guildId,
+      unclaimed.map((label) => ({ code: label.code, labelId: label.id })),
+    );
+    this.ctx.storage.transactionSync(() => {
+      unclaimed.forEach((label, index) => {
+        this.ctx.storage.sql.exec(
+          "UPDATE skate_labels SET code=?, published_at=? WHERE id=?",
+          codes[index],
+          Date.now(),
+          label.id,
+        );
+      });
+    });
   }
 
   async labelInventory(
@@ -1013,6 +1045,9 @@ export class Workshop extends DurableObject<Env> {
   async bootstrap(guildId: string, brand?: { name?: unknown; icon?: unknown }) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
+    // Only a directory pass carries the listing, so only it says the bot is back.
+    const returned = !!brand && this.ctx.storage.kv.delete("absent-since");
+    if (returned) this.ctx.storage.kv.delete("logos-retry");
     // The name and icon Discord lists for the server, kept for the sign-in screen. A name that may not be shown clears the old one.
     if (brand) {
       const name = cleanServerName(brand.name);
@@ -1031,6 +1066,8 @@ export class Workshop extends DurableObject<Env> {
         completedAt: null,
         error: null,
       });
+    // The rink feed let this server go while it was away.
+    if (returned && !this.suspended()) await this.tellRinks();
     await this.schedule();
   }
 
@@ -1054,9 +1091,68 @@ export class Workshop extends DurableObject<Env> {
         }
       : null;
   }
-  /** The bot is no longer in this server: its name and icon are no longer kept. */
-  forgetServer() {
+  /**
+   * The bot is no longer in this server: its name and icon are no longer kept, and after a grace period its
+   * scheduled work stops. Everything else stays stored.
+   */
+  async forgetServer() {
     this.ctx.storage.kv.delete("server-brand");
+    if (this.ctx.storage.kv.get("absent-since") === undefined)
+      this.ctx.storage.kv.put("absent-since", Date.now());
+    await this.schedule();
+  }
+  /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
+  private async moveLogos(away: boolean) {
+    const { kv } = this.ctx.storage;
+    const state = kv.get<"freeing" | "freed">("logos-away");
+    if (away ? state === "freed" : state === undefined) return;
+    if ((kv.get<number>("logos-retry") ?? 0) > Date.now()) return;
+    const core = this.leagueCore();
+    const { env, league } = core;
+    if (!env || !league) return;
+    const teams = this.ctx.storage.sql
+      .exec<{ id: string; name: string }>("SELECT id, name FROM teams")
+      .toArray();
+    const ports = coreLogoPorts({ ...core, league }, Date.now());
+    try {
+      if (away) {
+        kv.put("logos-away", "freeing");
+        if (teams.length)
+          await freeTeamEmojis(
+            env,
+            league.guildId,
+            ports,
+            teams.map((team) => team.id),
+          );
+        kv.put("logos-away", "freed");
+      } else {
+        await restoreTeamEmojis(env, league.guildId, ports, teams);
+        kv.delete("logos-away");
+      }
+      kv.delete("logos-retry");
+    } catch (error) {
+      kv.put("logos-retry", Date.now() + 60 * 60_000);
+      console.error(
+        JSON.stringify({
+          event: "team_logos_move_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+  /** When the alarm must next run because the bot left or came back. */
+  private absenceWake(now: number): number[] {
+    const { kv } = this.ctx.storage;
+    const since = kv.get<number>("absent-since");
+    const away = departed(kv);
+    const logos = kv.get<"freeing" | "freed">("logos-away");
+    const due = away ? logos !== "freed" : logos !== undefined;
+    return [
+      ...(since !== undefined && !away ? [since + ABSENCE_GRACE_MS] : []),
+      ...(due && !(away === false && this.suspended())
+        ? [Math.max(now + 100, kv.get<number>("logos-retry") ?? 0)]
+        : []),
+    ];
   }
 
   async bootstrapGuildDirectory() {
@@ -1652,6 +1748,21 @@ export class Workshop extends DurableObject<Env> {
   async logoImage(actor: Actor, hash: string) {
     this.teamReader(actor);
     return new TeamLogos(this.ctx.storage.sql).image(hash);
+  }
+  async logoReserve(actor: Actor) {
+    this.pauseRefusal();
+    this.requireManager(actor);
+    return reserveLogo(this.ctx.storage.kv);
+  }
+  async logoRelease(id: string, created: boolean) {
+    releaseLogo(this.ctx.storage.kv, id, created);
+  }
+  /** Logos being made for any server, so together they stay inside the application's emojis. */
+  async logoBudgetHold() {
+    return holdPlace(this.ctx.storage.kv, "logo-budget");
+  }
+  async logoBudgetFree(id: string) {
+    freePlace(this.ctx.storage.kv, "logo-budget", id);
   }
   async logoStore(
     actor: Actor,
@@ -5087,7 +5198,7 @@ export class Workshop extends DurableObject<Env> {
     guildId = this.serverIdOrNull() ?? "",
   ): Promise<void> {
     // A read on a paused server shows what is stored and changes nothing.
-    if (this.suspended()) return;
+    if (halted(this.ctx.storage.kv)) return;
     if (!isSnowflake(guildId)) {
       guildId =
         this.ctx.storage.sql
@@ -5128,11 +5239,50 @@ export class Workshop extends DurableObject<Env> {
           },
     );
     if (poolId !== this.equipmentId()) return this.syncEquipment(guildId);
+    if (initial.removed) {
+      await this.leaveRemovedPool(guildId, poolId);
+      return this.syncEquipment(guildId);
+    }
     this.ctx.storage.kv.put("equipment-opened", poolId);
     if (!this.ctx.storage.kv.get("private-equipment-pool"))
       this.ctx.storage.kv.put("private-equipment-pool", poolId);
     await this.requireEquipmentDelivery();
     this.installEquipment(poolId, initial);
+  }
+  /** A pool of this server's own: the one it had, or an empty one when that is taken. */
+  private async ownPool(guildId: string, fresh: string, exclusive: boolean) {
+    const own =
+      this.ctx.storage.kv.get<string>("private-equipment-pool") ??
+      `private:${guildId}`;
+    if (
+      await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(guildId, exclusive)
+    )
+      return own;
+    const to = `equipment:${guildId}:${fresh}`;
+    await this.env.EQUIPMENT_POOLS.getByName(to).open(
+      guildId,
+      freshEquipment(false),
+    );
+    await this.env.EQUIPMENT_POOLS.getByName(to).claimOwn(guildId, exclusive);
+    return to;
+  }
+  /** The pool's owner disconnected this server. */
+  private async leaveRemovedPool(guildId: string, from: string) {
+    const to = await this.ownPool(guildId, crypto.randomUUID(), false);
+    // Another request may have started a move while the pool answered.
+    if (
+      from === this.equipmentId() &&
+      !this.ctx.storage.kv.get("equipment-link")
+    )
+      this.ctx.storage.kv.put("equipment-link", {
+        from,
+        to,
+        guildId,
+        sourceGuildId: guildId,
+        own: true,
+        phase: "attach",
+      });
+    await this.resumeEquipmentLink();
   }
   private async resumeEquipmentLink(): Promise<void> {
     const link = this.ctx.storage.kv.get<{
@@ -5149,15 +5299,19 @@ export class Workshop extends DurableObject<Env> {
     if (link.phase === "attach") {
       // A move persisted by an older Workshop may still have work in the departing pool.
       await this.requireEquipmentDelivery();
-      if (
-        !(await this.env.EQUIPMENT_POOLS.getByName(link.to).attach(
-          link.sourceGuildId,
-          link.guildId,
-        ))
-      ) {
+      const departing = this.env.EQUIPMENT_POOLS.getByName(link.from);
+      if (link.from !== link.to) await departing.leaving(link.guildId);
+      const joined = await this.env.EQUIPMENT_POOLS.getByName(link.to).attach(
+        link.sourceGuildId,
+        link.guildId,
+      );
+      if (joined !== true) {
+        if (link.from !== link.to) await departing.stay(link.guildId);
         this.ctx.storage.kv.delete("equipment-link");
         throw new InputError(
-          "The source server changed equipment pools. Choose it again.",
+          joined === "member"
+            ? "Choose the server that owns that equipment."
+            : "The source server changed equipment pools. Choose it again.",
         );
       }
       this.ctx.storage.transactionSync(() => {
@@ -5261,30 +5415,8 @@ export class Workshop extends DurableObject<Env> {
           throw new InputError(
             "Confirm permanently leaving the shared equipment pool.",
           );
-        let to = source?.id;
-        if (!to) {
-          const own =
-            this.ctx.storage.kv.get<string>("private-equipment-pool") ??
-            `private:${guildId}`;
-          if (
-            await this.env.EQUIPMENT_POOLS.getByName(own).claimOwn(
-              guildId,
-              leaving,
-            )
-          )
-            to = own;
-          else {
-            to = `equipment:${guildId}:${requestId}`;
-            await this.env.EQUIPMENT_POOLS.getByName(to).open(
-              guildId,
-              freshEquipment(false),
-            );
-            await this.env.EQUIPMENT_POOLS.getByName(to).claimOwn(
-              guildId,
-              leaving,
-            );
-          }
-        }
+        const to =
+          source?.id ?? (await this.ownPool(guildId, requestId, leaving));
         if (from !== to) {
           this.ctx.storage.kv.put("equipment-link", {
             from,
@@ -5314,9 +5446,36 @@ export class Workshop extends DurableObject<Env> {
     if (result.error) throw new InputError(result.error);
     return { saved: true };
   }
+  /** The other servers using equipment this one owns, with their names, for its administrators. */
+  private async equipmentServers(actor: Actor, guildId?: string) {
+    if (!guildId || !isAdmin(actor, this.settings())) return [];
+    const ids = await this.env.EQUIPMENT_POOLS.getByName(
+      this.equipmentId(),
+    ).servers(guildId);
+    return Promise.all(
+      ids.map(async (id) => ({
+        id,
+        name:
+          (await this.env.WORKSHOPS.getByName(id).serverBrand())?.name ?? id,
+      })),
+    );
+  }
+  async detachEquipmentServer(actor: Actor, guildId: string, target: unknown) {
+    this.pauseRefusal();
+    if (!isAdmin(actor, this.settings()))
+      throw new InputError("Only server managers can connect equipment pools.");
+    if (typeof target !== "string" || !isSnowflake(target))
+      throw new InputError("Choose a connected server.");
+    await this.syncEquipment(guildId);
+    await this.env.EQUIPMENT_POOLS.getByName(this.equipmentId()).remove(
+      guildId,
+      target,
+    );
+    return { saved: true };
+  }
   async refreshEquipment(): Promise<void> {
     // The pool's notice waits for the resume: a paused server changes nothing.
-    if (this.suspended()) return;
+    if (halted(this.ctx.storage.kv)) return;
     await this.syncEquipment();
     this.dirtyPanels();
     await this.schedule();
@@ -8550,11 +8709,7 @@ export class Workshop extends DurableObject<Env> {
           access.administrator && setup.finished_at
             ? MODULE_IDS.filter((id) => moduleOffered(setup, id, modules, true))
             : [],
-        ...this.settingsFields(
-          actor,
-          settings,
-          await this.assignableRoles(guildId),
-        ),
+        ...(await this.managerFields(actor, guildId, settings)),
       };
     }
     // A sharpener who is not a manager sees what `viewableFields` gives that rank: Sharpening › Posts.
@@ -9338,6 +9493,24 @@ export class Workshop extends DurableObject<Env> {
         }
       }),
     ) as OwnValues;
+  }
+  private async managerFields(
+    actor: Actor,
+    guildId: string | undefined,
+    settings: Settings,
+  ) {
+    const fields = this.settingsFields(
+      actor,
+      settings,
+      await this.assignableRoles(guildId),
+    );
+    return {
+      ...fields,
+      equipment: {
+        ...fields.equipment,
+        connected: await this.equipmentServers(actor, guildId),
+      },
+    };
   }
   private settingsFields(
     actor: Actor,
@@ -10221,10 +10394,12 @@ export class Workshop extends DurableObject<Env> {
         this.env.HONE_FILM,
         this.serverIdOrNull(),
       );
-    // Paused servers do no module ticks.
-    if (this.suspended()) {
+    // Paused and departed servers do no module ticks.
+    if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
       await this.tellRinks();
+      if (departed(this.ctx.storage.kv) && this.discordHold() <= Date.now())
+        await this.moveLogos(true);
       return this.schedule();
     }
     if (!this.flushing)
@@ -10304,6 +10479,7 @@ export class Workshop extends DurableObject<Env> {
     if (!held) {
       await this.syncInstalledGuilds();
       await this.syncMemberPage();
+      await this.moveLogos(false);
     }
     this.ctx.storage.sql.exec(
       "DELETE FROM pending_completions WHERE expires_at<=?",
@@ -11319,11 +11495,12 @@ export class Workshop extends DurableObject<Env> {
     const cleanup = this.serverIdOrNull()
       ? replayCleanupWake(this.ctx.storage.sql)
       : undefined;
-    if (this.suspended()) {
+    if (halted(this.ctx.storage.kv)) {
       clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
+      wake.push(...this.absenceWake(Date.now()));
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -11331,7 +11508,7 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
-    const times: number[] = [];
+    const times: number[] = this.absenceWake(now);
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);

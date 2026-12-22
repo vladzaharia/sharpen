@@ -83,6 +83,8 @@ function logoPorts(
     image: (hash) => workshop.logoImage(actor, hash),
     leagueImage: (hash) => leagueImage(env, hash),
     used: () => workshop.logoUsed(actor),
+    reserve: () => workshop.logoReserve(actor),
+    release: (id, created) => workshop.logoRelease(id, created),
     commit: (teamId, expect, next) =>
       workshop.logoCommit(actor, teamId, expect, next),
   };

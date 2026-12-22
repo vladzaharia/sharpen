@@ -657,6 +657,10 @@ describe("a paused server", () => {
     rememberSessionServers: "sign-in state, not the server's data",
     forgetSessionServers: "sign-in state: signing out must work",
     claimLabel: "label routing lives in the label object, not a server",
+    claimLabels: "label routing lives in the label object, not a server",
+    logoBudgetHold: "logo places held for every server live in one object",
+    logoBudgetFree: "logo places held for every server live in one object",
+    logoRelease: "gives back a place this server already held",
     submitTour: "one person's tour state",
     leagueResponse: "data the server holds for the league feed",
   };
