@@ -663,7 +663,8 @@ function Takes({
                     aria-haspopup="dialog"
                     data-short={balance.available < credits || undefined}
                     aria-label={`Analyze ${name}, ${day}, ${credits} credits`}
-                    disabled={!!asked}
+                    // Not `disabled`: that drops the focus the confirmation hands back.
+                    aria-disabled={!!asked || undefined}
                     onClick={() => void check(event)}
                   >
                     <b>{credits}</b>
