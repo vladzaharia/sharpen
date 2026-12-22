@@ -414,7 +414,7 @@ export default async function ({ browser, origin, output }) {
         await page.getByRole("button", { name: "Register" }).waitFor();
       } else if (kind === "loading")
         await page.locator(".player-loading").waitFor();
-      else await page.getByRole("button", { name: /retry/i }).waitFor();
+      else await page.getByRole("button", { name: /try again/i }).waitFor();
       await settled(page);
       await noOverflow(page, `profile ${kind} ${width}`);
       await page.screenshot({

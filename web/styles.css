@@ -6,57 +6,6 @@
 @import "./settings/style.css";
 @import "./setup/style.css";
 
-@layer tokens {
-  /* Product controls keep the selected fill. Text and edges use lighter
-     tones when that fill would disappear on a dark surface. */
-  @media screen and (forced-colors: none) {
-    :root[data-product] {
-      --primary: var(--palette-primary);
-      --primary-ink: var(--palette-primary-ink);
-      --primary-edge: var(--palette-primary-edge);
-      --primary-hover: var(--palette-primary-hover);
-      --accent: var(--palette-accent);
-      --selected: var(--palette-selected);
-      --selected-hover: var(--palette-selected-hover);
-    }
-    :root[data-scheme] {
-      --ground: var(--palette-ground);
-      --surface: var(--palette-surface);
-      --raised: var(--palette-raised);
-      --steel: var(--palette-steel);
-      --snow: var(--palette-snow);
-      --frost: var(--palette-frost);
-      --muted: var(--palette-muted);
-      --rule: var(--palette-rule);
-      --line-strong: var(--palette-line-strong);
-      --segment-active: var(--palette-segment-active);
-      --ice-line: var(--palette-ice-line);
-      --completed: var(--palette-completed);
-      --warning: var(--palette-warning);
-      --danger: var(--palette-danger);
-      --danger-fill-hover: var(--palette-danger-fill-hover);
-      --tone-success: var(--palette-tone-success);
-      --tone-warning: var(--palette-tone-warning);
-      --tone-error: var(--palette-tone-error);
-    }
-    :root[data-scheme="light"] {
-      color-scheme: light;
-    }
-    @supports (color: contrast-color(black)) {
-      :root[data-product] {
-        --primary-ink: contrast-color(var(--primary));
-      }
-    }
-  }
-  @media screen and (prefers-contrast: more) {
-    :root[data-product] {
-      --primary-edge: var(--accent);
-    }
-    :root[data-scheme] {
-      --muted: var(--frost);
-    }
-  }
-}
 @layer base {
   .lookup-results :focus-visible {
     outline-offset: -2px;
@@ -107,7 +56,10 @@
   .segmented--fill > .button {
     flex: 1 1 max-content;
   }
-  .segmented > .button[aria-pressed="true"] {
+  .segmented > .button[aria-pressed="true"],
+  /* A main button keeps its accent on hover, which this ink cannot be read on. */
+  .segmented
+  > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
     background: var(--segment-active);
     color: var(--ink);
   }
@@ -517,7 +469,7 @@
     .page {
       padding: 1rem 0.9rem 5rem;
     }
-    .page-heading > h1 {
+    .page-heading h1 {
       flex: 1 1 100%;
     }
     .page-heading .actions:empty {
@@ -921,15 +873,6 @@
     background: var(--swatch);
     border: 1px solid var(--swatch-edge);
     border-radius: 50%;
-  }
-  .theme-form input[type="radio"] {
-    inline-size: max(20px, 1.1rem);
-    block-size: max(20px, 1.1rem);
-    border-radius: 50%;
-  }
-  .theme-form input[type="radio"]:checked:not(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   button.theme-option {
     padding-inline: 4px;

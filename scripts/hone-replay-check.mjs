@@ -199,7 +199,7 @@ async function checkPlaybackRow(page) {
   const compact = await toolbar.evaluate((root) => {
     const boxes = [
       ...root.querySelectorAll(
-        ".rp-transport button, .rp-camera .ui-choice, .rp-extras button",
+        ".rp-transport button, .rp-camera .ui-slab__option, .rp-extras button",
       ),
     ]
       .map((el) => el.getBoundingClientRect())
@@ -260,7 +260,7 @@ async function checkSystemText(page) {
         await speed.selectOption("1");
       }
       for (const group of [
-        ".rp-camera .ui-choice",
+        ".rp-camera .ui-slab__option",
         ".rp-zoom button",
         ".rp-step button",
       ]) {
@@ -611,7 +611,7 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
       { ...viewer, url: new URL(t.page.url()).origin },
     ]);
     const before = traffic.replays.length;
-    await button(t.page, "Retry").click();
+    await button(t.page, "Try again").click();
     await checkAutoplay(t.page, 0);
     await frame(t.page, "blue");
     // The rejected map and movie can finish in either order.

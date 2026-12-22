@@ -127,7 +127,14 @@ export function GameHeader({
   return (
     <AppHeader
       app="gameday"
-      themeTeams={!teamLoading && roster?.guildId === guild ? roster.teams : []}
+      // A roster that cannot be read leaves the app its own color.
+      themeTeams={
+        !teamLoading && roster?.guildId === guild
+          ? roster.teams
+          : list.isError
+            ? []
+            : undefined
+      }
       themeTeamId={themeTeamId === undefined ? (team?.id ?? null) : themeTeamId}
       back={back}
       nav={

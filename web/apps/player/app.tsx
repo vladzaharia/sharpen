@@ -233,7 +233,7 @@ export function PlayerApp({
       header={
         <AppHeader
           app="player"
-          themeTeams={(!teamLoading && header?.teams) || []}
+          themeTeams={!teamOn ? [] : teamLoading ? undefined : header?.teams}
           themeTeamId={
             themeTeamId === undefined
               ? (selected?.id ?? preferred?.id)

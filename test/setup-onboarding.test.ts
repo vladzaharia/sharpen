@@ -595,7 +595,7 @@ describe("initialise", () => {
     );
     expect(failed).toMatchObject({
       status: "failed",
-      error: "Discord member sync failed. Retry sync.",
+      error: "Discord member sync failed. Try the sync again.",
     });
     // Running it again starts the job at once, and the step waits for it.
     await initialise();

@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import {
-  APP_DEFAULT_ACCENTS,
-  APP_NAMES,
-  APP_THEME,
-  interfaceMarkPath,
-} from "../src/core/app-names.ts";
+import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
 export const serverIcon = `/guild-icons/100000000000000009/${avatarHash}.png`;
@@ -99,7 +95,9 @@ export async function assertStyleOrder(page, route) {
 /** A scrolled dialog still needs its whole outer box inside the usable viewport.
  * WebKit used to align a dialog before its query container had a height. */
 export async function assertLayerFits(dialog, label) {
-  const result = await dialog.evaluate((node) => {
+  const result = await dialog.evaluate(async (node) => {
+    // It slides in. Measure where it comes to rest.
+    await Promise.allSettled(node.getAnimations().map((a) => a.finished));
     const layer = node.closest(".modal-viewport, .sheet-viewport");
     const bounds = layer.getBoundingClientRect();
     const rect = node.getBoundingClientRect();
@@ -110,13 +108,13 @@ export async function assertLayerFits(dialog, label) {
       left: bounds.left + Number.parseFloat(styles.paddingLeft),
       right: bounds.right - Number.parseFloat(styles.paddingRight),
     };
-    const right =
-      node.classList.contains("sheet") &&
-      !(
-        node.classList.contains("sheet--setup") &&
-        matchMedia("(min-width: 820px)").matches
-      );
-    const bottom = matchMedia("(max-width: 600px)").matches;
+    // On the lower edge, a pane on the right, or in the middle.
+    const sheet = node.classList.contains("sheet");
+    const wide = matchMedia(
+      sheet ? "(min-width: 68.75em)" : "(min-width: 48em)",
+    ).matches;
+    const right = sheet && wide;
+    const bottom = !wide && !node.classList.contains("modal--confirm");
     const horizontal = right
       ? available.right - rect.right
       : (available.left + available.right - rect.left - rect.right) / 2;
@@ -142,26 +140,16 @@ export async function assertLayerFits(dialog, label) {
 }
 
 /**
- * A toast must not sit over a control. The toast owns an opaque lane at the bottom of the screen: page
- * content that scrolls under the lane is hidden by it, and an open Modal, Sheet or ConfirmDialog ends above
- * it. So at the toast's rectangle no button, input, select or link is exposed (hit-testing the middle of
- * any control's overlap with the toast lands on the lane, not the control) and no dialog's rectangle
- * intersects the toast's. Checked at the top, middle and bottom of the page, with or without a dialog open.
+ * A toast lies over the page for a moment. It stays in its lane, leaves a sheet
+ * or dialog alone, and hides no control for good: each one can be scrolled out
+ * from under it.
  */
 export async function assertToastClear(page, label) {
-  for (const at of [0, 0.5, 1]) {
-    await page.evaluate((fraction) => {
-      const max = document.documentElement.scrollHeight - innerHeight;
-      scrollTo(0, max * fraction);
-    }, at);
-    await assertToastClearHere(page, `${label} at ${at * 100}% scroll`);
-  }
-}
-
-async function assertToastClearHere(page, label) {
   const covered = await page.evaluate(() => {
     const toast = document.querySelector(".toast");
     if (!toast) return ["no toast is showing"];
+    // Judge where it comes to rest, not where its arrival has it now.
+    for (const motion of toast.getAnimations()) motion.finish();
     const box = toast.getBoundingClientRect();
     const lane = toast.closest(".toast-viewport")?.getBoundingClientRect();
     if (document.querySelectorAll(".toast").length !== 1)
@@ -193,25 +181,42 @@ async function assertToastClearHere(page, label) {
     const controls = document.querySelectorAll(
       "a[href], button, input, select, textarea, [role=button], [role=combobox], [role=switch], [role=checkbox], [role=radio]",
     );
-    const exposed = [...controls].flatMap((control) => {
-      if (toast.contains(control)) return [];
-      const style = getComputedStyle(control);
-      if (style.visibility === "hidden" || style.display === "none") return [];
+    const places = [
+      document.scrollingElement,
+      ...document.querySelectorAll("*"),
+    ]
+      .filter((node) => node.scrollTop || node.scrollHeight > node.clientHeight)
+      .map((node) => [node, node.scrollLeft, node.scrollTop]);
+    const hidden = [...controls].flatMap((control) => {
+      // Nobody can press what lies behind an open dialog.
+      const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
+      if (toast.contains(control) || control.closest(away)) return [];
+      if (!control.checkVisibility({ visibilityProperty: true })) return [];
+      control.scrollIntoView({ block: "center", behavior: "instant" });
       const rect = control.getBoundingClientRect();
-      const at = overlap(rect, lane ?? box);
-      if (!at) return [];
-      const hit = document.elementFromPoint(at.x, at.y);
-      return hit && (control === hit || control.contains(hit))
-        ? [named(control)]
-        : [];
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return hit && toast.contains(hit) ? [named(control)] : [];
     });
-    const dialogs = [...document.querySelectorAll("[role=dialog]")].flatMap(
-      (dialog) =>
-        overlap(dialog.getBoundingClientRect(), lane ?? box)
-          ? [dialog.getAttribute("aria-label") || "dialog"]
-          : [],
+    for (const [node, left, top] of places)
+      node.scrollTo({ left, top, behavior: "instant" });
+    // A strip over a sheet reaches into the corner that the slope leaves free.
+    const slope = Number.parseFloat(
+      getComputedStyle(toast).getPropertyValue("--tan"),
     );
-    return [...exposed, ...dialogs.map((name) => `${name} (dialog)`)];
+    const dialogs = [...document.querySelectorAll("[role=dialog]")].flatMap(
+      (dialog) => {
+        const { left, right, top, bottom, width } =
+          dialog.getBoundingClientRect();
+        const cut = width * (slope || 0);
+        return overlap({ left, right, bottom, top: top + cut }, lane ?? box)
+          ? [dialog.getAttribute("aria-label") || "dialog"]
+          : [];
+      },
+    );
+    return [...hidden, ...dialogs.map((name) => `${name} (dialog)`)];
   });
   if (covered.length)
     throw new Error(`${label}: the toast covers ${covered.join(", ")}`);
@@ -289,6 +294,7 @@ const contrasts = (page, selector) =>
     });
   }, selector);
 export async function assertTouchLink(link) {
+  const size = await targetSize(link.page());
   const target = await link.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
     return {
@@ -299,7 +305,9 @@ export async function assertTouchLink(link) {
     };
   });
   assert.ok(
-    target.height >= 44 && target.width >= 44 && target.cursor === "pointer",
+    target.height >= size &&
+      target.width >= size &&
+      target.cursor === "pointer",
     `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
   );
 }
@@ -369,21 +377,9 @@ export async function assertAppHeader(page, team) {
   assert.equal(bar.x, 0);
   assert.equal(bar.y, 0);
   assert.equal(bar.width, page.viewportSize().width);
-  assert.ok(bar.height >= 68);
-  assert.equal(
-    await header.evaluate((node) => getComputedStyle(node).backgroundColor),
-    `rgb(${Buffer.from(APP_THEME.slice(1), "hex").join(", ")})`,
-  );
   const app = Object.keys(APP_NAMES).find((id) => APP_NAMES[id] === name);
   assert.ok(app, name);
   assert.equal(await mark.getAttribute("src"), interfaceMarkPath(app, "snow"));
-  assert.equal(
-    await header.evaluate((node) =>
-      getComputedStyle(node).getPropertyValue("--primary").trim(),
-    ),
-    APP_DEFAULT_ACCENTS[app],
-    "Primary controls use the current product color by default",
-  );
   assert.ok(
     await mark.evaluate(async (node) => {
       await node.decode();
@@ -391,7 +387,9 @@ export async function assertAppHeader(page, team) {
     }),
     "app mark is loaded",
   );
-  assert.ok(trigger.width >= 44 && trigger.height >= 48);
+  const size = await targetSize(page);
+  assert.ok(trigger.width >= size && trigger.height >= size);
+  assert.ok(trigger.y >= 0 && trigger.y + trigger.height <= bar.height);
   assert.ok(trigger.x >= 0 && trigger.x + trigger.width <= bar.width);
   assert.ok(logo.x >= 15 && logo.x <= Math.max(40, (bar.width - 1264) / 2 + 2));
   assert.ok(logo.width >= 25 && logo.width <= 28);

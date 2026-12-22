@@ -25,6 +25,8 @@ const suites = [
   "scan-browser-check",
   "docs-browser-check",
   "sharpen-ui-browser-check",
+  "shell-history-check",
+  "motion-parts-check",
   "offline-browser-check",
   "parts-shots --check",
 ];
@@ -63,8 +65,10 @@ const groups = {
   components: {
     suites: [
       "sharpen-ui-browser-check",
-      "parts-shots --check",
       "apps-browser-check",
+      "shell-history-check",
+      "motion-parts-check",
+      "parts-shots --check",
     ],
   },
   guides: {

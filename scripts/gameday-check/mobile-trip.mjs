@@ -368,7 +368,7 @@ export async function run(h, size) {
       await button(page, "Team schedule").waitFor({ state: "hidden" });
       assert.equal(await page.getByText(denied, { exact: true }).count(), 0);
       assert.equal((await command(page, "clear")).revoked, true);
-      assert.equal(await button(page, "Retry").count(), 0);
+      assert.equal(await button(page, "Try again").count(), 0);
       assert.equal(await button(page, "Team schedule").count(), 0);
       await h.shot(t, "mobile-manager");
       await page.route(
@@ -383,7 +383,7 @@ export async function run(h, size) {
       await page.reload();
       const failure = page.getByText("Couldn’t refresh schedule.");
       await failure.waitFor();
-      await button(page, "Retry").click();
+      await button(page, "Try again").click();
       await button(page, "Calendar sync").waitFor();
       await failure.waitFor({ state: "hidden" });
       await button(page, "Team schedule").click();

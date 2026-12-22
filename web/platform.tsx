@@ -52,6 +52,7 @@ import { PrivateRead } from "./platform-read";
 import { accessRefused } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { SignInMethodsSection } from "./sign-in-methods";
+import { useProductTheme } from "./theme";
 import {
   Avatar,
   Badge,
@@ -613,7 +614,7 @@ function Problems({
               disabled={busy}
               onClick={() => retry("retry/notices")}
             >
-              Retry notices
+              Send notices again
             </Button>
           )}
           {failedPosts > 0 && (
@@ -622,7 +623,7 @@ function Problems({
               disabled={busy}
               onClick={() => retry("retry/posts")}
             >
-              Retry posts
+              Send posts again
             </Button>
           )}
         </div>
@@ -721,7 +722,7 @@ function DetailView({ detail }: { detail: Detail }) {
     ) : write.error ? (
       <Notice tone="error">{write.error.message}</Notice>
     ) : (
-      <Notice>Retry requested.</Notice>
+      <Notice>Trying again.</Notice>
     ));
   const stale =
     (step === "resume" && !paused) || (step === "suspend" && paused);
@@ -1040,6 +1041,7 @@ function AccountDetail({ id }: { id: string }) {
 }
 
 export function PlatformApp() {
+  useProductTheme("dashboard", null);
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const credits = /^\/platform\/servers\/(\d{17,20})\/credits$/.exec(path)?.[1];

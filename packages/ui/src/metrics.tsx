@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { amount, type Format } from "./chart-data.js";
-import { useChangeMotion } from "./motion.js";
+import { Roll } from "./roll.js";
 
 export function Metric({
   label,
@@ -15,10 +15,11 @@ export function Metric({
   formatValue?: Format;
 }) {
   const text = amount(value, formatValue);
-  const ref = useChangeMotion<HTMLElement>(text, "count");
   return (
     <span {...props} className={`ui-metric ${className}`}>
-      <strong ref={ref}>{text}</strong>
+      <strong>
+        <Roll value={text} />
+      </strong>
       <span>{label}</span>
       {children}
     </span>

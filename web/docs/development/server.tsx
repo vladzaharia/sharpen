@@ -9,6 +9,7 @@ import { previews as dates } from "./groups/dates-previews";
 import { previews as display } from "./groups/display-previews";
 import { previews as files } from "./groups/files-previews";
 import { previews as hockey } from "./groups/hockey-previews";
+import { previews as ice } from "./groups/ice-previews";
 import { previews as inputs } from "./groups/inputs-previews";
 import { previews as media } from "./groups/media-previews";
 import { previews as motion } from "./groups/motion-previews";
@@ -45,6 +46,7 @@ const galleries = {
   media,
   files,
   hockey,
+  ice,
 };
 export const publicNames = Object.keys(ui);
 
@@ -147,8 +149,8 @@ export function render(
       : "";
   const related =
     key === "setup"
-      ? { href: `${paths.hockey}#source-game-reply`, file: "GameReply.tsx" }
-      : key === "hockey"
+      ? { href: `${paths.stage}#source-game-jobs`, file: "GameJobs.tsx" }
+      : key === "stage"
         ? { href: `${links.guide}#source-setup`, file: "main.tsx" }
         : undefined;
   const live = renderToString(

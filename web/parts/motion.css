@@ -1,0 +1,135 @@
+@layer screens {
+  .parts-motion {
+    display: grid;
+    gap: 0.75rem;
+    margin-block-end: 2rem;
+  }
+  .parts-motion > button {
+    justify-self: start;
+  }
+  .parts-motion :is(h3, p, ol) {
+    margin: 0;
+  }
+
+  .parts-motion__stack {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    container-type: inline-size;
+    overflow: clip;
+  }
+  .parts-motion__stack > article {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    z-index: 2;
+    margin-block-start: calc(var(--gap) - var(--rise));
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .parts-motion__stack > article:first-child,
+  .parts-motion__stack > [data-leaves] + article {
+    margin-block-start: 0;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .parts-motion__stack > article:not([data-waits]) {
+    z-index: 1;
+  }
+  .parts-motion__stack > article[data-leaves] {
+    position: absolute;
+    z-index: 3;
+    inset: 0 0 auto;
+  }
+  .parts-motion__stack article > div {
+    padding: 1rem;
+    padding-block-end: calc(var(--rise) + 1rem);
+    background: inherit;
+  }
+  .parts-motion__stack [data-waits] > div {
+    padding-block: calc(var(--rise) + 0.5rem);
+  }
+  .parts-motion__stack :is(h3, p) {
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .parts-motion__stack p {
+    margin-block: 1.5rem 1rem;
+    font:
+      900 min(17vw, 8rem) / 0.8 Archivo,
+      sans-serif;
+    font-stretch: 62%;
+    white-space: nowrap;
+  }
+  .parts-motion__strips {
+    overflow: clip;
+  }
+  .parts-motion__strip {
+    background: var(--surface);
+    border-block-start: var(--gap, 5px) solid var(--ground);
+  }
+  .parts-motion__strip > button {
+    inline-size: 100%;
+    background: none;
+    text-align: start;
+  }
+  .parts-motion__strip-body {
+    padding: 0.5rem 1rem 1rem;
+  }
+  .parts-motion ol {
+    display: grid;
+    gap: 2px;
+    padding: 0;
+    list-style: none;
+  }
+  .parts-motion li {
+    background: var(--surface);
+  }
+
+  .parts-motion__swipe {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-inline: calc(-1 * var(--pad));
+    background: var(--raised);
+    cursor: grab;
+  }
+  .parts-motion__sheet {
+    position: fixed;
+    z-index: 10;
+    inset: auto 0 0;
+    max-inline-size: 40rem;
+    margin-inline: auto;
+    background: var(--raised);
+  }
+  .parts-motion__sheet::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    block-size: 6rem;
+    background: inherit;
+  }
+  .parts-motion__sheet-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    touch-action: none;
+  }
+  .parts-motion__scroll {
+    block-size: 50dvh;
+    padding-inline: 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .parts-motion__sheet p {
+    padding-block: 0.75rem;
+  }
+
+  .parts-motion__time {
+    font: 900 4rem / 1.1 var(--heading);
+  }
+}

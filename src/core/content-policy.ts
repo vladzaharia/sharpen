@@ -7,11 +7,17 @@ const beaconConnect = "https://cloudflareinsights.com";
 
 export const CONTENT_POLICY = `default-src 'self'; script-src 'self' ${beaconScript}; style-src 'self'; media-src 'self' blob:; img-src 'self' data: https://cdn.shopify.com https://cdn.discordapp.com; connect-src 'self' ${beaconConnect}; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`;
 
-export type PageHashes = { script: string; style: string; bundle?: string };
+export type PageHashes = {
+  script: string;
+  style: string;
+  bundle?: string;
+  /** The address of a style sheet that several pages share. */
+  sheet?: string;
+};
 
 /** The policy of a page that admits its own inline code by hash. */
-export const hashedPolicy = (hashes: PageHashes, extra = "") =>
-  `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${extra}`;
+export const hashedPolicy = (hashes: PageHashes, origin: string, extra = "") =>
+  `default-src 'self'; script-src ${hashes.script}${hashes.bundle ? ` ${hashes.bundle}` : ""} ${beaconScript}; style-src-elem ${hashes.style}${hashes.sheet ? ` ${new URL(hashes.sheet, origin).href}` : ""}; style-src-attr 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${beaconConnect}; frame-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'${extra}`;
 
 /** The hash-only script policy would otherwise refuse the docs' offline worker. */
 export const DOCS_EXTRA = "; worker-src 'self'";

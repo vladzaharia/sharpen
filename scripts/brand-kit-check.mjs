@@ -122,12 +122,13 @@ function Section() {
       await keys.getByRole("radio", { name: "In" }).focus();
       await page.keyboard.press("ArrowRight");
       const focused = keys.getByRole("radio", { name: "Maybe" });
-      assert.ok(await focused.isChecked());
+      // An arrow key moves the focus. A press sends the reply.
+      assert.equal(await focused.isChecked(), false);
       assert.ok(
         await focused.evaluate(
           (node) =>
             node.matches(":focus-visible") &&
-            getComputedStyle(node.parentElement).outlineStyle !== "none",
+            getComputedStyle(node).outlineStyle !== "none",
         ),
       );
       await page.keyboard.press("ArrowLeft");
@@ -165,7 +166,7 @@ function Section() {
         await rink.locator('[aria-pressed="true"]').textContent(),
         "Line 3",
       );
-      assert.equal(await rink.locator(".jersey-disc--me").textContent(), "0");
+      await rink.getByRole("img", { name: /, 0, you$/ }).waitFor();
       assert.equal(await rink.locator("[data-place=RD]").count(), 0);
       const first = rink.getByRole("button", { name: "Line 1" });
       await first.focus();
@@ -173,10 +174,7 @@ function Section() {
       await root.getByRole("button", { name: "Refresh lineup" }).click();
       await rink.getByText("15 minutes late").waitFor();
       assert.equal(await first.getAttribute("aria-pressed"), "true");
-      assert.equal(
-        await rink.locator("[data-place=LW] .jersey-disc").textContent(),
-        "00",
-      );
+      await rink.getByRole("img", { name: /^Left wing, .+, 00\b/ }).waitFor();
     },
   },
   {
@@ -470,8 +468,11 @@ await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
 async function checkLayout(tab, name, scale) {
-  const problems = await tab.evaluate((scale) => {
+  const problems = await tab.evaluate(async (scale) => {
     document.documentElement.style.fontSize = scale;
+    // Choices that no longer fit side by side stack in the next frame.
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise((done) => requestAnimationFrame(done));
     const problems = [];
     const all = (selector) => Array.from(document.querySelectorAll(selector));
     const overflow = document.documentElement.scrollWidth - innerWidth;
@@ -488,14 +489,14 @@ async function checkLayout(tab, name, scale) {
       );
     }
     for (const el of all(
-      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .answer-control__segment",
+      ".game-hero__name, .sport-session, .sport-reading, .nr-headcount li, .rink-slot, .rink-name, .published-place, .facts-row__item, .ui-slab__option",
     )) {
       if (el.scrollWidth > el.clientWidth + 1)
         problems.push(
           `${el.className} overflows its column by ${el.scrollWidth - el.clientWidth}px`,
         );
     }
-    for (const el of all(".rink-slot:is(button), .answer-control__segment")) {
+    for (const el of all(".rink-slot:is(button), .ui-slab__option")) {
       const { width, height } = el.getBoundingClientRect();
       if (width < 44 || height < 44)
         problems.push(`${el.className} too small at ${width}x${height}`);
@@ -561,14 +562,27 @@ try {
     await checkLayout(tab, name, "");
     const discs = await tab.locator(".jersey-disc").count();
     if (discs < 6 * 12) failures.push(`${name}: only ${discs} jersey discs`);
-    // Keyboard: arrows move and choose in the answer group.
+    // Keyboard: an arrow moves the focus in the answer group and sends nothing; a press chooses.
     if (name === "phone") {
       const group = tab.getByRole("radiogroup", { name: "Your answer" });
-      await group.getByRole("radio", { name: "Maybe" }).focus();
+      const answer = (label) =>
+        group.getByRole("radio", { name: label, exact: true });
+      await answer("Maybe").focus();
+      await tab.keyboard.press("Space");
       await tab.keyboard.press("ArrowRight");
-      const chosen = await group.locator(".is-chosen").textContent();
-      if ((chosen ?? "").trim() !== "Out")
-        failures.push(`answer: arrow chose "${chosen}"`);
+      try {
+        assert.ok(
+          await answer("Out").evaluate((el) => el === document.activeElement),
+          "the arrow moves the focus",
+        );
+        assert.ok(await answer("Maybe").isChecked(), "the arrow sends nothing");
+        await tab.keyboard.press("Space");
+        await group
+          .getByRole("radio", { name: "Out", checked: true })
+          .waitFor();
+      } catch (e) {
+        failures.push(`answer: ${e.message}`);
+      }
     }
     for (const section of sections) {
       try {
@@ -655,19 +669,22 @@ try {
     const userMark = tab
       .locator(".jersey-disc--me:not(.jersey-disc--blank)")
       .first();
-    assert.equal(
-      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
-      "double",
-    );
+    const face = (plate) =>
+      plate
+        .locator("path")
+        .first()
+        .evaluate((node) => {
+          const { fill, strokeWidth } = getComputedStyle(node);
+          return `${fill} ${strokeWidth}`;
+        });
+    const otherMark = tab.locator(".jersey-disc--default").first();
+    assert.notEqual(await face(userMark), await face(otherMark));
     await tab.emulateMedia({ forcedColors: "none", media: "print" });
     assert.equal(
       await tab.locator("[data-match] .sport-ice").isVisible(),
       false,
     );
-    assert.equal(
-      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
-      "solid",
-    );
+    assert.notEqual(await face(userMark), await face(otherMark));
     assert.equal(
       await tab
         .locator("[data-match] .sport-detail")

@@ -21,4 +21,8 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--display-tracking);
   }
+  /* A long value breaks, as text does, instead of leaving its box. */
+  .ui-metric .ui-roll__cells {
+    flex-wrap: wrap;
+  }
 }

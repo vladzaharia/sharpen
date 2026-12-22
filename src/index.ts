@@ -74,6 +74,7 @@ import {
   DOCS_EXTRA,
   hashedPolicy,
   PAGE_HEADERS,
+  type PageHashes,
 } from "./core/content-policy";
 import { MARKER_HEADER } from "./core/marker";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "./core/minimum-build";
@@ -191,7 +192,7 @@ function supportPage(html: string, origin: string) {
 /** Both public sites admit their own inline code by hash. Only their page links change with the host. */
 function hashedPage(
   html: string,
-  hashes: typeof siteHashes & { bundle?: string },
+  hashes: PageHashes,
   origin: string,
   preview = false,
   extra = "",
@@ -200,7 +201,7 @@ function hashedPage(
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       ...(preview ? { "X-Robots-Tag": "noindex" } : {}),
-      "Content-Security-Policy": hashedPolicy(hashes, extra),
+      "Content-Security-Policy": hashedPolicy(hashes, origin, extra),
     },
   });
   page = localLinks(page, origin);
@@ -482,7 +483,8 @@ async function route(
     }
   }
   if (request.method === "GET" && role === "apex") {
-    if (/^\/rinks(?:\/|$)/.test(url.pathname)) return rinkPage(url, env.ASSETS);
+    if (/^\/rinks(?:\/|$)/.test(url.pathname))
+      return rinkPage(request, env.ASSETS);
     if (url.pathname === "/motion/hone")
       return marketingPage(env, url.origin, {
         preview: {
@@ -1335,7 +1337,11 @@ export default {
       secured.headers.set(MINIMUM_BUILD_HEADER, String(MINIMUM_BUILD));
     for (const [name, value] of Object.entries(security))
       if (
-        !(ownCaching && name === "Cache-Control") &&
+        !(
+          name === "Cache-Control" &&
+          (ownCaching ||
+            response.headers.get("Cache-Control") === "private, no-store")
+        ) &&
         !(name === "Content-Security-Policy" && ownPolicy.has(response))
       )
         secured.headers.set(name, value);

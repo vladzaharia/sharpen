@@ -4,8 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="/web/generated/parts.css">
-    <link rel="stylesheet" href="/web/generated/themes.css">
+    <!-- React puts the styles of a screen behind the last sheet with a precedence, else before all of them. -->
+    <link rel="stylesheet" data-precedence="system" href="/web/generated/parts.css">
+    <link rel="stylesheet" data-precedence="system" href="/web/generated/themes.css">
     <title>Parts</title>
   </head>
   <body>

@@ -1,4 +1,10 @@
+import {
+  accentColors,
+  paintColors,
+  paintVariables,
+} from "../../packages/ui/src/paint.ts";
 import { isColor, palette } from "../../packages/ui/src/palette.ts";
+import { colors, type Neutrals } from "../../packages/ui/src/tokens.ts";
 import { cookieDomain, hostMode } from "../hosts.ts";
 import { APP_ACCENT, APP_DEFAULT_ACCENTS, type Product } from "./app-names.ts";
 import {
@@ -150,6 +156,59 @@ export function productPalette(
     return teamTheme(colors, choice === "team-light" ? "light" : "dark");
   }
   return palette(themeColor(app, choice, label ?? undefined));
+}
+
+/** Until the team is known its page has no color of its own, and never the
+ * app's. */
+export const startingTeam: TeamPalette = { color: colors.snow };
+
+/** What a theme hands to the token rules. */
+export function themeVariables(
+  app: Product,
+  choice: Theme,
+  team?: TeamPalette,
+): Record<string, string> {
+  const tokens = productPalette(app, choice, team);
+  // A field can be too dark as a line, so the line has its own tone.
+  const accent = tokens["--ground"]
+    ? tokens["--accent"]
+    : tokens["--primary-edge"];
+  const own = {
+    ground: tokens["--ground"],
+    surface: tokens["--surface"],
+    raised: tokens["--raised"],
+    steel: tokens["--steel"],
+    rule: tokens["--rule"],
+    waiting: tokens["--surface"],
+    snow: tokens["--snow"],
+    frost: tokens["--frost"],
+    muted: tokens["--muted"],
+    "line-strong": tokens["--line-strong"],
+    success: tokens["--completed"],
+    warning: tokens["--warning"],
+    danger: tokens["--danger"],
+    "tone-success": tokens["--tone-success"],
+    "tone-warning": tokens["--tone-warning"],
+    "tone-error": tokens["--tone-error"],
+    "segment-active": tokens["--segment-active"],
+    "ice-line": tokens["--ice-line"],
+    "danger-fill-hover": tokens["--danger-fill-hover"],
+  } satisfies Record<keyof Neutrals | keyof typeof colors, string | undefined> &
+    Record<string, string | undefined>;
+  return {
+    // Only tokens-old.css reads these.
+    "--theme-primary-hover": tokens["--primary-hover"],
+    "--theme-selected-hover": tokens["--selected-hover"],
+    "--theme-accent": accent,
+    "--theme-on-accent": paintColors(accent).ink,
+    "--theme-accent-tint": tokens["--selected"],
+    ...paintVariables(accentColors(tokens["--primary"]), "--theme-paint"),
+    ...Object.fromEntries(
+      Object.entries(own).flatMap(([name, value]) =>
+        value ? [[`--theme-${name}`, value]] : [],
+      ),
+    ),
+  };
 }
 
 export {

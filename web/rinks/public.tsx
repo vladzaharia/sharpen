@@ -9,7 +9,7 @@ import { Guide } from "./guide";
 import { GuideStyles } from "./styles";
 
 export default function RinkPage() {
-  useProductTheme("player");
+  useProductTheme("player", null);
   const id = guideId(location.pathname.split("/")[2]);
   const [params, update] = useState(() => new URLSearchParams(location.search));
   useEffect(() => {

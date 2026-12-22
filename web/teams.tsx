@@ -1283,7 +1283,7 @@ function TeamEditor({
                             .catch(denied)
                         }
                       >
-                        {leagueState === "fetch" ? "Fetch logo" : "Retry"}
+                        {leagueState === "fetch" ? "Fetch logo" : "Try again"}
                       </Button>
                     )}
                 </div>

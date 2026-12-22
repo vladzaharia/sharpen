@@ -151,12 +151,8 @@ export async function checkHockeyMotion(page) {
     for (const [selector, changed, result] of [
       ["[data-tick]", ".sport-detail", "In 37 min"],
       ["[data-move]", ".sport-reading", "10:30 PM"],
-      ["[data-answer]", ".nr-headcount b", "In 10"],
-      [
-        '[data-section="sport"] input[value="out"]',
-        ".answer-control__segment",
-        "Out",
-      ],
+      ["button[data-answer]", ".nr-headcount b", "In 10"],
+      ['[data-section="sport"] input[value="out"]', ".answer-control", "Out"],
       [".rink-line button", ".rink-plate", "Cole Reed"],
       ["[data-review]", ".session-reviewed", "4 of 4 reviewed"],
       ["[data-final]", ".sport-ice", "1–0"],
@@ -172,7 +168,10 @@ export async function checkHockeyMotion(page) {
           const before = rect();
           action.click();
           await Promise.resolve();
-          const stable = rect() === before;
+          const after = rect();
+          // A final score drops a fact from the card, so the sample's own
+          // button under it may rise. The cue must still not move it.
+          let stable = action.matches("[data-final]") || after === before;
           const animations = root.getAnimations({ subtree: true });
           for (const animation of animations) {
             animation.pause();
@@ -190,6 +189,7 @@ export async function checkHockeyMotion(page) {
             a.effect.target.matches("button, input, label, a"),
           );
           for (const animation of animations) animation.finish();
+          stable &&= rect() === after;
           return {
             animated,
             readable,
@@ -198,7 +198,7 @@ export async function checkHockeyMotion(page) {
             focused: document.activeElement === action,
             movedControl,
             output: root.textContent,
-            selected: root.querySelector(".is-chosen input").value,
+            selected: root.querySelector(".answer-control :checked").value,
           };
         },
         { selector, changed },

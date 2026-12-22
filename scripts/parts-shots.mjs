@@ -16,9 +16,11 @@ const args = process.argv.slice(2);
 const check = args.includes("--check");
 const wanted = args.find((arg) => !arg.startsWith("--"));
 const folder = resolve(import.meta.dirname, "../web/parts");
+// A .tsx with a page of its own is a harness, not a part.
 const parts = readdirSync(folder)
   .filter((file) => file.endsWith(".tsx") && file !== "main.tsx")
   .map((file) => file.slice(0, -4))
+  .filter((name) => !existsSync(join(folder, `${name}.html`)))
   .filter((name) => !wanted || name === wanted);
 assert(parts.length, `No web/parts/${wanted}.tsx`);
 const output =
@@ -52,7 +54,9 @@ function layoutProblems(touch) {
   for (const node of document.querySelectorAll(
     "main :is(a[href], button, input, select, textarea, summary, [role=button], [role=slider], [tabindex='0'])",
   )) {
-    if (node.closest("p") || !node.checkVisibility()) continue;
+    // A library keeps the value for a form in a field that nobody can press.
+    if (node.closest("p, [aria-hidden=true]") || !node.checkVisibility())
+      continue;
     const { width, height } = (
       node.closest("label") ?? node
     ).getBoundingClientRect();

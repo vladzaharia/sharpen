@@ -2644,7 +2644,7 @@ try {
           ].every((image) => image.complete),
         );
         await screenshot("team-logo-tiles");
-        // League tile states: a badge only for an exception, Retry only after a failure.
+        // League tile states: a badge only for an exception, Try again only after a failure.
         for (const [state, label] of [
           ["pending", null],
           ["no-image", "No image"],
@@ -2689,7 +2689,7 @@ try {
             `${state} badge inside tile`,
           );
           assert.equal(
-            await tileDialog.getByRole("button", { name: "Retry" }).count(),
+            await tileDialog.getByRole("button", { name: "Try again" }).count(),
             state === "failed" ? 1 : 0,
           );
           await page.waitForFunction(() =>
@@ -2700,7 +2700,7 @@ try {
           await screenshot(`team-logo-league-${state}`);
           if (state === "failed") {
             writeError = { error: "The league image could not be fetched." };
-            await tileDialog.getByRole("button", { name: "Retry" }).click();
+            await tileDialog.getByRole("button", { name: "Try again" }).click();
             await page
               .getByRole("alert")
               .filter({ hasText: "The league image could not be fetched." })
@@ -2715,7 +2715,7 @@ try {
               1,
             );
             const retried = await written(() =>
-              tileDialog.getByRole("button", { name: "Retry" }).click(),
+              tileDialog.getByRole("button", { name: "Try again" }).click(),
             );
             assert.equal(retried.action, "team-logo-retry");
             assert.equal(retried.teamId, team.id);
@@ -3446,7 +3446,7 @@ try {
       true,
     );
     await joinDialog
-      .getByRole("button", { name: "Retry", exact: true })
+      .getByRole("button", { name: "Try again", exact: true })
       .click();
     await joinDialog
       .getByText("This cannot be undone.", { exact: true })
@@ -3871,7 +3871,7 @@ try {
     await screenshot("league-empty");
     leagueState = "error";
     await page.goto(`${origin}/league?guild=${guildId}`);
-    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
     await screenshot("league-error");
     leagueState = leagueStates.healthy;
     await page.goto(`${origin}/league?guild=${guildId}`);
@@ -4329,7 +4329,7 @@ try {
     await screenshot("season-empty");
     seasonState = "error";
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
-    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
     await screenshot("season-error");
     seasonState = seasonStates.open;
     await page.goto(`${origin}/league/seasons/78?guild=${guildId}`);
@@ -4961,7 +4961,7 @@ try {
       assert.equal(await matchup.count(), 0);
       assert.equal(await page.title(), "Front Office");
       await page
-        .getByRole("button", { name: "Retry" })
+        .getByRole("button", { name: "Try again" })
         .and(page.locator(":focus"))
         .waitFor();
       await page.keyboard.press("Enter");
@@ -5046,7 +5046,7 @@ try {
     await screenshot("game");
     await selectGamePanel("Posts");
     const postRetried = await written(() =>
-      page.getByRole("button", { name: "Retry", exact: true }).click(),
+      page.getByRole("button", { name: "Try again", exact: true }).click(),
     );
     await page.getByText("Retrying.").waitFor();
     await assertToastClear(page, `${device} game toast`);
@@ -5965,7 +5965,7 @@ try {
       await refocus();
       await currentEditor.getByText("Update unavailable.").waitFor();
       assert.ok(await complete.isDisabled());
-      await action(currentEditor, "Retry").click();
+      await action(currentEditor, "Try again").click();
       await currentEditor
         .getByText("135 left on ring", { exact: true })
         .waitFor();
@@ -6521,7 +6521,7 @@ try {
       await screenshot("manager-phone-error");
       assert.equal(writes.length, beforePhone);
       await phoneModal
-        .getByRole("button", { name: "Retry", exact: true })
+        .getByRole("button", { name: "Try again", exact: true })
         .click();
     } else await editPhone.click();
     await phoneModal.getByLabel("Phone", { exact: true }).waitFor();

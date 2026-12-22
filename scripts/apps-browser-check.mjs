@@ -9,7 +9,11 @@ import {
   editionNames,
   unlockAt,
 } from "../src/core/editions.ts";
-import { productPalette } from "../src/core/theme.ts";
+import {
+  productPalette,
+  startingTeam,
+  themeVariables,
+} from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
@@ -428,7 +432,7 @@ try {
         );
         await resume(page);
         await page
-          .getByRole("button", { name: "Retry" })
+          .getByRole("button", { name: "Try again" })
           .and(page.locator(":focus"))
           .waitFor();
         assert.equal(
@@ -474,7 +478,7 @@ try {
         current = cases.several;
         const refreshed = page.waitForRequest(`${origin}/api/apps?refresh=1`);
         if (size === "phone")
-          await page.getByRole("button", { name: "Retry" }).click();
+          await page.getByRole("button", { name: "Try again" }).click();
         else
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         await refreshed;
@@ -507,7 +511,7 @@ try {
       }
       await context.close();
     }
-    // A failed load shows the failure and Retry.
+    // A failed load shows the failure and Try again.
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
     page.on("pageerror", (error) => failures.push(error.message));
@@ -526,9 +530,9 @@ try {
     );
     await page.goto(`${origin}/apps`);
     await page.getByRole("alert").getByText("Sharpen is unavailable").waitFor();
-    await page.getByRole("button", { name: "Retry" }).waitFor();
+    await page.getByRole("button", { name: "Try again" }).waitFor();
     await page.screenshot({ path: `${output}/launcher-error-${size}.png` });
-    await page.getByRole("button", { name: "Retry" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
     await playerName(page, "Morgan Lee", "00").waitFor();
     await profileLink(page).waitFor();
     await context.close();
@@ -697,7 +701,7 @@ async function checkMembership() {
   const refreshed = page.waitForRequest(
     `${origin}/api/profile-servers?refresh=1`,
   );
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await refreshed;
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
   // The outgoing personal profile can still show the same name in an h2
@@ -722,7 +726,7 @@ async function checkMembership() {
   await page.waitForURL(`${origin}/apps/player/profile?guild=${second}`);
   assert.deepEqual(scoped[lastRead + 1], ["GET", "/api/profile", second]);
 
-  // Retry can belong to a new account, even with the same server and roles.
+  // Try again can belong to a new account, even with the same server and roles.
   const oldName = page.getByText(viewer.name).first();
   await playerHeading().waitFor();
   denied = second;
@@ -732,7 +736,7 @@ async function checkMembership() {
   viewer = { name: "Jesse Quinn", number: "31", id: "100000000000000042" };
   pending = Promise.withResolvers();
   const newRead = page.waitForRequest(`${origin}/api/player/me**`);
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await newRead;
   assert.equal(await oldName.count(), 0);
   pending.resolve();
@@ -1125,7 +1129,7 @@ async function checkChooserAccess(page, trigger, dialog, home, apps) {
   await picker(page).waitFor();
   status = 403;
   await resume(page);
-  const retry = dialog.getByRole("button", { name: "Retry" });
+  const retry = dialog.getByRole("button", { name: "Try again" });
   await retry.and(page.locator(":focus")).waitFor();
   assert.equal(await picker(page).count(), 0);
   assert.equal(await rows.count(), 0);
@@ -1323,6 +1327,8 @@ async function checkThemeAccess() {
   assert.equal(await mark(), teamMark);
   assert.equal(await tab(), originalTab);
   await themeFill(page, "#123664");
+  // A main button takes the team's readable accent, not the raw paint.
+  const accent = themeVariables("player", "team", team)["--theme-accent"];
   assert.deepEqual(
     await done.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -1332,7 +1338,14 @@ async function checkThemeAccess() {
         style.borderColor !== style.backgroundColor,
       ];
     }),
-    ["rgb(18, 54, 100)", "rgb(255, 255, 255)", true],
+    [
+      `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
+        ",",
+        ", ",
+      ),
+      "rgb(0, 0, 0)",
+      true,
+    ],
   );
   await page.screenshot({ path: `${output}/theme-team.png` });
   if (engine === chromium) {
@@ -1371,7 +1384,7 @@ async function checkThemeAccess() {
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
-  await themeFill(page, "#14d6ff");
+  await themeFill(page, startingTeam.color);
   await page.keyboard.press("Escape");
   await themeFill(page, "#123664");
   state.apps = [];

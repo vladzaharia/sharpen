@@ -371,7 +371,7 @@ export async function checkPlayerDecisions({
     await importing.getByText("Could not check positions.").waitFor();
     assert.ok(await button(importing, "Import").isDisabled());
     await screenshot("players-import-error");
-    await button(importing, "Retry").click();
+    await button(importing, "Try again").click();
     await importing.getByText("3 matched").waitFor();
     assert.equal(writes.at(-2).requestId, writes.at(-1).requestId);
     await file.setInputFiles({ ...csv, buffer: Buffer.alloc(0) });

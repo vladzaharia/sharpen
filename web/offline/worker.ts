@@ -248,7 +248,7 @@ function guarded(key: string, saved: Response) {
     const path = internalPath(new URL(key, worker.location.origin));
     const hashes = config.pages?.[path.replace(/\/+$/, "")];
     if (!hashes) return undefined;
-    policy = hashedPolicy(hashes, DOCS_EXTRA);
+    policy = hashedPolicy(hashes, worker.location.origin, DOCS_EXTRA);
   }
   return new Response(saved.body, {
     headers: {

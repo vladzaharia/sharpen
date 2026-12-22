@@ -286,8 +286,8 @@ try {
       ...app,
       "--primary": "#ff941a",
       "--primary-hover": "#ffa743",
-      "--accent": "#ff9924",
-      "--focus": "#ff9924",
+      "--accent": "#ff941a",
+      "--focus": "#ff941a",
     },
     "default Auth palette",
   );
@@ -371,7 +371,14 @@ try {
             ),
           ]
             .filter((el) => el.getClientRects().length)
-            .filter((el) => getComputedStyle(el).cursor !== "pointer")
+            // What can be dragged says it can be picked up.
+            .filter(
+              (el) =>
+                getComputedStyle(el).cursor !==
+                (el.matches(".ui-reorder__grip, [data-grab]")
+                  ? "grab"
+                  : "pointer"),
+            )
             .map((el) => el.outerHTML.slice(0, 80)),
         );
         assert.deepEqual(noPointer, [], `${where}: pointer cursor`);
