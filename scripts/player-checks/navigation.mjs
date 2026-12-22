@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  accountPanel,
   accountTrigger,
   appSwitch,
   closeAccount,
@@ -328,6 +329,62 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().close();
 }
 
+/** From 1100 px the account is a card in the upper right corner, over the dimmed page. */
+async function accountCard(browser, origin) {
+  const viewport = { width: 1440, height: 900 };
+  const context = await browser.newContext({
+    viewport,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  await fixtureMedia(page);
+  await mockPlayer(page, origin);
+  await page.goto(playerUrl(origin));
+  const trigger = accountTrigger(page);
+  const panel = accountPanel(page);
+  const opened = async () => {
+    await panel.waitFor();
+    await panel.locator(":focus").waitFor();
+    await settle(page);
+    return panel.boundingBox();
+  };
+  const closed = async () => {
+    await panel.waitFor({ state: "hidden" });
+    await trigger.and(page.locator(":focus")).waitFor();
+  };
+  const ways = {
+    "a press beside it": () => page.mouse.click(200, 450),
+    Escape: () => page.keyboard.press("Escape"),
+    Back: () => page.goBack(),
+  };
+  for (const [way, close] of Object.entries(ways)) {
+    await trigger.click();
+    const card = await opened();
+    assert.equal(card.y, 0, way);
+    assert.equal(Math.round(card.x + card.width), viewport.width, way);
+    assert.ok(card.height < viewport.height, `As tall as its content: ${way}`);
+    await close();
+    await closed();
+  }
+  // Taller than the screen, it stops there and the content scrolls inside it.
+  const height = 240;
+  await page.setViewportSize({ width: viewport.width, height });
+  await trigger.click();
+  const card = await opened();
+  assert.equal(card.height, height);
+  assert.ok(
+    await panel
+      .locator(".layer-body")
+      .evaluate((body) => body.scrollHeight > body.clientHeight),
+    "The content is taller than this screen",
+  );
+  const last = panel.getByRole("link", { name: "Account", exact: true });
+  await last.focus();
+  const door = await last.boundingBox();
+  assert.ok(door.y >= 0 && door.y + door.height <= height);
+  await context.close();
+}
+
 async function pendingTabs(browser, origin) {
   for (const [from, query, next, loaded] of [
     [
@@ -384,6 +441,7 @@ export default async function ({ browser, origin, output }) {
   await teamShortcuts(browser, origin, output);
   await pendingTabs(browser, origin);
   await switchClub(browser, origin, output);
+  await accountCard(browser, origin);
   for (const width of [320, 390, 820, 1440]) {
     const context = await browser.newContext({
       viewport: { width, height: width === 320 ? 568 : 844 },
