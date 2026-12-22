@@ -1,5 +1,6 @@
 import { env, SELF } from "cloudflare:test";
 import { expect, it, vi } from "vitest";
+import { checkedReturn } from "../src/auth";
 import { REPORT_LABEL } from "../src/copy";
 import { REPORT_ABUSE, USER_REPORTS } from "../src/core/app-head";
 import { publicUrl } from "../src/hosts";
@@ -355,4 +356,17 @@ it("dates a past report with its year when that is not this year", async () => {
   expect(html).toContain("5<small>Mar 2024</small>");
   expect(html.match(/<small>\w{3}<\/small>/g)).toHaveLength(1);
   onlyOwnServers();
+});
+
+it("returns to the report only by its exact address", () => {
+  expect(checkedReturn(REPORT_ABUSE)).toBe(REPORT_ABUSE);
+  for (const near of [
+    `${REPORT_ABUSE}&next=/apps`,
+    `${REPORT_ABUSE}#top`,
+    `/${REPORT_ABUSE}`,
+    REPORT_ABUSE.toUpperCase(),
+    `${REPORT_ABUSE}\n`,
+    direct,
+  ])
+    expect(checkedReturn(near), near).toBeNull();
 });
