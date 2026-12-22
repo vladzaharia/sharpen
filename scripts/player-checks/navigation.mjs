@@ -384,11 +384,16 @@ async function pendingTabs(browser, origin) {
       "/games",
       "&segment=results&season=retired",
       "Calendar",
-      ".player-games__team",
+      (page) => page.getByRole("list", { name: "Results" }),
     ],
     // Request public listings explicitly. An implicit opening mode waits for
     // the personal schedule before deciding whether the week is empty.
-    ["/schedule", "&mode=all", /^Next/, '.calendar-events[aria-busy="false"]'],
+    [
+      "/schedule",
+      "&mode=all",
+      /^Next/,
+      (page) => page.locator('[data-job^="ice-"]'),
+    ],
   ]) {
     const page = await browser.newPage({
       viewport: { width: 390, height: 844 },
@@ -416,7 +421,7 @@ async function pendingTabs(browser, origin) {
       const current = places(page).locator("[aria-current=page]");
       await current.focus();
       ice.resolve();
-      await page.locator('[data-calendar-key^="ice-"]').first().waitFor();
+      await loaded(page).first().waitFor();
       assert.ok(
         await current.evaluate((node) => document.activeElement === node),
         "Rink times arriving took focus from the Calendar tab",
@@ -424,7 +429,7 @@ async function pendingTabs(browser, origin) {
     }
     await whileTabLoads(page, next, async () => {
       read.resolve();
-      await page.locator(loaded).first().waitFor();
+      await loaded(page).first().waitFor();
     });
     await page.context().close();
   }
