@@ -65,6 +65,11 @@ export async function toPlace(page, name) {
   if (!(await link.first().isVisible())) {
     if (await all.isVisible()) await all.click();
     else {
+      // The side draws before its places arrive: wait for this one, shut or not.
+      await side
+        .getByRole("link", { name, exact: true, includeHidden: true })
+        .first()
+        .waitFor({ state: "attached" });
       // The side keeps the other groups shut: open each in turn until the
       // place shows. Opening one can shut another, so go through them once.
       const folds = side.locator("button[aria-expanded]");
