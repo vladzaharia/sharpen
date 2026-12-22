@@ -699,7 +699,7 @@ export function unknownProviderPage(
     ...appearance,
     app: entryApp(next) ?? undefined,
     stage: {
-      step: "link",
+      step: sheet ? "say" : "link",
       lines: [`This ${label}`, "account isn’t", "linked yet"],
       emblem: joined(from, "discord"),
     },

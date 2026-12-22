@@ -762,6 +762,9 @@ li.me-row {
   background: #23292d;
 }
 @media (width >= 768px) {
+  .auth-panel > .me-theme {
+    grid-column: 1 / -1;
+  }
   .looks:not(.looks-five) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
