@@ -1,20 +1,7 @@
 @layer components {
-  .page-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-    min-inline-size: 0;
-    margin-block-end: 0.2rem;
-    min-block-size: var(--control-height);
-  }
-  .page-heading > :is(h1, .actions) {
+  .page-heading .actions {
     min-inline-size: 0;
     max-inline-size: 100%;
-  }
-  .page-heading > h1 {
-    flex: 1 1 min(100%, 8em);
   }
 }
 @layer layout {
@@ -297,13 +284,37 @@
       max(0.65rem, env(safe-area-inset-left));
     background: var(--surface);
   }
-  .page-heading > h1.logo-name {
-    gap: 0.65rem;
-  }
   .logo-name {
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
     min-inline-size: 0;
+  }
+}
+@layer parts {
+  .ui-frame__page {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: 48rem;
+    margin-inline: auto;
+    padding: 10px var(--pad, 16px)
+      calc(
+        var(--nav, 0px) +
+        env(safe-area-inset-bottom, 0px) +
+        40px +
+        var(--toast, 0px)
+      );
+  }
+  .ui-frame__page[data-wide] {
+    max-inline-size: none;
+  }
+  .ui-frame__page > * + * {
+    margin-block-start: 26px;
+  }
+  @media (min-width: 48em) {
+    .ui-frame__page {
+      padding: 20px var(--pad-r, 28px) 60px var(--pad, 28px);
+    }
   }
 }

@@ -19,4 +19,21 @@ export const examples = [
         'label and children. Indicate the current page with aria-current="page".',
     },
   },
+  {
+    id: "team-place",
+    title: "Team place",
+    file: "TeamPlace.tsx",
+    usage:
+      "Open a place with a band, then put its groups on a page. Add a game to replace the empty sentence.",
+    api: {
+      Band: "Pass paint and, as needed, name, fact, sign and action. A low band names its page with h1; a full band takes its poster as children. Set heading to keep the order of headings.",
+      Group:
+        "A heading and its content without a box. Pass name, fact and action, and none for what stands there when there is nothing.",
+      Page: "Native div props. Set wide to give a table the whole width.",
+    },
+    types: {
+      BandProps: "Native section props with paint, quiet, low and the line.",
+      GroupProps: "Native section props with the heading line.",
+    },
+  },
 ] as const satisfies readonly Example[];

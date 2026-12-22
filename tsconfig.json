@@ -48,6 +48,7 @@
     "test/player-invitations.test.ts",
     "test/settings-fields.test.ts",
     "test/client-hosts.test.ts",
-    "test/shell-history.test.ts"
+    "test/shell-history.test.ts",
+    "test/parts-stage.test.tsx"
   ]
 }

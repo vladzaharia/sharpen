@@ -1,0 +1,124 @@
+@layer parts {
+  /* The shell sets --band-top and --band-side where its header lies over the band. */
+  .ui-band {
+    container-type: inline-size;
+    min-inline-size: 0;
+    inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .ui-band__field {
+    --rise: calc(100cqi * var(--tan, 0));
+    padding: var(--band-top, 16px) var(--pad-r, var(--pad, 16px))
+      calc(var(--rise) + 10px) var(--pad, 16px);
+    background: var(--block);
+    color: var(--ink);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .ui-band__line,
+  .ui-band--low > .ui-band__field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .ui-band__line {
+    min-block-size: 44px;
+  }
+  .ui-band__name {
+    margin: 0;
+    min-inline-size: 0;
+    font-family: var(--font-display);
+    font-stretch: 78%;
+    font-weight: 800;
+    font-size: var(--t-title, 1.75rem);
+    line-height: 1;
+  }
+  .ui-band__fact {
+    font-family: var(--font-display);
+    font-stretch: 82%;
+    font-weight: 800;
+    font-size: var(--t-lead, 1.25rem);
+  }
+  .ui-band__action {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-inline-start: auto;
+  }
+  .ui-band__sign > svg {
+    display: block;
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  /* A plain heading in the place of a poster. */
+  .ui-band__field > :where(h1, h2):not(.ui-poster, .ui-band__name) {
+    margin: var(--rise) 0 0;
+    font-family: var(--font-display);
+    font-stretch: 62%;
+    font-weight: 900;
+    font-size: calc(var(--t-title, 1.75rem) * 2.4);
+    line-height: 0.9;
+  }
+
+  .ui-band--low > .ui-band__field {
+    min-block-size: calc(var(--band-top, 0px) + 64px);
+    padding: var(--band-top, 0) var(--band-side, 0) 0;
+    background: transparent;
+    color: var(--snow, inherit);
+    clip-path: none;
+    --focus: var(--accent);
+  }
+  .ui-band--low > .ui-band__field > .ui-band__sign {
+    display: grid;
+    place-items: center;
+    min-inline-size: 46px;
+    min-block-size: 52px;
+    margin-inline-end: 8px;
+    background: var(--paint);
+    color: var(--paint-ink);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 10px * var(--lip, 0)) 100%,
+      0 100%
+    );
+    transform: skewY(var(--slope));
+  }
+  .ui-band--low .ui-band__name {
+    font-stretch: 70%;
+    font-weight: 900;
+    font-size: 2.25rem;
+  }
+  .ui-band--low .ui-band__fact {
+    color: var(--muted);
+  }
+  .ui-band--low
+    > .ui-band__field
+    > :not(.ui-band__sign, .ui-band__name, .ui-band__fact, .ui-band__action) {
+    flex-basis: 100%;
+  }
+  @media (min-width: 48em) {
+    .ui-band--low .ui-band__name {
+      font-size: 2.75rem;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-band__field {
+      border-block-end: 1px solid CanvasText;
+    }
+    .ui-band--low > .ui-band__field > .ui-band__sign {
+      border: 1px solid CanvasText;
+    }
+  }
+  @media print {
+    .ui-band__field {
+      background: none;
+      color: inherit;
+      clip-path: none;
+    }
+    .ui-band__action {
+      display: none;
+    }
+  }
+}

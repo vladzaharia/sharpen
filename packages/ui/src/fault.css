@@ -1,0 +1,54 @@
+@layer parts {
+  .ui-fault {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    min-block-size: 60px;
+    padding-block: 9px;
+    padding-inline: 14px 0;
+    border-block-end: 1px solid var(--rule, var(--line));
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+  .ui-fault::before {
+    content: "";
+    position: absolute;
+    inset-block: 10px;
+    inset-inline-start: 0;
+    inline-size: 3px;
+    background: var(--warning);
+  }
+  .ui-fault[data-tone="error"]::before {
+    background: var(--danger);
+  }
+  .ui-fault[data-tone="success"]::before {
+    background: var(--success);
+  }
+  .ui-fault__sign > svg {
+    display: block;
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .ui-fault__what {
+    display: grid;
+    flex: 1 1 10rem;
+    min-inline-size: 0;
+  }
+  .ui-fault__since {
+    color: var(--muted);
+    font-size: var(--t-small, 0.8125rem);
+  }
+  .ui-fault__do {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  @media (forced-colors: active) {
+    .ui-fault::before {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+  }
+}

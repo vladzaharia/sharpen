@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Previews } from "../catalog";
 import TeamFrame from "../examples/TeamFrame";
+import TeamPlace from "../examples/TeamPlace";
 import type { examples } from "./stage";
 
 function FramePreview() {
@@ -43,4 +44,5 @@ function FramePreview() {
 
 export const previews = {
   "TeamFrame.tsx": FramePreview,
+  "TeamPlace.tsx": TeamPlace,
 } satisfies Previews<typeof examples>;
