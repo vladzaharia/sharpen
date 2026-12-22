@@ -330,6 +330,32 @@ describe("Discord Activities", () => {
     fakeDiscord(outbound, { id: userId, username: "Skater" });
     expect((await fromAddress("2a06:98c0:3600::103")).status).toBe(200);
   });
+  it("waits out the time Discord asks for, from every address, at most ten minutes", async () => {
+    const limited = (retryAfter: string) =>
+      outbound.mockImplementation(
+        async () =>
+          new Response("", {
+            status: 429,
+            headers: { "Retry-After": retryAfter },
+          }),
+      );
+    for (const [asked, held] of [
+      [30, 30],
+      [3600, 600],
+    ] as const) {
+      limited(String(asked));
+      const first = await fromAddress("192.0.2.7");
+      expect(first.status).toBe(429);
+      expect(first.headers.get("Retry-After")).toBe(String(held));
+      outbound.mockClear();
+      for (const ip of ["192.0.2.8", "2a06:98c0:3600::103"])
+        expect((await fromAddress(ip)).status).toBe(429);
+      expect(outbound).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + held * 1000 + 1000);
+      fakeDiscord(outbound, { id: userId, username: "Skater" });
+      expect((await fromAddress("2a06:98c0:3600::103")).status).toBe(200);
+    }
+  });
   it("counts only refused codes, and only those of the last ten minutes", async () => {
     for (const status of [429, 500]) {
       answer(status);

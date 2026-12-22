@@ -98,7 +98,7 @@ import {
   recordKindFailure,
   runModuleStep,
 } from "./core/delivery";
-import { isMutationId, runMutation } from "./core/ledger";
+import { isMutationId, pruneWebReceipts, runMutation } from "./core/ledger";
 import { CORE_MIGRATIONS, runMigrations, seedOnStart } from "./core/migrations";
 import {
   type Core,
@@ -10642,6 +10642,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM replies WHERE expires_at <= ?",
       Date.now(),
     );
+    pruneWebReceipts(this.ctx.storage, Date.now());
     for (const reply of this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",

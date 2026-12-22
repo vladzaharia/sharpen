@@ -373,6 +373,15 @@ export const CORE_MIGRATIONS: Migration[] = [
     name: "core-0012-team-jerseys",
     run: (sql) => addColumns(sql, "teams", [["jerseys", "TEXT"]]),
   },
+  {
+    // A table of its own: `mutations` keeps its two-column insert.
+    name: "core-0013-receipt-ages",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS mutation_ages (id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL)",
+      );
+    },
+  },
 ];
 
 /**
