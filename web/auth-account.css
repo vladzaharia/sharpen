@@ -1,0 +1,1037 @@
+/* Somebody's own account, reporting and deletion: their back on the stage of auth.css, and one page beside it. */
+
+/* ---------- Whose page it is ---------- */
+.auth .site-lockup small {
+  display: block;
+  font: 700 0.8125rem / 1.2 var(--body);
+  letter-spacing: -0.018em;
+  word-spacing: 0.1em;
+}
+.auth-me {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline: auto -6px;
+  color: #101417;
+  text-decoration: none;
+}
+.auth-me > * {
+  grid-area: 1 / 1;
+}
+.auth-me::before {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 5px;
+  background: var(--snow);
+}
+.auth-me > span {
+  font: 850 1.0625rem / 1 var(--heading);
+  font-stretch: 78%;
+}
+.auth-me > svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+.auth-me:has(> svg) {
+  color: var(--bar-ink, var(--snow));
+}
+.auth-me:has(> svg)::before {
+  display: none;
+}
+
+/* ---------- The back ---------- */
+.auth:has([data-plain]) {
+  --cloth: #23292d;
+  --yoke: #14181a;
+  --pipe: #f3f7f8;
+  --rib: #59646b;
+  --num: #f3f7f8;
+  --rim: #14181a;
+  --ink: #f3f7f8;
+  --mesh: 0.12;
+  --bar-ink: #f3f7f8;
+  --plate-ink: #f3f7f8;
+}
+.auth-poster[hidden] {
+  display: none;
+}
+:is(
+    [data-step="account"],
+    [data-step="add"],
+    [data-step="report"],
+    [data-step="sent"],
+    [data-step="delete"],
+    [data-step="received"],
+    [data-step="complete"],
+    [data-step="demo"]
+  )
+  > .auth-plane
+  > .auth-poster {
+  padding: calc(var(--safe-top) + max(58px, 3rem)) 16px 16px;
+}
+:is(
+    [data-step="account"],
+    [data-step="add"],
+    [data-step="report"],
+    [data-step="sent"],
+    [data-step="delete"],
+    [data-step="received"],
+    [data-step="complete"],
+    [data-step="demo"]
+  )
+  .auth-back {
+  display: block;
+  padding: 0;
+}
+.auth-stage:is([data-step="account"], [data-step="report"]) {
+  flex-basis: 226px;
+}
+.auth-stage[data-step="delete"] {
+  flex-basis: 270px;
+}
+.auth-stage:is(
+  [data-step="add"],
+  [data-step="sent"],
+  [data-step="received"],
+  [data-step="complete"],
+  [data-step="demo"]
+) {
+  flex-basis: 330px;
+}
+.auth .twill-guest .twill-num {
+  fill: #5865f2;
+}
+.auth .twill-guest .twill-face {
+  color: #fff;
+}
+/* What a deletion takes off: the letters are gone, their stitch holes stay. */
+:is([data-step="received"]:not([data-plain]), [data-step="complete"])
+  .twill
+  > :not(.twill-holes),
+.auth:has(#sure:checked) .twill > :not(.twill-holes) {
+  opacity: 0;
+}
+:is([data-step="received"]:not([data-plain]), [data-step="complete"]) .plate,
+.auth:has(#sure:checked) .plate {
+  opacity: 0;
+}
+:is([data-step="received"]:not([data-plain]), [data-step="complete"])
+  .twill-holes,
+.auth:has(#sure:checked) .twill-holes {
+  opacity: 0.85;
+}
+
+/* ---------- The page ---------- */
+.me {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+.me[hidden],
+.me-code[hidden],
+.me [hidden] {
+  display: none;
+}
+.me-code {
+  display: contents;
+}
+.me[data-part="account"] {
+  gap: 10px;
+}
+.me h1:not(.sr-only) {
+  margin: 0;
+  color: var(--snow);
+  font: 850 1.75rem / 1.1 var(--heading);
+  font-stretch: 74%;
+  letter-spacing: -0.018em;
+  word-spacing: 0.1em;
+  text-align: start;
+}
+.auth-panel .me form {
+  gap: 10px;
+}
+.auth-panel .me .button {
+  min-block-size: 48px;
+  border-radius: 6px;
+  font: 650 1rem / 1.2 var(--body);
+  font-stretch: 100%;
+  letter-spacing: -0.014rem;
+  word-spacing: 0.12em;
+}
+.auth-panel .me .button--secondary,
+.auth-panel .me-out .button {
+  background: #23292d;
+}
+.auth-panel .me > .button--primary {
+  min-block-size: 60px;
+  font: 650 1.0625rem / 1 var(--heading);
+  font-stretch: 88%;
+}
+.auth-panel .me .button--danger {
+  background: var(--danger);
+  color: #000;
+}
+.auth-panel .me .button--quiet {
+  min-block-size: 44px;
+  background: none;
+  color: #b9c3c9;
+  font-size: 0.8125rem;
+}
+@media (hover: hover) {
+  .auth-panel .me .button--danger:hover {
+    background: #ffa19a;
+  }
+  .auth-panel .me .button--secondary:hover:not(:disabled) {
+    background: #2d3438;
+  }
+  .auth-panel .me .button--quiet:hover {
+    color: var(--snow);
+  }
+}
+.auth-panel .me .button:disabled,
+.auth-panel .me-delete:has(#sure:not(:checked)) .button--danger {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: #96a2aa;
+  cursor: not-allowed;
+}
+.me-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+/* ---------- Rows ---------- */
+.me-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.me-rows > li {
+  min-inline-size: 0;
+}
+.me-rows > li + li {
+  border-block-start: 1px solid var(--rule);
+}
+.me-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-block-size: 52px;
+  padding-block: 8px;
+  color: var(--snow);
+  text-decoration: none;
+}
+li.me-row {
+  padding-block: 8px;
+}
+.me-row b {
+  font: 700 1rem / 1.3 var(--body);
+}
+.me-row small {
+  display: block;
+  overflow: hidden;
+  color: #abb5bc;
+  font: 400 0.8125rem / 1.35 var(--body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.me-row em {
+  color: #abb5bc;
+  font: 400 0.8125rem / 1.35 var(--body);
+}
+.me-sign {
+  justify-self: center;
+  inline-size: 22px;
+  block-size: 22px;
+}
+.me-sign > svg {
+  display: block;
+  inline-size: 22px;
+  block-size: 22px;
+}
+.me-sign[data-provider="discord"] {
+  color: #8b95ff;
+}
+.me-go {
+  inline-size: 22px;
+  block-size: 22px;
+}
+@media (hover: hover) {
+  a.me-row:hover b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+.auth-panel .me-row .button {
+  inline-size: auto;
+  min-block-size: 44px;
+  padding: 0 14px;
+}
+.auth-panel .me-row .button:disabled {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  color: #96a2aa;
+}
+.me-when {
+  display: grid;
+  justify-items: center;
+  color: var(--snow);
+  font: 850 1.125rem / 1.1 var(--heading);
+  font-stretch: 78%;
+}
+.me-when small {
+  font-weight: 650;
+}
+.me-group {
+  min-inline-size: 0;
+  padding-block-start: 14px;
+}
+.me:not([data-part="account"]) > .me-group {
+  padding-block-start: 28px;
+}
+.me-group h2 {
+  margin: 0;
+  padding-block-end: 8px;
+  color: var(--snow);
+  font: 800 1.25rem / 1.2 var(--heading);
+  font-stretch: 82%;
+  letter-spacing: -0.018em;
+  word-spacing: 0.1em;
+}
+.me-who {
+  margin: 10px 0 0;
+  color: #b9c3c9;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.me-leaving {
+  display: grid;
+  gap: 2px;
+  margin-block-start: 8px;
+}
+.auth-panel .me-out .button {
+  min-block-size: 52px;
+}
+.auth-panel .me-acts .me-out .button {
+  min-block-size: 48px;
+  font-size: 1rem;
+}
+.auth-panel .me-out .button > svg {
+  inline-size: 19px;
+  block-size: 19px;
+}
+
+/* ---------- What went wrong ---------- */
+.me-trouble,
+.me-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 50px;
+  margin: 0;
+  padding: 0 14px;
+  border-block-start: 3px solid var(--danger);
+  background: #000;
+  color: var(--snow);
+  font: 650 0.9375rem / 1.35 var(--body);
+}
+.me-trouble > a {
+  display: grid;
+  align-content: center;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.me-strip {
+  margin-inline: calc(var(--side) * -1);
+  padding-inline: var(--side);
+}
+:is(.me-trouble, .me-strip, .me-saying, .me-error) > svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--danger);
+}
+.me-saying {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 50px;
+  margin: 0;
+  padding: 8px 14px 8px 11px;
+  border-inline-start: 3px solid var(--danger);
+  background: var(--raised);
+  font: 650 0.9375rem / 1.35 var(--body);
+}
+.me-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--snow);
+  font: 650 0.875rem / 1.4 var(--body);
+}
+.me-error > svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* ---------- Forms ---------- */
+.auth-panel .me .me-form {
+  gap: 18px;
+}
+.me-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.me-field label {
+  color: var(--snow);
+  font: 700 1rem / 1.3 var(--body);
+}
+.me-field small {
+  color: #b9c3c9;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.auth-panel .me-field :is(input, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: #000;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--snow);
+  font: 550 1rem / 1.4 var(--body);
+}
+.auth-panel .me-field textarea {
+  min-block-size: 88px;
+  resize: none;
+  field-sizing: content;
+}
+.auth-panel .me-field :is(input, textarea)[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.me-field textarea:focus-visible {
+  outline-color: var(--act);
+}
+.me-pair {
+  display: grid;
+  gap: 18px 16px;
+}
+.me-slab {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding: 3px;
+  border-radius: 6px;
+  background: #23292d;
+}
+.me-slab > label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 38px;
+  border-radius: 4px;
+  color: #cfd7db;
+  font: 650 0.9375rem / 1.2 var(--body);
+  cursor: pointer;
+}
+.me-slab > label:has(:checked) {
+  background: #333c42;
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--snow);
+}
+.me-slab > label:has(:focus-visible) {
+  outline: 3px solid var(--act);
+  outline-offset: 2px;
+}
+.auth-panel .me-slab input {
+  position: absolute;
+  inset: 0;
+  min-block-size: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.report-form:has([value="content"]:checked) .for-user,
+.report-form:not(:has([value="content"]:checked)) .for-content {
+  display: none;
+}
+.me-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.auth-panel .me-keep input {
+  flex: 1 1 11.5rem;
+  inline-size: 0;
+}
+.auth-panel .me-keep .button {
+  flex: none;
+  inline-size: auto;
+  padding-inline: 14px;
+}
+.auth-panel .me-keep .button > svg {
+  inline-size: 19px;
+  block-size: 19px;
+}
+@media (width <= 385px) {
+  .auth-panel .me-keep :is(input, .button) {
+    padding-inline: 10px;
+    font-size: 0.875rem;
+  }
+}
+.me-words {
+  display: grid;
+  gap: 10px;
+  max-inline-size: 64ch;
+  color: #cfd7db;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.me-words p,
+.me-why {
+  margin: 0;
+}
+.me-words a {
+  color: var(--snow);
+  text-underline-offset: 3px;
+}
+.me-why {
+  color: #cfd7db;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-align: center;
+}
+.me-sure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 44px;
+  color: var(--snow);
+  font: 650 1rem / 1.35 var(--body);
+  cursor: pointer;
+}
+.auth-panel .me-sure input {
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: #000;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  appearance: none;
+  cursor: pointer;
+}
+.auth-panel .me-sure input:checked {
+  background:
+    var(--snow)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 16px no-repeat;
+  box-shadow: none;
+}
+.me-check > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-block-size: 44px;
+  border-radius: 6px;
+  color: var(--snow);
+  font: 650 1rem / 1.2 var(--body);
+  word-spacing: 0.12em;
+  list-style: none;
+  cursor: pointer;
+}
+.me-check > summary::-webkit-details-marker {
+  display: none;
+}
+.me-check > summary > svg {
+  inline-size: 19px;
+  block-size: 19px;
+}
+@media (hover: hover) {
+  .me-check > summary:hover {
+    background: var(--surface);
+  }
+}
+.me-check > form {
+  padding-block-start: 8px;
+}
+
+/* ---------- Every other button of these pages ---------- */
+.auth-panel .button {
+  word-spacing: 0.12em;
+}
+
+/* ---------- Themes as cloth ---------- */
+.auth .theme-trigger[hidden] {
+  display: none;
+}
+.me-theme {
+  color: var(--snow);
+}
+.me-theme:modal {
+  inline-size: min(100% - 32px, 520px);
+  margin: auto;
+  padding: 20px 20px 10px;
+  border: 0;
+  background: #000;
+}
+.me-theme:modal::backdrop {
+  background: rgb(0 0 0 / 0.72);
+}
+.auth-panel > .me-theme[open]:not(:modal) {
+  position: static;
+  inline-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* It takes the place of what the panel held. */
+.auth-panel:has(> .me-theme[open]:not(:modal)) > :not(.me-theme, .me-toast) {
+  display: none;
+}
+.me-theme .me-form {
+  display: grid;
+  gap: 18px;
+}
+.me-theme h2 {
+  margin: 0 0 -8px;
+  color: var(--snow);
+  font: 850 1.75rem / 1.08 var(--heading);
+  font-stretch: 74%;
+  letter-spacing: -0.018em;
+}
+.me-theme h3 {
+  margin: 20px 0 10px;
+  color: var(--snow);
+  font: 800 1.125rem / 1.08 var(--heading);
+  font-stretch: 82%;
+  letter-spacing: -0.018em;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr));
+  gap: 12px 10px;
+}
+.looks-five {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.looks-five > * {
+  grid-column: span 2;
+}
+.looks-five > :nth-child(-n + 2) {
+  grid-column: span 3;
+}
+.look {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: var(--snow);
+  font: 650 0.8125rem / 1.2 var(--body);
+  cursor: pointer;
+}
+.look b {
+  font: inherit;
+}
+.me-theme .look input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.look-cloth {
+  --bg: #143657;
+  position: relative;
+  display: grid;
+  align-content: end;
+  block-size: 46px;
+  overflow: clip;
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.look-cloth i {
+  block-size: 8px;
+  margin: 0 -4px 1px;
+  background: var(--c1);
+}
+.look-cloth i:nth-child(2) {
+  background: var(--c2, var(--c1));
+}
+.look-cloth i:nth-child(3) {
+  background: var(--c3, var(--c1));
+}
+.look-cloth i:nth-child(4) {
+  margin-block-end: 5px;
+  background: var(--c4, var(--c2, var(--c1)));
+}
+.look-cloth[data-look="app"] {
+  --c1: #14d6ff;
+  --c2: #ff5064;
+  --c3: #24fa94;
+  --c4: #c9fa3d;
+}
+.look-cloth[data-look="lime"] {
+  --bg: #1b2023;
+  --c1: #c9fa3d;
+}
+.look-cloth[data-look="team"] {
+  --bg: var(--team-cloth, #143657);
+  --c1: var(--team, #7fd6f7);
+}
+.look-cloth[data-look="team-light"] {
+  --bg: #edf3f5;
+  --c1: var(--team-cloth, #143657);
+  --c2: var(--team, #7fd6f7);
+}
+.look-cloth[data-look="team-dark"] {
+  --bg: var(--team-cloth, #143657);
+  --c1: var(--team, #7fd6f7);
+  --c2: #fff;
+}
+.look-cloth[data-look="pride"] {
+  --c1: #ff455b;
+  --c2: #ff9423;
+  --c3: #ffe033;
+  --c4: #31e278;
+}
+.look-cloth::after {
+  content: "";
+  position: absolute;
+  inset: 4px 4px auto auto;
+  display: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background:
+    #f3f7f8
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 12px no-repeat;
+}
+.look input:checked + .look-cloth {
+  outline: 3px solid var(--snow);
+  outline-offset: 2px;
+}
+.look input:checked + .look-cloth::after {
+  display: block;
+}
+.look input:focus-visible + .look-cloth {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.me-theme .me-acts {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin: -10px -16px;
+  padding: 10px 16px;
+  background: #000;
+}
+.me-theme .me-acts .button {
+  min-block-size: 52px;
+  border-radius: 6px;
+  font: 650 1rem / 1.2 var(--body);
+}
+.me-theme .me-acts .button--secondary {
+  background: #23292d;
+}
+@media (width >= 768px) {
+  .looks:not(.looks-five) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Over the page ---------- */
+.me-dialog {
+  inline-size: min(100% - 32px, 420px);
+  margin: auto;
+  padding: 24px 22px 22px;
+  border: 0;
+  background: none;
+  color: #101417;
+  isolation: isolate;
+}
+.me-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 12px 0;
+  z-index: -1;
+  background: #f3f7f8;
+  transform: skewY(var(--cut));
+}
+.me-dialog::backdrop {
+  background: rgb(0 0 0 / 0.72);
+}
+.me-dialog h2 {
+  margin: 0 0 8px;
+  color: inherit;
+  font: 850 1.75rem / 1.1 var(--heading);
+  font-stretch: 74%;
+  letter-spacing: -0.018em;
+  word-spacing: 0.1em;
+}
+.me-dialog p {
+  margin: 0 0 16px;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.me-dialog__failed {
+  font-weight: 650;
+}
+.auth-panel .me-dialog .button {
+  min-block-size: 48px;
+  border-radius: 6px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px #101417;
+  color: #101417;
+}
+.auth-panel .me-dialog .button[data-yes] {
+  background: #000;
+  color: #f3f7f8;
+}
+.me-toast {
+  position: fixed;
+  inset: auto 0 calc(var(--safe-bottom, 0px) + 20px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: #f3f7f8;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  color: #101417;
+  font: 650 0.9375rem / 1.3 var(--body);
+}
+.me-toast[hidden] {
+  display: none;
+}
+.me-toast > svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+@media (width >= 768px) {
+  .auth-stage[data-step="account"] {
+    flex-basis: 520px;
+  }
+  .auth-stage:is([data-step="report"], [data-step="delete"]) {
+    flex-basis: 380px;
+  }
+  :is(
+      [data-step="account"],
+      [data-step="add"],
+      [data-step="report"],
+      [data-step="sent"],
+      [data-step="delete"],
+      [data-step="received"],
+      [data-step="complete"],
+      [data-step="demo"]
+    )
+    > .auth-plane
+    > .auth-poster {
+    padding: 74px 40px 34px;
+  }
+}
+@media (768px <= width < 1100px) and (height > 560px) {
+  .me[data-part="account"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 32px;
+    align-items: start;
+  }
+  .me[data-part="account"] > .me-group {
+    grid-area: 1 / 2 / span 5;
+    padding-block-start: 0;
+  }
+  .me[data-part="account"] > :not(.me-group) {
+    grid-column: 1;
+  }
+}
+@media (width >= 768px) {
+  .me-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (width >= 1100px), (width >= 768px) and (height <= 560px) {
+  :is(
+      [data-step="account"],
+      [data-step="add"],
+      [data-step="report"],
+      [data-step="sent"],
+      [data-step="delete"],
+      [data-step="received"],
+      [data-step="complete"],
+      [data-step="demo"]
+    )
+    > .auth-plane
+    > .auth-poster {
+    padding: 112px calc(var(--lean) * 0.7) 40px 40px;
+  }
+  .auth .site-top:has(.auth-me) {
+    padding-inline-end: 58px;
+  }
+  .auth-me {
+    margin-inline-end: 0;
+  }
+  .auth-panel:has(.me):not([data-step="code"]) {
+    align-content: safe center;
+  }
+  .me[data-part="account"] {
+    gap: 6px;
+  }
+  .me-group {
+    padding-block-start: 18px;
+  }
+  .me-theme .me-acts {
+    position: static;
+    max-inline-size: 340px;
+    margin: 0;
+    padding: 0;
+  }
+  .me-strip {
+    margin-inline: 0;
+    padding-inline: 14px;
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-step="account"] .auth-poster {
+    view-transition-name: auth-account;
+  }
+  .auth-panel[data-step="account"] {
+    view-transition-name: auth-account-panel;
+  }
+  [data-step="add"] .auth-poster {
+    view-transition-name: auth-add;
+  }
+  .auth-panel[data-step="add"] {
+    view-transition-name: auth-add-panel;
+  }
+  [data-step="report"] .auth-poster {
+    view-transition-name: auth-report;
+  }
+  .auth-panel[data-step="report"] {
+    view-transition-name: auth-report-panel;
+  }
+  [data-step="sent"] .auth-poster {
+    view-transition-name: auth-sent;
+  }
+  .auth-panel[data-step="sent"] {
+    view-transition-name: auth-sent-panel;
+  }
+  [data-step="delete"] .auth-poster {
+    view-transition-name: auth-delete;
+  }
+  .auth-panel[data-step="delete"] {
+    view-transition-name: auth-delete-panel;
+  }
+  [data-step="received"] .auth-poster {
+    view-transition-name: auth-received;
+  }
+  .auth-panel[data-step="received"] {
+    view-transition-name: auth-received-panel;
+  }
+  [data-step="complete"] .auth-poster {
+    view-transition-name: auth-complete;
+  }
+  .auth-panel[data-step="complete"] {
+    view-transition-name: auth-complete-panel;
+  }
+  [data-step="demo"] .auth-poster {
+    view-transition-name: auth-demo;
+  }
+  .auth-panel[data-step="demo"] {
+    view-transition-name: auth-demo-panel;
+  }
+  .me > * {
+    animation: me-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .me > :nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .me > :nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .me > :nth-child(4) {
+    animation-delay: 105ms;
+  }
+  .me > :nth-child(n + 5) {
+    animation-delay: 140ms;
+  }
+  .me-theme[open]:not(:modal) .me-form > * {
+    animation: me-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .me-check[open] > form {
+    animation: me-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .me-dialog[open],
+  .me-toast {
+    animation: me-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .auth-stage {
+    transition: flex-basis 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .twill > *,
+  .plate {
+    transition: opacity 180ms;
+  }
+  [data-step="account"] .plate {
+    animation: auth-plate 320ms var(--spring-settle) 60ms both;
+  }
+  [data-step="account"] .twill {
+    --at: 60ms;
+  }
+  [data-step="account"] .twill:nth-child(3) {
+    --at: 170ms;
+  }
+  [data-step="account"] .twill:nth-child(n + 4) {
+    --at: 280ms;
+  }
+  [data-step="account"] .twill-face {
+    animation: auth-press 420ms var(--ease) calc(140ms + var(--at)) both;
+  }
+  [data-step="account"] .twill-thread {
+    animation: auth-thread 420ms linear calc(380ms + var(--at)) both;
+  }
+  @keyframes me-rise {
+    from {
+      opacity: 0;
+      transform: translateY(18px);
+    }
+  }
+  @keyframes me-in {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+  }
+}

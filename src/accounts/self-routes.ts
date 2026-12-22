@@ -21,7 +21,7 @@ import {
   EMAIL_TAKEN,
   LINK_EXPIRED,
   PROVIDER_ALREADY,
-  SIGN_IN,
+  SIGN_IN_AGAIN,
 } from "../copy";
 import { nativeClient } from "../core/native-client.ts";
 import type { Env } from "../env";
@@ -35,6 +35,7 @@ import { recordEvent } from "./events";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
 import { issueLinkTicket } from "./link-ticket.ts";
 import { ACCOUNT_METHODS, EMAIL_METHOD, readyOAuthMethods } from "./methods";
+import { breakLines, type Stage } from "./pages.ts";
 import { removeMethod } from "./remove";
 import { CONFIRMED_ACCOUNT, purgeUnconfirmed } from "./unconfirmed.ts";
 
@@ -135,6 +136,41 @@ export async function addEmail(
   }
 }
 
+export type OwnMethod = MethodRow & { action: "add" | "remove" | null };
+/** The sign-in methods of one account, those it could still add among them; null when there is no such account. */
+export async function ownMethods(
+  env: Env,
+  accountId: string,
+): Promise<OwnMethod[] | null> {
+  const held = await accountOf(env, accountId);
+  if (!held) return null;
+  const rows = methodRows(held.user, held.accounts, "self").filter((row) =>
+    ACCOUNT_METHODS.find((m) => m.id === row.id)?.ready(env),
+  );
+  const listed: OwnMethod[] = rows.map((row) => ({
+    ...row,
+    action: row.removable ? "remove" : null,
+  }));
+  // A ready provider the person has not linked yet is offered to add.
+  for (const method of readyOAuthMethods(env))
+    if (!listed.some((row) => row.id === method.id))
+      listed.push({
+        id: method.id,
+        label: method.label,
+        removable: method.removable,
+        action: "add",
+      });
+  if (EMAIL_METHOD.ready(env) && !hasEmail(held.user))
+    listed.push({
+      id: EMAIL_METHOD.id,
+      label: EMAIL_METHOD.label,
+      removable: EMAIL_METHOD.removable,
+      action: "add",
+    });
+  const order = (id: string) => ACCOUNT_METHODS.findIndex((m) => m.id === id);
+  return listed.sort((a, b) => order(a.id) - order(b.id));
+}
+
 const PATHS = [
   "/api/account/methods",
   "/api/account/email",
@@ -171,31 +207,8 @@ export async function selfAccountRoute(
         { csrf: session.csrf, methods: [], canChange: false },
         { headers: { "Cache-Control": "no-store" } },
       );
-    const held = await accountOf(env, session.accountId);
-    if (!held) return refuse("Sign in with Discord.", 401);
-    const rows = methodRows(held.user, held.accounts, "self").filter((row) =>
-      ACCOUNT_METHODS.find((m) => m.id === row.id)?.ready(env),
-    );
-    const listed: (MethodRow & { action: "add" | "remove" | null })[] =
-      rows.map((row) => ({ ...row, action: row.removable ? "remove" : null }));
-    // A ready provider the person has not linked yet is offered to add.
-    for (const method of readyOAuthMethods(env))
-      if (!listed.some((row) => row.id === method.id))
-        listed.push({
-          id: method.id,
-          label: method.label,
-          removable: method.removable,
-          action: "add",
-        });
-    if (EMAIL_METHOD.ready(env) && !hasEmail(held.user))
-      listed.push({
-        id: EMAIL_METHOD.id,
-        label: EMAIL_METHOD.label,
-        removable: EMAIL_METHOD.removable,
-        action: "add",
-      });
-    const order = (id: string) => ACCOUNT_METHODS.findIndex((m) => m.id === id);
-    listed.sort((a, b) => order(a.id) - order(b.id));
+    const listed = await ownMethods(env, session.accountId);
+    if (!listed) return refuse("Sign in with Discord.", 401);
     return Response.json(
       {
         csrf: session.csrf,
@@ -306,6 +319,7 @@ const PAGE_HEADERS = {
 function page(
   origin: string,
   title: string,
+  stage: Pick<Stage, "lines" | "emblem">,
   actions: string,
   status = 200,
 ): Response {
@@ -315,12 +329,36 @@ function page(
     status,
     origin,
     brand: "auth",
+    stage: { step: "say", ...stage },
   });
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(PAGE_HEADERS))
     headers.set(name, value);
   return new Response(response.body, { status, headers });
 }
+
+const expired = (origin: string) =>
+  page(
+    origin,
+    LINK_EXPIRED,
+    { lines: ["This link", "has expired"], emblem: "clock" },
+    button(publicUrl("/signin", origin), SIGN_IN_AGAIN),
+    400,
+  );
+const elsewhere = (origin: string) =>
+  page(
+    origin,
+    ADD_ELSEWHERE,
+    {
+      lines: ["Enter the code", "where you added", "this email"],
+      emblem: { sign: "mail" },
+    },
+    "",
+  );
+const said = (text: string) => ({
+  lines: breakLines(text.replace(/\.$/, "")),
+  emblem: { sign: "mail" } as const,
+});
 
 const button = (href: string, label: string) =>
   `<a class="button button--primary" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
@@ -338,20 +376,15 @@ export async function addEmailLink(
   const profile = publicUrl(PROFILE, url.origin);
   if (request.method === "GET") {
     const found = await peekLink(env, url.searchParams.get("token") ?? "");
-    if (found?.purpose !== "add" || !found.address)
-      return page(
-        url.origin,
-        LINK_EXPIRED,
-        button(publicUrl("/signin", url.origin), SIGN_IN),
-        400,
-      );
+    if (found?.purpose !== "add" || !found.address) return expired(url.origin);
     if (!session || !mine || session.accountId !== found.accountId)
-      return page(url.origin, ADD_ELSEWHERE, "", 200);
+      return elsewhere(url.origin);
     const token = escapeHtml(url.searchParams.get("token") ?? "");
     return page(
       url.origin,
       addContinue(found.address),
-      `<form method="post" action="${escapeHtml(url.pathname)}"><input type="hidden" name="token" value="${token}"><input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}"><button class="button button--primary" type="submit">${escapeHtml(ADD)}</button></form>`,
+      { lines: ["Add this email?"], emblem: { sign: "mail" } },
+      `<p class="auth-about">${escapeHtml(found.address)}</p><form method="post" action="${escapeHtml(url.pathname)}"><input type="hidden" name="token" value="${token}"><input type="hidden" name="csrf" value="${escapeHtml(session.csrf)}"><button class="button button--primary" type="submit">${escapeHtml(ADD)}</button></form>`,
     );
   }
   if (request.method !== "POST")
@@ -383,7 +416,7 @@ export async function addEmailLink(
     !(await secretMatches(csrf, session.csrf))
   )
     return invalid();
-  if (!mine) return page(url.origin, ADD_ELSEWHERE, "", 200);
+  if (!mine) return elsewhere(url.origin);
   const taken = await takeLink(env, {
     token,
     bound: { accountId: session.accountId },
@@ -391,14 +424,7 @@ export async function addEmailLink(
   if (!taken?.address) {
     // A link another account asked for is not expired; it is not this one's.
     const other = await peekLink(env, token);
-    return other
-      ? page(url.origin, ADD_ELSEWHERE, "", 200)
-      : page(
-          url.origin,
-          LINK_EXPIRED,
-          button(publicUrl("/signin", url.origin), SIGN_IN),
-          400,
-        );
+    return other ? elsewhere(url.origin) : expired(url.origin);
   }
   const added = await addEmail(env, session.accountId, taken.address);
   if (added === "added")
@@ -409,6 +435,7 @@ export async function addEmailLink(
   return page(
     url.origin,
     added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY,
+    said(added === "taken" ? EMAIL_TAKEN : EMAIL_ALREADY),
     button(profile, CONTINUE),
     added === "taken" ? 409 : 400,
   );

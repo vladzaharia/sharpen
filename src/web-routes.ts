@@ -51,11 +51,7 @@ import {
   APP_NAMES,
   type Product,
 } from "./core/app-names.ts";
-import {
-  availableEditions,
-  editionNames,
-  prideStripe,
-} from "./core/editions.ts";
+import { availableEditions, EDITIONS, editionNames } from "./core/editions.ts";
 import { type JerseyHint, jerseyColors } from "./core/jerseys.ts";
 import { canOpenSignIn } from "./core/native-client.ts";
 import {
@@ -69,8 +65,6 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
-  jerseySwatch,
-  palette,
   productPalette,
   standardThemes,
   THEMES,
@@ -206,6 +200,7 @@ export function shell({
   themeAction,
   customize = true,
   stage,
+  person,
   ...art
 }: SweaterProps & {
   title: string;
@@ -221,6 +216,8 @@ export function shell({
   customize?: boolean;
   /** The "one thing on a page" face; without it the older wardrobe frame. */
   stage?: Stage;
+  /** Whose page this is: their number leads to their account, and their club is named under ours. */
+  person?: { name: string; number?: string; club?: string };
   brand?: "auth" | "launcher";
 }) {
   const site = (path: string) => (origin ? publicUrl(path, origin) : path);
@@ -239,17 +236,18 @@ export function shell({
   const kit = Object.entries(sweaterStyle(jersey) ?? {})
     .map(([key, value]) => `${key}:${value}`)
     .join(";");
+  // A theme is tried on before it is kept.
+  const worn = [
+    ...new Set<Theme>(
+      settings ? [theme, "app", "team", "team-light", "team-dark"] : [theme],
+    ),
+  ];
   const style = nonce
     ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}
     @media screen and (forced-colors:none) {
-      :root[data-app][data-theme]{${themeCss(app, theme, team)};${scheme === "light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
-      ${(["team", "team-light", "team-dark"] as const)
-        .map((mode) => {
-          const option = productPalette(app, mode, team);
-          return `:root[data-app] #theme-picker [value="${mode}"]{${teamSample(option)}}`;
-        })
-        .join("")}
-      ${stage && jersey && theme === "app" ? `.auth{${clubCloth(jersey)}}` : ""}
+      ${worn.map((mode) => `:root[data-app][data-theme="${mode}"]{${themeCss(app, mode, team)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}`).join("")}
+      ${settings && jersey ? `.me-theme{--team:${jersey.secondary};--team-cloth:${jersey.primary}}` : ""}
+      ${stage && jersey ? `:root[data-theme="app"] .auth{${clubCloth(jersey)}}` : ""}
     }</style>`
     : "";
   const tabs = productHead(
@@ -262,14 +260,14 @@ export function shell({
     brand === "auth" && !stage
       ? 'Sharpen <span class="entry-auth">Auth</span>'
       : "Sharpen";
-  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}</span></a>${stage ? "" : entryServer(server)}${settings ? themeButton : ""}</header>`;
+  const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}${person?.club ? `<small>${escapeHtml(person.club)}</small>` : ""}</span></a>${stage ? "" : entryServer(server)}${settings ? themeButton : ""}${person ? ownPlate(person, site("/signin")) : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   const skip = `<a class="skip-link" href="#main">Skip to content</a>`;
   const body = stage
     ? `<body class="access-page auth-page">${skip}
     <div class="auth">${header}
-      <main id="main" tabindex="-1">${stageMarkup(stage, entryServer(server, true))}
-        <div class="auth-panel" data-step="${stage.step}">${actions}</div></main>
+      <main id="main" tabindex="-1">${stageMarkup(stage, person ? "" : entryServer(server, true))}
+        <div class="auth-panel" data-step="${stage.step}">${actions}${settings ? themePicker(theme, themeAction) : ""}${settings || person ? SAID : ""}</div></main>
       ${footer}
     </div>`
     : `<body class="access-page">${skip}
@@ -293,8 +291,8 @@ export function shell({
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css">${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>` : ""}</head>
-    ${body}${settings ? themePicker(theme, themeAction) : ""}</body></html>`,
+    <link rel="stylesheet" href="/access.css">${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
+    ${body}${settings && !stage ? themePicker(theme, themeAction) : ""}</body></html>`,
     {
       status,
       headers: {
@@ -312,50 +310,53 @@ const icon = (
   action: "apps" | "profile" | "logout" | "shirt" | "close" | "check",
 ) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
-function teamSample(tokens: ReturnType<typeof productPalette>) {
-  const sample = jerseySwatch(tokens);
-  return `--swatch:${sample ? `url("${sample}") center/100% 100%` : tokens["--primary"]};--swatch-edge:${sample ? "var(--line-strong)" : tokens["--primary-edge"]}`;
-}
+/** What a page says about something done on it. public/entry/account.js fills it. */
+const SAID = `<p class="me-toast" role="status" hidden>${sign("check")}<span></span></p>`;
 /** The shared stylesheet never contains an individual team palette. Here no
  * team will follow, so a team theme takes the color of the app. */
 function accessPalettes() {
-  const swatch = (fill: string) =>
-    `--swatch:${fill};--swatch-edge:${palette(fill)["--primary-edge"]}`;
-  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(([name, fill]) => {
+  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(([name]) => {
     const app = name as Product;
     const root = `:root[data-app="${app}"]`;
     const teams = (["team", "team-light", "team-dark"] as const).map(
       (mode) =>
-        `${root}[data-theme="${mode}"]{${themeCss(app, mode)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
-      ${root} #theme-picker [value="${mode}"]{${teamSample(productPalette(app, mode))}}`,
+        `${root}[data-theme="${mode}"]{${themeCss(app, mode)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}`,
     );
-    return `${root}{${swatch(fill)}}${teams.join("")}`;
+    return teams.join("");
   });
-  const swatches = (["lime", ...editionNames] as const).map(
-    (choice) =>
-      `#theme-picker [value="${choice}"]{${swatch(productPalette("launcher", choice)["--primary"])}${choice === "pride" ? `;--swatch:url("${prideStripe}") center/100% 100%` : ""}}`,
-  );
-  return `${stageStyles}@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${swatches.join("")}}}`;
+  const cloths = editionNames
+    .filter((name) => name !== "pride")
+    .map((name) => {
+      const { background, primary, ink, accent } = EDITIONS[name];
+      return `.look-cloth[data-look="${name}"]{--bg:${background};--c1:${primary};--c2:${ink};--c3:${accent};--c4:${primary}}`;
+    });
+  return `${stageStyles}@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${cloths.join("")}}}`;
 }
 export const accessThemeStyles = accessPalettes();
 
+const ownPlate = (
+  { name, number }: { name: string; number?: string },
+  account: string,
+) =>
+  `<a class="auth-me" href="${escapeHtml(account)}" aria-label="${escapeHtml(name)}${number ? `, ${escapeHtml(number)}` : ""}, account">${number ? `<span>${escapeHtml(number)}</span>` : icon("profile")}</a>`;
 const themeButton = `<button class="button button--quiet theme-trigger" type="button" aria-label="Theme picker" aria-haspopup="dialog" id="theme-open" commandfor="theme-picker" command="show-modal">${icon("shirt")}<span>Theme</span></button>`;
 
+/** The themes as pieces of striped cloth. A script opens them in the panel and tries each one on
+ * the page; without it they stand in a dialog and Done keeps the choice. */
 function themePicker(theme: Theme, action?: string) {
-  const button = (value: Theme) => {
-    const selected = value === theme;
-    return `<button type="submit" class="theme-option" name="theme" value="${value}" aria-pressed="${selected}"${selected ? " autofocus" : ""}><span class="theme-swatch"></span>${THEMES[value]}${selected ? icon("check") : ""}</button>`;
+  const look = (value: Theme) => {
+    const scheme = pageLook("auth", "loud", value).attributes["data-scheme"];
+    return `<label class="look"><input type="radio" name="theme" value="${value}"${scheme ? ` data-scheme="${scheme}"` : ""}${value === theme ? " checked autofocus" : ""}><span class="look-cloth" data-look="${value}">${"<i></i>".repeat(4)}</span><b>${THEMES[value]}</b></label>`;
   };
-  return `<dialog id="theme-picker" class="choice-dialog" aria-label="Theme picker" closedby="any">
-    <header class="choice-heading"><h1>Theme</h1>
-      <button class="button button--quiet icon-button" aria-label="Close" type="button" commandfor="theme-picker" command="close">${icon("close")}</button>
-    </header>
-    <form class="theme-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
-      <div class="theme-options">
-        ${standardThemes.map(button).join("")}
-        <h2 class="theme-editions">Special editions</h2>
-        ${availableEditions().map(button).join("")}
+  return `<dialog id="theme-picker" class="me-theme" aria-labelledby="theme-title" closedby="any">
+    <form class="me-form" method="post"${action ? ` action="${escapeHtml(action)}"` : ""}>
+      <h2 id="theme-title">Theme</h2>
+      <div role="radiogroup" aria-labelledby="theme-title">
+        <div class="looks looks-five">${standardThemes.map(look).join("")}</div>
+        <h3>Special editions</h3>
+        <div class="looks">${availableEditions().map(look).join("")}</div>
       </div>
+      <div class="me-acts"><button class="button button--secondary" type="button" commandfor="theme-picker" command="close">Cancel</button><button class="button button--primary" type="submit">Done</button></div>
     </form>
   </dialog>`;
 }
@@ -398,7 +399,7 @@ export type SignInStep =
       kind: "code";
       address: string;
       request: string;
-      error?: "wrong";
+      error?: "wrong" | "limited";
       /** The eight digits that did not work, to put right instead of typing again. */
       code?: string;
     }
@@ -446,7 +447,7 @@ function emailForm(
   ) =>
     `<form class="stack sign-in-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${extra}${body}<button type="submit" class="button button--${tone}">${button}</button></form>`;
   if (step.kind === "code")
-    return `<form class="stack sign-in-form" id="sign-in-code-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}</form><button type="submit" form="sign-in-code-form" class="button button--primary">${SIGN_IN}</button><div class="auth-acts">${another}<form method="post" action="${escapeHtml(action)}">${hidden("next", next)}${hidden("step", "email")}${hidden("email", step.address)}<button type="submit">${sign("send")}<span>${SEND_AGAIN}</span></button></form></div>`;
+    return `<form class="stack sign-in-form" id="sign-in-code-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}</form><button type="submit" form="sign-in-code-form" class="button button--primary">${SIGN_IN}</button><div class="auth-acts">${another}<form method="post" action="${escapeHtml(action)}">${hidden("next", next)}${hidden("step", "email")}${hidden("request", step.request)}${hidden("email", step.address)}<button type="submit">${sign("send")}<span>${SEND_AGAIN}</span></button></form></div>`;
   if (step.kind === "password")
     return (
       form(
@@ -489,7 +490,7 @@ function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
       step: "code",
       lines: ["Enter", "your code"],
       emblem,
-      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error ? CODE_WRONG : undefined)}${addressLine(step.address, CODE_SENT_TO)}`,
+      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error && (step.error === "wrong" ? CODE_WRONG : EMAIL_LIMITED))}${addressLine(step.address, CODE_SENT_TO)}`,
     };
   return {
     step: "signin",
@@ -648,6 +649,7 @@ export function emailLinkPage(
     title: heading,
     ...appearance,
     status: page.kind === "expired" ? 400 : 200,
+    themeAction: signIn,
     app: app ?? undefined,
     stage: { step: "say", lines, emblem },
     actions,
@@ -702,7 +704,7 @@ export function unknownProviderPage(
       emblem: joined(from, "discord"),
     },
     actions: sheet
-      ? methodAction(DISCORD_METHOD, next, undefined, sheet)
+      ? `<p class="me-why">Sign in with Discord, then link ${escapeHtml(label)} in Account.</p>${methodAction(DISCORD_METHOD, next, undefined, sheet)}<a class="button button--secondary" href="${escapeHtml(publicUrl(`/signin?next=${encodeURIComponent(next)}&sheet=${encodeURIComponent(sheet)}`, origin))}">${USE_ANOTHER_WAY}</a>`
       : `<a class="${DISCORD_METHOD.button.className}" href="${escapeHtml(authAction(interactive, origin))}">${DISCORD_METHOD.button.mark}${LINK_WITH_DISCORD}</a>${anotherWay(next, origin)}`,
     origin,
   });
@@ -822,44 +824,8 @@ export function handoffPage(
   });
 }
 
-/** The auth host's account page links back to the person's app list. */
-export function signedInPage(
-  session: {
-    id: string;
-    name: string;
-    avatar?: string;
-    csrf: string;
-  },
-  origin: string,
-  account?: { identity?: PlayerIdentity; guild?: string; server?: ServerBrand },
-  theme?: Theme,
-) {
-  const { identity, guild, server } = account ?? {};
-  const name = escapeHtml(identity?.name || session.name);
-  const jersey = identity?.number
-    ? ` <span class="entry-number">#${escapeHtml(identity.number)}</span>`
-    : "";
-  const avatar = identity
-    ? ""
-    : `<img class="entry-avatar" src="${escapeHtml(avatarUrl(session.id, session.avatar))}" width="44" height="44" alt="">`;
-  const scoped = (path: string) =>
-    escapeHtml(publicUrl(withGuild(path, guild), origin));
-  const profile = guild
-    ? `<a class="button button--secondary" href="${scoped("/apps/player/profile")}">${icon("profile")}My profile</a>`
-    : "";
-  return shell({
-    title: `Signed in as ${name}`,
-    theme,
-    heading: `<div class="entry-person">${avatar}<h1>${name}${jersey}</h1></div>`,
-    actions: `<a class="button button--primary" href="${scoped("/apps?from=app")}">${icon("apps")}Open my apps</a>${profile}
-      <a class="button button--secondary" href="${escapeHtml(publicUrl(REPORT_ABUSE, origin))}">${REPORT_LABEL}</a>
-      ${signOut(session.csrf)}<a class="button button--quiet" href="${escapeHtml(publicUrl(DELETE_ACCOUNT, origin))}">Delete account</a>`,
-    origin,
-    server,
-    guild,
-    identity,
-  });
-}
+export { signedInPage } from "./accounts/account-page.ts";
+
 const homeAction = (origin?: string) =>
   `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
 

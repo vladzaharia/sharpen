@@ -208,12 +208,18 @@ async function askStep(
     next,
     origin: url.origin,
   });
-  if ("limited" in asked)
-    return page(request, env, next, {
-      kind: "email",
-      error: "limited",
-      typed,
-    });
+  if ("limited" in asked) {
+    // Asked again from the code page: the code already sent still works there.
+    const sent = params.get("request");
+    return page(
+      request,
+      env,
+      next,
+      sent && REQUEST_ID.test(sent)
+        ? { kind: "code", address, request: sent, error: "limited" }
+        : { kind: "email", error: "limited", typed },
+    );
+  }
   return page(
     request,
     env,

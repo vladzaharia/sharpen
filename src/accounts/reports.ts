@@ -1,12 +1,22 @@
 import { loginSession, secretMatches } from "../auth";
 import { base64url } from "../bytes";
 import { REPORT_ABUSE, USER_REPORTS } from "../core/app-head";
+import { readAppearance } from "../core/theme";
 import type { Env } from "../env";
 import { publicUrl } from "../hosts";
 import { requirePlatformOperator } from "../platform-routes";
+import { ownAccount } from "../server-brand";
 import { escapeHtml } from "../web-routes";
+import { DEFAULT_TIMEZONE } from "../zones";
 import {
-  accountUrl,
+  demoPage,
+  type PastReport,
+  reportLimitPage,
+  reportPage,
+  reportSentPage,
+  reportSignInPage,
+} from "./account-page";
+import {
   again,
   csrf,
   date,
@@ -32,23 +42,26 @@ type Receipt = {
 };
 const kindLabel = (kind: Receipt["kind"]) =>
   kind === "user" ? "User" : "Team content";
+const part = (ms: number, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", {
+    ...options,
+    timeZone: DEFAULT_TIMEZONE,
+  }).format(ms);
 
-async function history(env: Env, accountId: string) {
+async function history(env: Env, accountId: string): Promise<PastReport[]> {
   const { results } = await env.ACCOUNTS.prepare(`
     SELECT id, kind, submitted_at, resolved_at FROM content_reports
     WHERE reporter_id = ? ORDER BY submitted_at DESC, rowid DESC LIMIT 5`)
     .bind(accountId)
     .all<Receipt>();
-  if (!results.length) return "";
-  const rows = results.map(
-    (row) => `<li class="stack">
-    <strong>${kindLabel(row.kind)} · ${date(row.submitted_at)}</strong>
-    <span class="muted">Report <code>${escapeHtml(row.id)}</code></span>
-    <span>${row.resolved_at === null ? "Awaiting review" : "Reviewed"}</span>
-  </li>`,
-  );
-  return `<details class="request-check"><summary>My recent reports</summary>
-    <ul class="account-requests">${rows.join("")}</ul></details>`;
+  return results.map((row) => ({
+    id: row.id,
+    kind: kindLabel(row.kind),
+    day: part(row.submitted_at, { day: "numeric" }),
+    month: part(row.submitted_at, { month: "short" }),
+    date: new Date(row.submitted_at).toISOString(),
+    reviewed: row.resolved_at !== null,
+  }));
 }
 
 function field(form: URLSearchParams, name: string, multiline = false) {
@@ -79,6 +92,11 @@ async function submit(
   )
     return again(request, REPORT_ABUSE);
 
+  const look = readAppearance(request);
+  const person = {
+    ...session,
+    account: await ownAccount(request, session, env),
+  };
   const kind = form.get("kind");
   const subject = field(form, "subject");
   const context = field(form, "context");
@@ -89,16 +107,24 @@ async function submit(
     !context ||
     !details
   )
-    return page(
-      request,
-      "Check the report",
-      link(publicUrl(REPORT_ABUSE, origin), "Try again"),
-      400,
-    );
+    return reportPage(origin, person, look, {
+      nonce,
+      demo: session.audience === "review",
+      refused: {
+        written: {
+          kind: kind ?? "",
+          subject: form.get("subject") ?? "",
+          context: form.get("context") ?? "",
+          details: form.get("details") ?? "",
+        },
+        wrong: Object.entries({ subject, context, details }).flatMap(
+          ([name, value]) => (value ? [] : [name]),
+        ),
+      },
+    });
 
-  const back = link(accountUrl(origin), "Back to account");
   if (session.audience === "review")
-    return page(request, "Demo report", `<p>No report was sent.</p>${back}`);
+    return demoPage(origin, person, look, "Demo report", "No report was sent.");
 
   // A refresh or double tap returns the same receipt. A genuine edit after
   // navigating back is a new report. The receipt is never a lookup credential.
@@ -140,60 +166,29 @@ async function submit(
     ).bind(session.accountId, submission),
   ]);
   const id = result?.results[0]?.id;
-  if (typeof id !== "string")
-    return page(
-      request,
-      "Report limit reached",
-      `<p>Try again in an hour.</p>${back}`,
-      429,
-    );
-  return page(
-    request,
-    "Report received",
-    `<div class="field"><label for="reference">Report ID</label>
-      <input id="reference" readonly value="${escapeHtml(id)}">
-    </div>${link(publicUrl(REPORT_ABUSE, origin), "Report another issue", "secondary")}${back}`,
-  );
+  return typeof id === "string"
+    ? reportSentPage(origin, person, look, id)
+    : reportLimitPage(origin, person, look);
 }
 
 export async function reportAbuse(request: Request, env: Env, origin: string) {
+  const look = readAppearance(request);
   const session = request.headers.has("Authorization")
     ? null
     : await loginSession(request, env, true);
   if (!session || session.audience === "activity")
-    return page(
-      request,
-      "Sign in to report",
-      link(accountUrl(origin), "Account", "primary"),
-      403,
-    );
+    return reportSignInPage(origin, look);
   if (request.method === "POST") return submit(request, env, session, origin);
   const demo = session.audience === "review";
-  return page(
-    request,
-    "Report",
-    `
-    <form method="post" class="report-form" autocomplete="off">
-      ${csrf(session.csrf)}
-      <input type="hidden" name="nonce" value="${token()}">
-      <div role="radiogroup" aria-label="Report type" class="actions">
-        <label class="check-row"><input type="radio" name="kind" value="user" required>User</label>
-        <label class="check-row"><input type="radio" name="kind" value="content" required>Team content</label>
-      </div>
-      <div class="field"><label for="subject">User name or content</label>
-        <input id="subject" name="subject" type="text" maxlength="${lineLimit}" required>
-      </div>
-      <div class="field"><label for="context">Server, team or game</label>
-        <input id="context" name="context" type="text" maxlength="${lineLimit}" required>
-      </div>
-      <div class="field"><label for="details">What happened?</label>
-        <textarea id="details" name="details" rows="3" maxlength="${detailLimit}" required></textarea>
-      </div>
-      <p>${demo ? "Demo reports won’t be sent." : "Only Sharpen’s moderators see this and your Discord ID."}</p>
-      <button type="submit" class="button button--primary">${demo ? "Try a demo report" : "Send report"}</button>
-    </form>
-    ${link(accountUrl(origin), "Cancel")}
-    ${demo ? "" : await history(env, session.accountId)}`,
+  return reportPage(
+    origin,
+    { ...session, account: await ownAccount(request, session, env) },
+    look,
+    {
+      nonce: token(),
+      demo,
+      past: demo ? [] : await history(env, session.accountId),
+    },
   );
 }
 

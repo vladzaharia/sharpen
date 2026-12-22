@@ -687,8 +687,12 @@
   color: #f3f7f8;
 }
 /* One line there: what went wrong takes the place of where it went. */
-.auth-poster:has([aria-invalid="true"]) > .auth-said,
-.auth-poster:not(:has([aria-invalid="true"])) > .field-error {
+.auth-poster:has([aria-invalid="true"], [aria-describedby="sign-in-error"])
+  > .auth-said,
+.auth-poster:not(
+    :has([aria-invalid="true"], [aria-describedby="sign-in-error"])
+  )
+  > .field-error {
   display: none;
 }
 .auth-sign {

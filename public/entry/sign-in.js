@@ -208,5 +208,5 @@
       [0, -14, 12, -9, 6, -3, 0].map((x) => ({ translate: `${x}px 0` })),
       { duration: 380, easing: "linear" },
     );
-  } else if (input.getAttribute("aria-invalid")) wrong = true;
+  } else if (input.getAttribute("aria-describedby")) wrong = true;
 })();
