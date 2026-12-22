@@ -2,7 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { IdCard, Settings } from "lucide-react";
 import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
-import { embedded, type Server } from "../../client";
+import type { Server } from "../../client";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type TeamPicker, TeamStripes } from "./choices";
 import {
@@ -50,7 +50,7 @@ export function OfficeAccount({
                 <DoorFace sign={<Settings />} name="Server settings" />
               </Link>
             )}
-            {!embedded && profile && (
+            {profile && (
               <Link
                 className={door}
                 to={profile}

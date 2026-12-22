@@ -100,12 +100,12 @@ const coarse = () => matchMedia("(pointer: coarse)").matches;
 export const thisDevice = () =>
   deviceName(coarse(), Math.min(innerWidth, innerHeight));
 
-/** Only for something held in the hand, and only with something behind it. */
+/** Only for something held in the hand, with something behind it, and not inside Discord. */
 export function PhoneDoor({ more = false }: { more?: boolean }) {
   const room = useRoom();
   const { some } = usePhoneRows();
   const held = coarse() || innerWidth < 768 || appWindow();
-  if (!held || !(some || more)) return null;
+  if (embedded || !held || !(some || more)) return null;
   const name = thisDevice();
   return (
     <button

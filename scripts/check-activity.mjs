@@ -31,6 +31,20 @@ export async function checkActivity(browser, origin, fixture, output) {
     );
 }
 
+// Discord owns the session, the server and the device.
+async function assertDiscordAccount(panel) {
+  for (const name of [/^Switch club/, "Sign out", /^This (phone|tablet)/])
+    assert.equal(
+      await panel.getByRole("button", { name }).count(),
+      0,
+      String(name),
+    );
+  assert.equal(
+    await panel.getByRole("link", { name: "Account", exact: true }).count(),
+    0,
+  );
+}
+
 async function checkActivityAt(
   browser,
   origin,
@@ -469,10 +483,11 @@ window.addEventListener('message', (event) => {
       .getByRole("heading", { name: "Server overview", exact: true })
       .waitFor();
     const controls = await openAccount(frame);
-    assert.equal(
-      await controls.getByRole("button", { name: /^Switch club/ }).count(),
-      0,
-    );
+    await assertDiscordAccount(controls);
+    await page.screenshot({
+      path: `${output}/activity-account-${name}.png`,
+      animations: "disabled",
+    });
     await controls
       .getByRole("link", { name: "My profile", exact: true })
       .click();
@@ -571,12 +586,11 @@ window.addEventListener('message', (event) => {
       0,
     );
     const memberControls = await openAccount(frame);
-    assert.equal(
-      await memberControls
-        .getByRole("button", { name: /^Switch club/ })
-        .count(),
-      0,
-    );
+    await assertDiscordAccount(memberControls);
+    await page.screenshot({
+      path: `${output}/activity-account-member-${name}.png`,
+      animations: "disabled",
+    });
     await memberControls
       .getByRole("button", { name: "Close", exact: true })
       .click();
