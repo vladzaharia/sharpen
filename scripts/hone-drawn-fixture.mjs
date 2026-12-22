@@ -83,17 +83,17 @@ export const drawn = {
     };
     walk(data);
     for (const session of data.scrimmages?.sessions ?? []) {
-      const start = session.startsAt;
       session.goals = [4, 12, 17, 27, 37, 46].map((at, i) => ({
-        at: start + at,
+        at,
         forTeam: i !== 1 && i !== 3,
       }));
       session.myNumber = 8;
       session.myColor = 2;
-      const me = session.skaters?.[0];
+      const me =
+        session.skaters?.find((s) => s.number === 8) ?? session.skaters?.[0];
       if (me) {
         me.number = 8;
-        me.shiftStarts = [start + 2, start + 30, start + 70, start + 120];
+        me.shiftStarts = [2, 30, 70, 120];
         me.shiftSeconds = [22, 18, 25, 20];
       }
     }
