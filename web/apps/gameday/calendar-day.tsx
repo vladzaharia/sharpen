@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
   CalendarX,
+  CircleQuestionMark,
   Clock3,
   Disc3,
   LayoutList,
@@ -37,7 +38,7 @@ import { TrainingLink } from "../calendar/training";
 import { linkedGameWords } from "../calendar/words";
 import { HoneFooter } from "../hone/entry";
 import { ACTION, inAction } from "../player/next/parts";
-import { dayWord, teamPaint } from "../player/next/words";
+import { dayWord, sameDay, teamPaint } from "../player/next/words";
 import type { CalendarRead } from "./data";
 import type { useTeamEvents } from "./events";
 import { ListNudge, RestoreButton } from "./game-actions";
@@ -82,18 +83,18 @@ function gameLook(
     ? []
     : standing
       ? [
-          { sign: <Users aria-hidden />, text: `${standing.in} in` },
-          ...(standing.noReply
-            ? [
-                {
-                  sign: <Clock3 aria-hidden />,
-                  text: `${standing.noReply} no reply`,
-                },
-              ]
-            : []),
           ...(standing.hasGoalie
             ? []
             : [{ sign: <ShieldAlert aria-hidden />, text: "No goalie" }]),
+          ...(standing.noReply
+            ? [
+                {
+                  sign: <CircleQuestionMark aria-hidden />,
+                  text: `${standing.noReply} to reply`,
+                },
+              ]
+            : []),
+          { sign: <Users aria-hidden />, text: `${standing.in} in` },
         ]
       : [
           {
@@ -111,7 +112,9 @@ function gameLook(
     ),
     paint: over
       ? "steel"
-      : teamPaint(practice ? team.color : game.opponentColor),
+      : sameDay(game.startsAt, now, game.timeZone || zone)
+        ? "accent"
+        : teamPaint(practice ? team.color : game.opponentColor),
     off,
     states,
     place: game.rink || undefined,
@@ -152,9 +155,9 @@ function GameDay({
   return (
     <>
       <Poster
-        lede={off || (active && !standing.hasGoalie) ? day : undefined}
+        lede={active && !standing.hasGoalie ? day : undefined}
         lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
-        cap={off ? 0.15 : undefined}
+        cap={off ? 0.17 : undefined}
       />
       {leagueOff && <Climb>The league cancelled this game.</Climb>}
       {!active && !off && (
@@ -203,7 +206,7 @@ function GameDay({
           />
         )}
         {off && !game.restorable && (
-          <Button size="big" wide onClick={actions.add}>
+          <Button variant="primary" size="big" wide onClick={actions.add}>
             <Plus aria-hidden /> Add game
           </Button>
         )}
@@ -340,7 +343,7 @@ export function eventItem(
         <Poster
           lede={
             cancelled
-              ? day
+              ? undefined
               : pending
                 ? EVENT_TO_SEND
                 : now >= endsAt
@@ -348,7 +351,7 @@ export function eventItem(
                   : undefined
           }
           lines={[cancelled ? "Cancelled" : day]}
-          cap={cancelled ? 0.15 : undefined}
+          cap={cancelled ? 0.17 : undefined}
         />
         <Facts
           items={[

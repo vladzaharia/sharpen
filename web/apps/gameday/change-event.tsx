@@ -33,7 +33,7 @@ export function ChangeEvent(props: EventFormProps) {
     >
       <Form
         id={id}
-        className="cal-entry__form"
+        className="rally-entry__form"
         onSubmit={(event) => {
           event.preventDefault();
           void submit();

@@ -126,9 +126,18 @@ function dayBlock(
         ),
       }}
       opened={{
-        sign,
+        sign: look.sign,
         name: `${look.versus ? "vs " : ""}${look.name}`,
-        fact: look.off ? null : past ? (
+        fact: look.off ? (
+          <>
+            <span className="calendar-day__struck">
+              <Clock {...time} dateTime={at} />
+            </span>
+            <small>
+              {weekday} {number}
+            </small>
+          </>
+        ) : past ? (
           dayWords(day)
         ) : look.end != null ? (
           look.end

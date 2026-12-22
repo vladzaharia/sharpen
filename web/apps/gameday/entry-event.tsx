@@ -48,7 +48,7 @@ function Ends({ form, zone }: { form: EventForm; zone: string }) {
       ) : (
         <Button
           variant="quiet"
-          className="cal-entry__more"
+          className="rally-entry__more"
           onClick={() => setOther(true)}
         >
           Ends another day
@@ -124,7 +124,7 @@ export function EventRest({
           retry={picker.retry}
         />
       )}
-      <p className="cal-entry__who">{EVENT_WHO}</p>
+      <p className="rally-entry__who">{EVENT_WHO}</p>
     </>
   );
 }

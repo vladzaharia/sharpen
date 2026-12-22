@@ -61,7 +61,7 @@ export function gameNear<
 >(games: readonly G[], at: number): G | null {
   const near = games.filter(
     (game) =>
-      game.kind === "game" &&
+      (game.kind === "game" || game.kind === "playoff") &&
       (game.status === "scheduled" || game.status === "postponed") &&
       Math.abs(game.startsAt - at) < NEAR,
   );

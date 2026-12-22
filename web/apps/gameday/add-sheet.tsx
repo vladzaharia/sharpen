@@ -34,7 +34,7 @@ type Kind = "game" | "scrimmage" | "practice" | "event";
 
 function TeamName({ team }: { team: Team }) {
   return (
-    <span className="cal-entry__team">
+    <span className="rally-entry__team">
       <Crest team={clubCrest(team)} size={24} decorative />
       {team.name}
     </span>
@@ -62,7 +62,7 @@ function NearGame({
   };
 }) {
   return (
-    <p className="cal-entry__near" role="status">
+    <p className="rally-entry__near" role="status">
       <Crest
         team={{
           name: game.opponent,
@@ -182,7 +182,7 @@ export function AddSheet({
       <Form
         ref={form}
         id={id}
-        className="cal-entry__form"
+        className="rally-entry__form"
         onSubmit={(submitted) => {
           submitted.preventDefault();
           if (!own) void event.submit();
@@ -303,7 +303,7 @@ export function AddSheet({
         {sync && (
           <Button
             variant="quiet"
-            className="cal-entry__more"
+            className="rally-entry__more"
             disabled={sync.disabled}
             onClick={() => {
               onClose();

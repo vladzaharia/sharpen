@@ -1,38 +1,38 @@
 /* The calendar's one sheet: what is added, and what is changed. */
 @layer screens {
-  .cal-entry .cal-entry__form {
+  .rally-entry .rally-entry__form {
     display: grid;
     gap: 18px;
     min-inline-size: 0;
   }
-  .cal-entry .cal-entry__pair {
+  .rally-entry .rally-entry__pair {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
     gap: 18px 12px;
     align-items: start;
   }
-  .cal-entry .cal-entry__pair:empty {
+  .rally-entry .rally-entry__pair:empty {
     display: none;
   }
-  .cal-entry .cal-entry__pair input {
+  .rally-entry .rally-entry__pair input {
     inline-size: 100%;
     min-inline-size: 0;
   }
-  .cal-entry .cal-entry__kinds :is(label, button) {
+  .rally-entry .rally-entry__kinds :is(label, button) {
     padding-inline: 4px;
     font-size: 14px;
   }
-  .cal-entry .cal-entry__fold {
+  .rally-entry .rally-entry__fold {
     display: grid;
     gap: 10px;
   }
-  .cal-entry .cal-entry__team {
+  .rally-entry .rally-entry__team {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     min-inline-size: 0;
   }
-  .cal-entry .cal-entry__near {
+  .rally-entry .rally-entry__near {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -40,32 +40,32 @@
     margin: -6px 0 0;
     font-weight: 700;
   }
-  .cal-entry .cal-entry__near > span:last-child {
+  .rally-entry .rally-entry__near > span:last-child {
     color: var(--muted);
     font-weight: 600;
   }
-  .cal-entry .cal-entry__more {
+  .rally-entry .rally-entry__more {
     justify-self: start;
     margin-block: -8px;
   }
-  .cal-entry .cal-entry__who {
+  .rally-entry .rally-entry__who {
     margin: 0;
     color: var(--muted);
     font-size: 14px;
   }
-  .cal-entry .layer-footer .button {
+  .rally-entry .layer-footer .button {
     flex: 1 1 100%;
   }
-  .cal-entry .layer-footer:has(.cal-entry__refused) {
+  .rally-entry--refused .layer-footer {
     position: relative;
     z-index: 1;
     margin-block-start: calc(var(--rise) * -1);
     padding-block-start: calc(var(--rise) + 14px);
-    background: #000;
-    color: #fff;
+    background: var(--ground);
+    color: var(--snow);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
   }
-  .cal-entry .layer-footer:has(.cal-entry__refused)::before {
+  .rally-entry--refused .layer-footer::before {
     content: "";
     position: absolute;
     inset: 0 0 auto;
@@ -73,7 +73,7 @@
     background: var(--danger);
     clip-path: polygon(0 calc(100% - 5px), 100% 0, 100% 5px, 0 100%);
   }
-  .cal-entry .cal-entry__refused {
+  .rally-entry .rally-entry__refused {
     display: flex;
     flex: 1 0 100%;
     align-items: flex-start;
@@ -86,12 +86,12 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .cal-entry .cal-entry__refused > svg {
+  .rally-entry .rally-entry__refused > svg {
     flex: none;
     color: var(--danger);
   }
   @media (width < 380px) {
-    .cal-entry .cal-entry__kinds :is(label, button) {
+    .rally-entry .rally-entry__kinds :is(label, button) {
       padding-inline: 2px;
       font-size: 13px;
     }

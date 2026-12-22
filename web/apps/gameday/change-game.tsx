@@ -87,7 +87,7 @@ function GameForm({
     >
       <Form
         id={id}
-        className="cal-entry__form"
+        className="rally-entry__form"
         onSubmit={(event) => {
           event.preventDefault();
           const fields = editFields(before, now);
@@ -209,7 +209,7 @@ export function ChangeGame({
       />
     );
   return (
-    <Sheet title="Change" onClose={onClose} className="cal-entry">
+    <Sheet title="Change" onClose={onClose} className="rally-entry">
       {read.error ? (
         <Failure error={read.error} retry={() => void read.refetch()} />
       ) : (

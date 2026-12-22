@@ -81,14 +81,19 @@ const PLACE = {
   className: "cal-place rink-place-link",
 } as const;
 
-type Props = { row: PlayerGameRow; now: number };
+type Props = {
+  row: PlayerGameRow;
+  now: number;
+  /** The game this one collides with, where the calendar has it. */
+  near?: PlayerGameRow;
+};
 
 /** A game or practice of mine, opened in the calendar. */
-export function CalendarGame({ row, now }: Props) {
+export function CalendarGame({ row, now, near }: Props) {
   if (calledOff(row)) return <CalledOff row={row} now={now} />;
   if (isOver(row, now)) return <Done row={row} now={now} />;
-  if (row.guest) return <Guest row={row} now={now} />;
-  return <Ahead row={row} now={now} />;
+  if (row.guest) return <Guest row={row} now={now} near={near} />;
+  return <Ahead row={row} now={now} near={near} />;
 }
 
 /** The hour where the reader is, while they are away from the rink's zone. */
@@ -127,16 +132,11 @@ function DetailsLink({
 }
 
 function CalledOff({ row, now }: Props) {
-  const { startsAt, timeZone } = row;
   const postponed = row.state === "postponed";
   const look = useFindIce();
   return (
     <>
-      <Poster
-        lede={dayWord(startsAt, now, timeZone)}
-        lines={[postponed ? "Postponed" : "Cancelled"]}
-        cap={0.15}
-      />
+      <Poster lines={[postponed ? "Postponed" : "Cancelled"]} cap={0.17} />
       {postponed && <Climb>No new time yet</Climb>}
       <Facts items={placeFacts({ game: row }, PLACE)} />
       <Foot className="cal-foot">
@@ -204,7 +204,7 @@ function Done({ row, now }: Props) {
 const sameLines = (words: string): string[] => words.split(" ");
 
 /** A game of another team I was asked to sub for, or do. */
-function Guest({ row, now }: Props) {
+function Guest({ row, now, near }: Props) {
   const { close } = usePageDetail("replyGame");
   const findIce = useFindIce();
   const [gone, setGone] = useState<"taken" | "closed" | null>(null);
@@ -275,7 +275,7 @@ function Guest({ row, now }: Props) {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <CalendarGamePane row={row} now={now} />
+      <CalendarGamePane row={row} now={now} near={near} />
     </>
   );
 }
@@ -314,7 +314,7 @@ function lead(row: PlayerGameRow, now: number) {
   };
 }
 
-function Ahead({ row: game, now }: Props) {
+function Ahead({ row: game, now, near }: Props) {
   const { guild } = useWorkspace();
   const { close } = usePageDetail("replyGame");
   const { data: me } = usePlayerIdentity();
@@ -413,7 +413,14 @@ function Ahead({ row: game, now }: Props) {
       {panel === "note" && (
         <NoteModal row={row} onClose={() => setPanel(null)} />
       )}
-      <CalendarGamePane row={row} now={now} hero={hero} trip={trip} />
+      <CalendarGamePane
+        row={row}
+        now={now}
+        hero={hero}
+        who={more.data?.whoIsIn}
+        trip={trip}
+        near={near}
+      />
     </>
   );
 }

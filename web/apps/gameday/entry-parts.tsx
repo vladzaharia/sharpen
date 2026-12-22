@@ -36,11 +36,11 @@ export function EntrySheet({
       fact={fact}
       busy={busy}
       onClose={onClose}
-      className="cal-entry"
+      className={`rally-entry${refusal ? " rally-entry--refused" : ""}`}
       footer={
         <>
           {refusal && (
-            <p className="cal-entry__refused" role="alert">
+            <p className="rally-entry__refused" role="alert">
               <CircleAlert size={20} strokeWidth={2.6} aria-hidden />
               <span>{refusal}</span>
             </p>
@@ -81,7 +81,7 @@ export function KindSlab<K extends string>({
 >) {
   return (
     <Slab
-      className="cal-entry__kinds"
+      className="rally-entry__kinds"
       label={label}
       options={options}
       value={value}
@@ -91,7 +91,7 @@ export function KindSlab<K extends string>({
 }
 
 export const Pair = ({ children }: { children: ReactNode }) => (
-  <div className="cal-entry__pair">{children}</div>
+  <div className="rally-entry__pair">{children}</div>
 );
 
 /** Whoever is elsewhere reads the zone; at home the hour alone is enough. */
@@ -111,7 +111,7 @@ export function FoldSlab({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="cal-entry__fold">
+    <div className="rally-entry__fold">
       <b aria-hidden>{twice.label}</b>
       <Slab
         label={twice.label}

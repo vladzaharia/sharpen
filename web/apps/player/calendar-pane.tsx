@@ -3,23 +3,28 @@ import { useState } from "react";
 import {
   Button,
   ConfirmDialog,
+  Crest,
   Group,
   ListRow,
+  Plate,
   RowList,
 } from "../../../packages/ui/src";
 import { rinkGuideFor } from "../../../src/core/rink-guides";
+import type { WhosIn } from "../../../src/team/whos-in";
 import { useLayer } from "../../shell/layers";
 import { Touches } from "../../shell/side";
 import { TrainingLink } from "../calendar/training";
 import { PlayerCoach } from "../hone/entry";
 import type { Hero, PlayerGameRow } from "./api";
+import { usePlayerIdentity } from "./app";
 import { calledOff, isAhead, isOver } from "./calendar-look";
 import { GameDetailsLink } from "./game-link";
 import type { Trip } from "./next/context";
+import { useTripOf } from "./next/data";
 import { Duties, Replies } from "./next/night";
 import { crestOf } from "./next/parts";
 import { dayWord, isPractice, nameOf } from "./next/words";
-import { clock, useWrite } from "./shared";
+import { clock, ownTeam, useWrite } from "./shared";
 
 const ROW = { lead: true, last: true };
 
@@ -28,12 +33,16 @@ export function CalendarGamePane({
   row,
   now,
   hero,
+  who,
   trip,
+  near,
 }: {
   row: PlayerGameRow;
   now: number;
   hero?: Hero;
+  who?: WhosIn;
   trip?: Trip;
+  near?: PlayerGameRow;
 }) {
   const { startsAt, timeZone } = row;
   const day = dayWord(startsAt, now, timeZone);
@@ -47,8 +56,8 @@ export function CalendarGamePane({
       paint="black"
       fact={clock(startsAt, timeZone)}
     >
-      {isAhead(row, now) && <Near row={row} />}
-      {hero?.counts && !row.guest && <Who row={row} hero={hero} />}
+      {isAhead(row, now) && <Near row={row} near={near} />}
+      {hero?.counts && !row.guest && <Who row={row} hero={hero} who={who} />}
       {trip && row.mine?.status !== "out" && (
         <Group name="Your night">
           <dl className="cal-times">
@@ -114,13 +123,63 @@ export function CalendarGamePane({
   );
 }
 
-function Who({ row, hero }: { row: PlayerGameRow; hero: Hero }) {
+/** Every other group of the read is in. */
+const NOT_IN = new Set<string>([
+  "none",
+  "maybe",
+  "waitlist",
+  "goalieWaitlist",
+  "out",
+]);
+
+function Who({
+  row,
+  hero,
+  who,
+}: {
+  row: PlayerGameRow;
+  hero: Hero;
+  who?: WhosIn;
+}) {
   const list = useLayer("replies");
+  const { data: me } = usePlayerIdentity();
   const { counts } = hero;
   if (!counts) return null;
   const { in: here, max } = counts.skaters;
+  const players = (who?.groups ?? [])
+    .filter(({ key }) => !NOT_IN.has(key))
+    .flatMap(({ key, rows }) => rows.map((player) => ({ key, ...player })));
   return (
     <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
+      <div className="calendar-day__who">
+        {!!max && max <= 100 && (
+          <span className="calendar-day__ticks" aria-hidden>
+            {Array.from({ length: max }, (_, spot) => (
+              <i
+                // biome-ignore lint/suspicious/noArrayIndexKey: the spots are a fixed count
+                key={spot}
+                data-on={spot < here || undefined}
+              />
+            ))}
+          </span>
+        )}
+        {players.length > 0 && (
+          <ul className="calendar-day__plates">
+            {players.map((player) => (
+              <li key={player.personId}>
+                <Plate
+                  number={player.numeral}
+                  letter={player.key === "goalies" ? "G" : undefined}
+                  me={player.personId === me?.personId}
+                  state={player.late ? "late" : undefined}
+                  size={36}
+                  label={player.name}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <RowList label="Who's in" cells={ROW}>
         <ListRow
           lead={<Users aria-hidden />}
@@ -134,7 +193,8 @@ function Who({ row, hero }: { row: PlayerGameRow; hero: Hero }) {
 }
 
 /** Two games too near each other: leave either one from here. */
-function Near({ row }: { row: PlayerGameRow }) {
+function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
+  const tripOf = useTripOf();
   const { busy, write } = useWrite();
   const [leaving, setLeaving] = useState<{ id: string; name: string }>();
   const other = row.clashWith;
@@ -152,16 +212,36 @@ function Near({ row }: { row: PlayerGameRow }) {
     out: other.out,
   };
   const games = [
-    { id: row.id, name: nameOf(row), startsAt: row.startsAt },
-    other,
+    { id: row.id, name: row.teamName, startsAt: row.startsAt, game: row },
+    {
+      id: other.id,
+      name: near?.teamName ?? other.name,
+      startsAt: other.startsAt,
+      game: near,
+    },
   ].sort((a, b) => a.startsAt - b.startsAt);
+  /** Where it is, and the hour that decides: home from the first, there for the second. */
+  const where = (game: PlayerGameRow, first: boolean) => {
+    const trip = tripOf(game);
+    const at = first ? trip?.back : trip?.arrive;
+    return [
+      game.rink,
+      at && `${first ? "home" : "arrive"} ${clock(at, row.timeZone)}`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
   return (
     <Group name={title}>
       <RowList label={title} cells={{ lead: true, fact: true }}>
-        {games.map((game) => (
+        {games.map(({ game: played, ...game }, at) => (
           <ListRow
             key={game.id}
+            lead={
+              played && <Crest team={ownTeam(played)} size={32} decorative />
+            }
             name={game.name}
+            meta={(played && where(played, at === 0)) || undefined}
             fact={clock(game.startsAt, row.timeZone)}
             open={
               <GameDetailsLink guide origin="schedule" gameId={game.id}>

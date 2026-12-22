@@ -20,6 +20,7 @@ import { useTourPlan } from "../../tour/context";
 import { useCurrentPage } from "../../use-current-page";
 import { useNamed } from "../named";
 import { dayBlocks } from "./day";
+import opened from "./day.css?url";
 import { CalendarFilter, filterCount } from "./filters";
 import { FindIceMain, FindsIce, useFindIce } from "./find-ice";
 import { CalendarHead } from "./head";
@@ -206,6 +207,7 @@ export function Calendar({
     <FindsIce value={findsIce}>
       <div className="cal" {...position} data-open={open ? "" : undefined}>
         <Styles href={styles} />
+        <Styles href={opened} />
         <CalendarHead
           range={range}
           choose={(next) => choose(next)}
