@@ -367,6 +367,7 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     final ? 301 : 302,
   );
 }
+const WORKER_FILE = /^\/sw-[a-z]+\.js$/;
 /** Each host serves its own app's worker, revalidated every time so an update or the way out arrives. */
 async function offlineWorker(url: URL, assets: Fetcher) {
   const app = hostApp(url.hostname);
@@ -388,8 +389,7 @@ async function route(
   const url = new URL(incoming.url);
   const role = hostRole(url.hostname);
   if (!role) return new Response("Not found", { status: 404 });
-  if (/^\/sw-[a-z]+\.js$/.test(url.pathname))
-    return offlineWorker(url, env.ASSETS);
+  if (WORKER_FILE.test(url.pathname)) return offlineWorker(url, env.ASSETS);
   if (
     (incoming.method === "GET" || incoming.method === "HEAD") &&
     GUIDE_MEDIA.includes(url.pathname)
@@ -1290,11 +1290,10 @@ export default {
     );
     const ownCaching =
       response.ok &&
-      [
-        "public, max-age=31536000, immutable",
-        MANIFEST_CACHE,
-        "no-cache",
-      ].includes(response.headers.get("Cache-Control") ?? "");
+      (WORKER_FILE.test(url.pathname) ||
+        ["public, max-age=31536000, immutable", MANIFEST_CACHE].includes(
+          response.headers.get("Cache-Control") ?? "",
+        ));
     if (url.pathname.startsWith("/api/"))
       secured.headers.set(MINIMUM_BUILD_HEADER, String(MINIMUM_BUILD));
     for (const [name, value] of Object.entries(security))

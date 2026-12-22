@@ -1,6 +1,13 @@
-import { SELF } from "cloudflare:test";
+import {
+  createExecutionContext,
+  SELF,
+  waitOnExecutionContext,
+} from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "../src/core/minimum-build";
+import type { Env } from "../src/env";
+import worker from "../src/index";
 
 const get = (url: string) => SELF.fetch(url);
 
@@ -35,6 +42,24 @@ describe("offline worker files", () => {
     "https://123.discordsays.com/sw-player.js",
   ])("has none at %s", async (url) => {
     expect((await get(url)).status).toBe(404);
+  });
+
+  it("keeps no-cache on no other answer", async () => {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(
+      new Request("https://sharpen.here/robots.txt"),
+      {
+        ...env,
+        ASSETS: {
+          fetch: async () =>
+            new Response("", { headers: { "Cache-Control": "no-cache" } }),
+        },
+      } as unknown as Env,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("lets only the docs' hashed page start a worker", async () => {
