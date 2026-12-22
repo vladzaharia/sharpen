@@ -15,7 +15,12 @@ import {
   themeVariables,
 } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
-import { appSwitch } from "./account-controls.mjs";
+import {
+  accountTrigger,
+  appSwitch,
+  closeAccount,
+  openAccount,
+} from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
   assertPickerInsets,
@@ -143,8 +148,26 @@ const headerLink = (page, name) =>
     .getByRole("banner")
     .getByRole("link", { name, exact: true, includeHidden: true });
 const more = (page) => page.getByRole("button", { name: "More", exact: true });
+// Under More it is there before it is shown.
+const accountHeld = (page) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: /^My account/, includeHidden: true });
 const openMore = async (page) => {
   if (await more(page).isVisible()) await more(page).click();
+};
+// My apps keeps its way to the account page behind the person's account.
+const homeAccount = async (page) => {
+  await openMore(page);
+  const panel = await openAccount(page);
+  const link = panel.getByRole("link", { name: "Account", exact: true });
+  await link.waitFor();
+  return link;
+};
+const accountPage = async (page) => {
+  const href = await (await homeAccount(page)).getAttribute("href");
+  await closeAccount(page);
+  return new URL(href, origin);
 };
 const jersey = async (page, name, number) => {
   assert.equal(await stitches(page).locator("text").textContent(), name);
@@ -245,42 +268,35 @@ try {
         .getByRole("heading", { name: "My apps", exact: true })
         .waitFor();
       if (pending) {
-        const account = page.getByRole("banner").getByText("Account", {
-          exact: true,
-        });
         const title = page.getByRole("heading", {
           name: "My apps",
           exact: true,
         });
         await page.evaluate(() => document.fonts.ready);
-        const slots = async () => [
-          await title.boundingBox(),
-          await account.boundingBox(),
-        ];
-        const before = await slots();
+        const before = await title.boundingBox();
         const header = await homeHeader(page);
-        assert.equal(await account.getAttribute("href"), null);
+        // Nothing stands for the account until it can be opened.
+        assert.equal(await accountHeld(page).count(), 0);
         assert.equal(await stitches(page).locator("text, use").count(), 0);
         assert.equal(await page.locator(".app-row").count(), 0);
         pending.resolve();
-        await headerLink(page, "Account").waitFor({ state: "attached" });
+        await accountHeld(page).waitFor({ state: "attached" });
         assert.equal(
-          new URL(await account.getAttribute("href"), origin).searchParams.get(
-            "guild",
-          ),
+          (await accountPage(page)).searchParams.get("guild"),
           first,
         );
+        if (await more(page).isVisible()) await page.keyboard.press("Escape");
         assert.deepEqual(
-          await slots(),
+          await title.boundingBox(),
           before,
-          `${size}: My apps and Account stay put through sign-in`,
+          `${size}: My apps stays put through sign-in`,
         );
         assert.deepEqual(await homeHeader(page), header);
       }
       if (name === "none") {
         await page.getByText("No apps available for this account.").waitFor();
         await page.getByRole("link", { name: "App guide" }).waitFor();
-        await headerLink(page, "Account").waitFor({ state: "attached" });
+        assert.equal((await accountPage(page)).searchParams.get("guild"), null);
         assert.equal(await profileLink(page).count(), 0);
       } else {
         // The heading shows before the rows have rendered: wait for the last row.
@@ -291,9 +307,7 @@ try {
         const rows = await page.locator(".app-row").count();
         assert.equal(rows, list.apps.length);
         await openMore(page);
-        const links = ["My profile", "Account"].map((link) =>
-          headerLink(page, link),
-        );
+        const links = [headerLink(page, "My profile"), accountTrigger(page)];
         const [profileBox, accountBox] = await Promise.all(
           links.map((link) => link.boundingBox()),
         );
@@ -531,15 +545,7 @@ try {
             server: { name: "North Shore Ice Arena", icon: serverIcon },
           },
         ).text();
-        const account = await page
-          .getByRole("banner")
-          .getByRole("link", {
-            name: "Account",
-            exact: true,
-            includeHidden: true,
-          })
-          .getAttribute("href");
-        const target = new URL(account, origin).href;
+        const target = (await accountPage(page)).href;
         await page.route(target, (route) =>
           route.fulfill({ contentType: "text/html", body }),
         );
