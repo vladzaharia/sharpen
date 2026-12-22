@@ -134,7 +134,7 @@ async function landscape(t, step) {
       await controls(t).button(step).click();
       const chart = await board.locator(":scope > svg").boundingBox();
       const tools = await board.locator(".hone-tools").boundingBox();
-      const pane = await page.locator(".app-page").boundingBox();
+      const pane = await page.getByRole("main").boundingBox();
       assert.ok(chart && tools && pane);
       assert.ok(
         chart.x + chart.width <= tools.x,
