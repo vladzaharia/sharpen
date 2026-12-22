@@ -1,5 +1,5 @@
 import { LocateFixed, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { InFlight } from "../../../../packages/ui/src";
 import { printLabel } from "../../../../src/team/coaching/replay-print";
 import { ReplaySurface } from "./surface";
@@ -27,9 +27,26 @@ export function Stage({
     return () => clearTimeout(sleep);
   }, [awake, state.playing]);
   const follows = following && !net?.netOnly && view === "auto";
+  const tap = (event: MouseEvent) => {
+    const { pointerType } = event.nativeEvent as PointerEvent;
+    if (picked.current) {
+      picked.current = false;
+      return;
+    }
+    if (recenter || state.loading) return;
+    if (pointerType === "touch" && !awake) return wake(true);
+    desk.toggle();
+  };
   return (
+    // The film and the goalie clip each take a tap; the keyboard has a button.
+    // biome-ignore lint/a11y/noStaticElementInteractions: see above
+    // biome-ignore lint/a11y/useKeyWithClickEvents: see above
     <div
       className="hone-glass__stage"
+      onClick={(event) => {
+        if ((event.target as Element).matches("video.hone-glass__net"))
+          tap(event);
+      }}
       ref={desk.box}
       data-angle={
         net?.movie ? (net.selected === "both" ? "both" : "net") : undefined
@@ -50,16 +67,7 @@ export function Stage({
         className="hone-glass__film"
         ref={desk.picture}
         hidden={net?.netOnly || undefined}
-        onClick={(event) => {
-          const { pointerType } = event.nativeEvent as PointerEvent;
-          if (picked.current) {
-            picked.current = false;
-            return;
-          }
-          if (recenter || state.loading) return;
-          if (pointerType === "touch" && !awake) return wake(true);
-          desk.toggle();
-        }}
+        onClick={tap}
       >
         <ReplaySurface
           ref={image}

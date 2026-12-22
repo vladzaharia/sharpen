@@ -78,7 +78,7 @@ export function Knobs({
                 type="button"
                 aria-label="Zoom out"
                 title="Zoom out"
-                disabled={lockedCamera}
+                disabled={lockedCamera || desk.view === "pano"}
                 onClick={() => image.current?.zoom(-1)}
               >
                 <Minus aria-hidden />
@@ -87,7 +87,7 @@ export function Knobs({
                 type="button"
                 aria-label="Zoom in"
                 title="Zoom in"
-                disabled={lockedCamera}
+                disabled={lockedCamera || desk.view === "pano"}
                 onClick={() => image.current?.zoom(1)}
               >
                 <Plus aria-hidden />

@@ -255,13 +255,10 @@
   .hone-room__view {
     --at: 50;
   }
-  .hone-room__pane:is(.hone-room__view[data-moved] *),
-  .hone-room__pane:is(.hone-room[data-full] *) {
-    touch-action: none;
-  }
-  .hone-room__pane:is(
-    .hone-room[data-full] .hone-room__view:not(:has([data-awake])) *
-  ) {
+  .hone-room[data-full]
+    .hone-room__view:not(:has([data-awake]))
+    .hone-glass__film
+    * {
     cursor: none;
   }
   .hone-room__word > span {
@@ -741,24 +738,15 @@
       --under: 116px;
     }
   }
+  /* The keyboard's button. A pointer goes through it to the picture, which
+     takes taps, drags and pinches. */
   .hone-room__pane {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
-    pointer-events: auto;
-    cursor: default;
-    touch-action: pan-y;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
+    pointer-events: none;
     outline-offset: -4px;
-  }
-  .hone-room__pane[data-aimed] {
-    cursor: pointer;
-  }
-  .hone-room__pane[data-held] {
-    cursor: grabbing;
   }
   @media (max-width: 68.74em) {
     .hone-room__block-body:is(.hone-room:has(.hone-angles:not([hidden])) > *)

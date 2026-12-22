@@ -6,6 +6,7 @@ import {
   useEffectEvent,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { filmClock } from "../../../../src/team/film-facts";
@@ -443,9 +444,18 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             (desk.following
               ? () => image.current?.reset()
               : () => {
-                  set("settings");
-                  desk.focusPicker.current = true;
-                  desk.preparePick();
+                  flushSync(() => {
+                    set("settings");
+                    desk.focusPicker.current = true;
+                    desk.preparePick();
+                  });
+                  // With the picture already paused and marked, nothing
+                  // changes for the desk to answer, so focus the picker here.
+                  const menu = desk.picker.current;
+                  if (desk.focusPicker.current && menu && !menu.disabled) {
+                    desk.focusPicker.current = false;
+                    menu.focus({ preventScroll: true });
+                  }
                 }),
           f: desk.fullscreen,
           Escape: open
