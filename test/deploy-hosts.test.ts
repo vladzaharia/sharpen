@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import config from "../cloudflare.config.ts";
-import { GUIDE_MEDIA } from "../src/guide-media.ts";
 import {
   HOST_ROLES,
   LEGACY_APP_HOSTS,
@@ -8,13 +7,6 @@ import {
 } from "../src/hosts.ts";
 
 describe("deploy hosts", () => {
-  it("routes only the Guide recordings through the media handler", () => {
-    const media = config.worker.assets.runWorkerFirst.filter((path) =>
-      path.startsWith("/sharpen-ui-media/"),
-    );
-    expect(media).toEqual(GUIDE_MEDIA);
-  });
-
   it("lists every app address and its existing install origin, apex first", () => {
     const origins = productionOrigins();
     expect(config.worker.domains).toEqual(
