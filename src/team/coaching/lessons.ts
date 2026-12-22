@@ -187,7 +187,7 @@ const checks: Record<Metric, string> = {
     "Call “middle open” or “middle closed” before your partner picks up the puck.",
   scout8: "Check inside before pickup. Pass low only when the middle is clear.",
   scout9:
-    "Put the gate in the centre’s lane. Wait for the pass before stepping across.",
+    "Put the gate in the center’s lane. Wait for the pass before stepping across.",
   scout10:
     "Stop a stride short of the cone. In the full play, let the carrier keep skating or slow down. When they slow, shorten your pushes and stay inside.",
   scout11:
@@ -336,7 +336,7 @@ const goalieStudies: Partial<Record<HighlightKind, Study>> = {
   goal: {
     i: 31,
     count: 3,
-    cue: "Follow the line from the puck to the centre of the net.",
+    cue: "Follow the line from the puck to the center of the net.",
     check:
       "After a pass across, set both feet and face the puck before calling “ready”.",
   },
