@@ -1,11 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowLeft, Car, Coins, Flag, KeyRound } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
-import { ApiError, embedded } from "../../client";
+import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
@@ -22,7 +28,7 @@ import { meQuery, type PlayerMe, type Read } from "./api";
 import { HomePage } from "./next";
 import { Preferences } from "./preferences";
 import styles from "./settings.css?url";
-import { playerSearch } from "./shared";
+import { clubSearch } from "./shared";
 
 const MySignInMethods = lazy(() =>
   import("../../my-sign-in").then((module) => ({
@@ -41,11 +47,10 @@ type Inner = keyof typeof TITLES;
 function More({ me }: { me?: Read<PlayerMe> }) {
   const { guild } = useWorkspace();
   const phone = usePhone();
-  const search = useSearch({ strict: false });
   const to = (tab: Inner) => (
     <Link
       to={playerPaths.settings}
-      search={{ ...search, ...playerSearch(guild), tab }}
+      search={clubSearch(guild, { tab })}
       replace
     />
   );
@@ -58,7 +63,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
           open={
             <Link
               to={playerPaths.schedule}
-              search={{ ...playerSearch(guild), preference: "trips.times" }}
+              search={clubSearch(guild, { preference: "trips.times" })}
             />
           }
         />
@@ -74,7 +79,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
       <ListRow
         name="Report"
         lead={<Flag size={21} aria-hidden />}
-        open={<a href={REPORT_ABUSE} />}
+        open={<a href={appHref(REPORT_ABUSE)} />}
       />
       {!embedded && (
         <ListRow
@@ -127,6 +132,7 @@ export function SettingsPage() {
   const scope = useWorkspace();
   const { guild } = scope;
   const navigate = useNavigate();
+  const router = useRouter();
   const search = useSearch({ strict: false });
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
@@ -139,12 +145,16 @@ export function SettingsPage() {
     refetchOnMount: "always",
   });
   const me = read.data;
+  // Linking a sign-in in an installed app takes the view out of the address.
+  const linking = useRouterState({ select: (s) => s.location.state.linking });
   const inner: Inner | undefined =
     search.preference || search.tab === "trips"
       ? "trips"
       : search.tab === "extra-usage" || search.tab === "account"
         ? search.tab
-        : undefined;
+        : linking
+          ? "account"
+          : undefined;
   let body: ReactNode;
   if (inner === "trips" && phone)
     body = (
@@ -194,7 +204,7 @@ export function SettingsPage() {
         <h2>No profile yet</h2>
         <Link
           to={playerPaths.profile}
-          search={playerSearch(guild)}
+          search={clubSearch(guild)}
           className="button button--primary stride-settings__wide"
         >
           Open my profile
@@ -212,12 +222,15 @@ export function SettingsPage() {
         paint="steel"
         className="stride-settings__sheet"
         unsaved={unsaved && !shown}
+        // Back, Escape and Close lead where the person came from.
         onClose={() =>
-          void navigate({
-            to: playerPaths.home,
-            search: playerSearch(guild),
-            replace: true,
-          })
+          router.history.canGoBack()
+            ? router.history.back()
+            : void navigate({
+                to: playerPaths.home,
+                search: clubSearch(guild),
+                replace: true,
+              })
         }
       >
         <link rel="stylesheet" href={styles} precedence="player" />

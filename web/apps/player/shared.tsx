@@ -107,10 +107,6 @@ export const clubSearch = (guild: string, extra?: Search) =>
   ((current: Search) =>
     scopedSearch(current, guild, extra)) as unknown as ClubSearch;
 
-/** The settings page still spreads this one. Delete it once that page uses `clubSearch`. */
-export const playerSearch: (guild: string) => (current: Search) => Search =
-  clubSearch;
-
 export function roleName(role: PlayerMe["teams"][number]["role"] | undefined) {
   if (role === "captain") return "Captain";
   if (role === "alternate") return "Alternate";

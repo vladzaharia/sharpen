@@ -23,13 +23,7 @@ import type { SharpeningReservation, SharpeningSession } from "../api";
 import { ACTION, inAction, iso } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
 import { timeParts } from "../next/words";
-import {
-  clock,
-  dayNumber,
-  playerSearch,
-  weekday,
-  weekdayLong,
-} from "../shared";
+import { clock, clubSearch, dayNumber, weekday, weekdayLong } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
@@ -60,7 +54,7 @@ function FindIce() {
   return (
     <Link
       to={playerPaths.schedule}
-      search={{ ...playerSearch(guild), preference: "ice" }}
+      search={clubSearch(guild, { preference: "ice" })}
       className={ACTION}
     >
       {inAction(<Compass aria-hidden />, "Find ice")}
@@ -174,7 +168,7 @@ export function HomeDeck() {
         <Laps />
         <Link
           to={playerPaths.profile}
-          search={playerSearch(guild)}
+          search={clubSearch(guild)}
           className={buttonClass({
             variant: "primary",
             size: "big",

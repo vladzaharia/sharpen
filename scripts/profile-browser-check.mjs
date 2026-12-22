@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
 import { labelSize, labelSvg } from "../src/labels.ts";
 import { sessionStatus, workOpen } from "../src/session-state.ts";
-import { openAccount, pickTeam } from "./account-controls.mjs";
+import { closeAccount, openAccount } from "./account-controls.mjs";
 import {
   assertAppHeader,
   assertLayerFits,
@@ -3276,8 +3276,13 @@ try {
       ["All teams", "Blue Team", "blue"],
       ["Blue Team", "All teams", null],
     ]) {
-      await pickTeam(page, to, from);
-      assert.equal(new URL(page.url()).searchParams.get("team"), id);
+      // The office's account narrows its list in place, under the list's name.
+      const account = await openAccount(page);
+      const shown = account.getByRole("region", { name: "Show on Players" });
+      await shown.getByRole("button", { name: from, pressed: true }).waitFor();
+      await shown.getByRole("button", { name: to }).click();
+      await page.waitForURL((url) => url.searchParams.get("team") === id);
+      await closeAccount(page);
       await players.waitFor();
     }
     // A number plate doubles with the text and must stay inside its own cell.

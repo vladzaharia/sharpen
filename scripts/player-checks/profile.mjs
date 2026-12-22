@@ -520,8 +520,8 @@ export default async function ({ browser, origin, output }) {
   });
   await toPlace(page, "All settings");
   await page.waitForURL(/\/apps\/player\/settings/);
-  await page.getByRole("button", { name: "Edit positions" }).waitFor();
-  await assertStyleOrder(page, "profile-form");
+  await page.getByRole("radiogroup", { name: "You play" }).waitFor();
+  await assertStyleOrder(page, "player");
   await page.goBack();
   await figure(page, "21 points");
   // The game under the bars opens, and Back returns to the season.

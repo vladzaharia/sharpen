@@ -6,7 +6,7 @@ import type { Paint } from "../../../packages/ui/src/paint";
 import { playerPaths } from "../../routes";
 import { useWorkspace } from "../../workspace";
 import { ACTION, inAction } from "../player/next/parts";
-import { playerSearch } from "../player/shared";
+import { clubSearch } from "../player/shared";
 
 /** A trip page with one block: nothing waits below it. */
 export function Alone({
@@ -36,7 +36,7 @@ export function CalendarAction() {
     <Link
       className={ACTION}
       to={playerPaths.schedule}
-      search={playerSearch(guild)}
+      search={clubSearch(guild)}
     >
       {inAction(<CalendarDays aria-hidden />, "Calendar")}
     </Link>
