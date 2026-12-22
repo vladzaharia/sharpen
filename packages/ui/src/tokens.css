@@ -330,6 +330,14 @@
     --focus: var(--accent);
   }
 
+  /* A team's paint is a fill. As words on the black of the navigation it is lifted until it reads. */
+  @supports (color: oklch(from red l c h)) {
+    [data-night] {
+      --accent: oklch(from var(--theme-paint, #c9fa3d) max(l, 0.74) c h);
+      --on-accent: #000000;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     :root,
     [data-volume="loud"],
