@@ -1154,7 +1154,7 @@ export const PHONE_SAVED_BY = {
 } as const;
 export const PHONE_CHANGE_LABEL = "Change";
 /** League claims and access, as the Discord profile card and the Player app's Profile say them. */
-export const THATS_ME = "That's me";
+export const THATS_ME = "That’s me";
 export const NOT_ME = "Not me";
 export const ASK_FOR_ACCESS = "Request Discord role";
 export const ACCESS_ASKED = "Access asked";

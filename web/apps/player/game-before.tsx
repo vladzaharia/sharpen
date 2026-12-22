@@ -34,6 +34,7 @@ import { type GameView, useView } from "./game/view";
 import { dayLine, shifts, threat, unitName, untilLine } from "./game/words";
 import styles from "./game-before.css?url";
 import { ACTION, crestOf, DirectionsAction, gameLine } from "./next/parts";
+import { SUB_ENDED } from "./next/sub-words";
 import {
   apart,
   dayWord,
@@ -391,10 +392,6 @@ export function ToResults() {
   );
 }
 
-const ENDED: Record<End, [string, string]> = {
-  taken: ["Spot", "taken"],
-  closed: ["Invite", "closed"],
-};
 function subPart(
   view: GameView,
   ask: PlayerAsk,
@@ -420,7 +417,7 @@ function subPart(
         <div ref={poster}>
           <Poster
             lede={!ended && <Until ask={ask} now={now} />}
-            lines={ended ? ENDED[ended] : ["Can you sub?"]}
+            lines={ended ? SUB_ENDED[ended] : ["Can you sub?"]}
           />
         </div>
         {!ended && ask.turnEnded && (
@@ -462,7 +459,7 @@ const closedPart = (view: GameView): Part => ({
   shut: gameLine(view.data.game, startOf(view.data.game, view.now)),
   children: (
     <div className="stride-game-before__sub">
-      <Poster lines={ENDED.closed} />
+      <Poster lines={SUB_ENDED.closed} />
       <PlaceFacts who={false} />
       <Foot className="stride-game-before__foot">
         <ToCalendar main />

@@ -982,7 +982,7 @@ async function scrimmages(t, traffic, { staff }) {
   if (staff) assert.equal(await profile.count(), 0);
   else {
     await profile.click();
-    await button(page, "That's me").waitFor();
+    await button(page, "That’s me").waitFor();
     for (const name of ["team", "section", "game", "detail"])
       assert.equal(new URL(page.url()).searchParams.has(name), false);
     assert.deepEqual(traffic.writes, []);

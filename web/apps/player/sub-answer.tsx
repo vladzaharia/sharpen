@@ -8,8 +8,9 @@ import { Choice, ConfirmDialog, toast } from "../../../packages/ui/src";
 import { useWorkspace } from "../../workspace";
 import { type PlayerAsk, type PlayerGameRow, playerKey, useAct } from "./api";
 import { useNeedsSignal } from "./next/signal";
+import { subDeadline } from "./next/sub-words";
 import { dayInWords } from "./next/words";
-import { clock, dayKey, weekday, weekdayLong } from "./shared";
+import { weekdayLong } from "./shared";
 
 /** Until when the spot is mine to take, or is still open to all who were asked. */
 export function Until({
@@ -19,16 +20,11 @@ export function Until({
   ask: Pick<PlayerAsk, "until" | "closesAt" | "game">;
   now: number;
 }) {
-  const zone = ask.game.timeZone;
-  const mine = ask.until < ask.closesAt;
-  const day =
-    dayKey(ask.until, zone) === dayKey(now, zone)
-      ? ""
-      : `${weekday(ask.until, zone)} `;
   return (
-    <span data-tour={mine ? "player-turn" : "player-deadline"}>
-      {mine ? "Your turn until" : "Answer by"} {day}
-      {clock(ask.until, zone)}
+    <span
+      data-tour={ask.until < ask.closesAt ? "player-turn" : "player-deadline"}
+    >
+      {subDeadline(ask, now, ask.game.timeZone)}
     </span>
   );
 }

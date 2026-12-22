@@ -18,14 +18,15 @@ import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
 import { meQuery, type PlayerMe, personQuery, type Read } from "./api";
 import { PlayerPage } from "./app";
-import { Claims, PlayerTeams } from "./claims";
+import { Claims } from "./claim";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
   clubsOf,
   ProfileIdentity,
   type ProfileTarget,
 } from "./profile-identity";
-import { RegisterDialog } from "./register";
+import { PlayerTeams } from "./profile-teams";
+import { RegisterDialog } from "./register-sheet";
 import { LastGames, played } from "./season";
 import {
   ANSWER_WORDS,

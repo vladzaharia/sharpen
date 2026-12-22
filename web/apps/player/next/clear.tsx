@@ -88,7 +88,7 @@ export function Clear() {
   );
 }
 
-function IceNear() {
+export function IceNear() {
   const { data, now } = useHome();
   const scope = useWorkspace();
   const open = data.availableIce?.filter(({ startsAt }) => startsAt > now);

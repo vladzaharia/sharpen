@@ -52,6 +52,7 @@ import {
   spotFact,
   whoFact,
 } from "./next/parts";
+import { SUB_ASKED, SUB_ENDED, subDeadline } from "./next/sub-words";
 import {
   dayWord,
   finalWords,
@@ -73,7 +74,7 @@ import {
   subSeat,
   useAnswerer,
 } from "./shared";
-import { SubAnswer } from "./sub-answer";
+import { SubAnswer, Until } from "./sub-answer";
 import { useTripOf } from "./trip";
 
 const PLACE = {
@@ -214,10 +215,7 @@ function Guest({ row, now, near }: Props) {
   if (ended)
     return (
       <>
-        <Poster
-          lines={sameLines(ended === "taken" ? "Spot taken" : "Invite closed")}
-          cap={0.26}
-        />
+        <Poster lines={SUB_ENDED[ended]} cap={0.26} />
         <Facts items={placeFacts({ game: row }, PLACE)} />
         <Foot className="cal-foot">
           <Button variant="primary" size="big" wide onClick={close}>
@@ -240,21 +238,24 @@ function Guest({ row, now, near }: Props) {
       {asked ? (
         <Poster
           lede={
-            asked.turnEnded
-              ? "Your turn ended"
-              : `Your turn until ${clock(asked.until, timeZone)}`
+            !asked.turnEnded && (
+              <Until ask={{ ...asked, game: row }} now={now} />
+            )
           }
-          lines={asked.turnEnded ? ["Still", "open"] : ["Can you", "sub?"]}
+          lines={SUB_ASKED}
         />
       ) : (
         <Poster lede="Subbing" lines={[dayWord(startsAt, now, timeZone)]} />
+      )}
+      {asked?.turnEnded && (
+        <Climb>Your turn ended. The spot is still open.</Climb>
       )}
       <Facts
         items={[
           ...(seat ? spotFact({ ...row, spot: seat }) : []),
           ...placeFacts({ game: row }, PLACE),
           ...(asked?.turnEnded
-            ? [{ icon: Hourglass, text: `By ${clock(asked.until, timeZone)}` }]
+            ? [{ icon: Hourglass, text: subDeadline(asked, now, timeZone) }]
             : []),
           ...hereFact(row),
         ]}
