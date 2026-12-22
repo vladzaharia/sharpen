@@ -319,39 +319,3 @@ export function NumberField({
     </InputGroup>
   );
 }
-
-export function Slider({
-  label,
-  error,
-  hideLabel,
-  format = String,
-  min = 0,
-  max = 100,
-  ...input
-}: Label &
-  Omit<NativeInput, "readOnly" | "required"> & {
-    format?: (value: number) => string;
-  }) {
-  const { value, control } = useReading(
-    input,
-    String((Number(min) + Number(max)) / 2),
-  );
-  const reading = format(Number(value));
-  return (
-    <InputGroup
-      label={label}
-      error={error}
-      hideLabel={hideLabel}
-      className="ui-slider"
-      end={<span aria-hidden>{reading}</span>}
-    >
-      <input
-        type="range"
-        min={min}
-        max={max}
-        aria-valuetext={reading}
-        {...control}
-      />
-    </InputGroup>
-  );
-}

@@ -64,4 +64,4 @@ export function returnFocus(from?: HTMLElement | null) {
   target.focus({ preventScroll: true });
 }
 
-export { clearOf } from "../../packages/ui/src/tour-page-env";
+export { clearOf } from "./page-env";

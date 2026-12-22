@@ -1,4 +1,4 @@
-import { Breadcrumbs, Button, Pagination, Popover } from "@sharpen/ui";
+import { Button, Pagination, Popover } from "@sharpen/ui";
 import { useId, useState } from "react";
 
 const rounds = [
@@ -15,9 +15,6 @@ export default function SeasonGames() {
 
   return (
     <div className="stack">
-      <Breadcrumbs current={`Round ${page}`}>
-        <a href={`#${season}`}>Winter league</a>
-      </Breadcrumbs>
       <div role="status">
         {rounds[page - 1]?.map((game) => (
           <p key={game}>{game}</p>

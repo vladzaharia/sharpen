@@ -4,20 +4,6 @@ export const defaultZone = "America/Los_Angeles";
 export const minimum = "0001-01-01";
 export const maximum = "9999-12-31";
 
-export type DateRange = { start: string; end: string };
-export type DateLimits = {
-  min?: string;
-  max?: string;
-  unavailableDates?: readonly string[];
-};
-export type DateChoice =
-  | { mode?: "single"; value: string; onValueChange: (date: string) => void }
-  | {
-      mode: "range";
-      value: DateRange;
-      onValueChange: (dates: DateRange) => void;
-    };
-
 export function plainDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < minimum || value > maximum)
     return null;
@@ -63,29 +49,4 @@ export function clockIssue(date: string, time: string, timeZone = defaultZone) {
   } catch {
     return "Check the time zone.";
   }
-}
-
-export function unavailable(date: string, limits: DateLimits) {
-  return (
-    date < (limits.min ?? minimum) ||
-    date > (limits.max ?? maximum) ||
-    !!limits.unavailableDates?.includes(date)
-  );
-}
-
-export function crossesUnavailable(
-  start: string,
-  end: string,
-  dates?: readonly string[],
-) {
-  const [first, last] = start < end ? [start, end] : [end, start];
-  return !!dates?.some((day) => day >= first && day <= last);
-}
-
-export function rangeIssue({ start, end }: DateRange, limits: DateLimits) {
-  if (!start || !end) return "";
-  if (start > end) return "Choose an end on or after the start.";
-  if (crossesUnavailable(start, end, limits.unavailableDates))
-    return "These dates include a closed day.";
-  return "";
 }

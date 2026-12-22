@@ -1,6 +1,5 @@
 @layer components {
   .ui-file-input,
-  .ui-signature,
   .ui-upload-list,
   .ui-sort-list,
   .ui-upload-list > li {
@@ -56,19 +55,7 @@
   .ui-file-trigger > input[type="file"]::file-selector-button {
     display: none;
   }
-  .ui-signature > canvas {
-    display: block;
-    inline-size: 100%;
-    aspect-ratio: 3 / 1;
-    border-radius: var(--radius-control);
-    outline: 1px solid var(--line);
-    background: white;
-    cursor: crosshair;
-    touch-action: none;
-    forced-color-adjust: none;
-  }
-  .ui-file-trigger:has(input:disabled),
-  .ui-signature:disabled > canvas {
+  .ui-file-trigger:has(input:disabled) {
     opacity: 0.5;
     cursor: not-allowed;
     touch-action: auto;

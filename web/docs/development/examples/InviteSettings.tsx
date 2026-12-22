@@ -5,7 +5,6 @@ import {
   Fieldset,
   Form,
   RadioGroup,
-  Slider,
 } from "@sharpen/ui";
 import { useState } from "react";
 
@@ -57,15 +56,6 @@ export default function InviteSettings() {
           { value: "unanswered", label: "If I haven’t replied" },
           { value: "off", label: "Off" },
         ]}
-      />
-      <Slider
-        label="Before faceoff"
-        name="hours"
-        disabled={reminder === "off"}
-        defaultValue={3}
-        min={1}
-        max={12}
-        format={(value) => `${value} h`}
       />
       <div className="actions">
         <Button type="submit" variant="primary">

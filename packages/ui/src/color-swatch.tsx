@@ -1,14 +1,5 @@
 import { type ComponentProps, useId } from "react";
-import { RadioGroup } from "./choices.js";
 import { type ColorValue, formatColor, parseColor } from "./color-value.js";
-import { isColor, palette } from "./palette.js";
-
-export type ColorOption = {
-  value: string;
-  label: string;
-  color: string;
-  disabled?: boolean;
-};
 
 export function Transparency() {
   const id = useId();
@@ -48,39 +39,5 @@ export function ColorSwatch({
         <rect width="100%" height="100%" fill={fill} />
       </svg>
     </span>
-  );
-}
-
-export function ColorSwatches({
-  options,
-  layout = "grid",
-  className = "",
-  ...props
-}: Omit<ComponentProps<typeof RadioGroup>, "options" | "tiles"> & {
-  options: readonly ColorOption[];
-  layout?: "grid" | "list";
-}) {
-  return (
-    <RadioGroup
-      {...props}
-      className={`ui-color-swatches ${layout === "list" ? "ui-color-list" : ""} ${className}`}
-      options={options.map(({ color, ...choice }) => ({
-        ...choice,
-        content: (
-          <span className="ui-color-option">
-            <ColorSwatch
-              value={color}
-              aria-hidden
-              style={
-                layout === "list" && isColor(color)
-                  ? { borderColor: palette(color)["--primary-edge"] }
-                  : undefined
-              }
-            />
-            {choice.label}
-          </span>
-        ),
-      }))}
-    />
   );
 }
