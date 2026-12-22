@@ -8,6 +8,7 @@ import {
   disciplineView,
   leagueLinkConfirmed,
   recountAll,
+  recountChangedRules,
   recountRulebookTeam,
 } from "../src/team/discipline";
 import {
@@ -857,9 +858,9 @@ describe("a dismissed warning", () => {
       ),
     );
   };
-  const view = (c: Ctx) =>
+  const view = (c: Ctx, now = NOW) =>
     disciplineView(c.sql, c.manager, c.team, {
-      now: NOW,
+      now,
       zone: "America/Los_Angeles",
     });
   const state = (c: Ctx) =>
@@ -942,6 +943,91 @@ describe("a dismissed warning", () => {
         decided_by: null,
         decided_at: null,
       });
+    });
+  });
+
+  const SPEAR: Pen[] = [
+    { player: "900029", infraction: "Spearing", seconds: 300 },
+  ];
+  const version = (c: Ctx) =>
+    c.sql
+      .exec<{ version: number }>(
+        "SELECT version FROM discipline_events WHERE kind = 'major'",
+      )
+      .one().version;
+
+  it("moves the version of an open warning when the sheet is corrected", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      const seen = version(c);
+      c.apply(g, "league", SPEAR, NOW + 60);
+      expect(version(c)).toBeGreaterThan(seen);
+      expect(() =>
+        act(c, "warning-dismiss", NOW + 60, { expectedVersion: seen }),
+      ).toThrow("This warning changed. Reload and try again.");
+    });
+  });
+
+  it("opens again, as the log says, when a rule change raises the suspension", async () => {
+    await inServer((c) => {
+      open(c);
+      act(c, "warning-dismiss");
+      recountChangedRules(c.sql, NOW + 30);
+      expect(state(c)).toMatchObject({ warning: "dismissed" });
+      c.sql.exec(
+        "UPDATE rule_values SET value = '{\"games\":3}', set_by='admin' WHERE key = 'major_minimum'",
+      );
+      recountChangedRules(c.sql, NOW + 60);
+      expect(state(c)).toEqual({
+        warning: "open",
+        dismiss_reason: null,
+        decided_by: null,
+        decided_at: null,
+      });
+      expect(log(c).at(-1)).toEqual({
+        before: "dismissed",
+        after: "open",
+        actor_id: "system",
+        at: (NOW + 60) * 1000,
+      });
+    });
+  });
+
+  it("lists a dismissal only while it can be brought back", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      expect(view(c)?.dismissed).toHaveLength(1);
+      expect(view(c, NOW + 30 * DAY)?.dismissed).toEqual([]);
+      c.apply(g, "league", MINOR, NOW + 60);
+      expect(view(c)?.dismissed).toEqual([]);
+      c.apply(g, "league", FIGHT, NOW + 120);
+      expect(view(c)?.dismissed).toHaveLength(1);
+    });
+  });
+
+  it("reopens one dismissed before its facts were kept", async () => {
+    await inServer((c) => {
+      const g = open(c);
+      act(c, "warning-dismiss");
+      c.sql.exec("UPDATE discipline_events SET facts = NULL");
+      c.sql.exec(
+        `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, basis, warning, opened_at)
+         VALUES ('bad', 'major', 'b', ?, 'g1', '2030-01-05', 1, 'x', 'dismissed', 0)`,
+        c.team,
+      );
+      c.sql.exec(
+        "DELETE FROM _migrations WHERE name = 'team-0068-warning-facts'",
+      );
+      runMigrations(c.core.storage, TEAM_SCHEMA_MIGRATIONS, "team");
+      expect(
+        c.sql
+          .exec("SELECT facts FROM discipline_events WHERE id = 'bad'")
+          .one(),
+      ).toEqual({ facts: null });
+      c.sql.exec("DELETE FROM discipline_events WHERE id = 'bad'");
+      c.apply(g, "league", SPEAR, NOW + 60);
+      expect(state(c)).toMatchObject({ warning: "open" });
     });
   });
 

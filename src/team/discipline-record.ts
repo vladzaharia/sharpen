@@ -79,7 +79,7 @@ const EVENTS = `SELECT e.id, e.kind, e.person_id, p.name, e.team_id, e.game_id, 
   WHERE e.kind <> 'ineligible-forfeit' AND (e.warning IS NULL OR e.warning <> 'withdrawn')`;
 
 /** The penalties an event used, in game order. */
-function penaltiesOf(sql: Sql, basis: string): PenaltyLine[] {
+export function penaltiesOf(sql: Sql, basis: string): PenaltyLine[] {
   const ids = (JSON.parse(basis) as { penalties?: string[] }).penalties ?? [];
   return ids.flatMap((id) =>
     sql
@@ -109,13 +109,24 @@ function penaltiesOf(sql: Sql, basis: string): PenaltyLine[] {
 }
 
 /**
- * What a warning says happened: its place in the count and its penalties as the sheet has them. A dismissal holds only
- * while this is unchanged. Penalty ids are left out, so the league's copy of the same sheet changes nothing.
+ * What a warning says happened and asks: its place in the count, the suspension and its penalties as the sheet has them.
+ * A dismissal holds only while this is unchanged. Penalty ids are left out, so the league's copy of the same sheet
+ * changes nothing.
  */
-export function warningFacts(sql: Sql, ordinal: number, basis: string) {
+export function warningFacts(
+  sql: Sql,
+  warning: {
+    ordinal: number;
+    minimum: number | null;
+    openEnded: boolean;
+    basis: string;
+  },
+) {
   return JSON.stringify([
-    ordinal,
-    penaltiesOf(sql, basis)
+    warning.ordinal,
+    warning.minimum,
+    warning.openEnded,
+    penaltiesOf(sql, warning.basis)
       .map(({ period, clock, infraction, class: penalty, seconds }) =>
         JSON.stringify([period, clock, infraction, penalty, seconds]),
       )
@@ -235,8 +246,9 @@ export const openWarningRows = (sql: Sql, today: string, teamId?: string) =>
       team_id: string;
       minimum: number | null;
       open_ended: number;
+      version: number;
     }>(
-      `SELECT id, person_id, team_id, minimum, open_ended FROM discipline_events
+      `SELECT id, person_id, team_id, minimum, open_ended, version FROM discipline_events
         WHERE warning = 'open' AND kind <> 'ineligible-forfeit' AND local_date >= ? AND (? IS NULL OR team_id = ?)
         ORDER BY local_date, id`,
       windowStart(today),

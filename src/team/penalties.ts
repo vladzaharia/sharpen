@@ -565,7 +565,7 @@ type EventRow = {
   game_id: string;
   warning: string | null;
   version: number;
-  dismiss_facts: string | null;
+  facts: string | null;
 };
 
 /** Whether `today` in the game's zone is later than the game's local date plus 14 days: its warning is no longer good. */
@@ -579,6 +579,18 @@ function pastWindow(now: number, game: { local_date: string; zone: string }) {
       Temporal.PlainDate.from(game.local_date).add({ days: WARNING_DAYS }),
     ) > 0
   );
+}
+
+/** Whether a dismissed warning still asks for a suspension and is inside its 14 days, so it can be brought back. */
+export function restorableWarning(sql: Sql, id: string, now: number) {
+  const [row] = sql
+    .exec<{ local_date: string; zone: string }>(
+      `SELECT g.local_date, g.time_zone AS zone FROM discipline_events e JOIN games g ON g.id = e.game_id
+        WHERE e.id = ? AND (e.minimum IS NOT NULL OR e.open_ended = 1)`,
+      id,
+    )
+    .toArray();
+  return !!row && !pastWindow(now, row);
 }
 
 /**
@@ -624,7 +636,7 @@ export function evaluatePerson(
   const stored = new Map(
     sql
       .exec<EventRow>(
-        "SELECT id, ordinal, minimum, open_ended, league_decides, basis, local_date, team_id, game_id, warning, version, dismiss_facts FROM discipline_events WHERE person_id = ? AND kind <> 'ineligible-forfeit'",
+        "SELECT id, ordinal, minimum, open_ended, league_decides, basis, local_date, team_id, game_id, warning, version, facts FROM discipline_events WHERE person_id = ? AND kind <> 'ineligible-forfeit'",
         personId,
       )
       .toArray()
@@ -633,10 +645,16 @@ export function evaluatePerson(
   for (const event of events) {
     const row = stored.get(event.id);
     stored.delete(event.id);
+    // A rule change leaves decisions alone, except a dismissal it now asks more of.
+    const raised =
+      row?.warning === "dismissed" &&
+      (Number(event.openEnded) > row.open_ended ||
+        (event.minimum ?? 0) > (row.minimum ?? 0));
     if (
       preserveDecided &&
       row?.warning &&
-      ["dismissed", "published", "expired"].includes(row.warning)
+      ["dismissed", "published", "expired"].includes(row.warning) &&
+      !raised
     )
       continue;
     const game = rows.find((r) => r.game_id === event.gameId);
@@ -651,9 +669,21 @@ export function evaluatePerson(
         "UPDATE discipline_events SET warning = 'withdrawn', version = version + 1 WHERE id = ?",
         row.id,
       );
+    // A dismissed one asks for nothing now, so there is nothing to bring back.
+    else if (
+      row.warning === "dismissed" &&
+      (row.minimum !== null || row.open_ended === 1)
+    )
+      sql.exec(
+        "UPDATE discipline_events SET minimum = NULL, open_ended = 0, version = version + 1 WHERE id = ?",
+        row.id,
+      );
   }
   settleWarnings(sql, personId);
 }
+
+const factsOf = (sql: Sql, event: DisciplineEvent) =>
+  warningFacts(sql, { ...event, basis: JSON.stringify(event.basis) });
 
 function upsert(
   sql: Sql,
@@ -669,8 +699,8 @@ function upsert(
   const fresh = !review ? null : old ? "expired" : "open";
   if (!row) {
     sql.exec(
-      `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, open_ended, league_decides, basis, warning, opened_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO discipline_events (id, kind, person_id, team_id, game_id, local_date, ordinal, minimum, open_ended, league_decides, basis, warning, opened_at, facts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       event.id,
       event.kind,
       personId,
@@ -684,16 +714,18 @@ function upsert(
       basis,
       fresh,
       now,
+      fresh && factsOf(sql, event),
     );
     return;
   }
   // A withdrawn warning the penalties support again is open again; one no longer requiring review is withdrawn.
-  // A dismissal answers the facts the person saw: other facts for the same event are a new warning.
+  // A dismissal answers the facts the person saw: other facts for the same event are a new warning, while it is good.
   const changed =
     review &&
+    !old &&
     row.warning === "dismissed" &&
-    row.dismiss_facts !== null &&
-    row.dismiss_facts !== warningFacts(sql, event.ordinal, basis);
+    row.facts !== null &&
+    row.facts !== factsOf(sql, event);
   const warning = !review
     ? row.warning === "open"
       ? "withdrawn"
@@ -703,6 +735,11 @@ function upsert(
       : row.warning === "open" && old
         ? "expired"
         : row.warning;
+  // The facts as they stand, so a correction moves the version; a dismissal keeps the ones it answered.
+  const facts =
+    warning === null || (warning === "dismissed" && row.facts !== null)
+      ? row.facts
+      : factsOf(sql, event);
   const same =
     row.ordinal === event.ordinal &&
     row.minimum === event.minimum &&
@@ -712,18 +749,26 @@ function upsert(
     row.local_date === event.localDate &&
     row.team_id === event.teamId &&
     row.game_id === event.gameId &&
-    row.warning === warning;
+    row.warning === warning &&
+    row.facts === facts;
   if (same) return;
   if (changed) {
     sql.exec(
-      "UPDATE discipline_events SET dismiss_reason = NULL, dismiss_facts = NULL, decided_by = NULL, decided_at = NULL WHERE id = ?",
+      "UPDATE discipline_events SET dismiss_reason = NULL, decided_by = NULL, decided_at = NULL WHERE id = ?",
       event.id,
+    );
+    sql.exec(
+      "INSERT INTO team_audit (team_id, person_id, subject, before, after, actor_id, at) VALUES (?, ?, ?, 'dismissed', 'open', 'system', ?)",
+      event.teamId,
+      personId,
+      `discipline-warning:${event.id}`,
+      now * 1000,
     );
     reopenWarningAlert(sql, event.id);
   }
   sql.exec(
     `UPDATE discipline_events SET ordinal = ?, minimum = ?, open_ended = ?, league_decides = ?, basis = ?, local_date = ?, team_id = ?, game_id = ?,
-       warning = ?, opened_at = CASE WHEN ? = 'open' AND warning IS NOT 'open' THEN ? ELSE opened_at END, version = version + 1 WHERE id = ?`,
+       warning = ?, facts = ?, opened_at = CASE WHEN ? = 'open' AND warning IS NOT 'open' THEN ? ELSE opened_at END, version = version + 1 WHERE id = ?`,
     event.ordinal,
     event.minimum,
     event.openEnded ? 1 : 0,
@@ -733,6 +778,7 @@ function upsert(
     event.teamId,
     event.gameId,
     warning,
+    facts,
     warning,
     now,
     event.id,

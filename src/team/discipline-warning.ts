@@ -85,9 +85,9 @@ function dismiss(
 ) {
   const sql = core.storage.sql;
   sql.exec(
-    "UPDATE discipline_events SET warning = 'dismissed', dismiss_reason = ?, dismiss_facts = ?, decided_by = ?, decided_at = ?, version = version + 1 WHERE id = ?",
+    "UPDATE discipline_events SET warning = 'dismissed', dismiss_reason = ?, facts = ?, decided_by = ?, decided_at = ?, version = version + 1 WHERE id = ?",
     reason,
-    warningFacts(sql, warning.ordinal, warning.basis),
+    warningFacts(sql, { ...warning, openEnded: warning.open_ended === 1 }),
     ctx.who.actorId,
     ctx.now,
     warning.id,
@@ -135,7 +135,7 @@ export function applyWarningAction(
     dismiss(core, ctx, warning, reason);
   } else {
     sql.exec(
-      "UPDATE discipline_events SET warning = 'open', dismiss_reason = NULL, dismiss_facts = NULL, decided_by = NULL, decided_at = NULL, version = version + 1 WHERE id = ?",
+      "UPDATE discipline_events SET warning = 'open', dismiss_reason = NULL, decided_by = NULL, decided_at = NULL, version = version + 1 WHERE id = ?",
       warning.id,
     );
     // The league may have ruled, the sheet changed or the 14 days passed since it was dismissed.

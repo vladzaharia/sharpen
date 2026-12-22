@@ -34,7 +34,18 @@ const rival = person(4, [otherRole, captainRole]);
 const mate = person(5, [teamRole]);
 const alternate = person(6, [teamRole, alternateRole]);
 const outsider = person(7, []);
-const everyone = [captain, player, boss, rival, mate, alternate, outsider];
+// The server's owner: an administrator with no manager role.
+const owner = { ...person(8, []), id: "100000000000000099" };
+const everyone = [
+  captain,
+  player,
+  boss,
+  rival,
+  mate,
+  alternate,
+  outsider,
+  owner,
+];
 const roster = new Map(everyone.map((who) => [who.id, who]));
 
 async function server() {
@@ -462,6 +473,11 @@ describe("discipline through the routes", () => {
       `Likely suspension brought back for ${player.name}`,
       `Likely suspension dismissed for ${player.name}`,
     ]);
+    const again = await post(owner, {
+      ...dismiss,
+      expectedVersion: (await read()).warnings[0]?.version,
+    });
+    expect(again.status).toBe(200);
   });
 
   it("puts a person's own record on their profile and on nobody else's", async () => {

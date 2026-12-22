@@ -17,6 +17,7 @@ import {
   initSweaterColors,
 } from "./coaching/storage";
 import { initStudies, refreshScrimmageReviews } from "./coaching/study-store";
+import { warningFacts } from "./discipline-record";
 import { LEAGUE_SOURCE_IDS } from "./league/sources";
 import {
   KHL_LEAGUE_REF,
@@ -2040,15 +2041,32 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   { name: "team-0067-usage-credits", run: initCredits },
   {
-    name: "team-0068-warning-dismiss-facts",
+    name: "team-0068-warning-facts",
     run(sql) {
       if (
         !sql
           .exec<{ name: string }>("PRAGMA table_info(discipline_events)")
           .toArray()
-          .some((column) => column.name === "dismiss_facts")
+          .some((column) => column.name === "facts")
       )
-        sql.exec("ALTER TABLE discipline_events ADD COLUMN dismiss_facts TEXT");
+        sql.exec("ALTER TABLE discipline_events ADD COLUMN facts TEXT");
+      // Warnings from before this have what they say now, so a later change is seen.
+      for (const row of sql
+        .exec<{
+          id: string;
+          ordinal: number;
+          minimum: number | null;
+          open_ended: number;
+          basis: string;
+        }>(
+          "SELECT id, ordinal, minimum, open_ended, basis FROM discipline_events WHERE warning IS NOT NULL AND facts IS NULL AND json_valid(basis)",
+        )
+        .toArray())
+        sql.exec(
+          "UPDATE discipline_events SET facts = ? WHERE id = ?",
+          warningFacts(sql, { ...row, openEnded: row.open_ended === 1 }),
+          row.id,
+        );
     },
   },
 ];
