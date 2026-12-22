@@ -1231,6 +1231,11 @@
   .auth-panel {
     view-transition-class: auth-panel;
   }
+  /* The mark does not come and go with the words: it stays on the cloth and moves to its place. */
+  .auth-emblem:has(.twill-mark) {
+    view-transition-name: auth-mark;
+    view-transition-class: auth-mark;
+  }
   [data-step="signin"] .auth-poster {
     view-transition-name: auth-signin;
   }
@@ -1272,23 +1277,36 @@
     pointer-events: none;
   }
   :root:has(.auth)::view-transition-old(root),
+  ::view-transition-old(.auth-mark),
   ::view-transition-old(.auth-words),
   ::view-transition-old(.auth-panel) {
     display: none;
   }
   :root:has(.auth)::view-transition-new(root),
+  ::view-transition-new(.auth-mark),
   ::view-transition-new(.auth-words),
   ::view-transition-new(.auth-panel),
   ::view-transition-group(.auth-words),
   ::view-transition-group(.auth-panel) {
     animation: none;
   }
+  ::view-transition-group(.auth-mark) {
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ::view-transition-old(.auth-mark):only-child {
+    display: block;
+    animation: auth-drop 180ms cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  ::view-transition-new(.auth-mark):only-child {
+    animation: auth-hop 420ms linear 200ms both;
+  }
   ::view-transition-old(.auth-words):only-child {
     display: block;
     animation: auth-leave 340ms cubic-bezier(0.5, 0, 0.9, 0.6) both;
   }
   ::view-transition-new(.auth-words):only-child {
-    animation: auth-hop 440ms linear 60ms both;
+    animation: auth-hop 420ms linear 200ms both;
   }
   ::view-transition-new(.auth-panel):only-child {
     animation: auth-rise 260ms var(--ease) 60ms both;
@@ -1298,9 +1316,16 @@
       translate: 100vw 0;
     }
   }
+  @keyframes auth-drop {
+    to {
+      translate: 0 40px;
+      rotate: 9deg;
+      opacity: 0;
+    }
+  }
   @keyframes auth-hop {
     0% {
-      translate: 90px 0;
+      translate: 0 90px;
       opacity: 0;
       animation-timing-function: var(--ease);
     }
@@ -1308,10 +1333,10 @@
       opacity: 1;
     }
     60% {
-      translate: -9px 0;
+      translate: 0 -9px;
     }
     82% {
-      translate: 2px 0;
+      translate: 0 2px;
     }
   }
   @keyframes auth-rise {
