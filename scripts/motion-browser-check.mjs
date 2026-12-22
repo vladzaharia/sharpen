@@ -324,24 +324,3 @@ export async function checkGoalieSave(page, reduce) {
   assert.equal(await net.getAttribute("data-cover"), "");
   assert.equal(await player.isVisible(), false);
 }
-
-// A replay builds a new clock at each cut. Hold it in the same browser
-// task as the cut so a slow round trip cannot skip the lights or puck drop.
-// Keep playState intact so that the visibility check still has to pass.
-async function holdRinkReplay(button, picture) {
-  await button.evaluate(
-    (replay, scene) => {
-      const cuts = new MutationObserver(() => {
-        if (scene.dataset.stage === "goal") return cuts.disconnect();
-        for (const clock of scene.getAnimations({ subtree: true }))
-          clock.playbackRate = 0;
-      });
-      replay.addEventListener(
-        "click",
-        () => cuts.observe(scene, { attributeFilter: ["data-stage"] }),
-        { capture: true, once: true },
-      );
-    },
-    await picture.elementHandle(),
-  );
-}
