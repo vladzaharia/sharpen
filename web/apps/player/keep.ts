@@ -80,17 +80,18 @@ const gameRow = (row: PlayerGameRow): PlayerGameRow => ({
   ]),
   ...(row.room && { room: room(row.room) }),
   ...(row.guest && { guest: guest(row.guest) }),
-  mine:
-    row.mine &&
-    pick(row.mine, [
+  mine: row.mine && {
+    ...pick(row.mine, [
       "status",
       "late",
-      "runningLate",
       "leavesEarly",
       "note",
       "away",
       "version",
     ]),
+    runningLate:
+      row.mine.runningLate && pick(row.mine.runningLate, ["at", "minutes"]),
+  },
   waitlist: row.waitlist && pick(row.waitlist, ["place", "seat"]),
   clashWith:
     row.clashWith && pick(row.clashWith, ["id", "name", "startsAt", "out"]),

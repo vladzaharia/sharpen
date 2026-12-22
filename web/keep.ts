@@ -57,11 +57,20 @@ const profileFields = (data: ProfileContext) => {
       "gameday",
       "player",
       "guildId",
-      "hollows",
     ]),
+    hollows: data.hollows.map((hollow) => ({
+      ...pick(hollow, ["id", "label", "kind"]),
+      guide: pick(hollow.guide, [
+        "position",
+        "bite",
+        "glide",
+        "summary",
+        "source",
+      ]),
+    })),
     clock: keptClock(data.serverClock),
     server: data.server && server(data.server),
-    teams: (data.teams ?? []).map(team),
+    teams: data.teams.map(team),
     profile: {
       ...pick(profile, [
         "discord_id",
@@ -80,7 +89,7 @@ const profileFields = (data: ProfileContext) => {
         "team_override",
       ]),
       team: profile.team && team(profile.team),
-      reservations: (profile.reservations ?? []).map((row) =>
+      reservations: profile.reservations.map((row) =>
         pick(row, [
           "session_id",
           "description",
@@ -98,7 +107,7 @@ const profileFields = (data: ProfileContext) => {
           "hollow_change",
         ]),
       ),
-      history: (profile.history ?? []).map((row) =>
+      history: profile.history.map((row) =>
         pick(row, [
           "id",
           "session_id",
@@ -109,7 +118,7 @@ const profileFields = (data: ProfileContext) => {
           "passes_per_blade",
         ]),
       ),
-      used_hollows: (profile.used_hollows ?? []).map((row) =>
+      used_hollows: profile.used_hollows.map((row) =>
         pick(row, ["hollow_id", "completed", "last_used"]),
       ),
     },

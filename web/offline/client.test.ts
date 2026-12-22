@@ -202,7 +202,7 @@ async function open(tab = phone.tab(), guild = ICE) {
     close: () => stops.forEach((stop) => void stop()),
   };
 }
-const drawn = (observer: QueryObserver<never> | QueryObserver<unknown>) =>
+const drawn = (observer: Pick<QueryObserver, "getCurrentResult">) =>
   observer.getCurrentResult();
 const spot = (app: Awaited<ReturnType<typeof open>>) =>
   app.home.getCurrentResult().data?.stream[0]?.game.spot;
