@@ -441,7 +441,7 @@ export function saveEvidence(
     const id = crypto.randomUUID();
     const visible = new Set<number>();
     sql.exec(
-      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires,source_only) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO hone_clips(id,job,source,angle,start,end,at,score,expires,source_only,stills) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       b.job,
       c.id,
@@ -452,6 +452,7 @@ export function saveEvidence(
       c.score,
       now + 30 * 86400,
       Number(c.sourceOnly === true),
+      c.stills ? JSON.stringify(c.stills) : null,
     );
     for (const read of accepted) {
       const own = b.side === read.side;

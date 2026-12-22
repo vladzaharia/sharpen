@@ -26,6 +26,8 @@ import { validColor } from "./replay-print";
 import type { ReplayPuckPath } from "./replay-puck";
 import {
   clearFilm,
+  clipStillBytes,
+  copyStills,
   DeliveryError,
   delivery,
   forStorage,
@@ -35,9 +37,10 @@ import {
   startTransfer,
   type Transfer,
   transferParts,
+  validStills,
 } from "./replay-transfer";
 import { archivePrefix } from "./replays";
-import { cachePath, clipPath, type Runtime } from "./resources";
+import { cachePath, clipPath, type Runtime, stillsPath } from "./resources";
 import { checkedScreening } from "./screening";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 
@@ -59,6 +62,7 @@ type Complete = Debits & {
   cache: boolean;
   cachedClips?: number;
   replay?: ReplayManifest;
+  stills?: unknown;
 };
 type Status =
   | { state: "empty"; protocol?: number }
@@ -81,6 +85,9 @@ type Run = {
   staged: number;
   received: number;
   stored: string[];
+  // Clips whose stills were written, and whether to stop trying for them.
+  pictured?: string[];
+  unpictured?: boolean;
   replay?: Transfer;
   master?: Transfer;
   deliveryRetries?: number;
@@ -304,8 +311,11 @@ export class HoneRunner extends DurableObject<Env> {
       const staged = new Set(run.stored);
       for (const source of reply.discard) {
         if (!jobKey(source)) continue;
-        const key = clipPath(j.guildId, j.teamId, j.id, source);
-        if (staged.has(key)) paths.push(key);
+        for (const key of [
+          clipPath(j.guildId, j.teamId, j.id, source),
+          stillsPath(j.guildId, j.teamId, j.id, source),
+        ])
+          if (staged.has(key)) paths.push(key);
       }
     }
     if (run.job && (run.master || run.replay)) {
@@ -327,6 +337,8 @@ export class HoneRunner extends DurableObject<Env> {
       const keep = new Set(keysForReplay(prefix, kept));
       if (reply.state !== "complete") {
         keep.delete(`${prefix}highlights.json`);
+        keep.delete(`${prefix}stills.json`);
+        keep.delete(`${prefix}stills.bin`);
         keep.delete(`${prefix}puck.json`);
       }
       // Index last, and retain the base movie only when Workshop has a receipt.
@@ -351,13 +363,16 @@ export class HoneRunner extends DurableObject<Env> {
     const fetch = (path: string, init: RequestInit = {}) => {
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${run.token}`);
+      const deadline = AbortSignal.timeout(
+        Math.max(1, (run.deadline ?? 0) - Date.now()),
+      );
       return port.fetch(`http://hone.internal${path}`, {
         ...init,
         headers,
         redirect: "error",
-        signal: AbortSignal.timeout(
-          Math.max(1, (run.deadline ?? 0) - Date.now()),
-        ),
+        signal: init.signal
+          ? AbortSignal.any([deadline, init.signal])
+          : deadline,
       });
     };
     const status = await fetch("/status").catch(() => null);
@@ -605,8 +620,10 @@ export class HoneRunner extends DurableObject<Env> {
         result.anthropicMicros === undefined,
     );
     expectVideo(
-      new TextEncoder().encode(JSON.stringify(result)).byteLength <=
-        maxReceiptBytes,
+      // Stills are checked on their own and can never fail a review.
+      new TextEncoder().encode(
+        JSON.stringify(result, (k, v) => (k === "stills" ? undefined : v)),
+      ).byteLength <= maxReceiptBytes,
     );
     expectVideo(
       Array.isArray(result.clips) &&
@@ -715,6 +732,31 @@ export class HoneRunner extends DurableObject<Env> {
         64 * 1024 ** 2,
         "video/mp4",
       );
+      const pictures: unknown = c.stills;
+      if (pictures !== undefined && !run.unpictured) {
+        const key = stillsPath(job.guildId, job.teamId, job.id, c.id);
+        if (!run.stored.includes(key)) {
+          run.stored.push(key);
+          this.ctx.storage.kv.put("run", run);
+        }
+        try {
+          if (
+            (await copyStills(
+              this.env.HONE_FILM,
+              fetch,
+              `/stills/${c.id}`,
+              key,
+              clipStillBytes,
+              (bytes) => validStills(pictures, bytes, c.start, c.end, 24),
+            )) &&
+            !run.pictured?.includes(c.id)
+          )
+            run.pictured = [...(run.pictured ?? []), c.id];
+        } catch {
+          // One slow answer is all a review ever waits for.
+          run.unpictured = true;
+        }
+      }
       run.received++;
     }
     if (run.received < keep.clips.length) return this.next(run, 1);
@@ -753,6 +795,7 @@ export class HoneRunner extends DurableObject<Env> {
             ? result.highlights
             : undefined,
           result.puckPaths,
+          run.unpictured ? undefined : result.stills,
         ))
       )
         return this.next(run, 1);
@@ -779,7 +822,10 @@ export class HoneRunner extends DurableObject<Env> {
       ...(replay?.iceConflicts && { iceConflicts: replay.iceConflicts }),
       result: {
         coverage: result.coverage,
-        clips: result.clips,
+        clips: result.clips.map((clip) => {
+          const { stills, ...rest } = clip;
+          return run.pictured?.includes(clip.id) ? clip : rest;
+        }),
         reviewed: result.reviewed,
         ...(result.verificationMicros !== undefined && {
           verificationMicros: result.verificationMicros,
