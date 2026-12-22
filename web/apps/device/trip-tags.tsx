@@ -45,7 +45,7 @@ export function Tags({
         </Link>
       }
     >
-      <div className="device-settings__tags">
+      <div className="device-trip-settings__tags">
         <Slab
           label="Tag"
           value={kind}

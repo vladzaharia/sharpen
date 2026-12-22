@@ -72,7 +72,7 @@ export function Choices({
     >
       <form
         id={form}
-        className="device-settings__choices"
+        className="device-trip-settings__choices"
         aria-label="Calendar choices"
         onSubmit={(event) => {
           event.preventDefault();
@@ -163,10 +163,12 @@ function Blocks({
     (p) => p.kind === "busy" && p.end > agenda.at,
   );
   if (!blocks.length)
-    return <p className="device-settings__none">No upcoming busy blocks.</p>;
+    return (
+      <p className="device-trip-settings__none">No upcoming busy blocks.</p>
+    );
   return (
     <>
-      <dl className="device-settings__blocks" aria-label="Busy blocks">
+      <dl className="device-trip-settings__blocks" aria-label="Busy blocks">
         {(all ? blocks : blocks.slice(0, 2)).map((p) => (
           <div key={p.id}>
             <dt>{dateLabel(p)}</dt>

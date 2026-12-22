@@ -1,21 +1,43 @@
 import { Footprints, IceSkate, TrafficCone } from "lucide-react";
 import type { ReactNode } from "react";
 import { ListRow, RowList } from "../../../packages/ui/src";
+import type { Paint } from "../../../packages/ui/src/paint";
 import type { Agenda, Plan } from "../../../src/mobile/model";
 import { Task } from "../../shell/side";
 import { Button } from "../../ui";
-import { weekday } from "../player/next/words";
-import { ROW } from "../player/rows";
+import type { PlayerGameRow } from "../player/api";
+import { crestOf } from "../player/next/parts";
+import { weekday } from "../player/shared";
 import { type Feature, widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
-import { Refusal } from "./setting-row";
+import { Refusal, SWITCHES } from "./setting-row";
+import { useTripGame } from "./trip-game";
 import { PlanSign } from "./trip-list";
 import { short } from "./trip-words";
 
+const PAINT: Record<string, Paint> = {
+  widgetSchedule: "snow",
+  widgetTraining: "steel",
+};
+
 /** What each one looks like on the home screen, with the reader's own next trip in it. */
-function Look({ of, plan }: { of: Feature; plan?: Plan }) {
-  const sign = plan ? <PlanSign plan={plan} /> : <Footprints aria-hidden />;
+function Look({
+  of,
+  plan,
+  row,
+}: {
+  of: Feature;
+  plan?: Plan;
+  row?: PlayerGameRow;
+}) {
+  const sign = row ? (
+    crestOf(row)
+  ) : plan ? (
+    <PlanSign plan={plan} />
+  ) : (
+    <Footprints aria-hidden />
+  );
   const face: [string, ReactNode, ReactNode] =
     of === "widget"
       ? [
@@ -37,10 +59,15 @@ function Look({ of, plan }: { of: Feature; plan?: Plan }) {
           ? ["My kit", null, <IceSkate key="kit" aria-hidden />]
           : ["My plan", null, <TrafficCone key="plan" aria-hidden />];
   return (
-    <span className="device-settings__look" data-of={of} aria-hidden="true">
+    <span
+      className="device-trip-settings__look"
+      data-of={of}
+      data-paint={PAINT[of] ?? "accent"}
+      aria-hidden="true"
+    >
       <small>{face[0]}</small>
       <b>{face[1]}</b>
-      {face[2]}
+      <i data-paint="black">{face[2]}</i>
     </span>
   );
 }
@@ -62,14 +89,15 @@ export function Widgets({
   close: () => void;
 }) {
   const { pending, failedAction, problem, run } = command;
+  const { row } = useTripGame(plan, agenda);
   return (
     <Task title="Widgets" onClose={close} busy={!!pending}>
-      <div className="device-settings__widgets">
-        <RowList label="Widgets" cells={ROW}>
+      <div className="device-trip-settings__widgets">
+        <RowList label="Widgets" cells={SWITCHES}>
           {widgetChoices(agenda.app, supports).map(({ value, label }) => (
             <ListRow
               key={value}
-              lead={<Look of={value} plan={plan} />}
+              lead={<Look of={value} plan={plan} row={row} />}
               name={label}
               meta={
                 failedAction === value && problem ? (

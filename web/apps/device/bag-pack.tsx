@@ -60,7 +60,7 @@ function toss(slat: Element | null, pull: Element | null, delay: number) {
   // Out of sight there is nothing to fly to.
   if (to.top > innerHeight || to.bottom < 0) return;
   const copy = sign.cloneNode(true) as SVGElement;
-  copy.setAttribute("class", "device-bag-toss");
+  copy.setAttribute("class", "device-bag__toss");
   copy.style.cssText = `inset:${from.top}px auto auto ${from.left}px;width:${from.width}px;height:${from.height}px;color:${getComputedStyle(pull).getPropertyValue("--ink")}`;
   document.body.appendChild(copy);
   const x = to.left + to.width / 2 - from.left - from.width / 2;
@@ -89,7 +89,7 @@ export function Slats({
   moment,
 }: {
   bag: Bag;
-  pull: RefObject<HTMLSpanElement | null>;
+  pull: RefObject<HTMLElement | null>;
   pack: (items: BagItem[], on: boolean) => void;
   moment?: Moment;
 }) {
@@ -135,8 +135,8 @@ export function Slats({
       >
         <i />
         <i />
-        <span ref={pull}>
-          <b />
+        <span>
+          <b ref={pull} />
           <b />
         </span>
       </div>
@@ -147,7 +147,7 @@ type Moment = { ids: string[]; on: boolean };
 
 /** Ticking: the thing flies, the zip runs, and the last one closes the bag. */
 export function usePack(bag: Bag) {
-  const pull = useRef<HTMLSpanElement>(null);
+  const pull = useRef<HTMLElement>(null);
   const [moment, setMoment] = useState<Moment>();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);

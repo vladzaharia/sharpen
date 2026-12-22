@@ -11,10 +11,9 @@ import {
 import type { Plan } from "../../../src/mobile/model";
 import { Button } from "../../ui";
 import { dayInWords } from "../player/next/words";
-import { ROW } from "../player/rows";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
-import { Refusal } from "./setting-row";
+import { Refusal, SWITCHES } from "./setting-row";
 import { clock, wakeAt } from "./timeline";
 import { PlanSign, planName } from "./trip-list";
 
@@ -76,7 +75,7 @@ export function Alarms({
   };
   return (
     <Group name={real ? "Alarms" : "Wake reminders"}>
-      <RowList label={real ? "Alarms" : "Wake reminders"} cells={ROW}>
+      <RowList label={real ? "Alarms" : "Wake reminders"} cells={SWITCHES}>
         {wakes.map((wake) => {
           const { id, plan, on } = wake;
           const mine = asked?.id === id;
@@ -111,7 +110,7 @@ export function Alarms({
         })}
       </RowList>
       {supports("clock") && set.length > 0 && (
-        <div className="device-settings__more">
+        <div className="device-trip-settings__more">
           <Button disabled={blocked} onClick={() => void run("clock", {})}>
             <ExternalLink aria-hidden /> Open Clock
           </Button>

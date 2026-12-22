@@ -29,7 +29,7 @@
     justify-items: center;
     gap: 6px;
     min-width: 0;
-    min-height: 78px;
+    min-height: 74px;
     padding: 4px 10px;
     border: 0;
     background: none;
@@ -55,14 +55,15 @@
     position: absolute;
     z-index: -1;
     inset: 0 5px;
-    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    background: var(--ink);
     content: "";
+    opacity: 0.09;
     transform: skewX(var(--slant));
-    transition: background 140ms ease-out var(--wait, 0ms);
+    transition: opacity 140ms ease-out var(--wait, 0ms);
   }
   @media (hover: hover) {
     .device-bag__slats > button:hover::before {
-      background: color-mix(in srgb, var(--ink) 17%, transparent);
+      opacity: 0.17;
     }
   }
   .device-bag__slats > button:active {
@@ -73,7 +74,7 @@
     color: var(--block);
   }
   .device-bag__slats > button[aria-pressed="true"]::before {
-    background: var(--ink);
+    opacity: 1;
   }
   .device-bag__slats > button:focus-visible {
     outline: 3px solid var(--focus);
@@ -98,6 +99,11 @@
   .device-bag__slats > button[aria-pressed="true"] .device-bag__tick {
     scale: 1;
   }
+  /* A light theme's accent is dark: on the black slats the mark goes white. */
+  .device-bag__slats .device-bag__tick:where([data-scheme="light"] *),
+  .device-bag__zip[data-shut] > span:where([data-scheme="light"] *) {
+    color: var(--block);
+  }
   .device-bag__slats[data-many] > button {
     min-height: 57px;
     gap: 3px;
@@ -109,14 +115,14 @@
 
   /* The zip lies across the block and closes behind its pull. */
   .device-bag__zip {
-    --tall: 62px;
+    --tall: 56px;
     --teeth: 24px;
     --pull: 18px;
     position: relative;
     height: var(--tall);
     margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1) 0
       calc(var(--pad) * -1);
-    background: #000;
+    background: var(--ink);
     overflow: clip;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
@@ -126,14 +132,23 @@
     inset: var(--teeth) 0 auto;
     height: 14px;
     background:
-      repeating-linear-gradient(90deg, #cdd7dd 0 5px, transparent 5px 11px) 0 0
-      / 100% 7px no-repeat,
-      repeating-linear-gradient(90deg, #cdd7dd 0 5px, transparent 5px 11px)
+      repeating-linear-gradient(
+        to right,
+        var(--block) 0 5px,
+        transparent 5px 11px
+      )
+      0 0 / 100% 7px no-repeat,
+      repeating-linear-gradient(
+        to right,
+        var(--block) 0 5px,
+        transparent 5px 11px
+      )
       5.5px 100% / 100% 7px no-repeat;
   }
   .device-bag__zip > i:nth-child(2) {
     position: absolute;
-    inset: 0 0 0 calc(var(--at) * 100%);
+    inset: 0;
+    translate: calc(var(--at) * 100%);
     background: var(--block);
     clip-path: polygon(
       0 50%,
@@ -145,15 +160,16 @@
   }
   .device-bag__zip > span {
     position: absolute;
-    top: var(--pull);
-    left: calc(var(--at) * (100% - 58px) + 4px);
+    inset: var(--pull) 54px auto 4px;
+    translate: calc(var(--at) * 100%);
+    transform-origin: 24px 50%;
     display: flex;
     align-items: center;
     height: 26px;
     color: var(--accent);
   }
   .device-bag__zip > :is(i:nth-child(2), span) {
-    transition: left var(--run, 380ms) var(--spring-settle, ease-out)
+    transition: translate var(--run, 380ms) var(--spring-settle, ease-out)
       var(--land, 0ms);
   }
   .device-bag__zip b {
@@ -191,14 +207,14 @@
   }
   @keyframes device-bag-slam {
     20% {
-      color: #fff;
+      color: var(--snow);
       scale: 1.5;
     }
     60% {
       scale: 0.92;
     }
   }
-  .device-bag-toss {
+  .device-bag__toss {
     position: fixed;
     z-index: 60;
     pointer-events: none;
@@ -269,14 +285,18 @@
       min-height: 80px;
     }
     .device-bag__zip {
-      --tall: 62px;
+      --tall: 56px;
       --teeth: 24px;
       --pull: 18px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
     .device-bag *,
-    .device-bag__zip {
+    .device-bag__slats > button,
+    .device-bag__slats > button::before,
+    .device-bag__zip[data-just],
+    .device-bag__zip[data-just] > span,
+    .device-bag__zip > :is(i:nth-child(2), span) {
       animation: none;
       transition: none;
     }

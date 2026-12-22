@@ -4,9 +4,12 @@ import { ListRow, Switch } from "../../../packages/ui/src";
 import type { Feature } from "./bridge";
 import type { useCommand } from "./phone";
 
+/** A list of things to switch: the switch stands at the end of the row. */
+export const SWITCHES = { lead: true, action: true };
+
 /** What the phone answered when it said no, under the thing that was pressed. */
 export const Refusal = ({ children }: { children: ReactNode }) => (
-  <span className="device-settings__no" role="alert">
+  <span className="device-trip-settings__no" role="alert">
     <CircleAlert aria-hidden /> {children}
   </span>
 );

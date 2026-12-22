@@ -473,20 +473,4 @@
   .trip-tag .trip-actions {
     inline-size: 100%;
   }
-  .trip-kit {
-    inline-size: min(100%, 36rem);
-    margin-inline: auto;
-  }
-  .trip-checklist {
-    gap: 0;
-  }
-  .trip-checklist .ui-progress {
-    margin-block: var(--space-sm);
-  }
-  .trip-checklist .ui-binary + .ui-binary {
-    border-block-start: 1px solid var(--line);
-  }
-  .trip-checklist .ui-binary:has(:checked) label {
-    color: var(--muted);
-  }
 }

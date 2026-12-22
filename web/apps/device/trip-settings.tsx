@@ -32,7 +32,7 @@ import { ROW } from "../player/rows";
 import { widgetChoices } from "./bridge";
 import type { Phone } from "./context";
 import type { useCommand } from "./phone";
-import { SettingRow } from "./setting-row";
+import { SettingRow, SWITCHES } from "./setting-row";
 import { planLabel } from "./timeline";
 import tripStyles from "./trip.css?url";
 import { Alarms } from "./trip-alarms";
@@ -110,15 +110,19 @@ export function TripSettings({
     <Place bare id="trip-settings" title="Trip settings" paint="steel">
       <link rel="stylesheet" href={tripStyles} precedence="trip" />
       <link rel="stylesheet" href={styles} precedence="trip" />
-      <div className="device-settings">
+      <div
+        className="device-trip-settings"
+        data-head="ground"
+        data-volume="calm"
+      >
         <button
           type="button"
-          className="device-settings__back"
+          className="device-trip-settings__back"
           onClick={() => open()}
         >
           <ArrowLeft aria-hidden /> Trip
         </button>
-        <p className="device-settings__title" aria-hidden="true">
+        <p className="device-trip-settings__title" aria-hidden="true">
           Trip settings
         </p>
         {trouble}
@@ -137,7 +141,7 @@ export function TripSettings({
         <Alarms phone={phone} options={options} now={now} {...row} />
         {(supports("alerts") || supports("reminders")) && (
           <Group name="Alerts">
-            <RowList label="Alerts" cells={ROW}>
+            <RowList label="Alerts" cells={SWITCHES}>
               {supports("alerts") && (
                 <SettingRow
                   {...row}
@@ -166,7 +170,7 @@ export function TripSettings({
           <Group name="Calendar">
             {calendar && (
               <>
-                <RowList label="Calendar" cells={ROW}>
+                <RowList label="Calendar" cells={SWITCHES}>
                   <SettingRow
                     {...row}
                     action="calendar"
@@ -190,7 +194,7 @@ export function TripSettings({
             )}
             {conflicts && (
               <>
-                <RowList label="Private calendar" cells={ROW}>
+                <RowList label="Private calendar" cells={SWITCHES}>
                   <SettingRow
                     {...row}
                     action="conflicts"
@@ -203,7 +207,7 @@ export function TripSettings({
                 </RowList>
                 <Reveal when={settings.check}>
                   <div
-                    className="device-settings__clash"
+                    className="device-trip-settings__clash"
                     data-busy={clash ? "" : undefined}
                   >
                     <div role="status">
@@ -228,28 +232,32 @@ export function TripSettings({
           </Group>
         )}
         <Group name={phone.native ? "On this phone" : "At the rink"}>
-          <RowList label="On this phone" cells={ROW}>
-            {supports("background") && (
-              <SettingRow
-                {...row}
-                action="background"
-                sign={<RefreshCw aria-hidden />}
-                name="Update in the background"
-                meta="Sends trip minutes and calendar choices to Sharpen"
-                on={!!status?.background}
-                change={(enabled) => void run("background", { enabled })}
-              />
-            )}
-            {supports("search") && (
-              <SettingRow
-                {...row}
-                action="search"
-                sign={<Search aria-hidden />}
-                name="Find rinks and rules in phone search"
-                on={!!status?.search}
-                change={(enabled) => void run("search", { enabled })}
-              />
-            )}
+          {(supports("background") || supports("search")) && (
+            <RowList label="On this phone" cells={SWITCHES}>
+              {supports("background") && (
+                <SettingRow
+                  {...row}
+                  action="background"
+                  sign={<RefreshCw aria-hidden />}
+                  name="Update in the background"
+                  meta="Sends trip minutes and calendar choices to Sharpen"
+                  on={!!status?.background}
+                  change={(enabled) => void run("background", { enabled })}
+                />
+              )}
+              {supports("search") && (
+                <SettingRow
+                  {...row}
+                  action="search"
+                  sign={<Search aria-hidden />}
+                  name="Find rinks and rules in phone search"
+                  on={!!status?.search}
+                  change={(enabled) => void run("search", { enabled })}
+                />
+              )}
+            </RowList>
+          )}
+          <RowList label="More" cells={ROW}>
             {widgets.length > 0 && (
               <ListRow
                 lead={<LayoutGrid aria-hidden />}

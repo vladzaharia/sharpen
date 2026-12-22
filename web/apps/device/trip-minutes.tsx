@@ -77,7 +77,7 @@ export function TravelTimes({
       }}
     >
       {hours.length > 0 && (
-        <dl className="device-settings__hours" aria-live="polite">
+        <dl className="device-trip-settings__hours" aria-live="polite">
           {hours.map(({ name, was, now }) => (
             <div key={name} data-new={was ? "" : undefined}>
               <dt>{name}</dt>
@@ -88,8 +88,8 @@ export function TravelTimes({
           ))}
         </dl>
       )}
-      <h2 className="device-settings__head">Travel times</h2>
-      <div className="device-settings__times">
+      <h2 className="device-trip-settings__head">Travel times</h2>
+      <div className="device-trip-settings__times">
         {NAMES.map(([name, label]) => (
           <Minutes
             key={name}
@@ -143,7 +143,7 @@ function Minutes({
     );
   };
   return (
-    <fieldset className="device-settings__minutes">
+    <fieldset className="device-trip-settings__minutes">
       <legend className="sr-only">{label}</legend>
       <span aria-hidden="true">{label}</span>
       {step(-5)}

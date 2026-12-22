@@ -1,18 +1,26 @@
 @layer screens {
-  .device-settings {
+  .device-trip-settings {
     display: grid;
     align-content: start;
-    gap: 26px;
+    box-sizing: border-box;
     min-width: 0;
-    padding: 6px var(--pad-r, 16px) 32px var(--pad, 16px);
+    min-height: calc(100svh - var(--nav) - var(--safe-bottom));
+    background: var(--ground);
+    color: var(--ink);
+    padding: calc(var(--head) + var(--safe-top) + 4px) var(--pad-r, 16px) 32px
+      var(--pad, 16px);
   }
-  .device-settings__back {
+  /* A part that folds away has the line of the list around it. */
+  .device-trip-settings :is(.list-rows, .ui-reveal) + .list-rows,
+  .device-trip-settings .list-rows + .ui-reveal > * {
+    border-block-start: 1px solid var(--rule);
+  }
+  .device-trip-settings__back {
     display: none;
     align-items: center;
     justify-self: start;
     gap: 8px;
     min-height: 44px;
-    margin-block-end: -30px;
     padding: 0;
     border: 0;
     background: none;
@@ -20,58 +28,56 @@
     cursor: pointer;
     font: 700 var(--t-small) / 1.2 var(--body);
   }
-  .device-settings__back svg {
+  .device-trip-settings__back svg {
     width: 16px;
   }
-  .device-settings__title {
-    margin: 0 0 -22px;
+  .device-trip-settings__title {
+    margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
     font-size: 1.5rem;
     font-stretch: 82%;
     letter-spacing: -0.01em;
-    transform: skewY(var(--cut));
-    transform-origin: 0 0;
   }
-  .device-settings > form {
+  .device-trip-settings > form {
     display: grid;
     min-width: 0;
   }
-  .device-settings > form > button {
+  .device-trip-settings > form > button {
     justify-self: start;
     margin-block-start: 16px;
   }
-  .device-settings__head {
+  .device-trip-settings__head {
     margin: 18px 0 4px;
-    font: 850 var(--t-lead) / 1.15 var(--heading);
+    font: 800 1.25rem / 1.15 var(--heading);
     font-stretch: 82%;
   }
 
   /* The four hours stay in sight while the minutes under them change. */
-  .device-settings__hours {
+  .device-trip-settings__hours {
     position: sticky;
     z-index: 2;
-    inset-block-start: var(--stuck, 0px);
+    inset-block-start: 0;
     display: flex;
     justify-content: space-between;
     gap: 8px;
     margin: 0;
-    padding-block: 12px;
+    padding-block: calc(var(--safe-top) + 12px) 12px;
     background: var(--ground);
   }
-  .device-settings__hours dt {
+  .device-trip-settings__hours dt {
     font: 650 var(--t-small) / 1.3 var(--body);
   }
-  .device-settings__hours dd {
+  .device-trip-settings__hours dd {
     margin: 0;
-    font: 900 1.375rem / 1.05 var(--heading);
+    font: 900 1.5rem / 1.05 var(--heading);
     font-stretch: 70%;
     font-variant-numeric: tabular-nums;
   }
-  .device-settings__hours [data-new] dd {
+  .device-trip-settings__hours [data-new] dd {
     color: var(--warning);
   }
 
-  .device-settings__minutes {
+  .device-trip-settings__minutes {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px auto 44px;
     align-items: center;
@@ -82,10 +88,10 @@
     border: 0;
     border-block-end: 1px solid var(--rule);
   }
-  .device-settings__minutes > span {
+  .device-trip-settings__minutes > span {
     font: 700 var(--t-body, 1rem) / 1.25 var(--body);
   }
-  .device-settings__minutes > button {
+  .device-trip-settings__minutes > button {
     display: grid;
     place-items: center;
     width: 44px;
@@ -99,20 +105,20 @@
     touch-action: manipulation;
     transition: scale 140ms var(--spring-settle, ease-out);
   }
-  .device-settings__minutes > button:active {
+  .device-trip-settings__minutes > button:active {
     scale: 0.92;
   }
-  .device-settings__minutes > button:disabled {
+  .device-trip-settings__minutes > button:disabled {
     color: var(--muted);
     cursor: not-allowed;
     opacity: 0.55;
     scale: none;
   }
-  .device-settings__minutes > button svg {
+  .device-trip-settings__minutes > button svg {
     width: 18px;
     stroke-width: 2.8;
   }
-  .device-settings__minutes > label {
+  .device-trip-settings__minutes > label {
     display: flex;
     align-items: baseline;
     justify-content: center;
@@ -122,7 +128,7 @@
     font-stretch: 82%;
     font-variant-numeric: tabular-nums;
   }
-  .device-settings__minutes input {
+  .device-trip-settings__minutes input {
     field-sizing: content;
     width: 3ch;
     min-width: 1ch;
@@ -137,99 +143,98 @@
     text-align: end;
   }
   @supports (field-sizing: content) {
-    .device-settings__minutes input {
+    .device-trip-settings__minutes input {
       width: auto;
     }
   }
-  .device-settings__minutes input::-webkit-inner-spin-button {
+  .device-trip-settings__minutes input::-webkit-inner-spin-button {
     appearance: none;
   }
 
   /* What the phone answered when it said no. */
-  .device-settings__no {
+  .device-trip-settings__no {
     display: flex;
     align-items: start;
     gap: 6px;
     color: var(--ink, inherit);
     font-weight: 700;
-    animation: device-settings-no 320ms ease-out;
+    animation: device-trip-settings-no 320ms ease-out;
   }
-  .device-settings__no svg {
+  .device-trip-settings__no svg {
     flex: none;
     width: 16px;
     height: 16px;
     margin-block-start: 1px;
-    color: var(--error);
+    color: var(--danger);
   }
-  .device-settings__more {
+  .device-trip-settings__more {
     display: grid;
     justify-items: start;
     gap: 8px;
     margin-block-start: 14px;
   }
-  .device-settings__clash {
+  .device-trip-settings__clash {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     min-height: 60px;
-    padding-inline-start: 38px;
-    border-block-end: 1px solid var(--rule);
+    padding-inline-start: 44px;
   }
-  .device-settings__clash b,
-  .device-settings__clash small {
+  .device-trip-settings__clash b,
+  .device-trip-settings__clash small {
     display: block;
   }
-  .device-settings__clash b {
+  .device-trip-settings__clash b {
     font: 700 1rem / 1.25 var(--body);
   }
-  .device-settings__clash small {
+  .device-trip-settings__clash small {
     color: var(--muted);
     font: 550 var(--t-small) / 1.3 var(--body);
   }
-  .device-settings__clash[data-busy] b {
+  .device-trip-settings__clash[data-busy] b {
     color: var(--warning);
   }
 
-  .device-settings__choices {
+  .device-trip-settings__choices {
     display: grid;
     gap: 22px;
   }
-  .device-settings__blocks {
+  .device-trip-settings__blocks {
     display: grid;
     gap: 8px;
     margin: 12px 0 0;
     font: 650 var(--t-small) / 1.3 var(--body);
   }
-  .device-settings__blocks > div {
+  .device-trip-settings__blocks > div {
     display: grid;
     grid-template-columns: minmax(7rem, auto) 1fr;
     gap: 18px;
   }
-  .device-settings__blocks dd {
+  .device-trip-settings__blocks dd {
     margin: 0;
     font-variant-numeric: tabular-nums;
   }
-  .device-settings__none {
+  .device-trip-settings__none {
     margin: 12px 0 0;
     font: 650 var(--t-small) / 1.3 var(--body);
   }
 
-  .device-settings__tags {
+  .device-trip-settings__tags {
     display: grid;
     justify-items: center;
     gap: 20px;
   }
-  .device-settings__tags > :first-child {
+  .device-trip-settings__tags > :first-child {
     justify-self: stretch;
   }
-  .device-settings__tags figure {
+  .device-trip-settings__tags figure {
     margin: 0;
     padding: 14px;
-    background: #fff;
-    animation: device-settings-tag 320ms var(--spring-settle, ease-out);
+    background: var(--snow);
+    animation: device-trip-settings-tag 320ms var(--spring-settle, ease-out);
   }
-  .device-settings__tags > div:last-child {
+  .device-trip-settings__tags > div:last-child {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -237,7 +242,7 @@
   }
 
   /* A widget as it stands on the home screen. */
-  .device-settings__look {
+  .device-trip-settings__look {
     position: relative;
     display: grid;
     align-content: start;
@@ -247,67 +252,82 @@
     height: 84px;
     padding: 9px 9px 0;
     border-radius: 18px;
-    background: var(--accent);
-    color: #0b0f12;
+    background: var(--paint, var(--accent));
+    color: var(--paint-ink, var(--on-accent));
+    outline: 1px solid var(--rule);
+    outline-offset: -1px;
     isolation: isolate;
-    animation: device-settings-tag 360ms var(--spring-bounce, ease-out)
+    animation: device-trip-settings-tag 360ms var(--spring-bounce, ease-out)
       backwards;
   }
-  .device-settings__look::after {
+  .device-trip-settings__look > i {
+    position: absolute;
+    inset: 0;
+    color: var(--paint-ink);
+  }
+  .device-trip-settings__look > i::after {
     position: absolute;
     z-index: -1;
     inset: 56px -4px -12px;
-    background: #0b0f12;
+    background: var(--paint);
     content: "";
     transform: skewY(var(--cut));
   }
-  .device-settings__look small {
+  .device-trip-settings__look small {
     font: 750 0.75rem / 1.1 var(--heading);
     font-stretch: 84%;
   }
-  .device-settings__look b {
+  .device-trip-settings__look b {
     font: 900 1.875rem / 0.95 var(--heading);
     font-stretch: 64%;
     white-space: nowrap;
   }
-  .device-settings__look svg {
+  .device-trip-settings__look > i > * {
     position: absolute;
     inset: auto 8px 5px auto;
     width: 22px;
     height: 22px;
-    color: #fff;
   }
-  .device-settings__look[data-of="widgetSchedule"] {
-    background: #f3f7f8;
+  /* Nothing to count yet: the sign fills the room. */
+  .device-trip-settings__look:is(
+      [data-of="widgetTraining"],
+      [data-of="widgetKit"]
+    )
+    > i::after {
+    inset-block-start: 38px;
   }
-  .device-settings__look[data-of="widgetTraining"] {
-    background: #12355f;
-    color: #fff;
-  }
-  .device-settings__look[data-of="widgetKit"] {
-    background: #7fd6f7;
+  .device-trip-settings__look:is(
+      [data-of="widgetTraining"],
+      [data-of="widgetKit"]
+    )
+    svg {
+    width: 34px;
+    height: 34px;
   }
 
   @media (min-width: 48em) {
-    .device-settings {
-      padding-block-start: 24px;
-    }
-    .device-settings__back {
+    .device-trip-settings__back {
       display: inline-flex;
     }
   }
+  @media (min-width: 68.75em) {
+    .device-trip-settings {
+      min-height: 100svh;
+      padding-block-start: 72px;
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .device-settings__no,
-    .device-settings__look,
-    .device-settings__tags figure {
+    .device-trip-settings__no,
+    .device-trip-settings__look,
+    .device-trip-settings__tags figure {
       animation: none;
     }
-    .device-settings__minutes > button {
+    .device-trip-settings__minutes > button {
       transition: none;
     }
   }
 }
-@keyframes device-settings-no {
+@keyframes device-trip-settings-no {
   0%,
   100% {
     translate: 0;
@@ -319,7 +339,7 @@
     translate: 3px;
   }
 }
-@keyframes device-settings-tag {
+@keyframes device-trip-settings-tag {
   from {
     opacity: 0;
     scale: 0.92;
