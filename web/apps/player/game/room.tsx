@@ -40,7 +40,7 @@ export function Room({ onClose }: { onClose(): void }) {
         onClose();
       }}
     >
-      <div className="pg-room">
+      <div className="stride-game-before__room">
         <p>{room?.label || "Not posted yet"}</p>
         <RoomReport context={context} />
       </div>

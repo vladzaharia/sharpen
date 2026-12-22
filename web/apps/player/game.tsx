@@ -192,7 +192,7 @@ function Gone() {
   return (
     <Place bare id="game" title="Game" paint="steel">
       <Styles href={styles} />
-      <div {...paintProps("steel")} className="pg-gone">
+      <div {...paintProps("steel")} className="stride-game-before__gone">
         <Poster lines={["Gone"]} />
         <Climb>This game is no longer available.</Climb>
         <Link

@@ -1,86 +1,88 @@
 @layer screens {
-  .pg-clock {
+  .stride-game-before__clock {
     display: grid;
     justify-items: center;
     font: 850 1em / 0.8 var(--heading);
     font-stretch: 78%;
   }
-  .pg-clock small {
+  .stride-game-before__clock small {
     margin-top: 0.35em;
     font: 800 var(--t-body) / 1 var(--heading);
   }
-  .pg-clock[data-off] {
+  .stride-game-before__clock[data-off] {
     position: relative;
   }
-  .pg-clock[data-off] > :first-child {
+  .stride-game-before__clock[data-off] > :first-child {
     opacity: 0.55;
   }
-  .pg-clock[data-off]::after {
+  .stride-game-before__clock[data-off]::after {
     position: absolute;
     inset: calc(50% - 2px) -4px auto;
     height: 4px;
-    background: #cf1f32;
+    background: var(--ice-red);
     content: "";
     transform: skewY(var(--cut));
   }
-  .pg-plus {
+  .stride-game-before__plus {
     display: inline-flex;
     gap: 8px;
     align-items: center;
   }
-  .pg-clock--word {
+  .stride-game-before__clock--word {
     font-size: 11cqi;
   }
   /* The teams' colors do not follow the theme, so neither does what lies on them. */
-  .pg-face,
-  .ui-stack__inside:has(> .ui-stack__cover .pg-face) > .ui-strip {
-    --snow: #f3f7f8;
+  .stride-game-before__face,
+  .stride-game-before
+    .ui-stack__inside:has(> .ui-stack__cover .stride-game-before__face)
+    > .ui-strip {
+    --snow: var(--sheet);
   }
-  .pg-face {
+  .stride-game-before__face {
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
   }
-  .pg-face > * {
+  .stride-game-before__face > * {
     flex: 1 0 auto;
   }
-  .pg-tonight > .ui-climb,
-  .pg-tonight__in .ui-climb,
-  .pg-sub > .ui-climb {
+  .stride-game-before__tonight > .ui-climb,
+  .stride-game-before__tonight-in .ui-climb,
+  .stride-game-before__sub > .ui-climb {
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
-  .pg-counts {
+  .stride-game-before__counts {
     display: flex;
     justify-content: space-between;
     margin: 10px 0 14px;
   }
-  .pg-counts dt {
+  .stride-game-before__counts dt {
     font-size: var(--t-small);
     font-weight: 600;
     opacity: 0.8;
   }
-  .pg-counts dd {
+  .stride-game-before__counts dd {
     margin: 0;
     font: 850 var(--t-title) / 1.1 var(--heading);
   }
-  .pg-open {
+  .stride-game-before__open {
     margin: 0;
     font: 800 var(--t-body) / 1.2 var(--heading);
   }
-  .pg-tonight,
-  .pg-sub,
-  .pg-tonight__in {
+  .stride-game-before__tonight,
+  .stride-game-before__sub,
+  .stride-game-before__tonight-in {
     display: grid;
     gap: 12px;
     align-content: start;
     min-width: 0;
   }
-  .pg-tonight .facts-row {
+  .stride-game-before__tonight .facts-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 14px;
   }
-  .pg-fact {
+  .stride-game-before__fact {
     min-height: 44px;
     padding: 0;
     border: 0;
@@ -93,15 +95,15 @@
     text-underline-offset: 4px;
     cursor: pointer;
   }
-  .pg-clash {
+  .stride-game-before__clash {
     display: grid;
     gap: 10px;
     justify-items: start;
   }
-  .pg-dot[data-news] {
+  .stride-game-before__dot[data-news] {
     position: relative;
   }
-  .pg-dot[data-news]::after {
+  .stride-game-before__dot[data-news]::after {
     position: absolute;
     top: 6px;
     left: calc(50% + 10px);
@@ -111,29 +113,29 @@
     background: var(--danger);
     content: "";
   }
-  .pg-lines__list {
+  .stride-game-before__list {
     display: grid;
     gap: 18px;
   }
-  .pg-lines {
+  .stride-game-before__lines {
     display: grid;
     padding-top: 14px;
     gap: 14px;
   }
-  .pg-lines__ice {
+  .stride-game-before__ice {
     container-type: inline-size;
     display: grid;
     gap: 12px;
   }
-  .pg-units {
+  .stride-game-before__units {
     display: grid;
     grid-template-columns: 3fr 2fr;
     gap: 18px 14px;
   }
-  .pg-units__shift {
+  .stride-game-before__shift {
     display: contents;
   }
-  .pg-units h3 {
+  .stride-game-before__units h3 {
     min-height: 28px;
     margin: 0;
     padding-bottom: 6px;
@@ -141,21 +143,21 @@
     font: 850 var(--t-lead) / 1 var(--heading);
     font-stretch: 78%;
   }
-  .pg-units [data-on] h3 {
-    border-color: #1c50a8;
+  .stride-game-before__units [data-on] h3 {
+    border-bottom-color: var(--blue);
   }
-  .pg-units ul {
+  .stride-game-before__units ul {
     display: flex;
     margin: 8px 0 0;
     padding: 0;
     list-style: none;
   }
-  .pg-units li {
+  .stride-game-before__units li {
     flex: 1;
     max-width: 84px;
     min-width: 0;
   }
-  .pg-who {
+  .stride-game-before__who {
     display: grid;
     justify-items: center;
     align-content: center;
@@ -166,100 +168,106 @@
     text-align: center;
     text-decoration: none;
   }
-  .pg-them,
-  .pg-them__star,
-  .pg-them__board {
+  .stride-game-before__them,
+  .stride-game-before__star,
+  .stride-game-before__board {
     display: grid;
     gap: 14px;
     align-content: start;
     min-width: 0;
   }
-  .pg-them__star > p {
+  .stride-game-before__star > p {
     margin: 0;
     font: 800 var(--t-lead) / 1.1 var(--heading);
   }
-  .pg-figures {
+  .stride-game-before__figures {
     width: 100%;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
-  .pg-figures :is(th, td) {
+  .stride-game-before__figures :is(th, td) {
     height: 44px;
     padding: 0 0 0 10px;
     border-bottom: 1px solid color-mix(in srgb, currentcolor 22%, transparent);
     text-align: right;
   }
-  .pg-figures thead th {
+  .stride-game-before__figures thead th {
     background: none;
     color: inherit;
     height: 30px;
     font-size: var(--t-small);
   }
-  .pg-figures abbr {
+  .stride-game-before__figures abbr {
     text-decoration: none;
   }
-  .pg-figures :is(th, td):first-child {
+  .stride-game-before__figures :is(th, td):first-child {
     padding-left: 0;
     text-align: left;
   }
-  .pg-figures th > span {
+  .stride-game-before__figures th > span {
     display: flex;
     align-items: center;
     gap: 10px;
   }
-  .pg-room p {
+  .stride-game-before__room p {
     margin: 0 0 14px;
     font: 850 var(--t-lead) / 1.1 var(--heading);
   }
-  .pg-more {
+  .stride-game-before__more {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 10px;
   }
   @media (min-width: 768px) {
-    .pg-who {
+    .stride-game-before__who {
       min-height: 86px;
       font-size: var(--t-body);
     }
-    .pg-figures :is(tbody th, td) {
+    .stride-game-before__figures :is(tbody th, td) {
       height: 50px;
     }
   }
   @media (min-width: 1100px) {
-    .pg-tonight {
+    .stride-game-before__tonight {
       grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
       gap: 0 40px;
       padding-top: 10px;
     }
-    .pg-tonight > .ui-notice {
-      grid-column: 1 / -1;
+    .stride-game-before__tonight > :is(.notice, .ui-climb) {
+      margin-block: 6px 12px;
     }
-    .pg-tonight > :not(.pg-foot, .ui-notice) {
+    /* The words stand at the left, where the climb leaves the most room above. */
+    .stride-game-before
+      .ui-stack__inside:has(> .ui-stack__cover .stride-game-before__face)
+      > .ui-strip {
+      top: calc(var(--rise) * -0.6);
+    }
+    .stride-game-before__tonight > :not(.stride-game-before__foot, .notice) {
       grid-column: 1;
     }
-    .pg-tonight > .pg-foot {
+    .stride-game-before__tonight > .stride-game-before__foot {
       grid-row: 1 / span 6;
       grid-column: 2;
       margin-top: calc(var(--rise, 0px) * -0.42);
     }
-    .pg-lines[data-ice] {
+    .stride-game-before__lines[data-ice] {
       grid-template-columns: 1.2fr 1fr;
       gap: 36px;
       align-items: center;
     }
-    .pg-them {
+    .stride-game-before__them {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 14px 56px;
     }
-    .pg-them__board {
+    .stride-game-before__board {
       padding-top: 30px;
     }
   }
 }
 @layer screens {
-  .pg-gone,
-  .pg-unread {
+  .stride-game-before__gone,
+  .stride-game-before__unread {
     display: grid;
     gap: 18px;
     align-content: center;
@@ -267,12 +275,12 @@
     box-sizing: border-box;
     padding: calc(var(--head) + 24px) var(--gutter, 16px) 24px;
   }
-  .pg-gone {
+  .stride-game-before__gone {
     justify-items: start;
     background: var(--block);
     color: var(--ink);
   }
-  .pg-gone > .ui-poster {
+  .stride-game-before__gone > .ui-poster {
     width: 100%;
   }
 }

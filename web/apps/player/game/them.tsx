@@ -13,16 +13,16 @@ export function ThemBody({ skaters }: { skaters: Skaters }) {
   const { data } = useView();
   const star = threat(skaters);
   return (
-    <div className="pg-them">
+    <div className="stride-game-before__them">
       {star && (
-        <div className="pg-them__star">
+        <div className="stride-game-before__star">
           <Poster lines={["Watch", star.name]} />
           <p>
             {plural(star.goals, "goal")} in {plural(star.games, "game")}
           </p>
         </div>
       )}
-      <div className="pg-them__board">
+      <div className="stride-game-before__board">
         <Figures
           label={`Leaders of ${data.game.opponent}`}
           name="Leaders"

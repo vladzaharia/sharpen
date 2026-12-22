@@ -58,9 +58,9 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
   if (whole && data.whoIsIn.gap && ahead && !goalies.length)
     drawn.push({ position: "G", name: null });
   return (
-    <div className="pg-lines" data-ice={whole || undefined}>
+    <div className="stride-game-before__lines" data-ice={whole || undefined}>
       {whole && (
-        <div className="pg-lines__ice">
+        <div className="stride-game-before__ice">
           <Iced
             under
             name={`Line ${on.place}`}
@@ -74,7 +74,7 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
           />
         </div>
       )}
-      <div className="pg-lines__list">
+      <div className="stride-game-before__list">
         {whole && rows.length > 1 && (
           <Segmented
             label="On the ice"
@@ -87,7 +87,7 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
             onValueChange={(line) => change({ line })}
           />
         )}
-        <div className="pg-units">
+        <div className="stride-game-before__units">
           {rows.map(({ place, line, pair }) => (
             <Shift key={place} on={whole && place === on.place}>
               {line && <Unit name={unitName(`L${place}`)} seats={line} />}
@@ -107,7 +107,7 @@ export function LineBody({ lineup }: { lineup: Lineup }) {
 }
 
 const Shift = ({ on, children }: { on: boolean; children: ReactNode }) => (
-  <div className="pg-units__shift" data-on={on || undefined}>
+  <div className="stride-game-before__shift" data-on={on || undefined}>
     {children}
   </div>
 );
@@ -121,7 +121,7 @@ function Unit({ name, seats }: { name: string; seats: Seat[] }) {
         {seats.map(({ personId, name, numeral, mine }) => (
           <li key={personId}>
             <Link
-              className="pg-who"
+              className="stride-game-before__who"
               to={playerPaths.person}
               params={{ personId }}
               search={playerSearch(guild)}

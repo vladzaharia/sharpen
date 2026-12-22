@@ -222,7 +222,7 @@ function Who({ hero, game }: { hero?: Hero; game: PlayerGameRow }) {
   return (
     <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
       {max && (
-        <div className="stride-ticks" aria-hidden="true">
+        <div className="stride-after__ticks" aria-hidden="true">
           {Array.from({ length: max }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
             <i key={index} data-on={index < here || undefined} />

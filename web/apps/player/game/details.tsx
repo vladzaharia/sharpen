@@ -77,7 +77,7 @@ export function Details({
       )}
       {offer && (
         <Group name="Your skates">
-          <ul className="player-rows pg-offer" aria-label="Sharpening">
+          <ul className="player-rows" aria-label="Sharpening">
             <OfferRow offer={offer} now={now} timeZone={game.timeZone} />
           </ul>
         </Group>
@@ -88,7 +88,7 @@ export function Details({
           {visitor && <ListRow lead={<Globe aria-hidden />} name={visitor} />}
           <GuideRow />
         </RowList>
-        <div className="pg-more">
+        <div className="stride-game-before__more">
           {!data.ask && (active || state === "ended" || state === "final") && (
             <PhoneButton
               gameId={game.id}

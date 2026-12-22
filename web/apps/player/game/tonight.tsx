@@ -64,7 +64,7 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
   const press = (words: string, sheet: string) => (
     <button
       type="button"
-      className="pg-fact"
+      className="stride-game-before__fact"
       aria-haspopup="dialog"
       onClick={() => detail.open(sheet)}
     >
@@ -78,7 +78,7 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
           {
             icon: MapPin,
             text: rinkGuideFor(rink) ? (
-              <GuideLink gameId={game.id} className="pg-fact">
+              <GuideLink gameId={game.id} className="stride-game-before__fact">
                 {rink}
               </GuideLink>
             ) : (
@@ -146,7 +146,7 @@ export function TonightBody() {
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
   const asks = team && !started;
   return (
-    <div className="pg-tonight">
+    <div className="stride-game-before__tonight">
       {view.wrong}
       {gap && (
         <Notice tone="error">
@@ -164,7 +164,7 @@ export function TonightBody() {
         </Climb>
       )}
       <Away />
-      <div className="pg-tonight__in">
+      <div className="stride-game-before__tonight-in">
         <PlaceFacts />
         {row.waitlist && asks && (
           <div data-tour="player-waiting">
@@ -179,7 +179,7 @@ export function TonightBody() {
       {late ? (
         <Late answerer={answerer} close={() => setLate(false)} />
       ) : (
-        <Foot className="pg-foot">
+        <Foot className="stride-game-before__foot">
           {asks && (
             <>
               <AlertReply
@@ -244,7 +244,7 @@ export function DetailsAction() {
   const news = extrasOf(view).news.length;
   return (
     <Action
-      className="pg-dot"
+      className="stride-game-before__dot"
       data-news={news > 0 || undefined}
       sign={<Ellipsis aria-hidden />}
       aria-haspopup="dialog"
@@ -274,7 +274,7 @@ function Clash() {
     else if (said.kind === "confirm") setSure(true);
   };
   return (
-    <div className="pg-clash">
+    <div className="stride-game-before__clash">
       <Climb>
         {other.name} too, {clock(other.startsAt, timeZone)}
       </Climb>

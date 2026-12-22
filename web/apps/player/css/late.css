@@ -1,0 +1,17 @@
+@layer screens {
+  /* What a person says late, and who sees it. */
+  .stride-late {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .stride-late > p {
+    flex: 1;
+    margin: 0;
+    font-size: var(--t-small);
+    font-weight: 650;
+  }
+  .stride-late > .button {
+    flex: 0 0 44%;
+  }
+}

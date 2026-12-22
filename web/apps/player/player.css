@@ -5,6 +5,8 @@
 @import "../game-announcements.css";
 @import "../../rinks/report.css";
 @import "./css/shared.css";
+@import "./css/late.css";
+@import "./css/after.css";
 @import "./css/app.css";
 @import "./css/register.css";
 @import "./css/sharpening.css";

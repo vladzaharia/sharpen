@@ -29,6 +29,7 @@ import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
+import { ON_ICE } from "./game/face";
 import { Figures } from "./game/figures";
 import {
   assistWords,
@@ -59,20 +60,20 @@ export function After() {
   const { game, played } = data;
   useTop("steel");
   return (
-    <div className="pg-after">
+    <div className="stride-game-after" style={ON_ICE}>
       <Styles href={styles} />
       <Score />
       {wrong}
       {team && <Mine />}
       {team && played && <Everybody played={played} />}
       {team && (
-        <section className="pg-after__film" aria-label="Film">
+        <section className="stride-game-after__film" aria-label="Film">
           <PlayerCoach row={game} ended />
         </section>
       )}
-      <section className="pg-after__more" aria-label="The rink">
+      <section className="stride-game-after__more" aria-label="The rink">
         <PlaceFacts who={false} />
-        <Foot className="pg-foot">
+        <Foot>
           <ToResults />
           <Actions>
             <DetailsAction />
@@ -112,7 +113,7 @@ function Score() {
   });
   const { decidedIn, unofficial } = game.result ?? {};
   return (
-    <section {...paintProps("black")} className="pg-score">
+    <section {...paintProps("black")} className="stride-game-after__score">
       <Climb as="div">
         <b>
           {unofficial ? "Unofficial" : "Final"}
@@ -120,7 +121,7 @@ function Score() {
         </b>{" "}
         {dateShort(game.startsAt, game.timeZone)}
       </Climb>
-      <div ref={board} className="pg-score__board">
+      <div ref={board} className="stride-game-after__board">
         <ScoreEntry
           readOnly
           value={score}
@@ -156,12 +157,12 @@ function Goals({
     <>
       {steps.length > 0 && (
         <ol
-          className="pg-steps"
+          className="stride-game-after__steps"
           aria-label="Goals"
           style={{ "--steps": steps.length } as CSSProperties}
         >
           {["1st", "2nd", "3rd"].map((period) => (
-            <li key={period} className="pg-steps__period" aria-hidden>
+            <li key={period} className="stride-game-after__period" aria-hidden>
               {period}
             </li>
           ))}
@@ -177,7 +178,7 @@ function Goals({
             >
               <button
                 type="button"
-                className="pg-steps__goal"
+                className="stride-game-after__goal"
                 aria-pressed={step === told}
                 aria-label={`${[periodWords(step), step.time].filter(Boolean).join(" ")}. ${step.ours?.scorer ?? them.name} scores, ${step.score.join("–")}`}
                 onClick={() => setAsked(step.key)}
@@ -195,7 +196,7 @@ function Goals({
           ))}
         </ol>
       )}
-      <div className="pg-teller">
+      <div className="stride-game-after__teller">
         {told && (
           <p aria-live="polite">
             {told.ours ? (
@@ -256,8 +257,8 @@ function Mine() {
   const paint: Paint = missed ? "steel" : "accent";
   const lines = missed ? ["No-show"] : mvp ? ["MVP"] : (line ?? "").split(", ");
   return (
-    <section {...paintProps(paint)} className="pg-mine">
-      <div className="pg-mine__in">
+    <section {...paintProps(paint)} className="stride-game-after__mine">
+      <div className="stride-game-after__mine-in">
         <div>
           <Climb as="h2">Your night</Climb>
           <Poster lines={lines} />
@@ -265,7 +266,7 @@ function Mine() {
         </div>
         {!missed && (
           <Sweater
-            className="pg-mine__sweater"
+            className="stride-game-after__sweater"
             number={numeral}
             name={me?.name?.split(" ")[0]}
             colors={clothOf(game.teamColor)}
@@ -306,13 +307,13 @@ function Everybody({ played }: { played: Played }) {
   const isMe = (id?: string | null) => !!id && id === me?.personId;
   if (!skaters.length && !goalies.length) return null;
   return (
-    <section className="pg-played">
+    <section className="stride-game-after__played">
       {goalies.length > 0 && (
-        <ul className="pg-played__goalies" aria-label="Goalies">
+        <ul className="stride-game-after__goalies" aria-label="Goalies">
           {goalies.map((row) => (
             <li key={row.personId ?? row.name}>
               {plate(row.numeral, isMe(row.personId))}
-              <span className="pg-played__name">{person(row)}</span>
+              <span>{person(row)}</span>
               <b>
                 {[plural(row.saves, "save"), row.savePct]
                   .filter(Boolean)

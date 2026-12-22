@@ -25,7 +25,7 @@ import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
-import { GameFace, SeamClock } from "./game/face";
+import { GameFace, ON_ICE, SeamClock } from "./game/face";
 import { LineBody } from "./game/line";
 import { ThemBody } from "./game/them";
 import { DetailsAction, PlaceFacts, TonightBody } from "./game/tonight";
@@ -121,7 +121,7 @@ export function Unread({
   );
   if (!game || !home)
     return (
-      <div className="pg-unread">
+      <div className="stride-game-before__unread">
         <Styles href={styles} />
         {rest}
       </div>
@@ -169,7 +169,7 @@ function Blocks({ parts }: { parts: Part[] }) {
     return () => setLit(null);
   }, [trouble, setLit]);
   return (
-    <div className="pg-page">
+    <div className="stride-game-before" style={ON_ICE}>
       <Styles href={styles} />
       <Stack label="This game" open={open} onOpen={setWish}>
         {parts.map((part) => (
@@ -260,7 +260,7 @@ function themPart(
       sign: crestOf(game),
       name: opponentOf(game),
       fact: plus ? (
-        <span className="pg-plus">
+        <span className="stride-game-before__plus">
           <HoneMark plus size={20} /> Game prep
         </span>
       ) : (
@@ -286,7 +286,7 @@ function lastPart(last: PlayerGameRow, guild: string, now: number): Part {
     children: (
       <>
         <Poster lede={lede} lines={lines} />
-        <Foot className="pg-foot">
+        <Foot className="stride-game-before__foot">
           <Link
             className={buttonClass({ variant: "primary", size: "big" })}
             to={playerPaths.game}
@@ -320,7 +320,9 @@ function calledOff(view: GameView): Part {
     cover: (
       <GameFace game={game}>
         {word ? (
-          <b className="pg-clock pg-clock--word">{word}</b>
+          <b className="stride-game-before__clock stride-game-before__clock--word">
+            {word}
+          </b>
         ) : (
           <SeamClock game={game} off />
         )}
@@ -329,7 +331,7 @@ function calledOff(view: GameView): Part {
     shut: gameLine(game, startOf(game, now)),
     opened: { name: dayLine(game, now) },
     children: (
-      <div className="pg-tonight">
+      <div className="stride-game-before__tonight">
         {view.wrong}
         <Climb>
           {off
@@ -343,7 +345,7 @@ function calledOff(view: GameView): Part {
                   : "No score reported"}
         </Climb>
         <PlaceFacts who={false} />
-        <Foot className="pg-foot">
+        <Foot className="stride-game-before__foot">
           <ToResults />
           <Actions>
             <DirectionsAction rink={data.rink} />
@@ -397,7 +399,7 @@ function subPart(
     shut: gameLine(game, startOf(game, now)),
     opened: { name: dayLine(game, now), fact: untilLine(game.startsAt, now) },
     children: (
-      <div className="pg-tonight pg-sub">
+      <div className="stride-game-before__tonight stride-game-before__sub">
         {view.wrong}
         <div ref={poster}>
           <Poster
@@ -408,11 +410,14 @@ function subPart(
         {!ended && ask.turnEnded && (
           <Climb>Your turn ended. The spot is still open.</Climb>
         )}
-        <div className="pg-tonight__in" data-tour="player-position">
+        <div
+          className="stride-game-before__tonight-in"
+          data-tour="player-position"
+        >
           <Facts items={[{ icon: Shield, text: subSeat(ask) }]} />
           <PlaceFacts who={false} />
         </div>
-        <Foot className="pg-foot">
+        <Foot className="stride-game-before__foot">
           {ended ? (
             <ToCalendar main />
           ) : (
@@ -432,10 +437,10 @@ const closedPart = (view: GameView): Part => ({
   paint: "snow",
   shut: gameLine(view.data.game, startOf(view.data.game, view.now)),
   children: (
-    <div className="pg-sub">
+    <div className="stride-game-before__sub">
       <Poster lines={ENDED.closed} />
       <PlaceFacts who={false} />
-      <Foot className="pg-foot">
+      <Foot className="stride-game-before__foot">
         <ToCalendar main />
       </Foot>
     </div>

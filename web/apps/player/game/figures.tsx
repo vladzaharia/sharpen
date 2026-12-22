@@ -20,7 +20,7 @@ export function Figures({
   }[];
 }) {
   return (
-    <table className="pg-figures" aria-label={label}>
+    <table className="stride-game-before__figures" aria-label={label}>
       <thead>
         <tr>
           <th scope="col">{name}</th>

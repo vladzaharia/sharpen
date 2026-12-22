@@ -1,14 +1,21 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   Clock,
   Crest,
   type CrestTeam,
   FaceOff,
 } from "../../../../packages/ui/src";
+import { ICE } from "../../../../packages/ui/src/ice";
 import type { PlayerGameRow } from "../api";
 import { iso } from "../next/parts";
 import { isPractice, timeParts } from "../next/words";
 import { opponentTeam, ownTeam } from "../shared";
+
+/** The ice of the page: it is the same in every theme. */
+export const ON_ICE = {
+  "--sheet": ICE.sheet,
+  "--blue": ICE.blue,
+} as CSSProperties;
 
 const NO_COLOR = "#2b323a";
 const side = (team: CrestTeam) => ({
@@ -30,7 +37,10 @@ export function GameFace({
   fresh?: boolean;
 }) {
   return (
-    <div className="pg-face" data-alone={isPractice(game) || undefined}>
+    <div
+      className="stride-game-before__face"
+      data-alone={isPractice(game) || undefined}
+    >
       <FaceOff
         fresh={fresh}
         home={side(ownTeam(game))}
@@ -56,7 +66,7 @@ export function SeamClock({
 }) {
   return (
     <span
-      className="pg-clock"
+      className="stride-game-before__clock"
       data-off={off || undefined}
       data-tour="player-game-time"
     >

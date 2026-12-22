@@ -60,14 +60,14 @@ export function Who({ onClose }: { onClose(): void }) {
       onClose={onClose}
     >
       {skaters.max && (
-        <div className="stride-ticks" aria-hidden="true">
+        <div className="stride-after__ticks" aria-hidden="true">
           {Array.from({ length: skaters.max }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
             <i key={index} data-on={index < skaters.in || undefined} />
           ))}
         </div>
       )}
-      <dl className="pg-counts">
+      <dl className="stride-game-before__counts">
         {counts.map(([name, many]) => (
           <div key={name}>
             <dt>{name}</dt>
@@ -76,7 +76,7 @@ export function Who({ onClose }: { onClose(): void }) {
         ))}
       </dl>
       {skaters.max ? (
-        <p className="pg-open">
+        <p className="stride-game-before__open">
           {open > 0 ? `${plural(open, "skater spot")} open` : "Full bench"}
         </p>
       ) : null}
