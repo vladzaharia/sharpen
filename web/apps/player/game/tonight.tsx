@@ -72,7 +72,8 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
       {words}
     </button>
   );
-  const bench = who && view.team && benchWords(data.hero.counts);
+  const mayCount = view.team || game.guest?.state === "accepted";
+  const bench = who && mayCount && benchWords(data.hero.counts);
   const items: Fact[] = [
     ...(rink
       ? [
@@ -90,7 +91,10 @@ export function PlaceFacts({ who = true }: { who?: boolean }) {
       : []),
     ...(room
       ? [{ icon: DoorOpen, text: press(room.label || "Locker room", "room") }]
-      : []),
+      : // The schedule's room, where nobody can report another one.
+        !data.room && data.lockerRoom
+        ? [{ icon: DoorOpen, text: data.lockerRoom }]
+        : []),
     ...(trip
       ? [{ icon: Clock3, text: `Arrive ${clock(trip.arrive, game.timeZone)}` }]
       : []),
