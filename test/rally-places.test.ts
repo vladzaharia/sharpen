@@ -42,8 +42,13 @@ describe("Rally's places", () => {
   it("puts the lineup in the bar, and the calendar without one", () => {
     const lineup = { gameId: "g1", when: "Today" };
     const bar = rallyBar("/", rallyPlaces({ ...now, lineup }, "basic"));
-    expect(bar.main.name).toBe("Lineup");
+    expect(bar.main?.name).toBe("Lineup");
     expect(bar.training?.name).toBe("Overview");
-    expect(rallyBar("/", rallyPlaces(now, "basic")).main.name).toBe("Calendar");
+    expect(rallyBar("/", rallyPlaces(now, "basic")).main?.name).toBe(
+      "Calendar",
+    );
+    // Until the day is read the room stays empty: Calendar would turn into
+    // Lineup under a thumb.
+    expect(rallyBar("/", rallyPlaces(now, "basic"), true).main).toBeUndefined();
   });
 });
