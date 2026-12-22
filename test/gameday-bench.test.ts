@@ -976,6 +976,30 @@ describe("duplicate delivery applies once", () => {
     expect(asks).toBe(1);
   });
 
+  it("two Captains asking for a goalie at once make one ask", async () => {
+    allowNoControl();
+    const { g1 } = await seed();
+    const input = (personId: string) => ({
+      requestId: uuid(),
+      team: "t1",
+      game: g1,
+      action: "ask-start",
+      kind: "goalie",
+      mode: "all",
+      personIds: [personId],
+    });
+    const out = await Promise.all([
+      workshop().gamedaySubAction(captain, input("sx")),
+      workshop().gamedaySubAction(alternate, input("p1")),
+    ]);
+    const codes = out.map((one) => code(asOutcome(one)));
+    expect(codes.filter((one) => one === "bad-input")).toHaveLength(1);
+    const asks = await inServer(
+      (sql) => sql.exec("SELECT COUNT(*) AS n FROM sub_asks").one().n,
+    );
+    expect(asks).toBe(1);
+  });
+
   it("an event add is one event, and a changed body under the same request id is refused", async () => {
     await seed();
     const input = {

@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { Button, Foot } from "../../../../packages/ui/src";
-import { findWho } from "../../../../src/copy";
+import { DUTY_UNSKIP, findWho } from "../../../../src/copy";
 import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
@@ -9,6 +9,7 @@ import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
 import type { Home } from "../data";
+import { DockStatus } from "../dock";
 import { dutyName, useDuties } from "../duties";
 import type { ScreenProps } from "../frame";
 import { useGameActions } from "../game-actions";
@@ -17,6 +18,7 @@ import { type DayGame, rallyJobs } from "../jobs";
 import { FillSlot, PlayerSheet } from "../lineup";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
 import { useRallyQueues } from "../queues";
+import { ConflictReview } from "../review";
 import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
 import { useToldJobs } from "../tells";
@@ -58,6 +60,7 @@ export function GameNight({
   );
   const change = message ?? review?.payload;
   const [duty, setDuty] = useState<string>();
+  const [reviewing, setReviewing] = useState(false);
   const acts = useGameActions(props);
   // The page shows no lineup to answer on, so the bell counts what waits there too.
   const alerts = useGameAlerts({ ...props, step: "roll" });
@@ -131,7 +134,24 @@ export function GameNight({
   const held = duties.duties?.find((one) => one.duty === duty);
   return (
     <DayProvider value={day}>
+      {/* The shell says there is no signal; this says what of the game is not saved. */}
+      {(props.ops.length > 0 || props.conflicts.length > 0) && (
+        <div className="rally-day__save">
+          <DockStatus
+            home
+            sync={{ ...props, onReview: () => setReviewing(true) }}
+          />
+        </div>
+      )}
       <RallyNext jobs={jobs} />
+      {reviewing && props.conflicts.length > 0 && (
+        <ConflictReview
+          game={props.game}
+          conflicts={props.conflicts}
+          resolve={props.resolve}
+          onClose={() => setReviewing(false)}
+        />
+      )}
       {finding.open && (
         <Suspense
           fallback={
@@ -178,12 +198,25 @@ export function GameNight({
           onClose={() => setDuty(undefined)}
           footer={
             <Foot>
-              <Button
-                disabled={!held.holder || !held.mayEdit || now >= game.startsAt}
-                onClick={() => void duties.send(held, null)}
-              >
-                Clear
-              </Button>
+              {held.skipped ? (
+                <Button
+                  disabled={
+                    held.pending || !held.mayEdit || now >= game.startsAt
+                  }
+                  onClick={() => void duties.skip(held, false)}
+                >
+                  {DUTY_UNSKIP}
+                </Button>
+              ) : (
+                <Button
+                  disabled={
+                    !held.holder || !held.mayEdit || now >= game.startsAt
+                  }
+                  onClick={() => void duties.send(held, null)}
+                >
+                  Clear
+                </Button>
+              )}
             </Foot>
           }
         >

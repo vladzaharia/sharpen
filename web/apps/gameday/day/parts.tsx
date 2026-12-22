@@ -159,7 +159,7 @@ export function CallAction({
   otherwise?: ReactNode;
 }) {
   const { guild, home, online } = useDay();
-  const [contact] = useContact(guild, home.team.id, person);
+  const [contact, , failed] = useContact(guild, home.team.id, person);
   if (contact && !contact.phone) return otherwise;
   const words = name ? `Call ${firstName(name)}` : "Call";
   return contact?.phone ? (
@@ -167,7 +167,7 @@ export function CallAction({
       {words}
     </Action>
   ) : (
-    <Action sign={<Phone aria-hidden />} disabled aria-busy={online}>
+    <Action sign={<Phone aria-hidden />} disabled aria-busy={online && !failed}>
       {words}
     </Action>
   );

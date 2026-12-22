@@ -235,6 +235,13 @@ it("blocking an outside sender withdraws only their invitation and a fresh ask s
   expect(JSON.stringify(saved)).not.toContain(actors.alternate.id);
   await noAccess("first");
   expect((await detail("second"))?.ask).toMatchObject({ askId });
+  // One goalie ask at a time: the open one stops before another can start.
+  await workshop().gamedaySubAction(actors.captain, {
+    requestId: crypto.randomUUID(),
+    team: "t1",
+    action: "ask-stop",
+    askId,
+  });
   const retry = (sender: typeof actors.alternate) =>
     workshop().gamedaySubAction(sender, {
       requestId: crypto.randomUUID(),
