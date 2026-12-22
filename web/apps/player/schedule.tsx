@@ -3,11 +3,13 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
   type ReactNode,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { Stack } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { profileQuery } from "../../client";
@@ -16,49 +18,54 @@ import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Empty, Failure, focusAfterDialog } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { Calendar } from "../calendar/calendar";
 import { calendarDay, calendarRange } from "../calendar/dates";
+import { dayBlocks } from "../calendar/day";
+import {
+  EventDay,
+  eventLook,
+  SharpeningDay,
+  sharpeningLook,
+} from "../calendar/event-sheet";
 import { useCalendarIce } from "../calendar/ice";
 import type {
   CalendarIce,
   CalendarItem,
   CalendarRange,
 } from "../calendar/model";
-import { CalendarEntry, CalendarRow } from "../calendar/row";
+import { Calendar } from "../calendar/schedule";
 import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
-import { CalendarStyles } from "../calendar/styles";
 import { calendarIce } from "../device/ice-trips";
 import { Kit } from "../device/kit";
 import { FindIceButton } from "../device/phone";
 import { scheduleTypes } from "./ahead";
+import { type Answers, AnswersContext, withWaiting } from "./answers";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerPage } from "./app";
-import { CalendarGame, gameMarker } from "./calendar-game";
+import { CalendarGame } from "./calendar-game";
+import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
 import { ALL_TEAMS } from "./quick-settings";
-import { GameClock, PlayerLoading, playerSearch, TeamEventRow } from "./shared";
+import { GameClock, PlayerLoading, playerSearch } from "./shared";
 
 function personalRows(
   items: ScheduleItem[],
   zone: string,
   now: number,
-  guild: string,
-  csrf: string,
+  ops: Answers["ops"],
+  linked?: string,
 ) {
   const rows: CalendarItem[] = [];
   for (const item of items) {
     const { startsAt } = item;
     if (item.type === "game") {
-      const { game } = item;
+      const game = withWaiting(item.game, ops).row;
       const { guest } = game;
-      // A guest's grant belongs to this invitation or accepted seat only.
-      if (
-        guest &&
-        (guest.state === "closed" ||
-          now >= game.endsAt ||
-          (guest.state === "asked" && now >= guest.closesAt))
-      )
-        continue;
+      // A guest's grant belongs to this invitation or accepted seat only. Its
+      // own link still says that the invitation is over.
+      if (guest) {
+        if (now >= game.endsAt) continue;
+        if (inviteOver(guest, now) && game.id !== linked) continue;
+      }
       rows.push({
         key: `game-${game.id}`,
         kind: game.kind === "practice" ? "practice" : "game",
@@ -68,8 +75,9 @@ function personalRows(
             ? game.endsAt
             : undefined,
         teamId: game.teamId,
-        marker: gameMarker(game),
-        row: <CalendarGame row={game} now={now} csrf={csrf} />,
+        asks: wantsAnswer(game, now),
+        look: gameLook(game, now),
+        body: <CalendarGame row={game} now={now} />,
       });
     } else if (item.type === "event") {
       const { event } = item;
@@ -79,39 +87,21 @@ function personalRows(
         startsAt,
         teamId: event.teamId,
         endsAt: event.cancelled ? undefined : event.endsAt,
-        row: (
-          <TeamEventRow
-            event={event}
-            timeZone={zone}
-            now={now}
-            origin="schedule"
-          />
-        ),
+        asks:
+          event.canAnswer &&
+          !event.myAnswer &&
+          !event.cancelled &&
+          now < event.startsAt,
+        look: eventLook(event, now),
+        body: <EventDay event={event} now={now} timeZone={zone} />,
       });
     } else if (item.type === "sharpening") {
       rows.push({
         key: `sharpening-${item.sessionId}-${item.slot}`,
         kind: "sharpening",
         startsAt,
-        row: (
-          <CalendarRow
-            startsAt={startsAt}
-            timeZone={zone}
-            title="Sharpening"
-            place={`Slot ${item.slot} · ${item.hollow}`}
-            action={
-              <Link
-                className="button"
-                to={playerPaths.sharpening}
-                search={playerSearch(guild)}
-              >
-                Details
-              </Link>
-            }
-          >
-            {item.description}
-          </CalendarRow>
-        ),
+        look: sharpeningLook(item, now),
+        body: <SharpeningDay slot={item} now={now} timeZone={zone} />,
       });
     }
   }
@@ -160,6 +150,7 @@ function StrideCalendar({ home }: { home: boolean }) {
   const ice = useCalendarIce(guild, { from, to }, !home);
   const zone = read?.timeZone ?? ice.timeZone ?? profileZone;
   const clock = read?.serverClock ?? ice.serverClock;
+  const { ops } = useContext(AnswersContext);
   const entries = read?.items ?? [];
   const deadlines = entries.flatMap((item) => {
     if (item.type === "game") {
@@ -176,7 +167,7 @@ function StrideCalendar({ home }: { home: boolean }) {
   useLayoutEffect(() => {
     if (clock && today !== serverDay) setToday(serverDay);
   }, [today, serverDay, clock]);
-  const items = personalRows(entries, zone, now, guild, read?.csrf ?? "");
+  const items = personalRows(entries, zone, now, ops, search.replyGame);
   const teams = read?.teams ?? [];
   const filters = calendarFilters(search, { items, teams, ice, sharpening });
   const selected =
@@ -213,6 +204,7 @@ function StrideCalendar({ home }: { home: boolean }) {
     <PlayerPage
       title="Calendar"
       sign="calendar"
+      kind="bare"
       team={selected}
       teamPicker={
         teams.length > 1
@@ -246,10 +238,10 @@ function StrideCalendar({ home }: { home: boolean }) {
       teamLoading={loading}
       themeTeamId={selected?.id ?? null}
     >
-      <CalendarStyles />
       <GameClock value={clock}>
         <Calendar
           publicIceGuide
+          findsIce={ice.types.length > 0}
           actions={
             ice.types.length > 0 && (
               <FindIceButton search={calendarIce(range.day, filters, ice)} />
@@ -320,6 +312,7 @@ function PersonalAgenda({
     zone,
     now,
   );
+  const [open, setOpen] = useState<string | null>(null);
   const more = useRef<HTMLAnchorElement>(null);
   const focused = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -349,23 +342,16 @@ function PersonalAgenda({
         {notice}
         {typeof ice.notice === "function" ? ice.notice(window) : ice.notice}
         {visible.length > 0 ? (
-          <ul
-            className="calendar-list"
-            aria-label="Coming up"
+          <div
             onFocusCapture={(event) => {
               if (event.currentTarget.contains(event.target))
                 focused.current = event.target;
             }}
           >
-            {visible.map(({ item, day }) => (
-              <CalendarEntry
-                key={item.key}
-                value={{ key: item.key, day, today: range.today }}
-              >
-                {item.row}
-              </CalendarEntry>
-            ))}
-          </ul>
+            <Stack label="Coming up" open={open} onOpen={setOpen}>
+              {dayBlocks(visible, zone, range.today, open)}
+            </Stack>
+          </div>
         ) : busy || ice.busy ? (
           <PlayerLoading rows={3} hero={false} />
         ) : (

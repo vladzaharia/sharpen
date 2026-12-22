@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Portal } from "../../packages/ui/src";
+import type { Paint } from "../../packages/ui/src/paint";
 import type { TeamColor } from "../../src/core/theme";
 import type { Job } from "../../src/shell/jobs";
 import { embedded } from "../client";
@@ -168,6 +169,7 @@ export function AppFrame({
 export function OldPage({
   title,
   kind = "low",
+  paint = kind === "bare" ? "black" : "accent",
   sign,
   actions,
   back,
@@ -179,6 +181,8 @@ export function OldPage({
   title: string;
   /** Low under its name, up to the edges with its name only spoken, or with a heading of its own. */
   kind?: "low" | "bare" | "own";
+  /** What the header takes on: the field that lies under it. */
+  paint?: Paint;
   sign?: ReactElement;
   actions?: ReactNode;
   /** It has panes of its own and takes all the room. */
@@ -212,7 +216,7 @@ export function OldPage({
       <Place
         id={id}
         title={title}
-        paint={kind === "bare" ? "black" : "accent"}
+        paint={paint}
         low={kind === "low" || kind === "bare"}
         bare={kind === "bare"}
         wide={wide}

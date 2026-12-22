@@ -21,8 +21,9 @@ export const STRIDE_PAGES = {
     "apps/player/shared.tsx",
   ],
   "/apps/player/schedule": [
-    "apps/calendar/calendar.tsx",
-    "apps/calendar/filters.tsx",
+    "apps/calendar/schedule.tsx",
+    "apps/calendar/head.tsx",
+    "apps/calendar/ice-day.tsx",
     "apps/calendar/ice-pick.tsx",
   ],
   "/apps/player/settings": ["apps/player/settings.tsx"],

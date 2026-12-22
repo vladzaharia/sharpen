@@ -13,6 +13,7 @@ import { EventRink } from "../../rinks/event";
 import { Badge, focusAfterDialog, Sheet } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
 import { calendarTime } from "./dates";
+import { eventCountsWords } from "./words";
 
 export function useEventOverview(id: string) {
   const detail = usePageDetail("replyEvent");
@@ -37,15 +38,6 @@ export function useEventOverview(id: string) {
       </button>
     ),
   };
-}
-
-export function eventCountsWords(counts: NonNullable<TeamEvent["counts"]>) {
-  const parts = [
-    counts.in && `${counts.in} in`,
-    counts.maybe && `${counts.maybe} maybe`,
-    counts.out && `${counts.out} out`,
-  ];
-  return parts.filter(Boolean).join(", ") || null;
 }
 
 /** A linked game provides a destination, never a meeting place or room.

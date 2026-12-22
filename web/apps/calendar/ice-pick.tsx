@@ -1,18 +1,9 @@
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { ArrowUpRight, Check, ChevronDown, UserRoundPlus } from "lucide-react";
-import {
-  Fragment,
-  type ReactNode,
-  useContext,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { Fragment, type ReactNode, useContext, useRef } from "react";
 import {
   FULL,
   GOALIES_FULL,
-  ICE_JERSEY,
   IM_GOING,
   iceRoomHeading,
   POSTED_BY_RINK,
@@ -22,12 +13,12 @@ import { scheduleRinkName } from "../../../src/core/rink-guides";
 import { useChangeMotion } from "../../brand";
 import { UnderRinkGuide } from "../../rinks/browse";
 import { EventRink, eventVenue, RinkPlace } from "../../rinks/event";
-import { type ServerClock, serverNowMs } from "../../server-clock";
-import { Button, Failure, Sheet, toast } from "../../ui";
+import type { ServerClock } from "../../server-clock";
+import { Button, Failure, Sheet } from "../../ui";
 import { usePageDetail } from "../../use-page-search";
-import { useWorkspace } from "../../workspace";
 import { CalendarTrip } from "../device/calendar-trip";
-import { type IceSession, playerKey, useAct } from "../player/api";
+import type { IceSession } from "../player/api";
+import { useIceChoice, useIceOnline } from "./ice-choice";
 import { iceClock, iceCount, iceLabels, iceRole } from "./ice-listings";
 import { CalendarEntry, CalendarRow } from "./row";
 import { TrainingLink } from "./training";
@@ -40,14 +31,6 @@ type Props = {
   /** Find ice supplies the door-to-door times for just the roles that fit. */
   tripTimes?: ReactNode;
 };
-type Choice = "goalie" | "skater" | "going" | "remove";
-const subscribe = (update: () => void) => onlineManager.subscribe(update);
-const online = () => onlineManager.isOnline() && navigator.onLine;
-
-export function useIceOnline() {
-  return useSyncExternalStore(subscribe, online, () => true);
-}
-
 function RinkSite({ url, label }: { url: string; label: string }) {
   return (
     <a
@@ -75,7 +58,7 @@ function RinkSpots({ spots }: { spots: string }) {
   ));
 }
 
-const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
+export const iceVenue = ({ rinkName, rinkId, surface }: IceSession) => ({
   // Cached listings may still carry the shared calendar's name.
   rink: scheduleRinkName(rinkId, rinkName, surface),
   rinkId,
@@ -95,103 +78,31 @@ function PickSheet({
   offline: boolean;
   onClose: () => void;
 }) {
-  const { guild } = useWorkspace();
   const guide = useContext(CalendarEntry)?.publicIceGuide;
-  const act = useAct(guild);
-  const client = useQueryClient();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState<{
-    choice: Choice;
-    message: string;
-  } | null>(null);
+  const { choices, current, pending, error, available, save } = useIceChoice(
+    session,
+    { expired, offline, serverClock, onDone: onClose },
+    tripTimes ? session.goingAs : undefined,
+  );
   const preferred = useRef<HTMLButtonElement>(null);
-  const { kind, source, monday, key, rinkId, startsAt, mine } = session;
+  const { kind, source, mine } = session;
   const { date, local, visitor, rink } = iceClock(session, timeZone);
   const { title, subtitle } = iceLabels(session);
   const venue = iceVenue(session);
   const checkIn = session.lockerRooms
     ? `${session.lockerRooms} · ${POSTED_BY_RINK}`
     : expired !== "Ended" && eventVenue(venue)?.checkIn;
-  const current = mine ? (session.as ?? "going") : null;
-  const choices: Exclude<Choice, "remove">[] =
-    kind === "drop-in"
-      ? tripTimes
-        ? session.goingAs
-        : ["skater", "goalie"]
-      : ["going"];
-  const available = (choice: Choice) => {
-    if (choice === "remove") return mine;
-    if (!session.canGo) return false;
-    return choice === "going" || session.goingAs.includes(choice);
-  };
   const initial =
     current && available(current)
       ? current
       : kind === "drop-in"
         ? session.defaultAs
         : "going";
-  const save = async (choice: Choice) => {
-    if (
-      pending ||
-      expired ||
-      offline ||
-      choice === current ||
-      !available(choice)
-    )
-      return;
-    if (serverClock && serverNowMs(serverClock) >= startsAt * 1000) {
-      void client.invalidateQueries({ queryKey: playerKey(guild) });
-      return;
-    }
-    const scope = `ice:${guild}:${key}`;
-    setPending(true);
-    setFailed(null);
-    const as = choice === "skater" || choice === "goalie" ? choice : undefined;
-    const result = await act(
-      key,
-      "ice-pick",
-      {
-        kind,
-        monday,
-        rinkId,
-        key,
-        going: choice !== "remove",
-        as,
-      },
-      scope,
-    );
-    // A lost reply may follow a committed choice. Reconcile from the same
-    // read as the other app, and useAct retains the request id for Try again.
-    if (result.ok) {
-      onClose();
-      const reminder =
-        result.data.mine && result.data.jersey ? ` · ${ICE_JERSEY}` : "";
-      toast(
-        result.data.mine
-          ? result.data.as
-            ? `Going · ${iceRole(result.data.as)}${reminder}`
-            : `Going${reminder}`
-          : "Pick removed",
-        "neutral",
-        scope,
-      );
-    } else {
-      setFailed({ choice, message: result.message });
-      setPending(false);
-    }
-    void client.invalidateQueries({ queryKey: playerKey(guild) });
-  };
-  const error =
-    failed &&
-    available(failed.choice) &&
-    (failed.choice === "remove" ? mine : failed.choice !== current)
-      ? failed
-      : null;
   return (
     <Sheet
       title={title}
       onClose={onClose}
-      busy={pending}
+      busy={!!pending}
       initialFocus={
         !expired && !offline && session.canGo ? preferred : undefined
       }
@@ -209,8 +120,8 @@ function PickSheet({
             <fieldset
               className="ice-pick"
               aria-label="Attendance"
-              disabled={pending}
-              aria-busy={pending}
+              disabled={!!pending}
+              aria-busy={!!pending}
             >
               <div data-tour={guide ? "player-ice-going" : undefined}>
                 {choices.map((choice) => (
@@ -240,7 +151,7 @@ function PickSheet({
             </fieldset>
             {mine && (
               <Button
-                disabled={pending}
+                disabled={!!pending}
                 variant="quiet"
                 className="ice-remove"
                 onClick={() => void save("remove")}

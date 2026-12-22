@@ -15,7 +15,6 @@ type Position = {
   top: number;
   row?: string;
   day?: boolean;
-  action?: boolean;
   venue?: boolean;
   related?: boolean;
 };
@@ -45,14 +44,13 @@ function previous(scope: string): Position | undefined {
 }
 
 function getRow(target: Element | null) {
-  return target?.closest<HTMLElement>("[data-calendar-key]")?.dataset
-    .calendarKey;
+  return target?.closest<HTMLElement>("[data-job]")?.dataset.job;
 }
 
 function findRow(calendar: HTMLElement, key?: string) {
-  return [
-    ...calendar.querySelectorAll<HTMLElement>("[data-calendar-key]"),
-  ].find((entry) => entry.dataset.calendarKey === key);
+  return [...calendar.querySelectorAll<HTMLElement>("[data-job]")].find(
+    (entry) => entry.dataset.job === key,
+  );
 }
 
 /** Save a scroll position and a stable key, never a selector or return URL.
@@ -68,10 +66,11 @@ export function useCalendarReturn(
   const focused = useRef<HTMLElement | null>(null);
   const sheet = useSearch({
     strict: false,
-    select: ({ iceTime, replyGame, preference }) => {
+    select: ({ iceTime, replyGame, replyEvent, preference }) => {
       if (preference === "ice") return;
       if (iceTime) return `ice-${iceTime}`;
       if (replyGame) return `game-${replyGame}`;
+      if (replyEvent) return `event-${replyEvent}`;
     },
   });
   const previousSheet = useRef(sheet);
@@ -94,7 +93,7 @@ export function useCalendarReturn(
         () =>
           (root.current &&
             findRow(root.current, closed)?.querySelector<HTMLElement>(
-              ".calendar-action button:enabled",
+              ".ui-strip__press",
             )) ??
           null,
       );
@@ -142,7 +141,6 @@ export function useCalendarReturn(
           scope,
           top: page.scrollTop,
           row: getRow(target),
-          action: !!target?.closest(".calendar-action"),
           venue: !!target?.closest(".rink-place-link"),
           related: !!target?.closest(".calendar-related"),
           day: target?.hasAttribute("data-day"),
@@ -163,12 +161,7 @@ export function useCalendarReturn(
       const page = scrollerOf(calendar);
       if (!page || !calendar) return;
       const row = findRow(calendar, position.row);
-      const action = row?.querySelector<HTMLElement>(
-        ".calendar-action button:enabled, .calendar-action a[href]",
-      );
-      const link = row?.querySelector<HTMLElement>(
-        ".calendar-link a[href], a[href], .calendar-link button",
-      );
+      const line = row?.querySelector<HTMLElement>(".ui-strip__press");
       const target =
         (position.related
           ? row?.querySelector<HTMLElement>(".calendar-related")
@@ -176,7 +169,7 @@ export function useCalendarReturn(
         (position.venue
           ? row?.querySelector<HTMLElement>(".rink-place-link")
           : null) ??
-        (position.action ? (action ?? link) : (link ?? action)) ??
+        line ??
         (position.row || position.day
           ? calendar.querySelector<HTMLElement>("[data-day][aria-pressed=true]")
           : null);

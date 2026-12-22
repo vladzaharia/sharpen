@@ -1,0 +1,381 @@
+import { Link } from "@tanstack/react-router";
+import {
+  Clock3,
+  Disc3,
+  LayoutList,
+  MapPin,
+  Map as MapSign,
+  Megaphone,
+  Pencil,
+  ShieldAlert,
+  Trophy,
+  Users,
+} from "lucide-react";
+import type { ReactElement } from "react";
+import {
+  Action,
+  Actions,
+  Climb,
+  Crest,
+  Facts,
+  Foot,
+  Poster,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import {
+  EVENT_EDIT,
+  EVENT_EDIT_ROW,
+  EVENT_TO_SEND,
+  OPPONENT_FALLBACK,
+} from "../../../src/copy";
+import type { Search } from "../../router";
+import { DetailsPlace } from "../../shell/place";
+import { Touches } from "../../shell/side";
+import { dayLabel, plural } from "../../team/format";
+import { eventLook, eventPlace } from "../calendar/event-sheet";
+import type { CalendarItem, DayLook } from "../calendar/model";
+import { Cone } from "../calendar/signs";
+import { TrainingLink } from "../calendar/training";
+import { linkedGameWords } from "../calendar/words";
+import { HoneFooter } from "../hone/entry";
+import { ACTION, inAction } from "../player/next/parts";
+import { dayWord, teamPaint } from "../player/next/words";
+import type { CalendarRead } from "./data";
+import type { useTeamEvents } from "./events";
+import { ListNudge, RestoreButton } from "./game-actions";
+import { gameOutcome, lineupWords } from "./game-facts";
+import { gameLink, rallyPlaceLink } from "./game-links";
+import type { ViewProps } from "./gameday";
+
+type Game = CalendarRead["games"][number];
+type EventRow = ReturnType<typeof useTeamEvents>["rows"][number];
+export type DayContext = Pick<ViewProps, "guild" | "team"> & {
+  search: Search;
+  zone: string;
+};
+
+const practiceOf = (game: Game) => game.kind === "practice";
+const opponentOf = (game: Game) => game.opponent || OPPONENT_FALLBACK;
+const offOf = ({ status }: Game) =>
+  status === "cancelled"
+    ? "Cancelled"
+    : status === "postponed"
+      ? "Postponed"
+      : undefined;
+
+function gameLook(
+  game: Game,
+  { team, zone }: DayContext,
+  now: number,
+): DayLook {
+  const { standing, endsAt } = game;
+  const practice = practiceOf(game);
+  const off = offOf(game);
+  const over = now >= endsAt;
+  const crest = {
+    name: opponentOf(game),
+    logoUrl: game.opponentLogo,
+    colour: game.opponentColor,
+  };
+  const states: { sign: ReactElement; text: string }[] = off
+    ? []
+    : standing
+      ? [
+          { sign: <Users aria-hidden />, text: `${standing.in} in` },
+          ...(standing.noReply
+            ? [
+                {
+                  sign: <Clock3 aria-hidden />,
+                  text: `${standing.noReply} no reply`,
+                },
+              ]
+            : []),
+          ...(standing.hasGoalie
+            ? []
+            : [{ sign: <ShieldAlert aria-hidden />, text: "No goalie" }]),
+        ]
+      : [
+          {
+            sign: <Trophy aria-hidden />,
+            text: gameOutcome(game, team, now, game.timeZone || zone),
+          },
+        ];
+  return {
+    name: practice ? "Practice" : opponentOf(game),
+    versus: !practice,
+    sign: practice ? (
+      <Cone size={32} />
+    ) : (
+      <Crest team={crest} size={42} decorative />
+    ),
+    paint: over
+      ? "steel"
+      : teamPaint(practice ? team.color : game.opponentColor),
+    off,
+    states,
+    place: game.rink || undefined,
+    word: practice ? "On the ice" : "Puck drop",
+  };
+}
+
+/** A game or practice of the team I run, opened. */
+function GameDay({
+  game,
+  data,
+  context: { guild, team, search, zone },
+  now,
+  online,
+  edit,
+}: {
+  game: Game;
+  data: CalendarRead;
+  context: DayContext;
+  now: number;
+  online: boolean;
+  edit(): void;
+}) {
+  const { id, startsAt, endsAt, standing } = game;
+  const timeZone = game.timeZone || zone;
+  const practice = practiceOf(game);
+  const off = offOf(game);
+  const name = `${practice ? "practice" : `game vs ${opponentOf(game)}`} · ${dayLabel(startsAt, timeZone)}`;
+  const link = (tab: "game" | "lineup" | "rink" | "after" | "roll") =>
+    gameLink(search, guild, { id, teamId: team.id }, tab, true);
+  const day = dayWord(startsAt, now, timeZone);
+  const active = !!standing && !off && now < endsAt;
+  const plusWords = `${practice ? "Practice" : "Game"} details`;
+  const coaching = data.team.coaching !== false;
+  const main = !active && game.wrapUp && !off;
+  return (
+    <>
+      <Poster
+        lede={off || (active && !standing.hasGoalie) ? day : undefined}
+        lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
+        cap={off ? 0.15 : undefined}
+      />
+      {!active && !off && (
+        <Climb>{gameOutcome(game, team, now, timeZone)}</Climb>
+      )}
+      <Facts
+        items={[
+          ...(game.rink
+            ? [
+                {
+                  icon: MapPin,
+                  text: (
+                    <span className="cal-place">
+                      {rallyPlaceLink(guild, team.id, game, "calendar") ??
+                        game.rink}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+          ...(active
+            ? [
+                {
+                  icon: Users,
+                  text: `${plural(standing.in, "player")} in${standing.noReply ? `, ${standing.noReply} no reply` : ""}`,
+                },
+                ...(standing.lineupEnabled === false
+                  ? []
+                  : [
+                      {
+                        icon: LayoutList,
+                        text: lineupWords(standing.lineup),
+                      },
+                    ]),
+              ]
+            : []),
+        ]}
+      />
+      <Foot className="cal-foot">
+        {off && game.restorable && (
+          <RestoreButton
+            context={name}
+            guild={guild}
+            online={online}
+            gameId={id}
+          />
+        )}
+        {active && !!standing.nudgeCount && (
+          <ListNudge
+            context={name}
+            guild={guild}
+            gameId={id}
+            count={standing.nudgeCount}
+            timeZone={timeZone}
+            online={online}
+          />
+        )}
+        {main && (
+          <Link
+            className={buttonClass({
+              variant: "primary",
+              size: "big",
+              wide: true,
+            })}
+            aria-label={`Wrap-up ${name}`}
+            {...link("after")}
+          >
+            Wrap-up
+          </Link>
+        )}
+        <Actions>
+          {standing && !off && (
+            <Action
+              sign={<Pencil aria-hidden />}
+              disabled={!online}
+              aria-label={`Edit ${name}`}
+              onClick={edit}
+            >
+              Edit
+            </Action>
+          )}
+          {active && (
+            <Link className={ACTION} {...link("lineup")}>
+              {inAction(
+                <LayoutList aria-hidden />,
+                standing.lineupEnabled === false ? "Replies" : "Lineup",
+              )}
+            </Link>
+          )}
+          {active && (
+            <Link className={ACTION} {...link("roll")}>
+              {inAction(<Megaphone aria-hidden />, "Roll call")}
+            </Link>
+          )}
+          <Link className={ACTION} {...link("game")}>
+            {inAction(<Disc3 aria-hidden />, plusWords)}
+          </Link>
+          {game.rink && (
+            <Link className={ACTION} {...link("rink")}>
+              {inAction(<MapSign aria-hidden />, "Rink guide")}
+            </Link>
+          )}
+          <DetailsPlace />
+        </Actions>
+      </Foot>
+      {online && coaching && (data.team.hone === "plus" || practice) && (
+        <Touches
+          of={`game-${id}`}
+          title={practice ? "Practice" : `vs ${opponentOf(game)}`}
+          paint="black"
+        >
+          {data.team.hone === "plus" && (
+            <HoneFooter staff team={team.id} game={id} ended={now >= endsAt} />
+          )}
+          {practice && <TrainingLink teamId={team.id} />}
+        </Touches>
+      )}
+    </>
+  );
+}
+
+export const gameItem = (
+  game: Game,
+  data: CalendarRead,
+  context: DayContext,
+  now: number,
+  online: boolean,
+  edit: () => void,
+): CalendarItem => ({
+  key: `game-${game.id}`,
+  kind: practiceOf(game) ? "practice" : "game",
+  startsAt: game.startsAt,
+  endsAt: game.status === "scheduled" ? game.endsAt : undefined,
+  teamId: context.team.id,
+  asks: !!game.standing?.noReply && !offOf(game) && now < game.startsAt,
+  look: gameLook(game, context, now),
+  body: <GameDay {...{ game, data, context, now, online, edit }} />,
+});
+
+export function eventItem(
+  { event, pending }: EventRow,
+  { guild, team, search, zone }: DayContext,
+  now: number,
+  actions: { edit(): void; replies(): void },
+): CalendarItem {
+  const { startsAt, endsAt, counts, cancelled } = event;
+  const game = event.game?.id === event.gameId ? event.game : null;
+  const answers = counts && `${plural(counts.in, "player")} in`;
+  const day = dayWord(startsAt, now, zone);
+  const look = eventLook({ ...event, teamName: team.name }, now);
+  return {
+    key: `event-${event.id}`,
+    kind: "event",
+    startsAt,
+    endsAt: cancelled ? undefined : endsAt,
+    teamId: team.id,
+    look: {
+      ...look,
+      states:
+        pending || cancelled || !answers
+          ? pending
+            ? [{ sign: <Clock3 aria-hidden />, text: EVENT_TO_SEND }]
+            : []
+          : [{ sign: <Users aria-hidden />, text: `${counts.in} in` }],
+    },
+    body: (
+      <>
+        <Poster
+          lede={
+            cancelled
+              ? day
+              : pending
+                ? EVENT_TO_SEND
+                : now >= endsAt
+                  ? "Ended"
+                  : undefined
+          }
+          lines={[cancelled ? "Cancelled" : day]}
+          cap={cancelled ? 0.15 : undefined}
+        />
+        <Facts
+          items={[
+            ...(event.place ? [eventPlace(event.place)] : []),
+            ...(answers && !cancelled ? [{ icon: Users, text: answers }] : []),
+          ]}
+        />
+        {event.note && <p className="cal-note">{event.note}</p>}
+        <Foot className="cal-foot">
+          <Actions>
+            {!cancelled && (
+              <Action
+                sign={<Pencil aria-hidden />}
+                disabled={pending}
+                aria-label={`${EVENT_EDIT} ${event.title} · ${dayLabel(startsAt, zone)}`}
+                onClick={actions.edit}
+              >
+                {EVENT_EDIT_ROW}
+              </Action>
+            )}
+            {!cancelled && !pending && (
+              <Action
+                sign={<Users aria-hidden />}
+                aria-label={`${answers || "Replies"} · ${event.title}`}
+                onClick={actions.replies}
+              >
+                Replies
+              </Action>
+            )}
+            {game && (
+              <Link
+                className={`${ACTION} calendar-related`}
+                {...gameLink(
+                  search,
+                  guild,
+                  { id: game.id, teamId: team.id },
+                  "game",
+                  true,
+                )}
+              >
+                {inAction(<Disc3 aria-hidden />, linkedGameWords(event, game))}
+              </Link>
+            )}
+          </Actions>
+        </Foot>
+      </>
+    ),
+  };
+}

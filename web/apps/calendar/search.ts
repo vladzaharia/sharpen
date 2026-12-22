@@ -1,8 +1,9 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Search } from "../../router";
-import type { CalendarFilters, Category } from "./model";
+import type { CalendarFilters, Category, TeamKind } from "./model";
 
 type Query = Record<string, unknown>;
+export const teamKinds: TeamKind[] = ["game", "practice", "event"];
 const categories: Category[] = ["team", "stick-puck", "drop-in", "sharpening"];
 
 export function calendarDate(day: unknown) {
@@ -35,7 +36,7 @@ export function calendarSelection(search: Query): Search {
   if (day) selection.day = day;
   if (search.view === "month" || search.view === "agenda")
     selection.view = search.view;
-  if (search.mode === "mine" || search.mode === "all")
+  if (search.mode === "mine" || search.mode === "all" || search.mode === "asks")
     selection.mode = search.mode;
   const types = ids(search.types);
   if (
@@ -43,13 +44,13 @@ export function calendarSelection(search: Query): Search {
     types.every((type) => categories.includes(type as Category))
   ) {
     selection.types = types.join(",");
+    const include = ids(search.include);
     if (
       types.includes("team") &&
-      (search.include === "game" ||
-        search.include === "practice" ||
-        search.include === "event")
+      include.length &&
+      include.every((kind) => teamKinds.includes(kind as TeamKind))
     )
-      selection.include = search.include;
+      selection.include = include.join(",");
   }
   const rinks = ids(search.rinks);
   const teams = ids(search.teams);
@@ -69,7 +70,7 @@ export function calendarSearch(
     view: date.view,
     mode: filters.mode,
     types: filters.types.join(","),
-    include: filters.include,
+    include: filters.include?.join(","),
     rinks: filters.rinks.join(","),
     region: filters.region,
     teams: filters.teams.join(","),

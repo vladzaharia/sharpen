@@ -1,0 +1,751 @@
+@layer screens {
+  .calendar-schedule {
+    position: relative;
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  /* The name of the days, on the black. The first stripe rises into its foot. */
+  .calendar-schedule__head {
+    display: grid;
+    gap: 6px;
+    padding: 0 var(--pad-r) calc(100cqi * var(--tan) + 2px) var(--pad);
+  }
+  .calendar-schedule__head-days {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .calendar-schedule__head-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    margin: 0 auto 0 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+    font: 850 var(--t-title) / 1.02 var(--heading);
+    font-stretch: 74%;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .calendar-schedule__head-name[data-long] {
+    font-size: var(--t-name);
+  }
+  .calendar-schedule__head-days > button {
+    white-space: nowrap;
+  }
+  .calendar-schedule__head-name svg {
+    flex: none;
+    stroke-width: 2.8;
+  }
+  .calendar-schedule__head-tools {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .calendar-schedule__head-tools > :first-child {
+    flex: 1 1 9rem;
+    min-inline-size: 0;
+  }
+  .calendar-schedule__head-filter {
+    position: relative;
+    display: grid;
+  }
+  .calendar-schedule__head-filter > b {
+    position: absolute;
+    inset-block-start: 5px;
+    inset-inline-end: 4px;
+    display: grid;
+    place-items: center;
+    min-inline-size: 18px;
+    block-size: 18px;
+    padding-inline: 4px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font: 800 0.75rem / 1 var(--body);
+    pointer-events: none;
+  }
+
+  /* One day is open: its answer has the room. */
+  .calendar-schedule[data-open] .calendar-schedule__head-tools {
+    display: none;
+  }
+
+  .calendar-schedule__notices {
+    display: grid;
+    gap: 8px;
+    margin-block-end: calc(100cqi * var(--tan));
+  }
+  .calendar-schedule__days {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    /* The leaning top edge of the first stripe lies over the head's black. */
+    margin-block-start: calc(100cqi * var(--tan) * -1);
+    touch-action: pan-y pinch-zoom;
+  }
+  /* Two of the days before it stay in sight. */
+  .calendar-schedule__days [data-form="open"] {
+    scroll-margin-block-start: calc(var(--safe-top) + 9rem);
+  }
+  .calendar-schedule__days > .ui-stack {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  /* The head stands above the stack, so its first block is cut like the rest. */
+  .calendar-schedule__days .ui-stack__block[data-first] {
+    --edge-top: var(--rise);
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-first]
+    > .ui-stack__field::before {
+    content: none;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-first]
+    > .ui-stack__field
+    > .ui-stack__inside {
+    padding-block-start: 0;
+  }
+
+  /* A day: the date, who, and when. */
+  .calendar-schedule__day {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .calendar-schedule__day-date {
+    display: grid;
+    justify-items: start;
+    font: 900 min(3.5rem, 15.4cqi) / 0.74 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    inline-size: 1.2em;
+  }
+  .calendar-schedule__day-date > b {
+    font-weight: inherit;
+  }
+  .calendar-schedule__day-date > small {
+    margin-block-end: 7px;
+    font: 750 var(--t-body) / 1 var(--heading);
+    font-stretch: 88%;
+    letter-spacing: 0;
+  }
+  .calendar-schedule__day-sign {
+    --crest: 42px;
+    display: grid;
+    place-items: center;
+    inline-size: var(--crest);
+  }
+  .calendar-schedule__day-sign > svg {
+    inline-size: 32px;
+    block-size: 32px;
+    stroke-width: 2.4;
+  }
+  .calendar-schedule__day-sign > .crest {
+    inline-size: var(--crest);
+    block-size: var(--crest);
+  }
+  .calendar-schedule__day-states {
+    display: flex;
+    flex-wrap: wrap;
+    white-space: nowrap;
+    gap: 1px 12px;
+    font: 700 var(--t-body) / 1.2 var(--body);
+    font-stretch: 100%;
+    letter-spacing: 0;
+    word-spacing: normal;
+  }
+  .calendar-schedule__day-states > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .calendar-schedule__day-states svg {
+    flex: none;
+    inline-size: 17px;
+    block-size: 17px;
+    stroke-width: 2.8;
+  }
+  .calendar-schedule__day-when,
+  .calendar-schedule__day-score {
+    display: grid;
+    justify-items: end;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .calendar-schedule__day-when > time {
+    font: 850 min(var(--t-title), 9cqi) / 1 var(--heading);
+    font-stretch: 74%;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-schedule__day-when > time > small {
+    display: inline;
+    margin: 0 0 0 2px;
+    font: inherit;
+    font-size: 0.62em;
+  }
+  .calendar-schedule__day-when > span,
+  .calendar-schedule__day-score > small {
+    max-inline-size: 7.5em;
+    margin: 0;
+    font: 700 var(--t-body) / 1.1 var(--body);
+    letter-spacing: 0;
+    white-space: normal;
+    text-align: end;
+  }
+  .calendar-schedule__day-score > b {
+    font: 900 3.25rem / 0.74 var(--heading);
+    font-stretch: 62%;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The three parts of a stripe: day and sign, name over states, time. */
+  .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
+    display: grid;
+    grid-template:
+      "sign name when" auto "sign states when" auto / auto
+      minmax(0, 1fr) auto;
+    align-content: center;
+    gap: 4px 8px;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    :is(.ui-strip__words, .ui-strip__fact) {
+    display: contents;
+  }
+  .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__sign {
+    grid-area: sign;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__name {
+    grid-row: name;
+    grid-column: name;
+    align-self: end;
+    padding: 0;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .ui-strip__line:not(:has(.calendar-schedule__day-states))
+    .ui-strip__name {
+    grid-row: 1 / -1;
+    align-self: center;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-states {
+    grid-area: states;
+    align-self: start;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    :is(.calendar-schedule__day-when, .calendar-schedule__day-score) {
+    grid-area: when;
+    align-self: center;
+  }
+  .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+    flex: 1 0 auto;
+    min-block-size: calc(var(--rise) + 68px);
+    max-block-size: calc(var(--rise) + 7rem);
+  }
+  .calendar-schedule__days
+    .ui-strip:has(.calendar-schedule__day[data-off]):not([data-form="open"])
+    .ui-strip__name {
+    text-decoration: line-through 2px;
+  }
+
+  /* A further thing of the same day: a dark line with its paint on a tab. */
+  .calendar-schedule__days .ui-stack__block[data-form="stripe"][data-line] {
+    flex: 0 0 auto;
+    min-block-size: calc(var(--rise) + 46px);
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-form="stripe"][data-line]
+    > .ui-stack__field {
+    --focus: var(--snow);
+    background: var(--waiting);
+    color: var(--snow);
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .ui-strip__press::before {
+    content: "";
+    position: absolute;
+    inset: -2px auto -2px 0;
+    inline-size: calc(var(--pad) + 42px);
+    background: var(--block);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    :is(.ui-strip__sign, .calendar-schedule__day-sign) {
+    color: var(--ink);
+  }
+  .calendar-schedule__days
+    .ui-strip:is([data-form="shut"], [data-form="stripe"]:has([data-more]))
+    .calendar-schedule__day-sign {
+    --crest: 26px;
+    inline-size: 30px;
+  }
+  .calendar-schedule__days
+    .ui-strip:is([data-form="shut"], [data-form="stripe"]:has([data-more]))
+    .calendar-schedule__day-sign
+    > svg {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day[data-more] {
+    margin-inline-end: 28px;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day[data-more]
+    .calendar-schedule__day-date {
+    display: none;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .ui-strip__line {
+    grid-template: "sign name states when" auto / auto auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    :is(.ui-strip__name, .calendar-schedule__day-states) {
+    grid-row: 1;
+    align-self: center;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .ui-strip__name {
+    font-size: var(--t-lead);
+    font-stretch: 82%;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-states {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+    overflow: clip;
+    font-size: 0.875rem;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-when
+    > time {
+    font-size: var(--t-lead);
+    font-stretch: 82%;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-when
+    > span {
+    display: none;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-score {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .calendar-schedule__days
+    .ui-stack__block[data-line]
+    .ui-strip[data-form="stripe"]
+    .calendar-schedule__day-score
+    > b {
+    font-size: var(--t-title);
+  }
+
+  /* While a day is open the others wait: sign, "Thu 17", name, time. */
+  .calendar-schedule__days .ui-strip[data-form="shut"] .calendar-schedule__day {
+    flex-direction: row-reverse;
+    gap: 24px;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="shut"]
+    .calendar-schedule__day-date {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    inline-size: 4.1em;
+    color: var(--snow);
+    font: 650 var(--t-body) / 1 var(--body);
+    letter-spacing: 0;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="shut"]
+    .calendar-schedule__day-date
+    > small {
+    margin: 0;
+    font: inherit;
+  }
+  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__sign {
+    margin-inline-end: 0;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="shut"]
+    :is(
+      .calendar-schedule__day-when > span,
+      .calendar-schedule__day-states,
+      .calendar-schedule__day-score > small
+    ) {
+    display: none;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="shut"]
+    .calendar-schedule__day-when
+    > time {
+    font-size: var(--t-lead);
+    font-stretch: 82%;
+  }
+  .calendar-schedule__days
+    .ui-strip[data-form="shut"]
+    .calendar-schedule__day-score
+    > b {
+    font-size: var(--t-lead);
+    line-height: 1;
+  }
+
+  /* Seven letters and their days. */
+  .calendar-schedule__month {
+    padding: 0 var(--pad-r) calc(100cqi * var(--tan) + 10px) var(--pad);
+  }
+  .calendar-schedule__head + .calendar-schedule__month {
+    margin-block-start: calc(100cqi * var(--tan) * -1 + 10px);
+  }
+  .calendar-schedule__month-letters,
+  .calendar-schedule__month-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .calendar-schedule__month-letters {
+    margin-block-end: 6px;
+    color: var(--muted);
+    font: 650 var(--t-small) / 1 var(--body);
+    text-align: center;
+  }
+  .calendar-schedule__month-day {
+    position: relative;
+    display: grid;
+    align-content: space-between;
+    justify-items: start;
+    block-size: 60px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 7px 6px 6px 7px;
+    border: 0;
+    border-radius: 0;
+    background: var(--waiting);
+    color: var(--muted);
+    text-align: start;
+    cursor: pointer;
+    font: 900 min(1.75rem, 8vw) / 0.76 var(--heading);
+    font-stretch: 66%;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    outline-offset: -4px;
+  }
+  .calendar-schedule__month-day[data-plan] {
+    background: var(--block);
+    color: var(--ink);
+  }
+  .calendar-schedule__month-day[data-outside]:not([data-plan]) {
+    background: none;
+  }
+  .calendar-schedule__month-day[data-outside][data-plan] {
+    opacity: 0.7;
+  }
+  .calendar-schedule__month-day::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    box-shadow:
+      inset 0 0 0 3px var(--snow),
+      inset 0 0 0 5px var(--ground);
+    opacity: 0;
+    transition: opacity 200ms;
+    pointer-events: none;
+  }
+  .calendar-schedule__month-day > span:first-child {
+    transform-origin: 0 0;
+    transition: scale 260ms;
+  }
+  .calendar-schedule__month-day[aria-pressed="true"] {
+    padding: 9px 7px 7px 9px;
+  }
+  .calendar-schedule__month-day[aria-pressed="true"]::after {
+    opacity: 1;
+  }
+  .calendar-schedule__month-day[aria-pressed="true"] > span:first-child {
+    scale: 1.14;
+  }
+  .calendar-schedule__month-day[aria-pressed="true"]:not([data-plan]) {
+    background: var(--snow);
+    color: var(--ground);
+  }
+  .calendar-schedule__month-sign {
+    justify-self: end;
+    display: grid;
+  }
+  .calendar-schedule__month-sign > svg {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .calendar-schedule__month-sign > .crest {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .calendar-schedule__month-more {
+    position: absolute;
+    inset: auto auto 9px 8px;
+    display: grid;
+    gap: 3px;
+  }
+  .calendar-schedule__month-more > i {
+    inline-size: 9px;
+    block-size: 5px;
+    background: var(--block, currentColor);
+    box-shadow: 0 0 0 1.5px var(--ground);
+    transform: skewX(var(--slant));
+  }
+  .calendar-schedule__month[data-small] {
+    margin: 0;
+    padding: 0;
+  }
+  .calendar-schedule__month[data-small] .calendar-schedule__month-day {
+    block-size: 46px;
+    padding: 5px;
+    align-content: center;
+    justify-items: center;
+    font-size: 1.25rem;
+  }
+  .calendar-schedule__month[data-small]
+    :is(.calendar-schedule__month-sign, .calendar-schedule__month-more) {
+    display: none;
+  }
+
+  /* An open day */
+  .calendar-schedule__place:is(a, button),
+  .calendar-schedule__place :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-block: -8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: underline 1.5px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .calendar-schedule__note {
+    max-inline-size: 60ch;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .calendar-schedule__times {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    margin: 0;
+  }
+  .calendar-schedule__times > div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 3px;
+  }
+  .calendar-schedule__times dt {
+    font-size: var(--t-small);
+    font-weight: 600;
+  }
+  .calendar-schedule__times dd {
+    margin: 0;
+    font: 850 var(--t-title) / 0.95 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-schedule__board {
+    --tall: 220px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+  }
+  .calendar-schedule__board .ui-score-entry__half {
+    --crest: min(17cqi, 72px);
+    --wide: min(17cqi, 76px);
+  }
+  .calendar-schedule__late {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .calendar-schedule__late > p {
+    margin: 0;
+  }
+
+  /* What stands beside the days */
+  .calendar-schedule__pane {
+    display: grid;
+    gap: 20px;
+  }
+  .calendar-schedule__pane-lead {
+    display: grid;
+    grid-template-columns: 40px 32px;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+  .calendar-schedule__pane-lead small {
+    display: block;
+    white-space: nowrap;
+    font-size: var(--t-small);
+  }
+  .calendar-schedule__pane-lead > :is(svg, .crest) {
+    --crest: 32px;
+    inline-size: 32px;
+  }
+  .calendar-schedule__pane-lead > svg {
+    padding: 4px;
+  }
+  .calendar-schedule__filter-list {
+    display: grid;
+    gap: 10px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .calendar-schedule__filter-list label > small {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .calendar-schedule__filter-search {
+    display: grid;
+    gap: 10px;
+  }
+
+  @media (min-width: 48em) {
+    .calendar-schedule__day {
+      gap: 10px;
+    }
+    .calendar-schedule__day-date {
+      inline-size: 108px;
+      font-size: 5rem;
+    }
+    .calendar-schedule__day-sign {
+      --crest: 60px;
+    }
+    .calendar-schedule__day-sign > svg {
+      inline-size: 44px;
+      block-size: 44px;
+    }
+    .calendar-schedule__day-score > b {
+      font-size: 5rem;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]:not(:has([data-more]))
+      .calendar-schedule__day-when
+      > time {
+      font-size: 2.75rem;
+      font-stretch: 66%;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]:not(:has([data-more]))
+      .ui-strip__name {
+      font-size: 2.25rem;
+      font-stretch: 70%;
+    }
+    .calendar-schedule__days .ui-stack__block[data-form="stripe"] {
+      min-block-size: calc(var(--rise) + 84px);
+    }
+    .calendar-schedule__days .ui-strip[data-form="stripe"] .ui-strip__line {
+      gap: 4px 18px;
+    }
+    .calendar-schedule__month:not([data-small]) .calendar-schedule__month-day {
+      block-size: 92px;
+      padding: 10px;
+      font-size: 2.75rem;
+    }
+    .calendar-schedule__month:not([data-small])
+      .calendar-schedule__month-day[aria-pressed="true"] {
+      padding: 12px 11px 11px 12px;
+    }
+    .calendar-schedule__month-sign > .crest {
+      inline-size: 34px;
+      block-size: 34px;
+    }
+    .calendar-schedule__month-sign > svg:not(.crest) {
+      inline-size: 28px;
+      block-size: 28px;
+    }
+    .calendar-schedule__month-more > i {
+      inline-size: 18px;
+      block-size: 7px;
+    }
+  }
+  @media (min-width: 68.75em) {
+    .calendar-schedule__month:not([data-small]) .calendar-schedule__month-day {
+      block-size: 88px;
+    }
+    .calendar-schedule__days
+      .ui-strip[data-form="stripe"]:has(
+        .calendar-schedule__day[data-versus]:not([data-more])
+      )
+      .ui-strip__name::before {
+      content: "vs ";
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .calendar-schedule__month-day::after,
+    .calendar-schedule__month-day > span:first-child {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .calendar-schedule__month-day {
+      border: 1px solid;
+    }
+    .calendar-schedule__month-day[aria-pressed="true"] {
+      outline-color: Highlight;
+    }
+  }
+
+  /* Two games: the way out of each, side by side. */
+  .calendar-schedule__two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+}

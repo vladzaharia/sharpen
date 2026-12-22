@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useSessionClock } from "../../session-clock";
 import { Failure, Notice } from "../../ui";
 import { iceQuery } from "../player/api";
+import { IceDay, iceLook } from "./ice-day";
 import { canPickIce, iceCoverage, rinkListings } from "./ice-listings";
-import { IceRow } from "./ice-pick";
 import type { CalendarIce, CalendarRange } from "./model";
 
 const empty = { items: [], types: [], regions: [], arenas: [] };
@@ -77,8 +77,9 @@ export function useCalendarIce(
         rinkId,
         mine,
         canPick: startsAt > now && canPickIce(session),
-        row: (
-          <IceRow
+        look: iceLook(listed(session), now, data.timeZone),
+        body: (
+          <IceDay
             session={listed(session)}
             now={now}
             timeZone={data.timeZone}

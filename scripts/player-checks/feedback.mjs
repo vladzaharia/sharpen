@@ -36,20 +36,26 @@ export default async function feedback({ browser, origin }) {
       assert.deepEqual(await failure.allTextContents(), []);
     };
     await open("/schedule");
-    const event = (hasText) =>
-      page.locator(".calendar-row", { hasText }).first();
-    const dinner = event("Team dinner");
-    const skills = event("Skills night");
-    const choose = async (row) => {
-      await row.locator(".calendar-action > button").tap();
+    // A day is one stripe. Opening it shows the answers where they stand.
+    const strip = (title) =>
+      page.getByRole("button", { name: new RegExp(`^${title}`) });
+    const choose = async (title) => {
+      const press = strip(title);
+      await press.waitFor();
+      if ((await press.getAttribute("aria-expanded")) !== "true")
+        await press.tap();
       return page
-        .getByRole("dialog")
+        .getByRole("group", { name: `Your answer for ${title}` })
         .getByRole("button", { name: "Maybe", exact: true });
     };
-    await reject(await choose(dinner));
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).tap();
-    await (await choose(skills)).tap();
-    await skills.getByText(/3 maybe/).waitFor();
+    // The saved answer closes the day, and its stripe says it.
+    const answered = (title) =>
+      page
+        .getByRole("button", { name: new RegExp(`^${title} Maybe`) })
+        .waitFor();
+    await reject(await choose("Team dinner"));
+    await (await choose("Skills night")).tap();
+    await answered("Skills night");
     // Receipts share one visible slot. When the newer success expires,
     // dinner's unresolved failure returns until this event gets a reply.
     await page
@@ -57,35 +63,33 @@ export default async function feedback({ browser, origin }) {
       .waitFor();
     await page.clock.fastForward(6000);
     assert.equal(await failure.textContent(), "Couldn’t save that.");
-    await (await choose(dinner)).tap();
-    await dinner.getByText("1 maybe", { exact: true }).waitFor();
+    await (await choose("Team dinner")).tap();
+    await answered("Team dinner");
     await settled();
 
     await open("");
-    const ice = page.locator(".player-ice");
+    const ice = page.getByRole("region", { name: /^vs Ice Hogs/ });
     const button = (where, name) =>
       where.getByRole("button", { name, exact: true });
     const dialog = page.getByRole("dialog");
     await button(ice, "Running late").tap();
-    const delay = button(dialog, "10 minutes late");
+    const delay = page.getByText("10", { exact: true });
     await reject(delay);
     await delay.tap();
-    await button(ice, "10 minutes late").waitFor();
+    await button(page.getByRole("main"), "Done").tap();
+    await button(ice, /10 min/).waitFor();
     await settled();
 
-    const out = ice.getByText("Out", { exact: true });
-    await reject(out);
+    const out = ice.getByRole("button", { name: "Out", exact: true });
+    // Leaving the lineup is asked about first: nothing is sent until "I’m out".
+    const leave = dialog.getByRole("button", { name: /^I.m out$/ });
     await out.tap();
-    await ice.locator("input[value=out]:checked").waitFor();
-    const receipt = page.getByText(/^Out for \w+\.$/);
-    await ice.getByText(/^Out for \w+\.$/).waitFor();
-    assert.equal(await receipt.count(), 1, "one live receipt for the answer");
+    await reject(leave);
+    await ice.getByRole("button", { name: "In", pressed: true }).waitFor();
+    await out.tap();
+    await leave.tap();
+    await ice.getByRole("button", { name: "Out", pressed: true }).waitFor();
     await settled();
-    await ice.getByText("15 of 15 skaters").waitFor();
-    assert.equal(await receipt.count(), 0, "counts return after the receipt");
-    assert.ok(
-      await ice.getByRole("radio", { name: "Out", exact: true }).isChecked(),
-    );
 
     await open("/sharpening");
     const row = page.locator(".player-row", { hasText: "Blue Team vs Wolves" });

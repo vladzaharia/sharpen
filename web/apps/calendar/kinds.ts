@@ -1,0 +1,36 @@
+import type { CalendarFilters, Category, TeamKind } from "./model";
+import { teamKinds } from "./search";
+
+/** What a person picks: a team's plans by their kind, then the rest. */
+export type What = TeamKind | Exclude<Category, "team">;
+const isTeamKind = (what: What): what is TeamKind =>
+  teamKinds.some((kind) => kind === what);
+
+export function pickedKinds({ types, include }: CalendarFilters): What[] {
+  return types.flatMap((type): What[] =>
+    type === "team" ? (include ?? teamKinds) : [type],
+  );
+}
+
+export function kindFilters(
+  picked: What[],
+): Pick<CalendarFilters, "types" | "include"> {
+  const team = teamKinds.filter((kind) => picked.includes(kind));
+  const rest = picked.filter(
+    (what): what is Exclude<What, TeamKind> => !isTeamKind(what),
+  );
+  return {
+    types: [...(team.length ? (["team"] as const) : []), ...rest],
+    include: team.length && team.length < teamKinds.length ? team : undefined,
+  };
+}
+
+/** How many choices are set, as the number on the filter button. */
+export function filterCount(filters: CalendarFilters) {
+  return (
+    (filters.types.length ? 1 : 0) +
+    (filters.rinks.length || filters.region ? 1 : 0) +
+    (filters.teams.length ? 1 : 0) +
+    (filters.mode === "asks" ? 1 : 0)
+  );
+}

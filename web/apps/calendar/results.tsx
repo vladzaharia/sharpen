@@ -1,0 +1,241 @@
+import { Link } from "@tanstack/react-router";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import {
+  Empty,
+  Group,
+  ListRow,
+  move,
+  Poster,
+  RowList,
+  useMotion,
+} from "../../../packages/ui/src";
+import { paintProps } from "../../../packages/ui/src/paint";
+import { UNOFFICIAL } from "../../../src/copy";
+import { playerPaths } from "../../routes";
+import type { PlayerGameRow } from "../player/api";
+import {
+  calledOff,
+  endedWords,
+  gameLook,
+  isAhead,
+} from "../player/calendar-look";
+import { GameDetailsLink } from "../player/game-link";
+import { crestOf } from "../player/next/parts";
+import { isPractice, nameOf, teamPaint } from "../player/next/words";
+import {
+  dateShort,
+  myLineWords,
+  NoShowBadge,
+  playerSearch,
+} from "../player/shared";
+import { ComingRow } from "./pane";
+import { marginsOf, READ_AT_ONCE, recordOf, runWords } from "./record";
+
+/** The season in one number, and every game of it as a bar on the red line. */
+export function SeasonRecord({
+  games,
+  team,
+}: {
+  games: PlayerGameRow[];
+  team: string;
+}) {
+  const record = recordOf(games);
+  if (!record)
+    return (
+      <Poster
+        lede={team}
+        lines={games.length ? ["No score", "yet"] : ["No games", "yet"]}
+        cap={0.2}
+      />
+    );
+  const aside =
+    games.length < READ_AT_ONCE
+      ? runWords(games)
+      : `Last ${READ_AT_ONCE} games`;
+  return (
+    <>
+      <Poster
+        lede={
+          <>
+            {team} {aside && <small>{aside}</small>}
+          </>
+        }
+        lines={[record.digits.replaceAll("–", "\u200a–\u200a")]}
+      />
+      <Margins games={games} words={record.words} />
+    </>
+  );
+}
+
+function Margins({ games, words }: { games: PlayerGameRow[]; words: string }) {
+  const { bars, above, below } = marginsOf(games);
+  const { still } = useMotion();
+  const root = useRef<HTMLDivElement>(null);
+  const first = bars[0]?.game.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: other games grow again.
+  useLayoutEffect(() => {
+    if (still) return;
+    root.current?.querySelectorAll<HTMLElement>("i").forEach((bar, index) => {
+      move(
+        bar,
+        { scale: "1 1" },
+        { from: { scale: "1 0" }, ms: 360, delay: 160 + index * 40 },
+      );
+    });
+  }, [first, bars.length, still]);
+  if (!bars.length) return null;
+  return (
+    <div
+      ref={root}
+      className="calendar-results__margins"
+      role="img"
+      aria-label={words}
+      style={{ "--above": above, "--below": below } as CSSProperties}
+    >
+      {bars.map(({ game, margin }) => (
+        <span
+          key={game.id}
+          data-lost={margin < 0 || undefined}
+          style={{ "--goals": Math.abs(margin) } as CSSProperties}
+        >
+          <i
+            {...paintProps(margin < 0 ? "black" : teamPaint(game.teamColor))}
+          />
+          {crestOf(game)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function ResultList({
+  games,
+  teams,
+}: {
+  games: PlayerGameRow[];
+  /** Games of several teams stand here together. */
+  teams: boolean;
+}) {
+  if (!games.length) return <Empty>No games played yet.</Empty>;
+  return (
+    <RowList label="Results" cells={{ lead: true, fact: true }}>
+      {games.map((game) => (
+        <ResultRow key={game.id} game={game} teams={teams} />
+      ))}
+    </RowList>
+  );
+}
+
+function ResultRow({ game, teams }: { game: PlayerGameRow; teams: boolean }) {
+  const off = calledOff(game);
+  const { text, digits } = endedWords(game);
+  const line = myLineWords(game.myLine);
+  const { decidedIn } = game.result ?? {};
+  const extra = decidedIn && decidedIn !== "REG" ? ` in ${decidedIn}` : "";
+  return (
+    <ListRow
+      className="calendar-results__row"
+      data-off={off || undefined}
+      data-lost={text === "Lost" || undefined}
+      lead={
+        <span
+          className="calendar-results__tile"
+          {...paintProps(
+            off
+              ? "steel"
+              : teamPaint(
+                  isPractice(game) ? game.teamColor : game.opponentColor,
+                ),
+          )}
+        >
+          {crestOf(game)}
+        </span>
+      }
+      name={nameOf(game)}
+      meta={
+        <>
+          <span>
+            {dateShort(game.startsAt, game.timeZone)}
+            {teams && !isPractice(game) && `, ${game.teamName}`}
+          </span>
+          {!off && !game.mark && line && <span>{line}</span>}
+        </>
+      }
+      fact={
+        off ? (
+          <small>
+            {game.state === "postponed" ? "Postponed" : "Cancelled"}
+          </small>
+        ) : (
+          <>
+            {digits}
+            <small>
+              {text}
+              {digits && extra}
+            </small>
+            {game.result?.unofficial && <small>{UNOFFICIAL}</small>}
+            {game.mark && <NoShowBadge />}
+          </>
+        )
+      }
+      open={
+        <GameDetailsLink origin="games" gameId={game.id}>
+          {null}
+        </GameDetailsLink>
+      }
+    />
+  );
+}
+
+/** Beside the results: the games that come next, each one press from its day. */
+export function ComingGames({
+  games,
+  now,
+  guild,
+  action,
+  children,
+}: {
+  games: PlayerGameRow[];
+  now: number;
+  guild: string;
+  action: ReactNode;
+  children?: ReactNode;
+}) {
+  const coming = games
+    .filter((game) => isAhead(game, now) && !isPractice(game))
+    .slice(0, 5);
+  return (
+    <div className="calendar-results__pane">
+      <Group
+        name="Next"
+        action={action}
+        none={coming.length ? undefined : "No games"}
+      >
+        {coming.length > 0 && (
+          <RowList label="Next games" cells={{ lead: true, fact: true }}>
+            {coming.map((game) => (
+              <ComingRow
+                key={game.id}
+                look={gameLook(game, now)}
+                startsAt={game.startsAt}
+                zone={game.timeZone}
+                open={
+                  <Link
+                    to={playerPaths.schedule}
+                    search={{ ...playerSearch(guild), replyGame: game.id }}
+                  />
+                }
+              />
+            ))}
+          </RowList>
+        )}
+      </Group>
+      {children}
+    </div>
+  );
+}

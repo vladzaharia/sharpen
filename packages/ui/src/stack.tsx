@@ -46,6 +46,8 @@ export type BlockProps = {
   opened?: Omit<Line, "art">;
   /** Stays above the open one, so its facts never leave the screen. */
   pinned?: boolean;
+  /** A further thing of the block above: a screen may draw it as a line under that one. */
+  line?: boolean;
   heading?: "h2" | "h3";
   /** A picture such as `FaceOff`, from the upper edge down. The line of the
    * open block lies over it, in white. */
@@ -75,6 +77,7 @@ export function Block({
   id,
   paint,
   quiet,
+  line: under,
   shut,
   opened = shut,
   heading: Heading = "h2",
@@ -98,6 +101,7 @@ export function Block({
       data-first={first ? "" : undefined}
       data-last={last ? "" : undefined}
       data-alone={alone ? "" : undefined}
+      data-line={under ? "" : undefined}
       data-gone={gone ? "" : undefined}
       data-cover={covered ? "" : undefined}
       inert={gone}

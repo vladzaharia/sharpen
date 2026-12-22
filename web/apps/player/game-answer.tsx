@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Choice, ConfirmDialog } from "../../../../packages/ui/src";
-import { STILL_IN } from "../../../../src/copy";
-import type { AnswerStatus, PlayerGameRow } from "../api";
-import { ANSWER_WORDS, type useAnswerer } from "../shared";
-import { useHome } from "./context";
-import { dayInWords } from "./words";
+import { Choice, ConfirmDialog } from "../../../packages/ui/src";
+import { STILL_IN } from "../../../src/copy";
+import type { AnswerStatus, PlayerGameRow } from "./api";
+import { dayInWords } from "./next/words";
+import { ANSWER_WORDS, type useAnswerer } from "./shared";
 
 const VALUES = ["in", "maybe", "out"] as const;
 const isAnswer = (value: string | null): value is AnswerStatus =>
@@ -14,14 +13,15 @@ const isAnswer = (value: string | null): value is AnswerStatus =>
 export function GameAnswer({
   row,
   answerer,
+  now,
   full = false,
 }: {
   row: PlayerGameRow;
+  now: number;
   answerer: ReturnType<typeof useAnswerer>;
   /** Every seat is taken, so In is a place on the waitlist. */
   full?: boolean;
 }) {
-  const { now } = useHome();
   const { value, busy, pending, answer, stillIn, dialog } = answerer;
   const [leaving, setLeaving] = useState<AnswerStatus | null>(null);
   const again = answerer.row.reconfirm;

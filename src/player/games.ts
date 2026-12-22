@@ -928,7 +928,9 @@ export function gamesView(
   const rows = gamesOf(
     ctx,
     { teams, includeSubAsks: true },
-    `games.status IN ('final','forfeit')${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    `(games.status IN ('final','forfeit')
+      OR (games.status IN ('postponed','cancelled') AND games.starts_at < ?))${only}${season ? SEASON_OF : ""} ORDER BY games.starts_at DESC, games.id LIMIT ?`,
+    ctx.now,
     ...args,
     ...(season ? [season] : []),
     LIMIT,

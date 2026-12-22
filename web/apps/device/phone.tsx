@@ -1,4 +1,4 @@
-import { MapPin, Radio, Search } from "lucide-react";
+import { Compass, MapPin, Radio } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   deviceKey,
@@ -77,13 +77,14 @@ export function FindIceButton({ search }: { search: IceSearch }) {
   return (
     <>
       <Button
+        variant="primary"
         aria-haspopup="dialog"
         onClick={() => {
           phone.refresh();
           detail.open("ice");
         }}
       >
-        <Search size={17} aria-hidden />
+        <Compass size={18} aria-hidden />
         {menu.ice}
       </Button>
       {detail.value?.split(".")[0] === "ice" && (

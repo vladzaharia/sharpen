@@ -39,7 +39,7 @@ it("keeps only bounded calendar choices on both game links and returns", () => {
     calendarSearch(selection, {
       types: ["team", "drop-in", "team"],
       mode: "all",
-      include: "practice",
+      include: ["practice"],
       rinks: ["first", "second"],
       teams: ["club-a", "club-b"],
       region: "north",
