@@ -7,13 +7,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSync, transformSync } from "esbuild";
 import { productHead } from "../../src/core/app-head.ts";
-import { APP_NAMES } from "../../src/core/app-names.ts";
+import { APP_ACCENT, APP_NAMES } from "../../src/core/app-names.ts";
 import { publicUrl } from "../../src/hosts.ts";
 import { napkinPreview } from "../../src/napkin-preview.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./home/build.mjs";
+import { MARK_BOX, markPaths } from "./mark.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
@@ -167,31 +168,9 @@ html = html.replace(/\{\{board:([\d:]+)\}\}/g, (_, text) => {
 html = html.replace("{{emoji}}", emojiDefs);
 
 /* ---------- Brand mark ---------- */
-// The header, footer and bot avatar draw the mark from the brand source, so it cannot drift.
-const MARK = join(DIR, "../../assets/brand/four-reverse.svg");
-if (!existsSync(MARK)) throw new Error(`Missing brand mark: ${MARK}`);
-const paths = [
-  ...readFileSync(MARK, "utf8").matchAll(
-    /<path d="([^"]+)"[^>]*fill="([^"]+)"/g,
-  ),
-];
-if (paths.length !== 2) throw new Error("Brand mark must have two paths");
-const bars = [
-  ...paths[0][1]
-    .split("Z")
-    .filter(Boolean)
-    .map((d) => [`${d}Z`, "currentColor"]),
-  [paths[1][1], paths[1][2]],
-];
-html = html.replace(
-  "{{mark}}",
-  bars
-    .map(
-      ([d, fill], i) =>
-        `<path class="bar bar-${i + 1}" d="${d}" fill="${fill}"/>`,
-    )
-    .join(""),
-);
+html = html
+  .replace("{{mark}}", () => markPaths(APP_ACCENT))
+  .replaceAll("{{mark-box}}", MARK_BOX);
 
 const honeMark = readFileSync(
   join(DIR, "../../public/brand/hone-reverse.svg"),

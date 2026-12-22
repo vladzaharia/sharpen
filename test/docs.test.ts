@@ -491,7 +491,6 @@ describe("the guides under /docs", () => {
       expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
       expect(html).toContain('href="/fonts/inter-latin.woff2"');
-      expect(html).not.toContain('href="/brand/four-favicon-32.svg"');
     }
     for (const app of Object.keys(APP_NAMES) as AppId[])
       expect(pages["/docs/start/apps"]).toContain(

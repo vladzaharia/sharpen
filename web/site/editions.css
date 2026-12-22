@@ -121,7 +121,7 @@ h3 {
   align-items: center;
 }
 .brandmark {
-  gap: 9px;
+  gap: 0.375em;
   text-decoration: none;
   font: 800 1.7rem / 1 var(--display);
   min-height: var(--ctl);
@@ -129,8 +129,8 @@ h3 {
 .brandmark span,
 .brandmark svg {
   display: block;
-  width: 25px;
-  height: 25px;
+  width: 1.625em;
+  height: 1.625em;
 }
 .primary {
   display: inline-flex;

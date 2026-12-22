@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { publicUrl } from "../src/hosts.ts";
-import { openAccount, openServers } from "./account-controls.mjs";
+import { openAccount, openClubs } from "./account-controls.mjs";
 import { checkGrindTools } from "./grind-tools-check.mjs";
 import { staffProfile } from "./staff-fixture.mjs";
 
@@ -159,6 +159,8 @@ try {
   await heading(current);
   await by("button", "My account, Jamie 00").waitFor();
   const controls = await openAccount(page);
+  await controls.getByRole("link", { name: /^Hollows/ }).waitFor();
+  await controls.getByRole("link", { name: "Labels", exact: true }).waitFor();
   assert.equal(
     await controls.getByRole("link", { name: "Server settings" }).count(),
     0,
@@ -229,8 +231,8 @@ try {
   await click("Open session");
   await heading(next);
   assert.equal(new URL(page.url()).searchParams.get("event"), next.id);
-  await openServers(page, "North Shore");
-  await by("dialog", "Switch server")
+  await openClubs(page, "North Shore");
+  await by("region", "Switch club")
     .getByRole("button", { name: /Blue Ice/ })
     .click();
   await by("button", "My account, Jamie 0").waitFor();
@@ -623,8 +625,7 @@ try {
   assert.equal(await nextRow.count(), 0);
   assert.deepEqual(changes, []);
 
-  // A scanner review can be left with browser Back even while saving.
-  // The completion is still acknowledged, but must not pop Sessions.
+  // A scanner review stays until its save is over, whatever is pressed.
   const code = "0123456789AB";
   skaters.push(directory[2]);
   await page.route("**/api/label?*", (route) =>
@@ -655,17 +656,18 @@ try {
     click("Complete reservation", noel),
   ]);
   assert.equal(edit.postDataJSON().profileId, directory[2].user_id);
+  // Back is refused while the sheet saves; it shuts the sheet once that is over.
+  await noel.getByRole("button", { name: "Close", disabled: true }).waitFor();
   await page.goBack();
+  assert.ok(await noel.isVisible());
+  complete(directory[2]);
+  saving.resolve();
+  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
+  if (await noel.isVisible()) await page.goBack();
   await noel.waitFor({ state: "hidden" });
   await click("Everything", places);
   await by("link", "Sessions", everything).click();
   await by("heading", "Sessions").waitFor();
-  const destination = page.url();
-  complete(directory[2]);
-  saving.resolve();
-  await page.getByText("Noel Lewis · Reservation completed.").waitFor();
-  assert.equal(page.url(), destination);
-  assert.ok(await by("heading", "Sessions").isVisible());
   assert.deepEqual(failures, []);
   await checkGrindTools(browser, preview.origin, fixture);
 } finally {

@@ -1,0 +1,31 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  /* The names stand under the section's heading. */
+  .list-rows .my-methods {
+    --list-inset: var(--preference-inset, 0px);
+    grid-auto-rows: 1fr;
+  }
+  /* Every row takes two lines or one control, whichever is taller, and its rule:
+     nothing moves when a method is added. Larger text makes them all as tall as
+     the tallest. The side room stays, also where the list is narrow. */
+  .list-rows .my-methods > .list-row {
+    min-block-size: calc(max(var(--control-height), 2.75rem) + 17px);
+    padding-inline: var(--list-inset);
+  }
+  /* One line: a long address ends in dots beside its action. */
+  .my-methods .method-value {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .my-method-add {
+    display: grid;
+    gap: 16px;
+  }
+  .my-method-add .code-field input {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2em;
+  }
+}

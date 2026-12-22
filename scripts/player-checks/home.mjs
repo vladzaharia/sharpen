@@ -226,23 +226,51 @@ async function checkBetweenGames(browser, origin, output) {
     assert.deepEqual(state.actions, []);
     const controls = await openAccount(page);
     assert.equal(await signal.isChecked(), false);
-    const cutoff = controls.getByRole("combobox", { name: "Puck drop before" });
-    await cutoff.selectOption({ index: 1 });
-    const selected = Number(await cutoff.inputValue());
-    assert.deepEqual(state.actions, []);
-    await page.screenshot({ path: `${output}/home-account.png` });
-    for (const enabled of [true, false]) {
+    const cutoff = controls.getByRole("button", { name: /^Puck drop before/ });
+    // The cutoff belongs to the switch, so it stands only while that is on.
+    assert.equal(await cutoff.count(), 0);
+    const saves = async (act) => {
       const done = actionDone(page, (body) => !!body.subWindow);
-      await signal.click();
+      await act();
       await done;
-      await page
-        .getByRole("switch", { name: "Available to sub", checked: enabled })
-        .waitFor();
-      const window = state.actions.at(-1).subWindow;
-      assert.equal(window.expectedVersion, enabled ? 0 : 1);
-      if (enabled) assert.equal(window.until, selected);
-      else assert.equal(window.until, null);
-    }
+      return state.actions.at(-1).subWindow;
+    };
+    const on = await saves(() => signal.click());
+    assert.equal(on.expectedVersion, 0);
+    await controls
+      .getByRole("switch", { name: "Available to sub", checked: true })
+      .waitFor();
+    await cutoff.waitFor();
+    await cutoff.click();
+    const times = controls.getByRole("radio");
+    await times.first().waitFor();
+    const moved = await saves(() =>
+      controls
+        .locator('label:has(input[type="radio"]:not(:checked))')
+        .first()
+        .click(),
+    );
+    assert.notEqual(moved.until, on.until);
+    assert.equal(moved.expectedVersion, 1);
+    // Arrows only move the mark: nothing is shared until Enter.
+    await times.first().waitFor({ state: "hidden" });
+    await cutoff.click();
+    await controls.getByRole("radio", { checked: true }).focus();
+    const sent = state.actions.length;
+    await page.keyboard.press("ArrowRight");
+    // Longer than the slats take to fold after a save.
+    await page.waitForTimeout(600);
+    assert.equal(state.actions.length, sent);
+    assert.equal(await times.first().count(), 1);
+    const keyed = await saves(() => page.keyboard.press("Enter"));
+    assert.notEqual(keyed.until, moved.until);
+    assert.equal(keyed.expectedVersion, 2);
+    await times.first().waitFor({ state: "hidden" });
+    await page.screenshot({ path: `${output}/home-account.png` });
+    const off = await saves(() => signal.click());
+    assert.equal(off.until, null);
+    assert.equal(off.expectedVersion, 3);
+    await cutoff.waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
     await controls.waitFor({ state: "hidden" });
     await accountTrigger(page).and(page.locator(":focus")).waitFor();
@@ -271,7 +299,7 @@ async function checkBetweenGames(browser, origin, output) {
       .filter({ hasText: ice.rinkName })
       .first()
       .waitFor();
-    assert.equal(state.actions.length, 2, "Viewing the listing never joins it");
+    assert.equal(state.actions.length, 4, "Viewing the listing never joins it");
   } finally {
     await context.close();
   }
@@ -584,7 +612,7 @@ export default async function ({ browser, origin, output }) {
         );
         if (!multipleApps)
           await controls
-            .getByRole("button", { name: "Switch server, Ice Owls" })
+            .getByRole("button", { name: "Switch club, Ice Owls" })
             .waitFor();
         await page.keyboard.press("Escape");
         await controls.waitFor({ state: "hidden" });

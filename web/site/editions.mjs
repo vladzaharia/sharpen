@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { APP_ACCENT } from "../../src/core/app-names.ts";
+import { markSvg } from "./mark.mjs";
 import {
   benchStyles,
   playback,
@@ -12,10 +14,7 @@ export const palette = source("palette.css");
 const paperStyles = source("scenes.css");
 const jerseyStyles = source("jersey.css");
 const editionStyles = source("editions.css");
-const mark = source("../../assets/brand/four-reverse.svg").replace(
-  /<\?xml[^>]*>/,
-  "",
-);
+const mark = markSvg(APP_ACCENT);
 
 const editionPaths = {
   rinkside: "/motion/rinkside",

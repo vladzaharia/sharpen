@@ -1,6 +1,7 @@
 // The frame of a guide: the home page's bar and foot, a painted title, the list
 // of guides, this page's sections and the guides before and after it.
 import { icon } from "../site/home/parts.mjs";
+import { markSvg } from "../site/mark.mjs";
 import { markup, poster } from "./look.mjs";
 
 const esc = (s) =>
@@ -52,7 +53,7 @@ const signIn = { href: "{{signin}}", label: "Sign in" };
 export function bar(guides = false, account = signIn) {
   const links = (kind) =>
     `<a class="${kind}" href="/docs"${guides ? ' aria-current="page"' : ""}>Guides</a><a class="${kind}" href="${account.href}">${account.label}</a>`;
-  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${mark("sharpen")}Sharpen</a>${links("h-bar__link")}<a class="btn btn--main only-wide" href="{{install}}">Add to Discord</a><button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu">${icon("menu")}</button></div></header><div class="menu h-menu" id="h-menu" popover aria-label="Menu">${links("menu__row")}<a class="menu__row" href="{{install}}">Add to Discord</a></div>`;
+  return `<a class="btn jump" href="#main">Skip to content</a><header class="h-bar"><div class="h-bar__in"><a class="h-logo" href="/">${markSvg("var(--mark-cut, var(--accent))")}Sharpen</a>${links("h-bar__link")}<a class="btn btn--main only-wide" href="{{install}}">Add to Discord</a><button class="h-bar__more" type="button" popovertarget="h-menu" aria-label="Menu">${icon("menu")}</button></div></header><div class="menu h-menu" id="h-menu" popover aria-label="Menu">${links("menu__row")}<a class="menu__row" href="{{install}}">Add to Discord</a></div>`;
 }
 
 export const foot = (operator = "") =>

@@ -39,7 +39,7 @@ import { PlayerPage } from "./app";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import { gamesParams, gamesSearch } from "./game-search";
 import { NoGames } from "./no-games";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import {
   AnswerBlock,
   addDays,
