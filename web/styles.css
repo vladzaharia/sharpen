@@ -740,7 +740,9 @@
   .choice-dialog {
     container: chooser / inline-size;
     --choice-pin: bottom;
-    --choice-gap: 12px;
+    /* Keep the content width responsive when text grows in an open sheet.
+       Chromium rechecks its container layout when this width changes. */
+    --choice-gap: max(12px, var(--space-sm) + 0.25rem);
     --choice-row: 64px;
     position: fixed;
     inset: auto 0 0;
