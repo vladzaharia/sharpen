@@ -221,8 +221,8 @@ async function enter(t, options) {
       "Coaching",
       "Open ice",
       ...(staff
-        ? ["OnIce practice", "Goalie practice"]
-        : ["OnIce Training", "TrainAway Training"]),
+        ? ["OnIce practice", "Goalie practice", "Team credits"]
+        : ["OnIce Training", "TrainAway Training", "Credits"]),
     ]);
     assert.equal(await list.getByRole("switch").count(), 0);
     await links.first().click();

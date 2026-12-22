@@ -70,10 +70,8 @@ export function checkGoalie(capture) {
         await page.getByRole("link", { name: "Goalie training" }).count(),
         0,
       );
-      assert.equal(
-        await page.locator(".player-board__drill b").textContent(),
-        title,
-      );
+      // Next's poster leads to the drill and names it.
+      await page.getByRole("link", { name: title, exact: true }).waitFor();
       assert.equal(await page.getByText("Latest scrimmage").count(), 0);
       await capture(t, "goalie-home");
       await visitHone(page, "Reviews");
