@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { Temporal } from "@js-temporal/polyfill";
+import { describe, expect, it, vi } from "vitest";
 import { leagueSource } from "../src/team/league/source";
 import { LEAGUE_SOURCE_IDS, sourceOf } from "../src/team/league/sources";
 import { icalSource } from "../src/team/league/sources/ical";
@@ -286,6 +287,64 @@ describe("calendar parser: events", () => {
     expect(game?.rink).toBe("Rink 1");
     for (const value of [game?.away.name, game?.rink])
       expect(value).not.toMatch(/https?:|www\.|[<>*\\[\]`]/);
+  });
+
+  it.each([
+    "ht*tps://evil.example.test/x",
+    "ht<b>tps://evil.example.test/x",
+    "ht\u200btps://evil.example.test/x",
+    "hthttps://tps://evil.example.test/x",
+    "w*ww.evil.example.test",
+    "discord.gg/abc123",
+    "discord.com/invite/abc123",
+    "evil.example.com/x?y=1",
+    "steam://run/1",
+    "[x](ht_tps://evil.example.test)",
+  ])("leaves no address in an opponent or a rink: %s", (address) => {
+    const [game] = gamesOf(
+      wrap(
+        `BEGIN:VEVENT\nUID:a@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs Otters ${address}\nLOCATION:Rink 1 ${address}\nEND:VEVENT\n`,
+      ),
+    );
+    for (const value of [game?.away.name, game?.rink])
+      expect(value).not.toMatch(/:\/\/|www\.|\.(gg|com|test)\b|[<>*_\\[\]`]/i);
+    expect(game?.rink?.startsWith("Rink 1")).toBe(true);
+  });
+
+  it("keeps names that only hold dots", () => {
+    const [game] = gamesOf(
+      wrap(
+        "BEGIN:VEVENT\nUID:d@example.test\nDTSTART:20300115T040000Z\nSUMMARY:Pelicans vs St. Louis H.C.\nLOCATION:Kraken Iceplex, Rink No.2\nEND:VEVENT\n",
+      ),
+    );
+    expect(game?.away.name).toBe("St. Louis H.C.");
+    expect(game?.rink).toBe("Kraken Iceplex, Rink No.2");
+  });
+
+  it("looks a zone up once per calendar and stops at too many", () => {
+    const events = (tzid: (i: number) => string) =>
+      wrap(
+        Array.from(
+          { length: 60 },
+          (_, i) =>
+            `BEGIN:VEVENT\nUID:z${i}@example.test\nDTSTART;TZID=${tzid(i)}:20300115T190000\nSUMMARY:Pelicans vs Otters\nEND:VEVENT\n`,
+        ).join(""),
+      );
+    const lookups = vi.spyOn(Temporal.Instant, "fromEpochMilliseconds");
+    calendarBatch(
+      events(() => "Not/AZone"),
+      ctx,
+    );
+    // The link's zone and the events' one.
+    expect(lookups.mock.calls.length).toBe(2);
+    lookups.mockClear();
+    const { skips } = calendarBatch(
+      events((i) => `Not/Zone${i}`),
+      ctx,
+    );
+    expect(lookups.mock.calls.length).toBeLessThanOrEqual(ICAL_CAPS.zones);
+    expect(skips.unknownZone).toBe(60);
+    lookups.mockRestore();
   });
 
   it("strips control characters and reads CR-only line endings", () => {
