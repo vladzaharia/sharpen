@@ -96,7 +96,9 @@
     pointer-events: none;
   }
 
-  .ui-stack__block[data-first] > .ui-stack__field > .ui-stack__inside {
+  .ui-stack__block[data-first]:not([data-cover])
+    > .ui-stack__field
+    > .ui-stack__inside {
     padding-block-start: calc(var(--head) + var(--safe-top));
   }
   .ui-stack__block[data-form="open"] > .ui-stack__field > .ui-stack__inside {
@@ -119,10 +121,39 @@
     gap: 12px;
     padding-inline: var(--pad) var(--pad-r);
   }
+  /* Without a word above it, a poster stands a little lower. */
+  .ui-stack__body > .ui-poster:first-child:not(:has(> .ui-poster__lede)) {
+    margin-block-start: 8px;
+  }
   .ui-stack__body > :last-child:not(:only-child) {
     margin-block-start: auto;
   }
 
+  /* A picture from the upper edge down. The line lies over it, in white. */
+  .ui-stack__block[data-cover] {
+    --over: 0px;
+  }
+  .ui-stack__block[data-cover][data-first] {
+    --over: calc(var(--head) + var(--safe-top));
+  }
+  .ui-stack__inside:has(> .ui-stack__cover) {
+    position: relative;
+  }
+  .ui-stack__block[data-cover] .ui-stack__inside > .ui-strip {
+    position: absolute;
+    inset: var(--over) 0 auto;
+    z-index: 1;
+    color: var(--snow);
+  }
+  .ui-stack__cover {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+  .ui-stack__cover + .ui-stack__body {
+    flex: none;
+    padding-block-start: 12px;
+  }
   .ui-stack__block:is([data-gone], [data-floor]) {
     position: absolute;
     inset-inline: 0;
@@ -177,8 +208,13 @@
   }
   /* The header stands beside the stack here, not on it. */
   @media (min-width: 68.75em) {
-    .ui-stack__block[data-first] > .ui-stack__field > .ui-stack__inside {
+    .ui-stack__block[data-first]:not([data-cover])
+      > .ui-stack__field
+      > .ui-stack__inside {
       padding-block-start: calc(8px * var(--lip));
+    }
+    .ui-stack__block[data-cover][data-first] {
+      --over: 0px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

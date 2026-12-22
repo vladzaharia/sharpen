@@ -1,15 +1,20 @@
 import type { JSX } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { faceColor } from "../packages/ui/src/ice";
 import {
   Block,
   Climb,
+  FaceOff,
+  Foot,
   LineChange,
+  Net,
   Poster,
   Stack,
   Strip,
 } from "../packages/ui/src/index";
 import { Echo } from "../packages/ui/src/line-change";
+import { contrast } from "../packages/ui/src/palette";
 import { posterShape, runOf } from "../packages/ui/src/poster";
 
 const nothing = () => {};
@@ -157,5 +162,77 @@ describe("LineChange", () => {
     expect(echo.hears(press(1010))).toBe(false);
     echo.changed(5000);
     expect(echo.hears(press(5010))).toBe(false);
+  });
+});
+
+describe("the picture of two teams", () => {
+  const picture = (
+    <FaceOff
+      home={{ name: "Owls", team: "#12355f" }}
+      away={{ name: "Rockets", team: "#0f6a4a" }}
+    >
+      4–2
+    </FaceOff>
+  );
+  const drawn = (open: string | null) =>
+    renderToStaticMarkup(
+      <Stack label="Next" open={open} onOpen={nothing}>
+        <Block
+          id="game"
+          paint="accent"
+          shut={{ name: "Tonight" }}
+          cover={picture}
+        >
+          <p>Body</p>
+        </Block>
+        {job("other")}
+      </Stack>,
+    );
+
+  it("reads as home, the middle, away, under the block's own heading", () => {
+    const words = drawn("game").replace(/<[^>]+>/g, " ");
+    expect(words).toMatch(/Tonight\s+Owls\s+4–2\s+Rockets\s+Body/);
+  });
+  it("is only there while the block is open", () => {
+    expect(drawn("game")).toContain("data-cover");
+    expect(drawn("other")).not.toMatch(/data-cover|ui-face-off/);
+  });
+  it.each([
+    [{ team: "#12355f", second: "#ffffff" }, "#12355f"],
+    [{ team: "#7fd6f7", second: "#04182e" }, "#04182e"],
+  ])("wears the first color that carries white", (colors, worn) => {
+    expect(faceColor({ ...colors })).toBe(worn);
+  });
+  it.each(["#f3d9a4", "#ffffff", "#ffd400", "not a color"])(
+    "makes %s deep enough for white when there is no other",
+    (team) => {
+      const worn = faceColor({ team });
+      expect(contrast(worn, "#ffffff")).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+});
+
+describe("the net and the foot", () => {
+  it("gives every net a mesh of its own", () => {
+    const markup = renderToStaticMarkup(
+      <>
+        <Net>One</Net>
+        <Net ice={<a href="#rink">Rink 2</a>}>Two</Net>
+      </>,
+    );
+    const ids = [...markup.matchAll(/pattern id="([^"]+)"/g)].map(
+      ([, id]) => id,
+    );
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(markup).toContain(`url(#${id})`);
+    expect(markup.match(/ui-net__ice/g)).toHaveLength(1);
+  });
+  it("keeps the main choice before its actions", () => {
+    const markup = renderToStaticMarkup(
+      <Foot className="mine">
+        <button type="button">In</button>
+      </Foot>,
+    );
+    expect(markup).toContain('class="ui-foot mine"');
   });
 });

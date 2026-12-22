@@ -1,10 +1,14 @@
 import {
+  AlarmClock,
+  Check,
+  ClipboardCheck,
   Clock3,
   DoorOpen,
   Ellipsis,
   MapPin,
   Navigation,
   Phone,
+  Rows3,
   Shirt,
   SquarePen,
   Users,
@@ -13,19 +17,30 @@ import {
   type CSSProperties,
   createContext,
   Fragment,
+  type ReactElement,
   type ReactNode,
   useContext,
   useState,
 } from "react";
 import {
+  Action,
+  Actions,
+  AnswerControl,
   Block,
+  Button,
+  Clock,
   ComponentProvider,
   Crest,
+  FaceOff,
+  Facts,
+  Foot,
   type Leaving,
+  Net,
   Poster,
   Stack,
 } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
+import { teams as logos } from "./samples";
 import "./pages.css";
 
 const owls = {
@@ -51,33 +66,49 @@ export const crests = {
   hawks: <Crest team={hawks} size={32} decorative />,
 };
 
-export const Facts = ({ children }: { children: ReactNode }) => (
-  <ul className="parts-pages__facts">{children}</ul>
+const logo = (id: string) => (
+  <Crest team={logos.get(id) ?? owls} size={200} decorative />
 );
-export const Foot = ({ children }: { children: ReactNode }) => (
-  <div className="parts-pages__foot">{children}</div>
-);
+export const faces = {
+  owls: {
+    name: "Ice Owls",
+    team: "#7fd6f7",
+    second: "#12355f",
+    crest: logo("ice-owls"),
+  },
+  north: {
+    name: "Northshore",
+    team: "#0f6a4a",
+    crest: logo("northshore"),
+  },
+};
+
+export { Foot };
 /** In the frame, the real button for what the page touches. */
 export const DetailsHere = createContext<ReactNode>(null);
 export const Quiet = ({
   acts,
 }: {
-  acts: [ReactNode, string, (() => void)?][];
+  acts: [ReactElement, string, (() => void)?][];
 }) => {
   const details = useContext(DetailsHere);
   return (
-    <div className="parts-pages__quiet">
+    <Actions>
       {acts.map(([sign, name, press]) =>
         details && name === "Details" ? (
           <Fragment key={name}>{details}</Fragment>
         ) : (
-          <button type="button" key={name} onClick={press}>
-            {sign}
+          <Action
+            sign={sign}
+            key={name}
+            onClick={press}
+            className={name === "Details" ? "parts-pages__narrow" : ""}
+          >
             {name}
-          </button>
+          </Action>
         ),
       )}
-    </div>
+    </Actions>
   );
 };
 export const Main = ({
@@ -87,24 +118,34 @@ export const Main = ({
   children: ReactNode;
   onClick?(): void;
 }) => (
-  <button type="button" className="parts-pages__main" onClick={onClick}>
+  <Button variant="primary" size="big" wide onClick={onClick}>
     {children}
-  </button>
+  </Button>
 );
-export const Answer = ({ onAnswer }: { onAnswer?(answer: string): void }) => (
-  <div className="parts-pages__answer">
-    {["In", "Maybe", "Out"].map((name) => (
-      <button type="button" key={name} onClick={() => onAnswer?.(name)}>
-        {name}
-      </button>
-    ))}
-  </div>
-);
-const Time = ({ time, suffix }: { time: string; suffix: string }) => (
-  <time className="parts-pages__time">
-    {time} <span>{suffix}</span>
-  </time>
-);
+export const Answer = ({
+  onAnswer,
+  first = null,
+}: {
+  onAnswer?(answer: string): void;
+  first?: string | null;
+}) => {
+  const [answer, setAnswer] = useState(first);
+  return (
+    <AnswerControl
+      label="Your answer"
+      value={answer}
+      onChange={(value) => {
+        setAnswer(value);
+        onAnswer?.(value);
+      }}
+      options={[
+        { value: "yes", label: "In" },
+        { value: "perhaps", label: "Maybe" },
+        { value: "no", label: "Out" },
+      ]}
+    />
+  );
+};
 export const Drop = ({
   time,
   suffix,
@@ -113,7 +154,7 @@ export const Drop = ({
   suffix: "AM" | "PM";
 }) => (
   <>
-    <Time time={time} suffix={suffix} />
+    <Clock time={time} suffix={suffix} />
     <small>Puck drop</small>
   </>
 );
@@ -148,34 +189,21 @@ const home: Jobs = {
         fact: <Drop time="9:30" suffix="PM" />,
       }}
     >
-      <Poster cap={0.2} lede="Leave in 2 h 45 min" lines={["8:30"]} />
-      <Facts>
-        <li>
-          <MapPin size={20} />
-          <a href="#rink">Iceplex Rink 2</a>
-        </li>
-        <li>
-          <DoorOpen size={20} />
-          <a href="#room">Locker room 3</a>
-        </li>
-        <li>
-          <Clock3 size={20} />
-          Arrive 9:00
-        </li>
-        <li>
-          <Shirt size={20} />
-          Dark jersey
-        </li>
-        <li>
-          <Users size={20} />
-          11 skaters, 1 goalie
-        </li>
-      </Facts>
+      <Poster lede="Leave in 2 h 45 min" lines={["8:30"]} />
+      <Facts
+        items={[
+          { icon: MapPin, text: "Iceplex Rink 2", href: "#rink" },
+          { icon: DoorOpen, text: "Locker room 3", href: "#room" },
+          { icon: Clock3, text: "Arrive 9:00" },
+          { icon: Shirt, text: "Dark jersey" },
+          { icon: Users, text: "11 skaters, 1 goalie" },
+        ]}
+      />
       <Foot>
-        <Answer />
+        <Answer first="yes" />
         <Quiet
           acts={[
-            [<Clock3 key="s" />, "Running late"],
+            [<AlarmClock key="s" />, "Running late"],
             [<SquarePen key="s" />, "Add note"],
             [<Navigation key="s" />, "Directions"],
             [<Ellipsis key="s" />, "Details"],
@@ -205,16 +233,12 @@ const home: Jobs = {
         }
         lines={["Can you", "sub?"]}
       />
-      <Facts>
-        <li>
-          <MapPin size={20} />
-          Iceplex Rink 1
-        </li>
-        <li>
-          <Clock3 size={20} />
-          Arrive 6:45
-        </li>
-      </Facts>
+      <Facts
+        items={[
+          { icon: MapPin, text: "Iceplex Rink 1" },
+          { icon: Clock3, text: "Arrive 6:45" },
+        ]}
+      />
       <Foot>
         <Answer onAnswer={() => done()} />
         <Quiet
@@ -243,12 +267,7 @@ const home: Jobs = {
       }}
     >
       <Poster lines={["In or out?"]} lede="Wednesday" />
-      <Facts>
-        <li>
-          <MapPin size={20} />
-          Iceplex Rink 1
-        </li>
-      </Facts>
+      <Facts items={[{ icon: MapPin, text: "Iceplex Rink 1" }]} />
       <Foot>
         <Answer onAnswer={() => done()} />
       </Foot>
@@ -284,20 +303,36 @@ const gameday: Jobs = {
       }}
     >
       <Poster lines={["No goalie"]} cap={0.112} />
-      <div className="parts-pages__net">
-        <Poster lines={["8 min"]} cap={0.07} />
-      </div>
-      <Facts>
-        <li>
-          <Users size={20} />6 F and 5 D in
-        </li>
-      </Facts>
+      <Net
+        ice={
+          <a href="#rink">
+            <span>
+              <MapPin aria-hidden />
+              Rink 2, Room 3
+            </span>
+            <span>
+              <Shirt aria-hidden />
+              Dark
+            </span>
+          </a>
+        }
+      >
+        <p>
+          <b>8 min</b>left to ask
+        </p>
+      </Net>
+      <Facts
+        items={[
+          { icon: Users, text: "6 F and 5 D in" },
+          { icon: Check, text: "2 can play" },
+        ]}
+      />
       <Foot>
         <Main onClick={() => done()}>Find goalie</Main>
         <Quiet
           acts={[
-            [<SquarePen key="s" />, "Lineup"],
-            [<Users key="s" />, "Roll call"],
+            [<Rows3 key="s" />, "Lineup"],
+            [<ClipboardCheck key="s" />, "Roll call"],
             [<Phone key="s" />, "Call Dee"],
             [<Ellipsis key="s" />, "Details"],
           ]}
@@ -368,22 +403,18 @@ const game: Jobs = {
       paint="accent"
       shut={{ sign: versus, name: "Tonight", fact: "9:30" }}
       opened={{ name: "Tonight, Thu Dec 17", fact: "in 3 h 45 min" }}
+      cover={
+        <FaceOff home={faces.owls} away={faces.north} fresh>
+          <Clock time="9:30" suffix="PM" />
+        </FaceOff>
+      }
     >
-      <Poster
-        lines={["Northshore"]}
-        aside={<Time time="9:30" suffix="PM" />}
-        cap={0.2}
+      <Facts
+        items={[
+          { icon: MapPin, text: "Iceplex Rink 2", href: "#rink" },
+          { icon: Shirt, text: "Dark jersey" },
+        ]}
       />
-      <Facts>
-        <li>
-          <MapPin size={20} />
-          <a href="#rink">Iceplex Rink 2</a>
-        </li>
-        <li>
-          <Shirt size={20} />
-          Dark jersey
-        </li>
-      </Facts>
       <Foot>
         <Answer />
       </Foot>
