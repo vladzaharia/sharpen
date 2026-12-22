@@ -48,6 +48,18 @@
       flex-wrap: wrap;
       column-gap: 16px;
     }
+    /* A block that opens under another keeps its sign and words clear of the
+       strip that lies over it. A long name takes fewer lines. */
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not([data-first])
+      .ui-strip {
+      --size: 1rem;
+    }
+    .shell-next__jobs
+      .ui-stack__block[data-form="open"]:not([data-first])
+      .ui-strip__line {
+      padding-block: 10px 4px;
+    }
   }
   @media (min-width: 68.75em) {
     .shell-next {
