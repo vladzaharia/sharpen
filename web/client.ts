@@ -149,7 +149,9 @@ type ActivityModule = {
   openExternal(url: string): Promise<unknown>;
 };
 
-export const embedded = new URLSearchParams(location.search).has("frame_id");
+export const embedded = new URLSearchParams(globalThis.location?.search).has(
+  "frame_id",
+);
 /** Links out of Discord open the public site. Browser links stay in their own deployment. */
 export const appHref = (path: string) =>
   publicUrl(

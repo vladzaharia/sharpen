@@ -20,7 +20,11 @@ import { useWrite } from "../use-write";
 import { useWorkspace } from "../workspace";
 import type { PageData } from "./data";
 import { envOf, ownOf } from "./data";
-import { EquipmentPoolGroup, useEquipmentPool } from "./extras";
+import {
+  ConnectedServers,
+  EquipmentPoolGroup,
+  useEquipmentPool,
+} from "./extras";
 import {
   draftOf,
   fieldLabel,
@@ -427,7 +431,12 @@ export function SettingsForm({
             }}
             heading
             busy={busy}
-          />
+          >
+            <ConnectedServers
+              data={data}
+              disabled={!data.access.administrator || data.paused || busy}
+            />
+          </EquipmentPoolGroup>
         )}
       </Form>
       {blocked.status === "blocked" && (

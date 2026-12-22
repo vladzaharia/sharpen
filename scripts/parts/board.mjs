@@ -67,9 +67,20 @@ export async function check({ page }) {
       place(board, "Goal, Dee, 31"),
       touch,
     );
-    await board.locator("[data-held]").waitFor({ state: "detached" });
+    await board.locator("[popover]").waitFor({ state: "detached" });
     await place(board, "Center, Bo, 8").waitFor();
     assert.equal(await board.locator("[popover]").count(), 0);
+    // A press while it is still on its way back is a press of its own.
+    await drag(
+      page,
+      place(board, "Center, Bo, 8"),
+      place(board, "Goal, Dee, 31"),
+      touch,
+    );
+    await place(board, "Right wing, Rae, 9").evaluate((node) => node.click());
+    await place(board, "Center, Bo, 8").waitFor();
+    await page.keyboard.press("Escape");
+    await board.locator("[popover]").waitFor({ state: "detached" });
     // A press picks up and a second one puts down.
     await place(board, "Center, Bo, 8").click();
     await place(board, "Left wing, open").click();

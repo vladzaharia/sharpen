@@ -49,7 +49,7 @@ export function revealFieldError(control: Element) {
 
 /** The button that was pressed last, and where focus was then. An edit after
  * it means that a fault is no longer the answer to that press. */
-let asked: { button: Element; focus: Element | null } | null = null;
+let asked: (Asked & { button: Element }) | null = null;
 const SAVES = "button, input[type=submit]";
 /** Buttons that change a value or open something ask for nothing. */
 const TOOLS =
@@ -80,14 +80,41 @@ export function watchSaves() {
   };
 }
 
+type Asked = { button: Element | null; focus: Element | null };
+
+/** Whether focus has not gone elsewhere since. A button that is busy drops it
+ * to the body or to what stands around the form. */
+function unmoved({ button, focus }: Asked, around: Element | null) {
+  const now = document.activeElement;
+  return (
+    !now ||
+    now === document.body ||
+    now === focus ||
+    now === button ||
+    (!!around && now.contains(around))
+  );
+}
+
+const sends = new WeakMap<HTMLFormElement, Asked>();
+
+/** A `Form` was sent. `data-sent` stays until a fault or an edit answers it. */
+export function sent(form: HTMLFormElement, button: Element | null) {
+  form.setAttribute("data-sent", "");
+  sends.set(form, { button, focus: document.activeElement });
+}
+
+/** Whether the person is still where they sent the form from. */
+export function stillThere(form: HTMLFormElement) {
+  const from = sends.get(form);
+  return !!from && unmoved(from, form);
+}
+
 /** Whether a fault that just arrived at `control` is the first answer to a
  * save without a `Form`, and the person is still where they pressed. */
 export function answersSave(control: HTMLElement) {
   if (!asked) return false;
-  const { button, focus } = asked;
-  const now = document.activeElement;
-  if (now && now !== document.body && now !== focus && now !== button)
-    return false;
+  const { button } = asked;
+  if (!unmoved(asked, null)) return false;
   const layer = '[role="dialog"], dialog';
   if (button.closest(layer) !== control.closest(layer)) return false;
   let both: Element | null = button;

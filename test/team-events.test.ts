@@ -7,6 +7,7 @@ import {
   eventTeam,
   eventTimes,
   forgetTeamEvents,
+  MAX_EVENTS_PER_DAY,
   MAX_UPCOMING_EVENTS,
   teamEvents,
 } from "../src/team/events";
@@ -104,6 +105,20 @@ describe("team events", () => {
       expect(fails(() => addEvent(sql, cap, "blue", input("over"), NOW))).toBe(
         "",
       );
+    }));
+
+  it("holds a fixed number of events added in a day, cancelled ones included", () =>
+    inServer((sql) => {
+      for (let n = 0; n < MAX_EVENTS_PER_DAY; n++) {
+        addEvent(sql, cap, "blue", input(`e${n}`), NOW);
+        cancelEvent(sql, capOf("blue"), `e${n}`, 1, NOW);
+      }
+      expect(fails(() => addEvent(sql, cap, "blue", input("over"), NOW))).toBe(
+        "Too many events added today. Try again tomorrow.",
+      );
+      expect(
+        addEvent(sql, cap, "blue", input("over", NOW + 2 * DAY), NOW + DAY).id,
+      ).toBe("over");
     }));
 
   it("refuses a stale version", () =>

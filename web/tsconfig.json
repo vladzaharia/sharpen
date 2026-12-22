@@ -31,7 +31,6 @@
     "../test/parts-stage.test.tsx",
     "../test/toast-order.test.tsx",
     "../test/parts-forms.test.tsx",
-    "../test/person-sign-in.test.tsx",
     "../test/my-sign-in.test.tsx",
     "../test/platform-accounts-view.test.tsx",
     "../test/web-states.test.tsx",
@@ -57,6 +56,9 @@
     "../test/parts-places.test.tsx",
     "../test/shell-frame.test.tsx",
     "../test/shell-moves.test.ts",
+    "../test/rally-unsent-changes.test.tsx",
+    "../test/blocked.test.ts",
+    "../test/celly.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],
   "exclude": []

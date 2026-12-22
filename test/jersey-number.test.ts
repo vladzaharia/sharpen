@@ -18,7 +18,7 @@ describe("Work receipt jersey", () => {
       const html = renderToStaticMarkup(
         createElement(WorkPlayer, { number, name: "Kim Lee" }),
       );
-      expect(html).toContain(`>${number}</span>`);
+      expect(html.replace(/<[^>]*>/g, "")).toContain(`${number}Kim Lee`);
       expect(html).toContain(`aria-label="Jersey ${number}"`);
     }
   });

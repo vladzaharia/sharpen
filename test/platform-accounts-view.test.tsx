@@ -103,7 +103,9 @@ describe("Accounts list", () => {
       ],
     });
     const out = page("/platform/accounts");
-    expect(out).toContain(`<h1>${ACCOUNTS_HEADING}</h1>`);
+    expect(out.match(/<h1.*?<\/h1>/s)?.[0].replace(/<[^>]*>/g, "")).toBe(
+      ACCOUNTS_HEADING,
+    );
     expect(out).toContain('placeholder="Name or Discord ID"');
     expect(out).toContain(`aria-label="${ACCOUNTS_HEADING}"`);
     expect(out.match(/href="\/platform\/accounts\/\d+"/g)).toHaveLength(2);

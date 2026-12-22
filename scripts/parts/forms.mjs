@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 
 export async function check({ page }) {
+  // A fault that comes after the person moved on leaves them there.
+  const nickname = page.getByLabel("Nickname");
+  await page.getByRole("button", { name: "Keep number" }).press("Enter");
+  await nickname.focus();
+  await page.getByText("That number was taken.").waitFor();
+  assert(
+    await nickname.evaluate((node) => node === document.activeElement),
+    "A late fault took focus",
+  );
+
   const form = page.locator("form").last();
   const field = form.getByLabel("Ends");
   await field.fill("Friday");

@@ -187,7 +187,7 @@ function picture(item: HTMLElement): HTMLElement {
       ? ["id"]
       : ["id", "name", "autofocus", "src"])
       node.removeAttribute(name);
-  // A copied film would load again and a copied canvas is empty.
+  // A copied video would load again and a copied canvas is empty.
   const moving = "canvas, video";
   const copies = copy.querySelectorAll<HTMLElement>(moving);
   for (const [index, node] of item

@@ -155,16 +155,17 @@ function Half({
       min={0}
       max={MOST}
       allowWheelScrub
-      onValueChange={(next, { reason }) => {
+      onValueChange={(next, { reason, event }) => {
         // An emptied field waits for the next digit and keeps the score.
         if (next === null) return;
         const pressed =
           reason === "increment-press" || reason === "decrement-press";
-        onGoals(
-          next,
-          pressed || reason === "keyboard" || reason === "wheel",
-          pressed,
-        );
+        const up =
+          reason === "increment-press" ||
+          (reason === "keyboard" &&
+            /^(ArrowUp|PageUp)$/.test((event as KeyboardEvent).key)) ||
+          (reason === "wheel" && (event as WheelEvent).deltaY < 0);
+        onGoals(next, up, pressed);
       }}
     >
       {board(

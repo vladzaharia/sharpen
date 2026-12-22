@@ -1,5 +1,13 @@
 import { CircleAlert } from "lucide-react";
-import { type ComponentProps, useId, useLayoutEffect, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type SyntheticEvent,
+  useId,
+  useLayoutEffect,
+  useState,
+} from "react";
+import { sayBlocked } from "./blocked.js";
 import { Field, type SelectOption } from "./forms.js";
 import { useChoice, useControlRef, useFormReset } from "./input-state.js";
 import { InFlight } from "./states.js";
@@ -15,6 +23,19 @@ type Label = {
   hideLabel?: boolean;
 };
 
+/** The keys that still work on what is blocked: leaving, reading, copying and
+ * the browser's own. */
+function reads(event: KeyboardEvent) {
+  const { key, target } = event;
+  if (event.ctrlKey || event.metaKey) return !/^[vx]$/i.test(key);
+  if (/^(Tab|Escape|F\d+)$/.test(key)) return true;
+  return (
+    (target as Element).matches(
+      "textarea, input:not([type=radio], [type=checkbox])",
+    ) && /^(Arrow|Home|End|Page|Shift)/.test(key)
+  );
+}
+
 export function Fieldset({
   label,
   hideLabel,
@@ -27,6 +48,10 @@ export function Fieldset({
 }: Label & ComponentProps<"fieldset">) {
   const issue = useId();
   const reason = useId();
+  const stop = (event: SyntheticEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
   return (
     <fieldset
       {...props}
@@ -40,9 +65,40 @@ export function Fieldset({
       }
       onClickCapture={(event) => {
         if (!blocked) return props.onClickCapture?.(event);
-        event.preventDefault();
+        stop(event);
+        sayBlocked(blocked);
+      }}
+      // A select and a text field act before any click.
+      onPointerDownCapture={(event) => {
+        if (blocked) event.stopPropagation();
+        else props.onPointerDownCapture?.(event);
+      }}
+      onMouseDownCapture={(event) => {
+        if (!blocked) return props.onMouseDownCapture?.(event);
         event.stopPropagation();
-        toast(blocked, "neutral", "blocked");
+        if ((event.target as Element).closest("select")) event.preventDefault();
+      }}
+      onKeyDownCapture={(event) => {
+        if (!blocked) return props.onKeyDownCapture?.(event);
+        if (reads(event)) return;
+        stop(event);
+        if (event.key === "Enter" || event.key === " ") sayBlocked(blocked);
+      }}
+      onBeforeInputCapture={(event) => {
+        if (blocked) stop(event);
+        else props.onBeforeInputCapture?.(event);
+      }}
+      onPasteCapture={(event) => {
+        if (blocked) stop(event);
+        else props.onPasteCapture?.(event);
+      }}
+      onCutCapture={(event) => {
+        if (blocked) stop(event);
+        else props.onCutCapture?.(event);
+      }}
+      onDropCapture={(event) => {
+        if (blocked) stop(event);
+        else props.onDropCapture?.(event);
       }}
       onChangeCapture={(event) => {
         if (blocked) event.stopPropagation();

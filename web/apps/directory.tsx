@@ -8,6 +8,7 @@ import { mobileBrowser } from "../../src/core/page-link";
 import { type AppList, appHref, appsQuery, embedded } from "../client";
 import { ownProfilePath } from "../own-profile";
 import { ProductIcon } from "../product-icon";
+import { leave } from "../shell/history";
 import { ExternalLink, scopedSearch, useActivityGuild } from "../workspace";
 import { APP_PRELOAD } from "./registry";
 
@@ -106,7 +107,7 @@ function replaceChooser(event: MouseEvent<HTMLAnchorElement>) {
   )
     return;
   event.preventDefault();
-  location.replace(event.currentTarget.href);
+  leave(event.currentTarget.href, "replace");
 }
 
 export function MyAppsLink({

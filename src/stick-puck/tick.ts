@@ -1,6 +1,7 @@
 import { runModuleStep } from "../core/delivery";
 import type { Core, Post } from "../core/module";
 import { moduleOn, modulesOf } from "../core/module-registry";
+import { halted } from "../core/platform";
 import { cleanupWake, collectRetired, deleteNoted } from "./cleanup";
 import {
   interestRevision,
@@ -81,7 +82,7 @@ export async function stickPuckTick(core: Core): Promise<void> {
 }
 
 const canPull = (core: Core) =>
-  core.storage.kv.get("suspended") === undefined &&
+  !halted(core.storage.kv) &&
   core.storage.kv.get("module-broken:stick-puck") === undefined &&
   moduleOn(modulesOf(core.storage), "stick-puck");
 

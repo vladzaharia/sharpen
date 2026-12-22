@@ -392,6 +392,15 @@ export const CORE_MIGRATIONS: Migration[] = [
       addColumns(sql, "pending_completions", [["player_id", "TEXT"]]);
     },
   },
+  {
+    // A table of its own: `mutations` keeps its two-column insert.
+    name: "core-0015-receipt-ages",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS mutation_ages (id TEXT PRIMARY KEY, seen_at INTEGER NOT NULL)",
+      );
+    },
+  },
 ];
 
 /**

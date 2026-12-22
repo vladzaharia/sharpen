@@ -1,7 +1,14 @@
 import { CalendarClock, Snowflake } from "lucide-react";
-import { type ComponentType, type ReactNode, useId, useState } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
+  ComponentProvider,
   ConfirmDialog,
   Disclosure,
   Field,
@@ -299,9 +306,38 @@ const layers: Record<string, ComponentType<Close>> = {
   ),
 };
 
+/** Back reaches a layer through the provider. This one declines, and says so. */
+function Declines() {
+  const [open, setOpen] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const back = useRef<() => unknown>(undefined);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Open sheet that stays</Button>
+      {open && (
+        <ComponentProvider
+          onLayer={(close) => {
+            back.current = close;
+            return () => {};
+          }}
+        >
+          <Sheet title="Stays" onClose={() => false}>
+            <Button onClick={() => setAnswer(String(back.current?.()))}>
+              Press back
+            </Button>
+            <p role="status">{answer}</p>
+            <Button onClick={() => setOpen(false)}>Done</Button>
+          </Sheet>
+        </ComponentProvider>
+      )}
+    </>
+  );
+}
+
 export const states: States = {
   ...Object.fromEntries(
     Object.entries(layers).map(([name, layer]) => [name, opens(name, layer)]),
   ),
   "Row that goes": Gone,
+  Declines,
 };

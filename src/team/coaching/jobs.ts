@@ -79,6 +79,7 @@ type Job = {
   away_ref: string;
   our_side: "home" | "away" | null;
   level: RunRequest["level"];
+  team_changed?: number;
 };
 export type Ticket = { guildId: string; teamId: string; id: string };
 export type Dispatch = VideoDispatch & {
@@ -431,6 +432,10 @@ const failure = (code?: string, recording = false) =>
 // Stored details can also include old operator messages. Only send recognized copy.
 const publicFailures = new Set([...failures.values(), failure()]);
 
+const paidWork = (usage?: BudgetUsage) =>
+  !!usage &&
+  usage.openaiMicros + usage.anthropicMicros + usage.recordingMicros > 0;
+
 // Called only by the team's Workshop in a synchronous transaction. The runner
 // receives jersey labels, never the list of person ids or a provider secret.
 export function commitReceipt(
@@ -440,10 +445,20 @@ export function commitReceipt(
   now: number,
   enabled: boolean,
   update: Update,
+  switchedOff = false,
 ): Reply {
   const commit = (receipt: Update) =>
     storage.transactionSync(() =>
-      lifecycle(storage.sql, ticket, env, now, enabled, receipt, storage),
+      lifecycle(
+        storage.sql,
+        ticket,
+        env,
+        now,
+        enabled,
+        receipt,
+        storage,
+        switchedOff,
+      ),
     );
   try {
     return commit(update);
@@ -506,6 +521,7 @@ export function lifecycle(
   enabled: boolean,
   update: Update,
   storage?: DurableObjectStorage,
+  switchedOff = false,
 ): Reply {
   const j = sql
     .exec<Job>(
@@ -523,14 +539,33 @@ export function lifecycle(
     };
   const quote = JSON.parse(j.quote) as BudgetQuote;
   const camera = cameraJob(j);
-  const allowed =
-    enabled &&
-    lineupSettings(sql, j.team_id).honePlusEnabled &&
+  const settings = lineupSettings(sql, j.team_id);
+  const unchanged =
     linked(sql, j) &&
     (!camera || dispatchNumbers(sql, j).some((n) => n.goalie)) &&
     !!sql
       .exec("SELECT 1 FROM teams WHERE id=? AND archived_at IS NULL", j.team_id)
       .toArray().length;
+  const allowed = enabled && settings.honePlusEnabled && unchanged;
+  // The one rule for credits on every ending. A review is charged when it is
+  // delivered, or when paid provider work is withheld because the team changed
+  // something during the run. Provider and server failures give credits back.
+  // A change seen once still counts after the team puts it back.
+  const changed =
+    !!j.team_changed ||
+    switchedOff ||
+    !unchanged ||
+    (settings.honePlusGranted && !settings.honePlusEnabled);
+  if (changed && !j.team_changed && j.state === "running")
+    sql.exec("UPDATE hone_jobs SET team_changed=1 WHERE id=?", j.id);
+  const settle = (delivered: boolean, paid = false) =>
+    settleCredits(
+      sql,
+      t.teamId,
+      filmReference(j.id),
+      delivered || (changed && paid),
+      now,
+    );
   const active =
     allowed &&
     quote.month === budgetMonth(now) &&
@@ -561,7 +596,7 @@ export function lifecycle(
         { ...key, completed: false, actual: emptyUsage() },
         now,
       );
-      settleCredits(sql, t.teamId, filmReference(j.id), false, now);
+      settle(false);
       sql.exec(
         "UPDATE hone_jobs SET state='cancelled',updated=? WHERE id=?",
         now,
@@ -593,9 +628,8 @@ export function lifecycle(
         { ...key, actual: update.usage, completed: false },
         now,
       );
-    // The review failed definitively, even if provider charges still need
-    // reconciliation. The member can use their credits again immediately.
-    settleCredits(sql, t.teamId, filmReference(j.id), false, now);
+    // Without a confirmed cost, the provider work may already be paid for.
+    settle(false, uncertain || paidWork(update.usage));
     const state = uncertain ? "uncertain" : "failed";
     // A valid team recording survives a missing coaching pass, separately
     // from its billing receipt. There is no completed analysis to score.
@@ -695,7 +729,7 @@ export function lifecycle(
     },
     now,
   );
-  settleCredits(sql, t.teamId, filmReference(j.id), usable, now);
+  settle(usable, paidWork(result.usage));
   sql.exec(
     `UPDATE hone_jobs SET state=?,active=?,updated=?,cache=?,coverage=?,error=? WHERE id=?`,
     state,

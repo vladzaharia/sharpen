@@ -297,7 +297,9 @@ export function Reveal({
         .filter(
           (item) =>
             part.compareDocumentPosition(item) &
-            Node.DOCUMENT_POSITION_PRECEDING,
+              Node.DOCUMENT_POSITION_PRECEDING &&
+            !item.matches(":disabled") &&
+            item.checkVisibility({ visibilityProperty: true }),
         )
         .at(-1);
       before?.focus({ preventScroll: true });
