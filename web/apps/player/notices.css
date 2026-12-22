@@ -1,0 +1,52 @@
+@layer shell {
+  .stride-notices {
+    outline: none;
+  }
+  .stride-notices > ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-notices li {
+    display: flex;
+    align-items: center;
+    gap: 4px 12px;
+    min-block-size: 56px;
+    padding-block: 8px;
+  }
+  .stride-notices li + li {
+    border-block-start: 1px solid var(--rule);
+  }
+  .stride-notices li > :first-child {
+    flex: none;
+    margin-inline: 3px;
+  }
+  .stride-notices li > div {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .stride-notices b,
+  .stride-notices small {
+    display: block;
+  }
+  .stride-notices b {
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: pre-line;
+  }
+  .stride-notices small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .stride-notices li > .button {
+    flex: none;
+    min-block-size: 44px;
+    padding-inline: 14px;
+  }
+  .stride-notices li > .icon-button {
+    margin-inline: -4px -10px;
+    padding: 0;
+    color: var(--muted);
+  }
+}

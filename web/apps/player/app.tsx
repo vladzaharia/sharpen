@@ -21,7 +21,9 @@ import {
   type ReactElement,
   useContext,
   useMemo,
+  useState,
 } from "react";
+import { POSITION_NAMES } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
@@ -29,11 +31,11 @@ import { Crest, clubCrest } from "../../brand";
 import { profileQuery } from "../../client";
 import { appWindow } from "../../hosts";
 import { useFill } from "../../offline/fill";
-import { ProductIcon } from "../../product-icon";
 import { accessRefused } from "../../query-client";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
+import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { installed } from "../device/bridge";
@@ -49,6 +51,8 @@ import {
   savedHeaderQuery,
 } from "./api";
 import { headerOf } from "./header";
+import { strideFacts } from "./notices";
+import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
@@ -204,6 +208,11 @@ export function StrideFrame() {
   const home = useQuery({ ...homeQuery(guild), enabled: false }).data;
   const read = teamOn && home?.guildId === guild ? home : undefined;
   const games = useMemo(() => gamesAhead(read), [read]);
+  const plans = useMemo(() => read && strideFacts(read, read.now), [read]);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const count = useNoticeCount(guild, read);
+  const place = me?.kind === "goalie" ? "G" : me?.positions[0];
+  const position = place && POSITION_NAMES[place];
   const crests = useMemo(() => crestsOf(games, opponentTeam), [games]);
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
@@ -217,6 +226,8 @@ export function StrideFrame() {
         {
           link,
           games,
+          facts: plans,
+          position,
           sharpening,
           ice,
           number,
@@ -234,6 +245,8 @@ export function StrideFrame() {
     [
       link,
       games,
+      plans,
+      position,
       sharpening,
       ice,
       number,
@@ -269,6 +282,11 @@ export function StrideFrame() {
       where={
         named && {
           name: named.name,
+          // Under a team stands its club, unless both have one name.
+          detail:
+            "id" in named && named.name !== server?.name
+              ? server?.name
+              : undefined,
           sign: <Crest team={clubCrest(named)} size={28} decorative />,
         }
       }
@@ -277,12 +295,20 @@ export function StrideFrame() {
           ? [
               {
                 name: APP_NAMES.gameday,
-                sign: (
-                  <ProductIcon app="gameday" width="23" height="23" alt="" />
-                ),
+                word: APP_NAMES.gameday,
+                sign: <AppMark app="gameday" />,
                 to: link("/apps/gameday"),
               },
             ]
+          : undefined
+      }
+      notices={
+        teamOn
+          ? {
+              count,
+              open: noticesOpen,
+              onPress: () => setNoticesOpen(true),
+            }
           : undefined
       }
       themeTeams={!teamOn ? [] : teamLoading ? undefined : header?.teams}
@@ -306,6 +332,13 @@ export function StrideFrame() {
     >
       <link rel="stylesheet" href={styles} precedence="player" />
       {teamOn && <HoneStyles open={onHone} />}
+      {noticesOpen && (
+        <StrideNotices
+          guild={guild}
+          enabled={!me || registered}
+          onClose={() => setNoticesOpen(false)}
+        />
+      )}
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
           <Outlet />
