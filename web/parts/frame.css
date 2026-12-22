@@ -1,0 +1,12 @@
+@layer screens {
+  /* As the side pane lays out what the page touches. */
+  .parts-frame__beside {
+    --layer-start: calc(var(--lean) + 24px);
+    --layer-end: 28px;
+
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    padding: calc(var(--head) + 8px) var(--layer-end) 40px var(--layer-start);
+  }
+}
