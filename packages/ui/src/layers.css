@@ -265,6 +265,13 @@
     background: var(--off);
     color: var(--dim);
   }
+  /* Where the answer is shut in a trouble, the way out is the thing to press. */
+  .modal--confirm[data-paint="trouble"]
+    > .layer-footer
+    > .button:first-child:has(+ :disabled) {
+    background: var(--ink);
+    color: var(--block);
+  }
   .modal--confirm[data-paint="trouble"]::before,
   .modal--confirm[data-paint="trouble"]::after {
     content: "";
