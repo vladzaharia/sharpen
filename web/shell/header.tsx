@@ -65,6 +65,7 @@ export function Header({
   account,
   top,
   back,
+  backDisabled,
   home,
   hrefOf,
   onGo,
@@ -83,6 +84,8 @@ export function Header({
   top: Field | null;
   /** On a phone: outside the bar, and on a place of it that a link in a page led to. */
   back?: () => void;
+  /** A page is busy and its step back waits. */
+  backDisabled?: boolean;
   home: string;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
@@ -130,6 +133,7 @@ export function Header({
             className={`${button} shell-header__back`}
             aria-label="Back"
             onClick={back}
+            disabled={backDisabled}
           >
             <ArrowLeft aria-hidden="true" />
           </button>
