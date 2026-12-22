@@ -1,0 +1,29 @@
+@layer shell {
+  /* The head is no field, and nothing climbs. */
+  :is(.sheet, .shell-side-task).shell-plain > .layer-heading {
+    min-block-size: 60px;
+    margin-block-start: 0;
+    border-block-end: 1px solid var(--rule);
+    background: transparent;
+    box-shadow: none;
+    color: var(--snow);
+    transform: none;
+  }
+  .shell-plain > .layer-heading > h2 {
+    font-size: 1.375rem;
+    font-stretch: 78%;
+    line-height: 1.1;
+  }
+  .shell-plain > .layer-heading > .icon-button {
+    color: var(--snow);
+    transform: none;
+  }
+  .shell-plain > .layer-body {
+    margin-block-start: 0;
+    padding-block-start: 14px;
+    scroll-padding-block-start: 14px;
+  }
+  .sheet.shell-plain {
+    --rise: 0px;
+  }
+}

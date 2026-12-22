@@ -1,0 +1,93 @@
+@layer shell {
+  /* The content and the place it stands in add no box: what is in them lies in the body. */
+  .shell-side-slot,
+  .shell-side-own,
+  .shell-side-own > div:only-child:not([class]) {
+    display: contents;
+  }
+
+  /* Below 1100 px the sheet leaves the directory in sight. */
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    .sheet-viewport:has(> .shell-side-sheet) {
+      inset-inline-start: var(--aisle, 0px);
+    }
+  }
+
+  /* The pane, under the frame's header. */
+  .shell-side {
+    container: shell-side / inline-size;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    color: var(--snow);
+  }
+  .shell-side > * {
+    --rise: calc(100cqi * var(--tan, 0));
+    /* Clear of the long cut all the way down. */
+    --layer-start: calc(var(--lean, 0px) + 24px);
+    --layer-end: max(24px, env(safe-area-inset-right));
+  }
+  .shell-side-rest {
+    --under: calc((var(--head, 0px) + 8px) * -1);
+    flex: 1;
+    min-block-size: 0;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(var(--head, 0px) + 8px) var(--layer-end) 40px
+      var(--layer-start);
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
+  }
+  .shell-side-rest:focus-visible {
+    outline-offset: -3px;
+  }
+  /* What scrolls does not run under the header. */
+  .shell-side-rest[data-scrolled] {
+    clip-path: inset(var(--head, 0px) 0 0);
+  }
+  /* A picture first: from the long cut to the edge of the window, cut by the slope below. */
+  .shell-side-rest .layer-fill {
+    margin-block-end: 8px;
+  }
+
+  /* A task lies over what the open thing touches, which keeps its place. */
+  .shell-side-task {
+    z-index: 2;
+    inset-block-start: var(--head, 0px);
+    background: var(--ground);
+  }
+  :has(> .shell-side-task) > .shell-side-touches {
+    visibility: hidden;
+  }
+  .shell-side-task > .layer-heading {
+    box-shadow: none;
+    cursor: auto;
+    touch-action: auto;
+  }
+  .shell-side-task > .layer-heading[data-paint="trouble"] {
+    box-shadow: inset 0 -5px 0 var(--edge);
+  }
+  .shell-side-task > .layer-heading::after {
+    content: none;
+  }
+  .shell-side-task > .layer-footer {
+    padding-block-end: max(24px, env(safe-area-inset-bottom));
+    background: var(--ground);
+  }
+  [data-volume="calm"] .shell-side-task {
+    background: var(--surface);
+  }
+  [data-volume="calm"] .shell-side-task > .layer-footer {
+    background: var(--surface);
+  }
+
+  @media (forced-colors: active) {
+    .shell-side-task,
+    .shell-side-touches {
+      border-inline-start: 1px solid CanvasText;
+    }
+  }
+}

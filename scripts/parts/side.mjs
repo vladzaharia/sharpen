@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+
+const NOTE = "Ten minutes late";
+
+/** What must be the same after a turn: the words, the selection, the focus, the scroll. */
+const state = (field) =>
+  field.evaluate((node) => ({
+    value: node.value,
+    from: node.selectionStart,
+    to: node.selectionEnd,
+    focused: node === document.activeElement,
+    top: node.closest(".layer-body, .shell-side-rest").scrollTop,
+    sheet: !!node.closest("[role=dialog]"),
+  }));
+
+async function settled(page) {
+  await page.waitForFunction(
+    () =>
+      !document.querySelector("[data-leaving]") &&
+      document.getAnimations().every((a) => a.playState !== "running"),
+  );
+}
+
+/** Types, selects and scrolls, then turns a tablet there and back. */
+async function turn(page, field, widths, how) {
+  await field.fill(NOTE);
+  await field.evaluate((node) => {
+    node.focus({ preventScroll: true });
+    node.setSelectionRange(4, 11);
+    node.closest(".layer-body, .shell-side-rest").scrollTop = 40;
+  });
+  const before = await state(field);
+  assert(before.focused && before.top > 0, `${how}: ${JSON.stringify(before)}`);
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.waitForFunction(
+      ([name, sheet]) =>
+        !!document.querySelector(`[name=${name}]`)?.closest("[role=dialog]") ===
+        sheet,
+      [await field.getAttribute("name"), width < 1100],
+    );
+    await settled(page);
+    assert.deepEqual(
+      await state(field),
+      { ...before, sheet: width < 1100 },
+      `${how}, turned to ${width}`,
+    );
+  }
+  // And the person goes on typing where they were.
+  await page.keyboard.type("half an hour");
+  assert.equal(await field.inputValue(), "Ten half an hour late", how);
+}
+
+/** The pane and the sheet: a turn, the keyboard and Back. */
+export async function check({ page }) {
+  const { width } = page.viewportSize();
+  const add = page.getByRole("button", { name: "Add note" });
+  const details = page.getByRole("button", { name: "Details" });
+  const note = page.getByRole("textbox", { name: "Note", exact: true });
+  const task =
+    width < 1100 ? page.getByRole("dialog") : page.locator(".shell-side-task");
+  const gone = () => task.waitFor({ state: "detached" });
+  const onAdd = () =>
+    page.waitForFunction(
+      () => document.activeElement?.textContent === "Add note",
+      undefined,
+      { timeout: 3000 },
+    );
+
+  // Escape and Back close the task and give the focus back.
+  for (const close of [
+    () => page.keyboard.press("Escape"),
+    () => page.goBack(),
+  ]) {
+    await add.focus();
+    await page.keyboard.press("Enter");
+    await note.waitFor();
+    await settled(page);
+    await close();
+    await gone();
+    await onAdd();
+  }
+
+  // A list inside the task opens over it and leaves it open.
+  await add.click();
+  await settled(page);
+  await page.getByRole("combobox", { name: "When" }).click();
+  await page.getByRole("option", { name: "Running late" }).click();
+  await settled(page);
+  assert(await note.isVisible(), "choosing from a list closed the task");
+  await page.keyboard.press("Escape");
+  await gone();
+
+  if (width < 1100) {
+    await details.click();
+    await page.getByRole("dialog", { name: "Tonight" }).waitFor();
+    await settled(page);
+    await page.goBack();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+  }
+
+  if (width !== 820 || !page.url().includes("volume=loud")) return;
+  for (const how of ["with moveBefore", "without moveBefore"]) {
+    if (how === "without moveBefore") {
+      await page.addInitScript(() => {
+        delete Element.prototype.moveBefore;
+      });
+    }
+    await page.setViewportSize({ width: 820, height: 700 });
+    const at = new URL(
+      "/web/parts/index.html?part=side&volume=loud",
+      page.url(),
+    );
+    await page.goto(at.href);
+    await add.waitFor();
+    assert.equal(
+      await page.evaluate(() => "moveBefore" in Element.prototype),
+      how === "with moveBefore",
+    );
+
+    // A task: sheet, pane, sheet.
+    await add.click();
+    await settled(page);
+    await turn(page, note, [1180, 820], `task ${how}`);
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await onAdd();
+
+    // What the open thing touches: pane, sheet, pane.
+    await page.setViewportSize({ width: 1180, height: 700 });
+    const reply = page.getByRole("textbox", { name: "Reply" });
+    await reply.waitFor();
+    await turn(page, reply, [820, 1180], `details ${how}`);
+
+    // Put away while narrow, the words are there when it is wide or open again.
+    await page.setViewportSize({ width: 820, height: 700 });
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await details.click();
+    assert.equal(await reply.inputValue(), "Ten half an hour late", how);
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 1180, height: 700 });
+    assert.equal(await reply.inputValue(), "Ten half an hour late", how);
+
+    // Opened in the pane, turned, Back closes it and nothing else.
+    await add.click();
+    await note.waitFor();
+    await page.setViewportSize({ width: 820, height: 700 });
+    await page.getByRole("dialog", { name: "Add note" }).waitFor();
+    await settled(page);
+    const path = page.url();
+    await page.goBack();
+    await note.waitFor({ state: "detached" });
+    assert.equal(page.url(), path, `Back left the page ${how}`);
+  }
+}
