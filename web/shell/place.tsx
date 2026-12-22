@@ -80,7 +80,7 @@ const HEADING = "shell-heading";
 
 /** Says that a page stands. The heading is in the answer's element, or that element itself. */
 export function useArrival(id: string, title: string) {
-  const { arrive } = useStage();
+  const { arrive, name } = useStage();
   const root = useRef<HTMLElement>(null);
   const said = useRef<string>(undefined);
   useLayoutEffect(() => {
@@ -91,8 +91,10 @@ export function useArrival(id: string, title: string) {
           ? root.current
           : (root.current?.querySelector<HTMLElement>("h1") ?? null),
       );
+    // The same page under a name that came later: nothing to say or to focus.
+    else name(title);
     said.current = id;
-  }, [id, title, arrive]);
+  }, [id, title, arrive, name]);
   return root as RefObject<never>;
 }
 

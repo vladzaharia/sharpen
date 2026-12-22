@@ -12,6 +12,8 @@ export type Stage = {
   setLit(field: Field | null): void;
   /** Where "Details" goes among the quiet actions. */
   setQuiet(change: (before: HTMLElement | null) => HTMLElement | null): void;
+  /** Names the page in the browser. */
+  name(title: string): void;
   /** A page stands: it takes the focus if another one was there before, and is named. */
   arrive(title: string, heading: HTMLElement | null): void;
 };
