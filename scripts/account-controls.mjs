@@ -96,6 +96,12 @@ export async function toPlace(page, name) {
   const side = page.getByRole("navigation", { name: "Places" });
   // Whichever this width has, once the frame has drawn it.
   await all.or(side).filter({ visible: true }).first().waitFor();
+  // A team's places are drawn once its read lands, in groups that may be shut.
+  // Count the groups only when the place stands in one of them.
+  await page
+    .getByRole("link", { name, exact: true, includeHidden: true })
+    .first()
+    .waitFor({ state: "attached" });
   if (!(await link.first().isVisible())) {
     if (await all.isVisible()) await all.click();
     else {
