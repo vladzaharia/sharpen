@@ -93,19 +93,24 @@ describe("a clear of the site's data", () => {
     expect([...notes.keys()]).toEqual([]);
   });
 
-  it.each([undefined, { after: 0, ok: false }])(
-    "stays owed until the app says it is done (%o)",
-    async (answer) => {
+  // `signedOut` forgets the choices of every account and opens the sign-in page, so it is said once.
+  it.each([
+    [{ signedOut: true }, undefined],
+    [{ signedOut: true }, { after: 0, ok: false }],
+    [{ otherPerson: true }, undefined],
+  ])(
+    "stays owed as one of the site's data until the app says it is done (%o, %o)",
+    async (options, answer) => {
       install();
       app = answer;
-      const first = clearDevice({ signedOut: true, scope: "whose-it-was" });
+      const first = clearDevice({ ...options, scope: "whose-it-was" });
       await doneAfter(first, 10_000);
       expect(notes.size).toBe(1);
       expect([...notes.values()].join()).not.toContain("whose-it-was");
       posted.length = 0;
 
       await doneAfter(repeatClear(false), 10_000);
-      expect(sent()).toEqual([{ action: "clear", signedOut: true }]);
+      expect(sent()).toEqual([{ action: "clear", otherPerson: true }]);
       expect(notes.size).toBe(1);
 
       app = { after: 0, ok: true };
@@ -114,6 +119,30 @@ describe("a clear of the site's data", () => {
       posted.length = 0;
       await doneAfter(repeatClear(false), 0);
       expect(sent()).toEqual([]);
+    },
+  );
+
+  it.each([false, true])(
+    "leaves the next session alone when the page went before the answer (kept: %s)",
+    async (kept) => {
+      install();
+      app = undefined;
+      void clearDevice({ signedOut: true });
+      expect(sent()).toEqual([{ action: "clear", signedOut: true }]);
+
+      // The app replaced its page; the next one starts twice, signed in.
+      posted.length = 0;
+      app = { after: 0, ok: true };
+      vi.resetModules();
+      const next = await import("./bridge");
+      await doneAfter(next.repeatClear(kept), 0);
+      expect(notes.size).toBe(0);
+      await doneAfter(next.repeatClear(true), 0);
+      expect(sent()).toEqual([
+        { action: "clear", ...(!kept && { otherPerson: true }) },
+      ]);
+      expect(next.siteClear.get()).toBe(false);
+      await vi.advanceTimersByTimeAsync(10_000);
     },
   );
 

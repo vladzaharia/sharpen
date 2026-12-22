@@ -314,23 +314,19 @@ export type ClearOptions = {
   otherPerson?: boolean;
 };
 
-/** A clear of the site's data that the app has not confirmed: which one, and nothing of whose it was. */
+/** Whether the app has yet to confirm a clear of the site's data; nothing of whose it was. */
 const OWED = "sharpen-clear-owed";
-type Owed = Pick<ClearOptions, "signedOut" | "otherPerson">;
 const owed = {
-  get(): Owed | undefined {
+  get(): boolean {
     try {
-      const note = localStorage.getItem(OWED);
-      return note === "signedOut" || note === "otherPerson"
-        ? { [note]: true }
-        : undefined;
+      return localStorage.getItem(OWED) !== null;
     } catch {
-      return undefined;
+      return false;
     }
   },
-  set(note?: keyof Owed) {
+  set(still: boolean) {
     try {
-      if (note) localStorage.setItem(OWED, note);
+      if (still) localStorage.setItem(OWED, "1");
       else localStorage.removeItem(OWED);
     } catch {
       // Without web storage the app still gets this one message.
@@ -355,11 +351,11 @@ export const siteClear = {
 
 /** Has the app remove the site's data, and notes that until it says so. */
 async function clearSite(options: ClearOptions) {
-  owed.set(options.signedOut ? "signedOut" : "otherPerson");
+  owed.set(true);
   count(1);
   const { ok } = await send({ action: "clear", ...options });
   count(-1);
-  if (ok) owed.set();
+  if (ok) owed.set(false);
 }
 
 export async function clearDevice(options: ClearOptions = {}) {
@@ -379,13 +375,13 @@ export async function clearDevice(options: ClearOptions = {}) {
 }
 
 /**
- * Sends a clear again that the app never confirmed. Once somebody has `kept`
- * something on the phone, only the app's own plans go: the page removed its
- * part at the time, and what is there now is theirs.
+ * Sends a clear again that the app never confirmed, for the site's data alone:
+ * `signedOut` was said when it happened, and by now a session may be good. Once
+ * somebody has `kept` something on the phone, only the app's own plans go: the
+ * page removed its part at the time, and what is there now is theirs.
  */
 export async function repeatClear(kept: boolean) {
-  const note = owed.get();
-  if (!note || !channel()) return;
-  if (!kept) await clearSite(note);
-  else if ((await send({ action: "clear" })).ok) owed.set();
+  if (!owed.get() || !channel()) return;
+  if (!kept) await clearSite({ otherPerson: true });
+  else if ((await send({ action: "clear" })).ok) owed.set(false);
 }
