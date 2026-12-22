@@ -1,6 +1,7 @@
 import { CalendarDays } from "lucide-react";
 import { Choice, ListRow, RowList } from "../../../packages/ui/src";
 import type { TeamEvent } from "./api";
+import { useNeedsSignal } from "./next/signal";
 import { TIMED } from "./rows";
 import { ANSWER_WORDS, clock, useEventAnswerer } from "./shared";
 
@@ -15,6 +16,7 @@ export function AfterEvent({
   now: number;
 }) {
   const { value, busy, answer } = useEventAnswerer(event);
+  const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? own;
   return (
     <div className="stride-after">
@@ -37,6 +39,7 @@ export function AfterEvent({
           }))}
           value={value}
           pending={busy ? value : null}
+          blocked={noSignal}
           onChange={(status) => void answer(status)}
         />
       )}
