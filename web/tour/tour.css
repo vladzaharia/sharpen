@@ -22,6 +22,14 @@
       inset-block-end: var(--app-nav-clearance, env(safe-area-inset-bottom));
     }
   }
+  /* A cue lives inside the layer that holds its step, often above or beside
+     it, so that layer stops cutting to its own shape. */
+  :is(.modal, .sheet):has(> .tour-layer) {
+    clip-path: none;
+  }
+  :is(.modal, .sheet):has(> .tour-layer) > .layer-heading {
+    box-shadow: none;
+  }
   /* The header and dock behind a modal are inert. A cue inside that
      modal can use the full visible viewport, clear of any receipt. */
   html .tour-layer[data-in-dialog] {
