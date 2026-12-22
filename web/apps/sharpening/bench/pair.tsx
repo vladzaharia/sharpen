@@ -86,7 +86,11 @@ export function pairLook(event: EventRoster, pair: Waiting) {
     opened: {
       sign,
       name: pair.name,
-      fact: face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN,
+      fact: (
+        <span data-tour="grind-skater">
+          {face ? <Clock time={face.time} suffix={face.suffix} /> : WALK_IN}
+        </span>
+      ),
     },
   };
 }
@@ -339,12 +343,12 @@ export function PairBody({
           width={was ? 0.72 : 0.66}
         />
         {was && (
-          <p className="grind-bench__was">
+          <p className="grind-bench__was" data-tour="grind-change">
             <span className="sr-only">Was </span>
             <s>{inches(was)}</s>
           </p>
         )}
-        <figure>
+        <figure data-tour="grind-up-next">
           <RingImage ring={{ id: hollow } as Hollow} size={190} />
           <figcaption>
             {isFire(hollow) && "FIRE, "}
@@ -479,7 +483,11 @@ export function PairBody({
               label="More"
               side="top"
               trigger={
-                <Action sign={<Ellipsis aria-hidden />} disabled={gone}>
+                <Action
+                  data-tour="grind-more"
+                  sign={<Ellipsis aria-hidden />}
+                  disabled={gone}
+                >
                   More
                 </Action>
               }

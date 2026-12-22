@@ -42,8 +42,12 @@ export function GrindPlans({
 }
 
 export const walkSteps = ["grind-target", "grind-label-options", "grind-find"];
+export const benchWalkSteps = walkSteps.map((name) =>
+  name.replace("grind-", "grind-add-"),
+);
 
-function key(
+/** One name for a skater’s work, so a tour follows it onto the pair’s page. */
+export function workSubject(
   event: string | undefined,
   player: string,
   completed?: number | null,
@@ -54,7 +58,7 @@ function key(
 
 type Review = "booking" | "walk" | "cancelled";
 
-function receiptSteps(review: Review) {
+export function receiptSteps(review: Review) {
   return [
     "grind-identity",
     review === "walk" ? "grind-walk-receipt" : "grind-receipt",
@@ -101,9 +105,10 @@ export function RosterTours({
     bench && canScan && firstPending && reservations.includes(firstPending)
       ? firstPending
       : undefined;
-  const subject = next && key(event.id, next.user_id, undefined, next.slot);
+  const subject =
+    next && workSubject(event.id, next.user_id, undefined, next.slot);
   const receipt = latestReview && {
-    subject: key(
+    subject: workSubject(
       event.id,
       latestReview.user_id,
       "slot" in latestReview
@@ -192,7 +197,7 @@ export function SelectedTours({
   const behindScanner = useContext(BehindScanner);
   if (behindScanner || !isGrindPath(path)) return null;
   if (blocked) return <GrindPlans />;
-  const subject = key(event, player, completed, slot);
+  const subject = workSubject(event, player, completed, slot);
   const manual = (steps: string[]) => ({ subject, steps, offer: false });
   if (review) return <GrindPlans receipt={manual(receiptSteps(review))} />;
   if (path === grindPaths.history) return <GrindPlans />;

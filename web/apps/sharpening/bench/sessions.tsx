@@ -34,7 +34,7 @@ export function sessionLook(session: OtherSession, zone = DEFAULT_TIMEZONE) {
       fact: (
         <>
           {`${face.time} ${face.suffix ?? ""}`.trim()}
-          <small>{`${stamp.month} ${stamp.date}`}</small>
+          <small data-tour="grind-upcoming">{`${stamp.month} ${stamp.date}`}</small>
         </>
       ),
     },
@@ -65,7 +65,6 @@ export function SessionBody({
         variant="primary"
         size="big"
         wide
-        data-tour="grind-upcoming"
         onClick={() => onChoose(session.id)}
       >
         Open session

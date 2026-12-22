@@ -72,6 +72,8 @@ export const walkInJobs = (sessions: OtherSession[]): BenchJob[] => [
 ];
 
 export type Finished = {
+  /** The booked pair’s place, which names its receipt. */
+  slot?: number;
   player: string;
   name: string;
   number: string | null;
@@ -95,6 +97,7 @@ export function finishedWork(event: EventRoster): Finished[] {
         name: entry.name,
         number: entry.number,
         booked: true,
+        slot: entry.slot,
         sharpened: bookingOutcome(entry) === "sharpened",
         hollow,
         was: hollow === entry.hollow_id ? undefined : entry.hollow_id,

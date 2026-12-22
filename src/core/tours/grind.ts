@@ -10,11 +10,14 @@ const rosterViews = [...workViews, "event-view.tsx", "event-reservations.tsx"];
 export const GRIND_PAGES = {
   [bench]: [
     ...rosterViews,
-    "apps/sharpening/bench.tsx",
+    "apps/sharpening/bench-view.tsx",
+    "apps/sharpening/bench/pair.tsx",
+    "apps/sharpening/bench/sessions.tsx",
+    "apps/sharpening/bench/walk-in.tsx",
     "apps/sharpening/scan-setup.tsx",
     "apps/sharpening/frame.tsx",
   ],
-  [walk]: [...workViews, "apps/sharpening/scan-setup.tsx"],
+  [walk]: [...workViews, "apps/sharpening/bench/walk-in.tsx"],
   [history]: rosterViews,
 } as const;
 
@@ -40,6 +43,20 @@ function pane(
     body,
     kind: "point",
     within: "pane",
+  }));
+}
+
+function addSteps(route: TourStep["route"], prefix: string): TourStep[] {
+  return [
+    ["target", "Where to record", "Pick a session, or work outside one."],
+    ["label-options", "Without a camera", "Scan also takes a code or image."],
+    ["find", "Jersey number", "Type the number on the sweater."],
+  ].map(([name, title, body]) => ({
+    route,
+    anchor: `${prefix}-${name}`,
+    kind: "point",
+    title: title as string,
+    body: body as string,
   }));
 }
 
@@ -81,6 +98,20 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       },
       {
         route: bench,
+        anchor: "grind-up-next",
+        kind: "point",
+        title: "Up next",
+        body: "The next pair stands here.",
+      },
+      {
+        route: bench,
+        anchor: "grind-more",
+        kind: "point",
+        title: "Find a player",
+        body: "More has search and other sessions.",
+      },
+      {
+        route: bench,
         anchor: "grind-upcoming",
         kind: "point",
         title: "Upcoming session",
@@ -91,36 +122,18 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
         anchor: "grind-walk",
         kind: "do",
         title: "No reservation",
-        body: "Walk-in opens a player search.",
+        body: "Walk-in adds a pair by jersey number.",
       },
       {
         route: bench,
         anchor: "grind-empty-walk",
         kind: "do",
-        title: "Empty roster",
+        title: "Add a pair",
         body: "Walk-in adds a pair to this session.",
       },
-      {
-        route: walk,
-        anchor: "grind-target",
-        kind: "point",
-        title: "Where to record",
-        body: "Leave one-off work outside a session.",
-      },
-      {
-        route: walk,
-        anchor: "grind-label-options",
-        kind: "point",
-        title: "Without a camera",
-        body: "Enter the code or scan a saved image.",
-      },
-      {
-        route: walk,
-        anchor: "grind-find",
-        kind: "point",
-        title: "Player search",
-        body: "Match name, jersey and team.",
-      },
+      // Walk-in has its own page and also stands on the bench.
+      ...addSteps(walk, "grind"),
+      ...addSteps(bench, "grind-add"),
     ],
   },
   {
@@ -144,7 +157,7 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
       ...pane(
         "grind-change",
         "Hollow change",
-        "Check extra passes before confirming.",
+        "A new hollow takes extra passes.",
       ),
     ],
   },
@@ -154,6 +167,20 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     label: "Finish a pair",
     steps: [
       openPair,
+      {
+        route: bench,
+        anchor: "grind-skater",
+        kind: "point",
+        title: "Check the player",
+        body: "Match the name and jersey to the skates.",
+      },
+      {
+        route: bench,
+        anchor: "grind-more",
+        kind: "point",
+        title: "No work done",
+        body: "The menu can mark skates not sharpened.",
+      },
       ...pane(
         "grind-identity",
         "Check the player",
@@ -176,6 +203,13 @@ export const GRIND_TOURS: readonly TourDescriptor[] = [
     id: "grindReceipt",
     label: "Review a receipt",
     steps: [
+      {
+        route: bench,
+        anchor: "grind-done",
+        kind: "do",
+        title: "Reviewed skates",
+        body: "See outcomes, including skipped pairs.",
+      },
       ...([bench, history] as const).flatMap((route): TourStep[] => [
         {
           route,

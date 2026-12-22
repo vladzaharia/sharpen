@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "@tanstack/react-router";
 import {
   ImageUp,
   Keyboard,
@@ -36,6 +37,9 @@ import { Glove } from "./pair";
 import { Fault, Retry } from "./state";
 
 const LONGEST_NUMBER = 3;
+
+import { grindPaths } from "../../../routes";
+
 type Found = { id: string; name: string; team?: string; profile?: Profile };
 
 export function WalkInBody({
@@ -48,6 +52,10 @@ export function WalkInBody({
 }) {
   const bench = useBenchState();
   const { guild } = useWorkspace();
+  // A tour tells Walk-in's own page from Walk-in standing on the bench.
+  const alone = useLocation({
+    select: (l) => l.pathname === grindPaths.walkIn,
+  });
   const [number, setNumber] = useState("");
   const [picked, setPicked] = useState<string>();
   const [hollow, setHollow] = useState<string>();
@@ -244,7 +252,7 @@ export function WalkInBody({
       )}
       <div
         className="grind-bench__keys"
-        data-tour="grind-find"
+        data-tour={alone ? "grind-find" : "grind-add-find"}
         data-tour-control="input"
       >
         <Keypad
@@ -258,7 +266,9 @@ export function WalkInBody({
           <Action
             sign={<ScanLine aria-hidden />}
             disabled={!bench.canWork || !!bench.fault}
-            data-tour="grind-label-options"
+            data-tour={
+              alone ? "grind-label-options" : "grind-add-label-options"
+            }
             onClick={bench.onScan}
           >
             Scan
@@ -268,7 +278,7 @@ export function WalkInBody({
           </Action>
           <Action
             sign={<RefreshCw aria-hidden />}
-            data-tour="grind-target"
+            data-tour={alone ? "grind-target" : "grind-add-target"}
             onClick={bench.onSwitch}
           >
             Session

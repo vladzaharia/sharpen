@@ -1,4 +1,9 @@
-import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import {
+  useLocation,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Block } from "../../../packages/ui/src";
@@ -6,6 +11,7 @@ import { WALK_IN } from "../../../src/copy";
 import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import type { EventRoster } from "../../client";
+import { grindPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Next } from "../../shell/next";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -23,7 +29,13 @@ import {
   WALK_IN_JOB,
   walkInJobs,
 } from "./jobs";
-import { GrindPlans, walkSteps } from "./work-tours";
+import {
+  benchWalkSteps,
+  GrindPlans,
+  receiptSteps,
+  walkSteps,
+  workSubject,
+} from "./work-tours";
 
 /** The bench: the pair in hand, who waits behind it, and what is finished. */
 export function BenchView({
@@ -195,7 +207,11 @@ export function BenchView({
                 shut={{
                   sign: <CheckCheck aria-hidden />,
                   name: `${event ? finishedWork(event).length : 0} done`,
-                  fact: event && <Sharpened event={event} />,
+                  fact: event && (
+                    <span data-tour="grind-done">
+                      <Sharpened event={event} />
+                    </span>
+                  ),
                 }}
               >
                 {event && <DoneBody event={event} />}
@@ -252,42 +268,67 @@ function BenchTours({
   first?: string;
   quiet: boolean;
 }) {
+  const onBench = useLocation({
+    select: (l) => l.pathname !== grindPaths.walkIn,
+  });
+  const addSteps = onBench ? benchWalkSteps : walkSteps;
   if (quiet) return <GrindPlans />;
   if (adding || !event)
     return (
       <GrindPlans
-        pair={{ subject: event?.id ?? "unattached", steps: walkSteps }}
+        pair={{ subject: event?.id ?? "unattached", steps: addSteps }}
       />
     );
   const subject = `${event.id}:${first ?? ""}`;
+  const [latest] = finishedWork(event);
+  const receiptFrom = (list: string) =>
+    latest && {
+      subject: workSubject(event.id, latest.player, latest.at, latest.slot),
+      steps: [
+        list,
+        "grind-open-receipt",
+        ...receiptSteps(
+          latest.booked ? "booking" : latest.sharpened ? "walk" : "cancelled",
+        ),
+      ],
+      offer: false,
+    };
   const pair = first && waitingOf(event, first);
-  if (!pair) {
-    const [latest] = finishedWork(event);
+  if (!pair)
     return (
       <GrindPlans
         pair={{
           subject: event.id,
-          steps: ["grind-scan", "grind-empty-walk", ...walkSteps],
+          steps: ["grind-scan", "grind-empty-walk", ...benchWalkSteps],
         }}
-        receipt={
-          latest && {
-            subject: `${event.id}:${latest.player}:${latest.at}`,
-            steps: ["grind-reviewed-filter", "grind-open-receipt"],
-            offer: false,
-          }
-        }
+        receipt={receiptFrom("grind-reviewed-filter")}
       />
     );
-  }
   return (
     <GrindPlans
-      pair={{ subject, steps: ["grind-scan"] }}
+      pair={{ subject, steps: ["grind-scan", "grind-up-next", "grind-more"] }}
       hollow={{
         subject,
-        steps: ["grind-requested", "grind-actual", "grind-passes"],
+        steps: [
+          "grind-requested",
+          "grind-actual",
+          "grind-passes",
+          ...(pair.hollow_change ? ["grind-change"] : []),
+        ],
         offer: false,
       }}
-      finish={{ subject, steps: ["grind-complete"], offer: false }}
+      receipt={receiptFrom("grind-done")}
+      finish={{
+        subject,
+        steps: [
+          "grind-skater",
+          ...(event.reservations.some(({ user_id }) => user_id === first)
+            ? ["grind-more"]
+            : []),
+          "grind-complete",
+        ],
+        offer: false,
+      }}
     />
   );
 }

@@ -193,7 +193,11 @@ function NoSession({
       <GrindPlans
         pair={{
           subject: "unattached",
-          steps: ["grind-walk", ...walkSteps],
+          steps: [
+            ...(sessions.length ? ["grind-upcoming"] : []),
+            "grind-walk",
+            ...walkSteps,
+          ],
           offer: !gone,
         }}
       />
