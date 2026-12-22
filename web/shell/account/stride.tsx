@@ -116,7 +116,7 @@ export function PlayerAccount({
       {onRetry && <Lost what="Couldn’t load teams." onRetry={onRetry} />}
       {registered === false && (
         <Link
-          className="account__stripe"
+          className="shell-account__stripe"
           to={playerPaths.profile}
           search={scopedSearch(search, guild)}
           replace

@@ -26,7 +26,7 @@ function Offered() {
   const rings = stock.data.hollows.filter(available);
   return (
     <>
-      <span className="account__rings" aria-hidden>
+      <span className="shell-account__rings" aria-hidden>
         {rings.slice(0, 5).map((ring) => (
           <RingImage key={ring.id} ring={ring} size={24} />
         ))}
@@ -54,9 +54,9 @@ export function GrindAccount({
       {(registered) => (
         <>
           {!scanning && moduleOn(scope, "sharpening") && (
-            <div className="account__stripes">
+            <div className="shell-account__stripes">
               <Link
-                className="account__stripe"
+                className="shell-account__stripe"
                 data-paint="accent"
                 to={grindPaths.hollows}
                 search={kept}
@@ -69,7 +69,7 @@ export function GrindAccount({
                 />
               </Link>
               <Link
-                className="account__stripe"
+                className="shell-account__stripe"
                 data-paint="accent"
                 to={grindPaths.labels}
                 search={kept}

@@ -22,7 +22,7 @@ export function usePhoneRows() {
 export function PhoneRows({ children }: { children?: ReactNode }) {
   const { handoff, page, update } = usePhoneRows();
   return (
-    <div className="account__rows">
+    <div className="shell-account__rows">
       {children}
       {handoff && (
         <a href={handoff.href} referrerPolicy="no-referrer">

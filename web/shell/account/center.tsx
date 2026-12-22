@@ -21,7 +21,7 @@ import { FrameContext } from "../frame";
 import { useBackCloses } from "../layers";
 import { Task } from "../side";
 import { Styles } from "../styles";
-import blocks from "./blocks.css?url";
+import styles from "./account.css?url";
 import {
   type Club,
   ClubRack,
@@ -37,10 +37,9 @@ import {
   type View,
 } from "./context";
 import { thisDevice } from "./doors";
-import head from "./head.css?url";
 import { Patch, Tray } from "./parts";
 import { PhoneRows } from "./phone";
-import { kitStyle, SweaterHead } from "./sweater-head";
+import { kitStyle, SweaterHead, yokeOf } from "./sweater-head";
 import { teamSweater } from "./words";
 
 export type AccountOptions = {
@@ -69,7 +68,7 @@ function clubSign({ name, logo }: { name: string; logo?: string | null }) {
   return logo ? (
     <Crest team={clubCrest({ name, logo })} size={32} decorative />
   ) : (
-    <span className="account__letter">{name.trim().charAt(0)}</span>
+    <span className="shell-account__letter">{name.trim().charAt(0)}</span>
   );
 }
 
@@ -141,7 +140,7 @@ function Panel({
       if (event.target instanceof HTMLInputElement && event.target.value)
         return;
       // Another question on top of the account takes it first.
-      const layer = panel.current?.closest(".account");
+      const layer = panel.current?.closest(".shell-account");
       if (
         event.target !== document.body &&
         !layer?.contains(event.target as Node)
@@ -166,11 +165,9 @@ function Panel({
   );
   return (
     <Room.Provider value={room}>
-      <Styles href={head} />
-      <Styles href={blocks} />
-      <div className="account__room">
+      <div className="shell-account__room">
         <div
-          className="account__panel"
+          className="shell-account__panel"
           ref={panel}
           style={kitStyle(colors)}
           data-view={view}
@@ -202,8 +199,8 @@ function Panel({
               />
             )}
           </SweaterHead>
-          <div className="account__rest">
-            <div className="account__main" inert={!!tray}>
+          <div className="shell-account__rest">
+            <div className="shell-account__main" inert={!!tray}>
               {children}
             </div>
             {view === "club" && (
@@ -258,16 +255,24 @@ function Panel({
 }
 
 function Holder({
+  team,
   onClose,
   children,
 }: {
+  team?: Club;
   onClose: () => void;
   children: ReactNode;
 }) {
   // The office still has the header from before the shell.
   const Layer = useContext(FrameContext) ? Task : Sheet;
+  const light = useContext(AccountTheme)?.choice === "team-light";
   return (
-    <Layer title={ACCOUNT_TITLE} className="account" onClose={onClose}>
+    <Layer
+      title={ACCOUNT_TITLE}
+      className="shell-account"
+      paint={{ team: yokeOf(teamSweater(team, light)) }}
+      onClose={onClose}
+    >
       {children}
     </Layer>
   );
@@ -281,19 +286,22 @@ export function AccountCenter(props: AccountOptions) {
   const menu = door?.menu ?? ownMenu;
   const open = menu.active === ACCOUNT_TITLE;
   const panel = open && (
-    <Holder onClose={menu.close}>
+    <Holder team={props.teams?.current ?? props.team} onClose={menu.close}>
       <Panel {...props} />
     </Holder>
   );
-  if (door) return panel;
+  // Loaded before the first opening, which would else wait and lose its opener.
   return (
     <>
-      <OwnDoor
-        anchor={own}
-        open={open}
-        number={props.number}
-        onPress={() => menu.show(ACCOUNT_TITLE)}
-      />
+      <Styles href={styles} />
+      {!door && (
+        <OwnDoor
+          anchor={own}
+          open={open}
+          number={props.number}
+          onPress={() => menu.show(ACCOUNT_TITLE)}
+        />
+      )}
       {panel}
     </>
   );

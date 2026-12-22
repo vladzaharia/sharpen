@@ -240,7 +240,9 @@ export function RallyAccount({
       }
     >
       {onRetry && <Lost what="Couldn’t load teams." onRetry={onRetry} />}
-      {stripes && !team && <h2 className="account__heading">Choose team</h2>}
+      {stripes && !team && (
+        <h2 className="shell-account__heading">Choose team</h2>
+      )}
       {stripes}
       <Doors>
         {team && (
@@ -307,7 +309,7 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
   if (pending) return <GhostStripes />;
   if (read.isPaused || (read.error && !accessRefused(read.error)))
     return (
-      <p className="account__fail" role="alert">
+      <p className="shell-account__fail" role="alert">
         <span>
           <CircleAlert size={20} aria-hidden />
           Couldn’t load teams.
@@ -322,7 +324,7 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
       </p>
     );
   if (!roster?.teams.length)
-    return <p className="account__fail">No teams available</p>;
+    return <p className="shell-account__fail">No teams available</p>;
   return (
     <TeamStripes
       choices={roster.teams}

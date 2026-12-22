@@ -17,7 +17,7 @@ import { StaffAccount } from "./staff";
 
 function Shown({ page, ...teams }: TeamPicker & { page: string }) {
   return (
-    <section className="account__shown" aria-labelledby="account-shown">
+    <section className="shell-account__shown" aria-labelledby="account-shown">
       <h2 id="account-shown">Show on {page}</h2>
       <TeamStripes {...teams} onChoose={(id) => teams.select(id, () => {})} />
     </section>

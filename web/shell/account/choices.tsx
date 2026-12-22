@@ -51,7 +51,7 @@ export function TeamStripes({
   return (
     <>
       {choices.length > MANY && (
-        <div className="account__find">
+        <div className="shell-account__find">
           <SearchField
             label="Find a team"
             hideLabel
@@ -62,7 +62,7 @@ export function TeamStripes({
         </div>
       )}
       {found.length ? (
-        <fieldset className="account__stripes" aria-label="Team">
+        <fieldset className="shell-account__stripes" aria-label="Team">
           {found.map((team) => (
             <Stripe
               key={team.id}
@@ -80,7 +80,7 @@ export function TeamStripes({
           ))}
         </fieldset>
       ) : (
-        <p className="account__none" role="status">
+        <p className="shell-account__none" role="status">
           No team by that name.
         </p>
       )}
@@ -99,11 +99,11 @@ export function ClubRack({
   onChoose: (id: string) => void;
 }) {
   return (
-    <fieldset className="account__rack" aria-label="Club">
+    <fieldset className="shell-account__rack" aria-label="Club">
       {clubs.map(({ guildId, name, icon, identity }) => (
         <button
           type="button"
-          className="account__peg"
+          className="shell-account__peg"
           key={guildId}
           aria-pressed={guildId === current}
           aria-label={
@@ -116,7 +116,7 @@ export function ClubRack({
             onChoose(guildId);
           }}
         >
-          <span className="account__hanger" aria-hidden>
+          <span className="shell-account__hanger" aria-hidden>
             <svg viewBox="0 0 92 40" focusable="false" aria-hidden="true">
               <path d="M46 20V15C46 12 52 12 52 7A6 6 0 0 0 40 7M46 20 84 36H8Z" />
             </svg>
@@ -130,7 +130,7 @@ export function ClubRack({
             )}
           </span>
           {guildId === current && (
-            <span className="account__tick" aria-hidden>
+            <span className="shell-account__tick" aria-hidden>
               <Check size={15} strokeWidth={4} />
             </span>
           )}

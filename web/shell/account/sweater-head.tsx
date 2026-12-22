@@ -15,7 +15,7 @@ import { AccountTheme } from "./context";
 /** Without a team there is nobody's color: dark cloth with the app's own line. */
 const PLAIN = {
   "--cloth": "#1b2023",
-  "--yoke": "#000",
+  "--yoke": "#000000",
   "--pipe": "var(--accent)",
   "--two": "#59656b",
   "--ink": "#fff",
@@ -38,11 +38,20 @@ export function kitStyle(colors: Partial<SweaterColors>): CSSProperties {
   } as CSSProperties;
 }
 
+/** What the panel's own buttons stand on. */
+export const yokeOf = ({
+  primary,
+  secondary = primary,
+}: Partial<SweaterColors>) =>
+  primary && secondary
+    ? sweaterKit({ primary, secondary }).yoke
+    : PLAIN["--yoke"];
+
 function Cloth() {
   const mesh = useId();
   return (
-    <span className="account__cloth" aria-hidden="true">
-      <svg className="account__mesh" focusable="false" aria-hidden="true">
+    <span className="shell-account__cloth" aria-hidden="true">
+      <svg className="shell-account__mesh" focusable="false" aria-hidden="true">
         <defs>
           <pattern id={mesh} width="9" height="9" patternUnits="userSpaceOnUse">
             <circle cx="2" cy="2" r="1.25" />
@@ -52,20 +61,23 @@ function Cloth() {
         <rect width="100%" height="100%" fill={`url(#${mesh})`} />
       </svg>
       <svg
-        className="account__yoke"
+        className="shell-account__yoke"
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
         focusable="false"
         aria-hidden="true"
       >
-        <path className="account__yoke-cloth" d="M0 0H100V46Q46 88 0 96Z" />
         <path
-          className="account__pipe"
+          className="shell-account__yoke-cloth"
+          d="M0 0H100V46Q46 88 0 96Z"
+        />
+        <path
+          className="shell-account__pipe"
           d="M100 46Q46 88 0 96"
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <span className="account__hem">
+      <span className="shell-account__hem">
         <i />
         <i />
       </span>
@@ -76,7 +88,7 @@ function Cloth() {
 /** The place of a number nobody has given out yet. */
 function NoNumber({ name }: { name?: string }) {
   return (
-    <span className="account__blank">
+    <span className="shell-account__blank">
       {name && <b>{name}</b>}
       <svg viewBox="-2 -2 198 150" focusable="false" aria-hidden="true">
         {[0, 104].map((x) => (
@@ -124,23 +136,19 @@ export function SweaterHead({
   }, [sweater]);
   const last = name?.trim().split(/\s+/).at(-1);
   const { primary = "#1b2023", secondary = "#fff" } = colors;
-  const shoulders = (kitStyle(colors) as Record<string, string>)["--top"];
   const written = /^\d{1,3}$/.test(number?.trim() ?? "");
   return (
-    <div
-      className="account__you"
-      data-shoulders={shoulders?.startsWith("#f") ? undefined : "light"}
-    >
+    <div className="shell-account__you">
       <div ref={cloth}>
         <Cloth />
       </div>
       {theme && (
-        <div className="account__bar">
+        <div className="shell-account__bar">
           <ThemeButton theme={theme} account />
         </div>
       )}
-      <div className="account__id">
-        <div className="account__number" ref={digits}>
+      <div className="shell-account__id">
+        <div className="shell-account__number" ref={digits}>
           {written ? (
             <SweaterNumber
               number={number?.trim() ?? ""}
@@ -152,7 +160,7 @@ export function SweaterHead({
             <NoNumber name={last} />
           )}
         </div>
-        <div className="account__where">{children}</div>
+        <div className="shell-account__where">{children}</div>
       </div>
     </div>
   );

@@ -22,17 +22,17 @@ export function Patch({
 }) {
   const inside = (
     <>
-      <span className="account__patch-sign" aria-hidden>
+      <span className="shell-account__patch-sign" aria-hidden>
         {sign}
       </span>
       <b>{name}</b>
     </>
   );
-  if (!onOpen) return <p className="account__patch">{inside}</p>;
+  if (!onOpen) return <p className="shell-account__patch">{inside}</p>;
   return (
     <button
       type="button"
-      className="account__patch"
+      className="shell-account__patch"
       aria-label={label}
       onClick={onOpen}
     >
@@ -54,15 +54,15 @@ export function StripeFace({
   on?: boolean;
 }) {
   return (
-    <span className="account__line">
-      <span className="account__tab" aria-hidden>
+    <span className="shell-account__line">
+      <span className="shell-account__tab" aria-hidden>
         {sign}
       </span>
-      <span className="account__line-name">{name}</span>
+      <span className="shell-account__line-name">{name}</span>
       {fact && <em>{fact}</em>}
       {on !== undefined && (
         <Check
-          className="account__check"
+          className="shell-account__check"
           size={22}
           strokeWidth={3.4}
           aria-hidden
@@ -89,7 +89,7 @@ export function Stripe({
   return (
     <button
       type="button"
-      className="account__stripe"
+      className="shell-account__stripe"
       aria-pressed={on}
       onClick={onPress}
       {...paintProps(paint)}
@@ -101,12 +101,12 @@ export function Stripe({
 
 /** The shape of a stripe while its team is on the way. */
 export const GhostStripes = () => (
-  <div className="account__stripes" role="status" aria-label="Loading">
+  <div className="shell-account__stripes" role="status" aria-label="Loading">
     {[0, 1].map((key) => (
-      <div className="account__stripe" key={key} data-ghost>
-        <span className="account__line">
-          <span className="account__tab" />
-          <span className="account__ghost" />
+      <div className="shell-account__stripe" key={key} data-ghost>
+        <span className="shell-account__line">
+          <span className="shell-account__tab" />
+          <span className="shell-account__ghost" />
         </span>
       </div>
     ))}
@@ -115,7 +115,7 @@ export const GhostStripes = () => (
 
 export function Doors({ children }: { children: ReactNode }) {
   return (
-    <nav className="account__doors" aria-label="Go to">
+    <nav className="shell-account__doors" aria-label="Go to">
       {children}
     </nav>
   );
@@ -146,8 +146,8 @@ export function Tray({
     heading.current?.focus({ preventScroll: true });
   }, []);
   return (
-    <section className="account__tray" ref={tray} aria-label={title}>
-      <header className="account__tray-head">
+    <section className="shell-account__tray" ref={tray} aria-label={title}>
+      <header className="shell-account__tray-head">
         <button type="button" aria-label={`Back to ${from}`} onClick={onBack}>
           <ArrowLeft size={24} strokeWidth={2.6} aria-hidden />
         </button>
@@ -168,7 +168,7 @@ export const Lost = ({
   what: string;
   onRetry: () => void;
 }) => (
-  <div className="account__lost" role="alert">
+  <div className="shell-account__lost" role="alert">
     <span>
       <CircleAlert size={18} aria-hidden />
       {what}

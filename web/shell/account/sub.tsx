@@ -37,7 +37,7 @@ function Slats({
   };
   return (
     <fieldset
-      className="account__slats"
+      className="shell-account__slats"
       aria-label={SUB_BEFORE}
       ref={row}
       disabled={disabled}
@@ -63,7 +63,7 @@ function Slats({
       {list.map(({ until, label, time, unit, hours }) => (
         <label
           key={until}
-          className="account__slat"
+          className="shell-account__slat"
           data-lit={until <= shown || undefined}
           data-chosen={until === shown || undefined}
         >
@@ -128,7 +128,7 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
         }
       : null;
   return (
-    <div className="account__sub" ref={box}>
+    <div className="shell-account__sub" ref={box}>
       <span className="sr-only" role="status">
         {sub.said}
       </span>

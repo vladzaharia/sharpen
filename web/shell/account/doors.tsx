@@ -11,7 +11,7 @@ import { useRoom } from "./context";
 import { usePhoneRows } from "./phone";
 import { deviceName } from "./words";
 
-export const door = "account__door";
+export const door = "shell-account__door";
 
 /** What a door shows: its sign over its name. */
 export const DoorFace = ({

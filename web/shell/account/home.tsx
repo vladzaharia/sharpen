@@ -27,7 +27,7 @@ export function HomeAccount({
     >
       {selected && !identity && (
         <a
-          className="account__stripe"
+          className="shell-account__stripe"
           href={appHref(
             `${playerPaths.profile}?${new URLSearchParams({ guild })}`,
           )}
