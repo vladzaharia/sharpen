@@ -1579,7 +1579,7 @@ describe("kept web receipts", () => {
   it("go seven days after they are first seen, and Discord's are left alone", async () => {
     await seed();
     const at = Date.parse("2027-01-12T00:00:00Z");
-    const passes = await inServer((sql) => {
+    const passes = await inServer((sql, storage) => {
       const ids = () =>
         sql
           .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
@@ -1587,17 +1587,37 @@ describe("kept web receipts", () => {
           .map((row) => row.id);
       for (const key of ["team:u:r", "tm-int:1", "sp-int:1"])
         sql.exec("INSERT INTO mutations VALUES (?, '{}')", key);
-      pruneWebReceipts(sql, at);
+      pruneWebReceipts(storage, at);
       sql.exec("INSERT INTO mutations VALUES ('profile:u:r', '{}')");
-      pruneWebReceipts(sql, at + 3 * 86_400_000);
+      pruneWebReceipts(storage, at + 3 * 86_400_000);
       const early = ids();
-      pruneWebReceipts(sql, at + OP_AGE_MS + 1);
+      pruneWebReceipts(storage, at + OP_AGE_MS + 1);
       return [early, ids()];
     });
     expect(passes).toEqual([
       ["profile:u:r", "sp-int:1", "team:u:r", "tm-int:1"],
       ["profile:u:r", "sp-int:1", "tm-int:1"],
     ]);
+  });
+});
+
+describe("the pass over kept web receipts", () => {
+  it("runs at most once an hour", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const seen = await inServer((sql, storage) => {
+      const count = () =>
+        sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mutation_ages").one()
+          .n;
+      pruneWebReceipts(storage, at);
+      const before = count();
+      sql.exec("INSERT INTO mutations VALUES ('team:u:r', '{}')");
+      pruneWebReceipts(storage, at + 59 * 60_000);
+      const within = count();
+      pruneWebReceipts(storage, at + 60 * 60_000);
+      return [within - before, count() - before];
+    });
+    expect(seen).toEqual([0, 1]);
   });
 });
 

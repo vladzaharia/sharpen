@@ -780,6 +780,21 @@ describe("budget", () => {
     expect((await feed().status(quiet)).all.sent).toBe(1998);
   });
 
+  it("goes on reading when more servers sync than the day has parts for", async () => {
+    const guild = await server();
+    await warm(guild);
+    await established(guild);
+    await runInDurableObject(feed(), (_instance, state) => {
+      state.storage.sql.exec(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2100) INSERT INTO servers(guild_id,served_at,synced_at) SELECT 'many-' || i, ?, 1 FROM n",
+        Date.now(),
+      );
+    });
+    await feed().request(guild, "one", schedule("one"));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toEqual([schedule("one").url]);
+  });
+
   it("counts a server as read from the day after its first successful read", async () => {
     expectLogs("league_budget");
     const guild = await server();

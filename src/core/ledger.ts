@@ -44,12 +44,20 @@ export function runMutation<T>(
 }
 
 const RECEIPT_AGE_MS = 7 * 86_400_000;
+/** A pass reads every kept receipt, so it runs at most this often. */
+const RECEIPT_PASS_MS = 3_600_000;
 
 /**
  * Web receipts go after 7 days, far past the 48 hours a queued save waits. Their ids hold no time, so the age runs
  * from the first pass that saw one. Discord's receipts (`tm-`, `sp-`) are left to their own modules.
  */
-export function pruneWebReceipts(sql: Pick<SqlStorage, "exec">, nowMs: number) {
+export function pruneWebReceipts(
+  { sql, kv }: Pick<DurableObjectStorage, "sql" | "kv">,
+  nowMs: number,
+) {
+  if (nowMs - (kv.get<number>("receipts-pruned") ?? 0) < RECEIPT_PASS_MS)
+    return;
+  kv.put("receipts-pruned", nowMs);
   sql.exec(
     "INSERT OR IGNORE INTO mutation_ages (id, seen_at) SELECT id, ? FROM mutations WHERE id NOT GLOB 'tm-*' AND id NOT GLOB 'sp-*'",
     nowMs,

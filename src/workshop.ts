@@ -10642,7 +10642,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM replies WHERE expires_at <= ?",
       Date.now(),
     );
-    pruneWebReceipts(this.ctx.storage.sql, Date.now());
+    pruneWebReceipts(this.ctx.storage, Date.now());
     for (const reply of this.ctx.storage.sql
       .exec<PendingReply>(
         "SELECT * FROM replies WHERE token IS NOT NULL AND next_attempt <= ? LIMIT 20",

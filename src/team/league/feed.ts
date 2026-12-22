@@ -875,13 +875,11 @@ export class LeagueFeed extends DurableObject<Env> {
       )
       .toArray()
       .filter((row) => leagueDay(row.synced_at).day < day);
+    // Rounded down to none past that many servers: parts that add up to the whole day would stop every read.
     const floor = Math.min(
       SERVER_FLOOR,
-      Math.max(
-        1,
-        Math.floor(
-          (this.globalBudget * RESERVE_SHARE) / Math.max(1, others.length),
-        ),
+      Math.floor(
+        (this.globalBudget * RESERVE_SHARE) / Math.max(1, others.length),
       ),
     );
     const held = others
