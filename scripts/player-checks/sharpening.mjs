@@ -170,12 +170,13 @@ export async function skateLog({ browser, origin, output }) {
     await page.getByRole("option", { name: /^Game/ }).click();
     await button("Log a skate", form).click();
     await toast(page, "Skate logged");
-    await shown(page, "Due", { exact: true }).waitFor();
     await page.waitForURL(url);
     const first = (await pageLog()).pairs[0];
     assert.match(first.id, /^[a-f0-9-]{36}$/);
     await page.reload();
-    await shown(page, /^1 of 1 skate/).waitFor();
+    // The game was before the shop's last sharpening, linked or not.
+    await shown(page, /^0 of 1 skate/).waitFor();
+    assert.equal(await shown(page, "Due", { exact: true }).count(), 0);
 
     // A sharpening is put under the pair it was for.
     await button("Link sharpening").first().click();

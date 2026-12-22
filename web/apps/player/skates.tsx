@@ -20,7 +20,6 @@ import {
 } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useBackCloses } from "../../shell/layers";
@@ -37,6 +36,7 @@ import {
   type SharpeningReservation,
   sharpeningQuery,
 } from "./api";
+import { usePlayerIdentity } from "./app";
 import {
   clock,
   dayNumber,
@@ -64,6 +64,7 @@ import { askingOf, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
 import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
 import { type LogState, useSkateLog } from "./skates/use-skate-log";
+import { unreadZone } from "./skates/zone";
 import styles from "./skates.css?url";
 import rest from "./skates-rest.css?url";
 
@@ -276,6 +277,7 @@ function Unread({ retry, error }: { retry: () => void; error: Error }) {
   const layer = useLogLayer(log);
   const [held, hold] = useState<string>();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const zone = unreadZone(usePlayerIdentity().data?.timeZone);
   const pairs = log.log?.pairs ?? [];
   const pairId = (pairs.find(({ id }) => id === held) ?? pairs[0])?.id;
   const nothing = () => {};
@@ -292,11 +294,12 @@ function Unread({ retry, error }: { retry: () => void; error: Error }) {
       reservations: [],
       requests: [],
       history: [],
-      timeZone: DEFAULT_TIMEZONE,
+      timeZone: zone,
       now,
     },
     now,
-    zone: DEFAULT_TIMEZONE,
+    zone,
+    namesZone: true,
     log,
     pairId,
     hold,
@@ -551,9 +554,7 @@ function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
             )}
           {deck.is === "home" && <HomeDeck />}
           {deck.is === "reserve" && <ReserveDeck sessionId={deck.sessionId} />}
-          {deck.is === "change" && (
-            <ChangeDeck sessionId={deck.sessionId} slot={deck.slot} />
-          )}
+          {deck.is === "change" && <ChangeDeck {...deck} />}
           {deck.is === "request" && (
             <RequestDeck hollow={asking} setHollow={setAsking} />
           )}

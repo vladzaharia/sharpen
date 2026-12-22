@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, Crest } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import type { SharpeningSession } from "../api";
+import { usePlayerIdentity } from "../app";
 import { useNeedsSignal } from "../next/signal";
 import { timeParts } from "../next/words";
 import { clock, plural, weekday } from "../shared";
@@ -55,6 +56,7 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
   const { data, now, zone, onSkates, told, want, go, refusal, setRefusal } =
     skates;
   const [picked, setPicked] = useState(sessionId);
+  const several = (usePlayerIdentity().data?.teams.length ?? 0) > 1;
   const noSignal = useNeedsSignal("Reserving needs a signal");
   const { reserve, busy } = useReserve();
   const all = [...data.sessions].sort((a, b) => a.startsAt - b.startsAt);
@@ -113,6 +115,9 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
                         : undefined
                     }
                   >
+                    {several &&
+                      session.game?.opponent &&
+                      `${session.game.teamName}, `}
                     {open &&
                       !parts &&
                       `From ${clock(session.startsAt, zone)}, `}
@@ -140,7 +145,14 @@ export function ReserveDeck({ sessionId }: { sessionId: string }) {
         </span>
         <Button
           variant="quiet"
-          onClick={() => go({ is: "change", sessionId: picked, slot: null })}
+          onClick={() =>
+            go({
+              is: "change",
+              sessionId: picked,
+              slot: null,
+              from: "reserve",
+            })
+          }
         >
           <ArrowUpDown aria-hidden />
           {offered ? "Change hollow" : "Choose hollow"}

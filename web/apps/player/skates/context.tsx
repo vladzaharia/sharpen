@@ -17,7 +17,13 @@ export type Deck =
   | { is: "home" }
   | { is: "reserve"; sessionId: string }
   /** With a slot, the hollow of that slot; without one, the hollow for the next. */
-  | { is: "change"; sessionId: string; slot: SharpeningReservation | null }
+  | {
+      is: "change";
+      sessionId: string;
+      slot: SharpeningReservation | null;
+      /** Opened while reserving, so going back returns there. */
+      from?: "reserve";
+    }
   | { is: "request" };
 
 /** What lies over the page: the log and its forms. */
@@ -34,6 +40,8 @@ export type Skates = {
   data: Read<PlayerSharpening>;
   now: number;
   zone: string;
+  /** The zone is not the server's word for sure, so a typed time names it. */
+  namesZone?: boolean;
   log: LogState;
   /** The pair in the holder. */
   pairId: string | undefined;

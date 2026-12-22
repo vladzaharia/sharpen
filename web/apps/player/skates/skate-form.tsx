@@ -13,6 +13,7 @@ import { Slab } from "../../../../packages/ui/src/slab";
 import { gameDateTime } from "../../../../src/core/game-clock";
 import { serverNowMs } from "../../../session-clock";
 import { Task } from "../../../shell/side";
+import { zoneLabel } from "../../../team/format";
 import { clock, dateShort } from "../shared";
 import {
   removeFromLog,
@@ -73,7 +74,7 @@ export function SkateForm({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const { data, zone, games } = useSkates();
+  const { data, zone, games, namesZone } = useSkates();
   const now = () => Math.floor(serverNowMs(data.serverClock) / 1000);
   const [pair, setPair] = useState(() => firstPair(log, entry, pairId));
   const ideas = suggestions(log, data, pair).games;
@@ -213,6 +214,11 @@ export function SkateForm({
               value={when}
               onValueChange={setWhen}
               timeZone={zone}
+              timeLabel={
+                namesZone
+                  ? `Time, ${zoneLabel(zone, /^\d{4}-\d{2}-\d{2}$/.test(when.date) ? when.date : undefined)}`
+                  : undefined
+              }
               required
             />
           )}
@@ -260,6 +266,7 @@ export function LinkForm({
   const { data, zone } = useSkates();
   const [pair, setPair] = useState(() => firstPair(log, undefined, pairId));
   const [picked, setPicked] = useState("");
+  const [first] = useState(pair);
   const { busy, error, run } = useSaving();
   const { cuts } = suggestions(log, data, pair);
   const cut = cuts.find(({ sessionId, at }) => `${sessionId}:${at}` === picked);
@@ -268,7 +275,7 @@ export function LinkForm({
       title="Link sharpening"
       onClose={onClose}
       busy={busy}
-      unsaved={!!picked}
+      unsaved={pair !== first || !!picked}
       footer={
         <Button
           type="submit"
