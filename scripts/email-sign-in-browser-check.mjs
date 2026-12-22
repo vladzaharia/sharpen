@@ -265,6 +265,9 @@ try {
       "Opening the link signed in",
     );
     await shot("link-asking");
+    // The same link in a second tab, pressed after the first.
+    const late = await context.newPage();
+    await late.goto(secondLink);
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForURL((url) => !url.pathname.startsWith("/auth/email"), {
       waitUntil: "commit",
@@ -274,6 +277,17 @@ try {
       "The link did not sign in",
     );
     await context.clearCookies();
+    const spent = late.getByRole("heading", { name: "This link has expired" });
+    await late.getByRole("button", { name: "Continue" }).click();
+    await spent.waitFor();
+    await late.goto(secondLink);
+    await spent.waitFor();
+    assert.equal(
+      (await context.cookies()).some((c) => c.name.includes("session_token")),
+      false,
+      "A used link signed in",
+    );
+    await late.close();
 
     // An address on no account: its link offers Discord only in the browser that asked.
     const unknown = `unknown${width}-${run}@example.com`;
@@ -469,6 +483,19 @@ try {
   }
   assert.deepEqual(failures, []);
   console.log("Email sign-in checks passed.");
+  // Forced colors drop the box shadow that draws a field, so it needs a border.
+  await freshLimits();
+  const forced = await browser.newContext({ forcedColors: "active" });
+  const bare = await forced.newPage();
+  await bare.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+  assert.equal(
+    await bare
+      .getByRole("textbox", { name: "Email" })
+      .evaluate((node) => getComputedStyle(node).borderTopWidth),
+    "1px",
+    "The email field has no edge in forced colors",
+  );
+  await forced.close();
 } finally {
   await browser.close();
   await stopPreview();
