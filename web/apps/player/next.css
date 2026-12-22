@@ -645,13 +645,13 @@
       min-block-size: 84px;
     }
   }
-}
 
-/* Forced colors paint a plate behind every line of text. The big time's lines
-   stand closer than their plates are tall, so the plate hid the line above. */
-@media (forced-colors: active) {
-  .stride-next__time .ui-poster__text {
-    forced-color-adjust: none;
-    color: CanvasText;
+  /* Forced colors paint a plate behind every line of text. The big time's lines
+     stand closer than their plates are tall, so the plate hid the line above. */
+  @media (forced-colors: active) {
+    .stride-next__time .ui-poster__text {
+      forced-color-adjust: none;
+      color: CanvasText;
+    }
   }
 }
