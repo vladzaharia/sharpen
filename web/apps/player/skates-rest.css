@@ -155,10 +155,12 @@
   }
   .stride-skates-rest__ticks i {
     flex: 1;
-    background: var(--steel);
+    background: var(--line-strong);
+    opacity: 0.55;
   }
   .stride-skates-rest__ticks i.is-on {
     background: var(--accent);
+    opacity: 1;
   }
   .stride-skates-rest__cutline {
     display: flex;

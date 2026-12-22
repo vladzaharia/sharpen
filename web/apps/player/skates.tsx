@@ -1,10 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 import { ConfirmDialog, Failure } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { playerPaths } from "../../routes";
+import { useFrame } from "../../shell/frame";
 import { useBackCloses } from "../../shell/layers";
 import { Place } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -51,6 +58,17 @@ import rest from "./skates-rest.css?url";
 
 const TITLE = "My skates";
 
+/** Below 1100 px the page itself holds all of it, and no "Details" is needed. */
+function Beside({ children }: { children: ReactNode }) {
+  const { pane } = useFrame();
+  if (!pane) return null;
+  return (
+    <Touches of="skates" title={TITLE}>
+      {children}
+    </Touches>
+  );
+}
+
 export function SharpeningPage() {
   const { guild } = useWorkspace();
   const query = useQuery({ ...sharpeningQuery(guild), retry: false });
@@ -83,9 +101,9 @@ export function SharpeningPage() {
               <Waiting />
             )}
           </Place>
-          <Touches of="skates" title={TITLE}>
+          <Beside>
             <EmptyStall />
-          </Touches>
+          </Beside>
         </>
       )}
     </>
@@ -373,10 +391,10 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
           )}
         </div>
       </Place>
-      <Touches of="skates" title={TITLE}>
+      <Beside>
         <Stall />
         <EverythingElse />
-      </Touches>
+      </Beside>
       {cancelling && (
         <CancelSlot
           slot={mine ?? cancelling}

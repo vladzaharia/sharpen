@@ -43,6 +43,9 @@
   .stride-skates > .failure::before {
     display: none;
   }
+  .stride-skates > .failure {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .stride-skates > .failure > .failure__line {
     margin-bottom: 0;
   }
@@ -710,6 +713,15 @@
         .is-wide
       ) {
       grid-column: 1 / -1;
+    }
+    /* Closed: the words, and beside them the one thing left to do. */
+    .stride-skates__deck.is-booked > .ui-climb.ui-climb {
+      grid-column: 1 / 3;
+    }
+    .stride-skates__deck.is-booked > .ui-climb + .is-alone.is-alone {
+      grid-column: 3;
+      justify-self: end;
+      min-width: 274px;
     }
     .stride-skates__steel.is-reserve {
       --steel-h: 230px;
