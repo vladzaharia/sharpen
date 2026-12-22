@@ -1,15 +1,5 @@
 @layer shell {
   .shell-bar {
-    /* Black in every theme, so it has its own inks. */
-    --ground: #000000;
-    --raised: #1f2427;
-    --snow: #f3f7f8;
-    --frost: #b9c3c9;
-    --line-strong: #7c8a93;
-    --accent: var(--theme-paint, #c9fa3d);
-    --hone-accent: #12e8ca;
-    --focus: var(--accent);
-
     position: fixed;
     z-index: 6;
     inset: auto 0 0;
@@ -32,7 +22,7 @@
     padding: 0 2px;
     border: 0;
     background: none;
-    color: var(--frost);
+    color: var(--muted);
     font: 700 min(0.875rem, 4.1vw) / 1 var(--heading);
     font-stretch: 90%;
     text-decoration: none;

@@ -143,7 +143,7 @@
     position: absolute;
     inset: var(--over) 0 auto;
     z-index: 1;
-    color: #f3f7f8;
+    color: var(--snow);
   }
   .ui-stack__cover {
     display: flex;

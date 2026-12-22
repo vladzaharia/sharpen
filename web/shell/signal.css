@@ -16,14 +16,6 @@
     background: var(--raised);
   }
   .shell-signal[data-where="head"] {
-    /* Black in every theme, like the bar. */
-    --ground: #000000;
-    --raised: #1f2427;
-    --snow: #f3f7f8;
-    --muted: #abb5bc;
-    --warning: #ffbd60;
-    --success: #76dfad;
-
     position: absolute;
     z-index: 5;
     inset: calc(var(--safe-top) + var(--head-own) + 100vw * var(--tan)) 0 auto;
