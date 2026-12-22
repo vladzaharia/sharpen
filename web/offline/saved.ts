@@ -33,12 +33,16 @@ export type Part =
   | { key: string }
   | { server: string }
   | { server: string; team: string }
+  /** The records that are one team's, unless it is one of `only`. */
+  | { server: string; only: string[] }
   | { server: string; names: true };
 
 const inPart = (record: SavedRecord, part: Part) => {
   if ("key" in part) return record.key === part.key;
   if (record.server !== part.server) return false;
   if ("names" in part) return record.names;
+  if ("only" in part)
+    return record.of === "team" && !part.only.includes(record.team ?? "");
   if ("team" in part) return record.teams.includes(part.team);
   return true;
 };

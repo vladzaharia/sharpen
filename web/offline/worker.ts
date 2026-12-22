@@ -1,9 +1,17 @@
 // Built once per app by scripts/offline-worker.mjs, which puts the app's list in __OFFLINE__.
 import {
+  CONTENT_POLICY,
+  DOCS_EXTRA,
+  hashedPolicy,
+  PAGE_HEADERS,
+} from "../../src/core/content-policy.ts";
+import { internalPath } from "../../src/hosts.ts";
+import {
   CACHE_PREFIX,
   complete,
   decide,
   IMAGE_LIMIT,
+  madeBefore,
   PAGE_LIMIT,
   retiredCaches,
   scopeOf,
@@ -24,7 +32,7 @@ type Fetching = Waiting & {
 };
 type Scope = {
   location: Location;
-  registration: { scope: string };
+  registration: { scope: string; installing?: unknown; waiting?: unknown };
   clients: {
     claim(): Promise<void>;
     matchAll(options: { type: "window" }): Promise<unknown[]>;
@@ -58,23 +66,29 @@ const hex = (bytes: ArrayBuffer) =>
   ).join("");
 
 /**
- * A listed file made again from the bytes that were hashed, so what is served is what was compared.
- * Nothing when the bytes are not this build's. Nothing is remembered: a saved copy can be replaced.
+ * A listed file made again from the bytes that were hashed, so what is served is what was compared,
+ * under the status and type of the build and none of a saved copy's headers. Nothing when the bytes are not this build's. Nothing is remembered: a saved copy can be replaced.
  */
 async function checked(response: Response, path: string) {
   const body = await response.arrayBuffer();
   if (hex(await crypto.subtle.digest("SHA-256", body)) !== config.hashes[path])
     return;
-  const { status, statusText, headers } = response;
-  return new Response(body, { status, statusText, headers });
+  return new Response(body, {
+    headers: {
+      "Content-Type": config.types[path] ?? "",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 /**
  * A saved answer from the cache named, or from this app's versions, newest first. A listed file is
- * compared before it is given out, and a wrong copy is deleted.
+ * compared before it is given out, and a wrong copy is deleted. A built file this build does not list
+ * has nothing to be compared with, so no cache answers for it.
  */
 async function kept(url: string, first: string | null) {
   const path = new URL(url, worker.location.origin).pathname;
+  if (path.startsWith("/assets/") && !config.hashes[path]) return;
   const versions = (await caches.keys())
     .filter((name) => name.startsWith(`${own}v:`))
     .reverse();
@@ -119,6 +133,9 @@ const unaddressed = (response: Response) =>
   });
 
 async function save(cache: Cache, path: string) {
+  // What an install that failed had compared is not asked for again.
+  const there = await cache.match(path, ANY_VARIANT);
+  if (there && (await checked(there, path))) return;
   const hashed = path.startsWith("/assets/");
   const file =
     (hashed ? await kept(path, null) : undefined) ??
@@ -138,15 +155,13 @@ async function install() {
   // A script can ask for a wider scope than the pages do.
   if (new URL(worker.registration.scope).pathname !== scopeOf(config.app))
     throw new Error(worker.registration.scope);
-  const existed = await caches.has(VERSION);
   const cache = await caches.open(VERSION);
-  try {
-    await Promise.all(config.files.map((path) => save(cache, path)));
-    await saveShell(cache);
-  } catch (error) {
-    if (!existed) await caches.delete(VERSION);
-    throw error;
-  }
+  // Every file that can be had is kept, so the next attempt goes on from there.
+  const failed = (
+    await Promise.allSettled(config.files.map((path) => save(cache, path)))
+  ).find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
+  await saveShell(cache);
   await worker.skipWaiting();
 }
 
@@ -163,14 +178,31 @@ async function refill() {
     await saveShell(cache).catch(() => {});
 }
 
+/** An install is over once it has saved the app's page. */
+async function unfinished(names: string[]) {
+  const found = new Set<string>();
+  for (const name of names)
+    if (
+      name.startsWith(`${own}v:`) &&
+      !(await caches.match(SHELL, { ...ANY_VARIANT, cacheName: name }))
+    )
+      found.add(name);
+  return found;
+}
+
 async function tidy() {
+  // One that installs may be an earlier build coming back, in the cache it had.
+  if (worker.registration.installing || worker.registration.waiting) return;
   const open = await worker.clients.matchAll({ type: "window" });
   const names = await caches.keys();
-  await Promise.all(
-    retiredCaches(names, config.app, config.version, open.length).map((name) =>
-      caches.delete(name),
-    ),
+  const gone = retiredCaches(
+    names,
+    config.app,
+    config.version,
+    open.length,
+    await unfinished(names),
   );
+  await Promise.all(gone.map((name) => caches.delete(name)));
 }
 
 async function activate() {
@@ -206,7 +238,28 @@ async function keepPage(key: string, response: Response) {
   }
 }
 
-async function savedPage(key: string) {
+/**
+ * A saved page is compared with nothing, so none of its saved headers go out with it: it gets the
+ * ones the server would send. A guide without hashes of its own has no policy and is not used.
+ */
+function guarded(key: string, saved: Response) {
+  let policy = CONTENT_POLICY;
+  if (config.app === "docs") {
+    const path = internalPath(new URL(key, worker.location.origin));
+    const hashes = config.pages?.[path.replace(/\/+$/, "")];
+    if (!hashes) return undefined;
+    policy = hashedPolicy(hashes, worker.location.origin, DOCS_EXTRA);
+  }
+  return new Response(saved.body, {
+    headers: {
+      ...PAGE_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": policy,
+    },
+  });
+}
+
+async function findPage(key: string) {
   const version = await caches.open(VERSION);
   if (key !== SHELL) {
     const page = await (await caches.open(PAGES)).match(key, ANY_VARIANT);
@@ -215,6 +268,11 @@ async function savedPage(key: string) {
     if (config.app !== "rinks") return undefined;
   }
   return version.match(SHELL, ANY_VARIANT);
+}
+
+async function savedPage(key: string) {
+  const found = await findPage(key);
+  return found && guarded(key, found);
 }
 
 /** Network first; the saved page after a short wait, with the late answer still kept. */
@@ -273,14 +331,14 @@ async function media() {
     if (await cache.match(path, ANY_VARIANT)) continue;
     await save(cache, path).catch(() => {});
   }
-  for (const name of await caches.keys())
-    if (name.startsWith(`${own}media:`) && name !== MEDIA)
-      await caches.delete(name);
+  for (const name of madeBefore(await caches.keys(), MEDIA))
+    await caches.delete(name);
 }
 
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 worker.addEventListener("message", (event) => {
+  if (event.data === "files") event.waitUntil(refill());
   if (event.data === "media") event.waitUntil(refill().then(media));
 });
 worker.addEventListener("fetch", (event) => {

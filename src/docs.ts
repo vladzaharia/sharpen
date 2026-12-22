@@ -1,20 +1,14 @@
 import docs from "../web/generated/docs.json";
+import type { PageHashes } from "./core/content-policy";
 import { authUrl, publicUrl } from "./hosts";
 import { CANONICAL_ORIGIN } from "./origin";
 
 const attr = (value: string) =>
   value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-type Hashes = {
-  script: string;
-  style: string;
-  bundle?: string;
-  sheet?: string;
-};
-
 /** Only the example guides admit the verified scripts and shared styles. */
-export function docsHashes(path: string): Hashes | null {
-  const csp: Record<string, Hashes> = docs.csp;
+export function docsHashes(path: string): PageHashes | null {
+  const csp: Record<string, PageHashes> = docs.csp;
   return Object.hasOwn(csp, path) ? (csp[path] ?? null) : null;
 }
 
