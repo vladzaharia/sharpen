@@ -213,6 +213,10 @@
   .rally-day__pane .list-rows[data-beside] .list-row__end {
     justify-content: flex-end;
   }
+  .rally-day__hone {
+    display: flex;
+    color: var(--hone-accent);
+  }
   .rally-day__small {
     color: var(--dim, var(--muted));
     font-size: var(--t-small, var(--text-sm));
@@ -317,6 +321,29 @@
     }
     .rally-day__call > svg {
       --size: min(100cqb, 90cqi, 480px);
+    }
+  }
+  /* The net comes down on the ice and the sweater up into the poster. */
+  .rally-day__first ~ .ui-net > .ui-net__frame,
+  .rally-day__beside > .ui-sweater {
+    transition:
+      translate var(--time-enter) var(--spring-settle),
+      opacity var(--time-fade) linear;
+  }
+  @starting-style {
+    .rally-day__first ~ .ui-net > .ui-net__frame {
+      translate: 0 -18px;
+      opacity: 0;
+    }
+    .rally-day__beside > .ui-sweater {
+      translate: 0 28px;
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rally-day__first ~ .ui-net > .ui-net__frame,
+    .rally-day__beside > .ui-sweater {
+      transition: none;
     }
   }
 }

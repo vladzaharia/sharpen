@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { move } from "./motion.js";
+import { move, useChangeMotion } from "./motion.js";
 import { Plate, type PlateState } from "./plate.js";
 
 export type BoardPlace = {
@@ -131,9 +131,10 @@ export function BoardSlot(place: BoardPlace) {
   const { name, number, letter, state, me, position, pressed, word } = place;
   const slot = useBoardSlot(place);
   const open = name === null;
+  const plate = useChangeMotion<HTMLSpanElement>(state ?? "none", "pop");
   return (
     <button {...slot} className="ui-board__slot" aria-label={placeWords(place)}>
-      <span className="ui-board__plate" data-face="">
+      <span ref={plate} className="ui-board__plate" data-face="">
         <Plate
           number={number}
           letter={letter}
