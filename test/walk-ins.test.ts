@@ -263,6 +263,8 @@ describe("a Walk-in that waits", () => {
       error: "This Walk-in is not waiting.",
     });
     await save(add(id, guest));
+    // Turned away as a Walk-in first; the place he then books starts afresh.
+    await save(settle(id, guest, { pairs: 0 }));
     await registeredHandle(action(id, "book", guest));
     let event = await roster(id);
     expect(event.walkIns).toEqual([]);
@@ -277,6 +279,27 @@ describe("a Walk-in that waits", () => {
     expect(await save(add(id, leaving))).toMatchObject({
       error: "This session was cancelled.",
     });
+  });
+
+  it("keeps one outcome in the history of a player who books after being turned away", async () => {
+    const id = await session();
+    const guest = await player();
+    await save(add(id, guest));
+    await save(settle(id, guest, { pairs: 0 }));
+    await registeredHandle(action(id, "book", guest));
+    await save({
+      action: "profile-complete",
+      profileId: guest,
+      sessionId: id,
+      slot: 1,
+      hollow: booked,
+      cyclesPerBlade: 6,
+    });
+    expect(
+      await stored(
+        `SELECT kind FROM events WHERE user_id = '${guest}' AND kind != 'reserved'`,
+      ),
+    ).toEqual([{ kind: "completed" }]);
   });
 
   it("is added, settled and removed in Discord", async () => {
@@ -351,7 +374,7 @@ describe("a Walk-in that waits", () => {
     expect((await roster(id)).walkIns).toMatchObject([{ note: "Loose blade" }]);
     const ask = await replied(press(`sharpen:drop:${id}`, { values: [guest] }));
     expect(ask).toContain("Cancel Walk-in");
-    await registeredHandle(press(`sharpen:confirm-drop:${id}:${guest}`));
+    await registeredHandle(press(`sharpen:confirm-drop:${id}:${guest}:w`));
     expect((await roster(id)).walkIns).toEqual([]);
   });
 });
@@ -393,7 +416,7 @@ describe("a reservation cancelled for a player", () => {
     ])
       expect(await save(cancel(id), player)).toHaveProperty("error");
     await registeredHandle(
-      press(`sharpen:confirm-drop:${id}:${userId}`, {}, 3, []),
+      press(`sharpen:confirm-drop:${id}:${userId}:0`, {}, 3, []),
     );
     expect((await roster(id)).reservations).toHaveLength(1);
     expect(await save(cancel(id), manager)).toHaveProperty("result");
@@ -425,10 +448,59 @@ describe("a reservation cancelled for a player", () => {
     );
     expect(ask).toContain("Keep reservation");
     expect((await roster(id)).reservations).toHaveLength(1);
-    await registeredHandle(press(`sharpen:confirm-drop:${id}:${userId}`));
+    await registeredHandle(press(`sharpen:confirm-drop:${id}:${userId}:0`));
     expect((await roster(id)).reservations).toEqual([]);
     await deliver();
     expect(sent.join()).toContain("Reservation cancelled");
+  });
+});
+
+describe("a cancel question that is out of date", () => {
+  /** The cancel button of the question a sharpener has open. */
+  const asked = async (id: string, player: string) =>
+    /sharpen:confirm-drop:[^"]+/.exec(
+      await replied(press(`sharpen:drop:${id}`, { values: [player] })),
+    )?.[0] ?? "";
+
+  it("keeps the place of a Walk-in who booked meanwhile, and asks about it", async () => {
+    const id = await session();
+    const guest = await player();
+    await save(add(id, guest));
+    const walkIn = await asked(id, guest);
+    await registeredHandle(action(id, "book", guest));
+    const reply = await replied(press(walkIn));
+    expect((await roster(id)).reservations).toHaveLength(2);
+    expect(reply).toContain("This changed while you had it open.");
+    expect(reply).toContain("Cancel this reservation?");
+    await registeredHandle(
+      press(/sharpen:confirm-drop:[^"]+/.exec(reply)?.[0] ?? ""),
+    );
+    expect((await roster(id)).reservations).toHaveLength(1);
+  });
+
+  it("keeps a Walk-in who gave up the reservation it asked about", async () => {
+    const id = await session();
+    const reservation = await asked(id, userId);
+    await registeredHandle(action(id, "cancel"));
+    await save(add(id, userId));
+    const reply = await replied(press(reservation));
+    expect((await roster(id)).walkIns).toHaveLength(1);
+    expect(reply).toContain("Cancel this Walk-in?");
+  });
+
+  it("keeps a reservation that moved to another slot", async () => {
+    const id = await session();
+    const reservation = await asked(id, userId);
+    await registeredHandle(action(id, "cancel"));
+    await registeredHandle(action(id, "book", await player()));
+    await registeredHandle(action(id, "book"));
+    const slots = async () =>
+      (await roster(id)).reservations.map((r) => r.slot).toSorted();
+    expect(await slots()).toEqual([0, 1]);
+    const reply = await replied(press(reservation));
+    expect(await slots()).toEqual([0, 1]);
+    expect(reply).toContain("This changed while you had it open.");
+    expect(reply).toContain(`sharpen:confirm-drop:${id}:${userId}:1`);
   });
 });
 

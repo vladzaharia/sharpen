@@ -7236,7 +7236,7 @@ export class Workshop extends DurableObject<Env> {
       );
     }
     const match =
-      /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close|walkin|drop|confirm-drop):([a-zA-Z0-9-]{1,40})(?::(\d{17,20}|\d{1,2}))?(?::e(\d{1,9}))?$/.exec(
+      /^sharpen:(view|reserve|change|book|cancel|manage|complete|finish|close|confirm-close|walkin|drop|confirm-drop):([a-zA-Z0-9-]{1,40})(?::(\d{17,20}|\d{1,2}))?(?::e(\d{1,9}))?(?::(w|\d{1,2}))?$/.exec(
         custom,
       );
     if (!match)
@@ -7410,7 +7410,9 @@ export class Workshop extends DurableObject<Env> {
       ].find((r) => r.user_id === player && !r.completed_at);
       if (!pair) throw new InputError("This pair is no longer on the list.");
       const reserved = "slot" in pair;
-      if (action === "confirm-drop") {
+      // The place the question names; the player may have booked, left or moved since it was asked.
+      const place = reserved ? String(pair.slot) : "w";
+      if (action === "confirm-drop" && match[5] === place) {
         if (reserved) this.cancelFor(config, pair.user_id, pair.slot);
         else this.removeWalkIn(config, pair.user_id);
         return this.respond(i, this.jobCard(config, actor));
@@ -7420,6 +7422,9 @@ export class Workshop extends DurableObject<Env> {
         richMessage(
           `${textEmoji("cancel")} ${reserved ? "Cancel this reservation?" : "Cancel this Walk-in?"}`,
           [
+            ...(action === "confirm-drop"
+              ? ["This changed while you had it open."]
+              : []),
             `<@${pair.user_id}> · ${this.escape(config.description)}`,
             hollowWords(pair.hollow_id ?? ""),
           ],
@@ -7431,7 +7436,7 @@ export class Workshop extends DurableObject<Env> {
                   type: 2,
                   style: 4,
                   label: reserved ? "Cancel reservation" : "Cancel Walk-in",
-                  custom_id: `sharpen:confirm-drop:${config.id}:${pair.user_id}`,
+                  custom_id: `sharpen:confirm-drop:${config.id}:${pair.user_id}:${place}`,
                 },
                 {
                   type: 2,
@@ -8030,9 +8035,14 @@ export class Workshop extends DurableObject<Env> {
         config.id,
         actor.id,
       );
-    // Someone who waited as a Walk-in now has a place of their own.
+    // Someone who waited as a Walk-in now has a place of their own, with one outcome to come.
     this.ctx.storage.sql.exec(
       "DELETE FROM walkins WHERE session_id = ? AND user_id = ? AND outcome IS NOT 'sharpened'",
+      config.id,
+      actor.id,
+    );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM events WHERE kind = 'not-sharpened' AND session_id = ? AND user_id = ?",
       config.id,
       actor.id,
     );
@@ -8386,6 +8396,7 @@ export class Workshop extends DurableObject<Env> {
     );
     if (pairs) this.recordCut(booking.user_id, hollow);
     this.dirty(config.id);
+    withdrawSettledNotices(this.ctx.storage, config.id, booking.user_id);
     this.notify(
       settledNoticeId(config.id, booking.user_id, completedAt),
       booking.user_id,
@@ -8396,7 +8407,6 @@ export class Workshop extends DurableObject<Env> {
         [
           `${this.escape(config.description)} · Held <t:${config.startsAt}:f>`,
           ...(pairs ? [`Hollow · ${hollowWords(hollow)}`] : []),
-    withdrawSettledNotices(this.ctx.storage, config.id, booking.user_id);
         ],
         this.sessionLink(config),
         pairs
