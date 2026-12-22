@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import { reservationArrival } from "../../../src/session-state";
 import { DEFAULT_SETTINGS } from "../../../src/settings";
@@ -12,9 +13,14 @@ import {
 } from "../../client";
 import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
-import type { Draft } from "./bench/context";
 import { waitingOf } from "./bench/pair";
-import { MOST_PASSES, passRule } from "./jobs";
+import {
+  type Attempt,
+  attemptOf,
+  MOST_PASSES,
+  type PairSet,
+  passRule,
+} from "./jobs";
 import type { useWorkProfile } from "./player-query";
 
 export type WorkRead = ReturnType<typeof useWorkProfile>;
@@ -49,6 +55,7 @@ export function usePairWork({
   stop,
   draft,
   keep,
+  tries,
   onDone,
 }: {
   work: WorkRead;
@@ -60,8 +67,10 @@ export function usePairWork({
   gone?: boolean;
   /** What stops every record of the session. */
   stop?: Trouble;
-  draft: Draft;
-  keep: (draft: Draft) => void;
+  draft: PairSet;
+  keep: (draft: PairSet) => void;
+  /** What was last tried on each pair, so the same record again is the same request. */
+  tries?: Map<string, Attempt>;
   onDone: (outcome: "sharpened" | "skipped", completedAt?: number) => void;
 }) {
   const { guild } = useWorkspace();
@@ -71,6 +80,7 @@ export function usePairWork({
   const [saved, setSaved] = useState(false);
   const [seen, setSeen] = useState(() => snapshotOf(context));
   const { profile, equipment } = context;
+  const { name } = profile.person;
   const own = {
     current: profile.current_hollow ?? "",
     preferred: profile.preferred_hollow ?? "",
@@ -172,7 +182,12 @@ export function usePairWork({
     outcome: "sharpened" | "skipped" | "hollows",
   ) {
     try {
-      const result = (await write.mutateAsync(input)) as {
+      const tried =
+        outcome === "hollows"
+          ? undefined
+          : attemptOf(tries?.get(player), outcome, name, input);
+      if (tried) tries?.set(player, tried);
+      const result = (await write.mutateAsync(tried?.input ?? input)) as {
         completedAt?: number;
         profile?: ProfileContext["profile"];
       };
@@ -190,11 +205,19 @@ export function usePairWork({
         });
         return;
       }
+      tries?.delete(player);
       setSaved(true);
       feel("success");
       onDone(outcome, result.completedAt);
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status < 500) {
+        tries?.delete(player);
+        // A refusal often means the ring or the hollows moved on: read which.
+        if (error.status !== 401) void work.profile.refetch();
+      }
       feel("failure");
+      if (!here.current)
+        toast(`${name}, not saved`, "error", { scope: `pair-${player}` });
     }
   }
   // A lost answer may follow a record that was made: the same request is sent, word for word.

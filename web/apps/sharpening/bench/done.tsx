@@ -11,7 +11,7 @@ import { passes, WALK_IN } from "../../../../src/copy";
 import type { EventRoster } from "../../../client";
 import { grindPaths } from "../../../routes";
 import { scopedSearch, useWorkspace } from "../../../workspace";
-import { finishedWork } from "../jobs";
+import { finishedWork, sessionPeople, slotWord } from "../jobs";
 import { inches } from "./art";
 import { useBenchState } from "./context";
 import { ScanAct } from "./pair";
@@ -104,6 +104,11 @@ export function DoneBody({ event }: { event: EventRoster }) {
                     item.passes && passes(item.passes),
                     item.was && `was ${inches(item.was)}`,
                     !item.booked && WALK_IN,
+                    slotWord(
+                      event,
+                      { ...item, user_id: item.player },
+                      sessionPeople(event),
+                    ),
                   ]
                     .filter(Boolean)
                     .join(", ")}

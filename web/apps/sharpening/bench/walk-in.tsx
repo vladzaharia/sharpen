@@ -24,6 +24,7 @@ import { clock } from "../../../../src/core/game-clock";
 import { playerHollow } from "../../../../src/hollows";
 import type { Profile } from "../../../../src/profiles";
 import {
+  ApiError,
   directoryQuery,
   type EventRoster,
   profileQuery,
@@ -31,7 +32,7 @@ import {
 import { HollowSelect } from "../../../ui";
 import { useWrite } from "../../../use-write";
 import { useWorkspace } from "../../../workspace";
-import { finishedWork, wearing } from "../jobs";
+import { finishedWork, slotWord, wearing } from "../jobs";
 import { inches } from "./art";
 import { useBenchState, useNeedsSignal } from "./context";
 import { Glove } from "./pair";
@@ -41,7 +42,12 @@ const LONGEST_NUMBER = 3;
 
 import { grindPaths } from "../../../routes";
 
-type Found = { id: string; name: string; team?: string; profile?: Profile };
+type Found = {
+  id: string;
+  name: string;
+  team?: string;
+  profile?: Profile;
+};
 
 export function WalkInBody({
   event,
@@ -62,7 +68,7 @@ export function WalkInBody({
   const [hollow, setHollow] = useState<string>();
   const noSignal = useNeedsSignal("Finding a player needs a signal");
   const search = useQuery({
-    ...directoryQuery(guild, number),
+    ...directoryQuery(guild, "", 0, false, number),
     enabled: !!number,
   });
   const here = event && number ? wearing(event, number) : [];
@@ -72,18 +78,22 @@ export function WalkInBody({
   }));
   if (number)
     for (const profile of search.data?.profiles ?? [])
-      if (
-        profile.person.number === number &&
-        !found.some(({ id }) => id === profile.discord_id)
-      )
+      if (!found.some(({ id }) => id === profile.discord_id))
         found.push({
           id: profile.discord_id,
           name: profile.person.name,
           team: profile.team_name ?? undefined,
           profile,
         });
+  // The roster alone cannot say that one person is the only wearer.
+  const asking = !!number && search.isPending && search.isFetching;
   const player =
-    found.length === 1 ? found[0] : found.find(({ id }) => id === picked);
+    found.length === 1 && !asking
+      ? found[0]
+      : found.find(({ id }) => id === picked);
+  const among = found.map(({ id, name }) => ({ user_id: id, name, number }));
+  const slot = (person: (typeof among)[number]) =>
+    event && slotWord(event, person, among);
   const waits = !!player && !!event?.order.includes(player.id);
   const done =
     player && !waits && event
@@ -94,10 +104,16 @@ export function WalkInBody({
     enabled: !!player && !waits && !done,
   });
   const context = player && read.data;
-  const profile = context ? context.profile : player?.profile;
+  const profile = context
+    ? context.profile
+    : (player?.profile ??
+      search.data?.profiles.find(
+        ({ discord_id }) => discord_id === player?.id,
+      ));
   const usual = profile && playerHollow(profile);
   const chosen = hollow ?? usual ?? "";
-  const write = useWrite(guild, context?.csrf ?? "", true);
+  // Fails at once without a signal: a walk-in held back would be added later, unasked.
+  const write = useWrite(guild, context?.csrf ?? "", true, "always");
   const type = (value: string) => {
     write.reset();
     setNumber(value);
@@ -152,6 +168,7 @@ export function WalkInBody({
       disabled={
         !context ||
         write.isPending ||
+        write.isSuccess ||
         !bench.canWork ||
         !!bench.fault ||
         (!!event && !chosen)
@@ -189,22 +206,31 @@ export function WalkInBody({
         : number && !searching && !found.length && !search.isError
           ? "Nobody wears that"
           : undefined;
-  const failure = write.error ?? search.error ?? (player ? read.error : null);
+  const unread = search.error ?? (player ? read.error : null);
+  const refused =
+    write.error instanceof ApiError && write.error.status < 500
+      ? write.error.message
+      : "Not saved";
   return (
     <div className="grind-bench__walkin">
       {bench.fault ??
-        (failure && !noSignal && (
+        (write.error ? (
           <Fault
-            said={write.error ? failure.message : "Not loaded"}
-            fix={
-              <Retry
-                onClick={() => {
-                  if (write.error) void add();
-                  else void (search.error ? search : read).refetch();
-                }}
-              />
-            }
+            said={refused}
+            fix={<Button onClick={() => void add()}>Try again</Button>}
           />
+        ) : (
+          unread &&
+          !noSignal && (
+            <Fault
+              said="Not loaded"
+              fix={
+                <Retry
+                  onClick={() => void (search.error ? search : read).refetch()}
+                />
+              }
+            />
+          )
         ))}
       <div className="grind-bench__typed" aria-live="polite">
         <div className="grind-bench__who">
@@ -213,16 +239,19 @@ export function WalkInBody({
             lines={[player?.name ?? (number || "Number?")]}
             cap={0.16}
           />
-          {done?.sharpened && <p>{inches(done.hollow)}</p>}
-          {word && (done ? <small>{word}</small> : <p>{word}</p>)}
-          {!word && player && chosen && (
-            <>
-              <p>{inches(chosen)}</p>
-              {profile?.current_hollow && profile.current_hollow !== chosen && (
-                <small>was {inches(profile.current_hollow)}</small>
-              )}
-            </>
-          )}
+          <div className="grind-bench__match">
+            {done?.sharpened && <p>{inches(done.hollow)}</p>}
+            {word && (done ? <small>{word}</small> : <p>{word}</p>)}
+            {!word && player && chosen && (
+              <>
+                <p>{inches(chosen)}</p>
+                {profile?.current_hollow &&
+                  profile.current_hollow !== chosen && (
+                    <small>was {inches(profile.current_hollow)}</small>
+                  )}
+              </>
+            )}
+          </div>
         </div>
         <Sweater
           number={number || null}
@@ -233,16 +262,20 @@ export function WalkInBody({
       </div>
       {found.length > 1 && !player && (
         <ul className="grind-bench__rows">
-          {found.map((item) => (
-            <li key={item.id}>
-              <button type="button" onClick={() => setPicked(item.id)}>
-                <span>
-                  <strong>{item.name}</strong>
-                  {item.team && <small>{item.team}</small>}
-                </span>
-              </button>
-            </li>
-          ))}
+          {found.map((item, index) => {
+            const at = slot(among[index] as (typeof among)[number]);
+            const fact = [item.team, at].filter(Boolean).join(", ");
+            return (
+              <li key={item.id}>
+                <button type="button" onClick={() => setPicked(item.id)}>
+                  <span>
+                    <strong>{item.name}</strong>
+                    {fact && <small>{fact}</small>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {event && player && context && !usual && !waits && !done && (

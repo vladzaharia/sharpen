@@ -258,10 +258,19 @@ function NoSession({
         zone={zone}
         onChoose={onChoose}
       >
-        {gone?.unsaved.map((said) => (
-          <Fault key={said} said={`Not saved: ${said}`} />
-        ))}
-        <Bare lines={gone?.lines ?? ["No sessions"]} lede={gone?.lede}>
+        <Bare
+          lines={gone?.lines ?? ["No sessions"]}
+          lede={gone?.lede}
+          strip={
+            gone?.unsaved.length ? (
+              <div className="grind-bench__unsaved">
+                {gone.unsaved.map((said) => (
+                  <Fault key={said} said={`Not saved: ${said}`} />
+                ))}
+              </div>
+            ) : undefined
+          }
+        >
           {gone ? (
             <Button variant="primary" size="big" wide onClick={gone.onSwitch}>
               Switch session
@@ -380,7 +389,9 @@ function WorkSurface({
     target?.kind === "event"
       ? upcoming.find((item) => item.id === target.id)
       : undefined;
-  const roster = useEventRoster(guild, event?.id ?? "", !!event);
+  // Asked also when it has left the list, for why it did.
+  const asked = target?.kind === "event" ? target.id : "";
+  const roster = useEventRoster(guild, asked, !!asked);
   const workError = roster.error || error;
   // Whose pairs they were, once the session itself is gone.
   const people = useRef<EventRoster>(undefined);

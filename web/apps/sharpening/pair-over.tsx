@@ -6,6 +6,7 @@ import { useWrite } from "../../use-write";
 import { useWorkspace } from "../../workspace";
 import { useBenchState } from "./bench/context";
 import { UNDO_CLOSED, waitingOf } from "./bench/pair";
+import { draftFor } from "./jobs";
 import { PairWork } from "./pair";
 import type { Trouble } from "./pair-work";
 import { useWorkProfile } from "./player-query";
@@ -32,6 +33,7 @@ export function PairOver({
   const write = useWrite(guild, csrf, true, "always");
   const pair = waitingOf(event, player);
   const scope = `pair-${player}`;
+  const booked = pair?.hollow_id ?? "";
   const close = () =>
     void navigate({
       to: ".",
@@ -47,9 +49,10 @@ export function PairOver({
       late={late}
       stop={stop}
       behind={behind}
-      draft={bench.drafts.get(player) ?? {}}
+      draft={draftFor(bench.drafts.get(player), booked).draft}
+      tries={bench.attempts}
       keep={(draft) => {
-        bench.drafts.set(player, draft);
+        bench.drafts.set(player, { ...draft, booked });
         bench.redraw();
       }}
       onClose={close}

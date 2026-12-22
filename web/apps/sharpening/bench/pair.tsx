@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   CircleDot,
@@ -32,6 +33,8 @@ import {
 import { feel } from "../../../../packages/ui/src/feel";
 import { prefersReducedMotion } from "../../../../packages/ui/src/motion";
 import {
+  cycles,
+  HOLLOW_CHANGE_NEEDS,
   PASSES,
   PASSES_PER_BLADE,
   SESSION_POSTS,
@@ -48,12 +51,25 @@ import {
   embedded,
   type Hollow,
   type ProfileContext,
+  workspaceKey,
 } from "../../../client";
-import { grindPaths } from "../../../routes";
+import { grindPaths, routePaths } from "../../../routes";
+import { HollowConfirmation, WorkStyles } from "../../../sharpening";
 import { Task } from "../../../shell/side";
 import { useWrite } from "../../../use-write";
 import { scopedSearch, signInUrl, useWorkspace } from "../../../workspace";
-import { MOST_PASSES, passRule } from "../jobs";
+import { recent, Trio } from "../holes";
+import {
+  type Attempt,
+  attemptOf,
+  type Draft,
+  draftFor,
+  leftPasses,
+  MOST_PASSES,
+  type Outcome,
+  pairJob,
+  passRule,
+} from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
@@ -144,17 +160,40 @@ export function PairBody({
   // Sent at once even without a signal: a write held back would record later, unasked.
   const write = useWrite(guild, csrf, true, "always");
   const [seen, setSeen] = useState<Snapshot>();
-  const [layer, setLayer] = useState<"hollow" | "leave" | "remove">();
+  const [layer, setLayer] = useState<
+    "hollow" | "leave" | "remove" | "changed"
+  >();
   const [saved, setSaved] = useState(false);
-  const [draft, setDraft] = useState(bench.drafts.get(player) ?? {});
-  const keep = (next: typeof draft) => {
-    bench.drafts.set(player, next);
-    setDraft(next);
+  const [opened] = useState(() => {
+    const found = draftFor(bench.drafts.get(player), pair.hollow_id);
+    // A stale draft stays until Retry, so coming back still says it changed.
+    if (!found.changed) bench.drafts.set(player, found.draft);
+    return found;
+  });
+  const [draft, setDraft] = useState(opened.draft);
+  const [stale, setStale] = useState(opened.changed);
+  const keep = (next: Omit<Draft, "booked">) => {
+    const kept = { ...next, booked: pair.hollow_id };
+    bench.drafts.set(player, kept);
+    setDraft(kept);
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: the page of the pair changed it
   useEffect(() => {
     setDraft((now) => bench.drafts.get(player) ?? now);
   }, [bench.edition]);
+  // What failed while this pair was away is tried again from here.
+  const [held, setHeld] = useState(() => {
+    const kept = bench.attempts.get(player);
+    return kept?.failed ? kept : undefined;
+  });
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const queryClient = useQueryClient();
   const body = useRef<HTMLDivElement>(null);
   const noSignal = useNeedsSignal("Recording a pair needs a signal");
   if (context && !seen) setSeen(snapshotOf(context));
@@ -195,9 +234,10 @@ export function PairBody({
     seen &&
     fresh &&
     (seen.current !== fresh.current || seen.preferred !== fresh.preferred);
+  const mayHaveSaved = (error: unknown) =>
+    !(error instanceof ApiError && error.status < 500);
   const unconfirmed =
-    write.isError &&
-    !(write.error instanceof ApiError && write.error.status < 500);
+    (write.isError && mayHaveSaved(write.error)) || (!!held && write.isIdle);
   const denied =
     (work.profile.data && !work.authorized) ||
     (work.profile.error instanceof ApiError &&
@@ -210,6 +250,11 @@ export function PairBody({
   );
   const reread = () => {
     write.reset();
+    if (stale) {
+      keep({ note: bench.drafts.get(player)?.note });
+      setStale(false);
+    }
+    void queryClient.invalidateQueries({ queryKey: workspaceKey(guild) });
     void work.profile.refetch();
   };
   const trouble: Trouble | undefined = unconfirmed
@@ -228,7 +273,7 @@ export function PairBody({
         }
       : context && pair.booked && !booking
         ? { said: "This reservation is no longer available" }
-        : work.changed || (context && !work.confirmed)
+        : stale || work.changed || (context && !work.confirmed)
           ? { said: "This reservation changed", fix: again("Retry", reread) }
           : ringChanged
             ? {
@@ -248,20 +293,23 @@ export function PairBody({
   const gone = !!context && pair.booked && !booking;
   const locked = write.isPending || saved || !!trouble || !!bench.fault;
 
-  async function send(input: object, said: string, undoable: boolean) {
+  async function send(attempt: Attempt) {
+    bench.attempts.set(player, attempt);
     try {
-      const result = (await write.mutateAsync(input)) as {
+      const result = (await write.mutateAsync(attempt.input)) as {
         completedAt?: number;
       };
       setSaved(true);
       setLayer(undefined);
+      setHeld(undefined);
+      bench.attempts.delete(player);
       bench.drafts.delete(player);
       feel("success");
       const completedAt = result.completedAt;
-      toast(said, "success", {
+      toast(attempt.said, attempt.tone, {
         scope: `pair-${player}`,
         undo:
-          undoable && completedAt
+          attempt.undoable && completedAt
             ? () =>
                 // Not `mutate`: its callbacks are dropped with the pair's pane.
                 void undo
@@ -280,43 +328,61 @@ export function PairBody({
                   )
             : undefined,
       });
-    } catch {
+    } catch (error) {
+      if (mayHaveSaved(error)) attempt.failed = true;
+      else {
+        bench.attempts.delete(player);
+        // A refusal often means the ring or the hollows moved on: read which.
+        void work.profile.refetch();
+      }
       setLayer(undefined);
       feel("failure");
+      if (!here.current)
+        toast(`${pair.name}, not saved`, "error", {
+          scope: `pair-${player}`,
+          action: {
+            label: "Open",
+            run: () =>
+              void navigate({
+                to: routePaths.scan,
+                search: (current) =>
+                  scopedSearch(current, guild, {
+                    event: event.id,
+                    open: pairJob(player),
+                  }),
+              }),
+          },
+        });
     }
   }
+  const attempt = (outcome: Outcome, input: object) =>
+    void send(attemptOf(bench.attempts.get(player), outcome, pair.name, input));
   const undo = useWrite(guild, csrf, true, "always");
   const finish = (skipped: boolean) => {
     if (!context) return;
     const { profile, equipment } = context;
-    void send(
-      {
-        action: booking ? "profile-complete" : "profile-sharpen",
-        profileId: player,
-        sessionId: booking?.session_id,
-        slot: booking?.slot,
-        expectedBookedHollow: booking?.hollow_id,
-        expectedCompletedAt: booking
-          ? (booking.completed_at ?? null)
-          : undefined,
-        eventId: booking ? undefined : event.id,
-        hollow: skipped ? booking?.hollow_id : hollow,
-        pairs: skipped ? 0 : undefined,
-        correct: false,
-        equipmentEpoch: equipment?.epoch,
-        ringGeneration: skipped ? undefined : ring?.generation,
-        cyclesPerBlade: skipped ? 0 : passes,
-        hollowChangeConfirmed: changed,
-        confirmProfileHollows: known && !skipped,
-        currentHollow: profile.current_hollow ?? "",
-        preferredHollow: profile.preferred_hollow ?? "",
-        expectedCurrentHollow: profile.current_hollow,
-        expectedPreferredHollow: profile.preferred_hollow,
-        note: draft.note,
-      },
-      skipped ? `${pair.name}, not sharpened` : `${pair.name}, sharpened`,
-      true,
-    );
+    attempt(skipped ? "skipped" : "sharpened", {
+      action: booking ? "profile-complete" : "profile-sharpen",
+      profileId: player,
+      sessionId: booking?.session_id,
+      slot: booking?.slot,
+      expectedBookedHollow: booking?.hollow_id,
+      expectedCompletedAt: booking ? (booking.completed_at ?? null) : undefined,
+      eventId: booking ? undefined : event.id,
+      hollow: skipped ? booking?.hollow_id : hollow,
+      pairs: skipped ? 0 : undefined,
+      correct: false,
+      equipmentEpoch: equipment?.epoch,
+      ringGeneration: skipped ? undefined : ring?.generation,
+      cyclesPerBlade: skipped ? 0 : passes,
+      hollowChangeConfirmed: !skipped && changed,
+      confirmProfileHollows: known && !skipped,
+      currentHollow: profile.current_hollow ?? "",
+      preferredHollow: profile.preferred_hollow ?? "",
+      expectedCurrentHollow: profile.current_hollow,
+      expectedPreferredHollow: profile.preferred_hollow,
+      note: draft.note,
+    });
   };
   useEffect(() => {
     if (saved && body.current && !prefersReducedMotion())
@@ -365,6 +431,7 @@ export function PairBody({
       <div
         className="grind-bench__hollow"
         data-changed={was ? "" : undefined}
+        data-long={inches(hollow).length > 5 ? "" : undefined}
         data-tour="grind-requested"
       >
         <Poster
@@ -386,6 +453,15 @@ export function PairBody({
             {was ? "Changed" : isFire(hollow) ? "no change" : "No change"}
           </figcaption>
         </figure>
+        {!!context?.profile.history.length && (
+          <div className="grind-bench__last">
+            <h3>{`${pair.name}’s hollows`}</h3>
+            <Trio
+              last={recent(context.profile.history)}
+              zone={event.timeZone}
+            />
+          </div>
+        )}
       </div>
       <Blade hollow={hollow}>
         {!trouble && bench.fault}
@@ -415,12 +491,10 @@ export function PairBody({
                     keep({ ...draft, passes: target.value.replace(/\D/g, "") })
                   }
                   onBlur={() =>
-                    !valid &&
+                    draft.passes !== undefined &&
                     keep({
                       ...draft,
-                      passes: String(
-                        Math.min(MOST_PASSES, Math.max(least, passes || 0)),
-                      ),
+                      passes: leftPasses(draft.passes, least),
                     })
                   }
                 />
@@ -438,9 +512,14 @@ export function PairBody({
               {left === undefined
                 ? "\u00a0"
                 : left >= 0
-                  ? `${left} cycles left after`
-                  : `${-left} cycles past its life`}
+                  ? `${cycles(left)} left after`
+                  : `${cycles(-left)} past its life`}
             </p>
+            {isChange && (
+              <p className="grind-bench__left">
+                {passes <= least ? HOLLOW_CHANGE_NEEDS : "\u00a0"}
+              </p>
+            )}
             {unconfirmed ? (
               <Button
                 variant="primary"
@@ -449,13 +528,10 @@ export function PairBody({
                 className="grind-bench__done"
                 blocked={noSignal}
                 disabled={write.isPending}
-                onClick={() =>
-                  void send(
-                    write.variables as object,
-                    `${pair.name}, sharpened`,
-                    true,
-                  )
-                }
+                onClick={() => {
+                  const kept = bench.attempts.get(player);
+                  if (kept) void send(kept);
+                }}
               >
                 Try again
               </Button>
@@ -480,7 +556,7 @@ export function PairBody({
                 data-tour="grind-complete"
                 blocked={noSignal}
                 disabled={locked || !context || !valid || !bench.canWork}
-                onClick={() => finish(false)}
+                onClick={() => (changed ? setLayer("changed") : finish(false))}
               >
                 {draft.hollow && draft.hollow !== pair.hollow_id
                   ? `Sharpened at ${inches(hollow)}`
@@ -579,6 +655,20 @@ export function PairBody({
           <Picks hollows={rings} value={hollow} onPick={choose} />
         </Task>
       )}
+      {isChange && <WorkStyles />}
+      {layer === "changed" && (
+        <HollowConfirmation
+          name={pair.name}
+          number={pair.number}
+          booked={booking?.hollow_id}
+          actual={hollow}
+          passes={passes}
+          busy={write.isPending}
+          error={null}
+          onConfirm={() => finish(false)}
+          onClose={() => setLayer(undefined)}
+        />
+      )}
       {layer === "leave" && (
         <ConfirmDialog
           title="Not sharpened?"
@@ -598,7 +688,8 @@ export function PairBody({
           cancel="Keep pair"
           busy={write.isPending}
           onConfirm={() =>
-            void send(
+            attempt(
+              "removed",
               pair.booked
                 ? {
                     action: "reservation-cancel",
@@ -611,8 +702,6 @@ export function PairBody({
                     profileId: player,
                     sessionId: event.id,
                   },
-              `${pair.name} is off the bench`,
-              false,
             )
           }
           onClose={() => setLayer(undefined)}

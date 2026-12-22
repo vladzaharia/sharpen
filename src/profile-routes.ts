@@ -682,7 +682,12 @@ export async function profileRoute(
       const page =
         url.searchParams.get("registered") === "1"
           ? await workshop.registeredDirectory(auth.actor, query, offset)
-          : await workshop.profileDirectory(auth.actor, query, offset);
+          : await workshop.profileDirectory(
+              auth.actor,
+              query,
+              offset,
+              url.searchParams.get("number") ?? undefined,
+            );
       if (!page) return jsonError("Operator access required.", 403);
       return Response.json({
         timeZone: await workshop.timeZone(),

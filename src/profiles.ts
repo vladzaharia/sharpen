@@ -464,11 +464,15 @@ export class Profiles {
     offset = 0,
     detail: ProfileDetail = "sharpening",
     registered = false,
+    number?: string,
   ) {
+    const found = number
+      ? "people.number = ?"
+      : "instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0";
     const matches = `${profileTables} LEFT JOIN teams ON teams.id=people.team_id
       WHERE ${registered ? `${registeredProfile} AND` : ""}
-      instr(lower(members.name || ' ' || people.name || ' ' || people.number || ' ' || COALESCE(teams.name, '') || ' ' || people.team_override), lower(?)) > 0`;
-    const term = query.slice(0, 100);
+      ${found}`;
+    const term = (number || query).slice(0, 100);
     const start = Math.floor(offset);
     const rows = this.sql
       .exec<ProfileRow>(

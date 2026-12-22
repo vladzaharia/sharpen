@@ -7,9 +7,10 @@ import type { EventRoster, ProfileContext } from "../../client";
 import type { priorWork } from "../../player";
 import { Task } from "../../shell/side";
 import { inches } from "./bench/art";
-import { type Draft, useNeedsSignal } from "./bench/context";
+import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Ring } from "./bench/ring";
+import type { PairSet } from "./jobs";
 import {
   FixButton,
   HollowTiles,
@@ -50,7 +51,7 @@ function ReceiptBody({ receipt, number, session, zone }: Shown) {
   }
   return (
     <div data-tour={receipt.booked ? "grind-receipt" : "grind-walk-receipt"}>
-      <p className="grind-one__stamp">
+      <p className="grind-pair__stamp">
         {cut && receipt.actual ? (
           <Ring id={receipt.actual} figures />
         ) : (
@@ -58,7 +59,7 @@ function ReceiptBody({ receipt, number, session, zone }: Shown) {
         )}
         <b>{cut ? "Sharpened" : "Not sharpened"}</b>
       </p>
-      <dl className="grind-one__rows">
+      <dl className="grind-pair__rows">
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -95,7 +96,7 @@ export function ReceiptTask({
     <Task
       title={`${name}’s receipt`}
       paint="steel"
-      className="grind-one"
+      className="grind-pair"
       fact={<WorkTours />}
       onClose={onClose}
       footer={
@@ -177,7 +178,7 @@ export function CorrectTask({
   onDone: (outcome: "sharpened" | "skipped") => void;
 }) {
   const { receipt, number } = shown;
-  const [draft, keep] = useState<Draft>({});
+  const [draft, keep] = useState<PairSet>({});
   const fix = usePairWork({
     work,
     context,
@@ -204,7 +205,7 @@ export function CorrectTask({
     <Task
       title={`Correct ${name}`}
       paint="steel"
-      className="grind-one grind-one--fix"
+      className={`grind-pair grind-pair--fix${trouble || said ? " grind-pair--said" : ""}`}
       busy={busy}
       onClose={onBack}
       footer={
@@ -241,7 +242,7 @@ export function CorrectTask({
       ) : (
         <>
           {cut ? (
-            <div className="grind-one__flip" data-tour="grind-outcome">
+            <div className="grind-pair__flip" data-tour="grind-outcome">
               <span>
                 {receipt.actual && <Ring id={receipt.actual} figures />}
                 <b>Sharpened</b>
@@ -259,7 +260,7 @@ export function CorrectTask({
             </div>
           )}
           <NoteField work={fix} note={note} />
-          <ul className="grind-one__fallout">
+          <ul className="grind-pair__fallout">
             {cut && !!receipt.usage && receipt.actual && (
               <li>
                 <Undo2 aria-hidden />

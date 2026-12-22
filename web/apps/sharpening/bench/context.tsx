@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import { clock } from "../../../../src/core/game-clock";
 import type { Profile } from "../../../../src/profiles";
 import { useSignal } from "../../../offline/signal";
-import type { OtherSession } from "../jobs";
+import type { Attempt, Draft, OtherSession } from "../jobs";
 
 /** The ways to a pair that stand outside the stack: the camera, the search, the code. */
 export type BenchActions = {
@@ -36,8 +36,10 @@ export type Bench = BenchActions & {
   /** Shows a draft again that the page of the pair has changed. */
   redraw: () => void;
   edition: number;
+  /** What was last tried on a pair, until it is acknowledged or refused. */
+  attempts: Map<string, Attempt>;
 };
-export type Draft = { passes?: string; hollow?: string; note?: string };
+export type { Draft };
 
 const Context = createContext<Bench | undefined>(undefined);
 export const BenchProvider = Context.Provider;

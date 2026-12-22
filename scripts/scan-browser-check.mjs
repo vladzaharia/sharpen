@@ -719,6 +719,128 @@ try {
   assert.equal(sent.length, 2);
   assert.equal(sent[1].requestId, sent[0].requestId);
 
+  const reset = () => {
+    for (const skater of skaters)
+      Object.assign(skater, {
+        completed_at: null,
+        outcome: null,
+        actual_hollow_id: null,
+      });
+  };
+
+  // Waiting pairs have headings too; only one block is the open one.
+  const front = ({ user_id }) =>
+    page.locator(`[data-job="pair-${user_id}"][data-form="open"]`);
+  // A save that fails after its pair was left says whose, and leads back to it
+  // with what was set.
+  reset();
+  const failing = Promise.withResolvers();
+  await page.route("**/api/profile-action**", async (route) => {
+    await failing.promise;
+    return route.fulfill({ status: 500, json: { error: "Down" } });
+  });
+  await page.goto(grind);
+  await sharpened.waitFor();
+  await passes.fill("13");
+  await Promise.all([
+    page.waitForRequest("**/api/profile-action**"),
+    sharpened.click(),
+  ]);
+  await strip("Noel Lewis").click();
+  await front(skaters[2]).waitFor();
+  failing.resolve();
+  await page.getByText("Sam Chen, not saved", { exact: true }).waitFor();
+  await click("Open");
+  await front(skaters[0]).waitFor();
+  assert.equal(await passes.inputValue(), "13");
+
+  // A changed hollow is confirmed before it is written.
+  reset();
+  const writes = [];
+  await page.route("**/api/profile-action**", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { saved: true, completedAt: active * 1000 },
+    });
+  });
+  await page.goto(grind);
+  await sharpened.waitFor();
+  await click("Hollow");
+  await page.waitForTimeout(400);
+  await hollows.getByRole("button", { name: /^5\/8/ }).first().click();
+  await hollows.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /^Sharpened at 5\/8/ }).click();
+  const changed = by("dialog", "Hollow changed");
+  await changed.waitFor();
+  assert.equal(writes.length, 0);
+  await Promise.all([
+    page.waitForRequest("**/api/profile-action**"),
+    changed.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
+  ]);
+  assert.equal(writes[0].hollowChangeConfirmed, true);
+
+  // A walk-in is the open pair once added, however slowly the roster answers.
+  reset();
+  const ada = {
+    user_id: "100000000000000119",
+    name: "Ada Park",
+    number: "7",
+    hollow_id: "radius-1_2",
+    completed_at: null,
+    outcome: null,
+  };
+  directory.push(ada);
+  const joined = Promise.withResolvers();
+  let added = false;
+  await page.route("**/api/profiles?*", (route) =>
+    route.fulfill({
+      json: {
+        teams: [],
+        total: 1,
+        profiles: [
+          {
+            discord_id: ada.user_id,
+            person: { name: ada.name, number: ada.number },
+            preferred_hollow: ada.hollow_id,
+            current_hollow: ada.hollow_id,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/event-roster**", async (route) => {
+    if (added) await joined.promise;
+    return route.fulfill({
+      json: {
+        ...current,
+        timeZone: zone,
+        slotMinutes: 5,
+        capacity: 8,
+        workOpen: true,
+        status: "scheduled",
+        offers: { sent: 0, reserved: 0, open: 0 },
+        reservations: skaters,
+        walkups: [],
+        walkIns: added ? [ada] : [],
+        order: [...skaters, ...(added ? [ada] : [])].map((s) => s.user_id),
+      },
+    });
+  });
+  await page.route("**/api/profile-action**", (route) => {
+    added = true;
+    return route.fulfill({ json: { saved: true } });
+  });
+  await page.goto(grind);
+  await sharpened.waitFor();
+  await click("Everything", places);
+  await by("link", "Walk-in", everything).click();
+  await page.getByRole("textbox", { name: "Jersey number" }).fill("7");
+  await click("Add Ada Park");
+  await page.getByText("Ada Park is on the bench").waitFor();
+  await page.waitForTimeout(500);
+  joined.resolve();
+  await front(ada).waitFor();
+
   // At 200% text on the narrowest phone the big button keeps its word whole.
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto(grind);

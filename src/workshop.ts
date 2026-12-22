@@ -1719,10 +1719,15 @@ export class Workshop extends DurableObject<Env> {
         : null,
     };
   }
-  async profileDirectory(actor: Actor, query = "", offset = 0) {
+  async profileDirectory(
+    actor: Actor,
+    query = "",
+    offset = 0,
+    number?: string,
+  ) {
     const operator = isOperator(actor, this.settings(), this.sharpeningOn());
     if (!operator && !this.managerReads(actor)) this.operator(actor);
-    return this.directoryPage(query, offset, operator, false);
+    return this.directoryPage(query, offset, operator, false, number);
   }
   async registeredDirectory(actor: Actor, query = "", offset = 0) {
     const { allowed } = this.officeScope(actor);
@@ -1734,6 +1739,7 @@ export class Workshop extends DurableObject<Env> {
     offset: number,
     operator: boolean,
     registered: boolean,
+    number?: string,
   ) {
     return {
       ...this.profiles.list(
@@ -1741,6 +1747,7 @@ export class Workshop extends DurableObject<Env> {
         offset,
         operator ? "sharpening" : "identity",
         registered,
+        number,
       ),
       sync: operator ? (this.ctx.storage.kv.get("member-sync") ?? null) : null,
     };

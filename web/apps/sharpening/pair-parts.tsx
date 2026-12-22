@@ -1,4 +1,5 @@
 import { ChevronDown, CircleAlert, Minus, Plus } from "lucide-react";
+import type { CSSProperties } from "react";
 import { Button, IconButton, TextField } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import { feel } from "../../../packages/ui/src/feel";
@@ -18,7 +19,7 @@ import type { PairWork, Trouble } from "./pair-work";
 
 /** What went wrong, over the buttons that put it right. */
 export const Said = ({ children }: { children: string }) => (
-  <p className="grind-one__said" role="alert">
+  <p className="grind-pair__said" role="alert">
     <CircleAlert aria-hidden />
     <strong>{children}</strong>
   </p>
@@ -69,7 +70,7 @@ function Tiles({
   label: string;
 }) {
   return (
-    <fieldset className="grind-one__rings" disabled={work.locked}>
+    <fieldset className="grind-pair__rings" disabled={work.locked}>
       <legend className="sr-only">{label}</legend>
       {hollows.map(({ id }) => (
         <button
@@ -107,7 +108,7 @@ export function HollowTiles({
     <div data-tour="grind-actual">
       <Tiles hollows={near} work={work} label="Hollow" />
       {others.length > 0 && (
-        <details className="grind-one__other">
+        <details className="grind-pair__other">
           <summary className={buttonClass({ wide: true })}>
             Other hollows
             <ChevronDown aria-hidden />
@@ -139,9 +140,12 @@ export function PassStep({
       ),
     });
   };
+  const stays =
+    ring && ring.remaining > 0 ? Math.max(0, 1 - usage / ring.remaining) : 0;
+  const at = (share: number) => ({ "--at": share }) as CSSProperties;
   return (
     <>
-      <div className="grind-one__step" data-tour="grind-passes">
+      <div className="grind-pair__step" data-tour="grind-passes">
         <IconButton
           label="One pass less"
           disabled={locked || passes <= least}
@@ -180,15 +184,12 @@ export function PassStep({
         </IconButton>
       </div>
       {meter && ring && left !== undefined && (
-        <div className="grind-one__meter" aria-hidden="true">
-          <i data-left="" style={{ flexGrow: Math.max(0, left) }} />
-          <i
-            data-held=""
-            style={{ flexGrow: Math.min(usage, ring.remaining) }}
-          />
+        <div className="grind-pair__meter" aria-hidden="true">
+          <i data-left="" style={at(stays - 1)} />
+          <i data-held="" style={at(stays)} />
         </div>
       )}
-      <p className="grind-one__life" data-tour="grind-usage">
+      <p className="grind-pair__life" data-tour="grind-usage">
         <span>{cycles(usage)}</span>
         <span>
           {left === undefined

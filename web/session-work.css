@@ -550,21 +550,6 @@
     .grind-next {
       padding-inline: var(--space-sm);
     }
-    .app > .app-page > .grind-later {
-      padding-block-start: var(--space-sm);
-    }
-  }
-  .shift-list .list-rows > ul {
-    grid-template-columns: 3.5rem minmax(0, 1fr) 26px;
-  }
-  .shift-list .list-rows .list-row {
-    padding-block: 14px;
-    column-gap: var(--space);
-  }
-  .grind-later .shift-list .list-rows:has(li + li) {
-    background: var(--surface);
-    border-radius: var(--radius-panel);
-    padding-inline: var(--space-sm);
   }
 }
 

@@ -48,7 +48,7 @@ export const confirmPasses = (count: number) => `Confirm ${passes(count)}`;
 /** Ring life is counted in cycles: one pass of one blade is one cycle. */
 export const CYCLES = "cycles";
 export const CYCLES_LEFT = "Cycles left";
-export const cycles = (count: number) => `${count} ${CYCLES}`;
+export const cycles = (count: number) => counted(count, "cycle", CYCLES);
 export const cyclesLeft = (count: number) => `${cycles(count)} left`;
 export const passesPerBlade = (count: number) => `${passes(count)} per blade`;
 export const HOLLOW_CHANGE_DETAIL = `${passesPerBlade(HOLLOW_CHANGE_PASSES)} · ${HOLLOW_CHANGE_ORDER}`;

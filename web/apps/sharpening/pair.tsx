@@ -30,12 +30,14 @@ import { canRetainWork } from "../../event-reservations";
 import { priorWork } from "../../player";
 import { HollowConfirmation } from "../../sharpening";
 import { Task } from "../../shell/side";
-import { Failure, HollowSelect, Pending, Sheet } from "../../ui";
+import { Failure, Pending, Sheet } from "../../ui";
 import { SignIn, scopedSearch, useWorkspace } from "../../workspace";
 import { inches } from "./bench/art";
-import { type Draft, useNeedsSignal } from "./bench/context";
+import { useNeedsSignal } from "./bench/context";
 import { Jot } from "./bench/jot";
 import { Way } from "./bench/sessions";
+import { dayOf, Holes, recent } from "./holes";
+import type { Attempt, PairSet } from "./jobs";
 import {
   FixButton,
   HollowTiles,
@@ -69,6 +71,7 @@ export function PairWork({
   name: listed,
   event,
   draft: kept,
+  tries,
   keep: keepIt,
   behind = false,
   late = false,
@@ -82,8 +85,9 @@ export function PairWork({
   /** Without one it is a Walk-in outside every session. */
   event?: EventRoster;
   /** The draft it shares with the bench. */
-  draft?: Draft;
-  keep?: (draft: Draft) => void;
+  draft?: PairSet;
+  tries?: Map<string, Attempt>;
+  keep?: (draft: PairSet) => void;
   /** The bench beside it has the same pair open, with its own button to record it. */
   behind?: boolean;
   late?: boolean;
@@ -98,7 +102,7 @@ export function PairWork({
   const [page, setPage] = useState<"receipt" | "correct" | "again">(
     late ? "correct" : "receipt",
   );
-  const [own, setOwn] = useState<Draft>({});
+  const [own, setOwn] = useState<PairSet>({});
   const denied =
     (context && !work.authorized) ||
     (read.error instanceof ApiError && [401, 403].includes(read.error.status));
@@ -115,7 +119,7 @@ export function PairWork({
     return (
       <Task
         title={listed ?? "Pair"}
-        className="grind-one"
+        className={`grind-pair${denied ? " grind-pair--said" : ""}`}
         onClose={onClose}
         footer={
           denied && (
@@ -164,6 +168,7 @@ export function PairWork({
         stop={stop}
         behind={behind}
         draft={kept ?? own}
+        tries={tries}
         keep={keepIt ?? setOwn}
       />
     );
@@ -215,6 +220,7 @@ function PairPage({
   stop,
   behind,
   draft,
+  tries,
   keep,
   onClose,
   onDone,
@@ -231,8 +237,9 @@ function PairPage({
   gone: boolean;
   stop?: Trouble;
   behind: boolean;
-  draft: Draft;
-  keep: (draft: Draft) => void;
+  draft: PairSet;
+  tries?: Map<string, Attempt>;
+  keep: (draft: PairSet) => void;
 }) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
@@ -244,6 +251,7 @@ function PairPage({
     gone,
     stop,
     draft,
+    tries,
     keep,
     onDone: (outcome, at) => onDone(outcome, saidOf(outcome), name, at),
   });
@@ -267,7 +275,7 @@ function PairPage({
   return (
     <Task
       title={name}
-      className={`grind-one${behind && asked ? " grind-one--behind" : ""}`}
+      className={`grind-pair${behind && asked ? " grind-pair--behind" : ""}${trouble ? " grind-pair--said" : ""}`}
       fact={<WorkTours />}
       busy={busy}
       onClose={onClose}
@@ -308,7 +316,7 @@ function PairPage({
         blocked={!!trouble}
         canSave={!locked}
       />
-      <div className="grind-one__facts" data-tour="grind-identity">
+      <div className="grind-pair__facts" data-tour="grind-identity">
         <Facts
           items={[
             at && booking
@@ -346,19 +354,19 @@ function PairPage({
         />
         {lastNote && <Jot>{lastNote}</Jot>}
       </div>
-      <section className="grind-one__group" data-tour="grind-requested">
+      <section className="grind-pair__group" data-tour="grind-requested">
         <HollowTiles catalog={hollows} work={work} />
       </section>
-      <section className="grind-one__group grind-one__group--passes">
+      <section className="grind-pair__group grind-pair__group--passes">
         <PassStep work={work} />
       </section>
       <Holes work={work} context={context} name={name} zone={zone} />
       {event && (
-        <section className="grind-one__group">
+        <section className="grind-pair__group">
           <NoteField work={work} note={note} />
         </section>
       )}
-      <Actions className="grind-one__acts">
+      <Actions className="grind-pair__acts">
         <Action
           sign={<History aria-hidden />}
           disabled={!profile.history.length}
@@ -463,90 +471,7 @@ function PairPage({
   );
 }
 
-type Work = ProfileContext["profile"]["history"][number];
-const recent = (history: Work[]) =>
-  [...history].sort((a, b) => b.created_at - a.created_at);
-const dayOf = (at: number, timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    month: "short",
-    day: "numeric",
-  }).format(at);
 const zoneName = (seconds: number, timeZone: string) =>
   new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
     .formatToParts(seconds * 1000)
     .find(({ type }) => type === "timeZoneName")?.value;
-
-/** What the player had last, and the two hollows kept for next time. */
-function Holes({
-  work,
-  context,
-  name,
-  zone,
-}: {
-  work: ReturnType<typeof usePairWork>;
-  context: ProfileContext;
-  name: string;
-  zone: string;
-}) {
-  const [open, setOpen] = useState(!work.known);
-  const { holes, own, locked } = work;
-  const last = recent(context.profile.history).slice(0, 3);
-  const dirty =
-    holes.current !== own.current || holes.preferred !== own.preferred;
-  return (
-    <section className="grind-one__group" data-tour="grind-preferred">
-      <header>
-        <h3>{`${name}’s hollows`}</h3>
-        <Button
-          aria-expanded={open}
-          aria-label={`Change ${name}’s hollows`}
-          onClick={() => setOpen(!open)}
-        >
-          Change
-        </Button>
-      </header>
-      {last.length > 0 && (
-        <ol className="grind-one__trio">
-          {last.map((item) => (
-            <li key={item.id}>
-              <small>{dayOf(item.created_at, zone)}</small>
-              <b>{inches(item.hollow_id)}</b>
-            </li>
-          ))}
-        </ol>
-      )}
-      {open && (
-        <div className="grind-one__holes">
-          <HollowSelect
-            label="Preferred"
-            catalog={context.hollows}
-            value={holes.preferred}
-            empty="Choose"
-            required
-            disabled={locked}
-            onChange={(preferred) => work.editHoles({ preferred })}
-          />
-          <HollowSelect
-            label="Current"
-            catalog={context.hollows}
-            value={holes.current}
-            empty="Choose"
-            required
-            disabled={locked}
-            onChange={(current) => work.editHoles({ current })}
-          />
-          {dirty && (
-            <Button
-              wide
-              disabled={locked || !work.known}
-              onClick={work.saveHollows}
-            >
-              Save hollows
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
