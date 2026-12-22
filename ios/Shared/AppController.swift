@@ -175,7 +175,7 @@ final class AppController: UIViewController {
         let offline =
             reauthentication || !UIApplication.shared.isProtectedDataAvailable
             ? nil
-            : OfflinePlan(card: PhoneStore.current.card(), for: requested, now: Date().milliseconds)
+            : OfflinePlan(card: PhoneStore.current.shown(), for: requested, now: Date().milliseconds)
         cover.fail(
             message ?? "Can’t load \(product.name)", showHome: !reauthentication && retryURL != home,
             offline: offline)

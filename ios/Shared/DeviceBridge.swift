@@ -179,6 +179,13 @@ final class DeviceBridge: NSObject, WKScriptMessageHandlerWithReply {
         await work.value
     }
 
+    /// Shows nothing of the plan until it is read again, and deletes none of it.
+    func pause() {
+        try? store.pause()
+        HockeySearch.clear()
+        GameGlances.hide()
+    }
+
     func complete(_ refresh: PlanRefresh, incoming: PhoneSchedule) async -> Bool {
         let previous = queue
         let generation = generation

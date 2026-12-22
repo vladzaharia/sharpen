@@ -49,7 +49,7 @@ public class GameWidget extends AppWidgetProvider {
         PendingResult result = goAsync();
         PlanStore.SERIAL.execute(() -> {
             try {
-                update(context, new PlanStore(context).read());
+                update(context, new PlanStore(context).shown());
             } finally {
                 if (result != null) result.finish();
             }

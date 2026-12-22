@@ -3,7 +3,14 @@ import UIKit
 import WebKit
 
 struct PlanRefresh: Encodable, Sendable {
-    enum AccessLoss: Error { case expired, revoked }
+    enum AccessLoss: Error { case expired, revoked, paused }
+
+    /// The same list as `LOST` in web/refusals.ts, minus what a phone never receives.
+    static let lost: Set = ["not-member", "rally-seat", "not-yours"]
+
+    static func code(_ body: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["code"] as? String
+    }
 
     let scope: String
     let refresh: String
@@ -53,7 +60,9 @@ struct PlanRefresh: Encodable, Sendable {
     func parse(_ data: Data, response: URLResponse) throws -> PhoneSchedule {
         guard let http = response as? HTTPURLResponse, http.url == Self.url else { throw DeviceFailure.failed }
         if http.statusCode == 401 { throw AccessLoss.expired }
-        if http.statusCode == 403 || http.statusCode == 404 { throw AccessLoss.revoked }
+        if http.statusCode == 403 || http.statusCode == 404, let code = Self.code(data) {
+            throw Self.lost.contains(code) ? AccessLoss.revoked : AccessLoss.paused
+        }
         guard http.statusCode == 200, http.mimeType == "application/json", data.count <= 1_048_576
         else { throw DeviceFailure.failed }
         let snapshot = try JSONDecoder().decode(PhoneSchedule.self, from: data)
@@ -136,7 +145,11 @@ enum BackgroundPlans {
             if let current = store.card()?.schedule, refresh.matches(current),
                 store.settings(current).background == true
             {
-                DeviceBridge.shared.clear(revoked: reason == .revoked, scope: prior.scope)
+                if reason == .paused {
+                    DeviceBridge.shared.pause()
+                } else {
+                    DeviceBridge.shared.clear(revoked: reason == .revoked, scope: prior.scope)
+                }
             }
             return false
         } catch {

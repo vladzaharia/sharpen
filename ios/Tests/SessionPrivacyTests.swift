@@ -59,6 +59,25 @@ final class SessionPrivacyTests: XCTestCase {
         XCTAssertFalse(policy.preferPrivateSession)
     }
 
+    func testAPausedPlanIsHiddenAndKeptUntilItsOwnExpiry() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = PhoneStore(folder: folder)
+        var schedule = PhoneFixture.schedule()
+        try store.save(schedule, at: schedule.at)
+        try store.pause()
+        XCTAssertNil(store.shown(at: schedule.at))
+        XCTAssertNotNil(store.card(at: schedule.at))
+        try store.save(schedule, at: schedule.at)
+        XCTAssertNil(store.shown(at: schedule.at))
+        schedule.at += 1
+        try store.save(schedule, at: schedule.at)
+        XCTAssertNotNil(store.shown(at: schedule.at))
+        try store.pause()
+        XCTAssertNil(store.card(at: schedule.expires))
+        XCTAssertNil(store.card(at: schedule.at))
+    }
+
     func testTimeoutKeepsChoicesRevocationLimitsOneScopeAndSignOutResetsAll() throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

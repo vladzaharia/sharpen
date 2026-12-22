@@ -90,11 +90,35 @@ final class PlanRefreshTests: XCTestCase {
         changed.refresh = #"{"minutes":65}"#
         XCTAssertFalse(refresh.matches(changed))
         XCTAssertThrowsError(try parse(newer, url: Product.current.home))
-        for status in [401, 403, 404] {
-            XCTAssertThrowsError(try parse(newer, status: status)) {
-                XCTAssertEqual($0 as? PlanRefresh.AccessLoss, status == 401 ? .expired : .revoked)
+        XCTAssertThrowsError(try parse(newer, status: 401)) { XCTAssertEqual($0 as? PlanRefresh.AccessLoss, .expired) }
+        func refused(_ status: Int, _ body: String) throws -> PlanRefresh.AccessLoss? {
+            let response = try XCTUnwrap(
+                HTTPURLResponse(url: PlanRefresh.url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil))
+            var loss: PlanRefresh.AccessLoss?
+            XCTAssertThrowsError(try refresh.parse(Data(body.utf8), response: response)) {
+                loss = $0 as? PlanRefresh.AccessLoss
+            }
+            return loss
+        }
+        for status in [403, 404] {
+            for code in ["not-member", "rally-seat", "not-yours"] {
+                XCTAssertEqual(try refused(status, #"{"code":"\#(code)"}"#), .revoked, code)
+                XCTAssertTrue(ActivityUpdates.delivered(status, Data(#"{"code":"\#(code)"}"#.utf8)), code)
+            }
+            for code in ["timed-out", "screening", "teams-off", "unheard-of"] {
+                let body = #"{"error":"No.","code":"\#(code)"}"#
+                XCTAssertEqual(try refused(status, body), .paused, code)
+                XCTAssertFalse(ActivityUpdates.delivered(status, Data(body.utf8)), code)
+            }
+            for body in [#"{"error":"Calendar unavailable."}"#, "<html>not-member</html>", ""] {
+                XCTAssertNil(try refused(status, body), body)
+                XCTAssertFalse(ActivityUpdates.delivered(status, Data(body.utf8)), body)
             }
         }
+        XCTAssertEqual(try refused(401, #"{"code":"timed-out"}"#), .expired)
+        XCTAssertNil(try refused(500, #"{"code":"not-member"}"#))
+        for status in [204, 400, 401] { XCTAssertTrue(ActivityUpdates.delivered(status, Data()), "\(status)") }
+        XCTAssertFalse(ActivityUpdates.delivered(500, Data()))
         XCTAssertThrowsError(try parse(newer, status: 503)) { XCTAssertEqual($0 as? DeviceFailure, .failed) }
         let different = PhoneFixture.schedule(scope: String(repeating: "d", count: 32))
         XCTAssertThrowsError(try parse(different)) { XCTAssertEqual($0 as? PlanRefresh.AccessLoss, .revoked) }
