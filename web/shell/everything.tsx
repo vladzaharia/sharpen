@@ -106,7 +106,7 @@ const Row = memo(function Row({
       <a
         {...(id && { id, role: "option", tabIndex: -1, "aria-selected": top })}
         className="shell-everything__row"
-        href={router.buildLocation(placeAt(router, entry.to)).href}
+        href={router.buildLocation(placeAt(router, entry.to)).publicHref}
         aria-current={here ? "page" : undefined}
         aria-haspopup={sheet && !id ? "dialog" : undefined}
         onClick={(event) => {
@@ -133,7 +133,7 @@ const Row = memo(function Row({
 });
 
 /** The parts of a path as the router wants them. */
-function placeAt(router: ReturnType<typeof useRouter>, path: string) {
+export function placeAt(router: ReturnType<typeof useRouter>, path: string) {
   const { pathname, search, hash } = new URL(path, "https://place.invalid");
   return {
     to: pathname,
@@ -401,7 +401,8 @@ export function Everything({
       const to = placeAt(router, entry.to);
       const stays =
         !!entry.sheet ||
-        router.buildLocation(to).href === router.state.location.href;
+        router.buildLocation(to).publicHref ===
+          router.state.location.publicHref;
       if (open) {
         // The list stays until the next page is drawn, and goes with this one.
         if (stays) close();
@@ -457,7 +458,7 @@ export function Everything({
           {head}
           <a
             className="shell-everything__next"
-            href={router.buildLocation(placeAt(router, bar.next)).href}
+            href={router.buildLocation(placeAt(router, bar.next)).publicHref}
             aria-current={
               !here &&
               pathname.replace(/\/$/, "") === bar.next.replace(/\/$/, "")
