@@ -251,7 +251,11 @@ export async function assertPickerInsets(dialog) {
       panel.querySelector(selector).getBoundingClientRect();
     const heading = rect(".choice-heading h1");
     const body = rect(".shell-theme");
-    return [heading.left - box.left, body.left - box.left, box.right - body.right];
+    return [
+      heading.left - box.left,
+      body.left - box.left,
+      box.right - body.right,
+    ];
   });
   assert.ok(
     Math.min(...edges) >= 14 && Math.max(...edges) - Math.min(...edges) <= 1,
@@ -326,7 +330,10 @@ async function iconControls(page, trigger, shot) {
     window.failIcon = true;
   });
   await option("Cut Steel").click({ force: true });
-  await dialog.getByRole("alert").getByText("The icon didn’t change.").waitFor();
+  await dialog
+    .getByRole("alert")
+    .getByText("The icon didn’t change.")
+    .waitFor();
   assert.ok(await option("Enamel").isChecked());
   assert.equal(await cookie(), false);
   await page.evaluate(() => {

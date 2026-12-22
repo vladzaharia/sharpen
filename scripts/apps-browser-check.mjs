@@ -1429,17 +1429,14 @@ async function checkThemeAccess() {
   await themeFill(page, "#123664");
   // A main button takes the team's readable accent, not the raw paint.
   const accent = themeVariables("player", "team", team)["--theme-accent"];
-  assert.deepEqual(
-    await mainButton(),
-    [
-      `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
-        ",",
-        ", ",
-      ),
-      "rgb(0, 0, 0)",
-      true,
-    ],
-  );
+  assert.deepEqual(await mainButton(), [
+    `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
+      ",",
+      ", ",
+    ),
+    "rgb(0, 0, 0)",
+    true,
+  ]);
   await page.screenshot({ path: `${output}/theme-team.png` });
   if (engine === chromium) {
     for (const colorScheme of ["light", "dark"]) {

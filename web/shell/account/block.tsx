@@ -54,12 +54,15 @@ async function send(
   guild: string,
   { choice, requestId }: { choice: Choice; requestId: string },
 ) {
-  if (offlineOf(client)?.signal.get().on === false)
-    throw new Error(
+  const unheard = () =>
+    new Error(
       choice.action === "block"
         ? "Blocking needs a signal"
         : "Unblocking needs a signal",
     );
+  // A signal that just dropped has not failed a request yet.
+  if (!navigator.onLine || offlineOf(client)?.signal.get().on === false)
+    throw unheard();
   const profile = client.getQueryData(profileQuery(guild).queryKey);
   if (!profile || profile.guildId !== guild) throw new Error("Sign in again.");
   const body =
@@ -67,6 +70,9 @@ async function send(
   const updated = await post<BlockList>(path, guild, profile.csrf, {
     ...body,
     requestId,
+  }).catch((error) => {
+    // What fetch throws when no answer came at all.
+    throw error instanceof TypeError ? unheard() : error;
   });
   const { queryKey } = blocksQuery(guild);
   await client.cancelQueries({ queryKey });
