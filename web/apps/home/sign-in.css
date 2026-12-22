@@ -4,11 +4,14 @@
   /* The names stand under the section's heading. */
   .list-rows .my-methods {
     --list-inset: var(--preference-inset, 0px);
+    grid-auto-rows: 1fr;
   }
-  /* A row with no action is as tall as one with: the control, the row's
-     padding and its rule, which the first row does not draw. */
+  /* Every row takes two lines or one control, whichever is taller, and its rule:
+     nothing moves when a method is added. Larger text makes them all as tall as
+     the tallest. The side room stays, also where the list is narrow. */
   .list-rows .my-methods > .list-row {
-    min-block-size: calc(var(--control-height) + 17px);
+    min-block-size: calc(max(var(--control-height), 2.75rem) + 17px);
+    padding-inline: var(--list-inset);
   }
   /* One line: a long address ends in dots beside its action. */
   .my-methods .method-value {

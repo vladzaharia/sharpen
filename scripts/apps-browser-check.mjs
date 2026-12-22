@@ -1698,7 +1698,8 @@ async function checkAuthTheme() {
   await trigger.and(page.locator(":focus")).waitFor();
   await enter("App color");
   await choice("Sharpen").check();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // Without a script Cancel is a link that loads the page again.
+  await dialog.getByRole("link", { name: "Cancel", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(
     (await page.context().cookies()).some((c) => c.name === "sharpen_theme"),
