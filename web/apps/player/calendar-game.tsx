@@ -348,12 +348,11 @@ function lead(row: PlayerGameRow, now: number) {
 
 function Ahead({ row: game, now, near }: Props) {
   const { guild } = useWorkspace();
-  const { close } = usePageDetail("replyGame");
   const { data: me } = usePlayerIdentity();
   const more = useQuery(gameQuery(guild, game.id));
   useHoldReturn(more.isLoading);
   const hero = more.data?.hero;
-  const answerer = useAnswerer(game, "toast", close);
+  const answerer = useAnswerer(game);
   const { row, isBusy, runningLate, onTime } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
   const [minutes, setMinutes] = useState<LateMinutes | null>(null);

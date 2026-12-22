@@ -52,6 +52,20 @@ const filterButton = (page) =>
   page.getByRole("main").getByRole("button", { name: /^Filter/ });
 const answers = (scope) =>
   scope.getByRole("group", { name: /^(Your answer for|Going to) / });
+/** An answer is kept on the open plan, which stays open. */
+async function reply(page, press) {
+  const saved = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/player/action",
+  );
+  await press.click();
+  await saved;
+  await press.and(page.locator("[aria-pressed=true]")).waitFor();
+  await settle(page);
+  assert.equal(
+    await days(page).getByRole("button", { expanded: true }).count(),
+    1,
+  );
+}
 const view = (page, name) =>
   page
     .getByRole("radiogroup", { name: "Calendar view" })
@@ -121,9 +135,14 @@ async function shot(page, output, name) {
 }
 
 async function filters(page) {
+  // The button says what is set, and so does the head of its sheet.
+  const name = await filterButton(page).getAttribute("aria-label");
   await filterButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Filter" });
-  await dialog.waitFor();
+  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
+  await dialog
+    .getByText(name.replace("Filter, ", ""), { exact: true })
+    .first()
+    .waitFor();
   return dialog;
 }
 const chips = (dialog) =>
@@ -145,7 +164,7 @@ async function only(dialog, ...names) {
       await chip(dialog, name).click();
 }
 async function apply(page) {
-  const dialog = page.getByRole("dialog", { name: "Filter" });
+  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
   await dialog
     .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
     .click();
@@ -214,6 +233,17 @@ async function agenda(browser, origin, output, width) {
   }
   assert.equal(await lines(page).count(), 6);
   await shot(page, output, "plans");
+  if (width >= 1100) {
+    // All replies stand from the first day that waits for one.
+    await button(page, "All replies").click();
+    await expectDay(page, "2026-12-11");
+    assert.equal(query(page).get("mode"), "asks");
+    await line(page, /Team dinner/).waitFor();
+    await button(page, "Today").click();
+    await mode(page, "My plans");
+    await expectDay(page, "2026-12-10");
+    await line(page, /Skills night/).waitFor();
+  }
 
   const open = line(page, /Team dinner/);
   const answered = line(page, /Skills night/);
@@ -255,13 +285,12 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await body.getByText(/\d+ (in|maybe|out)/).count(), 0);
   // 6:30 in the club is 3:30 on Saturday afternoon where this device is.
   await body.getByText("3:30 PM New Zealand Time", { exact: true }).waitFor();
+  await body.getByText(/^Until 7:30\sPM PT$/).waitFor();
   for (const choice of await answers(body).getByRole("button").all())
     await assertTouchLink(choice);
-  await button(answers(body), "Maybe").click();
-  // The answer shuts the day and stands on its line.
-  await days(page)
-    .getByRole("button", { expanded: true })
-    .waitFor({ state: "detached" });
+  await reply(page, button(answers(body), "Maybe"));
+  // Shut again, the line says the answer.
+  await shutLine(page);
   await line(page, /Team dinner.*Maybe/s).waitFor();
   const saved = state.actions.at(-1);
   assert.equal(saved.action, "event-answer");
@@ -307,7 +336,7 @@ async function agenda(browser, origin, output, width) {
   await shot(page, output, "types");
   await dialog.getByLabel("Blue Team").check();
   await apply(page);
-  await button(page, "Filter, 2 set").waitFor();
+  await button(page, "Filter, All events, Games, Blue Team").waitFor();
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   await lines(page).nth(1).waitFor({ state: "detached" });
@@ -331,8 +360,10 @@ async function agenda(browser, origin, output, width) {
   await days(page).getByText("No match").waitFor();
   await button(days(page), "Clear filters").click();
   await line(page, /Team dinner/).waitFor();
+  // Whose plans they are is no filter: it stays.
+  await button(page, "Filter, All events").waitFor();
+  assert.equal(query(page).get("mode"), "all");
 
-  await mode(page, "All events");
   dialog = await filters(page);
   const region = dialog.getByLabel("Region");
   assert.deepEqual(await region.locator("option").allTextContents(), [
@@ -352,8 +383,8 @@ async function agenda(browser, origin, output, width) {
   const guides = button(dialog, "Seattle rink guides");
   await assertTouchLink(guides);
   await guides.click();
-  const directory = page.locator(".rg-browser");
-  await directory.getByRole("navigation", { name: "Seattle rinks" }).waitFor();
+  const directory = page.locator(".rinks-guide");
+  await directory.getByRole("list", { name: "Rinks" }).waitFor();
   assert.equal(query(page).get("venue"), "seattle");
   await page.goBack();
   await directory.waitFor({ state: "hidden" });
@@ -383,7 +414,9 @@ async function agenda(browser, origin, output, width) {
   await button(dialog, "Clear").click();
   await apply(page);
   assert.equal(query(page).get("rinks"), null);
-  await button(page, "Filter").waitFor();
+  await button(page, "Filter, All events").waitFor();
+  await mode(page, "My plans");
+  await button(page, "Filter, My plans").waitFor();
 
   await view(page, "Month");
   await day(page, "2026-12-13").click();
@@ -440,11 +473,29 @@ async function replies(browser, origin, output) {
   await visit();
   const match = line(page, /Owls/);
   await line(page, /Owls.*Waitlist, 2nd/s).waitFor();
+  // Shutting a plan goes back to before it was open.
+  const step = () => page.evaluate(() => navigation.currentEntry.index);
+  const before = await step();
   let body = await openLine(page, /Owls/);
+  assert.equal(await step(), before + 1);
+  const address = page.url();
+  await shutLine(page);
+  await body.waitFor({ state: "detached" });
+  assert.equal(await step(), before);
+  // One that came with the address has nothing before it to go back to.
+  await page.goto("about:blank");
+  await page.goto(address, { waitUntil: "domcontentloaded" });
+  await body.waitFor();
+  const direct = await step();
+  await shutLine(page);
+  await body.waitFor({ state: "detached" });
+  assert.equal(await step(), direct);
+  assert.equal(query(page).has("replyGame"), false);
+  body = await openLine(page, /Owls/);
+  await body.getByText(/^Until \d+:\d\d\sPM PT$/).waitFor();
   await body.getByText("2nd on the goalie waitlist").waitFor();
   assert.equal(await button(body, "In").getAttribute("aria-pressed"), "true");
-  await button(body, "Maybe").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Maybe"));
   const saved = state.actions.at(-1);
   assert.equal(saved.action, "answer");
   assert.equal(saved.status, "maybe");
@@ -461,8 +512,8 @@ async function replies(browser, origin, output) {
   await page.getByText("Couldn’t save that.").first().waitFor();
   await body.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
   assert.ok(await button(body, "Out").isEnabled());
-  await button(body, "Out").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Out"));
+  await shutLine(page);
   await match.getByText("Out", { exact: true }).waitFor();
   assert.equal(state.actions.at(-1).expectedVersion, 2);
 
@@ -479,13 +530,13 @@ async function replies(browser, origin, output) {
   const rinkGuide = body.getByRole("button", { name: /Rink guide/ });
   await assertTouchLink(rinkGuide);
   await rinkGuide.click();
-  await page.locator(".rg-browser .rg-map").waitFor();
+  await page.locator(".rinks-guide .rinks-plan__view").waitFor();
   assert.equal(query(page).get("venue"), "iceplex");
   await page.goBack();
-  await page.locator(".rg-browser").waitFor({ state: "hidden" });
+  await page.locator(".rinks-guide").waitFor({ state: "hidden" });
   assert.ok(await button(body, "Skater").isDisabled());
-  await button(body, "Goalie").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Goalie"));
+  await shutLine(page);
   await line(page, /Drop-In.*Going, goalie/s).waitFor();
   const going = state.actions.at(-1);
   assert.equal(going.action, "ice-pick");
@@ -846,9 +897,7 @@ async function gameOverview(browser, origin, output) {
     await body.getByRole("link", { name: "Game details" }).click();
     await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
     await dialog.getByRole("link", { name: rink }).click();
-    await page
-      .locator('.rg-map-pin[data-place="l7"][aria-pressed="true"]')
-      .waitFor();
+    await page.locator(standing("l7")).waitFor();
     await dialog.getByText("Shared by Kim Lee").waitFor();
     await button(dialog, "Update room").waitFor();
     await shot(page, output, "reply-game");
@@ -857,7 +906,7 @@ async function gameOverview(browser, origin, output) {
     // while the first player is still editing the previous report.
     Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
     await page.clock.fastForward(21_000);
-    await dialog.locator('[data-place="l9"][aria-pressed="true"]').waitFor();
+    await dialog.locator(standing("l9")).waitFor();
     await dialog.getByText("Shared by Alex Kim").waitFor();
     await button(dialog, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
@@ -873,7 +922,7 @@ async function gameOverview(browser, origin, output) {
     await form.getByText("Posted by the rink · Locker room 11").waitFor();
     assert.ok(await button(form, "Update room").isDisabled());
     await page.keyboard.press("Escape");
-    await dialog.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    await dialog.locator(standing("l11")).waitFor();
     assert.equal(await button(dialog, "Update room").count(), 0);
     await visit("&day=2026-12-11&mode=all&view=agenda&types=team");
     body = await openLine(page, /Wolves/);
@@ -1099,6 +1148,11 @@ async function keyboard(browser, origin, output) {
   // In the month view the month itself is pulled.
   await swipe(235, 35, 5, page.locator("main [data-day][aria-pressed=true]"));
   await expectDay(page, "2027-01-19");
+  // The plans under it are of one day, and are pulled from day to day.
+  await swipe(233, 55);
+  await expectDay(page, "2027-01-20");
+  await swipe(50, 230);
+  await expectDay(page, "2027-01-19");
   await page
     .getByRole("button", { name: /, go to date$/ })
     .first()
@@ -1195,6 +1249,7 @@ async function access(browser, origin, output) {
       assert.equal(await filterButton(page).count(), 0);
     }
     if (ice) {
+      if (sharp) await mode(page, "All events");
       const dialog = await filters(page);
       assert.equal(await chip(dialog, "Team events").count(), 0);
       assert.equal(await chip(dialog, "Sharpening").count(), Number(sharp));
@@ -1204,8 +1259,7 @@ async function access(browser, origin, output) {
       await line(page, /Drop-In/)
         .first()
         .click();
-      await button(opened(page), "Goalie").click();
-      await opened(page).waitFor({ state: "detached" });
+      await reply(page, button(opened(page), "Goalie"));
     }
     await nav.getByRole("link", { name: /^Next/ }).click();
     await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
@@ -1214,7 +1268,7 @@ async function access(browser, origin, output) {
       const body = await openLine(page, /Sharpening/);
       await body.getByRole("link", { name: "Details" }).click();
       await page
-        .getByRole("heading", { level: 1, name: "Sharpening" })
+        .getByRole("heading", { level: 1, name: "My skates" })
         .waitFor();
       assert.equal(await page.locator("main a[href*='/games/']").count(), 0);
     }

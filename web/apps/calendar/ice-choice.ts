@@ -43,7 +43,7 @@ export function useIceChoice(
     expired: string | null;
     offline: boolean;
     serverClock?: ServerClock;
-    onDone(): void;
+    onDone(choice: IceChoice): void;
   },
   /** Find ice offers only the roles that fit the trip. */
   roles: ("skater" | "goalie")[] = ["skater", "goalie"],
@@ -96,7 +96,7 @@ export function useIceChoice(
     // read as the other app, and useAct retains the request id for Try again.
     setPending(null);
     if (result.ok) {
-      onDone();
+      onDone(choice);
       const reminder =
         result.data.mine && result.data.jersey ? ` · ${ICE_JERSEY}` : "";
       toast(

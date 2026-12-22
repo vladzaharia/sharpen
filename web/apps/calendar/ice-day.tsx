@@ -102,7 +102,13 @@ export function IceDay({
   const expired = iceExpired(session, now);
   const { choices, current, pending, error, available, save } = useIceChoice(
     session,
-    { expired, offline, serverClock, onDone: close },
+    {
+      expired,
+      offline,
+      serverClock,
+      // An answer stays on the open plan. A pick taken back leaves the list.
+      onDone: (choice) => choice === "remove" && close(),
+    },
   );
   const { kind, source, startsAt, mine, spots, gear } = session;
   const venue = iceVenue(session);
