@@ -9,6 +9,7 @@ import { pkce } from "../src/native-auth";
 import { fakeMail } from "./fakes/mail";
 import { guildId } from "./helpers";
 import { expectNoSecrets } from "./logs";
+import { expectMoved } from "./moved";
 import { signedIn } from "./session";
 
 const origin = "https://auth.sharpen.here";
@@ -411,8 +412,8 @@ describe("sign-in by email", () => {
       expect((await post(fields, cookie)).status).toBe(401);
       expect(await sessions(accountId)).toBe(0);
       const finished = await send(fields, cookie, first.attempt);
-      expect(finished.status).toBe(303);
-      const target = finished.headers.get("Location") ?? "";
+      const target = expectMoved(finished);
+      expect(jarOf(finished)).not.toContain("session_token");
       expect(target).toBe(`/auth/finish?sheet=${first.attempt}`);
       const result = await get(target, jarOf(finished));
       expect(result.status).toBe(302);
