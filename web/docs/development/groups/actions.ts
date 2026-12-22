@@ -34,6 +34,17 @@ export const examples = [
     },
   },
   {
+    id: "jersey-number",
+    title: "Jersey number",
+    file: "JerseyNumber.tsx",
+    usage:
+      "Press the digits, or focus the pad and type. Escape clears the number.",
+    api: {
+      Keypad:
+        "Pass label, value, onChange and length, the most digits it takes. The value is text, so 0 and 00 differ. A digit after the last one begins a new number. Show the value beside the pad.",
+    },
+  },
+  {
     id: "rink-directory",
     title: "Locker assignments",
     file: "RinkDirectory.tsx",

@@ -98,38 +98,25 @@ export const examples = [
     },
   },
   {
-    id: "find-subs",
-    title: "Find subs",
-    file: "FindSubs.tsx",
+    id: "sub-requests",
+    title: "Off means closed",
+    file: "SubRequests.tsx",
     usage:
-      "Search by name and combine filters. Arrow keys move between positions and Space toggles one. Clear the search without changing the filters.",
+      "Turn a switch off to close what belongs to it, then on again. The time you chose is kept.",
     api: {
-      SearchField:
-        "Use label and native search props. The clear button and Escape clear the text, call onChange and keep focus in the field.",
-      Toggle:
-        "Pass a stable label as children. Use pressed or defaultPressed and onPressedChange for an independent on or off action.",
+      SwitchBlock:
+        "Pass name, value, onChange and what matters while it is on: one SwitchBlockValue on the slope, or fields, which stand level. Optional: sign, paint, pending, blocked, a note on who sees it, one word as fact on the closed line, and a message with tone waits or failed, which keeps it open. Blocks in a row share their cut, so give their parent no gap.",
+      SwitchBlockValue:
+        "Pass label, value, open and onOpen for the one value a SwitchBlock is about. Optional: sign and unit. Its digits turn when the value changes.",
+      SwitchHalves:
+        "Pass name, halves and onChange(id, value) for one thing that is switched for each team. Optional: sign, paint and a message that stands under the name.",
+      Reveal:
+        "Pass when and children. Closed, they are hidden from everybody and keep their values. Place it under its control.",
     },
-  },
-  {
-    id: "game-filters",
-    title: "Game filters",
-    file: "GameFilters.tsx",
-    usage:
-      "Arrow keys move between the chips and Space presses one. Any number can be on.",
-    api: {
-      Chips:
-        "Pass label, options, an array as value and onChange. The callback returns the chosen values in the order of the options. Set single for one at most. Each option takes a value, a label and an optional decorative sign.",
-    },
-  },
-  {
-    id: "jersey-number",
-    title: "Jersey number",
-    file: "JerseyNumber.tsx",
-    usage:
-      "Press the digits, or focus the pad and type. Escape clears the number.",
-    api: {
-      Keypad:
-        "Pass label, value, onChange and length, the most digits it takes. The value is text, so 0 and 00 differ. A digit after the last one begins a new number. Show the value beside the pad.",
+    types: {
+      SwitchMessage: "Supply tone, text, action and onAction.",
+      SwitchHalf:
+        "Supply id, name and value. Optional: sign, pending and blocked.",
     },
   },
 ] as const satisfies readonly Example[];

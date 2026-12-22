@@ -280,6 +280,22 @@
     }
   }
 }
+@layer parts {
+  .ui-matchup {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    max-inline-size: 100%;
+    font: 800 var(--t-lead, 1.25rem) / 1.05 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    word-spacing: 0.05em;
+  }
+  .ui-matchup__words {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}
 @layer print {
   @media print {
     .sport-ice {

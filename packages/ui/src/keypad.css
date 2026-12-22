@@ -41,7 +41,7 @@
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
-    transition: background-color var(--time-fade, 120ms);
+    transition: background-color var(--time-fade);
   }
   .ui-keypad__key > svg {
     inline-size: 28px;
@@ -51,7 +51,7 @@
   .ui-keypad__key:where([data-volume="calm"] *) {
     min-block-size: 52px;
     background: var(--raised);
-    font-size: var(--t-title, 1.75rem);
+    font-size: var(--t-title);
   }
   @media (hover: hover) {
     .ui-keypad__key:hover {

@@ -90,6 +90,15 @@ function Filters({ onClose }: { onClose: () => void }) {
       <button
         type="button"
         onClick={() => {
+          location.href = "/slow";
+          setTimeout(onClose, 60);
+        }}
+      >
+        Close while leaving
+      </button>
+      <button
+        type="button"
+        onClick={() => {
           window.history.back();
           onClose();
         }}

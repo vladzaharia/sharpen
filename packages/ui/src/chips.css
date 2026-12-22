@@ -24,12 +24,12 @@
     border-radius: 8px / 12px;
     background: var(--chip) padding-box;
     color: var(--chip-ink);
-    font: 700 var(--t-body, 1rem) / 1.1 var(--body);
+    font: 700 var(--t-body) / 1.1 var(--body);
     text-align: start;
     overflow-wrap: anywhere;
     outline-offset: -2px;
     touch-action: manipulation;
-    transition: background-color var(--time-fade, 120ms);
+    transition: background-color var(--time-fade);
   }
   .ui-chips__chip:where([data-paint] *) {
     --chip: var(--off);

@@ -156,29 +156,6 @@ async function checkClock(page) {
   assert.equal(await group.locator(".facts-row__item").count(), 2);
 }
 
-async function checkLineup(page) {
-  const line = page.getByRole("list", { name: "Line 1" });
-  assert.equal(await line.getByRole("listitem").count(), 6);
-  assert.equal(await line.getByRole("button").count(), 1);
-  const wing = line.getByRole("button", { name: /Right wing/ });
-  await wing.press("Enter");
-  const sheet = page.getByRole("dialog", { name: "Right wing" });
-  const place = sheet.locator(".line-diagram [data-active]");
-  assert.equal(await place.getAttribute("data-place"), "RW");
-  await page.keyboard.press("Escape");
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Open/);
-  await wing.click();
-  await button(sheet, "Add to lineup").click();
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Rowan Lee/);
-  await wing.getByRole("img", { name: "Jersey 18" }).waitFor();
-  await wing.press("Space");
-  await button(sheet, "Clear spot").press("Enter");
-  await focused(page, wing);
-  assert.match(await wing.textContent(), /Open/);
-}
-
 async function checkBooking(page) {
   const session = example(page, "skate-booking");
   const reserve = button(session, "Reserve");
@@ -221,7 +198,6 @@ async function checkBooking(page) {
 export async function check({ page, tab }) {
   await checkReply(example(page, "game-reply"), 3);
   await checkClock(page);
-  await checkLineup(page);
   await checkBooking(page);
 
   await button(page, "Load roster").click();

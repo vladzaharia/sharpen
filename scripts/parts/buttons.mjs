@@ -32,7 +32,11 @@ function faint() {
 export async function check({ page }) {
   // A press on what is blocked says why, and keeps the focus.
   await page.waitForTimeout(150);
-  assert.deepEqual(await page.evaluate(faint), []);
+  // In forced colors the browser picks both.
+  const forced = await page.evaluate(
+    () => matchMedia("(forced-colors: active)").matches,
+  );
+  if (!forced) assert.deepEqual(await page.evaluate(faint), []);
   const publish = page.getByRole("button", { name: "Publish" }).nth(1);
   assert.equal(await publish.getAttribute("aria-disabled"), "true");
   await publish.press("Enter");

@@ -1,11 +1,15 @@
+import { CircleAlert } from "lucide-react";
 import { type ComponentProps, useId, useLayoutEffect, useState } from "react";
 import { Field, type SelectOption } from "./forms.js";
 import { useChoice, useControlRef, useFormReset } from "./input-state.js";
 import { InFlight } from "./states.js";
+import { toast } from "./toast.js";
 
 export type ChoiceOption = SelectOption & { disabled?: boolean };
 
 type Label = {
+  /** Why it cannot be used now. It keeps its name and focus; a press says this. */
+  blocked?: string;
   label: ComponentProps<typeof Field>["label"];
   error?: string | null;
   hideLabel?: boolean;
@@ -17,23 +21,44 @@ export function Fieldset({
   error,
   children,
   className = "",
+  blocked,
   "aria-describedby": describedBy,
   ...props
 }: Label & ComponentProps<"fieldset">) {
   const issue = useId();
+  const reason = useId();
   return (
     <fieldset
       {...props}
       className={`ui-fieldset ${className}`}
       aria-invalid={error ? true : props["aria-invalid"]}
+      data-blocked={blocked ? "" : undefined}
       aria-describedby={
-        [describedBy, error && issue].filter(Boolean).join(" ") || undefined
+        [describedBy, error && issue, blocked && reason]
+          .filter(Boolean)
+          .join(" ") || undefined
       }
+      onClickCapture={(event) => {
+        if (!blocked) return props.onClickCapture?.(event);
+        event.preventDefault();
+        event.stopPropagation();
+        toast(blocked, "neutral", "blocked");
+      }}
+      onChangeCapture={(event) => {
+        if (blocked) event.stopPropagation();
+        else props.onChangeCapture?.(event);
+      }}
     >
       <legend className={hideLabel ? "sr-only" : undefined}>{label}</legend>
       {children}
+      {blocked && (
+        <span className="sr-only" id={reason}>
+          {blocked}
+        </span>
+      )}
       {error && (
         <p className="field-error" id={issue}>
+          <CircleAlert size={15} aria-hidden />
           {error}
         </p>
       )}
@@ -49,6 +74,7 @@ type CheckProps = Label &
 function BinaryInput({
   kind,
   pending,
+  blocked,
   indeterminate,
   onCheckedChange,
   onClick,
@@ -57,10 +83,13 @@ function BinaryInput({
   ...input
 }: Omit<CheckProps, keyof Label> & {
   kind: "switch" | "checkbox";
+  blocked?: string;
   pending?: boolean;
   indeterminate?: boolean;
 }) {
   const node = useControlRef(ref);
+  const reason = useId();
+  const locked = pending || !!blocked;
   useLayoutEffect(() => {
     if (node.current) node.current.indeterminate = !!indeterminate;
   });
@@ -71,15 +100,21 @@ function BinaryInput({
       ref={node}
       role={kind === "switch" ? "switch" : undefined}
       aria-busy={pending || input["aria-busy"]}
-      aria-disabled={pending || input["aria-disabled"]}
+      aria-disabled={locked || input["aria-disabled"]}
+      aria-describedby={
+        [input["aria-describedby"], blocked && reason]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
       onClick={(event) => {
-        if (pending) {
+        if (locked) {
           event.preventDefault();
           event.stopPropagation();
+          if (blocked) toast(blocked, "neutral", "blocked");
         } else onClick?.(event);
       }}
       onChange={(event) => {
-        if (pending) {
+        if (locked) {
           event.stopPropagation();
           return;
         }
@@ -92,13 +127,25 @@ function BinaryInput({
       }}
     />
   );
-  if (kind === "checkbox") return control;
+  const said = blocked && (
+    <span className="sr-only" id={reason}>
+      {blocked}
+    </span>
+  );
+  if (kind === "checkbox")
+    return (
+      <>
+        {control}
+        {said}
+      </>
+    );
   return (
     <span className="ui-switch">
       {control}
       <span className="ui-switch__track" aria-hidden>
         <span>{pending && <InFlight>{null}</InFlight>}</span>
       </span>
+      {said}
     </span>
   );
 }
@@ -163,7 +210,6 @@ function Choices({
   error,
   tiles,
   type,
-  segmented,
   name,
   selected,
   onPick,
@@ -172,7 +218,6 @@ function Choices({
   ...props
 }: GroupProps & {
   type: "radio" | "checkbox";
-  segmented?: boolean;
   selected: readonly string[];
   onPick: (value: string, checked: boolean) => void;
 }) {
@@ -196,11 +241,7 @@ function Choices({
         setInvalid(true);
       }}
     >
-      <div
-        className={
-          segmented ? "ui-segments" : tiles ? "ui-tiles" : "ui-options"
-        }
-      >
+      <div className={tiles ? "ui-tiles" : "ui-options"}>
         {options.map((option) => (
           <label key={option.value} className="ui-choice">
             <input
@@ -227,13 +268,13 @@ function Choices({
   );
 }
 
-function SingleChoice({
+export function RadioGroup({
   value,
   defaultValue,
   onValueChange,
   ref,
   ...props
-}: SingleProps & { segmented?: boolean }) {
+}: SingleProps) {
   const node = useControlRef(ref);
   const [current, change] = useChoice(
     node,
@@ -249,14 +290,6 @@ function SingleChoice({
       onPick={change}
     />
   );
-}
-
-export function RadioGroup(props: SingleProps) {
-  return <SingleChoice {...props} />;
-}
-
-export function Segmented(props: Omit<SingleProps, "tiles">) {
-  return <SingleChoice {...props} segmented />;
 }
 
 export function CheckboxGroup({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_ACCENT, APP_SNOW, APP_THEME } from "../src/core/app-names";
+import { APP_ACCENT, APP_INK, APP_SNOW } from "../src/core/app-names";
 import { contrast } from "../src/core/theme";
 import digits from "../src/label-digits.json";
 import { labelSvg, qrSvg } from "../src/labels";
@@ -66,7 +66,7 @@ describe("Skate labels", () => {
     const person = skater("00", "#112233");
     const dark = labelSvg(person, code, "team");
     const foreground = /fill="(#[a-fA-F0-9]{6})">Ice Owls/.exec(dark)?.[1];
-    expect(contrast(APP_THEME, foreground ?? APP_THEME)).toBeGreaterThanOrEqual(
+    expect(contrast(APP_INK, foreground ?? APP_INK)).toBeGreaterThanOrEqual(
       4.5,
     );
     expect(person.team?.label_color).toBe("#112233");
@@ -86,7 +86,7 @@ describe("Skate labels", () => {
   it("keeps the QR finder squares solid, with the same contrast in compact and profile labels", () => {
     for (const theme of ["dark", "light"] as const) {
       const [paper, dots] =
-        theme === "dark" ? [APP_THEME, APP_ACCENT] : ["#ffffff", "#000000"];
+        theme === "dark" ? [APP_INK, APP_ACCENT] : ["#ffffff", "#000000"];
       expect(contrast(paper, dots)).toBeGreaterThan(10);
       const qr = qrSvg(code, undefined, theme);
       expect(qr).toContain(`fill="${paper}"`);

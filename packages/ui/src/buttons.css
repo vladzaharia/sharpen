@@ -18,8 +18,7 @@
     border-radius: var(--radius);
     background: var(--button);
     color: var(--button-ink);
-    /* A page without the new sizes keeps its own, so its rows still fit. */
-    font: 700 var(--t-body, var(--text-action, 1rem)) / 1.1 var(--body);
+    font: 700 var(--t-body) / 1.2 var(--body);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     text-align: center;
@@ -28,8 +27,8 @@
     white-space: normal;
     touch-action: manipulation;
     transition:
-      scale var(--time-fade, 120ms) var(--ease),
-      background-color var(--time-fade, 120ms);
+      scale var(--time-fade) var(--ease),
+      background-color var(--time-fade);
   }
   .button--danger {
     --button: var(--tone-error);
@@ -55,15 +54,14 @@
     --button: var(--tone-error);
     --button-ink: var(--danger);
   }
-  /* A page without the new tokens still takes a team's older colors. */
   .button.button--primary {
-    --button: var(--on, var(--primary));
-    --button-ink: var(--on-ink, var(--primary-ink));
-    --button-line: var(--on, var(--primary-edge, transparent));
+    --button: var(--on);
+    --button-ink: var(--on-ink);
+    --button-line: transparent;
   }
   .button.button--ink {
     --button: var(--ink);
-    --button-ink: var(--block, var(--ground));
+    --button-ink: var(--block);
     --button-line: transparent;
   }
   .button.button--quiet {
@@ -72,8 +70,8 @@
     --button-line: transparent;
   }
   .button--big {
-    min-block-size: var(--thumb, var(--control-height));
-    font: 800 var(--t-lead, 1.25rem) / 1 var(--heading);
+    min-block-size: var(--thumb);
+    font: 800 var(--t-lead) / 1 var(--heading);
     font-stretch: 88%;
   }
   .button--big > svg {
@@ -141,7 +139,7 @@
   .button.button--quiet:is(:disabled, [aria-disabled="true"], [data-disabled]) {
     --button: transparent;
     --button-line: transparent;
-    --button-ink: var(--dim, var(--muted));
+    --button-ink: var(--dim);
     opacity: 0.6;
   }
   .button[aria-busy="true"] {

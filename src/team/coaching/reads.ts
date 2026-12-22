@@ -5,6 +5,7 @@ import {
   isRisk,
   type Matchup,
   type Metric,
+  type ReplayWords,
   type ScoutProfile,
   topics,
 } from "./topics";
@@ -177,8 +178,8 @@ const calls: Partial<Record<Metric, string>> = {
     "Chip softly up the boards only if our wing can follow onside at speed.",
   scout6: "Get inside. Sweep loose rebounds wide. Stop if covered.",
   scout7: "Skate back through the middle. Stay open above both defenders.",
-  scout8: "Scan before pickup. Pass low to our centre if the lane is clear.",
-  scout9: "Let the first forward press. Block the pass to their centre.",
+  scout8: "Scan before pickup. Pass low to our center if the lane is clear.",
+  scout9: "Let the first forward press. Block the pass to their center.",
   scout10:
     "As they slow, shorten your pushes. Stay inside and call out the trailer.",
   scout11: "Find the far wing. Stay goal side, stick in the passing lane.",
@@ -282,67 +283,103 @@ export function firstShift(game: Shift, personal: Finding[], own: Recap[]) {
 // Goalie counters are tied to reviewed situations that have a
 // distinct in-net response. The rink comparison still shows the skaters.
 export const goalieCounters: Partial<
-  Record<Metric, { action: string; drill: number }>
+  Record<Metric, { action: string; drill: number } & ReplayWords>
 > = {
   scout7: {
     drill: 50,
     action:
       "Call for a rim only if you have time. Check both shoulders and leave the crease only with an open route back.",
+    wrong: "Puck sent deep",
+    right: "Look, then leave",
+    steps: ["Behind the net", "Stop it", "Flat pass"],
   },
   scout10: {
     drill: 59,
     action:
       "Match the carrier’s speed. Brake as they slow and hold depth until the next push.",
+    wrong: "Rush slowed down",
+    right: "Stop when they stop",
+    steps: ["Back in", "Stop with them", "Go again"],
   },
   scout11: {
     drill: 67,
     action:
       "Check the far stick, then return to the puck. Push across only when the pass leaves the blade.",
+    wrong: "Far side open",
+    right: "Check the far stick",
+    steps: ["Look across", "Back to puck", "Push across"],
   },
   scout12: {
     drill: 65,
     action:
       "Follow the pass up to the point. Move out on the puck line while it travels.",
+    wrong: "Shot from high",
+    right: "Push out with it",
+    steps: ["Puck goes up", "Push out", "Back to post"],
   },
   scout13: {
     drill: 69,
     action:
       "Scan both corners before playing a rim. Look away from the pressure for the open stick.",
+    wrong: "Two chasing",
+    right: "Look both ways",
+    steps: ["Stop it", "Look across", "Flat pass"],
   },
   scout14: {
     drill: 47,
     action:
       "Check the high attacker on a turnover. Set your depth before matching their speed.",
+    wrong: "Long pass coming",
+    right: "Get out early",
+    steps: ["Start out front", "Back in together", "Set at crease"],
   },
   scout16: {
     drill: 69,
     action:
       "Check the forecheck before leaving your crease. Pass only to a visible open stick.",
+    wrong: "Goalie came out",
+    right: "Pass only if open",
+    steps: ["Stop it", "Look across", "Flat pass"],
   },
   scout17: {
     drill: 60,
     action:
       "Track the first contact and angle a loose puck away from the slot.",
+    wrong: "Left in front",
+    right: "Angle it wide",
+    steps: ["Meet it", "Turn the blade", "To the side"],
   },
   scout1: {
     action:
       "Stay square to the puck on wide drives. Scan for the second skater.",
     drill: 29,
+    wrong: "Wide drive",
+    right: "Stay square",
+    steps: ["Line up", "Slide and stop", "Slide back"],
   },
   scout2: {
     action:
       "When the puck goes high, look around the screen and set square to the puck.",
     drill: 48,
+    wrong: "Puck went high",
+    right: "Look around the screen",
+    steps: ["Watch the blade", "Look around", "Square to it"],
   },
   scout3: {
     action:
       "Seal the near post while the carrier stays tight. Track a pass across.",
     drill: 7,
+    wrong: "In tight",
+    right: "Hold the post",
+    steps: ["On the post", "Wait for it", "Across and set"],
   },
   scout6: {
     action:
       "Call loose pucks. Follow the rebound and recover toward the next threat.",
     drill: 30,
+    wrong: "Second chance",
+    right: "Follow the rebound",
+    steps: ["Square to it", "Steer it wide", "Follow it"],
   },
 };
 

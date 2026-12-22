@@ -1,10 +1,9 @@
 @layer parts {
-  /* The site and the sign-in page load only the older tokens. */
   .ui-slab {
     --slab: var(--raised);
     --slab-ink: var(--snow);
-    --thumb-fill: var(--on, var(--primary));
-    --thumb-ink: var(--on-ink, var(--primary-ink));
+    --thumb-fill: var(--on);
+    --thumb-ink: var(--on-ink);
     --slab-height: var(--control-height);
     --lead: 0;
     position: relative;
@@ -34,7 +33,7 @@
     --thumb-ink: var(--snow);
   }
   .ui-slab[data-big] {
-    --slab-height: var(--thumb, 60px);
+    --slab-height: var(--thumb);
   }
   .ui-slab[data-answer] {
     --slab-ink: var(--snow);
@@ -55,7 +54,7 @@
     --slab: var(--raised);
   }
   .ui-slab[data-answer="yes"] {
-    --thumb-fill: var(--success, var(--completed));
+    --thumb-fill: var(--success);
   }
   .ui-slab[data-answer="perhaps"] {
     --thumb-fill: var(--warning);
@@ -79,7 +78,7 @@
     border-radius: var(--radius);
     background: transparent;
     color: var(--slab-ink);
-    font: 750 var(--t-body, 1rem) / 1.1 var(--heading);
+    font: 750 var(--t-body) / 1.1 var(--heading);
     font-stretch: 90%;
     text-align: center;
     cursor: pointer;
@@ -97,7 +96,7 @@
     font-weight: 650;
   }
   .ui-slab[data-answer] > .ui-slab__option {
-    font-size: var(--t-lead, 1.25rem);
+    font-size: var(--t-lead);
     font-weight: 800;
   }
   .ui-slab__option[data-on] {
@@ -117,7 +116,7 @@
     cursor: inherit;
   }
   .ui-slab__words {
-    transition: color var(--time-fade, 120ms);
+    transition: color var(--time-fade);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -150,15 +149,14 @@
     inset-inline-start: 0;
     inline-size: calc(100% / (var(--n) + var(--lead)));
     translate: calc((var(--i) + var(--lead)) * 100%) 0;
-    transition: translate var(--time-layer-out, 180ms)
-      var(--spring-settle, ease-out);
+    transition: translate var(--time-layer-out) var(--spring-settle);
   }
   .ui-slab__thumb > i {
     position: absolute;
     inset: 0 -5px;
     transform: skewX(var(--slant));
     background: var(--thumb-fill);
-    transition: background-color var(--time-fade, 120ms);
+    transition: background-color var(--time-fade);
   }
   .ui-slab__thumb[data-first] > i {
     inset-inline-start: calc(var(--lead) * -100% - 30px);
@@ -186,7 +184,7 @@
     inset-inline-start: -2px;
     inline-size: 4px;
     transform: skewX(var(--slant));
-    background: var(--block, var(--ground));
+    background: var(--block);
   }
 
   .ui-slab[data-tall] {

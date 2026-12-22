@@ -1,0 +1,129 @@
+@layer parts {
+  /* The longest line fills the width, unless that gets too tall. In the calm
+     volume it is a title: every size here goes from one to the other with --lip. */
+  .ui-poster {
+    --quiet: calc(1 - var(--lip));
+    --tall: 0.235;
+    container-type: inline-size;
+  }
+  .ui-poster[data-lines="2"] {
+    --tall: 0.27;
+  }
+  .ui-poster[data-capped] {
+    --tall: var(--cap);
+  }
+  .ui-poster__field {
+    position: relative;
+  }
+  .ui-poster__text {
+    /* Of the words that are added up, and of those on the screen. They differ
+       by a hair, and by much until the face has loaded. The first one keeps
+       the place, the second one the width. */
+    --most: calc(var(--screen, 100svh) * var(--tall) / (0.8 * var(--lines)));
+    --by-width: calc(99.6cqi * var(--share) / var(--run, var(--sum)));
+    --by-sum: calc(99.6cqi * var(--share) / var(--sum));
+    /* Never smaller than a title, where it may take a second line, and never
+       wider than its longest word. */
+    --least: min(var(--t-title), 99.6cqi / var(--word));
+    /* The calm face runs wider. */
+    --title: min(var(--t-title), 80cqi / var(--word));
+    --fits: min(var(--by-width), var(--most));
+    --leading: calc(var(--line) * var(--lip) + 1.1 * var(--quiet));
+    --poster: max(
+      var(--fits) *
+      0.75,
+      var(--fits) -
+      var(--give, 0px),
+      var(--least)
+    );
+    display: grid;
+    align-content: end;
+    min-block-size: calc(
+      (min(var(--by-sum), var(--most)) - var(--give, 0px)) *
+      0.99 *
+      var(--lines) *
+      var(--line) *
+      var(--lip)
+    );
+    margin: 0;
+    padding-block-end: calc(1em * var(--tail) * var(--lip));
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    color: inherit;
+    font:
+      calc(850 + 50 * var(--lip))
+      calc(var(--poster) * var(--lip) + var(--title) * var(--quiet)) /
+      var(--leading) var(--heading);
+    font-stretch: calc(62% + 16% * var(--quiet));
+    font-variant-numeric: tabular-nums;
+    letter-spacing: calc(-0.014em - 0.004em * var(--quiet));
+    word-spacing: 0.055em;
+    hyphens: none;
+    overflow-wrap: normal;
+    text-wrap: balance;
+  }
+  .ui-poster__line {
+    inline-size: fit-content;
+    margin-inline-start: calc(-0.02em * var(--lip));
+    margin-inline-end: -0.03em;
+  }
+  .ui-poster__text[data-measure] .ui-poster__line {
+    inline-size: max-content;
+    white-space: nowrap;
+  }
+  .ui-poster__lede {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 12px;
+    margin-block-end: 5px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: 800 var(--t-title) / 1 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.02em;
+    word-spacing: 0.08em;
+  }
+  .ui-poster__lede small {
+    font: 750 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .ui-poster__aside {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 0;
+    display: grid;
+    gap: 4px;
+    justify-items: end;
+    text-align: end;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    word-spacing: 0.06em;
+  }
+  .ui-poster[data-drop] .ui-poster__aside {
+    position: static;
+    justify-items: start;
+    margin-block-start: 12px;
+    text-align: start;
+  }
+  @media (min-width: 48em) {
+    .ui-poster {
+      --tall: 0.3;
+    }
+    .ui-poster[data-lines="2"] {
+      --tall: 0.245;
+    }
+    .ui-poster[data-capped] {
+      --tall: calc(var(--cap) * 1.3);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .ui-poster:not([data-capped]) {
+      --tall: 0.36;
+    }
+  }
+}

@@ -1,4 +1,3 @@
-export { Chips, Toggle } from "../chips.js";
 export { Choice, type ChoiceItem, Segmented } from "../choice.js";
 export {
   Checkbox,
@@ -18,9 +17,14 @@ export {
 export {
   InputGroup,
   NumberField,
-  SearchField,
   TextArea,
   TextField,
 } from "../input-fields.js";
-export { Keypad } from "../keypad.js";
-export { type LateMinutes, LatePick } from "../late-pick.js";
+export { Reveal } from "../reveal.js";
+export {
+  SwitchBlock,
+  SwitchBlockValue,
+  type SwitchHalf,
+  SwitchHalves,
+  type SwitchMessage,
+} from "../switch-block.js";

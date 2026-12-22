@@ -14,12 +14,12 @@ const watch = (watcher: () => void) => {
   };
 };
 
-/** Another person or server starts with nothing. Call it before their first page is drawn. */
+/** Another person or server starts with nothing. Call it before their first page is drawn; that
+ * page is mounted anew, so nobody has to be told. */
 export function rememberFor(next: string) {
   if (next === owner) return;
   owner = next;
   kept.clear();
-  changed();
 }
 
 /** State that is still there when the person comes back to a place: the open job, the week, a

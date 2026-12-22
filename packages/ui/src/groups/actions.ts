@@ -3,6 +3,8 @@ export { CopyButton } from "../action-files.js";
 export { Action, Actions } from "../actions-row.js";
 export type { Blockable } from "../blocked.js";
 export { Button, IconButton } from "../buttons.js";
+export { Keypad } from "../keypad.js";
+export { type LateMinutes, LatePick } from "../late-pick.js";
 export {
   type Score,
   ScoreEntry,

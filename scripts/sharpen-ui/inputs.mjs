@@ -197,7 +197,6 @@ export async function check({ page, reduced, tab }) {
   await checkSwitch(page);
   await checkIceTime(page);
   await checkInvites(page);
-  await checkFilters(page);
 }
 
 async function checkSwitch(page) {
@@ -340,38 +339,4 @@ async function checkInvites(page) {
   assert.equal(await formValue(form, "reminders"), "all");
   await submit.press("Enter");
   await form.getByText("Sub invites saved for Forward.").waitFor();
-}
-async function checkFilters(page) {
-  const root = page.locator('fieldset[aria-labelledby="find-subs"]');
-  const search = root.getByRole("searchbox", { name: "Player name" });
-  const box = (name) => root.getByRole("checkbox", { name, exact: true });
-  const available = button(root, "Available only");
-  const empty = root.getByText("No matching subs.", { exact: true });
-  const row = (name) => root.getByText(name, { exact: true });
-  assert(await box("Center").isDisabled());
-  await box("Defense").press("Space");
-  assert.equal(await row("Jo Chen").count(), 0);
-  await box("Wing").click();
-  await row("Jo Chen").waitFor();
-  await row("Alex Park").waitFor();
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await search.fill("Sam");
-  await empty.waitFor();
-  await search.press("Escape");
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert(await box("Wing").isChecked());
-  await box("Wing").click();
-  await box("Defense").click();
-  await search.fill("Ortiz");
-  await row("Sam Ortiz").waitFor();
-  await available.press("Enter");
-  await empty.waitFor();
-  await button(root, "Clear Player name").click();
-  await focused(page, search);
-  assert.equal(await search.inputValue(), "");
-  assert.equal(await row("Sam Ortiz").count(), 0);
-  await available.click();
-  await row("Sam Ortiz").waitFor();
-  await checkLayout(page);
 }

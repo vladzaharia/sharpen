@@ -1,12 +1,10 @@
 import type { Previews } from "../catalog";
-import FindSubs from "../examples/FindSubs";
-import GameFilters from "../examples/GameFilters";
 import IceTime from "../examples/IceTime";
 import InviteSettings from "../examples/InviteSettings";
-import JerseyNumber from "../examples/JerseyNumber";
 import ModuleAccess from "../examples/ModuleAccess";
 import RosterEntry from "../examples/RosterEntry";
 import SubOffer from "../examples/SubOffer";
+import SubRequests from "../examples/SubRequests";
 import type { examples } from "./inputs";
 
 export const previews = {
@@ -15,7 +13,5 @@ export const previews = {
   "ModuleAccess.tsx": ModuleAccess,
   "IceTime.tsx": IceTime,
   "InviteSettings.tsx": InviteSettings,
-  "FindSubs.tsx": FindSubs,
-  "GameFilters.tsx": GameFilters,
-  "JerseyNumber.tsx": JerseyNumber,
+  "SubRequests.tsx": SubRequests,
 } satisfies Previews<typeof examples>;

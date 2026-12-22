@@ -52,6 +52,7 @@ import { PrivateRead } from "./platform-read";
 import { accessLost } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { SignInMethodsSection } from "./sign-in-methods";
+import { useProductTheme } from "./theme";
 import {
   Avatar,
   Badge,
@@ -1040,6 +1041,7 @@ function AccountDetail({ id }: { id: string }) {
 }
 
 export function PlatformApp() {
+  useProductTheme("dashboard", null);
   const path = location.pathname.replace(/\/$/, "");
   const detail = /^\/platform\/servers\/(\d{17,20})$/.exec(path)?.[1];
   const credits = /^\/platform\/servers\/(\d{17,20})\/credits$/.exec(path)?.[1];

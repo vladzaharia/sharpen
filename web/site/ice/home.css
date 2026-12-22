@@ -55,6 +55,10 @@ footer > a {
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* These rows are set for the smaller text. */
+.button {
+  font-size: var(--text-action);
+}
 .app-header .login,
 .app-header .add {
   white-space: nowrap;
