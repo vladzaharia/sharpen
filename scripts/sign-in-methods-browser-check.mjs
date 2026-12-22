@@ -371,6 +371,8 @@ try {
             await page.fill("#sign-in-email", "skater@example.com");
             await page.click(".sign-in-form button[type=submit]");
             await page.waitForSelector("#sign-in-code");
+            // The POST returns a new document. Its field can be visible before access.css loads.
+            await page.waitForLoadState("load");
             await assertLayout(page, "both", `code step, ${where}`);
             await page.screenshot({ path: `${output}/both-code-${width}.png` });
           }
