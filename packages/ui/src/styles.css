@@ -610,72 +610,6 @@
     cursor: not-allowed;
   }
 
-  .ui-flow,
-  .ui-flow > *,
-  .ui-container {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    overflow-wrap: anywhere;
-  }
-  .ui-grid {
-    display: grid;
-  }
-
-  .ui-container {
-    inline-size: 100%;
-    margin-inline: auto;
-  }
-
-  .ui-center {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    place-content: center;
-    justify-items: center;
-    text-align: center;
-  }
-
-  .ui-center[data-overlay] {
-    position: absolute;
-    inset: 0;
-  }
-
-  .ui-ratio {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    position: relative;
-    min-inline-size: 0;
-    inline-size: 100%;
-  }
-
-  .ui-ratio > :is(img, svg, video, canvas, iframe) {
-    display: block;
-    position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
-    object-fit: cover;
-    border-radius: inherit;
-  }
-
-  .ui-ratio[data-fit="contain"] > :is(img, svg, video, canvas) {
-    object-fit: contain;
-  }
-
-  .ui-divider {
-    margin: 0;
-    align-self: stretch;
-    border: 0;
-    border-block-start: 1px solid var(--line);
-    inline-size: 100%;
-  }
-
-  .ui-divider[aria-orientation="vertical"] {
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--line);
-    inline-size: auto;
-    min-block-size: 1em;
-  }
-
   .stack,
   .record-list {
     display: grid;
@@ -686,7 +620,6 @@
   .record-list {
     gap: 0;
   }
-  .ui-inline,
   .actions,
   .spread,
   .inline-form,

@@ -1,17 +1,12 @@
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Popover as BasePopover } from "@base-ui/react/popover";
-import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
-import { ChevronRight } from "lucide-react";
 import {
   type ComponentProps,
-  cloneElement,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
-  useId,
   useRef,
-  useState,
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
 
@@ -137,42 +132,6 @@ export function MenuLink({
   );
 }
 
-export function MenuGroup({
-  label,
-  children,
-  ...props
-}: ComponentProps<"div"> & { label: string }) {
-  return (
-    <BaseMenu.Group {...props}>
-      <BaseMenu.GroupLabel className="row-menu-heading">
-        {label}
-      </BaseMenu.GroupLabel>
-      {children}
-    </BaseMenu.Group>
-  );
-}
-
-export function Submenu({
-  label,
-  disabled,
-  ...popup
-}: Placement & { label: string; disabled?: boolean }) {
-  const anchor = useRef<HTMLElement>(null);
-  return (
-    <BaseMenu.SubmenuRoot>
-      <BaseMenu.SubmenuTrigger
-        className="row-menu-item"
-        ref={anchor}
-        disabled={disabled}
-      >
-        {label}
-        <ChevronRight size={16} aria-hidden />
-      </BaseMenu.SubmenuTrigger>
-      <MenuPopup {...popup} anchor={anchor} label={label} />
-    </BaseMenu.SubmenuRoot>
-  );
-}
-
 /** Use an external anchor for an invitation beside an existing action. No
  * second trigger is attached, so the action still owns its keyboard events. */
 export function Popover({
@@ -256,46 +215,5 @@ export function Popover({
         </BasePopover.Positioner>
       </BasePopover.Portal>
     </BasePopover.Root>
-  );
-}
-
-export function Tooltip({
-  trigger,
-  side = "top",
-  align,
-  className = "",
-  ref,
-  children,
-}: Placement & { trigger: ReactElement<{ "aria-describedby"?: string }> }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const describedBy = trigger.props["aria-describedby"];
-  return (
-    <BaseTooltip.Root onOpenChange={setOpen}>
-      <BaseTooltip.Trigger
-        render={cloneElement(trigger, {
-          "aria-describedby": open
-            ? [describedBy, id].filter(Boolean).join(" ")
-            : describedBy,
-        })}
-      />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner
-          {...position}
-          className="popup-positioner"
-          side={side}
-          align={align}
-        >
-          <BaseTooltip.Popup
-            role="tooltip"
-            id={id}
-            className={`tooltip ${className}`}
-            ref={ref}
-          >
-            {children}
-          </BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
-    </BaseTooltip.Root>
   );
 }

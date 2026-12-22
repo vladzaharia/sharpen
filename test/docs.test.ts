@@ -501,9 +501,9 @@ describe("the guides under /docs", () => {
     for (const [group, name] of [
       ["inputs", "SelectField"],
       ["navigation", "ConfirmDialog"],
-      ["display", "Stack"],
-      ["dates", "Calendar"],
-      ["dates", "Agenda"],
+      ["display", "RowList"],
+      ["dates", "DateField"],
+      ["dates", "DateTimeField"],
       ["hockey", "JerseyDisc"],
     ] as const) {
       const path = `${guide}/${group}`;
@@ -515,7 +515,7 @@ describe("the guides under /docs", () => {
       expect(docs.files["/docs/llms.txt"]).toContain(link);
     }
     for (const [group, name] of [
-      ["navigation", "LayerProps"],
+      ["dates", "LocalDateTime"],
       ["display", "palette"],
       ["display", "useChangeMotion"],
     ] as const) {

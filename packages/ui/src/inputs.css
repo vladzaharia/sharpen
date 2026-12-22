@@ -32,12 +32,6 @@
     overflow-wrap: anywhere;
     color: var(--muted);
   }
-  .ui-slider .ui-addon {
-    min-inline-size: min(4ch, 40%);
-    justify-content: flex-end;
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-  }
   .ui-addon:has(> .button) {
     flex: none;
     color: var(--ink);
@@ -52,21 +46,6 @@
     inline-size: 100%;
     block-size: 100%;
     opacity: 0;
-  }
-  :is(.ui-search, .ui-combo) .ui-input-row {
-    position: relative;
-  }
-  :is(.ui-search, .ui-combo) .ui-addon:last-child {
-    position: absolute;
-    inset-inline-end: 0;
-  }
-  :is(.ui-search, .ui-combo) .ui-addon .button {
-    min-block-size: var(--control-height);
-    outline-offset: -4px;
-  }
-  :is(.ui-search, .ui-combo) .ui-input-row > input {
-    padding-inline-end: var(--control-height);
-    cursor: text;
   }
   .inline-form > .ui-search {
     flex-basis: 9rem;
@@ -85,29 +64,11 @@
     margin: 0;
     appearance: none;
   }
-  .ui-combo-popup {
-    inline-size: min(var(--anchor-width), var(--available-width));
-  }
-  .ui-combo-empty:not(:empty) {
-    padding: 10px;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
   .ui-number .ui-input-row > input {
     appearance: textfield;
     text-align: center;
     padding-inline: var(--space-xs);
     font-variant-numeric: tabular-nums;
-  }
-  .ui-slider .ui-input-row > input {
-    padding: 0;
-    border: none;
-    background: transparent;
-    accent-color: var(--accent);
-    cursor: pointer;
-  }
-  :is(.ui-combo, .ui-search, .ui-slider) .ui-input-row > input:disabled {
-    cursor: not-allowed;
   }
 
   .ui-binary {
@@ -134,9 +95,6 @@
   .ui-binary--switch > label {
     grid-area: 1 / 1;
     padding-inline: 0 var(--control-gap);
-  }
-  .ui-toggles > .ui-toggle {
-    padding-inline: var(--space-sm);
   }
   .ui-choice {
     display: flex;

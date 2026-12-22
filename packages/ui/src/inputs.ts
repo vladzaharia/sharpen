@@ -7,7 +7,6 @@ export {
   Segmented,
   Switch,
 } from "./choices.js";
-export { Combobox } from "./combobox.js";
 export {
   Field,
   Form,
@@ -19,8 +18,7 @@ export {
   InputGroup,
   NumberField,
   SearchField,
-  Slider,
   TextArea,
   TextField,
 } from "./input-fields.js";
-export { Toggle, ToggleGroup } from "./toggles.js";
+export { Toggle } from "./toggles.js";

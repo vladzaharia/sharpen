@@ -1,29 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Children, type ComponentProps, type ReactNode } from "react";
-
-export function Breadcrumbs({
-  label = "Breadcrumbs",
-  current,
-  children,
-  className = "",
-  ...props
-}: ComponentProps<"nav"> & { current: ReactNode; label?: string }) {
-  return (
-    <nav {...props} aria-label={label} className={`breadcrumbs ${className}`}>
-      <ol>
-        {Children.map(children, (link) =>
-          link == null ? null : (
-            <li>
-              {link}
-              <ChevronRight size={16} aria-hidden />
-            </li>
-          ),
-        )}
-        <li aria-current="page">{current}</li>
-      </ol>
-    </nav>
-  );
-}
+import type { ComponentProps, ReactNode } from "react";
 
 type PageTarget =
   | { href: (page: number) => string; onPageChange?: never }
