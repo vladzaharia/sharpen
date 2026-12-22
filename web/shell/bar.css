@@ -1,5 +1,13 @@
 @layer shell {
   .shell-bar {
+    /* Black in every theme, so it has its own inks. */
+    --ground: #000000;
+    --raised: #1f2427;
+    --snow: #f3f7f8;
+    --frost: #b9c3c9;
+    --line-strong: #7c8a93;
+    --accent: var(--theme-paint, #c9fa3d);
+    --hone-accent: #12e8ca;
     --focus: var(--accent);
 
     position: fixed;
