@@ -310,7 +310,10 @@ async function teamShortcuts(browser, origin, output) {
   );
   await panel.getByRole("link", { name: "Settings", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
-  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  const settingsSheet = page.getByRole("dialog", { name: "Settings" });
+  await settingsSheet.waitFor();
+  await page.keyboard.press("Escape");
+  await settingsSheet.waitFor({ state: "hidden" });
   await openAccount(page);
   const theme = panel.getByRole("button", { name: "Theme picker" });
   await theme.click();

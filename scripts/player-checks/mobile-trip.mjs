@@ -5,12 +5,14 @@ import { publicUrl } from "../../src/hosts.ts";
 import { toPlace } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
-  accountControls,
   button,
   command,
   digest,
   installPhone,
+  linkControls,
   phoneAgenda,
+  phoneFeatures,
+  signInControls,
   userAgent,
   watchTripRendering,
 } from "../mobile-browser-fixture.mjs";
@@ -91,7 +93,9 @@ function sample() {
   return agenda;
 }
 
-const sheet = (page) => page.getByRole("dialog");
+/** A dialog over the settings sheet, which is one itself. */
+const sheet = (page) =>
+  page.getByRole("dialog").filter({ hasNot: page.locator(".stride-settings") });
 /** The calendar has read its days. */
 const days = (page) => page.getByRole("region", { name: "Days" }).waitFor();
 async function time(page, label, value) {
@@ -1003,6 +1007,26 @@ async function calendarSearch(options) {
   }
 }
 
+/** What the phone and the account offer, each in its view of the settings sheet. */
+async function playerControls(page, shot) {
+  await phoneFeatures(page, shot);
+  const origin = new URL(page.url()).origin;
+  const external = async (name, path) =>
+    assert.equal(
+      await page
+        .getByRole("link", { name, exact: true })
+        .evaluate((node) => node.href),
+      new URL(publicUrl(path, origin), origin).href,
+    );
+  await button(page, "Settings").click();
+  await external("Report", "/signin?report=abuse");
+  await button(page, "Blocked people").waitFor();
+  await page.getByRole("link", { name: "Sign-in and account" }).click();
+  await external("Delete account", "/signin?delete=account");
+  await signInControls(page, shot);
+  await linkControls(page, shot);
+}
+
 export default async function run(options) {
   await calendarSearch(options);
   for (const [width, platform] of [
@@ -1016,13 +1040,17 @@ export default async function run(options) {
       assert.equal(await button(t.page, "Phone").count(), 0);
       if (platform) await gameDay(t);
       await toPlace(t.page, "All settings");
+      await t.page.getByRole("link", { name: "Trips and alarms" }).click();
       await button(t.page, "Travel times").waitFor();
       await snap(t, platform ? "settings" : "web-settings");
-      if (platform) await accountControls(t.page, (name) => snap(t, name));
+      if (platform) await playerControls(t.page, (name) => snap(t, name));
       if (!platform) {
         assert.equal(await button(t.page, "Phone features").count(), 0);
+        const trips = t.page.url();
+        await t.page.goto(`${trips.split("tab=trips")[0]}tab=account`);
         await button(t.page, "Add email").waitFor();
         await button(t.page, "Link Google").waitFor();
+        await t.page.goto(trips);
         await openSetting(t.page, "Travel times");
         await button(sheet(t.page), "Save times").waitFor();
         assert.equal(t.state.tripReads ?? 0, 0);

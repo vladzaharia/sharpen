@@ -129,6 +129,29 @@ export async function accountControls(page, shot) {
   }
   await signInControls(page, shot);
   await linkControls(page, shot);
+  await phoneFeatures(page, shot);
+  const blocks = `${origin}/api/people/blocks**`;
+  const api = (route) =>
+    route.fulfill({
+      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
+    });
+  await page.route(blocks, api);
+  try {
+    await button(page, "Blocked people").click();
+    const list = page.getByRole("dialog", { name: "Blocked people" });
+    await button(list, "Unblock Sam").click();
+    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
+    await page.keyboard.press("Escape");
+    await button(list, "Unblock Sam").waitFor();
+    await button(list, "Close").click();
+    await list.waitFor({ state: "hidden" });
+  } finally {
+    await page.unroute(blocks, api);
+  }
+}
+
+/** The sheet of what this phone offers the app: search, and widgets on Android. */
+export async function phoneFeatures(page, shot) {
   await button(page, "Phone features").click();
   const features = page.getByRole("dialog", { name: "Phone features" });
   const search = features.getByRole("switch", {
@@ -220,24 +243,6 @@ export async function accountControls(page, shot) {
   await shot("phone-features");
   await page.keyboard.press("Escape");
   await features.waitFor({ state: "hidden" });
-  const blocks = `${origin}/api/people/blocks**`;
-  const api = (route) =>
-    route.fulfill({
-      json: { players: [], blocked: [{ id: "block-1", name: "Sam", at: 1 }] },
-    });
-  await page.route(blocks, api);
-  try {
-    await button(page, "Blocked people").click();
-    const list = page.getByRole("dialog", { name: "Blocked people" });
-    await button(list, "Unblock Sam").click();
-    await page.getByRole("dialog", { name: "Unblock Sam?" }).waitFor();
-    await page.keyboard.press("Escape");
-    await button(list, "Unblock Sam").waitFor();
-    await button(list, "Close").click();
-    await list.waitFor({ state: "hidden" });
-  } finally {
-    await page.unroute(blocks, api);
-  }
 }
 
 export async function assertPickerInsets(dialog) {
@@ -373,7 +378,7 @@ async function iconControls(page, trigger, shot) {
 const address = "player.with.a.long.address@example.com";
 const linkTicket = "B".repeat(43);
 
-async function linkControls(page, shot) {
+export async function linkControls(page, shot) {
   // Only the visible, trusted tap may leave Settings. An automatic click
   // has no user activation in either native shell.
   const here = new URL(page.url());
@@ -448,7 +453,7 @@ async function linkControls(page, shot) {
   await page.unroute(links, intercept);
 }
 
-async function signInControls(page, shot) {
+export async function signInControls(page, shot) {
   await page.getByRole("heading", { name: "Sign-in methods" }).waitFor();
   const add = button(page, "Add email");
   const size = page.viewportSize();

@@ -1,11 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
 import { ArrowLeft, Car, Coins, Flag, KeyRound } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useCallback, useState } from "react";
 import { Failure, ListRow, RowList } from "../../../packages/ui/src";
 import { REPORT_ABUSE } from "../../../src/core/app-head";
 import { moduleOn } from "../../../src/core/module-registry";
-import { ApiError, embedded } from "../../client";
+import { ApiError, appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
 import { playerPaths } from "../../routes";
 import { needsSignal } from "../../shell/account/phone";
@@ -69,7 +74,7 @@ function More({ me }: { me?: Read<PlayerMe> }) {
       <ListRow
         name="Report"
         lead={<Flag size={21} aria-hidden />}
-        open={<a href={REPORT_ABUSE} />}
+        open={<a href={appHref(REPORT_ABUSE)} />}
       />
       {!embedded && (
         <ListRow
@@ -122,6 +127,7 @@ export function SettingsPage() {
   const scope = useWorkspace();
   const { guild } = scope;
   const navigate = useNavigate();
+  const router = useRouter();
   const search = useSearch({ strict: false });
   const phone = usePhone();
   const teamOn = moduleOn(scope, "team");
@@ -207,12 +213,15 @@ export function SettingsPage() {
         paint="steel"
         className="stride-settings__sheet"
         unsaved={unsaved && !shown}
+        // Back, Escape and Close lead where the person came from.
         onClose={() =>
-          void navigate({
-            to: playerPaths.home,
-            search: playerSearch(guild),
-            replace: true,
-          })
+          router.history.canGoBack()
+            ? router.history.back()
+            : void navigate({
+                to: playerPaths.home,
+                search: playerSearch(guild),
+                replace: true,
+              })
         }
       >
         <link rel="stylesheet" href={styles} precedence="player" />
