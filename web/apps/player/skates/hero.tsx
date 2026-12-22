@@ -6,12 +6,12 @@ import { dayNumber, monthName, plural } from "../shared";
 import { FLAT, hollowWords, sense } from "./blade";
 import type { BladeView } from "./blade-stage";
 import { useSkates } from "./context";
-import { cycleOf, dueWords, steelOf } from "./cycle";
+import { dueWords, steelOf, usedOf } from "./cycle";
 import { Blade } from "./steel";
 
 /** The pair in the holder: which one, and when it was cut. */
 function Holder({ cut }: { cut: string }) {
-  const { log, pairId, hold, open, deck } = useSkates();
+  const { data, log, pairId, hold, open, deck } = useSkates();
   const pairs = log.log?.pairs ?? [];
   const pair = pairs.find(({ id }) => id === pairId);
   const still = deck.is !== "home" || !pairs.length;
@@ -36,7 +36,7 @@ function Holder({ cut }: { cut: string }) {
           }
         >
           {pairs.map((one) => {
-            const used = log.log ? cycleOf(log.log, one.id).skates.length : 0;
+            const used = log.log ? usedOf(log.log, one.id, data).length : 0;
             return (
               <MenuItem key={one.id} onClick={() => hold(one.id)}>
                 <span className="stride-skates-rest__pick">
@@ -86,7 +86,7 @@ export function Hero({ asking }: { asking: string }) {
     useSkates();
   const { refusal, sessions } = useSkates();
   const pair = log.log?.pairs.find(({ id }) => id === pairId);
-  const used = log.log && pair ? cycleOf(log.log, pair.id).skates.length : null;
+  const used = log.log && pair ? usedOf(log.log, pair.id, data).length : null;
   const label = (id: string | null) =>
     HOLLOW_CATALOG.find((hollow) => hollow.id === id)?.label;
   const cut = steelOf(log.log, pairId, data);
@@ -137,7 +137,13 @@ export function Hero({ asking }: { asking: string }) {
   } else if (noPair && !steel.hollow) {
     mode = "is-empty";
     blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
-    ice = { say: sessions.length ? "No pair in the log" : "No sessions open" };
+    ice = {
+      say: sessions.length
+        ? "No pair in the log"
+        : available.length
+          ? "No sessions open"
+          : "No hollows available",
+    };
   } else if (pair && used !== null)
     ice = {
       say: dueWords(used, pair.interval),

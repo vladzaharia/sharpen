@@ -210,7 +210,10 @@ function Ready({
                   serverClock={person.serverClock}
                 />
               )}
-              <LastGames games={games} />
+              <LastGames
+                games={games}
+                clubs={!team && clubs.length > 1 ? clubs : []}
+              />
               {block}
             </>
           ) : undefined)
@@ -323,7 +326,14 @@ function usePersonPlace(personId: string) {
   };
 }
 
-function LastGames({ games }: { games: SeasonGame[] }) {
+function LastGames({
+  games,
+  clubs,
+}: {
+  games: SeasonGame[];
+  /** Named on each game when they are over several teams. */
+  clubs: { id: string; name: string }[];
+}) {
   if (!games.length) return null;
   return (
     <Group name="Last games">
@@ -339,7 +349,12 @@ function LastGames({ games }: { games: SeasonGame[] }) {
                 </GameDetailsLink>
               }
               name={game.opponent.name}
-              meta={dateShort(game.startsAt, game.zone)}
+              meta={[
+                dateShort(game.startsAt, game.zone),
+                clubs.find(({ id }) => id === game.teamId)?.name,
+              ]
+                .filter(Boolean)
+                .join(", ")}
               fact={lineWords(game)}
             />
           ))}

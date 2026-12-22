@@ -263,7 +263,9 @@ export function HomeDeck() {
         <Climb>
           {later?.opensAt
             ? `More slots ${weekday(later.opensAt, zone)} ${clock(later.opensAt, zone)}`
-            : "No sessions open"}
+            : skates.available.length
+              ? "No sessions open"
+              : "No hollows available"}
         </Climb>
       )}
       {log.log && (

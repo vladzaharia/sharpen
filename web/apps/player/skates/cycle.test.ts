@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { SharpeningHistoryRow } from "../api";
 import type { SkateLog } from "../skate-log";
-import { cycleOf, dueWords, keyLap, laps, steelOf } from "./cycle";
+import { cycleOf, dueWords, keyLap, laps, steelOf, usedOf } from "./cycle";
 
 const row = (sessionId: string, at: number, hollow: string) =>
   ({
@@ -38,6 +38,22 @@ describe("a pair of skates", () => {
     const { cut, skates } = cycleOf(log, "a");
     expect(cut?.id).toBe("2");
     expect(skates.map(({ id }) => id)).toEqual(["4", "3"]);
+  });
+
+  test("counts only what was skated after an unlinked sharpening", () => {
+    const one: SkateLog = {
+      pairs: [{ id: "a", name: "Game skates", interval: 4 }],
+      entries: [
+        { id: "1", pairId: "a", at: 300, kind: "outing" },
+        { id: "2", pairId: "a", at: 500, kind: "outing" },
+      ],
+    };
+    expect(usedOf(one, "a", data).map(({ id }) => id)).toEqual(["2"]);
+  });
+
+  test("never takes the preference for the steel", () => {
+    const only = { history: [], saved: data.current, current: null };
+    expect(steelOf(null, undefined, only).hollow).toBeNull();
   });
 
   test("takes its hollow from its own linked cut", () => {

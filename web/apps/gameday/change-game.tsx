@@ -78,6 +78,7 @@ function GameForm({
   return (
     <EntrySheet
       title="Change"
+      unsaved={JSON.stringify(now) !== JSON.stringify(before)}
       form={id}
       action="Save"
       refusal={atTime ? null : op.error?.message}

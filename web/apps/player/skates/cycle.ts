@@ -40,10 +40,21 @@ export function steelOf(
   if ((log?.pairs.length ?? 0) > 1)
     return { hollow: null, cutAt: null, never: !last };
   return {
-    hollow: data.current?.label ?? data.saved?.label ?? null,
+    hollow: data.current?.label ?? null,
     cutAt: last?.at ?? null,
     never: !last,
   };
+}
+
+/** The skates that wear the steel: with one pair, a sharpening at the shop starts them afresh
+    before it is linked. */
+export function usedOf(
+  log: SkateLog,
+  pairId: string,
+  data: Cuts,
+): SkateEntry[] {
+  const { cutAt } = steelOf(log, pairId, data);
+  return cycleOf(log, pairId).skates.filter(({ at }) => at > (cutAt ?? 0));
 }
 
 /** How long the cut lasts still. */

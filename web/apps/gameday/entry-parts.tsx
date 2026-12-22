@@ -16,6 +16,7 @@ export function EntrySheet({
   busy,
   disabled,
   fact,
+  unsaved,
   onClose,
   children,
 }: {
@@ -28,6 +29,8 @@ export function EntrySheet({
   busy: boolean;
   disabled?: boolean;
   fact?: string;
+  /** Whether closing would lose something: not every control is a typed field. */
+  unsaved: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -36,6 +39,7 @@ export function EntrySheet({
       title={title}
       fact={fact}
       busy={busy}
+      unsaved={unsaved}
       onClose={onClose}
       className={`rally-entry${refusal ? " rally-entry--refused" : ""}`}
       footer={

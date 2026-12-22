@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Badge, Button, Group } from "../../../../packages/ui/src";
 import { paintProps } from "../../../../packages/ui/src/paint";
 import { passes, WALK_IN } from "../../../../src/copy";
+import { usePlayerIdentity } from "../app";
 import { GameDetailsLink } from "../game-link";
 import { useNeedsSignal } from "../next/signal";
 import { dayInWords } from "../next/words";
@@ -10,7 +11,7 @@ import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { bookable, nextOpening, sessionName, useSkates } from "./context";
-import { cycleOf, steelOf } from "./cycle";
+import { steelOf, usedOf } from "./cycle";
 import { Day } from "./marks";
 import { requestable } from "./request";
 import { SessionMark, sessionStatus } from "./reserve";
@@ -72,6 +73,7 @@ function AlsoBooked() {
 function Sessions() {
   const { data, sessions, now, zone, go, available } = useSkates();
   const noSignal = useNeedsSignal("Reserving needs a signal");
+  const several = (usePlayerIdentity().data?.teams.length ?? 0) > 1;
   if (!sessions.length) return null;
   return (
     <Group name="Sessions">
@@ -83,7 +85,10 @@ function Sessions() {
             <>
               <b>{name}</b>
               <small>
-                {free && `${clock(session.startsAt, zone)}, `}
+                {several &&
+                  session.game?.opponent &&
+                  `${session.game.teamName}, `}
+                {`${clock(session.startsAt, zone)}, `}
                 {sessionStatus(session, now, zone)}
               </small>
             </>
@@ -147,7 +152,7 @@ function Pairs() {
       )}
       <ul className="stride-skates-rest__rows">
         {own.pairs.map((pair) => {
-          const { skates } = cycleOf(own, pair.id);
+          const skates = usedOf(own, pair.id, data);
           const steel = steelOf(own, pair.id, data);
           const used = skates.length;
           return (
