@@ -88,6 +88,12 @@ describe("requests", () => {
     expect(searched(one, rings[0], "on offer")).toBe(true);
     expect(searched(one, rings[1], "on offer")).toBe(false);
   });
+  test("search finds a hollow typed with the mark the pages write", () => {
+    const one = ask("Moe", "on", 1);
+    const cut = ring("on", { label: '3/8"' });
+    for (const typed of ['3/8"', "3/8″"])
+      expect(searched(one, cut, typed)).toBe(true);
+  });
   test("an empty ring cannot be booked", () => {
     expect(available(ring("a", { cycles_used: 320 }))).toBe(false);
     expect(available(undefined)).toBe(false);

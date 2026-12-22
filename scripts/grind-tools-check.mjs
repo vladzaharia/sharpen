@@ -92,6 +92,8 @@ export async function checkGrindTools(browser, origin, fixture) {
           panels: [],
           csrf: dashboard.csrf,
         });
+      case "/api/sharpening-counts":
+        return respond({ toGo: null, requests: dashboard.requests.length });
       case "/api/dashboard":
         dashboardReads++;
         return respond(
@@ -476,7 +478,6 @@ export async function checkGrindTools(browser, origin, fixture) {
       dashboard,
       url,
       by,
-      field,
       writes,
       action(handler) {
         onAction = handler;

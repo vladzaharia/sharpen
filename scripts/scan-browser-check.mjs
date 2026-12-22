@@ -778,6 +778,8 @@ try {
     changed.getByRole("button", { name: /^Confirm \d+ passes$/ }).click(),
   ]);
   assert.equal(writes[0].hollowChangeConfirmed, true);
+  // The question takes its history entry with it; a page read before that is cut off.
+  await changed.waitFor({ state: "hidden" });
 
   // A walk-in is the open pair once added, however slowly the roster answers.
   reset();

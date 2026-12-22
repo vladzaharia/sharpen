@@ -79,8 +79,9 @@ export function wishes(rings: Ring[], requests: HollowRequest[]): Wish[] {
     );
 }
 
+/** The inch mark goes first: NFKC would split it into two primes. */
 const plain = (text: string) =>
-  text.normalize("NFKC").toLocaleLowerCase().replaceAll("″", '"').trim();
+  text.replaceAll("″", '"').normalize("NFKC").toLocaleLowerCase().trim();
 
 export function searched(
   request: HollowRequest,
