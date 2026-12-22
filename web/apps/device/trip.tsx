@@ -1,0 +1,323 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import { CalendarDays, Compass } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import {
+  Actions,
+  Block,
+  Foot,
+  Notice,
+  Poster,
+  RowList,
+  Stack,
+  toast,
+} from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import type { Paint } from "../../../packages/ui/src/paint";
+import type { Plan } from "../../../src/mobile/model";
+import { driveKey, type Preferences } from "../../../src/mobile/planner";
+import { playerPaths } from "../../routes";
+import { useSessionClock } from "../../session-clock";
+import { DetailsPlace, Place } from "../../shell/place";
+import { Task, Touches } from "../../shell/side";
+import { Failure, Pending } from "../../ui";
+import { usePageDefaults, usePageDetail } from "../../use-page-search";
+import { useWorkspace } from "../../workspace";
+import { FindIce } from "../player/next/clear";
+import { ACTION, inAction } from "../player/next/parts";
+import { ROW } from "../player/rows";
+import { playerSearch } from "../player/shared";
+import { failureText } from "./bridge";
+import type { Phone } from "./context";
+import deviceStyles from "./device.css?url";
+import { Drive } from "./drive";
+import { PreferenceSheet, useCommand } from "./phone";
+import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
+import { Road } from "./road";
+import roadStyles from "./road.css?url";
+import { nightOf } from "./road-map";
+import styles from "./trip.css?url";
+import { TripRow } from "./trip-list";
+import { WithPhone } from "./trip-night";
+import { TripStage } from "./trip-stage";
+
+/** The way to the ice and back: the trip that the address names, or the next one. */
+export default function TripPage({ phone }: { phone: Phone }) {
+  const { snapshot, agenda, settings, status } = phone;
+  const { trip: chosen } = useSearch({ strict: false });
+  const { serverClock } = useWorkspace();
+  const detail = usePageDetail("preference", ["trip"]);
+  const page = detail.value?.split(".")[1];
+  const command = useCommand(phone);
+  const { pending, problem, setProblem } = command;
+  const options = useMemo(
+    () =>
+      snapshot
+        ? upcoming(snapshot, !phone.native || phone.supports("gameDay"))
+        : [],
+    [snapshot, phone],
+  );
+  const plan = chosen
+    ? options.find(({ id }) => id === chosen)
+    : firstTrip(options);
+  const now =
+    useSessionClock(
+      options.map(({ start }) => ({ startsAt: start / 1000 })),
+      agenda?.zone,
+      serverClock,
+    ) * 1000;
+  usePageDefaults({
+    trip: snapshot && agenda && !phone.failed ? plan?.id : undefined,
+  });
+  const back = () => {
+    setProblem("");
+    detail.back("trips");
+  };
+  const choose = (id: string) => {
+    setProblem("");
+    detail.open("trips", { trip: id });
+  };
+  const [worn, setWorn] = useState<Paint>("accent");
+  if (phone.unavailable)
+    return (
+      <Shut>
+        <Poster lines={["No trips here"]} />
+        <Notice tone="warning">{phone.unavailable}</Notice>
+      </Shut>
+    );
+  if (!snapshot || !agenda)
+    return (
+      <Shut>
+        {phone.loading ? (
+          <Pending page />
+        ) : (
+          <Failure
+            error={new Error("Couldn’t refresh trips.")}
+            retry={phone.refresh}
+          />
+        )}
+      </Shut>
+    );
+  const blocked =
+    !!pending ||
+    phone.failed ||
+    (phone.native && phone.checkedAt !== snapshot.at);
+  const save = (value: Preferences) => {
+    if (!phone.save(value)) return setProblem("Couldn’t save on this device.");
+    back();
+    toast(
+      plan && savedDrive(value, plan)
+        ? "Drive time saved for this trip."
+        : "Usual drive time restored.",
+      "neutral",
+    );
+  };
+  const failed = phone.failed
+    ? "Couldn’t refresh trips."
+    : status && !status.ok && !problem
+      ? failureText(status.error) || "Couldn’t refresh plans."
+      : snapshot.incomplete?.length
+        ? "Some plans couldn’t be refreshed."
+        : undefined;
+  const trouble = (failed || problem) && (
+    <div className="device-trip__trouble">
+      {failed && (
+        <Notice tone="warning">
+          {failed}{" "}
+          <button
+            type="button"
+            className={buttonClass({ variant: "quiet" })}
+            disabled={phone.refreshing}
+            onClick={phone.refresh}
+          >
+            Try again
+          </button>
+        </Notice>
+      )}
+      {problem && page !== "drive" && <Notice tone="error">{problem}</Notice>}
+    </div>
+  );
+  const withPhone = (
+    <WithPhone
+      now={now}
+      phone={phone}
+      agenda={agenda}
+      snapshot={snapshot}
+      command={command}
+      blocked={blocked}
+      times={() => detail.open("trips.times")}
+    />
+  );
+  return (
+    <Place
+      bare
+      id="trip"
+      title="Trip"
+      paint={plan ? worn : options.length ? "steel" : "accent"}
+    >
+      <link rel="stylesheet" href={roadStyles} precedence="trip" />
+      <link rel="stylesheet" href={styles} precedence="trip" />
+      {plan ? (
+        <TripStage
+          key={plan.id}
+          plan={plan}
+          options={options}
+          agenda={agenda}
+          snapshot={snapshot}
+          phone={phone}
+          command={command}
+          blocked={blocked}
+          trouble={trouble}
+          wear={setWorn}
+          open={(to) => {
+            setProblem("");
+            detail.open(`trips.${to}`);
+          }}
+          choose={choose}
+        />
+      ) : options.length ? (
+        <>
+          <Alone paint="steel" name="Trip">
+            <Poster lede="That plan changed" lines={["Choose another"]} />
+            {trouble}
+            <div className="device-trip__choices">
+              <RowList label="Trips" cells={ROW}>
+                {options.map((other) => (
+                  <TripRow
+                    key={other.id}
+                    plan={other}
+                    now={now}
+                    choose={choose}
+                  />
+                ))}
+              </RowList>
+            </div>
+            <Foot>
+              <Actions>
+                <Calendar />
+                <DetailsPlace />
+              </Actions>
+            </Foot>
+          </Alone>
+          <Touches of="trip" title="Trips">
+            {withPhone}
+          </Touches>
+        </>
+      ) : (
+        <>
+          <Alone paint="accent" name="Tonight">
+            <Poster lines={["Night off"]} cap={0.3} />
+            <QuietRoad now={now} />
+            {trouble}
+            <Foot>
+              <FindIce main sign={<Compass aria-hidden />} />
+              <Actions>
+                <Calendar />
+                <DetailsPlace />
+              </Actions>
+            </Foot>
+          </Alone>
+          <Touches of="trip" title="Trips">
+            {withPhone}
+          </Touches>
+        </>
+      )}
+      {page === "list" && (
+        <Task title="Trips" onClose={back}>
+          <RowList label="Trips" cells={ROW}>
+            {options.map((other) => (
+              <TripRow key={other.id} plan={other} now={now} choose={choose} />
+            ))}
+          </RowList>
+        </Task>
+      )}
+      {page === "drive" && plan && canEstimate(plan, now) && (
+        <Task title="Drive time" onClose={back} busy={!!pending}>
+          <link rel="stylesheet" href={deviceStyles} precedence="trip" />
+          <div className="device-trip-drive">
+            <Drive
+              key={driveKey(plan) + JSON.stringify(savedDrive(settings, plan))}
+              plan={plan}
+              agenda={agenda}
+              phone={phone}
+              blocked={blocked}
+              save={save}
+              command={command}
+            />
+            {problem && <Notice tone="error">{problem}</Notice>}
+          </div>
+        </Task>
+      )}
+      {page === "times" && (
+        <PreferenceSheet page="trips" phone={phone} close={back} />
+      )}
+    </Place>
+  );
+}
+
+/** Before there is a trip to show. */
+function Shut({ children }: { children: ReactNode }) {
+  return (
+    <Place bare id="trip" title="Trip" paint="steel">
+      <link rel="stylesheet" href={roadStyles} precedence="trip" />
+      <link rel="stylesheet" href={styles} precedence="trip" />
+      <Alone paint="steel" name="Trip">
+        {children}
+      </Alone>
+    </Place>
+  );
+}
+function Alone({
+  paint,
+  name,
+  children,
+}: {
+  paint: Paint;
+  name: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="shell-next__jobs">
+      <Stack label="Trip" open="trip" onOpen={() => {}}>
+        {[
+          <Block key="trip" id="trip" paint={paint} shut={{ name }}>
+            {children}
+          </Block>,
+        ]}
+      </Stack>
+    </div>
+  );
+}
+function Calendar() {
+  const { guild } = useWorkspace();
+  return (
+    <Link
+      className={ACTION}
+      to={playerPaths.schedule}
+      search={playerSearch(guild)}
+    >
+      {inAction(<CalendarDays aria-hidden />, "Calendar")}
+    </Link>
+  );
+}
+const nobody = () => "";
+/** The road on a night without a trip: nobody drives, no hour is named. */
+function QuietRoad({ now }: { now: number }) {
+  const minute = 60_000;
+  // The scene is drawn once: the hour of opening the page.
+  const [night] = useState(() =>
+    nightOf(
+      {
+        leave: now,
+        arrive: now + 30 * minute,
+        start: now + 60 * minute,
+        end: now + 120 * minute,
+      } as Plan,
+      5,
+    ),
+  );
+  return (
+    <div className="device-trip" data-part="none">
+      <Road night={night} at={12} empty say={nobody} seek={nobody} />
+    </div>
+  );
+}

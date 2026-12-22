@@ -18,7 +18,9 @@ import {
 import {
   type ComponentProps,
   createContext,
+  lazy,
   type ReactElement,
+  Suspense,
   useContext,
   useMemo,
   useState,
@@ -37,8 +39,10 @@ import { playerPaths } from "../../routes";
 import { serverNowMs } from "../../server-clock";
 import { AppMark } from "../../shell/header";
 import { useTourPlan } from "../../tour/context";
+import { Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { installed } from "../device/bridge";
+import { usePhone } from "../device/phone-state";
 import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
 import { HoneStyles } from "../hone/styles";
 import type { GameBack } from "../shell";
@@ -59,6 +63,8 @@ import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
 import { opponentTeam, relativeDay } from "./shared";
+
+const TripPage = lazy(() => import("../device/trip"));
 
 // The header and the player’s spot belong to the same registration. A row
 // mounting after a failed read must not start that read again.
@@ -144,6 +150,9 @@ export function StrideFrame() {
     [me, teamOn, identity.error, saved.data],
   );
   const current = useSearch({ strict: false });
+  // The trip has a page of its own under the address that phones and tests know.
+  const phone = usePhone();
+  const onTrip = /^trips(\.|$)/.test(current.preference ?? "");
   const page = useRouterState({
     select: ({ matches }) =>
       matches.at(-1)?.fullPath.replace(/\/$/, "") as string | undefined,
@@ -364,7 +373,13 @@ export function StrideFrame() {
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
           <AnswersContext.Provider value={answers}>
-            <Outlet />
+            {onTrip && phone ? (
+              <Suspense fallback={<Pending page />}>
+                <TripPage phone={phone} />
+              </Suspense>
+            ) : (
+              <Outlet />
+            )}
           </AnswersContext.Provider>
         </PlayerIdentity.Provider>
       </PageTells>
