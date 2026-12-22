@@ -160,7 +160,8 @@ export function createOffline(dependencies: Dependencies) {
       deadline = undefined;
     };
     work.then(answered, answered);
-    return Promise.race([work, (deadline ??= patience())]);
+    deadline ??= patience();
+    return Promise.race([work, deadline]);
   };
   /** Set once the database has answered this page: until then no answer of the server waits for it. */
   let working = false;
