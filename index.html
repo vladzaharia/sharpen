@@ -20,11 +20,31 @@
     <link rel="stylesheet" href="/web/brand/css/core.css">
     <link rel="stylesheet" href="/web/brand/css/data.css">
     <link rel="stylesheet" href="/web/styles.css">
+    <link rel="stylesheet" href="/web/apps/frame.css">
+    <link rel="stylesheet" href="/web/shell/shell.css">
+    <link rel="stylesheet" href="/web/shell/header.css">
+    <link rel="stylesheet" href="/web/shell/bar.css">
+    <link rel="stylesheet" href="/web/shell/place.css">
+    <link rel="stylesheet" href="/web/shell/next.css">
+    <link rel="stylesheet" href="/web/shell/side.css">
+    <link rel="stylesheet" href="/web/shell/signal.css">
+    <link rel="stylesheet" href="/web/shell/everything.css">
+    <link rel="stylesheet" href="/web/shell/find.css">
     <link rel="stylesheet" href="/web/shell/moves.css">
     <title>Sharpen</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The frame of web/apps/first-frame.tsx. It shows for the apps named in web/apps/frame.css. -->
+    <div id="root">
+      <div class="first-frame" aria-hidden="true">
+        <div class="shell-header">
+          <div class="shell-header__side">
+            <span class="shell-header__button"><i class="first-frame__mark"></i><b class="shell-header__app"></b></span>
+          </div>
+        </div>
+        <div class="shell-bar"></div>
+      </div>
+    </div>
     <noscript>
       <div class="access-surface">
         <header class="wardrobe">

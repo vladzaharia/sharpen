@@ -30,7 +30,8 @@ export type Tool = {
   sign: ReactElement;
 } & ({ to: string } | { onPress(): void; to?: undefined });
 export type Viewer = {
-  name: string;
+  /** Missing until it is read, and for somebody without a player's profile. */
+  name?: string;
   /** Missing before somebody has one. */
   number?: string;
 };
@@ -225,7 +226,12 @@ export function Header({
           className={button}
           data-tour="shell-account"
           title="My account"
-          aria-label={`My account, ${viewer.name}${viewer.number ? ` ${viewer.number}` : ""}`}
+          aria-label={[
+            "My account",
+            [viewer.name, viewer.number].filter(Boolean).join(" "),
+          ]
+            .filter(Boolean)
+            .join(", ")}
         >
           {viewer.number ? (
             <Plate number={viewer.number} />

@@ -10,6 +10,7 @@ import {
 } from "../../../../src/team/coaching/topics";
 import { motion } from "../../../../src/training/motion";
 import { dayLabel } from "../../../team/format";
+import { scrollerOf, viewOf } from "../../scroller";
 import { sampleScope } from "../card";
 import { opportunityFor } from "../learning";
 import { DrillPreview } from "../lesson/preview";
@@ -188,9 +189,9 @@ export function Plays({ surface, label, items, selected, choose }: PlaysProps) {
     const trigger = requested.current;
     requested.current = null;
     if (!trigger || !active) return;
-    const pane = trigger.closest(".app-page");
+    const pane = scrollerOf(trigger);
     if (!pane) return;
-    const bounds = pane.getBoundingClientRect();
+    const bounds = viewOf(pane);
     const top = trigger.getBoundingClientRect().top;
     if (top < bounds.top || bounds.bottom - top < Math.min(420, bounds.height))
       pane.scrollTop += top - bounds.top - 8;

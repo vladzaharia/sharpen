@@ -70,7 +70,8 @@ export function Bar({
   const all: BarPlace[] = [
     "next",
     "main",
-    ...(training && level ? (["training"] as const) : []),
+    // Its room is kept while nobody knows its name, so that the others do not move.
+    ...(training ? (["training"] as const) : []),
     "everything",
   ];
   const index = at ? all.indexOf(at) : -1;
@@ -103,17 +104,20 @@ export function Bar({
       )}
       {entry("main", main)}
       {training &&
-        level &&
-        link(
-          "training",
-          training.to,
-          level === "plus" ? (
-            <HoneMark plus size={24} />
-          ) : (
-            <PlaceSign sign={training.sign} name={training.name} />
-          ),
-          trainingName(level),
-        )}
+        (level ? (
+          link(
+            "training",
+            training.to,
+            level === "plus" ? (
+              <HoneMark plus size={24} />
+            ) : (
+              <PlaceSign sign={training.sign} name={training.name} />
+            ),
+            trainingName(level),
+          )
+        ) : (
+          <span className="shell-bar__place" />
+        ))}
       <button
         type="button"
         className="shell-bar__place"

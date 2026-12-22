@@ -11,6 +11,7 @@ import {
 import {
   createContext,
   type ReactNode,
+  type RefObject,
   useContext,
   useId,
   useRef,
@@ -148,12 +149,25 @@ function WorkspaceRow({
   );
 }
 
+/** The button of a frame that has its own opens the panel. */
+export const AccountDoor = createContext<{
+  anchor: RefObject<HTMLButtonElement | null>;
+  menu: ReturnType<typeof useHeaderMenu>;
+} | null>(null);
+
 /** One popup owns the current app's choices. The app directory is a separate
  * preview, since a person can belong to more servers than this app admits. */
 export function AccountCenter(props: Options) {
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useHeaderMenu();
+  const door = useContext(AccountDoor);
+  const own = useRef<HTMLButtonElement>(null);
+  const ownMenu = useHeaderMenu();
+  const button = door?.anchor ?? own;
+  const menu = door?.menu ?? ownMenu;
   const open = menu.active === ACCOUNT_TITLE;
+  const panel = open && (
+    <AccountPanel {...props} anchor={button} close={menu.close} />
+  );
+  if (door) return panel;
   return (
     <>
       <button
@@ -171,7 +185,7 @@ export function AccountCenter(props: Options) {
           <CircleUserRound size={22} aria-hidden />
         )}
       </button>
-      {open && <AccountPanel {...props} anchor={button} close={menu.close} />}
+      {panel}
     </>
   );
 }
@@ -248,7 +262,7 @@ function AccountPanel({
   number,
   children,
 }: Options & {
-  anchor: React.RefObject<HTMLButtonElement | null>;
+  anchor: RefObject<HTMLButtonElement | null>;
   close: () => void;
 }) {
   const theme = useContext(AccountTheme);
