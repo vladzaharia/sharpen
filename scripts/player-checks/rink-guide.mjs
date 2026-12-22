@@ -303,6 +303,11 @@ async function gamePage({ browser, origin, output }) {
       await dialog.getByRole("button", { name: "Update room" }).isDisabled(),
     );
     await page.keyboard.press("Escape");
+    // The number typed was never saved, so leaving the form asks first.
+    await page
+      .getByRole("dialog", { name: /Discard/ })
+      .getByRole("button", { name: "Discard", exact: true })
+      .click();
     await dialog.waitFor({ state: "detached" });
     assert.equal(
       await page.getByRole("button", { name: "Update room" }).count(),
