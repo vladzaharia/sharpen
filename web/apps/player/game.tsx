@@ -30,6 +30,7 @@ import { useTell } from "../frame";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { Details } from "./game/details";
+import { hasReport } from "./game/final";
 import { Room, roomContext } from "./game/room";
 import { ShareSheet } from "./game/share";
 import { useMatchup } from "./game/state";
@@ -154,7 +155,9 @@ function Night({
     () => ({ data, me, now, state, trip, team, plus, full, wrong }),
     [data, me, now, state, trip, team, plus, full, wrong],
   );
-  const played = state === "final" && scoreOf(game);
+  const played =
+    (state === "final" || state === "forfeit") &&
+    (!!scoreOf(game) || hasReport(data, team));
   return (
     <ViewContext value={view}>
       <Place bare id="game" title="Game" paint="black">
@@ -174,11 +177,12 @@ function Sheets() {
   const detail = usePageDetail("detail");
   const them = team && !!data.opponent?.skaters.length;
   const ended = data.game.state === "final";
+  const off = ["cancelled", "postponed"].includes(data.game.state);
   switch (detail.value) {
     case "replies":
       return team ? <Who onClose={detail.close} /> : null;
     case "details":
-      return <Details coach={!them && !ended} onClose={detail.close} />;
+      return <Details coach={!them && !ended && !off} onClose={detail.close} />;
     case "room":
       return <Room onClose={detail.close} />;
     case "story":

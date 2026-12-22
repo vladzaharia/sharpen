@@ -24,6 +24,7 @@ import { PlayerCoach } from "../hone/entry";
 import type { PlayerGame } from "./api";
 import { ON_ICE } from "./game/face";
 import { Figures } from "./game/figures";
+import { beyond, finalMark, headWords, numeralOf } from "./game/final";
 import { Again, clothOf, Flow } from "./game/flow";
 import { goalSteps } from "./game/goals";
 import { isWhole } from "./game/lead";
@@ -102,7 +103,7 @@ function Score() {
   const [cheered, setCheered] = useRemembered("game.cheered", NONE);
   const { decidedIn, unofficial } = game.result ?? {};
   const steps = team && played ? goalSteps(played) : [];
-  const whole = !!score && isWhole(steps, score, !!decidedIn);
+  const whole = !!score && isWhole(steps, score, !!beyond(decidedIn));
   const first = team && !!score && !cheered.includes(game.id);
   const cheer = () => {
     if (!score || score.home <= score.away || !board.current) return;
@@ -125,7 +126,7 @@ function Score() {
     setCheered((before) => [...before.slice(-20), game.id]);
     if (!playing) latest.current();
   }, [first, playing, game.id, setCheered]);
-  if (!score) return null;
+  if (!score) return <Unscored />;
   const [home, away] = (shown && steps[shown - 1]?.score) || [0, 0];
   const side = (which: ReturnType<typeof ownTeam>) => ({
     ...which,
@@ -140,10 +141,7 @@ function Score() {
             <b key="clock" ref={replay.clock} />
           ) : (
             <>
-              <b>
-                {unofficial ? "Unofficial" : "Final"}
-                {decidedIn && `, ${decidedIn}`}
-              </b>{" "}
+              <b>{finalMark({ unofficial, decidedIn })}</b>{" "}
               {dateShort(game.startsAt, game.timeZone)}
             </>
           )}
@@ -169,6 +167,19 @@ function Score() {
   );
 }
 
+/** A forfeit, or a final nobody scored: what the server says in place of the board. */
+function Unscored() {
+  const { game } = useView().data;
+  const { word, line } = headWords(game.result);
+  return (
+    <section {...paintProps("black")} className="stride-game-after__unscored">
+      <Poster lines={[word]} />
+      <Climb>{line}</Climb>
+      <p>{dateShort(game.startsAt, game.timeZone)}</p>
+    </section>
+  );
+}
+
 function Share() {
   const detail = usePageDetail("detail");
   return (
@@ -187,9 +198,7 @@ function Mine() {
   const line = myLineWords(myLine);
   const missed = !!game.mark;
   if (!mvp && !line && !missed) return null;
-  const numeral = [...(played?.skaters ?? []), ...(played?.goalies ?? [])].find(
-    ({ personId }) => personId && personId === me?.personId,
-  )?.numeral;
+  const numeral = numeralOf(played, me, game.teamId);
   const paint: Paint = missed ? "steel" : "accent";
   const rest =
     !missed &&

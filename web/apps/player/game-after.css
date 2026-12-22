@@ -8,6 +8,12 @@
   .stride-game-after__score {
     position: relative;
   }
+  .stride-game-after__unscored {
+    padding: calc(var(--over) + 44px) var(--gutter, 16px) 24px;
+  }
+  .stride-game-after__unscored > :first-child {
+    max-width: 440px;
+  }
   /* The line of the board lies on it, clear of the bar above. */
   .stride-game-after__when {
     position: absolute;

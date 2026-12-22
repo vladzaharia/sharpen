@@ -26,6 +26,7 @@ import {
   theirGround,
 } from "./card-parts";
 import { type CardKind, type Facts, scoreWord } from "./cards";
+import { datedWords } from "./final";
 import { moodOf } from "./lead";
 
 /** Everything a picture shows that is not drawn here. */
@@ -72,7 +73,7 @@ function ScoreCard(part: Part) {
     [
       wordItem(word, sizeOf(word, fit, 34)),
       ...(names && facts.scorers.length ? [lineItem(facts.scorers)] : []),
-      signItem(us, facts.date, part, grounds.light.fill),
+      signItem(us, datedWords(facts), part, grounds.light.fill),
     ],
     { tall, pad: square ? 13 : 14, gap: 3 },
   );
@@ -191,6 +192,7 @@ function ScoreCard(part: Part) {
       {drawn && (
         <g data-part="lead">
           <LeadArt
+            names={names}
             steps={steps}
             us={us}
             them={them}
@@ -221,7 +223,7 @@ const Winning = ({ won, children }: { won: boolean; children: ReactNode }) => (
   </g>
 );
 
-function StepsCard({ facts, pictures, tall, now }: Part) {
+function StepsCard({ facts, pictures, tall, now, names }: Part) {
   const { us, them, steps } = facts;
   const mood = moodOf(steps);
   const size = sizeOf(mood, 88);
@@ -257,6 +259,7 @@ function StepsCard({ facts, pictures, tall, now }: Part) {
         height={tall + 2 * RISE}
         label={{ top: 2 + RISE, size: 9 }}
         now={now}
+        names={names}
       />
       {foot.draw(groundsOf(us).deep)}
     </>

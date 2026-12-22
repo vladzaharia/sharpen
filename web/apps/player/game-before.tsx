@@ -27,6 +27,7 @@ import { useWorkspace } from "../../workspace";
 import { HoneMark } from "../hone/mark";
 import { homeQuery, type PlayerAsk, type PlayerGameRow } from "./api";
 import { GameFace, ON_ICE, SeamClock } from "./game/face";
+import { forfeitWords } from "./game/final";
 import { LineBody } from "./game/line";
 import { ThemBody } from "./game/them";
 import { DetailsAction, PlaceFacts, TonightBody } from "./game/tonight";
@@ -393,7 +394,7 @@ function calledOff(view: GameView): Part {
           {off
             ? `${state === "postponed" ? "Postponed" : "Cancelled"}. No ice that night.`
             : forfeit
-              ? forfeitWords(game)
+              ? forfeitWords(game.result)
               : practice
                 ? "Practice is over"
                 : state === "ended"
@@ -411,11 +412,6 @@ function calledOff(view: GameView): Part {
       </div>
     ),
   };
-}
-function forfeitWords({ result }: PlayerGameRow) {
-  const { goalsFor: ours, goalsAgainst: theirs } = result ?? {};
-  if (ours == null || theirs == null || ours === theirs) return "By forfeit";
-  return `${ours > theirs ? "Won" : "Lost"} ${ours}–${theirs} by forfeit`;
 }
 
 export function ToResults() {
