@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { placed } from "../gameday-harness.mjs";
 
 const suspended = {
   kind: "suspended",
@@ -110,7 +111,7 @@ export async function run(h, size) {
       .getByText(/^In \d+ min$/)
       .waitFor();
     await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
-    const top = await t.page.locator(".gd-roll-filters").boundingBox();
+    const top = await placed(t.page.locator(".gd-roll-filters"));
     // All showed asks first, naming the suspended player, before anyone is marked.
     await t.page.getByRole("button", { name: "Options" }).click();
     await t.page.getByRole("button", { name: "All showed" }).click();
@@ -143,7 +144,7 @@ export async function run(h, size) {
       .waitFor();
     await t.page.locator(".sport-note").getByText("need 6 more").waitFor();
     assert.deepEqual(
-      await t.page.locator(".gd-roll-filters").boundingBox(),
+      await placed(t.page.locator(".gd-roll-filters")),
       top,
     );
     await noOverflow(t, "elig-roll");
