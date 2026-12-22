@@ -7,8 +7,10 @@ import {
 } from "../player/registration";
 import { workEndsAt } from "../session-state";
 import type { Actor, Settings } from "../settings";
+import { noReply } from "../team/availability";
 import { effectiveRank } from "../team/ranks";
 import { type MarkRow, teamMark } from "../team/team-marks";
+import { people, teamMemberIds } from "../team/whos-in";
 import type { Access } from "./access";
 import { installFor } from "./app-head";
 import { APP_NAMES, type AppId } from "./app-names";
@@ -35,6 +37,8 @@ export interface AppContext {
   modules: ReadonlySet<string>;
   /** Epoch seconds. */
   now: number;
+  /** How many things the office's home lists under Needs attention for this person. */
+  toFix?: () => number;
 }
 export interface AppDefinition {
   id: AppId;
@@ -48,19 +52,21 @@ export interface AppDefinition {
   allowed(context: AppContext): AppGrant | null;
 }
 
-/** The first session today whose work window has not closed. */
-function sessionToday({ sql, settings, now }: AppContext) {
+/** The first session from today on whose work window has not closed. */
+function nextSession({ sql, settings, now }: AppContext) {
   const day = gameDateTime(now, settings.timeZone).startOfDay();
-  const from = Math.floor(day.epochMilliseconds / 1000);
-  const until = Math.floor(day.add({ days: 1 }).epochMilliseconds / 1000);
   return sql
-    .exec<{ startsAt: number; capacity: number | null; slot: number | null }>(
-      `SELECT json_extract(config, '$.startsAt') AS startsAt, json_extract(config, '$.capacity') AS capacity,
+    .exec<{
+      id: string;
+      startsAt: number;
+      capacity: number | null;
+      slot: number | null;
+    }>(
+      `SELECT id, json_extract(config, '$.startsAt') AS startsAt, json_extract(config, '$.capacity') AS capacity,
         json_extract(config, '$.slotMinutes') AS slot FROM sessions
-        WHERE json_extract(config, '$.startsAt') >= ? AND json_extract(config, '$.startsAt') < ?
-        AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY startsAt`,
-      from,
-      until,
+        WHERE json_extract(config, '$.startsAt') >= ?
+        AND COALESCE(json_extract(config, '$.cancelled'), 0) = 0 ORDER BY startsAt LIMIT 20`,
+      Math.floor(day.epochMilliseconds / 1000),
     )
     .toArray()
     .find(
@@ -71,6 +77,50 @@ function sessionToday({ sql, settings, now }: AppContext) {
           slotMinutes: row.slot ?? undefined,
         }) > now,
     );
+}
+
+/** The pairs still to sharpen at a session, and who the first game after it is against. */
+function pairsBefore(
+  { sql, modules }: AppContext,
+  session: { id: string; startsAt: number },
+) {
+  if (!modules.has("team")) return;
+  const pairs = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM reservations WHERE session_id = ? AND completed_at IS NULL",
+      session.id,
+    )
+    .one().n;
+  if (!pairs) return;
+  const game = sql
+    .exec<{ opponent: string }>(
+      `SELECT games.opponent FROM games JOIN teams ON teams.id = games.team_id
+        WHERE teams.archived_at IS NULL AND games.archived_at IS NULL
+        AND games.status = 'scheduled' AND games.starts_at >= ?
+        ORDER BY games.starts_at, games.opponent LIMIT 1`,
+      session.startsAt,
+    )
+    .toArray()[0];
+  return game && `${plural(pairs, "pair")} before ${game.opponent}`;
+}
+
+/** Who still owes an answer for the next game of the teams this person leads. */
+function replyLine({ sql, now }: AppContext, teams: AppTeam[]) {
+  const game = sql
+    .exec<{ id: string; team: string }>(
+      `SELECT id, team_id AS team FROM games WHERE team_id IN (${teams.map(() => "?").join(",")})
+        AND archived_at IS NULL AND status = 'scheduled' AND starts_at > ?
+        ORDER BY starts_at LIMIT 1`,
+      ...teams.map((team) => team.id),
+      now,
+    )
+    .toArray()[0];
+  if (!game) return;
+  const silent = noReply(sql, game.id, teamMemberIds(sql, game.team));
+  if (silent.length > 1) return `${silent.length} have not replied`;
+  if (!silent[0]) return;
+  const name = people(sql).get(silent[0])?.name;
+  return `${name?.split(" ")[0] || "Player"} has not replied`;
 }
 
 /** Use the same team access for the launcher and the app it opens. */
@@ -172,7 +222,12 @@ export const APPS: AppDefinition[] = [
       if (!context.modules.has("team")) return null;
       const teams = ranked(context);
       if (!teams.length) return null;
-      return { teams, ...gameLine(context, teams) };
+      const line = gameLine(context, teams);
+      return {
+        teams,
+        ...line,
+        context: replyLine(context, teams) ?? line.context,
+      };
     },
   },
   {
@@ -184,12 +239,18 @@ export const APPS: AppDefinition[] = [
     allowed(context) {
       if (!context.modules.has("sharpening") || !context.access.sharpener)
         return null;
-      const session = sessionToday(context);
+      const { timeZone } = context.settings;
+      const day = (seconds: number) =>
+        gameDateTime(seconds, timeZone).toPlainDate();
+      const next = nextSession(context);
+      const today = !!next && day(next.startsAt).equals(day(context.now));
       return {
-        context: session
-          ? `Session ${clock(session.startsAt, context.settings.timeZone, "context")}`
-          : WALK_IN,
-        today: Boolean(session),
+        context:
+          (next && pairsBefore(context, next)) ??
+          (today
+            ? `Session ${clock(next.startsAt, timeZone, "context")}`
+            : WALK_IN),
+        today,
       };
     },
   },
@@ -200,10 +261,13 @@ export const APPS: AppDefinition[] = [
     install: installFor("dashboard"),
     embedded: "browser",
     // Every tier above a plain member opens the dashboard, as the pages themselves admit.
-    allowed({ access }) {
+    allowed({ access, toFix }) {
       if (access.tier === "member") return null;
+      const open = toFix?.();
       return {
-        context: access.tier[0]?.toUpperCase() + access.tier.slice(1),
+        context: open
+          ? `${open} to fix`
+          : access.tier[0]?.toUpperCase() + access.tier.slice(1),
         today: false,
       };
     },

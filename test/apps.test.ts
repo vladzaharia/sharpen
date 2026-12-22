@@ -82,6 +82,12 @@ function grants(
         );
         if (status)
           sql.exec("UPDATE games SET status = ? WHERE id = ?", status, game.id);
+        // Answered, so Rally says the game rather than who has not replied.
+        sql.exec(
+          "INSERT INTO availability (game_id, person_id, status, source, set_by, set_at, first_set_at) SELECT ?, person_id, 'in', 'web', person_id, 0, 0 FROM profiles WHERE discord_id = ?",
+          game.id,
+          actor.id,
+        );
         if (sub !== "none") {
           const person = profiles.read(actor.id).person.id;
           sql.exec(

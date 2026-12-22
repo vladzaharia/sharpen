@@ -137,7 +137,7 @@ import {
   withdrawSessionOffers,
   withdrawSurplus,
 } from "./core/offers";
-import { officeAccess } from "./core/office";
+import { officeAccess, officeAttention } from "./core/office";
 import {
   finishSetup,
   type InitState,
@@ -9182,6 +9182,7 @@ export class Workshop extends DurableObject<Env> {
         access,
         modules,
         now: Math.floor(Date.now() / 1000),
+        toFix: () => this.toFix(actor),
       });
     });
     return { apps, access, modules };
@@ -9325,6 +9326,27 @@ export class Workshop extends DurableObject<Env> {
           settings.lowRingPercent,
         ),
     ).length;
+  }
+  /** The office home's Needs attention, counted from its own summary and the last equipment read. */
+  private toFix(actor: Actor) {
+    try {
+      const scope = this.officeScope(actor);
+      const summary = officeSummary(
+        this.slotCore(),
+        scope,
+        scope.allowed.sharpening && !this.suspended()
+          ? this.lowRingCount(scope.settings)
+          : null,
+      );
+      if (!summary) return 0;
+      return Object.values(officeAttention(summary)).reduce((a, b) => a + b, 0);
+    } catch (error) {
+      // A count that cannot be read never takes the app away.
+      console.error(
+        JSON.stringify({ event: "office_count_failed", error: String(error) }),
+      );
+      return 0;
+    }
   }
   async officeHome(actor: Actor) {
     let scope = this.officeScope(actor);
