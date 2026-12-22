@@ -9,10 +9,14 @@ import {
 } from "./palette.ts";
 import { colors as foregrounds, type NamedPaint } from "./tokens.ts";
 
+/** The names of paint. An app adds its own with `declare module` and brings
+ * the colors in its style sheet, under `[data-paint="its name"]`. */
+export interface PaintNames extends Record<NamedPaint, true> {}
+
 /** A name, or a team's hex with its second color, which is the ink on it.
  * `deep` is that team's dark companion. */
 export type Paint =
-  | NamedPaint
+  | keyof PaintNames
   | { team: string; second?: string; deep?: boolean };
 export type PaintColors = Record<
   | "paint"

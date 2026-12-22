@@ -76,7 +76,7 @@
     text-align: end;
     clip-path: polygon(0 0, 100% 0, 100% 100%, calc(7px * var(--lip, 1)) 100%);
   }
-  .ui-ruler__flag:focus-within {
+  .ui-ruler__flag:has(:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
