@@ -414,6 +414,7 @@ const WRITES: Record<string, Owner> = {
     "post-channel",
     "post-repost",
     "equipment-pool",
+    "equipment-detach",
     "profile-sharpen",
     "profile-complete",
     "profile-undo",
@@ -472,6 +473,8 @@ const CALLS: Record<string, Owner> = {
     "logoCommit",
     "logoRetry",
     "logoUsed",
+    "logoReserve",
+    "logoRelease",
     // The shared pool keeps syncing while Sharpening is off, so turning it on finds current counts.
     "refreshEquipment",
     // Platform controls work independently of the server's module switches.
@@ -553,6 +556,7 @@ const CALLS: Record<string, Owner> = {
   ]),
   ...owned("sharpening", [
     "connectEquipment",
+    "detachEquipmentServer",
     "equipmentDescriptor",
     "sharpeningSessions",
     "schedulingView",

@@ -16,6 +16,7 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import { ApiError } from "../../client";
 import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
@@ -1402,18 +1403,33 @@ export const reviewRecord = (op: Op, conflict: Conflict, at: number): Op => ({
   payload: conflict,
 });
 
-/** One stale-page answer fetches a fresh token and sends once more before anyone sees it. */
+/** A token and the person it belongs to, as one read returned them. */
+export type SessionRead = {
+  csrf: string;
+  viewer?: { discordId: string | null } | null;
+};
+
+/**
+ * Every attempt sends one person's change with the token of that same person's read. One
+ * stale-page answer reads again and sends once more before anyone sees it.
+ */
 export async function sendFresh<T>(
-  attempt: () => Promise<T>,
-  refresh: () => Promise<unknown>,
+  owner: string,
+  read: SessionRead | undefined,
+  reread: () => Promise<SessionRead | undefined>,
+  attempt: (csrf: string) => Promise<T>,
 ): Promise<T> {
+  const send = async (from: SessionRead | undefined) => {
+    if (!owner || !from?.csrf || from.viewer?.discordId !== owner)
+      throw new ApiError("Sign in again.", 401);
+    return attempt(from.csrf);
+  };
   try {
-    return await attempt();
+    return await send(read);
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== "stale-page")
       throw error;
-    await refresh();
-    return attempt();
+    return send(await reread());
   }
 }
 

@@ -17,6 +17,8 @@ on:
       - ".github/workflows/mobile.yml"
       - ".github/workflows/android.yml"
       - ".github/workflows/ios-testflight.yml"
+      - ".github/actions/fdroid-tools/**"
+      - ".github/dependabot.yml"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -52,6 +54,12 @@ jobs:
           CODE: ${{ inputs.code || '1' }}
           VERSION: ${{ inputs.version || '1.0.0' }}
         run: bash scripts/mobile/android.sh
+      # A lock that no longer installs fails here, before a release needs it.
+      - uses: ./.github/actions/fdroid-tools
+        if: github.event_name == 'pull_request'
+      - name: Say how to refresh the dependency checksums
+        if: failure()
+        run: echo "If Gradle reported a dependency verification failure, run bash android/update-verification.sh and commit android/gradle/verification-metadata.xml."
       - name: Check the release metadata
         run: python3 -m unittest discover -s scripts/mobile -p 'test_*.py'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

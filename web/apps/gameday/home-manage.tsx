@@ -79,7 +79,7 @@ function GamesSection({
   online: boolean;
 }) {
   const scope = useSearch({ strict: false });
-  const sync = useSyncNow(guild, home.csrf, home.team.id);
+  const sync = useSyncNow(guild, home.team.id);
   const [adding, setAdding] = useState(false);
   const [layer, setLayer] = useState<Layer>(null);
   const zone = home.timeZone;

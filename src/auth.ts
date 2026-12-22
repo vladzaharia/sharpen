@@ -536,22 +536,6 @@ export async function guildActor(
     throw error;
   }
 }
-/** Whether `userId` is a current member of `guildId`. False on Discord 404/403 and for a review server; throws on other failures. */
-export async function serverMember(guildId: string, userId: string, env: Env) {
-  if (!isSnowflake(guildId) || !isSnowflake(userId) || isReviewGuild(guildId))
-    return false;
-  try {
-    await membershipGet(`/guilds/${guildId}/members/${userId}`, env);
-    return true;
-  } catch (error) {
-    if (
-      error instanceof DiscordError &&
-      (error.status === 403 || error.status === 404)
-    )
-      return false;
-    throw error;
-  }
-}
 type OnMember = (
   guildId: string,
   name: string,

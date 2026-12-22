@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { checkFilmCredits } from "../src/credits/film";
 import {
   creditBalance,
   reserveCredits,
@@ -793,7 +794,7 @@ describe("Behind-net reviews", () => {
       me.userId,
     );
     sql.exec(
-      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
     );
     iceSchedule(core);
     const list = (who: CoachingActor) => iceCatalog(core, who).events;
@@ -1545,7 +1546,7 @@ describe("Behind-net reviews", () => {
       ).rejects.toThrow(InputError);
       slot(sql, "L2C");
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
       );
       await expect(submit(goalie, body)).rejects.toThrow(InputError);
       sql.exec("UPDATE games SET kind='scrimmage'");
@@ -1585,6 +1586,68 @@ describe("Behind-net reviews", () => {
       );
     }));
 
+  it("sends a goalie who only set the position themselves to a Captain", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit } = setup(storage);
+      sql.exec("UPDATE games SET kind='practice'");
+      sql.exec("DELETE FROM rosters");
+      sql.exec(
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+      );
+      await expect(submit(goalie)).rejects.toThrow(
+        /^Ask a Captain to upload your clip\.$/,
+      );
+      sql.exec("UPDATE player_kinds SET source='ca'");
+      expect(await submit(goalie)).toMatchObject({
+        games: [{ kind: "practice" }],
+      });
+    }));
+
+  it("keeps one player to a daily share of team credits", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { submit, staged } = setup(storage);
+      await submit(goalie, finish(await staged(goalie)));
+      sql.exec("UPDATE credit_entries SET amount=30 WHERE account=''");
+      const later = { ...camera, offset: 600 };
+      await expect(staged(goalie, later)).rejects.toThrow(
+        /^You’ve used your share of team credits for today\.$/,
+      );
+      sql.exec("UPDATE credit_entries SET created_at=created_at-86400");
+      await staged(goalie, later);
+    }));
+
+  it("lets one long video through on a day with nothing spent", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const long = {
+        teamId,
+        userId: null,
+        reference: "hone:long",
+        feature: "goalie" as const,
+        amount: 36,
+      };
+      const who = { teamId, staff: false, userId: goalie.userId, now };
+      expect(() => checkFilmCredits(sql, who, long, false)).not.toThrow();
+    }));
+
+  it("keeps one player to a share of the team’s uploads", () =>
+    run(async (storage) => {
+      const { sql } = storage;
+      const { staged } = setup(storage);
+      for (let i = 0; i < 12; i++)
+        sql.exec(
+          "INSERT INTO hone_uploads(id,team_id,owner,created,bytes,parts) VALUES(?,?,?,?,1024,'[]')",
+          crypto.randomUUID(),
+          teamId,
+          goalie.userId,
+          now,
+        );
+      await expect(staged(goalie)).rejects.toThrow(/^Upload limit reached\.$/);
+      await staged(actor);
+    }));
+
   it("rechecks practice eligibility across a delayed write and cancels disputed dispatches", () =>
     run(async (storage) => {
       const { sql } = storage;
@@ -1593,7 +1656,7 @@ describe("Behind-net reviews", () => {
       sql.exec("DELETE FROM rosters");
       expect(await submit(goalie)).toMatchObject({ games: [] });
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',1)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',1)",
       );
       expect(await submit(goalie)).toMatchObject({
         games: [{ kind: "practice" }],
@@ -1611,7 +1674,7 @@ describe("Behind-net reviews", () => {
       expect(dispatch).not.toHaveBeenCalled();
       expect(sql.exec("SELECT * FROM hone_budget_jobs").toArray()).toEqual([]);
       sql.exec(
-        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','self','me',2)",
+        "INSERT INTO player_kinds VALUES ('t-a','t','goalie','ca','me',2)",
       );
       await submit(goalie, finish(id));
       expect(dispatch).toHaveBeenCalledTimes(1);

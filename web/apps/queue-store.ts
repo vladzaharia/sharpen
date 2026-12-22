@@ -25,6 +25,8 @@ export type QueueStore = {
    * before it is posted; undefined when it is gone. Its body never changes after this.
    */
   markSent(name: string, op: Op): Promise<Op | undefined>;
+  /** Puts every operation of `from` into `to` in one step, in the order they were made, so a page that closes never loses one between the two. */
+  move(from: string, to: string): Promise<void>;
   /** Removes every queue (sign-out). */
   clearAll(): Promise<void>;
   /** False once operations only live as long as the page. */
@@ -33,7 +35,47 @@ export type QueueStore = {
 
 export const MAX_AGE = 48 * 3600 * 1000;
 
-export function memoryStore(): QueueStore {
+/**
+ * A queue is `sharpen-queue:{app}:{server}:{who}[:more]`, where `who` is a Discord id;
+ * sub queues made earlier name a person of their server instead, or nobody.
+ */
+export function ownsQueue(
+  name: string,
+  guild: string,
+  viewer: { discordId: string; personId: string | null },
+) {
+  const [, app, server, ...rest] = name.split(":");
+  const [who, id] = rest;
+  if (who === "discord") return id === viewer.discordId;
+  if (app === "gameday-subs") {
+    const person = rest.join(":");
+    return !person || server !== guild || person === viewer.personId;
+  }
+  return who === viewer.discordId;
+}
+
+/**
+ * When the store holds another person's records, removes them and every expired one.
+ * Otherwise nothing changes, so a queue still reports what expired in it.
+ */
+export type PurgeableStore = QueueStore & {
+  purge(owns: (name: string) => boolean, now: number): Promise<void>;
+};
+
+/** The records `purge` removes. */
+function purged<T extends { name: string; at: number }>(
+  records: T[],
+  owns: (name: string) => boolean,
+  now: number,
+) {
+  return records.every((record) => owns(record.name))
+    ? []
+    : records.filter(
+        (record) => !owns(record.name) || now - record.at >= MAX_AGE,
+      );
+}
+
+export function memoryStore(): PurgeableStore {
   const data = new Map<string, Op[]>();
   return {
     append: async (name, op) =>
@@ -60,8 +102,24 @@ export function memoryStore(): QueueStore {
       found.sent = true;
       return structuredClone(found);
     },
+    move: async (from, to) => {
+      const ops = data.get(from);
+      if (!ops || from === to) return;
+      data.set(to, [...(data.get(to) ?? []), ...ops]);
+      data.delete(from);
+    },
     clearAll: async () => data.clear(),
     durable: () => false,
+    purge: async (owns, now) => {
+      const records = [...data].flatMap(([name, ops]) =>
+        ops.map(({ at, opId }) => ({ name, at, opId })),
+      );
+      for (const gone of purged(records, owns, now))
+        data.set(
+          gone.name,
+          (data.get(gone.name) ?? []).filter((op) => op.opId !== gone.opId),
+        );
+    },
   };
 }
 
@@ -125,7 +183,7 @@ async function transact<T>(
  * spreads a queue over two stores: the operations stored before the failure
  * come first, then the in-memory ones, which keeps enqueue order.
  */
-export function indexedDbStore(): QueueStore {
+export function indexedDbStore(): PurgeableStore {
   const fallback = memoryStore();
   let failed = typeof indexedDB === "undefined";
   const attempt = async <T>(run: () => Promise<T>) => {
@@ -235,6 +293,21 @@ export function indexedDbStore(): QueueStore {
         return op;
       }
     },
+    async move(from, to) {
+      await fallback.move(from, to);
+      await reach(() =>
+        transact<void>("readwrite", (store) => {
+          const request = store.index("name").openCursor(from);
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor) return;
+            // The key stays, and with it the place in the order.
+            cursor.update({ ...(cursor.value as Record), name: to });
+            cursor.continue();
+          };
+        }),
+      );
+    },
     async clearAll() {
       await fallback.clearAll();
       await reach(() =>
@@ -244,6 +317,26 @@ export function indexedDbStore(): QueueStore {
       );
     },
     durable: () => !failed,
+    async purge(owns, now) {
+      await fallback.purge(owns, now);
+      await reach(() =>
+        transact<void>("readwrite", (store) => {
+          const records = store.getAll();
+          const keys = store.getAllKeys();
+          // Requests answer in order, so the records are in by now.
+          keys.onsuccess = () => {
+            const all = (records.result as Record[]).map(
+              ({ name, at }, index) => ({
+                name,
+                at,
+                key: keys.result[index] as IDBValidKey,
+              }),
+            );
+            for (const { key } of purged(all, owns, now)) store.delete(key);
+          };
+        }),
+      );
+    },
   };
 }
 

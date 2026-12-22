@@ -140,7 +140,7 @@ export function useSubQueue(session: QueueSession) {
   const refresh = useCallback(() => refreshTeam(team), [team, refreshTeam]);
   const state = useOfflineQueue<Answer>(
     "gameday-subs",
-    `${guild}:${viewer?.personId ?? `discord:${viewer?.discordId}`}`,
+    `${guild}:discord:${viewer?.discordId}`,
     (payload, requestId, signal) =>
       session.post<Answer>(
         "/api/gameday/bench/subs",
@@ -149,6 +149,14 @@ export function useSubQueue(session: QueueSession) {
       ),
     {
       classify: classifyGameday,
+      // Changes stored under the person's id join the queue named by their sign-in.
+      beforeReplay: async (store) => {
+        if (viewer?.personId)
+          await store.move(
+            `sharpen-queue:gameday-subs:${guild}:${viewer.personId}`,
+            `sharpen-queue:gameday-subs:${guild}:discord:${viewer.discordId}`,
+          );
+      },
       onResult: async (op, result) => {
         const owner = origin(op);
         const view = result.conflict?.current ?? (result.current as ListView);

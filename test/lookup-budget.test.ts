@@ -215,9 +215,14 @@ describe("listing a person's servers", () => {
   });
 
   it("limits refreshes per person, not per session", async () => {
-    for (let n = 0; n < 10; n++)
-      expect((await list(await signIn())).status).toBe(200);
-    expect((await list(await signIn())).status).toBe(429);
+    const phone = await signIn();
+    const laptop = await signIn();
+    for (let n = 0; n < 5; n++) {
+      expect((await list(phone, true)).status).toBe(200);
+      expect((await list(laptop, true)).status).toBe(200);
+    }
+    expect((await list(phone, true)).status).toBe(429);
+    expect((await list(laptop, true)).status).toBe(429);
   });
 
   it("asks about each of the person's servers once for the app list", async () => {

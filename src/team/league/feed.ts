@@ -128,6 +128,10 @@ const BACKFILL_SHARE = 4 / 15;
 const RESERVE_SHARE = 0.3;
 /** How far into the day a server with no successful read on an earlier day is served: the rest is kept for those with one. */
 const NEW_SERVER_SHARE = 0.7;
+/** Requests a day kept for each server that syncs, however busy the rest are; less once the reserve share is too small for it. */
+const SERVER_FLOOR = 5;
+/** A server syncs while it was read within this long. */
+const SYNCING_MS = 7 * 24 * 60 * MINUTE;
 /** Servers whose links must fail on a shared host before it is held for every link. */
 const SERVERS_TO_HOLD_HOST = 3;
 const SYNC_NOW_CACHE_MS = 10 * MINUTE;
@@ -858,7 +862,37 @@ export class LeagueFeed extends DurableObject<Env> {
     return !!at && leagueDay(at).day < day;
   }
 
-  /** Classes 0 to 4 are sent while sent + reserve stays below their ceiling, for the server and globally; class 5 is sent to 100 % and then held to 00:00 (5.1 rule 8). */
+  /**
+   * The part of the day each syncing server is sure of, and what is still unsent of the other servers' parts. A server
+   * syncs when it was read on an earlier day and within the last week.
+   */
+  private floors(day: string, guildId: string, now: number) {
+    const others = this.sql
+      .exec<{ guild_id: string; synced_at: number; n: number }>(
+        "SELECT s.guild_id,s.synced_at,COALESCE(SUM(b.count),0) AS n FROM servers s LEFT JOIN budget b ON b.guild_id=s.guild_id AND b.day=? WHERE s.synced_at>0 AND s.served_at>? GROUP BY s.guild_id",
+        day,
+        now - SYNCING_MS,
+      )
+      .toArray()
+      .filter((row) => leagueDay(row.synced_at).day < day);
+    // Rounded down to none past that many servers: parts that add up to the whole day would stop every read.
+    const floor = Math.min(
+      SERVER_FLOOR,
+      Math.floor(
+        (this.globalBudget * RESERVE_SHARE) / Math.max(1, others.length),
+      ),
+    );
+    const held = others
+      .filter((row) => row.guild_id !== guildId)
+      .reduce((sum, row) => sum + Math.max(0, floor - row.n), 0);
+    return { floor, held };
+  }
+
+  /**
+   * Classes 0 to 4 are sent while sent + reserve stays below their ceiling, for the server and globally; class 5 is sent
+   * to 100 % and then held to 00:00 (5.1 rule 8). Nothing takes another syncing server's unsent floor, and a server below
+   * its own floor is not stopped by the global class ceiling.
+   */
   private decide(
     guildId: string,
     cls: FeedClass,
@@ -893,13 +927,24 @@ export class LeagueFeed extends DurableObject<Env> {
     const globalAt = (fraction: number) =>
       this.globalBudget *
       (newcomer ? Math.min(fraction, NEW_SERVER_SHARE) : fraction);
+    // A shared robots.txt has no server of its own and holds every server's reads with it, so no floor stands in its way.
+    const { floor, held } =
+      guildId === "*"
+        ? { floor: 0, held: 0 }
+        : this.floors(day, leagueWide ? "" : guildId, now);
+    const spent = all + held >= this.globalBudget;
     if (cls === 5) {
-      if (all >= globalAt(1) || hostFull) return "hold";
+      if (all >= globalAt(1) || spent || hostFull) return "hold";
       if (!leagueWide && server >= this.dailyBudget) return "hold";
       return "send";
     }
     const ceiling = CLASS_CEILING[cls];
-    if (all + this.reserved(day, undefined, !newcomer) >= globalAt(ceiling))
+    const sure = !leagueWide && !newcomer && server < floor;
+    if (
+      spent ||
+      (!sure &&
+        all + this.reserved(day, undefined, !newcomer) >= globalAt(ceiling))
+    )
       return "drop";
     if (hostAt(ceiling)) return "drop";
     if (leagueWide) return "send";
@@ -1454,16 +1499,17 @@ export class LeagueFeed extends DurableObject<Env> {
     }
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
-      // A link let go while it was being read leaves nothing behind.
+      // A link let go while it was being read leaves nothing behind. A server switched off keeps the row, to be refused.
       if (
         this.perLink &&
-        !this.sql
-          .exec(
-            "SELECT 1 FROM queue WHERE guild_id=? AND key=?",
-            row.guild_id,
-            row.key,
-          )
-          .toArray().length
+        (this.serverScope(row.guild_id) === "off" ||
+          !this.sql
+            .exec(
+              "SELECT 1 FROM queue WHERE guild_id=? AND key=?",
+              row.guild_id,
+              row.key,
+            )
+            .toArray().length)
       )
         return;
       this.dequeue(row);

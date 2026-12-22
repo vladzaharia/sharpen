@@ -11,6 +11,29 @@ const FAILED_WINDOW_MS = 10 * 60_000;
 const FAILED_MAX = 100;
 /** The address Cloudflare gives a request sent by another zone's Worker, as Discord's Activity proxy does: everyone arrives from it, so it is never refused. */
 const SHARED_PROXY = networkOf("2a06:98c0:3600::103");
+/** Discord's limit is on this application, so one row holds every address until its Retry-After has passed, at most ten minutes. */
+const DISCORD_WAIT = "activity\0discord";
+const DISCORD_WAIT_MAX_S = 600;
+
+/** Seconds left of the wait Discord asked for; 0 when there is none. */
+async function discordWait(env: Env) {
+  const row = await env.ACCOUNTS.prepare(
+    'SELECT "lastRequest" AS "until" FROM "rateLimit" WHERE "key" = ?',
+  )
+    .bind(DISCORD_WAIT)
+    .first<{ until: number }>();
+  return Math.max(0, Math.ceil(((row?.until ?? 0) - Date.now()) / 1000));
+}
+
+/** Keeps the later of two waits. The row's time is the wait's end, so the cleanup drops it afterwards. */
+async function holdForDiscord(env: Env, seconds: number) {
+  await env.ACCOUNTS.prepare(
+    `INSERT INTO "rateLimit" ("id","key","count","lastRequest") VALUES (?1, ?2, 1, ?3)
+     ON CONFLICT ("key") DO UPDATE SET "lastRequest" = MAX("lastRequest", ?3)`,
+  )
+    .bind(crypto.randomUUID(), DISCORD_WAIT, Date.now() + seconds * 1000)
+    .run();
+}
 
 async function failedTooOften(env: Env, key: string) {
   const row = await env.ACCOUNTS.prepare(
@@ -62,6 +85,8 @@ export async function activitySignIn(
   const attempts = network === SHARED_PROXY ? null : `activity\0${network}`;
   if (attempts && (await failedTooOften(env, attempts)))
     return tooManyRequests(FAILED_WINDOW_MS / 1000);
+  const wait = await discordWait(env);
+  if (wait) return tooManyRequests(wait);
   try {
     const response = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
@@ -79,6 +104,12 @@ export async function activitySignIn(
       // Only a refused code is a bad attempt: not an outage, a timeout or Discord's own limit.
       if (attempts && response.status === 400)
         await countRefused(env, attempts);
+      const asked = Math.ceil(Number(response.headers.get("Retry-After")));
+      if (response.status === 429 && asked > 0) {
+        const seconds = Math.min(asked, DISCORD_WAIT_MAX_S);
+        await holdForDiscord(env, seconds);
+        return tooManyRequests(seconds);
+      }
       throw new Error("Token exchange failed");
     }
     const token = (await response.json()) as { access_token?: string };
