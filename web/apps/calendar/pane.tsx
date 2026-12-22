@@ -12,6 +12,7 @@ import type {
   DayLook,
 } from "./model";
 import { CalendarMonth } from "./month";
+import { waiting } from "./selection";
 import { dayParts } from "./words";
 
 const SHOWN = 4;
@@ -28,6 +29,7 @@ export function CalendarPane({
   choose,
   apply,
   openItem,
+  askAll,
   children,
 }: {
   range: CalendarRange;
@@ -40,10 +42,14 @@ export function CalendarPane({
   choose(day: string): void;
   apply(filters: CalendarFilters): void;
   openItem(item: CalendarItem, day: string): void;
+  /** Every plan that waits for an answer, from the day of the first. */
+  askAll(day: string): void;
   children?: ReactNode;
 }) {
   const [jumping, setJumping] = useState(false);
-  const asks = items.filter((item) => item.asks && item.startsAt > now);
+  const asks = waiting(items, now);
+  const dayOf = (item: CalendarItem) =>
+    calendarDay(item.startsAt, item.timeZone ?? zone);
   return (
     <div className="calendar-schedule__pane">
       <ModeSlab
@@ -69,20 +75,20 @@ export function CalendarPane({
         <Group
           name="No reply yet"
           action={
-            <Button onClick={() => apply({ ...filters, mode: "asks" })}>
+            <Button onClick={() => askAll(dayOf(asks[0] as CalendarItem))}>
               All replies
             </Button>
           }
         >
           <RowList label="No reply yet" cells={{ lead: true, fact: true }}>
             {asks.slice(0, SHOWN).map((item) => {
-              const day = calendarDay(item.startsAt, zone);
+              const day = dayOf(item);
               return (
                 <ComingRow
                   key={item.key}
                   look={item.look}
                   startsAt={item.startsAt}
-                  zone={zone}
+                  zone={item.timeZone ?? zone}
                   open={
                     <button type="button" onClick={() => openItem(item, day)} />
                   }
