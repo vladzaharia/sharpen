@@ -8,7 +8,7 @@ import {
 import { base64url } from "./bytes";
 import { ACCESS_ERRORS } from "./copy";
 import { type StaffGrants, staffGrants } from "./core/access";
-import { DELETE_ACCOUNT } from "./core/app-head";
+import { DELETE_ACCOUNT, REPORT_ABUSE } from "./core/app-head";
 import { platformOperators } from "./core/platform-operators";
 import { readAppearance } from "./core/theme";
 import { DiscordError, discordRequest } from "./discord";
@@ -835,7 +835,7 @@ export const safeReturnPath = (value: unknown) =>
 
 /** The destination `value` names, or null when it is absent or fails the checks. */
 export function checkedReturn(value: unknown): string | null {
-  if (value === DELETE_ACCOUNT) return value;
+  if (value === DELETE_ACCOUNT || value === REPORT_ABUSE) return value;
   if (
     typeof value !== "string" ||
     value.length > 300 ||

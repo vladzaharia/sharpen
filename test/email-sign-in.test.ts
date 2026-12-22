@@ -5,6 +5,7 @@ import { hashPassword } from "../src/accounts/password";
 import { HANDOFF_PATH, randomToken } from "../src/auth";
 import { EMAIL_LIMITED } from "../src/copy";
 import type { Env } from "../src/env";
+import { publicUrl } from "../src/hosts";
 import { pkce } from "../src/native-auth";
 import { fakeMail } from "./fakes/mail";
 import { guildId } from "./helpers";
@@ -299,8 +300,8 @@ describe("sign-in by email", () => {
       next: NEXT,
     };
     const refused = await post(fields, `${held.cookie}; ${asked.cookie}`);
-    expect(refused.status).toBe(303);
-    expect(refused.headers.get("Location")).toBe(`${origin}/`);
+    // Back to sign-in, which moves the signed-in person on to where they were going.
+    expect(expectMoved(refused)).toBe(`/?next=${encodeURIComponent(NEXT)}`);
     expect(await sessions(accountId)).toBe(0);
     const response = await post(fields, asked.cookie);
     expect(response.status).toBe(303);
@@ -317,6 +318,69 @@ describe("sign-in by email", () => {
     const again = await post(fields, asked.cookie);
     expect(again.status).not.toBe(303);
     expect(await sessions(accountId)).toBe(1);
+  });
+
+  it("an expired code keeps the typed address", async () => {
+    const mail = fakeMail();
+    await person("late@example.com");
+    const asked = await ask("late@example.com", mail);
+    await env.ACCOUNTS.prepare('UPDATE "email_requests" SET "expiresAt" = ?')
+      .bind(new Date(0).toISOString())
+      .run();
+    const response = await post(
+      {
+        step: "code",
+        request: asked.request,
+        email: "late@example.com",
+        code: asked.code,
+        next: NEXT,
+      },
+      asked.cookie,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('value="late@example.com"');
+  });
+
+  it("a code pasted with a space or a dash signs in, with no script to strip it", async () => {
+    const mail = fakeMail();
+    await person("spaced@example.com");
+    const asked = await ask("spaced@example.com", mail);
+    expect(asked.html).toContain('maxlength="20"');
+    const response = await post(
+      {
+        step: "code",
+        request: asked.request,
+        email: "spaced@example.com",
+        code: ` ${asked.code.slice(0, 4)} - ${asked.code.slice(4)} `,
+        next: NEXT,
+      },
+      asked.cookie,
+    );
+    expect(response.headers.get("Location")).toContain(HANDOFF_PATH);
+  });
+
+  it("a mailed link pressed when already signed in goes to the page that asked, and only for the browser that asked", async () => {
+    const mail = fakeMail();
+    await person("twice@example.com");
+    const asked = await ask("twice@example.com", mail);
+    const token = new URL(asked.link).searchParams.get("token") ?? "";
+    const held = await signedIn({ id: "100000000000000902" });
+    const stranger = await postLink(token, held.cookie);
+    expect(stranger.headers.get("Location")).toBe(`${origin}/`);
+    const response = await postLink(token, `${held.cookie}; ${asked.cookie}`);
+    expect(expectMoved(response)).toBe(`/?next=${encodeURIComponent(NEXT)}`);
+  });
+
+  it("the report's sign-in button leads back to the report", async () => {
+    const report = "/signin?report=abuse";
+    const page = await (await get("/?report=abuse")).text();
+    const way = publicUrl(`/signin?next=${encodeURIComponent(report)}`, origin);
+    expect(page).toContain(`href="${way}"`);
+    const signIn = await (await get(way.slice(origin.length))).text();
+    expect(signIn).toContain(encodeURIComponent(report));
+    const held = await signedIn({ id: "100000000000000903" });
+    const onward = await get(way.slice(origin.length), held.cookie);
+    expect(onward.headers.get("Location")).toBe(publicUrl(report, origin));
   });
 
   it("a wrong code keeps the step, and another browser's code is refused", async () => {

@@ -415,7 +415,12 @@ export const reportLimitPage = (origin: string, person: Person, look: Look) =>
 export const reportSignInPage = (origin: string, look: Look) =>
   shell({
     title: "Sign in to report",
-    actions: button(accountUrl(origin), "Account", "primary", "key-round"),
+    actions: button(
+      publicUrl(`/signin?next=${encodeURIComponent(REPORT_ABUSE)}`, origin),
+      "Account",
+      "primary",
+      "key-round",
+    ),
     status: 403,
     origin,
     theme: look.theme,
