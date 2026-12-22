@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, CircleAlert, Coins, Wallet } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   ConfirmDialog,
@@ -131,11 +137,13 @@ export function CostSheet({ form = "confirm", ...props }: CostSheetProps) {
       if (!short && !refusal && !props.busy) press();
     },
   };
+  // Its styles hold back the sheet alone. Without this the screen under it is
+  // hidden while they load, and what opened the sheet forgets it did.
   return (
-    <>
+    <Suspense fallback={null}>
       <Styles href={styles} />
       {form === "desk" ? <Desk {...at} /> : <Fare {...at} />}
-    </>
+    </Suspense>
   );
 }
 
@@ -328,7 +336,7 @@ export function CostLine({
       ? cost - account.left
       : 0;
   return (
-    <>
+    <Suspense fallback={null}>
       <Styles href={styles} />
       <div
         className="hone-cost-sheet__line"
@@ -365,6 +373,6 @@ export function CostLine({
           }
         />
       </div>
-    </>
+    </Suspense>
   );
 }
