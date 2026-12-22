@@ -57,6 +57,11 @@
     font: 700 1rem / 1 var(--heading);
     text-decoration: none;
   }
+  /* The drawing under the header is dark in every theme, light ones too. */
+  .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+    :is(.rinks-alone__logo, .rinks-alone__nav > a) {
+    color: var(--ground);
+  }
   .rinks-alone__foot {
     display: flex;
     flex-wrap: wrap;
@@ -119,6 +124,12 @@
         100% 100%,
         6px 100%
       );
+    }
+    /* Beside the drawing the links stand on the page's own ground. */
+    .rinks-alone:not(.rinks-alone--over):is([data-scheme="light"] *)
+      .rinks-alone__nav
+      > a {
+      color: var(--snow);
     }
     .rinks-alone__bar > .rinks-alone__nav {
       padding: 0 20px 0 34px;

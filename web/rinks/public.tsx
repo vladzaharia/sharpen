@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { APP_NAMES } from "../../src/core/app-names";
 import { guideId, publicRinkPath, rinkGuide } from "../../src/core/rink-guides";
 import { publicUrl } from "../../src/hosts";
 import { ProductIcon } from "../product-icon";
@@ -11,7 +10,7 @@ import { publicSheet } from "./navigation";
 import { RinkSign } from "./plan/signs";
 
 const FOOT = [
-  ["Guides", "/docs/player/app"],
+  ["Guides", "/docs"],
   ["Terms", "/terms"],
   ["Privacy", "/privacy"],
 ] as const;
@@ -19,7 +18,7 @@ const at = (path: string) => publicUrl(path, location.origin);
 
 /** The guides as anyone may read them, without an account. */
 export default function RinkPage() {
-  useProductTheme("player", null);
+  useProductTheme("launcher", null);
   const id = guideId(location.pathname.split("/")[2]);
   const [params, update] = useState(() => new URLSearchParams(location.search));
   useEffect(() => {
@@ -41,9 +40,9 @@ export default function RinkPage() {
     <Alone
       bar={
         <>
-          <a className="rinks-alone__logo" href={at("/docs/player/app")}>
-            <ProductIcon app="player" alt="" width="32" height="32" />
-            {APP_NAMES.player}
+          <a className="rinks-alone__logo" href={at("/")}>
+            <ProductIcon app="launcher" night alt="" width="32" height="32" />
+            Sharpen
           </a>
           <nav className="rinks-alone__nav" aria-label="Rinks and account">
             {id && (
@@ -52,7 +51,7 @@ export default function RinkPage() {
                 Rinks
               </a>
             )}
-            <a href={at("/player")}>Sign in</a>
+            <a href={at("/signin")}>Sign in</a>
           </nav>
         </>
       }

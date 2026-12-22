@@ -8,7 +8,7 @@ const root = new URL("../public/", import.meta.url);
 const { outputFiles } = await build({
   stdin: {
     contents:
-      'export { APP_NAMES } from "./app-names"; export { RINK_GUIDES } from "./rink-guides";',
+      'export { APP_ACCENT } from "./app-names"; export { RINK_GUIDES } from "./rink-guides";',
     resolveDir: new URL("../src/core", import.meta.url).pathname,
   },
   bundle: true,
@@ -16,16 +16,16 @@ const { outputFiles } = await build({
   platform: "node",
   write: false,
 });
-const { APP_NAMES, RINK_GUIDES } = await import(
+const { APP_ACCENT, RINK_GUIDES } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString("base64")}`
 );
 const inline = async (path, type) =>
   `data:${type};base64,${(await readFile(new URL(path, root))).toString("base64")}`;
 const font = await inline("fonts/archivo-latin.woff2", "font/woff2");
-const mark = await inline("app-icons/player/ink.svg", "image/svg+xml");
+const mark = await inline("app-icons/launcher/ink.svg", "image/svg+xml");
 const css = `
   @font-face { font-family: Archivo; src: url(${font}); font-weight: 100 900; font-stretch: 62% 125%; }
-  body { position: relative; width: 1200px; height: 630px; margin: 0; overflow: clip; background: #14d6ff; color: #000; font-family: Archivo; }
+  body { position: relative; width: 1200px; height: 630px; margin: 0; overflow: clip; background: ${APP_ACCENT}; color: #000; font-family: Archivo; }
   .front { position: absolute; inset: 0 0 auto; width: 100%; height: 60%; object-fit: cover; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 105px), 0 100%); }
   b { position: absolute; left: 54px; bottom: 48px; font: 900 126px/0.86 Archivo; font-stretch: 62%; letter-spacing: -0.012em; transform: skewY(-5deg); transform-origin: 0 100%; }
   .app { position: absolute; right: 48px; bottom: 48px; display: flex; align-items: center; gap: 19px; font: 850 60px/1 Archivo; font-stretch: 84%; }
@@ -43,7 +43,7 @@ for (const { id, name } of RINK_GUIDES) {
   const words = name.split(" ");
   const last = words.pop();
   await page.setContent(
-    `<style>${css}</style><img class="front" src="${front}" alt=""><b>${words.join(" ")}<br>${last}</b><span class="app"><img src="${mark}" alt="">${APP_NAMES.player}</span>${photo ? "<small>Photo: SounderBruce, CC BY-SA 4.0</small>" : ""}`,
+    `<style>${css}</style><img class="front" src="${front}" alt=""><b>${words.join(" ")}<br>${last}</b><span class="app"><img src="${mark}" alt="">Sharpen</span>${photo ? "<small>Photo: SounderBruce, CC BY-SA 4.0</small>" : ""}`,
   );
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({

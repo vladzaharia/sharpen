@@ -1,5 +1,4 @@
 import { paintFirst } from "./app-install";
-import { APP_NAMES } from "./core/app-names";
 import {
   guideId,
   publicRinkPath,
@@ -12,7 +11,6 @@ import { publicUrl } from "./hosts";
 import { pageLook } from "./shell/look";
 import { volumeOf } from "./shell/volume";
 
-const APP = APP_NAMES.player;
 /** The front of a rink: the same picture as in its guide. */
 export const rinkFront = (id: RinkGuideId) =>
   `/rink-media/${id}.${id === "iceplex" ? "webp" : "svg"}`;
@@ -32,7 +30,7 @@ function plain(
   const name = guide
     ? guide.name
     : "<span>Seattle</span> <span>rink guides</span>";
-  return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/player/ink.svg" alt="">${APP}<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
+  return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/launcher/ink.svg" alt="">Sharpen<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
 }
 const PHOTO =
   '<a href="https://commons.wikimedia.org/wiki/File:Kraken_Community_Iceplex_east_entrance,_Sept._2021.jpg">SounderBruce</a> · September 2021 · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>';
@@ -53,12 +51,12 @@ export async function rinkPage(request: Request, assets: Fetcher) {
   const href = (slug?: typeof id) =>
     publicUrl(publicRinkPath(slug), url.origin);
   const share = guide
-    ? `<meta property="og:type" content="website"><meta property="og:site_name" content="${APP}"><meta property="og:description" content="${guide.address}"><meta property="og:url" content="${href(id)}"><meta property="og:image" content="${new URL(rinkCard(guide.id), url.origin).href}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${guide.name}"><meta name="twitter:card" content="summary_large_image">`
+    ? `<meta property="og:type" content="website"><meta property="og:site_name" content="Sharpen"><meta property="og:description" content="${guide.address}"><meta property="og:url" content="${href(id)}"><meta property="og:image" content="${new URL(rinkCard(guide.id), url.origin).href}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${guide.name}"><meta name="twitter:card" content="summary_large_image">`
     : "";
-  // The guide's client draws it as the player app with no team.
+  // Without an account the guides are Sharpen's own.
   const look = pageLook(
-    "player",
-    volumeOf("player", path),
+    "launcher",
+    volumeOf("launcher", path),
     readTheme(request.headers.get("Cookie")),
     null,
   );
@@ -84,7 +82,7 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .on("noscript", {
       element(el) {
         el.setInnerContent(
-          plain(id ?? null, href, publicUrl("/player", url.origin)),
+          plain(id ?? null, href, publicUrl("/signin", url.origin)),
           {
             html: true,
           },
