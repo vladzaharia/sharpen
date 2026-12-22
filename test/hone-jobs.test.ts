@@ -2783,9 +2783,9 @@ describe("Team film lifecycle", () => {
       const q = reserve(own()).quote;
       begin(q.jobId);
       sql.exec(off);
-      expect(
-        update(q.jobId, { action: "check", delivery: true }).allowed,
-      ).toBe(false);
+      expect(update(q.jobId, { action: "check", delivery: true }).allowed).toBe(
+        false,
+      );
       sql.exec("UPDATE team_hone SET plus_enabled=1 WHERE team_id='t'");
       update(q.jobId, {
         action: "failed",
@@ -2823,21 +2823,20 @@ describe("Team film lifecycle", () => {
 
   it.each(
     [
-    ["a broken link", "UPDATE games SET opponent='East' WHERE id='game'"],
-    ["a lost goalie number", "UPDATE hone_numbers SET goalie=0"],
-    ["a dispute", "UPDATE hone_numbers SET disputed=1"],
-    [
-      "a block",
-      "INSERT OR IGNORE INTO people(id) VALUES('coach'); INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs; INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a'); INSERT OR IGNORE INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs",
-    ],
-  ].flatMap(([name, change]) =>
+      ["a broken link", "UPDATE games SET opponent='East' WHERE id='game'"],
+      ["a lost goalie number", "UPDATE hone_numbers SET goalie=0"],
+      ["a dispute", "UPDATE hone_numbers SET disputed=1"],
+      [
+        "a block",
+        "INSERT OR IGNORE INTO people(id) VALUES('coach'); INSERT OR IGNORE INTO profiles(discord_id,person_id) SELECT owner,'coach' FROM hone_jobs; INSERT OR IGNORE INTO profiles(discord_id,person_id) VALUES('them','t-a'); INSERT OR IGNORE INTO person_blocks(id,owner,target,source,blocked_at) SELECT 'b',owner,'them','player',1 FROM hone_jobs",
+      ],
+    ].flatMap(([name, change]) =>
       [false, true].map((uncertain) => ({ name, change, uncertain })),
     ),
-  )("keeps a goalie review’s credits spent after $name, uncertain $uncertain", ({
-    change,
-    uncertain,
-  }) =>
-    run(({ sql, reserve, begin, update }) => {
+  )(
+    "keeps a goalie review’s credits spent after $name, uncertain $uncertain",
+    ({ change, uncertain }) =>
+      run(({ sql, reserve, begin, update }) => {
         const q = reserve(own()).quote;
         sql.exec("UPDATE hone_numbers SET goalie=1 WHERE job=?", q.jobId);
         sql.exec(
@@ -2861,7 +2860,7 @@ describe("Team film lifecycle", () => {
             )
             .toArray(),
         ).toEqual([{ state: "used" }]);
-    }),
+      }),
   );
 
   it("holds a game in place while its review is in progress", () =>

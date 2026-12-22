@@ -1117,13 +1117,13 @@ export class Workshop extends DurableObject<Env> {
     try {
       if (away) {
         kv.put("logos-away", "freeing");
-        if (teams.length)
-          await freeTeamEmojis(
-            env,
-            league.guildId,
-            ports,
-            teams.map((team) => team.id),
-          );
+        // Whatever the team count: a logo can be uploaded without a team row.
+        await freeTeamEmojis(
+          env,
+          league.guildId,
+          ports,
+          teams.map((team) => team.id),
+        );
         kv.put("logos-away", "freed");
       } else {
         await restoreTeamEmojis(env, league.guildId, ports, teams);
@@ -1213,8 +1213,11 @@ export class Workshop extends DurableObject<Env> {
       else {
         // A whole pass is done: a server it did not list is one the bot has left.
         for (const id of this.ctx.storage.kv.get<string[]>("guild-known") ?? [])
-          if (!seen.has(id) && isSnowflake(id))
+          if (!seen.has(id) && isSnowflake(id)) {
+            // First, so that a pass that fails part-way tells this server its name again if it is listed on the retry.
+            markRemoved(this.ctx.storage, id, Date.now());
             await this.env.WORKSHOPS.getByName(id).forgetServer();
+          }
         this.ctx.storage.kv.put("guild-known", [...seen]);
         this.ctx.storage.kv.delete("guild-seen");
         finishGeneration(this.ctx.storage, gen, Date.now());
@@ -6011,6 +6014,13 @@ export class Workshop extends DurableObject<Env> {
     const lastSeen = this.ctx.storage.kv.get<number>("last-interaction") ?? 0;
     if (Date.now() - lastSeen >= 5 * 60 * 1000)
       this.ctx.storage.kv.put("last-interaction", Date.now());
+    // A verified interaction shows the bot is back before the next directory pass does.
+    if (this.ctx.storage.kv.delete("absent-since")) {
+      this.ctx.storage.kv.delete("logos-retry");
+      await this.schedule();
+      // Not awaited: it calls other objects, and Discord is waiting.
+      this.tellRinks();
+    }
     // The pool is another object, so nothing waits for it before acknowledging;
     // routing uses the local equipment state and the alarm retries a failed sync.
     this.syncEquipment(interaction.guild_id).catch(async (error) => {

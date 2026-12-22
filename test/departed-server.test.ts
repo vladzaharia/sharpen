@@ -2,7 +2,7 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ABSENCE_GRACE_MS } from "../src/core/platform";
 import { TeamLogos, teamLogoPrefix } from "../src/core/team-logos";
-import { guildId, workshop } from "./helpers";
+import { guildId, interaction, workshop } from "./helpers";
 import { outbound } from "./setup";
 
 const alarmAt = () =>
@@ -75,6 +75,27 @@ describe("a server the bot has left", () => {
     expect(await flag("absent-since")).toBeDefined();
     await workshop().bootstrap(guildId, { name: "Club" });
     expect(await flag("suspended")).toBeDefined();
+  });
+
+  it("resumes on a command, without waiting for the next listing", async () => {
+    await leave();
+    await runDurableObjectAlarm(workshop());
+    expect(await alarmAt()).toBeNull();
+    await workshop().handle(interaction({ data: { name: "sharpen" } }));
+    expect(await flag("absent-since")).toBeUndefined();
+    expect(await alarmAt()).not.toBeNull();
+  });
+
+  it("gives back logo emojis that no team row names", async () => {
+    emojis = [
+      {
+        id: "100000000000000600",
+        name: `${await teamLogoPrefix(guildId)}owls_00000000`,
+      },
+    ];
+    await leave();
+    await runDurableObjectAlarm(workshop());
+    expect(emojis).toEqual([]);
   });
 
   it("gives its logo emojis back and makes them again", async () => {
