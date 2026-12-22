@@ -119,6 +119,17 @@ export function sceneOf({
   };
 }
 
+/** The ways here of one kind, to choose between. A rink with a campus plan has a
+ * button for each on the plan itself. */
+export const tripChoices = (survey: Survey, mode: TravelMode) => {
+  const keys = survey.campus
+    ? []
+    : Object.keys(survey.trips).filter((key) => travelMode(key) === mode);
+  return keys.length > 1
+    ? keys.map((id) => ({ id, name: stopAt(survey.trips, id).name }))
+    : [];
+};
+
 /** What a guide shows and where every press leads. The address keeps the trip. */
 export function useWay({
   guide,
@@ -231,7 +242,7 @@ export function useWay({
       ),
     choose: (by: TravelMode) => visit(chosenSite(by, survey), by),
     /** The ways here of the same kind, where there are several. */
-    trips: Object.keys(survey.trips).filter((key) => travelMode(key) === mode),
+    trips: tripChoices(survey, mode),
     arrive: () => visit(kept.site, kept.mode),
     visit,
     inside,
