@@ -47,12 +47,19 @@ export type Where = {
 const button = "shell-header__button";
 
 /** An app's sign: in the ink on a field, in its colors on the ground. */
-export const AppMark = ({ app }: { app: AppId }) => (
+export const AppMark = ({
+  app,
+  night,
+}: {
+  app: AppId;
+  /** On the black of the places. */
+  night?: boolean;
+}) => (
   <span
     className="shell-header__mark"
     style={{ "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties}
   >
-    <ProductIcon app={app} alt="" width="26" height="26" />
+    <ProductIcon app={app} night={night} alt="" width="26" height="26" />
   </span>
 );
 
@@ -107,7 +114,7 @@ export function Header({
   const name = APP_NAMES[app];
   const mark = (
     <>
-      <AppMark app={app} />
+      <AppMark app={app} night={aside} />
       <b className="shell-header__app">{name}</b>
     </>
   );
