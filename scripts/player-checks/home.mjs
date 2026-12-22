@@ -7,6 +7,7 @@ import {
   mockPlayer,
   playerUrl,
   setTextScale,
+  settle,
   sharpeningPayload,
 } from "./fixture.mjs";
 
@@ -155,6 +156,7 @@ export default async function ({ browser, origin }) {
   await movedUnseen(browser, origin);
   await nobody(browser, origin);
   await rinkPressable(browser, origin);
+  await forcedColorsCountdown(browser, origin);
   await otherJobs(browser, origin);
   await withoutSignal(browser, origin);
   await reads(browser, origin);
@@ -342,6 +344,28 @@ async function nobody(browser, origin) {
 }
 
 /** The poster above the rink's name never takes a press meant for it. */
+// Forced colors paint a plate behind every line of text, and the big time's plate
+// reaches up over the line above it.
+async function forcedColorsCountdown(browser, origin) {
+  const { context, page, main } = await open(browser, origin, 1440, {
+    context: { forcedColors: "active" },
+  });
+  const countdown = main.getByText(/^Puck drop in/);
+  await countdown.waitFor();
+  await page.waitForLoadState("networkidle");
+  await settle(page);
+  const clip = await countdown.boundingBox();
+  const shown = await page.screenshot({ clip });
+  await countdown.evaluate((node) => {
+    node.style.visibility = "hidden";
+  });
+  assert.ok(
+    !shown.equals(await page.screenshot({ clip })),
+    "the countdown is painted over in forced colors",
+  );
+  await context.close();
+}
+
 async function rinkPressable(browser, origin) {
   const { context, main } = await open(browser, origin, 390);
   const link = main.getByRole("link", { name: "Iceplex Rink 2" });
