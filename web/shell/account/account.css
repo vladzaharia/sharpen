@@ -2,7 +2,6 @@
   .shell-account {
     --layer-width: 390px;
   }
-  .shell-account.shell-side--sheet,
   .shell-account.sheet {
     padding: 0;
     background: none;
@@ -241,71 +240,35 @@
     text-transform: uppercase;
   }
 
-  /* Beside the page there is room for a larger number. */
-  .shell-account.shell-side--task {
-    container-type: inline-size;
-    background: var(--ground);
-  }
-  .shell-account.shell-side--task > .layer-heading {
-    inset: 10px 12px auto auto;
-  }
-  .shell-account.shell-side--task .shell-account__panel {
-    --start: calc(var(--lean, 0px) + 16px);
-    --foot: calc(var(--rise) + 12px);
-    position: relative;
-    clip-path: none;
-  }
-  .shell-account.shell-side--task .shell-account__panel::after {
-    position: absolute;
-    inset: auto 0 0;
-    height: 6px;
-    transform: skewY(var(--cut));
-    transform-origin: 0 100%;
-    background: var(--accent);
-    content: "";
-  }
-  .shell-account.shell-side--task .shell-account__you {
-    padding-top: 10px;
-  }
-  .shell-account.shell-side--task .shell-account__bar {
-    top: 10px;
-    right: 58px;
-  }
-  .shell-account.shell-side--task .shell-account__yoke {
-    height: 80px;
-  }
-  .shell-account.shell-side--task .shell-account__id {
-    min-height: 196px;
-  }
-  .shell-account.shell-side--task .shell-account__number {
-    --sweater: 186px;
-    margin-top: 10px;
-  }
-
-  /* With less room it hangs from the top corner. */
+  /* From a tablet up it hangs from the top corner, as tall as its content. What is taller
+     scrolls inside it, and the cut and its line stay on the lower edge. */
   @media (min-width: 48em) {
     .shell-account.sheet {
+      --layer-width: 408px;
       position: fixed;
       inset: 0 0 auto auto;
-      width: 408px;
+      width: var(--layer-width);
       min-width: 0;
       max-height: 100dvh;
       margin: 0;
+      background: var(--ground);
       box-shadow: none;
-    }
-    .shell-account.sheet .shell-account__panel {
-      --foot: calc(var(--rise) + 12px);
-      position: relative;
       clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     }
-    .shell-account.sheet .shell-account__panel::after {
+    .shell-account.sheet::after {
       position: absolute;
+      z-index: 3;
       inset: auto 0 0;
       height: 6px;
       transform: skewY(var(--cut));
       transform-origin: 0 100%;
       background: var(--accent);
       content: "";
+      pointer-events: none;
+    }
+    .shell-account.sheet .shell-account__panel {
+      --foot: calc(var(--rise) + 12px);
+      clip-path: none;
     }
     .shell-account.sheet .shell-account__you {
       padding-top: 10px;
@@ -314,18 +277,18 @@
       height: 80px;
     }
     .shell-account.sheet:where([data-volume="calm"] *) {
-      width: 360px;
+      --layer-width: 360px;
+      background: var(--surface);
+      border-radius: 0 0 0 10px;
+      clip-path: inset(0 round 0 0 0 10px);
     }
     .shell-account.sheet:where([data-volume="calm"] *) .shell-account__panel {
       --foot: 14px;
-      clip-path: none;
-      border-radius: 0 0 0 10px;
+    }
+    .shell-account.sheet:where([data-volume="calm"] *)::after {
+      content: none;
     }
   }
-  .shell-account__panel:where([data-volume="calm"] *)::after {
-    content: none;
-  }
-
   @container (width <= 374px) {
     .shell-account__number {
       --sweater: 156px;

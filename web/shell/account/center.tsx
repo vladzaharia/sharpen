@@ -17,9 +17,7 @@ import { Crest, clubCrest, JerseyDisc } from "../../brand";
 import { embedded } from "../../client";
 import { useWorkspace } from "../../workspace";
 import type { Server } from "../apps";
-import { FrameContext } from "../frame";
 import { useBackCloses } from "../layers";
-import { Task } from "../side";
 import { Styles } from "../styles";
 import styles from "./account.css?url";
 import {
@@ -263,18 +261,16 @@ function Holder({
   onClose: () => void;
   children: ReactNode;
 }) {
-  // The office still has the header from before the shell.
-  const Layer = useContext(FrameContext) ? Task : Sheet;
   const light = useContext(AccountTheme)?.choice === "team-light";
   return (
-    <Layer
+    <Sheet
       title={ACCOUNT_TITLE}
       className="shell-account"
       paint={{ team: yokeOf(teamSweater(team, light)) }}
       onClose={onClose}
     >
       {children}
-    </Layer>
+    </Sheet>
   );
 }
 
