@@ -670,7 +670,25 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       onKeyDown={press}
     >
       <div className="hone-room__view">
-        <Stage desk={desk} recenter={open === "settings"} />
+        <Stage
+          desk={desk}
+          recenter={open === "settings"}
+          line={
+            !heading && (
+              <GameLine
+                clip={range}
+                seconds={index.seconds}
+                spans={desk.windows}
+                log={desk.clockLog}
+                now={now}
+                cuts={net?.cuts}
+                sightings={desk.times}
+                seek={desk.leave}
+                hold={desk.hold}
+              />
+            )
+          }
+        />
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -689,25 +707,27 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             seek={desk.go}
             hold={desk.hold}
           />
-          <GameLine
-            seconds={index.seconds}
-            spans={desk.windows}
-            log={desk.clockLog}
-            now={now}
-            strip={(strip.end - strip.start) / (index.seconds || 1)}
-            cuts={net?.cuts}
-            sightings={desk.times}
-            of={
-              desk.times?.length
-                ? "sight"
-                : way === "events"
-                  ? marked(desk.eventFilter)
-                  : undefined
-            }
-            seek={desk.leave}
-            hold={desk.hold}
-            skip={skip}
-          />
+          {heading && (
+            <GameLine
+              seconds={index.seconds}
+              spans={desk.windows}
+              log={desk.clockLog}
+              now={now}
+              strip={(strip.end - strip.start) / (index.seconds || 1)}
+              cuts={net?.cuts}
+              sightings={desk.times}
+              of={
+                desk.times?.length
+                  ? "sight"
+                  : way === "events"
+                    ? marked(desk.eventFilter)
+                    : undefined
+              }
+              seek={desk.leave}
+              hold={desk.hold}
+              skip={skip}
+            />
+          )}
           <Keys desk={desk} open={open} set={set} playerView={playerView} />
         </div>
         {view === "answer" && (

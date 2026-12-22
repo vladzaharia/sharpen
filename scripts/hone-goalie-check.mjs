@@ -226,9 +226,10 @@ export function checkGoalie(capture) {
     await movie.waitFor();
     await angleIs(page, "Goalie view");
     await capture(t, `${id}-clip`);
-    // A clip has no line of the whole game: the arrow keys' fine step.
-    await button("Play the picture").focus();
-    for (let n = 0; n < 10; n++) await page.keyboard.press(".");
+    // The clip's own line: a second a press, from its start at 33.25.
+    const slider = page.getByRole("slider", { name: "Game clock" });
+    await slider.press("ArrowRight");
+    await slider.press("ArrowRight");
     await page.waitForFunction(() => {
       const v = document.querySelector('video[aria-label="Behind the net"]');
       return (
@@ -285,25 +286,23 @@ export function checkGoalie(capture) {
           return interrupted;
         };
       });
-      const strip = page.locator(".hone-keys__tape");
-      await strip.scrollIntoViewIfNeeded();
-      const box = await strip.boundingBox();
+      await slider.scrollIntoViewIfNeeded();
+      const box = await slider.boundingBox();
       assert.ok(box);
-      const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      const to = { x: from.x - box.width / 10, y: from.y };
-      await page.mouse.move(from.x, from.y);
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width / 2, y);
       await page.mouse.down();
-      await page.mouse.move(to.x, to.y, { steps: 4 });
+      await page.mouse.move(box.x + box.width / 4, y, { steps: 4 });
       // Check the picture before release. In WebKit explicit pointer
       // capture on the line can swallow every native input event.
       const dragged = await seconds(page);
-      assert.ok(dragged > 33.3 && dragged < 35);
+      assert.ok(dragged > 34 && dragged < 34.5, `${dragged}`);
       await pausedFrame(dragged);
       // A lost release leaves the clock stuck on the drag preview.
-      await page.mouse.move(to.x, to.y - 40);
+      await page.mouse.move(box.x + box.width / 4, box.y - 8);
       await page.mouse.up();
-      await button("Play the picture").press(".");
-      await pausedFrame(dragged + 0.2);
+      await slider.press("ArrowRight");
+      await pausedFrame(dragged + 1);
       assert.equal(await watch.evaluate((stop) => stop()), false);
       await watch.dispose();
       assert.deepEqual(traffic.clips, ["first", "first"]);
