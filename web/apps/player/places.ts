@@ -248,6 +248,17 @@ export function stridePlaces(
       "workout gym strength",
     );
   }
+  // With Hone+ the credits stand with it; else they are one of the settings.
+  const creditsInHone =
+    level === "plus" && !!trainingTeam && now.team && now.rostered;
+  if (creditsInHone)
+    add(
+      "training",
+      "icon:coins",
+      "Credits",
+      link(playerPaths.settings, { tab: "extra-usage", team: trainingTeam }),
+      "credits rates activity",
+    );
 
   // Without teams the profile page holds what is left of the settings.
   if (!now.team) return entries;
@@ -282,7 +293,7 @@ export function stridePlaces(
       "substitute positions available",
     );
   }
-  if (now.rostered)
+  if (now.rostered && !creditsInHone)
     add(
       "settings",
       "icon:coins",
