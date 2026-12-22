@@ -174,13 +174,8 @@ async function tidy() {
 }
 
 async function activate() {
-  // A saved page naming files this version does not keep would not start.
-  const pages = await caches.open(PAGES);
-  for (const request of await pages.keys()) {
-    const page = await pages.match(request, ANY_VARIANT);
-    if (page && !complete(await page.text(), config))
-      await pages.delete(request);
-  }
+  // Saved pages go with the version that saved them; the next visit saves them again.
+  await caches.delete(PAGES);
   await worker.clients.claim();
   await tidy();
 }

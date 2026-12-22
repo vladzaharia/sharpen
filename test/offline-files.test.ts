@@ -10,6 +10,7 @@ import {
   retiredCaches,
   storable,
   surplus,
+  tooOld,
   type WorkerConfig,
 } from "../web/offline/files";
 
@@ -268,6 +269,20 @@ describe("limits", () => {
         now,
       ),
     ).toEqual(["a", "b"]);
+  });
+
+  it.each([
+    ["has no date", null],
+    ["has a date that cannot be read", "soon"],
+    ["is dated ahead", new Date(now + 60 * 60 * 1000).toUTCString()],
+    ["is past the limit", new Date(now - AGE_LIMIT_MS - 1000).toUTCString()],
+  ])("is too old when it %s", (_, date) => {
+    expect(tooOld(date, now)).toBe(true);
+  });
+
+  it("allows for clocks a little apart", () => {
+    expect(tooOld(new Date(now + 60_000).toUTCString(), now)).toBe(false);
+    expect(tooOld(new Date(now - 60_000).toUTCString(), now)).toBe(false);
   });
 
   it("keeps two earlier versions while a page is open and none after", () => {
