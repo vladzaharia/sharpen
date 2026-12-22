@@ -27,7 +27,7 @@ export function grindPlaces(
     bar: { next: bench, main: walkIn },
     entries: [
       {
-        ...entry("icon:calendar-clock", "Tonight's session", bench),
+        ...entry("icon:calendar-clock", "Tonight’s session", bench),
         words: "bench scan pairs queue",
       },
       { ...walkIn, words: "find player scan add pair" },
