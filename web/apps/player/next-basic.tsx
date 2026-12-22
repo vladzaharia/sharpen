@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { useWorkspace } from "../../workspace";
 import { type HubData, honeQuery } from "../hone/data";
@@ -24,9 +24,11 @@ export function NextBasic({
     ...honeQuery(guild, team ?? "", false),
     enabled: !!team && !shared,
   });
-  const drill = useDrill(read.isError ? undefined : read.data, goalie);
+  const held = useRef<number>(undefined);
+  const drill = useDrill(read.isError ? undefined : read.data, goalie, held);
+  const data = read.data;
   const last: LastOf | undefined =
-    team && drill
+    team && drill && data
       ? {
           job: lastJob("drill", team),
           draw: (job, turn) => (
@@ -34,7 +36,10 @@ export function NextBasic({
               <DrillBody
                 drill={drill}
                 team={team}
-                resume={!!read.data?.practice?.strength?.active}
+                data={data}
+                hold={() => {
+                  held.current = drill.i;
+                }}
                 turn={turn}
               />
             </Block>
@@ -45,19 +50,30 @@ export function NextBasic({
 }
 
 /** Nobody waits for it: without the catalogue there is one job less. */
-function useDrill(data: HubData | undefined, goalie: boolean) {
+function useDrill(
+  data: HubData | undefined,
+  goalie: boolean,
+  held: RefObject<number | undefined>,
+) {
   const [drill, setDrill] = useState<LeadDrill | null>(null);
   useEffect(() => {
     let gone = false;
     if (!data) return;
     void import("./next/drill")
       .then(
-        ({ leadDrill }) => !gone && setDrill(leadDrill(data, goalie) || null),
+        ({ leadDrill }) =>
+          !gone &&
+          setDrill((old) =>
+            // Saved drills lead the choice: marking this one must not swap it away.
+            old && old.i === held.current
+              ? old
+              : leadDrill(data, goalie) || null,
+          ),
       )
       .catch(() => undefined);
     return () => {
       gone = true;
     };
-  }, [data, goalie]);
+  }, [data, goalie, held]);
   return drill;
 }
