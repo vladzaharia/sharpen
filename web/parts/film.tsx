@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Block, Button, Sheet, Steps } from "../../packages/ui/src";
 import { paintProps } from "../../packages/ui/src/paint";
@@ -30,6 +31,7 @@ import {
   ReadContext,
   type ReadReplay,
 } from "../apps/hone/replay/context";
+import { offline, queryClient } from "../query-client";
 import { Styles } from "../shell/styles";
 import type { States } from "./main";
 
@@ -81,7 +83,13 @@ function Clip({ net }: { net?: "net" | "both" }) {
         bleed
         draws
         net={net && { cut, shows: net }}
-      />
+      >
+        {!net && (
+          <Button style={{ position: "absolute", right: 16, top: "40%" }}>
+            Angle
+          </Button>
+        )}
+      </Reel>
       <FilmRuler
         film={head}
         label={net ? "Time, both angles" : "Time"}
@@ -225,6 +233,33 @@ function Pictured({ children }: { children: ReactNode }) {
   );
 }
 
+function Elsewhere() {
+  const head = useFilm({ ...film, start: 0, end: SECONDS }, moment.decision);
+  const cut = useMemo(() => ({ id: "net", start: 3, end: SECONDS }), []);
+  return (
+    <Film>
+      <Reel
+        film={head}
+        label="Goalie clip elsewhere"
+        bleed
+        draws
+        height="180px"
+        net={{ cut, shows: "net" }}
+      />
+    </Film>
+  );
+}
+
+function Changes() {
+  const [id, setId] = useState("sunday");
+  return (
+    <Film>
+      <FilmStill film={{ id }} at={2} label="the next one" draws />
+      <Button onClick={() => setId("monday")}>Next film</Button>
+    </Film>
+  );
+}
+
 const entry = activity(0, 2, false);
 const drills = [0, 1, 2].map((number) => activity(number, 2, false));
 function Drill() {
@@ -282,10 +317,16 @@ const parts = (
   </>
 );
 
-export const states: States = {
+// The browser's own word stands for a request that did or did not answer.
+window.addEventListener("offline", () => offline.signal.lost());
+window.addEventListener("online", () => offline.signal.answered());
+
+const drawings: States = {
   Clip: () => <Clip />,
   "Both angles": () => <Clip net="both" />,
   "Behind the net": () => <Clip net="net" />,
+  "Goalie clip elsewhere": () => <Elsewhere />,
+  "Another film": () => <Changes />,
   Stills: () => (
     <Film>
       <FilmStill film={film} at={2} label="your assist, 2:28" bleed draws>
@@ -374,3 +415,14 @@ export const states: States = {
     </Film>
   ),
 };
+
+export const states: States = Object.fromEntries(
+  Object.entries(drawings).map(([name, Drawing]) => [
+    name,
+    () => (
+      <QueryClientProvider client={queryClient}>
+        <Drawing />
+      </QueryClientProvider>
+    ),
+  ]),
+);

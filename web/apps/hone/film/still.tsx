@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useReducedMotion } from "../../../../packages/ui/src";
+import { useSignal } from "../../../offline/signal";
 import {
   type FilmSource,
   type Playhead,
@@ -15,7 +16,6 @@ import {
   useFilmValue,
 } from "./playhead";
 import { Shot } from "./shot";
-import { useOnline } from "./signal";
 import href from "./still.css?url";
 import { useStops } from "./stops";
 import { FilmStyles } from "./styles";
@@ -73,7 +73,7 @@ export function FilmStill({
   const film = useFilm({ id, camera, start, end: start + seconds }, at);
   const box = useRef<HTMLElement>(null);
   const still = useReducedMotion();
-  const online = useOnline();
+  const online = useSignal().on;
   const playing = useFilmValue(film, (state) => state.playing);
   const shown = useFilmValue(film, (state) => state.shown);
   const paints = !!draws && !picture;
@@ -203,12 +203,7 @@ export function FilmStill({
     <>
       <FilmStyles href={href} />
       {follows ? (
-        <span
-          ref={box}
-          className={className}
-          data-shown={shows}
-          aria-hidden
-        >
+        <span ref={box} className={className} data-shown={shows} aria-hidden>
           {inner}
         </span>
       ) : (

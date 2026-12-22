@@ -10,6 +10,7 @@ import {
 import { useReducedMotion } from "../../../../packages/ui/src";
 import { ICE } from "../../../../packages/ui/src/ice";
 import type { Scene } from "../../../../src/training/motion";
+import { useSignal } from "../../../offline/signal";
 import type { usePlayback } from "../lesson/playback";
 import { Rink } from "../lesson/rink";
 import { LessonStyles } from "../lesson/styles";
@@ -17,7 +18,6 @@ import type { FilmPictureProps } from "./engine";
 import { Picture } from "./picture";
 import { useFilmValue } from "./playhead";
 import href from "./reel.css?url";
-import { useOnline } from "./signal";
 import { useStops } from "./stops";
 import { FilmStyles } from "./styles";
 
@@ -68,7 +68,7 @@ export function Reel({
   const loading = useFilmValue(film, (state) => state.loading);
   const shown = useFilmValue(film, (state) => state.shown);
   const failed = useFilmValue(film, (state) => state.trouble);
-  const online = useOnline();
+  const online = useSignal().on;
   const [over, setOver] = useState(0);
   useStops(box, playing, film.pause);
   // A film that waited for the signal shows where it stood when that is back.

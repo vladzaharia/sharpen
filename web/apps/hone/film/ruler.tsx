@@ -1,14 +1,15 @@
-import { Slider } from "@base-ui/react/slider";
 import { Pause, Play, RotateCcw } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { Ruler } from "../../../../packages/ui/src";
 import { feel } from "../../../../packages/ui/src/feel";
-import { rulerTicks } from "../../../../packages/ui/src/ruler-state";
 import type { Scene } from "../../../../src/training/motion";
 import type { usePlayback } from "../lesson/playback";
 import { replayClock } from "../replay/clock";
@@ -36,7 +37,6 @@ export function FilmRuler({
 }: Look & {
   film: Playhead;
 }) {
-  const seconds = useFilmValue(film, (state) => state.seconds);
   const playing = useFilmValue(film, (state) => state.playing);
   const ended = useFilmValue(film, (state) => state.ended);
   const { start, end } = film.source;
@@ -46,11 +46,33 @@ export function FilmRuler({
       film
       min={start}
       max={end}
-      value={seconds}
-      say={replayClock}
       playing={playing}
       ended={ended}
       toggle={() => film.toggle()}
+      slider={(over) => <FilmFlag film={film} over={over} {...look} />}
+    />
+  );
+}
+
+/** Minutes, seconds and tenths: the arrows step a tenth. */
+function filmTime(seconds: number) {
+  const tenths = Math.round(seconds * 10);
+  return `${replayClock(Math.floor(tenths / 10))}.${tenths % 10}`;
+}
+
+/** The only part that is drawn again while the film plays. */
+function FilmFlag({
+  film,
+  ...slide
+}: Look & { film: Playhead; over: RefObject<HTMLDivElement | null> }) {
+  const seconds = useFilmValue(film, (state) => state.seconds);
+  return (
+    <Slide
+      {...slide}
+      min={film.source.start}
+      max={film.source.end}
+      value={seconds}
+      say={filmTime}
       seek={(next) => film.scrub(next)}
       drop={() => film.drop()}
     />
@@ -70,49 +92,89 @@ export function DrillRuler({
       {...look}
       min={0}
       max={scene.duration}
-      value={(time * scene.duration) / 100}
-      say={(seconds) => seconds.toFixed(1)}
       playing={playing}
       ended={time >= 100}
       toggle={playing ? pause : play}
-      seek={(next) => {
-        resumes.current ??= playing;
-        seek((next / scene.duration) * 100);
-      }}
-      drop={() => {
-        if (resumes.current && time < 100) play();
-        resumes.current = undefined;
-      }}
+      slider={(over) => (
+        <Slide
+          {...look}
+          over={over}
+          min={0}
+          max={scene.duration}
+          value={(time * scene.duration) / 100}
+          say={(seconds) => seconds.toFixed(1)}
+          seek={(next) => {
+            resumes.current ??= playing;
+            seek((next / scene.duration) * 100);
+          }}
+          drop={() => {
+            if (resumes.current && time < 100) play();
+            resumes.current = undefined;
+          }}
+        />
+      )}
     />
   );
 }
 
-function Strip({
+/** `Ruler`, with a tick under the finger where a goal or a save goes past. */
+function Slide({
   label,
+  marks = none,
+  min,
+  max,
+  value,
+  say,
+  seek,
+  drop,
+  over,
+}: Look & {
+  min: number;
+  max: number;
+  value: number;
+  say: (seconds: number) => string;
+  seek: (seconds: number) => void;
+  drop: () => void;
+  over: RefObject<HTMLDivElement | null>;
+}) {
+  return (
+    <Ruler
+      label={label}
+      min={min}
+      max={max}
+      value={value}
+      step={0.1}
+      ticks={filmTicks(max - min || 1)}
+      say={say}
+      onSeek={(next) => {
+        if (passes(marks, value, next)) feel("tick", over.current ?? undefined);
+        seek(next);
+      }}
+      onCommit={drop}
+    />
+  );
+}
+
+/** The play button, the ruler and what is marked and written on it. */
+function Strip({
   marks = none,
   bare,
   bleed,
   film,
   min,
   max,
-  value,
-  say,
   playing,
   ended,
   toggle,
-  seek,
-  drop,
+  slider,
 }: Look & {
   film?: boolean;
   min: number;
   max: number;
-  value: number;
-  say: (seconds: number) => string;
   playing: boolean;
   ended: boolean;
   toggle: () => void;
-  seek: (seconds: number) => void;
-  drop: () => void;
+  slider: (over: RefObject<HTMLDivElement | null>) => ReactNode;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const span = max - min || 1;
@@ -146,8 +208,6 @@ function Strip({
     lay();
     return () => observer.disconnect();
   }, [written]);
-  const ticks = rulerTicks(min, max, filmTicks(span));
-  const said = say(value);
   const Sign = playing ? Pause : ended ? RotateCcw : Play;
 
   function keys(event: KeyboardEvent) {
@@ -176,65 +236,36 @@ function Strip({
             <Sign size={24} aria-hidden data-line={ended || undefined} />
           </button>
         )}
-        <Slider.Root
-          className="hone-ruler__slider"
-          min={min}
-          max={max}
-          step={0.1}
-          largeStep={1}
-          value={value}
-          thumbAlignment="center"
-          onKeyDown={keys}
-          onValueChange={(next) => {
-            const to = next as number;
-            if (passes(inside, value, to))
-              feel("tick", track.current ?? undefined);
-            seek(to);
-          }}
-          onValueCommitted={drop}
-        >
-          <Slider.Control className="hone-ruler__room">
-            <Slider.Track className="hone-ruler__track" ref={track}>
-              <svg aria-hidden viewBox="0 0 1000 58" preserveAspectRatio="none">
-                <path d={ticks.short} />
-                <path className="hone-ruler__long" d={ticks.long} />
-              </svg>
-              {inside.map(({ at, kind, name }) => (
-                <i
-                  key={`${at} ${kind} ${name}`}
-                  className="hone-ruler__mark"
-                  data-kind={kind}
-                  style={{ left: `${part(at) * 100}%` }}
-                />
-              ))}
-              {names.map(({ at, name }, index) => (
-                <span
-                  key={`${at} ${name}`}
-                  className="hone-ruler__name"
-                  data-ruler-name={part(at)}
-                  data-turned={rows[index]?.turned || undefined}
-                  style={
-                    {
-                      left: `${part(at) * 100}%`,
-                      "--row": rows[index]?.row,
-                    } as CSSProperties
-                  }
-                >
-                  {name}
-                </span>
-              ))}
-              <Slider.Thumb
-                className="hone-ruler__flag"
-                aria-label={label}
-                getAriaValueText={() => said}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Space bubbles up from the slider inside. */}
+        <div className="hone-ruler__slider" onKeyDown={keys}>
+          <div ref={track} className="hone-ruler__over">
+            {inside.map(({ at, kind, name }) => (
+              <i
+                key={`${at} ${kind} ${name}`}
+                className="hone-ruler__mark"
+                data-kind={kind}
+                style={{ left: `${part(at) * 100}%` }}
+              />
+            ))}
+            {names.map(({ at, name }, index) => (
+              <span
+                key={`${at} ${name}`}
+                className="hone-ruler__name"
+                data-ruler-name={part(at)}
+                data-turned={rows[index]?.turned || undefined}
+                style={
+                  {
+                    left: `${part(at) * 100}%`,
+                    "--row": rows[index]?.row,
+                  } as CSSProperties
+                }
               >
-                <b aria-hidden data-end={part(value) > 0.72 || undefined}>
-                  {said}
-                </b>
-              </Slider.Thumb>
-            </Slider.Track>
-          </Slider.Control>
-        </Slider.Root>
+                {name}
+              </span>
+            ))}
+          </div>
+          {slider(track)}
+        </div>
       </div>
     </div>
   );

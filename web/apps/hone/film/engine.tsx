@@ -51,16 +51,14 @@ export default function FilmPicture({
   const [opened, setOpened] = useState<Opened>();
   const side = useRef<HTMLDivElement>(null);
   const keep = useEffectEvent(() => {
-    if (taken && side.current)
-      taken(side.current.querySelectorAll("canvas"));
+    if (taken && side.current) taken(side.current.querySelectorAll("canvas"));
   });
   const { id, start, end, camera } = film.source;
   /** The goalie's clip that did not load. */
   const [lost, setLost] = useState<string>();
   const covered = useFilmValue(
     film,
-    ({ seconds }) =>
-      !!net && seconds >= net.cut.start && seconds < net.cut.end,
+    ({ seconds }) => !!net && seconds >= net.cut.start && seconds < net.cut.end,
   );
   // Without the goalie's picture for this second, the rink is there.
   const alone =
@@ -172,11 +170,7 @@ export default function FilmPicture({
 
   return (
     <>
-      <div
-        ref={side}
-        className="hone-reel__side"
-        hidden={alone}
-      >
+      <div ref={side} className="hone-reel__side" hidden={alone}>
         <ReplaySurface
           {...view}
           ref={image}

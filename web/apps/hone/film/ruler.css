@@ -39,46 +39,43 @@
     outline-offset: -5px;
     clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
   }
+  /* The strip is this one's, `Ruler` lies in it. */
   .hone-ruler__slider {
-    flex: 1;
-    display: flex;
-    min-inline-size: 0;
-  }
-  .hone-ruler__room {
-    flex: 1;
-    display: flex;
-    min-inline-size: 0;
-    padding-inline: 16px 26px;
-    cursor: ew-resize;
-    touch-action: pan-y;
-  }
-  /* At rest the flag never stands in the 24 px that belong to the phone. */
-  .hone-ruler__slider:first-child .hone-ruler__room {
-    padding-inline: 26px;
-  }
-  .hone-ruler__track {
+    --before: 26px;
     position: relative;
     flex: 1;
     min-inline-size: 0;
   }
-  .hone-ruler__track > svg {
-    display: block;
-    inline-size: 100%;
+  /* At rest the flag never stands in the 24 px that belong to the phone. */
+  .hone-ruler__go + .hone-ruler__slider {
+    --before: 16px;
+  }
+  .hone-ruler__slider .ui-ruler,
+  .hone-ruler__slider .ui-ruler__strip {
+    position: relative;
     block-size: 100%;
-    overflow: visible;
-    fill: none;
+  }
+  .hone-ruler__slider .ui-ruler__strip {
+    margin: 0;
+    padding-inline: var(--before) 26px;
+    background: none;
+    color: inherit;
+    transform: none;
+  }
+  .hone-ruler__slider .ui-ruler__track > svg {
     stroke: var(--line-strong);
-    stroke-width: 1.25;
+  }
+  .hone-ruler__slider .ui-ruler__long {
+    stroke: var(--muted);
+  }
+  /* The marks and names, over the same length as the track. */
+  .hone-ruler__over {
+    position: absolute;
+    inset: 0 26px 0 var(--before);
+    pointer-events: none;
   }
   .hone-ruler__go > :not([data-line]) {
     fill: currentColor;
-  }
-  .hone-ruler__track path {
-    vector-effect: non-scaling-stroke;
-  }
-  .hone-ruler__long {
-    stroke: var(--muted);
-    stroke-width: 1.75;
   }
   .hone-ruler__mark {
     position: absolute;
@@ -110,54 +107,19 @@
     border-inline-end-width: 2px;
     translate: -100% 0;
   }
-  .hone-ruler__flag {
-    inline-size: 44px;
-    block-size: 100%;
-  }
-  .hone-ruler__flag::before {
-    content: "";
-    position: absolute;
-    inset-block: 0;
-    left: calc(50% - 1.5px);
-    inline-size: 3px;
-    background: var(--accent);
-  }
-  .hone-ruler__flag b {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    min-inline-size: 44px;
-    padding: 5px 13px 5px 8px;
-    background: var(--accent);
-    color: var(--on-accent);
-    font: 850 1.125rem / 1 var(--heading);
-    font-stretch: 78%;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 7px * var(--lip)) 100%, 0 100%);
-  }
-  .hone-ruler__flag b[data-end] {
-    left: auto;
-    right: 50%;
-    padding: 5px 8px 5px 13px;
-    text-align: end;
-    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(7px * var(--lip)) 100%);
-  }
-  .hone-ruler__flag:focus-within {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-  }
   @media (forced-colors: active) {
     .hone-ruler__strip {
       border: 1px solid CanvasText;
     }
-    .hone-ruler__mark,
-    .hone-ruler__flag::before {
+    .hone-ruler__mark {
       background: CanvasText;
       forced-color-adjust: none;
     }
-    .hone-ruler__track > svg,
-    .hone-ruler__long {
+    .hone-ruler__slider .ui-ruler__strip {
+      border: 0;
+    }
+    .hone-ruler__slider .ui-ruler__track > svg,
+    .hone-ruler__slider .ui-ruler__long {
       stroke: CanvasText;
     }
   }

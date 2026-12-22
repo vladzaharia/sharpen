@@ -1,7 +1,13 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useSignal } from "../../../offline/signal";
 import { Picture } from "./picture";
 import { type Playhead, useFilmValue } from "./playhead";
-import { useOnline } from "./signal";
 
 /** Who waits for a picture, first come first. */
 const line: string[] = [];
@@ -47,7 +53,7 @@ export function Shot({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [taken, setTaken] = useState<Playhead>();
-  const online = useOnline();
+  const online = useSignal().on;
   const trouble = useFilmValue(film, (state) => state.trouble);
   const kept = taken === film;
   const stuck = !!trouble && !(trouble === "signal" && online);
