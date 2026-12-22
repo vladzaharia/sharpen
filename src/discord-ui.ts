@@ -23,6 +23,7 @@ import {
 import {
   COMPONENTS_V2,
   escapeMarkdown,
+  fitsMessage,
   messageRows,
   richMessage,
 } from "./discord-layout";
@@ -554,38 +555,39 @@ export function managementMessage(
         : status === "working"
           ? `${textEmoji("blade")} `
           : "";
-  return richMessage(
-    `${mark}${escapeMarkdown(config.description)}`,
-    [
-      `Starts <t:${config.startsAt}:F>`,
-      status === "cancelled"
-        ? "Session cancelled"
-        : status === "complete"
-          ? "Session complete"
-          : `${pending.length} left to sharpen`,
-      ...[...reservations, ...walkIns].map((r) => {
-        const hollow = hollowWords(r.hollow_id ?? "");
-        const changed =
-          r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
-            ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
-            : "";
-        const row = `${"slot" in r ? `${r.slot + 1}.` : `${WALK_IN} ·`} <@${r.user_id}> · `;
-        const state = !r.completed_at
-          ? `${row}${hollow}`
-          : r.outcome === "not-sharpened"
-            ? `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`
-            : r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
-              ? `${row}${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened · ${hollowSize(r.actual_hollow_id)}${changed}`
-              : `${row}${hollow} · ${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened`;
-        // The last session's note helps with the pair still to do.
-        const notes = r.completed_at
-          ? sharpenerNotes({ confirmation_note: r.confirmation_note })
-          : sharpenerNotes(r);
-        return [state, ...(canComplete ? notes : [])].join("\n");
-      }),
-    ],
-    components,
-  );
+  const title = `${mark}${escapeMarkdown(config.description)}`;
+  const lines = (noteLength: number) => [
+    `Starts <t:${config.startsAt}:F>`,
+    status === "cancelled"
+      ? "Session cancelled"
+      : status === "complete"
+        ? "Session complete"
+        : `${pending.length} left to sharpen`,
+    ...[...reservations, ...walkIns].map((r) => {
+      const hollow = hollowWords(r.hollow_id ?? "");
+      const changed =
+        r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+          ? `, changed from ${hollowSize(r.hollow_id ?? "")}`
+          : "";
+      const row = `${"slot" in r ? `${r.slot + 1}.` : `${WALK_IN} ·`} <@${r.user_id}> · `;
+      const state = !r.completed_at
+        ? `${row}${hollow}`
+        : r.outcome === "not-sharpened"
+          ? `${row}${hollow} · ${textEmoji("skipped")} Not sharpened`
+          : r.actual_hollow_id && r.actual_hollow_id !== r.hollow_id
+            ? `${row}${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened · ${hollowSize(r.actual_hollow_id)}${changed}`
+            : `${row}${hollow} · ${textEmoji("complete")} ${pairs(r.actual_pairs ?? 1)} sharpened`;
+      // The last session's note helps with the pair still to do.
+      const notes = r.completed_at
+        ? sharpenerNotes({ confirmation_note: r.confirmation_note }, noteLength)
+        : sharpenerNotes(r, noteLength);
+      return [state, ...(canComplete && noteLength ? notes : [])].join("\n");
+    }),
+  ];
+  // Notes give way before a pair does; the form shows them in full.
+  const noteLength =
+    [80, 40, 20].find((max) => fitsMessage(title, lines(max))) ?? 0;
+  return richMessage(title, lines(noteLength), components);
 }
 export function renderPanel(stock: HollowStock[]): Message {
   const available = stock.filter(bookable);

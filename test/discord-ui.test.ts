@@ -379,6 +379,28 @@ describe("player flows in Discord", () => {
     );
     expect(message).toContain("#87 Pat Lee · slot 1");
   });
+  it("lists every pair of a full session, however long their notes are", () => {
+    const pair = (n: number) => ({
+      user_id: `1000000000000001${String(n).padStart(2, "0")}`,
+      hollow_id: "radius-1_2",
+      last_note: "*".repeat(200),
+      confirmation_note: "_".repeat(200),
+    });
+    const shown = text(
+      managementMessage(
+        config,
+        Array.from({ length: 24 }, (_, slot) => ({ slot, ...pair(slot) })),
+      ),
+    );
+    for (let slot = 0; slot < 24; slot++)
+      expect(shown).toContain(`<@${pair(slot).user_id}>`);
+    expect(shown).not.toMatch(/… \d+ more/);
+    // With room to spare a note keeps its usual length.
+    const [one] = [{ slot: 0, ...pair(0), last_note: "a".repeat(200) }];
+    expect(text(managementMessage(config, one ? [one] : []))).toContain(
+      `${"a".repeat(79)}…`,
+    );
+  });
   it("builds dashboard links from the request origin with the server", async () => {
     const operator = interaction({ data: { name: "profile" } });
     if (operator.member) operator.member.permissions = "32";

@@ -94,6 +94,10 @@ const built = (message: Message) => {
   globalThis.__messageBuilt?.(message);
   return message;
 };
+/** How much of a message's text is shown before the rest is cut. */
+const TEXT_LIMIT = 3800;
+export const fitsMessage = (title: string, lines: string[]) =>
+  title.length + 4 + lines.join("\n").length <= TEXT_LIMIT;
 export type MessageImage = { url: string; description: string };
 export function richMessage(
   title: string,
@@ -105,7 +109,7 @@ export function richMessage(
   const visible: string[] = [];
   let length = title.length + 4;
   for (const line of lines) {
-    if (length + line.length > 3800) break;
+    if (length + line.length > TEXT_LIMIT) break;
     visible.push(line);
     length += line.length + 1;
   }
