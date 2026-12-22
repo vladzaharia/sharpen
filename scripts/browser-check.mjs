@@ -346,7 +346,7 @@ try {
       ["Modules on", "Registered profiles", "Sharpenings", "Failed sync"],
     );
     assert.deepEqual(
-      await totals.locator(".ui-metric > strong").allTextContents(),
+      await totals.locator(".ui-metric > strong .sr-only").allTextContents(),
       ["3", "9", String(fixture.stats.completed), "1"],
     );
     await assertTapTargets(totals.getByRole("link"));
