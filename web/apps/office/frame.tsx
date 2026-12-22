@@ -55,7 +55,7 @@ import {
 } from "../../workspace";
 import { AppFrame, OldPage } from "../frame";
 import styles from "./frame.css?url";
-import { officePageName, officePlaces } from "./places";
+import { officeHere, officePlaces } from "./places";
 
 const NO_CRESTS = new Map<string, never>();
 const beside = () => matchMedia(media.side);
@@ -77,8 +77,9 @@ function useListSeen() {
   return open || (wide && settled);
 }
 
-/** Reads everything the office shows of this server again. */
-function RefreshDoor({ viewer }: { viewer: ProfileContext }) {
+/** Reads everything the office shows of this server again. The frame holds it, so it ends
+ * even when the card that started it is closed. */
+function useRefresh(viewer: ProfileContext) {
   const { guild } = useWorkspace();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
@@ -117,19 +118,10 @@ function RefreshDoor({ viewer }: { viewer: ProfileContext }) {
       if (active.current) setRefreshing(false);
     }
   }
-  return (
-    <button
-      type="button"
-      className={door}
-      disabled={refreshing}
-      onClick={() => void refresh()}
-    >
-      <DoorFace sign={<RefreshCw />} name="Refresh" />
-    </button>
-  );
+  return { refreshing, refresh };
 }
 
-function ResourceDoors({ viewer }: { viewer: ProfileContext }) {
+function ResourceDoors({ refreshing, refresh }: ReturnType<typeof useRefresh>) {
   const { guild } = useWorkspace();
   const search = useSearch({ strict: false });
   const params = new URLSearchParams(
@@ -139,7 +131,14 @@ function ResourceDoors({ viewer }: { viewer: ProfileContext }) {
   );
   return (
     <>
-      <RefreshDoor viewer={viewer} />
+      <button
+        type="button"
+        className={door}
+        disabled={refreshing}
+        onClick={() => void refresh()}
+      >
+        <DoorFace sign={<RefreshCw />} name="Refresh" />
+      </button>
       <ExternalLink
         className={door}
         href={publicUrl(`/emojis?${params}`, location.origin)}
@@ -181,6 +180,16 @@ export function OfficeFrame({
     .find((app) => app.id === "player")
     ?.servers.find((item) => item.guildId === guild)?.identity;
   const seen = useListSeen();
+  const refresh = useRefresh(viewer);
+  // What is shown while the next page loads is still the last one.
+  const shownPath = useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      (resolvedLocation ?? location).pathname,
+  });
+  const shownSearch = useRouterState({
+    select: ({ location, resolvedLocation }) =>
+      (resolvedLocation ?? location).search as Search,
+  });
   const managesTeams = officeAccess(scope).teams;
   const overview = useTeamOverview(
     guild,
@@ -234,6 +243,7 @@ export function OfficeFrame({
     ...(pathname === "/players" ? [{ id: "none", name: "No team" }] : []),
   ];
   const pages = staff ? entries : [];
+  const here = officeHere(scope, facts, pages, shownPath, shownSearch);
   // The office's front stays its front for a person it refuses: no Back there.
   const front =
     !staff && pathname === "/dashboard" ? { ...bar, next: pathname } : bar;
@@ -250,6 +260,7 @@ export function OfficeFrame({
         app="dashboard"
         level={undefined}
         entries={pages}
+        marked={here.mark}
         bar={front}
         teams={crests}
         viewer={{ name: identity?.name, number: identity?.number }}
@@ -295,20 +306,29 @@ export function OfficeFrame({
                         },
                         replace: true,
                         resetScroll: false,
+                        // The card this is chosen in stays open.
+                        state: true,
                       }),
                   }
                 : undefined
             }
           >
             {staff ? (
-              <ResourceDoors viewer={viewer} />
+              <ResourceDoors {...refresh} />
             ) : (
               embedded && <ProfileDoor />
             )}
           </OfficeAccount>
         }
       >
-        <OfficePage entries={pages}>{children}</OfficePage>
+        <OfficePage
+          {...here}
+          path={shownPath}
+          place={`${shownPath} ${shownSearch.id ?? ""}`}
+          listed={pages.length > 0}
+        >
+          {children}
+        </OfficePage>
       </AppFrame>
     </div>
   );
@@ -337,28 +357,31 @@ export function OfficeRefused() {
 
 /** A page of the office from before the redesign. It keeps its own heading, margins and actions. */
 function OfficePage({
-  entries,
+  name,
+  named,
+  path,
+  place,
+  listed,
   children,
 }: {
-  entries: ReturnType<typeof officePlaces>["entries"];
+  name: string;
+  named: boolean;
+  path: string;
+  place: string;
+  listed: boolean;
   children: ReactNode;
 }) {
   const scope = useWorkspace();
-  // What is shown while the next page loads is still the last one.
-  const pathname = useRouterState({
-    select: ({ location, resolvedLocation }) =>
-      (resolvedLocation ?? location).pathname,
-  });
   const wide =
-    entries.length > 0 &&
-    (isCurrent("/dashboard", pathname) ||
-      (pathname.startsWith("/games/") && moduleOn(scope, "team")) ||
-      (pathname.startsWith("/events/") && moduleOn(scope, "sharpening")));
+    listed &&
+    (isCurrent("/dashboard", path) ||
+      (path.startsWith("/games/") && moduleOn(scope, "team")) ||
+      (path.startsWith("/events/") && moduleOn(scope, "sharpening")));
   return (
     <OldPage
-      title={
-        pathname === "/profile" ? MY_PROFILE : officePageName(pathname, entries)
-      }
+      title={name}
+      named={named}
+      place={place}
       kind="own"
       className={wide ? "office-wide" : "app-content"}
     >

@@ -68,6 +68,7 @@ import { appWindow, signedOutHref, signInHref } from "./hosts";
 import { LegacyHostNotice } from "./legacy-host";
 import {
   dashboardOpens,
+  hasDashboardShell,
   managerLands,
   resolveTeamScope,
   teamPage,
@@ -641,7 +642,9 @@ function LabelAccess({
 }
 
 export function NotFound() {
-  const { guild } = useWorkspace();
+  const workspace = useWorkspace();
+  const { guild } = workspace;
+  const staff = hasDashboardShell(workspace);
   const search = useSearch({ strict: false }) as Search;
   return (
     <>
@@ -650,10 +653,10 @@ export function NotFound() {
         action={
           <Link
             className="button button--primary"
-            to="/dashboard"
+            to={staff ? "/dashboard" : "/apps"}
             search={scopedSearch(search, guild)}
           >
-            Overview
+            {staff ? "Overview" : "My apps"}
           </Link>
         }
       >

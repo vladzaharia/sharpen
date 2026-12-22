@@ -1,7 +1,13 @@
+import { MY_PROFILE } from "../../../src/copy";
 import type { AppTeam } from "../../../src/core/apps";
 import type { Entry } from "../../../src/shell/directory";
 import type { Bar } from "../../../src/shell/places";
-import { groupItems, type NavItem, officeNavigation } from "../../navigation";
+import {
+  currentDestination,
+  groupItems,
+  type NavItem,
+  officeNavigation,
+} from "../../navigation";
 
 type Face = Pick<Entry, "group" | "sign"> & { name?: string; words?: string };
 
@@ -138,13 +144,28 @@ export function officePlaces(
   };
 }
 
-/** What a page from before the redesign is called until its own heading stands. */
-export function officePageName(pathname: string, entries: Entry[]) {
-  const path = (entry: Entry) => entry.to.split("?")[0] ?? "";
-  return (
-    entries
-      .filter((entry) => `${pathname}/`.startsWith(`${path(entry)}/`))
-      .sort((a, b) => path(b).length - path(a).length)[0]?.name ??
-    "Front Office"
+/** The place an address marks, and what its page is called. A page about one person, game or
+ * session is `named` by its own heading once that stands. */
+export function officeHere(
+  who: Parameters<typeof officeNavigation>[0],
+  facts: OfficeFacts | undefined,
+  entries: Entry[],
+  pathname: string,
+  search: Parameters<typeof currentDestination>[2] = {},
+): { mark: string | null; name: string; named: boolean } {
+  const item = currentDestination(
+    officeNavigation(who, facts),
+    pathname,
+    search,
   );
+  const team = pathname.match(/^\/teams\/([^/]+)/)?.[1];
+  const entry =
+    entries.find((entry) => entry.id === `office team ${team}`) ??
+    (item && entries.find((entry) => entry.id === `office ${keyOf(item)}`));
+  const own = pathname === "/profile" && !search.id;
+  return {
+    mark: entry?.id ?? null,
+    name: own ? MY_PROFILE : (entry?.name ?? "Front Office"),
+    named: !own && /^\/(profile$|games\/|events\/)/.test(pathname),
+  };
 }

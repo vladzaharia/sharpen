@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type OfficeFacts,
-  officePageName,
+  officeHere,
   officePlaces,
 } from "../web/apps/office/places";
 import { dashboardOpens } from "../web/navigation";
@@ -104,10 +104,32 @@ describe("the places of Front Office", () => {
     expect(games(facts)).toContain("League sync");
   });
 
-  it("calls a page by the closest place", () => {
+  it("marks and names a page by where it belongs", () => {
     const { entries } = officePlaces(administrator, link, facts);
-    expect(officePageName("/teams/t2", entries)).toBe("Tidal");
-    expect(officePageName("/games/9", entries)).toBe("Games");
-    expect(officePageName("/profile", [])).toBe("Front Office");
+    const here = (path: string, id?: string) =>
+      officeHere(administrator, facts, entries, path, { id });
+    expect(here("/teams/t2")).toEqual({
+      mark: "office team t2",
+      name: "Tidal",
+      named: false,
+    });
+    expect(here("/games/9")).toMatchObject({ name: "Games", named: true });
+    expect(here("/events/e1")).toEqual({
+      mark: "office /sessions",
+      name: "Sessions",
+      named: true,
+    });
+    expect(here("/profile")).toEqual({
+      mark: null,
+      name: "My profile",
+      named: false,
+    });
+    expect(here("/profile", "p1")).toEqual({
+      mark: "office /profiles",
+      name: "People",
+      named: true,
+    });
+    expect(here("/settings/channels").mark).toBe("office channels/");
+    expect(officeHere(administrator, facts, [], "/profiles").named).toBe(false);
   });
 });
