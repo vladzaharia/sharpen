@@ -346,6 +346,11 @@ describe("sign-in by email", () => {
     await person("spaced@example.com");
     const asked = await ask("spaced@example.com", mail);
     expect(asked.html).toContain('maxlength="20"');
+    // The browser itself must let it through.
+    const pattern = /name="code"[^>]* pattern="([^"]+)"/.exec(asked.html)?.[1];
+    expect(`${asked.code.slice(0, 4)} - ${asked.code.slice(4)}`).toMatch(
+      new RegExp(`^(?:${pattern})$`, "v"),
+    );
     const response = await post(
       {
         step: "code",

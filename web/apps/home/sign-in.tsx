@@ -483,13 +483,13 @@ export function AddEmail({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]{8}"
-                maxLength={8}
+                maxLength={20}
                 required
                 value={code}
                 disabled={busy}
                 onChange={(event) => {
                   verify.reset();
-                  setCode(event.target.value.replace(/\D/g, ""));
+                  setCode(event.target.value.replace(/\D/g, "").slice(0, 8));
                 }}
               />
             </Field>

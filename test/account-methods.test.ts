@@ -174,7 +174,11 @@ describe("adding an email", () => {
     const miss = await verify(a, first.request, "00000000");
     expect(await miss.json()).toEqual({ error: CODE_WRONG });
     // A, with the code, adds it.
-    const ok = await verify(a, first.request, first.code);
+    const ok = await verify(
+      a,
+      first.request,
+      `${first.code.slice(0, 4)} ${first.code.slice(4)}`,
+    );
     expect(await ok.json()).toEqual({ added: true });
     expect(await emailOf(a.accountId)).toEqual({
       email: ADDRESS,

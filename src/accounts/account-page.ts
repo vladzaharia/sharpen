@@ -154,7 +154,7 @@ function methodGroup(person: Person, methods: Methods, account: string) {
 
 const REMOVE_DIALOG = `<dialog class="me-dialog" id="remove-method" aria-labelledby="remove-title"><h2 id="remove-title"></h2><p>You can’t sign in this way until you add it again.</p><p class="me-dialog__failed" role="alert" hidden></p><div class="me-acts"><button class="button" type="button" data-keep autofocus>Keep</button><button class="button" type="button" data-yes>${REMOVE}</button></div></dialog>`;
 
-const codeField = `<div class="auth-code"><label class="sr-only" for="add-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="add-code" form="add-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" required></div><p class="field-error" id="add-code-error" role="alert" hidden>${sign("triangle-alert")}<span></span></p><p class="auth-said" role="status">${sign("mail")}<span class="address-line">${CODE_SENT_TO} <bdi id="add-code-to"></bdi></span></p>`;
+const codeField = `<div class="auth-code"><label class="sr-only" for="add-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="add-code" form="add-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 \\-]{8,20}" maxlength="20" enterkeyhint="go" spellcheck="false" required></div><p class="field-error" id="add-code-error" role="alert" hidden>${sign("triangle-alert")}<span></span></p><p class="auth-said" role="status">${sign("mail")}<span class="address-line">${CODE_SENT_TO} <bdi id="add-code-to"></bdi></span></p>`;
 
 /** The auth host's account page. */
 export function signedInPage(

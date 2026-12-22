@@ -30,7 +30,14 @@ import { nativeAppAt } from "../native-apps";
 import { bodyText, jsonObject } from "../request-body";
 import { barePage, shell } from "../web-routes";
 import { hasEmail, type MethodRow, methodRows } from "./directory";
-import { askToAdd, normalEmail, peekLink, takeCode, takeLink } from "./email";
+import {
+  askToAdd,
+  normalEmail,
+  peekLink,
+  plainCode,
+  takeCode,
+  takeLink,
+} from "./email";
 import { recordEvent } from "./events";
 import { OAUTH_PLACEHOLDER_SUFFIX } from "./lifetimes";
 import { issueLinkTicket } from "./link-ticket.ts";
@@ -252,12 +259,12 @@ export async function selfAccountRoute(
       typeof body.request !== "string" ||
       body.request.length > 64 ||
       typeof body.code !== "string" ||
-      body.code.length > 16
+      body.code.length > 20
     )
       return refuse(ACCESS_ERRORS.stale, 400);
     const taken = await takeCode(env, {
       id: body.request,
-      code: body.code,
+      code: plainCode(body.code),
       bound: { accountId },
     });
     if ("error" in taken)

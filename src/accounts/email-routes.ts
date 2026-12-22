@@ -30,6 +30,7 @@ import {
   networkOf,
   normalEmail,
   peekLink,
+  plainCode,
   takeCode,
   takeLink,
 } from "./email";
@@ -245,7 +246,7 @@ async function codeStep(
   next: string,
 ) {
   const id = params.get("request");
-  const code = params.get("code")?.replace(/[\s-]/g, "") ?? "";
+  const code = plainCode(params.get("code") ?? "");
   const address = normalEmail(params.get("email"));
   if (!id || !REQUEST_ID.test(id) || !address)
     return new Response(null, { status: 400 });
