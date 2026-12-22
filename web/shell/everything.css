@@ -131,7 +131,7 @@
   /* Beside the work the list only whispers, and one group is open. */
   .shell-everything[data-view="pane"] {
     block-size: 100%;
-    padding-block-start: var(--head);
+    padding-block-start: calc(var(--safe-top) + var(--head));
   }
   .shell-everything[data-view="pane"] .shell-everything__list {
     padding: 0 20px 40px;
