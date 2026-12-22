@@ -14,6 +14,7 @@ import favicon from "../public/app-icons/launcher/favicon.svg?raw";
 import ink from "../public/app-icons/launcher/ink.svg?raw";
 import snow from "../public/app-icons/launcher/snow.svg?raw";
 import four from "../public/brand/four-reverse.svg?raw";
+import { emblem } from "../src/accounts/art";
 import {
   APP_ACCENT,
   APP_INK,
@@ -110,7 +111,12 @@ describe("brand mark", () => {
         ).text(),
       ],
     ] as const) {
-      expect(html).toContain(`src="${interfaceMarkPath(app, "snow")}"`);
+      // The sign-in stage draws its lock in the page; the older frame links it.
+      expect(html).toContain(
+        html.includes('class="auth-stage"')
+          ? '<svg viewBox="0 0 16 16" width="30" height="30" aria-hidden="true">'
+          : `src="${interfaceMarkPath(app, "snow")}"`,
+      );
       expect(html).toContain(`href="/app-icons/${app}/favicon.svg"`);
       expect(html).toContain(`href="/app-icons/${app}/16.png"`);
       expect(html).toContain(`href="/app-icons/${app}/32.png"`);
@@ -119,10 +125,14 @@ describe("brand mark", () => {
       );
       expect(
         html.includes('Sharpen <span class="entry-auth">Auth</span>'),
-      ).toBe(app === "auth");
+      ).toBe(app === "auth" && !html.includes("auth-page"));
       if (app === "auth") {
         expect(html).toContain('data-app="auth"');
-        expect(html).toContain('<image href="/app-icons/auth/snow.svg"');
+        expect(html).toContain(
+          html.includes("auth-page")
+            ? '<div class="auth-emblem" aria-hidden="true">'
+            : '<image href="/app-icons/auth/snow.svg"',
+        );
         expect(html.includes('rel="manifest"')).toBe(Boolean(installable));
       }
     }
@@ -143,7 +153,11 @@ describe("brand mark", () => {
         `rel="preload" href="/fonts/${font}-latin.woff2" as="font"`,
       );
     }
-    expect(html).not.toContain("<script");
+    expect(html.match(/<script[^>]*>/g)).toEqual([
+      '<script defer src="/entry/sign-in.js">',
+      '<script defer src="/entry/theme.js">',
+    ]);
+    expect(html).toContain(emblem({ app: "auth" }));
   });
   it("shares Sharpen's two accent colors only with Front Office", () => {
     expect(APP_MARK_ACCENTS.launcher.snow).toBe(APP_ACCENT);

@@ -22,11 +22,11 @@ import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
 import { markSession, startsSession } from "./accounts/marker";
-import { afterPost } from "./accounts/moving";
+import { afterPost, leavesHost } from "./accounts/moving";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
-import { selfAccountRoute } from "./accounts/self-routes";
+import { ownMethods, selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
@@ -36,7 +36,7 @@ import {
   type SignedIn,
 } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps, signedInAccount } from "./apps";
+import { landing, listApps } from "./apps";
 import {
   accessPage,
   accessUnavailable,
@@ -50,6 +50,7 @@ import {
   LookupsExceeded,
   loginSession,
   managedServers,
+  postedForm,
   revokeSession,
   type ServerList,
   safeReturnPath,
@@ -126,7 +127,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
-import { signedServer } from "./server-brand";
+import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -225,8 +226,8 @@ function marketingPage(
   return hashedPage(
     edition.html
       .replaceAll("{{install}}", install)
-      .replace("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
-      .replace("{{account-label}}", signedIn ? "My apps" : "Sign in"),
+      .replaceAll("{{account-path}}", signedIn ? "/apps?from=app" : "/signin")
+      .replaceAll("{{account-label}}", signedIn ? "My apps" : "Sign in"),
     edition.hashes,
     origin,
     Boolean(preview),
@@ -535,14 +536,19 @@ async function route(
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
-    return new Response(null, {
+    // With `next`, the page this leads back to can move on to the app. The
+    // script's own post needs the redirect to know that the theme was saved.
+    const moves = postedForm(request) && url.searchParams.has("next");
+    const saved = new Response(null, {
       status: 303,
       headers: {
-        Location: `${url.href}#theme-open`,
+        // From a page at this very address, a fragment alone would load nothing.
+        Location: moves ? url.href : `${url.href}#theme-open`,
         "Set-Cookie": themeCookie(theme, url),
         "Cache-Control": "no-store",
       },
     });
+    return moves ? leavesHost(saved) : saved;
   }
   if (
     request.method === "GET" &&
@@ -563,8 +569,15 @@ async function route(
       return signedInPage(
         session,
         url.origin,
-        await signedInAccount(request, session, env),
+        await ownAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
+        // The demo has no methods of its own.
+        session.audience
+          ? undefined
+          : {
+              rows: await ownMethods(env, session.accountId).catch(() => null),
+              canChange: session.method === "discord",
+            },
       );
     return signInPage(
       next,

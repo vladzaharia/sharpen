@@ -1,0 +1,181 @@
+[
+  {
+    "kind": "room",
+    "place": "l1",
+    "label": "Locker room 1 · Rink 2 side",
+    "at": [62.33, 38.74, 5.4, 6.95],
+    "number": "1"
+  },
+  {
+    "kind": "room",
+    "place": "l2",
+    "label": "Locker room 2 · Rink 3 side",
+    "at": [68.06, 38.74, 5.4, 6.95],
+    "number": "2"
+  },
+  {
+    "kind": "room",
+    "place": "l3",
+    "label": "Locker room 3 · Rink 2 side",
+    "at": [62.33, 46.36, 5.4, 6.95],
+    "number": "3"
+  },
+  {
+    "kind": "room",
+    "place": "l4",
+    "label": "Locker room 4 · Rink 3 side",
+    "at": [68.06, 46.36, 5.4, 6.95],
+    "number": "4"
+  },
+  {
+    "kind": "room",
+    "place": "l5",
+    "label": "Locker room 5 · Rink 2 side",
+    "at": [62.33, 53.97, 5.4, 6.95],
+    "number": "5"
+  },
+  {
+    "kind": "room",
+    "place": "l6",
+    "label": "Locker room 6 · Rink 3 side",
+    "at": [68.06, 53.97, 5.4, 6.95],
+    "number": "6"
+  },
+  {
+    "kind": "room",
+    "place": "l7",
+    "label": "Locker room 7 · Rink 2 side",
+    "at": [62.33, 64.07, 5.4, 6.95],
+    "number": "7"
+  },
+  {
+    "kind": "room",
+    "place": "l8",
+    "label": "Locker room 8 · Rink 3 side",
+    "at": [68.06, 64.07, 5.4, 6.95],
+    "number": "8"
+  },
+  {
+    "kind": "room",
+    "place": "l9",
+    "label": "Locker room 9 · Rink 2 side",
+    "at": [62.33, 71.69, 5.4, 6.95],
+    "number": "9"
+  },
+  {
+    "kind": "room",
+    "place": "l10",
+    "label": "Locker room 10 · Rink 3 side",
+    "at": [68.06, 71.69, 5.4, 6.95],
+    "number": "10"
+  },
+  {
+    "kind": "room",
+    "place": "l11",
+    "label": "Locker room 11 · Rink 2 side",
+    "at": [62.33, 81.79, 5.4, 6.95],
+    "number": "11"
+  },
+  {
+    "kind": "room",
+    "place": "l12",
+    "label": "Locker room 12 · Rink 3 side",
+    "at": [68.06, 81.79, 5.4, 6.95],
+    "number": "12"
+  },
+  {
+    "kind": "room",
+    "place": "l13",
+    "label": "Locker room 13 · Rink 2 side",
+    "at": [62.33, 89.07, 5.4, 6.46],
+    "number": "13"
+  },
+  {
+    "kind": "room",
+    "place": "l14",
+    "label": "Locker room 14 · Rink 3 side",
+    "at": [68.06, 89.07, 5.4, 6.46],
+    "number": "14"
+  },
+  {
+    "kind": "door",
+    "place": "main",
+    "label": "East entrance C · Main lobby",
+    "at": [64.32, 5.79],
+    "number": "C",
+    "name": "East entrance"
+  },
+  {
+    "kind": "amenity",
+    "place": "wc1",
+    "label": "Restrooms · By Rink 2 · All-gender option",
+    "at": [33.48, 16.39],
+    "glyph": "restroom"
+  },
+  {
+    "kind": "amenity",
+    "place": "desk",
+    "label": "Guest Services · Main lobby",
+    "at": [46.92, 16.23],
+    "icon": "concierge-bell"
+  },
+  {
+    "kind": "amenity",
+    "place": "lift",
+    "label": "Elevator · By Guest Services",
+    "at": [57.93, 16.56],
+    "icon": "elevator"
+  },
+  {
+    "kind": "hall",
+    "place": "hall",
+    "label": "Multipurpose room · Between Rinks 2 and 3",
+    "at": [65.2, 30.63, 11.34, 7.28],
+    "number": ""
+  },
+  {
+    "kind": "amenity",
+    "place": "roomArea",
+    "label": "Room screens · Outside Rinks 2 and 3",
+    "at": [55.51, 30.13],
+    "icon": "monitor"
+  },
+  {
+    "kind": "amenity",
+    "place": "roomArea",
+    "label": "Room screens · Outside Rinks 2 and 3",
+    "at": [74.34, 30.13],
+    "icon": "monitor"
+  },
+  {
+    "kind": "rink",
+    "place": "r1",
+    "label": "Rink 1 · Starbucks",
+    "at": [16.08, 59.93, 17.95, 62.91],
+    "number": "1",
+    "name": "Starbucks"
+  },
+  {
+    "kind": "rink",
+    "place": "r2",
+    "label": "Rink 2 · Smartsheet",
+    "at": [42.4, 59.93, 17.95, 62.91],
+    "number": "2",
+    "name": "Smartsheet"
+  },
+  {
+    "kind": "rink",
+    "place": "r3",
+    "label": "Rink 3 · VMFH",
+    "at": [85.79, 59.93, 17.95, 62.91],
+    "number": "3",
+    "name": "VMFH"
+  },
+  {
+    "kind": "amenity",
+    "place": "stairs",
+    "label": "Stairs · By East entrance C",
+    "at": [69.93, 16.06],
+    "icon": "stairs-arrow-up-right"
+  }
+]
