@@ -47,7 +47,6 @@ import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
-import { After } from "./after";
 import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
@@ -77,9 +76,10 @@ import {
 } from "./ops";
 import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
-import { RollCall } from "./roll-call";
+import { RollCall } from "./roll";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
 import { useTeam } from "./team";
+import { WrapUp } from "./wrap-up";
 
 // Every stylesheet in css/ and the kit's own load with the app, as links: the page's policy allows no inline style.
 const sheets = Object.values(
@@ -602,7 +602,7 @@ export function OpenGame({
         ? Lineup
         : step === "roll"
           ? RollCall
-          : After;
+          : WrapUp;
   return (
     <>
       {renderHome ? (

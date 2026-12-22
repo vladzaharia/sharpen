@@ -624,4 +624,9 @@
     visibility: hidden;
     position: absolute;
   }
+  .gd-remove {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+  }
 }

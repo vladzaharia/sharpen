@@ -1,0 +1,744 @@
+import { Link, useSearch } from "@tanstack/react-router";
+import {
+  CalendarDays,
+  ClipboardCheck,
+  Flag,
+  type LucideIcon,
+  Pencil,
+  Shield,
+  ShieldAlert,
+  Tally5,
+  Trophy,
+  Users,
+} from "lucide-react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
+import {
+  Action,
+  Actions,
+  Block,
+  Board,
+  Climb,
+  outcome,
+  Poster,
+  type Score,
+  ScoreEntry,
+  Stack,
+  Sweater,
+  toast,
+} from "../../../packages/ui/src";
+import { feel } from "../../../packages/ui/src/feel";
+import type { Paint } from "../../../packages/ui/src/paint";
+import { winner } from "../../../packages/ui/src/score-entry";
+import { Slab } from "../../../packages/ui/src/slab";
+import { resultAction, UNOFFICIAL } from "../../../src/copy";
+import { DetailsPlace } from "../../shell/place";
+import { Styles } from "../../shell/styles";
+import { useTourPlan } from "../../tour/context";
+import { Button, ConfirmDialog } from "../../ui";
+import { scopedSearch } from "../../workspace";
+import { RallyActions } from "../device/phone";
+import { needsOf, pendingKeys } from "./alerts-model";
+import { useAttendance } from "./attendance";
+import {
+  BenchPage,
+  homeOf,
+  LineupAction,
+  lineOf,
+  Meanwhile,
+  paintOf,
+  Queue,
+  ShutBlock,
+} from "./bench";
+import { calendarLink } from "./calendar-search";
+import { useHome } from "./data";
+import {
+  ACTION,
+  inAction,
+  ourDeepPaint,
+  ownCrest,
+  theirCrest,
+} from "./day/parts";
+import { against, firstName, isPractice, markLetter } from "./day/words";
+import { FindPlayer } from "./find-player";
+import type { ScreenProps } from "./frame";
+import type { DayGame } from "./jobs";
+import { effectiveMvp, type ResultScore } from "./ops";
+import { Penalties } from "./penalties";
+import { GameSuspensions } from "./player-discipline";
+import { mayEnter, shownResult } from "./result";
+import { Players, RollMarks } from "./roll";
+import styles from "./wrap-up.css?url";
+
+type Ended = "REG" | "OT" | "SO";
+type Job = "result" | "mvp" | "roll" | "penalties" | "final";
+const ENDED = [
+  { value: "REG", label: "Regulation" },
+  { value: "OT", label: "Overtime" },
+  { value: "SO", label: "Shootout" },
+] satisfies { value: Ended; label: string }[];
+/** "Thu 17": the day it was played. */
+const playedOn = ({ startsAt, timeZone }: ScreenProps["game"]) =>
+  (["weekday", "day"] as const)
+    .map((part) =>
+      new Intl.DateTimeFormat("en-US", {
+        [part]: part === "day" ? "numeric" : "short",
+        timeZone,
+      }).format(startsAt * 1000),
+    )
+    .join(" ");
+const words = ({ home, away }: Score) => `${home}–${away}`;
+
+/** The two teams of the scoreboard, ours on the left. */
+const teamsOf = (props: ScreenProps) => {
+  const { game } = props;
+  const theirs = game.opponentColor as string | null;
+  return {
+    home: { ...ownCrest(homeOf(props)), paint: ourDeepPaint(homeOf(props)) },
+    away: {
+      ...theirCrest(game as unknown as DayGame),
+      paint: (theirs ? { team: theirs, deep: true } : "steel") as Paint,
+    },
+  };
+};
+
+function ResultBody({
+  props,
+  onSaved,
+}: {
+  props: ScreenProps;
+  onSaved: () => void;
+}) {
+  const { game, ops, send } = props;
+  const { queued, saved } = shownResult(game, ops);
+  // The score this was opened on. One entered after that is the server's to answer, never overwritten.
+  const [seen] = useState<ResultScore | null>(
+    () =>
+      queued?.expected ??
+      (saved && saved.goalsFor !== null
+        ? {
+            goalsFor: saved.goalsFor,
+            goalsAgainst: saved.goalsAgainst,
+            decidedIn: saved.decidedIn,
+          }
+        : null),
+  );
+  const [score, setScore] = useState<Score | null>(() => scoreOf(props));
+  const [ended, setEnded] = useState<Ended>(
+    (queued?.decidedIn ?? saved?.decidedIn ?? "REG") as Ended,
+  );
+  const [asking, setAsking] = useState(false);
+  const [won, setWon] = useState(false);
+  const board = useRef<HTMLElement>(null);
+  const save = async (score: Score) => {
+    setAsking(false);
+    setWon(true);
+    void send({
+      action: "result-enter",
+      gameId: game.id,
+      goalsFor: String(score.home),
+      goalsAgainst: String(score.away),
+      decidedIn: ended,
+      expected: seen,
+    });
+    toast(words(score), "success", { scope: "result" });
+    if (winner(score) === "home" && board.current)
+      await outcome(board.current, { kind: "win", hold: 1200 });
+    else feel("light");
+    onSaved();
+  };
+  return (
+    <>
+      <Queue props={props} />
+      <div className="rally-wrap-up__score" data-tour="gd-score-fields">
+        <ScoreEntry
+          ref={board}
+          {...teamsOf(props)}
+          value={score}
+          onChange={setScore}
+          readOnly={won}
+        />
+      </div>
+      <div className="rally-roll__foot rally-wrap-up__save">
+        <div data-tour="gd-score-decision">
+          <Slab
+            label="Ended in"
+            options={[...ENDED]}
+            value={ended}
+            onChange={setEnded}
+            disabled={won}
+          />
+        </div>
+        <Button
+          variant="primary"
+          className="rally-roll__main"
+          data-tour="gd-enter-score"
+          disabled={!score || won}
+          onClick={() => setAsking(true)}
+        >
+          Save score
+        </Button>
+      </div>
+      {asking && score && (
+        <ConfirmDialog
+          title={`Save ${words(score)}?`}
+          confirm="Save score"
+          onClose={() => setAsking(false)}
+          onConfirm={() => void save(score)}
+        >
+          <p>
+            {homeOf(props).team?.name} {score.home}, {against(game)}{" "}
+            {score.away}
+          </p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+function scoreOf({ game, ops }: ScreenProps): Score | null {
+  const { queued, saved } = shownResult(game, ops);
+  if (queued)
+    return {
+      home: Number(queued.goalsFor),
+      away: Number(queued.goalsAgainst),
+    };
+  return saved && saved.goalsFor !== null && saved.goalsAgainst !== null
+    ? { home: saved.goalsFor, away: saved.goalsAgainst }
+    : null;
+}
+
+function MvpBody({
+  props,
+  onSaved,
+  onWho,
+}: {
+  props: ScreenProps;
+  onSaved: () => void;
+  onWho: () => void;
+}) {
+  const { game, ops, send } = props;
+  const mvp = effectiveMvp(game, ops);
+  const candidates = game.people.filter((person) =>
+    game.mvpCandidates.includes(person.id),
+  );
+  const [pick, setPick] = useState(mvp?.id ?? null);
+  const [clear, setClear] = useState(false);
+  const sweater = useRef<HTMLDivElement>(null);
+  const colors = useKit(props);
+  const chosen = candidates.find((person) => person.id === pick);
+  const set = (personId: string | null) =>
+    void send({
+      action: "mvp-set",
+      gameId: game.id,
+      personId,
+      expectedVersion: game.mvp?.version ?? null,
+    });
+  const save = async () => {
+    if (!chosen) return;
+    if (chosen.id !== mvp?.id) set(chosen.id);
+    toast(`${firstName(chosen.name)} is MVP`, "success", { scope: "mvp" });
+    if (sweater.current)
+      await outcome(sweater.current, {
+        kind: "mvp",
+        hold: 850,
+        colors: colors && [colors.primary, colors.secondary],
+      });
+    onSaved();
+  };
+  const none = () => (mvp ? setClear(true) : onSaved());
+  return (
+    <>
+      <Queue props={props} />
+      <div
+        className="rally-wrap-up__star"
+        data-nobody={!candidates.length || undefined}
+      >
+        <Poster
+          cap={0.17}
+          lede={candidates.length ? "MVP" : undefined}
+          lines={
+            chosen
+              ? [firstName(chosen.name)]
+              : candidates.length
+                ? ["Who?"]
+                : ["Nobody", "to pick"]
+          }
+        />
+        <div
+          className="rally-wrap-up__sweater"
+          ref={sweater}
+          key={chosen?.id ?? "none"}
+          data-ghost={!chosen || undefined}
+        >
+          <Sweater
+            number={chosen?.number ?? ""}
+            name={chosen && firstName(chosen.name)}
+            letter={markLetter(chosen?.mark)}
+            colors={colors}
+          />
+        </div>
+      </div>
+      {candidates.length > 0 ? (
+        <div className="rally-wrap-up__picks">
+          <Board
+            label="MVP"
+            lines={[
+              {
+                places: candidates.map((person) => ({
+                  id: person.id,
+                  name: firstName(person.name),
+                  number: person.number,
+                  state: person.id === pick ? "here" : "unmarked",
+                  pressed: person.id === pick,
+                })),
+              },
+            ]}
+            onPress={(id) => {
+              feel("tick");
+              setPick(id);
+            }}
+          />
+        </div>
+      ) : (
+        <Climb as="p">Mark who played, then pick</Climb>
+      )}
+      <div className="rally-roll__foot">
+        <div className="rally-roll__row rally-wrap-up__choose">
+          <Button className="rally-roll__main" onClick={none}>
+            No MVP
+          </Button>
+          {candidates.length > 0 ? (
+            <Button
+              variant="primary"
+              className="rally-roll__main"
+              disabled={!chosen}
+              onClick={() => void save()}
+            >
+              Save MVP
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              className="rally-roll__main"
+              onClick={onWho}
+            >
+              Who played
+            </Button>
+          )}
+        </div>
+      </div>
+      {clear && mvp && (
+        <ConfirmDialog
+          title="Clear MVP?"
+          confirm="Clear MVP"
+          onClose={() => setClear(false)}
+          onConfirm={() => {
+            setClear(false);
+            set(null);
+            onSaved();
+          }}
+        >
+          <p>{mvp.name}</p>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+/** The sweater worn tonight, once the home page of the team has said its colors. */
+function useKit({ game, guild }: ScreenProps) {
+  const home = useHome(guild, game.teamId);
+  return home.data?.team.jerseyColors?.home;
+}
+
+/** The league names another score than the bench: which one stands. */
+function LeagueSays({ props }: { props: ScreenProps }) {
+  const { game, ops, send } = props;
+  const [answered, setAnswered] = useState(new Set<string>());
+  const waiting = pendingKeys(ops, game.id);
+  return needsOf(game)
+    .filter(({ key }) =>
+      (game.leagueChanges ?? []).some(
+        (change) => key === `league:${change.id}` && change.kind === "result",
+      ),
+    )
+    .map((need) => (
+      <Meanwhile
+        key={need.key}
+        answers={need.answers.map((answer) => ({
+          label: answer.label,
+          disabled: waiting.has(need.key) || answered.has(need.key),
+          onClick: () => {
+            setAnswered((before) => new Set(before).add(need.key));
+            void send(answer.payload);
+          },
+        }))}
+      >
+        {[need.title, need.note].filter(Boolean).join(". ")}
+      </Meanwhile>
+    ));
+}
+
+const wonWords = (props: ScreenProps, score: Score) => {
+  const side = winner(score);
+  return side === "home"
+    ? `${homeOf(props).team?.name} win`
+    : side === "away"
+      ? `${against(props.game)} win`
+      : "Tied";
+};
+
+function FinalBody({
+  props,
+  came,
+  open,
+}: {
+  props: ScreenProps;
+  came: string;
+  open: (job: Job) => void;
+}) {
+  const { game, guild, ops, time } = props;
+  const scope = useSearch({ strict: false });
+  const home = useHome(guild, game.teamId);
+  const score = scoreOf(props);
+  const mvp = effectiveMvp(game, ops);
+  const star = game.people.find((person) => person.id === mvp?.id);
+  const colors = useKit(props);
+  const next =
+    !home.error && home.data
+      ? [home.data.today, ...home.data.upcoming].find(
+          (item) =>
+            item &&
+            item.id !== game.id &&
+            item.startsAt * 1000 > Math.max(time.nowMs, game.startsAt * 1000) &&
+            item.status !== "cancelled" &&
+            item.status !== "postponed",
+        )
+      : null;
+  const practice = isPractice(game);
+  return (
+    <>
+      <Queue props={props} />
+      <LeagueSays props={props} />
+      <div className="rally-wrap-up__final" data-star={star ? "" : undefined}>
+        {score && (
+          <div className="rally-wrap-up__score" data-tour="gd-saved-score">
+            <ScoreEntry {...teamsOf(props)} value={score} readOnly />
+          </div>
+        )}
+        {star && (
+          <div className="rally-wrap-up__sweater">
+            <Sweater
+              number={star.number}
+              name={firstName(star.name)}
+              letter={markLetter(star.mark)}
+              colors={colors}
+            />
+          </div>
+        )}
+        <div className="rally-wrap-up__facts">
+          {score ? (
+            <Climb as="h2">{wonWords(props, score)}</Climb>
+          ) : (
+            <Poster cap={0.1} lines={practice ? [came] : ["No score yet"]} />
+          )}
+          <ul>
+            {score && game.result?.unofficial && (
+              <li>
+                <Shield aria-hidden /> Unofficial
+              </li>
+            )}
+            {star && (
+              <li>
+                <Trophy aria-hidden /> {firstName(star.name)} is MVP
+              </li>
+            )}
+            {!practice && (
+              <li>
+                <Users aria-hidden /> {came}
+              </li>
+            )}
+          </ul>
+        </div>
+      </div>
+      <div className="rally-roll__foot">
+        {next ? (
+          <Link
+            className="button button--primary rally-roll__main"
+            to="/apps/gameday/$gameId"
+            params={{ gameId: next.id }}
+            search={scopedSearch(scope, guild, { team: game.teamId })}
+          >
+            Next game
+          </Link>
+        ) : (
+          <Link
+            className="button button--primary rally-roll__main"
+            {...calendarLink(scope, guild, game.teamId)}
+          >
+            Calendar
+          </Link>
+        )}
+        <Actions>
+          {mayEnter(game, time.nowMs) && (
+            <Action sign={<Pencil />} onClick={() => open("result")}>
+              {resultAction(Boolean(score))}
+            </Action>
+          )}
+          {next && (
+            <Link
+              className={ACTION}
+              {...calendarLink(scope, guild, game.teamId)}
+            >
+              {inAction(<CalendarDays aria-hidden />, "Calendar")}
+            </Link>
+          )}
+          <DetailsPlace />
+        </Actions>
+      </div>
+    </>
+  );
+}
+
+/** After the horn: the score, the MVP, who played, the penalties, and what the night comes to. */
+export function WrapUp(props: ScreenProps) {
+  const { game, guild, ops, send, online, time } = props;
+  const roll = useAttendance(props);
+  const [find, setFind] = useState(false);
+  const [passed, setPassed] = useState<Set<Job>>(new Set());
+  const practice = isPractice(game);
+  const { queued, saved } = shownResult(game, ops);
+  const score = scoreOf(props);
+  const mvp = effectiveMvp(game, ops);
+  const may = mayEnter(game, time.nowMs);
+  const here = roll.ids.filter((id) =>
+    ["here", "late"].includes(roll.statusOf(id) ?? ""),
+  ).length;
+  const came = `${here} of ${roll.ids.length} ${practice ? "came" : "played"}`;
+  const done: Record<Job, boolean> = {
+    result: Boolean(score) || !may,
+    mvp: Boolean(mvp) || passed.has("mvp"),
+    roll: roll.confirmed || !roll.ids.length,
+    penalties: true,
+    final: false,
+  };
+  const jobs: Job[] = practice
+    ? ["roll", "final"]
+    : ["result", "mvp", "roll", "penalties", "final"];
+  const first = (after: Set<Job>, just?: Job) =>
+    jobs.find((job) => job !== just && !done[job] && !after.has(job)) ??
+    "final";
+  const [open, setOpen] = useState<Job | null>(() => first(passed));
+  const go = (job: Job) => {
+    const after = new Set(passed).add(job);
+    setPassed(after);
+    setOpen(first(after, job));
+  };
+  useTourPlan(
+    "rallyScore",
+    !online || queued || practice || roll.closed
+      ? { steps: [] }
+      : saved?.words
+        ? {
+            subject: `${game.id}:saved`,
+            steps: ["gd-saved-score"],
+            offer: false,
+          }
+        : may && !saved
+          ? {
+              subject: game.id,
+              steps: ["gd-enter-score", "gd-score-fields", "gd-score-decision"],
+            }
+          : { steps: [] },
+  );
+  if (roll.closed)
+    return (
+      <BenchPage props={props} title="Wrap up" paint="steel">
+        <ShutBlock props={props} name="Wrap up" />
+      </BenchPage>
+    );
+  const team = paintOf(props);
+  const penalties = game.penalties.rows.length;
+  const facts = score && (
+    <>
+      {words(score)}
+      {saved?.unofficial && !queued && <small>{UNOFFICIAL}</small>}
+    </>
+  );
+  const look: Record<
+    Job,
+    {
+      paint: Paint;
+      Icon: LucideIcon;
+      name: string;
+      fact?: ReactNode;
+      opened: { sign: ReactElement; name: string; fact?: ReactNode };
+    }
+  > = {
+    result: {
+      paint: "black",
+      Icon: Tally5,
+      name: "Final score",
+      fact: facts,
+      opened: lineOf(props, {
+        name: "Final score",
+        fact: playedOn(game),
+      }),
+    },
+    mvp: {
+      paint: team,
+      Icon: Trophy,
+      name: "MVP",
+      fact: mvp && firstName(mvp.name),
+      opened: lineOf(props, { name: against(game), fact: facts || undefined }),
+    },
+    roll: {
+      paint: "snow",
+      Icon: ClipboardCheck,
+      name: practice ? "Who came?" : "Who played?",
+      fact: `${here} of ${roll.ids.length}`,
+      opened: lineOf(props, { fact: playedOn(game) }),
+    },
+    penalties: {
+      paint: "accent",
+      Icon: ShieldAlert,
+      name: "Any penalties?",
+      fact: penalties || undefined,
+      opened: lineOf(props, { name: "Penalties", fact: facts || undefined }),
+    },
+    final: {
+      paint: practice ? "steel" : team,
+      Icon: Flag,
+      name: practice ? "Practice" : "Final",
+      fact: practice ? came : facts,
+      opened: lineOf(props, {
+        name: practice ? undefined : against(game),
+        fact: game.result?.source === "league" ? "League result" : "Final",
+      }),
+    },
+  };
+  const body: Record<Job, () => ReactElement> = {
+    result: () =>
+      may ? (
+        <ResultBody props={props} onSaved={() => go("result")} />
+      ) : (
+        <>
+          <LeagueSays props={props} />
+          <Climb as="p">No score yet</Climb>
+        </>
+      ),
+    mvp: () => (
+      <MvpBody
+        props={props}
+        onSaved={() => go("mvp")}
+        onWho={() => setOpen("roll")}
+      />
+    ),
+    roll: () =>
+      roll.ids.length ? (
+        <>
+          <Queue props={props} />
+          <RollMarks
+            props={props}
+            roll={roll}
+            practice={practice}
+            played
+            onFind={() => setFind(true)}
+            onDone={() => go("roll")}
+          />
+        </>
+      ) : (
+        <>
+          <Poster cap={0.1} lines={["Nobody", "is in"]} />
+          <div className="rally-roll__foot">
+            <LineupAction {...props} />
+          </div>
+        </>
+      ),
+    penalties: () => (
+      <div className="rally-wrap-up__penalties">
+        <Penalties game={game} ops={ops} send={send} />
+        <GameSuspensions guild={guild} game={game} />
+        <Button
+          variant="primary"
+          className="rally-roll__main"
+          onClick={() => go("penalties")}
+        >
+          Done
+        </Button>
+      </div>
+    ),
+    final: () => <FinalBody props={props} came={came} open={setOpen} />,
+  };
+  const shown = jobs.filter(
+    (job) => job !== "result" || may || open === "result" || !score,
+  );
+  // What is open stands first, then what is still to do, then what is done. The night's end lies under them.
+  const waits = (job: Job) => (job === "final" ? 2 : done[job] ? 1 : 0);
+  const order = [
+    ...shown.filter((job) => job === open),
+    ...shown
+      .filter((job) => job !== open && (job !== "final" || score || practice))
+      .sort((a, b) => waits(a) - waits(b)),
+  ];
+  return (
+    <div className="rally-wrap-up">
+      <Styles href={styles} />
+      <BenchPage
+        props={props}
+        title="Wrap up"
+        paint={open ? look[open].paint : "black"}
+        sideTitle={open === "roll" ? "Players" : undefined}
+        side={
+          <>
+            {open === "roll" && roll.ids.length > 0 && (
+              <Players props={props} roll={roll} />
+            )}
+            {online && <RallyActions game={game} />}
+          </>
+        }
+        layers={
+          <>
+            {roll.layers}
+            {find && (
+              <FindPlayer
+                marks={roll.marks}
+                rows={roll.rows}
+                onClose={() => setFind(false)}
+                onPick={(row) => {
+                  setFind(false);
+                  roll.edit(row);
+                }}
+              />
+            )}
+          </>
+        }
+      >
+        <Stack
+          label="Wrap up"
+          open={open}
+          onOpen={(id) => setOpen(id as Job | null)}
+        >
+          {order.map((job) => {
+            const { paint, Icon, name, fact, opened } = look[job];
+            return (
+              <Block
+                key={job}
+                id={job}
+                paint={paint}
+                shut={{
+                  sign: <Icon aria-hidden />,
+                  name,
+                  fact: fact || undefined,
+                }}
+                opened={opened}
+              >
+                {body[job]()}
+              </Block>
+            );
+          })}
+        </Stack>
+      </BenchPage>
+    </div>
+  );
+}
