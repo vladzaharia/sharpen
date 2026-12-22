@@ -1,0 +1,29 @@
+@layer shell {
+  .shell-next {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(
+      var(--screen, 100dvh) -
+      var(--nav) -
+      var(--safe-bottom)
+    );
+    padding: calc(var(--head) + var(--safe-top) + 100cqi * var(--tan))
+      var(--pad-r) 14px var(--pad);
+  }
+  .shell-next--clean {
+    background: var(--block);
+    color: var(--ink);
+  }
+  .shell-next__rest {
+    display: grid;
+    gap: 12px;
+    margin-block-start: auto;
+    padding-block-start: 24px;
+  }
+  @media (min-width: 68.75em) {
+    .shell-next {
+      padding-block-start: calc(24px + 100cqi * var(--tan));
+    }
+  }
+}

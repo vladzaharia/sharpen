@@ -1,0 +1,247 @@
+@layer shell {
+  /* It lies on the field under it and lets every press beside its buttons through. */
+  .shell-header {
+    position: absolute;
+    z-index: 5;
+    inset: var(--safe-top) 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    block-size: var(--head-own);
+    padding-inline: max(8px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
+    pointer-events: none;
+  }
+  .shell-header__side {
+    display: flex;
+    align-items: center;
+    min-inline-size: 0;
+    color: var(--ink);
+    pointer-events: auto;
+    transition: color 160ms;
+  }
+  .shell-header__side:not([data-paint]) {
+    --ink: var(--snow);
+    --block: var(--ground);
+  }
+  .shell-header__side--right {
+    flex: none;
+  }
+  .shell-header__button {
+    --plate: 2rem;
+    --plate-face: var(--ink);
+    --plate-ink: var(--block);
+
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-inline-size: 44px;
+    block-size: 44px;
+    margin: 0;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: 750 var(--t-body) / 1 var(--heading);
+    font-stretch: 88%;
+    text-decoration: none;
+    white-space: nowrap;
+    outline-offset: -3px;
+  }
+  .shell-header__button > svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .shell-header__button > svg.shell-header__more {
+    inline-size: 14px;
+    block-size: 14px;
+    stroke-width: 2.6;
+  }
+  .shell-header__back {
+    margin-inline-end: -8px;
+  }
+  .shell-header__back > svg {
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 2.6;
+  }
+  .shell-header__back ~ * > .shell-header__more {
+    display: none;
+  }
+  /* On a field the mark has one color, the ink's. */
+  .shell-header__mark {
+    flex: none;
+    inline-size: 26px;
+    block-size: 26px;
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+  }
+  .shell-header__mark > img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+  }
+  .shell-header__side:not([data-paint]) .shell-header__mark {
+    background: none;
+    mask: none;
+  }
+  .shell-header__side:not([data-paint]) .shell-header__mark > img {
+    opacity: 1;
+  }
+  .shell-header__app {
+    display: none;
+    font: inherit;
+  }
+  .shell-header__where {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    font-size: min(var(--t-body), 20px);
+  }
+  .shell-header__sign {
+    display: grid;
+    flex: none;
+    place-items: center;
+  }
+  .shell-header__sign > svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  .shell-header__sign > :is(img, svg[viewBox="0 0 40 40"]) {
+    inline-size: 28px;
+    block-size: 28px;
+    object-fit: contain;
+  }
+  .shell-header__team {
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+  }
+  /* Two lines stay in the header at large text. */
+  .shell-header__team > small {
+    display: block;
+    margin-block-start: 2px;
+    overflow: hidden;
+    font-size: min(var(--t-small), 16px);
+    text-overflow: ellipsis;
+  }
+  .shell-header__bell {
+    position: relative;
+  }
+  .shell-header__count {
+    position: absolute;
+    inset: 4px 2px auto auto;
+    min-inline-size: 18px;
+    padding-inline: 4px;
+    border-radius: 9px;
+    background: var(--ink);
+    color: var(--block);
+    font: 750 min(0.75rem, 14px) / 18px var(--font-body);
+    text-align: center;
+  }
+
+  @media (hover: hover) {
+    .shell-header__button:is(a, button):hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  @media (min-width: 48em) {
+    .shell-header {
+      padding-inline: max(12px, env(safe-area-inset-left))
+        max(16px, env(safe-area-inset-right));
+    }
+    /* The left end stands on the directory. */
+    .shell-header__side:not(.shell-header__side--right) {
+      --ink: var(--snow);
+      --block: var(--ground);
+      --focus: var(--accent);
+
+      inline-size: calc(var(--aisle) - 12px);
+    }
+    .shell-header__side:not(.shell-header__side--right) .shell-header__mark {
+      background: none;
+      mask: none;
+    }
+    .shell-header__side:not(.shell-header__side--right)
+      .shell-header__mark
+      > img {
+      opacity: 1;
+    }
+    .shell-header__back {
+      display: none;
+    }
+    .shell-header__back ~ * > .shell-header__more {
+      display: block;
+    }
+    .shell-header__app {
+      display: block;
+    }
+  }
+
+  /* Its right end over the third pane, over the ice in it, or over a page that scrolls under it. */
+  .shell-header:is([data-view="ground"], [data-view="corner"])
+    .shell-header__side--right {
+    --ink: var(--snow);
+    --block: var(--ground);
+    --focus: var(--accent);
+  }
+  .shell-header[data-view="ice"] .shell-header__side--right {
+    --ink: var(--on-ice);
+    --block: var(--ice);
+    --focus: var(--on-ice);
+  }
+  .shell-header[data-view="corner"] .shell-header__side--right {
+    margin: -4px -18px 0 0;
+    padding: 8px 18px 8px 26px;
+    background: var(--ground);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, calc(12px * var(--lip)) 100%);
+  }
+  .shell-header[data-view="search"] .shell-header__side.shell-header__side {
+    --ink: var(--on-accent);
+    --block: var(--accent);
+    --focus: var(--on-accent);
+  }
+  .shell-header[data-view="search"]
+    .shell-header__side.shell-header__side
+    .shell-header__mark {
+    background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+  }
+  .shell-header[data-view="search"]
+    .shell-header__side.shell-header__side
+    .shell-header__mark
+    > img {
+    opacity: 0;
+  }
+
+  .shell-header[data-calm] .shell-header__button {
+    --plate-face: var(--raised);
+    --plate-ink: var(--snow);
+  }
+  .shell-header[data-calm] .shell-header__count {
+    background: var(--warning);
+    color: var(--ground);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-header__side {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .shell-header__mark.shell-header__mark.shell-header__mark {
+      background: none;
+      mask: none;
+    }
+    .shell-header__mark.shell-header__mark.shell-header__mark > img {
+      opacity: 1;
+    }
+    .shell-header__count {
+      border: 1px solid CanvasText;
+    }
+  }
+}

@@ -53,6 +53,7 @@
     "../test/client-hosts.test.ts",
     "../test/shell-history.test.ts",
     "../test/parts-places.test.tsx",
+    "../test/shell-frame.test.tsx",
     "../test/shell-moves.test.ts",
     "../.cloudflare/types/index.d.ts"
   ],

@@ -1,0 +1,239 @@
+import { ArrowLeft, Bell, ChevronDown, UserRound } from "lucide-react";
+import type {
+  CSSProperties,
+  MouseEvent,
+  ReactElement,
+  ReactNode,
+  Ref,
+} from "react";
+import { Plate } from "../../packages/ui/src";
+import { ICE } from "../../packages/ui/src/ice";
+import { paintProps } from "../../packages/ui/src/paint";
+import {
+  APP_NAMES,
+  type AppId,
+  interfaceMarkPath,
+} from "../../src/core/app-names";
+import { ProductIcon } from "../product-icon";
+import type { Field } from "./stage";
+
+/** A button of the header that opens a menu or a dialog. */
+export type Opener = {
+  onPress(): void;
+  open?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+};
+export type Tool = {
+  name: string;
+  /** Beside its sign from 768 px. */
+  word?: string;
+  sign: ReactElement;
+} & ({ to: string } | { onPress(): void; to?: undefined });
+export type Viewer = {
+  name: string;
+  /** Missing before somebody has one. */
+  number?: string;
+};
+export type Where = {
+  name: string;
+  /** The club of a team. */
+  detail?: string;
+  sign: ReactElement;
+  /** Only where the bench chooses its session. */
+  menu?: Opener;
+};
+
+const button = "shell-header__button";
+
+const opens = ({ onPress, open, ref }: Opener) => ({
+  ref,
+  type: "button" as const,
+  "aria-haspopup": "dialog" as const,
+  "aria-expanded": !!open,
+  onClick: onPress,
+});
+
+/** On every page: the app, the team, what is new and who is looking. */
+export function Header({
+  app,
+  where,
+  viewer,
+  tools = [],
+  switcher,
+  notices,
+  account,
+  top,
+  back,
+  home,
+  hrefOf,
+  onGo,
+  view,
+  calm,
+}: {
+  app: AppId;
+  where?: Where;
+  viewer: Viewer;
+  tools?: Tool[];
+  /** Missing where nobody may leave the app: its name then leads home. */
+  switcher?: Opener;
+  notices?: Opener & { count: number };
+  account: Opener;
+  /** The field it lies on. */
+  top: Field | null;
+  /** On a page outside the bar, on a phone. */
+  back?: () => void;
+  home: string;
+  hrefOf(to: string): string;
+  onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
+  /** What stands under its right end, when that is not the field. */
+  view?: "ground" | "ice" | "corner" | "search";
+  calm: boolean;
+}) {
+  const field = top ? paintProps(top.paint, top.quiet) : {};
+  const name = APP_NAMES[app];
+  const mark = (
+    <>
+      <span
+        className="shell-header__mark"
+        style={
+          { "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties
+        }
+      >
+        <ProductIcon app={app} alt="" width="26" height="26" />
+      </span>
+      <b className="shell-header__app">{name}</b>
+    </>
+  );
+  const place: ReactNode = where && (
+    <>
+      <span className="shell-header__sign" aria-hidden="true">
+        {where.sign}
+      </span>
+      <span className="shell-header__team">
+        {where.name}
+        {where.detail && <small>{where.detail}</small>}
+      </span>
+    </>
+  );
+  return (
+    <header
+      className="shell-header"
+      data-view={view}
+      data-calm={calm || undefined}
+      style={{ "--ice": ICE.sheet, "--on-ice": ICE.ink } as CSSProperties}
+    >
+      <div {...field} className="shell-header__side">
+        {back && (
+          <button
+            type="button"
+            className={`${button} shell-header__back`}
+            aria-label="Back"
+            onClick={back}
+          >
+            <ArrowLeft aria-hidden="true" />
+          </button>
+        )}
+        {switcher ? (
+          <button
+            {...opens(switcher)}
+            className={button}
+            data-tour="shell-apps"
+            aria-label={`${name}, switch app`}
+          >
+            {mark}
+            <ChevronDown className="shell-header__more" aria-hidden="true" />
+          </button>
+        ) : (
+          <a
+            className={button}
+            data-tour="shell-apps"
+            href={hrefOf(home)}
+            aria-label={`${name}, home`}
+            onClick={(event) => onGo(event, home)}
+          >
+            {mark}
+          </a>
+        )}
+        {where?.menu ? (
+          <button
+            {...opens(where.menu)}
+            className={`${button} shell-header__where`}
+          >
+            {place}
+            <ChevronDown className="shell-header__more" aria-hidden="true" />
+          </button>
+        ) : (
+          where && (
+            <p className={`${button} shell-header__where`} title={where.name}>
+              {place}
+            </p>
+          )
+        )}
+      </div>
+      <div {...field} className="shell-header__side shell-header__side--right">
+        {tools.map((tool) => {
+          const inside = (
+            <>
+              {tool.sign}
+              {tool.word && <b className="shell-header__app">{tool.word}</b>}
+            </>
+          );
+          const named = {
+            className: button,
+            title: tool.name,
+            "aria-label": tool.name,
+          };
+          return tool.to === undefined ? (
+            <button
+              key={tool.name}
+              type="button"
+              {...named}
+              onClick={tool.onPress}
+            >
+              {inside}
+            </button>
+          ) : (
+            <a
+              key={tool.name}
+              href={hrefOf(tool.to)}
+              {...named}
+              onClick={(event) => onGo(event, tool.to)}
+            >
+              {inside}
+            </a>
+          );
+        })}
+        {notices && (
+          <button
+            {...opens(notices)}
+            className={`${button} shell-header__bell`}
+            title="Notices"
+            aria-label={
+              notices.count ? `Notices, ${notices.count} new` : "Notices"
+            }
+          >
+            <Bell aria-hidden="true" />
+            {notices.count > 0 && (
+              <span className="shell-header__count">
+                {notices.count > 99 ? "99+" : notices.count}
+              </span>
+            )}
+          </button>
+        )}
+        <button
+          {...opens(account)}
+          className={button}
+          data-tour="shell-account"
+          title="My account"
+          aria-label={`My account, ${viewer.name}${viewer.number ? ` ${viewer.number}` : ""}`}
+        >
+          {viewer.number ? (
+            <Plate number={viewer.number} />
+          ) : (
+            <UserRound aria-hidden="true" />
+          )}
+        </button>
+      </div>
+    </header>
+  );
+}
