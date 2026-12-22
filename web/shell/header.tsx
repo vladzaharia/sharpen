@@ -80,6 +80,7 @@ export function Header({
   onGo,
   view,
   calm,
+  aside,
 }: {
   app: AppId;
   where?: Where;
@@ -99,6 +100,8 @@ export function Header({
   /** What stands under its right end, when that is not the field. */
   view?: "ground" | "ice" | "corner" | "search";
   calm: boolean;
+  /** The places stand under its left half. */
+  aside?: boolean;
 }) {
   const field = top ? paintProps(top.paint, top.quiet) : {};
   const name = APP_NAMES[app];
@@ -126,7 +129,12 @@ export function Header({
       data-calm={calm || undefined}
       style={{ "--ice": ICE.sheet, "--on-ice": ICE.ink } as CSSProperties}
     >
-      <div {...field} className="shell-header__side">
+      {/* Over the places it is as black as they are, also on a light page. */}
+      <div
+        {...field}
+        className="shell-header__side"
+        data-night={aside ? "" : undefined}
+      >
         {back && (
           <button
             type="button"
