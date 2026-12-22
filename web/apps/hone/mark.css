@@ -19,6 +19,7 @@
     }
     .app-nav > .hone-nav {
       --accent: var(--hone-accent);
+      --action: var(--accent);
     }
     .hone-plus {
       fill: var(--hone-accent);
