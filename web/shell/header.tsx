@@ -81,7 +81,7 @@ export function Header({
   account: Opener;
   /** The field it lies on. */
   top: Field | null;
-  /** On a page outside the bar, on a phone. */
+  /** On a phone: outside the bar, and on a place of it that a link in a page led to. */
   back?: () => void;
   home: string;
   hrefOf(to: string): string;
