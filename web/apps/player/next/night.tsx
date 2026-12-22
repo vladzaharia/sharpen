@@ -52,7 +52,7 @@ import {
 import { useHome } from "./context";
 import { MyCrease } from "./crease";
 import { Gate } from "./gate";
-import { News } from "./news";
+import { News, useHomeNews } from "./news";
 import { crestOf, kitOf, numberOf } from "./parts";
 import { dayWord, isPractice, nameOf, opponentOf } from "./words";
 
@@ -63,6 +63,7 @@ export function NightPane({ job }: { job: GameJob }) {
   const { game, hero } = job;
   const day = dayWord(game.startsAt, now, game.timeZone);
   const out = game.mine?.status === "out";
+  const said = useHomeNews(hero);
   const paint: Paint = out
     ? "steel"
     : hero?.stage === "day" || hero?.stage === "started"
@@ -74,6 +75,7 @@ export function NightPane({ job }: { job: GameJob }) {
       title={isPractice(game) ? `${day}, practice` : day}
       paint={paint}
       fact={clock(game.startsAt, game.timeZone)}
+      news={said.unread.length > 0}
     >
       {hero?.lineup?.label.startsWith("G") && !out ? (
         <div className="stride-next__ice">
@@ -86,7 +88,7 @@ export function NightPane({ job }: { job: GameJob }) {
       ) : (
         hero && <MyLine hero={hero} />
       )}
-      {hero && <News hero={hero} />}
+      {hero && <News hero={hero} {...said} />}
       {!game.guest && <PlayerCoach row={game} />}
       {!out && <Times game={game} />}
       <Group name={isPractice(game) ? "Practice" : "The game"}>

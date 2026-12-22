@@ -192,12 +192,15 @@ export function Touches({
   title,
   paint = "accent",
   fact,
+  news = false,
   children,
 }: {
   of: string;
   title: string;
   paint?: Paint;
   fact?: ReactNode;
+  /** Something in it is new. The button of a phone shows a dot. */
+  news?: boolean;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -245,6 +248,9 @@ export function Touches({
         (quiet
           ? createPortal(
               <Action
+                className="shell-side__news"
+                data-news={news || undefined}
+                aria-label={news ? "Details, new announcement" : undefined}
                 sign={<Ellipsis aria-hidden="true" />}
                 aria-haspopup="dialog"
                 onClick={details.show}
