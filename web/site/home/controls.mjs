@@ -168,19 +168,30 @@ export function tell(text, undo) {
   wait(undo ? 8000 : 3500);
 }
 
-/** Opens a dialog that Back closes too, and gives the focus back after. */
+/** Opens a dialog that Back closes too. After it the page stands where it
+ * stood, with the focus where it was. */
 function open(dialog) {
   const from = document.activeElement;
   document.body.append(dialog);
   dialog.showModal();
+  // The step back would otherwise go to the part named in the address.
+  history.scrollRestoration = "manual";
   history.pushState({ over: true }, "");
   const back = () => dialog.close("");
   addEventListener("popstate", back);
   dialog.addEventListener("close", () => {
     removeEventListener("popstate", back);
-    if (history.state?.over) history.back();
     dialog.remove();
-    from?.focus?.({ preventScroll: true });
+    const settle = () => from?.focus?.({ preventScroll: true });
+    const stand = () =>
+      requestAnimationFrame(() => {
+        history.scrollRestoration = "auto";
+        settle();
+      });
+    settle();
+    if (!history.state?.over) return stand();
+    addEventListener("popstate", stand, { once: true });
+    history.back();
   });
 }
 

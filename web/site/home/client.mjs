@@ -68,7 +68,9 @@ function answer(value, by = "press") {
       : "",
   );
   if (by === "press") {
-    if (bench.state === "on") bench.finish();
+    bench.yield();
+    // The card has the answer too, unless its week has still to begin.
+    if (week.state !== "over") week.finish();
     if (value === "in" && was !== "in") {
       move(
         $(".is-cloth", hook),
@@ -132,10 +134,9 @@ const group = (art, word, people) =>
 function replies() {
   const known = day >= 6;
   const isIn = known && lu === "in";
-  const maybe = [
-    ...(day >= 3 && day < 5 ? ["Tay"] : []),
-    ...(known && lu === "maybe" ? ["Lu"] : []),
-  ];
+  // Tay is a maybe for two days, Lu only once everybody else has answered.
+  const maybe =
+    day >= 3 && day < 5 ? ["Tay"] : known && lu === "maybe" ? ["Lu"] : [];
   const out = known && lu === "out" ? 1 : 0;
   const total = skatersOn(day) + (isIn ? 1 : 0);
   return [
@@ -151,10 +152,9 @@ function replies() {
       ...names(DEFENSE, day),
       ...(isIn ? ["Lu"] : []),
     ]),
-    ...group("answer_maybe", `Maybe ${maybe.length}`, maybe),
     [
       "people",
-      `${out ? "Out 1, no" : "No"} reply ${12 - total - maybe.length - out}`,
+      `${out ? "Out 1, no" : maybe.length ? `Maybe <b>${maybe}</b>, no` : "No"} reply ${12 - total - maybe.length - out}`,
     ],
   ];
 }
@@ -189,7 +189,7 @@ function card() {
 days.addEventListener("click", (event) => {
   const to = event.target.closest("[data-day]")?.dataset.day;
   if (to === undefined) return;
-  if (week.state !== "over") week.finish();
+  week.yield();
   if (+to === day) return;
   day = +to;
   card();
@@ -201,7 +201,7 @@ days.addEventListener("click", (event) => {
 post.addEventListener("click", (event) => {
   const button = event.target.closest("[data-reply]");
   if (!button) return;
-  if (week.state !== "over") week.finish();
+  week.yield();
   if (day < 6) day = 6;
   answer(button.dataset.reply, "card");
   feel("tick");
@@ -756,7 +756,7 @@ const alert = scene("net", {
   ],
 });
 next.addEventListener("click", () => {
-  if (alert.state !== "over") alert.finish();
+  alert.yield();
   goalie((beat + 1) % 3);
   feel(beat === 1 ? "success" : "light");
   if (beat === 1) celly($(".h-net__remy", net), { kind: "sub", colors: OWLS });
@@ -806,7 +806,7 @@ const sharpener = scene("sharpener", {
 });
 for (const button of $$("[data-pass]"))
   button.addEventListener("click", () => {
-    if (sharpener.state !== "over") sharpener.finish();
+    sharpener.yield();
     ring(passes + +button.dataset.pass);
     feel("tick");
   });

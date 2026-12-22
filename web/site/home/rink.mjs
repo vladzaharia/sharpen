@@ -186,17 +186,23 @@ export function rink(box, name) {
   let shown = play.long;
   const draw = (t) => {
     shown = t;
+    const width = sheet.offsetWidth;
+    const height = sheet.offsetHeight;
+    // From where the page has them, so nothing is laid out again.
+    const away = (track, x, y) => {
+      const [, atX, atY] = track.at(-1);
+      return [((x - atX) / 200) * width, ((y - atY) / 85) * height];
+    };
     for (const [element, track] of men) {
       const [, x, y] = at(track, t);
-      element.style.left = `${x / 2}%`;
-      element.style.top = `${(y / 85) * 100}%`;
+      const [right, down] = away(track, x, y);
+      element.style.translate = `calc(${right}px - 50%) calc(${down}px - 50%)`;
     }
     const [, x, y, on] = at(play.puck, t, true);
-    puck.style.left = `${x / 2}%`;
-    puck.style.top = `${(y / 85) * 100}%`;
+    const [right, down] = away(play.puck, x, y);
+    puck.style.translate = `${right}px ${down}px`;
     puck.style.opacity = on;
     // Wide, the whole sheet is there. On a phone the camera follows the puck.
-    const width = sheet.offsetWidth;
     const free = Math.max(0, width - box.clientWidth);
     const [low, high] = play.view;
     const want =

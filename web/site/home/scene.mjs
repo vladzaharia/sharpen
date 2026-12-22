@@ -116,7 +116,12 @@ class Scene {
       }
     this.paint();
   }
-  /* A press on the demo: the scene gives way at once, with everything where it ends. */
+  /* A press on the demo: the scene gives way at once, with everything where it
+     ends, and one that has not begun yet no longer does. */
+  yield() {
+    this.seen = true;
+    if (this.state !== "over") this.finish();
+  }
   finish() {
     cancelAnimationFrame(this.frame);
     this.seen = true;

@@ -1755,6 +1755,16 @@ dialog.confirm {
   height: 20px;
   margin-top: 1px;
 }
+/* Six lines on every day, so the week does not move what is below. */
+#card .discord__lines + hr + .discord__lines {
+  align-content: start;
+  min-height: calc(6 * max(21px, 1lh) + 30px);
+}
+@media (max-width: 359px) {
+  #card .discord__lines + hr + .discord__lines {
+    min-height: calc(10 * max(21px, 1lh) + 30px);
+  }
+}
 .discord__lines b {
   color: #f2f3f5;
   font-weight: 600;
@@ -1843,7 +1853,12 @@ dialog.confirm {
 }
 
 .site {
-  --side: 16px;
+  /* A phone on its side has the same room on both, past its camera. */
+  --safe-side: max(
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  --side: max(16px, var(--safe-side));
   --bar: 56px;
   display: flex;
   flex-direction: column;
@@ -2021,7 +2036,7 @@ html:has(.site) {
 }
 @media (min-width: 768px) {
   .site {
-    --side: 28px;
+    --side: max(28px, var(--safe-side));
     --bar: 64px;
   }
   html:has(.site) {
@@ -2037,7 +2052,7 @@ html:has(.site) {
 }
 @media (min-width: 1100px) {
   .site {
-    --side: 48px;
+    --side: max(48px, var(--safe-side));
   }
   .h-bar__in {
     gap: 6px;
@@ -2208,6 +2223,11 @@ html:has(.site) {
   --rise: calc(100cqi * var(--tan));
   position: relative;
   padding: 40px var(--side) 56px;
+}
+/* Addresses of the page before this one, still linked from elsewhere. */
+.h-old {
+  position: absolute;
+  top: 0;
 }
 .slice + .open {
   padding-top: 24px;
@@ -3073,7 +3093,7 @@ html:has(.site) {
 }
 .locker__plan {
   position: relative;
-  margin-inline: calc(var(--side) * -1);
+  margin-inline: calc(var(--safe-side) - var(--side));
 }
 .locker__plan s-floor {
   display: block;
@@ -3688,18 +3708,11 @@ html:has(.site) {
 }
 .zam__ride {
   position: absolute;
-  left: calc(var(--go) * 116% - 8%);
-  top: calc(
-    var(--rise) +
-    8px -
-    var(--go) *
-    1.16 *
-    var(--rise) +
-    0.08 *
-    var(--rise)
-  );
+  left: 0;
+  top: calc(var(--rise) * 1.08 + 8px);
   color: #04182e;
-  translate: -50% 0;
+  translate: calc(var(--go) * 116cqi - 8cqi - 50%)
+    calc(var(--go) * -1.16 * var(--rise));
   rotate: var(--cut);
 }
 .zam__ride s-glyph {
@@ -3779,6 +3792,11 @@ html:has(.site) {
 }
 .h-ring .slab .slab__thumb i {
   background: #24fa94;
+}
+/* These two headings stand over the edge of their part. */
+.h-start,
+.h-out {
+  scroll-margin-top: 44px;
 }
 .h-start {
   display: grid;
@@ -4918,6 +4936,10 @@ html:has(.site) {
   }
 }
 @media (max-width: 767px) {
+  /* The door by the edge of the plan keeps its name inside the window. */
+  .locker__plan .floor-pin[aria-label^="East entrance"] {
+    margin-left: min(-1.75cqi, -11px);
+  }
   .locker__plan .floor-chip {
     translate: -50% 70px;
   }
