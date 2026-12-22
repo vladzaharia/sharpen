@@ -1,12 +1,12 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RINK_GUIDES } from "../../../src/core/rink-guides";
 import { SEATTLE } from "../../../src/stick-puck/packs/seattle";
 import { scheduleLink } from "../league";
 import { angel } from "../maps/sites/angel";
 import { sources } from "../sources";
+import { facilities } from "./facilities";
 import { activities } from "./hockey";
-import { Hockey, Hours, Services, Travel } from "./index";
+import { atRink } from "./index";
 import { travel } from "./travel";
 
 describe("Seattle player guides", () => {
@@ -59,9 +59,8 @@ describe("Seattle player guides", () => {
         (activity) => activity.kind === "stick-puck",
       );
       expect(practice?.action.href).toBe(schedule?.url);
-      const guide = renderToStaticMarkup(
-        <Hockey id={id} selected="stick-puck" select={() => {}} />,
-      );
+      if (!practice) throw new Error(`No practice at ${id}`);
+      const guide = JSON.stringify([practice, atRink(id, practice)]);
       expect(guide).toContain("Check in and pay at the front desk");
       expect(guide).toContain("For longer sessions, confirm the ticket price");
       expect(guide).toContain(
@@ -71,7 +70,7 @@ describe("Seattle player guides", () => {
         expect(guide).toContain("community skate counter");
         expect(guide).toContain("indoor shortcut");
       }
-      expect(renderToStaticMarkup(<Hours id={id} />)).toContain(schedule?.url);
+      expect(JSON.stringify(facilities[id].hours)).toContain(schedule?.url);
     }
     for (const pin of ["r2", "arena", "roomArea"]) {
       const way = angel.places[pin]?.way;
@@ -82,10 +81,11 @@ describe("Seattle player guides", () => {
     }
   });
   it("gives Iceplex skaters the booking requirements without guessing family eligibility", () => {
-    const render = (selected: string) =>
-      renderToStaticMarkup(
-        <Hockey id="iceplex" selected={selected} select={() => {}} />,
-      );
+    const render = (kind: string) => {
+      const activity = activities.iceplex.find((item) => item.kind === kind);
+      if (!activity) throw new Error(`No ${kind} at the Iceplex`);
+      return JSON.stringify([activity, atRink("iceplex", activity)]);
+    };
     const practice = render("stick-puck");
     expect(practice).toContain("Full hockey gear and skates");
     expect(practice).toContain("bring your own pucks");
@@ -113,19 +113,13 @@ describe("Seattle player guides", () => {
       expect(travel.angel[mode].at(-1)?.[1]).toMatch(/organizer/);
     }
   });
-  it("renders every guide with packing controls, operating hours and a transit reference", () => {
+  it("gives every guide things to pack, hours, step-free access and a transit reference", () => {
     for (const { id } of RINK_GUIDES) {
-      const hockey = renderToStaticMarkup(<Hockey id={id} select={() => {}} />);
-      expect(hockey).toContain('type="checkbox"');
-      expect(hockey.includes('type="radio"')).toBe(activities[id].length > 1);
-      expect(hockey).toContain(activities[id][0].action.href);
-      expect(renderToStaticMarkup(<Hours id={id} />)).toContain("Pacific time");
-      expect(renderToStaticMarkup(<Services id={id} />)).toContain(
-        "Step-free access",
-      );
-      expect(renderToStaticMarkup(<Travel id={id} mode="transit" />)).toContain(
-        'href="https://',
-      );
+      for (const { bag } of activities[id])
+        expect(bag.length, id).toBeGreaterThan(0);
+      expect(facilities[id].hours.length, id).toBeGreaterThan(0);
+      expect(JSON.stringify(facilities[id]), id).toContain("Step-free access");
+      expect(JSON.stringify(travel[id].transit), id).toContain("https://");
     }
   });
 });

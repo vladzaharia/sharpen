@@ -1,13 +1,14 @@
 import { Map as MapIcon, Navigation } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { gameSheet, type RinkGuide } from "../../src/core/rink-guides";
+import { Styles } from "../shell/styles";
 import { Button, Sheet } from "../ui";
 import { useRinkBrowser } from "./browse";
 import type { TravelMode } from "./details/guide";
 import { Directions } from "./directions";
+import panels from "./panels.css?url";
 import { eventVenue, type Place } from "./place";
 import type { DisplayRoom } from "./room";
-import { GuideStyles } from "./styles";
 
 export { eventVenue, RinkPlace } from "./place";
 
@@ -24,7 +25,7 @@ function Navigate({ guide }: { guide: RinkGuide }) {
       </Button>
       {open && (
         <Sheet title="Directions" onClose={() => setOpen(false)}>
-          <GuideStyles />
+          <Styles href={panels} />
           <Directions guide={guide} mode={mode} choose={choose} />
         </Sheet>
       )}
