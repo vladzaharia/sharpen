@@ -596,8 +596,8 @@ export function emailLinkPage(
   origin: string,
   appearance?: Appearance,
 ) {
-  const again = (label = SIGN_IN, next?: string, tone = "primary") =>
-    `<a class="button button--${tone}" href="${escapeHtml(publicUrl(`/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`, origin))}">${label}</a>`;
+  const again = (label = SIGN_IN, next?: string) =>
+    `<a class="button button--primary" href="${escapeHtml(publicUrl(`/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`, origin))}">${label}</a>`;
   const app = page.kind === "continue" ? entryApp(page.next) : null;
   const inApp = { app: app ?? "auth" } as const;
   const { heading, lines, emblem } = {
@@ -638,7 +638,7 @@ export function emailLinkPage(
         : page.kind === "expired"
           ? again(SIGN_IN_AGAIN)
           : page.kind === "in-app"
-            ? again(SIGN_IN_HERE, undefined, "secondary")
+            ? again(SIGN_IN_HERE)
             : "";
   return shell({
     title: heading,

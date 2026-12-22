@@ -499,6 +499,10 @@
   inline-size: 52%;
   block-size: 52%;
 }
+/* The shackle keeps its own colour, as on the mark in the header. */
+.auth-patch[data-piece="auth"] path + path {
+  fill: var(--act);
+}
 .auth-patch[data-piece="mail"] svg {
   fill: none;
   stroke: currentColor;
