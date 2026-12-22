@@ -283,6 +283,18 @@ async function checkSystemText(page) {
   }
 }
 
+/** One kind of event, by its name before the count. @param {Page} page @param {string} name */
+const kind = (page, name) =>
+  page
+    .getByRole("group", { name: "Show", exact: true })
+    .getByRole("button", { name: new RegExp(`^${name},`) });
+/** Whose events are listed. @param {Page} page @param {string|RegExp} name */
+const whose = (page, name) =>
+  page
+    .getByRole("radiogroup", { name: "Whose" })
+    .getByRole("radio", { name, exact: typeof name === "string" })
+    .check({ force: true });
+
 /** @param {Harness} t @param {Traffic} traffic @param {string} action @param {string} id @param {number} at */
 async function openReplay({ page, errors }, traffic, action, id, at) {
   const start = traffic.replays.length;
@@ -461,28 +473,27 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
   if (number === "0") {
     assert.equal(await clock(page).getAttribute("min"), "210");
     assert.equal(await clock(page).getAttribute("max"), "298");
-    await radio(page, "Shifts").click();
-    await button(page, "Shift 2 · #0").click();
-    const shift = page.getByRole("combobox", { name: "Time on ice" });
-    await shift.waitFor();
+    await whose(page, /shifts$/);
+    const shift = (number) =>
+      page.getByRole("button", { name: new RegExp(`Shift ${number}( |$)`) });
+    await shift(2).click();
+    await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
     assert.equal(await clock(page).getAttribute("min"), "210");
     assert.equal(await clock(page).getAttribute("max"), "298");
     assert.equal(await button(page, "Completed pass").count(), 0);
-    await shift.selectOption({ label: "Shift 1 · #0" });
+    await button(page, "Previous shift").click();
     await frame(page, "blue");
     assert.equal(await clock(page).getAttribute("min"), "0");
     assert.equal(await clock(page).getAttribute("max"), "119");
     await button(page, "Goal for · 1–0").click();
     await frame(page, "blue");
     assert.equal(await clock(page).inputValue(), "24");
-    await shift.selectOption({ label: "Full game" });
+    await whose(page, "Game");
     assert.equal(await clock(page).getAttribute("max"), "430");
-    const events = page.getByRole("combobox", { name: "Show events" });
-    await events.selectOption({ label: "During shifts · #0" });
+    await whose(page, /shifts$/);
     await button(page, "Completed pass").waitFor();
-    assert.equal(await button(page, "Shift 2 · #0").count(), 0);
-    await radio(page, "Shifts").click();
-    await button(page, "Play all shifts").click();
+    await shift(2).waitFor();
+    await button(page, "Play all").click();
     await page.getByText("Shift 1 of 2", { exact: true }).waitFor();
     await pauseAfterProgress(page, 0);
     await clock(page).fill("118.5");
@@ -491,7 +502,7 @@ export async function checkScrimmageReplay(t, traffic, action, at, capture) {
     await page.getByText("Shift 2 of 2", { exact: true }).waitFor();
     await pauseAfterProgress(page, 210);
     await button(page, "Stop after shift").click();
-    assert.equal(await button(page, "Play all shifts").count(), 1);
+    assert.equal(await button(page, "Play all").count(), 1);
     assert.equal(await clock(page).getAttribute("min"), "210");
     assert.ok(Number(await clock(page).inputValue()) >= 210);
     await privateScreen(page);
@@ -631,14 +642,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.equal(await clock(page).inputValue(), "15.4");
   await button(page, "Back to timeline").click();
   assert.equal(await clock(page).getAttribute("max"), "3600");
-  await page
-    .getByRole("combobox", { name: "Show events" })
-    .selectOption({ label: "Puck control" });
-  await button(page, "Our puck").click();
+  await kind(page, "Puck").click();
+  await page.getByRole("button", { name: /Our puck/ }).click();
   assert.equal(await clock(page).inputValue(), "36");
-  await page
-    .getByRole("combobox", { name: "Show events" })
-    .selectOption({ label: "All events" });
+  await kind(page, "All").click();
   await button(page, "Contact to review").waitFor();
   await button(page, "Player view").click();
   const jerseyMap = page.getByRole("combobox", { name: "Number and color" });
@@ -706,21 +713,16 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.equal(await clock(page).inputValue(), "30.2");
   await chart.scrollIntoViewIfNeeded();
   await capture?.(t, staff ? "rally-chart" : "stride-chart");
-  const filter = page.getByRole("combobox", { name: "Show events" });
-  await filter.selectOption({ label: "In view · #85 · Purple" });
+  await whose(page, "#85 · Purple in view");
   assert.equal(await button(page, "Completed pass").count(), 0);
   assert.equal(await button(page, "Contact to review").count(), 0);
   assert.equal(await chart.locator('[data-mark="highlight"]').count(), 1);
-  assert.equal(
-    await page.locator('.rp-event-marks [data-kind="highlight"]').count(),
-    1,
-  );
   await button(page, "Shot").click();
   await button(page, "Watch highlight").waitFor();
   await map.waitFor();
   assert.equal(await clock(page).inputValue(), "32");
   await button(page, "Back to timeline").click();
-  assert.equal(await filter.inputValue(), "visible");
+  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
   assert.ok(await radio(page, "Skate line").isChecked());
   assert.ok(
     await button(page, "Shot").evaluate((b) => document.activeElement === b),
@@ -740,14 +742,10 @@ export async function checkGameReplay(t, traffic, { staff } = {}, capture) {
   assert.equal(await clock(page).inputValue(), "37");
   assert.equal(await button(page, "Next moment").count(), 0);
   await button(page, "All moments").click();
-  assert.equal(await filter.inputValue(), "visible");
+  assert.ok(await radio(page, "#85 · Purple in view").isChecked());
   assert.equal(await button(page, "Completed pass").count(), 0);
-  await filter.selectOption({ label: "All events" });
+  await whose(page, "Game");
   assert.equal(await chart.locator('[data-mark="highlight"]').count(), 3);
-  assert.equal(
-    await page.locator('.rp-event-marks [data-kind="highlight"]').count(),
-    3,
-  );
   await privateScreen(page);
   await button(page, "Player view").click();
   await settings(page);
