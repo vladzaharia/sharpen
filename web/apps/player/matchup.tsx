@@ -28,7 +28,7 @@ import {
 import { profileTeams } from "./teams";
 
 /** Home receives the combined place, detail receives the rink separately. */
-function rinkOf(row: PlayerGameRow, room?: string | null) {
+export function rinkOf(row: PlayerGameRow, room?: string | null) {
   const place = row.place.trim();
   if (!room) return place;
   if (place === room) return "";

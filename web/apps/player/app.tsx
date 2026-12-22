@@ -41,6 +41,7 @@ import { AppFrame, OldPage, PageTells, usePageFacts } from "../frame";
 import { HoneStyles } from "../hone/styles";
 import type { GameBack } from "../shell";
 import { playerPlan } from "./ahead";
+import { AnswersContext, useAnswers } from "./answers";
 import {
   homeQuery,
   meQuery,
@@ -100,11 +101,8 @@ export function StrideFrame() {
   const { guild, server } = scope;
   const router = useRouter();
   const teamOn = moduleOn(scope, "team");
-  const { timeZone } =
-    useQuery({
-      ...profileQuery(guild),
-      enabled: false,
-    }).data ?? {};
+  const profile = useQuery({ ...profileQuery(guild), enabled: false }).data;
+  const timeZone = profile?.timeZone;
   useFill((get) =>
     playerPlan(
       guild,
@@ -122,6 +120,11 @@ export function StrideFrame() {
     teamOn && identity.isSuccess && identity.data.guildId === guild
       ? identity.data
       : undefined;
+  const answers = useAnswers(
+    guild,
+    profile?.profile.discord_id,
+    me?.csrf || undefined,
+  );
   const saved = useQuery({ ...savedHeaderQuery(guild), enabled: teamOn });
   const header = useMemo(
     () =>
@@ -308,7 +311,9 @@ export function StrideFrame() {
       {teamOn && <HoneStyles open={onHone} />}
       <PageTells value={tell}>
         <PlayerIdentity.Provider value={spot}>
-          <Outlet />
+          <AnswersContext.Provider value={answers}>
+            <Outlet />
+          </AnswersContext.Provider>
         </PlayerIdentity.Provider>
       </PageTells>
     </AppFrame>

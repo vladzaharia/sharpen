@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useContext } from "react";
 import type {
   GamesSegment,
   IceSession,
@@ -21,6 +21,7 @@ import { ApiError, get, workspaceKey } from "../../client";
 import { read, readPart } from "../../offline/read";
 import { clockForRead, type ServerClock } from "../../session-clock";
 import { useMutationPost } from "../../use-write";
+import { ANSWER_WAITS, AnswersContext, waits } from "./answers";
 import { keepGame, keepHeader, keepHome, keepSchedule } from "./keep";
 
 export type * from "../../../src/player/views";
@@ -363,6 +364,8 @@ export type Outcome<T> =
   | { ok: false; kind: "changed"; message: string }
   /** Dropping out of a published lineup spot: ask, then send again with `confirmed: true`. */
   | { ok: false; kind: "confirm"; message: string }
+  /** Said and kept: it goes out with the next signal. */
+  | { ok: false; kind: "waits"; message: string }
   | {
       ok: false;
       kind: "failed";
@@ -380,6 +383,7 @@ export function useAct(guild: string) {
     guild,
     csrfFor.get(guild) ?? "",
   );
+  const answers = useContext(AnswersContext);
   return useCallback(
     async <A extends ActionName>(
       key: string,
@@ -388,6 +392,15 @@ export function useAct(guild: string) {
       feedbackScope: string,
     ): Promise<Outcome<Actions[A]["result"]>> => {
       try {
+        if (waits(action)) {
+          const said = { ...body, action } as Parameters<
+            typeof answers.send
+          >[0];
+          const data = await answers.send(said);
+          return data === undefined
+            ? { ok: false, kind: "waits", message: ANSWER_WAITS[action] }
+            : { ok: true, data: data as Actions[A]["result"] };
+        }
         const data = await send<Actions[A]["result"]>(
           { ...body, action },
           key,
@@ -410,6 +423,6 @@ export function useAct(guild: string) {
         };
       }
     },
-    [send],
+    [send, answers],
   );
 }

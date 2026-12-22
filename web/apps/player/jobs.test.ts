@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import type {
+  Hero,
+  PlayerGameRow,
+  StreamItem,
+} from "../../../src/player/views";
+import { nextJobs } from "../../../src/shell/jobs";
+import { comingUp, type JobsRead, type Kept, strideJobs } from "./jobs";
+
+const NOW = 1_000_000;
+const HOUR = 3600;
+const answer = { status: "in", version: 1 } as PlayerGameRow["mine"];
+const game = (id: string, more: Partial<PlayerGameRow> = {}) =>
+  ({
+    id,
+    state: "scheduled",
+    startsAt: NOW + 48 * HOUR,
+    endsAt: NOW + 49 * HOUR,
+    mine: answer,
+    reconfirm: false,
+    waitlist: null,
+    clashWith: null,
+    ...more,
+  }) as PlayerGameRow;
+const hero = (stage: Hero["stage"], more: Partial<PlayerGameRow> = {}) =>
+  ({
+    stage,
+    until: null,
+    game: game("tonight", { startsAt: NOW + 3 * HOUR, ...more }),
+  }) as Hero;
+const row = (
+  kind: "unanswered" | "time-changed" | "game",
+  one: PlayerGameRow,
+) => ({ kind, actBy: null, startsAt: one.startsAt, game: one }) as StreamItem;
+const ask = {
+  kind: "ask",
+  actBy: NOW + HOUR,
+  ask: { askId: "a", until: NOW + HOUR, closesAt: NOW + 2 * HOUR },
+} as StreamItem;
+const offer = { sessionId: "s", expiresAt: NOW + HOUR } as never;
+
+const kinds = (read: Partial<JobsRead>, kept: Kept = {}, put = {}) =>
+  (
+    nextJobs(
+      strideJobs(
+        { hero: null, stream: [], sharpening: [], ...read },
+        kept,
+        NOW,
+      ),
+      put,
+      NOW * 1000,
+    ) as { kind: string; id: string }[]
+  ).map(({ kind }) => kind);
+
+describe("what comes up in Next", () => {
+  it("puts tonight first, then the request, the replies and the offer", () => {
+    const read = {
+      hero: hero("day"),
+      stream: [
+        row("time-changed", game("moved", { reconfirm: true })),
+        row("unanswered", game("open", { mine: null })),
+        ask,
+      ],
+      sharpening: [offer],
+    };
+    expect(kinds(read)).toEqual(["game", "game", "sub", "moved", "offer"]);
+    expect(strideJobs(read, {}, NOW)[0]).toMatchObject({
+      id: "game-tonight",
+      pinned: true,
+    });
+  });
+
+  it("asks nothing about a game that is answered and not today", () => {
+    expect(kinds({ hero: hero("week") })).toEqual([]);
+    expect(kinds({ hero: hero("far", { mine: null }) })).toEqual(["game"]);
+    expect(kinds({ stream: [row("game", game("later"))] })).toEqual([]);
+  });
+
+  it("keeps a game that the person plays as a sub", () => {
+    const guest = { state: "accepted", seat: "skater", position: "D" } as const;
+    expect(kinds({ stream: [row("game", game("sub", { guest }))] })).toEqual([
+      "game",
+    ]);
+  });
+
+  it.each([
+    ["moved", hero("day", { reconfirm: true })],
+    ["waitlist", hero("day", { waitlist: { place: 2, seat: "skater" } })],
+    ["live", hero("started")],
+    ["live", hero("day", { startsAt: NOW })],
+    ["final", hero("final", { state: "final" })],
+  ])("shows the moment %s under the same id", (kind, today) => {
+    expect(
+      strideJobs({ hero: today, stream: [], sharpening: [] }, {}, NOW),
+    ).toMatchObject([{ kind, id: "game-tonight" }]);
+  });
+
+  it("says nothing of a game that was called off", () => {
+    expect(kinds({ hero: hero("day", { state: "postponed" }) })).toEqual([]);
+  });
+
+  it("makes one job of two games that name each other, and lets go of tonight", () => {
+    const early = game("early", {
+      startsAt: NOW + HOUR,
+      clashWith: {
+        id: "tonight",
+        name: "T",
+        startsAt: NOW + 3 * HOUR,
+        out: "",
+      },
+    });
+    const read = {
+      hero: hero("day", {
+        clashWith: { id: "early", name: "E", startsAt: NOW + HOUR, out: "" },
+      }),
+      stream: [row("game", early)],
+    };
+    const jobs = strideJobs({ sharpening: [], ...read }, {}, NOW);
+    expect(jobs).toMatchObject([
+      { kind: "clash", id: "clash-early-tonight" },
+      { kind: "game", pinned: undefined },
+    ]);
+    expect(
+      jobs[0]?.kind === "clash" && jobs[0].pair.map((one) => one?.id),
+    ).toEqual(["early", "tonight"]);
+    expect(kinds(read, {}, { "clash-early-tonight": 1 })).toEqual([
+      "game",
+      "clash",
+    ]);
+  });
+
+  it("keeps what ended until it is put away, once", () => {
+    const kept = {
+      "sub-a": { kind: "sub", id: "sub-a", place: "next", rank: 50 },
+    } as unknown as Kept;
+    expect(kinds({ stream: [ask] }, kept)).toEqual(["sub"]);
+    expect(kinds({}, kept)).toEqual(["sub"]);
+  });
+
+  it("asks about an event that is not part of tonight, until it is over", () => {
+    const event = (id: string, more = {}) =>
+      ({
+        kind: "event",
+        startsAt: NOW + HOUR,
+        event: {
+          id,
+          canAnswer: true,
+          myAnswer: null,
+          endsAt: NOW + 2 * HOUR,
+          ...more,
+        },
+      }) as StreamItem;
+    const today = { ...hero("day"), events: [{ id: "wings" }] } as Hero;
+    expect(
+      kinds({
+        hero: today,
+        stream: [
+          event("wings"),
+          event("photo"),
+          event("answered", { myAnswer: "in" }),
+          event("gone", { endsAt: NOW }),
+        ],
+      }),
+    ).toEqual(["game", "event"]);
+  });
+});
+
+it("lists what is ahead and asks for nothing", () => {
+  const read = {
+    hero: hero("week"),
+    stream: [
+      row("unanswered", game("open", { mine: null })),
+      row("game", game("later", { startsAt: NOW + 72 * HOUR })),
+    ],
+    sharpening: [],
+  };
+  expect(comingUp(read, NOW).map(({ id }) => id)).toEqual([
+    "game-tonight",
+    "game-later",
+  ]);
+});

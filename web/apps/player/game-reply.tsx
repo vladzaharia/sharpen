@@ -9,7 +9,7 @@ import { GameAnswer, type useAnswerer, useWrite } from "./shared";
 const timingOf = (late: boolean, early: boolean): Timing =>
   late ? (early ? "late_early" : "late") : early ? "early" : "on_time";
 
-function NoteModal({
+export function NoteModal({
   row,
   onClose,
 }: {
@@ -67,7 +67,8 @@ function NoteModal({
           if (outcome.ok) {
             onClose();
             outcome.notify(removing ? "Note removed." : "Note saved.");
-          } else if (outcome.kind === "changed") onClose();
+          } else if (outcome.kind === "changed" || outcome.kind === "waits")
+            onClose();
         }}
       >
         {timed ? (

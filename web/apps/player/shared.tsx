@@ -94,6 +94,7 @@ import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
 import { BlockButton } from "../people-blocks";
+import { useWaiting } from "./answers";
 import {
   type ActionName,
   type Actions,
@@ -561,7 +562,7 @@ export function useWrite(active?: RefObject<boolean>) {
           if (options.recheck && outcome.status && outcome.status < 500)
             await reload();
           if (!options.inlineFailure) notify(outcome.message, "error");
-        }
+        } else if (outcome.kind === "waits") notify(outcome.message, "neutral");
         return { ...outcome, notify };
       } finally {
         setFlying((was) => {
@@ -579,10 +580,11 @@ export function useWrite(active?: RefObject<boolean>) {
 
 /** Answering one game: the server's answer is what shows, a lineup drop-out asks first, and the version rides along. */
 export function useAnswerer(
-  row: PlayerGameRow,
+  read: PlayerGameRow,
   feedback: "inline" | "toast" = "toast",
   savedAnswer?: () => void,
 ) {
+  const { row, pending } = useWaiting(read);
   const { busy, isBusy, write } = useWrite();
   const trip = useTripCheck(row);
   const { guild } = useWorkspace();
@@ -741,7 +743,9 @@ export function useAnswerer(
       );
     return status === "in" ? trip.check(send) : send();
   };
-  const answer = (status: AnswerStatus) => review(status);
+  /** `sure` when the person was already asked about leaving the lineup. */
+  const answer = (status: AnswerStatus, sure = false) =>
+    sure ? respond({ ...seen, status }, true) : review(status);
   const stillIn = () =>
     review(row.mine?.status === "maybe" ? "maybe" : "in", true);
   const runningLate = async (minutes?: number) => {
@@ -750,12 +754,12 @@ export function useAnswerer(
       ...(minutes === undefined ? {} : { minutes }),
     });
     if (outcome.ok) outcome.notify(`${runningLateWords(minutes ?? null)}.`);
-    return outcome.ok;
+    return outcome.ok || outcome.kind === "waits";
   };
   const onTime = async () => {
     const outcome = await write("running-late", "on-time", seen);
     if (outcome.ok) outcome.notify(`${ON_TIME}.`);
-    return outcome.ok;
+    return outcome.ok || outcome.kind === "waits";
   };
   const dialog = asking ? (
     <ConfirmDialog
@@ -772,6 +776,9 @@ export function useAnswerer(
     trip.dialog
   );
   return {
+    /** The game with what still waits for a signal. */
+    row,
+    pending,
     value: answerNow?.status ?? null,
     busy: trip.checking ? "in" : busy,
     isBusy,
@@ -1495,7 +1502,7 @@ export function useGameStarted(row: PlayerGameRow, watchMorning = false) {
   return state === "started" || ended === startsAt;
 }
 
-const subSeat = ({
+export const subSeat = ({
   seat,
   position,
 }: Pick<PlayerInvitation, "seat" | "position">) => {
@@ -1803,6 +1810,7 @@ export function ReserveLayer({
   saved,
   onSkates,
   timeZone,
+  onReserved,
   onClose,
 }: {
   target: ReserveTarget;
@@ -1810,6 +1818,7 @@ export function ReserveLayer({
   saved: string;
   onSkates: string | null;
   timeZone: string;
+  onReserved?: (slot: { slot: number | null; at: number | null }) => void;
   onClose: () => void;
 }) {
   const wide = useTabletUp();
@@ -1857,6 +1866,8 @@ export function ReserveLayer({
             ? ""
             : `${editing ? " for" : ""} ${weekday(at, timeZone)} ${calendarTime({ startsAt: at, timeZone }).local}`;
         outcome.notify(`${receipt}${when}.`);
+        const { slot } = outcome.data.reserved;
+        onReserved?.({ slot, at: at ?? null });
         onClose();
       }}
     >
