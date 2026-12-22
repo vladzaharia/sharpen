@@ -85,6 +85,8 @@ export class Echo {
   /** For a press, before it does anything. True when it is only an echo. */
   hears(press: Press): boolean {
     const { detail, clientX: x, clientY: y, timeStamp: at, target } = press;
+    // React hands one press over once for each nested layer it stands in.
+    if (at === this.last.at) return false;
     if (at < this.until) {
       // A key has no place. It presses again where the focus has moved.
       const again = detail
