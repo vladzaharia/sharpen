@@ -1,0 +1,99 @@
+@layer screens {
+  .parts-answer {
+    margin-inline: calc(var(--pad) * -1);
+    padding: 16px var(--pad) 24px;
+    background: var(--block);
+    color: var(--ink);
+  }
+  .parts-answer__film {
+    --rise: calc(100cqi * var(--tan));
+    position: relative;
+    margin-inline: calc(var(--pad) * -1);
+    container-type: inline-size;
+  }
+  .parts-answer__film > div {
+    background: linear-gradient(var(--block) 0 60px, var(--film) 0);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .parts-answer[data-side="do"] .hone-reel__play {
+    visibility: hidden;
+  }
+  /* The film's own row and moments are the page's. */
+  .parts-answer__row {
+    min-block-size: 56px;
+  }
+  .parts-answer__names {
+    display: none;
+  }
+  .parts-answer__says {
+    min-inline-size: 0;
+    padding-block-start: 4px;
+  }
+  @media (min-width: 768px) {
+    .parts-answer__names {
+      display: block;
+      min-block-size: 49px;
+      margin-inline: 24px 0;
+    }
+  }
+  @media (min-width: 1100px) {
+    .parts-answer {
+      display: grid;
+      grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+      gap: 40px;
+      padding-block-start: 0;
+    }
+    .parts-answer__film {
+      margin-inline-end: 0;
+    }
+    .parts-answer .hone-reel__cut {
+      --reel: 500px;
+    }
+    .parts-answer__says {
+      align-self: center;
+    }
+  }
+
+  .parts-answer__sheet {
+    margin-inline: calc(var(--pad) * -1);
+  }
+  .parts-answer__drawn {
+    padding-block-end: 12px;
+    background: var(--block);
+    color: var(--ink);
+  }
+  .parts-answer__drawn > h3 {
+    padding: 8px;
+    font-size: 1rem;
+  }
+  .parts-answer__drawn > figure {
+    margin: 0 0 4px;
+  }
+  .parts-answer__drawn > figure > div {
+    position: relative;
+    block-size: 223px;
+    clip-path: polygon(
+      0 calc(100vw * var(--tan)),
+      100% 0,
+      100% calc(100% - 100vw * var(--tan)),
+      0 100%
+    );
+  }
+  .parts-answer__drawn figcaption {
+    padding-inline: 8px;
+    font-weight: 700;
+  }
+  @media (min-width: 1100px) {
+    .parts-answer__drawn {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .parts-answer__drawn > h3 {
+      grid-column: 1 / -1;
+    }
+    .parts-answer__drawn > figure > div {
+      block-size: 340px;
+      clip-path: none;
+    }
+  }
+}
