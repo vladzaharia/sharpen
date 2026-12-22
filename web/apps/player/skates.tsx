@@ -19,8 +19,16 @@ import {
   type SharpeningReservation,
   sharpeningQuery,
 } from "./api";
-import { dayWord } from "./next/words";
-import { clock, GameClock, playerSearch, useNow, useWrite } from "./shared";
+import {
+  clock,
+  dayNumber,
+  GameClock,
+  monthName,
+  playerSearch,
+  useNow,
+  useWrite,
+  weekday,
+} from "./shared";
 import { SkateLogView } from "./skate-log-view";
 import { ChangeDeck } from "./skates/change";
 import {
@@ -31,6 +39,7 @@ import {
   type Skates,
   SkatesProvider,
 } from "./skates/context";
+import { FormRefused } from "./skates/deck-parts";
 import { Bare, Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
 import { firstAsk, RequestDeck } from "./skates/request";
@@ -108,28 +117,29 @@ function Waiting() {
 /** Cancels a slot. What the shop says no to stays in the question. */
 function CancelSlot({
   slot,
-  now,
+  open,
   zone,
   onClose,
 }: {
   slot: SharpeningReservation;
-  now: number;
+  /** The last read still lets me cancel it. */
+  open: boolean;
   zone: string;
   onClose: () => void;
 }) {
   const { write, isBusy } = useWrite();
   const [error, setError] = useState<Error>();
   const at = slot.at ?? slot.startsAt;
-  const day = dayWord(at, now, zone);
+  const day = `${weekday(at, zone)} ${monthName(at, zone)} ${dayNumber(at, zone)}`;
   const time = slot.at === null ? "" : `, ${clock(slot.at, zone)}`;
   return (
     <ConfirmDialog
       title="Cancel your slot?"
       confirm="Cancel slot"
       cancel="Keep slot"
-      tone="danger"
+      paint="snow"
       busy={isBusy("cancel")}
-      error={error}
+      disabled={!open}
       onClose={onClose}
       onConfirm={async () => {
         setError(undefined);
@@ -148,8 +158,9 @@ function CancelSlot({
     >
       <p>
         Slot {slot.slot}, {day}
-        {time}.
+        {time}
       </p>
+      <FormRefused error={error} />
     </ConfirmDialog>
   );
 }
@@ -321,6 +332,13 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
       });
   };
 
+  // What the shop says now, when a refusal brought a fresh read.
+  const mine =
+    cancelling &&
+    booked.find(
+      ({ sessionId, slot }) =>
+        sessionId === cancelling.sessionId && slot === cancelling.slot,
+    );
   return (
     <SkatesProvider value={skates}>
       <Place id="skates" title={TITLE} paint="accent" bare>
@@ -361,8 +379,8 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
       </Touches>
       {cancelling && (
         <CancelSlot
-          slot={cancelling}
-          now={now}
+          slot={mine ?? cancelling}
+          open={Boolean(mine?.canCancel)}
           zone={zone}
           onClose={() => setCancelling(null)}
         />

@@ -127,6 +127,7 @@ export function SkateForm({
       >
         <Form
           id="skates-skate"
+          className="stride-skates__form"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
@@ -275,6 +276,7 @@ export function LinkForm({
     >
       <Form
         id="skates-link"
+        className="stride-skates__form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!cut) return;

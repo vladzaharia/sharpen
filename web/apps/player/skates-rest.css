@@ -124,6 +124,10 @@
     color: var(--muted);
     font-size: 0.9375rem;
   }
+  .stride-skates__form {
+    display: grid;
+    gap: 18px;
+  }
   .stride-skates__fixed {
     display: flex;
     align-items: center;

@@ -73,6 +73,7 @@ export function PairForm({
       >
         <Form
           id="skates-pair"
+          className="stride-skates__form"
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
