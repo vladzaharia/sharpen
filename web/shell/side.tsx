@@ -1,6 +1,7 @@
 import { Ellipsis, X } from "lucide-react";
 import {
   type ReactNode,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -301,8 +302,18 @@ export type TaskProps = {
   children: ReactNode;
 };
 
+/** A task brings its stylesheets with it. The first time, the commit waits for them: the wait is
+ * the task's own, or React would hide the page under it and the reading place would be lost. */
+export function Task(props: TaskProps) {
+  return (
+    <Suspense fallback={null}>
+      <TaskFrame {...props} />
+    </Suspense>
+  );
+}
+
 /** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
-export function Task({
+function TaskFrame({
   title,
   onClose,
   paint = "accent",

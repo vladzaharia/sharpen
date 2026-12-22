@@ -45,6 +45,12 @@
 
     display: block;
   }
+  /* Nothing takes the frame down without scripting, and it would cover the way to reload. */
+  @media (scripting: none) {
+    [data-app] .first-frame {
+      display: none;
+    }
+  }
   .first-frame .shell-header__app::before {
     content: var(--app-name);
   }
