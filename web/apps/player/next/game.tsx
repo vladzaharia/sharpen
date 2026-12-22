@@ -22,16 +22,10 @@ import {
   Foot,
   type LateMinutes,
   LatePick,
-  Notice,
   Poster,
   WasNow,
 } from "../../../../packages/ui/src";
-import {
-  NO_GOALIE,
-  RUNNING_LATE,
-  runningLateWords,
-  STILL_IN,
-} from "../../../../src/copy";
+import { RUNNING_LATE, runningLateWords, STILL_IN } from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import type { PlayerGameRow } from "../api";
@@ -54,6 +48,7 @@ import { type Home, type Look, useHome } from "./context";
 import { MyCrease } from "./crease";
 import { Gate } from "./gate";
 import { NightPane } from "./night";
+import { NoGoalie } from "./no-goalie";
 import {
   ACTION,
   crestOf,
@@ -103,9 +98,11 @@ export function gameLook(job: GameJob, home: Home): Look {
       ? "steel"
       : isPractice(game)
         ? myPaint(game, home.me)
-        : tonight(job)
-          ? "accent"
-          : teamPaint(game.guest ? game.teamColor : game.opponentColor);
+        : game.guest
+          ? teamPaint(game.teamColor)
+          : tonight(job)
+            ? "accent"
+            : teamPaint(game.opponentColor);
   const opened = gameLine(game);
   // My own game stands under my own crest once it is answered.
   const sign =
@@ -238,12 +235,11 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const goalie = !out && !!hero?.lineup?.label.startsWith("G");
   const seat =
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
+  const noGoalie = !!hero && !out && !isPractice(game) && openNet(hero);
   const full = !!seat?.max && seat.in >= seat.max && answer !== "in";
   return (
     <>
-      {hero && !out && !isPractice(game) && openNet(hero) && (
-        <Notice tone="error">{NO_GOALIE} yet</Notice>
-      )}
+      {noGoalie && <NoGoalie />}
       <div
         className="stride-next__time"
         data-art={goalie || (row.waitlist && !out) ? "" : undefined}
@@ -270,7 +266,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
           ...(out || goalie ? [] : spotFact(row)),
           ...(row.waitlist && seat?.max
             ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
-            : whoFact(job)),
+            : whoFact(job, noGoalie)),
           ...(out
             ? []
             : row.duties.map((duty) => ({

@@ -62,11 +62,8 @@ function useClaims(person: PlayerMe) {
           ? result
           : "asked",
       );
-      if (result === "linked") outcome.notify(CLAIM_LINKED);
-      else if (result === "contested")
-        outcome.notify(CLAIM_CONTESTED, "neutral");
-      else if (result === "taken") outcome.notify(CLAIM_TAKEN, "neutral");
-      else outcome.notify("Asked a Captain");
+      // Every other answer stands on the record itself.
+      if (result === "claimed") outcome.notify("Asked a Captain");
     },
     async deny(row: LeagueSuggestion) {
       const outcome = await write(

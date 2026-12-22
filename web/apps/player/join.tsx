@@ -247,8 +247,8 @@ function Ice() {
   )
     return null;
   return (
-    <Touches of="join" title="Ice near you" paint="snow">
-      <IceNear named={false} />
+    <Touches of="join" title="Ice times" paint="snow">
+      <IceNear />
     </Touches>
   );
 }

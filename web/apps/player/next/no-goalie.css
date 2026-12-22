@@ -1,0 +1,21 @@
+@layer screens {
+  .stride-no-goalie {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    margin-block: 4px -6px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding-inline: var(--pad) var(--pad-r);
+    background: #000;
+    color: var(--snow);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-no-goalie svg {
+    flex: none;
+    inline-size: 22px;
+    block-size: 22px;
+  }
+}

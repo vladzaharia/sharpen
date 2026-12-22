@@ -144,8 +144,9 @@ export function placeFacts(
       : []),
   ];
 }
-export const whoFact = ({ hero }: Night): Fact[] => {
-  const words = whoWords(hero?.counts ?? null);
+/** Who is in. A net that is still open is named too. */
+export const whoFact = ({ hero }: Night, open: boolean): Fact[] => {
+  const words = whoWords(hero?.counts ?? null, open);
   return words ? [{ icon: Users, text: words }] : [];
 };
 export const spotFact = (game: PlayerGameRow): Fact[] =>

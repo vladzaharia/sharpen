@@ -1,5 +1,5 @@
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { OPPONENT_FALLBACK } from "../../../../src/copy";
+import { NO_GOALIE, OPPONENT_FALLBACK } from "../../../../src/copy";
 import type { Hero, PlayerGameRow } from "../api";
 import {
   clock,
@@ -63,12 +63,16 @@ export const isPractice = (game: PlayerGameRow) => game.kind === "practice";
 export const nameOf = (game: PlayerGameRow) =>
   isPractice(game) ? "Practice" : game.guest ? game.teamName : opponentOf(game);
 
-export function whoWords(counts: Hero["counts"]) {
+export function whoWords(counts: Hero["counts"], open = false) {
   if (!counts) return null;
   const { skaters, goalies } = counts;
   return [
     plural(skaters.in, "skater"),
-    goalies.in ? plural(goalies.in, "goalie") : null,
+    goalies.in
+      ? plural(goalies.in, "goalie")
+      : open
+        ? NO_GOALIE.toLowerCase()
+        : null,
   ]
     .filter(Boolean)
     .join(", ");

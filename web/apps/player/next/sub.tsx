@@ -46,7 +46,7 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
         ended === "taken"
           ? "Spot taken"
           : ended
-            ? "Invitation closed"
+            ? "Invite closed"
             : "Can you sub?",
       fact: `${dayWord(startsAt, now, zone)} ${timeParts(startsAt, zone).time}`,
     },

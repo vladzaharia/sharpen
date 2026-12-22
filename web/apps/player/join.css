@@ -1,6 +1,7 @@
 @layer screens {
   /* Next, for somebody without a number or a team. */
   .stride-join__top {
+    max-inline-size: 680px;
     position: relative;
     z-index: 1;
   }
@@ -185,6 +186,9 @@
   .stride-register__form {
     display: grid;
     gap: 16px;
+  }
+  .stride-register .field-hint {
+    margin-block-start: 8px;
   }
   .stride-register__two {
     display: grid;
