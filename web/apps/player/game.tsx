@@ -26,6 +26,7 @@ import { Place } from "../../shell/place";
 import { Styles } from "../../shell/styles";
 import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
+import { useTell } from "../frame";
 import { gameQuery, type PlayerGame, type Read } from "./api";
 import { PlayerPage, usePlayerIdentity } from "./app";
 import { Details } from "./game/details";
@@ -133,6 +134,19 @@ function Night({
     late: data.runningLate,
   });
   const own = me?.teams.find(({ id }) => id === game.teamId);
+  // The header names the team of this game, not the one chosen elsewhere. A guest has none here.
+  useTell(
+    game.guest
+      ? {}
+      : {
+          themeTeamId: game.teamId,
+          team: {
+            name: game.teamName,
+            logo: game.teamLogo,
+            color: game.teamColor,
+          },
+        },
+  );
   const plus = team && !!own && levelOf(own) === "plus";
   const trip = useTripOf()(game);
   useMoved(data, state === "scheduled" || state === "started");

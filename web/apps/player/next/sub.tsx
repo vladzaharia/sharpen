@@ -25,6 +25,7 @@ import { useTripOf } from "../trip";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import {
+  Away,
   crestOf,
   DirectionsAction,
   Face,
@@ -102,6 +103,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           lines={gone ? SUB_ENDED[gone] : SUB_ASKED}
         />
       </div>
+      {!ended && <Away game={game} />}
       {!ended && ask.turnEnded && (
         <Climb>Your turn ended. The spot is still open.</Climb>
       )}
