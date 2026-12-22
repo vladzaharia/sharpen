@@ -2,7 +2,7 @@
 
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export const accountTrigger = (page) =>
-  page.getByRole("banner").getByRole("button", { name: /^My account/ });
+  page.locator("header").getByRole("button", { name: /^My account/ });
 
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
