@@ -461,6 +461,7 @@ describe("detection", () => {
     await seed();
     const g = await game(nowSeconds() + 30 * HOUR);
     await inServer((_, sql) => {
+      sql.exec("UPDATE games SET opponent = '*Wolves*' WHERE id = ?", g);
       sql.exec(
         "INSERT INTO player_kinds (person_id, team_id, kind, source, updated_by, updated_at) VALUES ('pat', '', 'goalie', 'self', 'pat', 0)",
       );
@@ -476,6 +477,10 @@ describe("detection", () => {
     expect(
       (await alerts()).filter((a) => a.kind === "goalie-out"),
     ).toHaveLength(1);
+    // The league's name for the other team is text, never formatting.
+    expect(
+      (await alerts()).find((a) => a.kind === "goalie-out")?.detail,
+    ).toContain(JSON.stringify("Goalie out · vs \\*Wolves\\*").slice(1, -1));
     await answer(g, "pat", "in");
     await inServer((core) => detectAlerts(core, nowSeconds()));
     expect(

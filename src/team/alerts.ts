@@ -1071,7 +1071,7 @@ export function detectAlerts(core: Core, now: number) {
     const published = game.card_message !== null;
     const away = game.starts_at - now;
     const base = { teamId: game.team_id, gameId: game.id, now } as const;
-    const vs = versus(game);
+    const vs = escapeMarkdown(versus(game));
     if (live && published && away <= 72 * HOUR) {
       const goalie = goalieOut(core, game, names);
       if (goalie) {
@@ -1269,7 +1269,7 @@ function lineupEligibilityAlerts(
         title: `${ELIGIBILITY_TITLE[issue.kind] ?? INELIGIBLE_IN_LINEUP} · ${name}`,
         lines: [
           `${textEmoji(ISSUE_EMOJI[issue.kind] ?? "warning")} ${issueWords(issue, name) ?? name}`,
-          `${versus(game)} · <t:${game.starts_at}:R>`,
+          `${escapeMarkdown(versus(game))} · <t:${game.starts_at}:R>`,
         ],
       });
     }
@@ -1315,7 +1315,7 @@ export function playedWhileSuspended(
       mention: true,
       title: `Played while suspended · ${name}`,
       lines: [
-        `${textEmoji("susp_active")} ${name} played · ${versus(game)} · <t:${game.starts_at}:f>`,
+        `${textEmoji("susp_active")} ${name} played · ${escapeMarkdown(versus(game))} · <t:${game.starts_at}:f>`,
       ],
       now: Math.floor(Date.now() / 1000),
     },
