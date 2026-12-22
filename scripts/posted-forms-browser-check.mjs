@@ -76,13 +76,30 @@ async function mailed(to, path) {
   throw new Error(`No mail for ${to}`);
 }
 
-const browser = await chromium.launch({ headless: true });
+// A route handler never sees a request that a redirect made, so no outside name resolves at all.
+const browser = await chromium.launch({
+  headless: true,
+  args: ["--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE *.localhost"],
+});
 /** A new visitor. Whatever a page's policy refuses is kept, so that a stopped form says why. */
 async function visitor() {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const refused = [];
   await context.route(/^https:\/\//, (route) =>
     route.fulfill({ contentType: "text/html", body: "<title>Outside</title>" }),
+  );
+  // Discord's start leads on with a redirect, so it is read here and ends the visit.
+  await context.route(
+    (url) => url.pathname === "/auth/discord",
+    async (route) => {
+      const start = await route.fetch({ maxRedirects: 0 });
+      assert.equal(
+        new URL(start.headers().location).hostname,
+        "discord.com",
+        "The Discord start",
+      );
+      await route.fulfill({ contentType: "text/html", body: "Discord" });
+    },
   );
   const page = await context.newPage();
   page.on("console", (message) => {
@@ -145,8 +162,8 @@ try {
     await leads(
       guest,
       page.getByRole("button", { name: "Link with Discord" }),
-      "discord.com",
-      "/oauth2/authorize",
+      "auth.sharpen.localhost",
+      "/auth/discord",
       "Link with Discord",
     );
     await signIn(context);
