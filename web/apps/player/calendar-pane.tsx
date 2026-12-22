@@ -1,8 +1,6 @@
 import { DoorOpen, MapPin, Users } from "lucide-react";
-import { useState } from "react";
 import {
   Button,
-  ConfirmDialog,
   Crest,
   Group,
   ListRow,
@@ -18,12 +16,13 @@ import { PlayerCoach } from "../hone/entry";
 import type { Hero, PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
 import { calledOff, isAhead, isOver } from "./calendar-look";
+import { useDropOut } from "./drop-out";
 import { Duties } from "./duties";
 import { GameDetailsLink } from "./game-link";
 import { inGroups, Replies } from "./next/night";
 import { crestOf } from "./next/parts";
 import { dayWord, isPractice, nameOf } from "./next/words";
-import { clock, ownTeam, useWrite } from "./shared";
+import { clock, ownTeam } from "./shared";
 import { type Trip, useTripOf } from "./trip";
 
 const ROW = { lead: true, last: true };
@@ -196,8 +195,7 @@ function Who({
 /** Two games too near each other: leave either one from here. */
 function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
   const tripOf = useTripOf();
-  const { busy, write } = useWrite();
-  const [leaving, setLeaving] = useState<{ id: string; name: string }>();
+  const { busy, noSignal, leave, dialog } = useDropOut();
   const other = row.clashWith;
   if (!other) return null;
   const tonight = dayWord(other.startsAt, row.startsAt, row.timeZone);
@@ -257,31 +255,16 @@ function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
           (game) => (
             <Button
               key={game.id}
-              disabled={busy !== null}
-              onClick={() => setLeaving(game)}
+              blocked={noSignal}
+              disabled={busy}
+              onClick={() => void leave(game)}
             >
               {game.out}
             </Button>
           ),
         )}
       </div>
-      {leaving && (
-        <ConfirmDialog
-          title={`Drop out of ${leaving.name}?`}
-          confirm="I’m out"
-          cancel="Stay in"
-          onClose={() => setLeaving(undefined)}
-          onConfirm={async () => {
-            setLeaving(undefined);
-            const said = await write("out-other", "answer", {
-              gameId: leaving.id,
-              status: "out",
-              confirmed: true,
-            });
-            if (said.ok) said.notify(`Out of ${leaving.name}.`);
-          }}
-        />
-      )}
+      {dialog}
     </Group>
   );
 }

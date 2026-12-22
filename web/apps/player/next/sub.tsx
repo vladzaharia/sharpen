@@ -140,7 +140,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
             ask={ask}
             game={game}
             now={now}
-            onEnd={(how) => keep(job.id, { ...job, ended: how })}
+            onEnd={(how) => keep(job.id, how && { ...job, ended: how })}
             joined={() =>
               poster.current && finish(poster.current, { kind: "sub" })
             }

@@ -17,6 +17,7 @@ import {
   Actions,
   Button,
   Climb,
+  type Fact,
   Facts,
   Foot,
   type LateMinutes,
@@ -40,7 +41,14 @@ import { hereFact } from "../calendar/here";
 import { Puck } from "../calendar/signs";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
-import { calledOff, inviteOver, isAhead, isOver } from "./calendar-look";
+import {
+  calledOff,
+  endedFor,
+  inviteOver,
+  isAhead,
+  isOver,
+  withDuties,
+} from "./calendar-look";
 import { CalendarGamePane } from "./calendar-pane";
 import { dutySign } from "./duties";
 import { GameAnswer } from "./game-answer";
@@ -76,7 +84,7 @@ import {
   subSeat,
   useAnswerer,
 } from "./shared";
-import { SubAnswer, Until } from "./sub-answer";
+import { SubAnswer, Until, useReplying } from "./sub-answer";
 import { useTripOf } from "./trip";
 
 const PLACE = {
@@ -214,9 +222,16 @@ const sameLines = (words: string): string[] => words.split(" ");
 function Guest({ row, now, near }: Props) {
   const { close } = usePageDetail("replyGame");
   const findIce = useFindIce();
-  const [gone, setGone] = useState<"taken" | "closed" | null>(null);
+  const [gone, setGone] = useState<{
+    askId: string;
+    how: "taken" | "closed";
+  } | null>(null);
   const { guest, startsAt, timeZone } = row;
-  const ended = gone ?? (guest && inviteOver(guest, now) ? "closed" : null);
+  const askId = guest?.state === "asked" ? guest.askId : undefined;
+  const replying = useReplying(askId);
+  const ended =
+    endedFor(gone, askId) ??
+    (guest && !replying && inviteOver(guest, now) ? "closed" : null);
   if (!guest) return null;
   if (ended)
     return (
@@ -281,7 +296,7 @@ function Guest({ row, now, near }: Props) {
             ask={asked}
             game={row}
             now={now}
-            onEnd={setGone}
+            onEnd={(how) => setGone(how && { askId: asked.askId, how })}
             joined={close}
           />
         )}
@@ -368,21 +383,23 @@ function Ahead({ row: game, now, near }: Props) {
         aside={untilWords(row.endsAt, row.timeZone)}
       />
       <Facts
-        items={[
-          ...placeFacts(
-            { game: row, hero },
-            { ...PLACE, arrive: out ? undefined : trip?.arrive },
-          ),
-          ...hereFact(row.startsAt, row.timeZone),
-          ...(out ? [] : spotFact(row)),
-          ...whoFact({ game: row, hero }),
-          ...(out
+        items={withDuties<Fact>(
+          [
+            ...placeFacts(
+              { game: row, hero },
+              { ...PLACE, arrive: out ? undefined : trip?.arrive },
+            ),
+            ...hereFact(row.startsAt, row.timeZone),
+            ...(out ? [] : spotFact(row)),
+          ],
+          out
             ? []
             : row.duties.map((duty) => ({
                 sign: dutySign(duty),
                 text: dutyWords(duty),
-              }))),
-        ].slice(0, 6)}
+              })),
+          whoFact({ game: row, hero }),
+        )}
       />
       <Foot className="cal-foot">
         {panel === "late" ? (

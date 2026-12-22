@@ -10,7 +10,7 @@ export function NoGoalie() {
       <Styles href={styles} />
       <div className="stride-no-goalie" role="status">
         <PlaceSign sign="glyph:goalie-mask" name="" />
-        {NO_GOALIE} yet
+        <span>{`${NO_GOALIE} yet`}</span>
       </div>
     </>
   );
