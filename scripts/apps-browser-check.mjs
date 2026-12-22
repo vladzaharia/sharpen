@@ -9,7 +9,11 @@ import {
   editionNames,
   unlockAt,
 } from "../src/core/editions.ts";
-import { productPalette, startingTeam } from "../src/core/theme.ts";
+import {
+  productPalette,
+  startingTeam,
+  themeVariables,
+} from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
@@ -1323,6 +1327,8 @@ async function checkThemeAccess() {
   assert.equal(await mark(), teamMark);
   assert.equal(await tab(), originalTab);
   await themeFill(page, "#123664");
+  // A main button takes the team's readable accent, not the raw paint.
+  const accent = themeVariables("player", "team", team)["--theme-accent"];
   assert.deepEqual(
     await done.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -1332,7 +1338,14 @@ async function checkThemeAccess() {
         style.borderColor !== style.backgroundColor,
       ];
     }),
-    ["rgb(18, 54, 100)", "rgb(255, 255, 255)", true],
+    [
+      `rgb(${accent.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16))})`.replaceAll(
+        ",",
+        ", ",
+      ),
+      "rgb(0, 0, 0)",
+      true,
+    ],
   );
   await page.screenshot({ path: `${output}/theme-team.png` });
   if (engine === chromium) {

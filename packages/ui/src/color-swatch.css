@@ -35,6 +35,10 @@
   .ui-color-list .ui-choice > span {
     min-inline-size: 0;
   }
+  /* The 44px press area of the radio ends at the row's edge, not past it. */
+  .ui-color-list .ui-options > .ui-choice > input {
+    margin-inline-end: -4px;
+  }
   .ui-color-list .ui-color-option {
     gap: 12px;
   }
