@@ -73,7 +73,21 @@ export default function RinkPage() {
               if (section !== "map") url.searchParams.set("section", section);
               if (topic) url.searchParams.set("topic", topic);
               if (url.href === location.href) return;
-              history.pushState(null, "", url);
+              // A sheet counts its entries, so closing it goes back over them.
+              const rinksSheet =
+                section === "hockey" || section === "services"
+                  ? (history.state?.rinksSheet ?? 0) + 1
+                  : 0;
+              history.pushState(rinksSheet ? { rinksSheet } : null, "", url);
+              update(url.searchParams);
+            },
+            close() {
+              const depth = history.state?.rinksSheet;
+              if (depth) return history.go(-depth);
+              const url = new URL(location.href);
+              url.searchParams.delete("section");
+              url.searchParams.delete("topic");
+              history.replaceState(null, "", url);
               update(url.searchParams);
             },
           }}

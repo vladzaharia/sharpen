@@ -49,6 +49,8 @@ export type GuideNavigation = {
   section?: string;
   topic?: string;
   show: (page: GuideSection, topic?: string) => void;
+  /** Leaves a sheet as Back does, so Back doesn't open it again. */
+  close: () => void;
 };
 
 /** The sheet an address names, only one the rink has. */

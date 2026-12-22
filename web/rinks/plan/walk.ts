@@ -7,6 +7,17 @@ export class Walk {
 
   constructor(private readonly map: HTMLElement) {}
 
+  /** Another place in the picture: the next walk starts at its start. */
+  reset() {
+    this.stop();
+    this.at = 0;
+    const walker = this.map.querySelector<HTMLElement>(".rinks-plan__walker");
+    if (walker) walker.hidden = true;
+    const done = this.map.querySelector<SVGPathElement>(".rinks-plan__done");
+    done?.style.removeProperty("visibility");
+    done?.style.removeProperty("stroke-dasharray");
+  }
+
   stop() {
     cancelAnimationFrame(this.frame);
   }

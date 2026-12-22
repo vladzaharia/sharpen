@@ -2,7 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Action } from "../../packages/ui/src";
 import { gameSheet, rinkGuideFor } from "../../src/core/rink-guides";
-import { usePageChange } from "../use-page-search";
+import { usePageChange, usePageDetail } from "../use-page-search";
 import { useRinkBrowser } from "./browse";
 import { Guide, type GuideGame } from "./guide";
 import { NoGuide } from "./missing";
@@ -32,6 +32,7 @@ export default function GameGuide({
   const guide = rinkGuideFor(rink);
   const { section, topic } = useSearch({ strict: false });
   const change = usePageChange();
+  const detail = usePageDetail("section", ["topic"]);
   const browser = useRinkBrowser();
   const [sharing, setSharing] = useState(false);
   if (!guide) return <NoGuide rink={rink} onAll={browser.show} />;
@@ -48,8 +49,12 @@ export default function GameGuide({
         navigation={{
           section,
           topic,
-          show: (next, topic) =>
-            change({ section: next === "map" ? undefined : next, topic }),
+          show: (next, topic) => {
+            if (next === "hockey" || next === "services")
+              detail.open(next, { topic });
+            else change({ section: next === "map" ? undefined : next, topic });
+          },
+          close: detail.close,
         }}
         game={{
           ...look,
