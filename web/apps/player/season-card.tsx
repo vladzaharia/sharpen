@@ -47,7 +47,7 @@ export function Art({
 }) {
   return (
     <div
-      className="stride-card__art"
+      className="stride-season-card__art"
       data-who={named ? true : undefined}
       data-loading={!figure || undefined}
       style={
@@ -57,12 +57,12 @@ export function Art({
     >
       {named}
       {figure && (
-        <p className="stride-card__figure">
+        <p className="stride-season-card__figure">
           <b>{figure.number}</b> <span>{figure.of}</span>
         </p>
       )}
       <Sweater
-        className="stride-card__sweater"
+        className="stride-season-card__sweater"
         number={figure ? person.numeral : ""}
         name={figure ? person.name.split(" ")[0] : ""}
         colors={colors}
@@ -73,7 +73,7 @@ export function Art({
 
 export function Sums({ line, goalie }: { line: StatsLine; goalie: boolean }) {
   return (
-    <p className="stride-card__sums">
+    <p className="stride-season-card__sums">
       {goalie ? (
         <>
           <span>{plural(line.goalieGames, "game")}</span>
@@ -128,7 +128,7 @@ export function Scrub({
     <>
       <div
         ref={box}
-        className="stride-card__scrub"
+        className="stride-season-card__scrub"
         data-streak={streak ? true : undefined}
         data-many={games.length > 24 || undefined}
         style={{ "--max": max, "--n": games.length } as CSSProperties}
@@ -150,13 +150,13 @@ export function Scrub({
       >
         {streak && (
           <p
-            className="stride-card__streak"
+            className="stride-season-card__streak"
             style={{ "--k": streak.count } as CSSProperties}
           >
             <b>{streak.words}</b>
           </p>
         )}
-        <ol aria-hidden className="stride-card__run">
+        <ol aria-hidden className="stride-season-card__run">
           {bars.map((bar, index) => (
             <li
               key={games[index]?.id}
@@ -182,7 +182,7 @@ export function Scrub({
         />
       </div>
       <GameDetailsLink
-        className="stride-card__told"
+        className="stride-season-card__told"
         origin={origin}
         gameId={game.id}
       >
@@ -219,7 +219,7 @@ export function Foot({ look, children }: { look: Look; children: ReactNode }) {
   const { style, ...paint } = paintProps(look.foot);
   return (
     <div
-      className="stride-card__foot"
+      className="stride-season-card__foot"
       {...paint}
       style={
         {
@@ -291,7 +291,7 @@ export function TurnButton({
   return (
     <Button
       size="big"
-      className="stride-card__turn"
+      className="stride-season-card__turn"
       aria-label="Turn the card over"
       data-turn
       disabled={disabled}
@@ -307,17 +307,17 @@ export function ScrubWaits({ sums, busy }: { sums?: boolean; busy?: boolean }) {
   return (
     <>
       {sums && (
-        <p className="stride-card__sums" aria-hidden>
+        <p className="stride-season-card__sums" aria-hidden>
           <span>{"\u00a0"}</span>
         </p>
       )}
       <div
-        className="stride-card__scrub"
+        className="stride-season-card__scrub"
         data-empty
         aria-busy={busy}
         style={{ "--max": 1, "--n": 1 } as CSSProperties}
       />
-      <p className="stride-card__told" data-empty aria-hidden>
+      <p className="stride-season-card__told" data-empty aria-hidden>
         {"\u00a0"}
       </p>
     </>

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Route, Settings } from "lucide-react";
+import { ChevronRight, IceSkate, Route, Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   Button,
@@ -111,7 +111,12 @@ export function NextRow({
 
 function Record({ person, onOpen }: { person: PlayerMe; onOpen: () => void }) {
   const kept = keptOf(person.stats);
-  if (!kept && !person.discipline) return null;
+  const {
+    threePenalty = 0,
+    majors = 0,
+    suspensions = [],
+  } = person.discipline ?? {};
+  if (!kept && !threePenalty && !majors && !suspensions.length) return null;
   return (
     <Group name="Record">
       <button type="button" className="stride-season__record" onClick={onOpen}>
@@ -251,7 +256,13 @@ function More({ person }: { person: PlayerMe }) {
         ))}
         {moduleOn(scope, "sharpening") && (
           <ListRow
-            lead={skates.ring && <RingImage ring={skates.ring} size={30} />}
+            lead={
+              skates.ring ? (
+                <RingImage ring={skates.ring} size={30} />
+              ) : (
+                <IceSkate aria-hidden />
+              )
+            }
             open={<Link to={playerPaths.sharpening} search={search} />}
             name={skates.meta ? "My skates" : "Sharpening"}
             meta={skates.meta}
@@ -303,7 +314,11 @@ export function Beside({
       <Teams person={person} />
       {person.personId && <More person={person} />}
       {children}
-      {person.personId && <MySignInMethods />}
+      {person.personId && (
+        <div className="stride-season__methods">
+          <MySignInMethods />
+        </div>
+      )}
     </>
   );
 }

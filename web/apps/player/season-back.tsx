@@ -38,7 +38,7 @@ export function SeasonBack({
         ["P", "Points", "points"],
       ] as const);
   return (
-    <table className="stride-card__log">
+    <table className="stride-season-card__log">
       <caption className="sr-only">Game by game</caption>
       <thead>
         <tr>

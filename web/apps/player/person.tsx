@@ -65,13 +65,14 @@ export function PersonPage({ id }: { id: string }) {
       title={TITLE}
       view="team"
       paint={gone ? "steel" : look.hero}
+      waits={!person.isError}
       picked={team}
       team={mine?.teams.find((entry) => entry.id === team) ?? mine?.teams[0]}
     >
       {gone ? (
         <div className="stride-season__none">
           <Sweater number="" colors={look.dark} />
-          <Poster as="h1" lines={["Not found"]} />
+          <Poster as="h1" lines={["Not found"]} cap={0.16} />
           <div className="stride-season__stand">
             <Link
               to={playerPaths.profile}
@@ -91,8 +92,8 @@ export function PersonPage({ id }: { id: string }) {
           <Failure error={person.error} retry={() => void person.refetch()} />
         </div>
       ) : (
-        <div className="stride-card" aria-busy="true">
-          <div className="stride-card__side" data-side>
+        <div className="stride-season-card" aria-busy="true">
+          <div className="stride-season-card__side" data-side>
             <span className="sr-only">Loading</span>
             <Art person={{ name: "", numeral: "" }} colors={look.light} />
             <Foot look={look}>
@@ -206,15 +207,15 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
         }
       >
         {line ? (
-          <div className="stride-card" ref={sweater}>
-            <div className="stride-card__side" data-side>
+          <div className="stride-season-card" ref={sweater}>
+            <div className="stride-season-card__side" data-side>
               <Art
                 key={person.personId}
                 figure={figureOf(line, goalie)}
                 person={{ name: person.name, numeral }}
                 colors={look.light}
                 named={
-                  <h1 className="stride-card__named">
+                  <h1 className="stride-season-card__named">
                     {person.name} <small>{positionWords(person)}</small>
                   </h1>
                 }
@@ -241,7 +242,7 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
         ) : (
           <div className="stride-season__none">
             <Sweater number={numeral} name={first} colors={look.dark} />
-            <Poster as="h1" lines={[person.name]} />
+            <Poster as="h1" lines={[person.name]} cap={0.16} />
             <div className="stride-season__stand">
               {together && (
                 <NextRow
@@ -383,7 +384,7 @@ function useArrival(card: RefObject<HTMLElement | null>, who: string) {
     if (seen.current === who) return;
     seen.current = who;
     const sweater = card.current?.querySelector<HTMLElement>(
-      ".stride-card__sweater",
+      ".stride-season-card__sweater",
     );
     if (sweater)
       move(sweater, [{ translate: "0 0", opacity: 1 }], {

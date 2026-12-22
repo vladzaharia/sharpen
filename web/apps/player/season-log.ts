@@ -203,7 +203,7 @@ export function barsOf(games: SeasonGame[], goalie: boolean) {
     const most = Math.max(1, ...games.map(({ saves }) => saves));
     return {
       max: 1,
-      bars: games.map(({ saves }) => ({ goals: 0, assists: saves / most })),
+      bars: games.map(({ saves }) => ({ goals: saves / most, assists: 0 })),
     };
   }
   return {

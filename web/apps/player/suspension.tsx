@@ -153,40 +153,42 @@ export function Suspended({
         return (
           <Group key={row.id} name={SUSPENDED} fact={gamesLeft(row.left)}>
             {(row.teamName || row.appealSentOn || deadline) && (
-              <RowList label={SUSPENDED} cells={{ lead: true, fact: true }}>
-                <ListRow
-                  lead={
-                    row.teamName && (
-                      <Crest
-                        team={{
-                          name: row.teamName,
-                          logoUrl: team?.logo,
-                          colour: team?.color,
-                        }}
-                        size={32}
-                        decorative
-                      />
-                    )
-                  }
-                  name={
-                    row.teamName ??
-                    (row.appealSentOn ? "Appeal" : APPEAL_RECORD)
-                  }
-                  fact={
-                    row.appealSentOn ? (
-                      appealSent(dateLabel(row.appealSentOn))
-                    ) : deadline ? (
-                      <span
-                        className={
-                          deadline.passed ? undefined : "stride-season__warn"
-                        }
-                      >
-                        {deadline.label}
-                      </span>
-                    ) : undefined
-                  }
-                />
-              </RowList>
+              <div className="stride-season__quiet">
+                <RowList label={SUSPENDED} cells={{ lead: true, fact: true }}>
+                  <ListRow
+                    lead={
+                      row.teamName && (
+                        <Crest
+                          team={{
+                            name: row.teamName,
+                            logoUrl: team?.logo,
+                            colour: team?.color,
+                          }}
+                          size={32}
+                          decorative
+                        />
+                      )
+                    }
+                    name={
+                      row.teamName ??
+                      (row.appealSentOn ? "Appeal" : APPEAL_RECORD)
+                    }
+                    fact={
+                      row.appealSentOn ? (
+                        appealSent(dateLabel(row.appealSentOn))
+                      ) : deadline ? (
+                        <span
+                          className={
+                            deadline.passed ? undefined : "stride-season__warn"
+                          }
+                        >
+                          {deadline.label}
+                        </span>
+                      ) : undefined
+                    }
+                  />
+                </RowList>
+              </div>
             )}
             {open(row) && (
               <Button

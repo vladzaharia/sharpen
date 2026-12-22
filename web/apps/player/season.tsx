@@ -59,6 +59,7 @@ export function SeasonPage() {
       title={MY_PROFILE}
       view={view === "team" ? "team" : "me"}
       paint={look.hero}
+      waits={!(me.isError && refused(me.error))}
     >
       {me.isError && refused(me.error) ? (
         <div className="stride-season__none">
@@ -67,7 +68,7 @@ export function SeasonPage() {
       ) : (
         <>
           {me.isError && <FailedStrip retry={() => void me.refetch()} />}
-          <WaitingCard look={look} />
+          <WaitingCard look={look} busy={!me.isError} />
         </>
       )}
     </SeasonFrame>
@@ -87,15 +88,15 @@ function FailedStrip({ retry }: { retry: () => void }) {
 }
 
 /** The same card without its numbers. */
-function WaitingCard({ look }: { look: Look }) {
+function WaitingCard({ look, busy }: { look: Look; busy: boolean }) {
   return (
-    <div className="stride-card" aria-busy="true">
-      <div className="stride-card__side" data-side>
-        <span className="sr-only">Loading</span>
+    <div className="stride-season-card" aria-busy={busy}>
+      <div className="stride-season-card__side" data-side>
+        {busy && <span className="sr-only">Loading</span>}
         <Art person={{ name: "", numeral: "" }} colors={look.dark} />
         <Foot look={look}>
           <ScrubWaits sums />
-          <div className="stride-card__do">
+          <div className="stride-season-card__do">
             <ShareButton disabled />
             <TurnButton turn={() => {}} disabled />
           </div>
@@ -173,6 +174,7 @@ function Ready({
             : undefined
         }
         beside={inTeam || none ? undefined : beside}
+        under={none && !inTeam ? beside : undefined}
         line={
           inTeam ? (
             <p>{mates.read.data && plural(mates.mates.length, "player")}</p>
@@ -235,11 +237,10 @@ function Ready({
                 onShare={() => setTask("share")}
               />
             ) : (
-              <WaitingCard look={look} />
+              <WaitingCard look={look} busy={!retry} />
             )}
           </>
         )}
-        {none && !inTeam && <div className="stride-season__more">{beside}</div>}
       </SeasonFrame>
       {suspension.dialog}
       {task === "edit" && <RegisterDialog me={person} onClose={close} />}
@@ -295,8 +296,12 @@ function MyCard({
       ? null
       : paintColors(look.hero.team, look.hero.second);
   return (
-    <div ref={card} className="stride-card" data-turning={turning || undefined}>
-      <div className="stride-card__side" data-side hidden={back}>
+    <div
+      ref={card}
+      className="stride-season-card"
+      data-turning={turning || undefined}
+    >
+      <div className="stride-season-card__side" data-side hidden={back}>
         <Art
           figure={figureOf(line, goalie)}
           person={{ name: person.name ?? "", numeral }}
@@ -314,14 +319,14 @@ function MyCard({
           ) : (
             <ScrubWaits busy={waiting} />
           )}
-          <div className="stride-card__do">
+          <div className="stride-season-card__do">
             {share}
             {flip}
           </div>
         </Foot>
       </div>
       <div
-        className="stride-card__side"
+        className="stride-season-card__side"
         data-side
         data-back
         hidden={!back}
@@ -334,7 +339,7 @@ function MyCard({
         }
       >
         {back && <SeasonBack games={games} line={line} goalie={goalie} />}
-        <div className="stride-card__do">
+        <div className="stride-season-card__do">
           {share}
           {flip}
         </div>

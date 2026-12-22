@@ -57,11 +57,21 @@
   .stride-person__block {
     display: grid;
   }
+  .ui-group + .stride-person__block {
+    margin-block-start: 26px;
+  }
   .stride-person__block > .button {
+    min-block-size: 48px;
     --button: var(--off);
     --button-ink: var(--off-ink);
     --button-line: transparent;
     inline-size: 100%;
+  }
+  .stride-season__stand > .stride-person__block > .button {
+    --button: #20292e;
+    --button-ink: #fff;
+    min-block-size: 64px;
+    font-size: var(--t-lead);
   }
   .stride-person__block > .button::before {
     content: "";

@@ -97,9 +97,7 @@ it("draws a season of single points at half height", () => {
     bars: [{ goals: 1, assists: 0 }],
   });
   expect(
-    barsOf([net(1, 30, 1), net(2, 15, 0)], true).bars.map(
-      ({ assists }) => assists,
-    ),
+    barsOf([net(1, 30, 1), net(2, 15, 0)], true).bars.map(({ goals }) => goals),
   ).toEqual([1, 0.5]);
 });
 

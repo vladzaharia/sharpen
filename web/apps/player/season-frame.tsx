@@ -29,6 +29,8 @@ export function SeasonFrame({
   picked,
   line,
   beside,
+  under,
+  waits,
   of,
   children,
   ...page
@@ -45,6 +47,10 @@ export function SeasonFrame({
   line?: ReactNode;
   /** Beside the page from 1100 px, under it below. */
   beside?: ReactNode;
+  /** Under the page at every width. */
+  under?: ReactNode;
+  /** It is on its way: the pane keeps its place. */
+  waits?: boolean;
   /** Whose it is, so another person starts at the top. */
   of: string;
   children: ReactNode;
@@ -70,7 +76,10 @@ export function SeasonFrame({
   return (
     <PlayerPage title={title} kind="bare" paint={paint} {...page}>
       <Styles href={styles} />
-      <div className="stride-season" data-full={!beside || undefined}>
+      <div
+        className="stride-season"
+        data-full={(!beside && !waits) || undefined}
+      >
         <div className="stride-season__over" {...paintProps(paint)}>
           <Slab
             className="stride-season__tabs"
@@ -85,10 +94,11 @@ export function SeasonFrame({
           {children}
         </div>
         {beside && !pane && <div className="stride-season__rest">{beside}</div>}
+        {under && <div className="stride-season__rest">{under}</div>}
       </div>
-      {beside && pane && (
+      {(beside || waits) && pane && (
         <Touches of={of} title={title} paint="black">
-          {beside}
+          {beside && <div>{beside}</div>}
         </Touches>
       )}
     </PlayerPage>
