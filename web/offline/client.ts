@@ -514,11 +514,8 @@ export function createOffline(dependencies: Dependencies) {
         return;
       }
       const { server: of, team } = record;
-      // A game that was taken down is a 404 too: changes to the rest of the team still wait.
-      if (of && team)
-        await (verdict === "refused"
-          ? wipe.lost(of, team)
-          : wipe.outdated({ server: of, team }));
+      // A game that is gone takes its own page: the team's other pages and unsent changes stay.
+      if (of && team && verdict === "refused") await wipe.lost(of, team);
       else await wipe.outdated({ key });
     });
   }

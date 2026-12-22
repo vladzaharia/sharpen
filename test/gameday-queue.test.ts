@@ -458,6 +458,11 @@ describe("game day marks on the device", () => {
     expect(applyPoll(saved, fresh).attendance).toEqual(stale.attendance);
     expect(applyPoll(saved, fresh).savedRevision).toBe(7);
   });
+  it("lets the game that another was merged into take its place, whatever its revision", () => {
+    const absorbed = { id: "g1", revision: 9, savedRevision: 9 } as Game;
+    const stands = { id: "g2", revision: 2 } as Game;
+    expect(applyPoll(absorbed, stands)).toEqual(stands);
+  });
   it("says how a batch went in words", () => {
     expect(resultWords({ saved: 2, conflicted: 0, held: 0 })).toBe(
       "2 changes saved.",

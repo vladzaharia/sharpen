@@ -806,9 +806,9 @@ export function wirePayload(payload: Payload, game: Game | undefined): Payload {
   return wire;
 }
 
-/** A poll answer applied to the cached game; one older than a save this device saw is ignored. */
+/** A poll answer applied to the cached game; one older than a save this device saw is ignored, unless it is the game this one was merged into. */
 export function applyPoll(before: Game | undefined, next: Game): Game {
-  if (!before) return next;
+  if (!before || before.id !== next.id) return next;
   const floor = before.savedRevision ?? 0;
   if (next.revision < floor)
     return { ...before, csrf: next.csrf, viewer: next.viewer };

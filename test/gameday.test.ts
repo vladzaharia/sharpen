@@ -28,7 +28,7 @@ import {
   pruneInteractionReplies,
   REFUSAL_STATUS,
 } from "../src/team/gameday";
-import type { Who } from "../src/team/games";
+import { deleteGame, type Who } from "../src/team/games";
 import { moveDependents } from "../src/team/league/sync";
 import { teamModule } from "../src/team/module";
 import { guildId, interaction, userId, workshop } from "./helpers";
@@ -1236,6 +1236,95 @@ const refused = async (outcome: ReturnType<typeof op>) => {
   if (!("error" in value)) throw new Error("expected a refusal");
   return value as { error: string; code: string };
 };
+
+describe("a game that is gone", () => {
+  const boss: Who = {
+    access: { manager: true },
+    actorId: "mgr",
+    rank: () => null,
+  };
+  const remove = (id: string) => inServer((sql) => deleteGame(sql, boss, id));
+  const absorb = (from: string, to: string) =>
+    inServer((sql) => {
+      moveDependents(sql, from, to);
+      sql.exec("DELETE FROM games WHERE id = ?", from);
+    });
+  const read = (who: Actor, id: string) =>
+    workshop().gamedayGame(who, id, null);
+  const GONE = { error: "Game not found.", code: "unknown-game" };
+  const UNSEEN = {
+    error: "Captains and Alternates only.",
+    code: "not-captain",
+  };
+
+  it("is unknown to those who may open its team, or the game it was merged into", async () => {
+    await seed();
+    const [deleted, merged, stands, chained, last] = [
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+    ];
+    await remove(deleted);
+    await absorb(merged, stands);
+    await absorb(chained, last);
+    await remove(last);
+    for (const who of [captain, alternate, manager]) {
+      for (const id of [deleted, chained, last])
+        expect(await read(who, id)).toEqual({ ...GONE, game: null });
+      const { game: followed } = await read(who, merged);
+      expect(followed).toMatchObject({ id: stands, teamId: "t1" });
+      // What a device holds of the absorbed game says nothing about this one, though the numbers agree.
+      const { revision, audience } = followed as unknown as {
+        revision: number;
+        audience: string;
+      };
+      const since = (id: string) =>
+        workshop().gamedayGame(who, id, revision, audience);
+      expect((await since(stands)).game).toHaveProperty("unchanged");
+      expect((await since(merged)).game).toHaveProperty("id", stands);
+      for (const body of [
+        mark(deleted, "me", "here", null),
+        mark(chained, "me", "here", null),
+        { action: "game-nudge", gameId: deleted },
+        { action: "lineup-method", gameId: deleted, method: "rotation" },
+      ])
+        expect(await refused(op(who, body))).toEqual(GONE);
+    }
+  });
+
+  it("answers everybody else as an id that names nothing does", async () => {
+    await seed();
+    const [deleted, merged, stands] = [
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+      await game(nowSeconds()),
+    ];
+    await remove(deleted);
+    await absorb(merged, stands);
+    for (const who of [rival, player, sharpener, elsewhere])
+      for (const id of [deleted, merged, stands, "nope"]) {
+        expect(await read(who, id)).toEqual({ ...UNSEEN, game: null });
+        expect(await refused(op(who, mark(id, "me", "here", null)))).toEqual(
+          UNSEEN,
+        );
+      }
+    expect(await read(captain, "nope")).toEqual({ ...UNSEEN, game: null });
+  });
+
+  it("is an id that names nothing once its seat or its week is over", async () => {
+    await seed();
+    const deleted = await game(nowSeconds());
+    await remove(deleted);
+    const former = { ...captain, roles: [teamRole] };
+    expect(await read(former, deleted)).toEqual({ ...UNSEEN, game: null });
+    await inServer((sql) =>
+      pruneGamedayOps(sql, Date.now() + OP_AGE_MS + 1000),
+    );
+    expect(await read(captain, deleted)).toEqual({ ...UNSEEN, game: null });
+  });
+});
 const lineup = (g: string, ...people: string[]) =>
   inServer((sql) => {
     for (const person of people)

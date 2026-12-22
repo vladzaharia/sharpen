@@ -1039,16 +1039,22 @@ describe("the way out", () => {
     },
   );
 
-  it("a game that was taken down leaves the team's unsent changes", async () => {
+  it("a game that was taken down takes its own page and nothing else of its team", async () => {
     const app = await open();
+    const other = look(app.tab, gameQuery(ICE, "g2"));
+    const stop = other.subscribe(() => {});
+    await tick(1);
     waiting();
+    const before = keys();
     server.refusals.set("/api/player/games/g1", () =>
       refuse(404, "Not found.", "unknown-game"),
     );
     void app.game.refetch();
     await tick(1);
-    expect(keys().some((key) => key.includes("game"))).toBe(false);
+    expect(before.some((key) => key.includes("g2"))).toBe(true);
+    expect(keys()).toEqual(before.filter((key) => !key.includes("g1")));
     expect(phone.queue).toHaveLength(3);
+    stop();
   });
 
   it("another role in the server drops what the old one read", async () => {
