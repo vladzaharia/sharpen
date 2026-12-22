@@ -9,6 +9,7 @@ import {
   scheduleQuery,
 } from "../apps/player/api";
 import { ApiError, profileQuery, request, serversQuery } from "../client";
+import { REMOUNT } from "../query-client";
 import { fill, type Get } from "./fill";
 import { testPhone } from "./test-phone";
 
@@ -571,6 +572,41 @@ describe("the end of a copy", () => {
   });
 });
 
+describe("a page that failed", () => {
+  it.each([
+    ["stays while the app asks again by itself", false, "error"],
+    ["loads when somebody asks again", true, "pending"],
+  ] as const)("%s", async (_, acting, status) => {
+    server.reach = "down";
+    const app = await open();
+    await tick(2_000);
+    expect(drawn(app.home).status).toBe("error");
+    server.reach = "hanging";
+    phone.acting = acting;
+    void app.home.refetch();
+    await tick(1);
+    expect(drawn(app.home)).toMatchObject({ status, fetchStatus: "fetching" });
+    server.reach = "up";
+    void app.home.refetch({ cancelRefetch: true });
+    await tick(60_000);
+    expect(spot(app)).toBe("first");
+  });
+
+  it("asks anew once it was emptied", async () => {
+    server.refusals.set("/api/player", () => refuse(401));
+    const app = await open();
+    expect(drawn(app.home).status).toBe("error");
+    server.reach = "hanging";
+    app.client
+      .getQueryCache()
+      .find(homeQuery(ICE) as never)
+      ?.reset();
+    void app.home.refetch();
+    await tick(1);
+    expect(drawn(app.home).status).toBe("pending");
+  });
+});
+
 describe("the way out", () => {
   const waiting = (who = KIM) => {
     phone.queue.push(
@@ -949,6 +985,7 @@ describe("the way out", () => {
     await tick(1);
     expect(app.offline.cover.get()).toBe(false);
     expect(phone.left).toBe(1);
+    await tick(REMOUNT);
     expect(spot(app)).toBe("of the second person");
   });
 
@@ -1058,7 +1095,7 @@ describe("the way out", () => {
     server.person = LEE;
     server.title = "of the second person";
     late.resolve(answer);
-    await tick(1);
+    await tick(REMOUNT);
     expect(spot(app)).toBe("of the second person");
   });
 

@@ -33,6 +33,8 @@ export function testPhone() {
     owed: undefined as ((kept: boolean) => unknown) | undefined,
     /** Set once the server asked for a newer build. */
     outdated: false,
+    /** Set while the person has just tapped something. */
+    acting: false,
     records: () =>
       [...shelves.values()].flatMap((shelf) => [...shelf.values()]),
     text: () =>
@@ -80,6 +82,7 @@ export function testPhone() {
           return () => clearTimeout(timer);
         },
         visible: () => true,
+        acting: () => phone.acting,
         queue: {
           async clear() {
             await phone.emptied;

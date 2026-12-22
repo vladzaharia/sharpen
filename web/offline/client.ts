@@ -33,6 +33,8 @@ export type Dependencies = {
   /** Runs `run` after `ms`; the answer cancels it. */
   after(ms: number, run: () => void): () => void;
   visible(): boolean;
+  /** Whether the person has just tapped something: what is asked now, they asked for. */
+  acting(): boolean;
   queue: Queue;
   files(): Promise<void>;
   /** The phone app around the page. Without one both are done at once; with one each ends by itself, answered or not. */
@@ -120,6 +122,8 @@ export function createOffline(dependencies: Dependencies) {
   const ends = new WeakMap<Query, number>();
   /** The session each query last began to ask under. */
   const began = new WeakMap<Query, string | undefined>();
+  /** What each read that shows nothing failed with. */
+  const failures = new WeakMap<Query, Error>();
   /** Answers that had ended when they came. */
   const brief = new WeakSet<Query>();
   /** The reads that say who is signed in. */
@@ -661,8 +665,17 @@ export function createOffline(dependencies: Dependencies) {
       dependencies.onReturn(() => void returned());
       to.getQueryCache().subscribe((event) => {
         const { type, query } = event;
-        if (event.type === "updated" && event.action.type === "fetch")
-          began.set(query, marker());
+        if (event.type === "updated") {
+          const { status, error } = query.state;
+          if (event.action.type === "fetch") {
+            began.set(query, marker());
+            // A failure stays on the screen while the app asks again by itself.
+            const failure = failures.get(query);
+            if (status === "pending" && failure && !dependencies.acting())
+              query.setState({ status: "error", error: failure });
+          } else if (status === "error" && error) failures.set(query, error);
+          else failures.delete(query);
+        }
         if (type === "removed") behind.delete(query);
         // The page moved on from the read that would have said who it is.
         if (type === "observerRemoved" && cover.get())

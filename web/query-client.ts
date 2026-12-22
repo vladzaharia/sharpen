@@ -28,28 +28,35 @@ export const accessLost = (error: unknown) =>
 export const accessRefused = (error: unknown) =>
   verdictOn(error) === "paused" || accessLost(error);
 
-/** Empties the page of what an earlier session read. A read that is `asking` goes on by itself, one that says nothing yet is left alone, any other starts again. */
+/** How long the pages take to be mounted anew for another person, in ms. */
+export const REMOUNT = 250;
+
+/** Empties the page of what an earlier session read, and of what it still asks for. A read that is `asking` goes on by itself; any other that is on the page starts again. */
 export function leaveSession(
   client: QueryClient,
   asking: (query: Query) => boolean,
   answered?: Query,
 ) {
   const cache = client.getQueryCache();
-  const goesOn = (query: Query) =>
-    query.state.fetchStatus !== "idle" && asking(query);
-  // One that was reset on the way, and waits for nothing, asks too.
-  const says = (query: Query) =>
-    query.state.data !== undefined ||
-    query.state.status === "error" ||
-    (query.state.fetchStatus === "idle" && query.getObserversCount() > 0);
+  const again = new Set<Query>();
   for (const query of cache.getAll())
     if (query === answered) continue;
-    else if (goesOn(query))
+    else if (query.state.fetchStatus !== "idle" && asking(query))
       query.setState({ data: undefined, dataUpdatedAt: 0, status: "pending" });
-    else if (says(query) && !query.getObserversCount()) cache.remove(query);
-  void client.resetQueries({
-    predicate: (query) => query !== answered && says(query) && !goesOn(query),
-  });
+    else if (query.getObserversCount()) again.add(query);
+    else cache.remove(query);
+  const predicate = (query: Query) => again.has(query);
+  if (!answered) return void client.resetQueries({ predicate });
+  for (const query of again) query.reset();
+  // The pages of the person before are about to go: only what is still there by then asks.
+  setTimeout(
+    () =>
+      void client.refetchQueries(
+        { type: "active", predicate },
+        { cancelRefetch: false },
+      ),
+    REMOUNT,
+  );
 }
 
 /** Runs `run` when the person comes back to the page, or another tab changed who is confirmed. */
@@ -121,6 +128,9 @@ export const offline = createOffline({
   },
   visible: () =>
     typeof document !== "undefined" && document.visibilityState === "visible",
+  acting: () =>
+    typeof navigator !== "undefined" &&
+    navigator.userActivation?.isActive === true,
   queue: { clear: clearQueues, drop: dropQueues, keepOnly: purgeQueues },
   onReturn,
   files: removeWorker,

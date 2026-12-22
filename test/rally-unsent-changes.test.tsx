@@ -11,6 +11,7 @@ import {
 import { RallyQueues } from "../web/apps/gameday/queues";
 import { useRemovePlayer, useSyncNow } from "../web/apps/gameday/team-ops";
 import { useOfflineQueue } from "../web/apps/queue";
+import { queryClient } from "../web/query-client";
 import { useSignOut } from "../web/workspace";
 
 const page = vi.hoisted(() => {
@@ -178,7 +179,7 @@ describe("unsent changes belong to the person signed in", () => {
     const left = new Promise<string>((resolve) => {
       page.assign = resolve;
     });
-    render(useSignOut).signOut();
+    render(useSignOut, undefined, queryClient).signOut();
     await left;
     expect(await queued(mine)).toEqual([]);
     expect(await queued(theirs)).toEqual([]);
