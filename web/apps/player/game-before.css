@@ -31,13 +31,6 @@
   .stride-game-before__clock--word {
     font-size: 11cqi;
   }
-  /* The teams' colors do not follow the theme, so neither does what lies on them. */
-  .stride-game-before__face,
-  .stride-game-before
-    .ui-stack__inside:has(> .ui-stack__cover .stride-game-before__face)
-    > .ui-strip {
-    --snow: var(--sheet);
-  }
   .stride-game-before__face {
     display: flex;
     flex: 1 0 auto;
@@ -236,12 +229,6 @@
     }
     .stride-game-before__tonight > :is(.notice, .ui-climb) {
       margin-block: 6px 12px;
-    }
-    /* The words stand at the left, where the climb leaves the most room above. */
-    .stride-game-before
-      .ui-stack__inside:has(> .ui-stack__cover .stride-game-before__face)
-      > .ui-strip {
-      top: calc(var(--rise) * -0.6);
     }
     .stride-game-before__tonight > :not(.stride-game-before__foot, .notice) {
       grid-column: 1;
