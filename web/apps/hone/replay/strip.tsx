@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useStills } from "../film/stills";
+import { clockSlider } from "./clock-slider";
+import { net } from "./game-line";
 import { atEvent, type Log, shiftWindow } from "./game-log";
+import type { Segment } from "./paired";
 import { stillName } from "./still-name";
 import { replayClock, type Window } from "./timeline";
 import type { Desk } from "./use-desk";
 import { useDrag } from "./use-drag";
-import { stripWindow } from "./way";
+import { gaps, stripWindow } from "./way";
 
 const slot = 3;
 
@@ -49,6 +52,14 @@ export function Frame({ picture }: { picture: HTMLCanvasElement }) {
   return <canvas ref={canvas} width={176} height={100} />;
 }
 
+/** What a clip inside another page shows on its strip, which is its time line. */
+type ClipLine = {
+  spans: readonly Window[];
+  controls: Log["controls"];
+  cuts: readonly Segment[];
+  sightings: readonly number[];
+};
+
 /** The film right under the picture. A finger pulls the playhead. */
 export function FilmStrip({
   range,
@@ -61,6 +72,7 @@ export function FilmStrip({
   seek,
   hold,
   disabled,
+  clip,
 }: {
   range: Window;
   now: number;
@@ -75,15 +87,18 @@ export function FilmStrip({
   /** The film rests while somebody pulls. The answer lets it go on. */
   hold(): () => void;
   disabled?: boolean;
+  clip?: ClipLine;
 }) {
   const [, redraw] = useState(0);
   useEffect(() => passed.subscribe(() => redraw((n) => n + 1)), [passed]);
+  // A clip is on its strip from end to end, a game only around the playhead.
+  const sight = clip ? range : stripWindow(range, now);
   // The window stays where it was as long as a finger is down.
   const held = useRef<Window | undefined>(undefined);
   const drag = useDrag({
     disabled,
     hold: () => {
-      held.current = stripWindow(range, now);
+      held.current = sight;
       const release = hold();
       return () => {
         held.current = undefined;
@@ -96,15 +111,16 @@ export function FilmStrip({
     },
   });
   const { start, end } =
-    drag.at !== undefined && held.current
-      ? held.current
-      : stripWindow(range, now);
+    drag.at !== undefined && held.current ? held.current : sight;
   const span = end - start || 1;
   const part = (seconds: number) => (seconds - start) / span;
   const at = drag.at ?? Math.max(0, Math.min(1, part(now)));
+  // A long clip has one picture for several slots.
+  const pace = clip ? Math.max(1, Math.ceil(span / slot / 16)) : 1;
+  const opens = Math.floor(start / slot);
   const slots = Array.from(
-    { length: Math.ceil(end / slot) - Math.floor(start / slot) },
-    (_, i) => Math.floor(start / slot) + i,
+    { length: Math.ceil((Math.ceil(end / slot) - opens) / pace) },
+    (_, i) => opens + i * pace,
   );
   // Where the film has not passed yet stand the pictures that there are of
   // what happened. Only those in sight are asked for.
@@ -130,11 +146,21 @@ export function FilmStrip({
         className="hone-keys__tape-film"
         ref={drag.ref}
         onPointerDown={drag.onPointerDown}
+        {...(clip &&
+          clockSlider({
+            name: "Game clock",
+            range,
+            now,
+            spans: clip.spans,
+            controls: clip.controls,
+            seek,
+            disabled,
+          }))}
       >
         {slots.map((key) => {
           const picture = passed.pictures.get(key);
           const still = pictures[key];
-          const middle = (key + 0.5) * slot;
+          const middle = (key + pace / 2) * slot;
           return (
             <span
               key={key}
@@ -147,7 +173,7 @@ export function FilmStrip({
               }
               style={{
                 left: `${part(key * slot) * 100}%`,
-                width: `${(slot / span) * 100}%`,
+                width: `${((slot * pace) / span) * 100}%`,
               }}
             >
               {picture ? (
@@ -158,7 +184,26 @@ export function FilmStrip({
             </span>
           );
         })}
+        {gaps(clip?.spans ?? []).map((gap) => (
+          <i
+            key={gap.start}
+            className="hone-keys__tape-gap"
+            style={{
+              left: `${part(gap.start) * 100}%`,
+              width: `${((gap.end - gap.start) / span) * 100}%`,
+            }}
+          />
+        ))}
         <i className="hone-keys__tape-ahead" />
+        {clip?.sightings
+          .filter((seen) => seen >= start && seen <= end)
+          .map((seen) => (
+            <i
+              key={seen}
+              className="hone-keys__tape-seen"
+              style={{ left: `${part(seen) * 100}%` }}
+            />
+          ))}
         {entries
           .filter(
             (entry) =>
@@ -176,6 +221,17 @@ export function FilmStrip({
               data-tall={entry.goal || undefined}
               style={{ left: `${part(atEvent(entry)) * 100}%` }}
             />
+          ))}
+        {clip?.cuts
+          .filter((cut) => cut.start >= start && cut.start <= end)
+          .map((cut) => (
+            <i
+              key={cut.start}
+              className="hone-keys__tape-net"
+              style={{ "--p": part(cut.start) } as React.CSSProperties}
+            >
+              {net}
+            </i>
           ))}
         <i className="hone-keys__tape-at" />
       </div>

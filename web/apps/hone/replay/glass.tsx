@@ -12,13 +12,10 @@ const rest = 3000;
 export function Stage({
   desk,
   recenter,
-  line,
 }: {
   desk: Desk;
   /** With the settings open a press only says where to look. */
   recenter: boolean;
-  /** A clip inside another page: its own line, over the foot of the film. */
-  line?: React.ReactNode;
 }) {
   const { state, net, image, index, view, fixed, own, following, searching } =
     desk;
@@ -115,7 +112,6 @@ export function Stage({
           onClick={desk.toggle}
         />
         {!!desk.session && <Score desk={desk} />}
-        {line}
         <div className="hone-glass__foot">
           <p className="hone-glass__looking" role="status">
             {follows && searching !== undefined && (

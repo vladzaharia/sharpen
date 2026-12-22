@@ -51,27 +51,6 @@
     );
     pointer-events: none;
   }
-  /* Inside another page: over the foot of the film, so it takes no room. */
-  .hone-game-line__clip {
-    position: absolute;
-    z-index: 2;
-    inset: auto var(--side) var(--gutter);
-    display: flex;
-    height: 44px;
-    background: var(--film);
-    color: var(--film-ink);
-  }
-  .hone-game-line__clip:focus-within {
-    opacity: 1;
-    pointer-events: auto;
-  }
-  .hone-game-line__clip:is(.hone-room[data-off] *) {
-    display: none;
-  }
-  /* In full screen the controls lie over the film too. */
-  .hone-game-line__clip:is(.hone-room[data-full] *) {
-    bottom: calc(var(--under) + 14px);
-  }
   .hone-game-line {
     position: relative;
     flex: 1;

@@ -71,6 +71,41 @@
   .hone-keys__tape-mark[data-tall] {
     height: 20px;
   }
+  .hone-keys__tape-gap {
+    position: absolute;
+    inset-block: 0;
+    min-width: 4px;
+    background: var(--film);
+  }
+  .hone-keys__tape-seen {
+    position: absolute;
+    top: 0;
+    width: 2px;
+    height: 9px;
+    margin-left: -1px;
+    background: var(--hone);
+  }
+  .hone-keys__tape-net {
+    position: absolute;
+    top: 0;
+    left: clamp(0px, var(--p) * 100% - 11px, 100% - 22px);
+    padding: 3px;
+    background: var(--film);
+    color: var(--film-ink);
+    pointer-events: none;
+  }
+  .hone-keys__tape-net svg {
+    display: block;
+  }
+  .hone-keys__tape-film[role] {
+    outline: none;
+  }
+  .hone-keys__tape-film:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--focus);
+  }
   .hone-keys__tape-at {
     position: absolute;
     inset-block: 0;
@@ -372,8 +407,15 @@
     translate: none;
     pointer-events: auto;
   }
+  @media (orientation: portrait) {
+    .hone-keys__console:is(.hone-room[data-full] *) {
+      opacity: 1;
+      translate: none;
+      pointer-events: auto;
+    }
+  }
   @media (max-height: 500px) {
-    .hone-keys__tape:is(.hone-room[data-full] *) {
+    .hone-keys__tape:is(.hone-room[data-full]:not([data-clip]) *) {
       display: none;
     }
   }

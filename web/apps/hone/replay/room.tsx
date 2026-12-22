@@ -670,25 +670,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       onKeyDown={press}
     >
       <div className="hone-room__view">
-        <Stage
-          desk={desk}
-          recenter={open === "settings"}
-          line={
-            !heading && (
-              <GameLine
-                clip={range}
-                seconds={index.seconds}
-                spans={desk.windows}
-                log={desk.clockLog}
-                now={now}
-                cuts={net?.cuts}
-                sightings={desk.times}
-                seek={desk.leave}
-                hold={desk.hold}
-              />
-            )
-          }
-        />
+        <Stage desk={desk} recenter={open === "settings"} />
         {/* biome-ignore lint/a11y/useSemanticElements: buttons, not a form */}
         <div
           className="hone-keys__console"
@@ -706,6 +688,16 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             passed={desk.passed}
             seek={desk.go}
             hold={desk.hold}
+            clip={
+              heading
+                ? undefined
+                : {
+                    spans: desk.spans,
+                    controls: desk.clockLog.controls,
+                    cuts: net?.cuts ?? [],
+                    sightings: desk.times ?? [],
+                  }
+            }
           />
           {heading && (
             <GameLine

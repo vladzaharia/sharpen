@@ -226,7 +226,7 @@ export function checkGoalie(capture) {
     await movie.waitFor();
     await angleIs(page, "Goalie view");
     await capture(t, `${id}-clip`);
-    // The clip's own line: a second a press, from its start at 33.25.
+    // The clip's strip is its clock: a second a press, from its start at 33.25.
     const slider = page.getByRole("slider", { name: "Game clock" });
     await slider.press("ArrowRight");
     await slider.press("ArrowRight");
@@ -294,7 +294,7 @@ export function checkGoalie(capture) {
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 4, y, { steps: 4 });
       // Check the picture before release. In WebKit explicit pointer
-      // capture on the line can swallow every native input event.
+      // capture on the strip can swallow every native input event.
       const dragged = await seconds(page);
       assert.ok(dragged > 34 && dragged < 34.5, `${dragged}`);
       await pausedFrame(dragged);
@@ -329,7 +329,7 @@ export function checkGoalie(capture) {
     await page.keyboard.press("l");
     await movie.waitFor({ state: "detached" });
     await angleIs(page, /Auto|Pano/);
-    assert.equal(await page.locator(".hone-game-line__net").count(), 1);
+    assert.equal(await page.locator(".hone-keys__tape-net").count(), 1);
     // A revoked private angle can never leave the previous frame in view.
     await page.route(
       "**/hone/clip?**",
