@@ -23,10 +23,12 @@ import { Crest, clubCrest } from "../../brand";
 import { appHref, appsQuery, embedded, rememberServer } from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
-import { SharpeningGate } from "../../sharpening-gate";
+import { Styles } from "../../shell/styles";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { StaffAccount } from "../account-center";
 import { AppFrame, OldPage } from "../frame";
+import { SharpeningOff } from "./bench/off";
+import benchStyles from "./bench-view.css?url";
 import styles from "./grind.css?url";
 import { grindPlaces } from "./places";
 import { GrindPlans } from "./work-tours";
@@ -143,6 +145,7 @@ export function GrindFrame() {
     >
       <WorkStyles />
       <link rel="stylesheet" href={styles} precedence="grind" />
+      <Styles href={benchStyles} />
       {direct ? (
         <GrindPlans />
       ) : (
@@ -153,13 +156,7 @@ export function GrindFrame() {
         )
       )}
       <Tell.Provider value={setBench}>
-        {on ? (
-          <Outlet />
-        ) : (
-          <GrindPage>
-            <SharpeningGate>{null}</SharpeningGate>
-          </GrindPage>
-        )}
+        {on ? <Outlet /> : <SharpeningOff />}
       </Tell.Provider>
     </AppFrame>
   );

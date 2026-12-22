@@ -1,0 +1,590 @@
+@layer screens {
+  .grind-bench {
+    display: contents;
+  }
+  .grind-bench__fault {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 10px var(--pad-r) 10px var(--pad);
+    background: #000;
+    color: #fff;
+  }
+  .grind-bench__fault svg {
+    inline-size: 24px;
+    color: var(--error, #ff6b6b);
+  }
+  .grind-bench__fault strong {
+    flex: 1;
+    font: 800 var(--t-body) / 1.15 var(--heading);
+  }
+  .grind-bench__pair,
+  .grind-bench__walkin,
+  .grind-bench__finished {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+
+  /* The hollow */
+  .grind-bench__hollow {
+    position: relative;
+    min-block-size: 120px;
+    margin-block-start: 4px;
+  }
+  .grind-bench__was {
+    margin: 4px 0 0;
+    font: 900 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+    opacity: 0.72;
+  }
+  .grind-bench__hollow figure {
+    --ring: 96px;
+    position: absolute;
+    inset: 0 0 auto auto;
+    margin: 0;
+    inline-size: var(--ring);
+    text-align: center;
+  }
+  .grind-bench__hollow[data-changed] figure {
+    --ring: 84px;
+  }
+  .grind-bench__hollow img {
+    display: block;
+    inline-size: var(--ring);
+    block-size: auto;
+  }
+  .grind-bench__hollow figcaption {
+    margin-block-start: 4px;
+    font: 800 min(var(--t-lead), 22px) / 1.05 var(--heading);
+    font-stretch: 82%;
+    white-space: nowrap;
+  }
+
+  /* The blade, seen from its end */
+  .grind-bench__steel {
+    --d: 17;
+    --block: #dbe4e8;
+    --ink: #000;
+    --dim: #33424a;
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1)
+      calc(var(--rise) * -1 - 2px) calc(var(--pad) * -1);
+    padding: 0 var(--pad-r) calc(var(--rise) + 2px) var(--pad);
+    color: #000;
+  }
+  .grind-bench__steel > svg {
+    position: absolute;
+    inset: 0 0 auto;
+    inline-size: 100%;
+    block-size: calc(var(--d) * 1cqi);
+    overflow: visible;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .grind-bench__blade {
+    fill: #dbe4e8;
+  }
+  .grind-bench__edge,
+  .grind-bench__flash {
+    fill: none;
+    stroke: #000;
+    stroke-width: 5;
+    vector-effect: non-scaling-stroke;
+  }
+  .grind-bench__flash {
+    stroke: #fff;
+    stroke-width: 13;
+    stroke-dasharray: 0.25 2;
+    stroke-dashoffset: 0.25;
+    opacity: 0;
+  }
+  .grind-bench__work {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    padding-block-start: calc(var(--d) * 0.72cqi + 12px);
+  }
+  .grind-bench__stand {
+    display: grid;
+    flex: 1;
+    gap: 12px;
+    align-content: start;
+  }
+  .grind-bench__passes {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) 88px;
+    align-items: center;
+    gap: 8px;
+  }
+  .grind-bench__passes button {
+    inline-size: 100%;
+    min-block-size: 64px;
+    border: 3px solid #000;
+    border-radius: var(--radius);
+    background: transparent;
+    color: #000;
+  }
+  .grind-bench__passes button:disabled {
+    border-color: #7f8d96;
+    color: #5b6a73;
+  }
+  .grind-bench__passes button svg {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .grind-bench__passes label {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    cursor: text;
+  }
+  .grind-bench__passes input {
+    inline-size: 1.25em;
+    min-block-size: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #000;
+    font: 900 4rem / 0.8 var(--heading);
+    font-stretch: 66%;
+    text-align: end;
+  }
+  .grind-bench__passes input:focus-visible {
+    outline: 3px solid #000;
+    outline-offset: 4px;
+  }
+  .grind-bench__passes input:disabled {
+    color: #33424a;
+    opacity: 1;
+  }
+  .grind-bench__passes label span {
+    font: 850 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+  }
+  .grind-bench__left {
+    margin: 8px 0 12px;
+    font-weight: 650;
+    text-align: center;
+  }
+  .grind-bench .grind-bench__done {
+    min-block-size: 76px;
+    font-size: 2rem;
+    font-stretch: 74%;
+    line-height: 1;
+  }
+  .grind-bench__glove > * {
+    min-block-size: 62px;
+  }
+  .grind-bench__glove svg {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  .grind-bench__picks {
+    display: none;
+  }
+
+  /* Rings to choose from */
+  .grind-bench__tiles {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .grind-bench__tiles:not(.grind-bench__picks) {
+    display: grid;
+  }
+  .grind-bench__tiles legend {
+    margin-block-end: 8px;
+    padding: 0;
+    font: 800 var(--t-lead) / 1 var(--heading);
+  }
+  .grind-bench__tiles button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 6px;
+    min-block-size: 104px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: var(--radius);
+    background: #0000;
+    color: inherit;
+    font: 800 var(--t-body) / 1.05 var(--heading);
+    font-stretch: 82%;
+    cursor: pointer;
+  }
+  .grind-bench__tiles button[aria-pressed="true"] {
+    background: #000;
+    color: #fff;
+  }
+  .grind-bench__tiles:disabled button {
+    cursor: default;
+    opacity: 0.55;
+  }
+
+  /* Nothing on the bench */
+  .grind-bench__bare {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .grind-bench__bare .grind-skate {
+    align-self: end;
+    inline-size: min(88cqw, 40cqh, 420px);
+    min-block-size: 176px;
+    margin-inline-end: -4cqw;
+    transform: rotate(var(--cut));
+  }
+  .grind-bench__bare[data-skate] .grind-skate {
+    filter: grayscale(1);
+    opacity: 0.34;
+  }
+  .grind-bench__bare[data-skate="ghost"] .grind-skate {
+    opacity: 0.16;
+  }
+  .grind-bench__ways {
+    display: grid;
+    gap: 12px;
+    margin-block-start: auto;
+  }
+  .grind-skate__liner {
+    fill: #7f8d96;
+  }
+  .grind-skate__tongue {
+    fill: #dfe7eb;
+  }
+  .grind-skate__boot {
+    fill: #2d343a;
+  }
+  .grind-skate__cap {
+    fill: #454f57;
+  }
+  .grind-skate__panel {
+    fill: #3b444b;
+  }
+  .grind-skate__trim {
+    fill: var(--accent);
+  }
+  .grind-skate__stitch,
+  .grind-skate__lace,
+  .grind-skate__shine {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .grind-skate__stitch {
+    stroke: #74828b;
+    stroke-width: 1.6;
+  }
+  .grind-skate__lace {
+    stroke: #f3f7f8;
+    stroke-width: 4;
+  }
+  .grind-skate__sole {
+    fill: #55616a;
+  }
+  .grind-skate__holder {
+    fill: #eef3f5;
+  }
+  .grind-skate__runner {
+    fill: #aebbc3;
+  }
+  .grind-skate__shine {
+    stroke: #f8fbfc;
+    stroke-width: 1.8;
+  }
+
+  /* Rows of finished pairs, of namesakes and of sessions */
+  .grind-bench__rows,
+  .grind-bench__rings,
+  .grind-bench__switch ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .grind-bench__rows li + li,
+  .grind-bench__rings li + li,
+  .grind-bench__switch li + li {
+    border-block-start: 1px solid color-mix(in srgb, currentcolor 24%, #0000);
+  }
+  .grind-bench__rows button,
+  .grind-bench__switch li > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 56px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .grind-bench__rows span,
+  .grind-bench__switch li span:last-child,
+  .grind-bench__rings span {
+    display: grid;
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .grind-bench__rows strong,
+  .grind-bench__switch strong,
+  .grind-bench__rings strong {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+  .grind-bench__rows small {
+    font-size: var(--t-small);
+  }
+  .grind-bench__rows b {
+    font: 900 1.75rem / 1 var(--heading);
+    font-stretch: 70%;
+  }
+  .grind-bench__rows b[data-plain] {
+    font: 650 var(--t-small) / 1.1 var(--body);
+  }
+  .grind-bench__switch [aria-current] strong {
+    text-decoration: underline 3px;
+    text-underline-offset: 4px;
+  }
+  .grind-bench__switch {
+    display: grid;
+    gap: 16px;
+  }
+  .grind-bench__rings li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 64px;
+  }
+  .grind-bench__rings b {
+    font-weight: 700;
+  }
+  .grind-bench__none {
+    margin: 0;
+  }
+  .grind-bench__session {
+    display: grid;
+    gap: 12px;
+  }
+  .grind-bench__session p {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+  }
+
+  /* A walk-in */
+  .grind-bench__typed {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr);
+    gap: 0 14px;
+    min-block-size: 37cqi;
+  }
+  .grind-bench__who {
+    padding-block-start: 6px;
+  }
+  .grind-bench__who p:last-child:not(:first-child) {
+    margin: 8px 0 0;
+    font: 850 var(--t-title) / 1.05 var(--heading);
+  }
+  .grind-bench__who small {
+    font-size: var(--t-body);
+    font-weight: 650;
+  }
+  .grind-bench__sweater {
+    inline-size: 100%;
+    max-block-size: 40cqi;
+  }
+  .grind-bench__keys {
+    display: grid;
+    gap: 12px;
+    margin-block-start: auto;
+  }
+  .grind-bench__main > * {
+    min-block-size: 64px;
+  }
+
+  @media (max-height: 780px) and (max-width: 47.99em) {
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 50px;
+    }
+  }
+
+  @media (min-width: 48em) {
+    .grind-bench__hollow {
+      min-block-size: 172px;
+    }
+    .grind-bench__hollow figure {
+      --ring: 146px;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 136px;
+    }
+    .grind-bench__steel {
+      --d: 23;
+    }
+    .grind-bench__passes {
+      grid-template-columns: 116px minmax(0, 1fr) 116px;
+    }
+    .grind-bench__passes button {
+      min-block-size: 92px;
+    }
+    .grind-bench__passes button svg {
+      inline-size: 40px;
+      block-size: 40px;
+    }
+    .grind-bench__passes input {
+      font-size: 8rem;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 96px;
+      font-size: 3rem;
+    }
+    .grind-bench__glove > * {
+      min-block-size: 76px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 32px;
+      block-size: 32px;
+    }
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 92px;
+      font-size: 3rem;
+    }
+  }
+
+  @media (min-width: 68.75em) {
+    .grind-bench__hollow figure {
+      --ring: 184px;
+      inset-inline-end: 24%;
+    }
+    .grind-bench__hollow[data-changed] figure {
+      --ring: 176px;
+    }
+    .grind-bench__steel {
+      --d: 9.5;
+      margin-block-start: calc(100cqi * var(--tan) * 0.5);
+    }
+    .grind-bench__passes {
+      grid-template-columns: 120px minmax(0, 1fr) 120px;
+    }
+    .grind-bench__passes button {
+      min-block-size: 64px;
+    }
+    .grind-bench__passes input {
+      font-size: 5rem;
+    }
+    .grind-bench .grind-bench__done {
+      min-block-size: 80px;
+      font-size: 2.5rem;
+    }
+    .grind-bench__glove > * {
+      min-block-size: 56px;
+    }
+    .grind-bench__glove svg {
+      inline-size: 26px;
+      block-size: 26px;
+    }
+    .grind-bench__keys .ui-keypad__key {
+      min-block-size: 64px;
+      font-size: 2.25rem;
+    }
+    .grind-bench__walkin {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 12px 56px;
+      align-items: end;
+    }
+    .grind-bench__walkin > .grind-bench__fault,
+    .grind-bench__walkin > .grind-bench__rows {
+      grid-column: 1 / -1;
+    }
+    .grind-bench__typed {
+      align-self: start;
+      min-block-size: 0;
+    }
+    .grind-bench__keys {
+      grid-column: 2;
+    }
+    .grind-bench__bare {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      grid-template-rows: auto 1fr;
+      gap: 0 40px;
+    }
+    .grind-bench__bare .grind-skate {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: center;
+      inline-size: 100%;
+    }
+    .grind-bench__bare .grind-bench__ways {
+      margin-block: 24px auto;
+    }
+  }
+  @container (min-width: 900px) {
+    .grind-bench__stand {
+      grid-template-columns: 1.2fr 1fr;
+      gap: 12px 64px;
+    }
+    .grind-bench__picks {
+      display: grid;
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-content: start;
+    }
+    .grind-bench__glove .grind-bench__narrow {
+      display: none;
+    }
+  }
+
+  /* Finished: light runs along the edge and the ring spins once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .grind-bench__blade,
+    .grind-bench__edge,
+    .grind-bench__flash {
+      transition: d 460ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .grind-bench__pair[data-flash] .grind-bench__flash {
+      animation: grind-flash 240ms linear;
+    }
+    .grind-bench__pair[data-flash] .grind-bench__hollow img {
+      animation: grind-spin 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+}
+@keyframes grind-flash {
+  from {
+    stroke-dashoffset: 0.25;
+    opacity: 1;
+  }
+  to {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+}
+@keyframes grind-spin {
+  to {
+    transform: rotate(540deg);
+  }
+}

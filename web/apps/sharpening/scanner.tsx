@@ -104,6 +104,7 @@ export function ScannerExperience({
   onStart,
   onChange,
   onExit,
+  bare = false,
 }: {
   guild: string;
   servers: Server[];
@@ -120,6 +121,8 @@ export function ScannerExperience({
   onStart: () => void;
   onChange: () => void;
   onExit: () => void;
+  /** The bench under it is a page by itself, up to every edge. */
+  bare?: boolean;
 }) {
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
@@ -501,17 +504,8 @@ export function ScannerExperience({
       </>
     ) : undefined;
   const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
-  return (
-    <OldPage
-      title={
-        directCode
-          ? "Skate label"
-          : target.kind === "event"
-            ? "Tonight's session"
-            : WALK_IN
-      }
-      kind="own"
-    >
+  const page = (
+    <>
       <div hidden={armed} inert={armed}>
         {children(enter, (player) => void pick(player), view.kind)}
       </div>
@@ -684,6 +678,21 @@ export function ScannerExperience({
           onOptions={armed ? toOptions : undefined}
         />
       )}
+    </>
+  );
+  if (bare) return page;
+  return (
+    <OldPage
+      title={
+        directCode
+          ? "Skate label"
+          : target.kind === "event"
+            ? "Tonight’s session"
+            : WALK_IN
+      }
+      kind="own"
+    >
+      {page}
     </OldPage>
   );
 }

@@ -1,0 +1,290 @@
+import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
+import { UserPlus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Block } from "../../../packages/ui/src";
+import { WALK_IN } from "../../../src/copy";
+import { WORK_GRACE_SECONDS, workEndsAt } from "../../../src/session-state";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
+import type { EventRoster } from "../../client";
+import { useSessionClock } from "../../session-clock";
+import { Next } from "../../shell/next";
+import { scopedSearch, useWorkspace } from "../../workspace";
+import { type BenchActions, BenchProvider, type Draft } from "./bench/context";
+import { DoneBody, EmptyBody, RingsTonight } from "./bench/done";
+import { PairBody, pairLook, waitingOf } from "./bench/pair";
+import { SessionBody, sessionLook } from "./bench/sessions";
+import { Fault, Retry } from "./bench/state";
+import { WalkInBody } from "./bench/walk-in";
+import {
+  benchJobs,
+  finishedWork,
+  type OtherSession,
+  pairJob,
+  WALK_IN_JOB,
+  walkInJobs,
+} from "./jobs";
+import { GrindPlans, walkSteps } from "./work-tours";
+
+/** The bench: the pair in hand, who waits behind it, and what is finished. */
+export function BenchView({
+  event,
+  walkIn,
+  sessions,
+  zone = DEFAULT_TIMEZONE,
+  now: readAt,
+  error,
+  retry,
+  actions,
+  resting,
+  onChoose,
+}: {
+  event?: EventRoster;
+  /** Opened to add somebody. */
+  walkIn: boolean;
+  sessions: OtherSession[];
+  zone?: string;
+  now: number;
+  error: Error | null;
+  retry: () => void;
+  actions: BenchActions;
+  /** The camera or a player lies over it. */
+  resting: boolean;
+  onChoose: (session: string) => void;
+}) {
+  const { guild, serverClock } = useWorkspace();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  const { history } = useRouter();
+  const [adding, setAdding] = useState(walkIn);
+  const drafts = useRef(new Map<string, Draft>());
+  const ends = event && workEndsAt(event);
+  const now = useSessionClock(
+    event && ends
+      ? [
+          { startsAt: event.startsAt, endsAt: ends - WORK_GRACE_SECONDS },
+          { startsAt: ends },
+        ]
+      : [],
+    event?.timeZone ?? zone,
+    serverClock,
+  );
+  const canWork =
+    !event ||
+    (event.workOpen &&
+      event.status !== "cancelled" &&
+      (!event.capacity || !ends || now < ends));
+  const open = (job: string) => {
+    const { pathname, search: asked, hash, state } = history.location;
+    const query = new URLSearchParams(asked);
+    query.set("open", job);
+    history.replace(`${pathname}?${query}${hash}`, state);
+  };
+  const zoneHere = event?.timeZone ?? zone;
+  const jobs = event
+    ? benchJobs(event, sessions, adding)
+    : walkInJobs(sessions);
+  const [first] = event?.order ?? [];
+
+  const find = actions.onFind;
+  useEffect(() => {
+    if (resting) return;
+    const press = (key: KeyboardEvent) => {
+      const at = key.target as HTMLElement;
+      if (
+        key.key !== "/" ||
+        key.defaultPrevented ||
+        key.ctrlKey ||
+        key.metaKey ||
+        key.altKey ||
+        at.closest?.("input,textarea,select,[contenteditable],[role=dialog]")
+      )
+        return;
+      key.preventDefault();
+      find();
+    };
+    document.addEventListener("keydown", press);
+    return () => document.removeEventListener("keydown", press);
+  }, [find, resting]);
+
+  return (
+    <BenchProvider
+      value={{
+        ...actions,
+        zone: zoneHere,
+        now: readAt,
+        canWork,
+        fault: error ? (
+          <Fault said="Not loaded" fix={<Retry onClick={retry} />} />
+        ) : !canWork ? (
+          <Fault said="This session is closed" />
+        ) : undefined,
+        add: () => {
+          setAdding(true);
+          open(WALK_IN_JOB);
+        },
+        cancelAdd: () => setAdding(false),
+        show: (player) => {
+          setAdding(false);
+          open(pairJob(player));
+        },
+        details: (player) =>
+          void navigate({
+            to: ".",
+            search: scopedSearch(search, guild, {
+              event: event?.id,
+              reservation: player,
+            }),
+            state: { workPlayer: event?.id },
+            resetScroll: false,
+          }),
+        choose: onChoose,
+        sessions,
+        drafts: drafts.current,
+      }}
+    >
+      <BenchTours
+        event={event}
+        adding={adding || !event}
+        first={first}
+        quiet={resting || !!error || !canWork}
+      />
+      <div className="grind-bench">
+        <Next
+          jobs={jobs}
+          render={{
+            pair: (job) => {
+              const pair = event && waitingOf(event, job.player);
+              return event && pair ? (
+                <Block
+                  id={job.id}
+                  paint="accent"
+                  heading="h2"
+                  {...pairLook(event, pair)}
+                >
+                  <PairBody key={pair.hollow_id} event={event} pair={pair} />
+                </Block>
+              ) : (
+                <Block
+                  id={job.id}
+                  paint="accent"
+                  heading="h2"
+                  shut={{ name: "Pair" }}
+                >
+                  {null}
+                </Block>
+              );
+            },
+            walkin: (job) => (
+              <Block
+                id={job.id}
+                paint="snow"
+                heading="h2"
+                shut={{ sign: <UserPlus aria-hidden />, name: WALK_IN }}
+              >
+                <WalkInBody
+                  event={event}
+                  leave={event ? () => setAdding(false) : undefined}
+                />
+              </Block>
+            ),
+            done: (job) => (
+              <Block
+                id={job.id}
+                paint={event?.order.length ? "steel" : "snow"}
+                heading="h2"
+                shut={{
+                  name: `${event ? finishedWork(event).length : 0} done`,
+                  fact: event && <Sharpened event={event} />,
+                }}
+              >
+                {event && <DoneBody event={event} />}
+              </Block>
+            ),
+            empty: (job) => (
+              <Block
+                id={job.id}
+                paint="snow"
+                heading="h2"
+                shut={{ name: event?.description ?? "Session" }}
+              >
+                <EmptyBody />
+              </Block>
+            ),
+            session: (job) => (
+              <Block
+                id={job.id}
+                paint="steel"
+                heading="h2"
+                {...sessionLook(job.session, zone)}
+              >
+                <SessionBody
+                  session={job.session}
+                  zone={zone}
+                  onChoose={onChoose}
+                />
+              </Block>
+            ),
+          }}
+        />
+      </div>
+      {event && <RingsTonight event={event} />}
+    </BenchProvider>
+  );
+}
+
+function Sharpened({ event }: { event: EventRoster }) {
+  const count = finishedWork(event).filter((item) => item.sharpened).length;
+  return <small>{count} sharpened</small>;
+}
+
+/** The first pair in the server's order is the example; a filter or a draft cannot change it. */
+function BenchTours({
+  event,
+  adding,
+  first,
+  quiet,
+}: {
+  event?: EventRoster;
+  adding: boolean;
+  first?: string;
+  quiet: boolean;
+}) {
+  if (quiet) return <GrindPlans />;
+  if (adding || !event)
+    return (
+      <GrindPlans
+        pair={{ subject: event?.id ?? "unattached", steps: walkSteps }}
+      />
+    );
+  const subject = `${event.id}:${first ?? ""}`;
+  const pair = first && waitingOf(event, first);
+  if (!pair) {
+    const [latest] = finishedWork(event);
+    return (
+      <GrindPlans
+        pair={{
+          subject: event.id,
+          steps: ["grind-scan", "grind-empty-walk", ...walkSteps],
+        }}
+        receipt={
+          latest && {
+            subject: `${event.id}:${latest.player}:${latest.at}`,
+            steps: ["grind-reviewed-filter", "grind-open-receipt"],
+            offer: false,
+          }
+        }
+      />
+    );
+  }
+  return (
+    <GrindPlans
+      pair={{ subject, steps: ["grind-scan"] }}
+      hollow={{
+        subject,
+        steps: ["grind-requested", "grind-passes"],
+        offer: false,
+      }}
+      finish={{ subject, steps: ["grind-complete"], offer: false }}
+    />
+  );
+}

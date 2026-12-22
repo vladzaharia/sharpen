@@ -7,17 +7,11 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  ImageUp,
-  Keyboard,
-  ScanLine,
-  SlidersHorizontal,
-} from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { CalendarPlus, History, RefreshCw, ScanLine } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Action, Button } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
 import { WALK_IN } from "../../../src/copy";
-import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { DayBlock, SessionHero } from "../../brand";
 import {
   ApiError,
   appHref,
@@ -28,38 +22,21 @@ import {
 } from "../../client";
 import { canRetainWork, useEventRoster } from "../../event-reservations";
 import { SessionWork } from "../../event-view";
-import { ListRow, RowList } from "../../list";
-import { PlayerPicker } from "../../player";
 import { grindPaths, routePaths } from "../../routes";
-import {
-  nextRinkDay,
-  sessionStamp,
-  sessionWhen,
-  useSessionClock,
-} from "../../session-clock";
+import { nextRinkDay, useSessionClock } from "../../session-clock";
 import { WorkChoice, type WorkTarget } from "../../sharpening";
-import {
-  Button,
-  Empty,
-  Failure,
-  Form,
-  formData,
-  IconButton,
-  Notice,
-  PageHeading,
-  Pending,
-  SelectField,
-  Sheet,
-  when,
-} from "../../ui";
+import { Form, formData, Notice, PageHeading, when } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
   signInUrl,
   useWorkspace,
 } from "../../workspace";
-import { OldPage } from "../frame";
 import { rememberRun, runKey, storedRun } from "../run";
+import { Glove } from "./bench/pair";
+import { SessionTask, Way } from "./bench/sessions";
+import { Bare, BenchState, Fault } from "./bench/state";
+import { BenchView } from "./bench-view";
 import { GrindPage, useBench } from "./frame";
 import { ScannerExperience } from "./scanner";
 import { BehindScanner, GrindPlans, walkSteps } from "./work-tours";
@@ -100,51 +77,38 @@ export function Scanner() {
         replace
       />
     );
-  if (embedded || !events.data || !canRetainWork(events.error))
+  const known =
+    !embedded && canRetainWork(events.error) ? events.data : undefined;
+  if (!known) {
+    if (embedded)
+      return (
+        <BenchState name={WALK_IN}>
+          <Bare lines={["Open in", "browser"]}>
+            <ExternalLink
+              className={MAIN}
+              href={appHref(
+                `${pathname}?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
+              )}
+            >
+              Open scanner in browser
+            </ExternalLink>
+          </Bare>
+        </BenchState>
+      );
+    if (!events.error) return <LoadingBench />;
     return (
-      <GrindPage>
-        {embedded ? (
-          <ExternalLink
-            className="button button--primary"
-            href={appHref(
-              `${pathname}?guild=${encodeURIComponent(guild)}${search.event ? `&event=${encodeURIComponent(search.event)}` : ""}`,
-            )}
-          >
-            Open scanner in browser
-          </ExternalLink>
-        ) : events.error ? (
-          events.error instanceof ApiError && events.error.status === 401 ? (
-            <Failure
-              error={events.error}
-              action={
-                <a
-                  className="button button--primary"
-                  href={signInUrl(`${pathname}${searchStr}`)}
-                >
-                  Sign in
-                </a>
-              }
-            />
-          ) : (
-            <Failure
-              error={
-                events.error instanceof ApiError && events.error.status >= 500
-                  ? new Error("Sharpen is unavailable")
-                  : events.error
-              }
-              retry={() => void events.refetch()}
-            />
-          )
-        ) : (
-          <Pending />
-        )}
-      </GrindPage>
+      <FailedBench
+        error={events.error}
+        retry={() => void events.refetch()}
+        signIn={signInUrl(`${pathname}${searchStr}`)}
+      />
     );
+  }
   return (
     <WorkSurface
       walkIn={pathname === grindPaths.walkIn}
-      key={[guild, code, pathname, events.data.operatorId].join(":")}
-      data={events.data}
+      key={[guild, code, pathname, known.operatorId].join(":")}
+      data={known}
       error={events.error}
       directCode={code}
       refresh={() => void events.refetch()}
@@ -152,141 +116,119 @@ export function Scanner() {
   );
 }
 
-function SessionList({
-  events,
-  zone,
-  onChoose,
-}: {
-  events: Sessions;
-  zone?: string;
-  onChoose: (id: string) => void;
-}) {
-  const listId = useId();
-  if (!events.length) return <Empty>No upcoming sessions.</Empty>;
+const MAIN = buttonClass({ variant: "primary", size: "big", wide: true });
+
+function LoadingBench({ name = "Session" }: { name?: string }) {
   return (
-    <div className="shift-list">
-      <RowList label="Upcoming sessions" cells={{ lead: true, last: true }}>
-        {events.map((item) => {
-          const stamp = sessionStamp(item.startsAt, zone);
-          const dateId = `${listId}-${item.id}`;
-          return (
-            <ListRow
-              key={item.id}
-              name={item.description}
-              lead={
-                <span id={dateId}>
-                  <DayBlock weekday={stamp.month} date={stamp.date} />
-                </span>
-              }
-              meta={stamp.time}
-              open={
-                <button
-                  type="button"
-                  aria-describedby={dateId}
-                  onClick={() => onChoose(item.id)}
-                />
-              }
-            />
-          );
-        })}
-      </RowList>
-    </div>
+    <BenchState name={name}>
+      <span className="sr-only" role="status">
+        Loading
+      </span>
+      <Bare lines={["…"]} skate="ghost">
+        <Button variant="primary" size="big" wide disabled>
+          {WALK_IN}
+        </Button>
+      </Bare>
+    </BenchState>
   );
 }
 
-function UpcomingSessions({
-  events,
-  zone = DEFAULT_TIMEZONE,
-  now,
-  warning,
+function FailedBench({
+  name = "Session",
+  error,
+  retry,
+  signIn,
+  onSwitch,
+}: {
+  name?: string;
+  error: Error;
+  retry: () => void;
+  signIn?: string;
+  onSwitch?: () => void;
+}) {
+  const denied = error instanceof ApiError && error.status === 401;
+  const said = error instanceof ApiError && error.status < 500 && error.message;
+  return (
+    <BenchState name={name}>
+      {said && <Fault said={said} />}
+      <Bare lines={["Not", "loaded"]}>
+        {denied && signIn ? (
+          <a className={MAIN} href={signIn}>
+            Sign in
+          </a>
+        ) : (
+          <Button variant="primary" size="big" wide onClick={retry}>
+            Try again
+          </Button>
+        )}
+        {onSwitch && (
+          <Glove>
+            <Action sign={<RefreshCw aria-hidden />} onClick={onSwitch}>
+              Session
+            </Action>
+          </Glove>
+        )}
+      </Bare>
+    </BenchState>
+  );
+}
+
+/** No session to stand at: none today, or the one asked for has closed. */
+function NoSession({
+  sessions,
+  zone,
+  gone,
   onChoose,
 }: {
-  events: Sessions;
+  sessions: Sessions;
   zone?: string;
-  now: number;
-  warning: ReactNode;
+  gone: boolean;
   onChoose: (id: string) => void;
 }) {
-  const [first, ...later] = events;
   const { guild, scheduler } = useWorkspace();
   const search = useSearch({ strict: false });
+  const kept = scopedSearch(search, guild);
   return (
-    <OldPage title="Sessions" kind="own">
+    <>
       <GrindPlans
         pair={{
           subject: "unattached",
-          steps: [
-            ...(first ? ["grind-upcoming"] : []),
-            "grind-walk",
-            ...walkSteps,
-          ],
-          offer: !warning,
+          steps: ["grind-walk", ...walkSteps],
+          offer: !gone,
         }}
       />
-      {first ? (
-        <SessionHero
-          title={first.description}
-          when={sessionWhen(first, now, zone)}
-          actions={
-            <>
-              <Button
-                variant="primary"
-                className="grind-next"
-                data-tour="grind-upcoming"
-                onClick={() => onChoose(first.id)}
-              >
-                Open session
-              </Button>
-              <Link
-                className="button"
-                data-tour="grind-walk"
-                to={grindPaths.walkIn}
-                search={scopedSearch(search, guild)}
-              >
-                {WALK_IN}
-              </Link>
-            </>
-          }
-        />
-      ) : (
-        <SessionHero
-          title="Sessions"
-          when="No upcoming sessions."
-          actions={
-            <>
-              <Link
-                className="button button--primary"
-                data-tour="grind-walk"
-                to={grindPaths.walkIn}
-                search={scopedSearch(search, guild)}
-              >
-                {WALK_IN}
-              </Link>
-              {scheduler && (
-                <Link
-                  className="button"
-                  to={grindPaths.schedule}
-                  search={scopedSearch(search, guild)}
-                >
-                  Schedule
-                </Link>
-              )}
-            </>
-          }
-        />
-      )}
-      {(warning || later.length > 0) && (
-        <div className="app-content grind-later">
-          {warning}
-          {later.length > 0 && (
-            <>
-              <h2>Later sessions</h2>
-              <SessionList events={later} zone={zone} onChoose={onChoose} />
-            </>
-          )}
-        </div>
-      )}
-    </OldPage>
+      <BenchState
+        name={gone ? "Session" : "Tonight"}
+        sessions={sessions}
+        zone={zone}
+        onChoose={onChoose}
+      >
+        {gone && <Fault said="This session is no longer available" />}
+        <Bare
+          lines={gone ? ["Closed"] : ["No", "session"]}
+          skate={gone ? "off" : undefined}
+        >
+          <Link
+            className={MAIN}
+            data-tour="grind-walk"
+            to={grindPaths.walkIn}
+            search={kept}
+          >
+            {WALK_IN}
+          </Link>
+          <Glove>
+            {scheduler && (
+              <Way to={grindPaths.schedule} search={kept} sign={CalendarPlus}>
+                Schedule
+              </Way>
+            )}
+            <Way to={grindPaths.history} search={kept} sign={History}>
+              Past sessions
+            </Way>
+          </Glove>
+        </Bare>
+      </BenchState>
+    </>
   );
 }
 
@@ -405,23 +347,6 @@ function WorkSurface({
       search: scopedSearch(search, guild, { event: id || undefined }),
     });
   }
-  const attachment = walkIn && (
-    <div data-tour="grind-target">
-      <SelectField
-        label="Session"
-        options={[
-          { value: "", label: "No session" },
-          ...available.map((item) => ({
-            value: item.id,
-            label: `${item.description} · ${sessionWhen({ startsAt: item.startsAt }, now, data.timeZone)}`,
-          })),
-        ]}
-        value={search.event ?? ""}
-        empty="Choose a session"
-        onValueChange={chooseWalkIn}
-      />
-    </div>
-  );
   function choose(id: string) {
     if (walkIn) return chooseWalkIn(id);
     if (id === event?.id && sessions) return closeSessions();
@@ -434,60 +359,28 @@ function WorkSurface({
       });
     }
   }
-  const list = (
-    <SessionList events={available} zone={data.timeZone} onChoose={choose} />
-  );
   const chooser = sessions && !unavailable && (
-    <Sheet title="Sessions" onClose={closeSessions}>
-      {walkIn && (
-        <Button
-          disabled={!event}
-          onClick={() => {
-            chooseWalkIn("");
-          }}
-        >
-          No session
-        </Button>
-      )}
-      {list}
-      {event && !unavailable && (
-        <Link
-          className="button"
-          to={grindPaths.sessions}
-          replace
-          search={scopedSearch(search, guild, { session: event.id })}
-        >
-          <CalendarDays size={18} aria-hidden /> Session details
-        </Link>
-      )}
-    </Sheet>
+    <SessionTask
+      sessions={available}
+      current={event?.id}
+      walkIn={walkIn}
+      zone={data.timeZone}
+      onChoose={choose}
+      onNone={() => (event ? chooseWalkIn("") : closeSessions())}
+      onClose={closeSessions}
+    />
   );
   const warning = unavailable && (
     <Notice tone="warning">This session is no longer available.</Notice>
   );
-  if (error && !event)
-    return (
-      <GrindPage>
-        <Failure error={error} retry={refresh} />
-      </GrindPage>
-    );
-  if (walkIn && unavailable)
-    return (
-      <GrindPage>
-        <GrindPlans />
-        <PageHeading title={WALK_IN} />
-        {warning}
-        {attachment}
-      </GrindPage>
-    );
+  if (error && !event) return <FailedBench error={error} retry={refresh} />;
   if (!target || unavailable) {
     if (!directCode)
       return (
-        <UpcomingSessions
-          events={available}
+        <NoSession
+          sessions={available}
           zone={data.timeZone}
-          now={now}
-          warning={warning}
+          gone={!!unavailable}
           onChoose={choose}
         />
       );
@@ -525,28 +418,37 @@ function WorkSurface({
   }
   if (event && (!roster.data || !canRetainWork(roster.error)))
     return (
-      <GrindPage>
+      <>
         {roster.error ? (
-          <Failure error={roster.error} retry={() => void roster.refetch()} />
+          <FailedBench
+            name={event.description}
+            error={roster.error}
+            retry={() => void roster.refetch()}
+            onSwitch={() => chooseSessions()}
+          />
         ) : (
-          <Pending page />
+          <LoadingBench name={event.description} />
         )}
         {chooser}
-      </GrindPage>
+      </>
     );
+  // The page of one pair is still the one from before.
+  const pairPage = !walkIn && !!search.reservation;
+  const again = () => {
+    refresh();
+    if (event) void roster.refetch();
+  };
   return (
     <ScannerExperience
       key={event?.id ?? "walkin"}
+      bare={!directCode && !pairPage}
       guild={guild}
       servers={servers}
       target={target}
       directCode={directCode}
       roster={roster.data}
       error={workError}
-      retry={() => {
-        refresh();
-        if (event) void roster.refetch();
-      }}
+      retry={again}
       onStart={() => rememberRun(storeKey, target, data.timeZone, serverClock)}
       onChange={() => {
         rememberRun(storeKey);
@@ -571,89 +473,28 @@ function WorkSurface({
         };
         return (
           <>
-            {!directCode &&
-              view !== "review" &&
-              (view !== "work" ? (
-                <GrindPlans />
-              ) : walkIn ? (
-                <GrindPlans
-                  pair={
-                    workError
-                      ? undefined
-                      : { subject: event?.id ?? "unattached", steps: walkSteps }
-                  }
-                />
-              ) : null)}
-            {!walkIn && event && roster.data ? (
+            {pairPage && event && roster.data ? (
               <BehindScanner value={actions.scanning}>
                 <SessionWork
                   event={roster.data}
                   error={workError}
-                  retry={() => {
-                    if (error) refresh();
-                    void roster.refetch();
-                  }}
+                  retry={again}
                   grind={actions}
                 />
               </BehindScanner>
             ) : (
-              <div className="app-content grind-start grind-walk">
-                <header className="session-work__heading">
-                  <h1>{WALK_IN}</h1>
-                  <IconButton
-                    variant="quiet"
-                    label="Options"
-                    aria-haspopup="dialog"
-                    onClick={() => start("options")}
-                  >
-                    <SlidersHorizontal size={18} aria-hidden />
-                  </IconButton>
-                </header>
-                {attachment}
-                {workError ? (
-                  <Failure
-                    error={workError}
-                    retry={() => {
-                      refresh();
-                      if (event) void roster.refetch();
-                    }}
-                  />
-                ) : (
-                  <div className="grind-walk__entries">
-                    <section
-                      data-tour="grind-find"
-                      data-tour-control="input[type=search]"
-                    >
-                      <h2>Find player</h2>
-                      <PlayerPicker
-                        guild={guild}
-                        onPick={pick}
-                        title="Find player"
-                      />
-                    </section>
-                    <section
-                      data-tour="grind-label-options"
-                      data-tour-control=".grind-label-actions button:first-child"
-                    >
-                      <h2>Skate label</h2>
-                      <Button variant="primary" onClick={actions.onScan}>
-                        <ScanLine size={18} aria-hidden /> Scan label
-                      </Button>
-                      <div className="grind-label-actions">
-                        <Button
-                          onClick={() => start("code")}
-                          aria-haspopup="dialog"
-                        >
-                          <Keyboard size={18} aria-hidden /> Enter code
-                        </Button>
-                        <Button onClick={() => start("image")}>
-                          <ImageUp size={18} aria-hidden /> Scan image
-                        </Button>
-                      </div>
-                    </section>
-                  </div>
-                )}
-              </div>
+              <BenchView
+                event={event && roster.data}
+                walkIn={walkIn}
+                sessions={available.filter(({ id }) => id !== event?.id)}
+                zone={data.timeZone}
+                now={now}
+                error={workError}
+                retry={again}
+                actions={{ ...actions, pick }}
+                resting={actions.scanning}
+                onChoose={choose}
+              />
             )}
             {chooser}
           </>
