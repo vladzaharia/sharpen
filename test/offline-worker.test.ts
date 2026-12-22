@@ -83,6 +83,9 @@ async function start(
     media: [],
     mediaVersion: name,
     hashes,
+    types: Object.fromEntries(
+      Object.keys(FILES).map((path) => [path, "text/javascript"]),
+    ),
     mark: "/assets/app-1.js",
     ...extra,
   });
@@ -286,5 +289,24 @@ describe("a saved page", () => {
       hashedPolicy(hashes, "; worker-src 'self'"),
     );
     await expect(docs.get("/unknown", "navigate")).rejects.toThrow();
+  });
+});
+
+describe("a listed file", () => {
+  it("goes out as the build has it, not as it was saved", async () => {
+    const current = await start("1");
+    await current.run("install");
+    await (await store.open(version("1"))).put(
+      "/assets/page-2.js",
+      new Response("page", {
+        status: 404,
+        headers: { "Content-Type": "text/plain", "Content-Encoding": "gzip" },
+      }),
+    );
+    const file = await current.get("/assets/page-2.js");
+    expect(file?.status).toBe(200);
+    expect(file?.headers.get("Content-Type")).toBe("text/javascript");
+    expect(file?.headers.has("Content-Encoding")).toBe(false);
+    expect(await file?.text()).toBe("page");
   });
 });

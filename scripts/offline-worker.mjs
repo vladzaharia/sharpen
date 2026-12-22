@@ -26,6 +26,23 @@ const ICON_FOLDERS = {
   rinks: "launcher",
   docs: "launcher",
 };
+/** What a saved file is given out as. A kind that is not here fails the build. */
+const TYPES = {
+  css: "text/css; charset=utf-8",
+  jpg: "image/jpeg",
+  js: "text/javascript; charset=utf-8",
+  json: "application/json",
+  png: "image/png",
+  svg: "image/svg+xml",
+  txt: "text/plain; charset=utf-8",
+  webp: "image/webp",
+  woff2: "font/woff2",
+};
+const typeOf = (path) => {
+  const type = TYPES[path.slice(path.lastIndexOf(".") + 1)];
+  if (!type) throw new Error(`No content type for ${path}.`);
+  return type;
+};
 /** Every docs page has it, and no app page does. */
 const DOCS_MARK = "data-sharpen-ui";
 const BUILT = /\/assets\/[^"'\s()<>?#\\]+/g;
@@ -152,6 +169,9 @@ export function offlineList(app, bundle, publicDir, pages) {
       ]),
     ),
     ...(app === "docs" && pages && { pages }),
+    types: Object.fromEntries(
+      [...files, ...media].map((path) => [path, typeOf(path)]),
+    ),
     mark:
       app === "docs"
         ? DOCS_MARK

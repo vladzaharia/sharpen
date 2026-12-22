@@ -66,15 +66,19 @@ const hex = (bytes: ArrayBuffer) =>
   ).join("");
 
 /**
- * A listed file made again from the bytes that were hashed, so what is served is what was compared.
- * Nothing when the bytes are not this build's. Nothing is remembered: a saved copy can be replaced.
+ * A listed file made again from the bytes that were hashed, so what is served is what was compared,
+ * under the status and type of the build and none of a saved copy's headers. Nothing when the bytes are not this build's. Nothing is remembered: a saved copy can be replaced.
  */
 async function checked(response: Response, path: string) {
   const body = await response.arrayBuffer();
   if (hex(await crypto.subtle.digest("SHA-256", body)) !== config.hashes[path])
     return;
-  const { status, statusText, headers } = response;
-  return new Response(body, { status, statusText, headers });
+  return new Response(body, {
+    headers: {
+      "Content-Type": config.types[path] ?? "",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 /**

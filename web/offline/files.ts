@@ -22,6 +22,8 @@ export type WorkerConfig = {
   mediaVersion: string;
   /** The SHA-256 of each file and picture, by path. */
   hashes: Record<string, string>;
+  /** The Content-Type of each, by path. */
+  types: Record<string, string>;
   /** What the app's own page always names. */
   mark: string;
   /** The guides' inline code, by page; only the docs have it. */
