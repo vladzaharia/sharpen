@@ -318,6 +318,18 @@
     background: var(--accent);
     color: var(--on-accent);
   }
+  /* In calm the button that destroys carries the danger, not two bars. */
+  [data-volume="calm"]
+    .modal--confirm[data-paint="trouble"]
+    > .layer-footer
+    > .button:last-child:not(:disabled) {
+    background: var(--danger);
+    color: var(--on-danger, #000);
+  }
+  [data-volume="calm"] .modal--confirm[data-paint="trouble"]::before,
+  [data-volume="calm"] .modal--confirm[data-paint="trouble"]::after {
+    content: none;
+  }
 
   /* A phone on its side: a slope across it would take a third of the form. */
   @container layer-screen (height < 22rem) {
