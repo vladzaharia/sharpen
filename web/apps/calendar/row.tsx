@@ -14,8 +14,10 @@ export const CalendarEntry = createContext<{
   key: string;
   day: string;
   today: string;
-  publicIceGuide?: boolean;
 } | null>(null);
+
+/** Whether this is the open skate that the tour of public ice speaks about. */
+export const IceGuide = createContext(false);
 
 export function CalendarTime({
   visitorOnly,

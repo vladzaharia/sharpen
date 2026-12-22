@@ -233,6 +233,15 @@ export function Calendar({
           filters={filterCount(filters)}
           set={filterWords(filters, choices, teamId)}
           onFilter={hasOptions ? () => setFiltering(true) : undefined}
+          tour={
+            nextIce
+              ? showAll
+                ? "player-ice-all"
+                : "player-ice-filter"
+              : otherIce
+                ? "player-ice-filtered"
+                : undefined
+          }
         >
           {actions}
         </CalendarHead>
@@ -263,7 +272,7 @@ export function Calendar({
               open={open}
               onOpen={setOpen}
             >
-              {dayBlocks(visible, timeZone, range.today, open)}
+              {dayBlocks(visible, timeZone, range.today, open, nextIce?.key)}
             </Stack>
           ) : (
             !incomplete && (
@@ -412,7 +421,6 @@ function Nothing({
           <Actions>
             {all && (
               <Action
-                data-tour="player-ice-all"
                 sign={<CalendarDays aria-hidden />}
                 onClick={all}
               >

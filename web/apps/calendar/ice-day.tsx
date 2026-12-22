@@ -38,7 +38,7 @@ import beside from "./ice-beside.css?url";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
 import { iceClock, iceLabels, iceRole, iceVenue } from "./ice-listings";
 import type { DayLook } from "./model";
-import { CalendarEntry } from "./row";
+import { IceGuide } from "./row";
 import { GoalNet, Stick } from "./signs";
 
 export const signOf = ({ kind }: IceSession, size: number) =>
@@ -96,7 +96,7 @@ export function IceDay({
   const { close } = usePageDetail("iceTime");
   const offline = !useIceOnline();
   const noSignal = useNeedsSignal("Your pick needs a signal");
-  const guide = useContext(CalendarEntry)?.publicIceGuide;
+  const guide = useContext(IceGuide);
   const expired = iceExpired(session, now);
   const { choices, current, pending, error, available, save } = useIceChoice(
     session,

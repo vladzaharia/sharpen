@@ -26,6 +26,7 @@ export function CalendarHead({
   filters,
   set,
   onFilter,
+  tour,
   children,
 }: {
   range: CalendarRange;
@@ -36,6 +37,8 @@ export function CalendarHead({
   /** What is set, in words. */
   set: string;
   onFilter?(): void;
+  /** The name by which a tour finds the filter control. */
+  tour?: string;
   children?: ReactNode;
 }) {
   const [jumping, setJumping] = useState(false);
@@ -94,7 +97,7 @@ export function CalendarHead({
         {onFilter && (
           <span
             className="calendar-schedule__head-filter"
-            data-tour={filters ? "player-ice-filtered" : "player-ice-filter"}
+            data-tour={tour}
           >
             <IconButton
               label={`Filter, ${set}`}

@@ -4,6 +4,7 @@ import type { Paint } from "../../../packages/ui/src/paint";
 import { apart, timeParts } from "../player/next/words";
 import { awayZone } from "./dates";
 import type { CalendarItem } from "./model";
+import { IceGuide } from "./row";
 import { dayParts, dayWords, shortPlace } from "./words";
 
 /** The plans of the days in their order. Two stripes that touch never have the same paint. */
@@ -12,6 +13,8 @@ export function dayBlocks(
   zone: string,
   today: string,
   open: string | null,
+  /** The plan whose line a tour points at. */
+  guided?: string,
 ) {
   const place = shortPlace(visible.map(({ item }) => item.look.place));
   const opened = visible.findIndex(({ item }) => item.key === open);
@@ -31,6 +34,7 @@ export function dayBlocks(
       paint,
       place,
       before: at < opened,
+      tour: item.key === guided ? "player-ice-time" : undefined,
     });
   });
 }
@@ -48,6 +52,7 @@ function dayBlock(
     paint,
     place,
     before,
+    tour,
   }: {
     day: string;
     zone: string;
@@ -59,6 +64,7 @@ function dayBlock(
     place(name: string): string;
     /** It comes before the open one, and stays above it. */
     before: boolean;
+    tour?: string;
   },
 ) {
   const { look, startsAt } = item;
@@ -81,6 +87,7 @@ function dayBlock(
       paint={paint}
       pinned={before}
       line={more}
+      tour={tour}
       shut={{
         name: look.name,
         sign: (
@@ -156,7 +163,7 @@ function dayBlock(
         ),
       }}
     >
-      {item.body}
+      <IceGuide value={!!tour}>{item.body}</IceGuide>
     </Block>
   );
 }

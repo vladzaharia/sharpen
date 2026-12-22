@@ -52,6 +52,8 @@ export type BlockProps = {
   /** A picture such as `FaceOff`, from the upper edge down. The line of the
    * open block lies over it, in white. */
   cover?: ReactNode;
+  /** The name by which a tour finds the line of this job. */
+  tour?: string;
   children: ReactNode;
 };
 type Kid = ReactElement<BlockProps>;
@@ -82,6 +84,7 @@ export function Block({
   opened = shut,
   heading: Heading = "h2",
   cover,
+  tour,
   children,
 }: BlockProps) {
   const { form, first, last, only, alone, gone, press } = use(Seat);
@@ -114,7 +117,12 @@ export function Block({
             data-night={covered ? "" : undefined}
           >
             {only || !press ? (
-              <span className="ui-strip__press" id={own} tabIndex={-1}>
+              <span
+                className="ui-strip__press"
+                id={own}
+                tabIndex={-1}
+                data-tour={tour}
+              >
                 {words}
               </span>
             ) : (
@@ -124,6 +132,7 @@ export function Block({
                 id={own}
                 aria-expanded={open}
                 aria-controls={open ? `${own}body` : undefined}
+                data-tour={tour}
                 onClick={() => press(id)}
               >
                 {words}

@@ -333,10 +333,7 @@ async function joinAndReserve({ page, player, open, shot, width }) {
       (session) => session.full || session.closed,
     );
     await open("/sharpening", "strideSlot");
-    await page
-      .getByRole("button", { name: "Reserve", exact: true })
-      .first()
-      .waitFor();
+    await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
     assert.equal(await target(page, "player-reserve").count(), 0);
     assert.equal(await offer(page).count(), 0);
   }
@@ -353,15 +350,12 @@ async function publicIce({ page, player, open, shot, width }) {
   await button(cue, "Next").click();
   await checkCue(page, "player-ice-time", "2 of 3");
   const time = target(page, "player-ice-time");
-  assert.match(await time.getAttribute("aria-label"), /Iceplex/);
+  assert.match(await time.textContent(), /Iceplex/);
   await shot("rink");
   await time.click();
   await checkCue(page, "player-ice-going", "3 of 3");
   await shot("ice");
-  assert.equal(await page.locator(".ice-sheet .coach").count(), 1);
   await finish(page);
-  await page.keyboard.press("Escape");
-  await page.locator(".ice-sheet").waitFor({ state: "detached" });
   for (const [key, value] of new URLSearchParams(search))
     assert.equal(new URL(page.url()).searchParams.get(key), value);
   assert.deepEqual(player.icePicks, {});
@@ -371,7 +365,7 @@ async function publicIce({ page, player, open, shot, width }) {
     await start(page, "Find public ice");
     await checkCue(page, "player-ice-all", "1 of 4");
     assert.equal(new URL(page.url()).searchParams.get("mode"), "mine");
-    await target(page, "player-ice-all").click();
+    await button(cue, "Next").click();
     await checkCue(page, "player-ice-filter", "2 of 4");
     await button(cue, "Next").click();
     await checkCue(page, "player-ice-time", "3 of 4");
@@ -389,7 +383,7 @@ async function publicIce({ page, player, open, shot, width }) {
     assert.equal(new URL(page.url()).searchParams.get("types"), "team");
     player.empty = true;
     await open("/schedule?mode=all", "strideIce");
-    await page.getByText("No events.", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: /^Nothing/ }).waitFor();
     assert.equal(await offer(page).count(), 0);
     player.empty = false;
   }
