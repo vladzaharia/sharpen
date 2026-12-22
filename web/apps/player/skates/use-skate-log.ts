@@ -29,16 +29,16 @@ export type LogState = {
   retry: () => void;
 };
 
-/** The skate log of the signed-in person, kept on this device. */
-export function useSkateLog(data: Read<PlayerSharpening>): LogState {
+/** The skate log of the signed-in person, kept on this device. Without a read of
+    the shop it is theirs all the same, and nothing in it is corrected. */
+export function useSkateLog(data?: Read<PlayerSharpening>): LogState {
   const { guild } = useWorkspace();
   const profile = useQuery({ ...profileQuery(guild), enabled: false });
   const owner = profile.data?.profile.discord_id;
   const mine = Boolean(
     owner &&
       profile.data?.guildId === guild &&
-      data.guildId === guild &&
-      data.viewer?.discordId === owner,
+      (!data || (data.guildId === guild && data.viewer?.discordId === owner)),
   );
   const storageKey = mine && owner ? skateStorageKey(guild, owner) : "";
   const snapshot = useSyncExternalStore(subscribeSkates, () =>
@@ -48,7 +48,10 @@ export function useSkateLog(data: Read<PlayerSharpening>): LogState {
     () => (snapshot === undefined ? null : parseSkates(snapshot)),
     [snapshot],
   );
-  const log = useMemo(() => saved && reconcileCuts(saved, data), [saved, data]);
+  const log = useMemo(
+    () => saved && (data ? reconcileCuts(saved, data) : saved),
+    [saved, data],
+  );
   const [failed, setFailed] = useState(false);
   const correct = useCallback(() => {
     if (!storageKey || !log || log === saved || snapshot === undefined) return;

@@ -121,11 +121,13 @@ function LogList({
 export function SkateLogView({
   sheet,
   open,
-  onClose,
+  done,
+  close,
 }: {
   sheet: Sheet;
   open: (sheet: Sheet) => void;
-  onClose: () => void;
+  done: () => void;
+  close: () => void;
 }) {
   // Written against the log as it was when the form opened, so that a change
   // from another tab is never lost.
@@ -135,16 +137,20 @@ export function SkateLogView({
       : sheet.is === "pair"
         ? `pair:${sheet.pairId ?? ""}`
         : sheet.is;
-  return <Opened key={key} sheet={sheet} open={open} onClose={onClose} />;
+  return (
+    <Opened key={key} sheet={sheet} open={open} done={done} onClose={close} />
+  );
 }
 
 function Opened({
   sheet,
   open,
+  done,
   onClose,
 }: {
   sheet: Sheet;
   open: (sheet: Sheet) => void;
+  done: () => void;
   onClose: () => void;
 }) {
   const { log: state, pairId } = useSkates();
@@ -168,7 +174,7 @@ function Opened({
         onDone={(id) => {
           if (sheet.is !== "pair" || sheet.next)
             open({ is: "skate", pairId: id });
-          else onClose();
+          else done();
         }}
       />
     );
@@ -180,7 +186,7 @@ function Opened({
       pairId={sheet.pairId ?? pairId}
       save={save}
       onClose={onClose}
-      onDone={onClose}
+      onDone={done}
     />
   );
 }

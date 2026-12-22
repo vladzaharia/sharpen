@@ -71,7 +71,11 @@ export function useSkates(): Skates {
   return skates;
 }
 
-export const bookable = (session: SharpeningSession, now: number) =>
+/** A session the shop has said I can no longer have, and why. */
+export type Ended = SharpeningSession & { ended?: string };
+
+export const bookable = (session: Ended, now: number) =>
+  !session.ended &&
   !session.closed &&
   !session.full &&
   (session.opensAt === null || session.opensAt <= now);

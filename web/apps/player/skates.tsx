@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { History } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -7,9 +8,16 @@ import {
   useMemo,
   useState,
 } from "react";
-import { ConfirmDialog, Failure } from "../../../packages/ui/src";
+import {
+  Action,
+  Actions,
+  Button,
+  ConfirmDialog,
+  Failure,
+} from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
+import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { playerPaths } from "../../routes";
 import { useFrame } from "../../shell/frame";
 import { useBackCloses } from "../../shell/layers";
@@ -46,13 +54,13 @@ import {
   type Skates,
   SkatesProvider,
 } from "./skates/context";
-import { FormRefused } from "./skates/deck-parts";
+import { Elsewhere, FormRefused } from "./skates/deck-parts";
 import { Bare, Hero } from "./skates/hero";
 import { HomeDeck } from "./skates/home";
 import { firstAsk, RequestDeck } from "./skates/request";
 import { ReserveDeck } from "./skates/reserve";
 import { EmptyStall, EverythingElse, PageRows, Stall } from "./skates/rest";
-import { useSkateLog } from "./skates/use-skate-log";
+import { type LogState, useSkateLog } from "./skates/use-skate-log";
 import styles from "./skates.css?url";
 import rest from "./skates-rest.css?url";
 
@@ -81,25 +89,16 @@ export function SharpeningPage() {
         <GameClock value={data.serverClock}>
           <Loaded key={guild} data={data} />
         </GameClock>
+      ) : query.isError ? (
+        <Unread
+          key={guild}
+          error={query.error}
+          retry={() => void query.refetch()}
+        />
       ) : (
         <>
-          <Place
-            id="skates"
-            title={TITLE}
-            paint={query.isError ? "accent" : "steel"}
-            bare
-          >
-            {query.isError ? (
-              <div className="stride-skates">
-                <Bare paint="accent" />
-                <Failure
-                  error={query.error}
-                  retry={() => void query.refetch()}
-                />
-              </div>
-            ) : (
-              <Waiting />
-            )}
+          <Place id="skates" title={TITLE} paint="steel" bare>
+            <Waiting />
           </Place>
           <Beside>
             <EmptyStall />
@@ -178,17 +177,177 @@ function CancelSlot({
         Slot {slot.slot}, {day}
         {time}
       </p>
+      {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
       <FormRefused error={error} />
     </ConfirmDialog>
   );
 }
 
-function Loaded({ data }: { data: Read<PlayerSharpening> }) {
+/** Refusals that a fresh read does not show, by the words the shop answers with. */
+const ENDED: Record<string, string> = {
+  "Your sharpening for this event is already recorded.": "Sharpened",
+  "Offer ended": "Offer ended",
+};
+
+/** The log and its forms over the page. A shortcut names what is to be opened,
+    and the open list has an address, so Back and Forward find it. */
+function useLogLayer(log: LogState) {
+  const { guild } = useWorkspace();
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const detail = usePageDetail("skates");
+  const search = useSearch({ strict: false }) as {
+    skates?: string;
+    pair?: string;
+  };
+  const navigate = useNavigate();
+  const shortcut: Sheet | null =
+    search.skates === "history"
+      ? { is: "log" }
+      : search.skates === "log"
+        ? log.log?.pairs.length
+          ? { is: "skate", pairId: search.pair }
+          : { is: "pair", next: "skate" }
+        : null;
+  return {
+    shown: sheet ?? (log.status === "ready" ? shortcut : null),
+    open: (next: Sheet) => {
+      if (next.is !== "log") return setSheet(next);
+      setSheet(null);
+      detail.open("history");
+    },
+    /** A form saved: back to the list it was opened from, or closed. */
+    done: () => (search.skates === "history" ? setSheet(null) : close()),
+    close,
+  };
+  function close() {
+    setSheet(null);
+    if (!search.skates) return;
+    if (search.skates === "history") detail.close();
+    else
+      void navigate({
+        to: playerPaths.sharpening,
+        search: playerSearch(guild),
+        replace: true,
+        resetScroll: false,
+      });
+  }
+}
+
+/** The first read failed. The log is on this device, so it stays usable. */
+function Unread({ retry, error }: { retry: () => void; error: Error }) {
+  const { guild } = useWorkspace();
+  const log = useSkateLog();
+  const layer = useLogLayer(log);
+  const [held, hold] = useState<string>();
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const pairs = log.log?.pairs ?? [];
+  const pairId = (pairs.find(({ id }) => id === held) ?? pairs[0])?.id;
+  const nothing = () => {};
+  const skates: Skates = {
+    data: {
+      csrf: "",
+      guildId: guild,
+      viewer: { discordId: "" },
+      registered: true,
+      saved: null,
+      current: null,
+      hollows: [],
+      sessions: [],
+      reservations: [],
+      requests: [],
+      history: [],
+      timeZone: DEFAULT_TIMEZONE,
+      now,
+    },
+    now,
+    zone: DEFAULT_TIMEZONE,
+    log,
+    pairId,
+    hold,
+    booked: [],
+    sessions: [],
+    available: [],
+    onSkates: null,
+    want: "",
+    setWant: nothing,
+    told: "",
+    setTold: nothing,
+    games: new Map(),
+    deck: { is: "home" },
+    go: nothing,
+    refusal: null,
+    setRefusal: nothing,
+    open: layer.open,
+    cancel: nothing,
+  };
+  return (
+    <SkatesProvider value={skates}>
+      <Place id="skates" title={TITLE} paint="accent" bare>
+        <div className="stride-skates">
+          <Bare paint="accent" />
+          <Failure error={error} retry={retry} />
+          {log.log && (
+            <>
+              <div className="stride-skates__deck is-home">
+                <Button
+                  variant="primary"
+                  size="big"
+                  wide
+                  onClick={() =>
+                    layer.open(
+                      pairs.length
+                        ? { is: "skate" }
+                        : { is: "pair", next: "skate" },
+                    )
+                  }
+                >
+                  Log a skate
+                </Button>
+                <Actions>
+                  <Action
+                    sign={<History aria-hidden />}
+                    onClick={() => layer.open({ is: "log" })}
+                  >
+                    Skate log
+                  </Action>
+                </Actions>
+              </div>
+              <div className="stride-skates__page">
+                <EverythingElse />
+              </div>
+            </>
+          )}
+        </div>
+      </Place>
+      <Beside>
+        <Stall />
+        {log.log && <EverythingElse />}
+      </Beside>
+      {layer.shown && log.log && (
+        <SkateLogView {...layer} sheet={layer.shown} />
+      )}
+    </SkatesProvider>
+  );
+}
+
+function Loaded({ data: read }: { data: Read<PlayerSharpening> }) {
+  const [ended, setEnded] = useState<Record<string, string>>({});
+  const data = useMemo(
+    () => ({
+      ...read,
+      sessions: read.sessions.map((session) => ({
+        ...session,
+        ended: ended[session.id],
+      })),
+    }),
+    [read, ended],
+  );
   const { guild } = useWorkspace();
   const teamOn = moduleOn(useWorkspace(), "team");
   const now = useNow(data.serverClock, 30_000);
   const zone = data.timeZone;
-  const log = useSkateLog(data);
+  const log = useSkateLog(read);
+  const layer = useLogLayer(log);
   const home = useQuery({
     ...homeQuery(guild),
     retry: false,
@@ -197,7 +356,6 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
   const [held, hold] = useState<string>();
   const [deck, setDeck] = useState<Deck>({ is: "home" });
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
   const [cancelling, setCancelling] = useState<SharpeningReservation | null>(
     null,
   );
@@ -205,13 +363,6 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
   const [picked, setWant] = useState<string>();
   const [told, setTold] = useState("");
   const [asked, setAsking] = useState("");
-  const detail = usePageDetail("skates");
-  const search = useSearch({ strict: false }) as {
-    skates?: string;
-    pair?: string;
-  };
-  const navigate = useNavigate();
-
   const available = useMemo(
     () =>
       HOLLOW_CATALOG.filter(({ id }) =>
@@ -287,8 +438,13 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
       go(next);
     },
     refusal,
-    setRefusal,
-    open: setSheet,
+    setRefusal: (next) => {
+      const why = next && ENDED[next.words];
+      if (why && next.session)
+        setEnded((was) => ({ ...was, [next.session as string]: why }));
+      setRefusal(next);
+    },
+    open: layer.open,
     cancel: setCancelling,
   };
   const asking = asked || firstAsk(skates);
@@ -326,29 +482,6 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
             }
           : { steps: [] },
   );
-
-  // A shortcut names what is to be opened.
-  const shortcut: Sheet | null =
-    search.skates === "history"
-      ? { is: "log" }
-      : search.skates === "log"
-        ? pairs.length
-          ? { is: "skate", pairId: search.pair }
-          : { is: "pair", next: "skate" }
-        : null;
-  const shown = sheet ?? (log.status === "ready" ? shortcut : null);
-  const close = () => {
-    setSheet(null);
-    if (!search.skates) return;
-    if (search.skates === "history") detail.close();
-    else
-      void navigate({
-        to: playerPaths.sharpening,
-        search: playerSearch(guild),
-        replace: true,
-        resetScroll: false,
-      });
-  };
 
   // What the shop says now, when a refusal brought a fresh read.
   const mine =
@@ -403,8 +536,8 @@ function Loaded({ data }: { data: Read<PlayerSharpening> }) {
           onClose={() => setCancelling(null)}
         />
       )}
-      {shown && log.log && (
-        <SkateLogView sheet={shown} open={setSheet} onClose={close} />
+      {layer.shown && log.log && (
+        <SkateLogView {...layer} sheet={layer.shown} />
       )}
     </SkatesProvider>
   );

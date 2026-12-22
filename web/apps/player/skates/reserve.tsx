@@ -7,17 +7,20 @@ import { useNeedsSignal } from "../next/signal";
 import { timeParts } from "../next/words";
 import { clock, plural, weekday } from "../shared";
 import { hollowWords } from "./blade";
-import { bookable, firstSlot, sessionName, useSkates } from "./context";
+import {
+  bookable,
+  type Ended,
+  firstSlot,
+  sessionName,
+  useSkates,
+} from "./context";
 import { OnSkatesNow, Refused } from "./deck-parts";
 import { Day, Sign } from "./marks";
 import { useReserve } from "./use-reserve";
 
 /** Why a session cannot be had, or how much of it is left. */
-export function sessionStatus(
-  session: SharpeningSession,
-  now: number,
-  zone: string,
-) {
+export function sessionStatus(session: Ended, now: number, zone: string) {
+  if (session.ended) return session.ended;
   if (session.mine) return "Reserved";
   if (session.closed) return "Closed";
   if (session.full) return "Full";

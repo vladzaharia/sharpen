@@ -2,6 +2,8 @@ import { CircleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SelectField } from "../../../../packages/ui/src";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
+import { zoneLabel } from "../../../team/format";
+import { calendarDay, calendarTime } from "../../calendar/dates";
 import { byDepth, hollowWords, isFire } from "./blade";
 import { type Refusal, useSkates } from "./context";
 import { EdgeSign } from "./steel";
@@ -117,4 +119,15 @@ export function Curves({
       </div>
     </>
   );
+}
+
+/** The same moment on my own clock, when I am somewhere else. */
+export function Elsewhere({ at, zone }: { at: number; zone: string }) {
+  const { visitor } = calendarTime({ startsAt: at, timeZone: zone });
+  return visitor ? (
+    <span className="stride-skates__elsewhere">
+      {zoneLabel(zone, calendarDay(at, zone))}{" "}
+      <span className="calendar-visitor">{visitor}</span>
+    </span>
+  ) : null;
 }

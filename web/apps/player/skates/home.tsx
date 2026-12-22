@@ -33,7 +33,9 @@ import {
 import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { firstSlot, nextOpening, sessionName, useSkates } from "./context";
+import { Elsewhere } from "./deck-parts";
 import { Laps } from "./laps";
+import { requestable } from "./request";
 
 function LogSkate() {
   const { log, open } = useSkates();
@@ -66,8 +68,9 @@ function FindIce() {
   );
 }
 function RequestHollow() {
-  const { data, go } = useSkates();
-  if (!data.hollows.some(({ available }) => !available)) return null;
+  const skates = useSkates();
+  const { go } = skates;
+  if (!requestable(skates).length) return null;
   return (
     <Action sign={<Inbox aria-hidden />} onClick={() => go({ is: "request" })}>
       Request hollow
@@ -101,6 +104,7 @@ function Ticket({ slot }: { slot: SharpeningReservation }) {
           {dayNumber(slot.at ?? slot.startsAt, zone)},{" "}
           {hollowWords(slot.hollow)}
         </span>
+        {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
       </p>
     </div>
   );

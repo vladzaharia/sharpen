@@ -8,7 +8,8 @@ import { useNeedsSignal } from "../next/signal";
 import { clock, dayNumber, weekday } from "../shared";
 import { hollowWords } from "./blade";
 import { firstSlot, useSkates } from "./context";
-import { Curves, OnSkatesNow, Refused } from "./deck-parts";
+import { Curves, Elsewhere, OnSkatesNow, Refused } from "./deck-parts";
+import { requestable } from "./request";
 import { useReserve } from "./use-reserve";
 
 export function ChangeDeck({
@@ -18,8 +19,8 @@ export function ChangeDeck({
   sessionId: string;
   slot: SharpeningReservation | null;
 }) {
-  const { data, zone, available, onSkates, told, want, setWant, go } =
-    useSkates();
+  const skates = useSkates();
+  const { data, zone, available, onSkates, told, want, setWant, go } = skates;
   const { refusal, setRefusal } = useSkates();
   const noSignal = useNeedsSignal(
     slot ? "Changing a slot needs a signal" : "Reserving needs a signal",
@@ -74,6 +75,9 @@ export function ChangeDeck({
           {weekday(at ?? starts, zone)} {dayNumber(at ?? starts, zone)}
           {at && (!slot || want === slot.hollowId) && `, ${clock(at, zone)}`}
         </span>
+        {at && (!slot || want === slot.hollowId) && (
+          <Elsewhere at={at} zone={zone} />
+        )}
         {current && !same && (
           <small>Changes go last, {passesPerBlade(HOLLOW_CHANGE_PASSES)}</small>
         )}
@@ -93,7 +97,7 @@ export function ChangeDeck({
         {!slot && at ? ` at ${clock(at, zone)}` : ""}
       </Button>
       <Actions>
-        {data.hollows.some((hollow) => !hollow.available) && (
+        {requestable(skates).length > 0 && (
           <Action
             sign={<Inbox aria-hidden />}
             disabled={busy}
