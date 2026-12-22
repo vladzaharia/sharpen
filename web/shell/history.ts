@@ -52,6 +52,9 @@ export type Browser = {
   /** Whether the browser drew the running `popstate` itself. */
   drawn(): boolean;
   now(): number;
+  /** Runs `then` now, or once it is clear that the page stays: a step back would call off a
+   * reload or a link out of the app that has begun. */
+  whenHere(then: () => void): void;
   /** The entry shown was written by somebody else, as a plain `#main` link does. */
   stateless(): boolean;
   /** Writes the state of the entry shown, and nothing else. */
@@ -318,7 +321,9 @@ export function shellHistory(
     planned = true;
     queueMicrotask(() => {
       planned = false;
-      if (!going && !arriving) compare();
+      browser.whenHere(() => {
+        if (!going && !arriving) compare();
+      });
     });
   }
 
@@ -577,12 +582,29 @@ export function browserHistory(): ShellHistory {
   window.addEventListener("popstate", (event) => {
     drawn = event.hasUAVisualTransition === true;
   });
+  let leaving = false;
+  const held: (() => void)[] = [];
+  const stay = () => {
+    leaving = false;
+    for (const then of held.splice(0)) then();
+  };
+  window.addEventListener("beforeunload", () => {
+    leaving = true;
+  });
+  window.addEventListener("pageshow", stay);
+  // A download, or "Stay" in the browser's question: the person goes on here.
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, () => leaving && stay(), true);
   return shellHistory(createBrowserHistory(), {
     ...("navigation" in window
       ? { go: goExactly, exact: true }
       : { go: (delta) => window.history.go(delta), exact: false }),
     drawn: () => drawn,
     now: () => performance.now(),
+    whenHere(then) {
+      if (leaving) held.push(then);
+      else then();
+    },
     stateless: () => !window.history.state?.__TSR_key,
     stamp: (state) => window.history.replaceState(state, ""),
     wait(ms, then) {

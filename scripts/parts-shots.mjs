@@ -52,7 +52,8 @@ function layoutProblems(touch) {
   for (const node of document.querySelectorAll(
     "main :is(a[href], button, input, select, textarea, summary, [role=button], [role=slider], [tabindex='0'])",
   )) {
-    if (node.closest("p") || !node.checkVisibility()) continue;
+    if (node.closest("p, [aria-hidden=true]") || !node.checkVisibility())
+      continue;
     const { width, height } = (
       node.closest("label") ?? node
     ).getBoundingClientRect();

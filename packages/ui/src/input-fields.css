@@ -34,8 +34,14 @@
     flex: none;
     color: var(--ink);
   }
+  .ui-addon > .button {
+    min-inline-size: var(--control-height);
+  }
   .inline-form > .ui-search {
     flex-basis: 9rem;
+  }
+  .ui-search .ui-input-row {
+    position: relative;
   }
   .ui-search .ui-addon:first-child {
     position: absolute;
@@ -43,7 +49,7 @@
     pointer-events: none;
   }
   .ui-search .ui-input-row > input {
-    padding-inline-start: 38px;
+    padding-inline-start: 40px;
   }
   .ui-search input::-webkit-search-cancel-button,
   .ui-number input::-webkit-inner-spin-button,
@@ -55,6 +61,7 @@
     appearance: textfield;
     text-align: center;
     padding-inline: var(--space-xs);
+    font: 800 1.25rem / 1 var(--heading);
     font-variant-numeric: tabular-nums;
   }
 }
