@@ -112,40 +112,40 @@ async function enter(t, options) {
   await page.goto(staff ? url() : playerUrl(origin));
   if (homeFilm) {
     const available = page.getByRole("switch", { name: "Available to sub" });
+    const replay = page.getByRole("link", {
+      name: "Watch replay",
+      exact: true,
+    });
     try {
-      await page.locator(".player-board > .pending").waitFor();
-      await heading(page, "Coming up");
+      await page.getByRole("main").getByText("Next").first().waitFor();
+      assert.equal(await replay.count(), 0);
       assert.equal(await available.isVisible(), false);
     } finally {
       filmRead.resolve(undefined);
     }
-    await page.locator(".player-board > .pending").waitFor({ state: "hidden" });
+    // With no game waiting, the latest scrimmage leads Next.
+    await replay.waitFor();
+    await page.getByText("Latest scrimmage", { exact: true }).waitFor();
+    await page.getByText("#0 · Light blue").first().waitFor();
     assert.equal(await available.count(), 0);
     const account = await openAccount(page);
     await available.waitFor();
     await page.keyboard.press("Escape");
     await account.waitFor({ state: "hidden" });
-    const film = page.getByRole("link", {
-      name: /Against .+ · #0 · Light blue.*Video score/,
-    });
-    await film.waitFor();
-    await assertTouchLink(film);
-    const drill = page.locator(".player-board__drill");
-    await drill.waitFor();
-    await assertTouchLink(drill);
+    await assertTouchLink(replay);
     const review = page.getByRole("link", { name: "My review", exact: true });
     await assertTouchLink(review);
-    const replay = page.getByRole("link", {
-      name: "Watch replay",
-      exact: true,
-    });
-    await assertTouchLink(replay);
     const reviewUrl = new URL(
       await review.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
     );
     assert.equal(reviewUrl.searchParams.get("game"), `scrimmage-${dates[0]}`);
     await capture(t, "stride-home-film");
-    await film.click();
+    const replayUrl = new URL(
+      await replay.evaluate((a) => /** @type {HTMLAnchorElement} */ (a).href),
+    );
+    assert.equal(replayUrl.searchParams.get("game"), dates[0]);
+    assert.equal(replayUrl.searchParams.get("replay"), "0");
+    await page.getByRole("link", { name: "Scrimmages", exact: true }).click();
     await heading(page, "Shifts");
     assert.equal(
       await page.getByRole("combobox", { name: "Scrimmage date" }).inputValue(),
@@ -709,7 +709,6 @@ async function finalReview(t, traffic) {
   const { page } = t;
   // A new roster position must not hide the game they played as a skater.
   traffic.usual = "goalie";
-  await home(page).click();
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
@@ -1198,11 +1197,13 @@ async function checkTrainingFromHome() {
       scenario: "day",
     });
     await page.goto(playerUrl(origin));
-    const offer = page.getByText("Sharpen before puck drop?", { exact: true });
+    const offer = page.getByText("Sharpen before the game?", { exact: true });
     for (const dismiss of [false, true]) {
       if (dismiss) await home(page).click();
       await offer.waitFor();
       if (dismiss) {
+        // Waiting jobs stand shut below the lead: open the offer to answer it.
+        await offer.click();
         await button(page, "No thanks").click();
         await offer.waitFor({ state: "detached" });
       }
