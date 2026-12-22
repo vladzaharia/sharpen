@@ -498,6 +498,8 @@ export function payload(name, now) {
     case "unscored": {
       const data = payload("final", now);
       data.game.result = null;
+      data.game.myLine = null;
+      data.game.mark = null;
       data.played = null;
       return data;
     }

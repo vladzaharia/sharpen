@@ -11,6 +11,7 @@ import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import { gameQuery, type PlayerMe } from "./api";
 import { iceColors } from "./game/card-parts";
+import { beyond } from "./game/final";
 import { clothOf } from "./game/flow";
 import flow from "./game/flow.css?url";
 import { type GoalStep, goalSteps } from "./game/goals";
@@ -34,7 +35,9 @@ export function useSteps(game: SeasonGame | undefined): GoalStep[] {
   const score = data && scoreOf(data.game);
   if (!score || !data.played) return [];
   const steps = goalSteps(data.played);
-  return isWhole(steps, score, !!data.game.result?.decidedIn) ? steps : [];
+  return isWhole(steps, score, !!beyond(data.game.result?.decidedIn))
+    ? steps
+    : [];
 }
 
 /** The game I am proud of: its goals on the ice, or a plain row. */
