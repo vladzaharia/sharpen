@@ -16,6 +16,7 @@
   }
   .calendar-schedule__head-days {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
   }
@@ -120,6 +121,13 @@
   }
 
   /* A day: the date, who, and when. */
+  /* With large text the name goes under the date, not past the edge. */
+  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__line {
+    flex-wrap: wrap;
+  }
+  .calendar-schedule__days .ui-strip[data-form="shut"] .ui-strip__words {
+    min-inline-size: min-content;
+  }
   .calendar-schedule__day {
     display: flex;
     align-items: center;
@@ -532,7 +540,7 @@
     inline-size: 9px;
     block-size: 5px;
     background: var(--block, currentColor);
-    box-shadow: 0 0 0 1.5px var(--ground);
+    outline: 1.5px solid var(--ground);
     transform: skewX(var(--slant));
   }
   .calendar-schedule__month[data-small] {
