@@ -1,4 +1,9 @@
-import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryKey,
+  skipToken,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useLayoutEffect } from "react";
 import { clearToasts, toast } from "../../packages/ui/src";
 import type { GameAnnouncement } from "../../src/team/announcements";
@@ -31,6 +36,7 @@ export function useDismissed(reader: Reader, gameId: string) {
   return (
     useQuery<AnnouncementVersion[]>({
       queryKey: dismissedKey(reader, gameId),
+      queryFn: skipToken,
       enabled: false,
       gcTime: Infinity,
     }).data ?? NONE

@@ -276,16 +276,19 @@ export function Shell({
               back={
                 noBack
                   ? undefined
-                  : (own.step ??
+                  : (own.step?.press ??
                     (() =>
                       router.history.canGoBack()
                         ? router.history.back()
                         : void router.navigate(placeAt(router, bar.next))))
               }
+              backDisabled={own.step?.disabled}
+              own={!!own.step}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}
               calm={calm}
+              aside={side}
               view={
                 open && side
                   ? calm
@@ -303,6 +306,7 @@ export function Shell({
             {!side && stripAt("head")}
             <div
               className="shell-shell__places"
+              data-night={side ? "" : undefined}
               onClickCapture={(event) => {
                 const link =
                   event.target instanceof Element &&
