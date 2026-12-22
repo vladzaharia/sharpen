@@ -13,7 +13,7 @@ import { napkinPreview } from "../../src/napkin-preview.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
-import { buildHome } from "./ice/build.mjs";
+import { buildHome } from "./home/build.mjs";
 import { renderModule } from "./ice/compile.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
@@ -29,10 +29,8 @@ const metadata =
     )
     .replaceAll(
       "{{share-alt}}",
-      "Sharpen asks “Who’s skating Thursday?” beside Lu’s number 27 hockey jersey.",
-    )
-    .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]) +
-  productHead("launcher");
+      "Sharpen asks “Who’s skating Thursday?” under a row of hockey sweaters. One is still an empty outline.",
+    ) + productHead("launcher");
 const stage = (name, players = "") =>
   readFileSync(join(DIR, "rinkside", `${name}.html`), "utf8")
     .trim()
@@ -266,7 +264,7 @@ for (const name of ["bot", "emojis", "terms", "privacy"]) {
   const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
   writeGenerated(`${name}.html`, supportPage(name, article));
 }
-const { page: current, asset } = await buildHome(stage, source, metadata);
+const { page: current, asset } = await buildHome(source, metadata);
 for (const [name, page] of [
   ["site", current],
   ["napkin-review", napkinPreview(legacy, napkinParts)],
@@ -274,8 +272,9 @@ for (const [name, page] of [
   ["motion-review", reviewPage()],
   ["game-sheet", sheetPage()],
 ]) {
-  const kb = Buffer.byteLength(page) / 1024;
-  if (kb > 320) throw new Error(`${name} over 320 KB: ${kb.toFixed(1)}`);
+  const script = name === "site" ? asset.bytes : 0;
+  const kb = (Buffer.byteLength(page) + script) / 1024;
+  if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(
     `${name}-csp.json`,
