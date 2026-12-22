@@ -29,13 +29,13 @@ export async function setGoalie(page, on) {
 
 /** @param {import("playwright").Page} page @param {string} destination */
 export async function visitHone(page, destination) {
-  // In the side Training is a group of places; on a phone they stand in Everything.
+  // In the side training is a folded group, headed Hone+ where the team has it;
+  // on a phone its places stand in Everything.
   const link = page.getByRole("link", { name: destination, exact: true });
   const places = page.getByRole("navigation", { name: "Places" });
   const everything = places.getByRole("button", { name: "Everything" });
   const training = places.getByRole("button", {
-    name: "Training",
-    exact: true,
+    name: /^(Training|(Hone\+ )*Hone\+)/,
     expanded: false,
   });
   await link.first().or(everything).or(training).first().waitFor();
