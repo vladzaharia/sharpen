@@ -4,8 +4,19 @@ import { shiftDetail, shiftWindow } from "./game-log";
 import { Spans } from "./ice-map";
 import type { Desk } from "./use-desk";
 
+export type ShiftDesk = Pick<
+  Desk,
+  | "log"
+  | "groups"
+  | "shift"
+  | "chooseShift"
+  | "running"
+  | "sequenceKey"
+  | "setQueue"
+>;
+
 /** One shift, the ones beside it, and all of them after each other. */
-export function ShiftBar({ desk }: { desk: Desk }) {
+export function ShiftBar({ desk }: { desk: ShiftDesk }) {
   const { shift, chooseShift, running, sequenceKey, setQueue } = desk;
   const count = desk.log.shifts.length;
   if (!count) return null;
@@ -74,20 +85,25 @@ export function ShiftRows({ desk }: { desk: Desk }) {
     };
   });
   if (!rows.length) return null;
-  const estimates = groups.find((g) => g.id === "shifts")?.estimated;
   return (
     <section aria-label="Shifts">
       <h3 className="hone-room__panel-head">
         Shifts <span>{rows.length}</span>
       </h3>
       <Spans label="Shifts" rows={rows} />
-      {!!estimates && (
-        <p className="hone-room__meta">
-          {estimates === 1
-            ? "1 estimated start or end"
-            : `${estimates} estimated starts or ends`}
-        </p>
-      )}
+      <Estimates groups={groups} />
     </section>
+  );
+}
+
+export function Estimates({ groups }: Pick<Desk, "groups">) {
+  const count = groups.find((g) => g.id === "shifts")?.estimated;
+  if (!count) return null;
+  return (
+    <p className="hone-room__meta">
+      {count === 1
+        ? "1 estimated start or end"
+        : `${count} estimated starts or ends`}
+    </p>
   );
 }

@@ -295,31 +295,50 @@ export function Spans({
   const longest = Math.max(1, ...rows.map((row) => row.end - row.start));
   return (
     <ul className="hone-rink__spans" aria-label={label}>
-      {rows.map(({ key, start, end, detail, current, press }) => (
+      {rows.map(({ key, start, end, ...row }) => (
         <li key={key}>
-          <button
-            type="button"
-            className="hone-rink__span"
-            aria-current={current || undefined}
-            onClick={press}
-          >
-            <time>{replayClock(start)}</time>
-            <span>
-              <i
-                aria-hidden
-                style={
-                  {
-                    "--w": Math.max(0.04, (end - start) / longest),
-                  } as React.CSSProperties
-                }
-              />
-              {detail && <small>{detail}</small>}
-            </span>
-            <b>{replayClock(end - start)}</b>
-          </button>
+          <Span start={start} share={(end - start) / longest} {...row}>
+            {replayClock(end - start)}
+          </Span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A stretch of the film: when, its length beside the longest, and how long. */
+export function Span({
+  start,
+  share,
+  detail,
+  current,
+  press,
+  children,
+}: {
+  start: number;
+  share: number;
+  detail?: string;
+  current?: boolean;
+  press(): void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="hone-rink__span"
+      aria-current={current || undefined}
+      onClick={press}
+    >
+      <time>{replayClock(start)}</time>
+      <span>
+        <i
+          aria-hidden
+          style={{ "--w": Math.max(0.04, share) } as React.CSSProperties}
+        />
+        {detail && <small>{detail}</small>}
+      </span>
+      <b>{children}</b>
+    </button>
   );
 }
 

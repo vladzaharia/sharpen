@@ -12,7 +12,6 @@
   .rp-layout,
   .rp-stage,
   .rp-stack,
-  .rp-log,
   .panel.rp-study,
   .rp-console {
     display: grid;
@@ -618,53 +617,6 @@
       grid-row: 3;
     }
   }
-  .rp-event-marks,
-  .rp-possession {
-    position: absolute;
-    inset-inline: 8px;
-    pointer-events: none;
-    inset-block-end: calc(50% + 0.52rem);
-    block-size: 0.45rem;
-  }
-  .rp-event-marks i {
-    position: absolute;
-    inline-size: 3px;
-    block-size: 100%;
-    background: var(--muted);
-    border-radius: 2px;
-  }
-  .rp-event-marks [data-kind="highlight"],
-  .rp-event-marks [data-kind="goal"] {
-    inline-size: 0.44rem;
-    border-radius: 50%;
-    background: var(--accent);
-    transform: translateX(-50%);
-  }
-  .rp-event-marks [data-kind="goal"] {
-    border-radius: 1px;
-    transform: translateX(-50%) rotate(45deg);
-  }
-  .rp-event-marks [data-kind="shift"] {
-    background: currentColor;
-  }
-  .rp-possession {
-    inset-block-end: auto;
-    inset-block-start: calc(50% + 0.93rem);
-    block-size: 3px;
-  }
-  .rp-possession i {
-    position: absolute;
-    min-inline-size: 2px;
-    height: 100%;
-    background: var(--muted);
-  }
-  .rp-possession [data-state="ours"],
-  .rp-possession [data-state="player"] {
-    background: var(--accent);
-  }
-  .rp-possession [data-state="player"] {
-    height: 5px;
-  }
   .rp-live-control {
     justify-content: space-between;
     border-top: 1px solid var(--line);
@@ -705,7 +657,6 @@
     flex: 1 1 auto;
   }
   .rp-map .rp-line,
-  .rp-log-header,
   .rp-scale {
     justify-content: space-between;
   }
@@ -743,14 +694,10 @@
   .rp-coach {
     transform: rotate(45deg);
   }
-  .rp-map select,
-  .rp-log-header select {
+  .rp-map select {
     min-inline-size: 0;
     max-inline-size: 100%;
     inline-size: auto;
-  }
-  .rp-log-header select:first-child:not(:only-child) {
-    flex: 1 1 9rem;
   }
   .rp-sheet {
     padding: 0;
@@ -798,9 +745,6 @@
     font-weight: var(--weight-strong);
   }
   @container ice-view (max-width: 20rem) {
-    .rp-log-header:has(select + select) select {
-      flex: 1 1 100%;
-    }
     .rp-map .rp-line:has(select) select {
       flex-grow: 1;
     }
@@ -814,12 +758,6 @@
   .rp-time {
     color: var(--accent);
     font-weight: var(--weight-strong);
-  }
-  .rp-log .rp-time {
-    display: inline-block;
-    text-align: end;
-    min-inline-size: 5ch;
-    white-space: nowrap;
   }
   .rp-stack > h2 {
     display: flex;

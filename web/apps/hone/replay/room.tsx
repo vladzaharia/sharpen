@@ -19,6 +19,9 @@ import anglesStyles from "./angles.css?url";
 import type { AnswerSide } from "./answer-paint";
 import { useAsked } from "./asked";
 import { ClipsList } from "./clips-list";
+import { marked } from "./event-filter";
+import { EventsPanel } from "./events";
+import eventsStyles from "./events.css?url";
 import { GameLine } from "./game-line";
 import gameLineStyles from "./game-line.css?url";
 import { atEvent, controlLabels } from "./game-log";
@@ -31,7 +34,6 @@ import keysStyles from "./keys.css?url";
 import { Knobs } from "./knobs";
 import knobsStyles from "./knobs.css?url";
 import { Overview } from "./overview";
-import { Chapters } from "./plays";
 import { frozenAt, Question } from "./question";
 import questionStyles from "./question.css?url";
 import legacy from "./replay.css?url";
@@ -78,6 +80,7 @@ const sheets = [
   knobsStyles,
   questionStyles,
   rinkStyles,
+  eventsStyles,
 ];
 
 type View =
@@ -606,27 +609,7 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
       )}
       {way === "events" && (
         <section aria-label="Events">
-          <Chapters
-            groups={desk.groups}
-            log={log}
-            scope={desk.scope}
-            filter={desk.eventFilter}
-            onFilterChange={desk.setEventFilter}
-            select={desk.pick}
-            current={desk.current}
-            observations={desk.showPlayer ? desk.observations : undefined}
-            shirt={desk.showPlayer ? desk.shirt : undefined}
-            shift={desk.shift}
-            shiftNumber={desk.skater?.number}
-            watchAll={
-              desk.sequenceKey ? () => desk.chooseShift(0, true) : undefined
-            }
-            stopAfter={
-              desk.running ? () => desk.setQueue(undefined) : undefined
-            }
-            choose={desk.chooseShift}
-            watch={desk.watch}
-          />
+          <EventsPanel desk={desk} />
         </section>
       )}
       {(desk.clip ||
@@ -691,7 +674,13 @@ export function Room({ desk, heading }: { desk: Desk; heading?: Heading }) {
             strip={(strip.end - strip.start) / (index.seconds || 1)}
             cuts={net?.cuts}
             sightings={desk.times}
-            of={desk.times?.length ? "sight" : undefined}
+            of={
+              desk.times?.length
+                ? "sight"
+                : way === "events"
+                  ? marked(desk.eventFilter)
+                  : undefined
+            }
             seek={desk.leave}
             hold={desk.hold}
             skip={skip}

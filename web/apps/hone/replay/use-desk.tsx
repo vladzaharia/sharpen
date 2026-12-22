@@ -20,6 +20,7 @@ import { playExclusively } from "../lesson/playback";
 import type { ReadReplay } from "./access";
 import { sameExposure } from "./clock";
 import { Deck, type DeckState } from "./deck";
+import { nextMoment, readFilter, reviewEvents } from "./event-filter";
 import {
   activeControl,
   gameLog,
@@ -32,7 +33,7 @@ import {
 } from "./game-log";
 import { jerseyFrames, personalJersey } from "./jersey-frames";
 import { useNetView } from "./net-view";
-import { nextMoment, reviewEvents, type Study } from "./plays";
+import type { Study } from "./plays";
 import { closestSample } from "./route-data";
 import { useMotion } from "./route-load";
 import { reviewedRoute } from "./route-open";
@@ -398,9 +399,10 @@ export function useDesk({
         : undefined,
     [moment, log, eventFilter, scope, showPlayer, observations, shirt],
   );
-  const during = eventFilter === "ice" && canUseShifts(log, scope, studying);
+  const { view: whose } = readFilter(eventFilter);
+  const during = whose === "ice" && canUseShifts(log, scope, studying);
   const inView =
-    eventFilter === "visible" &&
+    whose === "visible" &&
     !studying &&
     showPlayer &&
     shirt !== undefined &&
