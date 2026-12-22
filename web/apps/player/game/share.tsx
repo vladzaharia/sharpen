@@ -276,7 +276,7 @@ function Picker({
           aria-pressed={kind === chosen}
           onClick={() => onChoose(kind)}
         >
-          <span>{children(kind)}</span>
+          <span data-paint="steel">{children(kind)}</span>
           <b>{name}</b>
         </button>
       ))}

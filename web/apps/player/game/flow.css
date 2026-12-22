@@ -4,15 +4,15 @@
     --step: calc(30 * var(--unit));
     --lift: calc(100cqi * var(--tan));
     --deep: calc(min(var(--below-line), 1) * 22 * var(--unit));
-    --focus: var(--rink-blue, #1c50a8);
+    --focus: var(--rink-blue);
     position: relative;
     z-index: 1;
     /* The ice shows a thin dark line under the board. */
     margin: calc(100cqi * var(--tan) * -1 + 5px) calc(var(--gutter, 16px) * -1)
       0;
     padding-block: var(--lift);
-    background: #f3f7f8;
-    color: #04182e;
+    background: var(--ice-face);
+    color: var(--ice-ink);
     clip-path: polygon(
       0 var(--lift),
       100% 0,
@@ -43,7 +43,7 @@
     overflow: visible;
   }
   .stride-flow__lead {
-    fill: #7fd6f7;
+    fill: var(--ice-lead);
   }
   .stride-flow__edge {
     fill: none;
@@ -56,14 +56,14 @@
     top: calc(var(--top) + (var(--steps) - var(--below-line)) * var(--step));
     height: calc(3 * var(--unit));
     margin-top: calc(-1.5 * var(--unit));
-    background: #cf1f32;
+    background: var(--rink-red);
   }
   .stride-flow__period {
     position: absolute;
     inset-block: calc(var(--lift) * -1);
     left: calc(var(--x) * 1%);
     padding: calc(var(--lift) + 10 * var(--unit)) 0 0 calc(16 * var(--unit));
-    color: #1c50a8;
+    color: var(--rink-blue);
     font: 850 calc(20 * var(--unit)) / 1 var(--heading);
     font-stretch: 78%;
   }
@@ -191,8 +191,8 @@
     --plate: 34px;
   }
   .stride-flow__teller p {
-    --plate-face: #2f363c;
-    --plate-ink: #fff;
+    --plate-face: var(--paint);
+    --plate-ink: var(--paint-ink);
   }
   .stride-flow__teller p[data-mine] {
     --plate-face: var(--accent);
@@ -219,6 +219,8 @@
     opacity: 0.7;
   }
   .stride-flow__do {
+    /* Painted steel in both themes; the ring stays the page's. */
+    --focus: var(--accent);
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 8px;
@@ -227,9 +229,10 @@
     min-height: 60px;
   }
   .stride-flow__do > .button:not(.button--primary) {
-    --button: #20272b;
+    --button: var(--paint);
+    --button-ink: var(--paint-ink);
     --button-line: transparent;
-    --button-hover: #2f363c;
+    --button-hover: var(--paint-off);
   }
   .stride-flow__do > .button--primary {
     --button: var(--accent);

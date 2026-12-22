@@ -7,9 +7,9 @@ import { teamTextError } from "../../src/core/team-text";
 import { deviceKey } from "../../src/mobile/model";
 import { appHref, profileQuery } from "../client";
 import { Styles } from "../shell/styles";
+import styles from "../shell/team-text.css?url";
 import { ConfirmDialog, clearToasts, toast } from "../ui";
 import { ExternalLink, useWorkspace } from "../workspace";
-import styles from "./team-text.css?url";
 
 type Prompt = { key: string; finish: (accepted: boolean) => void };
 
@@ -79,7 +79,7 @@ export function useTeamText() {
       onClose={() => close(false)}
     >
       <Styles href={styles} />
-      <ExternalLink className="terms-link" href={appHref("/terms")}>
+      <ExternalLink className="shell-team-text__terms" href={appHref("/terms")}>
         Read terms of use
         <OpensOutside aria-hidden />
       </ExternalLink>
