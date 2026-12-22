@@ -291,7 +291,12 @@ export default async function ({ browser, origin, output }) {
   });
   await venue.focus();
   await page.keyboard.press("Enter");
-  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await page
+    .locator(
+      '.rinks-guide__plan .rinks-plan__view:not([data-old]) :is([data-pin="r2"][data-lit], [data-pin="r2"][aria-pressed="true"])',
+    )
+    .first()
+    .waitFor();
   assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {
     ...Object.fromEntries(new URL(teamList).searchParams),
     origin: "games",
@@ -397,7 +402,8 @@ export default async function ({ browser, origin, output }) {
   // Me and Team are on the season page; a row of All games opens the game.
   const all = new URL(page.url());
   for (const view of ["Me", "Team"]) {
-    await show(page, view);
+    // The season page takes over, so the tab is pressed, not checked.
+    await segments(page).getByRole("radio", { name: view }).click();
     await page.waitForURL(/\/apps\/player\/profile/);
     await page.goBack();
     await segments(page).waitFor();
