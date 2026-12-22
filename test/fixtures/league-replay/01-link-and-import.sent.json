@@ -124,7 +124,7 @@
           "page": "roster",
           "accept": "html",
           "ttlMs": 86400000,
-          "maxBytes": 1000000,
+          "maxBytes": 500000,
           "cls": 3
         },
         "cls": 3,
