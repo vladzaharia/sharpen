@@ -720,7 +720,7 @@ export function createOffline(dependencies: Dependencies) {
     await client?.refetchQueries({
       type: "active",
       predicate: (query) =>
-        query.options.persister !== undefined &&
+        (query.options.persister !== undefined || !!query.meta?.signal) &&
         (!stale || behind.has(query) || query.state.status === "error"),
     });
     return signal.heard() > before;
@@ -764,6 +764,14 @@ export function createOffline(dependencies: Dependencies) {
               query.setState({ status: "error", error: failure });
           } else if (status === "error" && error) failures.set(query, error);
           else failures.delete(query);
+          if (query.meta?.signal) {
+            const { action } = event;
+            if (action.type === "error" && judge(action.error) === "silent")
+              lost();
+            else if (action.type === "error") signal.answered();
+            else if (action.type === "success" && !action.manual)
+              signal.answered();
+          }
         }
         if (type === "removed") behind.delete(query);
         // The page moved on from the read that would have said who it is.

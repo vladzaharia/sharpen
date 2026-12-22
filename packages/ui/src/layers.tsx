@@ -523,11 +523,12 @@ export function ConfirmDialog({
 }: {
   title: string;
   children?: ReactNode;
-  confirm: string;
+  /** Left out where there is nothing to do but to close. */
+  confirm?: string;
   cancel?: string;
   tone?: "primary" | "danger";
   paint?: Paint;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   onClose: () => void;
   busy?: boolean;
   /** The action cannot run yet; it keeps its label. */
@@ -548,13 +549,15 @@ export function ConfirmDialog({
           <Button ref={safe} onClick={onClose} disabled={busy}>
             {cancel}
           </Button>
-          <Button
-            variant={tone}
-            onClick={onConfirm}
-            disabled={busy || disabled}
-          >
-            {confirm}
-          </Button>
+          {confirm && (
+            <Button
+              variant={tone}
+              onClick={onConfirm}
+              disabled={busy || disabled}
+            >
+              {confirm}
+            </Button>
+          )}
         </>
       }
     >

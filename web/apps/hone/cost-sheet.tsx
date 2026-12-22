@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, CircleAlert, Coins, Wallet } from "lucide-react";
+import { ArrowRight, CircleAlert, Wallet } from "lucide-react";
 import {
   type ReactNode,
   Suspense,
@@ -7,14 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  Button,
-  ConfirmDialog,
-  Cost,
-  Crest,
-  Notice,
-  Roll,
-} from "../../../packages/ui/src";
+import { ConfirmDialog, Cost, Crest, Roll } from "../../../packages/ui/src";
 import {
   type CreditStatement,
   creditRate,
@@ -22,7 +15,6 @@ import {
 } from "../../../src/credits/catalog";
 import { clubCrest } from "../../brand";
 import { get, workspaceKey } from "../../client";
-import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { plural } from "../../team/format";
 import { todayQuery } from "../gameday/data";
@@ -80,16 +72,15 @@ export type CostSheetProps = {
   /** Left out while it is loading, and where this person may not know it. */
   account?: Account;
   action: string;
-  /** `confirm`: one thing on the paper you sign. `desk`: the end of a longer
-   * task, and one itself: a pane from 1100 px. */
-  form?: "confirm" | "desk";
-  /** Of `confirm`: a picture over the full width. */
+  /** A picture over the full width. */
   film?: ReactNode;
   /** One line for each part, where there are several. */
   children?: ReactNode;
   busy?: boolean;
   /** Why it cannot be done any more. Nothing is spent, and this sheet cannot spend. */
   refusal?: string;
+  /** Without a signal nothing can be spent. */
+  offline?: boolean;
   /** Goes to the credits when there are too few. */
   credits?: () => void;
   onConfirm: () => unknown;
@@ -125,7 +116,7 @@ function useOnce(run: () => unknown) {
 }
 
 /** What it costs, what is left after it, one button. */
-export function CostSheet({ form = "confirm", ...props }: CostSheetProps) {
+export function CostSheet(props: CostSheetProps) {
   const { cost, account, refusal, onConfirm } = props;
   const { running, press } = useOnce(onConfirm);
   const short = account && account.left < cost ? cost - account.left : 0;
@@ -134,7 +125,7 @@ export function CostSheet({ form = "confirm", ...props }: CostSheetProps) {
     busy: props.busy || running,
     short,
     onConfirm: () => {
-      if (!short && !refusal && !props.busy) press();
+      if (!short && !refusal && !props.busy && !props.offline) press();
     },
   };
   // Its styles hold back the sheet alone. Without this the screen under it is
@@ -142,12 +133,12 @@ export function CostSheet({ form = "confirm", ...props }: CostSheetProps) {
   return (
     <Suspense fallback={null}>
       <Styles href={styles} />
-      {form === "desk" ? <Desk {...at} /> : <Fare {...at} />}
+      <Fare {...at} />
     </Suspense>
   );
 }
 
-type Shown = Omit<CostSheetProps, "form"> & { short: number };
+type Shown = CostSheetProps & { short: number };
 
 function Left({
   account,
@@ -186,16 +177,18 @@ function Payers({ payer, club }: Pick<Shown, "payer" | "club">) {
 }
 
 function Fare(props: Shown) {
-  const { title, fact, cost, short, account, film, refusal } = props;
+  const { title, fact, cost, short, account, film, refusal, offline } = props;
+  // Too few: the second button is the way to more of them.
+  const more = short > 0 && !refusal ? props.credits : undefined;
   return (
     <ConfirmDialog
       title={title}
       paint={short ? "trouble" : "snow"}
       cancel={short || refusal ? "Close" : "Cancel"}
-      confirm={props.action}
+      confirm={more ? "Credits" : props.action}
       busy={props.busy}
-      disabled={short > 0 || !!refusal}
-      onConfirm={props.onConfirm}
+      disabled={offline || (!more && (short > 0 || !!refusal))}
+      onConfirm={more ?? props.onConfirm}
       onClose={props.onClose}
     >
       <div className="hone-cost-sheet" data-short={short > 0 || undefined}>
@@ -242,80 +235,6 @@ function Fare(props: Shown) {
         )}
       </div>
     </ConfirmDialog>
-  );
-}
-
-/** No still to show here: the price is the big thing under the head. */
-function Desk(props: Shown) {
-  const { title, fact, cost, short, account, refusal, busy } = props;
-  return (
-    <Task
-      title={title}
-      fact={fact}
-      paint={short ? "trouble" : "snow"}
-      busy={busy}
-      onClose={props.onClose}
-      footer={
-        <div className="hone-cost-sheet__desk-buttons">
-          <Button size="big" onClick={props.onClose} disabled={busy}>
-            {refusal ? "Close" : "Cancel"}
-          </Button>
-          {short > 0 && props.credits ? (
-            <Button size="big" variant="primary" onClick={props.credits}>
-              <Coins aria-hidden="true" />
-              Credits
-            </Button>
-          ) : (
-            <Button
-              size="big"
-              variant="primary"
-              disabled={busy || short > 0 || !!refusal}
-              onClick={props.onConfirm}
-            >
-              {props.action}
-            </Button>
-          )}
-        </div>
-      }
-    >
-      <div
-        className="hone-cost-sheet hone-cost-sheet--desk"
-        data-short={short > 0 || undefined}
-      >
-        <div className="hone-cost-sheet__row">
-          <span className="hone-cost-sheet__cost">
-            <Roll value={cost} />
-            <small> {cost === 1 ? "credit" : "credits"}</small>
-          </span>
-          <span className="hone-cost-sheet__then">
-            <span>
-              {props.payer === "team" && props.club ? (
-                <Crest team={props.club} size={32} decorative />
-              ) : props.payer === "player" ? (
-                <Wallet aria-hidden="true" />
-              ) : null}
-              {account ? (
-                <span>
-                  <Left {...props} />
-                </span>
-              ) : (
-                props.payer === "team" && (
-                  <span>{props.club?.name ?? "Team credits"}</span>
-                )
-              )}
-            </span>
-            {short > 0 && (
-              <small role="alert">
-                <CircleAlert aria-hidden="true" />
-                {plural(short, "credit")} short
-              </small>
-            )}
-          </span>
-        </div>
-        {props.children}
-        {refusal && <Notice tone="error">{refusal}</Notice>}
-      </div>
-    </Task>
   );
 }
 

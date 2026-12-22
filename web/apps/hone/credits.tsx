@@ -59,6 +59,7 @@ import type { IceSession } from "../../../src/team/coaching/ice-api";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
 import { clubCrest } from "../../brand";
 import { ApiError, get, workspaceKey } from "../../client";
+import { useSignal } from "../../offline/signal";
 import { useLayer } from "../../shell/layers";
 import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
@@ -133,6 +134,9 @@ function statementQuery({ guild, surface, personId, team }: Scope, m?: string) {
     gcTime: 0,
     refetchOnMount: "always" as const,
     refetchOnWindowFocus: "always" as const,
+    // Asked even when the browser thinks it is offline: the failure tells.
+    networkMode: "always" as const,
+    meta: { signal: true as const },
   };
 }
 
@@ -556,6 +560,7 @@ function Takes({
   const film = useCurrentFilmAccess(team, staff);
   const client = useQueryClient();
   const at = { guild, team, staff };
+  const { on } = useSignal();
   const [review, show] = useState<Review>();
   const [short, tooFew] = useState<IceSession>();
   const request = useMutation(iceAction(at));
@@ -567,7 +572,7 @@ function Takes({
   const [asked, ask] = useState<string>();
 
   async function check(event: IceSession) {
-    if (locked.current) return;
+    if (locked.current || !on) return;
     if (balance.available < features[kindOf(event)].credits) {
       tooFew(event);
       return;
@@ -665,6 +670,7 @@ function Takes({
                     aria-label={`Analyze ${name}, ${day}, ${credits} credits`}
                     // Not `disabled`: that drops the focus the confirmation hands back.
                     aria-disabled={!!asked || undefined}
+                    disabled={!on}
                     onClick={() => void check(event)}
                   >
                     <b>{credits}</b>
@@ -690,6 +696,7 @@ function Takes({
           account={staff || payer === "player" ? accountOf(balance) : undefined}
           action="Analyze"
           busy={busy}
+          offline={!on}
           refusal={
             review && !approval(review, current)
               ? "Session changed. Open it again."
@@ -760,6 +767,7 @@ function Month({
   heading: "h2" | "h3";
 }) {
   const { months, balance } = statement;
+  const { on } = useSignal();
   const [chosen, choose] = useState(balance.month);
   const all = months.includes(balance.month)
     ? months
@@ -797,7 +805,7 @@ function Month({
         <Button
           ref={older}
           aria-label="Month before"
-          disabled={at >= all.length - 1}
+          disabled={!on || at >= all.length - 1}
           onClick={() => turn(at + 1)}
         >
           <ChevronLeft aria-hidden="true" />
@@ -809,7 +817,7 @@ function Month({
         <Button
           ref={newer}
           aria-label="Month after"
-          disabled={at === 0}
+          disabled={!on || at === 0}
           onClick={() => turn(at - 1)}
         >
           <ChevronRight aria-hidden="true" />
@@ -817,10 +825,11 @@ function Month({
       </div>
       <LineChange id={month} label={name}>
         <div className="hone-credits__turn">
-          {query.isError ? (
+          {/* With no signal the strip says so: what was read stays. */}
+          {query.isError && on ? (
             <Failure error={query.error} retry={() => void query.refetch()} />
           ) : !first ? (
-            <Pending />
+            on && <Pending />
           ) : entries.length === 0 ? (
             <div className="hone-credits__none">
               <Poster lines={["No activity"]} cap={0.12} />
@@ -843,7 +852,7 @@ function Month({
               {query.hasNextPage && (
                 <Button
                   className="hone-credits__more"
-                  disabled={query.isFetchingNextPage}
+                  disabled={!on || query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
                 >
                   Show more
@@ -865,6 +874,7 @@ export function Credits({
 }: Scope & { teams: CreditTeam[]; select?: (team: string) => void }) {
   const team = teams.find(({ id }) => id === scope.team);
   const query = useStatement(scope);
+  const { on } = useSignal();
   const light = useLight();
   const prices = useLayer("credit-prices");
   const history = useLayer("credit-history");
@@ -964,7 +974,7 @@ export function Credits({
             </header>
           )}
         </div>
-        {query.isError && statement && (
+        {on && query.isError && statement && (
           <p className="hone-credits__lost" role="alert">
             <TriangleAlert aria-hidden="true" />
             <span>Last updated {clock(query.dataUpdatedAt / 1000)}</span>
@@ -1026,6 +1036,7 @@ export function Credits({
                       <li key={other.id}>
                         <button
                           type="button"
+                          disabled={!on}
                           onClick={() => select?.(other.id)}
                         >
                           <Crest team={clubCrest(other)} size={32} decorative />

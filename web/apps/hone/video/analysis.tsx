@@ -1,6 +1,8 @@
-import { ListRow, RowList } from "../../../../packages/ui/src";
-import { Task } from "../../../shell/side";
+import { Suspense } from "react";
+import { ConfirmDialog, ListRow, RowList } from "../../../../packages/ui/src";
+import { Styles } from "../../../shell/styles";
 import { CostSheet, type CostSheetProps } from "../cost-sheet";
+import styles from "../cost-sheet.css?url";
 import { type Analysis, totals } from "./review";
 import { levels } from "./status";
 
@@ -9,12 +11,15 @@ export function ReviewAnalysis({
   busy,
   close,
   run,
+  open,
   ...account
 }: Pick<CostSheetProps, "account" | "club" | "credits"> & {
   analysis: Analysis;
   busy: boolean;
   close: () => void;
   run: () => void;
+  /** Where what was asked for before can be read today. */
+  open?: () => void;
 }) {
   const { sum, active } = totals(review.games);
   const level = active[0]?.level;
@@ -22,20 +27,42 @@ export function ReviewAnalysis({
     const game = review.games[i];
     return game ? [{ id: request.id, title, name, game }] : [];
   });
-  if (!level)
+  if (!level) {
+    const [one] = lines;
     return (
-      <Task title="Already requested" paint="snow" onClose={close} busy={busy}>
-        <RowList label="Games">
-          {lines.map(({ id, title, game }) => (
-            <ListRow key={id} name={title} fact={levels[game.level]} />
-          ))}
-        </RowList>
-      </Task>
+      <Suspense fallback={null}>
+        <Styles href={styles} />
+        <ConfirmDialog
+          title="Already requested"
+          cancel="Close"
+          confirm={open && "Open analysis"}
+          busy={busy}
+          onConfirm={open}
+          onClose={close}
+        >
+          <div className="hone-cost-sheet">
+            {lines.length === 1 && one ? (
+              <>
+                <span className="hone-cost-sheet__fact">{one.title}</span>
+                <span className="hone-cost-sheet__when">
+                  {levels[one.game.level]}
+                </span>
+              </>
+            ) : (
+              <RowList label="Games" cells={{ fact: true }}>
+                {lines.map(({ id, title, game }) => (
+                  <ListRow key={id} name={title} fact={levels[game.level]} />
+                ))}
+              </RowList>
+            )}
+          </div>
+        </ConfirmDialog>
+      </Suspense>
     );
+  }
   const own = level === "own";
   return (
     <CostSheet
-      form="desk"
       title={own ? "Start analysis?" : "Start scouting?"}
       fact={lines.length === 1 ? lines[0]?.name : levels[level]}
       cost={sum("credits")}
@@ -47,7 +74,7 @@ export function ReviewAnalysis({
       {...account}
     >
       {lines.length > 1 && (
-        <RowList label="Games">
+        <RowList label="Games" cells={{ fact: true }}>
           {lines.map(({ id, title, game }) => (
             <ListRow
               key={id}

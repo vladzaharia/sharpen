@@ -336,18 +336,26 @@
     --t: var(--raised);
     color: var(--ink);
   }
-  .hone-credits__ticket[aria-disabled] {
+  .hone-credits__ticket:is([aria-disabled], :disabled) {
     --t: var(--raised);
     color: var(--muted);
     cursor: default;
   }
   @media (hover: hover) {
-    .hone-credits__ticket[data-short]:not([aria-disabled]):hover {
+    .hone-credits__ticket[data-short]:not([aria-disabled], :disabled):hover {
       color: var(--on-accent);
     }
-    .hone-credits__ticket:not([aria-disabled]):hover {
+    .hone-credits__ticket:not([aria-disabled], :disabled):hover {
       --t: color-mix(in srgb, var(--accent) 82%, var(--snow));
     }
+  }
+
+  .hone-credits__ticket:disabled:active {
+    scale: none;
+  }
+  .hone-credits__others button:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   /* ---------- What each kind costs ---------- */

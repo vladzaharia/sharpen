@@ -89,36 +89,19 @@
     block-size: 20px;
   }
 
-  /* A pane or sheet with no still: the price is its big thing. */
-  .hone-cost-sheet--desk .hone-cost-sheet__row {
-    padding-block-start: 8px;
+  /* Several games: they scroll in their own part and the buttons stay in view. */
+  .hone-cost-sheet .list-rows {
+    max-block-size: clamp(6rem, 100dvh - 32rem, 18rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
-  .hone-cost-sheet--desk .hone-cost-sheet__cost > small {
-    margin-inline-start: 8px;
-    font: 800 var(--t-lead) / 1 var(--heading);
-    font-stretch: 82%;
-    letter-spacing: 0;
-  }
-  .hone-cost-sheet--desk .hone-cost-sheet__then .crest {
-    inline-size: 32px;
-    block-size: 32px;
-  }
-  .hone-cost-sheet--desk .hone-cost-sheet__then > small > svg {
-    color: var(--danger);
+  .hone-cost-sheet__when {
+    color: var(--dim);
   }
 
-  .hone-cost-sheet__desk-buttons,
   .hone-cost-sheet__line {
     --accent: var(--hone-accent);
     --on-accent: var(--ground);
-  }
-  .hone-cost-sheet__desk-buttons {
-    --on: var(--accent);
-    --on-ink: var(--on-accent);
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    inline-size: 100%;
   }
   .hone-cost-sheet__line .ui-cost {
     gap: 6px 16px;
