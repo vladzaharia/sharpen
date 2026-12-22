@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { chromium, webkit } from "playwright";
 import { bundleWorker } from "./offline-worker.mjs";
@@ -365,12 +365,16 @@ try {
   } finally {
     await chrome.close();
   }
-  const other = await webkit.launch();
-  try {
-    await safari(other);
-    console.log("offline: safari finished");
-  } finally {
-    await other.close();
+  if (!existsSync(webkit.executablePath())) {
+    console.log("offline: WebKit is not installed; skipped");
+  } else {
+    const other = await webkit.launch();
+    try {
+      await safari(other);
+      console.log("offline: safari finished");
+    } finally {
+      await other.close();
+    }
   }
 } finally {
   server.closeAllConnections();
