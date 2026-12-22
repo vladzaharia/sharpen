@@ -238,9 +238,7 @@ export class Profiles {
         .toArray()
         .some((column) => column.name === "published_at")
     )
-      this.sql.exec(
-        "ALTER TABLE skate_labels ADD COLUMN published_at INTEGER",
-      );
+      this.sql.exec("ALTER TABLE skate_labels ADD COLUMN published_at INTEGER");
   }
 
   initialize() {

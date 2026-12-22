@@ -45,6 +45,6 @@ describe("label limits", () => {
       { code: held, labelId: second },
     ]);
     expect(code).not.toBe(held);
-    expect(await registry.resolveLabel(code!)).toBe(guildId);
+    expect(await registry.resolveLabel(String(code))).toBe(guildId);
   });
 });

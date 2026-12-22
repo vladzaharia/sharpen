@@ -149,12 +149,15 @@ import {
   writeInit,
 } from "./core/onboarding";
 import {
+  ABSENCE_GRACE_MS,
   auditRows,
   cleanSummary,
   DIRECTORY_ACTIONS,
+  departed,
   findServer,
   finishGeneration,
   HEARTBEAT_MS,
+  halted,
   listServers,
   markRemoved,
   openGeneration,
@@ -196,9 +199,11 @@ import {
 } from "./core/slots";
 import {
   freePlace,
+  freeTeamEmojis,
   holdPlace,
   releaseLogo,
   reserveLogo,
+  restoreTeamEmojis,
   TeamLogos,
 } from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
@@ -499,7 +504,11 @@ import {
   linkServers,
   sealLink,
 } from "./team/league/link-secret";
-import { leagueLogoStates, retryLogo } from "./team/league/logos";
+import {
+  coreLogoPorts,
+  leagueLogoStates,
+  retryLogo,
+} from "./team/league/logos";
 import {
   dashboardLink,
   leagueFeatures,
@@ -1036,6 +1045,9 @@ export class Workshop extends DurableObject<Env> {
   async bootstrap(guildId: string, brand?: { name?: unknown; icon?: unknown }) {
     if (!isSnowflake(guildId)) throw new InputError("Choose a Discord server.");
     this.ctx.storage.kv.put("guild-id", guildId);
+    // Only a directory pass carries the listing, so only it says the bot is back.
+    const returned = !!brand && this.ctx.storage.kv.delete("absent-since");
+    if (returned) this.ctx.storage.kv.delete("logos-retry");
     // The name and icon Discord lists for the server, kept for the sign-in screen. A name that may not be shown clears the old one.
     if (brand) {
       const name = cleanServerName(brand.name);
@@ -1054,6 +1066,8 @@ export class Workshop extends DurableObject<Env> {
         completedAt: null,
         error: null,
       });
+    // The rink feed let this server go while it was away.
+    if (returned && !this.suspended()) await this.tellRinks();
     await this.schedule();
   }
 
@@ -1077,9 +1091,68 @@ export class Workshop extends DurableObject<Env> {
         }
       : null;
   }
-  /** The bot is no longer in this server: its name and icon are no longer kept. */
-  forgetServer() {
+  /**
+   * The bot is no longer in this server: its name and icon are no longer kept, and after a grace period its
+   * scheduled work stops. Everything else stays stored.
+   */
+  async forgetServer() {
     this.ctx.storage.kv.delete("server-brand");
+    if (this.ctx.storage.kv.get("absent-since") === undefined)
+      this.ctx.storage.kv.put("absent-since", Date.now());
+    await this.schedule();
+  }
+  /** Gives a departed server's emojis back to the shared application, or makes them again once it returns. */
+  private async moveLogos(away: boolean) {
+    const { kv } = this.ctx.storage;
+    const state = kv.get<"freeing" | "freed">("logos-away");
+    if (away ? state === "freed" : state === undefined) return;
+    if ((kv.get<number>("logos-retry") ?? 0) > Date.now()) return;
+    const core = this.leagueCore();
+    const { env, league } = core;
+    if (!env || !league) return;
+    const teams = this.ctx.storage.sql
+      .exec<{ id: string; name: string }>("SELECT id, name FROM teams")
+      .toArray();
+    const ports = coreLogoPorts({ ...core, league }, Date.now());
+    try {
+      if (away) {
+        kv.put("logos-away", "freeing");
+        if (teams.length)
+          await freeTeamEmojis(
+            env,
+            league.guildId,
+            ports,
+            teams.map((team) => team.id),
+          );
+        kv.put("logos-away", "freed");
+      } else {
+        await restoreTeamEmojis(env, league.guildId, ports, teams);
+        kv.delete("logos-away");
+      }
+      kv.delete("logos-retry");
+    } catch (error) {
+      kv.put("logos-retry", Date.now() + 60 * 60_000);
+      console.error(
+        JSON.stringify({
+          event: "team_logos_move_failed",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+      );
+    }
+  }
+  /** When the alarm must next run because the bot left or came back. */
+  private absenceWake(now: number): number[] {
+    const { kv } = this.ctx.storage;
+    const since = kv.get<number>("absent-since");
+    const away = departed(kv);
+    const logos = kv.get<"freeing" | "freed">("logos-away");
+    const due = away ? logos !== "freed" : logos !== undefined;
+    return [
+      ...(since !== undefined && !away ? [since + ABSENCE_GRACE_MS] : []),
+      ...(due && !(away === false && this.suspended())
+        ? [Math.max(now + 100, kv.get<number>("logos-retry") ?? 0)]
+        : []),
+    ];
   }
 
   async bootstrapGuildDirectory() {
@@ -5125,7 +5198,7 @@ export class Workshop extends DurableObject<Env> {
     guildId = this.serverIdOrNull() ?? "",
   ): Promise<void> {
     // A read on a paused server shows what is stored and changes nothing.
-    if (this.suspended()) return;
+    if (halted(this.ctx.storage.kv)) return;
     if (!isSnowflake(guildId)) {
       guildId =
         this.ctx.storage.sql
@@ -5402,7 +5475,7 @@ export class Workshop extends DurableObject<Env> {
   }
   async refreshEquipment(): Promise<void> {
     // The pool's notice waits for the resume: a paused server changes nothing.
-    if (this.suspended()) return;
+    if (halted(this.ctx.storage.kv)) return;
     await this.syncEquipment();
     this.dirtyPanels();
     await this.schedule();
@@ -10321,10 +10394,12 @@ export class Workshop extends DurableObject<Env> {
         this.env.HONE_FILM,
         this.serverIdOrNull(),
       );
-    // Paused servers do no module ticks.
-    if (this.suspended()) {
+    // Paused and departed servers do no module ticks.
+    if (halted(this.ctx.storage.kv)) {
       await withdrawInterest(this.leagueCore());
       await this.tellRinks();
+      if (departed(this.ctx.storage.kv) && this.discordHold() <= Date.now())
+        await this.moveLogos(true);
       return this.schedule();
     }
     if (!this.flushing)
@@ -10404,6 +10479,7 @@ export class Workshop extends DurableObject<Env> {
     if (!held) {
       await this.syncInstalledGuilds();
       await this.syncMemberPage();
+      await this.moveLogos(false);
     }
     this.ctx.storage.sql.exec(
       "DELETE FROM pending_completions WHERE expires_at<=?",
@@ -11419,11 +11495,12 @@ export class Workshop extends DurableObject<Env> {
     const cleanup = this.serverIdOrNull()
       ? replayCleanupWake(this.ctx.storage.sql)
       : undefined;
-    if (this.suspended()) {
+    if (halted(this.ctx.storage.kv)) {
       clearActivities(this.ctx.storage);
       const core = { storage: this.ctx.storage };
       const wake = [...rinkWake(core), ...withdrawalWake(core)];
       if (cleanup !== undefined) wake.push(cleanup);
+      wake.push(...this.absenceWake(Date.now()));
       if (wake.length)
         return this.ctx.storage.setAlarm(
           Math.max(Date.now() + 100, Math.min(...wake)),
@@ -11431,7 +11508,7 @@ export class Workshop extends DurableObject<Env> {
       return this.ctx.storage.deleteAlarm();
     }
     const now = Date.now();
-    const times: number[] = [];
+    const times: number[] = this.absenceWake(now);
     if (cleanup !== undefined) times.push(Math.max(now + 100, cleanup));
     if (this.serverIdOrNull() && !this.teamOff()) {
       const study = studyAlarm(this.ctx.storage.sql);

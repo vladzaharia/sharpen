@@ -670,3 +670,87 @@ export async function refreshLeagueLogo(
     await reclaim(env, guildId, ports, state.emojiId, emoji.id);
   return ports.state(teamId);
 }
+
+const listEmojis = async (env: Env) =>
+  (
+    await discordRequest<{ items: Emoji[] }>(
+      "GET",
+      `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
+      undefined,
+      env.DISCORD_BOT_TOKEN,
+    )
+  )?.items ?? [];
+
+/** A server the bot has left gives its emojis back. Teams and stored images stay, for `restoreTeamEmojis`. */
+export async function freeTeamEmojis(
+  env: Env,
+  guildId: string,
+  ports: LogoPorts,
+  teamIds: string[],
+) {
+  const prefix = await teamLogoPrefix(guildId);
+  const mine = (await listEmojis(env)).filter((item) =>
+    item.name.startsWith(prefix),
+  );
+  const kept = new Set<string>();
+  for (const teamId of teamIds) {
+    const state = await ports.state(teamId);
+    const emoji = mine.find((item) => item.id === state?.emojiId);
+    if (!state || !emoji || state.source !== "upload" || state.upload) continue;
+    try {
+      const upload = await keepUpload(ports, state);
+      await ports.commit(teamId, emoji.id, {
+        source: "upload",
+        upload,
+        emoji,
+      });
+    } catch {
+      // The only copy of this image is the emoji.
+      kept.add(emoji.id);
+    }
+  }
+  for (const item of mine) if (!kept.has(item.id)) await remove(env, item.id);
+  if (kept.size) throw new InputError("Team logo unavailable.");
+}
+
+/** Makes the emojis again for a server the bot has returned to. */
+export async function restoreTeamEmojis(
+  env: Env,
+  guildId: string,
+  ports: LogoPorts,
+  teams: { id: string; name: string }[],
+) {
+  const prefix = await teamLogoPrefix(guildId);
+  const existing = new Set((await listEmojis(env)).map((item) => item.id));
+  for (const { id, name } of teams) {
+    const state = await ports.state(id);
+    if (
+      !state?.emojiId ||
+      !state.emojiName?.startsWith(prefix) ||
+      existing.has(state.emojiId)
+    )
+      continue;
+    const stored =
+      state.source === "upload"
+        ? await ports.image(state.upload ?? "")
+        : await ports.leagueImage(state.league ?? "");
+    const emoji = stored
+      ? (
+          await ensureTeamEmoji(
+            env,
+            guildId,
+            name,
+            state.source === "league"
+              ? leagueDataUrl(stored)
+              : dataUrl(stored.bytes, stored.mime),
+            ports,
+          )
+        ).emoji
+      : null;
+    await commitLogo(env, ports, id, state.emojiId, {
+      source: state.source,
+      upload: state.upload,
+      emoji,
+    });
+  }
+}
