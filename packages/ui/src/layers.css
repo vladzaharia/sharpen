@@ -327,7 +327,8 @@
       --tan: 0;
     }
   }
-  @container layer-screen (height < 20rem) {
+  /* Pixels too: small text must not bring the tall heading back over a keyboard. */
+  @container layer-screen (height < 20rem) or (height < 320px) {
     .layer-heading,
     [data-volume="calm"] .layer-heading {
       min-block-size: 48px;

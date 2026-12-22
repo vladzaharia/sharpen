@@ -27,6 +27,8 @@
   }
   /* The line follows the cut, and makes its own room for the climb. */
   .failure {
+    /* A container has no width of its own, so a centring parent would give it none. */
+    justify-self: stretch;
     container-type: inline-size;
     box-sizing: border-box;
     min-inline-size: 0;
