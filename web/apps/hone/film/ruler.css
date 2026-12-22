@@ -48,7 +48,8 @@
   }
   /* At rest the flag never stands in the 24 px that belong to the phone. */
   .hone-ruler__go + .hone-ruler__slider {
-    --before: 16px;
+    /* Half the flag's 44 px: at the start it stays off the button. */
+    --before: 22px;
   }
   .hone-ruler__slider .ui-ruler,
   .hone-ruler__slider .ui-ruler__strip {

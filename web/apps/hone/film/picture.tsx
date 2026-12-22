@@ -3,7 +3,14 @@ import type { FilmPictureProps } from "./engine";
 import { troubleOf, useFilmValue } from "./playhead";
 
 /** `lazy` keeps a refusal for good, so each one after it asks anew. */
-const engine = () => lazy(() => import("./engine"));
+const engine = () =>
+  lazy(() =>
+    import("./engine").catch((error) => {
+      // Here, not where it is shown: a film can be put away before it hears.
+      Engine = engine();
+      throw error;
+    }),
+  );
 let Engine = engine();
 
 /** The part of the app that plays film did not arrive. */
@@ -31,7 +38,6 @@ export function Picture(props: FilmPictureProps) {
   return (
     <Unloaded
       fail={(error) => {
-        Engine = engine();
         film.fail(troubleOf(error, navigator.onLine));
       }}
     >

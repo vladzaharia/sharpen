@@ -28,6 +28,14 @@ export async function check({ page }) {
   await time.focus();
   await page.keyboard.press("Home");
   assert.equal(await at(), 0);
+  assert(
+    await strip.evaluate(
+      (node) =>
+        node.querySelector(".ui-ruler__flag").getBoundingClientRect().left >=
+        node.querySelector(".hone-ruler__go").getBoundingClientRect().right - 1,
+    ),
+    "the flag stands on the play button",
+  );
   await page.keyboard.press("PageUp");
   await page.keyboard.press("ArrowRight");
   assert.equal(await at(), 0.6);
@@ -43,13 +51,11 @@ export async function check({ page }) {
     track.x + track.width * share,
     track.y + track.height - tall / 2 - (track.height - tall) * share,
   ];
-  await page.mouse.move(...on(0.05));
+  // Away from the flag: a press on it is carried from where it was held.
+  await page.mouse.move(...on(0.9));
   await page.mouse.down();
   await page.mouse.move(...on(0.5));
-  assert(
-    Math.abs((await at()) - 2) < 0.15,
-    `the flag is at ${await at()} in ${JSON.stringify([page.viewportSize(), track, tall, await strip.locator(".ui-ruler__track").evaluate((n) => [n.offsetWidth, getComputedStyle(document.documentElement).fontSize, matchMedia("(prefers-reduced-motion: reduce)").matches])])}`,
-  );
+  assert(Math.abs((await at()) - 2) < 0.15, `the flag is at ${await at()}`);
   await page.mouse.up();
 
   // The moments share the playhead.
@@ -141,11 +147,9 @@ const see = (locator) =>
 
 /** The part that plays did not arrive: trying again asks for it again. */
 async function asksAgain(first) {
-  let asked = 0;
   let broken = true;
   const next = await fresh(first, (page) =>
     page.route(/film\/engine\.tsx/, (route) => {
-      asked++;
       return broken ? route.abort() : route.continue();
     }),
   );
@@ -154,16 +158,16 @@ async function asksAgain(first) {
     name: "Try again",
   });
   await again.waitFor();
-  const before = asked;
   broken = false;
   await again.focus();
+  const askedAgain = next.waitForRequest(/film\/engine\.tsx/);
   await next.keyboard.press("Enter");
   // The button goes away, the focus stays with the film.
   await next.waitForFunction(() =>
     document.activeElement?.closest('[aria-label="Not loaded"]'),
   );
   // This film has no file: once the part is here it says so again.
-  while (asked <= before) await next.waitForTimeout(50);
+  await askedAgain;
   await region(next, "Not loaded")
     .getByRole("button", { name: "Try again" })
     .waitFor();
