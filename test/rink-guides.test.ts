@@ -183,6 +183,9 @@ describe("public rink pages", () => {
     expect(html).toContain(rinkGuide("iceplex").address);
     expect(html).toContain(rinkGuide("iceplex").checkIn);
     expect(html).toContain(`tel:${rinkGuide("iceplex").phone}`);
+    expect(html).toContain(
+      `property="og:image" content="${origin}/rink-cards/iceplex.jpg"`,
+    );
     expect(html).not.toMatch(/private-|[?&]sheet|Old/);
     expect(response.headers.get("Set-Cookie")).toBeNull();
   });

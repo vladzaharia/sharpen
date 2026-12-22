@@ -1,17 +1,9 @@
 import { type ReactElement, type ReactNode, useState } from "react";
-import {
-  Block,
-  Button,
-  Clock,
-  Poster,
-  SearchField,
-  Stack,
-} from "../../packages/ui/src";
+import { Block, Button, Clock, Poster, Stack } from "../../packages/ui/src";
 import type { Paint } from "../../packages/ui/src/paint";
 import {
   publicRinkPath,
   RINK_GUIDES,
-  type RinkGuide,
   type RinkGuideId,
   rinkGuide,
 } from "../../src/core/rink-guides";
@@ -21,11 +13,12 @@ import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
 import styles from "./all.css?url";
 import guideStyles from "./guide.css?url";
-import { media, pinLabel } from "./maps/model";
+import { RinkList } from "./list";
+import { pinLabel } from "./maps/model";
 import { surveys } from "./maps/surveys";
 import { Plan, type Scene } from "./plan";
 import { RinkSign } from "./plan/signs";
-import { foundRinks, REGION, rinkWords, shortAddress } from "./words";
+import { foundRinks, REGION, rinkWords } from "./words";
 
 /** The next game, when it is at one of these rinks. */
 export type Tonight = {
@@ -37,54 +30,6 @@ export type Tonight = {
   /** What its row says: "Tonight". */
   fact: string;
 };
-
-function Row({
-  guide,
-  fact,
-  near,
-  onNear,
-  onOpen,
-}: {
-  guide: RinkGuide;
-  fact?: string;
-  near: boolean;
-  onNear: (id: RinkGuideId | null) => void;
-  onOpen?: (id: RinkGuideId) => void;
-}) {
-  const { id } = guide;
-  return (
-    <li>
-      <a
-        className="rink-all__row"
-        data-near={near || undefined}
-        href={publicUrl(publicRinkPath(id), location.origin)}
-        onPointerEnter={() => onNear(id)}
-        onPointerLeave={() => onNear(null)}
-        onFocus={() => onNear(id)}
-        onBlur={() => onNear(null)}
-        onClick={(event) => {
-          if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey)
-            return;
-          event.preventDefault();
-          onOpen(id);
-        }}
-      >
-        <span className="rink-all__shot">
-          <img src={media(surveys[id].photo)} alt="" loading="lazy" />
-        </span>
-        <span>
-          <b>{guide.name}</b>
-          <small>{shortAddress(guide)}</small>
-        </span>
-        {fact ? (
-          <strong>{fact}</strong>
-        ) : (
-          guide.sheets.length > 1 && <em>{guide.sheets.length} rinks</em>
-        )}
-      </a>
-    </li>
-  );
-}
 
 /** Every rink, on the map and in a list. */
 export function AllRinks({
@@ -119,33 +64,14 @@ export function AllRinks({
     pick: tonight?.rink,
   };
   const list = (
-    <search className="rink-all__list">
-      <SearchField
-        label="Search rinks"
-        hideLabel
-        placeholder="Search rinks"
-        value={wanted}
-        onChange={(event) => want(event.target.value)}
-      />
-      {rinks.length ? (
-        <ul aria-label="Rinks">
-          {rinks.map((guide) => (
-            <Row
-              key={guide.id}
-              guide={guide}
-              fact={tonight?.rink === guide.id ? tonight.fact : undefined}
-              near={near === guide.id}
-              onNear={setNear}
-              onOpen={onOpen}
-            />
-          ))}
-        </ul>
-      ) : (
-        <div className="rink-all__none">
-          <p>No rinks found.</p>
-          <Button onClick={() => want("")}>Clear search</Button>
-        </div>
-      )}
+    <RinkList
+      wanted={wanted}
+      want={want}
+      near={near}
+      onNear={setNear}
+      facts={tonight && { [tonight.rink]: tonight.fact }}
+      onOpen={onOpen}
+    >
       <a
         className="rink-all__credit"
         href="https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.2025.html"
@@ -154,7 +80,7 @@ export function AllRinks({
       >
         Map: U.S. Census Bureau, TIGER/Line 2025
       </a>
-    </search>
+    </RinkList>
   );
   return (
     <div

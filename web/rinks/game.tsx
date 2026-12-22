@@ -34,7 +34,7 @@ export default function GameGuide({
   const change = usePageChange();
   const browser = useRinkBrowser();
   const [sharing, setSharing] = useState(false);
-  if (!guide) return <NoGuide rink={rink} onAll={() => browser.show()} />;
+  if (!guide) return <NoGuide rink={rink} onAll={browser.show} />;
   const sheet = gameSheet(guide, rink);
   const [ice] =
     (sheet ? guide.sheets[sheet - 1] : undefined)?.split(" · ") ?? [];

@@ -1,0 +1,171 @@
+/* The rink guides in a browser without scripts: only linked inside <noscript>. */
+@layer screens {
+  #root {
+    display: none;
+  }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--snow);
+  }
+  .rink-plain {
+    position: relative;
+    font: 500 1rem / 1.45 var(--body);
+  }
+  .rink-plain > header {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    box-sizing: border-box;
+    block-size: 56px;
+    padding-inline: var(--pad);
+    color: #000;
+    font: 850 1.0625rem / 1 var(--heading);
+    font-stretch: 84%;
+  }
+  .rink-plain > header img {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .rink-plain > header a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    margin-inline-start: auto;
+    color: inherit;
+    font: 700 0.9375rem / 1 var(--body);
+    text-decoration: none;
+  }
+  .rink-plain > main {
+    container-type: inline-size;
+    display: block;
+    min-block-size: 100dvh;
+    padding: 0 0 40px;
+  }
+  .rink-plain main > :not(h1, figure) {
+    margin-inline: var(--pad);
+  }
+  .rink-plain h1 {
+    margin: 0 0 26px;
+    padding: calc(90px + 60cqi * var(--tan)) var(--pad)
+      calc(100cqi * var(--tan) + 26px);
+    background: var(--accent);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+    color: #000;
+    font: 900 clamp(3.25rem, 17cqi, 11rem) / 0.88 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+  .rink-plain h1 > span {
+    display: block;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .rink-plain h1 > span > span {
+    white-space: nowrap;
+  }
+  .rink-plain address {
+    font: 750 var(--t-lead) / 1.35 var(--body);
+    user-select: all;
+  }
+  .rink-plain p {
+    margin-block: 10px 24px;
+  }
+  .rink-plain__acts {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    max-inline-size: 560px;
+  }
+  .rink-plain__acts > .button {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .rink-plain figure {
+    margin: 34px 0 0;
+  }
+  .rink-plain figure img {
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 1.5;
+    object-fit: cover;
+    clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+  }
+  .rink-plain figcaption {
+    padding: 8px var(--pad);
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+  .rink-plain figcaption a {
+    color: inherit;
+  }
+  .rink-plain ul {
+    max-inline-size: 760px;
+    padding: 0;
+    list-style: none;
+  }
+  .rink-plain li + li {
+    border-block-start: 1px solid var(--raised);
+  }
+  .rink-plain li a {
+    display: grid;
+    padding-block: 9px;
+    line-height: 1.25;
+    color: inherit;
+    text-decoration: none;
+  }
+  .rink-plain li b {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .rink-plain li span {
+    color: var(--muted);
+    font-size: 0.875rem;
+  }
+
+  @media (min-width: 1100px) {
+    .rink-plain h1 {
+      padding-block: calc(90px + 30cqi * var(--tan))
+        calc(100cqi * var(--tan) + 10px);
+    }
+    .rink-plain ul {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 40px;
+      max-inline-size: none;
+    }
+    .rink-plain li:nth-child(2) {
+      border-block-start-color: transparent;
+    }
+    /* The front of the rink hangs right under the cut, beside the address. */
+    .rink-plain > main:has(> figure) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: auto auto auto auto 1fr;
+    }
+    .rink-plain main:has(> figure) > * {
+      grid-column: 1;
+    }
+    .rink-plain main:has(> figure) > h1 {
+      grid-column: 1 / -1;
+    }
+    .rink-plain main > figure {
+      grid-column: 2;
+      grid-row: 2 / 6;
+      align-self: start;
+      margin-block-start: calc(5px - 26px - 100cqi * var(--tan));
+    }
+    .rink-plain main > figure img {
+      clip-path: polygon(0 calc(50cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
+    }
+  }
+}

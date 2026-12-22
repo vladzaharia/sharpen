@@ -1,14 +1,41 @@
 import { paintFirst } from "./app-install";
+import { APP_NAMES } from "./core/app-names";
 import {
   guideId,
   publicRinkPath,
   RINK_GUIDES,
+  type RinkGuideId,
   rinkGuide,
 } from "./core/rink-guides";
 import { readTheme } from "./core/theme";
 import { publicUrl } from "./hosts";
 import { pageLook } from "./shell/look";
 import { volumeOf } from "./shell/volume";
+
+const APP = APP_NAMES.player;
+/** The front of a rink: the same picture as in its guide. */
+export const rinkFront = (id: RinkGuideId) =>
+  `/rink-media/${id}.${id === "iceplex" ? "webp" : "svg"}`;
+/** Made by scripts/rink-cards.mjs. */
+export const rinkCard = (id: RinkGuideId) => `/rink-cards/${id}.jpg`;
+
+/** What a browser without scripts shows: an address to copy, a number to call. */
+function plain(
+  id: RinkGuideId | null,
+  href: (slug?: RinkGuideId) => string,
+  signIn: string,
+) {
+  const guide = id ? rinkGuide(id) : null;
+  const body = guide
+    ? `<address>${guide.address.replace(/ (\d{5})$/, "\u00a0$1")}</address><p>${guide.checkIn}</p><div class="rink-plain__acts"><a class="button button--primary button--big" href="tel:${guide.phone}">Call rink</a><a class="button button--default button--big" href="${href()}">Seattle rink guides</a></div><figure><img src="${rinkFront(guide.id)}" alt="">${guide.id === "iceplex" ? `<figcaption>${PHOTO}</figcaption>` : ""}</figure>`
+    : `<ul>${RINK_GUIDES.map((g) => `<li><a href="${href(g.id)}"><b>${g.name}</b><span>${g.address}</span></a></li>`).join("")}</ul>`;
+  const name = guide
+    ? guide.name
+    : "<span>Seattle</span> <span>rink guides</span>";
+  return `<link rel="stylesheet" href="/entry/rink.css"><div class="rink-plain"><header><img src="/app-icons/player/ink.svg" alt="">${APP}<a href="${signIn}">Sign in</a></header><main><h1><span>${name}</span></h1>${body}</main></div>`;
+}
+const PHOTO =
+  '<a href="https://commons.wikimedia.org/wiki/File:Kraken_Community_Iceplex_east_entrance,_Sept._2021.jpg">SounderBruce</a> · September 2021 · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>';
 
 /** A public guide is safe to open from an ice listing or a shared link.
  * Only the signed game route reads a team's posting. Even a link preview
@@ -25,6 +52,9 @@ export async function rinkPage(request: Request, assets: Fetcher) {
   if (!page.ok) return page;
   const href = (slug?: typeof id) =>
     publicUrl(publicRinkPath(slug), url.origin);
+  const share = guide
+    ? `<meta property="og:type" content="website"><meta property="og:site_name" content="${APP}"><meta property="og:description" content="${guide.address}"><meta property="og:url" content="${href(id)}"><meta property="og:image" content="${new URL(rinkCard(guide.id), url.origin).href}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${guide.name}"><meta name="twitter:card" content="summary_large_image">`
+    : "";
   // The guide's client draws it as the player app with no team.
   const look = pageLook(
     "player",
@@ -46,17 +76,14 @@ export async function rinkPage(request: Request, assets: Fetcher) {
     .on("head", {
       element(el) {
         el.append(
-          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}"><meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">`,
+          `<link rel="canonical" href="${href(id)}"><meta property="og:title" content="${title}">${share}<meta name="description" content="${guide ? guide.address : "Seattle area hockey rinks, floor plans, parking and directions."}">`,
           { html: true },
         );
       },
     })
     .on("noscript", {
       element(el) {
-        const body = guide
-          ? `<address>${guide.address}</address><p>${guide.checkIn}</p><a href="tel:${guide.phone}">Call rink</a><p><a href="${href()}">Seattle rink guides</a></p>`
-          : `<ul>${RINK_GUIDES.map((g) => `<li><a href="${href(g.id)}">${g.name}</a> · ${g.address}</li>`).join("")}</ul>`;
-        el.setInnerContent(`<main><h1>${title}</h1>${body}</main>`, {
+        el.setInnerContent(plain(id, href, publicUrl("/player", url.origin)), {
           html: true,
         });
       },

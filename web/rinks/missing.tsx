@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   Action,
   ActionLink,
@@ -7,12 +8,28 @@ import {
   Poster,
   Stack,
 } from "../../packages/ui/src";
+import type { RinkGuideId } from "../../src/core/rink-guides";
+import { useFrame } from "../shell/frame";
+import { Touches } from "../shell/side";
+import { useTop } from "../shell/stage";
 import { Styles } from "../shell/styles";
 import styles from "./guide.css?url";
+import { RinkList } from "./list";
 import { RinkSign } from "./plan/signs";
 
 /** A rink there is no guide for. The maps still know the way. */
-export function NoGuide({ rink, onAll }: { rink: string; onAll: () => void }) {
+export function NoGuide({
+  rink,
+  onAll,
+}: {
+  rink: string;
+  /** Opens one rink, or all of them. */
+  onAll: (id?: RinkGuideId) => void;
+}) {
+  useTop("trouble");
+  const wide = useFrame().pane !== null;
+  const [wanted, want] = useState("");
+  const list = <RinkList wanted={wanted} want={want} onOpen={onAll} />;
   const maps = new URL("https://www.google.com/maps/search/?api=1");
   maps.searchParams.set("query", rink);
   return (
@@ -31,10 +48,11 @@ export function NoGuide({ rink, onAll }: { rink: string; onAll: () => void }) {
               lines={
                 rink ? ["No guide", "for this rink"] : ["Rink", "not found"]
               }
-              cap={0.12}
-              width={0.9}
+              cap={0.24}
+              width={1}
             />
           </div>
+          <div className="rink-guide__bare" aria-hidden="true" />
           {rink ? (
             <>
               <ActionLink
@@ -47,18 +65,25 @@ export function NoGuide({ rink, onAll }: { rink: string; onAll: () => void }) {
                 Find in Maps
               </ActionLink>
               <Actions>
-                <Action sign={<RinkSign name="map" />} onClick={onAll}>
+                <Action sign={<RinkSign name="map" />} onClick={() => onAll()}>
                   All rinks
                 </Action>
               </Actions>
             </>
           ) : (
-            <Button variant="ink" size="big" onClick={onAll}>
+            <Button variant="ink" size="big" onClick={() => onAll()}>
               All rinks
             </Button>
           )}
         </Block>
       </Stack>
+      {wide ? (
+        <Touches of="rinks" title="All rinks">
+          {list}
+        </Touches>
+      ) : (
+        <div className="rink-all__page">{list}</div>
+      )}
     </div>
   );
 }

@@ -208,6 +208,19 @@
     flex: 1 1 8.5rem;
     min-inline-size: 0;
   }
+  .rink-guide--missing {
+    min-block-size: 0;
+  }
+  .rink-guide--missing > .ui-stack {
+    flex: none;
+    min-block-size: 0;
+  }
+  .rink-guide--missing .rink-guide__goto {
+    display: block;
+  }
+  .rink-guide__bare {
+    display: none;
+  }
   .rink-guide__facts {
     display: grid;
     gap: 2px;
@@ -360,6 +373,35 @@
     }
   }
   @media (min-width: 68.75em) {
+    .shell-shell__page:has(.rink-guide--missing) {
+      --wing: clamp(400px, 31vw, 560px);
+    }
+    .rink-guide--missing .ui-block__body {
+      gap: 24px;
+    }
+    /* A rink nobody has drawn. */
+    .rink-guide__bare {
+      display: grid;
+      place-items: center;
+      block-size: clamp(190px, 27dvh, 340px);
+      margin-inline: calc(-1 * var(--pad));
+      background: var(--land);
+      clip-path: polygon(
+        0 calc(100cqi * var(--tan)),
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+    .rink-guide__bare::before {
+      box-sizing: border-box;
+      inline-size: 65%;
+      block-size: 74%;
+      border: 3px dashed currentcolor;
+      border-radius: 48px;
+      content: "";
+      transform: skewY(-5deg);
+    }
     .old-page.old-page--own:has(.rink-guide) > .old-page__back {
       inset-block-start: 4px;
     }
