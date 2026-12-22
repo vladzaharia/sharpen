@@ -1501,16 +1501,17 @@ export class LeagueFeed extends DurableObject<Env> {
     }
     if (!failure && status === 200 && bytes === null) status = 413;
     this.ctx.storage.transactionSync(() => {
-      // A link let go while it was being read leaves nothing behind.
+      // A link let go while it was being read leaves nothing behind. A server switched off keeps the row, to be refused.
       if (
         this.perLink &&
-        !this.sql
-          .exec(
-            "SELECT 1 FROM queue WHERE guild_id=? AND key=?",
-            row.guild_id,
-            row.key,
-          )
-          .toArray().length
+        (this.serverScope(row.guild_id) === "off" ||
+          !this.sql
+            .exec(
+              "SELECT 1 FROM queue WHERE guild_id=? AND key=?",
+              row.guild_id,
+              row.key,
+            )
+            .toArray().length)
       )
         return;
       this.dequeue(row);
