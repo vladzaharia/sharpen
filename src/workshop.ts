@@ -59,6 +59,7 @@ import {
   REQUEST_HOLLOW_AVAILABLE,
   REQUEST_HOLLOW_INVALID,
   REQUEST_OUT_OF_DATE,
+  RESERVATION_CHANGED,
   RINK_UNAVAILABLE,
   SCHEDULE_REFUSED,
   SERVER_PAUSED,
@@ -245,7 +246,6 @@ import {
   hollowModal,
   managementMessage,
   modalValue,
-  pairKey,
   privateMessage,
   privateReply,
   remainingModal,
@@ -372,8 +372,10 @@ import {
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
 import {
+  dropSettledNotices,
   SETTLED_NOTICE_DELAY_MS,
   settledNoticeId,
+  settledNoticesDue,
   UNDO_MS,
   withdrawSettledNotices,
 } from "./sharpening/settled-notices";
@@ -4576,20 +4578,19 @@ export class Workshop extends DurableObject<Env> {
           );
           if (payload.action === "profile-complete") {
             const config = this.config(String(payload.sessionId));
-            const booking =
-              config &&
-              this.bookings(config.id).find(
-                (r) => r.user_id === id && r.slot === Number(payload.slot),
-              );
-            if (!config || !booking)
-              throw new InputError("Reservation not found.");
+            if (!config) throw new InputError("Reservation not found.");
+            const booking = this.reservationOf(
+              config,
+              id,
+              Number(payload.slot),
+            );
             if (
               (payload.expectedBookedHollow !== undefined &&
                 payload.expectedBookedHollow !== booking.hollow_id) ||
               (payload.expectedCompletedAt !== undefined &&
                 payload.expectedCompletedAt !== (booking.completed_at ?? null))
             )
-              throw new InputError("This reservation changed. Reopen it.");
+              throw new InputError(RESERVATION_CHANGED);
             this.reopenForCorrection(
               config,
               booking,
@@ -4600,7 +4601,7 @@ export class Workshop extends DurableObject<Env> {
               this.confirmScanHollows(actor, id, payload);
             const completedAt = this.complete(
               config,
-              booking.slot,
+              booking,
               actor.id,
               cycles,
               String(payload.hollow),
@@ -5022,7 +5023,14 @@ export class Workshop extends DurableObject<Env> {
     if (!booking.completed_at) return;
     if (!correct || (booking.outcome === "sharpened") === pairs > 0)
       throw new InputError("This reservation is already recorded.");
-    this.reopen(config, booking, booking.confirmation_note ?? "");
+    this.reopen(
+      config,
+      booking,
+      booking.confirmation_note ?? "",
+      // Skates that were not sharpened used no ring yet.
+      booking.first_completed_at ??
+        (booking.outcome === "sharpened" ? booking.completed_at : null),
+    );
   }
   /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */
   private undoSettled(sessionId: string, userId: string, completedAt: number) {
@@ -5031,7 +5039,8 @@ export class Workshop extends DurableObject<Env> {
       this.bookings(sessionId).find((r) => r.user_id === userId) ??
       this.walkIns(sessionId).find((w) => w.user_id === userId);
     if (!booking) throw new InputError("This pair is no longer on the list.");
-    if (config.cancelled) throw new InputError("This session was cancelled.");
+    // A pair waits only while the session takes work.
+    this.openSession(config);
     if (!booking.completed_at)
       throw new InputError("This pair is already waiting.");
     if (booking.completed_at !== completedAt)
@@ -5040,9 +5049,8 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError(
         `This was recorded more than ${UNDO_MS / 60_000} minutes ago. Undo is closed.`,
       );
-    // A Walk-in has no player's message, and waits only while the session takes work.
+    // A Walk-in has no player's message.
     if (!("slot" in booking)) {
-      this.openSession(config);
       this.reopen(config, booking, booking.prior_note);
       return;
     }
@@ -5065,6 +5073,7 @@ export class Workshop extends DurableObject<Env> {
     config: SessionConfig,
     booking: Reservation | WalkIn,
     note: string,
+    firstCompletedAt: number | null = null,
   ) {
     const userId = booking.user_id;
     const reserved = "slot" in booking;
@@ -5073,12 +5082,12 @@ export class Workshop extends DurableObject<Env> {
         `${reserved ? "booking" : "event"}:${config.id}:${userId}`,
       );
       if (booking.prior_known && booking.actual_hollow_id)
-        for (const session of this.profiles.restoreCut(
+        this.takeBackCut(
+          config.id,
           userId,
           booking.actual_hollow_id,
           booking.prior_hollow ?? null,
-        ))
-          this.dirty(session.session_id);
+        );
     }
     this.ctx.storage.sql.exec(
       "DELETE FROM events WHERE kind IN ('completed', 'not-sharpened') AND session_id = ? AND user_id = ?",
@@ -5091,7 +5100,43 @@ export class Workshop extends DurableObject<Env> {
       config.id,
       userId,
     );
+    if (reserved)
+      this.ctx.storage.sql.exec(
+        "UPDATE reservations SET first_completed_at = ? WHERE session_id = ? AND user_id = ?",
+        firstCompletedAt,
+        config.id,
+        userId,
+      );
     this.dirty(config.id);
+  }
+  /** Only a player's latest cut says what is on the skates. An older one hands what it replaced to the cut after it. */
+  private takeBackCut(
+    sessionId: string,
+    userId: string,
+    hollow: string,
+    prior: string | null,
+  ) {
+    const next = this.ctx.storage.sql
+      .exec<{ session_id: string | null }>(
+        "SELECT session_id FROM events WHERE kind = 'completed' AND user_id = ? AND id > (SELECT MAX(id) FROM events WHERE kind = 'completed' AND session_id = ? AND user_id = ?) ORDER BY id LIMIT 1",
+        userId,
+        sessionId,
+        userId,
+      )
+      .toArray()[0];
+    if (!next) {
+      for (const session of this.profiles.restoreCut(userId, hollow, prior))
+        this.dirty(session.session_id);
+      return;
+    }
+    for (const table of ["reservations", "walkins"])
+      this.ctx.storage.sql.exec(
+        `UPDATE ${table} SET prior_hollow = ? WHERE session_id = ? AND user_id = ? AND prior_known = 1 AND prior_hollow = ?`,
+        prior,
+        next.session_id,
+        userId,
+        hollow,
+      );
   }
   /** Older receipts have no pool id. Only a server that moved needs to check the pool's own delivery record. */
   private async identifyUsagePool(sessionId: string, userId: string) {
@@ -5120,6 +5165,31 @@ export class Workshop extends DurableObject<Env> {
       );
   }
 
+  /** The ring of a hollow that was in place at a time. */
+  private ringGenerationAt(ring: HollowStock, at: number) {
+    return (
+      this.ctx.storage.sql
+        .exec<{ generation: number }>(
+          "SELECT generation FROM ring_history WHERE hollow_id = ? AND replaced_at >= ? ORDER BY generation LIMIT 1",
+          ring.id,
+          at,
+        )
+        .toArray()[0]?.generation ?? ring.generation
+    );
+  }
+  /** A reading by hand already counts the cycles before it. */
+  private ringReadSince(hollow: string, generation: number, at: number) {
+    return (
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM ring_adjustments WHERE hollow_id = ? AND generation = ? AND created_at >= ? LIMIT 1",
+          hollow,
+          generation,
+          at,
+        )
+        .toArray().length > 0
+    );
+  }
   // A correction takes the recorded ring use back out of the shared pool.
   private reverseUsage(id: string): void {
     const usage = this.ctx.storage.sql
@@ -5129,8 +5199,9 @@ export class Workshop extends DurableObject<Env> {
         cycles: number;
         generation: number;
         pool_id: string | null;
+        created_at: number;
       }>(
-        "SELECT hollow_id, uses, cycles, generation, pool_id FROM usage_log WHERE id = ?",
+        "SELECT hollow_id, uses, cycles, generation, pool_id, created_at FROM usage_log WHERE id = ?",
         id,
       )
       .toArray()[0];
@@ -5152,8 +5223,15 @@ export class Workshop extends DurableObject<Env> {
       {
         hollow: usage.hollow_id,
         uses: usage.uses,
-        cycles: usage.cycles,
+        cycles: this.ringReadSince(
+          usage.hollow_id,
+          usage.generation,
+          usage.created_at,
+        )
+          ? 0
+          : usage.cycles,
         generation: usage.generation,
+        at: usage.created_at,
       },
       `unusage:${id}:${crypto.randomUUID()}`,
     );
@@ -6754,15 +6832,13 @@ export class Workshop extends DurableObject<Env> {
         "DELETE FROM pending_completions WHERE id=?",
         finishAction[2],
       );
-      const key = pending.player_id ?? String(pending.slot);
-      if (finishAction[1] === "back") {
-        const pair = this.pair(config.id, key);
-        if (!pair) throw new InputError("This pair is no longer on the list.");
+      // One without a player named only a place.
+      const playerId = pending.player_id ?? "";
+      if (finishAction[1] === "back")
         return this.completionForm(config, {
-          ...pair,
+          ...this.pair(config.id, playerId),
           confirmation_note: pending.note,
         });
-      }
       if (finishAction[1] === "cancel")
         return privateMessage(
           richMessage(
@@ -6785,7 +6861,7 @@ export class Workshop extends DurableObject<Env> {
         );
       return this.queue(
         i,
-        this.finishPair(config, key, actor.id, {
+        this.finishPair(config, playerId, actor.id, {
           hollow: pending.hollow_id,
           cycles: pending.cycles,
           pairs: pending.pairs ? 1 : 0,
@@ -7605,7 +7681,7 @@ export class Workshop extends DurableObject<Env> {
     if (i.type === 3 && action === "complete") {
       this.operator(actor);
       const pair = this.pair(config.id, i.data?.values?.[0] ?? "");
-      if (!pair || pair.completed_at)
+      if (pair.completed_at)
         throw new InputError("Choose an active reservation.");
       return this.completionForm(config, pair);
     }
@@ -7690,16 +7766,14 @@ export class Workshop extends DurableObject<Env> {
         throw new InputError(
           "The equipment pool changed. Open the form again.",
         );
-      const key = match[3] ?? "";
-      const booking = this.pair(config.id, key);
+      const booking = this.pair(config.id, match[3] ?? "");
       const actual =
-        modalValue(i, "actual_hollow")?.values?.[0] ?? booking?.hollow_id ?? "";
+        modalValue(i, "actual_hollow")?.values?.[0] ?? booking.hollow_id ?? "";
       const cycles = Number(modalValue(i, "cycles")?.values?.[0]);
       const result = modalValue(i, "pairs");
       const pairs = Number(result?.values?.[0] ?? result?.value ?? 1);
       const note = modalValue(i, "note")?.value ?? "";
       if (
-        !booking ||
         !Number.isInteger(pairs) ||
         pairs < 0 ||
         pairs > 20 ||
@@ -7723,7 +7797,7 @@ export class Workshop extends DurableObject<Env> {
           actor.id,
           config.id,
           "slot" in booking ? booking.slot : 0,
-          "slot" in booking ? null : booking.user_id,
+          booking.user_id,
           actual,
           passes,
           pairs,
@@ -7771,7 +7845,7 @@ export class Workshop extends DurableObject<Env> {
       }
       return this.queue(
         i,
-        this.finishPair(config, key, actor.id, {
+        this.finishPair(config, booking.user_id, actor.id, {
           hollow: actual,
           cycles,
           pairs: pairs ? 1 : 0,
@@ -8363,9 +8437,7 @@ export class Workshop extends DurableObject<Env> {
   /** A sharpener or manager cancels for a player, also after the player's own cutoff. The player is told. */
   private cancelFor(config: SessionConfig, userId: string, slot: unknown) {
     this.openSession(config);
-    const booking = this.bookings(config.id).find((r) => r.user_id === userId);
-    if (!booking || booking.slot !== slot)
-      throw new InputError("This reservation changed. Reopen it.");
+    const booking = this.reservationOf(config, userId, slot);
     this.release(config, booking);
     const at = booking.hollow_change
       ? config.startsAt
@@ -8442,13 +8514,24 @@ export class Workshop extends DurableObject<Env> {
       walkIns: this.walkIns(sessionId).map(noted),
     };
   }
-  /** One pair by its slot, or by the player's id for a Walk-in. */
-  private pair(
-    sessionId: string,
-    key: string,
-  ): Reservation | WalkIn | undefined {
+  /** A player's pair. Work names the player: a place can change hands while a form is open. */
+  private pair(sessionId: string, playerId: string): Reservation | WalkIn {
     const { bookings, walkIns } = this.pairs(sessionId);
-    return [...bookings, ...walkIns].find((pair) => pairKey(pair) === key);
+    const pair = [...bookings, ...walkIns].find((p) => p.user_id === playerId);
+    if (!pair) throw new InputError(RESERVATION_CHANGED);
+    return pair;
+  }
+  /** The reservation a player holds at that place. */
+  private reservationOf(
+    config: SessionConfig,
+    playerId: unknown,
+    slot: unknown,
+  ): Reservation {
+    const booking = this.bookings(config.id).find(
+      (r) => r.user_id === playerId && r.slot === slot,
+    );
+    if (!booking) throw new InputError(RESERVATION_CHANGED);
+    return booking;
   }
   private jobCard(config: SessionConfig, actor: Actor): Message {
     const { bookings, walkIns } = this.pairs(config.id);
@@ -8463,7 +8546,7 @@ export class Workshop extends DurableObject<Env> {
   private completionForm(config: SessionConfig, pair: Reservation | WalkIn) {
     return completionModal(
       config.id,
-      pairKey(pair),
+      pair.user_id,
       pair.hollow_change
         ? HOLLOW_CHANGE_PASSES
         : this.settings().cyclesPerBlade,
@@ -8475,19 +8558,19 @@ export class Workshop extends DurableObject<Env> {
   /** Settles one pair from Discord, reservation or Walk-in, and shows its receipt. */
   private finishPair(
     config: SessionConfig,
-    key: string,
+    playerId: string,
     actorId: string,
     work: Parameters<Workshop["settleWalkIn"]>[3],
   ): Message {
-    const pair = this.pair(config.id, key);
-    if (pair && !("slot" in pair)) {
+    const pair = this.pair(config.id, playerId);
+    if (!("slot" in pair)) {
       if (pair.completed_at)
         throw new InputError("This Walk-in is already recorded.");
       this.settleWalkIn(config, pair.user_id, actorId, work);
     } else
       this.complete(
         config,
-        Number(key),
+        pair,
         actorId,
         work.cycles,
         work.hollow,
@@ -8495,23 +8578,23 @@ export class Workshop extends DurableObject<Env> {
         work.note,
         work.confirmed,
       );
-    return this.completionResult(config, key);
+    return this.completionResult(config, playerId);
   }
-  private completionResult(config: SessionConfig, key: string): Message {
-    const booking = this.pair(config.id, key);
-    const skipped = booking?.outcome === "not-sharpened";
-    const requested = booking?.hollow_id ?? "";
-    const actual = booking?.actual_hollow_id ?? requested;
+  private completionResult(config: SessionConfig, playerId: string): Message {
+    const booking = this.pair(config.id, playerId);
+    const skipped = booking.outcome === "not-sharpened";
+    const requested = booking.hollow_id ?? "";
+    const actual = booking.actual_hollow_id ?? requested;
     return richMessage(
       `${textEmoji(skipped ? "skipped" : "complete")} ${skipped ? "Not sharpened" : "Sharpening confirmed"}`,
       [
-        `<@${booking?.user_id}> · ${this.escape(config.description)}`,
+        `<@${booking.user_id}> · ${this.escape(config.description)}`,
         actual === requested
           ? hollowWords(actual)
           : `From ${hollowSize(requested)} ${textEmoji("next")} ${hollowWords(actual)}`,
         skipped
           ? "No ring life used."
-          : passesPerBlade(booking?.actual_cycles_per_blade ?? 0),
+          : passesPerBlade(booking.actual_cycles_per_blade ?? 0),
         ...(booking
           ? sharpenerNotes({ confirmation_note: booking.confirmation_note })
           : []),
@@ -8532,7 +8615,7 @@ export class Workshop extends DurableObject<Env> {
               label: "View ring",
               custom_id: `hollows:ring:${actual}`,
             },
-            ...(booking?.completed_at
+            ...(booking.completed_at
               ? [
                   {
                     type: 2 as const,
@@ -8550,7 +8633,7 @@ export class Workshop extends DurableObject<Env> {
   }
   private complete(
     config: SessionConfig,
-    slot: number,
+    pair: Pick<Reservation, "user_id" | "slot">,
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
     actualHollow?: string,
@@ -8558,11 +8641,8 @@ export class Workshop extends DurableObject<Env> {
     note?: unknown,
     hollowChangeConfirmed = false,
   ): number {
-    if (config.cancelled || !Number.isInteger(slot))
-      throw new InputError("Choose an active reservation.");
-    const booking = this.bookings(config.id).find((r) => r.slot === slot);
-    if (!booking)
-      throw new InputError("That reservation is no longer available.");
+    if (config.cancelled) throw new InputError("Choose an active reservation.");
+    const booking = this.reservationOf(config, pair.user_id, pair.slot);
     if (booking.completed_at)
       throw new InputError("This reservation is already recorded.");
     const hollow = actualHollow ?? booking.hollow_id ?? "";
@@ -8608,7 +8688,7 @@ export class Workshop extends DurableObject<Env> {
       pairs ? this.profiles.read(booking.user_id).current_hollow : null,
       pairs ? 1 : 0,
       config.id,
-      slot,
+      booking.slot,
     );
     if (pairs)
       this.logUsage(
@@ -8617,6 +8697,8 @@ export class Workshop extends DurableObject<Env> {
         pairs,
         actorId,
         cyclesPerBlade,
+        undefined,
+        booking.first_completed_at ?? undefined,
       );
     this.record(
       pairs ? "completed" : "not-sharpened",
@@ -8713,6 +8795,8 @@ export class Workshop extends DurableObject<Env> {
     actorId: string,
     cyclesPerBlade = this.settings().cyclesPerBlade,
     expectedGeneration?: unknown,
+    /** When a corrected pair was first recorded; new work has none. */
+    firstAt?: number,
   ): void {
     if (
       !HOLLOW_CATALOG.some((h) => h.id === hollow) ||
@@ -8732,7 +8816,11 @@ export class Workshop extends DurableObject<Env> {
     )
       throw new InputError("This ring was replaced.", "generation");
     const cycles = ringCycles(cyclesPerBlade, uses);
-    const at = Date.now();
+    const at = firstAt ?? Date.now();
+    const generation =
+      firstAt === undefined
+        ? currentRing.generation
+        : this.ringGenerationAt(currentRing, firstAt);
     const inserted = this.ctx.storage.sql
       .exec(
         "INSERT OR IGNORE INTO usage_log (id, hollow_id, uses, actor_id, created_at, cycles, generation, pool_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
@@ -8742,14 +8830,24 @@ export class Workshop extends DurableObject<Env> {
         actorId,
         at,
         cycles,
-        currentRing.generation,
+        generation,
         this.equipmentId(),
       )
       .toArray();
     if (inserted.length) {
       this.changeEquipment(
         "usage",
-        { hollow, uses, cycles, generation: currentRing.generation },
+        {
+          hollow,
+          uses,
+          cycles:
+            firstAt !== undefined &&
+            this.ringReadSince(hollow, generation, firstAt)
+              ? 0
+              : cycles,
+          generation,
+          at: firstAt,
+        },
         `usage:${id}:${crypto.randomUUID()}`,
       );
     }
@@ -10699,19 +10797,16 @@ export class Workshop extends DurableObject<Env> {
       )
         this.reviewedPost(config, settings, payload.expectedSession);
       if (payload.action === "complete") {
-        const booking = this.bookings(config.id).find(
-          (r) => r.slot === Number(payload.slot),
-        );
         // A cancellation can free a slot for another person while the form is open.
-        if (
-          payload.profileId !== undefined &&
-          booking?.user_id !== payload.profileId
-        )
-          throw new InputError("That reservation is no longer available.");
+        const booking = this.reservationOf(
+          config,
+          payload.profileId,
+          Number(payload.slot),
+        );
         // Check the reviewed booking before reversing a receipt or charging a ring.
         if (
           payload.expectedBookedHollow !== undefined &&
-          payload.expectedBookedHollow !== (booking?.hollow_id ?? null)
+          payload.expectedBookedHollow !== (booking.hollow_id ?? null)
         )
           throw new InputError(
             "The booked hollow changed.",
@@ -10719,7 +10814,7 @@ export class Workshop extends DurableObject<Env> {
           );
         if (
           payload.expectedCompletedAt !== undefined &&
-          payload.expectedCompletedAt !== (booking?.completed_at ?? null)
+          payload.expectedCompletedAt !== (booking.completed_at ?? null)
         )
           throw new InputError(
             "This reservation changed.",
@@ -10738,24 +10833,21 @@ export class Workshop extends DurableObject<Env> {
           if (
             payload.ringGeneration !== undefined &&
             this.stock().find(
-              (ring) =>
-                ring.id === (payload.actualHollow ?? booking?.hollow_id),
+              (ring) => ring.id === (payload.actualHollow ?? booking.hollow_id),
             )?.generation !== payload.ringGeneration
           )
             throw new InputError("This ring was replaced.", "ringGeneration");
         }
-        if (booking && payload.correct === true)
+        if (payload.correct === true)
           this.reopenForCorrection(
             config,
             booking,
             true,
             Number(payload.pairs ?? 1) === 0 ? 0 : 1,
           );
-      }
-      if (payload.action === "complete")
         this.complete(
           config,
-          Number(payload.slot),
+          booking,
           actor.id,
           Number(payload.cyclesPerBlade ?? settings.cyclesPerBlade),
           payload.actualHollow === undefined
@@ -10765,7 +10857,7 @@ export class Workshop extends DurableObject<Env> {
           payload.note,
           payload.hollowChangeConfirmed === true,
         );
-      else if (payload.scope === "following" && config.seriesId) {
+      } else if (payload.scope === "following" && config.seriesId) {
         if (sessionStatus(config) !== "scheduled")
           throw new InputError("Choose an upcoming session.");
         this.ctx.storage.sql.exec(
@@ -11117,6 +11209,7 @@ export class Workshop extends DurableObject<Env> {
       "DELETE FROM pending_bookings WHERE expires_at<=?",
       Date.now(),
     );
+    dropSettledNotices(this.ctx.storage);
     if (!held && isSnowflake(this.ctx.storage.kv.get<string>("guild-id"))) {
       try {
         await this.syncEquipment();
@@ -12236,6 +12329,8 @@ export class Workshop extends DurableObject<Env> {
       .one();
     if (notices.next !== null)
       times.push(Math.max(now + 100, notices.next, this.discordHold()));
+    const settled = settledNoticesDue(this.ctx.storage);
+    if (settled !== undefined) times.push(Math.max(now + 100, settled));
     const replies = this.ctx.storage.sql
       .exec<{ next_attempt: number | null; expires_at: number | null }>(
         "SELECT MIN(CASE WHEN token IS NOT NULL THEN next_attempt END) AS next_attempt, MIN(expires_at) AS expires_at FROM replies",
