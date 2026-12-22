@@ -103,7 +103,11 @@ describe("a change in a stack", () => {
   it("keeps the stand-in of a wish that is gone", () => {
     const rest = [tonight, reply, goal];
     const next = follow(start, rest, "sub");
-    const later = follow(next, [tonight, { id: "ice" }, ...rest.slice(1)], "sub");
+    const later = follow(
+      next,
+      [tonight, { id: "ice" }, ...rest.slice(1)],
+      "sub",
+    );
     expect(later.open).toBe("reply");
     expect(follow(later, [tonight, goal], "sub").open).toBe("goal");
   });
