@@ -124,9 +124,12 @@ type Look = {
 let shown: Look | undefined;
 let previous: string[] = [];
 
+const hereWithQuery = () =>
+  internalPath(new URL(location.href)) + location.search;
+
 /** The attributes the Worker wrote, again: a page can come from a service
  * worker or change its app, its volume and its theme without a request. */
-function applyLook(look: Look, path = internalPath(new URL(location.href))) {
+function applyLook(look: Look, path = hereWithQuery()) {
   const { app, choice, team } = look;
   shown = look;
   const root = document.documentElement;

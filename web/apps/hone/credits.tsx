@@ -54,7 +54,6 @@ import {
   type CreditStatement,
   features,
 } from "../../../src/credits/catalog";
-import { internalPath } from "../../../src/hosts";
 import { levelOf } from "../../../src/shell/level";
 import type { IceSession } from "../../../src/team/coaching/ice-api";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
@@ -65,7 +64,6 @@ import { Place } from "../../shell/place";
 import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { clock, dayLabel } from "../../team/format";
-import { followVolume } from "../../theme";
 import { Failure } from "../../ui";
 import { accountOf, CostSheet } from "./cost-sheet";
 import {
@@ -859,24 +857,6 @@ function Month({
 }
 
 /* ---------- The page ---------- */
-/** Credits is a loud page, though its address is one of Settings, which are calm. The page's
- * look is written again when a team loads, so the volume is held while Credits stands. */
-function useLoudPage() {
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    const hold = () => {
-      if (root.dataset.volume !== "loud") root.dataset.volume = "loud";
-    };
-    hold();
-    const watch = new MutationObserver(hold);
-    watch.observe(root, { attributes: true, attributeFilter: ["data-volume"] });
-    return () => {
-      watch.disconnect();
-      followVolume(internalPath(new URL(location.href)));
-    };
-  }, []);
-}
-
 export function Credits({
   teams,
   select,
@@ -884,7 +864,6 @@ export function Credits({
 }: Scope & { teams: CreditTeam[]; select?: (team: string) => void }) {
   const team = teams.find(({ id }) => id === scope.team);
   const query = useStatement(scope);
-  useLoudPage();
   const light = useLight();
   const prices = useLayer("credit-prices");
   const history = useLayer("credit-history");

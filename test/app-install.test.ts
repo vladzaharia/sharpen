@@ -148,6 +148,7 @@ describe("app document head", () => {
   it.each([
     ["/apps/player", "app", "loud", ""],
     ["/apps/player/settings", "app", "calm", ""],
+    ["/apps/player/settings?tab=extra-usage", "app", "loud", ""],
     ["/apps/sharpening/hollows", "lime", "working", ""],
     ["/teams", "kraken", "calm", "dark"],
     ["/apps/player", "team", "loud", ""],
