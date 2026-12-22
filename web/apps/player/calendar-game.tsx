@@ -38,6 +38,7 @@ import { useWorkspace } from "../../workspace";
 import { untilWords } from "../calendar/dates";
 import { FindIceMain, useFindIce } from "../calendar/find-ice";
 import { hereFact } from "../calendar/here";
+import { useHoldReturn } from "../calendar/return";
 import { Puck } from "../calendar/signs";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
@@ -350,6 +351,7 @@ function Ahead({ row: game, now, near }: Props) {
   const { close } = usePageDetail("replyGame");
   const { data: me } = usePlayerIdentity();
   const more = useQuery(gameQuery(guild, game.id));
+  useHoldReturn(more.isLoading);
   const hero = more.data?.hero;
   const answerer = useAnswerer(game, "toast", close);
   const { row, isBusy, runningLate, onTime } = answerer;

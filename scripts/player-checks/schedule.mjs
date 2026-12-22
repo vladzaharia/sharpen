@@ -62,6 +62,9 @@ const currentPlace = (page) =>
   page
     .getByRole("navigation", { name: "Places" })
     .locator("[aria-current=page]");
+/** The sheet the rink's plan stands on: lit on arrival, pressed once chosen. */
+const standing = (id) =>
+  `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [aria-pressed="true"])`;
 const query = (page) => new URL(page.url()).searchParams;
 
 async function openCalendar(
@@ -599,9 +602,7 @@ async function publicIce(browser, origin, output) {
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
-    await guide
-      .locator(`.rg-map-pin[data-place="${id}"][data-sheet]`)
-      .waitFor();
+    await guide.locator(standing(id)).waitFor();
   };
   const closeGuide = async () => {
     await page.goBack();
@@ -690,7 +691,7 @@ async function publicIce(browser, origin, output) {
   await page.keyboard.press("Escape");
   await directions.waitFor({ state: "hidden" });
   await page.goBack();
-  await guide.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await guide.locator(standing("r2")).waitFor();
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 
@@ -916,7 +917,9 @@ async function back(browser, origin) {
     scheduleSharpening: true,
   });
   const gameId = "g-2026-12-13";
-  await page.route(`${origin}/api/player/games/${gameId}**`, (route) => {
+  let held;
+  await page.route(`${origin}/api/player/games/${gameId}**`, async (route) => {
+    await held?.promise;
     const detail = payload("upcoming", PINNED_NOW);
     const startsAt = Date.parse("2026-12-14T03:15:00Z") / 1000;
     const row = game(gameId, PINNED_NOW, {
@@ -950,7 +953,7 @@ async function back(browser, origin) {
   await assertTouchLink(venue);
   const selection = Object.fromEntries(query(page));
   await venue.click();
-  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await page.locator(standing("r2")).waitFor();
   assert.equal(query(page).get("entry"), "venue");
   await back.click();
   await venue.waitFor();
@@ -971,7 +974,12 @@ async function back(browser, origin) {
     const top = await scrollTop();
     assert.ok(top > 0);
     if (from === "reload") {
+      // The open plan is drawn before the rest of the game is read.
+      held = Promise.withResolvers();
       await page.reload({ waitUntil: "domcontentloaded" });
+      await match.waitFor();
+      await settle(page);
+      held.resolve();
     } else {
       await match.click();
       await back.waitFor();
@@ -994,11 +1002,8 @@ async function back(browser, origin) {
       // The same day is open again, at the same place.
       await days(page)
         .getByRole("button", { name: /Owls/, expanded: true })
+        .and(page.locator(":focus"))
         .waitFor();
-      await page.waitForFunction(
-        () =>
-          document.activeElement && document.activeElement !== document.body,
-      );
       await match.waitFor();
       assert.ok(
         Math.abs((await scrollTop()) - top) < 2,
