@@ -42,26 +42,30 @@ export async function run(h, size) {
     await preview.locator('[data-place="r2"][data-sheet]').waitFor();
     assert.ok((await preview.boundingBox()).width >= 120);
     await page.getByRole("link", { name: "Rink guide" }).click();
-    await page.locator(".rg-map").waitFor();
+    await h.planMark(page, "r2");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
-    await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
     await page.getByRole("button", { name: "Share room" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Room number or name").fill("4");
     await dialog.getByRole("button", { name: "Share room" }).click();
-    await page.locator('[data-place="l4"][aria-pressed=true]').waitFor();
+    const plan = page.getByRole("region", { name: "Plan" });
+    const chosen = (id) =>
+      plan.locator(
+        `.rinks-plan__view:not([data-old]) [data-pin="${id}"][aria-pressed="true"]`,
+      );
+    await chosen("l4").waitFor();
     assert.equal(reports[0].gameId, game.id);
     assert.equal(reports[0].revision, "first");
     assert.equal(reports[0].action, "report-room");
     await h.noOverflow(t, "Rink guide");
     await h.shot(t, "rally-rink");
-    const frame = page.locator(".rg-map-window");
+    const frame = plan.locator(".rinks-plan__view:not([data-old])");
     const bounds = () =>
       frame.evaluate((el) => ({
         height: el.clientHeight,
         top:
           el.getBoundingClientRect().top -
-          el.closest(".rg-layout").getBoundingClientRect().top,
+          el.closest(".rinks-guide").getBoundingClientRect().top,
       }));
     const before = await bounds();
     const zoom = page.getByRole("button", { name: "Zoom in" });
@@ -79,7 +83,7 @@ export async function run(h, size) {
     t.server.revision++;
     await t.advance(11_000);
     await page.getByText("Posted by the rink").waitFor();
-    await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+    await chosen("l11").waitFor();
     assert.deepEqual(await bounds(), before);
     assert.ok(
       await frame.evaluate((el) => {
@@ -104,11 +108,17 @@ export async function run(h, size) {
       await page.getByRole("button", { name: "Update room" }).count(),
       0,
     );
-    await page.getByRole("button", { name: "Services" }).click();
-    await page.getByText("Accessibility", { exact: true }).waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("section"), "services");
-    await page.goBack();
-    await page.locator('[data-place="l11"][aria-pressed=true]').waitFor();
+    // A phone opens the rink's pages over the plan, with an address of their
+    // own; a wider screen has them beside it.
+    const access = page.getByText("Access", { exact: true }).first();
+    if (size[0] === "phone") {
+      await page.getByRole("button", { name: "The rink", exact: true }).click();
+      await access.waitFor();
+      assert.equal(new URL(page.url()).searchParams.get("section"), "services");
+      await page.goBack();
+      await access.waitFor({ state: "hidden" });
+    } else await access.waitFor();
+    await chosen("l11").waitFor();
     await page.goBack();
     await page
       .locator(".rg-game-actions")

@@ -1194,6 +1194,16 @@ export const guide = async (t, name) => {
     assert.ok(!word.test(found.text), `${where}: shows ${word}`);
 };
 
+/** The plan of the open rink guide: a sheet in the address stands lit, a
+ * game's own sheet is marked as ours, and a chosen place is pressed. */
+export const planMark = (page, id) =>
+  page
+    .getByRole("region", { name: "Plan" })
+    .locator(
+      `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [data-ours], [aria-pressed="true"])`,
+    )
+    .first()
+    .waitFor();
 // Where an element stands on the page, however far the page or a column of the
 // frame has scrolled.
 export const placed = (locator) =>
