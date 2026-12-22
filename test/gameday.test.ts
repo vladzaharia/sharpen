@@ -25,6 +25,7 @@ import {
   mvpCandidates,
   OP_AGE_MS,
   pruneGamedayOps,
+  pruneInteractionReplies,
   REFUSAL_STATUS,
 } from "../src/team/gameday";
 import type { Who } from "../src/team/games";
@@ -1552,6 +1553,24 @@ describe("ledger wake", () => {
     const next = await inServer((sql) => gamedayWake(sql));
     expect(next.every((time) => time > prunedAt)).toBe(true);
     expect(next.length).toBeLessThanOrEqual(1);
+  });
+});
+
+describe("kept Discord replies", () => {
+  it("go once their interaction is seven days old, and no other receipt does", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const id = (ms: number) => `tm-int:${BigInt(ms - 1420070400000) << 22n}`;
+    const kept = await inServer((sql) => {
+      for (const key of [id(at - OP_AGE_MS - 1000), id(at - 1000), "team:u:r"])
+        sql.exec("INSERT INTO mutations VALUES (?, '{}')", key);
+      pruneInteractionReplies(sql, at);
+      return sql
+        .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
+        .toArray()
+        .map((row) => row.id);
+    });
+    expect(kept).toEqual(["team:u:r", id(at - 1000)].sort());
   });
 });
 

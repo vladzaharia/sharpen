@@ -2478,7 +2478,8 @@
       {
         "guild_id": "100000000000000002",
         "scope": "full",
-        "served_at": 1894633200100
+        "served_at": 1894633200100,
+        "synced_at": 1893528010100
       }
     ],
     "delivered": [

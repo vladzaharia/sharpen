@@ -4669,6 +4669,9 @@ describe("Hone+ processing costs", () => {
       await h.start();
       await h.step();
       expect(h.traffic).toEqual([]);
+      expect(h.updates.at(-1)).toMatchObject({
+        error: mode === "rejected start" ? "stopped" : "timeout",
+      });
       expect(await h.job()).toMatchObject({
         state: "failed",
         heldMicros: 0,
@@ -4681,6 +4684,32 @@ describe("Hone+ processing costs", () => {
       await closed(h);
     },
   );
+  it("fails as the service's fault when the container exits as it starts", async () => {
+    const h = await setup();
+    h.container.start.mockImplementation(() => {});
+    await h.start();
+    await h.step();
+    await h.step();
+    expect(h.traffic).toEqual([]);
+    expect(h.updates.at(-1)).toMatchObject({
+      action: "failed",
+      uncertain: false,
+      error: "stopped",
+      usage: { downloads: 0, downloadMinutes: 0, recordingMicros: 0 },
+    });
+    expect(await h.job()).toMatchObject({ state: "failed", heldMicros: 0 });
+    await closed(h);
+  });
+  it("logs the processor's failure code and nothing else", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const h = await setup();
+    await launch(h);
+    h.host.status = failedReview();
+    await h.step();
+    expect(log.mock.calls).toContainEqual([
+      '{"event":"film_review_failed","code":"processing_failed"}',
+    ]);
+  });
 });
 
 describe("Hone+ interrupted submissions", () => {

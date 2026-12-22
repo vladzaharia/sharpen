@@ -36,8 +36,13 @@ const LIMITS = {
   ip: { count: 20, ms: 10 * MINUTE_MS },
   networkDay: { count: 100, ms: EMAIL_REQUEST_KEEP_MS },
   ipWrongCodes: { count: 30, ms: 10 * MINUTE_MS },
+  /** An IPv6 /48 holds many homes, so it gets room for several busy /64s. */
+  siteDay: { count: 300, ms: EMAIL_REQUEST_KEEP_MS },
   accountDay: { count: 5, ms: EMAIL_REQUEST_KEEP_MS },
+  /** Sign-ins and adds; both send mail someone is waiting for. */
   serviceDay: { count: 1_000, ms: EMAIL_REQUEST_KEEP_MS },
+  /** Mail to addresses no account uses. Kept small and apart, so it never uses the share above. */
+  notLinkedDay: { count: 200, ms: EMAIL_REQUEST_KEEP_MS },
 } as const;
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
@@ -102,45 +107,60 @@ export function addressKey(env: Env, address: string): Promise<string> {
   return mac(env, `email-address\0${local}@${domain}`);
 }
 
-/** The network a visitor limits as one: the full address for IPv4, the /64 for IPv6, which one subscriber can rotate through freely. */
-export function networkOf(ip: string): string {
+/** The eight padded groups of an IPv6 address, or null for anything else. */
+function ipv6Groups(ip: string): string[] | null {
   const lower = ip.toLowerCase();
-  if (!lower.includes(":")) return lower;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
-  if (mapped) return mapped[1] as string;
+  if (!lower.includes(":")) return null;
   const halves = lower.split("::");
-  if (halves.length > 2) return lower;
+  if (halves.length > 2) return null;
   const groups = (part: string) => (part === "" ? [] : part.split(":"));
   const head = groups(halves[0] ?? "");
   const tail = groups(halves[1] ?? "");
   const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return lower;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
   const all = [
     ...head,
     ...Array<string>(halves.length === 1 ? 0 : missing).fill("0"),
     ...tail,
   ];
-  if (!all.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return lower;
-  return `${all
-    .slice(0, 4)
-    .map((group) => group.padStart(4, "0"))
-    .join(":")}::/64`;
+  return all.every((group) => /^[0-9a-f]{1,4}$/.test(group))
+    ? all.map((group) => group.padStart(4, "0"))
+    : null;
+}
+
+/** The network a visitor limits as one: the full address for IPv4, the /64 for IPv6, which one subscriber can rotate through freely. */
+export function networkOf(ip: string): string {
+  const lower = ip.toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
+  if (mapped) return mapped[1] as string;
+  const groups = ipv6Groups(lower);
+  return groups ? `${groups.slice(0, 4).join(":")}::/64` : lower;
+}
+
+/** The /48 an IPv6 address is in, the largest block one site is usually given; null for IPv4. */
+export function siteOf(ip: string): string | null {
+  const groups = ipv6Groups(ip);
+  return groups ? `${groups.slice(0, 3).join(":")}::/48` : null;
 }
 
 const ipKeyOf = (env: Env, ip: string) =>
   mac(env, `email-ip\0${networkOf(ip)}`);
+const siteKeyOf = async (env: Env, ip: string) => {
+  const site = siteOf(ip);
+  return site && (await mac(env, `email-site\0${site}`));
+};
 const codeHashOf = (env: Env, id: string, code: string) =>
   mac(env, `email-code\0${id}\0${code}`);
 
-/** Six decimal digits, uniform: values past the last whole million are drawn again. */
+/** Eight decimal digits, uniform: values past the last whole hundred million are drawn again. */
 function newCode(): string {
-  const space = 1_000_000;
+  const space = 100_000_000;
   const below = Math.floor(2 ** 32 / space) * space;
   const word = new Uint32Array(1);
   for (;;) {
     crypto.getRandomValues(word);
     const value = word[0] as number;
-    if (value < below) return String(value % space).padStart(6, "0");
+    if (value < below) return String(value % space).padStart(8, "0");
   }
 }
 
@@ -178,7 +198,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 // Parameters shared by both inserts: ?1 id, ?2 addressKey, ?3 address,
 // ?4 ipKey, ?5 browserKey, ?6 codeHash, ?7 linkHash, ?8 native, ?9 next,
-// ?10 createdAt, ?11 expiresAt, ?12-?15 the windows' starts, ?16 accountId.
+// ?10 createdAt, ?11 expiresAt, ?12-?15 the windows' starts, ?16 accountId, ?17 siteKey.
 // The limits are counted in the insert itself, so two requests at once cannot both pass the last free place.
 const WITHIN_LIMITS = `
   (SELECT count(*) FROM "email_requests" WHERE "addressKey" = ?2 AND "createdAt" > ?12) < ${LIMITS.addressShort.count}
@@ -186,22 +206,25 @@ const WITHIN_LIMITS = `
   AND (SELECT count(*) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?14) < ${LIMITS.ip.count}
   AND (SELECT coalesce(sum("attempts"), 0) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?15) < ${LIMITS.ipWrongCodes.count}
   AND (SELECT count(*) FROM "email_requests" WHERE "ipKey" = ?4 AND "createdAt" > ?13) < ${LIMITS.networkDay.count}
-  AND (SELECT count(*) FROM "email_requests" WHERE "createdAt" > ?13) < ${LIMITS.serviceDay.count}
+  AND (?17 IS NULL OR (SELECT count(*) FROM "email_requests" WHERE "siteKey" = ?17 AND "createdAt" > ?13) < ${LIMITS.siteDay.count})
+  AND (SELECT count(*) FROM "email_requests" WHERE "createdAt" > ?13 AND "purpose" <> 'not-linked') < ${LIMITS.serviceDay.count}
   AND (?16 IS NULL OR (SELECT count(*) FROM "email_requests" WHERE "accountId" = ?16 AND "purpose" = 'add' AND "createdAt" > ?13) < ${LIMITS.accountDay.count})`;
-const INSERTED = `INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt")`;
+const INSERTED = `INSERT INTO "email_requests" ("id","purpose","addressKey","address","accountId","ipKey","browserKey","codeHash","linkHash","native","next","attempts","createdAt","expiresAt","siteKey")`;
 
 /** Signs in only a person who verified this address and is not disabled; anyone else gets a not-linked request with an unsent code. One statement either way. */
 const ASK_TO_SIGN_IN = `${INSERTED}
   SELECT ?1, CASE WHEN "u"."id" IS NULL THEN 'not-linked' ELSE 'sign-in' END, ?2,
-    CASE WHEN "u"."id" IS NULL THEN ?3 END, "u"."id", ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11
+    CASE WHEN "u"."id" IS NULL THEN ?3 END, "u"."id", ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11, ?17
   FROM (SELECT 1) LEFT JOIN "user" AS "u"
     ON "u"."email" = ?3 AND "u"."emailVerified" = 1 AND "u"."kind" = 'person' AND "u"."disabledAt" IS NULL
   WHERE ${WITHIN_LIMITS}
   RETURNING "purpose"`;
 const ASK_TO_ADD = `${INSERTED}
-  SELECT ?1, 'add', ?2, ?3, ?16, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11
+  SELECT ?1, 'add', ?2, ?3, ?16, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11, ?17
   WHERE ${WITHIN_LIMITS}
   RETURNING "purpose"`;
+
+const NOT_LINKED_TODAY = `SELECT count(*) AS "count" FROM "email_requests" WHERE "createdAt" > ?1 AND "purpose" = 'not-linked'`;
 
 async function insert(
   env: Env,
@@ -219,16 +242,21 @@ async function insert(
   const id = crypto.randomUUID();
   const code = newCode();
   const token = generateRandomString(43, "a-z", "A-Z", "0-9");
-  const [addressHash, ipKey, browserKey, codeHash, linkHash] =
+  const [addressHash, ipKey, siteKey, browserKey, codeHash, linkHash] =
     await Promise.all([
       addressKey(env, input.address),
       ipKeyOf(env, input.ip),
+      siteKeyOf(env, input.ip),
       input.browser === null ? null : sha256(input.browser),
       codeHashOf(env, id, code),
       sha256(token),
     ]);
-  const row = await env.ACCOUNTS.prepare(sql)
-    .bind(
+  const day = iso(now - EMAIL_REQUEST_KEEP_MS);
+  // Both statements run for every ask, so each address takes the same path.
+  const [inserted, notLinked] = await env.ACCOUNTS.batch<
+    { purpose: EmailPurpose } | { count: number }
+  >([
+    env.ACCOUNTS.prepare(sql).bind(
       id,
       addressHash,
       input.address,
@@ -241,13 +269,27 @@ async function insert(
       iso(now),
       iso(now + EMAIL_REQUEST_SECONDS * 1000),
       iso(now - LIMITS.addressShort.ms),
-      iso(now - LIMITS.addressDay.ms),
+      day,
       iso(now - LIMITS.ip.ms),
       iso(now - LIMITS.ipWrongCodes.ms),
       input.accountId,
-    )
-    .first<{ purpose: EmailPurpose }>();
-  return row ? { id, code, token, purpose: row.purpose } : null;
+      siteKey,
+    ),
+    env.ACCOUNTS.prepare(NOT_LINKED_TODAY).bind(day),
+  ]);
+  const row = inserted?.results[0] as { purpose: EmailPurpose } | undefined;
+  if (!row) return null;
+  const today = notLinked?.results[0] as { count: number } | undefined;
+  return {
+    id,
+    code,
+    token,
+    purpose: row.purpose,
+    /** False once the day's mail to addresses no account uses is spent. */
+    mailed:
+      row.purpose !== "not-linked" ||
+      (today?.count ?? 0) <= LIMITS.notLinkedDay.count,
+  };
 }
 
 function normalOrThrow(address: string): string {
@@ -299,7 +341,7 @@ export async function askToSignIn(
   } else {
     mail = { kind: "sign-in", code: asked.code, link };
   }
-  ctx.waitUntil(sendMail(env, address, mail));
+  if (asked.mailed) ctx.waitUntil(sendMail(env, address, mail));
   return { id: asked.id };
 }
 

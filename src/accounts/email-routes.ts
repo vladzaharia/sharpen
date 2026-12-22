@@ -40,12 +40,13 @@ import {
   nativePending,
   type Pending,
 } from "./native";
+import { countOne } from "./rate";
 import { issueSession, startedClears } from "./session";
 import { isDemoUsername } from "./username";
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
 const REQUEST_ID = /^[0-9a-f-]{36}$/;
-const CODE = /^[0-9]{6}$/;
+const CODE = /^[0-9]{8}$/;
 const EMAIL_COOKIE_CLEAR = `${EMAIL_BROWSER_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax`;
 const emailCookie = (nonce: string) =>
   `${EMAIL_BROWSER_COOKIE}=${nonce}; Path=/; Max-Age=${EMAIL_REQUEST_SECONDS}; Secure; HttpOnly; SameSite=Lax`;
@@ -159,22 +160,8 @@ const LOOKUP_MAX = 20;
 
 /** Counts one demo-address lookup against the visitor's address, in the library's rate-limit table: the same 20 in 10 minutes the email step gives. */
 async function lookupAllowed(env: Env, ip: string) {
-  const now = Date.now();
-  const row = await env.ACCOUNTS.prepare(
-    `INSERT INTO "rateLimit" ("id","key","count","lastRequest") VALUES (?1, ?2, 1, ?3)
-     ON CONFLICT ("key") DO UPDATE SET
-       "count" = CASE WHEN ?3 - "lastRequest" > ?4 THEN 1 ELSE "count" + 1 END,
-       "lastRequest" = ?3
-     RETURNING "count"`,
-  )
-    .bind(
-      crypto.randomUUID(),
-      `demo-lookup\0${networkOf(ip)}`,
-      now,
-      LOOKUP_WINDOW_MS,
-    )
-    .first<{ count: number }>();
-  return (row?.count ?? 1) <= LOOKUP_MAX;
+  const key = `demo-lookup\0${networkOf(ip)}`;
+  return (await countOne(env, key, LOOKUP_WINDOW_MS)) <= LOOKUP_MAX;
 }
 
 async function askStep(

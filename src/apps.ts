@@ -3,6 +3,7 @@ import {
   cookie,
   guildActor,
   loginSession,
+  lookupBudget,
   managedServers,
   type SignedIn,
   safeReturnPath,
@@ -15,6 +16,7 @@ import type { PlayerIdentity } from "./player/registration";
 import { isSnowflake } from "./protocol";
 import { sessionWorkshop } from "./review/access";
 import { SERVER_SIGNATURE } from "./server-link";
+import type { Actor } from "./settings";
 import { serverOf, withGuild } from "./web-routes";
 
 export type AppServer = {
@@ -47,7 +49,15 @@ export async function listApps(
   env: Env,
   guild?: string,
 ): Promise<AppList | null> {
-  const membership = await managedServers(session, env, true);
+  const listed = new Map<string, Actor>();
+  const membership = await managedServers(
+    session,
+    env,
+    true,
+    (id, _name, _roles, actor) => {
+      if (actor) listed.set(id, actor);
+    },
+  );
   if (!membership) return null;
   const servers =
     guild === undefined
@@ -61,11 +71,21 @@ export async function listApps(
     ...(app.fallback ? { fallback: true as const } : {}),
     servers: [] as AppServer[],
   }));
+  // A list reused from a moment ago asks about each of its servers again, on the person's budget.
+  const stale = servers.filter((server) => !listed.has(server.id)).length;
+  if (
+    stale &&
+    session.audience !== "review" &&
+    !(await lookupBudget(env, session.id).takeLookup(session.id, null, stale))
+  )
+    return null;
   for (let offset = 0; offset < servers.length; offset += BATCH) {
     const checked = await Promise.all(
       servers.slice(offset, offset + BATCH).map(async (server) => {
         try {
-          const actor = await guildActor(session, server.id, env);
+          const actor =
+            listed.get(server.id) ??
+            (await guildActor(session, server.id, env));
           if (!actor) return null;
           return {
             server,

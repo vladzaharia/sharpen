@@ -477,6 +477,11 @@ describe("league source contract", () => {
           NOW,
         ),
       ).toEqual({ syncedAt: NOW });
+      // Nothing is held back for a season the source has not confirmed.
+      expect(leagueReserve(ctx.core, s(NOW))).toBe(0);
+      ctx.sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, first_game_at, discovered_at) VALUES ('khl', 'L1', '77', 1, 1)",
+      );
       expect(leagueReserve(ctx.core, s(NOW))).toBe(2);
     });
     expect(

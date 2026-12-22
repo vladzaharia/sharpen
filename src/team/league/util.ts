@@ -72,11 +72,22 @@ export function decodeEntities(text: string): string {
   );
 }
 
+/** Each `<…>` replaced by `by`, in one pass: an unfinished `<` and what follows it stay. */
+export function stripTags(text: string, by: string): string {
+  let out = "";
+  let from = 0;
+  for (let lt = text.indexOf("<"); lt >= 0; lt = text.indexOf("<", from)) {
+    const gt = text.indexOf(">", lt + 1);
+    if (gt < 0) break;
+    out += text.slice(from, lt) + by;
+    from = gt + 1;
+  }
+  return out + text.slice(from);
+}
+
 /** The text of an HTML fragment: tags dropped, entities decoded, whitespace collapsed. */
 export function htmlText(fragment: string): string {
-  return decodeEntities(fragment.replace(/<[^>]*>/g, " "))
-    .replace(/\s+/g, " ")
-    .trim();
+  return decodeEntities(stripTags(fragment, " ")).replace(/\s+/g, " ").trim();
 }
 
 /** The key a name without a league id is stored under: case, accents, punctuation and spacing do not matter. */

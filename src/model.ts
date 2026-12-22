@@ -45,6 +45,8 @@ export type Reservation = {
   actual_cycles_per_blade?: number | null;
   confirmed_by?: string | null;
   confirmation_note?: string;
+  /** The note of the player's latest settled pair in another session. */
+  last_note?: string;
   outcome?: string | null;
   // The player's recorded hollow before this completion, kept to restore on correction.
   prior_hollow?: string | null;
@@ -53,6 +55,13 @@ export type Reservation = {
   player_name?: string | null;
   player_number?: string | null;
   hollow_change?: number;
+};
+/** Someone served without a reservation, in the order they came. Waiting until `completed_at`. */
+export type WalkIn = Omit<Reservation, "slot"> & {
+  hollow_id: string;
+  added_at: number;
+  /** The note before the pair was settled, for an undo. */
+  prior_note: string;
 };
 
 export function parseSession(

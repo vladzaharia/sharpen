@@ -1,4 +1,10 @@
-import { auditOperatorAdmin, guildActor, type LoginSession } from "./auth";
+import {
+  auditOperatorAdmin,
+  budgetedLookup,
+  guildActor,
+  type LoginSession,
+  WRITE_LOOKUP_UNITS,
+} from "./auth";
 import type { Env } from "./env";
 import { InputError } from "./model";
 import { isSnowflake } from "./protocol";
@@ -28,11 +34,19 @@ export async function connectEquipment(
       throw new InputError("Choose another server or own equipment.");
     // The source server is checked as the caller's own session, so an Activity or review
     // session never earns the platform operator's administrator grant there.
-    const sourceActor = await guildActor(
-      { id: actor.id, audience: session.audience },
-      sourceGuildId,
+    const named = sourceGuildId;
+    const sourceActor = await budgetedLookup(
       env,
-      true,
+      actor.id,
+      named,
+      WRITE_LOOKUP_UNITS,
+      () =>
+        guildActor(
+          { id: actor.id, audience: session.audience },
+          named,
+          env,
+          true,
+        ),
     );
     if (
       !sourceActor ||

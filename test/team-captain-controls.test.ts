@@ -143,6 +143,14 @@ const dutyNotices = (sql: SqlStorage) =>
     .map((row) => row.id);
 
 describe("captain controls", () => {
+  it("shows a player's name as plain text", async () => {
+    await seed(1, ["[Kim](https://example.com)"]);
+    await inServer((sql) => sayIn(sql, 1));
+    const panel = text(await open("p1"));
+    expect(panel).not.toContain("[Kim](https://example.com)");
+    expect(panel).toContain("Kim");
+  });
+
   it("Move in at 15 of 15 warns 16 of 15", async () => {
     await seed(16);
     await inServer((sql) => {

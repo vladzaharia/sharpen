@@ -93,7 +93,10 @@ export function RosterTours({
   bench: boolean;
 }) {
   const { firstPending, reservations, latestReview } = filter;
-  const empty = !event.reservations.length && !event.walkups.length;
+  const empty =
+    !event.reservations.length &&
+    !event.walkups.length &&
+    !event.walkIns.length;
   const next =
     bench && canScan && firstPending && reservations.includes(firstPending)
       ? firstPending

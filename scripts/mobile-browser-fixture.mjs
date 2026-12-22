@@ -491,7 +491,7 @@ async function signInControls(page, shot) {
   const code = dialog.locator(
     'input[autocomplete="one-time-code"][inputmode="numeric"]',
   );
-  await code.fill("012345");
+  await code.fill("01234567");
   await shot("email-code");
   await button(dialog, "Add").click();
   await dialog.waitFor({ state: "hidden" });
@@ -563,7 +563,7 @@ async function ownMethods(page, origin) {
       return route.fulfill({ json: { request: "enroll" } });
     }
     if (url.pathname === "/api/account/email/verify") {
-      assert.deepEqual(data, { request: "enroll", code: "012345" });
+      assert.deepEqual(data, { request: "enroll", code: "01234567" });
       linked = true;
     } else {
       assert.equal(url.pathname, "/api/account/methods/remove");

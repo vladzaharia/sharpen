@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { sha256Hex } from "../../../../sha256";
 import type { LeagueGameRecord, SyncBatch } from "../../provider";
+import { plainText } from "../plain";
 
 /**
  * An iCalendar reader sufficient for schedule feeds. It never throws on bad input: it returns what parsed and
@@ -21,6 +22,8 @@ export const ICAL_CAPS = {
   uid: 256,
   /** Nested BEGIN levels. */
   depth: 8,
+  /** Distinct time zone names looked up in one calendar: a team's season uses a few. */
+  zones: 20,
 } as const;
 
 /** Why events or feeds were not used, counted. */
@@ -106,6 +109,19 @@ function realZone(name: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** `realZone` for one calendar: each name is looked up once, and names past the cap count as unknown. */
+function zoneLookup(): (name: string) => string | null {
+  const seen = new Map<string, string | null>();
+  return (name) => {
+    let zone = seen.get(name);
+    if (zone === undefined) {
+      zone = seen.size < ICAL_CAPS.zones ? realZone(name) : null;
+      if (seen.size < ICAL_CAPS.zones) seen.set(name, zone);
+    }
+    return zone;
+  };
 }
 
 /** `\n` `\,` `\;` `\\` in a text value; any other escape keeps its character. */
@@ -222,6 +238,7 @@ export function parseCalendar(input: unknown): IcalFeed {
   /** The last line read was cut at the line cap. */
   let wasCut = false;
   let sawCalendar = false;
+  let zoneRead = false;
   let pos = text.charCodeAt(0) === 0xfeff ? 1 : 0;
 
   /** The next unfolded line, or null at the end of the text. */
@@ -333,7 +350,9 @@ export function parseCalendar(input: unknown): IcalFeed {
     }
     const top = stack[stack.length - 1];
     if (top === "VCALENDAR") {
-      if (line.name === "X-WR-TIMEZONE") {
+      // The first line only: each name costs a zone lookup, and a feed may repeat it without limit.
+      if (line.name === "X-WR-TIMEZONE" && !zoneRead) {
+        zoneRead = true;
         const zone = realZone(line.value.trim());
         if (zone) feed.zone = zone;
       }
@@ -437,17 +456,6 @@ export function opponentOf(
   return null;
 }
 
-/** Calendar text shown in messages: no links and no markup, so a stranger's calendar cannot put either in front of a team. */
-function plainText(value: string) {
-  return value
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]*>/g, "")
-    .replace(/(?:https?|ftp):\/\/\S*|www\.\S*/gi, "")
-    .replace(/[<>[\]`*_~|\\]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 export type IcalCtx = {
   /** The link's zone: local dates and times are shown in it, and floating times are read in it. */
   zone: string;
@@ -468,6 +476,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function placed(
   start: Start,
   zone: string,
+  zoneOf: (name: string) => string | null,
 ): { zdt: Temporal.ZonedDateTime } | { skip: keyof IcalSkips } {
   if (start.kind === "date") return { skip: "allDay" };
   try {
@@ -480,7 +489,7 @@ function placed(
     start.kind === "utc"
       ? "UTC"
       : start.kind === "zoned"
-        ? realZone(start.tzid)
+        ? zoneOf(start.tzid)
         : zone;
   if (!own) return { skip: "unknownZone" };
   try {
@@ -520,7 +529,8 @@ export function calendarBatch(
     );
     return { batch, skips };
   }
-  const zone = realZone(ctx.zone) ?? "America/Los_Angeles";
+  const zoneOf = zoneLookup();
+  const zone = zoneOf(ctx.zone) ?? "America/Los_Angeles";
   const teamName = ctx.teamName ?? "";
 
   // One event per UID: the highest SEQUENCE, the later copy on a tie. Events skipped by design (repeating,
@@ -558,7 +568,7 @@ export function calendarBatch(
       skips[event.start ? "badTime" : "missingFields"]++;
       continue;
     }
-    const at = placed(event.start, zone);
+    const at = placed(event.start, zone, zoneOf);
     if ("skip" in at) {
       skips[at.skip]++;
       continue;

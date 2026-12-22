@@ -400,7 +400,7 @@ function emailForm(
         `${addressLine(step.address, CODE_SENT_BEFORE, CODE_SENT_AFTER)}
       <div class="field">
         <label for="sign-in-code">${CODE_LABEL}</label>
-        <input id="sign-in-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
+        <input id="sign-in-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" autofocus required${failed ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}>
         ${error("sign-in-error")}
       </div>`,
         SIGN_IN,
