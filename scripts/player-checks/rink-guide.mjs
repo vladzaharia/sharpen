@@ -260,15 +260,24 @@ async function gamePage({ browser, origin, output }) {
       });
     });
     await page.goto(playerUrl(origin, "/games/g1"));
+    // The room is a fact of the game: pressed, it says where to look.
+    await page.getByRole("button", { name: "Locker room", exact: true }).click();
+    const unknown = page.getByRole("dialog", { name: "Locker room" });
+    await unknown.getByText("Not posted yet").waitFor();
+    await unknown
+      .getByText("Check the screens outside Rinks 2 and 3.")
+      .waitFor();
+    await page.keyboard.press("Escape");
+    await unknown.waitFor({ state: "detached" });
+    await page.getByRole("link", { name: "KCI Smrt", exact: true }).click();
+    await marked(page, "roomArea");
+    // The sheet of this game stands out on the plan beside its room's side.
     await page
-      .getByText(/Check the screens/)
+      .locator(
+        '.rinks-guide__plan .rinks-plan__view:not([data-old]) [data-pin="r2"]:is([data-lit], [data-ours], [aria-pressed="true"])',
+      )
       .first()
       .waitFor();
-    const preview = page.locator(".rg-game-venue .rg-preview-plan");
-    await preview.locator('[data-place="r2"][data-sheet]').waitFor();
-    assert.ok((await preview.boundingBox()).width >= 120);
-    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
-    await marked(page, "roomArea");
     assert.equal(new URL(page.url()).pathname, "/apps/player/games/g1");
     assert.equal(new URL(page.url()).searchParams.get("tab"), "rink");
     await capture(page, output, "pending", 390);
@@ -349,7 +358,9 @@ async function guestPage({ browser, origin, output }) {
       route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
     );
     await page.goto(playerUrl(origin, "/games/g1"));
-    await page.getByRole("link", { name: "Rink guide", exact: true }).click();
+    await page
+      .getByRole("link", { name: game.game.rink, exact: true })
+      .click();
     await marked(page, "l3");
     await page
       .locator(".rinks-guide__blocks")

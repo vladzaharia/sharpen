@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Sheet } from "../../../../packages/ui/src";
+import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { displayRoom, RoomReport } from "../../../rinks/report";
 import { type PlayerGame, playerKey, type Read } from "../api";
 import { useView } from "./view";
@@ -31,6 +32,7 @@ export function Room({ onClose }: { onClose(): void }) {
   const client = useQueryClient();
   const context = roomContext(data);
   const room = displayRoom(context);
+  const where = !room?.label && rinkGuideFor(data.game.rink)?.checkIn;
   return (
     <Sheet
       title="Locker room"
@@ -42,6 +44,7 @@ export function Room({ onClose }: { onClose(): void }) {
     >
       <div className="stride-game-before__room">
         <p>{room?.label || "Not posted yet"}</p>
+        {where && <p>{where}</p>}
         <RoomReport context={context} />
       </div>
     </Sheet>
