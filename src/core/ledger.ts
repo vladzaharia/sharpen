@@ -42,3 +42,22 @@ export function runMutation<T>(
     return value;
   });
 }
+
+const RECEIPT_AGE_MS = 7 * 86_400_000;
+
+/**
+ * Web receipts go after 7 days, far past the 48 hours a queued save waits. Their ids hold no time, so the age runs
+ * from the first pass that saw one. Discord's receipts (`tm-`, `sp-`) are left to their own modules.
+ */
+export function pruneWebReceipts(sql: Pick<SqlStorage, "exec">, nowMs: number) {
+  sql.exec(
+    "INSERT OR IGNORE INTO mutation_ages (id, seen_at) SELECT id, ? FROM mutations WHERE id NOT GLOB 'tm-*' AND id NOT GLOB 'sp-*'",
+    nowMs,
+  );
+  const before = nowMs - RECEIPT_AGE_MS;
+  sql.exec(
+    "DELETE FROM mutations WHERE id IN (SELECT id FROM mutation_ages WHERE seen_at < ?)",
+    before,
+  );
+  sql.exec("DELETE FROM mutation_ages WHERE seen_at < ?", before);
+}

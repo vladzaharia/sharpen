@@ -13,6 +13,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { pruneWebReceipts } from "../src/core/ledger";
 import { originOf } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Actor } from "../src/settings";
@@ -1571,6 +1572,32 @@ describe("kept Discord replies", () => {
         .map((row) => row.id);
     });
     expect(kept).toEqual(["team:u:r", id(at - 1000)].sort());
+  });
+});
+
+describe("kept web receipts", () => {
+  it("go seven days after they are first seen, and Discord's are left alone", async () => {
+    await seed();
+    const at = Date.parse("2027-01-12T00:00:00Z");
+    const passes = await inServer((sql) => {
+      const ids = () =>
+        sql
+          .exec<{ id: string }>("SELECT id FROM mutations ORDER BY id")
+          .toArray()
+          .map((row) => row.id);
+      for (const key of ["team:u:r", "tm-int:1", "sp-int:1"])
+        sql.exec("INSERT INTO mutations VALUES (?, '{}')", key);
+      pruneWebReceipts(sql, at);
+      sql.exec("INSERT INTO mutations VALUES ('profile:u:r', '{}')");
+      pruneWebReceipts(sql, at + 3 * 86_400_000);
+      const early = ids();
+      pruneWebReceipts(sql, at + OP_AGE_MS + 1);
+      return [early, ids()];
+    });
+    expect(passes).toEqual([
+      ["profile:u:r", "sp-int:1", "team:u:r", "tm-int:1"],
+      ["profile:u:r", "sp-int:1", "tm-int:1"],
+    ]);
   });
 });
 
