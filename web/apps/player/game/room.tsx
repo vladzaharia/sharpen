@@ -2,17 +2,19 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Sheet } from "../../../../packages/ui/src";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { displayRoom, RoomReport } from "../../../rinks/report";
+import { calendarRoom } from "../../../rinks/room";
 import { type PlayerGame, playerKey, type Read } from "../api";
 import { useView } from "./view";
 
 /** What the reporting of a room and the guide of a rink need to know. */
-export function roomContext(data: Read<PlayerGame>) {
+export function roomContext(data: Read<PlayerGame>, now = Date.now() / 1000) {
   return {
     guild: data.guildId,
     gameId: data.game.id,
     team: data.game.teamName,
     csrf: data.csrf,
-    room: data.room,
+    // A read kept past the game must not show the team's room or offer to share it.
+    room: calendarRoom(data.room, now < data.game.endsAt),
     scheduleRoom:
       data.game.guest?.state === "accepted" &&
       (data.lockerRoom ||

@@ -279,7 +279,7 @@ function View({
   // The same picture with another flag chosen keeps its place.
   // biome-ignore lint/correctness/useExhaustiveDependencies: what is drawn decides, not what is read.
   useLayoutEffect(() => {
-    walk.current?.stop();
+    walk.current?.reset();
     if (camera.current) rested(camera.current.fitted);
   }, [shapes, scene.pick, scene.lit, trace, scene.words]);
 

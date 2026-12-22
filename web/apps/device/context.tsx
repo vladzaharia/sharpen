@@ -24,6 +24,7 @@ import { ApiError, get, workspaceKey } from "../../client";
 import { read as serverRead } from "../../offline/read";
 import { accessRefused } from "../../query-client";
 import { mayPass } from "../../refusals";
+import { sharpeningQuery } from "../player/api";
 import { keepAgenda } from "../player/keep";
 import { skatePairs, subscribeSkates } from "../player/skate-log";
 import {
@@ -109,11 +110,21 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       ? query.data
       : undefined;
   const [skates, setSkates] = useState<Snapshot["skates"]>();
+  // The phone counts from the shop's sharpenings, as My skates does.
+  const shop = useQuery({
+    ...sharpeningQuery(guild),
+    enabled: native && app === "player",
+  });
+  const cuts =
+    shop.data?.guildId === guild && shop.data.viewer?.discordId === actor
+      ? shop.data
+      : undefined;
+  const counted = !shop.isPending;
   useEffect(() => {
-    if (!native || app !== "player") return;
+    if (!native || app !== "player" || !counted) return;
     const read = () =>
       setSkates(
-        skatePairs(guild, actor)
+        skatePairs(guild, actor, cuts)
           .slice(0, 12)
           .map(({ dueKey, ...pair }) => ({
             ...pair,
@@ -122,7 +133,7 @@ function Schedule({ app, guild, actor, native, onDemand, children }: Viewer) {
       );
     read();
     return subscribeSkates(read);
-  }, [native, app, guild, actor]);
+  }, [native, app, guild, actor, counted, cuts]);
   const snapshot = useMemo(
     () => agenda && { ...planned(agenda, settings), ...(skates && { skates }) },
     [agenda, settings, skates],

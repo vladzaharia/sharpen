@@ -12,6 +12,7 @@ import { suggestions } from "../skate-log";
 import { hollowWords } from "./blade";
 import { bookable, nextOpening, sessionName, useSkates } from "./context";
 import { steelOf, usedOf } from "./cycle";
+import { Elsewhere } from "./deck-parts";
 import { Day } from "./marks";
 import { requestable } from "./request";
 import { SessionMark, sessionStatus } from "./reserve";
@@ -39,6 +40,7 @@ function AlsoBooked() {
                 <small>
                   Slot {slot.slot}, {hollowWords(slot.hollow)}
                 </small>
+                {slot.at !== null && <Elsewhere at={slot.at} zone={zone} />}
               </div>
               <span className="stride-skates-rest__btns">
                 {slot.canChange && (
@@ -91,6 +93,7 @@ function Sessions() {
                 {`${clock(session.startsAt, zone)}, `}
                 {sessionStatus(session, now, zone)}
               </small>
+              <Elsewhere at={session.startsAt} zone={zone} />
             </>
           );
           return (

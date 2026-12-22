@@ -213,7 +213,9 @@ function useLogLayer(log: LogState) {
           : { is: "pair", next: "skate" }
         : null;
   return {
-    shown: sheet ?? (log.status === "ready" ? shortcut : null),
+    shown:
+      sheet ??
+      (log.status === "ready" || log.status === "stale" ? shortcut : null),
     open: (next: Sheet) => {
       if (next.is !== "log") return setSheet(next);
       setSheet(null);

@@ -182,7 +182,7 @@ export function Guide({
         : undefined);
   function close() {
     if (opened) return open(undefined);
-    if (section === "hockey" || section === "services") show("map");
+    if (section === "hockey" || section === "services") navigation?.close();
   }
   function turn(next: Panel) {
     const kept =
@@ -198,7 +198,9 @@ export function Guide({
   }
   function pick(key: string) {
     open(undefined);
-    if (section === "hockey" || section === "services") show("map");
+    // A visit to another rink moves on from the sheet, and Back returns to it.
+    const leaving = section === "hockey" || section === "services";
+    if (leaving && !key.startsWith("@")) navigation?.close();
     way.pick(key);
   }
   const { arrival, dest, place, trip, mode, site, door } = way;
