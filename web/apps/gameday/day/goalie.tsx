@@ -69,7 +69,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   return (
     <>
       <TroubleLine game={game} trouble={trouble} />
-      <div className="rally-next__first rally-next__first--net">
+      <div className="rally-day__first rally-day__first--net">
         <Poster
           cap={0.112}
           lines={ask.winner ? [ask.winner, "said yes"] : [NO_GOALIE]}
@@ -105,7 +105,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                       known
                         ? {
                             sign: (
-                              <span className="rally-next__cans">
+                              <span className="rally-day__cans">
                                 {numbers.map(({ personId, number }) => (
                                   <Plate
                                     key={personId}
@@ -122,7 +122,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                   : []),
         ]}
       />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         {ask.winner || ask.closed ? (
           review
         ) : (

@@ -6,7 +6,7 @@ import type { Roll } from "./jobs";
 /** What a page of Rally adds to what every page tells the frame. */
 export type RallyTold = {
   /** Read by the home page. */
-  counts?: Pick<Home, "players" | "subs">;
+  counts?: Pick<Home, "players" | "subs"> & { week: number };
   /** What the home page of this team has to do, for Next in the menu and the bar. It stays on every page. */
   todo?: { team: string; jobs: Job[] };
   /** The roll call of the game it shows. */

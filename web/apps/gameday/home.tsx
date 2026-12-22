@@ -75,7 +75,11 @@ export function Home() {
   const tell = useContext(RallyTells);
   useLayoutEffect(() => {
     tell({
-      counts: counts && { players: counts.players, subs: counts.subs },
+      counts: counts && {
+        players: counts.players,
+        subs: counts.subs,
+        week: counts.weekGames,
+      },
     });
     return () => tell({ counts: undefined });
   }, [counts, tell]);
@@ -138,7 +142,7 @@ export function Home() {
     );
   };
   return (
-    <div className="rally-next">
+    <div className="rally-day">
       <Styles href={styles} />
       <GateSign
         value={team && <Crest team={clubCrest(team)} size={32} decorative />}

@@ -21,7 +21,7 @@ export type RallySnapshot = {
     openGoal: boolean;
     roll?: { here: number; total: number };
   };
-  counts?: { players: number; subs: number };
+  counts?: { players: number; subs: number; week: number };
   /** The search of the calendar, with its filters. */
   calendar: Search;
   /** An address on this server, with the team. */
@@ -96,6 +96,7 @@ export function rallyPlaces(
     "Calendar",
     link(view("calendar"), now.calendar),
     "schedule agenda games events",
+    now.counts?.week ? `${now.counts.week} this week` : undefined,
   );
   if (!now.team) return entries;
   add(

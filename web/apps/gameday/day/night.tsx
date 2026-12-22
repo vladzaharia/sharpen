@@ -4,7 +4,7 @@ import { findWho } from "../../../../src/copy";
 import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
-import { Pending, Sheet } from "../../../ui";
+import { Pending } from "../../../ui";
 import { useGameAlerts } from "../alerts";
 import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
@@ -131,9 +131,13 @@ export function GameNight({
       {finding.open && (
         <Suspense
           fallback={
-            <Sheet title={findWho("goalie", null)} onClose={finding.close}>
+            <Task
+              title={findWho("goalie", null)}
+              paint="trouble"
+              onClose={finding.close}
+            >
               <Pending />
-            </Sheet>
+            </Task>
           }
         >
           <FindSubPanel

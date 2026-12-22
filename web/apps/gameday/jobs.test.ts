@@ -103,8 +103,20 @@ describe("what a Captain does next", () => {
         }),
         step: "roll",
         duties: [
-          { duty: "beer", holder: "sam", mayEdit: true, pending: false },
-          { duty: "water", holder: null, mayEdit: true, pending: false },
+          {
+            duty: "beer",
+            holder: "sam",
+            mayEdit: true,
+            pending: false,
+            skipped: false,
+          },
+          {
+            duty: "water",
+            holder: null,
+            mayEdit: true,
+            pending: false,
+            skipped: false,
+          },
         ],
         upcoming: [{ id: "g2", startsAt: START + 604_800 } as Upcoming],
       }),
@@ -177,10 +189,17 @@ describe("what a Captain does next", () => {
   });
 
   it("offers no duty that somebody has or that the person may not give", () => {
-    const duty = { duty: "water", holder: null, mayEdit: true, pending: false };
+    const duty = {
+      duty: "water",
+      holder: null,
+      mayEdit: true,
+      pending: false,
+      skipped: false,
+    };
     expect(ids({ duties: [{ ...duty, mayEdit: false }] })).toEqual([
       "ready:g1",
     ]);
+    expect(ids({ duties: [{ ...duty, skipped: true }] })).toEqual(["ready:g1"]);
     expect(
       ids({ duties: [{ ...duty, holder: "sam", pending: true }] }),
     ).toEqual(["ready:g1"]);

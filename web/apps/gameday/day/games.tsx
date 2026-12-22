@@ -114,7 +114,7 @@ export function GamesPane() {
         {place && (
           <>
             {" · "}
-            <span className="rally-next__at">{place}</span>
+            <span className="rally-day__at">{place}</span>
           </>
         )}
       </>
@@ -247,7 +247,7 @@ export function GamesPane() {
                   key={game.id}
                   name={titleOf(game)}
                   meta={
-                    <span className="rally-next__names">
+                    <span className="rally-day__names">
                       {names.map(({ id, name, number }) => (
                         <span key={id}>
                           <Plate number={number} /> {name}

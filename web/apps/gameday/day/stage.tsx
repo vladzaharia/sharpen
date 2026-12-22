@@ -17,14 +17,13 @@ import {
   AcceptedBody,
   acceptedLook,
   ReadyBody,
-  RollBody,
   readyLook,
-  rollLook,
   TroubleBody,
   troubleLook,
   WrapBody,
   wrapLook,
 } from "./moments";
+import { RollBody, rollLook } from "./roll";
 import { WeekBody, weekLook } from "./week";
 import { apart } from "./words";
 

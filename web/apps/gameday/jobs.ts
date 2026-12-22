@@ -17,6 +17,8 @@ export type HeldDuty = {
   holder: string | null;
   mayEdit: boolean;
   pending: boolean;
+  /** Nobody needs to have it for this game. */
+  skipped: boolean;
 };
 export type Roll = { here: number; total: number; missing: number };
 /** Skaters who are in, against how many the game needs to start. */
@@ -225,7 +227,9 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
     const count = nudge.count - (nudge.people.length - people.length);
     if (count > 0 && people.length)
       jobs.push({ ...base("reply"), until, game, people, count });
-    const open = duties?.find(({ holder, mayEdit }) => mayEdit && !holder);
+    const open = duties?.find(
+      ({ holder, mayEdit, skipped }) => mayEdit && !holder && !skipped,
+    );
     if (open)
       jobs.push({
         ...base("duty", `${game.id}:${open.duty}`),

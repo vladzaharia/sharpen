@@ -60,6 +60,15 @@ export function RollCall(props: ScreenProps) {
     FILTERS.find(
       ([id]) => id === search.attendance && (!props.home || id !== "late"),
     )?.[0] ?? "all";
+  // Opened at one player: his row in sight and his mark under the finger.
+  useEffect(() => {
+    const { hash } = window.location;
+    const row =
+      hash.startsWith("#roll-") && document.getElementById(hash.slice(1));
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.querySelector("button")?.focus({ preventScroll: true });
+  }, []);
   const [find, setFind] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -520,6 +529,7 @@ function Rows({
         return (
           <li
             key={person.id}
+            id={`roll-${person.id}`}
             className={`player-row roll-row player-row--${status ?? (row.runningLateAt ? "running" : "none")}${waiting ? " is-queued" : ""}${exception ? " is-exception" : ""}`}
           >
             <RollDisc

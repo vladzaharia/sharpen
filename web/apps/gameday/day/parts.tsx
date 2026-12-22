@@ -185,7 +185,7 @@ export function TroubleLine({
   const words = shortWords(trouble) ?? outWords(trouble.out);
   if (!words) return null;
   return (
-    <div className="rally-next__trouble">
+    <div className="rally-day__trouble">
       <TriangleAlert aria-hidden />
       <span>{words}</span>
       <Link {...open("lineup")}>
@@ -212,9 +212,9 @@ export function IceWords({ game }: { game: DayGame }) {
   const jersey = jerseyWords(game);
   const place = [rink, room].filter(Boolean).join(", ");
   return (
-    <span className="rally-next__ground">
+    <span className="rally-day__ground">
       {place && (
-        <span className="rally-next__place">
+        <span className="rally-day__place">
           <MapPin aria-hidden />
           {rallyPlaceLink(
             guild,
@@ -226,7 +226,7 @@ export function IceWords({ game }: { game: DayGame }) {
         </span>
       )}
       {jersey && (
-        <span className="rally-next__place">
+        <span className="rally-day__place">
           <Shirt aria-hidden />
           {jersey}
         </span>

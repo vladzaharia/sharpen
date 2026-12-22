@@ -11,6 +11,7 @@ import {
   DUTY_OPEN,
   DUTY_SAVING,
   DUTY_SET,
+  DUTY_SKIPPED,
   DUTY_TOLD,
   gamesOf,
   NO_SHOWS,
@@ -33,17 +34,22 @@ type Read = ReturnType<typeof dutiesRead> & {
   viewer?: { discordId?: string | null };
 };
 type Duty = Read["duties"][number];
-type Held = { duty?: string; holder?: string | null; version?: number | null };
+type Held = {
+  duty?: string;
+  holder?: string | null;
+  version?: number | null;
+  skipped?: boolean;
+};
 type Seat = Read["eligible"][number];
 type Person = { id: string; name: string; number: string };
 
-/** Set or clear one duty of one game; sent to the bench action, replayed by the op's id. */
+/** Set, clear or skip one duty of one game; sent to the bench action, replayed by the op's id. */
 type DutyOp = {
-  action: "set-duty" | "clear-duty";
+  action: "set-duty" | "clear-duty" | "skip-duty" | "unskip-duty";
   team: string;
   game: string;
   duty: string;
-  personId: string | null;
+  personId?: string | null;
   /** The version the sender saw; the server answers with its own holder when the duty has moved on. Absent after an earlier change of the same duty still waits. */
   expectedVersion?: number | null;
 };
@@ -89,6 +95,7 @@ export function useDutyQueue(session: QueueSession) {
                   payload.duty,
                   current.holder ?? null,
                   current.version ?? null,
+                  current.skipped ?? false,
                 )
               : before,
           );
@@ -138,14 +145,11 @@ export function useDuties({
 
   // What waits to be sent: the newest per duty, so a Set shows at once.
   const waiting = useMemo(() => {
-    const held = new Map<string, string | null>();
+    const held = new Map<string, DutyOp>();
     for (const op of offline.ops) {
       const payload = op.payload as DutyOp;
       if (payload.team === team && payload.game === gameId)
-        held.set(
-          payload.duty,
-          payload.action === "clear-duty" ? null : payload.personId,
-        );
+        held.set(payload.duty, payload);
     }
     return held;
   }, [offline.ops, gameId, team]);
@@ -162,13 +166,17 @@ export function useDuties({
     nameOf,
     duties: useMemo(
       () =>
-        held?.map((duty) => ({
-          ...duty,
-          pending: waiting.has(duty.duty),
-          holder: waiting.has(duty.duty)
-            ? (waiting.get(duty.duty) ?? null)
-            : (duty.holder?.personId ?? null),
-        })),
+        held?.map((duty) => {
+          const sent = waiting.get(duty.duty);
+          return {
+            ...duty,
+            pending: !!sent,
+            skipped: sent ? sent.action === "skip-duty" : duty.skipped,
+            holder: sent
+              ? (sent.personId ?? null)
+              : (duty.holder?.personId ?? null),
+          };
+        }),
       [held, waiting],
     ),
     send(
@@ -184,6 +192,24 @@ export function useDuties({
           personId,
           // A change of mine that still waits has a version I cannot know yet; the server settles that order.
           ...(waiting.has(duty.duty) ? {} : { expectedVersion: duty.version }),
+        } satisfies DutyOp)
+        .then(() => offline.queue.replay());
+    },
+    /** Nobody needs to have it for this one game. Taken back, it is open again. */
+    skip(
+      duty: Pick<Duty, "duty" | "version">,
+      skipped: boolean,
+    ): Promise<unknown> {
+      return offline.queue
+        .enqueue({
+          action: skipped ? "skip-duty" : "unskip-duty",
+          team,
+          game: gameId,
+          duty: duty.duty,
+          // Taking it back follows my own skip, whose version I cannot know yet.
+          ...(skipped && !waiting.has(duty.duty)
+            ? { expectedVersion: duty.version }
+            : {}),
         } satisfies DutyOp)
         .then(() => offline.queue.replay());
     },
@@ -283,7 +309,9 @@ export function DutiesPanel({
                     {holder ? (
                       <span className="gd-duty-name">{nameOf(holder)}</span>
                     ) : (
-                      <span className="gd-open">{DUTY_OPEN}</span>
+                      <span className="gd-open">
+                        {duty.skipped ? DUTY_SKIPPED : DUTY_OPEN}
+                      </span>
                     )}
                     {pending && (
                       <small className="gd-duty-saving" role="status">
@@ -412,6 +440,7 @@ function holding(
   duty: string,
   holder: string | null,
   version: number | null,
+  skipped: boolean,
 ): Read {
   const found = before.eligible.find((seat) => seat.personId === holder);
   return {
@@ -421,6 +450,7 @@ function holding(
         ? {
             ...row,
             version,
+            skipped,
             holder: holder
               ? {
                   personId: holder,

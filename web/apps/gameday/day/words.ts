@@ -3,6 +3,7 @@ import type { skatersIn, Trouble } from "../jobs";
 
 export {
   apart,
+  dayInWords,
   dayWord,
   leftWords,
   teamPaint,
@@ -29,3 +30,6 @@ export const skaterWords = (
 
 export const lastName = (name: string) => name.trim().split(/\s+/).at(-1) ?? "";
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+/** The letter on the sweater of a Captain and an Alternate. */
+export const markLetter = (mark?: "captain" | "alternate" | null) =>
+  mark === "captain" ? "C" : mark === "alternate" ? "A" : undefined;

@@ -92,13 +92,13 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
   );
   return (
     <>
-      <div className="rally-next__first">
+      <div className="rally-day__first">
         <Poster cap={0.112} lines={[`${firstName(placement.name)} is in`]} />
       </div>
       {goalie ? (
         <Net ice={<IceWords game={game} />}>{sweater}</Net>
       ) : (
-        <div className="rally-next__sweater">{sweater}</div>
+        <div className="rally-day__sweater">{sweater}</div>
       )}
       <Facts
         items={[
@@ -111,7 +111,7 @@ export function AcceptedBody({ job, turn }: { job: Accepted; turn: Turn }) {
           },
         ]}
       />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         {place && from ? (
           <Button
             variant="primary"
@@ -165,7 +165,7 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
   const { short, out } = trouble;
   return (
     <>
-      <div className="rally-next__first">
+      <div className="rally-day__first">
         <Poster
           cap={0.14}
           lines={
@@ -187,70 +187,12 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
         ]}
       />
       <TonightLine />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         <Link className={main} {...open("lineup")}>
           {game.lineupEnabled === false ? "Replies" : "Review lineup"}
         </Link>
         <Actions>
           <TabAction game={game} tab="roll" />
-          <LaterAction {...turn} />
-          <DetailsPlace />
-        </Actions>
-      </Foot>
-      <Tonight of={job.id} />
-    </>
-  );
-}
-
-const hereWords = ({ here, total }: JobOf<"roll">["roll"]) =>
-  `${here} of ${total}`;
-type RollJob = JobOf<"roll">;
-export const rollLook = ({ game, roll }: RollJob, { home }: Day): Look => ({
-  paint: "snow",
-  shut: {
-    sign: <PlaceSign sign="icon:clipboard-check" name="" />,
-    name: "Roll call",
-    fact: hereWords(roll),
-  },
-  opened: gameLine(game, home),
-});
-export function RollBody({ job, turn }: { job: RollJob; turn: Turn }) {
-  const { now } = useDay();
-  const { game, roll } = job;
-  const open = useGameLink(game);
-  const before = game.startsAt > now;
-  return (
-    <>
-      <div className="rally-next__first">
-        <Poster cap={0.1} lines={[`${hereWords(roll)} here`]} />
-      </div>
-      <div className="rally-next__ticks" aria-hidden="true">
-        {Array.from({ length: roll.total }, (_, at) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a tick is its place
-          <i key={at} data-on={at < roll.here || undefined} />
-        ))}
-      </div>
-      <Facts
-        items={[
-          ...(before
-            ? [
-                {
-                  icon: Clock3,
-                  text: `Puck drop in ${leftWords(game.startsAt - now)}`,
-                },
-              ]
-            : []),
-          ...placeFacts(game),
-        ]}
-      />
-      <TonightLine />
-      <Foot className="rally-next__foot">
-        <Link className={main} {...open("roll")}>
-          Open roll call
-        </Link>
-        <Actions>
-          <TabAction game={game} tab="lineup" />
-          <TabAction game={game} tab="after" />
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>
@@ -278,7 +220,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
   const inGoal = game.people.find(({ id }) => id === goalie)?.name;
   return (
     <>
-      <div className="rally-next__first">
+      <div className="rally-day__first">
         <Poster lines={["Drop the", "puck"]} />
       </div>
       <Facts
@@ -305,7 +247,7 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
         ]}
       />
       <TonightLine />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         <Link className={main} {...open("lineup")}>
           <Rows3 aria-hidden />
           {game.lineupEnabled === false ? "Replies" : "Show the lines"}
@@ -341,11 +283,11 @@ export function WrapBody({ job, turn }: { job: WrapJob; turn: Turn }) {
   const open = useGameLink(game);
   return (
     <>
-      <div className="rally-next__first">
+      <div className="rally-day__first">
         <Poster lines={["Game", "over"]} />
       </div>
       <Facts items={placeFacts(game)} />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         <Link className={main} {...open("after")}>
           Open wrap-up <ArrowRight aria-hidden />
         </Link>

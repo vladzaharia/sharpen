@@ -47,13 +47,17 @@ describe("the next game in Rally's places", () => {
     openGoal: true,
     roll: { here: 6, total: 11 },
   };
-  const places = (next?: RallySnapshot["game"]) =>
+  const places = (
+    next?: RallySnapshot["game"],
+    counts?: RallySnapshot["counts"],
+  ) =>
     rallyPlaces(
       {
         team: "sabers",
         coaching: false,
         calendar: {},
         game: next,
+        counts,
         link: (path, values) =>
           `${path}?${new URLSearchParams(values as Record<string, string>)}`,
       },
@@ -76,6 +80,13 @@ describe("the next game in Rally's places", () => {
     });
     expect(named(entries, "Roll call")?.fact?.text).toBe("6 of 11");
     expect(rallyBar("/apps/gameday", entries).main.name).toBe("Lineup");
+  });
+  it("counts the week's games beside the calendar", () => {
+    const fact = (week: number) =>
+      named(places(undefined, { players: 13, subs: 6, week }), "Calendar")?.fact
+        ?.text;
+    expect(fact(2)).toBe("2 this week");
+    expect(fact(0)).toBeUndefined();
   });
   it("says nothing it has not read", () => {
     const entries = places({ ...game, openGoal: false, roll: undefined });

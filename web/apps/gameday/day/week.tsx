@@ -74,7 +74,7 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
     rallyPlaceLink(guild, home.team.id, game, "hero", game.rink) ?? game.rink;
   return (
     <>
-      <div className="rally-next__first">
+      <div className="rally-day__first">
         <Poster
           lede="Players in"
           lines={[
@@ -113,13 +113,13 @@ export function WeekBody({ job, turn }: { job: Week; turn: Turn }) {
             ? [
                 {
                   icon: MapPin,
-                  text: <span className="rally-next__place">{place}</span>,
+                  text: <span className="rally-day__place">{place}</span>,
                 },
               ]
             : []),
         ]}
       />
-      <Foot className="rally-next__foot">
+      <Foot className="rally-day__foot">
         {silent ? (
           <Button
             data-tour="gd-no-reply"

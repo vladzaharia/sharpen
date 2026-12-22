@@ -87,15 +87,15 @@ export function RallyGate({
               name: "Game day",
             }}
           >
-            <div className="rally-next__word" data-busy={busy || undefined}>
+            <div className="rally-day__word" data-busy={busy || undefined}>
               <Poster cap={0.14} lines={[word]} />
             </div>
             {facts && <Facts items={facts} />}
-            {say && <p className="rally-next__say">{say}</p>}
-            <div className="rally-next__call">
+            {say && <p className="rally-day__say">{say}</p>}
+            <div className="rally-day__call">
               {shape && <Outline shape={shape} />}
             </div>
-            {children && <Foot className="rally-next__foot">{children}</Foot>}
+            {children && <Foot className="rally-day__foot">{children}</Foot>}
             {busy && (
               <p role="status" className="sr-only">
                 Loading

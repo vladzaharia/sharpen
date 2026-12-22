@@ -2,9 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { Plus, Trophy } from "lucide-react";
 import { useState } from "react";
 import { Actions, Button, Facts, Foot } from "../../../../packages/ui/src";
+import { Floor } from "../../../shell/floor";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
-import { Floor } from "../../player/next/floor";
 import { AddGameSheet } from "../game-actions";
 import { gameOutcome } from "../game-facts";
 import { useDay } from "./context";
@@ -53,7 +53,7 @@ export function Clear() {
           <DetailsPlace />
         </Actions>
       </Foot>
-      <Floor />
+      <Floor colors={home.team.jerseyColors?.home} />
       <Touches of="clear" title="Games" paint="snow">
         <GamesPane />
       </Touches>

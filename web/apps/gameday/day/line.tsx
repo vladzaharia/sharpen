@@ -113,7 +113,7 @@ export function TonightLine() {
   if (!iced.length) return null;
   const name = options.find(({ number }) => number === line)?.label;
   return (
-    <div className="rally-next__line">
+    <div className="rally-day__line">
       <Iced
         name={options.length > 1 ? name : undefined}
         line={iced}
@@ -124,7 +124,7 @@ export function TonightLine() {
   );
 }
 
-/** The same at the head of the pane, whose ice reaches its top edge, with every line to pick from and the way to change it. */
+/** The same in the pane, whose top edge the ice reaches when it is first there, with every line to pick from and the way to change it. */
 export function LinePicker() {
   const { home } = useDay();
   const { game } = useNight();
@@ -133,28 +133,24 @@ export function LinePicker() {
   const open = useGameLink(game);
   if (game.lineupEnabled === false) return null;
   const edit = (
-    <Link className={buttonClass({}, "rally-next__edit")} {...open("lineup")}>
+    <Link className={buttonClass({}, "rally-day__edit")} {...open("lineup")}>
       {places.length ? "Edit" : "Lineup"}
     </Link>
   );
-  if (!places.length) return <p className="rally-next__tools">{edit}</p>;
+  if (!places.length) return <p className="rally-day__tools">{edit}</p>;
   return (
     <>
       {numbered ? (
         <PublishedLineup slots={places} />
       ) : (
-        iced.length > 0 && (
-          <div>
-            <Iced
-              name={options.find(({ number }) => number === line)?.label}
-              line={iced}
-              colors={home.team.jerseyColors?.home}
-              label="Lineup"
-            />
-          </div>
-        )
+        <Iced
+          name={options.find(({ number }) => number === line)?.label}
+          line={iced}
+          colors={home.team.jerseyColors?.home}
+          label="Lineup"
+        />
       )}
-      <div className="rally-next__tools">
+      <div className="rally-day__tools">
         {!numbered && options.length > 1 && line !== undefined && (
           <Segmented
             label="Show line"

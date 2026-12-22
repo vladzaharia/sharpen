@@ -22,6 +22,8 @@ export type BoardPlace = {
   position?: string;
   /** Null: nobody stands here. */
   name: string | null;
+  /** Under an open place, what a press does there. Without it: Open. */
+  word?: string;
   number?: string | null;
   letter?: "C" | "A" | "G";
   state?: Exclude<PlateState, "open">;
@@ -126,7 +128,7 @@ export function useBoardSlot({
 }
 
 export function BoardSlot(place: BoardPlace) {
-  const { name, number, letter, state, me, position, pressed } = place;
+  const { name, number, letter, state, me, position, pressed, word } = place;
   const slot = useBoardSlot(place);
   const open = name === null;
   return (
@@ -152,7 +154,7 @@ export function BoardSlot(place: BoardPlace) {
         )}
       </span>
       <span className="ui-board__name" aria-hidden="true">
-        {open ? "Open" : name}
+        {open ? (word ?? "Open") : name}
         {!open && state && state !== "here" && state !== "unmarked"
           ? `, ${states[state]}`
           : ""}
