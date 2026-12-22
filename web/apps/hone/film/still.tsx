@@ -117,8 +117,32 @@ export function FilmStill({
       clearTimeout(soon);
       if (pointerType === "mouse") stop();
     };
-    const down = ({ pointerType }: PointerEvent) => {
-      if (follows && pointerType !== "mouse" && !still) begin();
+    // A finger that moves on is scrolling: film waits to see which it is.
+    let held: ReturnType<typeof setTimeout> | undefined;
+    let from = { x: 0, y: 0 };
+    const rest = () => {
+      clearTimeout(held);
+      held = undefined;
+    };
+    const down = ({ pointerType, clientX, clientY }: PointerEvent) => {
+      if (!follows || pointerType === "mouse" || still) return;
+      from = { x: clientX, y: clientY };
+      held = setTimeout(() => {
+        held = undefined;
+        begin();
+      }, 180);
+    };
+    const move = ({ clientX, clientY }: PointerEvent) => {
+      if (held && Math.hypot(clientX - from.x, clientY - from.y) > 8) rest();
+    };
+    const up = () => {
+      if (!held) return;
+      rest();
+      begin();
+    };
+    const scrolled = () => {
+      rest();
+      stop();
     };
     const focus = ({ target }: FocusEvent) => {
       if (!still && (target as Element).matches(":focus-visible")) begin();
@@ -129,13 +153,20 @@ export function FilmStill({
     host.addEventListener("pointerenter", enter);
     host.addEventListener("pointerleave", leave);
     host.addEventListener("pointerdown", down);
+    host.addEventListener("pointermove", move);
+    host.addEventListener("pointerup", up);
+    host.addEventListener("pointercancel", scrolled);
     host.addEventListener("focusin", focus);
     host.addEventListener("focusout", blur);
     return () => {
       clearTimeout(soon);
+      rest();
       host.removeEventListener("pointerenter", enter);
       host.removeEventListener("pointerleave", leave);
       host.removeEventListener("pointerdown", down);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerup", up);
+      host.removeEventListener("pointercancel", scrolled);
       host.removeEventListener("focusin", focus);
       host.removeEventListener("focusout", blur);
     };
