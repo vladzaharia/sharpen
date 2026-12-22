@@ -208,12 +208,19 @@
     --block: var(--accent);
     --focus: var(--on-accent);
   }
+  .shell-header[data-view="ice"]
+    .shell-header__side--right.shell-header__side--right
+    .shell-header__mark,
   .shell-header[data-view="search"]
     .shell-header__side.shell-header__side
     .shell-header__mark {
     background: currentColor;
     mask: var(--mark) center / contain no-repeat;
   }
+  .shell-header[data-view="ice"]
+    .shell-header__side--right.shell-header__side--right
+    .shell-header__mark
+    > img,
   .shell-header[data-view="search"]
     .shell-header__side.shell-header__side
     .shell-header__mark

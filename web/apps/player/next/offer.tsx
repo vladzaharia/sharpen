@@ -25,23 +25,26 @@ import { NO_THANKS } from "../../../../src/copy";
 import { HOLLOW_CATALOG } from "../../../../src/hollows";
 import { playerPaths } from "../../../routes";
 import type { Turn } from "../../../shell/next";
+import { DetailsPlace } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { sharpeningQuery } from "../api";
 import { clock, playerSearch, plural, ReserveLayer, useWrite } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { ACTION, Face, inAction, LaterAction } from "./parts";
+import { ComingUp, LastGame } from "./night";
+import { ACTION, Face, inAction, LaterAction, myPaint } from "./parts";
 import { useNeedsSignal } from "./signal";
-import { dayWord } from "./words";
+import { dayInWords, dayWord } from "./words";
 
 export function offerLook(
   { offer, ended }: JobOf<"offer">,
-  { now, data }: Home,
+  { now, data, me }: Home,
 ): Look {
   const zone = data.timeZone;
-  const color = data.hero?.game.teamColor;
+  const game = data.hero?.game;
   const sign = <IceSkate aria-hidden />;
   return {
-    paint: ended === "expired" ? "steel" : color ? { team: color } : "snow",
+    paint: ended === "expired" ? "steel" : game ? myPaint(game, me) : "snow",
     shut: {
       sign,
       name:
@@ -54,7 +57,7 @@ export function offerLook(
     },
     opened: {
       sign,
-      name: "Sharpening",
+      name: offer.description || "Sharpening",
       fact: (
         <Face
           at={offer.startsAt}
@@ -68,7 +71,7 @@ export function offerLook(
 
 /** Reserving opens the hollow first. Only its answer reserves. */
 export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
-  const { data, now, keep } = useHome();
+  const { data, now, keep, ahead } = useHome();
   const { guild } = useWorkspace();
   const { offer, ended, slot } = job;
   const zone = data.timeZone;
@@ -108,7 +111,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
       <Poster
         lede={
           ended === "reserved"
-            ? `See you ${dayWord(at, now, zone)}`
+            ? `See you ${dayInWords(at, now, zone)}`
             : `${ended ? "Ended" : "Offer ends"} ${clock(offer.expiresAt, zone)}`
         }
         lines={
@@ -120,6 +123,7 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
               ? ["Offer", "ended"]
               : ["Sharpen", "first?"]
         }
+        cap={0.2}
       />
       <Facts
         items={[
@@ -205,8 +209,13 @@ export function OfferBody({ job, turn }: { job: JobOf<"offer">; turn: Turn }) {
             </Action>
           )}
           {ended !== "reserved" && times}
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches of="offer" title="Coming up" paint="snow">
+        <ComingUp rows={ahead} />
+        <LastGame />
+      </Touches>
       {open === "reserve" && read.data && (
         <ReserveLayer
           target={{ sessionId: offer.sessionId, startsAt: offer.startsAt }}

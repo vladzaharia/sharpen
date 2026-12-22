@@ -59,18 +59,24 @@
     display: grid;
     gap: 10px;
   }
-  /* The ice runs up to the slanted head and to both edges of the pane. */
-  .stride-next__ice {
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
-  }
   .stride-next__board {
-    --tall: 220px;
+    --tall: 250px;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
   /* A result to read is lower than one to enter: what you did stands under it. */
   .stride-next__board .ui-score-entry__half {
-    --crest: min(17cqi, 72px);
-    --wide: min(17cqi, 76px);
+    --crest: min(17cqi, 76px);
+    --wide: min(17cqi, 84px);
+  }
+  .stride-next__board .ui-score-entry__digits {
+    color: var(--snow);
+  }
+  /* The colors and the crests name the teams, and the line above says whom. */
+  .stride-next__board :is(.ui-score-entry__name, .ui-score-entry__by) {
+    display: none;
+  }
+  .stride-next__board .ui-score-entry__board {
+    row-gap: 2px;
   }
   /* The place in a row of facts is as tall as a finger and moves nothing. */
   .stride-next__place {
@@ -83,54 +89,108 @@
   }
   .stride-next__sweater {
     display: block;
-    inline-size: clamp(5rem, 26cqi, 9rem);
+    inline-size: clamp(112px, 34cqi, 210px);
+    --sweater: 100%;
   }
   /* Two games, one over the other, each in the colors of its team. */
-  .stride-next__both {
-    display: grid;
-    gap: var(--gap);
-    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
-    padding: 0;
-    list-style: none;
-  }
-  .stride-next__both > li {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-block-size: 88px;
-    padding: 10px var(--pad-r) 10px var(--pad);
-    background: var(--block);
-    color: var(--ink);
-  }
-  .stride-next__both > li > a {
-    flex: 1;
-    min-inline-size: 0;
-    min-block-size: 44px;
-    align-content: center;
-    color: inherit;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-  }
-  .stride-next__both b {
-    display: block;
-    font: 800 var(--t-lead) / 1.05 var(--heading);
-    font-stretch: 82%;
-  }
-  .stride-next__both small {
-    display: block;
-    margin-block-start: 4px;
-    font-size: var(--t-small);
-  }
-  .stride-next__both > li > span {
-    font-size: var(--t-title);
-  }
   .stride-next__leave {
     display: grid;
+    grid-template-columns: 1fr 1fr;
     gap: 8px;
+  }
+  .stride-next__leave > .button {
+    padding-inline: 8px;
+  }
+  /* The old time, struck out above the new one. */
+  .stride-next__was {
+    font: 800 2.5rem / 0.9 var(--heading);
+    font-stretch: 68%;
+  }
+  .stride-next__stamp {
+    display: inline-block;
+    padding: 6px 12px;
+    background: var(--ink);
+    color: var(--block);
+    font-size: 0.8em;
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  /* Waiting is no yes yet. */
+  .stride-next__answer[data-waiting] .ui-slab[data-answer="yes"] {
+    --thumb-fill: var(--frost);
+  }
+  .stride-next__answer[data-waiting] .ui-slab__sign {
+    display: none;
+  }
+  /* What it comes to, under the numeral. */
+  .stride-next__say > .ui-climb {
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  /* Two teams and no score: only who played. */
+  .stride-next__crests {
+    --tall: 212px;
+    container-type: inline-size;
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    place-items: center;
+    block-size: var(--tall);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+  }
+  .stride-next__crests > span,
+  .stride-next__crests::after {
+    --lean: calc(var(--tall) * var(--tan) / 2);
+    position: absolute;
+    inset: 0;
+    background: var(--block);
+  }
+  .stride-next__crests > :nth-child(2) {
+    clip-path: polygon(
+      calc(50% + var(--lean)) 0,
+      100% 0,
+      100% 100%,
+      calc(50% - var(--lean)) 100%
+    );
+  }
+  .stride-next__crests::after {
+    content: "";
+    background: var(--ice-red);
+    clip-path: polygon(
+      calc(50% + var(--lean) - 3.5px) 0,
+      calc(50% + var(--lean) + 3.5px) 0,
+      calc(50% - var(--lean) + 3.5px) 100%,
+      calc(50% - var(--lean) - 3.5px) 100%
+    );
+  }
+  .stride-next__crests::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inline-size: min(46cqi, 260px);
+    aspect-ratio: 1;
+    border: 2px solid var(--frost);
+    border-radius: 50%;
+    opacity: 0.28;
+  }
+  .stride-next__crests > .crest {
+    position: relative;
+    z-index: 1;
   }
   .stride-next__drill {
     display: block;
-    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    margin: calc(10px - var(--rise)) calc(var(--pad-r) * -1) 0
+      calc(var(--pad) * -1);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
     background: var(--frost);
   }
   .stride-next__drill > svg {
@@ -143,7 +203,7 @@
     min-block-size: 190px;
     margin: 6px calc(var(--pad-r) * -1) -14px calc(var(--pad) * -1);
     overflow: clip;
-    background: var(--steel);
+    background: var(--dry);
     clip-path: polygon(0 calc(100cqi * var(--tan)), 100% 0, 100% 100%, 0 100%);
   }
   .stride-next__floor > * {
@@ -153,18 +213,18 @@
     block-size: 100%;
   }
   .stride-next__floor > div {
-    background: var(--frost);
+    background: var(--ice);
   }
   .stride-next__floor [data-line] {
-    stroke: var(--ice-red);
+    stroke: var(--mark);
     stroke-width: 3;
   }
   .stride-next__floor [data-line="blue"] {
-    stroke: var(--accent);
+    stroke: var(--ice-line);
     stroke-width: 9;
   }
   .stride-next__floor [data-dot] {
-    fill: var(--ice-red);
+    fill: var(--mark);
   }
   .stride-next__floor > [data-machine] {
     inset: auto var(--pad-r) 12% auto;
@@ -172,24 +232,406 @@
     block-size: 50%;
     max-block-size: 170px;
   }
+  .stride-next__floor [data-part] {
+    fill: var(--fill, none);
+    stroke: var(--ink, none);
+    stroke-width: 3;
+  }
   .stride-next__floor [data-part="dark"] {
-    fill: var(--ground);
+    --fill: var(--on-ice);
   }
   .stride-next__floor [data-part="blade"] {
-    fill: var(--accent);
+    --fill: var(--trim);
   }
   .stride-next__floor [data-part="body"] {
-    fill: var(--steel);
+    --fill: var(--cloth);
   }
   .stride-next__floor [data-part="snow"] {
-    fill: var(--snow);
+    --fill: var(--ice);
+  }
+  .stride-next__floor [data-part="dry"] {
+    --fill: var(--dry);
+  }
+  .stride-next__floor [data-part="wheel"] {
+    --ink: var(--ice);
+  }
+  .stride-next__floor [data-part="arms"] {
+    --ink: var(--success);
+    stroke-width: 8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .stride-next__floor [data-part="driver"] {
-    fill: var(--accent);
+    --fill: var(--success);
+  }
+  .stride-next__floor [data-part="skin"] {
+    --fill: var(--skin);
+  }
+  .stride-next__floor [data-part="band"] {
+    --ink: var(--mark);
+  }
+  .stride-next__floor [data-part="light"] {
+    --fill: var(--kick);
+  }
+  /* My net: a strip of ice between two slopes, or the art over the side pane. */
+  .stride-next__crease {
+    --from: 24cqb;
+    container-type: size;
+    position: relative;
+    flex: none;
+    block-size: 136px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    overflow: clip;
+    background: var(--ice);
+    color: var(--on-ice);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+    forced-color-adjust: none;
+  }
+  /* Over the side pane both run up to the slope of its head. */
+  .stride-next__ice > :is(.stride-next__crease, .stride-next__gate) {
+    margin-block-start: calc(
+      -1 *
+      (var(--head-room, 14px) + (100% + 2 * var(--pad)) * var(--tan))
+    );
+  }
+  .stride-next__ice > .stride-next__crease {
+    --from: 17cqb;
+    block-size: min(400px, 92cqi);
+  }
+  .stride-next__crease > svg {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    fill: none;
+    stroke: var(--mark);
+    stroke-width: 3;
+  }
+  .stride-next__crease [data-part="crease"] {
+    fill: var(--paint);
+  }
+  .stride-next__crease [data-part="goal"] {
+    stroke-width: 4;
+  }
+  .stride-next__crease [data-part="mesh"] {
+    stroke: var(--mesh);
+    stroke-width: 1.5;
+  }
+  .stride-next__crease [data-part="frame"] {
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .stride-next__crease > b {
+    position: absolute;
+    inset: var(--from) auto auto 5cqi;
+    color: var(--ice-line);
+    font: 900 min(12cqi, 15cqb) / 0.9 var(--heading);
+    font-stretch: 62%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-next__crease > span {
+    position: absolute;
+    inset: auto auto 17cqb 50%;
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    inline-size: min(31cqi, 46cqb);
+    translate: -50%;
+  }
+  .stride-next__crease > span[data-beside] {
+    inset: auto 7cqi 34cqb auto;
+    inline-size: min(17cqi, 25cqb);
+    translate: none;
+  }
+  .stride-next__crease .ui-sweater,
+  .stride-next__gate .ui-sweater {
+    --sweater: 100%;
+    inline-size: 100%;
+  }
+  /* The gate to the bench: who waits, in the order they go on. */
+  .stride-next__gate {
+    container-type: size;
+    position: relative;
+    flex: none;
+    block-size: 150px;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    overflow: clip;
+    background: var(--glass);
+    color: var(--on-ice);
+    clip-path: polygon(
+      0 calc(100cqi * var(--tan)),
+      100% 0,
+      100% calc(100% - 100cqi * var(--tan)),
+      0 100%
+    );
+    forced-color-adjust: none;
+  }
+  .stride-next__gate::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 46cqb;
+    border-block-start: 8px solid var(--kick);
+    background: var(--ice);
+    box-shadow: 0 -3px 0 var(--on-ice);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .stride-next__ice > .stride-next__gate {
+    block-size: min(300px, 70cqi);
+  }
+  .stride-next__gate > hr {
+    position: absolute;
+    inset: auto 7cqi 9cqb auto;
+    inline-size: 24cqi;
+    block-size: 58cqb;
+    margin: 0;
+    border: 4px solid var(--ice-line);
+    background: var(--paint);
+    transform: skewY(var(--cut));
+    transform-origin: 100% 50%;
+  }
+  .stride-next__gate > [data-at] {
+    position: absolute;
+    inset: auto auto calc(9cqb + 34cqi * var(--tan) + 6px) 36cqi;
+    display: grid;
+    justify-items: center;
+    gap: 5px;
+    inline-size: min(29cqi, 46cqb);
+  }
+  .stride-next__gate > [data-at="1"] {
+    inset: auto auto calc(9cqb + 6px) 4cqi;
+  }
+  .stride-next__gate i,
+  .stride-next__crease i {
+    font: 800 1rem / 1 var(--heading);
+    font-stretch: 84%;
+    font-style: normal;
+    white-space: nowrap;
+  }
+  .stride-next__gate i[data-me],
+  .stride-next__crease i[data-me] {
+    padding: 4px 9px;
+    background: var(--accent);
+    color: var(--on-accent);
+    clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .stride-next__both {
+    container-type: inline-size;
+    display: grid;
+    gap: 5px;
+    margin: 0 calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
+    padding: 0;
+    list-style: none;
+  }
+  .stride-next__both > li {
+    --face: 46px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 76px;
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: var(--block);
+    color: var(--ink);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-next__both > li + li {
+    box-shadow: 0 -5px 0 var(--ground);
+  }
+  .stride-next__both .crest {
+    flex: none;
+    inline-size: var(--face);
+    block-size: var(--face);
+  }
+  .stride-next__both > li > a {
+    flex: 1;
+    min-inline-size: 0;
+    min-block-size: 44px;
+    align-content: center;
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .stride-next__both::before {
+    content: "";
+    block-size: calc(100cqi * var(--tan) - 5px);
+  }
+  .stride-next__both b {
+    display: block;
+    font: 850 1.375rem / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  .stride-next__both small {
+    display: block;
+    margin-block-start: 4px;
+    font-size: var(--t-small);
+  }
+  .stride-next__both > li > span {
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums;
+  }
+  .stride-next__both > li > span > small {
+    display: inline;
+    font-size: 0.65em;
+  }
+  /* The drill, small, in the corner of its strip. */
+  .stride-next__reel {
+    position: absolute;
+    inset: 0;
+  }
+  .stride-next__reel > svg {
+    position: absolute;
+    inset: 50% auto auto 0;
+    inline-size: 138%;
+    block-size: auto;
+    max-inline-size: none;
+    translate: -27% -52%;
+  }
+  .stride-next__reel > b {
+    position: absolute;
+    inset: auto 0 0 auto;
+    padding: 6px 12px 7px 14px;
+    background: var(--ground);
+    color: var(--text);
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 78%;
+  }
+  @media (max-width: 47.99em) and (max-height: 760px) {
+    .stride-next__crease {
+      block-size: 112px;
+    }
+  }
+  @media (min-width: 48em) {
+    .stride-next__crease,
+    .stride-next__gate {
+      block-size: 190px;
+    }
+    .stride-next__time[data-art] ~ .facts-row {
+      grid-template-columns: repeat(3, minmax(0, auto));
+    }
+    .stride-next__time[data-art] ~ .facts-row > :last-child {
+      grid-column: auto;
+    }
+    .stride-next__time[data-art] > .ui-poster[data-capped] {
+      --tall: 0.23;
+    }
+    .stride-next__board .ui-score-entry__half {
+      --crest: min(17cqi, 110px);
+      --wide: min(17cqi, 110px);
+    }
+    .stride-next__crests > .crest {
+      inline-size: 140px;
+      block-size: 140px;
+    }
+    .stride-next__board {
+      --tall: 360px;
+    }
+    .stride-next__both > li {
+      --face: 64px;
+      min-block-size: 104px;
+    }
+    .stride-next__both b {
+      font-size: 1.75rem;
+    }
+    .stride-next__both > li > span {
+      font-size: 2rem;
+    }
+  }
+  @media (min-width: 48em) and (max-width: 68.74em) {
+    /* The sweater stays beside the word. */
+    .stride-next__board ~ .ui-poster[data-capped] {
+      --tall: 0.125;
+    }
   }
   @media (min-width: 68.75em) {
-    .stride-next__leave {
-      grid-template-columns: 1fr 1fr;
+    .stride-next__board {
+      --tall: 250px;
+    }
+    .stride-next__time[data-art] > .ui-poster[data-capped] {
+      --tall: 0.3;
+    }
+    /* There is room for the crest beside the digits. */
+    .stride-next__board .ui-score-entry__half {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3cqi;
+    }
+    /* On one line each side has the width of its paint. */
+    .stride-next__board [data-won="home"] > .ui-score-entry__board {
+      grid-template-columns: 66fr 34fr;
+    }
+    .stride-next__board [data-won="away"] > .ui-score-entry__board {
+      grid-template-columns: 34fr 66fr;
+    }
+    .stride-next__board [data-won] .ui-score-entry__half {
+      --crest: min(11cqi, 64px);
+      --wide: min(13cqi, 84px);
+      translate: 0 0;
+      padding-inline-end: 4cqi;
+    }
+    .stride-next__board [data-won="home"] [data-side="home"],
+    .stride-next__board [data-won="away"] [data-side="away"] {
+      --crest: min(20cqi, 120px);
+      --wide: min(20cqi, 132px);
+    }
+    .stride-next__board
+      [data-won]
+      :is(.ui-score-entry__crest, .ui-score-entry__digits) {
+      scale: 1;
+    }
+    /* The art fills the head of the pane, behind the bell and the number. */
+    .stride-next__ice > :is(.stride-next__crease, .stride-next__gate) {
+      margin: calc((var(--head) + var(--safe-top) + 8px) * -1)
+        calc(var(--layer-end) * -1) 22px calc(var(--layer-start) * -1);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        100% calc(100% - 100cqi * var(--tan)),
+        0 100%
+      );
+    }
+    /* The edge of the pane leans over the left of its art. */
+    .stride-next__ice > .stride-next__crease {
+      --from: 12cqb;
+      block-size: calc(min(400px, 92cqi) + 64px);
+    }
+    .stride-next__ice > .stride-next__crease > b {
+      inset-inline-start: 21cqi;
+    }
+    .stride-next__ice > .stride-next__crease > svg {
+      overflow: visible;
+      translate: 4cqi;
+    }
+    .stride-next__ice > .stride-next__crease > span:not([data-beside]) {
+      inset-inline-start: 54%;
+    }
+    .stride-next__ice > .stride-next__gate > [data-at="0"] {
+      inset-inline-start: 42cqi;
+    }
+    .stride-next__ice > .stride-next__gate > [data-at="1"] {
+      inset-inline-start: 13cqi;
+    }
+    .stride-next__foot:has(> .stride-next__leave) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* The side pane shows it. */
+    .stride-next__crease:not(.stride-next__ice > *),
+    .stride-next__gate:not(.stride-next__ice > *) {
+      display: none;
+    }
+    .stride-next__both > li {
+      --face: 56px;
+      min-block-size: 84px;
     }
   }
 }

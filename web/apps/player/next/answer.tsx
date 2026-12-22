@@ -38,6 +38,8 @@ export function GameAnswer({
         again ? "player-reconfirm" : full ? "player-full" : "player-answer"
       }
       data-tour-control="button"
+      className="stride-next__answer"
+      data-waiting={!!answerer.row.waitlist || undefined}
     >
       <Choice
         answer
@@ -58,7 +60,7 @@ export function GameAnswer({
       {leaving && (
         <ConfirmDialog
           title={`${ANSWER_WORDS[leaving]} ${day}?`}
-          confirm={leaving === "out" ? "I'm out" : ANSWER_WORDS[leaving]}
+          confirm={leaving === "out" ? "I’m out" : ANSWER_WORDS[leaving]}
           cancel="Stay in"
           onClose={() => setLeaving(null)}
           onConfirm={() => {

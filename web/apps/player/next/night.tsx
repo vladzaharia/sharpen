@@ -49,9 +49,11 @@ import {
   useWrite,
 } from "../shared";
 import { useHome } from "./context";
+import { MyCrease } from "./crease";
 import { dutySign } from "./game";
+import { Gate } from "./gate";
 import { News } from "./news";
-import { crestOf } from "./parts";
+import { crestOf, kitOf, numberOf } from "./parts";
 import { dayWord, isPractice, nameOf, opponentOf } from "./words";
 
 /** A sign, a name and the way on, or a time. */
@@ -77,7 +79,17 @@ export function NightPane({ job }: { job: GameJob }) {
       paint={paint}
       fact={clock(game.startsAt, game.timeZone)}
     >
-      {hero && <MyLine hero={hero} />}
+      {hero?.lineup?.label.startsWith("G") && !out ? (
+        <div className="stride-next__ice">
+          <MyCrease job={job} />
+        </div>
+      ) : game.waitlist && !out ? (
+        <div className="stride-next__ice">
+          <Gate game={game} place={game.waitlist.place} />
+        </div>
+      ) : (
+        hero && <MyLine hero={hero} />
+      )}
       {hero && <News hero={hero} />}
       {!game.guest && <PlayerCoach row={game} />}
       {!out && <Times game={game} />}
@@ -105,18 +117,19 @@ export function NightPane({ job }: { job: GameJob }) {
 }
 
 /** Where I stand. Only a published lineup is drawn. */
-function MyLine({ hero }: { hero: Hero }) {
+export function MyLine({ hero }: { hero: Hero }) {
   const { me } = useHome();
   const { lineup, game } = hero;
   if (!lineup) return null;
-  const number = me?.teams.find(({ id }) => id === game.teamId)?.numeral;
+  const number = numberOf(game, me);
   const line: IcedPlace[] = [
     ...(lineup.slot
       ? [
           {
             slot: lineup.slot,
-            name: me?.name ?? "You",
-            numeral: number || me?.numeral || "",
+            // Out: the place is open until someone takes it.
+            name: game.mine?.status === "out" ? null : (me?.name ?? "You"),
+            numeral: number ?? "",
             me: true,
           },
         ]
@@ -148,6 +161,7 @@ function MyLine({ hero }: { hero: Hero }) {
               : undefined
         }
         line={line}
+        colors={kitOf(game, me)}
         label={game.spot ?? "Your line"}
       />
     </div>
@@ -218,7 +232,7 @@ function Who({ hero, game }: { hero?: Hero; game: PlayerGameRow }) {
   if (!counts || game.guest) return null;
   const { in: here, max } = counts.skaters;
   return (
-    <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
+    <Group name="Who’s in" fact={max ? `${here} of ${max}` : `${here}`}>
       {max && (
         <div className="stride-next__ticks" aria-hidden="true">
           {Array.from({ length: max }, (_, index) => (
@@ -227,7 +241,7 @@ function Who({ hero, game }: { hero?: Hero; game: PlayerGameRow }) {
           ))}
         </div>
       )}
-      <RowList label="Who's in" cells={ROW}>
+      <RowList label="Who’s in" cells={ROW}>
         <ListRow
           data-tour="player-game-replies"
           lead={<Users aria-hidden />}
@@ -264,7 +278,7 @@ function Replies({ game, onClose }: { game: PlayerGameRow; onClose(): void }) {
   const who = read.data?.whoIsIn;
   return (
     <Sheet
-      title="Who's in"
+      title="Who’s in"
       paint="accent"
       fact={who && `${who.header.skaters.in + who.header.goalies} in`}
       onClose={onClose}
@@ -341,11 +355,11 @@ function Duties({ game, started }: { game: PlayerGameRow; started: boolean }) {
             action={
               !started && (
                 <Button
-                  aria-label={`Can't do it, ${dutyName(duty)}`}
+                  aria-label={`Can’t do it, ${dutyName(duty)}`}
                   disabled={busy !== null}
                   onClick={() => setPassing(duty)}
                 >
-                  Can't do it
+                  Can’t do it
                 </Button>
               )
             }
@@ -354,9 +368,9 @@ function Duties({ game, started }: { game: PlayerGameRow; started: boolean }) {
       </RowList>
       {passing && (
         <ConfirmDialog
-          title={`Can't do ${dutyName(passing).toLowerCase()}?`}
-          confirm="Can't do it"
-          cancel="I've got it"
+          title={`Can’t do ${dutyName(passing).toLowerCase()}?`}
+          confirm="Can’t do it"
+          cancel="I’ve got it"
           onClose={() => setPassing(null)}
           onConfirm={async () => {
             const duty = passing;

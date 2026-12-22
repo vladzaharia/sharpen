@@ -1,5 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { move, useMotion } from "../../../../packages/ui/src";
+import { ICE, sweaterKit } from "../../../../packages/ui/src/ice";
+import { mix } from "../../../../packages/ui/src/palette";
+import { useHome } from "./context";
+import { rinkInks } from "./crease";
 
 /** The finished sheet from above: half a rink from edge to edge, and the resurfacer on its last
  * pass. It drives once and parks. */
@@ -7,6 +11,8 @@ export function Floor() {
   const wet = useRef<HTMLDivElement>(null);
   const machine = useRef<SVGSVGElement>(null);
   const { still } = useMotion();
+  const { me } = useHome();
+  const kit = sweaterKit(me?.teams[0]?.jerseyColors?.home);
   // biome-ignore lint/correctness/useExhaustiveDependencies: it drives once, when the sheet comes up
   useEffect(() => {
     const floor = wet.current?.parentElement;
@@ -29,7 +35,19 @@ export function Floor() {
     };
   }, []);
   return (
-    <div className="stride-next__floor" aria-hidden="true">
+    <div
+      className="stride-next__floor"
+      style={
+        {
+          ...rinkInks,
+          "--dry": mix(ICE.sheet, ICE.crease, 0.45),
+          "--skin": mix(ICE.open, ICE.sheet, 0.55),
+          "--cloth": kit.body,
+          "--trim": kit.stripe,
+        } as CSSProperties
+      }
+      aria-hidden="true"
+    >
       <div ref={wet} />
       <svg
         aria-hidden="true"
@@ -56,8 +74,17 @@ export function Floor() {
           data-part="snow"
           d="M76 16h52a8 8 0 0 1 8 8v44a8 8 0 0 1-8 8H76z"
         />
+        <path data-part="dry" d="M84 24h42v44H84z" />
         <rect data-part="dark" x="24" y="16" width="48" height="60" rx="5" />
-        <rect data-part="driver" x="32" y="30" width="24" height="32" rx="10" />
+        <ellipse data-part="wheel" cx="65" cy="46" rx="4" ry="11" />
+        <path data-part="arms" d="M40 30l12-1 10 8M40 62l12 1 10-8" />
+        <rect data-part="driver" x="29" y="26" width="19" height="40" rx="5" />
+        <circle data-part="skin" cx="63" cy="38" r="4" />
+        <circle data-part="skin" cx="63" cy="54" r="4" />
+        <path data-part="skin" d="M46 39h7v14h-7z" />
+        <rect data-part="snow" x="28" y="35" width="23" height="22" rx="10" />
+        <path data-part="band" d="M29 46h21" />
+        <path data-part="light" d="M142 20h5v12h-5zM142 60h5v12h-5z" />
       </svg>
     </div>
   );

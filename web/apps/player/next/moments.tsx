@@ -9,7 +9,6 @@ import {
 import { useState } from "react";
 import {
   Actions,
-  Badge,
   Button,
   Climb,
   ConfirmDialog,
@@ -21,12 +20,13 @@ import {
   Sweater,
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { paintProps } from "../../../../packages/ui/src/paint";
+import { type Paint, paintProps } from "../../../../packages/ui/src/paint";
 import { APP_NAMES } from "../../../../src/core/app-names";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { playerPaths } from "../../../routes";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import type { PlayerGameRow } from "../api";
 import { GameDetailsLink } from "../game-link";
@@ -40,19 +40,22 @@ import {
   useWrite,
 } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
-import { NightPane } from "./night";
+import { ComingUp, LastGame, MyLine, NightPane } from "./night";
 import {
   ACTION,
   crestOf,
-  Face,
   gameLine,
   inAction,
+  kitOf,
   LaterAction,
+  myPaint,
+  numberOf,
   placeFacts,
   spotFact,
 } from "./parts";
 import { useNeedsSignal } from "./signal";
 import {
+  dayInWords,
   dayWord,
   finalLine,
   finalWords,
@@ -86,7 +89,7 @@ export function LiveBody({ job }: { job: GameJob }) {
   const big = buttonClass({ variant: "primary", size: "big", wide: true });
   return (
     <>
-      <Poster lines={["On the", "ice"]} />
+      <Poster lines={["On the", "ice"]} cap={0.22} />
       <Facts
         items={[
           ...spotFact(game),
@@ -127,15 +130,26 @@ const RinkAction = ({ game }: { game: PlayerGameRow }) =>
 
 /* After the horn. */
 
-export const finalLook = ({ game }: GameJob, { now }: Home): Look => {
+/** The halves are the dark cloth of each team, so that they stand off the block under them. */
+const deepOf = (paint: Paint): Paint =>
+  typeof paint === "object" ? { ...paint, deep: true } : paint;
+
+export const finalLook = ({ game }: GameJob, { now, me }: Home): Look => {
   const day = dayWord(game.startsAt, now, game.timeZone);
   return {
-    paint:
-      scoreOf(game) || isPractice(game) ? teamPaint(game.teamColor) : "steel",
+    paint: scoreOf(game) || game.result?.forfeit ? myPaint(game, me) : "steel",
     shut: { sign: crestOf(game), name: finalLine(game), fact: day },
     opened: gameLine(
       game,
-      game.result?.unofficial ? <Badge tone="warning">Unofficial</Badge> : day,
+      game.result?.unofficial ? (
+        <span className="stride-next__stamp">Unofficial</span>
+      ) : isPractice(game) ? (
+        `Ended ${timeParts(game.endsAt, game.timeZone).time}`
+      ) : scoreOf(game) ? (
+        "Final"
+      ) : (
+        day
+      ),
     ),
   };
 };
@@ -147,8 +161,8 @@ export function FinalBody({ job }: { job: GameJob }) {
   const score = scoreOf(game);
   const { lede, lines, say } = finalWords(game, now);
   const mvp = game.guest ? null : game.result?.mvp;
-  const number =
-    me?.teams.find(({ id }) => id === game.teamId)?.numeral || me?.numeral;
+  const best = !!mvp && mvp === me?.name;
+  const number = numberOf(game, me);
   return (
     <>
       {score && (
@@ -156,32 +170,52 @@ export function FinalBody({ job }: { job: GameJob }) {
           <ScoreEntry
             readOnly
             value={score}
-            home={{ ...ownTeam(game), paint: teamPaint(game.teamColor) }}
+            home={{ ...ownTeam(game), paint: deepOf(myPaint(game, me)) }}
             away={{
               ...opponentTeam(game),
-              paint: teamPaint(game.opponentColor),
+              paint: deepOf(teamPaint(game.opponentColor)),
             }}
           />
         </div>
       )}
       <Poster
         lede={lede}
-        lines={lines}
-        cap={score ? 0.12 : undefined}
+        lines={best ? ["MVP"] : lines}
+        cap={score ? 0.105 : undefined}
         aside={
           score && number ? (
             <span className="stride-next__sweater">
-              <Sweater side="back" number={number} name={me?.name} />
+              <Sweater
+                side="back"
+                number={number}
+                name={me?.name}
+                colors={kitOf(game, me)}
+              />
             </span>
           ) : undefined
         }
       />
-      {say && <Climb>{say}</Climb>}
+      {(best ? lines[0] !== "Final" : say) && (
+        <div className="stride-next__say">
+          <Climb>{best ? lines.join(", ") : say}</Climb>
+        </div>
+      )}
+      {!score && !isPractice(game) && (
+        <div
+          className="stride-next__board stride-next__crests"
+          aria-hidden="true"
+        >
+          <span {...paintProps(deepOf(myPaint(game, me)))} />
+          <span {...paintProps(deepOf(teamPaint(game.opponentColor)))} />
+          <Crest team={ownTeam(game)} size={104} decorative />
+          <Crest team={opponentTeam(game)} size={104} decorative />
+        </div>
+      )}
       {game.mark && <NoShowBadge />}
       <Facts
         items={[
-          ...(mvp ? [{ icon: Trophy, text: `MVP ${mvp}` }] : []),
-          ...placeFacts({ game }),
+          ...(mvp && !best ? [{ icon: Trophy, text: `MVP ${mvp}` }] : []),
+          ...(isPractice(game) ? placeFacts({ game }) : []),
         ]}
       />
       <Foot className="stride-next__foot">
@@ -239,11 +273,24 @@ export const clashLook = (
     .sort((a, b) => a - b)
     .map((at) => timeParts(at, zone).time);
   return {
-    paint: "snow",
-    shut: { sign, name: "Two games too close", fact: times.join(" and ") },
-    opened: { sign, name: "You're in for both", fact: day },
+    paint: "accent",
+    shut: {
+      sign,
+      name: `Two games ${dayInWords(first.startsAt, now, zone)}`,
+      fact: times.join(" and "),
+    },
+    opened: { sign, name: "You’re in for both", fact: day },
   };
 };
+
+function PlainTime({ at, zone }: { at: number; zone: string }) {
+  const { time, suffix } = timeParts(at, zone);
+  return (
+    <>
+      {time} {suffix && <small>{suffix}</small>}
+    </>
+  );
+}
 
 type Side = { id: string; name: string; at: number; out: string };
 
@@ -251,6 +298,12 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
   const {
     pair: [first, second],
   } = job;
+  const {
+    me,
+    now,
+    ahead,
+    data: { hero },
+  } = useHome();
   const { busy, write } = useWrite();
   const [leaving, setLeaving] = useState<Side | null>(null);
   const noSignal = useNeedsSignal("Your answer needs a signal");
@@ -273,23 +326,31 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
       : []),
   ].sort((a, b) => a.at - b.at);
   const rows = [first, ...(second ? [second] : [])];
+  const teams = !!second && second.teamId !== first.teamId;
   return (
     <>
-      <Poster lines={["Two games"]} cap={0.14} />
+      <Poster lines={["Two games"]} cap={0.115} />
       <ul className="stride-next__both">
-        {rows.map((game) => (
-          <li key={game.id} {...paintProps(teamPaint(game.teamColor))}>
+        {rows.map((game, index) => (
+          <li
+            key={game.id}
+            {...paintProps(
+              index ? deepOf(myPaint(game, me)) : myPaint(game, me),
+            )}
+          >
             <Crest team={ownTeam(game)} size={44} decorative />
             <GameDetailsLink origin="home" gameId={game.id}>
               <b>
                 {isPractice(game)
                   ? `${game.teamName} practice`
-                  : `vs ${opponentOf(game)}`}
+                  : teams
+                    ? game.teamName
+                    : `vs ${opponentOf(game)}`}
               </b>
               {game.place && <small>{game.place}</small>}
             </GameDetailsLink>
             <span>
-              <Face at={game.startsAt} zone={zone} />
+              <PlainTime at={game.startsAt} zone={zone} />
             </span>
           </li>
         ))}
@@ -300,16 +361,17 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
               <b>{other.name}</b>
             </GameDetailsLink>
             <span>
-              <Face at={other.startsAt} zone={zone} />
+              <PlainTime at={other.startsAt} zone={zone} />
             </span>
           </li>
         )}
       </ul>
       <Foot className="stride-next__foot">
         <div className="stride-next__leave">
-          {sides.map((side) => (
+          {sides.map((side, index) => (
             <Button
               key={side.id}
+              variant={index ? undefined : "primary"}
               size="big"
               blocked={noSignal}
               disabled={busy !== null}
@@ -321,12 +383,22 @@ export function ClashBody({ job, turn }: { job: JobOf<"clash">; turn: Turn }) {
         </div>
         <Actions>
           <LaterAction {...turn} />
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches
+        of={job.id}
+        title={dayWord(first.startsAt, now, zone)}
+        paint="accent"
+      >
+        {hero && <MyLine hero={hero} />}
+        <ComingUp rows={ahead} />
+        <LastGame />
+      </Touches>
       {leaving && (
         <ConfirmDialog
           title={`Drop out of ${leaving.name}?`}
-          confirm="I'm out"
+          confirm="I’m out"
           cancel="Stay in"
           onClose={() => setLeaving(null)}
           onConfirm={async () => {

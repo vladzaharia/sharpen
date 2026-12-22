@@ -17,12 +17,13 @@ import {
 } from "lucide-react";
 import {
   type ComponentProps,
+  type CSSProperties,
   createContext,
   type ReactElement,
   useContext,
   useMemo,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { APP_NAMES, interfaceMarkPath } from "../../../src/core/app-names";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
 import { Crest, clubCrest } from "../../brand";
@@ -280,6 +281,8 @@ export function StrideFrame() {
         named && {
           name: named.name,
           sign: <Crest team={clubCrest(named)} size={28} decorative />,
+          detail:
+            server && server.name !== named.name ? server.name : undefined,
         }
       }
       tools={
@@ -287,8 +290,18 @@ export function StrideFrame() {
           ? [
               {
                 name: APP_NAMES.gameday,
+                word: APP_NAMES.gameday,
                 sign: (
-                  <ProductIcon app="gameday" width="23" height="23" alt="" />
+                  <span
+                    className="shell-header__mark"
+                    style={
+                      {
+                        "--mark": `url("${interfaceMarkPath("gameday")}")`,
+                      } as CSSProperties
+                    }
+                  >
+                    <ProductIcon app="gameday" alt="" width="26" height="26" />
+                  </span>
                 ),
                 to: link("/apps/gameday"),
               },

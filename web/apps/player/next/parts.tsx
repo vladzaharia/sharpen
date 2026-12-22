@@ -5,34 +5,69 @@ import {
   DoorOpen,
   MapPin,
   Navigation,
+  ShieldHalf,
   Shirt,
+  TrafficCone,
   Users,
 } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Action, Clock, Crest, type Fact } from "../../../../packages/ui/src";
+import type { Paint } from "../../../../packages/ui/src/paint";
+import { contrast } from "../../../../packages/ui/src/palette";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { mapDirections } from "../../../rinks/navigation";
 import type { Turn } from "../../../shell/next";
-import type { PlayerGameRow } from "../api";
+import type { PlayerGameRow, PlayerMe } from "../api";
 import { GameDetailsLink } from "../game-link";
 import type { Night } from "../jobs";
 import { rinkOf } from "../matchup";
-import { clock, opponentTeam, ownTeam } from "../shared";
-import { isPractice, opponentOf, timeParts, whoWords } from "./words";
+import { opponentTeam, ownTeam } from "../shared";
+import {
+  isPractice,
+  opponentOf,
+  teamPaint,
+  timeParts,
+  whoWords,
+} from "./words";
 
-export const crestOf = (game: PlayerGameRow) => (
-  <Crest
-    team={game.guest || isPractice(game) ? ownTeam(game) : opponentTeam(game)}
-    size={32}
-    decorative
-  />
-);
+export const crestOf = (game: PlayerGameRow) =>
+  isPractice(game) ? (
+    <TrafficCone aria-hidden />
+  ) : (
+    <Crest
+      team={game.guest ? ownTeam(game) : opponentTeam(game)}
+      size={32}
+      decorative
+    />
+  );
 const both = (game: PlayerGameRow) => (
   <>
     <Crest team={ownTeam(game)} size={32} decorative />
     <Crest team={opponentTeam(game)} size={32} decorative />
   </>
 );
+
+/** The field of my own team. The words on it are in the other color of its sweater. */
+export function myPaint(game: PlayerGameRow, me?: PlayerMe): Paint {
+  const paint = teamPaint(game.teamColor);
+  const kit = me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors
+    ?.home;
+  if (typeof paint === "string" || !kit) return paint;
+  const [second] = [kit.primary, kit.secondary].sort(
+    (a, b) => contrast(b, paint.team) - contrast(a, paint.team),
+  );
+  return { ...paint, second };
+}
+
+/** What my team wears in this game. A team without a kit gets plain cloth. */
+export const kitOf = (game: PlayerGameRow, me?: PlayerMe) =>
+  me?.teams.find(({ id }) => id === game.teamId)?.jerseyColors?.[
+    game.home === false ? "away" : "home"
+  ];
+export const numberOf = (game: PlayerGameRow, me?: PlayerMe) =>
+  me?.teams.find(({ id }) => id === game.teamId)?.numeral ||
+  me?.numeral ||
+  null;
 
 /** The time on the clock face, with a word under it. */
 export function Face({
@@ -69,11 +104,11 @@ export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
-  { arrive }: { arrive?: number } = {},
+  { arrive, jersey: wear = true }: { arrive?: number; jersey?: boolean } = {},
 ): Fact[] {
   const room = game.room ? game.room.label : hero?.lockerRoom;
   const rink = game.rink ?? rinkOf(game, room);
-  const jersey = game.jersey ?? hero?.jersey;
+  const jersey = wear && (game.jersey ?? hero?.jersey);
   const guide = rinkGuideFor(game.rink);
   const linked = (words: string) =>
     guide ? (
@@ -92,7 +127,12 @@ export function placeFacts(
     ...(rink ? [{ icon: MapPin, text: linked(rink) }] : []),
     ...(room ? [{ icon: DoorOpen, text: room }] : []),
     ...(arrive
-      ? [{ icon: Clock3, text: `Arrive ${clock(arrive, game.timeZone)}` }]
+      ? [
+          {
+            icon: Clock3,
+            text: `Arrive ${timeParts(arrive, game.timeZone).time}`,
+          },
+        ]
       : []),
     ...(jersey
       ? [
@@ -110,6 +150,17 @@ export const whoFact = ({ hero }: Night): Fact[] => {
 };
 export const spotFact = (game: PlayerGameRow): Fact[] =>
   game.spot ? [{ icon: Armchair, text: game.spot }] : [];
+/** My net tonight, or whose it is. */
+export function netFacts({ hero }: Night): Fact[] {
+  const lineup = hero?.lineup;
+  if (lineup?.label === "G1") return [{ icon: ShieldHalf, text: "You start" }];
+  return [
+    { icon: ShieldHalf, text: "You back up" },
+    ...(lineup?.goalie
+      ? [{ icon: ShieldHalf, text: `${lineup.goalie.name} starts` }]
+      : []),
+  ];
+}
 
 const APPLE = /Mac|iPhone|iPad/;
 export function DirectionsAction({ rink }: { rink?: string }) {

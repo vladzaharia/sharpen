@@ -81,7 +81,7 @@ const states = [
       edit: (home) => {
         home.hero.game.waitlist = { place: 2, seat: "skater" };
       },
-      shows: ["In when 2 drop out"],
+      shows: ["In when 2 skaters drop out"],
     },
   ],
   [
