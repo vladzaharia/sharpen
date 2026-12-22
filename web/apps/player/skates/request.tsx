@@ -19,6 +19,16 @@ export const requestable = ({
       !available && !data.requests.some(({ hollowId }) => hollowId === id),
   );
 
+/** What was chosen while it can still be asked for, or else the first ask. */
+export function askingOf(
+  chosen: string,
+  skates: Pick<ReturnType<typeof useSkates>, "data">,
+) {
+  return requestable(skates).some(({ id }) => id === chosen)
+    ? chosen
+    : firstAsk(skates);
+}
+
 /** The hollow to start from: the one closest to what they skate on. */
 export function firstAsk(skates: Pick<ReturnType<typeof useSkates>, "data">) {
   const options = requestable(skates);
