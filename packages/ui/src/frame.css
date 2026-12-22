@@ -248,7 +248,8 @@
     grid-row: 2;
     justify-items: stretch;
     margin-block-end: var(--app-nav-clearance, 0px);
-    padding: 0 0 max(var(--space), env(safe-area-inset-bottom));
+    padding: 0 0
+      calc(max(var(--space), env(safe-area-inset-bottom)) + var(--toast, 0px));
     scroll-padding-block: var(--space) var(--focus-clearance);
     outline-offset: -2px;
   }

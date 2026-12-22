@@ -271,6 +271,9 @@ export async function run(h, size) {
     await t.context.setOffline(false);
     await t.page.getByText("2 changes saved.").waitFor();
     await assertToastClear(t.page, `offline ${size[0]}`);
+    // A press on it puts it away.
+    await t.page.getByText("2 changes saved.").click();
+    await t.page.locator(".toast").waitFor({ state: "detached" });
     const seen = t.writes.slice(before);
     assert.deepEqual(
       seen.map((p) => [p.personId, p.status]),
