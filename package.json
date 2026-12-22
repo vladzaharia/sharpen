@@ -26,7 +26,7 @@
     "sim:lineups": "vitest run --config vitest.sim.config.ts",
     "test:browser": "node scripts/run-browser-checks.mjs",
     "check": "npm run check:static && npm test && npm run build",
-    "check:static": "npm run lint && node scripts/check-module-reads.mjs && node scripts/check-league-sources.mjs && node scripts/check-rink-sources.mjs && node scripts/mobile/widget-drills.mjs --check && node scripts/check-tours.mjs && node scripts/check-team-color.mjs && node scripts/build-tokens.mjs --check && npm run typecheck",
+    "check:static": "npm run lint && node scripts/check-module-reads.mjs && node scripts/check-league-sources.mjs && node scripts/check-rink-sources.mjs && node scripts/mobile/widget-drills.mjs --check && node scripts/check-tours.mjs && node scripts/check-team-color.mjs && node scripts/build-tokens.mjs --check && node scripts/check-styles.mjs && npm run typecheck",
     "demo-account": "node --env-file-if-exists=.env scripts/demo-account.ts",
     "register": "node --env-file-if-exists=.env scripts/register.ts",
     "register:emojis": "node --env-file-if-exists=.env scripts/register-emojis.ts",

@@ -67,3 +67,19 @@ const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
   .trim()
   .split("\n");
 assert.deepEqual(files.sort(), allowed.map((file) => `package/${file}`).sort());
+
+// The package is public and belongs to no product.
+const products = /\b(hone|livebarn|stride|rally|grind)\b/i;
+// A code needs black on white, and a swatch its checkerboard.
+const palettes = /^dist\/(tokens|paint|palette|color-swatch|media-image)\./;
+for (const file of allowed) {
+  if (file.startsWith("fonts/")) continue;
+  const text = readFileSync(join(directory, file), "utf8");
+  assert.doesNotMatch(text, products, `A product is named in ${file}`);
+  if (file.startsWith("dist/") && !palettes.test(file))
+    assert.doesNotMatch(
+      text,
+      /["'`]#[\da-f]{3,8}["'`]/i,
+      `A color of its own in ${file}`,
+    );
+}
