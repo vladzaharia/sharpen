@@ -215,4 +215,23 @@ final class SessionPrivacyTests: XCTestCase {
             }
         }
     }
+
+    func testAStartThatCannotConnectIsTriedOnceAgain() {
+        let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        var retry = StartRetry()
+        XCTAssertFalse(retry.take(NSError(domain: "WebKitErrorDomain", code: 1)))
+        XCTAssertTrue(retry.take(offline))
+        XCTAssertFalse(retry.take(offline))
+        var started = StartRetry()
+        started.finish()
+        XCTAssertFalse(started.take(offline))
+    }
+
+    @MainActor
+    func testSiteDataOfOurHostsGoesAndCookiesStay() {
+        XCTAssertFalse(AppWebSession.siteData.contains(WKWebsiteDataTypeCookies))
+        XCTAssertTrue(AppWebSession.covers(record: "sharpen.here", host: "rally.sharpen.here"))
+        XCTAssertFalse(AppWebSession.covers(record: "pen.here", host: "rally.sharpen.here"))
+        XCTAssertFalse(AppWebSession.covers(record: "example.com", host: "rally.sharpen.here"))
+    }
 }

@@ -41,6 +41,7 @@ final class DeviceBridge {
     private final Routes routes;
     private final boolean stride;
     private final HockeyDevice device;
+    private final Haptics haptics = new Haptics();
     interface WorkoutWriter {
         boolean available();
         AlertDialog.Builder confirm(DeviceMessage.Workout log, BooleanSupplier current, Consumer<String> done);
@@ -80,6 +81,12 @@ final class DeviceBridge {
                             || message.getType() != WebMessageCompat.TYPE_STRING) return;
                     String text = message.getData();
                     if (text == null || text.length() > DeviceMessage.MAX_BYTES) return;
+                    // Answered on the spot: a touch that waits behind a save is no use.
+                    String feel = DeviceMessage.feel(text);
+                    if (feel != null) {
+                        haptics.play(web, feel);
+                        return;
+                    }
                     int document = page;
                     PlanStore.SERIAL.execute(() -> receive(document, reply, text));
                 });
@@ -223,6 +230,7 @@ final class DeviceBridge {
             }
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
+                if (request.otherPerson()) SiteData.clear();
                 activity.runOnUiThread(() -> {
                     if (dialog != null && dialog.isShowing() && (request.signedOut() || request.scope().isEmpty()
                             || request.scope().equals(dialogScope))) dialog.cancel();
@@ -418,7 +426,7 @@ final class DeviceBridge {
             data.put("search", GameFinder.enabled(activity, status.snapshot().scope()));
             if (!alerts.following().isEmpty()) data.put("following", alerts.following());
             List<String> features = new ArrayList<>(Arrays.asList("calendar", "directions", "save", "alerts",
-                    "follow", "gameDay", "background", "search"));
+                    "follow", "gameDay", "background", "search", "feel"));
             if (health != null && health.available()) features.add("workout");
             if (GameWidget.supported(activity)) {
                 for (WidgetKind kind : WidgetKind.values()) features.add(kind.action);

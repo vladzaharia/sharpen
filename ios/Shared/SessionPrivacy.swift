@@ -20,6 +20,29 @@ enum AppWebSession {
     #else
         static let store = WKWebsiteDataStore.default()
     #endif
+
+    // What pages keep for use without a network. Cookies are not part of it.
+    static let siteData: Set<String> = [
+        WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeFetchCache,
+        WKWebsiteDataTypeServiceWorkerRegistrations, WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
+    ]
+
+    /// Records are named for a domain, which covers its subdomains.
+    static func covers(record: String, host: String) -> Bool {
+        host == record || host.hasSuffix("." + record)
+    }
+
+    /// For a sign-out on purpose or another person only. A session that just expired
+    /// keeps it: unsent changes wait there.
+    static func clearSiteData() {
+        let hosts = [Product.current.host, Product.current.auth]
+        Task {
+            let records = await store.dataRecords(ofTypes: siteData).filter { record in
+                hosts.contains { covers(record: record.displayName, host: $0) }
+            }
+            await store.removeData(ofTypes: siteData, for: records)
+        }
+    }
 }
 
 enum SessionCookie {
