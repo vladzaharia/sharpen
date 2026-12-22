@@ -170,7 +170,7 @@ export function EventsPanel({ desk }: { desk: EventsDesk }) {
       )}
       {(view === "ice" || shift !== undefined) && (
         <div className="hone-events__shifts">
-          <ShiftBar desk={desk} />
+          <ShiftBar desk={desk} leave={false} />
           {scope && !desk.running && (
             <Button variant="primary" onClick={desk.watch}>
               <Play size={17} aria-hidden /> Watch shift ·{" "}

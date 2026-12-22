@@ -45,7 +45,14 @@
     transform: skewX(var(--slant));
   }
   .hone-events__kinds + .ui-slab {
-    margin-top: 8px;
+    margin-top: -4px;
+  }
+  /* The row that the film is at stays clear of the tabs and of the edge. */
+  .hone-events__list > li > button {
+    scroll-margin-block: 84px 14px;
+  }
+  .hone-events__list > li:first-child {
+    border-top: 1px solid var(--rule);
   }
   .hone-events__shifts {
     display: grid;

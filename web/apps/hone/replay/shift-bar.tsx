@@ -16,7 +16,14 @@ export type ShiftDesk = Pick<
 >;
 
 /** One shift, the ones beside it, and all of them after each other. */
-export function ShiftBar({ desk }: { desk: ShiftDesk }) {
+export function ShiftBar({
+  desk,
+  leave = true,
+}: {
+  desk: ShiftDesk;
+  /** Not where the way back to the whole game stands beside it. */
+  leave?: boolean;
+}) {
   const { shift, chooseShift, running, sequenceKey, setQueue } = desk;
   const count = desk.log.shifts.length;
   if (!count) return null;
@@ -51,7 +58,7 @@ export function ShiftBar({ desk }: { desk: ShiftDesk }) {
       >
         <ChevronRight size={22} aria-hidden />
       </IconButton>
-      {shift !== undefined && !running && (
+      {leave && shift !== undefined && !running && (
         <Button variant="quiet" onClick={() => chooseShift(undefined)}>
           Full game
         </Button>
