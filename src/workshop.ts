@@ -4869,7 +4869,6 @@ export class Workshop extends DurableObject<Env> {
     if (!correct || (booking.outcome === "sharpened") === pairs > 0)
       throw new InputError("This reservation is already recorded.");
     this.reopen(config, booking, booking.confirmation_note ?? "");
-    withdrawSettledNotices(this.ctx.storage, config.id, booking.user_id);
   }
   /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */
   private undoSettled(sessionId: string, userId: string, completedAt: number) {
@@ -8397,6 +8396,7 @@ export class Workshop extends DurableObject<Env> {
         [
           `${this.escape(config.description)} · Held <t:${config.startsAt}:f>`,
           ...(pairs ? [`Hollow · ${hollowWords(hollow)}`] : []),
+    withdrawSettledNotices(this.ctx.storage, config.id, booking.user_id);
         ],
         this.sessionLink(config),
         pairs

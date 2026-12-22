@@ -217,6 +217,78 @@ describe("undo of a settled pair", () => {
     expect(queued?.message).not.toContain("Skates sharpened");
   });
 
+  const failOnce = async () => {
+    expectLogs("discord_delivery_retry");
+    onMessage = () => new Response("{}", { status: 500 });
+    await deliver();
+    expect(await outcomes()).toHaveLength(1);
+    onMessage = () => Response.json({ id: "900" });
+    calls = [];
+  };
+
+  it("sends only the last outcome when a failed message was undone and settled again", async () => {
+    const id = await session();
+    await save(settle(id));
+    await failOnce();
+    await save(await undo(id));
+    await save(settle(id));
+    await deliver();
+    await deliver();
+    expect(aboutSkates().map((call) => call.method)).toEqual(["POST"]);
+    expect(aboutSkates()[0]?.text).toContain("Skates sharpened");
+    expect(await outcomes()).toEqual([]);
+    // The undo after that still reaches the message that did arrive.
+    await save(await undo(id));
+    await deliver();
+    expect(sentAs("PATCH")).toHaveLength(1);
+    expect(sentAs("PATCH")[0]?.text).toContain("not done yet");
+  });
+
+  it("sends only the correction when the first message failed", async () => {
+    const id = await session();
+    await save(settle(id));
+    await failOnce();
+    await save(settle(id, { correct: true, pairs: 0 }));
+    await deliver();
+    await deliver();
+    expect(sentAs("POST")).toHaveLength(1);
+    expect(sentAs("POST")[0]?.text).toContain("Not sharpened");
+    expect(await outcomes()).toEqual([]);
+  });
+
+  it("drops the edit of an undo that has not left when the pair is settled again", async () => {
+    const id = await session();
+    await save(settle(id));
+    await deliver();
+    await save(await undo(id));
+    expect((await outcomes())[0]?.id).toMatch(/^undone:/);
+    await save(settle(id, { pairs: 0 }));
+    await deliver();
+    expect(sentAs("PATCH")).toEqual([]);
+    expect(sentAs("POST").at(-1)?.text).toContain("Not sharpened");
+  });
+
+  it("takes back a message queued before its id carried a time", async () => {
+    const id = await session();
+    const older = () =>
+      runInDurableObject(workshop(), (_, state) => {
+        state.storage.sql.exec(
+          "UPDATE notices SET id = ? WHERE id LIKE 'done:%'",
+          `done:${id}:${userId}`,
+        );
+      });
+    await save(settle(id));
+    await older();
+    await save(await undo(id));
+    expect(await outcomes()).toEqual([]);
+    await save(settle(id));
+    await older();
+    await deliver();
+    await save(await undo(id));
+    await deliver();
+    expect(sentAs("PATCH")[0]?.text).toContain("not done yet");
+  });
+
   it("lets one of two sharpeners undo, once", async () => {
     const id = await session();
     await save(settle(id));

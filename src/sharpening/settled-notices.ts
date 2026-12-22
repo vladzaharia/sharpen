@@ -8,8 +8,8 @@ export const SETTLED_NOTICE_DELAY_MS = 15_000;
 export const UNDO_MS = 10 * 60_000;
 
 type Storage = Core["storage"];
-/** `done:<session>:<player>:<settled at>`: the outcome of one settled pair. */
-const SETTLED = /^done:([^:]+):(\d+):(\d+)$/;
+/** `done:<session>:<player>:<settled at>`: the outcome of one settled pair. Older ones carry no time. */
+const SETTLED = /^done:([^:]+):(\d+)(?::(\d+))?$/;
 export const settledNoticeId = (
   sessionId: string,
   userId: string,
@@ -88,7 +88,8 @@ export function settledNoticeEdit(storage: Storage, id: string) {
 
 /**
  * Takes back the outcomes a player has not been sent. With `replacement` (an undo), every one that left is
- * rewritten in place too; without it (a correction), those stay and the new outcome follows.
+ * rewritten in place too; without it (a new outcome), nothing older is tried or edited again, so the new one
+ * is the last the player hears.
  */
 export function withdrawSettledNotices(
   storage: Storage,
@@ -96,13 +97,24 @@ export function withdrawSettledNotices(
   userId: string,
   replacement?: Message,
 ) {
-  const prefix = `done:${sessionId}:${userId}:`;
+  const pair = `${sessionId}:${userId}`;
+  // The colon after the id keeps `<pair>` and `<pair>:<settled at>` and nothing else.
+  const mine = "(id || ':') LIKE ? || ':%'";
   storage.sql.exec(
-    "DELETE FROM notices WHERE substr(id, 1, ?) = ? AND id NOT IN (SELECT id FROM settled_notices)",
-    prefix.length,
-    prefix,
+    `DELETE FROM notices WHERE ${mine} AND id NOT IN (SELECT id FROM settled_notices)`,
+    `done:${pair}`,
   );
-  if (!replacement) return;
+  if (!replacement) {
+    for (const kind of ["done", "undone"])
+      storage.sql.exec(`DELETE FROM notices WHERE ${mine}`, `${kind}:${pair}`);
+    // A later undo edits the messages that did arrive.
+    storage.sql.exec(
+      "UPDATE settled_notices SET undone = NULL WHERE session_id = ? AND user_id = ?",
+      sessionId,
+      userId,
+    );
+    return;
+  }
   const message = JSON.stringify(replacement);
   for (const row of storage.sql
     .exec<{ id: string; message_id: string | null }>(
