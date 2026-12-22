@@ -13,10 +13,12 @@ import {
   action,
   admin,
   creation,
+  failure,
   guildId,
   interaction,
   nextId,
   registeredHandle,
+  registerPlayer,
   userId,
   workshop,
 } from "./helpers";
@@ -423,5 +425,136 @@ describe("undo of a settled pair", () => {
     expect(await row(id)).toMatchObject({ completed_at: at });
     await registeredHandle(press(operator.roles));
     expect(await row(id)).toMatchObject({ completed_at: null });
+  });
+});
+
+describe("work on a place that changed hands", () => {
+  const press = (custom_id: string, data: Record<string, unknown> = {}) =>
+    interaction({
+      type: data.components ? 5 : 3,
+      member: {
+        user: { id: operator.id, username: "Sharpener" },
+        roles: operator.roles,
+        permissions: "0",
+      },
+      data: { custom_id, ...data },
+    });
+  const replied = async (input: ReturnType<typeof press>) => {
+    const response = await registeredHandle(input);
+    const [reply] = await stored<{ response: string }>(
+      `SELECT response FROM replies WHERE id = '${input.id}'`,
+    );
+    return JSON.stringify(response) + (reply?.response ?? "");
+  };
+  const filled = (hollow = booked) => ({
+    components: Object.entries({
+      actual_hollow: { values: [hollow] },
+      pairs: { values: ["1"] },
+      cycles: { values: ["10"] },
+      note: { value: "For the first player" },
+    }).map(([custom_id, answer]) => ({
+      type: 18,
+      component: { custom_id, ...answer },
+    })),
+  });
+  const opened = async (sessionId: string) => {
+    const menu = await replied(press(`sharpen:manage:${sessionId}`));
+    expect(menu).toContain(`"value":"${userId}"`);
+    const form = await replied(
+      press(`sharpen:complete:${sessionId}`, { values: [userId] }),
+    );
+    return /sharpen:finish:[^"]*/.exec(form)?.[0] ?? "";
+  };
+  /** The first player leaves the place and another one books it. */
+  const handOver = async (sessionId: string) => {
+    expect(
+      await save(
+        {
+          action: "reservation-cancel",
+          sessionId,
+          profileId: userId,
+          slot: 0,
+        },
+        { ...admin, id: operator.id },
+      ),
+    ).toHaveProperty("result");
+    const next = nextId();
+    await registerPlayer(next, booked);
+    const book = action(sessionId, "book");
+    if (book.member) book.member.user = { id: next, username: "Next" };
+    await registeredHandle(book);
+    expect(await row(sessionId)).toMatchObject({ user_id: next, slot: 0 });
+  };
+  const untouched = async (sessionId: string) => {
+    expect(await row(sessionId)).toMatchObject({ completed_at: null });
+    expect(await stored("SELECT id FROM usage_log")).toEqual([]);
+    expect(await outcomes()).toEqual([]);
+  };
+  // A Discord heading drops the last period.
+  const changed = "This reservation changed. Reopen it.";
+
+  it("refuses the form of the player who left", async () => {
+    const id = await session();
+    const form = await opened(id);
+    await handOver(id);
+    expect(await replied(press(form, filled()))).toContain(
+      changed.slice(0, -1),
+    );
+    await untouched(id);
+  });
+
+  it.each(["confirm", "back"])(
+    "refuses %s on the passes of the player who left",
+    async (choice) => {
+      const id = await session();
+      const finish = press(await opened(id), filled(other));
+      expect(await replied(finish)).toContain("Hollow changed");
+      await handOver(id);
+      expect(
+        await replied(press(`sharpen:finish-${choice}:${finish.id}`)),
+      ).toContain(changed.slice(0, -1));
+      await untouched(id);
+    },
+  );
+
+  it("refuses a form or a confirmation that names only the place", async () => {
+    const id = await session();
+    expect(
+      await replied(press(`sharpen:complete:${id}`, { values: ["0"] })),
+    ).toContain(changed.slice(0, -1));
+    expect(
+      await replied(press(`sharpen:finish:${id}:0:e0`, filled())),
+    ).toContain(changed.slice(0, -1));
+    const finish = press(await opened(id), filled(other));
+    await replied(finish);
+    await runInDurableObject(workshop(), (_, state) => {
+      state.storage.sql.exec("UPDATE pending_completions SET player_id = NULL");
+    });
+    expect(
+      await replied(press(`sharpen:finish-confirm:${finish.id}`)),
+    ).toContain(changed.slice(0, -1));
+    await untouched(id);
+  });
+
+  it("asks for the player on the web as well", async () => {
+    const id = await session();
+    const complete = (over: Record<string, unknown>) =>
+      failure((instance) =>
+        instance.mutate(operator, guildId, {
+          action: "complete",
+          requestId: request(),
+          sessionId: id,
+          slot: 0,
+          ...over,
+        }),
+      );
+    expect(await complete({})).toBe(changed);
+    expect(await complete({ profileId: nextId() })).toBe(changed);
+    expect(await save(settle(id, { profileId: nextId() }))).toMatchObject({
+      error: changed,
+    });
+    await untouched(id);
+    expect(await complete({ profileId: userId })).toBeFalsy();
+    expect(await row(id)).toMatchObject({ outcome: "sharpened" });
   });
 });
