@@ -114,8 +114,13 @@ describe("what a Captain does next", () => {
       "duty:g1:water",
       "watch:g1",
       "roll:g1",
-      "week:g2",
     ]);
+  });
+
+  it("comes to the next game once this one asks for nothing", () => {
+    const upcoming = [{ id: "g2", startsAt: START + 604_800 } as Upcoming];
+    expect(ids({ today: null, upcoming })).toEqual(["week:g2"]);
+    expect(ids({ today: game({}), upcoming }).at(-1)).toBe("week:g2");
   });
 
   it("asks for the lineup once a goalie said yes", () => {

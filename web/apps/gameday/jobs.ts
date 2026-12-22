@@ -79,6 +79,11 @@ export function placementChanges(
 export const openGoal = (game: Pick<Game, "roster">) =>
   game.roster?.slots.find((s) => slotKind(s.slot) === "goal" && !s.personId);
 
+/** Who stood in goal and has said no, when the game knows. */
+export const goneGoalie = (game: Pick<Game, "roster" | "alerts">) =>
+  openGoal(game)?.vacatedBy ??
+  game.alerts.find(({ kind }) => kind === "goalie-out")?.personId;
+
 /** Nobody stands in goal, and nobody who said yes is waiting to be placed there. */
 export function goalieMissing(
   game: Pick<
@@ -154,10 +159,15 @@ export type DayRead = {
   replied: ReadonlySet<string>;
 };
 
+/** Good to know, and nobody waits for it. */
+const IDLE = new Set<RallyJob["kind"]>(["ready", "watch"]);
+
 /** What a Captain has to do now, in the order it comes up. */
 export function rallyJobs(read: DayRead): RallyJob[] {
   const { now, today, upcoming } = read;
   const jobs = today ? gameJobs(read, today) : [];
+  // The next game waits until this one asks for nothing more.
+  if (!jobs.every(({ kind }) => IDLE.has(kind))) return jobs;
   const next = upcoming.find(
     ({ id, startsAt }) => id !== today?.id && startsAt > now,
   );

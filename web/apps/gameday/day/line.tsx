@@ -1,7 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
 import { useMemo } from "react";
 import { Iced, type IcedPlace, Segmented } from "../../../../packages/ui/src";
+import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { isSkaterSlot, onIce } from "../../../../src/team/lineup-slots";
 import { rinkLines } from "../../../brand";
 import {
@@ -9,14 +9,16 @@ import {
   type PublishedSlot,
 } from "../../../brand/published-lineup";
 import { usePageChange } from "../../../use-page-search";
-import { effectiveLineup } from "../lineup-model";
+import { effectiveAnswers, effectiveLineup } from "../lineup-model";
 import { useGamePlace } from "../tactics";
 import { useDay, useNight } from "./context";
 import { useGameLink } from "./parts";
 
 /** Who stands where, with what still waits to be sent. Only actual places are drawn. */
 function useLines() {
+  const { home } = useDay();
   const { props, game } = useNight();
+  const me = home.viewer.personId;
   const { ops, time } = props;
   const { selectPlayer, selectSlot } = useGamePlace();
   const choice = useSearch({ strict: false }).line;
@@ -28,28 +30,41 @@ function useLines() {
     rows.map(({ slot }) => slot),
     choice ? Number(choice) : undefined,
   );
-  const places = rows.flatMap((row): PublishedSlot[] => {
-    if (!onIce(row.slot)) return [];
-    const player = game.people.find(({ id }) => id === row.personId);
-    if (row.personId && !player) return [];
-    const answer =
-      player && game.answers.find(({ personId }) => personId === player.id);
-    // Nobody stands where a player said he is out.
-    return [
-      {
-        slot: row.slot,
-        name: player?.name ?? null,
-        number: player?.number,
-        lateMinutes: answer?.runningLateMinutes,
-        runningLate: Boolean(answer?.runningLateAt),
-        onSelect: player
-          ? () => selectPlayer(player.id)
-          : time.beforeStart
-            ? () => selectSlot(row.slot)
-            : undefined,
-      },
-    ];
-  });
+  const out = useMemo(
+    () =>
+      new Set(
+        [...effectiveAnswers(game, ops)].flatMap(([id, { status }]) =>
+          status === "out" ? id : [],
+        ),
+      ),
+    [game, ops],
+  );
+  const places = rows.flatMap(
+    (row): (PublishedSlot & { personId?: string })[] => {
+      if (!onIce(row.slot)) return [];
+      const seated = game.people.find(({ id }) => id === row.personId);
+      if (row.personId && !seated) return [];
+      // Whoever has said no leaves an open place, before the lineup says so.
+      const player = seated && !out.has(seated.id) ? seated : undefined;
+      const answer =
+        player && game.answers.find(({ personId }) => personId === player.id);
+      return [
+        {
+          slot: row.slot,
+          personId: player?.id,
+          name: player?.name ?? null,
+          number: player?.number,
+          lateMinutes: answer?.runningLateMinutes,
+          runningLate: Boolean(answer?.runningLateAt),
+          onSelect: player
+            ? () => selectPlayer(player.id)
+            : time.beforeStart
+              ? () => selectSlot(row.slot)
+              : undefined,
+        },
+      ];
+    },
+  );
   return {
     line,
     options,
@@ -59,6 +74,7 @@ function useLines() {
     iced: places.flatMap(
       ({
         slot,
+        personId,
         name,
         number,
         lateMinutes,
@@ -73,10 +89,11 @@ function useLines() {
                 position,
                 name,
                 number: number == null ? null : String(number),
+                me: !!personId && personId === me,
                 onSelect,
                 ...(late && {
                   state: "late",
-                  note: lateMinutes ? `${lateMinutes} min late` : "Late",
+                  ...(lateMinutes && { note: `${lateMinutes} min late` }),
                 }),
               },
             ]
@@ -107,7 +124,7 @@ export function TonightLine() {
   );
 }
 
-/** The same at the head of the pane, with every line to pick from and the way to change it. */
+/** The same at the head of the pane, whose ice reaches its top edge, with every line to pick from and the way to change it. */
 export function LinePicker() {
   const { home } = useDay();
   const { game } = useNight();
@@ -116,8 +133,7 @@ export function LinePicker() {
   const open = useGameLink(game);
   if (game.lineupEnabled === false) return null;
   const edit = (
-    <Link className="rally-next__edit" {...open("lineup")}>
-      <Pencil aria-hidden />
+    <Link className={buttonClass({}, "rally-next__edit")} {...open("lineup")}>
       {places.length ? "Edit" : "Lineup"}
     </Link>
   );
@@ -128,9 +144,8 @@ export function LinePicker() {
         <PublishedLineup slots={places} />
       ) : (
         iced.length > 0 && (
-          <div className="rally-next__ice">
+          <div>
             <Iced
-              under
               name={options.find(({ number }) => number === line)?.label}
               line={iced}
               colors={home.team.jerseyColors?.home}

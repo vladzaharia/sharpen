@@ -1,6 +1,7 @@
 import { useSessionClock } from "../../../session-clock";
 import type { Home } from "../data";
 import { rallyJobs } from "../jobs";
+import { useToldJobs } from "../tells";
 import { type Day, DayProvider } from "./context";
 import { ByeWeek } from "./gate";
 import { RallyNext } from "./stage";
@@ -24,24 +25,20 @@ export function GameWeek({
     zone: home.timeZone,
     plus: home.team.hone === "plus",
   };
+  const jobs = rallyJobs({
+    now,
+    step: "lineup",
+    today: null,
+    upcoming: home.upcoming,
+    played: home.played,
+    minDressed: home.team.minDressed,
+    roll: { here: 0, total: 0, missing: 0 },
+    replied: new Set(),
+  });
+  useToldJobs(home.team.id, jobs);
   return (
     <DayProvider value={day}>
-      {home.upcoming.length ? (
-        <RallyNext
-          jobs={rallyJobs({
-            now,
-            step: "lineup",
-            today: null,
-            upcoming: home.upcoming,
-            played: home.played,
-            minDressed: home.team.minDressed,
-            roll: { here: 0, total: 0, missing: 0 },
-            replied: new Set(),
-          })}
-        />
-      ) : (
-        <ByeWeek />
-      )}
+      {home.upcoming.length ? <RallyNext jobs={jobs} /> : <ByeWeek />}
     </DayProvider>
   );
 }

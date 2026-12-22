@@ -33,6 +33,7 @@ import {
   CallAction,
   gameLine,
   LaterAction,
+  ourDeepPaint,
   ourPaint,
   TabAction,
   TheirCrest,
@@ -72,7 +73,11 @@ export function replyLook(job: Reply, { home }: Day): Look {
   return {
     paint: ourPaint(home),
     shut: {
-      sign: one ? <Plate number={one.number} /> : <Bell aria-hidden />,
+      sign: one ? (
+        <Plate number={one.number} size={32} />
+      ) : (
+        <Bell aria-hidden />
+      ),
       name: one ? `${firstName(one.name)}, in or out?` : "In or out?",
       fact: one ? "No reply" : `${job.count} no reply`,
     },
@@ -178,7 +183,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
 type Duty = JobOf<"duty">;
 const dutyAsk = (duty: string) => `${dutyName(duty).toLowerCase()}?`;
 export const dutyLook = ({ game, duty }: Duty, { home }: Day): Look => ({
-  paint: ourPaint(home),
+  paint: ourDeepPaint(home),
   shut: {
     sign: dutySign(duty),
     name: `Who has ${dutyAsk(duty)}`,

@@ -5,7 +5,8 @@ import { useLayer } from "../../../shell/layers";
 import { Task } from "../../../shell/side";
 import { clock } from "../../../team/format";
 import { Pending, Sheet } from "../../../ui";
-import type { AnnouncementChange } from "../announcement-queue";
+import { useGameAlerts } from "../alerts";
+import { type AnnouncementChange, waitingForGame } from "../announcement-queue";
 import { useRollRows } from "../attendance";
 import type { Home } from "../data";
 import { dutyName, useDuties } from "../duties";
@@ -15,8 +16,10 @@ import { Composer } from "../game-announcements";
 import { type DayGame, rallyJobs } from "../jobs";
 import { FillSlot, PlayerSheet } from "../lineup";
 import { effectiveAnswers, effectiveLineup, moveOp } from "../lineup-model";
+import { useRallyQueues } from "../queues";
 import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
+import { useToldJobs } from "../tells";
 import { useGoalieAsk } from "./ask";
 import { DutyBoard } from "./chase";
 import { type Day, DayProvider, type Night } from "./context";
@@ -45,8 +48,18 @@ export function GameNight({
   const now = Math.floor(time.nowMs / 1000);
   const finding = useLayer("find-goalie");
   const [message, setMessage] = useState<AnnouncementChange>();
+  const {
+    announcements: { drafts, offline },
+  } = useRallyQueues();
+  /** A change that waited for a signal and met a newer one. */
+  const review = drafts.records.find(({ payload }) =>
+    waitingForGame(payload, game.teamId, game.id),
+  );
+  const change = message ?? review?.payload;
   const [duty, setDuty] = useState<string>();
   const acts = useGameActions(props);
+  // The page shows no lineup to answer on, so the bell counts what waits there too.
+  const alerts = useGameAlerts({ ...props, step: "roll" });
   const ask = useGoalieAsk(game, time.beforeStart);
   const duties = useDuties({
     guild,
@@ -82,6 +95,7 @@ export function GameNight({
     roll,
     replied,
   });
+  useToldJobs(game.teamId, jobs, { game: game.id, ...roll });
   const night: Night = {
     props,
     game,
@@ -135,12 +149,17 @@ export function GameNight({
           />
         </Suspense>
       )}
-      {message && (
+      {change && (
         <Composer
+          key={message ? "editing" : review?.opId}
           game={game}
           now={now}
-          change={message}
-          onClose={() => setMessage(undefined)}
+          change={change}
+          onClose={() => {
+            if (!message && review)
+              void drafts.remove(offline.store, review.opId);
+            setMessage(undefined);
+          }}
         />
       )}
       {held && (
@@ -163,6 +182,7 @@ export function GameNight({
           <DutyBoard duty={held.duty} big />
         </Task>
       )}
+      {alerts.sheet}
       <PlaceLayer props={props} />
       {acts.layers}
     </DayProvider>

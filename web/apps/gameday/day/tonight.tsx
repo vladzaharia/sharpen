@@ -1,6 +1,7 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import {
   BookOpen,
+  ChevronRight,
   ClipboardCheck,
   Clock3,
   MapPin,
@@ -12,10 +13,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import {
+  Actions,
   Failure,
   Group,
   ListRow,
   Plate,
+  type PlateState,
   RowList,
 } from "../../../../packages/ui/src";
 import {
@@ -36,9 +39,12 @@ import { RallyActions } from "../../device/phone";
 import { NeedRows } from "../alerts";
 import { readFailure } from "../data";
 import { dutyName } from "../duties";
+import { useTeamEvents } from "../events";
 import { GameExtras } from "../game-extras";
 import { rallyPlaceLink } from "../game-links";
+import { goneGoalie } from "../jobs";
 import { effectiveAnswers } from "../lineup-model";
+import type { Game } from "../ops";
 import { arrival } from "../ops";
 import { PhoneRow } from "../phone";
 import { useNudge } from "./chase";
@@ -46,6 +52,7 @@ import { useDay, useNight } from "./context";
 import { dutySign } from "./glyphs";
 import { LinePicker } from "./line";
 import { DirectionsAction, jerseyWords, useGameLink } from "./parts";
+import { Said, SaidActions } from "./said";
 import { firstName, titleOf } from "./words";
 
 const ROW = { lead: true, last: true };
@@ -55,6 +62,13 @@ const FACT = { lead: true, fact: true };
 export function Tonight({ of, person }: { of: string; person?: string }) {
   const { zone, online, guild, home } = useDay();
   const { game, props } = useNight();
+  const events = useTeamEvents({
+    guild,
+    team: game.teamId,
+    game,
+    timeZone: zone,
+    serverClock: game.serverClock,
+  });
   return (
     <Touches
       of={of}
@@ -62,32 +76,41 @@ export function Tonight({ of, person }: { of: string; person?: string }) {
       paint="steel"
       fact={clock(game.startsAt, zone)}
     >
-      <LinePicker />
-      {person && (
-        <PhoneRow
-          key={person}
-          guild={guild}
-          csrf={home.csrf}
-          team={home.team.id}
-          personId={person}
-        />
-      )}
-      {online && (
-        <RallyActions game={props.game} rollCall={props.step === "roll"} />
-      )}
-      <GameExtras props={props} />
-      <Who />
-      <Duties />
-      <Watch />
-      <TheGame />
+      <div className="rally-next__pane">
+        <LinePicker />
+        {person && (
+          <PhoneRow
+            key={person}
+            guild={guild}
+            csrf={home.csrf}
+            team={home.team.id}
+            personId={person}
+          />
+        )}
+        {online && (
+          <RallyActions game={props.game} rollCall={props.step === "roll"} />
+        )}
+        <GameExtras props={props} said={<Said events={events} />} />
+        <Who />
+        <Duties />
+        <Watch />
+        <TheGame>
+          <SaidActions events={events} />
+        </TheGame>
+      </div>
     </Touches>
   );
 }
 
-type Row = { id: string; name: string; number?: string; fact: ReactNode };
-/** Who is in, and each one who is not simply in. */
+type Who = Game["people"][number] & {
+  meta?: string;
+  fact?: ReactNode;
+  state?: PlateState;
+  rank: number;
+};
+/** Who is in, and each one who is not simply in: out first, then the ones to ask. */
 function Who() {
-  const { guild, online, home } = useDay();
+  const { guild, online, home, zone } = useDay();
   const { game, props } = useNight();
   const search = useSearch({ strict: false });
   const { standing } = game;
@@ -95,23 +118,53 @@ function Who() {
   const answers = effectiveAnswers(game, props.ops);
   const { beforeStart } = props.time;
   const silent = new Set(standing.nudge.people.map(({ id }) => id));
-  const rows: Row[] = game.people.flatMap((person): Row[] => {
-    const answer = answers.get(person.id);
-    const said = game.answers.find(({ personId }) => personId === person.id);
-    const fact = person.suspended
-      ? SUSPENDED
-      : answer?.status === "out"
-        ? "Out"
-        : answer?.status === "maybe"
-          ? "Maybe"
-          : answer?.status === "in"
-            ? said && arrival(said)
-            : silent.has(person.id)
-              ? "No reply"
-              : null;
-    return fact ? [{ ...person, fact }] : [];
-  });
-  const total = standing.in + standing.noReply;
+  const mayNudge = beforeStart && standing.nudge.count > 0;
+  const goalie = goneGoalie(game);
+  const rows = game.people
+    .flatMap((person): Who[] => {
+      const answer = answers.get(person.id);
+      const said = game.answers.find(({ personId }) => personId === person.id);
+      const late = said && arrival(said);
+      if (person.suspended)
+        return [{ ...person, meta: SUSPENDED, state: "out", rank: 4 }];
+      if (answer?.status === "out")
+        return [
+          {
+            ...person,
+            meta: person.id === goalie ? "Goalie" : undefined,
+            fact:
+              said?.status === "out" && said.at
+                ? `Out ${clock(said.at, zone)}`
+                : "Out",
+            state: "out",
+            rank: 0,
+          },
+        ];
+      if (answer?.status === "maybe")
+        return [{ ...person, meta: "Maybe", rank: 3 }];
+      if (answer?.status === "in")
+        return late ? [{ ...person, fact: late, state: "late", rank: 2 }] : [];
+      return silent.has(person.id)
+        ? [{ ...person, meta: "No reply", rank: 1 }]
+        : [];
+    })
+    .sort((a, b) => a.rank - b.rank);
+  const button = (words: string) => (
+    <Button
+      data-tour={props.step === "roll" ? undefined : "gd-no-reply"}
+      disabled={!online || busy}
+      onClick={() => void nudge()}
+    >
+      {words}
+    </Button>
+  );
+  const one =
+    standing.nudge.count === 1 && rows.find(({ id }) => silent.has(id));
+  const total = Math.max(
+    standing.in,
+    game.people.filter(({ id, suspended }) => !suspended && id !== goalie)
+      .length,
+  );
   const toList = scopedSearch(search, guild, { team: home.team.id });
   return (
     <Group
@@ -134,15 +187,22 @@ function Who() {
       <ul className="gd-need-rows">
         <NeedRows game={game} guild={guild} online={online} />
       </ul>
-      <RowList label="Who’s in" cells={FACT}>
-        {rows.map(({ id, name, number, fact }) => (
+      <RowList label="Who’s in" cells={{ lead: true, action: true }}>
+        {rows.map(({ id, name, number, meta, fact, state, suspended }) => (
           <ListRow
             key={id}
-            lead={<Plate number={number} />}
+            lead={<Plate number={number} state={state} />}
             name={name}
-            fact={fact}
+            meta={meta}
+            action={
+              one && one.id === id && mayNudge ? (
+                button("Nudge")
+              ) : fact ? (
+                <span className="rally-next__small">{fact}</span>
+              ) : undefined
+            }
             open={
-              fact === SUSPENDED ? (
+              suspended ? (
                 <Link
                   to="/apps/gameday/team/$view"
                   params={{ view: "discipline" }}
@@ -155,7 +215,7 @@ function Who() {
         <ListRow
           lead={<UserPlus aria-hidden />}
           name={SUB_LIST}
-          fact={String(home.subs)}
+          action={<ChevronRight aria-hidden />}
           open={
             <Link
               to="/apps/gameday/team/$view"
@@ -165,15 +225,9 @@ function Who() {
           }
         />
       </RowList>
-      {beforeStart && standing.nudge.count > 0 && (
-        <Button
-          data-tour={props.step === "roll" ? undefined : "gd-no-reply"}
-          disabled={!online || busy}
-          onClick={() => void nudge()}
-        >
-          Nudge {plural(standing.nudge.count, "player")}
-        </Button>
-      )}
+      {mayNudge &&
+        !one &&
+        button(`Nudge ${plural(standing.nudge.count, "player")}`)}
     </Group>
   );
 }
@@ -242,7 +296,7 @@ function Watch() {
 }
 
 /** Where and when, the pages of the game, and what changes the game itself. */
-function TheGame() {
+function TheGame({ children }: { children: ReactNode }) {
   const { guild, zone, home } = useDay();
   const { game, acts, roll } = useNight();
   const open = useGameLink(game);
@@ -295,10 +349,11 @@ function TheGame() {
           open={<Link {...open("game")} />}
         />
       </RowList>
-      <div className="rally-next__menu">
+      <Actions>
+        {children}
         <DirectionsAction rink={String(game.rink ?? "")} />
-        {acts.menu(() => {})}
-      </div>
+      </Actions>
+      <div className="rally-next__menu">{acts.menu(() => {})}</div>
     </Group>
   );
 }

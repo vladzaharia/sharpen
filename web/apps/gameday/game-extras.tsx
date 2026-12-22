@@ -1,4 +1,5 @@
 import { Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import { EVENT_ADD, EVENT_TO_SEND } from "../../../src/copy";
 import { Button, Notice } from "../../ui";
 import { HoneFooter, useCurrentFilmAccess } from "../hone/entry";
@@ -76,7 +77,14 @@ function CurrentGameFilm({ props }: { props: ScreenProps }) {
   ) : null;
 }
 
-export function GameExtras({ props }: { props: ScreenProps }) {
+/** The film and Hone parts of a game, and `said` between them for whoever may read this game. */
+export function GameExtras({
+  props,
+  said,
+}: {
+  props: ScreenProps;
+  said?: ReactNode;
+}) {
   const { game, guild, home, time } = props;
   const { team, viewer, privateUnavailable } = useRallyQueues();
   if (
@@ -103,8 +111,12 @@ export function GameExtras({ props }: { props: ScreenProps }) {
           ended={now >= game.endsAt}
         />
       )}
-      <RallyAnnouncements game={game} now={now} home={home} />
-      <GameEvents game={game} now={now} />
+      {said ?? (
+        <>
+          <RallyAnnouncements game={game} now={now} home={home} />
+          <GameEvents game={game} now={now} />
+        </>
+      )}
       {game.film && filmAccess && <CurrentGameFilm props={props} />}
     </div>
   );

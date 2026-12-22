@@ -10,7 +10,7 @@ import {
   TriangleAlert,
   Trophy,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Action, type Fact } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
 import { contrast } from "../../../../packages/ui/src/palette";
@@ -76,6 +76,12 @@ export function ourPaint({ team }: Home): Paint {
   return { ...paint, second };
 }
 
+/** Its dark side: a duty lies under the players' own field. */
+export function ourDeepPaint(home: Home): Paint {
+  const paint = ourPaint(home);
+  return typeof paint === "string" ? paint : { ...paint, deep: true };
+}
+
 /** An open game: who plays, and when the puck drops. */
 export const gameLine = (
   game: Match,
@@ -84,14 +90,14 @@ export const gameLine = (
     sign,
     name,
     fact,
-  }: { sign?: ReactNode; name?: string; fact?: ReactNode } = {},
+  }: { sign?: ReactElement; name?: string; fact?: ReactNode } = {},
 ) => ({
   sign: (sign ?? (
     <>
       <Crest team={ownCrest(home)} size={32} decorative />
       <TheirCrest game={game} />
     </>
-  )) as never,
+  )) as ReactElement,
   name: name ?? titleOf(game),
   fact: fact ?? (
     <Face
@@ -145,13 +151,16 @@ export function TabAction({
 export function CallAction({
   person,
   name,
+  otherwise = null,
 }: {
   person: string;
   name?: string;
+  /** Stands here when there is no number. */
+  otherwise?: ReactNode;
 }) {
   const { guild, home, online } = useDay();
   const [contact] = useContact(guild, home.team.id, person);
-  if (contact && !contact.phone) return null;
+  if (contact && !contact.phone) return otherwise;
   const words = name ? `Call ${firstName(name)}` : "Call";
   return contact?.phone ? (
     <Action sign={<Phone aria-hidden />} href={`tel:${contact.phone}`}>
@@ -203,7 +212,7 @@ export function IceWords({ game }: { game: DayGame }) {
   const jersey = jerseyWords(game);
   const place = [rink, room].filter(Boolean).join(", ");
   return (
-    <>
+    <span className="rally-next__ground">
       {place && (
         <span className="rally-next__place">
           <MapPin aria-hidden />
@@ -222,7 +231,7 @@ export function IceWords({ game }: { game: DayGame }) {
           {jersey}
         </span>
       )}
-    </>
+    </span>
   );
 }
 export function placeFacts(game: DayGame): Fact[] {

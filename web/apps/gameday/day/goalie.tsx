@@ -1,12 +1,5 @@
 import { Link, useSearch } from "@tanstack/react-router";
-import {
-  Clock3,
-  LayoutList,
-  RefreshCw,
-  Search,
-  UserRoundX,
-  Users,
-} from "lucide-react";
+import { Clock3, LayoutList, RefreshCw, UserRoundX, Users } from "lucide-react";
 import {
   Actions,
   Facts,
@@ -21,7 +14,7 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { scopedSearch } from "../../../workspace";
-import { openGoal, skatersIn } from "../jobs";
+import { goneGoalie, skatersIn } from "../jobs";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import {
   CallAction,
@@ -61,13 +54,8 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   const search = useSearch({ strict: false });
   const skaters = skatersIn(game);
   const people = new Map(game.people.map((person) => [person.id, person]));
-  const gone =
-    openGoal(game)?.vacatedBy ??
-    game.alerts.find(({ kind }) => kind === "goalie-out")?.personId;
-  const numbers = (ask.can ?? []).flatMap(({ personId }) => {
-    const number = people.get(personId)?.number;
-    return number ? [{ personId, number }] : [];
-  });
+  const gone = goneGoalie(game);
+  const numbers = (ask.can ?? []).filter(({ number }) => number);
   const count = ask.can?.length ?? 0;
   const known = numbers.length === count && count <= SHOWN;
   const review = (
@@ -81,7 +69,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
   return (
     <>
       <TroubleLine game={game} trouble={trouble} />
-      <div className="rally-next__first">
+      <div className="rally-next__first rally-next__first--net">
         <Poster
           cap={0.112}
           lines={ask.winner ? [ask.winner, "said yes"] : [NO_GOALIE]}
@@ -117,11 +105,15 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
                       known
                         ? {
                             sign: (
-                              <>
+                              <span className="rally-next__cans">
                                 {numbers.map(({ personId, number }) => (
-                                  <Plate key={personId} number={number} />
+                                  <Plate
+                                    key={personId}
+                                    number={number}
+                                    size={30}
+                                  />
                                 ))}
-                              </>
+                              </span>
                             ),
                             text: "Can play",
                           }
@@ -162,15 +154,21 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
               findGoalie();
             }}
           >
-            <Search aria-hidden />
             {ask.asking ? "View ask" : findWho("goalie", null)}
           </Link>
         )}
         <Actions>
           {!ask.winner && !ask.closed && <TabAction game={game} tab="lineup" />}
           <TabAction game={game} tab="roll" />
-          {gone && <CallAction person={gone} name={people.get(gone)?.name} />}
-          <LaterAction {...turn} />
+          {gone ? (
+            <CallAction
+              person={gone}
+              name={people.get(gone)?.name}
+              otherwise={<LaterAction {...turn} />}
+            />
+          ) : (
+            <LaterAction {...turn} />
+          )}
           <DetailsPlace />
         </Actions>
       </Foot>

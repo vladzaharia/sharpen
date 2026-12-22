@@ -5,14 +5,16 @@
     align-items: center;
     gap: 10px;
     min-block-size: 44px;
-    margin: calc(100cqi * var(--tan) + 4px) calc(var(--pad-r) * -1) 12px
-      calc(var(--pad) * -1);
+    margin: 4px calc(var(--pad-r) * -1) -4px calc(var(--pad) * -1);
     padding: 0 var(--pad-r) 0 var(--pad);
     background: var(--ground);
     color: var(--text);
     font-weight: 650;
     transform: skewY(var(--cut));
     transform-origin: 0 0;
+  }
+  .rally-next__first--net {
+    margin-block-start: 9px;
   }
   .rally-next__trouble > svg {
     flex: none;
@@ -43,6 +45,18 @@
     .rally-next__trouble > a {
       padding-inline: 8px;
     }
+  }
+  /* Where and in what, along the ice under the net. */
+  .rally-next__ground {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .rally-next__ground > .rally-next__place {
+    display: flex;
+    align-items: center;
+    gap: 7px;
   }
   /* The place in a row of facts is as tall as a finger and moves nothing. */
   .rally-next__place > a,
@@ -118,14 +132,6 @@
     align-content: center;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
   }
-  /* The same line over the side pane runs up to the slope of its head. */
-  .rally-next__ice {
-    margin: calc(
-        -1 *
-        (var(--head-room, 14px) + (100% + 2 * var(--pad)) * var(--tan))
-      )
-      calc(var(--pad-r) * -1) 0 calc(var(--pad) * -1);
-  }
   .rally-next__tools {
     display: flex;
     align-items: center;
@@ -133,18 +139,26 @@
     gap: 12px;
     margin: 0;
   }
-  .rally-next__edit {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-block-size: 44px;
-    margin-inline-start: auto;
-    color: inherit;
-    font-weight: 700;
+  .rally-next__tools > fieldset {
+    flex: 1;
   }
-  .rally-next__edit > svg {
-    inline-size: 18px;
-    block-size: 18px;
+  /* The pane stands outside the page. Its rows begin and end where its words do. */
+  .rally-next__pane {
+    --list-inset: 0px;
+    display: contents;
+  }
+  .rally-next__pane .list-rows[data-beside] .list-row__end {
+    justify-content: flex-end;
+  }
+  .rally-next__small {
+    color: var(--dim, var(--muted));
+    font-size: var(--t-small, var(--text-sm));
+    font-weight: 600;
+    text-align: end;
+  }
+  .rally-next__cans {
+    display: flex;
+    gap: 6px;
   }
   .rally-next__menu {
     display: grid;
@@ -190,8 +204,17 @@
     }
   }
   @media (min-width: 68.75em) {
+    /* The words of an action stand clear of its edge: the button sets the height. */
+    .rally-next .ui-foot > .ui-actions-row {
+      margin-block: -12px;
+    }
+    .rally-next__first--net {
+      margin-block-start: 0;
+    }
     .rally-next__trouble {
-      inline-size: 62%;
+      inline-size: fit-content;
+      min-inline-size: 62%;
+      max-inline-size: 100%;
       padding-inline-end: 40px;
       clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
     }
@@ -207,10 +230,6 @@
     .rally-next__star {
       grid-template-columns: minmax(0, 1fr) min(52cqi, 36dvh);
       min-block-size: min(48cqi, 33dvh);
-    }
-    .rally-next__ice {
-      margin: calc((var(--head) + var(--safe-top) + 8px) * -1)
-        calc(var(--layer-end) * -1) 0 calc(var(--layer-start) * -1);
     }
     /* Clear of the bell. */
     .rally-next__word {

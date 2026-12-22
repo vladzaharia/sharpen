@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { levelOf } from "../../../src/shell/level";
-import { Crest, clubCrest } from "../../brand";
+import { Crest, type CrestTeam, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
 import type { Search } from "../../router";
 import { serverNowMs } from "../../server-clock";
@@ -16,8 +16,15 @@ import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
 import { calendarLink } from "./calendar-search";
 import { useToday } from "./data";
+import { dayWord, timeParts, titleOf } from "./day/words";
+import { goalieMissing } from "./jobs";
 import type { Today } from "./ops";
-import { rallyBar, rallyPlaces, standingTeam } from "./places";
+import {
+  type RallySnapshot,
+  rallyBar,
+  rallyPlaces,
+  standingTeam,
+} from "./places";
 import { RallyAccount } from "./team";
 import { RallyTells, type RallyTold } from "./tells";
 
@@ -84,18 +91,42 @@ export function RallyFrame() {
         game.startsAt >= now,
     )
     .sort((a, b) => a.startsAt - b.startsAt)[0];
-  const lineup = next && next.lineupEnabled !== false ? next : undefined;
-  const lineupId = lineup?.id;
-  const when =
-    lineup &&
-    new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      day: "numeric",
-      timeZone: day?.timeZone,
-    }).format(lineup.startsAt * 1000);
+  const { counts, roll } = told;
+  // The text stays the same between two reads of the same facts, so the places do too.
+  const game =
+    day &&
+    next &&
+    JSON.stringify({
+      id: next.id,
+      name: next.opponent ? String(next.opponent) : titleOf(next),
+      when: `${dayWord(next.startsAt, now, day.timeZone)} ${timeParts(next.startsAt, day.timeZone).time}`,
+      opponent: !!next.opponent,
+      lineup: next.lineupEnabled !== false,
+      openGoal: goalieMissing(next),
+      roll:
+        roll?.game === next.id && roll.total
+          ? { here: roll.here, total: roll.total }
+          : undefined,
+    } satisfies RallySnapshot["game"]);
+  const crest =
+    next?.opponent &&
+    JSON.stringify(
+      clubCrest({
+        name: String(next.opponent),
+        logo: next.opponentLogo,
+        color: next.opponentColor,
+      }),
+    );
+  const nextId = next?.id;
+  const crests = useMemo(
+    () =>
+      new Map<string, CrestTeam>(
+        nextId && crest ? [[nextId, JSON.parse(crest)]] : [],
+      ),
+    [nextId, crest],
+  );
   const coaching = known?.coaching !== false;
   const level = levelOf(known);
-  const { counts } = told;
   const entries = useMemo(
     () =>
       rallyPlaces(
@@ -105,11 +136,11 @@ export function RallyFrame() {
           coaching,
           counts,
           calendar: JSON.parse(calendar) as Search,
-          lineup: lineupId ? { gameId: lineupId, when: when ?? "" } : undefined,
+          game: game ? JSON.parse(game) : undefined,
         },
         level,
       ),
-    [link, known?.id, coaching, counts, calendar, lineupId, when, level],
+    [link, known?.id, coaching, counts, calendar, game, level],
   );
   const bar = useMemo(
     () => rallyBar(link("/apps/gameday"), entries),
@@ -124,7 +155,8 @@ export function RallyFrame() {
       level={level}
       entries={entries}
       bar={bar}
-      teams={new Map()}
+      teams={crests}
+      jobs={told.todo?.team === known?.id ? told.todo?.jobs : undefined}
       notices={
         told.alerts && {
           count: told.alerts.count,

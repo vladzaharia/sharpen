@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { standingTeam } from "./places";
+import {
+  type RallySnapshot,
+  rallyBar,
+  rallyPlaces,
+  standingTeam,
+} from "./places";
 
 const team = { id: "sabers", guildId: "one" };
 const teams = [{ id: "sabers" }];
@@ -29,5 +34,60 @@ describe("the team Rally's places stand on", () => {
       standingTeam(team, { guild: "one", teams: [], refused: false }),
     ).toBeUndefined();
     expect(standingTeam(team, { guild: "one", refused: true })).toBeUndefined();
+  });
+});
+
+describe("the next game in Rally's places", () => {
+  const game: NonNullable<RallySnapshot["game"]> = {
+    id: "g1",
+    name: "vs Northshore",
+    when: "Tonight 9:30 PM",
+    opponent: true,
+    lineup: true,
+    openGoal: true,
+    roll: { here: 6, total: 11 },
+  };
+  const places = (next?: RallySnapshot["game"]) =>
+    rallyPlaces(
+      {
+        team: "sabers",
+        coaching: false,
+        calendar: {},
+        game: next,
+        link: (path, values) =>
+          `${path}?${new URLSearchParams(values as Record<string, string>)}`,
+      },
+      undefined,
+    );
+  const named = (entries: ReturnType<typeof places>, name: string) =>
+    entries.find((entry) => entry.name === name);
+
+  it("opens the game and what is done for it", () => {
+    const entries = places(game);
+    expect(entries.slice(0, 4).map(({ name, to }) => [name, to])).toEqual([
+      ["vs Northshore", "/apps/gameday/g1?tab=game"],
+      ["Lineup", "/apps/gameday/g1?tab=lineup"],
+      ["Roll call", "/apps/gameday/g1?tab=roll"],
+      ["Wrap-up", "/apps/gameday/g1?tab=after"],
+    ]);
+    expect(named(entries, "Lineup")?.fact).toEqual({
+      text: "Goal is open",
+      tone: "bad",
+    });
+    expect(named(entries, "Roll call")?.fact?.text).toBe("6 of 11");
+    expect(rallyBar("/apps/gameday", entries).main.name).toBe("Lineup");
+  });
+  it("says nothing it has not read", () => {
+    const entries = places({ ...game, openGoal: false, roll: undefined });
+    expect(named(entries, "Lineup")?.fact).toBeUndefined();
+    expect(named(entries, "Roll call")?.fact).toBeUndefined();
+  });
+  it("offers no lineup for a game without one", () => {
+    const entries = places({ ...game, lineup: false });
+    expect(named(entries, "Lineup")).toBeUndefined();
+    expect(rallyBar("/apps/gameday", entries).main.name).toBe("Calendar");
+  });
+  it("keeps the calendar without a game", () => {
+    expect(places()[0]?.name).toBe("Calendar");
   });
 });
