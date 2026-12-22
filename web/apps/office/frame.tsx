@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Link,
   useLocation,
   useNavigate,
   useRouter,
@@ -44,7 +45,7 @@ import type { Search } from "../../router";
 import { DoorFace, door, ProfileDoor } from "../../shell/account/doors";
 import { OfficeAccount } from "../../shell/account/office";
 import { useEverything } from "../../shell/everything";
-import { toast } from "../../ui";
+import { PageHeading, toast } from "../../ui";
 import {
   ExternalLink,
   scopedSearch,
@@ -233,6 +234,9 @@ export function OfficeFrame({
     ...(pathname === "/players" ? [{ id: "none", name: "No team" }] : []),
   ];
   const pages = staff ? entries : [];
+  // The office's front stays its front for a person it refuses: no Back there.
+  const front =
+    !staff && pathname === "/dashboard" ? { ...bar, next: pathname } : bar;
   return (
     // One place needs no list and no bar.
     <div
@@ -246,7 +250,7 @@ export function OfficeFrame({
         app="dashboard"
         level={undefined}
         entries={pages}
-        bar={bar}
+        bar={front}
         teams={crests}
         viewer={{ name: identity?.name, number: identity?.number }}
         where={
@@ -307,6 +311,27 @@ export function OfficeFrame({
         <OfficePage entries={pages}>{children}</OfficePage>
       </AppFrame>
     </div>
+  );
+}
+
+/** For a person the office is not for. */
+export function OfficeRefused() {
+  const search = useSearch({ strict: false }) as Search;
+  const { guild } = useWorkspace();
+  return (
+    <>
+      <PageHeading title="Front Office" />
+      <div className="office-frame__none">
+        <span>Staff access required</span>
+        <Link
+          className="button button--secondary"
+          to="/apps"
+          search={scopedSearch(search, guild)}
+        >
+          My apps
+        </Link>
+      </div>
+    </>
   );
 }
 

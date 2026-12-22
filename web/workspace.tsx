@@ -8,7 +8,7 @@ import {
   useRouterState,
   useSearch,
 } from "@tanstack/react-router";
-import { RotateCw } from "lucide-react";
+import { LayoutGrid, Plus, RotateCw, ScanLine, UserRound } from "lucide-react";
 import {
   type ComponentProps,
   createContext,
@@ -22,17 +22,28 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { MY_PROFILE, SHARPENING_OFF, TEAMS_OFF } from "../src/copy";
+import {
+  ACCESS_ERRORS,
+  MY_PROFILE,
+  SHARPENING_OFF,
+  TEAMS_OFF,
+} from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
 import type { AppTeam } from "../src/core/apps";
 import { type ModuleId, moduleOn } from "../src/core/module-registry";
 import { entryApp } from "../src/core/sweater";
 import { deviceScope as phoneScope } from "../src/mobile/model";
 import { isSnowflake } from "../src/protocol";
-import { AccessCard } from "./access-card";
+import {
+  Beside,
+  Stop,
+  type StopArt,
+  TryAgain,
+  useWait,
+} from "./apps/access/stop";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
-import { OfficeFrame } from "./apps/office/frame";
+import { OfficeFrame, OfficeRefused } from "./apps/office/frame";
 import { AppPending } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
@@ -74,16 +85,7 @@ import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
-import {
-  Button,
-  Empty,
-  Failure,
-  Notice,
-  PageHeading,
-  Pending,
-  SelectField,
-  toast,
-} from "./ui";
+import { Button, Empty, Notice, PageHeading, Pending, toast } from "./ui";
 import { useCurrentPage } from "./use-current-page";
 import { usePageDefaults } from "./use-page-search";
 
@@ -251,6 +253,16 @@ export function useMembershipRefresh(
   return refresh;
 }
 
+/** Where Sharpen is added to a server. Nothing is added from inside Discord. */
+function installHref(installUrl?: string, guild?: string) {
+  const install = !embedded && installUrl ? new URL(installUrl) : undefined;
+  if (install && isSnowflake(guild)) {
+    install.searchParams.set("guild_id", guild);
+    install.searchParams.set("disable_guild_select", "true");
+  }
+  return install?.href;
+}
+
 export function MembershipActions({
   installUrl,
   guild,
@@ -260,15 +272,11 @@ export function MembershipActions({
   guild?: string;
   retry: () => void;
 }) {
-  const install = !embedded && installUrl ? new URL(installUrl) : undefined;
-  if (install && isSnowflake(guild)) {
-    install.searchParams.set("guild_id", guild);
-    install.searchParams.set("disable_guild_select", "true");
-  }
+  const install = installHref(installUrl, guild);
   return (
     <>
       {install && (
-        <ExternalLink className="button button--primary" href={install.href}>
+        <ExternalLink className="button button--primary" href={install}>
           Add Sharpen
         </ExternalLink>
       )}
@@ -291,28 +299,18 @@ function Retry({
   );
 }
 
-const LAUNCH = ["Connecting to Discord…", "Signing in…", "Loading…"];
+const LAUNCH = [["Connecting", "to Discord…"], ["Signing in…"], ["Loading…"]];
 
 /** Activity launch: the stage it is in, so a stall is never anonymous. */
 function Launch({ loading }: { loading: boolean }) {
   const stage = useSyncExternalStore(subscribeStage, activityStage);
   const step = loading ? 2 : stage === "signing-in" ? 1 : 0;
   return (
-    <div className="launch" role="status">
-      <span className="launch-steps" aria-hidden>
-        {LAUNCH.map((label, index) => (
-          <span
-            key={label}
-            data-state={
-              index < step ? "done" : index === step ? "active" : undefined
-            }
-          />
-        ))}
-      </span>
-      <p className="pending">
-        <RotateCw size={16} aria-hidden /> {LAUNCH[step]}
-      </p>
-    </div>
+    <Stop
+      live
+      title={LAUNCH[step] ?? []}
+      art={{ seam: ["discord", "sharpen"], sewn: (step + 1) / 3 }}
+    />
   );
 }
 
@@ -347,58 +345,127 @@ function SignInRedirect() {
   return <WorkspacePending />;
 }
 
+const REQUIRED = ["Access", "required"];
+const UNCHECKED = ["Couldn’t check", "your access"];
+const APART: StopArt = { seam: ["sharpen", {}] };
+const CHOOSE_SERVER = "Choose a Discord server.";
+const BROKEN = ["Couldn’t open", "this page"];
+
+/** Opens the same page, or the nearest one, for another server. */
+function useServerChoice() {
+  const { pathname } = useLocation();
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
+  return (id: string) => {
+    rememberServer(id);
+    void navigate({
+      to: switchedPage(pathname, search),
+      search: scopedSearch(search, id),
+      replace: true,
+    });
+  };
+}
+
+function ProfileWay({ guild }: { guild?: string }) {
+  const search = useSearch({ strict: false });
+  return (
+    <Link
+      className="button button--secondary"
+      to="/profile"
+      search={scopedSearch(search, guild ?? search.guild ?? "")}
+    >
+      <UserRound aria-hidden /> {MY_PROFILE}
+    </Link>
+  );
+}
+
 function Problem({
   error,
   retry,
   home,
+  available = [],
 }: {
   error: Error;
   retry: () => void;
   home: boolean;
+  available?: Server[];
 }) {
-  const { pending, signOut } = useSignOut();
+  const account = useSignOut();
+  const choose = useServerChoice();
+  const { limited, waiting } = useWait(error);
   const status = error instanceof ApiError ? error.status : 0;
-  const search = useSearch({ strict: false });
+  const unchecked = limited || error.message === ACCESS_ERRORS.membership;
+  const torn: StopArt = { seam: ["discord", "sharpen"] };
+  const again = <TryAgain onClick={retry} waiting={waiting} />;
   if (embedded) {
-    const title =
-      status === 401
-        ? "Sign-in failed"
-        : status === 408
-          ? "Can't connect"
-          : status === 403
-            ? "Access required"
-            : "Couldn’t open this page";
+    const offline = status === 408;
     return (
-      <AccessCard title={title}>
-        <Failure error={error} action={<Retry onClick={retry} />} />
-      </AccessCard>
+      <Stop
+        title={
+          status === 401
+            ? ["Sign-in", "failed"]
+            : offline
+              ? ["Can’t", "connect"]
+              : unchecked
+                ? UNCHECKED
+                : status === 403
+                  ? REQUIRED
+                  : BROKEN
+        }
+        art={
+          status === 401 || offline || unchecked
+            ? torn
+            : status === 403
+              ? APART
+              : { mark: "loose" }
+        }
+        message={offline ? undefined : error.message}
+        alert
+      >
+        {again}
+      </Stop>
     );
   }
   if (status === 401) return <SignInRedirect />;
-  const forbidden = status === 403;
+  if (unchecked)
+    return (
+      <Stop
+        title={UNCHECKED}
+        art={torn}
+        message={error.message}
+        alert
+        account={account}
+      >
+        {again}
+        {home && <ProfileWay />}
+      </Stop>
+    );
+  if (status === 403)
+    return (
+      <Stop
+        title={REQUIRED}
+        art={APART}
+        message={error.message}
+        alert
+        account={account}
+      >
+        {again}
+        {home && <ProfileWay />}
+      </Stop>
+    );
+  const choice = error.message === CHOOSE_SERVER && available.length > 0;
   return (
-    <AccessCard
-      title={forbidden ? "Access required" : "Couldn’t open this page"}
-      onSignOut={signOut}
-      signingOut={pending}
+    <Stop
+      title={BROKEN}
+      art={choice ? { sign: "server" } : { mark: "loose" }}
+      message={error.message}
+      alert
+      servers={choice ? available : undefined}
+      onServer={choose}
+      account={account}
     >
-      <Failure
-        error={error}
-        action={
-          forbidden && home ? (
-            <Link
-              className="button button--primary"
-              to="/profile"
-              search={scopedSearch(search, search.guild ?? "")}
-            >
-              {MY_PROFILE}
-            </Link>
-          ) : (
-            <Retry onClick={retry} />
-          )
-        }
-      />
-    </AccessCard>
+      <TryAgain onClick={retry} quiet={choice} waiting={waiting} />
+    </Stop>
   );
 }
 
@@ -423,6 +490,7 @@ function NoServers({
   wanted,
   available,
   denial,
+  server,
 }: {
   denial?: Error;
   installUrl?: string;
@@ -430,57 +498,65 @@ function NoServers({
   profile: boolean;
   wanted?: string;
   available: Server[];
+  /** The one they were refused, from their own list. */
+  server?: Server;
 }) {
-  const { pending, signOut } = useSignOut();
-  const { pathname } = useLocation();
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
+  const account = useSignOut();
+  const choose = useServerChoice();
+  const { waiting } = useWait(denial);
+  const install = installHref(installUrl, wanted);
+  const others = available.length > 0;
+  const add = install && (
+    <ExternalLink className="button button--secondary" href={install}>
+      <Plus aria-hidden /> Add Sharpen
+    </ExternalLink>
+  );
+  const again = <TryAgain onClick={retry} quiet={others} waiting={waiting} />;
   return (
-    <AccessCard
+    <Stop
       title={
         denial
-          ? "Access required"
-          : available.length
-            ? "Server unavailable"
-            : "No Sharpen servers"
+          ? REQUIRED
+          : others
+            ? ["Server", "unavailable"]
+            : ["No Sharpen", "servers"]
       }
-      onSignOut={signOut}
-      signingOut={pending}
+      lede={denial && server?.name}
+      art={
+        denial
+          ? { seam: ["sharpen", { server }] }
+          : others
+            ? { sign: "server" }
+            : { mark: "bare" }
+      }
+      message={
+        denial?.message ??
+        (others
+          ? undefined
+          : "Ask your captain or manager for a role in Discord.")
+      }
+      alert={!!denial}
+      servers={available}
+      onServer={choose}
+      account={account}
     >
-      {denial && <Notice tone="error">{denial.message}</Notice>}
-      {!!available.length && (
-        <SelectField
-          label="Server"
-          hideLabel
-          required
-          empty="Choose a server"
-          value=""
-          options={available.map((server) => ({
-            value: server.id,
-            label: server.name,
-          }))}
-          onValueChange={(id) => {
-            if (!id) return;
-            rememberServer(id);
-            void navigate({
-              to: switchedPage(pathname, search),
-              search: scopedSearch(search, id),
-              replace: true,
-            });
-          }}
-        />
+      {others ? (
+        <Beside>
+          {add}
+          {again}
+        </Beside>
+      ) : (
+        <>
+          {again}
+          {(add || profile) && (
+            <Beside>
+              {add}
+              {profile && <ProfileWay guild={wanted} />}
+            </Beside>
+          )}
+        </>
       )}
-      <MembershipActions installUrl={installUrl} guild={wanted} retry={retry} />
-      {profile && !available.length && (
-        <Link
-          className="button button--secondary"
-          to="/profile"
-          search={scopedSearch(search, wanted ?? "")}
-        >
-          {MY_PROFILE}
-        </Link>
-      )}
-    </AccessCard>
+    </Stop>
   );
 }
 
@@ -488,25 +564,33 @@ function NoServers({
  * drops its lists on denial. Read the current alternatives without selecting one. */
 function LostMembership({
   guild,
+  app,
+  known,
   denial,
   retry,
 }: {
   guild: string;
+  /** In an app's own window, which offers no other page. */
+  app: boolean;
+  /** From the list read before the refusal. The new one may not have it. */
+  known?: Server;
   denial: ApiError;
   retry: () => void;
 }) {
   const members = useQuery({ ...serversQuery(true), refetchOnMount: "always" });
   const refresh = useMembershipRefresh("servers", true);
+  const [server] = useState(known);
   if (members.error)
     return <Problem error={members.error} retry={refresh} home={false} />;
   if (!members.isFetchedAfterMount || !members.data) return <Pending page />;
   return (
     <NoServers
       denial={denial}
+      server={server}
       wanted={guild}
       available={members.data.servers.filter((server) => server.id !== guild)}
       profile={false}
-      installUrl={mayPass(denial) ? undefined : members.data.installUrl}
+      installUrl={app || mayPass(denial) ? undefined : members.data.installUrl}
       retry={() => {
         refresh();
         retry();
@@ -519,24 +603,40 @@ function LabelAccess({
   message,
   status,
   search,
+  retry,
 }: {
   message: string;
   status?: number;
   search: Search;
+  retry: () => void;
 }) {
-  const { pending, signOut } = useSignOut();
+  const account = useSignOut();
   const failure = labelFailure(status, message);
+  const failed = status !== 403 && status !== 404;
+  const [first = "", ...rest] = failure.title.split(" ");
   return (
-    <AccessCard title={failure.title} onSignOut={signOut} signingOut={pending}>
-      {failure.text && <Notice tone="error">{failure.text}</Notice>}
+    <Stop
+      title={[first, rest.join(" ")]}
+      art={{ sign: status === 403 ? "lock" : failed ? "scan" : "code" }}
+      message={failure.text}
+      alert
+      account={account}
+    >
       <Link
         className="button button--primary"
         to="/apps/sharpening"
         search={search}
       >
-        Open scanner
+        <ScanLine aria-hidden /> Open scanner
       </Link>
-    </AccessCard>
+      {failed ? (
+        <TryAgain quiet onClick={retry} />
+      ) : (
+        <Link className="button button--secondary" to="/apps" search={search}>
+          <LayoutGrid aria-hidden /> Open my apps
+        </Link>
+      )}
+    </Stop>
   );
 }
 
@@ -817,13 +917,22 @@ function WorkspaceScope() {
     error instanceof ApiError &&
     error.status === 403
   )
-    return <LostMembership guild={guild} denial={error} retry={retry} />;
+    return (
+      <LostMembership
+        guild={guild}
+        app={localApp}
+        known={selected}
+        denial={error}
+        retry={retry}
+      />
+    );
   if (error)
     return (
       <Problem
         error={error instanceof Error ? error : new Error("Request failed.")}
         retry={retry}
         home={!self && !localApp}
+        available={available}
       />
     );
   if (
@@ -835,14 +944,12 @@ function WorkspaceScope() {
   ) {
     if (embedded && host.isSuccess && !host.data)
       return (
-        <AccessCard title="Open from a server">
-          <Retry onClick={() => void host.refetch()} />
-        </AccessCard>
+        <Stop title={["Open from", "a server"]} art={{ sign: "server" }}>
+          <TryAgain onClick={() => void host.refetch()} />
+        </Stop>
       );
     return embedded ? (
-      <AccessCard title="Sharpen">
-        <Launch loading={host.isSuccess} />
-      </AccessCard>
+      <Launch loading={host.isSuccess} />
     ) : (
       <WorkspacePending />
     );
@@ -855,6 +962,7 @@ function WorkspaceScope() {
           label.error instanceof ApiError ? label.error.status : undefined
         }
         search={scopedSearch(search, search.guild ?? "")}
+        retry={() => void label.refetch()}
       />
     );
   if (!guild)
@@ -969,6 +1077,9 @@ function WorkspaceScope() {
     !manager
   )
     return <WorkspaceRedirect guild={guild} to="/sessions" />;
+  // Its own address says so in place. Every other page of it leads home.
+  const refused =
+    !embedded && pathname === "/dashboard" && !dashboardOpens(pathname, scope);
   const disabledTeam =
     manager && !moduleOn(scope, "team") && teamPage(pathname);
   if (
@@ -977,6 +1088,7 @@ function WorkspaceScope() {
     pathname !== "/apps" &&
     !managerHome &&
     !disabledTeam &&
+    !refused &&
     ((embedded && pathname === "/") || !dashboardOpens(pathname, scope))
   )
     return <WorkspaceRedirect guild={guild} />;
@@ -1035,7 +1147,9 @@ function WorkspaceScope() {
     <WorkspaceContext.Provider key={key} value={scope}>
       <Tours viewer={own.data.profile.discord_id}>
         <OfficeFrame servers={available} viewer={own.data}>
-          {disabledTeam ? (
+          {refused ? (
+            <OfficeRefused />
+          ) : disabledTeam ? (
             <>
               <PageHeading title={disabledTeam.label} />
               <Empty
