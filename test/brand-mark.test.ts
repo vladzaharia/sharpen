@@ -150,6 +150,7 @@ describe("brand mark", () => {
     }
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
+      '<script defer src="/entry/account.js">',
     ]);
     expect(html).toContain(emblem({ app: "auth" }));
   });

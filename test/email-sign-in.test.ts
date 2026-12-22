@@ -153,7 +153,7 @@ describe("sign-in by email", () => {
     const scrub = (html: string, address: string) =>
       html
         .replaceAll(address, "ADDRESS")
-        .replace(/name="request" value="[^"]*"/, 'name="request" value=""');
+        .replace(/name="request" value="[^"]*"/g, 'name="request" value=""');
     expect(scrub(unknown.html, "unknown@example.com")).toBe(
       scrub(known.html, "known@example.com"),
     );
@@ -581,5 +581,31 @@ describe("sign-in by email", () => {
     const count = mail.sent.length;
     await post({ step: "email", email: address, next: NEXT });
     expect(mail.sent.length).toBe(count);
+  });
+
+  it("keeps the code page when Send again is limited", async () => {
+    const mail = fakeMail();
+    const email = "again@example.com";
+    const asked = await ask(email, mail);
+    let last: Response | undefined;
+    for (let i = 0; i < 6 && last?.status !== 429; i++)
+      last = await post(
+        { step: "email", email, next: NEXT, request: asked.request },
+        asked.cookie,
+      );
+    expect(last?.status).toBe(429);
+    const html = (await last?.text()) ?? "";
+    expect(html).toContain(EMAIL_LIMITED);
+    expect(html).toContain('name="code"');
+    expect(hidden(html, "request")).toBe(asked.request);
+    // A made-up request never gets a code page.
+    const foreign = await post({
+      step: "email",
+      email,
+      next: NEXT,
+      request: "../../made-up",
+    });
+    expect(foreign.status).toBe(429);
+    expect(await foreign.text()).not.toContain('name="code"');
   });
 });

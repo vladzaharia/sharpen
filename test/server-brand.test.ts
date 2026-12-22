@@ -280,7 +280,7 @@ describe("the name as stored and as rendered", () => {
       icon: "https://evil.example/a.png",
     }).text();
     expect(shown(long)).toBe(
-      `<div class="entry-server"><span>${"x".repeat(39)}…</span></div>`,
+      `<div class="entry-server"><b class="entry-crest" aria-hidden="true">X</b><span>${"x".repeat(39)}…</span></div>`,
     );
     expect(long).not.toContain("title=");
   });

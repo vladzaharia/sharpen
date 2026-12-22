@@ -203,7 +203,7 @@ describe("the auth page", () => {
     expect(html).not.toMatch(/href="\/(apps|dashboard)/);
   });
 
-  it("names the person, shows their picture and offers sign-out when signed in", async () => {
+  it("names the person and offers sign-out when signed in", async () => {
     const hash = "a".repeat(32);
     const cookie = await login("0", hash);
     const response = await SELF.fetch(at("auth.sharpen.here", "/"), {
@@ -211,10 +211,8 @@ describe("the auth page", () => {
     });
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).toContain("Signed in as");
-    expect(html).toContain("<h1>Skater &#60;b&#62;</h1>");
     expect(html).toContain(
-      `src="https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=128"`,
+      '<h1 class="sr-only">Signed in as Skater &#60;b&#62;</h1>',
     );
     expect(html).toContain('action="/auth/logout"');
     expect(html).not.toContain("Continue with Discord");
@@ -225,6 +223,7 @@ describe("the auth page", () => {
     expect(links).toEqual([
       "#main",
       "https://sharpen.here/",
+      "https://auth.sharpen.here/",
       "https://home.sharpen.here/?from=app",
       "https://auth.sharpen.here/?report=abuse",
       "https://auth.sharpen.here/?delete=account",
@@ -262,9 +261,8 @@ describe("the auth page", () => {
         await SELF.fetch(url + path, { headers: { Cookie: cookie } })
       ).text();
       expect(html).toContain("Sam &#38; Jo");
-      expect(html).toContain("#00");
-      expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(
-        2,
+      expect(html).toContain(
+        'aria-label="Sam &#38; Jo, 00, account"><span>00</span></a>',
       );
       if (path) {
         expect(html).toContain(
@@ -273,11 +271,9 @@ describe("the auth page", () => {
         expect(html).toContain(
           `href="https://stride.sharpen.here/apps/player/profile?guild=${guildId}"`,
         );
-        expect(html).toContain(
-          '<div class="entry-server"><span>Harbor</span></div>',
-        );
+        expect(html).toContain("<small>Harbor</small>");
       } else {
-        expect(html).not.toContain("entry-server");
+        expect(html).not.toContain("<small>Harbor</small>");
         expect(html).not.toContain("My profile");
       }
     }
@@ -288,9 +284,9 @@ describe("the auth page", () => {
     ).text();
     expect(foreign).toContain("Skater &#60;b&#62;");
     expect(foreign).not.toContain("Sam &#38; Jo");
-    expect(foreign).not.toContain("entry-server");
+    expect(foreign).not.toContain("<small>Harbor</small>");
     expect(foreign).not.toContain("My profile");
-    expect(foreign).not.toContain("digit-0");
+    expect(foreign).not.toContain("<span>00</span>");
     expect(foreign).toContain('href="https://home.sharpen.here/?from=app"');
     const list = (await (
       await SELF.fetch(at("home.sharpen.here", "/api/apps"), {
@@ -311,9 +307,9 @@ describe("the auth page", () => {
     expect(html).toContain("Jo &#60;svg&#62;");
     expect(html).toContain("&#60;SVG&#62;</text>");
     expect(html).toContain('value="&#34;&#62;&#60;script&#62;"');
-    expect(html).toContain('href="/entry/sweater.svg#back"');
-    expect(html.match(/href="\/entry\/sweater.svg#digit-0"/g)).toHaveLength(1);
-    expect(html).not.toContain("<script");
+    expect(html).toContain('aria-label="Jo &#60;svg&#62;, 0, account"');
+    expect(html).toContain("<span>0</span></a>");
+    expect(html).not.toMatch(/<svg>|<SVG>|"><script>/);
   });
 
   it("shows only unambiguous details across verified servers", () => {
@@ -517,11 +513,12 @@ describe("script-free theme picker", () => {
     expect(html).toContain(
       'data-app="gameday" data-volume="loud" data-theme="pride"',
     );
-    expect(html).toContain('value="pride" aria-pressed="true" autofocus');
+    expect(html).toMatch(/name="theme" value="pride"[^>]* checked/);
     expect(html).toContain('id="theme-picker"');
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
+      '<script defer src="/entry/account.js">',
     ]);
     expect(html).not.toMatch(/<style| style=/);
     const css = await SELF.fetch(`${origin}/access.css`);
@@ -573,7 +570,7 @@ describe("script-free theme picker", () => {
     expect(html).toContain('data-theme="team-light" data-scheme="light"');
     expect(html).not.toMatch(/App icon|name="icon"|\/editions\/pride/);
     expect(html).toContain(
-      'name="theme" value="team-light" aria-pressed="true"',
+      'name="theme" value="team-light" data-scheme="light" checked',
     );
     expect(html).toContain(
       'type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg"',
@@ -583,6 +580,7 @@ describe("script-free theme picker", () => {
     expect(html).not.toContain("/app-icons/gameday/editions/");
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
+      '<script defer src="/entry/account.js">',
     ]);
     expect(html).not.toMatch(/<style| style=/);
   });

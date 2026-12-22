@@ -217,7 +217,7 @@ describe("attaching an unknown email after Discord", () => {
     const confirm = await fetchAuth("/auth/link", asked.jar);
     const html = await confirm.text();
     expect(confirm.status).toBe(200);
-    expect(html).toContain(`Link ${address} to skater?`);
+    expect(html).toContain(`Add ${address} to skater?`);
     expect(confirm.headers.get("Cache-Control")).toContain("no-store");
     const csrf = hidden(html, "csrf");
     expect(csrf).not.toBe("");

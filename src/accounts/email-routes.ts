@@ -293,7 +293,8 @@ export async function emailStep(
     if (!pending || pending.approved || pending.next !== next) return invalid();
   }
   if (step === "email")
-    return params.size === 3
+    // Send again on the code page also names the request it follows.
+    return params.size === (params.has("request") ? 4 : 3)
       ? askStep(request, env, ctx, params, next)
       : invalid();
   if (step === "code")

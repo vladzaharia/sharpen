@@ -298,10 +298,15 @@ function PhoneLink({
           {start.isPending ? (
             <Pending />
           ) : start.error || expired || !ready ? (
-            <Failure
-              error={start.error ?? new Error(LINK_EXPIRED)}
-              retry={ask}
-            />
+            <>
+              <Failure error={start.error ?? new Error(LINK_EXPIRED)} />
+              <div className="actions">
+                <Button onClick={start.reset}>{LINK_CANCEL}</Button>
+                <Button variant="primary" onClick={ask}>
+                  Try again
+                </Button>
+              </div>
+            </>
           ) : (
             <div className="actions">
               <Button onClick={start.reset}>{LINK_CANCEL}</Button>

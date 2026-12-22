@@ -252,7 +252,7 @@ export function shell({
     : "";
   const tabs = productHead(
     brand,
-    settings
+    settings || person
       ? !!origin && hostMode(new URL(origin).hostname) !== "single"
       : undefined,
   );

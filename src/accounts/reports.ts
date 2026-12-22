@@ -93,10 +93,10 @@ async function submit(
     return again(request, REPORT_ABUSE);
 
   const look = readAppearance(request);
-  const person = {
+  const person = async () => ({
     ...session,
     account: await ownAccount(request, session, env),
-  };
+  });
   const kind = form.get("kind");
   const subject = field(form, "subject");
   const context = field(form, "context");
@@ -107,7 +107,7 @@ async function submit(
     !context ||
     !details
   )
-    return reportPage(origin, person, look, {
+    return reportPage(origin, await person(), look, {
       nonce,
       demo: session.audience === "review",
       refused: {
@@ -124,7 +124,13 @@ async function submit(
     });
 
   if (session.audience === "review")
-    return demoPage(origin, person, look, "Demo report", "No report was sent.");
+    return demoPage(
+      origin,
+      await person(),
+      look,
+      "Demo report",
+      "No report was sent.",
+    );
 
   // A refresh or double tap returns the same receipt. A genuine edit after
   // navigating back is a new report. The receipt is never a lookup credential.
@@ -167,8 +173,8 @@ async function submit(
   ]);
   const id = result?.results[0]?.id;
   return typeof id === "string"
-    ? reportSentPage(origin, person, look, id)
-    : reportLimitPage(origin, person, look);
+    ? reportSentPage(origin, await person(), look, id)
+    : reportLimitPage(origin, await person(), look);
 }
 
 export async function reportAbuse(request: Request, env: Env, origin: string) {
