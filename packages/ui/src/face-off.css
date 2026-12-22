@@ -1,0 +1,152 @@
+@layer parts {
+  .ui-face-off {
+    --rise: calc(100cqi * var(--tan));
+    /* The seam leans by the slope, over whatever height the picture gets. */
+    --half: calc(var(--tall) * var(--tan) / 2);
+    --tall: 396px;
+    --crest: min(38cqi, 18.5dvh, 270px);
+    --ink: var(--snow);
+    --block: #000;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex: 1 0 clamp(300px, 42dvh, 420px);
+    align-items: center;
+    padding-block: calc(var(--over, 0px) + var(--rise) + 16px)
+      calc(var(--rise) + 36px);
+    color: var(--snow);
+    overflow: clip;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    forced-color-adjust: none;
+  }
+  .ui-face-off > i {
+    position: absolute;
+    z-index: -1;
+  }
+  .ui-face-off__half {
+    inset: 0;
+    background: var(--home);
+    clip-path: polygon(
+      0 0,
+      calc(50% + var(--half) + 1px) 0,
+      calc(50% - var(--half) + 1px) 100%,
+      0 100%
+    );
+  }
+  .ui-face-off__half + .ui-face-off__half {
+    background: var(--away);
+    clip-path: polygon(
+      calc(50% + var(--half)) 0,
+      100% 0,
+      100% 100%,
+      calc(50% - var(--half)) 100%
+    );
+  }
+  .ui-face-off__seam {
+    inset: 0;
+    background: var(--seam);
+    clip-path: polygon(
+      calc(50% + var(--half) - 4px) 0,
+      calc(50% + var(--half) + 4px) 0,
+      calc(50% - var(--half) + 4px) 100%,
+      calc(50% - var(--half) - 4px) 100%
+    );
+  }
+  .ui-face-off__dot {
+    inset: 56% auto auto 50%;
+    inline-size: min(74cqi, 420px);
+    aspect-ratio: 1;
+    border: 3px solid var(--snow);
+    border-radius: 50%;
+    opacity: 0.18;
+    transform: translate(-50%, -50%);
+  }
+  .ui-face-off__crest {
+    display: grid;
+    place-items: center;
+    min-inline-size: 0;
+    transform: translate(-2%, calc(var(--rise) * 0.24));
+  }
+  .ui-face-off__crest + .ui-face-off__crest {
+    transform: translate(2%, calc(var(--rise) * -0.24));
+  }
+  .ui-face-off__crest > * {
+    inline-size: var(--crest);
+    block-size: var(--crest);
+  }
+  /* Both names stand on the edge and climb with it. */
+  .ui-face-off__foot {
+    position: absolute;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: last baseline;
+    gap: 6px;
+    padding-inline: var(--pad) var(--pad-r);
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    font: 900 min(1.375rem, 5.5cqi) / 1 var(--heading);
+    font-stretch: 68%;
+    letter-spacing: -0.01em;
+  }
+  .ui-face-off__foot > b {
+    font-weight: inherit;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .ui-face-off__foot > b:last-child {
+    text-align: end;
+  }
+  .ui-face-off__drop {
+    padding: 11px 19px 9px;
+    background: #000;
+    clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+    font-size: min(2.625rem, 10.4cqi);
+    line-height: 1;
+    text-align: center;
+  }
+  @media (min-width: 48em) {
+    .ui-face-off {
+      --tall: 620px;
+      --crest: min(38cqi, 250px);
+      flex-basis: 480px;
+    }
+    .ui-face-off__foot {
+      font-size: min(1.75rem, 5.5cqi);
+    }
+    .ui-face-off__drop {
+      padding: 14px 26px 12px;
+      font-size: min(3.875rem, 10.4cqi);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .ui-face-off {
+      --tall: 480px;
+      --crest: min(28cqi, 34dvh, 330px);
+      flex-basis: 380px;
+      padding-block: calc(var(--over, 0px) + var(--rise) * 0.8)
+        calc(var(--rise) + 30px);
+    }
+    .ui-face-off__dot {
+      inset-block-start: 50%;
+      inline-size: min(46cqi, 480px);
+    }
+    .ui-face-off__foot {
+      font-size: min(3.25rem, 4.6cqi);
+    }
+    .ui-face-off__drop {
+      padding: 18px 44px 16px;
+      font-size: min(7rem, 10cqi);
+    }
+    /* Across the whole page the seam is far away, so they stand apart. */
+    @container (min-width: 900px) {
+      .ui-face-off__crest {
+        transform: translate(-14%, calc(var(--rise) * 0.34));
+      }
+      .ui-face-off__crest + .ui-face-off__crest {
+        transform: translate(13%, calc(var(--rise) * -0.2));
+      }
+    }
+  }
+}

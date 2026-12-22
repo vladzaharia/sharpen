@@ -1,6 +1,6 @@
 export { ActionLink } from "../action-buttons.js";
 export { CopyButton } from "../action-files.js";
-export { Action, Actions } from "../actions-row.js";
+export { Action, Actions, Foot } from "../actions-row.js";
 export type { Blockable } from "../blocked.js";
 export { Button, IconButton } from "../buttons.js";
 export { Keypad } from "../keypad.js";

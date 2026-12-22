@@ -104,6 +104,9 @@
     letter-spacing: -0.015em;
     word-spacing: 0.06em;
   }
+  .ui-poster__aside .ui-segment {
+    font-size: min(3.25rem, 14cqi);
+  }
   .ui-poster[data-drop] .ui-poster__aside {
     position: static;
     justify-items: start;

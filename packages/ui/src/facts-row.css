@@ -11,6 +11,18 @@
     list-style: none;
     font-weight: 650;
   }
+  @media (width < 48em) {
+    @container (min-width: 22.5rem) {
+      /* Places are longer than times. An odd last one has the row. */
+      .facts-row:has(> :nth-child(2)) {
+        grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        column-gap: 8px;
+      }
+      .facts-row > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
+    }
+  }
   @media (min-width: 48em) {
     .facts-row {
       grid-template-columns: repeat(
@@ -38,6 +50,13 @@
     text-decoration: underline 1.5px;
     text-underline-offset: 4px;
     outline-offset: -2px;
+  }
+  /* A fact to press is taller than the line: then every line is, and no gap. */
+  .facts-row:has(> .facts-row__item > a) {
+    row-gap: 0;
+  }
+  .facts-row:has(> .facts-row__item > a) > .facts-row__item {
+    min-block-size: 36px;
   }
   .facts-row__item svg {
     flex: none;
