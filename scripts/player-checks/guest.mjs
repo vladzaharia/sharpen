@@ -167,7 +167,10 @@ const open = async (
   });
   const goto = (path) =>
     page.goto(playerUrl(origin, path), { waitUntil: "domcontentloaded" });
-  const button = (name) => page.getByRole("button", { name, exact: true });
+  const button = (name) =>
+    page.getByRole("button", {
+      name: new RegExp(`^${name.replace("'", "['’]")}$`),
+    });
   const noRoster = async () => {
     assert.equal(await page.getByRole("radio").count(), 0);
     assert.equal(
@@ -221,7 +224,9 @@ export default async function ({ browser, origin, output }) {
       await goto(path);
       await button("I'm in").waitFor();
       await page
-        .getByText("Answer by Thu 12:05 PM PT", { exact: true })
+        .getByText(path ? "Answer by Thu 12:05 PM PT" : "Answer by 12:05 PM", {
+          exact: true,
+        })
         .waitFor();
       assert.equal(
         await page.locator(".player-ask .calendar-visitor").count(),
@@ -243,7 +248,10 @@ export default async function ({ browser, origin, output }) {
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll("button")].filter(
-          (b) => ["I'm in", "Can't play"].includes(b.textContent) && b.disabled,
+          (b) =>
+            ["I'm in", "Can't play"].includes(
+              b.textContent.replace("’", "'"),
+            ) && b.disabled,
         ).length === 2,
     );
     await button("Can't play").dispatchEvent("click");
@@ -258,7 +266,13 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      await page.getByText(/Subbing · You're the starting goalie/).waitFor();
+      await page
+        .getByText(
+          path
+            ? /Subbing · You're the starting goalie/
+            : /You're the starting goalie/,
+        )
+        .waitFor();
       await noRoster();
       if (path === detail) {
         await settle(page);
@@ -293,9 +307,19 @@ export default async function ({ browser, origin, output }) {
       for (const path of ["", "/games", "/schedule", detail]) {
         await goto(path);
         await button("I'm in").waitFor();
-        const heading = page.locator(".player-ask__heading");
-        await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
-        await heading.getByText("Fri 12:03 AM EST", { exact: true }).waitFor();
+        if (path) {
+          const heading = page.locator(".player-ask__heading");
+          await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
+          await heading
+            .getByText("Fri 12:03 AM EST", { exact: true })
+            .waitFor();
+        } else
+          for (const words of [
+            /^Answer by 9:03\sPM$/,
+            /^Answer by Fri 12:03\sAM EST$/,
+            /^Puck drop Fri 12:33\sAM EST$/,
+          ])
+            await page.getByText(words).waitFor();
         if (path === "/games") {
           const puck = page.locator(".player-tv__when");
           await puck.getByText("9:33 PM PT", { exact: true }).waitFor();
@@ -344,6 +368,51 @@ export default async function ({ browser, origin, output }) {
       assert.equal(await page.getByText(/^Subbing/).count(), 0);
     await context.close();
   }
+  // On Next the poster itself says how the invitation ended, until it is read.
+  for (const [outcome, words] of [
+    ["taken", "Spot taken"],
+    ["closed", "Invite closed"],
+  ]) {
+    const { page, context, state, goto, button } = await open(
+      browser,
+      origin,
+      390,
+      { result: outcome },
+    );
+    await goto("");
+    await button("I'm in").tap();
+    await button("Got it").waitFor();
+    await page.getByText(words).first().waitFor({ state: "attached" });
+    assert.equal(await button("I'm in").count(), 0);
+    await button("Got it").tap();
+    await button("Got it").waitFor({ state: "detached" });
+    assert.equal(state.actions.length, 1);
+    await context.close();
+  }
+  {
+    // Passing on it is asked about first, since it cannot be taken back.
+    const { page, context, state, goto, button } = await open(
+      browser,
+      origin,
+      390,
+      { result: "passed" },
+    );
+    await goto("");
+    await button("Can't play").tap();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Back" }).tap();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(state.actions.length, 0);
+    await button("Can't play").tap();
+    await dialog.getByRole("button", { name: "Can’t play" }).tap();
+    await page.getByText("Thursday passed on").first().waitFor();
+    await button("I'm in").waitFor({ state: "detached" });
+    assert.deepEqual(
+      state.actions.map(({ action, reply }) => [action, reply]),
+      [["sub-reply", "decline"]],
+    );
+    await context.close();
+  }
   {
     const { page, context, state, goto, button } = await open(
       browser,
@@ -353,7 +422,7 @@ export default async function ({ browser, origin, output }) {
     state.lapsed = true;
     state.lost = true;
     await goto("");
-    await page.getByText(/Spot still open/).waitFor();
+    await page.getByText(/spot is still open/).waitFor();
     await button("I'm in").tap();
     await page.getByText("Try again.").first().waitFor();
     await button("I'm in").tap();

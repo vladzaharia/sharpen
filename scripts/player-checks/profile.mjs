@@ -602,7 +602,7 @@ async function registerRoundTrip(browser, origin, output) {
       fullPage: true,
     });
     await page.getByRole("button", { name: "Register" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.locator(".stride-register");
     await dialog.getByLabel("Name").waitFor();
     await dialog
       .getByText(
@@ -610,7 +610,7 @@ async function registerRoundTrip(browser, origin, output) {
       )
       .waitFor();
     assert.equal(state.actions.length, 0);
-    const number = dialog.getByLabel("Jersey number");
+    const number = dialog.getByRole("textbox", { name: /number$/i });
     if (width === 390) {
       const name = dialog.getByLabel("Name");
       await name.fill("");
@@ -643,14 +643,16 @@ async function registerRoundTrip(browser, origin, output) {
     await page.waitForFunction(
       () =>
         !document
-          .querySelector("[role=dialog] button[type=submit]")
+          .querySelector(".stride-register button[type=submit]")
           ?.hasAttribute("disabled"),
     );
     await dialog
       .getByRole("button", { name: "Register" })
       .dispatchEvent("click");
     await page.getByText("Registered.").waitFor();
-    await page.waitForFunction(() => !document.querySelector("[role=dialog]"));
+    await page.waitForFunction(
+      () => !document.querySelector(".stride-register"),
+    );
     const sent = state.actions.filter((a) => a.action === "register").at(-1);
     assert.equal(sent.name, "Kim Lee");
     assert.equal(sent.number, "7");
@@ -663,8 +665,15 @@ async function registerRoundTrip(browser, origin, output) {
     await page.getByRole("button", { name: "Edit" }).click();
     await dialog.getByRole("heading", { name: "Edit profile" }).waitFor();
     await dialog.getByRole("button", { name: "Save" }).waitFor();
-    await dialog.getByRole("img", { name: "Jersey 00", exact: true }).waitFor();
-    assert.equal(await dialog.getByLabel("Jersey number").count(), 0);
+    await dialog
+      .locator(".stride-register__teams b")
+      .getByText("00", { exact: true })
+      .first()
+      .waitFor();
+    assert.equal(
+      await dialog.getByRole("textbox", { name: /number$/i }).count(),
+      0,
+    );
     assert.equal(
       await dialog.getByRole("combobox", { name: "Team" }).count(),
       0,
@@ -834,10 +843,10 @@ async function claimsChecks(browser, origin, output) {
     await page.goto(playerUrl(origin, "/profile"), {
       waitUntil: "domcontentloaded",
     });
-    const panel = page.locator(".profile-claims", {
+    const panel = page.locator(".stride-claims", {
       has: page.getByRole("heading", { name: "Is this you?" }),
     });
-    const rows = panel.locator(".claim-row");
+    const rows = panel.locator("li");
     await rows.first().waitFor();
     assert.equal(await rows.count(), 2);
     await settled(page);
@@ -852,22 +861,23 @@ async function claimsChecks(browser, origin, output) {
       assert.ok(await panel.getByRole("button", { name: button }).isDisabled());
     await rows
       .first()
-      .getByRole("radio", { name: /Jane Doe #17/ })
+      .getByRole("radio", { name: /Jane Doe 17/ })
       .check();
     assert.equal(state.actions.length, 0);
     await panel.getByRole("button", { name: "Not me" }).click();
     await page.waitForFunction(
-      () => document.querySelectorAll(".claim-row").length === 1,
+      () => document.querySelectorAll(".stride-claims li").length === 1,
     );
     const notMe = state.actions.filter((a) => a.action === "league-not-me");
     assert.equal(notMe.length, 1);
     assert.equal(notMe[0].target, first.target);
     assert.match(notMe[0].requestId, /^[0-9a-f-]{36}$/);
 
-    // That's me, waiting for a Captain: the row stays and says so in words.
+    // That's me, waiting for a Captain: a card stands in its place and says so in words.
+    const card = panel.locator(".stride-claim[data-said]");
     state.claimResult = "claimed";
     await panel.getByRole("button", { name: "That's me" }).click();
-    await rows.first().getByText("Waiting for a Captain").waitFor();
+    await card.getByText("Waiting for a Captain").waitFor();
     assert.equal(
       await panel.getByRole("button", { name: "That's me" }).count(),
       0,
@@ -878,7 +888,7 @@ async function claimsChecks(browser, origin, output) {
       fullPage: true,
     });
 
-    // That's me on an entry someone else may match: the row says a Captain or manager will sort it out.
+    // That's me on an entry someone else may match: the card says a Captain or manager will sort it out.
     state.claimResult = "contested";
     state.actions.length = 0;
     view.suggestions = [
@@ -887,26 +897,19 @@ async function claimsChecks(browser, origin, output) {
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
     await panel.getByRole("button", { name: "That's me" }).click();
-    await rows
-      .first()
-      .getByText("A Captain or manager will sort it out")
-      .waitFor();
-    assert.equal(
-      await rows.first().getByText("Waiting for a Captain").count(),
-      0,
-    );
+    await card.getByText("A Captain or manager will sort it out").waitFor();
+    assert.equal(await card.getByText("Waiting for a Captain").count(), 0);
 
-    // That's me, linked: the last row leaves and the panel goes with it.
+    // That's me, linked: the card says so until it is read, then the panel goes with it.
     state.claimResult = "linked";
     state.actions.length = 0;
     view.suggestions = [second];
     await page.reload({ waitUntil: "domcontentloaded" });
     await rows.first().waitFor();
     await panel.getByRole("button", { name: "That's me" }).click();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".claim-row").length === 0,
-    );
-    assert.equal(await panel.count(), 0);
+    await card.getByText("Linked").waitFor();
+    await panel.getByRole("button", { name: "Got it" }).click();
+    await panel.waitFor({ state: "detached" });
     const claims = state.actions.filter((a) => a.action === "league-claim");
     assert.equal(claims.at(-1).target, second.target);
     await noOverflow(page, `claims done ${width}`);
@@ -975,7 +978,7 @@ async function claimsChecks(browser, origin, output) {
     waitUntil: "domcontentloaded",
   });
   await page.getByRole("heading", { name: "Season" }).first().waitFor();
-  assert.equal(await page.locator(".claim-row").count(), 0);
+  assert.equal(await page.locator(".stride-claims").count(), 0);
   assert.equal(
     await page.getByRole("heading", { name: "Is this you?" }).count(),
     0,
@@ -1026,15 +1029,16 @@ async function changedRoster(browser, origin, output) {
     await page.goto(playerUrl(origin, "/profile"));
     assert.equal(await page.locator(".profile-skates").count(), 0);
     await page.getByRole("button", { name: "Edit" }).click();
-    const editor = page.getByRole("dialog");
+    const editor = page.locator(".stride-register");
     assert.equal(await editor.getByRole("combobox").count(), 0);
-    await editor.getByRole("img", { name: "Jersey 00" }).waitFor();
+    const worn = editor.locator(".stride-register__teams b");
+    await worn.getByText("00", { exact: true }).waitFor();
     await editor.getByLabel("Name").fill("Kim Moreno");
-    await editor.getByLabel("Jersey number").fill("00");
+    await editor.getByRole("textbox", { name: /number$/ }).fill("00");
     const save = editor.getByRole("button", { name: "Save" });
     await save.click();
     const review = editor.getByRole("button", { name: "Review changes" });
-    await editor.getByRole("img", { name: "Jersey 0", exact: true }).waitFor();
+    await worn.getByText("0", { exact: true }).waitFor();
     assert.equal(await save.count(), 0);
     assert.equal(calls.length, 1);
     const shown = (rows) => rows.map(({ id, numeral }) => ({ id, numeral }));
@@ -1045,7 +1049,10 @@ async function changedRoster(browser, origin, output) {
     await review.click();
     await save.waitFor();
     assert.equal(await editor.getByLabel("Name").inputValue(), "Kim Moreno");
-    assert.equal(await editor.getByLabel("Jersey number").inputValue(), "00");
+    assert.equal(
+      await editor.getByRole("textbox", { name: /number$/ }).inputValue(),
+      "00",
+    );
     assert.equal(calls.length, 1);
     await save.click();
     await editor.waitFor({ state: "hidden" });

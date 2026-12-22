@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Compass, Hourglass, Shield } from "lucide-react";
+import { Check, Compass, Globe, Hourglass, Shield } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   Actions,
@@ -17,10 +17,11 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
+import { calendarTime } from "../../calendar/dates";
 import { BlockButton } from "../../people-blocks";
 import { playerKey } from "../api";
 import { clock, dateShort, dayNumber, subSeat, weekday } from "../shared";
-import { SUB_ASKED, SUB_ENDED, SubAnswer, subDeadline } from "../sub-answer";
+import { SubAnswer } from "../sub-answer";
 import { FindIce } from "./clear";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import { TIMED } from "./night";
@@ -32,6 +33,7 @@ import {
   LaterAction,
   placeFacts,
 } from "./parts";
+import { SUB_ASKED, SUB_ENDED, subDeadline, subLimit } from "./sub-words";
 import { dayWord, teamPaint, timeParts } from "./words";
 
 /** A guest is asked by the other team, so it is that team's block. */
@@ -59,6 +61,17 @@ export function subLook({ ask, ended }: JobOf<"sub">, { now }: Home): Look {
       />,
     ),
   };
+}
+
+/** The two times that count, on the reader's own clock when it is not the rink's. */
+function awayTimes({ ask, ended }: JobOf<"sub">) {
+  const { startsAt, timeZone } = ask.game;
+  const here = (at: number) => calendarTime({ startsAt: at, timeZone }).visitor;
+  const [until, puck] = [here(ask.until), here(startsAt)];
+  return [
+    until && !ended && `${subLimit(ask)} ${until}`,
+    puck && `Puck drop ${puck}`,
+  ].flatMap((text) => (text ? [{ icon: Globe, text }] : []));
 }
 
 export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
@@ -105,6 +118,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
           items={[
             { icon: Shield, text: subSeat(ask) },
             ...placeFacts({ game }),
+            ...awayTimes(job),
             ...(ask.turnEnded && !ended
               ? [
                   {

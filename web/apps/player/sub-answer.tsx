@@ -9,27 +9,9 @@ import { useWorkspace } from "../../workspace";
 import { type PlayerGameRow, playerKey, useAct } from "./api";
 import { useNeedsSignal } from "./next/signal";
 import { dayInWords } from "./next/words";
-import { clock, dayKey, weekday, weekdayLong } from "./shared";
+import { weekdayLong } from "./shared";
 
-/** The question at poster size, and what is left of it when it is over. */
-export const SUB_ASKED = ["Can you", "sub?"];
-export const SUB_ENDED = {
-  taken: ["Spot", "taken"],
-  closed: ["Invite", "closed"],
-};
-
-/** Until when an answer counts. A turn ends before the invitation does. */
-export function subDeadline(
-  { until, closesAt }: { until: number; closesAt: number },
-  now: number,
-  zone: string,
-) {
-  const day =
-    dayKey(until, zone) === dayKey(now, zone) ? "" : `${weekday(until, zone)} `;
-  return `${until < closesAt ? "Your turn until" : "Answer by"} ${day}${clock(until, zone)}`;
-}
-
-/** I'm in or Can't play, for a spot on another team. Passing on it is asked about first. */
+/** I’m in or Can’t play, for a spot on another team. Passing on it is asked about first. */
 export function SubAnswer({
   ask,
   game,
@@ -70,7 +52,7 @@ export function SubAnswer({
       else {
         if (state === "subbing") await joined?.();
         toast(
-          state === "subbing" ? `You're in for ${day}` : `${day} passed on`,
+          state === "subbing" ? `You’re in for ${day}` : `${day} passed on`,
           "success",
           scope,
         );
@@ -85,8 +67,8 @@ export function SubAnswer({
         answer
         label={`Your answer for ${day}`}
         options={[
-          { value: "accept", label: "I'm in" },
-          { value: "decline", label: "Can't play" },
+          { value: "accept", label: "I’m in" },
+          { value: "decline", label: "Can’t play" },
         ]}
         value={null}
         pending={busy ? (reply.variables ?? null) : null}
@@ -99,8 +81,8 @@ export function SubAnswer({
       />
       {sure && (
         <ConfirmDialog
-          title={`Can't play ${day}?`}
-          confirm="Can't play"
+          title={`Can’t play ${day}?`}
+          confirm="Can’t play"
           cancel="Back"
           onClose={() => setSure(false)}
           onConfirm={() => {
@@ -108,7 +90,7 @@ export function SubAnswer({
             reply.mutate("decline");
           }}
         >
-          <p>You can't take it back later.</p>
+          <p>You can’t take it back later.</p>
         </ConfirmDialog>
       )}
     </div>

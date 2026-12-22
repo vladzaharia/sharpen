@@ -6,12 +6,12 @@ import {
   Form,
   Notice,
   SelectField,
-  Sheet,
   TextField,
 } from "../../../packages/ui/src";
 import { moduleOn } from "../../../src/core/module-registry";
 import { HOLLOW_CATALOG } from "../../../src/hollows";
 import { clubCrest } from "../../brand";
+import { Task } from "../../shell/side";
 import { Styles } from "../../shell/styles";
 import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
@@ -128,7 +128,7 @@ export function RegisterDialog({
   return (
     <>
       <Styles href={joinCss} />
-      <Sheet
+      <Task
         title={me.registered ? "Edit profile" : "Register"}
         paint="accent"
         className="stride-register"
@@ -279,7 +279,7 @@ export function RegisterDialog({
           </div>
           {failure && <Notice tone="error">{failure}</Notice>}
         </Form>
-      </Sheet>
+      </Task>
     </>
   );
 }
