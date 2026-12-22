@@ -153,7 +153,7 @@ describe("sign-in by email", () => {
     const scrub = (html: string, address: string) =>
       html
         .replaceAll(address, "ADDRESS")
-        .replace(/name="request" value="[^"]*"/, 'name="request" value=""');
+        .replace(/name="request" value="[^"]*"/g, 'name="request" value=""');
     expect(scrub(unknown.html, "unknown@example.com")).toBe(
       scrub(known.html, "known@example.com"),
     );
@@ -171,6 +171,51 @@ describe("sign-in by email", () => {
       "unknown@example.com",
     ]);
     expect(known.sent?.subject).not.toBe(unknown.sent?.subject);
+  });
+
+  it("a refused Send again stays on the code step, where the last code still works", async () => {
+    const mail = fakeMail();
+    await person("again@example.com");
+    const sendAgain = (html: string, cookie: string) =>
+      post(
+        {
+          step: "email",
+          email: "again@example.com",
+          next: NEXT,
+          request: hidden(html, "request"),
+        },
+        cookie,
+      );
+    let last = await ask("again@example.com", mail);
+    let refused = await sendAgain(last.html, last.cookie);
+    while (refused.status === 200) {
+      await vi.waitFor(() => expect(mail.sent.length).toBeGreaterThan(0));
+      const html = await refused.text();
+      const sent = mail.sent.at(-1);
+      last = {
+        ...last,
+        html,
+        request: hidden(html, "request"),
+        code: codeOf(sent?.text ?? ""),
+      };
+      refused = await sendAgain(html, last.cookie);
+    }
+    const html = await refused.text();
+    expect(refused.status).toBe(429);
+    expect(html).toContain("Too many tries. Wait a few minutes.");
+    expect(html).toContain('autocomplete="one-time-code"');
+    expect(hidden(html, "request")).toBe(last.request);
+    const signed = await post(
+      {
+        step: "code",
+        email: "again@example.com",
+        next: NEXT,
+        request: last.request,
+        code: last.code,
+      },
+      last.cookie,
+    );
+    expect(signed.status).toBeLessThan(400);
   });
 
   it.each([

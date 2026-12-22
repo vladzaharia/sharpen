@@ -406,7 +406,8 @@ export type SignInStep =
       kind: "code";
       address: string;
       request: string;
-      error?: "wrong";
+      /** "limited" is a refused Send again: the field is not at fault. */
+      error?: "wrong" | "limited";
       /** The eight digits that did not work, to put right instead of typing again. */
       code?: string;
     }
@@ -454,7 +455,7 @@ function emailForm(
   ) =>
     `<form class="stack sign-in-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${extra}${body}<button type="submit" class="button button--${tone}">${button}</button></form>`;
   if (step.kind === "code")
-    return `<form class="stack sign-in-form" id="sign-in-code-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}</form><button type="submit" form="sign-in-code-form" class="button button--primary">${SIGN_IN}</button><div class="auth-acts">${another}<form method="post" action="${escapeHtml(action)}">${hidden("next", next)}${hidden("step", "email")}${hidden("email", step.address)}<button type="submit">${sign("send")}<span>${SEND_AGAIN}</span></button></form></div>`;
+    return `<form class="stack sign-in-form" id="sign-in-code-form" method="post" action="${escapeHtml(action)}" novalidate>${hidden("next", next)}${hidden("step", "code")}${hidden("request", step.request)}${hidden("email", step.address)}</form><button type="submit" form="sign-in-code-form" class="button button--primary">${SIGN_IN}</button><div class="auth-acts">${another}<form method="post" action="${escapeHtml(action)}">${hidden("next", next)}${hidden("step", "email")}${hidden("email", step.address)}${hidden("request", step.request)}<button type="submit">${sign("send")}<span>${SEND_AGAIN}</span></button></form></div>`;
   if (step.kind === "password")
     return (
       form(
@@ -497,7 +498,7 @@ function stepStage(app: ReturnType<typeof entryApp>, step: SignInStep): Stage {
       step: "code",
       lines: ["Enter", "your code"],
       emblem,
-      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error" aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error ? CODE_WRONG : undefined)}${addressLine(step.address, CODE_SENT_TO)}`,
+      below: `<div class="auth-code"${step.code ? ` data-wrong="${escapeHtml(step.code)}"` : ""}><label class="sr-only" for="sign-in-code">${CODE_LABEL}</label>${CODE_SLOTS}<input id="sign-in-code" form="sign-in-code-form" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" enterkeyhint="go" spellcheck="false" autofocus required${step.error ? ' aria-describedby="sign-in-error"' : ""}${step.error === "wrong" ? ' aria-invalid="true"' : ""}></div>${stepError("sign-in-error", step.error === "limited" ? EMAIL_LIMITED : step.error ? CODE_WRONG : undefined)}${addressLine(step.address, CODE_SENT_TO)}`,
     };
   return {
     step: "signin",
