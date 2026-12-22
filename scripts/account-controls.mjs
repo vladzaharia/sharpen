@@ -39,3 +39,12 @@ export async function openTeams(page, team) {
   await choices.waitFor();
   return choices;
 }
+
+/** A place of the app: in the side, or through Everything where only the bar stands.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function toPlace(page, name) {
+  const link = page.getByRole("link", { name, exact: true });
+  if (!(await link.first().isVisible()))
+    await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await link.first().click();
+}
