@@ -124,7 +124,13 @@ export function GamesPane() {
     <>
       <Group
         name="Games"
-        fact={sync.waiting && <InFlight>{SYNC_CHECKING}</InFlight>}
+        fact={
+          sync.waiting && (
+            <InFlight>
+              <span className="sr-only">{SYNC_CHECKING}</span>
+            </InFlight>
+          )
+        }
         action={
           <>
             <Button disabled={!online} onClick={() => setAdding(true)}>

@@ -160,7 +160,8 @@ export async function run(h, size) {
     });
   });
 
-  await page.goto(h.url());
+  // The game's own events stand on its page.
+  await page.goto(`${h.url("/g1")}&tab=game`);
   const section = page.locator(".gd-linked-events");
   const addTo = sheet(page, "Add to game");
   const open = async () => {

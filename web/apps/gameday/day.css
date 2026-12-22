@@ -1,5 +1,27 @@
 @layer screens {
   /* The black line across the block: what the lineup lacks, and the way to mend it. */
+  /* What is not saved, under the header and over everything it is about. */
+  .rally-day__save {
+    padding: calc(var(--safe-top) + var(--head) + 100vw * var(--tan))
+      max(var(--gutter), env(safe-area-inset-right)) 0
+      max(var(--gutter), env(safe-area-inset-left));
+    background: var(--ground);
+  }
+  /* The line has cleared the header, so the first block does not again. */
+  .rally-day__save ~ .shell-next__jobs {
+    --head: 0px;
+    --safe-top: 0px;
+    /* The stack keeps what is left, so its controls stay in sight. */
+    --screen: calc(100svh - 102px - 100vw * var(--tan));
+  }
+  @media (min-width: 68.75em) {
+    .rally-day__save {
+      padding-block-start: var(--safe-top);
+    }
+    .rally-day__save ~ .shell-next__jobs {
+      --screen: calc(100svh - 46px);
+    }
+  }
   .rally-day__trouble {
     display: flex;
     align-items: center;
@@ -74,6 +96,9 @@
   }
   .rally-day__at > a {
     color: inherit;
+    /* Above the row's own link, which covers the whole row. */
+    position: relative;
+    z-index: 1;
   }
   /* Facts on the left, the sweater up into the poster on the right. */
   .rally-day__beside {

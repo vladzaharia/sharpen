@@ -199,9 +199,9 @@ export function useDuties({
     skip(
       duty: Pick<Duty, "duty" | "version">,
       skipped: boolean,
-    ): Promise<unknown> {
+    ): Promise<"sent" | "queued" | "moved" | "refused"> {
       return offline.queue
-        .enqueue({
+        .send({
           action: skipped ? "skip-duty" : "unskip-duty",
           team,
           game: gameId,
@@ -211,7 +211,19 @@ export function useDuties({
             ? { expectedVersion: duty.version }
             : {}),
         } satisfies DutyOp)
-        .then(() => offline.queue.replay());
+        .then(
+          (answer) => {
+            if (answer === undefined) return "queued" as const;
+            return (answer as { conflict?: unknown }).conflict
+              ? ("moved" as const)
+              : ("sent" as const);
+          },
+          (error: Error) => {
+            toast(error.message || DUTY_FAILED, "error");
+            void read.refetch();
+            return "refused" as const;
+          },
+        );
     },
   };
 }

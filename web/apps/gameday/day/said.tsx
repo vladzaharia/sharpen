@@ -64,7 +64,8 @@ export function Said({ events }: { events: TeamEvents }) {
   return (
     <Group>
       <RowList label="Announcements and team events" cells={EDITED}>
-        {(game.announcements ?? []).map((note) => (
+        {/* The newest here; the rest are behind "All announcements". */}
+        {(game.announcements ?? []).slice(0, 1).map((note) => (
           <ListRow
             key={note.id}
             lead={author(note.by)}

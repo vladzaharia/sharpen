@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { nextJobs } from "../../../src/shell/jobs";
 import {
+  afterNudge,
   type DayGame,
   type DayRead,
   goalieMissing,
+  inGoal,
+  nudgeAim,
   rallyJobs,
   skatersIn,
   type Upcoming,
@@ -40,6 +43,7 @@ const game = (over: Partial<Record<keyof DayGame, unknown>> = {}) =>
     alerts: [],
     watch: [],
     eligibility: null,
+    wrapUp: true,
     standing: {
       in: 10,
       noReply: 0,
@@ -239,20 +243,70 @@ describe("what a Captain does next", () => {
     ).toEqual(["roll:g1"]);
   });
 
+  it("stays ready after the puck drops until the game ends", () => {
+    for (const roll of [
+      { here: 11, total: 11, missing: 0 },
+      { here: 0, total: 0, missing: 0 },
+    ]) {
+      const [first] = rallyJobs(
+        read({
+          now: START + 60,
+          step: "roll",
+          roll,
+          today: game(emptyNet),
+          upcoming: [{ id: "g2", startsAt: START + 604_800 } as Upcoming],
+        }),
+      );
+      expect(first).toMatchObject({ kind: "ready", id: "ready:g1" });
+      expect(first?.until).toBeUndefined();
+    }
+  });
+
+  // The server leaves today's game out of `played` and says on `today` whether it still waits.
   it("closes a game until its wrap-up is written", () => {
     const over = { now: START + 9000, step: "after" as const };
     expect(ids(over)).toEqual(["wrap:g1"]);
-    expect(
-      ids({
-        ...over,
-        played: [{ id: "g1", wrapUp: false }] as unknown as DayRead["played"],
-      }),
-    ).toEqual([]);
+    expect(ids({ ...over, today: game({ wrapUp: false }) })).toEqual([]);
   });
 
   it("counts skaters who are not out, and none without a lineup", () => {
     const answers = [{ personId: "sam", status: "out" }];
     expect(skatersIn(game({ answers }))).toEqual({ forwards: 1, defenders: 1 });
     expect(skatersIn(game({ lineupEnabled: false }))).toBeNull();
+  });
+});
+
+describe("whom the nudge button names", () => {
+  const moe = person("moe", "Moe");
+  const dee = person("dee", "Dee");
+
+  it("is everybody, one by choice, or the only one", () => {
+    expect(nudgeAim([moe, dee], 2)).toEqual({ target: undefined, gone: false });
+    expect(nudgeAim([moe, dee], 2, moe)).toEqual({ target: moe, gone: false });
+    expect(nudgeAim([moe], 1)).toEqual({ target: moe, gone: false });
+  });
+
+  it("stays on a pick who has answered, and is off", () => {
+    expect(nudgeAim([dee, moe], 2, person("pat", "Pat")).gone).toBe(true);
+    expect(nudgeAim([dee], 1, moe)).toEqual({ target: moe, gone: true });
+  });
+
+  it("puts the strip off only after all or the only one", () => {
+    expect(afterNudge(undefined, 3)).toBe("later");
+    expect(afterNudge(moe, 1)).toBe("later");
+    expect(afterNudge(moe, 3)).toBe("clear");
+  });
+});
+
+describe("who is in goal", () => {
+  it("never names one who is out", () => {
+    const out = [{ personId: "gil", status: "out" }];
+    expect(inGoal(game())).toBe("Gil");
+    expect(inGoal(game({ answers: out }))).toBeUndefined();
+    const two = {
+      slots: [seat("G1", "gil"), seat("G2", "pat")],
+      state: "published",
+    };
+    expect(inGoal(game({ roster: two, answers: out }))).toBe("Pat");
   });
 });

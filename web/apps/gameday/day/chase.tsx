@@ -18,13 +18,18 @@ import {
   Poster,
   Sweater,
 } from "../../../../packages/ui/src";
-import { DUTY_NO_ONE_IN, DUTY_OPEN } from "../../../../src/copy";
+import {
+  ALERT_NOT_SAVED,
+  DUTY_NO_ONE_IN,
+  DUTY_OPEN,
+} from "../../../../src/copy";
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { clock, plural } from "../../../team/format";
 import { toast } from "../../../ui";
 import { dutyName } from "../duties";
 import { useListSend } from "../game-actions";
+import { afterNudge, nudgeAim, type Unanswered } from "../jobs";
 import { nudgeSent, nudgeWords } from "../nudge-words";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { dutySign } from "./glyphs";
@@ -135,30 +140,34 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
   const { game, people, count } = job;
   const { nudge, busy } = useNudge(game.id);
   const one = alone(job);
-  const [picked, setPicked] = useState<string>();
-  const chosen = one ?? people.find(({ id }) => id === picked);
+  const [picked, setPicked] = useState<Unanswered>();
+  const { target, gone } = nudgeAim(people, count, picked);
+  /** Who can still be called or marked. */
+  const chosen = gone ? undefined : target;
+  // A pick that is gone keeps the board up, so that another can be made.
+  const alone1 = picked ? undefined : one;
   return (
     <>
       <div className="rally-day__first">
-        {one ? (
-          <Poster lede="In or out," lines={[`${firstName(one.name)}?`]} />
+        {alone1 ? (
+          <Poster lede="In or out," lines={[`${firstName(alone1.name)}?`]} />
         ) : (
           <Poster lede="No reply" lines={[plural(count, "player")]} />
         )}
       </div>
-      {one ? (
+      {alone1 ? (
         <div className="rally-day__beside">
           <Facts
             items={replyFacts(
               game,
-              game.people.find(({ id }) => id === one.id),
+              game.people.find(({ id }) => id === alone1.id),
               day,
             )}
           />
           <Sweater
             side="back"
-            number={one.number}
-            name={firstName(one.name)}
+            number={alone1.number}
+            name={firstName(alone1.name)}
             colors={home.team.jerseyColors?.home}
           />
         </div>
@@ -172,11 +181,17 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
                 id,
                 name: firstName(name),
                 number,
-                pressed: id === picked,
+                pressed: id === picked?.id,
               })),
             },
           ]}
-          onPress={(id) => setPicked(id === picked ? undefined : id)}
+          onPress={(id) =>
+            setPicked(
+              id === picked?.id
+                ? undefined
+                : people.find((person) => person.id === id),
+            )
+          }
         />
       )}
       <Foot className="rally-day__foot">
@@ -185,14 +200,18 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
           variant="primary"
           size="big"
           wide
-          disabled={!online || busy}
+          disabled={!online || busy || gone}
           onClick={() =>
-            void nudge(chosen?.id).then((sent) => sent && turn.later?.())
+            void nudge(target?.id).then((sent) => {
+              if (!sent) return;
+              if (afterNudge(target, count) === "later") turn.later?.();
+              else setPicked(undefined);
+            })
           }
         >
           <Bell aria-hidden />
-          {chosen
-            ? `Nudge ${firstName(chosen.name)}`
+          {target
+            ? `Nudge ${firstName(target.name)}`
             : `Nudge all ${plural(count, "player")}`}
         </Button>
         <Actions>
@@ -200,7 +219,7 @@ export function ReplyBody({ job, turn }: { job: Reply; turn: Turn }) {
             <CallAction
               key={chosen.id}
               person={chosen.id}
-              name={one ? undefined : chosen.name}
+              name={alone1 ? undefined : chosen.name}
             />
           )}
           <Action
@@ -238,9 +257,11 @@ export const dutyLook = ({ game, duty }: Duty, { home }: Day): Look => ({
   opened: gameLine(game, home),
 });
 export function DutyBoard({ duty, big }: { duty: string; big?: boolean }) {
+  const { now } = useDay();
   const { game, duties } = useNight();
   const held = duties.duties?.find((one) => one.duty === duty);
   const people = new Map(game.people.map((person) => [person.id, person]));
+  const locked = !held?.mayEdit || now >= game.startsAt;
   if (!duties.eligible.length) return <p>{DUTY_NO_ONE_IN}</p>;
   return (
     <Board
@@ -254,11 +275,12 @@ export function DutyBoard({ duty, big }: { duty: string; big?: boolean }) {
             number: people.get(personId)?.number,
             letter: markLetter(people.get(personId)?.mark),
             pressed: held?.holder === personId || undefined,
+            blocked: locked ? "locked" : undefined,
           })),
         },
       ]}
       onPress={(person) =>
-        held && held.holder !== person && void duties.send(held, person)
+        !locked && held.holder !== person && void duties.send(held, person)
       }
     />
   );
@@ -283,9 +305,13 @@ export function DutyBody({ job, turn }: { job: Duty; turn: Turn }) {
             disabled={!held || held.pending}
             onClick={() => {
               if (!held) return;
-              void duties.skip(held, true);
-              toast(`${name} skipped`, "neutral", {
-                undo: () => void duties.skip(held, false),
+              void duties.skip(held, true).then((outcome) => {
+                if (outcome === "refused" || outcome === "moved") return;
+                toast(
+                  outcome === "queued" ? ALERT_NOT_SAVED : `${name} skipped`,
+                  "neutral",
+                  { undo: () => void duties.skip(held, false) },
+                );
               });
             }}
           >

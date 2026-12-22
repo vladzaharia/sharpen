@@ -94,7 +94,7 @@ export async function checkRail(page, destinations, invitation) {
         elements.map((element) => {
           const rail = element.parentElement.getBoundingClientRect();
           const rect = element.getBoundingClientRect();
-          const label = element.querySelector("span:not([class])");
+          const label = element.querySelector(":scope > span:not([class])");
           return (
             label.getBoundingClientRect().height <=
               parseFloat(getComputedStyle(label).lineHeight) + 0.5 &&

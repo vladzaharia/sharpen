@@ -473,6 +473,7 @@ export const REMOVE_PLAYER_NOTE =
   "Their answers, lineup spots and duties in coming games and events go. Past games keep them.";
 export const CA_ONLY = "Captains and Alternates only";
 export const ANSWERS_CLOSED = "Answers closed";
+export const alreadyAsking = (name: string) => `${name} is already asking.`;
 
 /**
  * The Reminders levels (design 8.4): each says which notifications it sends, where the player chooses.
@@ -1456,6 +1457,7 @@ export const dutyHeading = (count: number) =>
 export const DUTY_SET = "Set";
 export const DUTY_OPEN = "Open";
 export const DUTY_SKIPPED = "Skipped";
+export const DUTY_UNSKIP = "Undo skip";
 export const DUTY_NOBODY = "Nobody";
 export const DUTY_TOLD = "They get a message on Discord.";
 export const DUTY_SAVING = "Saving…";

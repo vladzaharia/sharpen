@@ -8,7 +8,8 @@ import type { GameStep } from "./steps";
 type Today = NonNullable<GamedayHome["today"]>;
 export type Standing = Today["standing"];
 export type Upcoming = GamedayHome["upcoming"][number];
-export type DayGame = Game & { standing: Standing };
+/** `wrapUp`: roll call or the MVP still waits, as the server says of today's game. */
+export type DayGame = Game & { standing: Standing; wrapUp: boolean };
 export type Placement = ReturnType<typeof placementChanges>[number];
 export type Unanswered = Standing["nudge"]["people"][number];
 export type Watched = Game["watch"][number];
@@ -111,6 +112,40 @@ export function goalieMissing(
   );
 }
 
+/** The first goalie placed in the lineup who has not said they are out. */
+export function inGoal(game: Pick<Game, "roster" | "answers" | "people">) {
+  const out = new Set(
+    game.answers.flatMap(({ personId, status }) =>
+      status === "out" ? [personId] : [],
+    ),
+  );
+  const id = game.roster?.slots.find(
+    ({ slot, personId }) =>
+      slotKind(slot) === "goal" && personId && !out.has(personId),
+  )?.personId;
+  return game.people.find((person) => person.id === id)?.name;
+}
+
+/**
+ * Whom the nudge button names: the player picked, else the only one, else (no target)
+ * everybody. A pick that is gone stays named, so the button never turns to somebody else.
+ */
+export function nudgeAim(
+  people: Unanswered[],
+  count: number,
+  picked?: Unanswered,
+) {
+  const target = picked ?? (count === 1 ? people[0] : undefined);
+  return {
+    target,
+    gone: !!picked && !people.some(({ id }) => id === picked.id),
+  };
+}
+
+/** After one of several, the others still wait. */
+export const afterNudge = (target: Unanswered | undefined, count: number) =>
+  target && count > 1 ? ("clear" as const) : ("later" as const);
+
 /** Forwards and defenders in the lineup who have not said they are out. */
 export function skatersIn(
   game: Pick<Game, "roster" | "answers" | "lineupEnabled">,
@@ -200,8 +235,7 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
   });
   const jobs: RallyJob[] = [];
   if (step === "after") {
-    const written = read.played.find(({ id }) => id === game.id);
-    if (!written || written.wrapUp) jobs.push({ ...base("wrap"), game });
+    if (game.wrapUp) jobs.push({ ...base("wrap"), game });
     return jobs;
   }
   const until = game.startsAt * 1000;
@@ -249,7 +283,10 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
   }
   if (step === "roll" && roll.total > 0 && roll.missing > 0)
     jobs.push({ ...base("roll"), game, roll });
-  else if (now < game.startsAt && !goalieMissing(game))
+  else if (now >= game.startsAt)
+    // Under way: the roll call, lineup and announcements stay one press away.
+    jobs.push({ ...base("ready"), game, roll });
+  else if (!goalieMissing(game))
     jobs.push({ ...base("ready"), until, game, roll });
   return jobs;
 }

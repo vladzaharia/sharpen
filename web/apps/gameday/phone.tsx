@@ -27,9 +27,14 @@ export function shownPhone(phone: string) {
 
 export function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
+  /** A read that failed says nothing about whether there is a number. */
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` reads again.
   useEffect(() => {
     const controller = new AbortController();
     setContact(null);
+    setFailed(false);
     get<Contact>("/api/gameday/bench/phone", {
       guild,
       values: { team, person },
@@ -37,11 +42,16 @@ export function useContact(guild: string, team: string, person: string) {
     })
       .then((read) => setContact({ ...NONE, ...read }))
       .catch(() => {
-        if (!controller.signal.aborted) setContact(NONE);
+        if (controller.signal.aborted) return;
+        setFailed(true);
+        window.addEventListener("online", () => setAttempt((n) => n + 1), {
+          once: true,
+          signal: controller.signal,
+        });
       });
     return () => controller.abort();
-  }, [guild, team, person]);
-  return [contact, setContact] as const;
+  }, [guild, team, person, attempt]);
+  return [contact, setContact, failed] as const;
 }
 
 function Action({

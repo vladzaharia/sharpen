@@ -151,6 +151,7 @@ export function GoalieBody({ job, turn }: { job: Job; turn: Turn }) {
               )
                 return;
               event.preventDefault();
+              if (!online) return;
               findGoalie();
             }}
           >
