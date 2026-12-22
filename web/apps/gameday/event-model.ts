@@ -1,4 +1,3 @@
-import { Temporal } from "@js-temporal/polyfill";
 import {
   EVENT_BAD_DATE,
   EVENT_END_AFTER,
@@ -8,6 +7,7 @@ import {
 import { gameDateTime } from "../../../src/core/game-clock";
 import type { EventGame, TeamEvent } from "../../../src/team/events";
 import type { Op } from "../queue-store";
+import { startOf } from "./entry-model";
 
 export type Fields = {
   title: string;
@@ -73,37 +73,20 @@ function instantOf(
   zone: string,
   field: "start" | "end",
 ): { ok: true; at: number } | Extract<Times, { ok: false }> {
-  let local: Temporal.PlainDateTime;
-  try {
-    local = Temporal.PlainDateTime.from(`${date}T${time}`, {
-      overflow: "reject",
-    });
-  } catch {
+  const start = startOf(date, time, zone);
+  if (start.kind === "at") return { ok: true, at: start.at };
+  if (start.kind === "bad-date")
     return {
       ok: false,
       field: field === "start" ? "date" : "endDate",
       message: EVENT_BAD_DATE,
     };
-  }
-  try {
-    return {
-      ok: true,
-      at: local.toZonedDateTime(zone, { disambiguation: "reject" })
-        .epochMilliseconds,
-    };
-  } catch {
-    const day = local.toPlainDate().toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-    });
-    const first = local.toZonedDateTime(zone, { disambiguation: "earlier" });
-    const gap = Temporal.PlainDateTime.compare(first.toPlainDateTime(), local);
-    return {
-      ok: false,
-      field,
-      message: gap !== 0 ? eventTimeGap(day) : eventTimeFold(day),
-    };
-  }
+  return {
+    ok: false,
+    field,
+    message:
+      start.kind === "gap" ? eventTimeGap(start.day) : eventTimeFold(start.day),
+  };
 }
 
 /** The start and end of an event across one or more civil dates, in epoch seconds. */
@@ -119,8 +102,8 @@ export function eventTimes(
     return { ok: false, field: "end", message: EVENT_END_AFTER };
   return {
     ok: true,
-    startsAt: start.at / 1000,
-    endsAt: end.at / 1000,
+    startsAt: start.at,
+    endsAt: end.at,
   };
 }
 

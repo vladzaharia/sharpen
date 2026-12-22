@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import {
+  CalendarX,
   Clock3,
   Disc3,
   LayoutList,
   MapPin,
   Map as MapSign,
   Megaphone,
-  Pencil,
+  Plus,
   ShieldAlert,
+  SquarePen,
   Trophy,
   Users,
 } from "lucide-react";
@@ -15,6 +17,7 @@ import type { ReactElement } from "react";
 import {
   Action,
   Actions,
+  Button,
   Climb,
   Crest,
   Facts,
@@ -22,12 +25,7 @@ import {
   Poster,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
-import {
-  EVENT_EDIT,
-  EVENT_EDIT_ROW,
-  EVENT_TO_SEND,
-  OPPONENT_FALLBACK,
-} from "../../../src/copy";
+import { EVENT_TO_SEND, OPPONENT_FALLBACK } from "../../../src/copy";
 import type { Search } from "../../router";
 import { DetailsPlace } from "../../shell/place";
 import { Touches } from "../../shell/side";
@@ -53,6 +51,9 @@ export type DayContext = Pick<ViewProps, "guild" | "team"> & {
   search: Search;
   zone: string;
 };
+
+/** What the sheets of the page do for the game that is open. */
+type GameActions = Record<"add" | "change" | "cancel", () => void>;
 
 const practiceOf = (game: Game) => game.kind === "practice";
 const opponentOf = (game: Game) => game.opponent || OPPONENT_FALLBACK;
@@ -125,14 +126,14 @@ function GameDay({
   context: { guild, team, search, zone },
   now,
   online,
-  edit,
+  actions,
 }: {
   game: Game;
   data: CalendarRead;
   context: DayContext;
   now: number;
   online: boolean;
-  edit(): void;
+  actions: GameActions;
 }) {
   const { id, startsAt, endsAt, standing } = game;
   const timeZone = game.timeZone || zone;
@@ -146,6 +147,8 @@ function GameDay({
   const plusWords = `${practice ? "Practice" : "Game"} details`;
   const coaching = data.team.coaching !== false;
   const main = !active && game.wrapUp && !off;
+  // Only the league's own answer cannot be taken back here.
+  const leagueOff = game.status === "cancelled" && game.restorable === false;
   return (
     <>
       <Poster
@@ -153,6 +156,7 @@ function GameDay({
         lines={[off ?? (active && !standing.hasGoalie ? "No goalie" : day)]}
         cap={off ? 0.15 : undefined}
       />
+      {leagueOff && <Climb>The league cancelled this game.</Climb>}
       {!active && !off && (
         <Climb>{gameOutcome(game, team, now, timeZone)}</Climb>
       )}
@@ -198,6 +202,11 @@ function GameDay({
             gameId={id}
           />
         )}
+        {off && !game.restorable && (
+          <Button size="big" wide onClick={actions.add}>
+            <Plus aria-hidden /> Add game
+          </Button>
+        )}
         {active && !!standing.nudgeCount && (
           <ListNudge
             context={name}
@@ -224,12 +233,12 @@ function GameDay({
         <Actions>
           {standing && !off && (
             <Action
-              sign={<Pencil aria-hidden />}
+              sign={<SquarePen aria-hidden />}
               disabled={!online}
-              aria-label={`Edit ${name}`}
-              onClick={edit}
+              aria-label={`Change ${name}`}
+              onClick={actions.change}
             >
-              Edit
+              Change
             </Action>
           )}
           {active && (
@@ -239,6 +248,16 @@ function GameDay({
                 standing.lineupEnabled === false ? "Replies" : "Lineup",
               )}
             </Link>
+          )}
+          {standing && !off && (
+            <Action
+              sign={<CalendarX aria-hidden />}
+              disabled={!online}
+              aria-label={`Cancel ${name}`}
+              onClick={actions.cancel}
+            >
+              Cancel
+            </Action>
           )}
           {active && (
             <Link className={ACTION} {...link("roll")}>
@@ -278,7 +297,7 @@ export const gameItem = (
   context: DayContext,
   now: number,
   online: boolean,
-  edit: () => void,
+  actions: GameActions,
 ): CalendarItem => ({
   key: `game-${game.id}`,
   kind: practiceOf(game) ? "practice" : "game",
@@ -287,14 +306,14 @@ export const gameItem = (
   teamId: context.team.id,
   asks: !!game.standing?.noReply && !offOf(game) && now < game.startsAt,
   look: gameLook(game, context, now),
-  body: <GameDay {...{ game, data, context, now, online, edit }} />,
+  body: <GameDay {...{ game, data, context, now, online, actions }} />,
 });
 
 export function eventItem(
   { event, pending }: EventRow,
   { guild, team, search, zone }: DayContext,
   now: number,
-  actions: { edit(): void; replies(): void },
+  actions: { edit(): void; cancel(): void; replies(): void },
 ): CalendarItem {
   const { startsAt, endsAt, counts, cancelled } = event;
   const game = event.game?.id === event.gameId ? event.game : null;
@@ -342,12 +361,22 @@ export function eventItem(
           <Actions>
             {!cancelled && (
               <Action
-                sign={<Pencil aria-hidden />}
+                sign={<SquarePen aria-hidden />}
                 disabled={pending}
-                aria-label={`${EVENT_EDIT} ${event.title} · ${dayLabel(startsAt, zone)}`}
+                aria-label={`Change ${event.title} · ${dayLabel(startsAt, zone)}`}
                 onClick={actions.edit}
               >
-                {EVENT_EDIT_ROW}
+                Change
+              </Action>
+            )}
+            {!cancelled && (
+              <Action
+                sign={<CalendarX aria-hidden />}
+                disabled={pending}
+                aria-label={`Cancel ${event.title} · ${dayLabel(startsAt, zone)}`}
+                onClick={actions.cancel}
+              >
+                Cancel
               </Action>
             )}
             {!cancelled && !pending && (

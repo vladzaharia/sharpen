@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { EVENT_ADD, SYNC_CHECKING, SYNC_NOW } from "../../../../src/copy";
+import { SYNC_CHECKING } from "../../../../src/copy";
 import { accessRefused } from "../../../query-client";
 import type { Search } from "../../../router";
 import { useSessionClock } from "../../../session-clock";
-import { Button, Failure, InFlight, Sheet } from "../../../ui";
+import { Button, Failure, InFlight } from "../../../ui";
 import { useCurrentPage } from "../../../use-current-page";
 import { scopedSearch } from "../../../workspace";
 import { calendarDay, calendarRange } from "../../calendar/dates";
@@ -15,17 +15,18 @@ import type { CalendarItem } from "../../calendar/model";
 import { Calendar } from "../../calendar/schedule";
 import { PracticeTeam } from "../../calendar/training";
 import { rememberRun, runKey } from "../../run";
+import { AddSheet } from "../add-sheet";
 import { eventItem, gameItem } from "../calendar-day";
 import { rallySelection } from "../calendar-search";
+import { CancelGame, ChangeGame } from "../change-game";
 import { todayKey, useCalendarGames } from "../data";
 import { useTeamEvents } from "../events";
-import { AddGameSheet, GameLayer } from "../game-actions";
 import { useOnline, type ViewProps } from "../gameday";
 import { useSyncNow } from "../team-ops";
 
 export const title = "Calendar";
 
-type Layer = "add" | "game" | { kind: "edit" | "cancel"; id: string };
+type Layer = "add" | { kind: "edit" | "cancel"; id: string };
 export default function RallyCalendar({ team, today, guild }: ViewProps) {
   const online = useOnline();
   const search = useSearch({ strict: false });
@@ -84,17 +85,25 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
     ? []
     : [
         ...(data?.games.map((game) =>
-          gameItem(game, data, context, now, online && !gameError, () =>
-            setLayer({ kind: "edit", id: game.id }),
-          ),
+          gameItem(game, data, context, now, online && !gameError, {
+            add: () => setLayer("add"),
+            change: () => setLayer({ kind: "edit", id: game.id }),
+            cancel: () => setLayer({ kind: "cancel", id: game.id }),
+          }),
         ) ?? []),
         ...events.rows.map((row) =>
           eventItem(row, context, now, {
             edit: () => events.edit(row.event.id),
+            cancel: () => events.cancel(row.event.id),
             replies: () => events.replies(row.event.id),
           }),
         ),
       ];
+
+  const cancelling =
+    layer !== "add" && layer?.kind === "cancel"
+      ? data?.games.find((game) => game.id === layer.id)
+      : undefined;
 
   return (
     <>
@@ -151,50 +160,31 @@ export default function RallyCalendar({ team, today, guild }: ViewProps) {
         <>
           {events.layers}
           {layer === "add" ? (
-            <Sheet title="Add" onClose={close}>
-              <div className="stack">
-                <Button disabled={!online} onClick={() => setLayer("game")}>
-                  Add game
-                </Button>
-                <Button
-                  onClick={() => {
-                    close();
-                    events.add();
-                  }}
-                >
-                  {EVENT_ADD}
-                </Button>
-                {data?.leagueLinked && (
-                  <Button
-                    disabled={sync.disabled}
-                    onClick={() => {
-                      close();
-                      sync.run();
-                    }}
-                  >
-                    <RefreshCw size={16} aria-hidden /> {SYNC_NOW}
-                  </Button>
-                )}
-              </div>
-            </Sheet>
-          ) : layer === "game" ? (
-            <AddGameSheet
+            <AddSheet
               guild={guild}
               teamId={team.id}
-              initialDate={range.day}
-              stay
+              zone={zone}
+              today={calendarDay(now, zone)}
+              day={range.day}
+              save={events.save}
+              sync={data?.leagueLinked ? sync : undefined}
+              onSaved={reveal}
+              onClose={close}
+            />
+          ) : layer?.kind === "edit" ? (
+            <ChangeGame
+              guild={guild}
+              team={team.id}
+              id={layer.id}
               onSaved={reveal}
               onClose={close}
             />
           ) : (
-            layer && (
-              <GameLayer
-                team={team.id}
-                kind={layer.kind}
-                id={layer.id}
+            cancelling && (
+              <CancelGame
+                game={cancelling}
                 guild={guild}
-                onKind={(kind) => setLayer({ ...layer, kind })}
-                onSaved={reveal}
+                zone={zone}
                 onClose={close}
               />
             )
