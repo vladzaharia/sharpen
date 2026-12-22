@@ -329,6 +329,11 @@ async function teamShortcuts(browser, origin, output) {
   await page.context().setOffline(true);
   await panel.getByRole("switch", { name: "Available to sub" }).press("Space");
   await panel.getByText("Turns on when connected").waitFor();
+  // The account page is on another host, which keeps nothing here.
+  const before = page.url();
+  await panel.getByRole("link", { name: "Account", exact: true }).click();
+  await page.getByText("Account needs a signal").waitFor();
+  assert.equal(page.url(), before);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.context().setOffline(false);

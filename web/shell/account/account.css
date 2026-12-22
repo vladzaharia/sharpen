@@ -311,6 +311,10 @@
     }
   }
   @container (width <= 17rem) {
+    /* Large text: the corner buttons stand over the number, not on it. */
+    .shell-account__id {
+      padding-top: 2.5rem;
+    }
     .shell-account__where {
       padding-top: 0;
     }

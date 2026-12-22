@@ -5,7 +5,6 @@ import type { PlayerMe, Read } from "../../apps/player/api";
 import type { PlayerHeader } from "../../apps/player/header";
 import { ALL_TEAMS } from "../../apps/player/preferred-team";
 import { appsQuery, embedded, rememberServer } from "../../client";
-import { appWindow } from "../../hosts";
 import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AccountCenter } from "./center";
@@ -140,8 +139,7 @@ export function PlayerAccount({
         {registered !== false && <ProfileDoor app="player" />}
         {registered !== false && skates}
         {!teamless && settings}
-        {/* The phone app stays on its own host: its account is in Settings. */}
-        {!appWindow() && <AccountPageDoor />}
+        <AccountPageDoor stride />
         {teamless && <SignOutDoor />}
         <PhoneDoor />
       </Doors>

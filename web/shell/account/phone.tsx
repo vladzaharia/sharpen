@@ -1,10 +1,17 @@
 import { useLocation } from "@tanstack/react-router";
 import { ExternalLink, RefreshCw, Share2 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { toast } from "../../../packages/ui/src";
 import { nativeUpdateHref } from "../../../src/core/native-client";
 import { SHARE_LINK, useHandoff, useSharePage } from "../../apps/page-actions";
 import { useFrameApp } from "./use-app";
+
+/** For a link to something the device cannot keep: without a signal the page stays and says so. */
+export const needsSignal = (words: string) => (event: MouseEvent) => {
+  if (navigator.onLine) return;
+  event.preventDefault();
+  toast(words, "neutral");
+};
 
 /** What the thing in the hand can do with this page and this app. */
 export function usePhoneRows() {
@@ -37,14 +44,7 @@ export function PhoneRows({ children }: { children?: ReactNode }) {
         </button>
       )}
       {update && (
-        <a
-          href={update}
-          onClick={(event) => {
-            if (navigator.onLine) return;
-            event.preventDefault();
-            toast("Updates need a signal", "neutral");
-          }}
-        >
+        <a href={update} onClick={needsSignal("Updates need a signal")}>
           <RefreshCw aria-hidden />
           Check for updates
         </a>
