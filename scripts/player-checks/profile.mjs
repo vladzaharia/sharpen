@@ -535,6 +535,8 @@ export default async function ({ browser, origin, output }) {
   await context.close();
 
   await registerRoundTrip(browser, origin, output);
+
+  await removedTeam(browser, origin, output);
   await appealRoundTrip(browser, origin, output);
   await claimsChecks(browser, origin, output);
 
@@ -571,6 +573,44 @@ export default async function ({ browser, origin, output }) {
       fullPage: true,
     });
     assert.deepEqual(errors, []);
+    await context.close();
+  }
+}
+
+// The saved team was removed: the choice is empty, says why and saves nothing until one is picked.
+async function removedTeam(browser, origin, output) {
+  for (const width of widths) {
+    const { page, context, state } = await open(browser, origin, width, "none");
+    const me = mine(state.now, "none");
+    await page.route(`${origin}/api/player/me*`, (route) =>
+      route.fulfill({
+        json: {
+          ...me,
+          registration: { ...me.registration, teamId: "removed" },
+        },
+      }),
+    );
+    await page.goto(playerUrl(origin, "/profile"), {
+      waitUntil: "domcontentloaded",
+    });
+    await page.getByRole("button", { name: "Register" }).click();
+    const dialog = page.locator(".stride-register");
+    const team = dialog.getByRole("combobox", { name: "Team" });
+    await dialog.getByText("Choose a team again.").waitFor();
+    assert.equal((await team.textContent()).trim(), "Choose");
+    await dialog.getByRole("textbox", { name: /number$/i }).fill("7");
+    await page.screenshot({
+      path: `${output}/profile-register-removed-${width}.png`,
+      fullPage: true,
+    });
+    await dialog.getByRole("button", { name: "Register" }).click();
+    assert.equal(state.actions.length, 0);
+    await team.click();
+    await page.getByRole("option", { name: "Blue Team" }).click();
+    await dialog
+      .getByText("Choose a team again.")
+      .waitFor({ state: "detached" });
+    await noOverflow(page, `removed team ${width}`);
     await context.close();
   }
 }
