@@ -8,6 +8,9 @@ import type { ProductTheme } from "../../theme";
 type Jersey = Parameters<typeof teamSweater>[0];
 type Choice = ProductTheme["choice"];
 
+/** What the sweater hangs on is black in every theme, and so is the foot of the page. */
+const RACK = { "--black": "#000", "--low": "#20282d", "--soft": "#b9c3c9" };
+
 /** Without a team there is nobody's color: dark cloth, sewn in white. */
 const BLANK = {
   "--cloth": "#1c2226",
@@ -65,7 +68,7 @@ export function backKit(
   const colors = teamSweater(jersey);
   const home = colors.primary ? sweaterKit(colors) : undefined;
   const { look, style } = dressed(choice, jersey, home);
-  return { look, style: style as CSSProperties };
+  return { look, style: { ...RACK, ...style } as CSSProperties };
 }
 
 function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {

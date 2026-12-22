@@ -12,7 +12,7 @@
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     min-block-size: max(100dvh, 620px);
     grid-template-rows: minmax(0, 1fr) auto;
-    background: var(--ground);
+    background: var(--black);
     overflow: clip;
   }
   .home-apps .shell-door__main {
@@ -85,7 +85,7 @@
     fill: var(--snow);
   }
   .home-apps__me .ui-plate__text {
-    fill: var(--ground);
+    fill: var(--black);
   }
   .home-apps[data-look="light"] .home-apps__me .ui-plate__face {
     fill: var(--plate-ink);
@@ -119,7 +119,7 @@
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
-    fill: var(--ground);
+    fill: var(--black);
     opacity: 0.16;
   }
   .home-apps[data-look="light"] .home-apps__mesh {
@@ -129,7 +129,7 @@
     inset: 170px 0 0 70px;
     inline-size: calc(100% - 70px);
     block-size: calc(100% - 170px);
-    fill: var(--ground);
+    fill: var(--black);
     opacity: 0.08;
   }
   .home-apps__yoke {
@@ -171,7 +171,7 @@
   }
   .home-apps__ribs {
     fill: none;
-    stroke: var(--ground);
+    stroke: var(--black);
     stroke-width: 1.6;
     opacity: 0.35;
   }
@@ -249,7 +249,7 @@
     word-spacing: 0.12em;
   }
   .home-apps__place {
-    fill: var(--ground);
+    fill: var(--black);
     fill-opacity: 0.08;
     stroke: var(--thread-ink);
     stroke-width: 2.4;
@@ -303,13 +303,13 @@
     content: "";
     position: absolute;
     inset: -5px 0;
-    background: var(--ground);
+    background: var(--black);
     outline: 1px solid transparent;
   }
   .home-apps__stripe {
     --focus: var(--dye);
     --paint: var(--own);
-    --dye: var(--ground);
+    --dye: var(--black);
 
     position: relative;
     flex: 1 1 0;
@@ -501,15 +501,15 @@
   }
   .home-apps__why {
     margin: 0;
-    color: var(--frost);
+    color: var(--soft);
     font-size: 0.9375rem;
     line-height: 1.45;
     text-align: center;
     text-wrap: balance;
   }
   .home-apps__foot .button:disabled {
-    background: var(--raised);
-    color: var(--muted);
+    background: var(--low);
+    color: var(--soft);
     opacity: 1;
   }
   .home-apps__acts {
@@ -550,7 +550,7 @@
   }
   @media (hover: hover) {
     .home-apps__acts > *:not(:disabled):hover {
-      background: var(--raised);
+      background: var(--low);
     }
   }
   .home-apps .shell-door__foot {
@@ -563,7 +563,7 @@
   .home-apps .shell-door__links > a {
     justify-content: center;
     padding-inline: 8px;
-    color: var(--muted);
+    color: var(--soft);
   }
   .home-apps .shell-door__links > a:first-child {
     margin-inline-start: -8px;
@@ -745,7 +745,7 @@
     .home-apps__place {
       fill: var(--cloth);
       fill-opacity: 1;
-      stroke: var(--muted);
+      stroke: var(--soft);
       opacity: 1;
     }
     /* Nothing to open: the words, what to do about it, and the bare hem, one under the other. */
