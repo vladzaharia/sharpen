@@ -55,4 +55,14 @@ export async function check({ page }) {
       .map((node) => node.textContent),
   );
   assert.deepEqual(cut, []);
+
+  // The former answer: an arrow moves, and only a press sends.
+  const former = page.getByRole("radiogroup", { name: "Former answer" });
+  const radio = (name) => former.getByRole("radio", { name, exact: true });
+  await radio("In").focus();
+  await page.keyboard.press("ArrowRight");
+  assert(await radio("Maybe").evaluate((n) => n === document.activeElement));
+  assert(await radio("In").isChecked(), "An arrow key sent an answer");
+  await page.keyboard.press("Space");
+  assert(await radio("Maybe").isChecked());
 }
