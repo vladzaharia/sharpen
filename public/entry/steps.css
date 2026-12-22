@@ -1,0 +1,7 @@
+/* Only the sign-in steps link this. In access.css it opted in the public pages too,
+   and leaving one of them for the app then threw. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
