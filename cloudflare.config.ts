@@ -47,7 +47,6 @@ export default defineConfig({
         "/apple-touch-icon-precomposed.png",
         "/robots.txt",
         "/sitemap.xml",
-        // Vite denies requests for modules imported by this config.
       ],
     },
     exports: {
