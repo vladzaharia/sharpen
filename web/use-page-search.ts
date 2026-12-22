@@ -32,12 +32,13 @@ export function usePageDefaults(defaults: Search) {
   }, [defaults, isCurrent, router, search]);
 }
 
-/** Change a tab or filter without discarding the enclosing page's selectors. */
+/** Change a tab or filter without discarding the enclosing page's selectors. A choice made in a
+ * task on top of the page replaces the address: a new entry would be another page and close it. */
 export function usePageChange() {
   const router = useRouter();
   const search = useSearch({ strict: false });
   const isCurrent = useCurrentPage();
-  return (fields: Search) => {
+  return (fields: Search, replace = false) => {
     if (
       !isCurrent() ||
       Object.keys(fields).every((name) => fields[name] === search[name])
@@ -47,6 +48,7 @@ export function usePageChange() {
       to: ".",
       search: { ...search, ...fields },
       state: true,
+      replace,
       resetScroll: false,
     });
   };
