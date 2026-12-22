@@ -1,4 +1,4 @@
-import { RULEBOOK, SUBS } from "../../../src/copy";
+import { BLOCKED_PEOPLE, RULEBOOK, SUBS } from "../../../src/copy";
 import type { Entry } from "../../../src/shell/directory";
 import type { Level } from "../../../src/shell/level";
 import type { Bar } from "../../../src/shell/places";
@@ -13,6 +13,8 @@ export type RallySnapshot = {
   /** The team's next game that takes a lineup, from the day's read. */
   lineup?: { gameId: string; when: string };
   counts?: { players: number; subs: number };
+  /** How many people this person blocked, once read. */
+  blocked?: number;
   /** The search of the calendar, with its filters. */
   calendar: Search;
   /** An address on this server, with the team. */
@@ -87,6 +89,14 @@ export function rallyPlaces(
     link(view("subs")),
     "substitutes find goalie",
     now.counts && String(now.counts.subs),
+  );
+  add(
+    "team",
+    "icon:ban",
+    BLOCKED_PEOPLE,
+    link(view("blocked")),
+    "report block unblock",
+    now.blocked ? String(now.blocked) : undefined,
   );
 
   if (now.coaching && level) {

@@ -44,7 +44,7 @@ export function AppPreferences(
         <PlanPreferences phone={phone} player={player} />
       )}
       {props.children}
-      <AccountSettings />
+      <AccountSettings app={props.app} />
       {!embedded && (
         <Suspense fallback={null}>
           <MySignInMethods />

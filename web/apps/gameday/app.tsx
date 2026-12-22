@@ -11,6 +11,7 @@ import { Crest, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
 import type { Search } from "../../router";
 import { serverNowMs } from "../../server-clock";
+import { useBlockedCount } from "../../shell/account/block";
 import { RallyAccount } from "../../shell/account/rally";
 import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -96,6 +97,7 @@ export function RallyFrame() {
   const coaching = known?.coaching !== false;
   const level = levelOf(known);
   const { counts } = told;
+  const blocked = useBlockedCount(guild);
   const entries = useMemo(
     () =>
       rallyPlaces(
@@ -104,12 +106,23 @@ export function RallyFrame() {
           team: known?.id,
           coaching,
           counts,
+          blocked,
           calendar: JSON.parse(calendar) as Search,
           lineup: lineupId ? { gameId: lineupId, when: when ?? "" } : undefined,
         },
         level,
       ),
-    [link, known?.id, coaching, counts, calendar, lineupId, when, level],
+    [
+      link,
+      known?.id,
+      coaching,
+      counts,
+      blocked,
+      calendar,
+      lineupId,
+      when,
+      level,
+    ],
   );
   const bar = useMemo(
     () => rallyBar(link("/apps/gameday"), entries),

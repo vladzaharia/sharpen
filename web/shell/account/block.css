@@ -1,8 +1,10 @@
 @layer shell {
   .shell-block {
+    --list-inset: 0px;
+    outline: 0;
+    max-width: 1096px;
     /* Searching never moves the field under the thumb. */
     min-height: 70dvh;
-    container-type: inline-size;
     min-width: 0;
   }
   .shell-block section > h2 {
@@ -19,9 +21,17 @@
   .shell-block .list-row .button {
     min-width: 78px;
   }
-  @container (width >= 44rem) {
+  @media (min-width: 68.75em) {
     .shell-block .list-rows > ul {
-      column-gap: 0;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 56px;
+    }
+    .shell-block .list-rows .list-row {
+      grid-template-columns: var(--list-cols);
+      grid-column: auto;
+      column-gap: 12px;
+      border-block: 0 solid var(--rule);
+      border-block-end-width: 1px;
     }
   }
   .shell-block__person {

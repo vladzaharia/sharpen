@@ -4,9 +4,16 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Ban } from "lucide-react";
+import { Ban, Megaphone, UserMinus, UserPlus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
-import { ListRow, move, RowList, SearchField } from "../../../packages/ui/src";
+import {
+  ListRow,
+  move,
+  Plate,
+  RowList,
+  SearchField,
+} from "../../../packages/ui/src";
+import { BLOCKED_PEOPLE, POSITION_NAMES } from "../../../src/copy";
 import type {
   BlockList,
   BlockSource,
@@ -20,12 +27,9 @@ import {
   ConfirmDialog,
   Empty,
   Failure,
-  Modal,
   Pending,
-  Sheet,
   toast,
 } from "../../ui";
-import { useTabletUp } from "../../use-tablet-up";
 import { Styles } from "../styles";
 import styles from "./block.css?url";
 
@@ -33,7 +37,8 @@ const path = "/api/people/blocks";
 type Choice =
   | ({ action: "block" } & BlockSource)
   | { action: "unblock"; id: string; personId?: string };
-type Selection = { choice: Choice; name: string };
+/** `said` is what the toast calls somebody without a name. */
+type Selection = { choice: Choice; name: string; said?: string };
 
 const blocksQuery = (guild: string) =>
   queryOptions({
@@ -113,12 +118,13 @@ function opposite(choice: Choice, list: BlockList): Choice | undefined {
 function tell(
   client: QueryClient,
   guild: string,
-  { choice, name }: Selection,
+  { choice, name, said: other }: Selection,
   list: BlockList,
   onChanged?: () => void,
 ) {
   const back = opposite(choice, list);
-  const said = name.charAt(0).toUpperCase() + name.slice(1);
+  const words = other ?? name;
+  const said = words.charAt(0).toUpperCase() + words.slice(1);
   toast(
     choice.action === "block" ? `${said} is blocked` : `${said} is unblocked`,
     "success",
@@ -253,6 +259,12 @@ export function BlockButton({
   );
 }
 
+/** For the menu, which never asks: what the page read last. */
+export function useBlockedCount(guild: string) {
+  const { data } = useQuery({ ...blocksQuery(guild), enabled: false });
+  return data?.blocked.length || undefined;
+}
+
 /** Asked only when their page already keeps the person out of reach. */
 export function useBlocked(guild: string, person: string, ask: boolean) {
   const { data } = useQuery({ ...blocksQuery(guild), enabled: ask });
@@ -314,21 +326,88 @@ function since(at: number) {
   return `Since ${say("weekday")} ${say("month")} ${say("day")}`;
 }
 
-export function BlockedPeople({
-  guild,
-  onClose,
+/** Somebody the reader may not name is told apart by how they reached the reader. */
+const HIDDEN = {
+  ask: { sign: UserPlus, name: "this sender", said: "Sender" },
+  announcement: { sign: Megaphone, name: "this sender", said: "Sender" },
+  player: { sign: UserMinus, name: "this teammate", said: "Former teammate" },
+} as const;
+
+const MARKS = {
+  captain: { letter: "C", word: "Captain" },
+  alternate: { letter: "A", word: "Alternate" },
+} as const;
+
+type Shown = Pick<BlockList["players"][number], "number" | "mark">;
+
+function Jersey({ number, mark }: Shown) {
+  if (!number && !mark) return <JerseyDisc size={40} />;
+  const own = mark && MARKS[mark];
+  return (
+    <Plate
+      number={number}
+      letter={own?.letter}
+      size={36}
+      label={[number ? `Jersey ${number}` : "No jersey number", own?.word]
+        .filter(Boolean)
+        .join(", ")}
+    />
+  );
+}
+
+function BlockedRow({
+  entry,
+  land,
+  choose,
 }: {
-  guild: string;
-  onClose: () => void;
+  entry: PersonBlock;
+  land: (row: HTMLLIElement | null) => void;
+  choose: (selection: Selection) => void;
 }) {
-  const Layer = useTabletUp() ? Modal : Sheet;
+  const hidden = "hidden" in entry ? HIDDEN[entry.hidden] : undefined;
+  const Sign = hidden?.sign;
+  const called = hidden
+    ? entry.name.charAt(0).toLowerCase() + entry.name.slice(1)
+    : entry.name;
+  return (
+    <ListRow
+      ref={land}
+      data-person={entry.personId}
+      lead={
+        "hidden" in entry ? (
+          Sign && <Sign size={22} aria-hidden />
+        ) : (
+          <Jersey number={entry.number} mark={entry.mark} />
+        )
+      }
+      name={<bdi>{entry.name}</bdi>}
+      meta={since(entry.at)}
+      action={
+        <Button
+          aria-label={`Unblock ${called}`}
+          aria-haspopup="dialog"
+          onClick={() =>
+            choose({
+              name: hidden?.name ?? entry.name,
+              said: hidden?.said,
+              choice: unblock(entry),
+            })
+          }
+        >
+          Unblock
+        </Button>
+      }
+    />
+  );
+}
+
+/** Who is blocked, and whom the reader could block. */
+export function BlockedPeople({ guild }: { guild: string }) {
   const [find, look] = useState("");
   const [selection, choose] = useState<Selection>();
   const landed = useRef<string>(undefined);
+  const root = useRef<HTMLDivElement>(null);
   const { data, isError, error, refetch } = useQuery(blocksQuery(guild));
-  const numbers = useRef(new Map<string, string>());
-  for (const p of data?.players ?? [])
-    numbers.current.set(p.personId, p.number);
   const land = useCallback((row: HTMLLIElement | null) => {
     if (!row || row.dataset.person !== landed.current) return;
     landed.current = undefined;
@@ -338,114 +417,76 @@ export function BlockedPeople({
       { from: { transform: "translateY(-26px)", opacity: 0 }, ms: 420 },
     );
   }, []);
+  if (isError) return <Failure error={error} retry={() => void refetch()} />;
+  if (!data) return <Pending />;
   const words = find.trim().toLowerCase();
-  const players = (data?.players ?? [])
-    .filter(
-      (p) => p.name.toLowerCase().includes(words) || p.number.startsWith(words),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const players = data.players.filter(
+    (p) => p.name.toLowerCase().includes(words) || p.number.startsWith(words),
+  );
   return (
-    <Layer
-      title="Blocked people"
-      sign={<Ban aria-hidden />}
-      fact={data?.blocked.length || undefined}
-      wide
-      onClose={onClose}
-    >
+    <div className="shell-block" ref={root} tabIndex={-1}>
       <Styles href={styles} />
-      {isError ? (
-        <Failure error={error} retry={() => void refetch()} />
-      ) : !data ? (
-        <Pending />
+      {data.blocked.length ? (
+        <RowList label={BLOCKED_PEOPLE} cells={{ lead: true, action: true }}>
+          {data.blocked.map((entry) => (
+            <BlockedRow
+              key={entry.id}
+              entry={entry}
+              land={land}
+              choose={choose}
+            />
+          ))}
+        </RowList>
       ) : (
-        <div className="shell-block">
-          {data.blocked.length ? (
+        <Empty>Nobody blocked</Empty>
+      )}
+      {!!data.players.length && (
+        <section>
+          <h2>Block a player</h2>
+          <SearchField
+            label="Name or number"
+            hideLabel
+            placeholder="Name or number"
+            value={find}
+            onChange={(event) => look(event.currentTarget.value)}
+          />
+          {players.length ? (
             <RowList
-              label="Blocked people"
+              label="Block a player"
               cells={{ lead: true, action: true }}
             >
-              {data.blocked.map((b) => {
-                const number = b.personId && numbers.current.get(b.personId);
-                return (
-                  <ListRow
-                    key={b.id}
-                    ref={land}
-                    data-person={b.personId}
-                    lead={
-                      number ? (
-                        <JerseyDisc number={number} size={40} />
-                      ) : (
-                        <Ban size={22} aria-hidden />
-                      )
-                    }
-                    name={<bdi>{b.name}</bdi>}
-                    meta={since(b.at)}
-                    action={
-                      <Button
-                        aria-label={`Unblock ${b.name}`}
-                        aria-haspopup="dialog"
-                        onClick={() =>
-                          choose({ name: b.name, choice: unblock(b) })
-                        }
-                      >
-                        Unblock
-                      </Button>
-                    }
-                  />
-                );
-              })}
+              {players.map((p) => (
+                <ListRow
+                  key={p.personId}
+                  lead={<Jersey number={p.number} mark={p.mark} />}
+                  name={<bdi>{p.name}</bdi>}
+                  meta={p.position && POSITION_NAMES[p.position]}
+                  action={
+                    <Button
+                      aria-label={`Block ${p.name}`}
+                      aria-haspopup="dialog"
+                      onClick={() =>
+                        choose({
+                          name: p.name,
+                          choice: {
+                            action: "block",
+                            source: "player",
+                            team: p.team,
+                            person: p.personId,
+                          },
+                        })
+                      }
+                    >
+                      Block
+                    </Button>
+                  }
+                />
+              ))}
             </RowList>
           ) : (
-            <Empty>Nobody blocked</Empty>
+            <Empty>Nobody by that name</Empty>
           )}
-          {!!data.players.length && (
-            <section>
-              <h2>Block a player</h2>
-              <SearchField
-                label="Name or number"
-                hideLabel
-                placeholder="Name or number"
-                value={find}
-                onChange={(event) => look(event.currentTarget.value)}
-              />
-              {players.length ? (
-                <RowList
-                  label="Block a player"
-                  cells={{ lead: true, action: true }}
-                >
-                  {players.map((p) => (
-                    <ListRow
-                      key={p.personId}
-                      lead={<JerseyDisc number={p.number} size={40} />}
-                      name={<bdi>{p.name}</bdi>}
-                      action={
-                        <Button
-                          aria-label={`Block ${p.name}`}
-                          aria-haspopup="dialog"
-                          onClick={() =>
-                            choose({
-                              name: p.name,
-                              choice: {
-                                action: "block",
-                                source: "player",
-                                team: p.team,
-                                person: p.personId,
-                              },
-                            })
-                          }
-                        >
-                          Block
-                        </Button>
-                      }
-                    />
-                  ))}
-                </RowList>
-              ) : (
-                <Empty>Nobody by that name</Empty>
-              )}
-            </section>
-          )}
-        </div>
+        </section>
       )}
       {selection && (
         <Confirm
@@ -458,29 +499,14 @@ export function BlockedPeople({
               landed.current = choice.person;
             look("");
             choose(undefined);
+            // The row that was pressed has gone, and the focus with it.
+            requestAnimationFrame(() => {
+              if (document.activeElement?.matches("body"))
+                root.current?.focus({ preventScroll: true });
+            });
           }}
         />
       )}
-    </Layer>
-  );
-}
-
-export function BlockedPeopleRow({ guild }: { guild: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <ListRow
-        name="Blocked people"
-        lead={<Ban size={21} aria-hidden />}
-        open={
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={() => setOpen(true)}
-          />
-        }
-      />
-      {open && <BlockedPeople guild={guild} onClose={() => setOpen(false)} />}
-    </>
+    </div>
   );
 }

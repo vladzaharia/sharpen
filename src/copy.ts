@@ -334,6 +334,7 @@ export const NO_THREAD = "No thread";
 export const CANT_ADD = "Can't add";
 /** The last post in a Captains thread that moved. */
 export const CA_MOVED = "Alerts moved";
+export const BLOCKED_PEOPLE = "Blocked people";
 export const OPEN_THREAD = "Open thread";
 export const POSITION_NAMES = {
   C: "Center",
