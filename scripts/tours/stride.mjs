@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appSwitch } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import {
   guildId,
@@ -80,7 +81,7 @@ export async function stride({
     await page.reload();
     await setTextScale(page, scale);
     await target(page, "player-settings-link").waitFor();
-    await page.locator(".app-switcher .app-wordmark").click();
+    await appSwitch(page).click();
     await button(page, "Tours").waitFor();
     await shot("entry");
     await button(page, "Tours").click();
@@ -159,8 +160,9 @@ export async function stride({
       assert.equal(new URL(page.url()).pathname, "/apps/player/profile");
       await page.keyboard.press("Escape");
       await coach(page).waitFor({ state: "detached" });
-      await page.waitForFunction(() =>
-        document.activeElement?.matches(".app-switcher .app-wordmark"),
+      await page.waitForFunction(
+        (node) => document.activeElement === node,
+        await appSwitch(page).elementHandle(),
       );
       assert.equal(state.progress.strideMessages.status, "done");
       state.refuse = true;
@@ -176,7 +178,7 @@ export async function stride({
         (response) =>
           response.url().includes("/api/tours") && response.status() === 403,
       );
-      await page.locator(".app-switcher .app-wordmark").click();
+      await appSwitch(page).click();
       await page.getByRole("dialog", { name: "Switch apps" }).waitFor();
       await again;
       assert.equal(await button(page, "Tours").count(), 0);

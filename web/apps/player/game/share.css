@@ -1,5 +1,5 @@
 @layer screens {
-  .stride-card {
+  .stride-share__pick .stride-card {
     display: block;
     width: 100%;
     height: auto;
@@ -63,7 +63,7 @@
     display: block;
     width: 100%;
     aspect-ratio: 9 / 16;
-    background: #20272b;
+    background: var(--paint);
     opacity: 0.6;
     transition: opacity 180ms;
   }

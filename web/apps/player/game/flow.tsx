@@ -1,8 +1,10 @@
 import { RotateCcw } from "lucide-react";
 import { type CSSProperties, type ReactNode, type Ref, useState } from "react";
 import { Crest, IconButton, Plate, Sweater } from "../../../../packages/ui/src";
+import { ICE } from "../../../../packages/ui/src/ice";
 import { Styles } from "../../../shell/styles";
 import { opponentTeam } from "../shared";
+import { ICE as FACE, LEAD } from "./card-parts";
 import styles from "./flow.css?url";
 import { assistWords, type GoalStep, periodWords } from "./goals";
 import { leadOf } from "./lead";
@@ -65,6 +67,7 @@ export function Flow({
           <p
             aria-live={playing ? "off" : "polite"}
             data-mine={told?.ours?.mine || undefined}
+            data-paint="steel"
           >
             {told && (
               <>
@@ -91,7 +94,9 @@ export function Flow({
             )}
           </p>
         )}
-        <div className="stride-flow__do">{children}</div>
+        <div className="stride-flow__do" data-paint="steel">
+          {children}
+        </div>
       </div>
     </>
   );
@@ -122,6 +127,11 @@ function Sheet({
       data-playing={shown !== null || undefined}
       style={
         {
+          "--ice-face": FACE,
+          "--ice-ink": ICE.ink,
+          "--ice-lead": LEAD,
+          "--rink-blue": ICE.blue,
+          "--rink-red": ICE.red,
           "--steps": height,
           "--below-line": under,
           "--fit": fit,

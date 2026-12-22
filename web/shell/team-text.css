@@ -1,5 +1,5 @@
-@layer screens {
-  .terms-link {
+@layer shell {
+  .shell-team-text__terms {
     display: inline-flex;
     align-items: center;
     justify-self: start;

@@ -248,7 +248,20 @@ function Everybody({ played }: { played: Played }) {
     <Plate number={numeral || null} me={mine} />
   );
   const isMe = (id?: string | null) => !!id && id === me?.personId;
-  if (!skaters.length && !goalies.length) return null;
+  // A score entered without the sheet still names its MVP.
+  if (!skaters.length && !goalies.length)
+    return result?.mvp ? (
+      <section className="stride-game-after__played">
+        <ul className="stride-game-after__goalies" aria-label="Most valuable">
+          <li>
+            {plate(result.mvpNumeral, isMe(result.mvpPersonId))}
+            <span>
+              {person({ name: result.mvp, personId: result.mvpPersonId })}
+            </span>
+          </li>
+        </ul>
+      </section>
+    ) : null;
   return (
     <section className="stride-game-after__played">
       {goalies.length > 0 && (

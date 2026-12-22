@@ -208,6 +208,7 @@ export function payload(name, now) {
         numeral,
         position,
         mine,
+        ...(mine && { slot: "L2W1" }),
       });
       return base(g, "week", {
         whoIsIn: who({
@@ -520,6 +521,16 @@ export function payload(name, now) {
           mvpNumeral: "9",
         },
       });
+      // The viewer's own night, as the server sends it (Kim Lee, p1).
+      g.myLine = {
+        goalie: false,
+        saves: 0,
+        goalsAgainst: 0,
+        goals: 1,
+        assists: 2,
+        points: 3,
+        pim: 2,
+      };
       return base(g, "final", {
         hero: { ...hero("final", g), counts: null },
         sharpening: null,
@@ -1126,13 +1137,20 @@ async function assertWrites(browser, origin, output) {
     await unaware.context.close();
   }
 
+  // The person is in, so pressing In sends nothing: Maybe is asked about, then refused.
   state.refuse = "fail";
-  await press("In");
+  await press("Maybe");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Maybe", exact: true })
+    .click();
   await page.getByText("Couldn’t save that.").first().waitFor();
+  await closed(page);
   assert.equal(
-    await answers(page).getByRole("button", { name: "In" }).isDisabled(),
+    await answers(page).getByRole("button", { name: "Maybe" }).isDisabled(),
     false,
   );
+  await assertChosen(page, "In", "in");
   await clearToasts(page);
 
   // Note through the modal.
@@ -1277,10 +1295,8 @@ async function assertOthers(browser, origin) {
   // A cancelled game: struck time, no countdown, no replies, lineup or part of mine.
   const off = await visit("cancelled");
   await off.main.getByText("Cancelled. No ice that night.").waitFor();
-  await off.main
-    .getByRole("img", { name: /, not played$/ })
-    .first()
-    .waitFor();
+  // The struck time says so after its numbers.
+  await off.main.getByText(", not played", { exact: true }).first().waitFor();
   assert.equal(
     await off.page.getByRole("heading", { name: /in \d+ h/ }).count(),
     0,
@@ -1360,7 +1376,9 @@ async function assertOthers(browser, origin) {
   fin.state.game = "scoreOnly";
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("img", { name: /Blue Team 5, Ice Hogs 3/ }).waitFor();
-  assert.match(await main.textContent(), /Sam Ortiz|MVP/);
+  const best = main.getByRole("list", { name: "Most valuable" });
+  await best.getByText("Sam Ortiz").waitFor();
+  assert.ok(await best.getByRole("img", { name: "MVP" }).isVisible());
   assert.equal(await stats.count(), 0);
   assert.equal(await goals.count(), 0);
   await fin.context.close();
@@ -1375,7 +1393,6 @@ async function assertOthers(browser, origin) {
     await lines.locator("[aria-current]").textContent(),
     /19Kim Lee/,
   );
-  assert.ok(await lineup.page.getByText("Iceplex Rink 2").first().isVisible());
   assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
   // My place is said on the page itself, with the lineup shut.
   await lineup.page.goto(url(origin));
@@ -1383,6 +1400,8 @@ async function assertOthers(browser, origin) {
     .getByText(/Line 2, left wing/)
     .first()
     .waitFor();
+  await lineup.page.getByText("Iceplex Rink 2").first().waitFor();
+  assert.equal(await lineup.page.getByText("<:rink:").count(), 0);
   await lineup.context.close();
 }
 
