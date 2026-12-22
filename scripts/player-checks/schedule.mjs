@@ -580,7 +580,7 @@ async function publicIce(browser, origin, output) {
   });
   await visit("&mode=all&view=agenda");
   const venue = "Angel of the Winds Arena";
-  const guide = page.locator(".rg-browser");
+  const guide = page.locator(".rinks-guide");
   // Two lines can share a name and differ by their time, which the open
   // line no longer says. So hold the press itself, not its name.
   const open = async (name) => {
@@ -657,31 +657,26 @@ async function publicIce(browser, origin, output) {
   );
   const renton = () => rinkLink(opened(page), "Sno-King Renton", "Small Ice");
   await pinned(renton(), "r2");
-  await guide
-    .locator('.rg-map-pin[data-place="r2"][aria-pressed="true"]')
-    .waitFor();
   assert.equal(new URL(page.url()).pathname, "/apps/player/schedule");
   assert.equal(query(page).get("venue"), "renton");
   assert.equal(query(page).get("pad"), "2");
   await page.waitForFunction(() => {
-    const dialog = document.querySelector(".rg-browser");
-    const pin = dialog?.querySelector(".rg-map-pin[data-sheet]");
+    const pin = document.querySelector(".rinks-guide [data-pin=r2][data-lit]");
     if (!pin) return false;
-    const bounds = pin.getBoundingClientRect();
-    const view = dialog.getBoundingClientRect();
-    return bounds.top >= view.top && bounds.bottom <= view.bottom;
+    const { top, bottom } = pin.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
   });
-  await guide.locator('.rg-map-pin[data-place="r1"]').click();
-  await guide
-    .locator('.rg-map-pin[data-place="r1"][aria-pressed="true"]')
-    .waitFor();
+  const plan = guide.locator(".rinks-plan__view:not([data-old])");
+  const picked = plan.locator('[data-pin="r1"][aria-pressed="true"]');
+  await plan.locator('[data-pin="r1"]').click();
+  await picked.waitFor();
   await button(guide, "Getting here").click();
-  await guide.locator(".rg-route").waitFor();
+  const drive = guide.getByRole("radio", { name: "Drive", checked: true });
+  await drive.waitFor();
   assert.equal(query(page).get("venuePage"), "arrival");
   await guide.getByRole("radio", { name: "Transit" }).check();
   await button(guide, "Directions").click();
   const directions = page.getByRole("dialog", { name: "Directions" });
-  await directions.getByRole("radio", { name: "Transit" }).check();
   assert.match(
     await directions
       .getByRole("link", { name: "Google Maps" })
@@ -690,8 +685,14 @@ async function publicIce(browser, origin, output) {
   );
   await page.keyboard.press("Escape");
   await directions.waitFor({ state: "hidden" });
+  // Closing Directions took its own step back. Each way of coming has one too,
+  // and under them the plan still stands on what the reader picked.
   await page.goBack();
-  await guide.locator(standing("r2")).waitFor();
+  await drive.waitFor();
+  assert.equal(query(page).get("venuePage"), "arrival");
+  await page.goBack();
+  await picked.waitFor();
+  assert.equal(query(page).has("venuePage"), false);
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 
@@ -722,13 +723,13 @@ async function publicIce(browser, origin, output) {
   await none(more, /Check the screens/);
   await shutDetails();
   await shot(page, output, "goalies-full");
-  await pinned(rinkLink(body, venue, "Rink 2"), "r2");
+  await pinned(rinkLink(body, "Iceplex", "Rink 2"), "r2");
   await closeGuide();
 
   await open(/^Drop-In.*3:00PM/);
-  for (const choice of ["Skater", "Goalie"])
-    assert.ok(await role(choice).isDisabled());
+  // Full: the pick can be taken back, but not turned into another.
   assert.ok(await button(opened(page), "Remove pick").isEnabled());
+  assert.equal(await answers(opened(page)).count(), 0);
   await end();
 }
 
