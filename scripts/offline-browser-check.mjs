@@ -4,6 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import { chromium, webkit } from "playwright";
 import { bundleWorker } from "./offline-worker.mjs";
+import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
+import { payload } from "./player-checks/game.mjs";
+import { kept, keptReads } from "./player-checks/offline.mjs";
 
 // The offline workers in a real browser, against one build of the app served by `vite preview`.
 // A small proxy stands between them, so the check can hold an answer, take the network away and serve a changed or retiring worker without building again. API answers are stubbed there: a signed-out app would otherwise leave for the sign-in host.
@@ -49,6 +52,8 @@ const net = {
   down: false,
   held: null,
   minimum: null,
+  /** Answers the API for a signed-in person. */
+  api: null,
   overrides: new Map(),
   asked: [],
 };
@@ -67,6 +72,15 @@ function proxy(upstream) {
         "Cache-Control": "no-store",
       });
       return response.end(override.body);
+    }
+    if (path.startsWith("/api/") && net.api) {
+      const { status = 200, headers, json } = await net.api(request);
+      response.writeHead(status, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+        ...headers,
+      });
+      return response.end(JSON.stringify(json));
     }
     if (path.startsWith("/api/")) {
       response.writeHead(503, {
@@ -332,6 +346,197 @@ async function minimumBuild(browser) {
   await context.close();
 }
 
+/** The player fixture's answers without a page: a page with a worker does not pass its requests to Playwright. */
+async function playerApi(rename = (text) => text) {
+  const now = Math.floor(Date.now() / 1000);
+  const handlers = [];
+  await mockPlayer(
+    { route: async (pattern, handler) => handlers.push([pattern, handler]) },
+    "",
+    { now },
+  );
+  const [, answer] = handlers.find(([pattern]) => pattern === "/api/**");
+  const own = {
+    "/api/session": { json: { csrf: "csrf" } },
+    "/api/logout": {
+      headers: { "Set-Cookie": "sharpen_marker=; Path=/; Max-Age=0" },
+      json: { signedOut: true },
+    },
+    "/api/player/games/g1": {
+      json: { csrf: "csrf", guildId, ...payload("upcoming", now) },
+    },
+  };
+  return async ({ url, method }) => {
+    const { href, pathname } = new URL(url, "http://x");
+    const reply =
+      own[pathname] ??
+      (await new Promise((fulfill, reject) => {
+        const request = () => ({
+          url: () => href,
+          method: () => method,
+          postDataJSON: () => ({}),
+        });
+        answer({ request, fulfill }).catch(reject);
+      }));
+    return { ...reply, json: JSON.parse(rename(JSON.stringify(reply.json))) };
+  };
+}
+
+/** A change that waits, as Rally stores it. */
+const queueChange = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("sharpen-queue", 2);
+        request.onupgradeneeded = () => {
+          const store = request.result.createObjectStore("ops", {
+            autoIncrement: true,
+          });
+          store.createIndex("name", "name");
+          store.createIndex("opId", "opId", { unique: true });
+        };
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const change = db.transaction("ops", "readwrite");
+          change.objectStore("ops").add({
+            name: "sharpen-queue:gameday:server:person",
+            opId: crypto.randomUUID(),
+            at: Date.now(),
+            payload: { waits: "Ice Hogs" },
+          });
+          change.oncomplete = () => resolve(db.close());
+        };
+      }),
+  );
+
+/** The page, its worker, the saved answers and the queue together, for one person and then the next. */
+async function people(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+  });
+  const signIn = (letter) =>
+    context.addCookies([
+      {
+        name: "sharpen_marker",
+        value: letter.repeat(22),
+        url: at("stride"),
+      },
+    ]);
+  // Notes every text of the first person that a page draws, however briefly.
+  await context.addInitScript(() => {
+    window.drawn = false;
+    new MutationObserver(() => {
+      window.drawn ||= /Ice Hogs|Blue Team/.test(
+        document.body?.textContent ?? "",
+      );
+    }).observe(document, { childList: true, subtree: true });
+  });
+  // The phone app's side of the page: what it is told, and how many caches were left by then.
+  const told = [];
+  await context.exposeFunction("phoneApp", (message) =>
+    told.push(JSON.parse(message)),
+  );
+  await context.addInitScript(() => {
+    window.sharpenDevice = {
+      async postMessage(message) {
+        const { id, action, signedOut, otherPerson } = JSON.parse(message);
+        const left = (await caches.keys()).length;
+        await window.phoneApp(
+          JSON.stringify({ action, signedOut, otherPerson, left }),
+        );
+        this.onmessage({ data: JSON.stringify({ v: 1, id, ok: true }) });
+      },
+    };
+  });
+  const game = at("stride", `/apps/player/games/g1?guild=${guildId}`);
+  const home = at("stride", `/?guild=${guildId}`);
+  net.overrides.set("/blank", { type: "text/html", body: "<!doctype html>" });
+
+  async function reads() {
+    const page = await visit(context, home);
+    await page.getByText("Ice Hogs").first().waitFor();
+    await page.goto(game);
+    await page.getByText("Ice Hogs").first().waitFor();
+    const limit = Date.now() + 30_000;
+    for (;;) {
+      const saved = await keptReads(page);
+      if (["self", "home", "g1", "me"].every((read) => saved.includes(read)))
+        break;
+      assert.ok(Date.now() < limit, `only ${saved} is kept`);
+      await page.waitForTimeout(100);
+    }
+    await queueChange(page);
+    return page;
+  }
+  /** Nothing of the first person, and no worker of theirs, on a page that starts nothing itself. */
+  async function nothingLeft() {
+    const page = await context.newPage();
+    await page.goto(at("stride", "/blank"));
+    await until(
+      page,
+      async () => !(await navigator.serviceWorker.getRegistrations()).length,
+    );
+    assert.deepEqual(await cacheNames(page), []);
+    assert.deepEqual(await kept(page), { answers: [], holder: null });
+    await page.close();
+  }
+
+  await signIn("a");
+  net.api = await playerApi();
+  await (await reads()).close();
+  net.down = true;
+  for (const url of [game, home]) {
+    const page = await context.newPage();
+    const response = await page.goto(url);
+    assert.equal(response.fromServiceWorker(), true, "the page is saved");
+    await page.getByText("Ice Hogs").first().waitFor();
+    await page.locator(".header-team").waitFor();
+    assert.equal(await page.evaluate(() => window.drawn), true);
+    await page.close();
+  }
+  net.down = false;
+  assert.deepEqual(told, [], "a start without a network clears nothing");
+
+  const leaving = await context.newPage();
+  await leaving.goto(at("stride", `/apps/player/settings?guild=${guildId}`));
+  await leaving.getByRole("button", { name: "Sign out", exact: true }).click();
+  await leaving.waitForURL(at("auth", "/**"));
+  await leaving.close();
+  await nothingLeft();
+  assert.deepEqual(told.splice(0), [
+    { action: "clear", signedOut: true, left: 0 },
+  ]);
+
+  await signIn("a");
+  await (await reads()).close();
+  await signIn("b");
+  // Without a network nobody can say who this is, so nothing is shown.
+  net.down = true;
+  const early = await context.newPage();
+  await early.goto(home);
+  await early.getByRole("button", { name: "Retry" }).waitFor();
+  assert.equal(await early.evaluate(() => window.drawn), false);
+  await early.close();
+  assert.deepEqual(told, [], "nobody else is confirmed yet");
+  net.down = false;
+  net.api = await playerApi((text) =>
+    text
+      .replaceAll("Ice Hogs", "Otters")
+      .replaceAll("Blue Team", "Red Team")
+      .replaceAll("200000000000000001", "200000000000000002"),
+  );
+  const next = await context.newPage();
+  await next.goto(home);
+  await next.getByText("Otters").first().waitFor();
+  assert.equal(await next.evaluate(() => window.drawn), false);
+  assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
+  assert.deepEqual(told, [{ action: "clear", otherPerson: true, left: 0 }]);
+  net.api = null;
+  net.overrides.clear();
+  await context.close();
+}
+
 /** Registration waits for an idle moment after load; this waits for a later one. */
 async function settled(page) {
   await page.waitForLoadState("networkidle");
@@ -385,6 +590,7 @@ try {
       updates,
       minimumBuild,
       withoutWorkers,
+      people,
     ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);

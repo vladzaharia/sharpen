@@ -9,7 +9,7 @@ import {
 import { payload } from "./game.mjs";
 
 /** Everything the page keeps: the saved answers, the changes that wait, and the note of the person. */
-const kept = (page) =>
+export const kept = (page) =>
   page.evaluate(async () => {
     const all = (request) =>
       new Promise((resolve, reject) => {
@@ -27,7 +27,7 @@ const kept = (page) =>
     }
     return { answers, holder: localStorage.getItem("sharpen-holder") };
   });
-const keptReads = async (page) =>
+export const keptReads = async (page) =>
   (await kept(page)).answers.map(({ key }) => JSON.parse(key).at(-1));
 
 async function until(run, message) {
@@ -61,9 +61,12 @@ export default async function offline({ browser, origin, output }) {
   await versus.waitFor();
   await until(async () => {
     const reads = await keptReads(page);
-    return ["self", "home", "g1"].every((read) => reads.includes(read));
-  }, "The person, their week and the game are kept");
-  assert.doesNotMatch(JSON.stringify(await kept(page)), /csrf/);
+    return ["self", "home", "g1", "me"].every((read) => reads.includes(read));
+  }, "The person, their week, the game and the header are kept");
+  assert.doesNotMatch(
+    JSON.stringify(await kept(page)),
+    /csrf|"phone|reliability|discipline/,
+  );
 
   // A page that is open keeps its content through a failed refresh.
   await context.setOffline(true);
@@ -78,6 +81,7 @@ export default async function offline({ browser, origin, output }) {
   for (const path of ["", "/games/g1"]) {
     await page.goto(playerUrl(origin, path));
     await versus.waitFor();
+    await page.locator(".header-team").waitFor();
     assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
   }
   await page.screenshot({ path: `${output}/player-offline-game.png` });
