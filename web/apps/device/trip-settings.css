@@ -344,4 +344,10 @@
     opacity: 0;
     scale: 0.92;
   }
+
+  /* A short action stays on one line beside a long status. */
+  .device-trip-settings button[aria-label="Choose calendars"] {
+    white-space: nowrap;
+    flex: none;
+  }
 }
