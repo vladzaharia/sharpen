@@ -24,6 +24,7 @@ export function ChangeEvent(props: EventFormProps) {
   return (
     <EntrySheet
       title="Change"
+      unsaved={form.dirty}
       form={id}
       action="Save"
       refusal={form.refusal}

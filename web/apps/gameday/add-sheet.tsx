@@ -102,7 +102,8 @@ export function AddSheet({
 } & Pick<EventFormProps, "zone" | "today" | "day" | "save" | "onClose">) {
   const id = useId();
   const online = useOnline();
-  const [kind, setKind] = useState<Kind>(online ? "game" : "event");
+  const [first] = useState<Kind>(online ? "game" : "event");
+  const [kind, setKind] = useState(first);
   const event = useEventForm({ guild, zone, today, day, save, onClose });
   const { fields } = event;
   const { list, write } = useAddGame({ guild, stay: true, onSaved, onClose });
@@ -161,6 +162,12 @@ export function AddSheet({
   return (
     <EntrySheet
       title="Add to calendar"
+      unsaved={
+        event.dirty ||
+        kind !== first ||
+        team !== teamId ||
+        Object.values(entry).some(Boolean)
+      }
       form={id}
       action={near ? "Add anyway" : `Add ${kind}`}
       onForce={
