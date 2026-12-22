@@ -2039,4 +2039,16 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
     },
   },
   { name: "team-0067-usage-credits", run: initCredits },
+  {
+    name: "team-0068-warning-dismiss-facts",
+    run(sql) {
+      if (
+        !sql
+          .exec<{ name: string }>("PRAGMA table_info(discipline_events)")
+          .toArray()
+          .some((column) => column.name === "dismiss_facts")
+      )
+        sql.exec("ALTER TABLE discipline_events ADD COLUMN dismiss_facts TEXT");
+    },
+  },
 ];

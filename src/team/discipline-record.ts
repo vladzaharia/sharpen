@@ -26,6 +26,13 @@ export type WarningView = {
   opponent: string;
   localDate: string;
   penalties: PenaltyLine[];
+  version: number;
+};
+
+/** A dismissed warning, with who dismissed it and when, so it can be brought back. */
+export type DismissedWarningView = WarningView & {
+  by: string | null;
+  at: number | null;
 };
 
 export type RecordRow = {
@@ -52,6 +59,9 @@ type EventRow = {
   league_decides: number;
   basis: string;
   warning: string | null;
+  version: number;
+  decided_by: string | null;
+  decided_at: number | null;
   opponent: string;
   starts_at: number;
 };
@@ -64,7 +74,7 @@ export const windowStart = (today: string, months = RECORD_MONTHS) =>
     .toString();
 
 const EVENTS = `SELECT e.id, e.kind, e.person_id, p.name, e.team_id, e.game_id, e.local_date, e.ordinal, e.minimum, e.open_ended,
-  e.league_decides, e.basis, e.warning, g.opponent, g.starts_at
+  e.league_decides, e.basis, e.warning, e.version, e.decided_by, e.decided_at, g.opponent, g.starts_at
   FROM discipline_events e JOIN people p ON p.id = e.person_id JOIN games g ON g.id = e.game_id
   WHERE e.kind <> 'ineligible-forfeit' AND (e.warning IS NULL OR e.warning <> 'withdrawn')`;
 
@@ -99,6 +109,29 @@ function penaltiesOf(sql: Sql, basis: string): PenaltyLine[] {
 }
 
 /**
+ * What a warning says happened: its place in the count and its penalties as the sheet has them. A dismissal holds only
+ * while this is unchanged. Penalty ids are left out, so the league's copy of the same sheet changes nothing.
+ */
+export function warningFacts(sql: Sql, ordinal: number, basis: string) {
+  return JSON.stringify([
+    ordinal,
+    penaltiesOf(sql, basis)
+      .map(({ period, clock, infraction, class: penalty, seconds }) =>
+        JSON.stringify([period, clock, infraction, penalty, seconds]),
+      )
+      .sort(),
+  ]);
+}
+
+/** Lets the alert of a warning that is open again be raised again: a person had ended it. */
+export function reopenWarningAlert(sql: Sql, id: string) {
+  sql.exec(
+    "UPDATE ca_alerts SET detail = json_remove(detail, '$.ended') WHERE kind = 'suspension' AND json_extract(detail, '$.key') = ?",
+    `warn:${id}`,
+  );
+}
+
+/**
  * The people with a record in the window and the open warnings, for the events `shown` lets through. A person has a
  * record row when they have a count or an open warning; suspensions are added by the caller.
  */
@@ -106,7 +139,11 @@ export function teamRecord(
   sql: Sql,
   today: string,
   shown: (event: { person_id: string; team_id: string }) => boolean,
-): { rows: RecordRow[]; warnings: WarningView[] } {
+): {
+  rows: RecordRow[];
+  warnings: WarningView[];
+  dismissed: DismissedWarningView[];
+} {
   const events = sql
     .exec<EventRow>(
       `${EVENTS} AND e.local_date >= ? ORDER BY e.local_date, e.id`,
@@ -116,6 +153,7 @@ export function teamRecord(
     .filter(shown);
   const rows = new Map<string, RecordRow>();
   const warnings: WarningView[] = [];
+  const dismissed: DismissedWarningView[] = [];
   for (const event of events) {
     const row = rows.get(event.person_id) ?? {
       personId: event.person_id,
@@ -127,21 +165,32 @@ export function teamRecord(
     rows.set(event.person_id, row);
     if (event.kind === "three-penalty") row.threePenalty++;
     if (event.kind === "major") row.majors++;
-    if (event.warning !== "open") continue;
-    row.likely = true;
-    warnings.push({
+    if (event.warning !== "open" && event.warning !== "dismissed") continue;
+    const view = {
       id: event.id,
       personId: event.person_id,
       opponent: event.opponent,
       localDate: event.local_date,
       penalties: penaltiesOf(sql, event.basis),
-    });
+      version: event.version,
+    };
+    if (event.warning === "dismissed") {
+      dismissed.push({
+        ...view,
+        by: event.decided_by,
+        at: event.decided_at,
+      });
+      continue;
+    }
+    row.likely = true;
+    warnings.push(view);
   }
   return {
     rows: [...rows.values()].filter(
       (row) => row.likely || row.threePenalty > 0 || row.majors > 0,
     ),
     warnings,
+    dismissed,
   };
 }
 

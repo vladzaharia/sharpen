@@ -1,6 +1,7 @@
 import { Temporal } from "@js-temporal/polyfill";
 import type { Core } from "../core/module";
 import { InputError } from "../errors";
+import { reopenWarningAlert, warningFacts } from "./discipline-record";
 import {
   type DisciplineEvent,
   evaluateDiscipline,
@@ -564,6 +565,7 @@ type EventRow = {
   game_id: string;
   warning: string | null;
   version: number;
+  dismiss_facts: string | null;
 };
 
 /** Whether `today` in the game's zone is later than the game's local date plus 14 days: its warning is no longer good. */
@@ -622,7 +624,7 @@ export function evaluatePerson(
   const stored = new Map(
     sql
       .exec<EventRow>(
-        "SELECT id, ordinal, minimum, open_ended, league_decides, basis, local_date, team_id, game_id, warning, version FROM discipline_events WHERE person_id = ? AND kind <> 'ineligible-forfeit'",
+        "SELECT id, ordinal, minimum, open_ended, league_decides, basis, local_date, team_id, game_id, warning, version, dismiss_facts FROM discipline_events WHERE person_id = ? AND kind <> 'ineligible-forfeit'",
         personId,
       )
       .toArray()
@@ -686,11 +688,17 @@ function upsert(
     return;
   }
   // A withdrawn warning the penalties support again is open again; one no longer requiring review is withdrawn.
+  // A dismissal answers the facts the person saw: other facts for the same event are a new warning.
+  const changed =
+    review &&
+    row.warning === "dismissed" &&
+    row.dismiss_facts !== null &&
+    row.dismiss_facts !== warningFacts(sql, event.ordinal, basis);
   const warning = !review
     ? row.warning === "open"
       ? "withdrawn"
       : row.warning
-    : row.warning === null || row.warning === "withdrawn"
+    : row.warning === null || row.warning === "withdrawn" || changed
       ? fresh
       : row.warning === "open" && old
         ? "expired"
@@ -706,6 +714,13 @@ function upsert(
     row.game_id === event.gameId &&
     row.warning === warning;
   if (same) return;
+  if (changed) {
+    sql.exec(
+      "UPDATE discipline_events SET dismiss_reason = NULL, dismiss_facts = NULL, decided_by = NULL, decided_at = NULL WHERE id = ?",
+      event.id,
+    );
+    reopenWarningAlert(sql, event.id);
+  }
   sql.exec(
     `UPDATE discipline_events SET ordinal = ?, minimum = ?, open_ended = ?, league_decides = ?, basis = ?, local_date = ?, team_id = ?, game_id = ?,
        warning = ?, opened_at = CASE WHEN ? = 'open' AND warning IS NOT 'open' THEN ? ELSE opened_at END, version = version + 1 WHERE id = ?`,
@@ -726,13 +741,14 @@ function upsert(
 
 /**
  * An open warning is closed by a suspension of the person (the league's or an entered one) dated from the game to 14 days
- * after it. A suspension belongs to the most recent game on or before its date, and closes every open warning of that game.
+ * after it. A suspension belongs to the most recent game on or before its date, and closes every open or dismissed warning
+ * of that game: the ruling stands whatever was dismissed.
  */
 export function settleWarnings(sql: Sql, personId: string) {
   const open = new Map<string, { date: string; ids: string[] }>();
   for (const event of sql
     .exec<{ id: string; game_id: string; local_date: string }>(
-      "SELECT id, game_id, local_date FROM discipline_events WHERE person_id = ? AND warning = 'open' ORDER BY local_date, id",
+      "SELECT id, game_id, local_date FROM discipline_events WHERE person_id = ? AND warning IN ('open','dismissed') ORDER BY local_date, id",
       personId,
     )
     .toArray()) {
