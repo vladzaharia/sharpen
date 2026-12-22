@@ -1063,6 +1063,8 @@ async function check(size, options, run) {
   const t = await open(size, undefined, contextOptions);
   try {
     const traffic = await mockHone(t, origin, options);
+    // The mock lists one team; a scenario may add to it.
+    options.setup?.(t.server);
     await enter(t, options);
     assert.deepEqual(traffic.replays, [], "The hub must not prefetch replays");
     await run(t, traffic, options);
@@ -1116,6 +1118,46 @@ async function practiceDraft(t, traffic) {
   await discard.waitFor({ state: "detached" });
   assert.deepEqual(traffic.writes, []);
 }
+
+/** A team pressed over an unsaved plan, then refused, is not left marked.
+ * @param {Harness} t */
+async function draftKeepsTeam(t) {
+  const { page } = t;
+  await visitHone(page, "OnIce practice");
+  await button(page, "Group plan").click();
+  await page
+    .getByRole("spinbutton", { name: "Minutes", exact: true })
+    .fill("42");
+  const before = page.url();
+  const account = await openAccount(page);
+  const team = account.getByRole("group", { name: "Team", exact: true });
+  const other = team.getByRole("button", { name: /Other Team/ });
+  await other.click();
+  const discard = page.getByRole("dialog", {
+    name: "Discard unsaved changes?",
+  });
+  await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discard.waitFor({ state: "detached" });
+  assert.equal(page.url(), before);
+  assert.equal(await other.getAttribute("aria-pressed"), "false");
+  assert.equal(await team.getByRole("button", { pressed: true }).count(), 1);
+}
+
+const checkDraftTeam = () =>
+  check(
+    sizes[0],
+    {
+      tier: "plus",
+      staff: true,
+      setup: (s) => {
+        s.teams = [
+          ...s.teams,
+          { id: "t-other", name: "Other Team", logo: null },
+        ];
+      },
+    },
+    draftKeepsTeam,
+  );
 
 /** @param {Harness} t @param {Traffic} traffic @param {Scenario} options */
 async function trainingLinks(t, traffic, options) {
@@ -1845,6 +1887,7 @@ async function checkScrimmages(size) {
 
 async function runChecks() {
   if (process.argv.includes("--training")) return checkTraining();
+  if (process.argv.includes("--draft")) return checkDraftTeam();
   if (process.argv.includes("--goalie") || process.argv.length === 2) {
     for (const size of sizes) {
       await check(
@@ -2005,6 +2048,7 @@ async function checkTraining() {
   await check(sizes[0], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[2], { tier: "plus" }, checkWorkout(capture));
   await check(sizes[0], { tier: "plus" }, practiceDraft);
+  await checkDraftTeam();
   await check(sizes[0], { tier: "plus" }, checkPlan(capture));
   await check(sizes[2], { tier: "plus" }, checkPlan(capture));
   await check(sizes[0], { staff: true }, savedSession);

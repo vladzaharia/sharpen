@@ -43,7 +43,10 @@ export function TeamStripes({
   choices,
   next,
   onChoose,
-}: Omit<TeamPicker, "select"> & { onChoose: (id: string) => void }) {
+}: Omit<TeamPicker, "select"> & {
+  /** True where the switch waits for the press to be seen. */
+  onChoose: (id: string) => unknown;
+}) {
   const [typed, type] = useState("");
   const [pressed, press] = useState<string>();
   const found = findTeams(choices, typed);
@@ -73,8 +76,8 @@ export function TeamStripes({
               on={team.id === on}
               onPress={() => {
                 if (team.id !== current?.id) feel("light");
-                press(team.id);
-                onChoose(team.id);
+                // A switch made at once can be refused: then only `current` marks.
+                press(onChoose(team.id) === true ? team.id : undefined);
               }}
             />
           ))}

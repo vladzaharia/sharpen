@@ -239,10 +239,12 @@ function Panel({
                   {...teams}
                   onChoose={(id) => {
                     if (id === teams.current?.id) return back();
+                    // The press stands, also when the card has moved on.
                     setTimeout(() => {
                       teams.select(id, () => {});
-                      show(undefined);
+                      show((at) => (at === "team" ? undefined : at));
                     }, SEEN);
+                    return true;
                   }}
                 />
               </Tray>
