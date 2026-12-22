@@ -163,7 +163,14 @@ function page(event: Fetching, key: string) {
 
 /** Saved first; an answer is kept only in the cache named, under the same limits as at install. */
 async function savedFirst(request: Request, name: string | null) {
-  const saved = await caches.match(request.url, ANY_VARIANT);
+  // An earlier version kept for an open page may hold the same unhashed name.
+  const saved =
+    (name &&
+      (await caches.match(request.url, {
+        ...ANY_VARIANT,
+        cacheName: name,
+      }))) ||
+    (await caches.match(request.url, ANY_VARIANT));
   if (saved) return saved;
   const response = await fetch(request);
   if (name && storable(response, "file"))
