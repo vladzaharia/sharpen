@@ -1,3 +1,4 @@
+import { Temporal } from "@js-temporal/polyfill";
 import { scheduleRange } from "../core/calendar-range";
 import { answersFor, goaliesIn, shownAnswers } from "./availability";
 import { teamMemberIds } from "./card";
@@ -83,6 +84,8 @@ export type GameStanding = {
   nudge: { count: number; people: PersonRef[] };
   /** How many duties the team has on for this game, so Home reserves their panel before it is read. */
   duties: number;
+  /** Those of them nobody holds. */
+  openDuties: number;
 };
 
 /** The few facts of a game Home draws a row from. */
@@ -129,6 +132,8 @@ export type GamedayHome = {
   attention: ReturnType<typeof teamAlertViews>;
   /** The team has a league source, so Sync now has something to ask. */
   leagueLinked: boolean;
+  /** Games of this Monday-to-Sunday week that are not called off, played ones included. */
+  weekGames: number;
 };
 
 type GameRow = Record<string, SqlStorageValue> &
@@ -237,9 +242,11 @@ function standing(
   context: StandingContext,
 ): GameStanding {
   const reach = context.reach.get(gameId) ?? [];
+  const duties = gameDuties(sql, gameId);
   return {
     ...standingFacts(sql, gameId, context),
-    duties: gameDuties(sql, gameId).length,
+    duties: duties.length,
+    openDuties: duties.filter((duty) => !duty.personId).length,
     nudge: {
       count: reach.length,
       people: reach
@@ -614,10 +621,24 @@ export function gamedayHome(
     now,
     !!caller.rank(id),
   );
+  const today = Temporal.PlainDate.from(dayOf(now, zone));
+  const monday = today.subtract({ days: today.dayOfWeek - 1 });
+  const sunday = monday.add({ days: 6 }).toString();
+  const weekGames = sql
+    .exec<{ starts_at: number }>(
+      `SELECT g.starts_at FROM games g WHERE g.team_id = ? AND g.archived_at IS NULL AND ${live} AND g.starts_at > ? AND g.starts_at < ?`,
+      id,
+      now - 8 * 86400,
+      now + 8 * 86400,
+    )
+    .toArray()
+    .map((row) => dayOf(row.starts_at, zone))
+    .filter((day) => day >= monday.toString() && day <= sunday).length;
   return {
     now,
+    weekGames,
     leagueLinked: leagueLinked(sql, id),
-    date: dayOf(now, zone),
+    date: today.toString(),
     team: {
       ...teamRef(sql, id, caller),
       minDressed: gameSettings(sql, id).min_dressed,

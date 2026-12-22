@@ -1,5 +1,7 @@
 import { KEEP_OURS, USE_LEAGUE } from "../copy";
 import type { Core } from "../core/module";
+import { shownAnswers } from "./availability";
+import { teamMemberIds } from "./card";
 import {
   captainForTeam,
   type GamedayCaller,
@@ -331,7 +333,7 @@ function result(
   } satisfies OpResult;
 }
 
-/** Messages the players who have not answered, as Discord's Send Nudge does; a player is nudged once per start time, whoever sends it. */
+/** Messages the players who have not answered, or the one named by `personId`, as Discord's Send Nudge does; a player is nudged once per start time, whoever sends it. */
 function nudge(
   caller: GameCaller,
   now: number,
@@ -351,9 +353,25 @@ function nudge(
       caller.discordId,
     )
     .toArray()[0]?.person_id;
+  const only = payload.personId;
+  if (only !== undefined) {
+    const no = (message: string) =>
+      new GamedayRefusal(message, "bad-input", "personId");
+    if (
+      typeof only !== "string" ||
+      !teamMemberIds(sql, game.team_id).includes(only)
+    )
+      throw no("That player is not on this team.");
+    if (only === self) throw no("You cannot nudge yourself.");
+    const answer = shownAnswers(sql, game.id).find(
+      (row) => row.person_id === only,
+    )?.status;
+    if (answer === "in" || answer === "out")
+      throw no("That player has already answered.");
+  }
   // The sender is never one of the people nudged.
   const targets = nudgeReach(sql, game.id, now, caller.discordId).filter(
-    (id) => id !== self,
+    (id) => id !== self && (only === undefined || id === only),
   );
   const result = targets.length
     ? queueNudge(caller.core, game.id, self ?? caller.discordId, targets, now)

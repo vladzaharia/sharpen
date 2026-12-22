@@ -30,7 +30,7 @@ import { disciplineCounts, forfeitConsequence } from "./gameday-discipline";
 import { goneGameTeam } from "./gone-games";
 import { type GameMergedHandler, onGameMerged } from "./league/game-merged";
 import { teamMembership } from "./league/matching";
-import { nudgeReach } from "./nudges";
+import { lastNudges, nudgeReach } from "./nudges";
 import { penaltyView } from "./penalty-view";
 import { playoffCounters } from "./playoff";
 import { teamPlayerKinds } from "./positions";
@@ -52,7 +52,7 @@ const CALLED_OFF = ["cancelled", "postponed"];
 import { filmView } from "./film";
 import { leagueLinked } from "./league/active";
 import { isSkaterSlot } from "./lineup-slots";
-import type { Rank } from "./ranks";
+import { effectiveRank, type Rank, type RankRoles } from "./ranks";
 import { scheduleRoom, type TeamRoom, teamRoom } from "./rink/room";
 import {
   type LateChange,
@@ -1269,7 +1269,53 @@ export type GamedayLinks = {
   opponentLogo(game: Record<string, SqlStorageValue>): string | null;
   /** The Discord server id, for the game card's message link. */
   guildId: string | null;
+  /** The server's Captain and Alternate roles, for the letters beside a player. */
+  ranks?: RankRoles;
 };
+
+/** Games a player's recent form is read from. */
+const RECENT_GAMES = 8;
+
+/**
+ * The team's last games before this one whose attendance was taken (roll call or game sheet), oldest first, and who
+ * was there for each. A mark the sheet disputes counts only once resolved.
+ */
+function recentAttendance(
+  sql: Sql,
+  game: { id: string; team_id: string; starts_at: number },
+  now: number,
+) {
+  const games = sql
+    .exec<{ id: string; starts_at: number }>(
+      `SELECT g.id, g.starts_at FROM games g WHERE g.team_id = ? AND g.id <> ? AND g.archived_at IS NULL
+         AND g.kind <> 'practice' AND g.status NOT IN ('cancelled','postponed') AND g.starts_at < ? AND g.ends_at <= ?
+         AND (g.roll_call_confirmed_at IS NOT NULL
+           OR EXISTS (SELECT 1 FROM attendance a WHERE a.game_id = g.id AND a.source = 'game-sheet'))
+       ORDER BY g.starts_at DESC, g.id LIMIT ?`,
+      game.team_id,
+      game.id,
+      game.starts_at,
+      now,
+      RECENT_GAMES,
+    )
+    .toArray()
+    .reverse();
+  const there = new Set(
+    sql
+      .exec<{ game_id: string; person_id: string }>(
+        `SELECT game_id, person_id FROM attendance WHERE status IN ('here','late')
+           AND (disagreement IS NULL OR resolved_at IS NOT NULL) AND game_id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(games.map((row) => row.id)),
+      )
+      .toArray()
+      .map((row) => `${row.game_id} ${row.person_id}`),
+  );
+  return {
+    startsAt: games.map((row) => row.starts_at),
+    played: (personId: string) =>
+      games.map((row) => there.has(`${row.id} ${personId}`)),
+  };
+}
 
 /** The full Game Day state of one game, with the revision the poll compares. */
 const personName = (sql: Sql, id: string) =>
@@ -1316,6 +1362,14 @@ export function gamedaySnapshot(
     game.local_date,
     seasonKey(game),
   );
+  const nudged = lastNudges(sql, gameId);
+  const recent = recentAttendance(sql, game, now);
+  const members = new Set(teamMemberIds(sql, game.team_id));
+  const letterOf = (personId: string) => {
+    if (!links?.ranks || !members.has(personId)) return null;
+    const rank = effectiveRank(sql, links.ranks, personId, game.team_id);
+    return rank === "captain" || rank === "alternate" ? rank : null;
+  };
   const people = ids
     .map(
       (id) =>
@@ -1338,6 +1392,12 @@ export function gamedaySnapshot(
       number: row.number,
       discordId: limited.people.has(row.id) ? null : row.discord_id,
       suspended: suspended.has(row.id),
+      /** The letter the player wears on this team. */
+      mark: letterOf(row.id),
+      /** When the player was last nudged for this start time, epoch seconds. */
+      nudgedAt: nudged.get(row.id) ?? null,
+      /** Whether the player was at each of `recentGames`, in the same order. */
+      played: recent.played(row.id),
       /** What the rulebook says about this player for this game (18.7); only the team's Captains, Alternates and managers read it. */
       issues: eligibility(sql, gameId, row.id),
       /** The playoff counter while the player is short of the season's minimum, or "exempt"; null otherwise (10.6). */
@@ -1445,6 +1505,8 @@ export function gamedaySnapshot(
     /** The server's clock in seconds when this was read, for windows the screen shows. */
     now,
     people,
+    /** Start times of the team's last games with attendance, up to eight, oldest first. */
+    recentGames: recent.startsAt,
     // Only the team's Captains, Alternates and managers read a snapshot; players never get the method.
     ...options,
     ...(seat &&
