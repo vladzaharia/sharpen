@@ -1,3 +1,4 @@
+export { Climb } from "../climb.js";
 export { Frame, FrameHeader, FramePage, PageHeading } from "../frame.js";
 export { Panel } from "../layout.js";
 export { ComponentProvider } from "../provider.js";

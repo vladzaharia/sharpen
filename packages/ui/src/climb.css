@@ -1,0 +1,44 @@
+@layer parts {
+  .ui-climb {
+    display: grid;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    margin: 0;
+    transform: skewY(var(--slope));
+    transform-origin: 0 0;
+    font-weight: 650;
+  }
+  /* As high as the line climbs over its own width, by its shape alone. */
+  .ui-climb::before {
+    content: "";
+    inline-size: 100%;
+    aspect-ratio: 1 / var(--climb);
+  }
+  .ui-climb[data-wide] {
+    inline-size: 100%;
+  }
+  .ui-climb:is([data-level], [data-wraps]) {
+    transform: none;
+  }
+  .ui-climb:is([data-level], [data-wraps])::before {
+    content: none;
+  }
+  .ui-climb__words {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    min-inline-size: 0;
+  }
+  .ui-climb[data-wide] > .ui-climb__words {
+    justify-content: space-between;
+  }
+  .ui-climb__words > :is(svg, img) {
+    flex: none;
+    align-self: center;
+  }
+  .ui-climb small {
+    font-size: max(0.875rem, 0.8em);
+    font-weight: 650;
+  }
+}
