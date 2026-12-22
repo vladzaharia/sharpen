@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { offlineList } from "../scripts/offline-worker.mjs";
+import docsLayout from "../web/docs/layout.html?raw";
 
 const chunk = (
   name: string,
@@ -129,6 +130,29 @@ describe("the offline list", () => {
     const after = offlineList("admin", bundle, publicDir);
     expect(after.files).toEqual(before.files);
     expect(after.version).not.toBe(before.version);
+  });
+
+  it("gives each file and picture the hash of its content", async () => {
+    const list = offlineList("player", bundle, publicDir);
+    expect(Object.keys(list.hashes).sort()).toEqual(
+      [...list.files, ...list.media].sort(),
+    );
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("asset-guard.js"),
+    );
+    expect(list.hashes["/asset-guard.js"]).toBe(
+      Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join(""),
+    );
+  });
+
+  it("marks an app's page by its start file and a docs page by the docs' own", () => {
+    expect(offlineList("player", bundle, publicDir).mark).toBe(
+      "/assets/index.js",
+    );
+    expect(docsLayout).toContain(offlineList("docs", bundle, publicDir).mark);
   });
 
   it("fails when an app's source is built into nothing", () => {
