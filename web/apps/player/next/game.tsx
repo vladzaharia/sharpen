@@ -27,7 +27,7 @@ import { GameAnswer } from "../game-answer";
 import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
-import { Late, lateNow } from "../late";
+import { Late, lateNow, useReturnFocus } from "../late";
 import {
   ANSWER_WORDS,
   clock,
@@ -206,6 +206,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const answerer = useAnswerer(game);
   const { row } = answerer;
   const [panel, setPanel] = useState<"late" | "note" | null>(null);
+  const back = useReturnFocus();
   const answer = game.guest ? "in" : row.mine?.status;
   const out = answer === "out";
   const trip = home.tripOf(game);
@@ -256,7 +257,14 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       {goalie && <MyCrease job={job} />}
       {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
-        <Late key={job.id} answerer={answerer} close={() => setPanel(null)} />
+        <Late
+          key={job.id}
+          answerer={answerer}
+          close={() => {
+            back.want();
+            setPanel(null);
+          }}
+        />
       ) : (
         <Foot className="stride-next__foot">
           {!game.guest && (
@@ -276,6 +284,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
               !isPractice(game) && (
                 <Action
                   data-tour="player-late"
+                  ref={back.opener}
                   sign={<AlarmClock aria-hidden />}
                   onClick={() => setPanel("late")}
                 >

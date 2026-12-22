@@ -33,7 +33,7 @@ import { usePageDetail } from "../../../use-page-search";
 import { AlertReply } from "../../device/reply";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
-import { Late, lateNow } from "../late";
+import { Late, lateNow, useReturnFocus } from "../late";
 import { Away, DirectionsAction } from "../next/parts";
 import { useNeedsSignal } from "../next/signal";
 import { isPractice } from "../next/words";
@@ -132,6 +132,7 @@ export function TonightBody() {
   const { row } = answerer;
   const detail = usePageDetail("detail");
   const [late, setLate] = useState(false);
+  const back = useReturnFocus();
   const started = state === "started";
   const answer = row.mine?.status;
   const gap = team && !isPractice(game) ? data.whoIsIn.gap : null;
@@ -168,7 +169,13 @@ export function TonightBody() {
         {asks && <Clash />}
       </div>
       {late ? (
-        <Late answerer={answerer} close={() => setLate(false)} />
+        <Late
+          answerer={answerer}
+          close={() => {
+            back.want();
+            setLate(false);
+          }}
+        />
       ) : (
         <Foot className="stride-game-before__foot">
           {asks && (
@@ -190,6 +197,7 @@ export function TonightBody() {
             {asks && data.runningLate && answer === "in" ? (
               <Action
                 data-tour="player-late"
+                ref={back.opener}
                 sign={<AlarmClock aria-hidden />}
                 onClick={() => setLate(true)}
               >
