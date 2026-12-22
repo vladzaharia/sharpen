@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy } from "react";
 import { moduleOn } from "../../../src/core/module-registry";
 import { levelOf } from "../../../src/shell/level";
+import { useSignal } from "../../offline/signal";
 import { PLAYER_POLL_MS } from "../../poll";
 import { Next } from "../../shell/next";
 import { Styles } from "../../shell/styles";
@@ -56,7 +57,9 @@ const PersonalHome = lazy(async () => ({
 
 function Loaded({ data }: { data: Read<PlayerHome> }) {
   const { data: me, preferredTeamId, failed, retry } = usePlayerIdentity();
-  const unread = failed && (
+  // Without a signal the strip says so, and the page shows no failure.
+  const { on } = useSignal();
+  const unread = failed && on && (
     <div className="stride-next__unread" data-head="ground">
       <Failure error={failed} retry={retry} />
     </div>
