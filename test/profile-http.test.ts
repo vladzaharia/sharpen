@@ -190,6 +190,34 @@ describe("profile and label HTTP boundaries", () => {
     expect(saved.current_hollow).toBe("radius-1_2");
     expect(saved.person.number).toBe("87");
   });
+  it("finds exactly who wears a number, and both when two do", async () => {
+    const [one, two, longer] = [
+      "100000000000000031",
+      "100000000000000032",
+      "100000000000000033",
+    ];
+    for (const id of [one, two, longer]) await registerPlayer(id);
+    const numbers = { [one]: "1", [two]: "1", [longer]: "11" };
+    for (const [id, number] of Object.entries(numbers)) {
+      const { person } = await workshop().profile(admin, id);
+      await runInDurableObject(workshop(), (_, state) =>
+        state.storage.sql.exec(
+          "UPDATE people SET number=? WHERE id=?",
+          number,
+          person.id,
+        ),
+      );
+    }
+    const response = await SELF.fetch(
+      `https://sharpen.example/api/profiles?guild=${guildId}&number=1`,
+      { headers: { cookie: await login() } },
+    );
+    expect(response.status).toBe(200);
+    const { profiles } = await response.json<{
+      profiles: { person: { number: string } }[];
+    }>();
+    expect(profiles.map(({ person }) => person.number)).toEqual(["1", "1"]);
+  });
   it("leaves the recorded physical cut to sharpeners", async () => {
     await registerPlayer();
     const save = async (operator: boolean) =>
