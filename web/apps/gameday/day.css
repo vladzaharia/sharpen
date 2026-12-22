@@ -232,6 +232,10 @@
       min-block-size: min(48cqi, 33dvh);
     }
     /* Clear of the bell. */
+    /* Nothing stands beside a gate, so its line climbs over the whole width: it starts higher. */
+    .rally-next [data-job="gate"] .ui-strip__press {
+      margin-block-start: calc(var(--rise) * 0.4 - 8px);
+    }
     .rally-next__word {
       padding-inline-end: 15%;
     }

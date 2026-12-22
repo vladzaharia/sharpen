@@ -7,7 +7,13 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { type ReactElement, type ReactNode, useState } from "react";
+import {
+  createContext,
+  type ReactElement,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
 import {
   Actions,
   Block,
@@ -20,7 +26,6 @@ import {
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { SUB_LIST } from "../../../../src/copy";
 import type { Job } from "../../../../src/shell/jobs";
-import { Crest } from "../../../brand";
 import { ApiError, appHref } from "../../../client";
 import { mayPass } from "../../../refusals";
 import { Next } from "../../../shell/next";
@@ -37,7 +42,10 @@ import { AddGameSheet } from "../game-actions";
 import { useDay } from "./context";
 import { GamesPane } from "./games";
 import { Outline, type Shape } from "./glyphs";
-import { ACTION, inAction, ownCrest } from "./parts";
+import { ACTION, inAction } from "./parts";
+
+/** The crest at the head of a gate, once it is known whose page this is. */
+export const GateSign = createContext<ReactElement | undefined>(undefined);
 
 type Gate = Job & { kind: "gate" };
 const GATE: Gate[] = [
@@ -48,7 +56,6 @@ const GATE: Gate[] = [
 export function RallyGate({
   word,
   shape,
-  sign,
   facts,
   busy,
   say,
@@ -57,7 +64,6 @@ export function RallyGate({
   word: string;
   /** Without one the word stands alone and dimmed: it is being fetched. */
   shape?: Shape;
-  sign?: ReactElement;
   facts?: Fact[];
   busy?: boolean;
   /** What the server said about it. */
@@ -65,6 +71,7 @@ export function RallyGate({
   /** The way on. */
   children?: ReactNode;
 }) {
+  const sign = useContext(GateSign);
   return (
     <Next<Gate>
       jobs={GATE}
@@ -150,7 +157,6 @@ export function ByeWeek() {
       <RallyGate
         word="Bye week"
         shape="resurfacer"
-        sign={<Crest team={ownCrest(home)} size={32} decorative />}
         facts={[
           { icon: Users, text: plural(home.players, "player") },
           { icon: UserPlus, text: plural(home.subs, "sub") },
@@ -267,7 +273,11 @@ export function FailedGate({
     <RallyGate
       word="Couldn’t load"
       shape="resurfacer"
-      say={online && read instanceof ApiError ? read.message : undefined}
+      say={
+        online && read instanceof ApiError && read.status < 500
+          ? read.message
+          : undefined
+      }
     >
       <GateButton onClick={retry}>Try again</GateButton>
     </RallyGate>

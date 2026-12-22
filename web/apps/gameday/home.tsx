@@ -2,6 +2,7 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { useContext, useLayoutEffect } from "react";
 import { CA_ONLY } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
+import { Crest, clubCrest } from "../../brand";
 import { ApiError } from "../../client";
 import { mayPass } from "../../refusals";
 import { Styles } from "../../shell/styles";
@@ -13,6 +14,7 @@ import { readFailure, useHome, useToday } from "./data";
 import { GameWeek } from "./day/game-week";
 import {
   FailedGate,
+  GateSign,
   LoadingGate,
   MissingGate,
   NoTeamsGate,
@@ -138,7 +140,11 @@ export function Home() {
   return (
     <div className="rally-next">
       <Styles href={styles} />
-      {page()}
+      <GateSign
+        value={team && <Crest team={clubCrest(team)} size={32} decorative />}
+      >
+        {page()}
+      </GateSign>
     </div>
   );
 }
