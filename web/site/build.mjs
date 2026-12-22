@@ -29,10 +29,8 @@ const metadata =
     )
     .replaceAll(
       "{{share-alt}}",
-      "Sharpen asks “Who’s skating Thursday?” beside Lu’s number 27 hockey jersey.",
-    )
-    .replace(/\{\{app:(\w+)\}\}/g, (_, id) => APP_NAMES[id]) +
-  productHead("launcher");
+      "Sharpen asks “Who’s skating Thursday?” under a row of hockey sweaters. One is still an empty outline.",
+    ) + productHead("launcher");
 const stage = (name, players = "") =>
   readFileSync(join(DIR, "rinkside", `${name}.html`), "utf8")
     .trim()

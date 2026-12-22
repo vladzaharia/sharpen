@@ -183,7 +183,6 @@ export function rink(box, name) {
     ],
   ]);
   const puck = $(".h-rink__puck", sheet);
-  const trail = $(".h-rink__trail path", sheet);
   let shown = play.long;
   const draw = (t) => {
     shown = t;
@@ -196,10 +195,6 @@ export function rink(box, name) {
     puck.style.left = `${x / 2}%`;
     puck.style.top = `${(y / 85) * 100}%`;
     puck.style.opacity = on;
-    const past = play.puck
-      .filter((k) => k[0] < t && k[3])
-      .map((k) => `${k[1]} ${k[2]}`);
-    trail.setAttribute("d", past.length ? `M${past.join("L")}L${x} ${y}` : "");
     // Wide, the whole sheet is there. On a phone the camera follows the puck.
     const width = sheet.offsetWidth;
     const free = Math.max(0, width - box.clientWidth);

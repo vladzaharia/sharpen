@@ -190,6 +190,13 @@ function expand(html, sprite, emojis) {
   };
 }
 
+/** The picture of a pasted link, as a page of its own. */
+export async function sharePage(emojis) {
+  const sprite = await renderModule("../home/sprite.tsx");
+  const { body, symbols } = expand(file("share.html"), sprite, emojis);
+  return `<!doctype html><meta charset="utf-8"><style>${file("home.css")}${file("share.css")}</style><svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>${body}`;
+}
+
 const fonts = ["archivo-latin", "sharpen-clock-blade", "inter-latin"];
 
 export async function buildHome(emojis, metadata) {
