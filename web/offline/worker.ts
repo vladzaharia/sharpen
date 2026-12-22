@@ -57,23 +57,57 @@ const hex = (bytes: ArrayBuffer) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 
-/** Whether a listed file is the one this build made. */
-async function intact(response: Response, path: string) {
-  const body = await response.clone().arrayBuffer();
-  return (
-    hex(await crypto.subtle.digest("SHA-256", body)) === config.hashes[path]
-  );
+/**
+ * A listed file made again from the bytes that were hashed, so what is served is what was compared.
+ * Nothing when the bytes are not this build's. Nothing is remembered: a saved copy can be replaced.
+ */
+async function checked(response: Response, path: string) {
+  const body = await response.arrayBuffer();
+  if (hex(await crypto.subtle.digest("SHA-256", body)) !== config.hashes[path])
+    return;
+  const { status, statusText, headers } = response;
+  return new Response(body, { status, statusText, headers });
 }
 
-/** A saved answer from the cache named, or from this app's versions, newest first. */
+/**
+ * A saved answer from the cache named, or from this app's versions, newest first. A listed file is
+ * compared before it is given out, and a wrong copy is deleted.
+ */
 async function kept(url: string, first: string | null) {
+  const path = new URL(url, worker.location.origin).pathname;
   const versions = (await caches.keys())
     .filter((name) => name.startsWith(`${own}v:`))
     .reverse();
   for (const cacheName of first ? [first, ...versions] : versions) {
     const response = await caches.match(url, { ...ANY_VARIANT, cacheName });
-    if (response) return response;
+    if (!response) continue;
+    if (!config.hashes[path]) return response;
+    const good = await checked(response, path);
+    if (good) return good;
+    // An earlier version's file without a hash in its name differs rightly.
+    if (cacheName === first || path.startsWith("/assets/"))
+      await (await caches.open(cacheName)).delete(url, ANY_VARIANT);
   }
+}
+
+/**
+ * A listed file from the server, asked for once more past the browser's own copy when the bytes
+ * are wrong. `good` is there only for the right bytes.
+ */
+async function fetched(
+  input: Request | string,
+  path: string,
+  init?: RequestInit,
+) {
+  const ask = async (options?: RequestInit) => {
+    const response = await fetch(input, options);
+    const good = storable(response, "file")
+      ? await checked(response.clone(), path)
+      : undefined;
+    return { response, good };
+  };
+  const answer = await ask(init);
+  return answer.good ? answer : ask({ cache: "reload" });
 }
 
 /** A page is saved without the address it came from, which can carry a person's link. */
@@ -86,14 +120,11 @@ const unaddressed = (response: Response) =>
 
 async function save(cache: Cache, path: string) {
   const hashed = path.startsWith("/assets/");
-  const earlier = hashed ? await kept(path, null) : undefined;
-  const response =
-    earlier && (await intact(earlier, path))
-      ? earlier
-      : await fetch(path, hashed ? {} : { cache: "no-cache" });
-  if (!storable(response, "file") || !(await intact(response, path)))
-    throw new Error(path);
-  await cache.put(path, response);
+  const file =
+    (hashed ? await kept(path, null) : undefined) ??
+    (await fetched(path, path, hashed ? {} : { cache: "no-cache" })).good;
+  if (!file) throw new Error(path);
+  await cache.put(path, file);
 }
 
 async function saveShell(cache: Cache) {
@@ -222,15 +253,20 @@ function page(event: Fetching, key: string) {
  */
 async function savedFirst(event: Fetching, name: string | null) {
   const { url } = event.request;
+  const path = new URL(url).pathname;
   // An earlier version kept for an open page may hold the same unhashed name.
-  const saved = await kept(url, name).catch(() => undefined);
-  const response = saved ?? (await fetch(event.request));
-  const copy =
-    !saved && name && storable(response, "file") ? response.clone() : undefined;
+  let response = await kept(url, name).catch(() => undefined);
+  let copy: Response | undefined;
+  if (!response && config.hashes[path]) {
+    const answer = await fetched(event.request, path);
+    response = answer.good ?? answer.response;
+    if (name) copy = answer.good?.clone();
+  } else if (!response) {
+    response = await fetch(event.request);
+    if (name && storable(response, "file")) copy = response.clone();
+  }
   const keep = async () => {
-    const path = new URL(url).pathname;
-    if (copy && name && (!config.hashes[path] || (await intact(copy, path))))
-      await (await caches.open(name)).put(url, copy);
+    if (copy && name) await (await caches.open(name)).put(url, copy);
     if (name === IMAGES) await trim(IMAGES, IMAGE_LIMIT);
   };
   event.waitUntil(keep().catch(() => {}));
