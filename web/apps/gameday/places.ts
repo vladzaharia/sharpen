@@ -91,7 +91,7 @@ export function rallyPlaces(
 
   if (now.coaching && level) {
     const hone = (section?: string) => link(view("hone"), { section });
-    add("training", "icon:layers", "Overview", hone(), "practice drills plan");
+    add("training", "icon:route", "Overview", hone(), "practice drills plan");
     if (level === "plus") {
       add("training", "icon:film", "Reviews", hone("findings"), "film clips");
       add(
@@ -101,16 +101,10 @@ export function rallyPlaces(
         hone("coaching"),
         "coach notes",
       );
+      add("training", "icon:ticket", "Open ice", hone("ice"), "skate sessions");
       add(
         "training",
-        "icon:calendar-clock",
-        "Open ice",
-        hone("ice"),
-        "skate sessions",
-      );
-      add(
-        "training",
-        "icon:route",
+        "icon:layers",
         "OnIce practice",
         hone("onice"),
         "drills skating",

@@ -6,6 +6,7 @@ import {
   validColor,
 } from "../../../../src/team/coaching/replay-print";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { PageBack } from "../../../shell/back";
 import { dayLabel } from "../../../team/format";
 import type { HubData, ReplayReturn } from "../data";
 import { replayLessons } from "./film-practice";
@@ -100,9 +101,11 @@ export function Replays({
         <link rel="stylesheet" href={styles} precedence="replay-room" />
       )}
       <header className="replay-header">
-        <IconButton variant="quiet" onClick={onBack} label="Back">
-          <ChevronLeft size={22} aria-hidden />
-        </IconButton>
+        <PageBack onBack={onBack}>
+          <IconButton variant="quiet" onClick={onBack} label="Back">
+            <ChevronLeft size={22} aria-hidden />
+          </IconButton>
+        </PageBack>
         <h1>{scrimmage ? "Scrimmage replay" : "Game replays"}</h1>
         {!scrimmage && games.length > 1 ? (
           <Field label="Game">

@@ -306,6 +306,27 @@
     }
   }
 
+  [data-night] {
+    --snow: #f3f7f8;
+    --frost: #e6edef;
+    --muted: #abb5bc;
+    --line-strong: #7c8a93;
+    --success: #76dfad;
+    --warning: #ffbd60;
+    --danger: #ff857b;
+    --tone-success: #173329;
+    --tone-warning: #3b3022;
+    --tone-error: #402422;
+    --ground: #000000;
+    --surface: #121517;
+    --raised: #1f2427;
+    --steel: #2d3438;
+    --rule: #2a3034;
+    --waiting: #171d20;
+    --accent: var(--theme-paint, #c9fa3d);
+    --focus: var(--accent);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     :root,
     [data-volume="loud"],
@@ -322,7 +343,8 @@
     :root,
     [data-volume="loud"],
     [data-volume="working"],
-    [data-volume="calm"] {
+    [data-volume="calm"],
+    [data-night] {
       --muted: var(--frost);
       --dim: var(--muted);
       --rule: var(--line-strong);
@@ -333,7 +355,8 @@
     :root,
     [data-volume="loud"],
     [data-volume="working"],
-    [data-volume="calm"] {
+    [data-volume="calm"],
+    [data-night] {
       --accent: LinkText;
       --accent-tint: Canvas;
       --focus: Highlight;

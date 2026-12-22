@@ -52,6 +52,10 @@
     white-space: nowrap;
     outline-offset: -3px;
   }
+  /* The room of the plate, before there is a number to put on it. */
+  .shell-header__button[data-tour="shell-account"] {
+    min-inline-size: calc(var(--plate) + 16px);
+  }
   .shell-header__button > svg {
     flex: none;
     inline-size: 22px;
@@ -185,12 +189,30 @@
     }
   }
 
+  /* A page that puts something on the bare ground under the header says so. */
+  .shell-header:where(:root:has([data-head="ground"]) *) .shell-header__side {
+    --ink: var(--snow);
+    --block: var(--ground);
+    --focus: var(--accent);
+  }
   /* Its right end over the third pane, over the ice in it, or over a page that scrolls under it. */
   .shell-header:is([data-view="ground"], [data-view="corner"])
     .shell-header__side--right {
     --ink: var(--snow);
     --block: var(--ground);
     --focus: var(--accent);
+  }
+  .shell-header:is([data-view="ground"], [data-view="corner"])
+    .shell-header__side--right
+    .shell-header__mark {
+    background: none;
+    mask: none;
+  }
+  .shell-header:is([data-view="ground"], [data-view="corner"])
+    .shell-header__side--right
+    .shell-header__mark
+    > img {
+    opacity: 1;
   }
   .shell-header[data-view="ice"] .shell-header__side--right {
     --ink: var(--on-ice);

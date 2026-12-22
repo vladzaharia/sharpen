@@ -512,8 +512,8 @@ const tracing = process.argv.includes("--trace");
 const wanted = process.env.SHARPEN_BROWSER;
 const engines = tracing
   ? [chromium]
-  : [chromium, webkit, firefox].filter((engine) =>
-      wanted ? engine.name() === wanted : engine !== firefox,
+  : [chromium, webkit, firefox].filter(
+      (engine) => engine.name() === (wanted ?? "chromium"),
     );
 try {
   for (const engine of engines) {

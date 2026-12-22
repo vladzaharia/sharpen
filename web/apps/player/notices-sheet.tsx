@@ -1,0 +1,111 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { X } from "lucide-react";
+import { useRef } from "react";
+import { Failure, IconButton, Pending } from "../../../packages/ui/src";
+import type { PlayerHome } from "../../../src/player/views";
+import { Crest } from "../../brand";
+import { profileQuery } from "../../client";
+import { playerPaths } from "../../routes";
+import { Task } from "../../shell/side";
+import {
+  type Reader,
+  useDismissal,
+  useDismissed,
+} from "../announcement-dismissal";
+import { homeQuery, type Read } from "./api";
+import { strideNotices } from "./notices";
+import styles from "./notices.css?url";
+import { opponentTeam, ownTeam, playerSearch } from "./shared";
+
+/** The announcements of the next game, for this reader. */
+function useReader(guild: string, read?: Read<PlayerHome>) {
+  const profile = useQuery({ ...profileQuery(guild), enabled: false }).data;
+  const { game } = read?.hero ?? {};
+  const reader: Reader = {
+    guild,
+    viewer: profile?.profile.discord_id ?? "",
+    team: game?.teamId ?? "",
+    csrf: read?.csrf ?? "",
+    queryKey: homeQuery(guild).queryKey,
+  };
+  return [reader, game?.id ?? ""] as const;
+}
+
+/** How much is new, from the read of the home page. */
+export function useNoticeCount(guild: string, read?: Read<PlayerHome>) {
+  const local = useDismissed(...useReader(guild, read));
+  return read ? strideNotices(read, local, read.now).length : 0;
+}
+
+/** Opened from the bell. The header itself reads nothing, so this does. */
+export function StrideNotices({
+  guild,
+  enabled,
+  onClose,
+}: {
+  guild: string;
+  enabled: boolean;
+  onClose(): void;
+}) {
+  const home = useQuery({ ...homeQuery(guild), enabled });
+  const read = home.data?.guildId === guild ? home.data : undefined;
+  const [reader, gameId] = useReader(guild, read);
+  const { local, dismiss } = useDismissal(reader, gameId);
+  const list = read ? strideNotices(read, local, read.now) : [];
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <Task title="Notices" paint="snow" onClose={onClose}>
+      <link rel="stylesheet" href={styles} precedence="player" />
+      <div className="stride-notices" ref={box} tabIndex={-1}>
+        {enabled && !read ? (
+          home.isError ? (
+            <Failure error={home.error} retry={() => void home.refetch()} />
+          ) : (
+            <Pending />
+          )
+        ) : list.length === 0 ? (
+          <p>All quiet.</p>
+        ) : (
+          <ul>
+            {list.map(({ id, game, text, when, note }) => (
+              <li key={id}>
+                <Crest
+                  decorative
+                  size={30}
+                  team={note ? ownTeam(game) : opponentTeam(game)}
+                />
+                <div>
+                  <b dir="auto">{text}</b>
+                  <small>{when}</small>
+                </div>
+                <Link
+                  className="button button--secondary"
+                  to={playerPaths.game}
+                  params={{ gameId: game.id }}
+                  search={playerSearch(guild)}
+                  aria-label={note ? undefined : `Answer, ${text}`}
+                  onClick={onClose}
+                >
+                  {note ? "See game" : "Answer"}
+                </Link>
+                {note && reader.viewer && (
+                  <IconButton
+                    variant="quiet"
+                    label={`Put away, ${text}`}
+                    onClick={() => {
+                      box.current?.focus({ preventScroll: true });
+                      void dismiss(note);
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </IconButton>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Task>
+  );
+}

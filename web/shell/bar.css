@@ -1,7 +1,5 @@
 @layer shell {
   .shell-bar {
-    --focus: var(--accent);
-
     position: fixed;
     z-index: 6;
     inset: auto 0 0;
@@ -24,7 +22,7 @@
     padding: 0 2px;
     border: 0;
     background: none;
-    color: var(--frost);
+    color: var(--muted);
     font: 700 min(0.875rem, 4.1vw) / 1 var(--heading);
     font-stretch: 90%;
     text-decoration: none;

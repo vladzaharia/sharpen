@@ -50,5 +50,10 @@ export const states: States = {
       { name: "Wolves", team: "#d3202f" },
       "Final",
     ),
+  "A long name": () =>
+    show(faces.owls, {
+      ...faces.north,
+      name: "Northshore Neighborhood Thunderbirds Oldtimers",
+    }),
   "Comes in": Meets,
 };

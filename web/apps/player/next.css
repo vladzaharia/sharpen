@@ -1,4 +1,12 @@
 @layer screens {
+  /* Why the person could not be read, under the header and above the jobs. */
+  .stride-next__unread {
+    padding: calc(var(--head) + var(--safe-top) + 8px) var(--pad-r) 8px
+      var(--pad);
+  }
+  .stride-next__unread ~ .shell-next {
+    padding-block-start: 0;
+  }
   /* What a person says late, and who sees it. */
   .stride-next__late {
     display: flex;
@@ -84,6 +92,9 @@
     align-items: center;
     min-block-size: 44px;
     margin-block: -8px;
+    /* The leaning poster above must not take the top of the press area. */
+    position: relative;
+    z-index: 1;
     text-decoration: underline 1.5px;
     text-underline-offset: 4px;
   }
@@ -632,6 +643,15 @@
     .stride-next__both > li {
       --face: 56px;
       min-block-size: 84px;
+    }
+  }
+
+  /* Forced colors paint a plate behind every line of text. The big time's lines
+     stand closer than their plates are tall, so the plate hid the line above. */
+  @media (forced-colors: active) {
+    .stride-next__time .ui-poster__text {
+      forced-color-adjust: none;
+      color: CanvasText;
     }
   }
 }

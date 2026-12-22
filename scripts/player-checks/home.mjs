@@ -7,6 +7,7 @@ import {
   mockPlayer,
   playerUrl,
   setTextScale,
+  settle,
   sharpeningPayload,
 } from "./fixture.mjs";
 
@@ -33,9 +34,9 @@ async function open(
   if (edit)
     await page.route(
       (url) => url.pathname === "/api/player",
-      (route) => {
+      async (route) => {
         const home = homePayload(scenario, state.now);
-        edit(home, state.now);
+        await edit(home, state.now);
         return route.fulfill({ json: { ...home, csrf: "csrf", guildId } });
       },
     );
@@ -152,6 +153,10 @@ export default async function ({ browser, origin }) {
     }
 
   await answers(browser, origin);
+  await movedUnseen(browser, origin);
+  await nobody(browser, origin);
+  await rinkPressable(browser, origin);
+  await forcedColorsCountdown(browser, origin);
   await otherJobs(browser, origin);
   await withoutSignal(browser, origin);
   await reads(browser, origin);
@@ -242,6 +247,12 @@ async function otherJobs(browser, origin) {
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(state.actions.length, before, "opening Reserve reserved");
+
+  // A receipt is a sentence.
+  done = actionDone(page, (action) => action.action === "offer-decline");
+  await main.getByRole("button", { name: "No thanks", exact: true }).click();
+  await done;
+  await page.getByText("Skipped this one.", { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);
   await context.close();
 }
@@ -281,4 +292,100 @@ async function reads(browser, origin) {
   await slow.main.getByRole("status").first().waitFor();
   await slow.main.getByText("Running late", { exact: true }).waitFor();
   await slow.context.close();
+}
+
+/** A game that moved under the person's eyes is called moved, not merely answered elsewhere. */
+async function movedUnseen(browser, origin) {
+  let moved = false;
+  let person;
+  const { page, state, context } = await open(browser, origin, 390, {
+    edit: async (home) => {
+      if (!moved) return;
+      // The games land last, which is when their readers have yet to hear of them.
+      await person;
+      home.hero.game.reconfirm = true;
+      home.hero.game.previousStartsAt = home.hero.game.startsAt;
+      home.hero.game.startsAt += 1500;
+    },
+  });
+  await page.getByText("Running late", { exact: true }).waitFor();
+  await page
+    .getByRole("main")
+    .getByText("Maybe", { exact: true })
+    .first()
+    .click();
+  moved = true;
+  person = page.waitForResponse((response) =>
+    response.url().includes("/api/player/me"),
+  );
+  state.refuse = "changed";
+  await page.getByRole("button", { name: "Maybe", exact: true }).click();
+  await page
+    .getByText(/^Time changed\./)
+    .first()
+    .waitFor();
+  assert.equal(await page.getByText(/^Answers changed/).count(), 0);
+  await context.close();
+}
+
+/** When the person cannot be read, the page says so and reads them again. */
+async function nobody(browser, origin) {
+  const { page, state, context, main } = await open(browser, origin, 390, {
+    mock: { meFail: true },
+  });
+  const failure = main.getByRole("alert");
+  await failure.getByText("Couldn’t load that.").waitFor();
+  await main.getByText("Running late", { exact: true }).waitFor();
+  await assertFits(page, "person unread");
+  state.meFail = false;
+  await failure.getByRole("button", { name: "Try again" }).click();
+  await failure.waitFor({ state: "detached" });
+  await context.close();
+}
+
+/** The poster above the rink's name never takes a press meant for it. */
+// Forced colors paint a plate behind every line of text, and the big time's plate
+// reaches up over the line above it.
+async function forcedColorsCountdown(browser, origin) {
+  const { context, page, main } = await open(browser, origin, 1440, {
+    context: { forcedColors: "active" },
+  });
+  const countdown = main.getByText(/^Puck drop in/);
+  await countdown.waitFor();
+  await page.waitForLoadState("networkidle");
+  await settle(page);
+  const clip = await countdown.boundingBox();
+  const shown = await page.screenshot({ clip });
+  await countdown.evaluate((node) => {
+    node.style.visibility = "hidden";
+  });
+  assert.ok(
+    !shown.equals(await page.screenshot({ clip })),
+    "the countdown is painted over in forced colors",
+  );
+  await context.close();
+}
+
+async function rinkPressable(browser, origin) {
+  const { context, main } = await open(browser, origin, 390);
+  const link = main.getByRole("link", { name: "Iceplex Rink 2" });
+  await link.waitFor();
+  const covered = await link.evaluate(async (node) => {
+    await document.fonts.ready;
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect.getTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    );
+    const box = node.getBoundingClientRect();
+    return [0.03, 0.25, 0.5, 0.75, 0.97].filter(
+      (x) =>
+        !node.contains(
+          document.elementFromPoint(box.x + box.width * x, box.y + 3),
+        ),
+    );
+  });
+  assert.deepEqual(covered, [], "the rink link is covered");
+  await context.close();
 }
