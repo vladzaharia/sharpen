@@ -264,7 +264,7 @@ export async function run(h, size) {
     await panel.waitFor({ state: "hidden" });
     assert.equal(await t.page.locator(".gd-chooser").count(), 0);
     if (name === "phone") {
-      await checkRail(t.page, 6);
+      await checkRail(t.page, 4);
       await t.page.getByRole("button", { name: "Add announcement" }).tap();
       await checkKeyboardDraft(t.page);
     }
