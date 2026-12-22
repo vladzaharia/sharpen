@@ -96,7 +96,7 @@
     color: var(--accent);
     text-decoration: none;
   }
-  .rink-place-link {
+  .rink-place-link:not(.cal-place) {
     display: inline-flex;
     align-items: center;
     vertical-align: middle;
