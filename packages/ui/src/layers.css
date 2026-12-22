@@ -13,9 +13,19 @@
   /* The part of the screen that a keyboard leaves free. */
   .modal-viewport,
   .sheet-viewport {
+    --screen: var(--layer-height, 100dvh);
+    /* What callers ask for is the room that a layer may take. */
     container: layer-screen / size;
     inset: var(--layer-top, 0px) 0 auto;
-    block-size: var(--layer-height, 100dvh);
+    block-size: var(--screen);
+    /* A strip of the page stays in sight, and room for one receipt. */
+    padding-block-start: clamp(
+      var(--screen) *
+      0.08,
+      66px,
+      var(--screen) *
+      0.16
+    );
     /* WebKit can end-align a grid item before its query containers have a height. */
     display: flex;
     align-items: flex-end;
@@ -39,8 +49,7 @@
     flex-direction: column;
     inline-size: min(100%, var(--layer-width));
     min-block-size: 0;
-    /* A strip of the page stays in sight, and room for one receipt. */
-    max-block-size: min(100% - clamp(8%, 66px, 14%), 860px);
+    max-block-size: min(100%, 860px);
     padding-block-end: env(safe-area-inset-bottom);
     background: var(--surface);
     box-shadow: 0 var(--spill) 0 var(--surface);
@@ -175,7 +184,10 @@
     overflow: visible;
   }
 
-  /* A question: one field, cut above and below. */
+  /* A question: one field, cut above and below, in the middle of the screen. */
+  .modal-viewport:has(> .modal--confirm) {
+    padding-block: 12px;
+  }
   .modal--confirm {
     --layer-width: min(100cqi - 32px, 25rem);
     --layer-start: 20px;
@@ -188,7 +200,6 @@
     --input: var(--off);
     --well: var(--off);
     align-self: center;
-    max-block-size: calc(100% - 24px);
     overflow: auto;
     padding: 0;
     background: var(--block);
@@ -308,6 +319,19 @@
     color: var(--on-accent);
   }
 
+  /* A phone on its side: the room goes to what is written. */
+  @container layer-screen (height < 20rem) {
+    .layer-heading,
+    [data-volume="calm"] .layer-heading {
+      min-block-size: 48px;
+    }
+    .layer-heading::after {
+      inset-block-start: 5px;
+    }
+    .layer-footer {
+      padding-block: 8px 10px;
+    }
+  }
   @container layer-screen (max-width: 22rem) {
     .layer-heading:has(> .layer-fact) {
       flex-wrap: wrap;
@@ -362,6 +386,8 @@
     }
     .modal {
       --layer-width: min(100cqi, 34rem);
+      --layer-start: 24px;
+      --layer-end: 24px;
       max-block-size: min(100%, 860px);
       padding: 0;
     }
@@ -370,6 +396,8 @@
     }
     .modal--confirm {
       --layer-width: min(100cqi, 25rem);
+      --layer-start: 20px;
+      --layer-end: 20px;
     }
     .modal:not(.modal--confirm) {
       box-shadow: none;
@@ -399,6 +427,7 @@
   }
   @media (min-width: 68.75em) {
     .sheet-viewport {
+      padding: 0;
       align-items: stretch;
       justify-content: flex-end;
     }
