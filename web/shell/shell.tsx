@@ -282,6 +282,7 @@ export function Shell({
                         ? router.history.back()
                         : void router.navigate(placeAt(router, bar.next))))
               }
+              own={!!own.step}
               home={bar.next}
               hrefOf={hrefOf}
               onGo={go}

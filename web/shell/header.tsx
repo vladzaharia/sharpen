@@ -65,6 +65,7 @@ export function Header({
   account,
   top,
   back,
+  own,
   home,
   hrefOf,
   onGo,
@@ -83,6 +84,8 @@ export function Header({
   top: Field | null;
   /** On a phone: outside the bar, and on a place of it that a link in a page led to. */
   back?: () => void;
+  /** The step is the page's own, so no list beside it can stand in: it stays at every width. */
+  own?: boolean;
   home: string;
   hrefOf(to: string): string;
   onGo(event: MouseEvent<HTMLAnchorElement>, to: string): void;
@@ -129,6 +132,7 @@ export function Header({
             type="button"
             className={`${button} shell-header__back`}
             aria-label="Back"
+            data-own={own || undefined}
             onClick={back}
           >
             <ArrowLeft aria-hidden="true" />
