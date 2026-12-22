@@ -1,6 +1,9 @@
 **
 !video/
 !video/Dockerfile
+!video/browser/
+!video/browser/package.json
+!video/browser/package-lock.json
 !video/livebarn/
 !video/livebarn/*.py
 !video/livebarn/*.mjs
