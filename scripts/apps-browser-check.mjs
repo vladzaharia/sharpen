@@ -1673,9 +1673,15 @@ async function checkAuthTheme() {
   await page.goto(target);
   await enter("App color");
   await choice("Pride").check();
-  await dialog.getByRole("button", { name: "Done" }).click();
-  await page.waitForURL(`${target}#theme-open`);
-  await trigger.and(page.locator(":focus")).waitFor();
+  // With somewhere to go next, the post is answered by loading this same address again.
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url() === target && response.request().method() === "GET",
+    ),
+    dialog.getByRole("button", { name: "Done" }).click(),
+  ]);
+  await page.locator('html[data-theme="pride"]').waitFor();
   assert.equal(await login.getAttribute("href"), destination);
   await enter("Pride");
   await page.screenshot({ path: `${output}/theme-sign-in.png` });

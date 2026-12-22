@@ -69,7 +69,7 @@
     } catch {
       const error = navigator.onLine
         ? "No connection. Try again."
-        : "You are offline.";
+        : "No signal.";
       return { error, status: 0 };
     }
   };

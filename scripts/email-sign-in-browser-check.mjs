@@ -484,6 +484,33 @@ try {
   );
   await forced.close();
 
+  // The theme sheet holds the focus until it is closed, then gives it back to its button.
+  const choosing = await browser.newContext({ reducedMotion: "reduce" });
+  const chooser = await choosing.newPage();
+  await chooser.goto(`${origin}/signin?next=${encodeURIComponent(NEXT)}`);
+  const themes = chooser.getByRole("button", { name: "Theme picker" });
+  await themes.click();
+  const inSheet = () =>
+    chooser.evaluate(
+      () =>
+        document.activeElement === document.body ||
+        !!document.activeElement.closest("#theme-picker"),
+    );
+  for (const key of ["Tab", "Shift+Tab"])
+    for (let press = 0; press < 8; press += 1) {
+      await chooser.keyboard.press(key);
+      assert.ok(await inSheet(), `${key} left the theme sheet`);
+    }
+  await chooser.mouse.click(2, 2);
+  await chooser.keyboard.press("Escape");
+  await chooser.locator("#theme-picker").waitFor({ state: "hidden" });
+  assert.equal(
+    await chooser.evaluate(() => document.activeElement.id),
+    "theme-open",
+    "Closing the theme sheet lost the focus",
+  );
+  await choosing.close();
+
   // The pages behind sign-in: large text, no signal and no scripts.
   await freshLimits();
   const walker = `walker-${run}@example.com`;
@@ -543,7 +570,7 @@ try {
   await signed.setOffline(true);
   const report = walk.getByRole("button", { name: "Send report" });
   await report.click();
-  await walk.getByText("You are offline.").waitFor();
+  await walk.getByText("No signal.").waitFor();
   assert.equal(
     await walk.locator("#details").inputValue(),
     "What happened",
@@ -552,6 +579,17 @@ try {
   await signed.setOffline(false);
   await report.click();
   await walk.getByRole("heading", { name: "Report received" }).waitFor();
+
+  // A page with no line to say it lets the press go: the browser's own page says it.
+  await walk.goto(`${origin}/nowhere`);
+  await signed.setOffline(true);
+  await Promise.all([
+    walk.waitForEvent("requestfailed", (request) =>
+      request.url().endsWith("/auth/logout"),
+    ),
+    walk.getByRole("button", { name: "Sign out" }).click(),
+  ]);
+  await signed.setOffline(false);
 
   const plain = await browser.newContext({
     javaScriptEnabled: false,
@@ -565,6 +603,8 @@ try {
   await still.locator("#details").fill("What happened");
   await still.getByRole("button", { name: "Send report" }).click();
   await still.locator("[data-copy]").waitFor({ state: "attached" });
+  // What hides it is in the style sheet, which the page has only once it has loaded.
+  await still.waitForLoadState("load");
   assert.equal(
     await still.locator("[data-copy]:visible").count(),
     0,

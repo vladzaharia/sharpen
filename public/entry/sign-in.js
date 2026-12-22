@@ -4,17 +4,20 @@
   const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
   // With no signal a post would leave for the browser's error page and take what was
-  // typed with it. It stays here instead, before any other handler sees it.
+  // typed with it. It stays here instead, before any other handler sees it. A page with
+  // no line to say so lets the press go, and the browser's own page says it.
   addEventListener(
     "submit",
     (event) => {
-      if (navigator.onLine || event.target.getAttribute("method") === "dialog")
+      if (
+        navigator.onLine ||
+        !document.querySelector(".me-toast") ||
+        event.target.getAttribute("method") === "dialog"
+      )
         return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      dispatchEvent(
-        new CustomEvent("sharpen:said", { detail: "You are offline." }),
-      );
+      dispatchEvent(new CustomEvent("sharpen:said", { detail: "No signal." }));
     },
     true,
   );

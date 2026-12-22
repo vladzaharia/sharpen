@@ -41,8 +41,24 @@
     opener.removeAttribute("commandfor");
     opener.removeAttribute("aria-haspopup");
     picker.removeAttribute("closedby");
+    // The sheet is a step in the panel, not a layer over the page, so the rest is put out of
+    // reach while it is open. The line that says what happened is still read out.
+    let held = [];
+    const hold = () => {
+      for (let node = picker; node !== document.body; node = node.parentElement)
+        for (const other of node.parentElement.children)
+          if (other !== node && other !== toast && !other.inert) {
+            other.inert = true;
+            held.push(other);
+          }
+    };
+    const release = () => {
+      for (const node of held) node.inert = false;
+      held = [];
+    };
     const leave = () =>
       change(() => {
+        release();
         const back = kept();
         if (back) {
           back.checked = true;
@@ -56,14 +72,16 @@
       change(() => {
         opener.hidden = true;
         picker.show();
+        hold();
       }),
     );
     choices.addEventListener("change", (event) => wear(event.target));
     const cancel = choices.querySelector('[type="button"]');
     cancel.removeAttribute("commandfor");
     cancel.addEventListener("click", leave);
-    picker.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") leave();
+    // A press beside the sheet leaves the focus on the page itself, so Escape is heard there.
+    addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && picker.open) leave();
     });
     choices.addEventListener("submit", async (event) => {
       event.preventDefault();
