@@ -53,6 +53,10 @@ export type Scene = {
   pick?: string | null;
   /** The door the way starts at. */
   lit?: string | null;
+  /** The ice the game is on. */
+  ours?: string | 0;
+  /** It stands upright where that costs little of its size. */
+  tall?: boolean;
   trace?: Layout<Trace | undefined>;
   /** Where the picture came from: the rink on the map, the building on its floor. */
   from?: Point;
@@ -289,7 +293,7 @@ function View({
           )}
           {drawing.pins.map((pin) => (
             <Leader
-              key={pin.id}
+              key={`${pin.id} ${pin.x} ${pin.y}`}
               pin={pin}
               data-on={on(pin.id === scene.pick || pin.id === scene.lit)}
               data-near={on(pin.id === near)}
@@ -302,13 +306,14 @@ function View({
         </svg>
         {drawing.pins.map((pin) => (
           <button
-            key={pin.id}
+            key={`${pin.id} ${pin.x} ${pin.y}`}
             type="button"
             className="rp-pin"
             data-kind={pin.style}
             data-pin={pin.id}
             data-anchor={pin.anchor}
             data-lit={on(pin.id === scene.lit)}
+            data-ours={on(scene.kind === "floor" && pin.id === scene.ours)}
             data-picked={on(pin.id === scene.pick)}
             data-near={on(pin.id === near)}
             data-dim={on(only && !only.includes(pin.id))}
@@ -394,7 +399,7 @@ export function Plan({
   const left = useRef<Left | null>(null);
   const [layout, setLayout] = useState<keyof Layout<Drawing> | null>(null);
   const [zoom, setZoom] = useState({ least: true, most: false });
-  const { drawing, kind } = scene;
+  const { drawing, kind, tall } = scene;
   const file = kind === "floor" ? drawing[layout ?? "wide"].image : undefined;
   const { shapes, failed, again } = useArt(layout ? file : undefined);
   const waiting = Boolean(file) && !shapes;
@@ -420,14 +425,14 @@ export function Plan({
       if (Math.abs(clientWidth - w) < 1 && Math.abs(clientHeight - h) < 1)
         return;
       [w, h] = [clientWidth, clientHeight];
-      setLayout(choose(window, drawing, kind));
+      setLayout(choose(window, drawing, kind, tall));
       camera.current?.near();
     };
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(window);
     return () => seen.disconnect();
-  }, [drawing, kind]);
+  }, [drawing, kind, tall]);
 
   useImperativeHandle(ref, () => ({
     walk: (to, options) =>

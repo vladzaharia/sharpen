@@ -13,6 +13,25 @@
   .shell-shell__main:has(> .rink-guide--over) > :not(.rink-guide--over) {
     display: none;
   }
+  .shell-shell:has(.rink-guide--over)
+    .shell-side--touches:not(:has(.rink-panel, .rink-all__list)) {
+    display: none;
+  }
+  /* The land lies under the header, not the paint of the page below. */
+  .shell-shell:has(.rink-guide--over) .shell-header__side {
+    --ink: var(--snow);
+    --block: var(--ground);
+  }
+  /* The game's page keeps its way back, over the plan. */
+  .old-page.old-page--own:has(.rink-guide) {
+    position: relative;
+    padding-block-start: 0;
+  }
+  .old-page.old-page--own:has(.rink-guide) > .old-page__back {
+    position: absolute;
+    z-index: 5;
+    inset: calc(var(--head) + var(--safe-top)) auto auto 0;
+  }
   .rink-guide__plan {
     position: relative;
     display: flex;
@@ -41,8 +60,6 @@
     align-items: center;
     justify-content: space-between;
     min-block-size: 62px;
-    /* The plan ends under the high end of the rail. */
-    margin-block-start: calc(var(--rise) * -1);
     padding: 0 calc(var(--pad-r) - 8px) 0 var(--pad);
     background: var(--ground);
     transform: skewY(var(--cut));
@@ -284,6 +301,15 @@
   .rink-guide__steps [data-state="now"] small {
     display: block;
   }
+  .rink-guide__when {
+    display: grid;
+    gap: 4px;
+    justify-items: end;
+  }
+  .rink-guide__when small {
+    font: 700 0.9375rem / 1 var(--heading);
+    font-stretch: 86%;
+  }
   .rink-guide__confirm {
     margin: 4px 0 10px;
     font-weight: 650;
@@ -293,6 +319,10 @@
     gap: 6px;
   }
 
+  .rink-guide__way[data-turns="later"]
+    > .rink-guide__steps:not([data-walking]) {
+    display: none;
+  }
   @media (min-width: 48em) {
     .rink-guide__plan {
       min-block-size: calc(370px + var(--head) + var(--safe-top));
@@ -330,11 +360,22 @@
     }
   }
   @media (min-width: 68.75em) {
+    .old-page.old-page--own:has(.rink-guide) > .old-page__back {
+      inset-block-start: 4px;
+    }
+    .old-page--own > .old-page__back ~ .rink-guide .rink-guide__plan {
+      min-block-size: calc(var(--plan) + 40px);
+      padding-block-start: 40px;
+    }
     .rink-guide {
+      --plan: min(400px, 44dvh);
       min-block-size: var(--screen);
     }
+    .rink-guide[data-block="game"] {
+      --plan: min(500px, 54dvh);
+    }
     .rink-guide__plan {
-      min-block-size: min(400px, 44dvh);
+      min-block-size: var(--plan);
       padding-block-start: 0;
     }
     .rink-guide__steps small {

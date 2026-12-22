@@ -9,14 +9,17 @@ export function useSteps(
   way: Way,
 ) {
   const last = way.steps.length - 1;
-  const [at, setAt] = useState({ key, step: 0 });
-  const step = at.key === key ? at.step : 0;
+  const [at, setAt] = useState<{ key: string; step: number }>();
+  const step = at?.key === key ? at.step : 0;
   const tell = (part: number) =>
     setAt({ key, step: Math.min(last, Math.floor(part * last + 0.02)) });
   return {
     list: way.steps,
     step,
+    /** On a phone the plan keeps the room until someone walks. */
+    walking: at?.key === key,
     start() {
+      setAt({ key, step: 0 });
       plan.current?.near(260);
       plan.current?.walk(1, { from: 0, tell });
     },
@@ -27,17 +30,18 @@ export function useSteps(
   };
 }
 export function Steps({
-  steps: { list, step, go },
+  steps: { list, step, walking, go },
   tips,
 }: {
   steps: ReturnType<typeof useSteps>;
   tips?: string[];
 }) {
   return (
-    <ol className="rink-guide__steps">
+    <ol className="rink-guide__steps" data-walking={walking || undefined}>
       {list.map(([title, detail], index) => (
         <li
-          key={title}
+          // biome-ignore lint/suspicious/noArrayIndexKey: a way may pass one door twice
+          key={`${index} ${title}`}
           data-state={index === step ? "now" : index < step ? "past" : "next"}
         >
           <button

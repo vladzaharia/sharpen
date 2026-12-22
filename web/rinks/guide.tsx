@@ -1,7 +1,6 @@
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import {
   Action,
-  ActionLink,
   Actions,
   Block,
   Button,
@@ -22,7 +21,7 @@ import { publicUrl } from "../../src/hosts";
 import { useFrame } from "../shell/frame";
 import { Touches } from "../shell/side";
 import { Styles } from "../shell/styles";
-import type { TravelMode } from "./details/guide";
+import { ComeBy } from "./directions";
 import styles from "./guide.css?url";
 import { surveys } from "./maps/surveys";
 import type { GuideNavigation } from "./navigation";
@@ -35,6 +34,7 @@ import { Steps, useSteps } from "./steps";
 import { type Layer, type RinkWay, useWay } from "./way";
 import {
   addressLines,
+  deskFacts,
   doorName,
   factSign,
   halves,
@@ -63,13 +63,6 @@ export type GuideGame = {
   number?: string;
   share?: ReactNode;
 };
-const MODES: { value: TravelMode; label: string }[] = [
-  { value: "drive", label: "Drive" },
-  { value: "transit", label: "Transit" },
-  { value: "walk", label: "Walk" },
-  { value: "bike", label: "Bike" },
-];
-
 const sheets = ({ sheets: { length } }: RinkGuide) =>
   length > 1 ? `${length} rinks` : undefined;
 
@@ -207,8 +200,15 @@ export function Guide({
   const words = rinkWords(id);
   const steps = useSteps(plan, `${id} ${dest} ${way.from}`, way.way);
   const walkable = way.scene.kind === "floor" && !!way.scene.trace?.wide;
-  const goto = game && !way.chosen ? "game" : "place";
-  const current = arrival ? "car" : way.chosen || game ? goto : "rink";
+  // Three rinks stand tall on a phone, and the turns wait until someone walks.
+  const tall = !wide && id === "iceplex";
+  const { upstairs } = way;
+  const goto = game && !way.chosen && !upstairs ? "game" : "place";
+  const current = arrival
+    ? "car"
+    : way.chosen || upstairs || game
+      ? goto
+      : "rink";
 
   const other: RinkGuideId | undefined =
     id === "angel" && ["desk", "r1", "main"].includes(dest)
@@ -217,9 +217,16 @@ export function Guide({
         ? "angel"
         : undefined;
   const doorStop = way.doors.includes(dest);
+  const across = doorName(
+    survey.places[
+      way.from === survey.doors[1] ? survey.doors[0] : (survey.doors[1] ?? "")
+    ]?.name ?? "",
+  );
   const otherDoor = place.alternate && !doorStop && (
     <Action sign={<RinkSign name="swap" />} onClick={way.swap}>
-      Other door
+      {game && !way.chosen && /^door /.test(across)
+        ? `From ${across}`
+        : "Other door"}
     </Action>
   );
   const theRink = !wide && (
@@ -232,9 +239,29 @@ export function Guide({
       Getting here
     </Action>
   );
+  const call = (
+    <Action sign={<RinkSign name="phone" />} href={`tel:${guide.phone}`}>
+      Call
+    </Action>
+  );
+  const hours = (
+    <Action sign={<RinkSign name="hours" />} onClick={() => open("hours")}>
+      {hoursWord(id)}
+    </Action>
+  );
+  const find = (
+    <Action sign={<RinkSign name="find" />} onClick={() => open("find")}>
+      Find
+    </Action>
+  );
   const from = `From ${doorName(door.name)}`;
+  // The desk of the Iceplex answers for four things people come for.
+  const services = tall && goto === "place" && dest === "desk";
   const there = (lines: string[], note?: string) => (
-    <div className="rink-guide__way">
+    <div
+      className="rink-guide__way"
+      data-turns={tall && (goto === "game" || services) ? "later" : undefined}
+    >
       <div className="rink-guide__goto">
         <Poster lines={lines} cap={0.13} width={wide ? 0.96 : 0.5} />
         {walkable && (
@@ -243,6 +270,14 @@ export function Guide({
           </Button>
         )}
       </div>
+      {services && !steps.walking && (
+        <Facts
+          items={deskFacts.map(({ text, sign }) => ({
+            text,
+            sign: <RinkSign name={sign} />,
+          }))}
+        />
+      )}
       <Steps steps={steps} tips={way.way.tips} />
       {note && <p className="rink-guide__confirm">{note}</p>}
       <Actions>
@@ -262,12 +297,10 @@ export function Guide({
             See Rink 1
           </Action>
         )}
-        {goto === "place" && (
-          <Action sign={<RinkSign name="find" />} onClick={() => open("find")}>
-            Find
-          </Action>
-        )}
-        {goto === "place" && gettingHere}
+        {services && call}
+        {services && hours}
+        {goto === "place" && find}
+        {goto === "place" && !services && gettingHere}
         {theRink}
       </Actions>
     </div>
@@ -321,18 +354,8 @@ export function Guide({
           </div>
           <Actions>
             {gettingHere}
-            <Action
-              sign={<RinkSign name="phone" />}
-              href={`tel:${guide.phone}`}
-            >
-              Call
-            </Action>
-            <Action
-              sign={<RinkSign name="hours" />}
-              onClick={() => open("hours")}
-            >
-              {hoursWord(id)}
-            </Action>
+            {call}
+            {hours}
             {theRink}
           </Actions>
         </>
@@ -349,16 +372,27 @@ export function Guide({
       id="game"
       paint={game.paint ?? "accent"}
       shut={{
-        sign: game.crest ?? <RinkSign name="room" />,
-        name: game.room?.label
-          ? `Room ${game.room.label}`.replace(/^Room (?=\D)/, "")
-          : game.when,
-        fact: game.room?.label ? game.when : undefined,
+        sign: (!tall && game.crest) || <RinkSign name="door" />,
+        name: [
+          game.room?.label &&
+            `Room ${game.room.label}`.replace(/^Room (?=\D)/, ""),
+          game.when,
+        ]
+          .filter(Boolean)
+          .join(", "),
+        fact: game.time?.time,
       }}
       opened={{
-        sign: game.crest ?? <RinkSign name="room" />,
-        name: game.when,
-        fact: game.time && <Clock {...game.time} />,
+        sign: (!tall && game.crest) || <RinkSign name="door" />,
+        name: tall ? from : game.when,
+        fact: !tall ? (
+          game.time && <Clock {...game.time} />
+        ) : (
+          <span className="rink-guide__when">
+            {game.time && <Clock {...game.time} />}
+            <small>{game.when}</small>
+          </span>
+        ),
       }}
     >
       {there(placePoster(id, dest, place.name), lost)}
@@ -394,12 +428,7 @@ export function Guide({
           }))}
         />
         <div className="rink-guide__by">
-          <Slab<TravelMode>
-            label="How you’re coming"
-            value={mode}
-            onChange={way.choose}
-            options={MODES}
-          />
+          <ComeBy mode={mode} choose={way.choose} />
           <Actions>
             <Action
               sign={<RinkSign name="directions" />}
@@ -425,21 +454,52 @@ export function Guide({
       gameBlock || rink,
     );
   else if (current === "place") {
-    blocks.push(
-      <Block
-        key="place"
-        id="place"
-        paint="snow"
-        shut={{ sign: <RinkSign name={placeSign(dest)} />, name: place.name }}
-        opened={{
-          sign: <RinkSign name={placeSign(dest)} />,
-          name: upToComma(place.hint || place.name),
-          fact: way.doors.length > 1 && !doorStop ? from : undefined,
-        }}
-      >
-        {there(placePoster(id, dest, place.name))}
-      </Block>,
-    );
+    if (upstairs)
+      blocks.push(
+        <Block
+          key="up"
+          id="place"
+          paint="snow"
+          shut={{ sign: <RinkSign name="lift" />, name: "Level 2" }}
+          opened={{
+            sign: <RinkSign name="lift" />,
+            name: "Level 2",
+            fact: `By ${doorName(survey.places[survey.doors[1] ?? ""]?.name ?? "")}`,
+          }}
+        >
+          <div className="rink-guide__goto">
+            <Poster lines={["Upstairs"]} cap={0.11} width={0.54} />
+            <Button variant="ink" size="big" onClick={() => way.pick("lift")}>
+              Take me up
+            </Button>
+          </div>
+          <Actions>
+            {find}
+            {hours}
+            {theRink}
+          </Actions>
+        </Block>,
+      );
+    else
+      blocks.push(
+        <Block
+          key="place"
+          id="place"
+          paint="snow"
+          shut={{ sign: <RinkSign name={placeSign(dest)} />, name: place.name }}
+          opened={{
+            sign: <RinkSign name={placeSign(dest)} />,
+            name: upToComma(place.hint || place.name),
+            fact: services
+              ? "Level 1"
+              : way.doors.length > 1 && !doorStop
+                ? from
+                : undefined,
+          }}
+        >
+          {there(placePoster(id, dest, place.name))}
+        </Block>,
+      );
     // On a phone the way needs the height; the sign in the rail leads back.
     if (wide || game) blocks.push(gameBlock || rink);
   } else if (gameBlock) {
@@ -477,6 +537,7 @@ export function Guide({
       data-view={way.scene.kind}
       data-block={current}
       data-full={full || undefined}
+      data-tall={tall || undefined}
     >
       <Styles href={styles} />
       <Styles href={panels} />
@@ -486,7 +547,11 @@ export function Guide({
       <section className="rink-guide__plan" aria-label="Plan">
         <Plan
           ref={plan}
-          scene={way.scene}
+          scene={{
+            ...way.scene,
+            ours: game?.sheet && `r${game.sheet}`,
+            tall,
+          }}
           full={full}
           onFull={setFull}
           onPick={way.pick}

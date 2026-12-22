@@ -50,8 +50,10 @@ export const choose = (
   box: HTMLElement,
   pair: Layout<Drawing>,
   kind: SceneKind,
+  tall?: boolean,
 ): keyof Layout<Drawing> =>
-  scaleOf(box, pair.narrow, kind) >= scaleOf(box, pair.wide, kind)
+  scaleOf(box, pair.narrow, kind) * (tall ? 1.8 : 1) >=
+  scaleOf(box, pair.wide, kind)
     ? "narrow"
     : "wide";
 

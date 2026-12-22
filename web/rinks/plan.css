@@ -273,6 +273,7 @@
     font-size: calc(52 * var(--u));
   }
   .rp-pin[data-kind="rink"] small {
+    white-space: nowrap;
     font-size: max(calc(19 * var(--u)), min(0.75rem, 14px));
   }
   .rp-pin[data-kind="callout"] {
@@ -285,7 +286,7 @@
     color: #000;
     z-index: 3;
   }
-  .rp-pin[data-kind="rink"]:is([data-picked], [data-lit]) {
+  .rp-pin[data-kind="rink"]:is([data-picked], [data-lit], [data-ours]) {
     box-shadow: 0 0 0 max(calc(6 * var(--u)), 4px) var(--accent);
   }
   .rp-pin[data-kind="town"] {
@@ -446,6 +447,9 @@
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
   }
+  .rink-plan:has([data-portrait]) .rink-plan__zoom {
+    grid-auto-flow: row;
+  }
   .rink-plan__zoom button {
     display: grid;
     place-items: center;
@@ -466,7 +470,7 @@
   .rink-plan__zoom button:disabled {
     color: #7c8a93;
   }
-  .rink-plan__zoom [data-back]:disabled {
+  .rink-plan:not(:has([data-portrait])) .rink-plan__zoom [data-back]:disabled {
     visibility: hidden;
   }
   @media (hover: hover) {

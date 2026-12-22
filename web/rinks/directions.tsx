@@ -1,32 +1,43 @@
-import { ArrowUpRight, Copy } from "lucide-react";
-import { Segmented } from "../../packages/ui/src";
+import { Copy } from "lucide-react";
+import { ActionLink, IconButton, toast } from "../../packages/ui/src";
+import { Slab } from "../../packages/ui/src/slab";
 import type { RinkGuide } from "../../src/core/rink-guides";
-import { Button, toast } from "../ui";
 import type { TravelMode } from "./details/guide";
-
 import { mapDirections, target } from "./navigation";
-export function DirectionsMode({
+import { RinkSign } from "./plan/signs";
+import { addressLines } from "./words";
+
+export async function copyAddress(guide: RinkGuide) {
+  try {
+    await navigator.clipboard.writeText(target(guide));
+    toast("Address copied");
+  } catch {
+    toast("Select the address to copy it.", "error");
+  }
+}
+
+const MODES: { value: TravelMode; label: string }[] = [
+  { value: "drive", label: "Drive" },
+  { value: "transit", label: "Transit" },
+  { value: "walk", label: "Walk" },
+  { value: "bike", label: "Bike" },
+];
+
+/** How a person comes. The maps open with it. */
+export const ComeBy = ({
   mode,
   choose,
 }: {
   mode: TravelMode;
   choose: (mode: TravelMode) => void;
-}) {
-  return (
-    <Segmented
-      label="Travel mode"
-      hideLabel
-      options={[
-        { label: "Drive", value: "drive" },
-        { label: "Transit", value: "transit" },
-        { label: "Walk", value: "walk" },
-        { label: "Bike", value: "bike" },
-      ]}
-      value={mode}
-      onValueChange={(v) => choose(v as TravelMode)}
-    />
-  );
-}
+}) => (
+  <Slab<TravelMode>
+    label="How you’re coming"
+    value={mode}
+    onChange={choose}
+    options={MODES}
+  />
+);
 
 export function Directions({
   guide,
@@ -35,43 +46,44 @@ export function Directions({
 }: {
   guide: RinkGuide;
   mode: TravelMode;
-  choose: (mode: TravelMode) => void;
+  /** Where no plan beside it has the choice. */
+  choose?: (mode: TravelMode) => void;
 }) {
-  const address = target(guide);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      toast("Address copied");
-    } catch {
-      toast("Select the address to copy it.", "error");
-    }
-  }
+  const [street, town] = addressLines(guide);
   return (
-    <div className="rg-details-stack">
-      <p className="rg-address">{address}</p>
-      <DirectionsMode mode={mode} choose={choose} />
-      <div className="rg-list">
-        <a
+    <div className="rink-panel">
+      <ul className="rink-panel__rows">
+        <li className="rink-panel__address" data-copy>
+          <RinkSign name="pin" />
+          <span>
+            <b>{street}</b>
+            <small>{town}</small>
+          </span>
+          <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
+            <Copy aria-hidden="true" />
+          </IconButton>
+        </li>
+      </ul>
+      {choose && <ComeBy mode={mode} choose={choose} />}
+      <div className="rink-panel__maps">
+        <ActionLink
+          variant="primary"
+          size="big"
           href={mapDirections(guide, mode, "apple")}
           target="_blank"
           rel="noopener noreferrer"
         >
           Apple Maps
-          <ArrowUpRight size={17} />
-        </a>
-        <a
+        </ActionLink>
+        <ActionLink
+          size="big"
           href={mapDirections(guide, mode, "google")}
           target="_blank"
           rel="noopener noreferrer"
         >
           Google Maps
-          <ArrowUpRight size={17} />
-        </a>
+        </ActionLink>
       </div>
-      <Button onClick={copy}>
-        <Copy size={18} />
-        Copy address
-      </Button>
     </div>
   );
 }

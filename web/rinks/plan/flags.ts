@@ -93,13 +93,32 @@ function pointsOf(way: SVGPathElement | null, scale: number) {
   });
 }
 
+const meets = (a: DOMRect, b: DOMRect, by = 0) =>
+  Math.min(a.right, b.right) - Math.max(a.left, b.left) > by &&
+  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
+
 /** Where flags crowd each other or lie on the way in, one with a sign keeps it and drops its
  * word. Coming closer brings the words back. */
 function makeRoom({ map, box }: Window, scale: number) {
   const pins = all(map, FLAGS);
   const list = pins.map(seat);
   const low = Math.max(28, 46 * scale);
-  const rooms = all(map, ".rp-pin[data-kind=room]").map(seat);
+  // What a word may not lie on: a locker room, and the name on the ice.
+  const rooms = [
+    ...all(map, ".rp-pin[data-kind=room]").map(seat),
+    ...all(map, ".rp-pin[data-kind=rink]").map((pin) => {
+      const name = pin.querySelector<HTMLElement>("b");
+      return {
+        ...seat(pin),
+        w: name?.offsetWidth ?? 0,
+        h: name?.offsetHeight ?? 0,
+      };
+    }),
+  ];
+  // From upstairs the ice below is named in the drawing itself.
+  const ice = [...map.querySelectorAll(".rp-art text")]
+    .filter((text) => /^Rink\b/.test(text.textContent.trim()))
+    .map((text) => text.getBoundingClientRect());
   const way = pointsOf(map.querySelector<SVGPathElement>(".rp-way"), scale);
   for (const flag of [...list].sort((a, b) => b.w - a.w)) {
     const { pin } = flag;
@@ -125,6 +144,7 @@ function makeRoom({ map, box }: Window, scale: number) {
     if (
       !crossed &&
       !rooms.some((room) => over(flag, room)) &&
+      !ice.some((name) => meets(pin.getBoundingClientRect(), name)) &&
       !list.some((its) => its !== flag && over(flag, its))
     )
       continue;
@@ -171,9 +191,6 @@ function clearWords(
   const arms = rects(map.querySelectorAll(".rp-lead[data-on] .rp-lead__line"));
   const house = map.querySelector(".rp-house")?.getBoundingClientRect();
   const home = map.getBoundingClientRect();
-  const meets = (a: DOMRect, b: DOMRect, by = 0) =>
-    Math.min(a.right, b.right) - Math.max(a.left, b.left) > by &&
-    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
   for (const word of map.querySelectorAll<SVGTextElement>(
     ".rp-art text, .rp-own, .rp-street",
   )) {

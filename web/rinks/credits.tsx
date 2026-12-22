@@ -1,10 +1,12 @@
+import { Group } from "../../packages/ui/src";
 import type { RinkGuideId } from "../../src/core/rink-guides";
-import { media } from "./maps/model";
+import { media, type Survey } from "./maps/model";
+import { Way } from "./rows";
 import { photos, sources } from "./sources";
 
 export function PhotoCredit({ index }: { index: number }) {
   return (
-    <span className="rg-credit">
+    <span className="rink-panel__credit">
       <a href={photos[index]} target="_blank" rel="noopener noreferrer">
         SounderBruce
       </a>{" "}
@@ -19,90 +21,47 @@ export function PhotoCredit({ index }: { index: number }) {
     </span>
   );
 }
-export function StreetCredit() {
+export function Sources({ id, survey }: { id: RinkGuideId; survey: Survey }) {
+  const open = "https://www.openstreetmap.org/copyright";
   return (
-    <span className="rg-credit">
-      ©{" "}
-      <a
-        href="https://www.openstreetmap.org/copyright"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        OpenStreetMap contributors
-      </a>{" "}
-      ·{" "}
-      <a href={media("streets.json")} download>
-        Street data
-      </a>{" "}
-      ·{" "}
-      <a
-        href="https://opendatacommons.org/licenses/odbl/1-0/"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        ODbL 1.0
-      </a>
-    </span>
-  );
-}
-export function AerialCredit() {
-  return (
-    <a
-      className="rg-credit"
-      href="https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer"
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      USDA NAIP · October 2023
-    </a>
-  );
-}
-export function Credits({
-  id,
-  evidence,
-}: {
-  id: RinkGuideId;
-  evidence: string;
-}) {
-  return (
-    <div className="rg-details-stack">
-      <p>{evidence}</p>
+    <div className="rink-panel">
+      <p className="rink-panel__told">{survey.evidence}</p>
       {sources[id].map(([name, links]) => (
-        <section key={name}>
-          <h3>{name}</h3>
-          <div className="rg-list">
+        <Group key={name} name={name}>
+          <ul className="rink-panel__rows">
             {links.map(([text, href]) => (
-              <a
-                key={text}
-                href={href}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {text}
-              </a>
+              <Way key={text} name={text} href={href} />
             ))}
-          </div>
-        </section>
+          </ul>
+        </Group>
       ))}
-      <h3>Maps and images</h3>
-      {id === "iceplex" ? (
-        <>
-          <div>
-            East entrance
-            <br />
-            <PhotoCredit index={0} />
-          </div>
-          <div>
-            Rink 1<br />
-            <PhotoCredit index={1} />
-          </div>
-        </>
-      ) : (
-        <>
-          <StreetCredit />
-          <AerialCredit />
-        </>
-      )}
+      <Group name="Maps and pictures">
+        {id === "iceplex" ? (
+          <ul className="rink-panel__rows">
+            <li className="rink-panel__fact">
+              <b>East entrance</b>
+              <PhotoCredit index={0} />
+            </li>
+            <li className="rink-panel__fact">
+              <b>Rink 1</b>
+              <PhotoCredit index={1} />
+            </li>
+          </ul>
+        ) : (
+          <ul className="rink-panel__rows">
+            <Way name="© OpenStreetMap contributors" href={open} />
+            <Way name="Street data" href={media("streets.json")} />
+            <Way
+              name="ODbL 1.0"
+              href="https://opendatacommons.org/licenses/odbl/1-0/"
+            />
+            <Way
+              name="USDA NAIP, October 2023"
+              href="https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer"
+            />
+          </ul>
+        )}
+      </Group>
     </div>
   );
 }

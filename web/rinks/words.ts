@@ -133,15 +133,17 @@ export function placePoster(rink: RinkGuideId, place: string, name: string) {
   const room = roomNumber(place);
   if (room) return [`Room ${room}`];
   if (place === "roomArea") return ["Screens"];
+  if (place === "desk" && rink === "iceplex") return ["Guest", "Services"];
   if (place === "desk" && rink !== "everett" && rink !== "angel")
     return ["Front desk"];
   return halves(name);
 }
 
-export const upToComma = (text: string) => text.split(", ")[0] ?? text;
+export const upToComma = (text: string) => text.split(/, | · /)[0] ?? text;
 
-/** "door C", and "East lobby" as it is. */
-export const doorName = (name: string) => name.replace(/^Door /, "door ");
+/** "East entrance C" and "Door C" are both said as "door C". */
+export const doorName = (name: string) =>
+  name.replace(/^(?:Door|(?:East|West) entrance) (?=[A-Z]$)/, "door ");
 
 const started: Record<TravelMode, string> = {
   drive: "Park",
@@ -167,10 +169,10 @@ export function tripLine(site: string, mode: TravelMode, door: string) {
 
 const signs: [RegExp, SignName][] = [
   [/accessible|elevator|ramp/i, "accessible"],
-  [/lot|park|garage|stall/i, "parking"],
+  [/\b(?:lots?|park(?:ing)?|garage|stalls?|plate|free)\b/i, "parking"],
   [/metro|bus|transit|shuttle/i, "bus"],
   [/station|link|rail|train/i, "train"],
-  [/evening|night|late/i, "moon"],
+  [/\b(?:evenings?|nights?|late)\b/i, "moon"],
   [/pickup|pick up|drop/i, "car"],
   [/bike|rack|trail/i, "bike"],
   [/walk|foot|path/i, "walk"],
@@ -178,6 +180,14 @@ const signs: [RegExp, SignName][] = [
 ];
 export const factSign = (title: string): SignName =>
   signs.find(([words]) => words.test(title))?.[1] ?? "route";
+
+/** What people ask at Guest Services, each with its sign. */
+export const deskFacts: { text: string; sign: SignName }[] = [
+  { text: "Sharpening", sign: "sharpening" },
+  { text: "Check-in", sign: "badge" },
+  { text: "First aid", sign: "aid" },
+  { text: "Lost and found", sign: "lost" },
+];
 
 /** The first things to know about a way here, without the one the poster says. */
 export const tripFacts = (id: RinkGuideId, mode: TravelMode, name: string) =>

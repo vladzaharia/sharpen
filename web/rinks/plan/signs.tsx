@@ -2,6 +2,7 @@ import {
   Accessibility,
   Armchair,
   ArrowUpDown,
+  BadgeCheck,
   Banknote,
   Bike,
   BookOpen,
@@ -25,6 +26,7 @@ import {
   MapPin,
   Moon,
   Navigation,
+  PackageSearch,
   Phone,
   Route,
   Search,
@@ -82,12 +84,19 @@ const Puck = () => (
   </Glyph>
 );
 
+const Stone = () => (
+  <Glyph>
+    <path d="M2 14.5 7 10h15l-5 4.5ZM2 14.5V20h15v-5.5M17 20l5-4.5V10M9 6.5 7.5 4M13 6V2.5M17 6.5 18.5 4" />
+  </Glyph>
+);
+
 const icon = (Icon: LucideIcon) => () => <Icon aria-hidden strokeWidth={2.2} />;
 const drawn = {
   accessible: icon(Accessibility),
   aid: icon(BriefcaseMedical),
   atm: icon(Banknote),
   back: icon(Undo2),
+  badge: icon(BadgeCheck),
   bike: icon(Bike),
   book: icon(BookOpen),
   building: icon(Building2),
@@ -105,6 +114,7 @@ const drawn = {
   ice: icon(Snowflake),
   lift: icon(Elevator),
   list: icon(ClipboardList),
+  lost: icon(PackageSearch),
   map: icon(MapIcon),
   medical: icon(Hospital),
   moon: icon(Moon),
@@ -119,6 +129,7 @@ const drawn = {
   seat: icon(Armchair),
   screen: icon(Tv),
   share: icon(Share),
+  sharpening: Stone,
   shirt: icon(Shirt),
   shop: icon(ShoppingBag),
   swap: icon(ArrowUpDown),

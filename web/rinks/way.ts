@@ -207,6 +207,8 @@ export function useWay({
     trip,
     layer: shown,
     chosen: selected !== undefined,
+    /** Level 2 is only looked at: the way there is the elevator. */
+    upstairs: id === "iceplex" && shown === "upper" && !place.upstairs,
     scene: sceneOf({
       id,
       survey,
@@ -234,7 +236,10 @@ export function useWay({
     visit,
     inside,
     pick,
-    room: () => setSelected(undefined),
+    room() {
+      setSelected(undefined);
+      setLayer(undefined);
+    },
   };
 }
 export type RinkWay = ReturnType<typeof useWay>;

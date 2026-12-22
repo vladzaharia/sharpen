@@ -9,21 +9,21 @@ import {
   IconButton,
   SearchField,
   Segmented,
-  toast,
 } from "../../packages/ui/src";
 import type { RinkGuide, RinkGuideId } from "../../src/core/rink-guides";
 import { Task } from "../shell/side";
-import { PhotoCredit } from "./credits";
+import { PhotoCredit, Sources } from "./credits";
 import { atRink } from "./details";
 import { facilities } from "./details/facilities";
-import type { Detail, GuideLink, TravelMode } from "./details/guide";
+import type { TravelMode } from "./details/guide";
 import { activities } from "./details/hockey";
 import { travel } from "./details/travel";
+import { copyAddress, Directions } from "./directions";
 import { media, type Survey } from "./maps/model";
-import { mapDirections, target, travelMode } from "./navigation";
-import { placeSign, RinkSign, type SignName } from "./plan/signs";
+import { travelMode } from "./navigation";
+import { placeSign, RinkSign } from "./plan/signs";
+import { away, Facts, Links, Way } from "./rows";
 import { found } from "./search";
-import { sources } from "./sources";
 import {
   addressLines,
   factSign,
@@ -43,86 +43,6 @@ export type Panel =
   | "photo"
   | "ice"
   | "sources";
-
-const away = (href: string) =>
-  href.startsWith("https:")
-    ? { target: "_blank", rel: "noopener noreferrer" }
-    : {};
-
-function Links({ items }: { items: readonly GuideLink[] }) {
-  if (!items.length) return null;
-  return (
-    <span className="rink-panel__links">
-      {items.map(({ label, href }) => (
-        <a key={href} href={href} {...away(href)}>
-          {label}
-        </a>
-      ))}
-    </span>
-  );
-}
-export function Facts({ items }: { items: readonly Detail[] }) {
-  return (
-    <ul className="rink-panel__rows">
-      {items.map(([title, text, ...links]) => (
-        <li key={title} className="rink-panel__fact">
-          <b>{title}</b>
-          <p>{text}</p>
-          <Links items={links} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-/** A row that opens something: a sign, a name and a line under it. */
-export function Way({
-  sign,
-  name,
-  fact,
-  end,
-  href,
-  onClick,
-}: {
-  sign?: SignName;
-  name: string;
-  fact?: string;
-  end?: ReactNode;
-  href?: string;
-  onClick?: () => void;
-}) {
-  const inside = (
-    <>
-      {sign && <RinkSign name={sign} />}
-      <span>
-        <b>{name}</b>
-        {fact && <small>{fact}</small>}
-      </span>
-      {end}
-    </>
-  );
-  return (
-    <li>
-      {href ? (
-        <a className="rink-panel__way" href={href} {...away(href)}>
-          {inside}
-        </a>
-      ) : (
-        <button className="rink-panel__way" type="button" onClick={onClick}>
-          {inside}
-        </button>
-      )}
-    </li>
-  );
-}
-
-export async function copyAddress(guide: RinkGuide) {
-  try {
-    await navigator.clipboard.writeText(target(guide));
-    toast("Address copied");
-  } catch {
-    toast("Select the address to copy it.", "error");
-  }
-}
 
 /** Everything about the building. */
 export function RinkFacts({
@@ -356,90 +276,6 @@ function Find({
         </div>
       )}
     </form>
-  );
-}
-
-function Directions({ guide, mode }: { guide: RinkGuide; mode: TravelMode }) {
-  const [street, town] = addressLines(guide);
-  return (
-    <div className="rink-panel">
-      <ul className="rink-panel__rows">
-        <li className="rink-panel__address" data-copy>
-          <RinkSign name="pin" />
-          <span>
-            <b>{street}</b>
-            <small>{town}</small>
-          </span>
-          <IconButton label="Copy address" onClick={() => copyAddress(guide)}>
-            <Copy aria-hidden="true" />
-          </IconButton>
-        </li>
-      </ul>
-      <div className="rink-panel__maps">
-        <ActionLink
-          variant="primary"
-          size="big"
-          href={mapDirections(guide, mode, "apple")}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Apple Maps
-        </ActionLink>
-        <ActionLink
-          size="big"
-          href={mapDirections(guide, mode, "google")}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Google Maps
-        </ActionLink>
-      </div>
-    </div>
-  );
-}
-
-function Sources({ id, survey }: { id: RinkGuideId; survey: Survey }) {
-  const open = "https://www.openstreetmap.org/copyright";
-  return (
-    <div className="rink-panel">
-      <p className="rink-panel__told">{survey.evidence}</p>
-      {sources[id].map(([name, links]) => (
-        <Group key={name} name={name}>
-          <ul className="rink-panel__rows">
-            {links.map(([text, href]) => (
-              <Way key={text} name={text} href={href} />
-            ))}
-          </ul>
-        </Group>
-      ))}
-      <Group name="Maps and pictures">
-        {id === "iceplex" ? (
-          <ul className="rink-panel__rows">
-            <li className="rink-panel__fact">
-              <b>East entrance</b>
-              <PhotoCredit index={0} />
-            </li>
-            <li className="rink-panel__fact">
-              <b>Rink 1</b>
-              <PhotoCredit index={1} />
-            </li>
-          </ul>
-        ) : (
-          <ul className="rink-panel__rows">
-            <Way name="© OpenStreetMap contributors" href={open} />
-            <Way name="Street data" href={media("streets.json")} />
-            <Way
-              name="ODbL 1.0"
-              href="https://opendatacommons.org/licenses/odbl/1-0/"
-            />
-            <Way
-              name="USDA NAIP, October 2023"
-              href="https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer"
-            />
-          </ul>
-        )}
-      </Group>
-    </div>
   );
 }
 
