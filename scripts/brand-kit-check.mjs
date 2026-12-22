@@ -127,7 +127,7 @@ function Section() {
         await focused.evaluate(
           (node) =>
             node.matches(":focus-visible") &&
-            getComputedStyle(node.parentElement).outlineStyle !== "none",
+            getComputedStyle(node).outlineStyle !== "none",
         ),
       );
       await page.keyboard.press("ArrowLeft");
@@ -470,8 +470,11 @@ await fs.mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const failures = [];
 async function checkLayout(tab, name, scale) {
-  const problems = await tab.evaluate((scale) => {
+  const problems = await tab.evaluate(async (scale) => {
     document.documentElement.style.fontSize = scale;
+    // Choices that no longer fit side by side stack in the next frame.
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise((done) => requestAnimationFrame(done));
     const problems = [];
     const all = (selector) => Array.from(document.querySelectorAll(selector));
     const overflow = document.documentElement.scrollWidth - innerWidth;
@@ -566,7 +569,7 @@ try {
       const group = tab.getByRole("radiogroup", { name: "Your answer" });
       await group.getByRole("radio", { name: "Maybe" }).focus();
       await tab.keyboard.press("ArrowRight");
-      const chosen = await group.locator(".is-chosen").textContent();
+      const chosen = await group.locator("[data-on]").textContent();
       if ((chosen ?? "").trim() !== "Out")
         failures.push(`answer: arrow chose "${chosen}"`);
     }

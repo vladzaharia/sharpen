@@ -43,6 +43,7 @@ export async function checkReply(group, level) {
   const maybe = reply.getByRole("button", { name: "Maybe" });
   await checkInterruptedTransitions(maybe, [
     "background-color",
+    "background-color",
     "color",
     "color",
     "translate",

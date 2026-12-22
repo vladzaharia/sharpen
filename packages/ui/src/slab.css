@@ -86,7 +86,6 @@
     outline-offset: -4px;
     touch-action: manipulation;
     opacity: 1;
-    transition: color var(--time-fade, 120ms);
   }
   .ui-slab__option[data-closed] {
     opacity: 0.45;
@@ -118,6 +117,7 @@
     cursor: inherit;
   }
   .ui-slab__words {
+    transition: color var(--time-fade, 120ms);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -125,6 +125,10 @@
     min-inline-size: 0;
     padding: 4px 6px;
     overflow-wrap: normal;
+  }
+  /* The label around it takes the press. */
+  .ui-slab[data-answer] > .ui-slab__option > input {
+    pointer-events: none;
   }
   .ui-slab__words > span {
     min-inline-size: min-content;
@@ -146,7 +150,8 @@
     inset-inline-start: 0;
     inline-size: calc(100% / (var(--n) + var(--lead)));
     translate: calc((var(--i) + var(--lead)) * 100%) 0;
-    transition: translate var(--time-layer-out, 180ms) var(--spring-settle);
+    transition: translate var(--time-layer-out, 180ms)
+      var(--spring-settle, ease-out);
   }
   .ui-slab__thumb > i {
     position: absolute;
@@ -259,6 +264,17 @@
     cursor: not-allowed;
   }
 
+  /* While the room is measured. Words that stand in the middle would run out
+     on both sides, and only one side counts. */
+  .ui-slab[data-fit] > .ui-slab__option > .ui-slab__words {
+    justify-content: start;
+  }
+  /* The check and its gap. */
+  .ui-slab[data-answer][data-fit]
+    > .ui-slab__option
+    > .ui-slab__words:not(:has(.ui-slab__sign)) {
+    padding-inline-start: 33px;
+  }
   @media (hover: hover) {
     .ui-slab:not([data-off]) > .ui-slab__option:not([data-on]):hover {
       text-decoration: underline;
@@ -268,7 +284,7 @@
   @media (prefers-reduced-motion: reduce) {
     .ui-slab__thumb,
     .ui-slab__thumb > i,
-    .ui-slab__option {
+    .ui-slab__words {
       transition: none;
     }
   }

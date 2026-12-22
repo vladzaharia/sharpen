@@ -43,10 +43,11 @@ function useRoom(root: RefObject<HTMLElement | null>, key: string) {
     const words = [...element.querySelectorAll<HTMLElement>(".ui-slab__words")];
     const measure = () => {
       element.removeAttribute("data-tall");
-      element.toggleAttribute(
-        "data-tall",
-        words.some((word) => word.scrollWidth > word.clientWidth),
-      );
+      // With room for the check on every answer, so a choice never makes them stand up.
+      element.setAttribute("data-fit", "");
+      const tight = words.some((word) => word.scrollWidth > word.clientWidth);
+      element.removeAttribute("data-fit");
+      element.toggleAttribute("data-tall", tight);
     };
     measure();
     // Standing up changes the height, which an observer may not do in its own turn.

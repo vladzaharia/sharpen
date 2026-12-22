@@ -35,7 +35,8 @@
     z-index: -2;
     inset: 0;
     background: var(--block);
-    transition: clip-path var(--time-enter) var(--spring-settle);
+    transition: clip-path var(--time-enter, 480ms)
+      var(--spring-settle, ease-out);
   }
   .ui-score-entry__paint[data-side="home"] {
     clip-path: polygon(
@@ -73,7 +74,8 @@
     border: 2px solid var(--snow);
     border-radius: 50%;
     opacity: 0.19;
-    transition: translate var(--time-enter) var(--spring-settle);
+    transition: translate var(--time-enter, 480ms)
+      var(--spring-settle, ease-out);
   }
 
   .ui-score-entry__half {
@@ -88,7 +90,8 @@
     min-inline-size: 0;
     padding-inline: 8px;
     color: var(--ink);
-    transition: translate var(--time-enter) var(--spring-settle);
+    transition: translate var(--time-enter, 480ms)
+      var(--spring-settle, ease-out);
   }
   .ui-score-entry__half[data-side="home"] {
     translate: calc(var(--lean) * -0.1) calc(var(--rise) * 0.25);
@@ -98,7 +101,7 @@
   }
   .ui-score-entry__crest {
     transform-origin: 50% 100%;
-    transition: scale var(--time-enter) var(--spring-settle);
+    transition: scale var(--time-enter, 480ms) var(--spring-settle, ease-out);
   }
   .ui-score-entry__crest > * {
     display: block;
@@ -120,7 +123,7 @@
     inline-size: var(--wide);
     margin-block-start: 4px;
     transform-origin: 50% 0;
-    transition: scale var(--time-enter) var(--spring-settle);
+    transition: scale var(--time-enter, 480ms) var(--spring-settle, ease-out);
   }
   .ui-score-entry__lamps {
     display: block;
@@ -184,16 +187,16 @@
     background: transparent;
     color: var(--ink);
     clip-path: polygon(
-      calc(6px * var(--lip)) 0,
+      calc(6px * var(--lip, 0)) 0,
       100% 0,
-      calc(100% - 6px * var(--lip)) 100%,
+      calc(100% - 6px * var(--lip, 0)) 100%,
       0 100%
     );
     outline-offset: -5px;
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
-    transition: scale var(--time-fade) var(--ease);
+    transition: scale var(--time-fade, 120ms) var(--ease, ease-out);
   }
   .ui-score-entry__step::before {
     content: "";
@@ -239,7 +242,7 @@
     --wide: 78px;
   }
   .ui-score-entry__name:where([data-volume="calm"] *) {
-    font-size: var(--t-lead);
+    font-size: var(--t-lead, 1.25rem);
   }
   .ui-score-entry__step:where([data-volume="calm"] *) {
     block-size: 44px;

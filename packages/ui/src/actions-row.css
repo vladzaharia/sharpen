@@ -18,13 +18,13 @@
     border-radius: var(--radius);
     background: transparent;
     color: var(--ink);
-    font: 650 var(--t-small) / 1.1 var(--body);
+    font: 650 var(--t-small, 0.875rem) / 1.1 var(--body);
     text-align: center;
     text-decoration: none;
     overflow-wrap: normal;
     touch-action: manipulation;
     outline-offset: -2px;
-    transition: scale var(--time-fade) var(--ease);
+    transition: scale var(--time-fade, 120ms) var(--ease, ease-out);
   }
   .ui-actions-row__item > span {
     min-inline-size: 36px;

@@ -24,7 +24,8 @@
     border-block-start-color: transparent;
   }
   .ui-reorder[data-carries] > .ui-reorder__row:not([data-held]) {
-    transition: translate var(--time-reorder, 380ms) var(--spring-settle);
+    transition: translate var(--time-reorder, 380ms)
+      var(--spring-settle, ease-out);
   }
   .ui-reorder__row[data-held] {
     z-index: 1;
@@ -39,7 +40,7 @@
     place-items: center;
     inline-size: 44px;
     min-block-size: max(44px, var(--control-height));
-    margin-inline-start: max(0px, 24px - var(--pad));
+    margin-inline-start: max(0px, 24px - var(--pad, 16px));
     padding: 0;
     border: 0;
     border-radius: var(--radius);

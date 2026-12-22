@@ -82,7 +82,7 @@ async function gameActions(page) {
   await call.press("Enter");
   await focused(page, call);
   await page
-    .getByRole("dialog")
+    .getByRole("status")
     .filter({ hasText: "Calling needs a signal" })
     .waitFor();
 }

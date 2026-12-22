@@ -72,7 +72,7 @@ async function checkOffers(page, reduced) {
 
 async function checkForms(page, tab) {
   const form = page.getByRole("form", { name: "Roster entry" });
-  const jersey = page.getByRole("textbox", { name: "Jersey number" });
+  const jersey = form.getByRole("textbox", { name: "Jersey number" });
   const sizes = await form
     .locator("input:not([aria-hidden]), select, button")
     .evaluateAll((controls) =>
