@@ -46,6 +46,10 @@ export function PairForm({
         title={pair ? "Edit pair" : "Add pair"}
         onClose={onClose}
         busy={busy}
+        unsaved={
+          name !== (pair?.name ?? "") ||
+          interval !== String(pair?.interval ?? 6)
+        }
         footer={
           <>
             <Button

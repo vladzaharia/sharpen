@@ -37,6 +37,7 @@ export function NoteModal({
       title={row.mine?.note ? "Edit note" : "Add note"}
       onClose={onClose}
       busy={busy !== null}
+      unsaved={note !== (row.mine?.note ?? "") || timing !== first}
       footer={
         <>
           <Button onClick={onClose} disabled={busy !== null}>
