@@ -1263,9 +1263,7 @@ describe("the way out", () => {
       ].map((read) => read.subscribe(() => {}));
       await tick(1);
       expect(keys()).toContainEqual([ICE, "player", "home"]);
-      const game = reply(
-        new URL(`https://x/api/player/games/g1?guild=${ICE}`),
-      );
+      const game = reply(new URL(`https://x/api/player/games/g1?guild=${ICE}`));
       server.refusals.clear();
       held.resolve(Response.json(game));
       await tick(1);
