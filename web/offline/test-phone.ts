@@ -20,6 +20,8 @@ export function testPhone() {
     queue,
     /** Set to make the database fail, as a full or blocked one does. */
     broken: false,
+    /** Set to make the database never answer, as a hanging one does. */
+    stuck: undefined as Promise<never> | undefined,
     left: 0,
     /** Tells every open page that the person is back, or that another tab changed the note. */
     returned: () => tabs.forEach((run) => void run()),
@@ -60,22 +62,32 @@ export function testPhone() {
             return shelf;
           };
           return {
-            get: async (key) => structuredClone(open().get(key)),
+            get: async (key) => {
+              await phone.stuck;
+              return structuredClone(open().get(key));
+            },
             put: async (record) => {
+              await phone.stuck;
               await phone.onPut();
               open().set(record.key, structuredClone(record));
             },
             drop: async (gone) => {
+              await phone.stuck;
               const shelf = open();
               for (const [key, record] of shelf)
                 if (gone(record)) shelf.delete(key);
             },
-            servers: async () => [
-              ...new Set([...open().values()].flatMap((r) => r.server ?? [])),
-            ],
+            servers: async () => {
+              await phone.stuck;
+              const servers = [...open().values()].flatMap(
+                (r) => r.server ?? [],
+              );
+              return [...new Set(servers)];
+            },
           };
         },
         async removeShelves(keep) {
+          await phone.stuck;
           for (const name of shelves.keys())
             if (name !== keep()) shelves.delete(name);
         },

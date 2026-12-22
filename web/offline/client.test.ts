@@ -394,6 +394,36 @@ describe("what was read", () => {
     expect(app.offline.signal.get().on).toBe(true);
   });
 
+  it("asks for the page now in view, not for the copy left behind", async () => {
+    const app = await open();
+    server.reach = "down";
+    void app.home.refetch();
+    await tick(1);
+    app.close();
+    const stop = app.game.subscribe(() => {});
+    server.reach = "up";
+    server.asked = [];
+    await expect(app.offline.retry()).resolves.toBe(true);
+    expect(server.asked).toEqual(["/api/player/games/g1"]);
+    stop();
+  });
+
+  it("goes on asking by itself when one turn had nothing to ask for", async () => {
+    const app = await open();
+    server.reach = "down";
+    void app.home.refetch();
+    await tick(1);
+    app.close();
+    await tick(15_000);
+    server.reach = "up";
+    // Nothing on this page asks by being opened.
+    app.game.setOptions({ ...app.game.options, staleTime: Infinity });
+    const stop = app.game.subscribe(() => {});
+    await tick(15_000);
+    expect(app.offline.signal.get().on).toBe(true);
+    stop();
+  });
+
   it("never brings back an old copy for a change the person just made", async () => {
     const app = await open();
     server.title = "second";
@@ -445,6 +475,41 @@ describe("what was read", () => {
     });
     phone.marker = "marker-of-b";
     expect((await both()).saved.data).toBeNull();
+  });
+
+  it.each([
+    ["a phone that has its person", false],
+    ["a first start", true],
+  ])(
+    "draws an online start of %s without waiting for a database that hangs",
+    async (_, first) => {
+      (await open()).close();
+      if (first) phone.notes.clear();
+      phone.stuck = new Promise<never>(() => {});
+      phone.emptied = phone.stuck;
+      const app = await open();
+      expect(drawn(app.servers).data).toBeDefined();
+      expect(drawn(app.profile).data).toBeDefined();
+      expect(spot(app)).toBe("first");
+      expect(drawn(app.game).data).toBeDefined();
+    },
+  );
+
+  it("waits once for a database that hangs, not once for each read", async () => {
+    (await open()).close();
+    phone.stuck = new Promise<never>(() => {});
+    server.reach = "down";
+    const tab = phone.tab();
+    const first = look(tab, serversQuery(true));
+    const stop = first.subscribe(() => {});
+    await tick(1_600);
+    expect(drawn(first).status).toBe("error");
+    const next = look(tab, homeQuery(ICE));
+    const end = next.subscribe(() => {});
+    await tick(1);
+    expect(drawn(next).status).toBe("error");
+    stop();
+    end();
   });
 
   it("does nothing, and breaks nothing, where the browser keeps nothing", async () => {
@@ -505,6 +570,15 @@ describe("the end of a copy", () => {
     void app.profile.refetch();
     await tick(2_000);
     expect(drawn(app.profile).data).toBeUndefined();
+  });
+
+  it("comes for a page that is left open and never returned to", async () => {
+    const app = await open();
+    server.reach = "down";
+    // A day after the game's end.
+    await tick(7_200_000 + DAY + 1_000);
+    expect(drawn(app.game).data).toBeUndefined();
+    expect(spot(app)).toBe("first");
   });
 
   it("comes for an open page whose clock is turned back", async () => {

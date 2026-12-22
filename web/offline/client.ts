@@ -152,8 +152,18 @@ export function createOffline(dependencies: Dependencies) {
     new Promise<undefined>((resolve) => {
       after(PATIENCE, () => resolve(undefined));
     });
-  /** A database that never answers must not hold up a page. */
-  const soon = <T>(work: Promise<T>) => Promise.race([work, patience()]);
+  /** Shared by every wait on the database until one of them is answered. */
+  let deadline: Promise<undefined> | undefined;
+  /** A database that never answers holds up a start once; after that it counts as absent. */
+  const soon = <T>(work: Promise<T>) => {
+    const answered = () => {
+      deadline = undefined;
+    };
+    work.then(answered, answered);
+    return Promise.race([work, (deadline ??= patience())]);
+  };
+  /** Set once the database has answered this page: until then no answer of the server waits for it. */
+  let working = false;
 
   const wipe = createWipe({
     ...dependencies,
@@ -266,7 +276,11 @@ export function createOffline(dependencies: Dependencies) {
       const kept = !!holder || person.sender() !== undefined;
       const again = dependencies.device.again(kept);
       if (!kept) void holdFor(again);
-      void removeShelves(keeper).then(() => holder && saved.sweep(holder));
+      void removeShelves(keeper)
+        .then(() => holder && saved.sweep(holder))
+        .then(() => {
+          working = true;
+        });
     }
     await clearing;
   }
@@ -395,7 +409,9 @@ export function createOffline(dependencies: Dependencies) {
     if (who && before === marker()) reveal(who);
     // A marker that was there before and after names the session that answered.
     if (!before || marker() !== before) return data;
-    try {
+    // What somebody else left goes before anything of this person is drawn.
+    const other = who !== undefined && person.isOther(who);
+    const upkeep = (async () => {
       const server = serverOf(queryKey);
       if (keep.opens) {
         await opened({ keep, queryKey }, data, before);
@@ -432,10 +448,30 @@ export function createOffline(dependencies: Dependencies) {
         ).catch(() => undefined);
       if (holder) void write();
       else if (keep.opens) unowned.set(key, { marker: before, save: write });
-    } catch {
+    })().catch(() => {
       // An answer in another shape is shown, not kept.
-    }
+    });
+    if (working || other) await upkeep;
     return data;
+  }
+
+  /** When the timer for the nearest end runs out, and how it is stopped. */
+  let due = Infinity;
+  let stopTimer: (() => void) | undefined;
+  /** Lets go at `end` on a page that nobody leaves or returns to. */
+  function watch(end: number) {
+    if (end >= due) return;
+    stopTimer?.();
+    due = end;
+    // A timer holds no longer than a signed 32 bit number of ms.
+    stopTimer = after(Math.min(Math.max(end - now(), 0), 2 ** 31 - 1), () => {
+      due = Infinity;
+      void returned();
+      for (const query of client?.getQueryCache().getAll() ?? []) {
+        const next = ends.get(query);
+        if (next !== undefined && next > now()) watch(next);
+      }
+    });
   }
 
   /** What to show for a read: the server's answer, or a copy while there is none. */
@@ -475,7 +511,10 @@ export function createOffline(dependencies: Dependencies) {
     const show = (data: Data, until: number | undefined) => {
       session.set(query, current);
       if (until === undefined) ends.delete(query);
-      else ends.set(query, until);
+      else {
+        ends.set(query, until);
+        watch(until);
+      }
       return data;
     };
     const holder = held();
@@ -624,18 +663,21 @@ export function createOffline(dependencies: Dependencies) {
     after(AGAIN, () => {
       waiting = false;
       if (signal.get().on) return;
+      // Armed again first: this turn may find nothing to ask for.
+      lost();
       if (dependencies.visible()) void retry();
-      else lost();
     });
   }
 
   async function retry() {
     const before = signal.heard();
+    // A copy that nobody is looking at is not waited for.
+    const stale = [...behind].some((query) => query.getObserversCount());
     await client?.refetchQueries({
       type: "active",
       predicate: (query) =>
         query.options.persister !== undefined &&
-        (!behind.size || behind.has(query) || query.state.status === "error"),
+        (!stale || behind.has(query) || query.state.status === "error"),
     });
     return signal.heard() > before;
   }
