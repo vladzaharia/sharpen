@@ -62,6 +62,8 @@ const PROPER = new Set([
   "Team",
   "Teams",
   "Ice",
+  // The one name for sharpening without a reservation, as WALK_IN in src/copy.ts.
+  "Walk-in",
 ]);
 /** Values a test supplies as data: names of people, teams, rinks and servers. */
 const DATA = [

@@ -382,6 +382,16 @@ export const CORE_MIGRATIONS: Migration[] = [
       );
     },
   },
+  {
+    // Walk-ins of a session: waiting, or settled there. The columns a settled pair fills are those of `reservations`.
+    name: "core-0014-walk-ins",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS walkins (session_id TEXT NOT NULL, user_id TEXT NOT NULL, hollow_id TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL, prior_note TEXT NOT NULL DEFAULT '', completed_at INTEGER, actual_hollow_id TEXT, actual_pairs INTEGER, actual_cycles_per_blade INTEGER, confirmed_by TEXT, confirmation_note TEXT NOT NULL DEFAULT '', outcome TEXT, prior_hollow TEXT, prior_known INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (session_id, user_id))",
+      );
+      addColumns(sql, "pending_completions", [["player_id", "TEXT"]]);
+    },
+  },
 ];
 
 /**

@@ -940,9 +940,11 @@ export async function profileRoute(
     const linking = /^team-(link|suggestion|logo|save|delete)/.test(
       String(payload.action),
     );
+    // They may also cancel a player's reservation.
+    const managing = linking || payload.action === "reservation-cancel";
     if (
       !operator &&
-      !(linking && (await workshop.accessTiers(auth.actor)).manager) &&
+      !(managing && (await workshop.accessTiers(auth.actor)).manager) &&
       ((payload.action !== "profile-save" &&
         payload.action !== "profile-preference" &&
         payload.action !== "positions-save") ||

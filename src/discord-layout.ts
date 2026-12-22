@@ -423,6 +423,8 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "sharpen:confirm-hollow": "reserved",
   "sharpen:finish-confirm": "complete",
   "sharpen:undo": () => undefined,
+  "sharpen:walkin": () => undefined,
+  "sharpen:confirm-drop": "cancel",
   "hollows:usage": "blade",
   "hollows:replace": "cycles",
   "hollows:replace-confirm": "cycles",
@@ -464,7 +466,7 @@ const navigation =
   /^(?:View |Browse |Manage |My |History$|Previous$|Next$|Go back$|Back$|Common$|Other |Overview$|By |Access$|Ranks$|Booking$|Announcements$|Ring defaults$|Teams$|Statistics$|Hollow requests$)/i;
 const paging = /^(?:Previous|Next)$/;
 const destructive =
-  /^(?:Cancel session|Cancel reservation|Confirm cancellation|Confirm new ring)$/i;
+  /^(?:Cancel session|Cancel reservation|Cancel Walk-in|Confirm cancellation|Confirm new ring)$/i;
 
 export function messageRows(rows: MessageRows): MessageRows {
   const keep = KEEP_ORDER.has(rows);
