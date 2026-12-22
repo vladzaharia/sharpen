@@ -1,5 +1,5 @@
 import type { Paint } from "../../../packages/ui/src/paint";
-import { contrast } from "../../../packages/ui/src/palette";
+import { contrast, mix } from "../../../packages/ui/src/palette";
 import type { MyTeam } from "./api";
 import { teamPaint } from "./next/words";
 
@@ -35,8 +35,15 @@ export function lookOf(
   const light = team?.jerseyColors?.away;
   const kits = { dark, light };
   if (dark && bright(dark)) {
-    const strong = { team: dark.primary };
-    const clear = { team: dark.secondary, second: dark.primary };
+    // Each is the ink on the other: the bright one lighter, the dark one darker.
+    const strong = {
+      team: dark.primary,
+      second: mix(dark.secondary, "#ffffff", 0.66),
+    };
+    const clear = {
+      team: dark.secondary,
+      second: mix(dark.primary, "#000000", 0.6),
+    };
     return mine
       ? {
           hero: clear,

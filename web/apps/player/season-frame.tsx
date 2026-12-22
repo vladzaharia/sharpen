@@ -1,0 +1,96 @@
+import { useNavigate } from "@tanstack/react-router";
+import type { ComponentProps, ReactNode } from "react";
+import { type Paint, paintProps } from "../../../packages/ui/src/paint";
+import { Slab } from "../../../packages/ui/src/slab";
+import { playerPaths } from "../../routes";
+import { useFrame } from "../../shell/frame";
+import { Touches } from "../../shell/side";
+import { useTop } from "../../shell/stage";
+import { Styles } from "../../shell/styles";
+import { scopedSearch } from "../../workspace";
+import { PlayerPage } from "./app";
+import { gamesSearch } from "./game-search";
+import styles from "./season.css?url";
+import { useSeasonPlace } from "./season-read";
+
+export type SeasonView = "me" | "results" | "leaders" | "team";
+const VIEWS: { value: SeasonView; label: string }[] = [
+  { value: "me", label: "Me" },
+  { value: "results", label: "Results" },
+  { value: "leaders", label: "Leaders" },
+  { value: "team", label: "Team" },
+];
+
+/** The field of the season with its tabs, and what stands beside it. */
+export function SeasonFrame({
+  title,
+  view,
+  paint,
+  picked,
+  line,
+  beside,
+  of,
+  children,
+  ...page
+}: Pick<
+  ComponentProps<typeof PlayerPage>,
+  "team" | "teamPicker" | "teamLoading"
+> & {
+  title: string;
+  view: SeasonView;
+  paint: Paint;
+  /** The team the other tabs open with. */
+  picked?: string;
+  /** The line under the tabs. */
+  line?: ReactNode;
+  /** Beside the page from 1100 px, under it below. */
+  beside?: ReactNode;
+  /** Whose it is, so another person starts at the top. */
+  of: string;
+  children: ReactNode;
+}) {
+  const { guild, search, season, go } = useSeasonPlace();
+  const navigate = useNavigate();
+  const { pane } = useFrame();
+  useTop(paint);
+  const team = picked && { team: picked };
+  const open = (next: SeasonView) => {
+    if (next === "me") go({ ...team, ...(season && { season }) });
+    else if (next === "team") go({ ...team, view: "team" });
+    else
+      void navigate({
+        to: playerPaths.games,
+        search: scopedSearch(
+          search,
+          guild,
+          gamesSearch({ segment: next, ...team, ...(season && { season }) }),
+        ),
+      });
+  };
+  return (
+    <PlayerPage title={title} kind="bare" paint={paint} {...page}>
+      <Styles href={styles} />
+      <div className="stride-season" data-full={!beside || undefined}>
+        <div className="stride-season__over" {...paintProps(paint)}>
+          <Slab
+            className="stride-season__tabs"
+            label="Season"
+            options={VIEWS}
+            value={view}
+            onChange={open}
+          />
+          {line && <div className="stride-season__row">{line}</div>}
+        </div>
+        <div className="stride-season__hero" {...paintProps(paint)}>
+          {children}
+        </div>
+        {beside && !pane && <div className="stride-season__rest">{beside}</div>}
+      </div>
+      {beside && pane && (
+        <Touches of={of} title={title} paint="black">
+          {beside}
+        </Touches>
+      )}
+    </PlayerPage>
+  );
+}

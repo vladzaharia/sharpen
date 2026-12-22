@@ -153,7 +153,7 @@ export function Suspended({
         return (
           <Group key={row.id} name={SUSPENDED} fact={gamesLeft(row.left)}>
             {(row.teamName || row.appealSentOn || deadline) && (
-              <RowList label={SUSPENDED}>
+              <RowList label={SUSPENDED} cells={{ lead: true, fact: true }}>
                 <ListRow
                   lead={
                     row.teamName && (
@@ -204,7 +204,7 @@ export function Suspended({
       })}
       {next && (
         <Group name="Next game you sit out">
-          <RowList label="Next game you sit out">
+          <RowList label="Next game you sit out" cells={{ fact: true }}>
             <ListRow
               open={
                 <GameDetailsLink origin="profile" gameId={next.gameId}>

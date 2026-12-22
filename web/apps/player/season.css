@@ -17,6 +17,7 @@
     inset-block-start: calc(var(--head) + var(--safe-top));
     padding-inline: var(--pad) var(--pad-r);
     background: none;
+    color: var(--ink);
     pointer-events: none;
   }
   .stride-season__over > * {
@@ -170,7 +171,7 @@
   .stride-card__figure > b {
     inset-block-end: 27%;
     margin-inline-start: -0.02em;
-    font-size: min(62cqi, 88cqh, calc(58cqi / var(--run, 1)));
+    font-size: min(62cqi, 88cqh, calc(68cqi / var(--run, 1) - 10cqi));
   }
   .stride-card__figure > span {
     inset-block-end: 3%;
@@ -330,8 +331,11 @@
     inset: 0 0 -14px;
     inline-size: 100%;
     block-size: auto;
+    min-block-size: 0;
     margin: 0;
+    padding: 0;
     appearance: none;
+    border: 0;
     background: none;
     border-radius: 4px;
     pointer-events: none;
@@ -412,6 +416,8 @@
     }
   }
   .stride-card__do {
+    --on: var(--accent);
+    --on-ink: var(--on-accent);
     display: flex;
     gap: 8px;
     margin-block-start: 8px;
@@ -419,12 +425,14 @@
   .stride-card__do > :first-child {
     flex: 1;
   }
-  .stride-card__do > .stride-card__turn {
+  .stride-card__do > .button.stride-card__turn {
     flex: 0 0 60px;
     min-inline-size: 60px;
     padding: 0;
-    background: #000;
-    color: #fff;
+    --button: #000;
+    --button-ink: #fff;
+    --button-line: transparent;
+    --button-hover: #20292e;
   }
 
   /* The back of the card */
@@ -443,6 +451,10 @@
     max-block-size: 760px;
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
+  }
+  .stride-card__log :is(th, td, tr) {
+    background: none;
+    color: inherit;
   }
   .stride-card__log :is(th, td) {
     block-size: 44px;
@@ -498,18 +510,18 @@
   .stride-card__log [data-zero] {
     opacity: 0.55;
   }
-  .stride-card__log [data-best] {
-    background: var(--best);
-    color: var(--best-ink);
+  .stride-card__log tr[data-best] {
+    background: var(--best, var(--accent));
+    color: var(--best-ink, var(--on-accent));
   }
   .stride-card__log [data-best] th {
-    box-shadow: -28px 0 0 var(--best);
+    box-shadow: -28px 0 0 var(--best, var(--accent));
   }
   .stride-card__log [data-best] td:last-child {
     box-shadow:
-      28px 0 0 var(--best),
-      56px 0 0 var(--best),
-      84px 0 0 var(--best);
+      28px 0 0 var(--best, var(--accent)),
+      56px 0 0 var(--best, var(--accent)),
+      84px 0 0 var(--best, var(--accent));
   }
   .stride-card__log tfoot :is(th, td) {
     block-size: 42px;
@@ -657,10 +669,11 @@
     margin: 0;
   }
   .stride-season__figures > span {
-    display: flex;
-    flex-direction: column-reverse;
-    justify-content: flex-end;
+    display: grid;
+    align-content: start;
     gap: 5px;
+  }
+  .stride-season__figures b {
     font: 850 1.5rem / 1 var(--heading);
     font-stretch: 74%;
     font-variant-numeric: tabular-nums;
@@ -684,6 +697,20 @@
   .shell-side .stride-season__best {
     margin-inline: -24px;
   }
+  .stride-season__best .stride-flow {
+    --step: 26px;
+    --gutter: 0px;
+  }
+  .stride-season__best li > span {
+    display: block;
+    inline-size: calc(44 * var(--unit));
+    block-size: calc(44 * var(--unit));
+    scale: var(--fit);
+    transform-origin: 0 100%;
+  }
+  .stride-season__best li[data-theirs] > span {
+    transform-origin: 0 0;
+  }
   .stride-season__best > p {
     display: flex;
     flex-wrap: wrap;
@@ -705,6 +732,29 @@
       text-decoration: underline;
       text-underline-offset: 4px;
     }
+  }
+  /* The clock of a row, and my answer after it. */
+  .list-row__fact:has(.stride-season__answer) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px 12px;
+  }
+  .list-row__fact:has(.stride-season__answer) .ui-segment {
+    font-size: 1.75rem;
+  }
+  .stride-season__answer {
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--body);
+  }
+  .stride-season__answer[data-answer="in"] {
+    color: var(--success);
+  }
+  /* What a night gave stands behind its game, not over it. */
+  .stride-season__quiet .list-row__fact {
+    color: var(--muted);
+    font: 600 var(--t-small) / 1.2 var(--body);
   }
   .stride-season__warn {
     color: var(--warning);
@@ -769,40 +819,6 @@
   .stride-closet button[aria-pressed="true"]::after {
     scale: 1;
   }
-  .stride-edit {
-    display: grid;
-    gap: 16px;
-  }
-  .stride-edit__set {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-    min-block-size: 52px;
-  }
-  .stride-edit__set b {
-    flex: 1;
-  }
-  .stride-edit__set strong {
-    font: 850 1.5rem / 1 var(--heading);
-    font-stretch: 74%;
-    font-variant-numeric: tabular-nums;
-  }
-  .stride-edit__set small {
-    flex-basis: 100%;
-    font: 600 var(--t-small) / 1.2 var(--body);
-  }
-  .stride-edit ul {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .stride-edit > p {
-    margin: 0;
-    font-size: var(--t-small);
-  }
-
   /* ---------- larger ---------- */
   @media (min-width: 768px) {
     .stride-season__over {
@@ -836,6 +852,10 @@
     }
   }
   @media (min-width: 1100px) {
+    .stride-season {
+      /* The room above every page. */
+      margin-block-start: -16px;
+    }
     .stride-season__over {
       inset-block-start: 20px;
     }

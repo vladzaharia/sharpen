@@ -163,18 +163,8 @@ export function Scrub({
               data-on={games[index] === game || undefined}
               style={{ "--i": index } as CSSProperties}
             >
-              {bar.assists > 0 && (
-                <i
-                  data-bar="assist"
-                  style={{ "--v": bar.assists } as CSSProperties}
-                />
-              )}
-              {bar.goals > 0 && (
-                <i
-                  data-bar="goal"
-                  style={{ "--v": bar.goals } as CSSProperties}
-                />
-              )}
+              <Blocks bar="assist" value={bar.assists} />
+              <Blocks bar="goal" value={bar.goals} />
             </li>
           ))}
         </ol>
@@ -208,6 +198,20 @@ export function Scrub({
       </GameDetailsLink>
     </>
   );
+}
+
+/** A block for every point; a goalie's saves are one tall one. */
+function Blocks({ bar, value }: { bar: "goal" | "assist"; value: number }) {
+  if (value <= 0) return null;
+  const whole = Number.isInteger(value);
+  return Array.from({ length: whole ? value : 1 }, (_, index) => (
+    <i
+      // biome-ignore lint/suspicious/noArrayIndexKey: equal blocks, one on the other.
+      key={index}
+      data-bar={bar}
+      style={{ "--v": whole ? 1 : value } as CSSProperties}
+    />
+  ));
 }
 
 /** The dark block under the figure. */
@@ -295,5 +299,27 @@ export function TurnButton({
     >
       <Repeat aria-hidden />
     </Button>
+  );
+}
+
+/** The ice of the bars while they are fetched, and where a team keeps none. */
+export function ScrubWaits({ sums, busy }: { sums?: boolean; busy?: boolean }) {
+  return (
+    <>
+      {sums && (
+        <p className="stride-card__sums" aria-hidden>
+          <span>{"\u00a0"}</span>
+        </p>
+      )}
+      <div
+        className="stride-card__scrub"
+        data-empty
+        aria-busy={busy}
+        style={{ "--max": 1, "--n": 1 } as CSSProperties}
+      />
+      <p className="stride-card__told" data-empty aria-hidden>
+        {"\u00a0"}
+      </p>
+    </>
   );
 }
