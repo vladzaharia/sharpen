@@ -1,5 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Drawer } from "@base-ui/react/drawer";
 import { X } from "lucide-react";
 import {
   type ComponentProps,
@@ -10,10 +9,24 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Button, IconButton } from "./buttons.js";
+import { drag } from "./drag.js";
 import { layerOpener, nameFocusGuards } from "./focus-guards.js";
 import { focusInvalidControl, revealFieldError } from "./form-focus.js";
+import {
+  addLayer,
+  keepFocus,
+  layersChanged,
+  leave,
+  returnsTo,
+  topLayer,
+} from "./layer-stack.js";
+import { flip, move, volumeOf } from "./motion.js";
+import { type Paint, paintProps } from "./paint.js";
+import { useOpenLayer } from "./provider.js";
 import { Notice } from "./states.js";
+import { durations, media } from "./tokens.js";
 
 const FIELD =
   'input:not([type="hidden"]),select,textarea,[role="combobox"],[role="radio"],[role="checkbox"]';
@@ -48,6 +61,17 @@ function firstField(body: HTMLElement) {
   );
 }
 
+/** The body scrolls under its head. Where too little of it would be left, the
+ * whole panel does. */
+const scrollerOf = (layer: Element) =>
+  (!layer.hasAttribute("data-unpinned") &&
+    layer.querySelector<HTMLElement>(":scope > .layer-body")) ||
+  (layer as HTMLElement);
+const scrolling = (layer: Element) =>
+  [layer, layer.querySelector(":scope > .layer-body")].some(
+    (node) => node && node.scrollHeight > node.clientHeight + 1,
+  );
+
 /** Resolve once, after portal placement. A footer can be sticky and still
  * scroll its dialog past the title when the browser focuses it. */
 function firstTarget(
@@ -78,7 +102,7 @@ function firstTarget(
   const keyboard =
     target instanceof HTMLTextAreaElement ||
     (target instanceof HTMLInputElement && !target.matches(CHOICE));
-  const scrolls = layer.scrollHeight > layer.clientHeight + 1;
+  const scrolls = scrolling(layer);
   const footer = layer.querySelector<HTMLElement>(".layer-footer");
   const bottom = Math.min(
     layer.getBoundingClientRect().bottom,
@@ -95,6 +119,11 @@ function firstTarget(
     title.tabIndex = -1;
     return title;
   }
+  // Only something to read: the title, not the way out.
+  if (!target && title) {
+    title.tabIndex = -1;
+    return title;
+  }
   return target ?? true;
 }
 
@@ -107,6 +136,14 @@ export type LayerProps = {
   titleContent?: ReactNode;
   footer?: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
+  /** The head is a strip of this paint, with a sign before the title and one
+   * short fact after it. */
+  paint?: Paint;
+  sign?: ReactNode;
+  fact?: ReactNode;
+  /** A picture, a map or a drawing above the rest. It runs up to the head and
+   * is cut by its slope, so nothing important stands in its upper left corner. */
+  fill?: ReactNode;
   className?: string;
 };
 
@@ -121,25 +158,18 @@ function CloseButton({
   );
 }
 
-/** Scroll only the active layer. Sticky controls may wrap, or stop sticking on short screens. */
+/** Scroll only the active layer, by as little as shows the message. */
 function revealLayerFailure(layer: HTMLElement, alert: HTMLElement) {
-  const bounds = layer.getBoundingClientRect();
-  const sticky = (selector: string) => {
-    const node = layer.querySelector<HTMLElement>(selector);
-    return node && getComputedStyle(node).position === "sticky"
-      ? node.getBoundingClientRect()
-      : undefined;
-  };
-  const top = sticky(".layer-heading")?.bottom ?? bounds.top;
+  const scroller = scrollerOf(layer);
+  const bounds = scroller.getBoundingClientRect();
+  const style = getComputedStyle(scroller);
+  const top = bounds.top + (Number.parseFloat(style.scrollPaddingTop) || 0);
   const bottom =
-    sticky(".layer-footer")?.top ??
-    bounds.bottom - Number.parseFloat(getComputedStyle(layer).paddingBottom);
+    bounds.bottom - (Number.parseFloat(style.scrollPaddingBottom) || 0);
   const box = alert.getBoundingClientRect();
-  const room = bottom - top - box.height;
-  const gap = Math.max(0, Math.min(8, room / 2));
-  if (room < 0 || box.top < top + gap) layer.scrollTop += box.top - top - gap;
-  else if (box.bottom > bottom - gap)
-    layer.scrollTop += box.bottom - bottom + gap;
+  if (box.top < top || box.height > bottom - top)
+    scroller.scrollTop += box.top - top;
+  else if (box.bottom > bottom) scroller.scrollTop += box.bottom - bottom;
   alert.tabIndex = -1;
   alert.focus({ preventScroll: true });
 }
@@ -204,11 +234,9 @@ function useLayerSubmission(busy: boolean) {
   return { onClickCapture: capture, onSubmitCapture: capture };
 }
 
-/** Wrapped headings, sticky actions and a phone keyboard compete for the
- * same space. Scroll the whole panel only when too little body would remain. */
-function observeLayer(popup: HTMLDivElement | null) {
-  if (!popup) return;
-  nameFocusGuards(popup, "Return to dialog");
+/** Wrapped headings, actions and a phone keyboard compete for the same space.
+ * Scroll the whole panel only when too little body would remain. */
+function measureLayer(popup: HTMLElement) {
   const measure = () => {
     const height = (selector: string) =>
       Math.ceil(
@@ -216,20 +244,17 @@ function observeLayer(popup: HTMLDivElement | null) {
       );
     const head = height(".layer-heading");
     const foot = height(".layer-footer");
-    const room =
-      popup.clientHeight -
-      head -
-      foot -
-      Number.parseFloat(getComputedStyle(popup).paddingBottom);
+    const scrolls = scrolling(popup);
     popup.style.setProperty("--layer-head", `${head}px`);
     popup.style.setProperty("--layer-foot", `${foot}px`);
+    popup.toggleAttribute("data-scrollable", scrolls);
     popup.toggleAttribute(
-      "data-scrollable",
-      popup.scrollHeight > popup.clientHeight + 1,
+      "data-unpinned",
+      scrolls && popup.clientHeight - head - foot < 90,
     );
-    popup.toggleAttribute("data-unpinned", room < 90);
     const active = document.activeElement;
     if (active && popup.contains(active)) revealFieldError(active);
+    layersChanged();
   };
   const observer = new ResizeObserver(measure);
   for (const node of [popup, ...popup.children])
@@ -238,7 +263,99 @@ function observeLayer(popup: HTMLDivElement | null) {
   return () => observer.disconnect();
 }
 
-export function Modal({
+type Kind = "sheet" | "modal" | "confirm";
+/** How a layer stands at this width: on the lower edge, as a pane on the right
+ * or in the middle. The same elements in every form, so turning a tablet
+ * keeps what was typed. */
+function formOf(kind: Kind): "foot" | "pane" | "middle" {
+  if (kind === "confirm") return "middle";
+  const wide = matchMedia(kind === "sheet" ? media.three : media.side).matches;
+  return wide ? (kind === "sheet" ? "pane" : "middle") : "foot";
+}
+const OUT = {
+  foot: { translate: "0 105%" },
+  pane: { translate: "105% 0" },
+  middle: { translate: "0 36px", scale: 0.96 },
+} as const;
+
+/** Pixels before a pull can close, and how fast a flick has to be. */
+const PULL = { least: 12, flick: 0.5 };
+
+/** A finger on the content moves the sheet only when nothing under it wants
+ * the way down for itself. */
+function pullsContent(popup: Element, target: EventTarget | null) {
+  for (
+    let node = target instanceof Element ? target : null;
+    node && node !== popup;
+    node = node.parentElement
+  ) {
+    if (/none|pan-x|pan-y/.test(getComputedStyle(node).touchAction))
+      return false;
+    if (node.scrollTop > 0 && node.scrollHeight > node.clientHeight + 1)
+      return false;
+  }
+  return popup.scrollTop <= 0;
+}
+
+/** Lets the panel follow a finger from its head, and from its content once that
+ * stands at the top. `close` answers whether the layer goes. */
+function letGo(
+  popup: HTMLElement,
+  scrim: HTMLElement | null,
+  kind: Kind,
+  busy: () => boolean,
+  close: () => boolean,
+) {
+  let at = 0;
+  let waits: ReturnType<typeof setTimeout> | undefined;
+  const veil = () =>
+    Math.max(0, 1 - Math.max(0, at) / (popup.offsetHeight || 1));
+  const settle = () => {
+    const from = { opacity: veil() };
+    at = 0;
+    flip([popup], () => {
+      popup.style.translate = "";
+    });
+    if (!scrim) return;
+    scrim.style.opacity = "";
+    if (volumeOf(scrim) !== "calm") move(scrim, { opacity: 1 }, { from });
+  };
+  const stop = drag(popup, {
+    axis: "y",
+    start({ target, pointerType }, delta) {
+      if (formOf(kind) !== "foot") return false;
+      if (target instanceof Element && target.closest(".layer-heading"))
+        return true;
+      return (
+        pointerType !== "mouse" && delta > 0 && pullsContent(popup, target)
+      );
+    },
+    move(delta) {
+      clearTimeout(waits);
+      // Up there is nothing to pull, and a busy layer only gives a little.
+      at = delta < 0 || busy() ? delta / 6 : delta;
+      popup.style.translate = `0 ${at}px`;
+      if (scrim) scrim.style.opacity = `${veil()}`;
+    },
+    end(delta, velocity) {
+      const goes =
+        !busy() &&
+        delta > PULL.least &&
+        (velocity > PULL.flick || delta > popup.offsetHeight / 3);
+      if (!goes || !close()) return settle();
+      // It leaves from where the finger let go. A layer with an address of its
+      // own goes a moment later, with its page.
+      waits = setTimeout(() => popup.isConnected && settle(), 300);
+    },
+  });
+  return () => {
+    clearTimeout(waits);
+    stop();
+  };
+}
+
+function Layer({
+  kind,
   title,
   titleContent,
   children,
@@ -246,12 +363,72 @@ export function Modal({
   busy = false,
   wide,
   footer,
+  fill,
   initialFocus,
+  paint = "accent",
+  sign,
+  fact,
   className = "",
-}: LayerProps) {
+}: LayerProps & { kind: Kind }) {
   const body = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement | null>(null);
+  const scrim = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
   const [opener] = useState(layerOpener);
+  const latest = useRef({ busy, onClose });
+  useLayoutEffect(() => {
+    latest.current = { busy, onClose };
+  });
+  /** Whoever opened it decides, and may ask first in a layer of its own. Then
+   * this one stays, as it does while it is busy. */
+  const [close] = useState(() => () => {
+    if (latest.current.busy) return false;
+    flushSync(() => latest.current.onClose());
+    return !popup.current || topLayer() === popup.current;
+  });
+  useOpenLayer(true, close);
+
+  const [attach] = useState(() => (node: HTMLDivElement | null) => {
+    if (!node) return;
+    popup.current = node;
+    nameFocusGuards(node, "Return to dialog");
+    returnsTo(node, opener);
+    const veil = scrim.current;
+    const stops = [
+      measureLayer(node),
+      letGo(node, veil, kind, () => latest.current.busy, close),
+      addLayer(node),
+    ];
+    const form = formOf(kind);
+    move(
+      node,
+      { translate: "0 0", ...(form === "middle" && { scale: 1 }) },
+      { from: OUT[form], ms: durations.layerIn, spring: "settle" },
+    );
+    if (veil) move(veil, { opacity: 1 }, { from: { opacity: 0 }, ms: 200 });
+    return () => {
+      popup.current = null;
+      for (const stop of stops) stop();
+      const viewport = node.parentElement;
+      if (!viewport) return;
+      const now = formOf(kind);
+      leave(veil ? [veil, viewport] : [viewport], () => [
+        move(
+          node,
+          now === "middle" ? { ...OUT.middle, opacity: 0 } : OUT[now],
+          { ms: durations.layerOut },
+        ),
+        ...(veil ? [move(veil, { opacity: 0 }, { ms: 160 })] : []),
+      ]);
+    };
+  });
+
+  const confirm = kind === "confirm";
+  const heading = (
+    <Dialog.Title className={titleContent ? "sr-only" : undefined}>
+      {title}
+    </Dialog.Title>
+  );
   return (
     <Dialog.Root
       open
@@ -260,25 +437,50 @@ export function Modal({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop forceRender className="scrim" />
-        <Dialog.Viewport className="modal-viewport">
+        <Dialog.Backdrop forceRender className="scrim" ref={scrim} />
+        <Dialog.Viewport
+          className={kind === "sheet" ? "sheet-viewport" : "modal-viewport"}
+        >
           <Dialog.Popup
             {...submission}
-            ref={observeLayer}
-            finalFocus={opener}
-            className={`modal ${wide ? "modal--wide" : ""} ${className}`}
+            {...(confirm && paintProps(paint))}
+            ref={attach}
+            finalFocus={() => {
+              const target = opener();
+              // Later than this, or it would take focus before it is given.
+              queueMicrotask(() => keepFocus(opener));
+              return target ?? false;
+            }}
+            className={`${kind === "sheet" ? "sheet" : "modal"} ${confirm ? "modal--confirm" : ""} ${wide && kind === "modal" ? "modal--wide" : ""} ${className}`}
             initialFocus={(type) =>
               firstTarget(body.current, type, initialFocus)
             }
           >
-            <header className="layer-heading">
-              <Dialog.Title className={titleContent ? "sr-only" : undefined}>
-                {title}
-              </Dialog.Title>
-              {titleContent}
-              <Dialog.Close render={<CloseButton busy={busy} />} />
-            </header>
+            {confirm ? (
+              <header className="layer-heading">{heading}</header>
+            ) : (
+              <header
+                className="layer-heading"
+                data-edge=""
+                {...paintProps(paint)}
+              >
+                {sign && (
+                  <span className="layer-sign" aria-hidden>
+                    {sign}
+                  </span>
+                )}
+                {heading}
+                {titleContent}
+                {fact && (
+                  <Dialog.Description render={<span />} className="layer-fact">
+                    {fact}
+                  </Dialog.Description>
+                )}
+                <Dialog.Close render={<CloseButton busy={busy} />} />
+              </header>
+            )}
             <div className="layer-body stack" ref={body}>
+              {fill && <div className="layer-fill">{fill}</div>}
               {children}
             </div>
             {footer && <footer className="layer-footer">{footer}</footer>}
@@ -289,16 +491,26 @@ export function Modal({
   );
 }
 
-/**
- * A confirm step with Cancel. Danger confirms focus Cancel first, so the
- * safe action is the default.
- */
+/** On a phone a sheet, wider a dialog in the middle. */
+export function Modal(props: LayerProps) {
+  return <Layer {...props} kind="modal" />;
+}
+
+/** On a phone and a tablet it stands on the lower edge, on a wide screen as a
+ * pane on the right. */
+export function Sheet(props: LayerProps) {
+  return <Layer {...props} kind="sheet" />;
+}
+
+/** Asks before something others will feel or that cannot be undone. The title
+ * is the question. Focus stands on the safe button. */
 export function ConfirmDialog({
   title,
   children,
   confirm,
   cancel = "Cancel",
   tone = "primary",
+  paint = tone === "danger" ? "trouble" : "snow",
   onConfirm,
   onClose,
   busy = false,
@@ -310,6 +522,7 @@ export function ConfirmDialog({
   confirm: string;
   cancel?: string;
   tone?: "primary" | "danger";
+  paint?: Paint;
   onConfirm: () => void;
   onClose: () => void;
   busy?: boolean;
@@ -317,24 +530,21 @@ export function ConfirmDialog({
   disabled?: boolean;
   error?: Error | null;
 }) {
-  const cancelButton = useRef<HTMLButtonElement>(null);
-  const confirmButton = useRef<HTMLButtonElement>(null);
+  const safe = useRef<HTMLButtonElement>(null);
   return (
-    <Modal
+    <Layer
+      kind="confirm"
       title={title}
+      paint={paint}
       onClose={onClose}
       busy={busy}
-      className="modal--confirm"
-      initialFocus={
-        tone === "danger" || disabled ? cancelButton : confirmButton
-      }
+      initialFocus={safe}
       footer={
         <>
-          <Button ref={cancelButton} onClick={onClose} disabled={busy}>
+          <Button ref={safe} onClick={onClose} disabled={busy}>
             {cancel}
           </Button>
           <Button
-            ref={confirmButton}
             variant={tone}
             onClick={onConfirm}
             disabled={busy || disabled}
@@ -346,56 +556,6 @@ export function ConfirmDialog({
     >
       {children}
       {error && <Notice tone="error">{error.message}</Notice>}
-    </Modal>
-  );
-}
-
-export function Sheet({
-  title,
-  children,
-  onClose,
-  busy = false,
-  titleContent,
-  footer,
-  initialFocus,
-  className = "",
-}: LayerProps) {
-  const body = useRef<HTMLDivElement>(null);
-  const submission = useLayerSubmission(busy);
-  const [opener] = useState(layerOpener);
-  return (
-    <Drawer.Root
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <Drawer.Portal>
-        <Drawer.Backdrop forceRender className="scrim" />
-        <Drawer.Viewport className="sheet-viewport">
-          <Drawer.Popup
-            {...submission}
-            ref={observeLayer}
-            finalFocus={opener}
-            className={`sheet ${className}`}
-            initialFocus={(type) =>
-              firstTarget(body.current, type, initialFocus)
-            }
-          >
-            <header className="layer-heading">
-              <Drawer.Title className={titleContent ? "sr-only" : undefined}>
-                {title}
-              </Drawer.Title>
-              {titleContent}
-              <Drawer.Close render={<CloseButton busy={busy} />} />
-            </header>
-            <Drawer.Content className="layer-body stack" ref={body}>
-              {children}
-            </Drawer.Content>
-            {footer && <footer className="layer-footer">{footer}</footer>}
-          </Drawer.Popup>
-        </Drawer.Viewport>
-      </Drawer.Portal>
-    </Drawer.Root>
+    </Layer>
   );
 }

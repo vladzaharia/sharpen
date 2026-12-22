@@ -6,25 +6,24 @@
   .row-menu-popup {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    min-inline-size: min(10rem, var(--available-width));
+    min-inline-size: min(14.5rem, var(--available-width));
     max-inline-size: min(22rem, var(--available-width));
     max-block-size: var(--available-height);
     overflow: auto;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
-    padding: 0.25rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
+    padding: 6px;
+    background: var(--raised);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    box-shadow: var(--shadow-sheet);
+    color: var(--snow);
     outline: 0;
   }
   .button[aria-expanded="true"]:where(
     [aria-haspopup="menu"],
     [aria-haspopup="dialog"]
   ) {
-    background: var(--well);
-    color: var(--ink);
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
@@ -32,26 +31,48 @@
     display: flex;
     min-inline-size: 0;
     align-items: center;
-    min-block-size: var(--control-height);
-    padding: 0.35rem 0.6rem;
-    border-radius: var(--radius-control);
+    gap: 12px;
+    min-block-size: max(44px, var(--control-height));
+    padding: 6px 10px;
+    border-radius: 6px;
     color: inherit;
+    font-weight: 650;
     text-decoration: none;
     cursor: pointer;
     outline: 0;
   }
-  .row-menu-item:has(> svg) {
-    gap: 0.5rem;
+  /* Signs stand in one column, whatever they are. */
+  .row-menu-item > svg:first-child {
+    inline-size: 21px;
+    block-size: 21px;
+    margin-inline: 3.5px;
+  }
+  .row-menu-item > span:not(:first-child) {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .row-menu-item small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-weight: 500;
   }
   .row-menu-item[data-highlighted] {
-    background: var(--well);
+    background: var(--steel);
+  }
+  .row-menu-popup > hr {
+    margin: 6px 4px;
+    border: 0;
+    border-block-start: 1px solid var(--line-strong);
+    opacity: 0.4;
   }
   .row-menu-item:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   .row-menu-item[data-disabled] {
-    opacity: 0.5;
+    color: var(--muted);
+    opacity: 0.7;
     cursor: not-allowed;
   }
   .row-menu-item[data-destructive] {
@@ -59,7 +80,7 @@
   }
   .row-menu-item[aria-current="page"] {
     color: var(--accent);
-    font-weight: var(--weight-strong);
+    font-weight: 800;
   }
   .row-menu-item[aria-haspopup="menu"] > svg {
     margin-inline-start: auto;
@@ -73,11 +94,12 @@
     overflow: auto;
     overscroll-behavior: contain;
     overflow-wrap: anywhere;
-    padding: var(--space);
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
+    padding: 14px;
+    background: var(--raised);
+    border: 1px solid transparent;
+    border-radius: 10px;
+    box-shadow: var(--shadow-sheet);
+    color: var(--snow);
   }
   .popover :focus-visible {
     outline-offset: -2px;

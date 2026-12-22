@@ -466,7 +466,7 @@
     .page {
       padding: 1rem 0.9rem 5rem;
     }
-    .page-heading > h1 {
+    .page-heading h1 {
       flex: 1 1 100%;
     }
     .page-heading .actions:empty {

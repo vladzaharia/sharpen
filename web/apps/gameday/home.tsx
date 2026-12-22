@@ -95,7 +95,7 @@ export function HomeFrame({
   );
 }
 
-/** A list that would not load: offline with Retry, or the Captains-only refusal. */
+/** A list that would not load: offline with Try again, or the Captains-only refusal. */
 export function ListFailure({
   error,
   online,
@@ -145,7 +145,9 @@ export function Home() {
         <Empty action={<ToHome />}>Team not found.</Empty>
       ) : (
         <Empty
-          action={<Button onClick={() => void list.refetch()}>Retry</Button>}
+          action={
+            <Button onClick={() => void list.refetch()}>Try again</Button>
+          }
         >
           No teams.
         </Empty>

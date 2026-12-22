@@ -13,13 +13,13 @@
   .office-directory > :is(.page-heading, .filter-bar) {
     margin: 0;
   }
-  .page-heading > h1:has(.roster-count) {
+  .page-heading h1:has(.roster-count) {
     gap: var(--space-sm);
     flex-wrap: wrap;
     overflow-wrap: anywhere;
   }
   @container office-directory (inline-size < 20rem) {
-    .office-directory .page-heading > h1 {
+    .office-directory .page-heading h1 {
       font-size: var(--text-xl);
     }
   }
@@ -245,7 +245,7 @@
     }
   }
   @container office-teams (inline-size < 22rem) {
-    .office-teams .page-heading > h1 {
+    .office-teams .page-heading h1 {
       font-size: var(--text-xl);
     }
     .office-teams .page-heading .actions {

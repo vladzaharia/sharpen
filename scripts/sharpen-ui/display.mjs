@@ -106,7 +106,8 @@ async function checkCarpool(page, tab) {
   await focused(page, open);
   await page.keyboard.press("Enter");
   await details.getByText("No ride requested").waitFor();
-  await focused(page, button(details, "Close"));
+  // Nothing to fill in or press: the title is read, and Close is one Tab away.
+  await focused(page, details.getByRole("heading", { name: "Pickup details" }));
   await page.keyboard.press("Escape");
   await focused(page, open);
   // Hit the edge of the label. The row opener should never steal this click.

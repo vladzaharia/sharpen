@@ -1,3 +1,5 @@
+import { type Place, rememberPlace } from "./layer-stack.js";
+
 // WebKit exposes the guards as buttons so VoiceOver can follow focus.
 // Base UI sets their roles in a layout effect and provides no label prop.
 // Keep its handlers, hidden guards and any names it supplies intact.
@@ -28,8 +30,7 @@ export function nameFocusGuards(
 }
 
 // A pointer press on a button need not move focus (notably in WebKit).
-// Keep that opener only for a layer mounted by this activation. Keyboard
-// openings already have Base UI's previously focused element.
+// Keep that opener only for a layer mounted by this activation.
 let pressed: HTMLElement | undefined;
 export function trackLayerOpener() {
   const forget = () => {
@@ -59,9 +60,11 @@ export function trackLayerOpener() {
   };
 }
 
-export function layerOpener() {
-  const trigger = pressed;
-  if (!trigger) return;
-  return () =>
-    trigger.isConnected && !trigger.matches(":disabled") ? trigger : true;
+/** Where a layer that opens now gives focus back to. */
+export function layerOpener(): Place {
+  return rememberPlace(
+    typeof document === "undefined"
+      ? null
+      : (pressed ?? document.activeElement),
+  );
 }

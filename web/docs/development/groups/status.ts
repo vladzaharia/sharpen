@@ -34,4 +34,18 @@ export const examples = [
       Cost: "Pass price and what is left, above the button that spends.",
     },
   },
+  {
+    id: "fix-list",
+    title: "What needs fixing",
+    file: "FixList.tsx",
+    usage:
+      "Put the fix beside what is wrong. Once it is done, the row says so and drops its action.",
+    api: {
+      Fault:
+        "Stands in a list. Pass name, and as needed since, sign, action, a warning or error tone, and resolved once it is fixed.",
+    },
+    types: {
+      FaultProps: "What is wrong, since when and the fix.",
+    },
+  },
 ] as const satisfies readonly Example[];

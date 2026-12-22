@@ -12,14 +12,18 @@ async function checkDialogs(page) {
   const note = page.getByRole("textbox", { name: label });
   for (const [trigger, title, first] of [
     ["Edit note", "Edit note", note],
-    ["Preview", "Ice Owls", button(page, "Close")],
-    ["Reset note", "Reset note?", button(page, "Cancel")],
+    ["Preview", "Ice Owls", page.getByRole("heading", { name: "Ice Owls" })],
+    ["Reset note", "Reset note?", button(page, "Keep note")],
   ]) {
     const control = button(page, trigger);
     await control.press("Enter");
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.waitFor();
     await focused(page, first);
+    // It slides in, and is measured where it comes to rest.
+    await dialog.evaluate((node) =>
+      Promise.allSettled(node.getAnimations().map((a) => a.finished)),
+    );
     await checkLayout(page);
     await checkGuards(page, "Return to dialog");
     for (const key of ["Shift+Tab", "Tab", "Tab", "Tab", "Tab"]) {
@@ -71,6 +75,11 @@ async function checkDialogs(page) {
   await page
     .getByText("Bring light and dark jerseys.", { exact: true })
     .waitFor();
+  const undo = button(page, "Undo");
+  await undo.waitFor();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.getByText("Wear dark jerseys.", { exact: true }).waitFor();
+  await undo.waitFor({ state: "detached" });
 }
 
 async function checkMenu(page) {

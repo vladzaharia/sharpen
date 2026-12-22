@@ -132,7 +132,7 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     const problem = main.getByRole("alert").filter({ hasText: "ring life" });
     await problem.waitFor();
     ringCount = 1;
-    await problem.getByRole("button", { name: "Retry" }).click();
+    await problem.getByRole("button", { name: "Try again" }).click();
     await main.getByText("1 low ring").waitFor();
     assert.equal(await result.locator("[data-outcome]").count(), 10);
     const times = main.getByText(/Next attempt/);
@@ -148,14 +148,14 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
     assert.equal(await failed.count(), 0);
     await totals.locator(".ui-roll__cells", { hasText: /^11$/ }).waitFor();
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
     fail = "home";
     await refresh();
     await failure.waitFor();
     assert.equal(await totals.count(), 0);
     fail = undefined;
-    await failure.getByRole("button", { name: "Retry" }).click();
+    await failure.getByRole("button", { name: "Try again" }).click();
     await failed.waitFor();
 
     await failed.tap();

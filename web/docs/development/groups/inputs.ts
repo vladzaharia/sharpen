@@ -14,7 +14,7 @@ export const examples = [
       InFlight:
         "Pass the pending action as children. Keep its controls in place.",
       Failure:
-        "Pass an Error as error. Supply a retry callback or a custom action that replaces Retry.",
+        "Pass an Error as error. Supply a retry callback or a custom action that replaces Try again, and since for when the content was read. Place it above that content. Without a signal it says so.",
       Notice:
         "Pass the message as children. The optional tone accepts any Tone (neutral, success, warning or error). Errors interrupt as alerts.",
     },
@@ -38,10 +38,6 @@ export const examples = [
         "Pass native select props and options with id and name. Set empty to label a blank choice.",
       SelectField:
         "Pass label, options, value and onValueChange. Each SelectOption takes value, label and optional content. Optional props include name, required, disabled, empty, hideLabel, renderValue and className.",
-      toast:
-        "toast(title, tone?, scope?). Use success, neutral or error and keep the same scope for retries.",
-      clearToasts:
-        "clearToasts(scope?) clears one operation or all notifications when omitted.",
     },
     types: {
       SelectOption: "Supply value and label. Add content for a richer choice.",

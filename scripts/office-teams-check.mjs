@@ -230,7 +230,7 @@ export async function checkTeamEditors({
     assert.equal(await draft.inputValue(), "New Owls");
     assert.ok(await button(edit, "Save team").isDisabled());
     readError = undefined;
-    await button(edit, "Retry").click();
+    await button(edit, "Try again").click();
     await edit.getByText("Harbor Owls").waitFor();
     await screenshot("team-stale");
     await button(edit, "Keep my edits").click();
@@ -268,7 +268,7 @@ export async function checkTeamEditors({
     await button(edit, "Save team").click();
     await edit.getByText("Unable to refresh this team.").waitFor();
     readError = undefined;
-    await button(edit, "Retry").click();
+    await button(edit, "Try again").click();
     await button(edit, "Use current").click();
     assert.equal(await draft.inputValue(), first.name);
     const deleteTeam = button(edit, "Delete team");

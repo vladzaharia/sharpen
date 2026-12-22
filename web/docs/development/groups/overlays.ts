@@ -6,18 +6,23 @@ export const examples = [
     title: "Dialogs",
     file: "TeamNote.tsx",
     usage:
-      "Mount a layer while open. Tab stays inside it and Escape closes it. A destructive confirmation starts on Cancel.",
+      "Mount a layer while open. Tab stays inside it. Escape, Back and a pull down close it, and focus returns to the control it came from. A question starts on its safe button. Say what was done in the past tense, with Undo only for what can be taken back. Ctrl+Z and Cmd+Z do the same.",
     api: {
       Modal:
-        "LayerProps require title, children and onClose. Optional props include busy, initialFocus, footer, titleContent, className and wide.",
+        "LayerProps require title, children and onClose. A sheet on a phone, a dialog in the middle of a wider screen. Set wide for more room there.",
       Sheet:
-        "Accepts LayerProps for a bottom sheet. Pass a ref to initialFocus to choose the first focus target.",
+        "Accepts LayerProps. It stands on the lower edge and becomes a pane on the right of a wide screen, with everything in it kept.",
       ConfirmDialog:
-        "Pass title, confirm, onConfirm and onClose. Choose a primary or danger tone. Add children, cancel, busy, disabled or error as needed.",
+        "Write the title as the question and pass confirm, onConfirm and onClose. Name both ways with confirm and cancel. Use the danger tone for what is gone for good. Add children, paint, busy, disabled or error as needed.",
+      toast:
+        "toast(title, tone?, options?). Use success, neutral or error. Options are undo, a sign in place of the check mark and a scope. Keep the same scope for a request and its retries.",
+      clearToasts:
+        "Pass a scope to clear the message of one request, or nothing to clear all when the page closes.",
     },
     types: {
+      ToastOptions: "Pass undo, sign and scope as needed.",
       LayerProps:
-        "Use title, children and onClose for both layers. Set initialFocus to a ref inside the layer.",
+        "Give the head a paint, a sign and one short fact. Pass a picture or a drawing as fill to run it up to the head, and keep its upper left corner free. While busy the layer stays open. Set initialFocus to a ref inside the layer.",
     },
   },
   {

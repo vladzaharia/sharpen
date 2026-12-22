@@ -341,7 +341,9 @@ function GameScreen({ id }: { id: string }) {
                 error={readFailure(error, online)}
                 action={
                   <>
-                    <Button onClick={() => void query.refetch()}>Retry</Button>
+                    <Button onClick={() => void query.refetch()}>
+                      Try again
+                    </Button>
                     <ToHome />
                   </>
                 }

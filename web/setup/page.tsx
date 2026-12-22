@@ -117,7 +117,7 @@ function Stop({
           <MyAppsLink guild={guild} />
           {retry && (
             <Button variant="primary" disabled={busy} onClick={retry}>
-              Retry
+              Try again
             </Button>
           )}
         </div>

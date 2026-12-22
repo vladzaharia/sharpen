@@ -1,13 +1,4 @@
 @layer components {
-  .layer-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-    min-inline-size: 0;
-  }
-
   /* Paint in portal order so each new backdrop covers the preceding form. */
   .scrim,
   .modal-viewport,
@@ -19,181 +10,463 @@
     inset: 0;
     background: var(--scrim);
   }
-  /* The top of the visible viewport is free for one receipt, including
-     when the keyboard opens. A receipt cannot displace a dialog footer. */
+  /* The part of the screen that a keyboard leaves free. */
   .modal-viewport,
   .sheet-viewport {
+    --screen: var(--layer-height, 100dvh);
+    /* What callers ask for is the room that a layer may take. */
     container: layer-screen / size;
-    --top-space: calc(var(--toast-size) + max(12px, env(safe-area-inset-top)));
-    inset: calc(var(--layer-top, 0px) + var(--top-space)) 0 auto;
-    block-size: calc(var(--layer-height, 100dvh) - var(--top-space));
+    inset: var(--layer-top, 0px) 0 auto;
+    block-size: var(--screen);
+    /* A strip of the page stays in sight, and room for one receipt. */
+    padding-block-start: clamp(
+      var(--screen) *
+      0.08,
+      66px,
+      var(--screen) *
+      0.16
+    );
     /* WebKit can end-align a grid item before its query containers have a height. */
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
-    padding: 0 var(--pad) min(8dvh, var(--top-space));
     pointer-events: none;
-  }
-  @media (orientation: landscape) and (max-height: 25rem) and (min-width: 601px) {
-    /* Keep the receipt lane above. On a short landscape screen give the
-     excess lower margin to the form before unpinning its actions. */
-    .modal-viewport,
-    .sheet-viewport {
-      padding-block-end: max(var(--space-sm), env(safe-area-inset-bottom));
-    }
-  }
-  .sheet-viewport {
-    justify-content: flex-end;
-    padding-inline-end: max(16px, env(safe-area-inset-right));
   }
   .modal,
   .sheet {
+    --layer-width: 100cqi;
+    /* How far the cut climbs across the layer. */
+    --rise: calc(var(--layer-width) * var(--tan, 0));
+    --layer-start: max(var(--pad), env(safe-area-inset-left));
+    --layer-end: max(var(--pad), env(safe-area-inset-right));
+    /* From the first line of the body up to the head. */
+    --under: calc(-15px - var(--rise));
+    /* A spring passes its end. This much more of the panel lies behind it. */
+    --spill: 40px;
     pointer-events: auto;
+    position: relative;
     display: flex;
     flex-direction: column;
-    inline-size: min(100%, 34rem);
+    inline-size: min(100%, var(--layer-width));
     min-block-size: 0;
-    max-block-size: 100%;
-    overflow: auto;
+    max-block-size: min(100%, 860px);
+    padding-block-end: env(safe-area-inset-bottom);
+    background: var(--surface);
+    box-shadow: 0 var(--spill) 0 var(--surface);
+    color: var(--snow);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% + var(--spill)),
+      0 calc(100% + var(--spill))
+    );
     overscroll-behavior: contain;
-    --layer-start: var(--layer-pad);
-    --layer-end: var(--layer-pad);
-    scroll-padding-block: calc(var(--layer-head, 0px) + var(--space-sm))
-      calc(var(--layer-foot, 0px) + var(--space-sm));
-    background: var(--overlay);
-    color: var(--ink);
-    border-radius: calc(var(--radius-panel) + 4px);
-    box-shadow: var(--shadow-sheet);
     outline: 0;
   }
-  .sheet {
-    inline-size: min(100%, 30rem);
+  :is(.modal, .sheet):not([data-paint]) {
+    --block: var(--surface);
   }
-  .modal--wide {
-    inline-size: min(100%, 45rem);
-  }
-  .modal--confirm {
-    inline-size: min(100%, 26rem);
-  }
-  .layer-heading,
-  .layer-body,
-  .layer-footer {
-    flex: none;
-    min-inline-size: 0;
-    padding-inline: var(--layer-start) var(--layer-end);
-  }
-  .layer-heading,
-  .layer-footer {
-    position: sticky;
-    z-index: 2;
-    background: var(--overlay);
-    border-color: transparent;
-  }
+
+  /* The head is a strip: everything on it climbs. */
   .layer-heading {
-    inset-block-start: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
+    position: relative;
+    z-index: 1;
+    flex: none;
+    display: flex;
     align-items: center;
-    padding-block: calc(var(--layer-pad) - 6px) 10px;
-    padding-inline-end: calc(var(--layer-end) - 8px);
-    border-block-end: 1px solid transparent;
-  }
-  .layer-heading > :first-child {
+    gap: 0 12px;
     min-inline-size: 0;
+    min-block-size: 64px;
+    margin-block-start: var(--rise);
+    padding-inline: var(--layer-start) max(8px, env(safe-area-inset-right));
+    background: var(--block);
+    box-shadow: 0 -60px 0 var(--block);
+    color: var(--ink);
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
+    touch-action: none;
+  }
+  .layer-heading[data-paint="trouble"],
+  .layer-heading[data-quiet] {
+    box-shadow:
+      0 -60px 0 var(--block),
+      inset 0 -5px 0 var(--edge);
+  }
+  .layer-heading > :is(h2, h3),
+  .layer-heading > div {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .layer-heading > h2 {
+    padding-block: 10px;
+    font: 850 min(var(--t-title), 11cqi) / 1 var(--font-display);
+    font-stretch: 76%;
+    letter-spacing: -0.018em;
+  }
+  .layer-heading > h2.sr-only {
+    flex: none;
   }
   .layer-heading > .icon-button {
-    color: var(--muted);
-  }
-  .layer-heading > .icon-button:hover {
+    border-color: transparent;
+    background: transparent;
     color: var(--ink);
-    background: var(--well);
+    /* A sign on its own stays upright. */
+    transform: skewY(calc(var(--cut, 0deg) * -1));
+  }
+  .layer-heading > .icon-button:disabled {
+    opacity: 0.45;
   }
   .layer-heading :is(h2, h3):focus-visible {
-    outline-offset: 3px;
+    outline: 0;
   }
+  .layer-sign {
+    display: grid;
+    flex: none;
+  }
+  .layer-fact {
+    flex: none;
+    max-inline-size: 50%;
+    font: 800 var(--t-lead) / 1.05 var(--font-display);
+    font-stretch: 82%;
+    text-align: end;
+  }
+
+  /* The body starts under the head, so what scrolls is cut by the head's own
+     slope and what fills goes all the way up. */
   .layer-body {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    min-block-size: 0;
     align-content: start;
-    padding-block: var(--space-xs) var(--layer-pad);
+    isolation: isolate;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin-block-start: calc(var(--rise) * -1);
+    padding: calc(var(--rise) + 14px) var(--layer-end) 20px var(--layer-start);
+    scroll-padding-block: calc(var(--rise) + 14px) 20px;
     overflow-wrap: anywhere;
-  }
-  .layer-body:has(+ .layer-footer) {
-    padding-block-end: var(--space-sm);
   }
   .layer-body:empty {
     display: none;
   }
+  .layer-fill {
+    margin: var(--under) calc(var(--layer-end) * -1) 0
+      calc(var(--layer-start) * -1);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+  }
+  .layer-fill > * {
+    display: block;
+    inline-size: 100%;
+  }
   .layer-footer {
-    inset-block-end: 0;
+    flex: none;
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 12px;
-    padding-block: 12px var(--layer-pad);
-    border-block-start: 1px solid transparent;
+    gap: 10px;
+    min-inline-size: 0;
+    padding: 10px var(--layer-end) 16px var(--layer-start);
+    background: var(--surface);
   }
-  .layer-footer > .button {
-    flex: 0 1 auto;
-    min-inline-size: min(7rem, 100%);
+  .layer-footer > .button,
+  :where(.layer-body > form) > .actions:last-child > .button {
+    flex: 1 1 0;
+    min-inline-size: fit-content;
+    max-inline-size: 100%;
     text-wrap: balance;
   }
-  .layer-footer > .button:last-child {
-    min-inline-size: min(9rem, 100%);
-  }
-  .sheet .layer-footer > .button:only-child,
-  .layer-body > form > .actions:last-child > .button {
-    flex: 1 1 8rem;
-  }
-  [data-scrollable] > :is(.layer-heading, .layer-footer) {
-    border-color: var(--line);
-  }
-  :is(.modal, .sheet)[data-unpinned] {
+  /* Too little of the body would be left between its head and foot. */
+  [data-unpinned]:is(.modal, .sheet) {
+    overflow: auto;
     scroll-padding-block: 12px;
   }
-  [data-unpinned] > :is(.layer-heading, .layer-footer) {
-    position: static;
+  [data-unpinned] > .layer-body {
+    flex: none;
+    overflow: visible;
   }
-  @container layer-screen (max-width: 16rem) {
-    .layer-heading h2 {
-      font-size: var(--text-lg);
-    }
-    .layer-heading > .icon-button {
-      align-self: start;
-    }
+
+  /* A question: one field, cut above and below, in the middle of the screen. */
+  .modal-viewport:has(> .modal--confirm) {
+    padding-block: 12px;
   }
-  @container layer-screen (max-height: 25rem) {
-    .layer-heading {
-      padding-block: 6px;
+  .modal--confirm {
+    --layer-width: min(100cqi - 32px, 25rem);
+    --layer-start: 20px;
+    --layer-end: 20px;
+    /* What callers put on it reads from these names. */
+    --muted: var(--dim);
+    --line: var(--dim);
+    --line-strong: var(--dim);
+    --rule: var(--off);
+    --input: var(--off);
+    --well: var(--off);
+    align-self: center;
+    overflow: auto;
+    padding: 0;
+    background: var(--block);
+    box-shadow: none;
+    color: var(--ink);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .modal--confirm[data-paint="trouble"] {
+    /* Lifted off the dimmed page, lit along its top and its foot. */
+    --block: var(--raised);
+  }
+  .modal--confirm > .layer-heading {
+    min-block-size: 0;
+    margin: 0;
+    padding: calc(var(--rise) + 20px) var(--layer-end) 0 var(--layer-start);
+    background: none;
+    box-shadow: none;
+    transform: none;
+    touch-action: auto;
+  }
+  .modal--confirm > .layer-heading > h2 {
+    padding: 0;
+    font: 900 min(2.5rem, 14cqi) / 0.95 var(--font-display);
+    font-stretch: 66%;
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 100%;
+  }
+  .modal--confirm > .layer-body {
+    flex: none;
+    overflow: visible;
+    margin: 0;
+    padding-block: 18px 0;
+    font-weight: 550;
+  }
+  .modal--confirm > .layer-footer {
+    gap: 8px;
+    padding-block: 18px calc(var(--rise) + 18px);
+    background: none;
+  }
+  .modal--confirm > .layer-footer > .button:where(:not(:disabled)) {
+    border: 2px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+  }
+  .modal--confirm > .layer-footer > .button:last-child:where(:not(:disabled)) {
+    background: var(--ink);
+    color: var(--block);
+  }
+  .modal--confirm > .layer-footer > .button:disabled {
+    border-color: transparent;
+    background: var(--off);
+    color: var(--dim);
+  }
+  .modal--confirm[data-paint="trouble"]::before,
+  .modal--confirm[data-paint="trouble"]::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: calc(var(--rise) + 7px);
+    background: var(--edge);
+    clip-path: polygon(0 calc(100% - 7px), 100% 0, 100% 7px, 0 100%);
+    pointer-events: none;
+  }
+  .modal--confirm[data-paint="trouble"]::after {
+    inset: auto 0 0;
+  }
+
+  /* In calm nothing climbs and the head is no field. */
+  [data-volume="calm"] .layer-heading {
+    min-block-size: 60px;
+    border-block-end: 1px solid var(--rule);
+    background: transparent;
+    box-shadow: none;
+    color: var(--snow);
+  }
+  [data-volume="calm"] .layer-heading > h2 {
+    font-size: 1.375rem;
+    font-stretch: 78%;
+    line-height: 1.1;
+  }
+  [data-volume="calm"] .layer-fact {
+    color: var(--muted);
+    font: 600 var(--t-body) / 1.2 var(--font-body);
+  }
+  [data-volume="calm"] :is(.modal, .sheet) {
+    clip-path: inset(0 0 calc(var(--spill) * -1) round 12px 12px 0 0);
+  }
+  [data-volume="calm"] .modal--confirm {
+    background: var(--surface);
+    clip-path: inset(0 round 12px);
+  }
+  [data-volume="calm"] .modal--confirm > .layer-heading {
+    border: 0;
+  }
+  [data-volume="calm"] .modal--confirm > .layer-heading > h2 {
+    font: 850 var(--t-title) / 1.1 var(--font-display);
+    font-stretch: 78%;
+  }
+  [data-volume="calm"]
+    .modal--confirm
+    > .layer-footer
+    > .button:not(:disabled) {
+    border-color: transparent;
+    background: var(--steel);
+    color: var(--snow);
+  }
+  [data-volume="calm"]
+    .modal--confirm
+    > .layer-footer
+    > .button:last-child:where(:not(:disabled)) {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  /* A phone on its side: the room goes to what is written. */
+  @container layer-screen (height < 20rem) {
+    .layer-heading,
+    [data-volume="calm"] .layer-heading {
+      min-block-size: 48px;
+    }
+    .layer-heading::after {
+      inset-block-start: 5px;
     }
     .layer-footer {
-      padding-block: var(--space-sm);
+      padding-block: 8px 10px;
     }
   }
-  @media (max-width: 600px) {
-    .modal-viewport,
+  @container layer-screen (max-width: 22rem) {
+    .layer-heading:has(> .layer-fact) {
+      flex-wrap: wrap;
+      padding-block-end: 10px;
+    }
+    .layer-heading > .layer-fact {
+      order: 3;
+      flex: 1 0 100%;
+      max-inline-size: 100%;
+      text-align: start;
+    }
+    .layer-heading:has(> .layer-fact) > h2 {
+      flex: 1 1 0;
+    }
+  }
+  @media (hover: hover) {
+    .layer-heading > .icon-button:not(:disabled):hover {
+      background: var(--off);
+      color: var(--off-ink);
+    }
+  }
+  @media (max-width: 47.99em) {
+    .modal:not(.modal--confirm) > .layer-heading {
+      cursor: grab;
+    }
+  }
+  @media (max-width: 68.74em) {
+    .sheet > .layer-heading {
+      cursor: grab;
+    }
+  }
+  /* The handle of what can be pulled. */
+  .layer-heading::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-start: calc(50% - 20px);
+    inline-size: 40px;
+    block-size: 4px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.45;
+  }
+  .modal--confirm > .layer-heading::after {
+    content: none;
+  }
+
+  @media (min-width: 48em) {
+    .modal-viewport {
+      align-items: center;
+      padding: 12px 24px;
+    }
+    .modal {
+      --layer-width: min(100cqi, 34rem);
+      --layer-start: 24px;
+      --layer-end: 24px;
+      max-block-size: min(100%, 860px);
+      padding: 0;
+    }
+    .modal--wide {
+      --layer-width: min(100cqi, 45rem);
+    }
+    .modal--confirm {
+      --layer-width: min(100cqi, 25rem);
+      --layer-start: 20px;
+      --layer-end: 20px;
+    }
+    .modal:not(.modal--confirm) {
+      box-shadow: none;
+      clip-path: polygon(
+        0 var(--rise),
+        100% 0,
+        100% calc(100% - var(--rise)),
+        0 100%
+      );
+    }
+    .modal:not(.modal--confirm) > .layer-body:last-child {
+      padding-block-end: calc(var(--rise) + 20px);
+      scroll-padding-block-end: calc(var(--rise) + 20px);
+    }
+    .modal:not(.modal--confirm) > .layer-footer {
+      padding-block-end: calc(var(--rise) + 16px);
+    }
+    .modal > .layer-heading {
+      touch-action: auto;
+    }
+    .modal > .layer-heading::after {
+      content: none;
+    }
+    [data-volume="calm"] .modal:not(.modal--confirm) {
+      clip-path: inset(0 round 12px);
+    }
+  }
+  @media (min-width: 68.75em) {
     .sheet-viewport {
       padding: 0;
-      align-items: end;
+      align-items: stretch;
+      justify-content: flex-end;
     }
-    .modal,
+    /* The pane's left edge leans as the long cut of a page does. */
     .sheet {
-      --layer-start: max(var(--layer-pad), env(safe-area-inset-left));
-      --layer-end: max(var(--layer-pad), env(safe-area-inset-right));
-      inline-size: 100%;
-      padding-block-end: env(safe-area-inset-bottom);
-      border-end-start-radius: 0;
-      border-end-end-radius: 0;
+      --lean: calc(100cqb * var(--tan, 0));
+      --layer-width: min(100cqi, clamp(400px, 31vw, 560px) + var(--lean));
+      --layer-start: calc(var(--lean) + 24px);
+      --layer-end: max(24px, env(safe-area-inset-right));
+      max-block-size: none;
+      box-shadow: var(--spill) 0 0 var(--surface);
+      clip-path: polygon(
+        var(--lean) 0,
+        calc(100% + var(--spill)) 0,
+        calc(100% + var(--spill)) 100%,
+        0 100%
+      );
     }
-    .layer-footer > .button,
-    .layer-footer > .button:last-child {
-      flex: 1 1 auto;
-      min-inline-size: 0;
+    .sheet > .layer-heading {
+      touch-action: auto;
+    }
+    .sheet > .layer-heading::after {
+      content: none;
+    }
+    .sheet > .layer-footer {
+      padding-block-end: 24px;
+    }
+    [data-volume="calm"] .sheet {
+      clip-path: inset(0 calc(var(--spill) * -1) 0 0);
     }
   }
-  @media (prefers-reduced-motion: no-preference) {
-    /* Only the shade enters. The controls, focus and exit are immediate. */
-    .scrim {
-      animation: sharpen-open-shade var(--motion-veil);
+  @media (forced-colors: active) {
+    .modal,
+    .sheet {
+      border: 1px solid CanvasText;
+      clip-path: none;
+    }
+    .layer-heading {
+      border-block-end: 1px solid CanvasText;
     }
   }
 }

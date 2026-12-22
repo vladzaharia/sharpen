@@ -79,8 +79,11 @@ export function drag(
     if (!(event instanceof PointerEvent) || hand || event.button) return;
     const { clientX, pointerType, target } = event;
     if (!event.isPrimary) return;
+    // The head of a sheet runs from edge to edge and is pulled down, not aside.
+    const whole = target instanceof Element && target.closest("[data-edge]");
     if (
       pointerType !== "mouse" &&
+      !whole &&
       (clientX < EDGE || clientX > innerWidth - EDGE)
     )
       return;
