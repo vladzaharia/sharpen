@@ -27,6 +27,8 @@ const config = (app: OfflineApp): WorkerConfig => ({
   mediaVersion: "m",
   files: ["/assets/index-abc.js", "/fonts/inter-latin.woff2"],
   media: ["/rink-media/everett.jpg"],
+  hashes: {},
+  mark: "/assets/index-abc.js",
 });
 const answer = (
   app: OfflineApp,
@@ -212,15 +214,29 @@ describe("what is stored", () => {
     expect(storable({ ...response(script), headers }, "file")).toBe(false);
   });
 
+  const page = {
+    files: ["/assets/index-abc.js", "/assets/index-abc.css"],
+    mark: "/assets/index-abc.js",
+  };
+
   it("saves a page only when every built file it names is listed", () => {
-    const files = ["/assets/index-abc.js", "/assets/index-abc.css"];
     expect(
       complete(
         '<script src="/assets/index-abc.js"></script><link href="/assets/index-abc.css">',
-        files,
+        page,
       ),
     ).toBe(true);
-    expect(complete('<script src="/assets/index-new.js">', files)).toBe(false);
+    expect(
+      complete(
+        '<script src="/assets/index-abc.js"></script><script src="/assets/index-new.js">',
+        page,
+      ),
+    ).toBe(false);
+  });
+
+  it("saves a page only when it names the app's start file", () => {
+    expect(complete("<p>Sign in to this network</p>", page)).toBe(false);
+    expect(complete('<link href="/assets/index-abc.css">', page)).toBe(false);
   });
 });
 

@@ -6,6 +6,7 @@ import {
   IMAGE_LIMIT,
   PAGE_LIMIT,
   retiredCaches,
+  scopeOf,
   shellOf,
   storable,
   surplus,
@@ -23,6 +24,7 @@ type Fetching = Waiting & {
 };
 type Scope = {
   location: Location;
+  registration: { scope: string };
   clients: {
     claim(): Promise<void>;
     matchAll(options: { type: "window" }): Promise<unknown[]>;
@@ -50,31 +52,84 @@ const SHELL = shellOf(config.app);
 const SLOW_MS = 1500;
 const ANY_VARIANT = { ignoreVary: true };
 
+const hex = (bytes: ArrayBuffer) =>
+  Array.from(new Uint8Array(bytes), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
+/** Whether a listed file is the one this build made. */
+async function intact(response: Response, path: string) {
+  const body = await response.clone().arrayBuffer();
+  return (
+    hex(await crypto.subtle.digest("SHA-256", body)) === config.hashes[path]
+  );
+}
+
+/** A saved answer from the cache named, or from this app's versions, newest first. */
+async function kept(url: string, first: string | null) {
+  const versions = (await caches.keys())
+    .filter((name) => name.startsWith(`${own}v:`))
+    .reverse();
+  for (const cacheName of first ? [first, ...versions] : versions) {
+    const response = await caches.match(url, { ...ANY_VARIANT, cacheName });
+    if (response) return response;
+  }
+}
+
+/** A page is saved without the address it came from, which can carry a person's link. */
+const unaddressed = (response: Response) =>
+  new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+
 async function save(cache: Cache, path: string) {
   const hashed = path.startsWith("/assets/");
-  const earlier = hashed ? await caches.match(path, ANY_VARIANT) : undefined;
+  const earlier = hashed ? await kept(path, null) : undefined;
   const response =
-    earlier ?? (await fetch(path, hashed ? {} : { cache: "no-cache" }));
-  if (!storable(response, "file")) throw new Error(path);
+    earlier && (await intact(earlier, path))
+      ? earlier
+      : await fetch(path, hashed ? {} : { cache: "no-cache" });
+  if (!storable(response, "file") || !(await intact(response, path)))
+    throw new Error(path);
   await cache.put(path, response);
 }
 
+async function saveShell(cache: Cache) {
+  const shell = await fetch(SHELL, { cache: "no-cache" });
+  if (!storable(shell, "page") || !complete(await shell.clone().text(), config))
+    throw new Error(SHELL);
+  await cache.put(SHELL, unaddressed(shell));
+}
+
 async function install() {
+  // A script can ask for a wider scope than the pages do.
+  if (new URL(worker.registration.scope).pathname !== scopeOf(config.app))
+    throw new Error(worker.registration.scope);
+  const existed = await caches.has(VERSION);
   const cache = await caches.open(VERSION);
   try {
     await Promise.all(config.files.map((path) => save(cache, path)));
-    const shell = await fetch(SHELL, { cache: "no-cache" });
-    if (
-      !storable(shell, "page") ||
-      !complete(await shell.clone().text(), config.files)
-    )
-      throw new Error(SHELL);
-    await cache.put(SHELL, shell);
+    await saveShell(cache);
   } catch (error) {
-    await caches.delete(VERSION);
+    if (!existed) await caches.delete(VERSION);
     throw error;
   }
   await worker.skipWaiting();
+}
+
+/** Saves again whatever of this version has gone since it was installed. */
+async function refill() {
+  const cache = await caches.open(VERSION);
+  await Promise.all(
+    config.files.map(async (path) => {
+      if (!(await cache.match(path, ANY_VARIANT)))
+        await save(cache, path).catch(() => {});
+    }),
+  );
+  if (!(await cache.match(SHELL, ANY_VARIANT)))
+    await saveShell(cache).catch(() => {});
 }
 
 async function tidy() {
@@ -92,7 +147,7 @@ async function activate() {
   const pages = await caches.open(PAGES);
   for (const request of await pages.keys()) {
     const page = await pages.match(request, ANY_VARIANT);
-    if (page && !complete(await page.text(), config.files))
+    if (page && !complete(await page.text(), config))
       await pages.delete(request);
   }
   await worker.clients.claim();
@@ -115,13 +170,13 @@ async function trim(name: string, limit: number) {
 
 async function keepPage(key: string, response: Response) {
   if (!storable(response, "page")) return;
-  if (!complete(await response.clone().text(), config.files)) return;
+  if (!complete(await response.clone().text(), config)) return;
   if (key === SHELL) {
-    await (await caches.open(VERSION)).put(SHELL, response);
+    await (await caches.open(VERSION)).put(SHELL, unaddressed(response));
   } else {
     const pages = await caches.open(PAGES);
     await pages.delete(key, ANY_VARIANT);
-    await pages.put(key, response);
+    await pages.put(key, unaddressed(response));
     await trim(PAGES, PAGE_LIMIT);
   }
 }
@@ -147,7 +202,7 @@ function page(event: Fetching, key: string) {
       .then(tidy),
   );
   return (async () => {
-    const saved = await savedPage(key);
+    const saved = await savedPage(key).catch(() => undefined);
     if (!saved) return network;
     let timer = 0;
     const slow = new Promise<Response>((resolve) => {
@@ -161,20 +216,24 @@ function page(event: Fetching, key: string) {
   })();
 }
 
-/** Saved first; an answer is kept only in the cache named, under the same limits as at install. */
-async function savedFirst(request: Request, name: string | null) {
+/**
+ * Saved first; an answer is kept only in the cache named, under the same limits as at install.
+ * A cache that cannot be read or written never keeps the answer from the page.
+ */
+async function savedFirst(event: Fetching, name: string | null) {
+  const { url } = event.request;
   // An earlier version kept for an open page may hold the same unhashed name.
-  const saved =
-    (name &&
-      (await caches.match(request.url, {
-        ...ANY_VARIANT,
-        cacheName: name,
-      }))) ||
-    (await caches.match(request.url, ANY_VARIANT));
-  if (saved) return saved;
-  const response = await fetch(request);
-  if (name && storable(response, "file"))
-    await (await caches.open(name)).put(request.url, response.clone());
+  const saved = await kept(url, name).catch(() => undefined);
+  const response = saved ?? (await fetch(event.request));
+  const copy =
+    !saved && name && storable(response, "file") ? response.clone() : undefined;
+  const keep = async () => {
+    const path = new URL(url).pathname;
+    if (copy && name && (!config.hashes[path] || (await intact(copy, path))))
+      await (await caches.open(name)).put(url, copy);
+    if (name === IMAGES) await trim(IMAGES, IMAGE_LIMIT);
+  };
+  event.waitUntil(keep().catch(() => {}));
   return response;
 }
 
@@ -192,7 +251,7 @@ async function media() {
 worker.addEventListener("install", (event) => event.waitUntil(install()));
 worker.addEventListener("activate", (event) => event.waitUntil(activate()));
 worker.addEventListener("message", (event) => {
-  if (event.data === "media") event.waitUntil(media());
+  if (event.data === "media") event.waitUntil(refill().then(media));
 });
 worker.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -215,17 +274,15 @@ worker.addEventListener("fetch", (event) => {
     case "asset":
       return event.respondWith(
         savedFirst(
-          request,
+          event,
           config.files.includes(decision.path) ? VERSION : null,
         ),
       );
     case "file":
-      return event.respondWith(savedFirst(request, VERSION));
+      return event.respondWith(savedFirst(event, VERSION));
     case "media":
-      return event.respondWith(savedFirst(request, MEDIA));
+      return event.respondWith(savedFirst(event, MEDIA));
     case "image":
-      return event.respondWith(
-        savedFirst(request, IMAGES).finally(() => trim(IMAGES, IMAGE_LIMIT)),
-      );
+      return event.respondWith(savedFirst(event, IMAGES));
   }
 });

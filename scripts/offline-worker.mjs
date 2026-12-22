@@ -26,6 +26,8 @@ const ICON_FOLDERS = {
   rinks: "launcher",
   docs: "launcher",
 };
+/** Every docs page has it, and no app page does. */
+const DOCS_MARK = "data-sharpen-ui";
 const BUILT = /\/assets\/[^"'\s()<>?#\\]+/g;
 
 function reach(chunks, from, follow) {
@@ -98,6 +100,12 @@ function publicFiles(directory, folder, keep = () => true) {
     );
 }
 
+function startFile(html) {
+  const found = /<script\b[^>]*\ssrc="(\/assets\/[^"]+\.js)"/.exec(html);
+  if (!found) throw new Error("index.html names no start file.");
+  return found[1];
+}
+
 /** One app's list and the hash that names it. `bundle` is the client build's output. */
 export function offlineList(app, bundle, publicDir) {
   const built =
@@ -134,12 +142,22 @@ export function offlineList(app, bundle, publicDir) {
     files,
     media,
     mediaVersion: hash(media),
+    hashes: Object.fromEntries(
+      [...files, ...media].map((path) => [
+        path,
+        createHash("sha256").update(content(path)).digest("hex"),
+      ]),
+    ),
+    mark:
+      app === "docs"
+        ? DOCS_MARK
+        : startFile(String(bundle["index.html"].source)),
     bytes: files.reduce((sum, path) => sum + gzipSync(content(path)).length, 0),
     mediaBytes: media.reduce((sum, path) => sum + content(path).length, 0),
   };
 }
 
-export async function bundleWorker(config, { retire = RETIRE_WORKERS } = {}) {
+async function compile(config, retire) {
   const { outputFiles } = await build({
     entryPoints: [
       join(root, "web/offline", retire ? "retire.ts" : "worker.ts"),
@@ -151,6 +169,15 @@ export async function bundleWorker(config, { retire = RETIRE_WORKERS } = {}) {
     define: { __OFFLINE__: JSON.stringify(config) },
   });
   return outputFiles[0].text;
+}
+
+/** The version also covers the worker's code and the whole list, so a change to any is a new version. */
+export async function bundleWorker(config, { retire = RETIRE_WORKERS } = {}) {
+  const version = createHash("sha256")
+    .update(await compile(config, retire))
+    .digest("hex")
+    .slice(0, 16);
+  return compile({ ...config, version }, retire);
 }
 
 const size = (bytes) => `${(bytes / 1024 / 1024).toFixed(2)} MB`;

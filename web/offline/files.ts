@@ -19,6 +19,10 @@ export type WorkerConfig = {
   /** Fetched after installing; a failure does not matter. */
   media: string[];
   mediaVersion: string;
+  /** The SHA-256 of each file and picture, by path. */
+  hashes: Record<string, string>;
+  /** What the app's own page always names. */
+  mark: string;
 };
 
 export const CACHE_PREFIX = "sharpen-offline:";
@@ -129,10 +133,16 @@ export function storable(response: ResponseFacts, as: "page" | "file") {
   );
 }
 
-/** Whether every built file a page names is on the list, so the saved page can start. */
-export function complete(html: string, files: string[]) {
-  return (html.match(/\/assets\/[^"'\s()<>?#\\]+/g) ?? []).every((path) =>
-    files.includes(path),
+/** Whether a page is the app's own and every built file it names is on the list, so the saved page can start. */
+export function complete(
+  html: string,
+  { files, mark }: Pick<WorkerConfig, "files" | "mark">,
+) {
+  return (
+    html.includes(mark) &&
+    (html.match(/\/assets\/[^"'\s()<>?#\\]+/g) ?? []).every((path) =>
+      files.includes(path),
+    )
   );
 }
 

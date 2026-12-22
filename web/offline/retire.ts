@@ -1,6 +1,4 @@
-// The way out: shipped in place of worker.ts, it deletes the saved files and removes itself.
-import { CACHE_PREFIX } from "./files.ts";
-
+// The way out: shipped in place of worker.ts, it deletes every cache of the origin and removes itself.
 const worker = self as unknown as {
   registration: ServiceWorkerRegistration;
   skipWaiting(): Promise<void>;
@@ -16,8 +14,7 @@ worker.addEventListener("install", (event) =>
 worker.addEventListener("activate", (event) =>
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys())
-        if (name.startsWith(CACHE_PREFIX)) await caches.delete(name);
+      for (const name of await caches.keys()) await caches.delete(name);
       await worker.registration.unregister();
     })(),
   ),
