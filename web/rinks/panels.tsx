@@ -22,8 +22,9 @@ import { copyAddress, Directions } from "./directions";
 import { media, type Survey } from "./maps/model";
 import { travelMode } from "./navigation";
 import { placeSign, RinkSign } from "./plan/signs";
-import { away, Facts, Links, Way } from "./rows";
+import { away, Facts, Links, Shelf, Way } from "./rows";
 import { found } from "./search";
+import { shelves } from "./shelf";
 import {
   addressLines,
   factSign,
@@ -62,7 +63,6 @@ export function RinkFacts({
   onScreens: () => void;
   onAll: () => void;
 }) {
-  const facts = facilities[guide.id];
   const [street, town] = addressLines(guide);
   return (
     <div className="rinks-panels rinks-panels--rink">
@@ -117,18 +117,11 @@ export function RinkFacts({
           Hockey
         </Button>
       </div>
-      <Group name="Skates and gear">
-        <Facts items={facts.gear} />
-      </Group>
-      <Group name="At the rink">
-        <Facts items={facts.visit} />
-      </Group>
-      <Group name="Help">
-        <Facts items={facts.help} />
-      </Group>
-      <Group name="Access">
-        <Facts items={facts.access} />
-      </Group>
+      {shelves(guide.id, new Date()).map(({ name, rows }) => (
+        <Group key={name} name={name}>
+          <Shelf rows={rows} />
+        </Group>
+      ))}
       <Group name="More">
         <ul className="rinks-panels__rows">
           <Way sign="map" name="All rinks" onClick={onAll} />

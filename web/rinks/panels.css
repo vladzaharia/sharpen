@@ -98,6 +98,37 @@
     inline-size: 21px;
     block-size: 21px;
   }
+  .rinks-panels__shelf summary,
+  .rinks-panels__shelf > div {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    min-block-size: 60px;
+    padding-block: 6px;
+  }
+  .rinks-panels__shelf summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .rinks-panels__shelf summary::-webkit-details-marker {
+    display: none;
+  }
+  .rinks-panels__shelf em {
+    color: var(--muted);
+    font-size: var(--t-small);
+    font-style: normal;
+    text-align: end;
+  }
+  .rinks-panels__shelf p,
+  .rinks-panels__shelf .rinks-panels__links {
+    margin-block: 0 8px;
+    margin-inline-start: 40px;
+  }
+  .rinks-panels__shelf p {
+    color: var(--muted);
+    line-height: 1.4;
+  }
   .rinks-panels__fact,
   .rinks-panels__stop {
     padding-block: 11px;

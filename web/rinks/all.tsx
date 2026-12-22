@@ -136,7 +136,7 @@ export function AllRinks({
                   width={0.5}
                 />
                 <Button
-                  variant="ink"
+                  variant="primary"
                   size="big"
                   onClick={() => go(tonight.rink)}
                 >

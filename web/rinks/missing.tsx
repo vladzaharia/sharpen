@@ -56,7 +56,7 @@ export function NoGuide({
           {rink ? (
             <>
               <ActionLink
-                variant="ink"
+                variant="primary"
                 size="big"
                 href={maps.href}
                 target="_blank"
@@ -71,7 +71,7 @@ export function NoGuide({
               </Actions>
             </>
           ) : (
-            <Button variant="ink" size="big" onClick={() => onAll()}>
+            <Button variant="primary" size="big" onClick={() => onAll()}>
               All rinks
             </Button>
           )}

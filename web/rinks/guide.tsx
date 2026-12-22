@@ -269,8 +269,8 @@ export function Guide({
       <div className="rinks-guide__goto">
         <Poster lines={lines} cap={0.13} width={wide ? 0.96 : 0.5} />
         {walkable && (
-          <Button variant="ink" size="big" onClick={steps.start}>
-            Take me there
+          <Button variant="primary" size="big" onClick={steps.start}>
+            Walk me there
           </Button>
         )}
       </div>
@@ -340,7 +340,7 @@ export function Guide({
     >
       <div className="rinks-guide__goto">
         <Poster lines={words.poster} cap={0.1} width={0.5} />
-        <Button variant="ink" size="big" onClick={() => open("directions")}>
+        <Button variant="primary" size="big" onClick={() => open("directions")}>
           Directions
         </Button>
       </div>
@@ -418,7 +418,7 @@ export function Guide({
         <div className="rinks-guide__goto">
           <Poster lines={halves(trip.name)} cap={0.1} width={0.5} />
           <Button
-            variant="ink"
+            variant="primary"
             size="big"
             onClick={() => way.inside(trip.entrance)}
           >
@@ -473,7 +473,11 @@ export function Guide({
         >
           <div className="rinks-guide__goto">
             <Poster lines={["Upstairs"]} cap={0.11} width={0.54} />
-            <Button variant="ink" size="big" onClick={() => way.pick("lift")}>
+            <Button
+              variant="primary"
+              size="big"
+              onClick={() => way.pick("lift")}
+            >
               Take me up
             </Button>
           </div>
