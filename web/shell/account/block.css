@@ -1,0 +1,45 @@
+@layer shell {
+  .shell-block {
+    /* Searching never moves the field under the thumb. */
+    min-height: 70dvh;
+    container-type: inline-size;
+    min-width: 0;
+  }
+  .shell-block section > h2 {
+    margin: 26px 0 10px;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+  }
+  .shell-block .ui-search {
+    max-width: 520px;
+    margin-bottom: 6px;
+  }
+  .shell-block .list-row .button {
+    min-width: 78px;
+  }
+  @container (width >= 44rem) {
+    .shell-block .list-rows > ul {
+      column-gap: 0;
+    }
+  }
+  .shell-block__person {
+    display: grid;
+    grid-column: 1 / -1;
+    flex: 1 0 100%;
+    max-width: 26rem;
+    gap: 8px;
+  }
+  .shell-block__person > p {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    margin: 0;
+    font-weight: 650;
+  }
+  .shell-block__person svg {
+    flex: none;
+  }
+}

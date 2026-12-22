@@ -38,6 +38,8 @@ import { thisDevice } from "./doors";
 import { Patch, Tray } from "./parts";
 import { PhoneRows } from "./phone";
 import { kitStyle, SweaterHead, yokeOf } from "./sweater-head";
+import { ThemeTray } from "./theme";
+import themeStyles from "./theme.css?url";
 import { teamSweater } from "./words";
 
 export type AccountOptions = {
@@ -245,6 +247,7 @@ function Panel({
                 />
               </Tray>
             )}
+            {view === "theme" && theme && <ThemeTray theme={theme} />}
             {view === "phone" && (
               <Tray title={thisDevice()} from={ACCOUNT_TITLE} onBack={back}>
                 <PhoneRows>{phone}</PhoneRows>
@@ -295,6 +298,7 @@ export function AccountCenter(props: AccountOptions) {
   return (
     <>
       <Styles href={styles} />
+      <Styles href={themeStyles} />
       {!door && (
         <OwnDoor
           anchor={own}

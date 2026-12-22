@@ -2,8 +2,8 @@ import { AtSign, MessageSquare, Phone } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { PHONE, PHONE_WHO_THEIRS } from "../../../src/copy";
 import { ApiError, embedded, get, openOutside, post } from "../../client";
+import { BlockButton, Blocked, useBlocked } from "../../shell/account/block";
 import { Button, Form, TextField, toast } from "../../ui";
-import { BlockButton } from "../people-blocks";
 
 /**
  * How to reach a player, in a player sheet: Call, Text and Discord, then one dim line with the number and the @name.
@@ -27,6 +27,8 @@ export function shownPhone(phone: string) {
 
 function useContact(guild: string, team: string, person: string) {
   const [contact, setContact] = useState<Contact | null>(null);
+  const [turn, again] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn asks again.
   useEffect(() => {
     const controller = new AbortController();
     setContact(null);
@@ -40,8 +42,8 @@ function useContact(guild: string, team: string, person: string) {
         if (!controller.signal.aborted) setContact(NONE);
       });
     return () => controller.abort();
-  }, [guild, team, person]);
-  return [contact, setContact] as const;
+  }, [guild, team, person, turn]);
+  return [contact, setContact, () => again((n) => n + 1)] as const;
 }
 
 function Action({
@@ -96,9 +98,14 @@ export function PhoneRow({
   team: string;
   personId: string;
 }) {
-  const [contact, setContact] = useContact(guild, team, personId);
+  const [contact, setContact, readAgain] = useContact(guild, team, personId);
   const [editing, setEditing] = useState(false);
   const read = contact ?? NONE;
+  const blocked = useBlocked(
+    guild,
+    personId,
+    !!contact && !contact.phone && !contact.discordId,
+  );
   const line = [
     read.phone ? shownPhone(read.phone) : null,
     read.discordName ? `@${read.discordName}` : null,
@@ -109,6 +116,8 @@ export function PhoneRow({
     read.discordId && /^\d{17,20}$/.test(read.discordId)
       ? `https://discord.com/users/${read.discordId}`
       : null;
+  if (blocked)
+    return <Blocked guild={guild} entry={blocked} onUnblocked={readAgain} />;
   return (
     <div className="gd-contact" data-ready={contact ? "" : undefined}>
       <div className="gd-contact-actions">
@@ -164,6 +173,7 @@ export function PhoneRow({
           name={read.discordName}
           target={{ source: "player", team, person: personId }}
           onBlocked={() => setContact(NONE)}
+          onUndone={readAgain}
         />
       )}
     </div>

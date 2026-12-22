@@ -44,7 +44,9 @@ import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
 import type { playerPaths } from "../routes";
+import { BlockedPeopleRow } from "../shell/account/block";
 import { AccountTheme } from "../shell/account/context";
+import { ThemeButton } from "../shell/account/theme-button";
 import { ServerChoice, ServerLabel } from "../shell/apps";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
@@ -68,8 +70,6 @@ import {
 import { FirstFrame, inShell } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
-import { BlockedPeopleRow } from "./people-blocks";
-import { ThemeButton } from "./theme-picker";
 
 const TourPicker = lazy(() => import("../tour/picker"));
 

@@ -134,6 +134,11 @@
     font: 750 var(--t-body) var(--heading);
     font-stretch: 88%;
   }
+  @media (max-width: 47.99em) {
+    .shell-account__panel[data-view="theme"] .shell-account__bar {
+      display: none;
+    }
+  }
   .shell-account__bar svg {
     width: 21px;
     height: 21px;
@@ -647,7 +652,7 @@
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
-  .shell-account__tray-head button {
+  .shell-account__tray-head > button:first-child {
     display: grid;
     place-items: center;
     width: 44px;

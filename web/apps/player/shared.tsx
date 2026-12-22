@@ -69,6 +69,7 @@ import {
   serverNowMs,
   useSessionClock,
 } from "../../session-clock";
+import { BlockButton } from "../../shell/account/block";
 import {
   Badge,
   Button,
@@ -93,7 +94,6 @@ import {
 import { IceRow } from "../calendar/ice-pick";
 import { CalendarRow, CalendarTime } from "../calendar/row";
 import { useTripCheck } from "../device/trip-check";
-import { BlockButton } from "../people-blocks";
 import {
   type ActionName,
   type Actions,
