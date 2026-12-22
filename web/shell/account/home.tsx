@@ -39,6 +39,13 @@ export function HomeAccount({
       current={guild}
       name={identity?.name}
       number={identity?.number}
+      team={
+        identity?.jersey && {
+          id: guild,
+          name: selected?.name ?? "",
+          jerseyColors: identity.jersey.jerseyColors,
+        }
+      }
       servers={clubs}
     >
       {profile === "register" && (

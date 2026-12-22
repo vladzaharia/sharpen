@@ -84,15 +84,16 @@
     font: 850 1.25rem / 1 var(--heading);
     font-stretch: 84%;
   }
+  /* One line high whatever it holds, so a crest does not move the name off centre. */
   .shell-door__server {
-    min-block-size: 24px;
+    block-size: 1.2em;
     overflow: hidden;
     font: 700 var(--t-small) / 1.2 var(--body);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   /* The switch of the server reads as one line under the name and presses as a full control,
-     reaching up over the name. */
+     reaching over the name. */
   .shell-door__server:has(> button) {
     overflow: visible;
   }
@@ -102,7 +103,7 @@
   }
   .shell-door__server > button {
     position: relative;
-    margin-block: -16px -4px;
+    margin-block: calc(0.6em - 22px);
     display: flex;
     align-items: center;
     gap: 4px;
@@ -120,6 +121,12 @@
     align-items: center;
     gap: 5px;
     min-inline-size: 0;
+  }
+  /* The crest is no taller than the line it stands in. */
+  .shell-door__server .server-current > :is(img, svg) {
+    flex: none;
+    inline-size: 1.2em;
+    block-size: 1.2em;
   }
   .shell-door__server .server-current > :last-child {
     overflow: hidden;

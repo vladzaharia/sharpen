@@ -3,7 +3,7 @@ import type { CrestTeam } from "./crest.js";
 import { type SweaterColors, type SweaterKit, sweaterKit } from "./ice.js";
 
 /** The block numerals of the sweaters, 90 by 146. A 1 is 80 wide. */
-const cuts = [
+export const DIGITS = [
   "M19 0H71L90 20V126L71 146H19L0 126V20ZM35 28L31 32V114L35 118H55L59 114V32L55 28Z",
   "M1 22L28 0H59V122H79V146H4V122H25V36L1 51Z",
   "M18 0H72L90 18V68L31 105V118H61V107H90V146H0V88L59 53V32L55 28H35L31 32V48H0V18Z",
@@ -23,7 +23,7 @@ function numerals(number: string | null | undefined) {
   if (!/^\d{1,3}$/.test(digits)) return null;
   let x = 0;
   const glyphs = Array.from(digits, (digit, index) => {
-    const glyph = { key: `${index}-${digit}`, x, d: cuts[Number(digit)] };
+    const glyph = { key: `${index}-${digit}`, x, d: DIGITS[Number(digit)] };
     x += (digit === "1" ? 80 : 90) + SPACE;
     return glyph;
   });

@@ -1679,6 +1679,18 @@ describe("the way out", () => {
     },
   );
 
+  it.each([
+    ["a server that fails", () => refuse(500), true],
+    ["a server that is down", () => refuse(503), true],
+    ["a time-out on the way", () => refuse(408), false],
+  ])("%s says whether there is a signal", async (_, response, on) => {
+    const app = await open();
+    server.refusals.set("/api/player", response);
+    void app.home.refetch();
+    await tick(1);
+    expect(app.offline.signal.get().on).toBe(on);
+  });
+
   it("takes everything saved when a part cannot be taken out alone", async () => {
     const app = await open();
     phone.broken = true;
