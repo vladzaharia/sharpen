@@ -22,7 +22,12 @@ const server = (value: Server) => ({
   ...words(value, ["name"]),
 });
 
-type Servers = { servers: Server[]; installUrl?: string };
+export type Servers = {
+  servers: Server[];
+  /** Servers the person is in and may not use just now. What they left there stays. */
+  paused?: string[];
+  installUrl?: string;
+};
 /** `member`: the list of every server the person is in, not only those they run. */
 export const keepServers = (
   member: boolean,
@@ -32,7 +37,12 @@ export const keepServers = (
   names: false,
   version: 1,
   opens: member
-    ? { servers: ({ servers }) => servers.map(({ id }) => id) }
+    ? {
+        servers: ({ servers, paused = [] }) => [
+          ...servers.map(({ id }) => id),
+          ...paused,
+        ],
+      }
     : {},
   fields: ({ servers }) => ({ servers: servers.map(server) }),
   restore: (kept) => kept,

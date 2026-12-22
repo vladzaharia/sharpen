@@ -2,11 +2,16 @@ import { ACCESS_ERRORS } from "../src/copy";
 
 /**
  * The refusals that take access away, by the code the server gives them. A
- * refusal with any other code is one that may pass: Teams switched off, or a
- * code this page does not know yet. It hides what was read, deletes nothing
- * and holds what waits.
+ * refusal with any other code is one that may pass: Teams switched off, a
+ * time-out or screening in Discord, or a code this page does not know yet. It
+ * hides what was read, deletes nothing and holds what waits.
  */
-const LOST = new Set(["not-captain", "rally-seat", "unknown-game"]);
+const LOST = new Set([
+  "not-member",
+  "not-captain",
+  "rally-seat",
+  "unknown-game",
+]);
 
 type Refusal = { status?: number; code?: string; message?: string };
 

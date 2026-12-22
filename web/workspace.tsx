@@ -68,6 +68,7 @@ import { OfficeHeader } from "./office-navigation";
 import { offlineOf } from "./offline/attached";
 import { ownProfilePath } from "./own-profile";
 import { accessLost } from "./query-client";
+import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
@@ -492,7 +493,7 @@ function LostMembership({
   retry,
 }: {
   guild: string;
-  denial: Error;
+  denial: ApiError;
   retry: () => void;
 }) {
   const members = useQuery({ ...serversQuery(true), refetchOnMount: "always" });
@@ -506,7 +507,7 @@ function LostMembership({
       wanted={guild}
       available={members.data.servers.filter((server) => server.id !== guild)}
       profile={false}
-      installUrl={members.data.installUrl}
+      installUrl={mayPass(denial) ? undefined : members.data.installUrl}
       retry={() => {
         refresh();
         retry();
@@ -722,12 +723,16 @@ function WorkspaceScope() {
   const selected = wanted
     ? available.find((item) => item.id === wanted)
     : (available.find((item) => item.id === remembered) ?? available[0]);
+  // The server's own refusal says why it is paused; nothing else is chosen in its place.
+  const paused = needMembers
+    ? members.data?.paused?.find((id) => !wanted || id === wanted)
+    : undefined;
   // A printed label owns its server. Never start a profile read for a guess while resolving it.
   const guild = embedded
     ? host.data || ""
     : directScan && !label.isSuccess
       ? ""
-      : selected?.id || "";
+      : selected?.id || paused || "";
   const refreshMembership = useMembershipRefresh(
     "servers",
     !guild && needMembers && members.isSuccess,

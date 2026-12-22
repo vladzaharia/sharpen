@@ -500,7 +500,47 @@ async function people(browser) {
 
   await signIn("a");
   net.api = await playerApi();
-  await (await reads()).close();
+  const first = await reads();
+  const before = await kept(first);
+  await first.close();
+
+  // Timed out in Discord: nothing is shown, nothing goes, and it all opens again.
+  const usual = net.api;
+  const wait = "You’re timed out in this server. Try again when it ends.";
+  net.api = async (request) => {
+    const { pathname } = new URL(request.url, "http://x");
+    if (pathname.endsWith("servers"))
+      return {
+        json: {
+          servers: [],
+          paused: [guildId],
+          installUrl: "https://discord.invalid/install",
+        },
+      };
+    return pathname === "/api/session"
+      ? usual(request)
+      : { status: 403, json: { error: wait, code: "timed-out" } };
+  };
+  for (const url of [home, at("stride")]) {
+    const paused = await context.newPage();
+    await paused.goto(url);
+    await paused.getByText(wait).waitFor();
+    assert.equal(await paused.getByText("Add Sharpen").count(), 0);
+    assert.equal(await paused.evaluate(() => window.drawn), false);
+    const { answers } = await kept(paused);
+    assert.deepEqual(
+      answers.map(({ key, payload }) => key ?? payload).toSorted(),
+      before.answers.map(({ key, payload }) => key ?? payload).toSorted(),
+    );
+    if (url !== home) {
+      net.api = usual;
+      await paused.getByRole("button", { name: "Retry" }).click();
+      await paused.getByText("Ice Hogs").first().waitFor();
+    }
+    await paused.close();
+  }
+  assert.deepEqual(told, [], "a time-out clears nothing on the phone");
+
   net.down = true;
   for (const url of [game, home]) {
     const page = await context.newPage();

@@ -42,6 +42,8 @@ const row = (id: string, team: string) =>
 const server = {
   person: KIM,
   servers: [ICE, MAPLE],
+  /** Servers they are still in and may not use just now. */
+  paused: undefined as string[] | undefined,
   manager: false,
   reach: "up" as "up" | "down" | "hanging",
   refusals: new Map<string, () => Response>(),
@@ -56,6 +58,7 @@ function reply(url: URL) {
   if (url.pathname.endsWith("servers"))
     return {
       servers: server.servers.map((id) => ({ id, name: `Server ${id}` })),
+      paused: server.paused,
       installUrl: "https://install.example",
     };
   if (url.pathname === "/api/profile")
@@ -175,6 +178,7 @@ beforeEach(() => {
   Object.assign(server, {
     person: KIM,
     servers: [ICE, MAPLE],
+    paused: undefined,
     manager: false,
     reach: "up",
     asked: [],
@@ -882,6 +886,24 @@ describe("the way out", () => {
     stop();
   });
 
+  it("a server the person may not use just now keeps its answers and changes", async () => {
+    (await open()).close();
+    (await open(phone.tab(), MAPLE)).close();
+    waiting();
+    const before = phone.records().length;
+    server.servers = [MAPLE];
+    server.paused = [ICE];
+    const list = look(phone.tab(), serversQuery(true));
+    const stop = list.subscribe(() => {});
+    await tick(1);
+    expect(list.getCurrentResult().data).toMatchObject({
+      servers: [{ id: MAPLE }],
+    });
+    expect(phone.records()).toHaveLength(before);
+    expect(phone.queue).toHaveLength(3);
+    stop();
+  });
+
   it("a lost team takes its games, what may name its players and its changes", async () => {
     const app = await open();
     const other = look(app.tab, gameQuery(ICE, "purple1"));
@@ -971,35 +993,43 @@ describe("the way out", () => {
     ["a missing page in between", () => new Response("", { status: 404 })],
     ["too many requests", () => refuse(429)],
     ["a server that is down", () => refuse(503)],
-    ["Teams switched off", () => refuse(403, "Teams are off.", "teams-off")],
-    ["a code of a later server", () => refuse(403, "Later.", "timed-out")],
-    ["a missing page with such a code", () => refuse(404, "Later.", "later")],
-  ])("%s wipes nothing", async (name, response) => {
-    const app = await open();
-    waiting();
-    const before = phone.records().length;
-    server.refusals.set("/api/player", response);
-    server.refusals.set("/api/profile", response);
-    void app.home.refetch();
-    void app.profile.refetch();
-    app.client.setQueryData(["workshop", ICE, "gameday-game", "g1"], 1);
-    const rally = new QueryObserver<unknown>(app.client, {
-      queryKey: ["workshop", ICE, "gameday-game", "g1"],
-      retry: false,
-      staleTime: 0,
-      meta: { team: () => "blue" },
-      queryFn: async () => (await request("/api/player")).json(),
-    });
-    const stop = rally.subscribe(() => {});
-    await tick(1);
-    stop();
-    // Access that may come back hides what was read; anything else leaves it.
-    const hidden = name.includes("code") || name.includes("Teams");
-    expect(spot(app)).toBe(hidden ? undefined : "first");
-    expect(rally.getCurrentResult().data).toEqual(hidden ? undefined : 1);
-    expect(phone.records()).toHaveLength(before);
-    expect(phone.queue).toHaveLength(3);
-  });
+    ["Teams switched off", () => refuse(403, "Teams are off.", "teams-off"), 1],
+    ["a time-out in Discord", () => refuse(403, "Wait.", "timed-out"), 1],
+    ["screening in Discord", () => refuse(403, "Join.", "screening"), 1],
+    ["a code of a later server", () => refuse(403, "Later.", "later"), 1],
+    [
+      "a missing page with such a code",
+      () => refuse(404, "Later.", "later"),
+      1,
+    ],
+  ] as [string, () => Response, 1?][])(
+    "%s wipes nothing",
+    async (_, response, hidden) => {
+      const app = await open();
+      waiting();
+      const before = phone.records().length;
+      server.refusals.set("/api/player", response);
+      server.refusals.set("/api/profile", response);
+      void app.home.refetch();
+      void app.profile.refetch();
+      app.client.setQueryData(["workshop", ICE, "gameday-game", "g1"], 1);
+      const rally = new QueryObserver<unknown>(app.client, {
+        queryKey: ["workshop", ICE, "gameday-game", "g1"],
+        retry: false,
+        staleTime: 0,
+        meta: { team: () => "blue" },
+        queryFn: async () => (await request("/api/player")).json(),
+      });
+      const stop = rally.subscribe(() => {});
+      await tick(1);
+      stop();
+      // Access that may come back hides what was read; anything else leaves it.
+      expect(spot(app)).toBe(hidden ? undefined : "first");
+      expect(rally.getCurrentResult().data).toEqual(hidden ? undefined : 1);
+      expect(phone.records()).toHaveLength(before);
+      expect(phone.queue).toHaveLength(3);
+    },
+  );
 
   it("takes everything saved when a part cannot be taken out alone", async () => {
     const app = await open();
