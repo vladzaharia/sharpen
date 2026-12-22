@@ -43,6 +43,9 @@ import { buildDevelopment } from "./development/build.mjs";
 import { frame, marks, plain, start } from "./frame.mjs";
 import { homeStyles, prune } from "./look.mjs";
 
+/** The live examples and the layers they open, which bring their own styles. */
+const EXAMPLES = "article *, :where([data-base-ui-portal] *)";
+
 const DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(DIR, "../..");
 const PAGES = join(DIR, "pages");
@@ -592,7 +595,7 @@ for (const page of pages) {
         })
   ).replace("{{slot:body}}", () => (dev ? "{{slot:body}}" : body));
   // An example brings its own base rules; the frame around it keeps the site's.
-  const look = homeStyles(shell, dev ? "article *" : "");
+  const look = homeStyles(shell, dev ? EXAMPLES : "");
   const whole = dev ? shell.replace("{{slot:body}}", () => body) : shell;
   const packaged =
     !dev && (shown.size > 0 || body.includes('class="download-links"'));
@@ -611,7 +614,7 @@ for (const page of pages) {
       [
         packaged && articleStyles.toString(),
         look,
-        prune(css, whole, { script, apart: dev ? "article *" : "" }),
+        prune(css, whole, { script, apart: dev ? EXAMPLES : "" }),
         body.includes('class="dc') &&
           prune(discord, whole, { script, within: ".dc" }),
         body.includes('class="download-links"') && downloads,
