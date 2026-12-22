@@ -161,7 +161,7 @@ export async function run(browser, kinds) {
         .getByRole("switch", { name: "Available to sub", checked: true })
         .waitFor();
       await shot("availability", {
-        selector: '[aria-label="My account"]',
+        selector: "[role=dialog]",
         pad: 0,
       });
     },
