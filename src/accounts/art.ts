@@ -55,6 +55,27 @@ const signBack = (name: string) =>
 
 /** How far the plate's wide capitals run for each step of `runOf`. */
 const PLATE = 27 * 1.62;
+function plate(label: string, w: number) {
+  const words = Math.min(runOf(label) * PLATE, w - 34);
+  const half = (words + 32) / 2;
+  return `<g class="plate"><path class="plate-patch" d="M${w / 2 - half} 6H${w / 2 + half}V38H${w / 2 - half}Z"/><path class="plate-thread" d="M${w / 2 - half + 3} 9H${w / 2 + half - 3}V35H${w / 2 - half + 3}Z"/><text x="${w / 2}" y="31.6" text-anchor="middle" textLength="${words.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${escapeText(label)}</text></g>`;
+}
+
+/** Somebody no club has given a number: their name over the patch of what they signed in with. */
+function guestBack(label: string) {
+  const w = 166;
+  const mark = SIGN_IN_METHODS.find(({ id }) => id === "discord")?.button.mark;
+  return back(
+    `0 0 ${w} 208`,
+    `${plate(label, w)}${twill(
+      PATCH,
+      "translate(10 52)",
+      " twill-guest",
+      `<g transform="translate(28 28)">${(mark ?? "").replace("<svg", '<svg width="90" height="90"')}</g>`,
+    )}`,
+  );
+}
+
 /** The name over the number. The words are squeezed to the patch, never cut. */
 function numberBack(label: string, number: string) {
   const digits = Array.from(number, Number);
@@ -62,8 +83,6 @@ function numberBack(label: string, number: string) {
   const wide =
     widths.reduce((sum, width) => sum + width, 0) + 15 * (digits.length - 1);
   const w = Math.max(wide, 128) + 20;
-  const words = Math.min(runOf(label) * PLATE, w - 34);
-  const half = (words + 32) / 2;
   let x = (w - wide) / 2;
   const numerals = digits.map((digit, index) => {
     const piece = twill(cuts[digit] ?? "", `translate(${x} 52)`);
@@ -72,7 +91,7 @@ function numberBack(label: string, number: string) {
   });
   return back(
     label ? `0 0 ${w} 208` : `0 42 ${w} 166`,
-    `${label ? `<g class="plate"><path class="plate-patch" d="M${w / 2 - half} 6H${w / 2 + half}V38H${w / 2 - half}Z"/><path class="plate-thread" d="M${w / 2 - half + 3} 9H${w / 2 + half - 3}V35H${w / 2 - half + 3}Z"/><text x="${w / 2}" y="31.6" text-anchor="middle" textLength="${words.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${escapeText(label)}</text></g>` : ""}${numerals.join("")}`,
+    `${label ? plate(label, w) : ""}${numerals.join("")}`,
   );
 }
 
@@ -100,7 +119,8 @@ const THREAD = `d="M0 10H200" vector-effect="non-scaling-stroke"`;
 
 export type Emblem =
   | { app: Product; state?: "loose" | "bare" }
-  | { sign: "mail" | "smartphone" | "clock" | "key-round" | "logout" }
+  | { sign: "mail" | "smartphone" | "clock" | "key-round" | "logout" | "flag" }
+  | { guest: string }
   | { name: string; number: string }
   | { from: Piece; to: Piece; seam: "open" | "torn" | "sewn" }
   | "clock";
@@ -110,6 +130,7 @@ export function emblem(what: Emblem) {
   if (what === "clock") return CLOCK;
   if ("app" in what) return markBack(what.app, what.state);
   if ("sign" in what) return signBack(what.sign);
+  if ("guest" in what) return guestBack(what.guest);
   if ("number" in what) return numberBack(what.name, what.number);
   return `<div class="auth-seam" data-seam="${what.seam}">${piece(what.from)}<svg viewBox="0 0 200 20" preserveAspectRatio="none"><path class="seam-holes" ${THREAD}/><path class="seam-thread" ${THREAD}/></svg>${piece(what.to)}</div>`;
 }

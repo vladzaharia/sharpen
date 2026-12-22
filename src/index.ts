@@ -25,7 +25,7 @@ import { markSession, startsSession } from "./accounts/marker";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
-import { selfAccountRoute } from "./accounts/self-routes";
+import { ownMethods, selfAccountRoute } from "./accounts/self-routes";
 import {
   carryRenewals,
   doubledSessions,
@@ -35,7 +35,7 @@ import {
   type SignedIn,
 } from "./accounts/session";
 import { appInstallRoute, MANIFEST_CACHE } from "./app-install";
-import { landing, listApps, signedInAccount } from "./apps";
+import { landing, listApps } from "./apps";
 import {
   accessPage,
   accessUnavailable,
@@ -125,7 +125,7 @@ import { profileRoute } from "./profile-routes";
 import { isInteraction, isSnowflake } from "./protocol";
 import { bodyText, isJsonRequest, jsonObject } from "./request-body";
 import { rinkPage } from "./rink-page";
-import { signedServer } from "./server-brand";
+import { ownAccount, signedServer } from "./server-brand";
 
 export { brandKey, signedServer } from "./server-brand";
 
@@ -562,8 +562,15 @@ async function route(
       return signedInPage(
         session,
         url.origin,
-        await signedInAccount(request, session, env),
+        await ownAccount(request, session, env),
         readTheme(request.headers.get("Cookie")),
+        // The demo has no methods of its own.
+        session.audience
+          ? undefined
+          : {
+              rows: await ownMethods(env, session.accountId).catch(() => null),
+              canChange: session.method === "discord",
+            },
       );
     return signInPage(
       next,

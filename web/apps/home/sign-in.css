@@ -1,0 +1,28 @@
+@layer tokens, base, components, layout, features, print;
+
+@layer features {
+  /* The names stand under the section's heading. */
+  .list-rows .my-methods {
+    --list-inset: var(--preference-inset, 0px);
+  }
+  /* A row with no action is as tall as one with: the control, the row's
+     padding and its rule, which the first row does not draw. */
+  .list-rows .my-methods > .list-row {
+    min-block-size: calc(var(--control-height) + 17px);
+  }
+  /* One line: a long address ends in dots beside its action. */
+  .my-methods .method-value {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .my-method-add {
+    display: grid;
+    gap: 16px;
+  }
+  .my-method-add .code-field input {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2em;
+  }
+}

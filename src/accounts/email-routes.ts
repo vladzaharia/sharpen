@@ -208,15 +208,15 @@ async function askStep(
     next,
     origin: url.origin,
   });
-  // A refused Send again keeps the code step: the last code still works.
   if ("limited" in asked) {
-    const last = params.get("request");
+    // Asked again from the code page: the code already sent still works there.
+    const sent = params.get("request");
     return page(
       request,
       env,
       next,
-      last
-        ? { kind: "code", address, request: last, error: "limited" }
+      sent && REQUEST_ID.test(sent)
+        ? { kind: "code", address, request: sent, error: "limited" }
         : { kind: "email", error: "limited", typed },
     );
   }
@@ -293,9 +293,8 @@ export async function emailStep(
     if (!pending || pending.approved || pending.next !== next) return invalid();
   }
   if (step === "email")
-    // Send again also names the request whose code is already out.
-    return params.size === 3 ||
-      (params.size === 4 && REQUEST_ID.test(params.get("request") ?? ""))
+    // Send again on the code page also names the request it follows.
+    return params.size === (params.has("request") ? 4 : 3)
       ? askStep(request, env, ctx, params, next)
       : invalid();
   if (step === "code")

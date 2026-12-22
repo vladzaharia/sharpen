@@ -248,9 +248,10 @@ describe("adding an email", () => {
       csrf: a.csrf,
     });
     expect(done.status).toBe(303);
-    expect(done.headers.get("Location")).toBe(
-      publicUrl("/apps/player/profile", authOrigin),
-    );
+    // The page's form-action 'self' policy lets the answer lead only to the same host.
+    const added = done.headers.get("Location") ?? "";
+    expect(added).toBe(publicUrl("/signin", authOrigin));
+    expect(new URL(added).origin).toBe(authOrigin);
     expect((await emailOf(a.accountId)).email).toBe(ADDRESS);
     // Spent: the page and a second post say it expired; the request's code is spent too.
     expect(await (await linkPage(link, a)).text()).toContain(LINK_EXPIRED);

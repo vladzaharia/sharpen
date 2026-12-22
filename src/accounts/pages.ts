@@ -14,12 +14,31 @@ const escapeText = (value: string) =>
 
 export type Stage = {
   /** Which step this is. It sets the size of the stage and what moves between two pages. */
-  step: "signin" | "code" | "password" | "say" | "link" | "handoff";
+  step:
+    | "signin"
+    | "code"
+    | "password"
+    | "say"
+    | "link"
+    | "handoff"
+    // Somebody's own account: their back, and a page about it.
+    | "account"
+    | "add"
+    | "report"
+    | "sent"
+    | "delete"
+    | "received"
+    | "complete"
+    | "demo";
   /** The heading, one entry to a line. Plain text. */
   lines: string[];
   emblem: Emblem;
   /** Markup under the heading. */
   below?: string;
+  /** Not a club's sweater and not Sharpen's: a sweater without a team. */
+  plain?: boolean;
+  /** Another step on the same page. public/entry/account.js turns to it. */
+  next?: Stage;
 };
 
 /** Longer than this a line no longer reads as a headline on a phone. */
@@ -82,15 +101,23 @@ export function clubCloth({ primary, secondary }: JerseyPair) {
 /** `server` is the markup of the server that sent somebody here: its name goes on the plate
  * and its own picture on the shoulder. */
 export function stageMarkup(
-  { step, lines, emblem: art, below = "" }: Stage,
+  { step, plain, next, ...first }: Stage,
   server = "",
+) {
+  return `<div class="auth-stage" data-step="${step}"${plain ? " data-plain" : ""}><div class="auth-plane">${CLOTH}
+    ${poster(first, server)}${next ? poster(next, "", next.step) : ""}
+  </div></div>`;
+}
+
+function poster(
+  { lines, emblem: art, below = "" }: Pick<Stage, "lines" | "emblem" | "below">,
+  server: string,
+  later?: Stage["step"],
 ) {
   const shape = posterShape(lines);
   const run = Math.min(Math.ceil(shape.run * 100), 2399);
   const heading = lines.length
     ? `<h1 class="auth-big">${lines.map((line) => `<span>${escapeText(line)}</span>`).join(" ")}</h1>`
     : "";
-  return `<div class="auth-stage" data-step="${step}"><div class="auth-plane">${CLOTH}
-    <div class="auth-poster" data-lines="${Math.min(lines.length, 5)}" data-whole="${Math.floor(run / 100)}" data-tenth="${Math.floor(run / 10) % 10}" data-hundredth="${run % 10}"${shape.line > 0.85 ? " data-tails" : ""}${shape.tail ? " data-tail" : ""}><div class="auth-emblem" aria-hidden="true">${emblem(art)}</div>${server}${heading}${below}</div>
-  </div></div>`;
+  return `<div class="auth-poster"${later ? ` data-for="${later}" hidden` : ""} data-lines="${Math.min(lines.length, 5)}" data-whole="${Math.floor(run / 100)}" data-tenth="${Math.floor(run / 10) % 10}" data-hundredth="${run % 10}"${shape.line > 0.85 ? " data-tails" : ""}${shape.tail ? " data-tail" : ""}><div class="auth-emblem" aria-hidden="true">${emblem(art)}</div>${server}${heading}${below}</div>`;
 }
