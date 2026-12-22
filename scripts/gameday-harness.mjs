@@ -1143,7 +1143,7 @@ export const guide = async (t, name) => {
   const found = await t.page.evaluate(() => {
     const width = document.documentElement.clientWidth;
     const overlay =
-      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .tour-spot, .coach";
+      ".modal, .sheet, dialog.choice-dialog:modal, .select-popup, .popup-positioner .popover, .row-menu-popup, [data-base-ui-toast], .toast, .me-toast, .tour-spot, .coach";
     const wide = [];
     const shadows = [];
     for (const node of document.querySelectorAll("body *")) {

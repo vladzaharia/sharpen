@@ -36,8 +36,9 @@ vi.mock("@tanstack/react-router", async (original) => {
     useSearch: () => ({}),
     useRouter: () => ({ history }),
     useLocation: (options?: {
-      select: (location: HistoryLocation) => unknown;
-    }) => (options ? options.select(history.location) : history.location),
+      select?: (location: HistoryLocation) => unknown;
+    }) =>
+      options?.select ? options.select(history.location) : history.location,
     useRouterState: ({ select }: { select: (state: unknown) => unknown }) =>
       select({ location: history.location, matches: [] }),
     useNavigate: () => () => undefined,
