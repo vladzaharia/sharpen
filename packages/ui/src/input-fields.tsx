@@ -30,12 +30,14 @@ export function TextField({
   error,
   hideLabel,
   type = "text",
+  hint,
   ...input
-}: Label & NativeInput & { type?: TextType }) {
+}: Label & NativeInput & { type?: TextType; hint?: ReactNode }) {
   return (
     <Field
       label={label}
       error={error}
+      hint={hint}
       className={hideLabel ? "ui-label-hidden" : ""}
     >
       <input type={type} {...input} />
@@ -234,7 +236,7 @@ export function SearchField({
       hideLabel={hideLabel}
       error={error}
       className="ui-search"
-      start={<Search size={18} aria-hidden />}
+      start={<Search size={20} aria-hidden />}
       end={
         value ? (
           <IconButton
@@ -243,13 +245,14 @@ export function SearchField({
             disabled={input.disabled || input.readOnly}
             onClick={clear}
           >
-            <X size={18} aria-hidden />
+            <X size={20} aria-hidden />
           </IconButton>
         ) : undefined
       }
     >
       <input
         type="search"
+        enterKeyHint="search"
         {...control}
         onKeyDown={(event) => {
           onKeyDown?.(event);

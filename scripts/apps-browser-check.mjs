@@ -9,7 +9,7 @@ import {
   editionNames,
   unlockAt,
 } from "../src/core/editions.ts";
-import { productPalette } from "../src/core/theme.ts";
+import { productPalette, startingTeam } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
@@ -1371,7 +1371,7 @@ async function checkThemeAccess() {
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
-  await themeFill(page, "#14d6ff");
+  await themeFill(page, startingTeam.color);
   await page.keyboard.press("Escape");
   await themeFill(page, "#123664");
   state.apps = [];

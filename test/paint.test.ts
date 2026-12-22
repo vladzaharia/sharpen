@@ -8,16 +8,17 @@ import {
 import { contrast } from "../packages/ui/src/palette";
 import { paints, type Volume, volumes } from "../packages/ui/src/tokens";
 import styles from "../packages/ui/src/tokens.css?raw";
-import { themeStyles, themeVariables } from "../scripts/token-styles";
+import { themeStyles } from "../scripts/token-styles";
 import { APP_DEFAULT_ACCENTS, type Product } from "../src/core/app-names";
 import { editionNames } from "../src/core/editions";
-import type { Theme } from "../src/core/theme";
+import { type Theme, themeVariables } from "../src/core/theme";
 
 type Attributes = Record<string, string>;
 type Values = Record<string, string>;
 
-// Colors never stand in a media query, so every rule here applies.
-const rules = [...styles.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
+// Without the rules of a media query every rule here applies.
+const always = styles.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
+const rules = [...always.matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(
   ([, selectors = "", body = ""], order) => {
     const values: Values = Object.fromEntries(
       [...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((match) => [

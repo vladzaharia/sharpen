@@ -6,57 +6,6 @@
 @import "./settings/style.css";
 @import "./setup/style.css";
 
-@layer tokens {
-  /* Product controls keep the selected fill. Text and edges use lighter
-     tones when that fill would disappear on a dark surface. */
-  @media screen and (forced-colors: none) {
-    :root[data-product] {
-      --primary: var(--palette-primary);
-      --primary-ink: var(--palette-primary-ink);
-      --primary-edge: var(--palette-primary-edge);
-      --primary-hover: var(--palette-primary-hover);
-      --accent: var(--palette-accent);
-      --selected: var(--palette-selected);
-      --selected-hover: var(--palette-selected-hover);
-    }
-    :root[data-scheme] {
-      --ground: var(--palette-ground);
-      --surface: var(--palette-surface);
-      --raised: var(--palette-raised);
-      --steel: var(--palette-steel);
-      --snow: var(--palette-snow);
-      --frost: var(--palette-frost);
-      --muted: var(--palette-muted);
-      --rule: var(--palette-rule);
-      --line-strong: var(--palette-line-strong);
-      --segment-active: var(--palette-segment-active);
-      --ice-line: var(--palette-ice-line);
-      --completed: var(--palette-completed);
-      --warning: var(--palette-warning);
-      --danger: var(--palette-danger);
-      --danger-fill-hover: var(--palette-danger-fill-hover);
-      --tone-success: var(--palette-tone-success);
-      --tone-warning: var(--palette-tone-warning);
-      --tone-error: var(--palette-tone-error);
-    }
-    :root[data-scheme="light"] {
-      color-scheme: light;
-    }
-    @supports (color: contrast-color(black)) {
-      :root[data-product] {
-        --primary-ink: contrast-color(var(--primary));
-      }
-    }
-  }
-  @media screen and (prefers-contrast: more) {
-    :root[data-product] {
-      --primary-edge: var(--accent);
-    }
-    :root[data-scheme] {
-      --muted: var(--frost);
-    }
-  }
-}
 @layer base {
   .lookup-results :focus-visible {
     outline-offset: -2px;

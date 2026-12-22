@@ -1,7 +1,7 @@
 import { FrameHeader } from "@sharpen/ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { productHead } from "../../../src/core/app-head";
-import { APP_NAMES, APP_THEME } from "../../../src/core/app-names";
+import { APP_NAMES, appGround } from "../../../src/core/app-names";
 import { linkTo, mark } from "./common";
 
 const titles = {
@@ -22,7 +22,7 @@ export function supportPage(id: keyof typeof titles, article: string) {
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
         <meta name="color-scheme" content="dark" />
-        <meta name="theme-color" content={APP_THEME} />
+        <meta name="theme-color" content={appGround("launcher")} />
         <title>{`${titles[id]} · Sharpen`}</title>
         {["archivo", "inter"].map((name) => (
           <link

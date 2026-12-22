@@ -165,7 +165,7 @@ function Section() {
         await rink.locator('[aria-pressed="true"]').textContent(),
         "Line 3",
       );
-      assert.equal(await rink.locator(".jersey-disc--me").textContent(), "0");
+      await rink.getByRole("img", { name: /, 0, you$/ }).waitFor();
       assert.equal(await rink.locator("[data-place=RD]").count(), 0);
       const first = rink.getByRole("button", { name: "Line 1" });
       await first.focus();
@@ -173,10 +173,7 @@ function Section() {
       await root.getByRole("button", { name: "Refresh lineup" }).click();
       await rink.getByText("15 minutes late").waitFor();
       assert.equal(await first.getAttribute("aria-pressed"), "true");
-      assert.equal(
-        await rink.locator("[data-place=LW] .jersey-disc").textContent(),
-        "00",
-      );
+      await rink.getByRole("img", { name: /^Left wing, .+, 00\b/ }).waitFor();
     },
   },
   {
@@ -655,19 +652,22 @@ try {
     const userMark = tab
       .locator(".jersey-disc--me:not(.jersey-disc--blank)")
       .first();
-    assert.equal(
-      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
-      "double",
-    );
+    const face = (plate) =>
+      plate
+        .locator("path")
+        .first()
+        .evaluate((node) => {
+          const { fill, strokeWidth } = getComputedStyle(node);
+          return `${fill} ${strokeWidth}`;
+        });
+    const otherMark = tab.locator(".jersey-disc--default").first();
+    assert.notEqual(await face(userMark), await face(otherMark));
     await tab.emulateMedia({ forcedColors: "none", media: "print" });
     assert.equal(
       await tab.locator("[data-match] .sport-ice").isVisible(),
       false,
     );
-    assert.equal(
-      await userMark.evaluate((node) => getComputedStyle(node).outlineStyle),
-      "solid",
-    );
+    assert.notEqual(await face(userMark), await face(otherMark));
     assert.equal(
       await tab
         .locator("[data-match] .sport-detail")

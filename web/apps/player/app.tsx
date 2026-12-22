@@ -206,7 +206,11 @@ export function PlayerApp({
         <AppHeader
           app="player"
           themeTeams={
-            teamOn && !teamLoading && identity.isSuccess && me ? me.teams : []
+            !teamOn
+              ? []
+              : !teamLoading && identity.isSuccess && me
+                ? me.teams
+                : undefined
           }
           themeTeamId={
             themeTeamId === undefined

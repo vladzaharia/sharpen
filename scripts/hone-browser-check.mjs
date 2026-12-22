@@ -1,7 +1,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { productPalette } from "../src/core/theme.ts";
+import { themeVariables } from "../src/core/theme.ts";
 // The two real apps share coaching screens but never share player and staff API grants.
 import { openAccount } from "./account-controls.mjs";
 import { assertReadable, assertTouchLink } from "./browser-media.mjs";
@@ -175,15 +175,12 @@ async function enter(t, options) {
     : nav(page, name);
   await link.waitFor();
   await assertTouchLink(link);
-  const colorsForTeam =
-    theme && theme !== "app"
-      ? productPalette(staff ? "gameday" : "player", theme, {
-          color: teamColor,
-          jerseyColors: teamKits,
-        })
-      : undefined;
-  const accent = colorsForTeam?.["--accent"] ?? mint;
-  const primary = colorsForTeam?.["--primary"] ?? mint;
+  const colors = themeVariables(staff ? "gameday" : "player", theme ?? "app", {
+    color: teamColor,
+    jerseyColors: teamKits,
+  });
+  const accent = theme && theme !== "app" ? colors["--theme-accent"] : mint;
+  const primary = colors["--theme-paint"];
   assert.equal(await link.locator(".hone-plus").count(), Number(plus));
   if (plus) {
     await page.waitForFunction((expected) => {
@@ -301,7 +298,7 @@ async function enter(t, options) {
     for (const label of ["Reviews", "Coaching", "Video", "TrainAway"])
       assert.equal(await button(page, label).count(), 0);
   }
-  const colors = await link.evaluate((node) => [
+  const selected = await link.evaluate((node) => [
     getComputedStyle(node).color,
     getComputedStyle(node.querySelector("svg") ?? node).fill,
     getComputedStyle(node, "::before").backgroundColor,
@@ -310,7 +307,7 @@ async function enter(t, options) {
       .trim(),
   ]);
   assert.deepEqual(
-    colors,
+    selected,
     [rgb(accent), rgb(accent), rgb(accent), primary],
     `${name} selected colors`,
   );

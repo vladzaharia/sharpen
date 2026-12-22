@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { contrastingInk, isColor } from "./palette.js";
 
-export type CrestSize = 22 | 32 | 48 | 56;
+/** Pixels. */
+export type CrestSize = number;
 
 export type CrestTeam = {
   name: string;
@@ -61,7 +62,7 @@ function CrestImage({
     >
       <path
         d="M3 3H37V23Q37 32 20 39Q3 32 3 23Z"
-        fill={colour ?? "var(--inverse)"}
+        fill={colour ?? "currentColor"}
         stroke="currentColor"
         strokeWidth="1.5"
       />
@@ -70,7 +71,7 @@ function CrestImage({
         x="20"
         y="26"
         fontSize={initials.length > 1 ? 18 : 22}
-        fill={colour ? contrastingInk(colour) : "var(--snow)"}
+        fill={colour ? contrastingInk(colour) : "var(--block, var(--inverse))"}
       >
         {initials}
       </text>

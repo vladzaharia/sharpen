@@ -46,3 +46,54 @@ export function revealFieldError(control: Element) {
   issue.scrollIntoView(nearest);
   control.scrollIntoView(nearest);
 }
+
+/** The button that was pressed last, and where focus was then. An edit after
+ * it means that a fault is no longer the answer to that press. */
+let asked: { button: Element; focus: Element | null } | null = null;
+const SAVES = "button, input[type=submit]";
+/** Buttons that change a value or open something ask for nothing. */
+const TOOLS =
+  ".field *, [role]:not([role=button]), [aria-pressed], [aria-expanded], [aria-haspopup]";
+
+function press({ target }: Event) {
+  const button = target instanceof Element ? target.closest(SAVES) : null;
+  asked =
+    button && !button.matches(TOOLS)
+      ? { button, focus: document.activeElement }
+      : null;
+}
+const edited = () => {
+  asked = null;
+};
+let watchers = 0;
+/** For `Field`: listens once, however many fields there are. */
+export function watchSaves() {
+  if (!watchers++) {
+    addEventListener("click", press, true);
+    addEventListener("input", edited, true);
+  }
+  return () => {
+    if (--watchers) return;
+    removeEventListener("click", press, true);
+    removeEventListener("input", edited, true);
+    asked = null;
+  };
+}
+
+/** Whether a fault that just arrived at `control` is the first answer to a
+ * save without a `Form`, and the person is still where they pressed. */
+export function answersSave(control: HTMLElement) {
+  if (!asked) return false;
+  const { button, focus } = asked;
+  const now = document.activeElement;
+  if (now && now !== document.body && now !== focus && now !== button)
+    return false;
+  const layer = '[role="dialog"], dialog';
+  if (button.closest(layer) !== control.closest(layer)) return false;
+  let both: Element | null = button;
+  while (both && !both.contains(control)) both = both.parentElement;
+  if (both?.querySelector('.field [aria-invalid="true"]') !== control)
+    return false;
+  asked = null;
+  return true;
+}
