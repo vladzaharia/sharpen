@@ -388,4 +388,15 @@
     copy();
     examples();
   });
+
+  // Only the docs' own host serves this worker; anywhere else there is nothing to register.
+  if (
+    "serviceWorker" in navigator &&
+    location.hostname.startsWith("docs.") &&
+    window.top === window &&
+    !new URLSearchParams(location.search).has("frame_id")
+  )
+    addEventListener("load", () =>
+      navigator.serviceWorker.register("/sw-docs.js").catch(() => {}),
+    );
 })();

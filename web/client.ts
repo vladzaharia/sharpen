@@ -9,6 +9,7 @@ import { cookieDomain, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
+import { replaceStalePage } from "./offline/register";
 import { type ServerClock, workspaceClock } from "./server-clock";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
@@ -326,6 +327,9 @@ export async function request(
   const response = await (!options.method || options.method === "GET"
     ? fetchWithin(url, init)
     : fetch(url, init));
+  // An outdated page shows nothing it was sent; the reload brings the current one.
+  if (await replaceStalePage(response.headers))
+    await new Promise<never>(() => {});
   if (!response.ok) {
     const body = await response
       .json<{
