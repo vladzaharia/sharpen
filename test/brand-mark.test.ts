@@ -71,9 +71,15 @@ describe("brand mark", () => {
       query: "?raw",
       import: "default",
     });
-    // The Discord emoji :sharpen: is drawn on its own.
-    const study = rinkside.replace(/<symbol id="e-sharpen".*?<\/symbol>/s, "");
-    const drawings = { ...served, site, bot, emojis, privacy, terms, study };
+    const drawings = {
+      ...served,
+      site,
+      bot,
+      emojis,
+      privacy,
+      terms,
+      rinkside,
+    };
     // The third bar of the old mark, in none of the apps' own drawings.
     for (const [name, text] of Object.entries({ ...drawings, gameSheet }))
       expect(text.includes("M15 10.649A0.351"), name).toBe(false);
