@@ -132,7 +132,8 @@ export async function deleteAccount(
     request,
     "Delete account",
     `
-    <p>We’ll delete your Sharpen account for Stride and Rally, including profiles, game answers, attendance, notes and sharpening records across all servers.</p>
+    <p>We’ll delete your Sharpen account for Stride and Rally.</p>
+    <p>A server you played in may still hold records that name you. Email <a href="mailto:support@sharpen.here">support@sharpen.here</a> to have them removed.</p>
     <p>${timeline} Anonymous equipment totals may remain. We keep technical logs for a limited time.</p>
     <p>Your Discord account, Discord messages and copies saved on your devices or calendars stay with you.</p>
     ${action}${lookup}`,
@@ -195,7 +196,7 @@ export async function deletionRequests(request: Request, env: Env, url: URL) {
         ${csrf(operator.csrf)}
         <input type="hidden" name="request" value="${row.id}">
         <label class="check-row"><input type="checkbox" name="done" value="yes" required>
-          I removed the account and its associated data
+          I removed the account
         </label>
         <button class="button button--secondary" type="submit">Mark fulfilled</button>
       </form>`

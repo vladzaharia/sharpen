@@ -223,6 +223,9 @@ it("only a current platform operator can attest after the account is gone, leavi
   expect(await (await get(inbox, operator)).text()).not.toContain(
     "previously-removed",
   );
+  const asked = await (await get(direct, null)).text();
+  expect(asked).toContain("may still hold records that name you");
+  expect(asked).not.toContain("across all servers");
   const done = await (await post(direct, null, `receipt=${code}`)).text();
   expect(done).toContain("Account deleted");
   expect(done).toContain("We deleted your Sharpen account on");
