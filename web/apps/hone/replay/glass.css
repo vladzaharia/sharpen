@@ -3,7 +3,7 @@
     padding: 0;
     background: none;
   }
-  .hone-glass__stage:is(.hone-room:not([data-full], [data-clip]) *):not(
+  .hone-glass__stage:is(.hone-room:not([data-full]) *):not(
       [data-whole],
       [data-angle]
     )
@@ -56,6 +56,16 @@
   }
   .hone-glass__stage .hone-replay-surface[hidden] {
     display: none;
+  }
+  .hone-glass__net {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .hone-glass__net:is(.hone-room[data-clip]:not([data-full]) *) {
+    object-fit: cover;
   }
   .hone-glass__stage[data-angle="both"] {
     background: var(--film);
@@ -281,18 +291,25 @@
   .hone-glass__stage:is(.hone-room[data-full] *) {
     clip-path: none;
   }
+  /* Upright, the followed picture grows past the sides, never past what the page shows of it. */
+  @media (orientation: portrait) {
+    .hone-glass__stage:is(.hone-room[data-full] *):not(
+        [data-whole],
+        [data-angle]
+      )
+      .hone-replay-surface {
+      --wide: max(100cqi, min(160cqi, var(--pic) * 16 / 9));
+      inset: 50% auto auto 50%;
+      width: var(--wide);
+      height: calc(var(--wide) * 9 / 16);
+      translate: -50% -50%;
+    }
+  }
   .hone-glass:is(.hone-room[data-full] *) {
     --gutter: 16px;
   }
   .hone-glass__foot:is(.hone-room[data-full] *) {
     bottom: calc(var(--under) + 14px);
-  }
-  /* A clip's own line lies under these. */
-  .hone-glass__foot:is(.hone-game-line__clip ~ *) {
-    bottom: calc(var(--gutter) + 48px);
-  }
-  .hone-glass__foot:is(.hone-game-line__clip ~ *):is(.hone-room[data-full] *) {
-    bottom: calc(var(--under) + 62px);
   }
   @media (min-width: 68.75em) {
     .hone-glass__stage[data-with="line"] {

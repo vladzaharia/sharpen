@@ -218,7 +218,21 @@
       padding-left: var(--pad);
     }
   }
-  .hone-room__panel:is(.hone-room[data-clip] *) {
+  .hone-room[data-clip]:is(.hone-room, [data-view]) {
+    --pic: calc(100cqi * 9 / 16 + 100cqi * var(--tan));
+    --under: 98px;
+  }
+  .hone-room__panel--live:is(.hone-room[data-clip] *) {
+    display: none;
+  }
+  .hone-room__block-body:is(.hone-room[data-clip]:not([data-set]) > *) {
+    padding-top: 0;
+  }
+  .hone-room__panel:is(.hone-room[data-clip]:not([data-full]) *) {
+    --block: var(--film);
+    --ink: var(--film-ink);
+    --rule: var(--film-rule);
+    --muted: var(--film-dim);
     position: static;
     height: auto;
     margin: 0;
@@ -463,7 +477,11 @@
     z-index: 31;
     visibility: hidden;
   }
+  /* Upright there is room under the film: the controls stay there. */
   @media (orientation: portrait) {
+    .hone-room__view:is(.hone-room[data-full] > *) {
+      --pic: calc(100dvh - var(--under) - var(--safe-bottom));
+    }
     .hone-room__view:is(
       .hone-room[data-full]:is([data-view="moment"], [data-view="answer"]):not(
           [data-set],

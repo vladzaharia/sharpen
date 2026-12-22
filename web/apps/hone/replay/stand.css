@@ -61,10 +61,10 @@
     display: flex;
     height: auto;
     min-height: 0;
+    margin-inline: calc(var(--clip-gutter, 0px) * -1);
     padding: 0;
     overflow: visible;
     --rise: 0px;
-    --pic: clamp(200px, 56cqi, 560px);
     background: none;
     color: inherit;
   }
