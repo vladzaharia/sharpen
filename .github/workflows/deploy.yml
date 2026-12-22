@@ -131,7 +131,13 @@ jobs:
           fi
       - name: Install the selected commit's dependencies
         if: steps.current.outputs.action == 'deploy'
-        run: npm ci --no-audit --no-fund
+        # Only the packages listed under allowScripts in package.json run their install scripts.
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          read -ra allowed <<<"$(node -p 'Object.entries(require("./package.json").allowScripts ?? {}).filter(([, on]) => on).map(([name]) => name).join(" ")')"
+          # A bare rebuild would run every package's scripts.
+          if [ "${#allowed[@]}" -gt 0 ]; then npm rebuild "${allowed[@]}"; fi
       - name: Download the checked Worker from this run
         if: steps.current.outputs.action == 'deploy' && github.event_name == 'push'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
