@@ -38,10 +38,12 @@ import {
   periodWords,
   spread,
 } from "./game/goals";
+import { LineBody } from "./game/line";
 import { DetailsAction, PlaceFacts } from "./game/tonight";
 import { useView } from "./game/view";
 import styles from "./game-after.css?url";
 import { ToResults } from "./game-before";
+import before from "./game-before.css?url";
 import { finalLine, scoreOf, teamPaint } from "./next/words";
 import {
   dateShort,
@@ -66,6 +68,7 @@ export function After() {
       {wrong}
       {team && <Mine />}
       {team && played && <Everybody played={played} />}
+      <Published />
       {team && (
         <section className="stride-game-after__film" aria-label="Film">
           <PlayerCoach row={game} ended />
@@ -81,6 +84,21 @@ export function After() {
         </Foot>
       </section>
     </div>
+  );
+}
+
+/** Who was told to skate where. */
+function Published() {
+  const { data, team } = useView();
+  const { lineup } = data;
+  if (!team || !lineup || !(lineup.lines.length || lineup.goalies.length))
+    return null;
+  return (
+    <section {...paintProps("snow")} aria-label="Lineup">
+      <Styles href={before} />
+      <Climb as="h2">Lineup</Climb>
+      <LineBody lineup={lineup} />
+    </section>
   );
 }
 
@@ -255,6 +273,12 @@ function Mine() {
     ({ personId }) => personId && personId === me?.personId,
   )?.numeral;
   const paint: Paint = missed ? "steel" : "accent";
+  const rest =
+    !missed &&
+    myLine &&
+    (myLine.goalie
+      ? `${plural(myLine.goalsAgainst, "goal")} against`
+      : myLine.pim > 0 && `${myLine.pim} PIM`);
   const lines = missed ? ["No-show"] : mvp ? ["MVP"] : (line ?? "").split(", ");
   return (
     <section {...paintProps(paint)} className="stride-game-after__mine">
@@ -263,6 +287,7 @@ function Mine() {
           <Climb as="h2">Your night</Climb>
           <Poster lines={lines} />
           {mvp && line && <p>{line}</p>}
+          {rest && <p>{rest}</p>}
         </div>
         {!missed && (
           <Sweater

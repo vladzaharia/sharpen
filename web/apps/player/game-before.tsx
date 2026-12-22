@@ -59,7 +59,7 @@ export function Before() {
   const [ended, setEnded] = useState<{ ask: PlayerAsk; how: End }>();
   const poster = useRef<HTMLDivElement>(null);
   if (view.state === "cancelled" || view.state === "postponed" || over(view))
-    return <Blocks parts={[calledOff(view)]} />;
+    return <Blocks parts={afterwards(view)} />;
   if (ended)
     return <Blocks parts={[subPart(view, ended.ask, poster, ended.how)]} />;
   if (ask)
@@ -76,6 +76,21 @@ export function Before() {
   return <Evening />;
 }
 type End = "taken" | "closed";
+/** The published lineup stays readable once a game was played. */
+function afterwards(view: GameView): Part[] {
+  const { data, team, state } = view;
+  const { lineup } = data;
+  const parts = [calledOff(view)];
+  const played = state !== "cancelled" && state !== "postponed";
+  if (
+    played &&
+    team &&
+    lineup &&
+    (lineup.lines.length || lineup.goalies.length)
+  )
+    parts.push(linePart(view, lineup));
+  return parts;
+}
 /** It was played, or should have been, and nobody wrote down how it went. */
 const over = ({ state }: GameView) =>
   state === "ended" || state === "final" || state === "forfeit";
@@ -335,7 +350,7 @@ function calledOff(view: GameView): Part {
         {view.wrong}
         <Climb>
           {off
-            ? "Cancelled. No ice that night."
+            ? `${state === "postponed" ? "Postponed" : "Cancelled"}. No ice that night.`
             : forfeit
               ? forfeitWords(game)
               : practice
