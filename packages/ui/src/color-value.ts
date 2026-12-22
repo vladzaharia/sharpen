@@ -6,12 +6,6 @@ export type ColorValue = {
   brightness: number;
   alpha: number;
 };
-export type ColorChannel = keyof ColorValue;
-export type ColorControl = {
-  value: ColorValue;
-  onValueChange: (next: ColorValue) => void;
-  disabled?: boolean;
-};
 
 export function limit(n: number, max = 100) {
   if (!Number.isFinite(n)) throw new RangeError("Use finite color values.");

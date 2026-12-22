@@ -315,8 +315,6 @@ export async function buildDevelopment(ui) {
 
     const options = {
       absWorkingDir: here,
-      // Use the public files with normal caching and range requests here.
-      alias: { "@sharpen/ui/example-media": join(here, "example-media.ts") },
       bundle: true,
       target: "es2022",
       tsconfigRaw: { compilerOptions: { jsx: "react-jsx" } },

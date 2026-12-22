@@ -1,5 +1,6 @@
 export {
   Badge,
+  ComponentProvider,
   clearToasts,
   Empty,
   Failure,
@@ -9,18 +10,6 @@ export {
   type Tone,
   toast,
 } from "./feedback.js";
-export { LoadingOverlay, Skeleton } from "./loading.js";
+export { useChangeMotion } from "./motion.js";
+export { useReducedMotion } from "./motion-preference.js";
 export { Meter, Progress } from "./progress.js";
-export {
-  Announcement,
-  ErrorSummary,
-  type FieldIssue,
-  Result,
-} from "./status-messages.js";
-export {
-  type ProgressStep,
-  ProgressSteps,
-  StatusIndicator,
-  Tracker,
-  type TrackerItem,
-} from "./status-track.js";

@@ -1,5 +1,5 @@
-import type { FollowEnv } from "./tour-follow.js";
-import type { Box } from "./tour-place.js";
+import type { FollowEnv } from "./follow";
+import type { Box } from "./place";
 
 /** The page's own sources of change. */
 export function pageEnv(): FollowEnv {

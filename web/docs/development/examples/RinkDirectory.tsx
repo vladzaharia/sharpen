@@ -1,4 +1,11 @@
-import { ActionLink, IconButton, LinkRow, Popover } from "@sharpen/ui";
+import {
+  ActionLink,
+  IconButton,
+  ListRow,
+  Panel,
+  Popover,
+  RowList,
+} from "@sharpen/ui";
 import { MapPin } from "lucide-react";
 import { useId } from "react";
 
@@ -25,26 +32,32 @@ export default function RinkDirectory() {
   return (
     <div className="stack" style={width}>
       <div tabIndex={-1} id={id}>
-        {rinks.map(({ id: rink, name, door }) => (
-          <LinkRow
-            key={name}
-            href={`#${id}-${rink}`}
-            action={
-              <Popover
-                label={name}
-                trigger={
-                  <IconButton label={`Entrance for ${name}`} variant="quiet">
-                    <MapPin size={18} aria-hidden />
-                  </IconButton>
+        <Panel>
+          <RowList label="Rinks" cells={{ action: true }}>
+            {rinks.map(({ id: rink, name, door }) => (
+              <ListRow
+                key={name}
+                name={name}
+                open={<a href={`#${id}-${rink}`} />}
+                action={
+                  <Popover
+                    label={name}
+                    trigger={
+                      <IconButton
+                        label={`Entrance for ${name}`}
+                        variant="quiet"
+                      >
+                        <MapPin size={18} aria-hidden />
+                      </IconButton>
+                    }
+                  >
+                    {door}
+                  </Popover>
                 }
-              >
-                {door}
-              </Popover>
-            }
-          >
-            {name}
-          </LinkRow>
-        ))}
+              />
+            ))}
+          </RowList>
+        </Panel>
       </div>
       {rinks.map(({ id: rink, practice, room }) => (
         <p key={room} id={`${id}-${rink}`} tabIndex={-1}>
