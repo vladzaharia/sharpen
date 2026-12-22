@@ -29,6 +29,7 @@ import {
   type Viewer,
   type Where,
 } from "./header";
+import type { ShellHistory } from "./history";
 import { useRemembered } from "./memory";
 import { SignTeams } from "./sign";
 import { type Signal, SignalStrip } from "./signal";
@@ -107,6 +108,9 @@ export function Shell({
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
   const search = useLocation({ select: (location) => location.searchStr });
+  const followed = useLocation({
+    select: (location) => location.state.followed,
+  });
   const { open, show, close } = useEverything();
   const { volume, still } = useMotion();
   const calm = volume === "calm";
@@ -168,6 +172,8 @@ export function Shell({
     else void router.navigate(placeAt(router, to));
   };
 
+  // A place of the bar has a way back only for somebody a link in another page brought there.
+  const noBack = open || (isFront && !followed);
   const arrivals = useArrivals(root, main, () => setSaid(""), setSaid);
   const name = useCallback(
     (title: string) => {
@@ -266,7 +272,7 @@ export function Shell({
               account={account}
               top={calm || (open && !side) ? null : top}
               back={
-                isFront || open
+                noBack
                   ? undefined
                   : () =>
                       router.history.canGoBack()
@@ -313,6 +319,15 @@ export function Shell({
               tabIndex={three ? 0 : -1}
               data-scroll-restoration-id="main"
               inert={open}
+              // What a page shows beside itself is part of it: its presses come through here too.
+              onClickCapture={(event) => {
+                if (
+                  plain(event) &&
+                  event.target instanceof Element &&
+                  event.target.closest("a[href]")
+                )
+                  (router.history as ShellHistory).follow();
+              }}
             >
               {children}
             </main>

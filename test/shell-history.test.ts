@@ -854,3 +854,66 @@ describe("leaving for another document", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("how a page was reached", () => {
+  /** A press on a link of the page, which the router answers with a push at once. */
+  const follow = async (app: ReturnType<typeof start>, path: string) => {
+    app.history.follow();
+    app.history.push(path, {});
+    await app.giveUp();
+    await app.settle();
+  };
+  const go = async (app: ReturnType<typeof start>, path: string) => {
+    app.history.push(path, {});
+    await app.settle();
+  };
+  const followed = (app: ReturnType<typeof start>) =>
+    !!app.history.location.state.followed;
+
+  it("remembers a link of the page, and nothing else", async () => {
+    const app = start();
+    expect(followed(app)).toBe(false);
+    await follow(app, "/calendar");
+    expect(followed(app)).toBe(true);
+    await go(app, "/lineup");
+    expect(followed(app)).toBe(false);
+  });
+  it("keeps the answer of each entry through Back and Forward", async () => {
+    const app = start();
+    await follow(app, "/lineup");
+    await go(app, "/calendar");
+    app.press();
+    await app.settle();
+    expect(followed(app)).toBe(true);
+    app.press();
+    await app.settle();
+    expect(followed(app)).toBe(false);
+    app.history.forward();
+    await app.settle();
+    expect(followed(app)).toBe(true);
+  });
+  it("is still known after a reload", async () => {
+    const app = start();
+    await follow(app, "/lineup");
+    expect(followed(start(app.win))).toBe(true);
+  });
+  it("stays with a page whose own view changes", async () => {
+    const app = start();
+    await follow(app, "/lineup");
+    await go(app, "/lineup?view=bench");
+    expect(followed(app)).toBe(true);
+    app.history.replace("/lineup?view=ice", {});
+    await app.settle();
+    expect(followed(app)).toBe(true);
+    await go(app, "/calendar");
+    await follow(app, "/calendar?month=2");
+    expect(followed(app)).toBe(false);
+  });
+  it("takes a link to the page it stands on as no step", async () => {
+    const app = start();
+    await follow(app, "/lineup");
+    await follow(app, "/lineup");
+    expect(app.trail()).toEqual(["/home", "[/lineup]"]);
+    expect(followed(app)).toBe(true);
+  });
+});

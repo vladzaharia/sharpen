@@ -18,10 +18,11 @@ const startsAt = now + 2 * 3600;
 const endsAt = startsAt + 75 * 60;
 
 async function accountDuringLoad(page, url) {
-  await page.setViewportSize({ width: 856, height: 570 });
+  // Wide enough beside the side pane for the section list, and the document still scrolls.
+  await page.setViewportSize({ width: 1040, height: 570 });
   const heading = page.getByRole("heading", { name: "Account", exact: true });
   const active = page.locator('.personal-index [aria-current="location"]');
-  const scroll = page.locator(".app-page");
+  const scroll = page.locator("html");
   for (const scrollAway of [false, true]) {
     const credits = Promise.withResolvers();
     await page.route(

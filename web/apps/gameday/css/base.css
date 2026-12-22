@@ -387,7 +387,7 @@
   .gd-work:has(.gd-aside:empty) {
     --gutter: max(var(--pad), (100% - 54rem) / 2);
   }
-  @container rally (inline-size >= 62rem) {
+  @container rally (inline-size >= 56rem) {
     .gd-frame[data-aside]:not(:has(> .gd-aside:empty)) {
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     }
@@ -395,7 +395,7 @@
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
     }
   }
-  @container rally (inline-size < 62rem) {
+  @container rally (inline-size < 56rem) {
     .gd-roll-rink {
       display: none;
     }

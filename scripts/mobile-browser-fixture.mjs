@@ -38,10 +38,11 @@ export async function settingsIndex(page) {
   assert.equal(await nav.isVisible(), wide);
   if (!wide) return null;
   if (page.viewportSize().width >= 1100) {
-    assert.equal(
-      body.width,
-      1000,
-      "Stride and Rally share the desktop Settings width",
+    // Stride and Rally share the cap; beside the side pane the column is all there is.
+    const column = await page.getByRole("main").boundingBox();
+    assert.ok(
+      body.width <= 1000 && body.width >= Math.min(1000, column.width - 64),
+      `Settings width ${body.width} in a column of ${column.width}`,
     );
   }
   const links = nav.getByRole("button");
@@ -265,8 +266,19 @@ export async function assertPickerInsets(dialog) {
 
 async function iconControls(page, trigger, shot) {
   const dialog = page.getByRole("dialog", { name: "Theme picker" });
+  // The app's mark heads the page: a way home in an installed app, the app switch elsewhere.
   const mark = () =>
-    page.locator(".app-switcher .app-header-mark").getAttribute("src");
+    page
+      .getByRole("banner")
+      .getByRole("button", { name: /, switch app$/, includeHidden: true })
+      .or(
+        page
+          .getByRole("banner")
+          .getByRole("link", { name: /, home$/, includeHidden: true }),
+      )
+      .locator("img")
+      .first()
+      .getAttribute("src");
   const original = await mark();
   assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
   const tab = () =>

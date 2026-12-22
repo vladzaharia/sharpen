@@ -105,6 +105,7 @@ export function GamePage({
       teamLoading={loading}
       back={back}
       className={className}
+      wide
     >
       {children}
     </RallyPage>
