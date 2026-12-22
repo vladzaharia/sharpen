@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { ConfirmDialog, ListRow, RowList } from "../../../../packages/ui/src";
-import { ANALYZE } from "../../../../src/copy";
 import { Styles } from "../../../shell/styles";
 import { CostSheet, type CostSheetProps } from "../cost-sheet";
 import styles from "../cost-sheet.css?url";
@@ -64,11 +63,11 @@ export function ReviewAnalysis({
   const own = level === "own";
   return (
     <CostSheet
-      title={own ? `${ANALYZE}?` : "Start scouting?"}
+      title={own ? "Start analysis?" : "Start scouting?"}
       fact={lines.length === 1 ? lines[0]?.name : levels[level]}
       cost={sum("credits")}
       payer={review.payer}
-      action={own ? ANALYZE : "Start scouting"}
+      action={own ? "Start analysis" : "Start scouting"}
       busy={busy}
       onConfirm={run}
       onClose={close}
