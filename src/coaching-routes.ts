@@ -9,7 +9,9 @@ import { InputError } from "./errors";
 import { movieResponse, replayResponse } from "./replay-route";
 import { jsonObject } from "./request-body";
 import { sessionWorkshop } from "./review/access";
+import { stillsResponse } from "./stills-route";
 import type { HoneSurface } from "./team/coaching/service";
+import { stillAsks } from "./team/coaching/stills";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -26,13 +28,14 @@ export async function coachingRoute(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const match =
-    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|goalie|ice))?$/.exec(
+    /^\/api\/(player|gameday|team)\/hone(?:\/(clip|upload|video|replay|stills|goalie|ice))?$/.exec(
       url.pathname,
     );
   if (!match) return null;
   const surface = match[1] as HoneSurface,
     resource = match[2];
-  const playback = resource === "clip" || resource === "replay";
+  const playback =
+    resource === "clip" || resource === "replay" || resource === "stills";
   const camera = resource === "goalie";
   const upload = camera || resource === "upload";
   if (
@@ -109,6 +112,18 @@ export async function coachingRoute(
       range,
     );
   }
+  if (resource === "stills") {
+    const lists = url.searchParams.getAll("ids");
+    const asks = lists.length === 1 ? stillAsks(lists[0] ?? "") : undefined;
+    if (!asks) return bad("Check the request.");
+    const reply = await workshop.honeMedia(actor, surface, team, {
+      kind: "stills",
+      asks,
+    });
+    return reply.result && "stills" in reply.result && reply.result.stills
+      ? stillsResponse(env.HONE_FILM, reply.result.stills)
+      : bad("Film unavailable.", 404);
+  }
   if (resource === "clip") {
     const id = url.searchParams.get("id") ?? "";
     const reply = await workshop.honeMedia(actor, surface, team, {
@@ -173,7 +188,11 @@ export async function coachingRoute(
         return bad(confirm.error, confirm.denied ? 403 : 400);
       return success({ ok: true });
     }
-    if ("key" in reply.result || "replay" in reply.result)
+    if (
+      "key" in reply.result ||
+      "replay" in reply.result ||
+      "stills" in reply.result
+    )
       return bad("Upload unavailable.", 403);
     return success(reply.result);
   }

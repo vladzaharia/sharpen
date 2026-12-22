@@ -8,7 +8,7 @@ import { icePick } from "../src/stick-puck/going";
 import { saveSpSettings } from "../src/stick-puck/settings";
 import { sessionKey } from "../src/stick-puck/types";
 import { emptyUsage } from "../src/team/coaching/budget-pricing";
-import { evidence } from "../src/team/coaching/evidence";
+import { clipStills, evidence } from "../src/team/coaching/evidence";
 import type { IceCatalog, IcePreview } from "../src/team/coaching/ice-api";
 import { iceCatalog, iceChange } from "../src/team/coaching/ice-service";
 import {
@@ -18,6 +18,7 @@ import {
 } from "../src/team/coaching/jobs";
 import { gameReplays } from "../src/team/coaching/replays";
 import { challenge, coachingPanel } from "../src/team/coaching/service";
+import { stillAsks } from "../src/team/coaching/stills";
 import type { AnalysisResult } from "../src/team/coaching/video-api";
 import { type CoachingActor, honeView } from "../src/team/coaching/view";
 import { linkAccount, unlinkAccount } from "../src/team/merge";
@@ -755,6 +756,49 @@ it("does not let an unclaimed jersey in the same sequence hide a matched read", 
     change(player, link(player, sky, "unmatch"));
     expect(report(guest).personal.map((f) => f.key)).toEqual(["support"]);
     expect(report().personal).toHaveLength(0);
+  }));
+
+it("gives each skater in one clip only the pictures of their own decisions", () =>
+  inside(({ sql, begin, finish, report, change, link }) => {
+    const d = begin();
+    const [first, second] = receipt(d).clips;
+    if (!first?.reads[0] || !second?.reads[0]) throw new Error("expected cuts");
+    first.reads[0].sequence = { before: 8, after: 12 };
+    first.reads.push({
+      ...second.reads[0],
+      at: 13,
+      metric: "support",
+      seenAt: [13, 13.5],
+      sequence: { before: 11, after: 14 },
+    });
+    // Both decisions first, then the lead-in and result of each.
+    first.stills = [10, 13, 8, 12, 11, 14].map((at, i) => [
+      at,
+      i < 2 ? "s" : "l",
+      10 * i,
+      10,
+    ]);
+    expect(finish(d, { clips: [first] }).state).toBe("complete");
+    change(guest, link(guest));
+    const { id: clip } = sql
+      .exec<{ id: string }>("SELECT id FROM hone_clips")
+      .one();
+    const all = ["0.s", "1.s", "2.l", "3.l", "4.l", "5.l"];
+    const seen = (who: CoachingActor) =>
+      all.filter((place) => {
+        const asks = stillAsks(`${clip}.${place}`);
+        if (!asks) throw new Error("expected a valid request");
+        return clipStills(sql, who, iceNow, undefined, asks).length;
+      });
+    const shown = (who: CoachingActor) =>
+      report(who).personal[0]?.games[0]?.clips[0]?.stills;
+    expect(shown(player)).toEqual({ at: 0, before: 2, after: 3 });
+    expect(seen(player)).toEqual(["0.s", "2.l", "3.l"]);
+    expect(shown(guest)).toEqual({ at: 1, before: 4, after: 5 });
+    expect(seen(guest)).toEqual(["1.s", "4.l", "5.l"]);
+    change(player, link(player, sky, "unmatch"));
+    expect(seen(player)).toEqual([]);
+    expect(seen(guest)).toEqual(["1.s", "4.l", "5.l"]);
   }));
 
 it("rechecks the team grant, session and signed-in profile at each decision", () =>

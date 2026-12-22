@@ -2,7 +2,7 @@ import type { Core } from "../../core/module";
 import type { Env } from "../../env";
 import { InputError } from "../../errors";
 import { admitCamera } from "./admission";
-import { clipLocation, expectVideo, jobKey } from "./evidence";
+import { clipLocation, clipStills, expectVideo, jobKey } from "./evidence";
 import {
   cameraOptions,
   cameraPermission,
@@ -17,7 +17,7 @@ import {
   withdraw,
 } from "./jobs";
 import { drainReplayCleanup, retryWithdrawal } from "./replay-cleanup";
-import { replayLocation } from "./replays";
+import { replayLocation, showsHighlights } from "./replays";
 import {
   allowances,
   clipPath,
@@ -26,6 +26,7 @@ import {
 } from "./resources";
 import { reviewOrder } from "./review-order";
 import { scheduledScout, scoutSchedule, scoutTeams } from "./scout";
+import type { StillAsk } from "./stills";
 import { receivedPart, uploadOperation } from "./uploads";
 import type { RunRequest, VideoDispatch } from "./video-api";
 import { type CoachingActor, type HoneData, opponentFor } from "./view";
@@ -68,6 +69,7 @@ type Task = {
 export type MediaAction =
   | { kind: "clip"; id: string }
   | { kind: "replay"; id: string }
+  | { kind: "stills"; asks: StillAsk[] }
   | { kind: "upload"; body: Record<string, unknown> }
   | {
       kind: "goalie";
@@ -113,6 +115,25 @@ export async function mediaOperation(
     );
     expectVideo(replay, "Replay unavailable.");
     return { replay } as const;
+  }
+  if (task.kind === "stills") {
+    const rival = () => opponentFor(sql, who.teamId, who.now);
+    const clips = task.asks.filter((a) => !a.game);
+    const games = new Map<string, StillAsk[]>();
+    for (const ask of task.asks)
+      if (ask.game)
+        games.set(ask.source, [...(games.get(ask.source) ?? []), ask]);
+    return {
+      stills: {
+        clips: clips.length
+          ? clipStills(sql, who, who.now, rival(), clips)
+          : [],
+        games: [...games].flatMap(([id, asks]) => {
+          const replay = replayLocation(sql, who, id, rival);
+          return replay && showsHighlights(replay) ? [{ asks, replay }] : [];
+        }),
+      },
+    } as const;
   }
   if (task.kind === "clip") {
     const { teamId, personId, staff, now } = who;

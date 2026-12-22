@@ -1,7 +1,7 @@
 import type { JerseyColors } from "../../core/jerseys";
 import type { IceEvent } from "../../stick-puck/film-calendar";
 import type { BudgetLevel, BudgetQuote, BudgetUsage } from "./budget";
-import type { Still } from "./replay-transfer";
+import type { Still } from "./stills";
 import type {
   Angle,
   JerseyPoints,

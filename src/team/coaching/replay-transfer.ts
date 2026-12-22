@@ -21,6 +21,7 @@ import {
   validSightings,
 } from "./replay-sightings";
 import { archivePrefix } from "./replays";
+import { replayStillBytes, validStills } from "./stills";
 import type { ReviewedClip } from "./video-api";
 export type ReplayStored = { parts: number; mapped: boolean; master?: true };
 export type Transfer = ReplayStored & {
@@ -88,48 +89,7 @@ export function keysForReplay(prefix: string, entry?: ReplayStored): string[] {
   }
   return keys;
 }
-// A pack is every small picture of one clip or recording, end to end. It is
-// optional: whatever is missing or malformed is left out.
-export type Still = [
-  at: number,
-  size: "s" | "l",
-  offset: number,
-  bytes: number,
-];
-export const clipStillBytes = 4 * 1024 ** 2;
-export const replayStillBytes = 48 * 1024 ** 2;
 export const stillsWait = 15_000;
-const stillCap = { s: 64 * 1024, l: 512 * 1024 };
-
-export function validStills(
-  value: unknown,
-  bytes: number,
-  from: number,
-  to: number,
-  max: number,
-): value is Still[] {
-  if (!Array.isArray(value) || !value.length || value.length > max)
-    return false;
-  let end = 0;
-  return value.every((entry) => {
-    if (!Array.isArray(entry) || entry.length !== 4) return false;
-    const [at, size, offset, length] = entry as unknown[];
-    if (
-      typeof at !== "number" ||
-      !(at >= from && at <= to) ||
-      (size !== "s" && size !== "l") ||
-      !Number.isSafeInteger(offset) ||
-      !Number.isSafeInteger(length) ||
-      (offset as number) < end ||
-      (length as number) < 1 ||
-      (length as number) > stillCap[size]
-    )
-      return false;
-    end = (offset as number) + (length as number);
-    return end <= bytes;
-  });
-}
-
 // Throws only when the film could not be read or written in time.
 export async function copyStills(
   bucket: R2Bucket,

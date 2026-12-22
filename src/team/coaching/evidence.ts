@@ -18,6 +18,14 @@ import {
   publishedReplay,
 } from "./replay-parent";
 import { printColor, printKey, printNumber, validColor } from "./replay-print";
+import { stillsPath } from "./resources";
+import {
+  type StillAsk,
+  type StillGrant,
+  savedStills,
+  stillAt,
+  stillMoments,
+} from "./stills";
 import {
   type Angle,
   type ClipMarker,
@@ -88,6 +96,7 @@ type ClipRow = {
   jersey_points: string | null;
   samples: string | null;
 };
+type PicturedRow = ClipRow & { moments?: Map<number, number> };
 
 export function expectVideo(
   ok: unknown,
@@ -599,6 +608,23 @@ function facts(
     .toArray();
 }
 
+// Read beside the decisions: a clip repeats once per decision there.
+function addMoments(sql: Sql, team: string, now: number, rows: PicturedRow[]) {
+  const moments = new Map(
+    sql
+      .exec<{ id: string; start: number; end: number; stills: string }>(
+        `SELECT c.id,c.start,c.end,c.stills FROM hone_clips c JOIN hone_jobs j ON j.id=c.job
+        WHERE j.team_id=? AND j.active=1 AND c.stills IS NOT NULL AND c.expires>?`,
+        team,
+        now,
+      )
+      .toArray()
+      .map((c) => [c.id, stillMoments(savedStills(c.stills, c.start, c.end))]),
+  );
+  if (moments.size) for (const r of rows) r.moments = moments.get(r.clip);
+  return rows;
+}
+
 const subject = (r: ClipRow) => (r.side === "home" ? r.home_ref : r.away_ref);
 const subjectName = (r: ClipRow) =>
   r.side === "home" ? r.home_name : r.away_name;
@@ -694,7 +720,7 @@ function cameraShift(r: ClipRow) {
 }
 
 function marker(
-  r: ClipRow,
+  r: PicturedRow,
   personal: boolean,
   windows?: ControlWindows,
 ): ClipMarker {
@@ -731,6 +757,9 @@ function marker(
     r.angle === "goalie" &&
     topics[r.metric].kind === "goalie";
   const shift = net ? cameraShift(r) : 0;
+  const still = r.moments?.get(r.at);
+  const before = sequence ? r.moments?.get(sequence.before) : undefined;
+  const after = sequence ? r.moments?.get(sequence.after) : undefined;
   if (seenAt && shift) {
     seenAt[0] += shift;
     seenAt[1] += shift;
@@ -760,6 +789,13 @@ function marker(
     angle: r.angle,
     matched: !!r.observed,
     score: r.score,
+    ...(still !== undefined && {
+      stills: {
+        at: still,
+        ...(before !== undefined && { before }),
+        ...(after !== undefined && { after }),
+      },
+    }),
   };
 }
 
@@ -965,7 +1001,7 @@ function project(
       parents: new Map<string, ParentReplay>(),
       recall: undefined,
     };
-  const rows = facts(sql, team, now, person, staff);
+  const rows = addMoments(sql, team, now, facts(sql, team, now, person, staff));
   const windows = requested === undefined ? new ControlWindows() : undefined;
   const times = measuredGames(sql, team, rows, person, staff, windows);
   const summarize = (items: ClipRow[], personal = false) =>
@@ -1185,6 +1221,75 @@ export function evidence(
   return project(sql, team, now, person, staff, opponent).report;
 }
 
+// Every marker this viewer is given. Nothing outside it plays or is shown.
+const delivered = (report: Evidence): ClipMarker[] =>
+  [
+    ...report.personal,
+    ...report.team,
+    ...(report.group ?? []),
+    ...report.scouts.flatMap((s) => s.findings),
+    ...report.players.flatMap((p) => p.findings),
+    ...report.matchups.flatMap((m) => [
+      ...m.findings,
+      ...m.units.flatMap((u) => u.findings),
+    ]),
+  ].flatMap((f) => f.games.flatMap((g) => g.clips));
+
+/** The pictures of moments whose own marker is delivered to this viewer. */
+export function clipStills(
+  sql: Sql,
+  viewer: {
+    guildId: string;
+    teamId: string;
+    personId?: string;
+    staff: boolean;
+  },
+  now: number,
+  opponent: string | undefined,
+  asks: StillAsk[],
+): StillGrant[] {
+  if (!asks.length) return [];
+  const { guildId, teamId, personId, staff } = viewer;
+  const { report } = project(sql, teamId, now, personId, staff, opponent, null);
+  const shown = new Map<string, Set<number>>();
+  for (const { id, stills } of delivered(report)) {
+    if (!stills) continue;
+    const places = shown.get(id) ?? new Set();
+    for (const n of [stills.at, stills.before, stills.after])
+      if (n !== undefined) places.add(n);
+    shown.set(id, places);
+  }
+  return asks.flatMap(({ id, source, n, size }) => {
+    if (!shown.get(source)?.has(n)) return [];
+    const row = sql
+      .exec<{
+        job: string;
+        source: string;
+        start: number;
+        end: number;
+        stills: string | null;
+      }>(
+        "SELECT job,source,start,end,stills FROM hone_clips WHERE id=? AND expires>?",
+        source,
+        now,
+      )
+      .toArray()[0];
+    if (!row) return [];
+    const pack = savedStills(row.stills, row.start, row.end);
+    const at = [...stillMoments(pack).keys()][n];
+    const found = stillAt(pack, at, size);
+    return found
+      ? [
+          {
+            id,
+            key: stillsPath(guildId, teamId, row.job, row.source),
+            ...found,
+          },
+        ]
+      : [];
+  });
+}
+
 export function clipLocation(
   sql: Sql,
   team: string,
@@ -1204,22 +1309,9 @@ export function clipLocation(
     opponent,
     replay ? id : null,
   );
-  const eligible = [
-    ...report.personal,
-    ...report.team,
-    ...(report.group ?? []),
-    ...report.scouts.flatMap((s) => s.findings),
-    ...report.players.flatMap((p) => p.findings),
-    ...report.matchups.flatMap((m) => [
-      ...m.findings,
-      ...m.units.flatMap((u) => u.findings),
-    ]),
-  ];
   if (
-    !eligible.some((f) =>
-      f.games.some((g) =>
-        g.clips.some((c) => c.id === id && (!replay || c.replay !== undefined)),
-      ),
+    !delivered(report).some(
+      (c) => c.id === id && (!replay || c.replay !== undefined),
     )
   )
     return null;

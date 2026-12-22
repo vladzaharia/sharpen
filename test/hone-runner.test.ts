@@ -49,7 +49,6 @@ import type {
   ReplayTick,
 } from "../src/team/coaching/replay-format";
 import type { ReplayHighlight } from "../src/team/coaching/replay-highlights";
-import type { Still } from "../src/team/coaching/replay-transfer";
 import { clearFilm } from "../src/team/coaching/replay-transfer";
 import {
   archivePrefix,
@@ -64,6 +63,7 @@ import {
   uploadPath,
 } from "../src/team/coaching/resources";
 import { processingWindow } from "../src/team/coaching/runner";
+import type { Still } from "../src/team/coaching/stills";
 import type { ReviewedClip, RunRequest } from "../src/team/coaching/video-api";
 import { teamModule } from "../src/team/module";
 import { guildId, userId, workshop } from "./helpers";
@@ -5365,7 +5365,7 @@ describe("Still pictures", () => {
     await launch(h);
     await stageMaster(h, manifest(false, 2));
     const result = { ...complete(), highlights: [shot], stills: small };
-    result.clips[0]!.stills = small;
+    for (const clip of result.clips.slice(0, 1)) clip.stills = small;
     offerReplay(h, manifest(true, 2), result);
     offer(h, "/stills/play-0");
     offer(h, "/stills/replay");
@@ -5421,7 +5421,7 @@ describe("Still pictures", () => {
     const h = await setup();
     await launch(h);
     const result = complete();
-    result.clips[0]!.stills = pack.stills;
+    for (const clip of result.clips.slice(0, 1)) clip.stills = pack.stills;
     h.host.status = result;
     h.host.responses.set("/stills/play-0", () =>
       pack.body === undefined

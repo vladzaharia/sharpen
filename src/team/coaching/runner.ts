@@ -26,7 +26,6 @@ import { validColor } from "./replay-print";
 import type { ReplayPuckPath } from "./replay-puck";
 import {
   clearFilm,
-  clipStillBytes,
   copyStills,
   DeliveryError,
   delivery,
@@ -37,11 +36,11 @@ import {
   startTransfer,
   type Transfer,
   transferParts,
-  validStills,
 } from "./replay-transfer";
 import { archivePrefix } from "./replays";
 import { cachePath, clipPath, type Runtime, stillsPath } from "./resources";
 import { checkedScreening } from "./screening";
+import { clipStillBytes, clipStillLimit, validStills } from "./stills";
 import type { Coverage, ReviewedClip, ScreenReceipt } from "./video-api";
 
 type Debits = {
@@ -747,7 +746,8 @@ export class HoneRunner extends DurableObject<Env> {
               `/stills/${c.id}`,
               key,
               clipStillBytes,
-              (bytes) => validStills(pictures, bytes, c.start, c.end, 24),
+              (bytes) =>
+                validStills(pictures, bytes, c.start, c.end, clipStillLimit),
             )) &&
             !run.pictured?.includes(c.id)
           )
