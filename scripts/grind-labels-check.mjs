@@ -216,7 +216,7 @@ export async function checkGrindLabels({ page, origin, guild, url, by }) {
     holdImage = undefined;
     await dialog.getByText(imageFailure).waitFor();
     imageFailure = undefined;
-    await by("button", "Retry", dialog).click();
+    await by("button", "Try again", dialog).click();
     await image.waitFor();
     await by("combobox", "Height", dialog).selectOption("1.5");
     await by("spinbutton", "Copies", dialog).fill("2");

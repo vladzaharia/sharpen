@@ -12,7 +12,7 @@
     gap: var(--space);
     margin: 0;
   }
-  :is(.office-overview, .office-history) .page-heading > h1 {
+  :is(.office-overview, .office-history) .page-heading h1 {
     flex: 1 1 auto;
     overflow-wrap: anywhere;
   }
@@ -51,7 +51,7 @@
     overflow-wrap: break-word;
   }
   @container office-overview (inline-size < 25rem) {
-    :is(.office-overview, .office-history) .page-heading > h1 {
+    :is(.office-overview, .office-history) .page-heading h1 {
       font-size: var(--text-xl);
     }
     .office-totals > a {

@@ -51,6 +51,8 @@ export function Climb({
   wide?: boolean;
   level?: boolean;
 }) {
+  // A block may hold headings, so its words are a block too.
+  const Words = Text === "div" ? "div" : "span";
   const root = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const line = root.current;
@@ -78,7 +80,7 @@ export function Climb({
       // One element of three kinds. React's types cannot follow the choice.
       ref={root as never}
     >
-      <span className="ui-climb__words">{children}</span>
+      <Words className="ui-climb__words">{children}</Words>
     </Text>
   );
 }

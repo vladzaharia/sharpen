@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { Band } from "./band.js";
 import { useActiveRule } from "./motion.js";
 
 // A header can also have navigation while a screen has its own action dock.
@@ -127,12 +128,36 @@ export function PageHeading({
   children?: ReactNode;
 }) {
   return (
-    <header className="page-heading">
-      <h1 className={leading ? "logo-name" : undefined}>
-        {leading}
-        {title}
-      </h1>
-      {children && <div className="actions">{children}</div>}
-    </header>
+    <Band
+      low
+      paint="accent"
+      className="page-heading"
+      name={
+        leading ? (
+          <span className="logo-name">
+            {leading}
+            {title}
+          </span>
+        ) : (
+          title
+        )
+      }
+      action={children && <div className="actions">{children}</div>}
+    />
+  );
+}
+
+/** The inside of a place, under its band. `wide` gives tables the whole width. */
+export function Page({
+  wide,
+  className,
+  ...props
+}: ComponentProps<"div"> & { wide?: boolean }) {
+  return (
+    <div
+      {...props}
+      className={className ? `ui-frame__page ${className}` : "ui-frame__page"}
+      data-wide={wide || undefined}
+    />
   );
 }

@@ -149,8 +149,8 @@ export function render(
       : "";
   const related =
     key === "setup"
-      ? { href: `${paths.hockey}#source-game-reply`, file: "GameReply.tsx" }
-      : key === "hockey"
+      ? { href: `${paths.stage}#source-game-jobs`, file: "GameJobs.tsx" }
+      : key === "stage"
         ? { href: `${links.guide}#source-setup`, file: "main.tsx" }
         : undefined;
   const live = renderToString(

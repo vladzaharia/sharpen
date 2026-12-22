@@ -112,6 +112,10 @@ export async function run(h, size) {
 
     const receipt = t.page.locator(".toast", { hasText: "Game saved." });
     await receipt.waitFor();
+    // It slides in from the side.
+    await receipt.evaluate((node) =>
+      Promise.allSettled(node.getAnimations().map((a) => a.finished)),
+    );
     const box = await receipt.boundingBox();
     const dock = await t.page.locator(".app-dock").boundingBox();
     assert.ok(

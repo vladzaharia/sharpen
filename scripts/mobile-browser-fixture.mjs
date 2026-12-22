@@ -413,7 +413,7 @@ async function linkControls(page, shot) {
     const action = button(methods, `Link ${name}`);
     await action.click();
     const modal = page.getByRole("dialog", { name: `Link ${name}?` });
-    if (name === "Apple") await button(modal, "Retry").click();
+    if (name === "Apple") await button(modal, "Try again").click();
     const proceed = modal.getByRole("link", { name: "Continue", exact: true });
     await proceed.waitFor();
     assert.equal(page.url(), here.href);
@@ -435,7 +435,7 @@ async function linkControls(page, shot) {
       await page.clock.fastForward(61_000);
       await proceed.waitFor({ state: "hidden" });
       assert.equal((await taps()).length, count);
-      await button(modal, "Retry").click();
+      await button(modal, "Try again").click();
     }
     const [navigation] = await Promise.all([
       page.waitForRequest(expected.href),
