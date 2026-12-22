@@ -24,7 +24,7 @@ import { buildUi } from "../../scripts/build-ui.mjs";
 import { DELETE_ACCOUNT } from "../../src/core/app-head.ts";
 import {
   APP_NAMES,
-  APP_THEME,
+  appGround,
   interfaceMarkPath,
 } from "../../src/core/app-names.ts";
 import {
@@ -488,9 +488,21 @@ const clockFaces = postcss
 // Drop unattached rules for overlays, selections, toasts and other live controls.
 const articleStyles = postcss.parse(
   guideStyles(
-    ui.stylesFor(["tokens-old", "base", "buttons", "frame", "layout"]),
+    ui.stylesFor([
+      "tokens-old",
+      "tokens",
+      "base",
+      "buttons",
+      "frame",
+      "layout",
+    ]),
   ),
 );
+// An article is one loud page without a painted field.
+articleStyles.walkRules((rule) => {
+  if (rule.selectors.every((one) => /\[data-(paint|volume|scheme)/.test(one)))
+    rule.remove();
+});
 articleStyles.walkAtRules("layer", (layer) => {
   if (!["components", "features"].includes(layer.params)) return;
   layer.walkRules((rule) => {
@@ -572,7 +584,7 @@ for (const page of pages) {
     title: home ? "Sharpen guides" : `${esc(page.title)} | Sharpen guides`,
     description: esc(page.description),
     canonical: publicUrl(page.path, CANONICAL_ORIGIN),
-    theme: APP_THEME,
+    theme: appGround("launcher"),
     shareImage: publicUrl("/brand/sharpen-og.png", CANONICAL_ORIGIN),
     alternate: page.markdown
       ? `<link rel="alternate" type="text/markdown" href="${esc(page.markdown)}">`

@@ -5,10 +5,11 @@ import { ROLE_SLOT_COPY, SLOT_COPY } from "../src/copy";
 import { DELETE_ACCOUNT } from "../src/core/app-head";
 import {
   APP_ACCENT,
+  APP_INK,
   APP_NAMES,
   APP_SNOW,
-  APP_THEME,
   type AppId,
+  appGround,
   interfaceMarkPath,
 } from "../src/core/app-names";
 import { DOWNLOADS_URL, FDROID_URL, TESTFLIGHT } from "../src/core/downloads";
@@ -56,11 +57,18 @@ const variables = (block: string) => {
   );
 };
 
+// Later rules stand in media queries, so the first value is the usual one.
 const rootVars = (css: string) =>
-  variables(
-    /:root(?::where\(\[data-sharpen-ui\]\))?\s*\{([^}]*)\}/.exec(css)?.[1] ??
-      "",
-  );
+  Object.assign(
+    {},
+    ...[
+      ...css.matchAll(
+        /:root(?::where\(\[data-sharpen-ui\]\))?\s*(?:,[^{}]*)?\{([^}]*)\}/g,
+      ),
+    ]
+      .map((match) => variables(match[1] ?? ""))
+      .reverse(),
+  ) as Record<string, string>;
 
 const fetchPage = async (path: string, base = origin) => {
   const response = await SELF.fetch(`${base}${path}`, { redirect: "manual" });
@@ -430,11 +438,13 @@ describe("the guides under /docs", () => {
   it("uses the launcher colors and interface marks across the guides", () => {
     for (const [path, html] of Object.entries(pages)) {
       const guide = rootVars(html);
-      expect(guide["--ground"], path).toBe(APP_THEME);
-      expect(guide["--snow"], path).toBe(APP_SNOW);
-      expect(guide["--accent"], path).toBe(APP_ACCENT);
+      expect(guide["--ground"], path).toContain(appGround("launcher"));
+      expect(guide["--snow"], path).toContain(APP_SNOW);
+      expect(guide["--accent"], path).toContain(APP_ACCENT);
       expect(html).toContain("data-sharpen-ui");
-      expect(html).toContain(`name="theme-color" content="${APP_THEME}"`);
+      expect(html).toContain(
+        `name="theme-color" content="${appGround("launcher")}"`,
+      );
       expect(html).toContain(`src="${interfaceMarkPath("launcher", "snow")}"`);
       expect(html).toContain('href="/app-icons/launcher/favicon.svg"');
       expect(html).toContain('href="/fonts/archivo-latin.woff2"');
@@ -453,7 +463,7 @@ describe("the guides under /docs", () => {
     const artwork = variables(/\.ice-art\s*\{([^}]*)\}/.exec(kit)?.[1] ?? "");
     expect(artwork["--clock"]).toBe(APP_ACCENT);
     expect(artwork["--ice"]).toBe(APP_SNOW);
-    expect(artwork["--rafters"]).toBe(APP_THEME);
+    expect(artwork["--rafters"]).toBe(APP_INK);
     expect(artwork["--display"]).toContain("Archivo");
     expect(artwork["--text"]).toContain("Inter");
     expect(rootVars(kit)["--font-jersey"]).not.toBe(artwork["--font-jersey"]);
