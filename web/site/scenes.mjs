@@ -1,4 +1,10 @@
 import { readFileSync } from "node:fs";
+import {
+  APP_ACCENT,
+  APP_SNOW,
+  interfaceMarkPath,
+} from "../../src/core/app-names.ts";
+import { MARK_BOX, markPaths } from "./mark.mjs";
 
 const source = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const originalBench = source("bench.html");
@@ -13,11 +19,14 @@ export const playback = source("playback.js");
 export function rinkArt(key, { name = "Lu", icon } = {}) {
   const drawing = source(`rinkside/${key}.html`);
   if (key === "bin")
-    return drawing.replace("{{avatar}}", icon ?? "/brand/four-favicon-32.svg");
+    return drawing.replace(
+      "{{avatar}}",
+      icon ?? interfaceMarkPath("launcher", "snow"),
+    );
   if (key === "phone") {
     const notification = icon
       ? `<image href="${icon}" x="19" y="98" width="12" height="12"/>`
-      : source("rinkside/notification.svg").trim();
+      : `<svg aria-hidden="true" focusable="false" x="19" y="98" width="12" height="12" viewBox="${MARK_BOX}" color="${APP_SNOW}">${markPaths(APP_ACCENT)}</svg>`;
     return drawing
       .replace("{{name}}", name)
       .replace("{{notification}}", notification);
