@@ -284,6 +284,33 @@ describe("Discord Activities", () => {
       { id: "bystander" },
     ]);
   });
+  it("lets a whole team sign in from one address, and refuses an address after 100 failures until it rests", async () => {
+    const from = (ip: string) =>
+      SELF.fetch("https://sharpen.example/auth/activity", {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": ip,
+        },
+        body: JSON.stringify({ code: "c", verifier: "v".repeat(43) }),
+      });
+    fakeDiscord(outbound, { id: userId, username: "Skater" });
+    for (let i = 0; i < 40; i++)
+      expect((await from("2001:db8:1:2::1")).status).toBe(200);
+    outbound.mockImplementation(async () => new Response("", { status: 400 }));
+    for (let i = 0; i < 100; i++)
+      expect((await from(`2001:db8:1:2::${i + 1}`)).status).toBe(502);
+    outbound.mockClear();
+    const refused = await from("2001:db8:1:2::ffff");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toBe("600");
+    expect(outbound).not.toHaveBeenCalled();
+    fakeDiscord(outbound, { id: userId, username: "Skater" });
+    expect((await from("2001:db8:1:3::1")).status).toBe(200);
+    vi.setSystemTime(Date.now() + 601_000);
+    expect((await from("2001:db8:1:2::1")).status).toBe(200);
+  });
   it("rejects foreign Activity origins, malformed PKCE, and unsafe image paths before any network access", async () => {
     const login = (value: string, verifier = "v".repeat(43)) =>
       SELF.fetch("https://sharpen.example/auth/activity", {

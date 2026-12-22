@@ -47,8 +47,8 @@ async function status(request: Request, env: Env, code: string, back: string) {
     ? page(request, "Request received", `<p>${timeline}</p>${action}`)
     : page(
         request,
-        "Deletion complete",
-        `<p>We confirmed deletion of your Sharpen account and associated data on ${date(result.fulfilled_at)}.</p>${action}`,
+        "Account deleted",
+        `<p>We deleted your Sharpen account on ${date(result.fulfilled_at)}.</p><p>A server you played in may still hold records that name you. Email <a href="mailto:support@sharpen.here">support@sharpen.here</a> to have them removed.</p>${action}`,
       );
 }
 

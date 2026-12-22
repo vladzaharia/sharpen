@@ -8,10 +8,11 @@ import {
 } from "../auth";
 import type { Env } from "../env";
 import { originOf } from "../hosts";
+import { libraryCookies } from "./cookies";
 import { accounts } from "./index";
 import type { OAuthMethodId } from "./methods";
 import { finishPath, nativePending } from "./native";
-import { startedClears } from "./session";
+import { carryRenewals, startedClears } from "./session";
 
 const LOGIN_SECONDS = 600;
 /** Discord answers a silent attempt it cannot complete with one of these. */
@@ -155,7 +156,12 @@ export async function providerCallback(
   env: Env,
 ): Promise<Response> {
   const url = new URL(request.url);
-  const response = await accounts(env, url.origin).handler(request);
+  // The library reads its own cookies, each only when it is named exactly once.
+  const headers = new Headers(request.headers);
+  headers.set("Cookie", libraryCookies(request.headers.get("Cookie")));
+  const own = new Request(request, { headers });
+  carryRenewals(own, request);
+  const response = await accounts(env, url.origin).handler(own);
   // A session that starts drops what the old sessions left in the browser.
   const started = response.headers
     .getSetCookie()

@@ -1,3 +1,4 @@
+import { cookieCopies, onlyCookie } from "./accounts/cookies";
 import {
   endSession,
   type LoginSession,
@@ -89,22 +90,14 @@ export async function readCookie<T extends { expires: number }>(
   }
 }
 export function cookie(request: Request, name: string): string | undefined {
-  return request.headers
-    .get("Cookie")
-    ?.split(";")
-    .map((v) => v.trim())
-    .find((v) => v.startsWith(`${name}=`))
-    ?.slice(name.length + 1);
+  const { values, exact } = cookieCopies(request.headers.get("Cookie"), name);
+  return exact ? values[0] : undefined;
 }
 export function uniqueCookie(
   request: Request,
   name: string,
 ): string | undefined {
-  const found = (request.headers.get("Cookie") ?? "")
-    .split(";")
-    .map((v) => v.trim())
-    .filter((v) => v.startsWith(`${name}=`));
-  return found.length === 1 ? found[0]?.slice(name.length + 1) : undefined;
+  return onlyCookie(request.headers.get("Cookie"), name);
 }
 export const LOGIN_COOKIE = "__Host-sharpen_login";
 const HANDOFF_COOKIE = "__Host-sharpen_handoff";

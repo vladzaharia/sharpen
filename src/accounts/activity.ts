@@ -1,14 +1,31 @@
+import { tooManyRequests } from "../auth";
 import type { Env } from "../env";
 import { isSnowflake } from "../protocol";
+import { networkOf } from "./email";
 import { accountsContext } from "./index";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes";
+import { countOne } from "./rate";
 import { issueSession } from "./session";
+
+const FAILED_WINDOW_MS = 10 * 60_000;
+/** Failed sign-ins from one address in ten minutes. Only failures count, so a team that opens the Activity together never meets it; the room above one team is for an address many people share. */
+const FAILED_MAX = 100;
+
+async function failedTooOften(env: Env, key: string) {
+  const row = await env.ACCOUNTS.prepare(
+    'SELECT "count" FROM "rateLimit" WHERE "key" = ? AND "lastRequest" >= ?',
+  )
+    .bind(key, Date.now() - FAILED_WINDOW_MS)
+    .first<{ count: number }>();
+  return (row?.count ?? 0) >= FAILED_MAX;
+}
 
 /** Signs a person into the Discord Activity. Discord's public client has no secret, and no email is requested. */
 export async function activitySignIn(
   payload: unknown,
   env: Env,
   origin: string,
+  ip: string,
 ): Promise<Response> {
   const input = payload as { code?: unknown; verifier?: unknown } | null;
   if (
@@ -28,6 +45,9 @@ export async function activitySignIn(
       { error: "Discord sign-in setup required." },
       { status: 503 },
     );
+  const attempts = `activity\0${networkOf(ip)}`;
+  if (await failedTooOften(env, attempts))
+    return tooManyRequests(FAILED_WINDOW_MS / 1000);
   try {
     const response = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
@@ -111,6 +131,7 @@ export async function activitySignIn(
       access_token: token.access_token,
     });
   } catch {
+    await countOne(env, attempts, FAILED_WINDOW_MS);
     return Response.json(
       { error: "Discord sign-in failed. Reopen the Activity." },
       { status: 502 },

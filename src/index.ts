@@ -631,7 +631,12 @@ async function route(
         { status: 400 },
       );
     }
-    return activitySignIn(payload, env, url.origin);
+    return activitySignIn(
+      payload,
+      env,
+      url.origin,
+      request.headers.get("CF-Connecting-IP") ?? "unknown",
+    );
   }
   if (url.pathname === "/api/config" && request.method === "GET")
     return Response.json({ applicationId: env.DISCORD_APPLICATION_ID });

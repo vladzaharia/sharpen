@@ -224,7 +224,10 @@ it("only a current platform operator can attest after the account is gone, leavi
     "previously-removed",
   );
   const done = await (await post(direct, null, `receipt=${code}`)).text();
-  expect(done).toContain("Deletion complete");
+  expect(done).toContain("Account deleted");
+  expect(done).toContain("We deleted your Sharpen account on");
+  expect(done).toContain("may still hold records that name you");
+  expect(done).not.toContain("associated data");
   expect(done).not.toContain(code);
   expect(done).not.toContain("previously-removed");
   await env.ACCOUNTS.prepare('UPDATE "user" SET disabledAt=? WHERE id=?')
