@@ -9,6 +9,7 @@ import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
 import { guildId, mockPlayer } from "./player-checks/fixture.mjs";
 import { payload } from "./player-checks/game.mjs";
+import { sample } from "./player-checks/mobile-trip.mjs";
 import { kept, keptReads } from "./player-checks/offline.mjs";
 
 // The offline workers in a real browser, against one build of the app served by `vite preview`.
@@ -675,6 +676,84 @@ async function people(browser) {
   assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
   net.overrides.clear();
+  await context.close();
+}
+
+/** The trip and the bag, opened once with a signal, then reloaded without one. */
+async function tripAndBag(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await context.addCookies([
+    { name: "sharpen_marker", value: "t".repeat(22), url: at("stride") },
+  ]);
+  const usual = await playerApi();
+  const agenda = sample(Math.floor(Date.now() / 1000));
+  net.api = async (request) =>
+    new URL(request.url, "http://x").pathname === "/api/player/device"
+      ? { json: agenda }
+      : usual(request);
+  const to = (query) =>
+    at("stride", `/apps/player/schedule?guild=${guildId}&${query}`);
+  const trip = to("preference=trips");
+  const bag = to("kit=bag");
+  const { place } = agenda.entries[0].plan;
+  const slats = (page) =>
+    page.getByRole("group", { name: "In the bag" }).getByRole("button");
+  const packed = (page) =>
+    slats(page).evaluateAll((all) =>
+      all.map((slat) => slat.getAttribute("aria-pressed")),
+    );
+  /** The plan, its times, the address and the locker room. */
+  async function night(page) {
+    await page.getByRole("button", { name: "Details" }).click();
+    await page.getByRole("heading", { name: "The night" }).waitFor();
+    await shown(page, place).waitFor();
+    await shown(page, "Locker room 3").waitFor();
+    const times = await page
+      .locator("time")
+      .filter({ visible: true })
+      .allTextContents();
+    await page.keyboard.press("Escape");
+    return times;
+  }
+
+  const page = await visit(context, trip);
+  const times = await night(page);
+  assert.ok(times.length >= 3, `times with a signal: ${times}`);
+  await page.goto(bag);
+  await slats(page).first().waitFor();
+  const items = await slats(page).count();
+  const limit = Date.now() + 30_000;
+  for (;;) {
+    const reads = await keptReads(page);
+    if (["self", "g1", "me"].every((read) => reads.includes(read))) break;
+    assert.ok(Date.now() < limit, `only ${reads} is kept`);
+    await page.waitForTimeout(100);
+  }
+
+  net.down = true;
+  await page.goto(trip);
+  await shown(page, "No signal.").waitFor();
+  assert.deepEqual(await night(page), times, "the same times without a signal");
+  await page.goto(bag);
+  await slats(page).first().waitFor();
+  assert.equal(await slats(page).count(), items, "the whole list");
+  await slats(page).first().click();
+  await page.reload();
+  await slats(page).first().waitFor();
+  assert.equal((await packed(page))[0], "true", "a tick stays on the phone");
+  await page.getByRole("button", { name: "Pack the rest" }).click();
+  await page.reload();
+  await shown(page, "All in").waitFor();
+  assert.deepEqual(await packed(page), Array(items).fill("true"));
+  await shown(page, "No signal.").waitFor();
+  net.down = false;
+  await page.reload();
+  await shown(page, "All in").waitFor();
+  assert.deepEqual(await packed(page), Array(items).fill("true"));
+  net.api = null;
   await context.close();
 }
 
@@ -1446,32 +1525,35 @@ async function safari(browser) {
 try {
   const chrome = await chromium.launch();
   try {
-    for (const check of [
-      names,
-      failedInstall,
-      plantedFiles,
-      stalledPicture,
-      changedCopies,
-      wrongBytes,
-      staleBrowserCache,
-      oldPages,
-      refilled,
-      foreignPages,
-      savedAddress,
-      fullStorage,
-      unreachablePage,
-      hangingPage,
-      widerScope,
-      apps,
-      network,
-      updates,
-      minimumBuild,
-      withoutWorkers,
-      nextPage,
-      people,
-      covered,
-      plans,
-    ]) {
+    for (const check of process.env.ONLY
+      ? [tripAndBag]
+      : [
+          names,
+          failedInstall,
+          plantedFiles,
+          stalledPicture,
+          changedCopies,
+          wrongBytes,
+          staleBrowserCache,
+          oldPages,
+          refilled,
+          foreignPages,
+          savedAddress,
+          fullStorage,
+          unreachablePage,
+          hangingPage,
+          widerScope,
+          apps,
+          network,
+          updates,
+          minimumBuild,
+          withoutWorkers,
+          nextPage,
+          tripAndBag,
+          people,
+          covered,
+          plans,
+        ]) {
       await check(chrome);
       console.log(`offline: ${check.name} passed`);
     }

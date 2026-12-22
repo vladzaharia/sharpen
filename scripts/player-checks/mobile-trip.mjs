@@ -30,28 +30,34 @@ import {
 } from "./fixture.mjs";
 import { payload } from "./game.mjs";
 
-const startsAt = now + 7 * 3600 + 15 * 60;
-const row = game("g1", now, {
-  startsAt,
-  endsAt: startsAt + 75 * 60,
-  duties: ["pucks"],
-});
-const base = {
-  id: "game-g1",
-  team: row.teamName,
-  kind: "game",
-  title: "Blue Team vs Ice Hogs",
-  place: row.place,
-  start: row.startsAt * 1000,
-  end: row.endsAt * 1000,
-  zone,
-  confirmed: true,
-  cancelled: false,
-};
 const rule = RULES[0];
 const ruleId = digest(rule.rule_set_id, rule.key, rule.title, rule.url);
-function sample() {
-  const agenda = phoneAgenda("player", guildId, now, teams, []);
+const tonight = (at) => {
+  const startsAt = at + 7 * 3600 + 15 * 60;
+  return game("g1", at, {
+    startsAt,
+    endsAt: startsAt + 75 * 60,
+    duties: ["pucks"],
+  });
+};
+const row = tonight(now);
+const { startsAt } = row;
+/** One game tonight, 7 h 15 min from `at`, and a practice two days later. */
+export function sample(at = now) {
+  const row = tonight(at);
+  const base = {
+    id: "game-g1",
+    team: row.teamName,
+    kind: "game",
+    title: "Blue Team vs Ice Hogs",
+    place: row.place,
+    start: row.startsAt * 1000,
+    end: row.endsAt * 1000,
+    zone,
+    confirmed: true,
+    cancelled: false,
+  };
+  const agenda = phoneAgenda("player", guildId, at, teams, []);
   agenda.entries = [
     {
       role: "skater",
@@ -90,6 +96,12 @@ function sample() {
   ];
   return agenda;
 }
+
+const base = {
+  id: "game-g1",
+  start: startsAt * 1000,
+  end: row.endsAt * 1000,
+};
 
 const sheet = (page) => page.getByRole("dialog");
 /** The calendar has read its days. */
