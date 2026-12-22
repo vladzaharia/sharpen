@@ -19,6 +19,16 @@ export async function check({ page }) {
   await page.keyboard.press("Escape");
   assert.equal(await page.getByText("selected").count(), 0);
   const many = page.getByRole("navigation", { name: "Players, 130 pages" });
-  await many.getByRole("button", { name: "Next" }).press("Enter");
+  // At either end the button under the keys keeps them.
+  const focused = (node) => node === document.activeElement;
+  const next = many.getByRole("button", { name: "Next" });
+  await next.press("Enter");
   await many.getByText("101–130 of 130").waitFor();
+  assert(await next.evaluate(focused), "Next lost focus");
+  await page.keyboard.press("Enter");
+  await many.getByText("101–130 of 130").waitFor();
+  const previous = many.getByRole("button", { name: "Previous" });
+  await previous.press("Enter");
+  await many.getByText("1–100 of 130").waitFor();
+  assert(await previous.evaluate(focused), "Previous lost focus");
 }

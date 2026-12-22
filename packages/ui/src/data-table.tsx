@@ -277,12 +277,16 @@ export function DataTable({
           <span role="status">
             {from + 1}–{to} of {rows.length}
           </span>
-          <Button disabled={from === 0} onClick={() => setFirst(from - size)}>
+          {/* Never `disabled`: at an end the keys stay on the button. */}
+          <Button
+            aria-disabled={from === 0 || undefined}
+            onClick={() => from > 0 && setFirst(from - size)}
+          >
             Previous
           </Button>
           <Button
-            disabled={to === rows.length}
-            onClick={() => setFirst(from + size)}
+            aria-disabled={to === rows.length || undefined}
+            onClick={() => to < rows.length && setFirst(from + size)}
           >
             Next
           </Button>
