@@ -1,6 +1,8 @@
 import type { Core } from "../../core/module";
 import {
   type LogoPorts,
+  releaseLogo,
+  reserveLogo,
   refreshLeagueLogo,
   TeamLogos,
 } from "../../core/team-logos";
@@ -206,6 +208,8 @@ export async function syncLeagueLogos(core: Core, nowMs = Date.now()) {
       return null;
     },
     used: async () => logos.used(),
+    reserve: async () => reserveLogo(core.storage.kv),
+    release: async (id, created) => releaseLogo(core.storage.kv, id, created),
     commit: async (teamId, expect, next) =>
       core.storage.transactionSync(() =>
         logos.commit(teamId, expect, next, nowMs),

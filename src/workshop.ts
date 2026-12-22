@@ -194,7 +194,13 @@ import {
   teamPostChannel,
   verifiedChannels,
 } from "./core/slots";
-import { TeamLogos } from "./core/team-logos";
+import {
+  TeamLogos,
+  freePlace,
+  holdPlace,
+  releaseLogo,
+  reserveLogo,
+} from "./core/team-logos";
 import { checkTeamText } from "./core/team-text";
 import { readTourProgress, writeTourProgress } from "./core/tour-progress";
 import {
@@ -1670,6 +1676,21 @@ export class Workshop extends DurableObject<Env> {
   async logoImage(actor: Actor, hash: string) {
     this.teamReader(actor);
     return new TeamLogos(this.ctx.storage.sql).image(hash);
+  }
+  async logoReserve(actor: Actor) {
+    this.pauseRefusal();
+    this.requireManager(actor);
+    return reserveLogo(this.ctx.storage.kv);
+  }
+  async logoRelease(id: string, created: boolean) {
+    releaseLogo(this.ctx.storage.kv, id, created);
+  }
+  /** Logos being made for any server, so together they stay inside the application's emojis. */
+  async logoBudgetHold() {
+    return holdPlace(this.ctx.storage.kv, "logo-budget");
+  }
+  async logoBudgetFree(id: string) {
+    freePlace(this.ctx.storage.kv, "logo-budget", id);
   }
   async logoStore(
     actor: Actor,

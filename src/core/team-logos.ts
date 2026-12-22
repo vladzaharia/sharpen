@@ -11,6 +11,12 @@ import { imageProblem } from "../team/league/util";
 export const TEAM_LOGOS_PER_SERVER = 25;
 // The application holds 2000 emojis: 261 built in, up to 1689 team logos, and 50 spare.
 export const TEAM_LOGO_BUDGET = 2000 - 261 - 50;
+// Whatever the application holds, logos never take the last 50 places.
+export const EMOJI_PLACES = 2000 - 50;
+// A full set of logos and some second tries; one server cannot keep churning the shared application.
+export const LOGO_UPLOADS_PER_DAY = 40;
+// A place held by a request that never finished is given back after this long.
+const HELD_MS = 2 * 60_000;
 export const TEAM_LOGO_NAME = /^t[a-f\d]{10}_/;
 export const LOGO_BYTES = 256 * 1024;
 
@@ -52,6 +58,49 @@ export type LogoState = {
   emojiName: string | null;
 };
 type Sql = DurableObjectStorage["sql"];
+
+type Kv = DurableObjectStorage["kv"];
+type Held = { id: string; until: number };
+export type LogoPlace = { id: string; others: number };
+
+const held = (kv: Kv, key: string, now: number) =>
+  (kv.get<Held[]>(key) ?? []).filter((place) => place.until > now);
+
+/** Holds a place until it is given back; `others` is how many were already held. */
+export function holdPlace(kv: Kv, key: string, now = Date.now()): LogoPlace {
+  const open = held(kv, key, now);
+  const id = crypto.randomUUID();
+  kv.put(key, [...open, { id, until: now + HELD_MS }]);
+  return { id, others: open.length };
+}
+export function freePlace(kv: Kv, key: string, id: string, now = Date.now()) {
+  kv.put(
+    key,
+    held(kv, key, now).filter((place) => place.id !== id),
+  );
+}
+
+const madeToday = (kv: Kv, now: number) =>
+  (kv.get<number[]>("logo-made") ?? []).filter((at) => at > now - 86_400_000);
+
+/** A server's place for one logo: refused when the day's emojis, made or in progress, are used up. */
+export function reserveLogo(kv: Kv, now = Date.now()) {
+  if (
+    madeToday(kv, now).length + held(kv, "logo-open", now).length >=
+    LOGO_UPLOADS_PER_DAY
+  )
+    throw new InputError("That is today's logo limit. Try again tomorrow.");
+  return holdPlace(kv, "logo-open", now);
+}
+export function releaseLogo(
+  kv: Kv,
+  id: string,
+  created: boolean,
+  now = Date.now(),
+) {
+  freePlace(kv, "logo-open", id, now);
+  if (created) kv.put("logo-made", [...madeToday(kv, now), now]);
+}
 
 export async function teamLogoPrefix(guildId: string) {
   const digest = await crypto.subtle.digest(
@@ -247,6 +296,9 @@ export type LogoPorts = {
     hash: string,
   ): Promise<{ bytes: ArrayBuffer; mime: string } | null>;
   used(): Promise<string[]>;
+  /** Checks the server may make a logo and holds its place, before Discord is called. */
+  reserve(): Promise<LogoPlace>;
+  release(id: string, created: boolean): Promise<void>;
   commit(
     teamId: string,
     expect: string | null,
@@ -271,15 +323,16 @@ const remove = (env: Env, id: string) =>
 /**
  * The application emoji for a logo image: reuses a finished upload, reclaims
  * the oldest unused logos at the per-server cap, and counts only team logos
- * against the application budget.
+ * against the application budget. Places in progress count, both this server's
+ * and every server's. `created` says this call made the emoji.
  */
 export async function ensureTeamEmoji(
   env: Env,
   guildId: string,
   teamName: string,
   image: string,
-  used: () => Promise<Iterable<string | null>>,
-): Promise<Emoji> {
+  ports: Pick<LogoPorts, "used" | "reserve" | "release">,
+): Promise<{ emoji: Emoji; created: boolean }> {
   const slug = logoSlug(teamName);
   if (!slug)
     throw new InputError("Enter a team name before uploading its logo.");
@@ -291,6 +344,40 @@ export async function ensureTeamEmoji(
   );
   const prefix = await teamLogoPrefix(guildId);
   const emojiName = `${prefix}${slug}_${hex(new Uint8Array(digest, 0, 4))}`;
+  const place = await ports.reserve();
+  let created = false;
+  try {
+    const shared = env.WORKSHOPS.getByName("label-directory");
+    const budget = await shared.logoBudgetHold();
+    try {
+      const emoji = await makeEmoji(
+        env,
+        prefix,
+        emojiName,
+        image,
+        ports.used,
+        place.others,
+        budget.others,
+      );
+      created = emoji.created;
+      return emoji;
+    } finally {
+      await shared.logoBudgetFree(budget.id);
+    }
+  } finally {
+    await ports.release(place.id, created);
+  }
+}
+
+async function makeEmoji(
+  env: Env,
+  prefix: string,
+  emojiName: string,
+  image: string,
+  used: LogoPorts["used"],
+  here: number,
+  everywhere: number,
+) {
   const existing = await discordRequest<{ items: Emoji[] }>(
     "GET",
     `/applications/${env.DISCORD_APPLICATION_ID}/emojis`,
@@ -298,10 +385,11 @@ export async function ensureTeamEmoji(
     env.DISCORD_BOT_TOKEN,
   );
   const found = existing?.items.find((item) => item.name === emojiName);
-  if (found) return found;
+  if (found) return { emoji: found, created: false };
   const items = existing?.items ?? [];
   const tagged = items.filter((item) => item.name.startsWith(prefix));
-  const excess = tagged.length - TEAM_LOGOS_PER_SERVER + 1;
+  const excess = tagged.length + here + 1 - TEAM_LOGOS_PER_SERVER;
+  let removed = 0;
   if (excess > 0) {
     // The hour's grace keeps a logo uploaded for a team that is still being saved.
     const inUse = new Set(await used());
@@ -313,9 +401,13 @@ export async function ensureTeamEmoji(
     if (stale.length < excess)
       throw new InputError("This server has reached its team logo limit.");
     for (const item of stale) await remove(env, item.id);
-  } else if (
-    items.filter((item) => TEAM_LOGO_NAME.test(item.name)).length >=
-    TEAM_LOGO_BUDGET
+    removed = stale.length;
+  }
+  const taken = everywhere - removed;
+  if (
+    items.filter((item) => TEAM_LOGO_NAME.test(item.name)).length + taken >=
+      TEAM_LOGO_BUDGET ||
+    items.length + taken >= EMOJI_PLACES
   )
     throw new InputError("Team logo uploads are unavailable right now.");
   const emoji = await discordRequest<Emoji>(
@@ -326,7 +418,7 @@ export async function ensureTeamEmoji(
   );
   if (!emoji)
     throw new InputError("Team logo uploads are unavailable right now.");
-  return emoji;
+  return { emoji, created: true };
 }
 
 /** A league image as a data URL; league bytes are untrusted, so type, size and dimensions are checked before any upload. */
@@ -422,10 +514,22 @@ export async function uploadTeamLogo(
   const hash = await imageHash(bytes);
   const state = teamId ? await ports.state(teamId) : null;
   if (teamId && !state) throw new InputError("Team not found.");
-  const emoji = await ensureTeamEmoji(env, guildId, teamName, image, () =>
-    ports.used(),
+  const { emoji, created } = await ensureTeamEmoji(
+    env,
+    guildId,
+    teamName,
+    image,
+    ports,
   );
-  await ports.store(hash, bytes.buffer as ArrayBuffer, mime);
+  try {
+    await ports.store(hash, bytes.buffer as ArrayBuffer, mime);
+  } catch (error) {
+    if (created)
+      await remove(env, emoji.id).catch((cleanup: unknown) => {
+        console.error("Couldn’t delete an unused team emoji", cleanup);
+      });
+    throw error;
+  }
   if (teamId && state) {
     await commitLogo(env, ports, teamId, state.emojiId, {
       source: "upload",
@@ -465,14 +569,14 @@ export async function selectTeamLogo(
   // Leaving a legacy upload: keep its image before its emoji is reclaimed.
   const upload =
     state.source === "upload" ? await keepUpload(ports, state) : state.upload;
-  const emoji = await ensureTeamEmoji(
+  const { emoji } = await ensureTeamEmoji(
     env,
     guildId,
     teamName,
     source === "league"
       ? leagueDataUrl(stored)
       : dataUrl(stored.bytes, stored.mime),
-    () => ports.used(),
+    ports,
   );
   await commitLogo(env, ports, teamId, state.emojiId, {
     source,
@@ -499,13 +603,15 @@ export async function removeUploadedLogo(
   if (state.source === "upload") {
     const stored = await ports.leagueImage(state.league ?? "");
     const emoji = stored
-      ? await ensureTeamEmoji(
-          env,
-          guildId,
-          teamName,
-          leagueDataUrl(stored),
-          () => ports.used(),
-        )
+      ? (
+          await ensureTeamEmoji(
+            env,
+            guildId,
+            teamName,
+            leagueDataUrl(stored),
+            ports,
+          )
+        ).emoji
       : null;
     await commitLogo(env, ports, teamId, state.emojiId, {
       source: "league",
@@ -546,12 +652,12 @@ export async function refreshLeagueLogo(
   if (!fromLeague) return state;
   const stored = await ports.leagueImage(state.league);
   if (!stored) throw new InputError("No league logo to use.");
-  const emoji = await ensureTeamEmoji(
+  const { emoji } = await ensureTeamEmoji(
     env,
     guildId,
     teamName,
     leagueDataUrl(stored),
-    () => ports.used(),
+    ports,
   );
   if (emoji.id === state.emojiId && state.source === "league") return state;
   await commitLogo(env, ports, teamId, state.emojiId, {
