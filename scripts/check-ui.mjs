@@ -70,8 +70,8 @@ assert.deepEqual(files.sort(), allowed.map((file) => `package/${file}`).sort());
 
 // The package is public and belongs to no product.
 const products = /\b(hone|livebarn|stride|rally|grind)\b/i;
-// A code needs black on white, and a swatch its checkerboard.
-const palettes = /^dist\/(tokens|paint|palette|color-swatch|media-image)\./;
+// A code needs black on white, a swatch its checkerboard and ice its lines.
+const palettes = /^dist\/(tokens|paint|palette|ice|color-swatch|media-image)\./;
 for (const file of allowed) {
   if (file.startsWith("fonts/")) continue;
   const text = readFileSync(join(directory, file), "utf8");

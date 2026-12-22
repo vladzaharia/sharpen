@@ -46,25 +46,6 @@ export const examples = [
     },
   },
   {
-    id: "lineup",
-    title: "Lineup",
-    file: "Lineup.tsx",
-    usage:
-      "Give an organizer an action on an open spot. For a read-only lineup, omit onSelect.",
-    api: {
-      TacticalRink:
-        "Pass a label and one entry per published position in slots. Only a spot with onSelect is a button. Narrow views keep the same order in a list.",
-      LineDiagram:
-        "Pair position with written text. W and D highlight both sides when the side is unknown. X or a missing position draws nothing.",
-    },
-    types: {
-      RinkPosition:
-        "Use LW, C or RW for forwards, LD or RD for defenders and G for the goalie.",
-      RinkSlot:
-        "Supply position and name. Use null for an opening with an optional openLabel. A player can have a number, mine and a delay such as 10 minutes late.",
-    },
-  },
-  {
     id: "tables-and-jerseys",
     title: "Tables and jerseys",
     file: "RollCall.tsx",
@@ -109,7 +90,7 @@ export const examples = [
         "Add heading, headingId, rink, staff, facts and actions as needed. Set compact inside a list. Staff can supply reviewed and total for the complete session.",
       CrestTeam:
         "Use name and an optional verified logoUrl, initials or six-digit hex colour.",
-      CrestSize: "Choose 22, 32, 48 or 56 pixels.",
+      CrestSize: "A number of pixels.",
       Fact: "Pair a Lucide icon with text. The icon is decorative.",
     },
   },

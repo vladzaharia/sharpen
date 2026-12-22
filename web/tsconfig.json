@@ -20,6 +20,8 @@
     "../test/queue.test.ts",
     "../test/brand-kit.test.tsx",
     "../test/parts-motion.test.tsx",
+    "../test/hockey-parts.test.tsx",
+    "../test/parts-hockey.test.tsx",
     "../test/promotion-artwork.test.tsx",
     "../test/promotion-steps.test.ts",
     "../test/promotion-messages.test.tsx",

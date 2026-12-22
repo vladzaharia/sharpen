@@ -27,11 +27,7 @@ export async function run(h, size) {
       "attendance jersey number",
     );
     if (size[0] === "desktop") {
-      await assertReadable(
-        t.page,
-        ".gd-roll-rink .jersey-disc",
-        "lineup jersey number",
-      );
+      await assertReadable(t.page, ".gd-roll-rink .rink-name", "lineup name");
     } else {
       assert.ok(!(await t.page.locator(".gd-roll-rink").isVisible()));
     }
@@ -87,15 +83,14 @@ export async function run(h, size) {
       await t.page.evaluate(() => {
         document.documentElement.style.fontSize = "200%";
       });
-      const glyph = kim.locator(".jersey-disc__glyph");
+      const plate = kim.locator(".jersey-disc");
       assert.ok(
-        await glyph.evaluate((chip) => {
-          const svg = chip.querySelector("svg").getBoundingClientRect();
-          return (
-            svg.width <= chip.clientWidth && svg.height <= chip.clientHeight
-          );
-        }),
-        "The roll call mark fits its chip at 200%",
+        await plate.evaluate(
+          (node) =>
+            node.querySelector("svg").clientWidth === node.clientWidth &&
+            node.clientWidth >= 64,
+        ),
+        "The plate and its mark grow with the text",
       );
       await t.page.evaluate(() => {
         document.documentElement.style.removeProperty("font-size");

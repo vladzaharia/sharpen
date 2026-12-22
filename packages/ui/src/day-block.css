@@ -6,17 +6,15 @@
     flex: none;
     min-inline-size: 2.625rem;
     color: var(--muted);
-    font-size: var(--text-sm);
-    font-weight: 680;
-    line-height: 1.2;
+    font: 650 var(--t-small, 0.8125rem) / 1.2 var(--body);
   }
   .nr-day b {
     color: var(--ink);
-    font: 820 1.6rem / 1.05 var(--font-display);
-    font-stretch: var(--display-width);
-    letter-spacing: var(--display-tracking);
+    font: 850 1.5rem / 1 var(--heading);
+    font-stretch: 78%;
+    letter-spacing: -0.014em;
   }
   .nr-day--today b {
-    color: var(--accent-ink);
+    color: var(--edge, var(--accent));
   }
 }

@@ -2,20 +2,10 @@
   /* A fixed space in the row, including an unnumbered player. */
   .jersey-disc {
     --plate: 2rem;
-    position: relative;
     flex: none;
-    display: inline-grid;
-    place-items: center;
+    display: inline-block;
     inline-size: var(--plate);
     block-size: var(--plate);
-    border-radius: min(18%, var(--radius-control));
-    background: var(--well);
-    color: var(--frost);
-    font: 850 calc(var(--plate) * 0.62) / 1 var(--font-display);
-    font-stretch: 76%;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
   .jersey-disc--24 {
     --plate: 1.5rem;
@@ -25,7 +15,6 @@
   }
   .jersey-disc--44 {
     --plate: 2.75rem;
-    font-size: 1.54rem;
   }
   .jersey-disc--48 {
     --plate: 3rem;
@@ -33,75 +22,8 @@
   .jersey-disc--92 {
     --plate: 5.75rem;
   }
-  .jersey-disc--long {
-    font-size: calc(var(--plate) * 0.48);
-    font-stretch: 68%;
-  }
-  .jersey-disc--me {
-    background: var(--primary);
-    border: 1px solid var(--primary-edge);
-    color: var(--primary-ink);
-  }
-  .jersey-disc--notMarked:not(.jersey-disc--me),
-  .jersey-disc--gap {
-    border: 2px dashed var(--line-strong);
-    background: transparent;
-    color: var(--muted);
-  }
-  .jersey-disc--late:not(.jersey-disc--me) {
-    color: var(--warning);
-    background: var(--tone-warning);
-  }
-  .jersey-disc--noShow:not(.jersey-disc--me),
-  .jersey-disc--excused:not(.jersey-disc--me) {
-    background: var(--tone-neutral);
-    color: var(--muted);
-  }
+  /* The box stays empty when a page of its own colors it. */
   .jersey-disc--blank {
-    background: transparent;
-  }
-  .jersey-disc__glyph {
-    position: absolute;
-    inset-inline-end: -0.25rem;
-    inset-block-end: -0.25rem;
-    display: grid;
-    place-items: center;
-    inline-size: var(--glyph-chip);
-    block-size: var(--glyph-chip);
-    border: 0.125rem solid var(--surface);
-    border-radius: 50%;
-    background: var(--frost);
-    color: var(--inverse);
-  }
-  .jersey-disc__glyph svg {
-    inline-size: 0.625rem;
-    block-size: 0.625rem;
-    stroke-width: 3;
-  }
-  @media (forced-colors: active) {
-    .jersey-disc:not(.jersey-disc--blank) {
-      outline: 2px solid CanvasText;
-      outline-offset: -2px;
-    }
-    .jersey-disc--me:not(.jersey-disc--blank) {
-      outline: 4px double Highlight;
-      outline-offset: -3px;
-    }
-  }
-}
-@layer print {
-  @media print {
-    .jersey-disc:not(.jersey-disc--blank),
-    .jersey-disc__glyph {
-      background: white;
-      color: black;
-    }
-    .jersey-disc:not(.jersey-disc--blank) {
-      border: 1px solid;
-    }
-    .jersey-disc--me:not(.jersey-disc--blank) {
-      outline: 1px solid;
-      outline-offset: 1px;
-    }
+    background: none;
   }
 }
