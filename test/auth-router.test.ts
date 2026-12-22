@@ -2,7 +2,6 @@ import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { emblem } from "../src/accounts/art";
 import { type AppServer, accountIdentity } from "../src/apps";
-import { interfaceMark } from "../src/core/app-icons";
 import { APP_NAMES } from "../src/core/app-names";
 import { setModule } from "../src/core/module-registry";
 import { Profiles } from "../src/profiles";

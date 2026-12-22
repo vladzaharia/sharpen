@@ -200,8 +200,7 @@ function grown(value: unknown): unknown {
 }
 
 type Fielded<Data, Fields> =
-  | Kept<Data, Fields>
-  | KeptPart<Data, unknown, Fields>;
+  Kept<Data, Fields> | KeptPart<Data, unknown, Fields>;
 function keptOf<Data, Fields>(keep: Fielded<Data, Fields>, answer: unknown) {
   // Dates and undefined are gone, as in the database.
   return JSON.parse(JSON.stringify(keep.fields(answer as Data))) as unknown;

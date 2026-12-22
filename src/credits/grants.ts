@@ -22,11 +22,7 @@ export function validGrant(input: unknown): input is CreditGrant {
 }
 
 export type GrantResult =
-  | "duplicate"
-  | "granted"
-  | "invalid"
-  | "unavailable"
-  | "conflict";
+  "duplicate" | "granted" | "invalid" | "unavailable" | "conflict";
 
 export function checkGrant(
   sql: CreditSql,

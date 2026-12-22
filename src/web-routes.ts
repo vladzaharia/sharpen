@@ -38,7 +38,6 @@ import {
   PASSWORD_WRONG,
   PROVIDER_TAKEN,
   providerNotLinked,
-  REPORT_LABEL,
   SEND_AGAIN,
   SIGN_IN,
   SIGN_IN_AGAIN,
@@ -48,7 +47,7 @@ import {
   USE_ANOTHER_EMAIL,
   USE_ANOTHER_WAY,
 } from "./copy.ts";
-import { DELETE_ACCOUNT, productHead, REPORT_ABUSE } from "./core/app-head.ts";
+import { productHead } from "./core/app-head.ts";
 import { interfaceMark } from "./core/app-icons.ts";
 import {
   APP_DEFAULT_ACCENTS,
@@ -71,7 +70,6 @@ import {
 } from "./core/sweater.ts";
 import {
   type Appearance,
-  productPalette,
   standardThemes,
   THEMES,
   type Theme,
@@ -80,7 +78,6 @@ import {
 import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
-import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
 import { pageLook } from "./shell/look.ts";
 
@@ -373,11 +370,7 @@ function themePicker(theme: Theme, action?: string, back = "") {
   </dialog>`;
 }
 
-const signOut = (token?: string) =>
-  token
-    ? `<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button class="button button--quiet" type="submit">${icon("logout")}Sign out</button></form>`
-    : "";
-/** The same on a stage: a sign over its word. */
+/** Sign out on a stage: a sign over its word. */
 const signOutAct = (token?: string) =>
   token
     ? `<div class="auth-acts"><form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button type="submit">${sign("logout")}<span>Sign out</span></button></form></div>`

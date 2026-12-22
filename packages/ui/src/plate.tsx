@@ -2,13 +2,7 @@ import type { CSSProperties, Ref } from "react";
 import { type Paint, paintColors } from "./paint.js";
 
 export type PlateState =
-  | "here"
-  | "late"
-  | "out"
-  | "excused"
-  | "asked"
-  | "open"
-  | "unmarked";
+  "here" | "late" | "out" | "excused" | "asked" | "open" | "unmarked";
 export type PlateProps = {
   /** A string, so that "0" and "00" stay apart. Letters fit as well. */
   number?: string | null;

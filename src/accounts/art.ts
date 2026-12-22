@@ -100,12 +100,7 @@ const CLOCK = `<span class="auth-clock">0:00</span>`;
 
 /** What a seam joins: a way to sign in by its own mark, or one of our signs. */
 export type Piece =
-  | "discord"
-  | "google"
-  | "apple"
-  | "mail"
-  | "auth"
-  | "user-round";
+  "discord" | "google" | "apple" | "mail" | "auth" | "user-round";
 const piece = (what: Piece) => {
   const mark = SIGN_IN_METHODS.find(({ id }) => id === what)?.button.mark;
   const drawing =
