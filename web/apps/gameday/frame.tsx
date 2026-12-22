@@ -186,7 +186,14 @@ export function GameFrame({
             }
           />
         )}
-        <div className="app-content gd-work">
+        <div
+          className={
+            information
+              ? "app-content gd-work"
+              : "app-content gd-work rally-base__work"
+          }
+          data-docked={!information || undefined}
+        >
           {information ? (
             <>
               <GameLinks props={props} onOptions={() => setOptions(true)} />

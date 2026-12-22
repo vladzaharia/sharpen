@@ -1,6 +1,6 @@
 /* Another player: the crew under the card, and the one thing to do about them. */
 @layer screens {
-  .stride-crew {
+  .stride-person__crew {
     position: relative;
     display: flex;
     gap: 2px;
@@ -12,11 +12,11 @@
     overscroll-behavior-x: contain;
     scroll-padding-inline: 70px;
   }
-  .stride-crew li {
+  .stride-person__crew li {
     flex: 0 0 max(54px, 3.375rem);
     min-inline-size: 0;
   }
-  .stride-crew a {
+  .stride-person__crew a {
     position: relative;
     display: grid;
     justify-items: center;
@@ -30,7 +30,7 @@
     border-radius: 6px;
     outline-offset: -3px;
   }
-  .stride-crew a::after {
+  .stride-person__crew a::after {
     content: "";
     position: absolute;
     inset: auto 8px 0;
@@ -39,14 +39,14 @@
     scale: 0 1;
     transition: scale 200ms var(--ease);
   }
-  .stride-crew [aria-current] {
+  .stride-person__crew [aria-current] {
     font-weight: 800;
   }
-  .stride-crew [aria-current]::after {
+  .stride-person__crew [aria-current]::after {
     scale: 1;
   }
   @media (min-width: 1100px) {
-    .stride-crew {
+    .stride-person__crew {
       display: grid;
       grid-auto-flow: column;
       grid-auto-columns: minmax(0, 1fr);
@@ -57,7 +57,7 @@
   .stride-person__block {
     display: grid;
   }
-  .ui-group + .stride-person__block {
+  .stride-person__block:is(.ui-group + *) {
     margin-block-start: 26px;
   }
   .stride-person__block > .button {
@@ -67,9 +67,9 @@
     --button-line: transparent;
     inline-size: 100%;
   }
-  .stride-season__stand > .stride-person__block > .button {
-    --button: #20292e;
-    --button-ink: #fff;
+  .stride-person__block:is(.stride-season__stand > *) > .button {
+    --button: var(--tile);
+    --button-ink: var(--white);
     min-block-size: 64px;
     font-size: var(--t-lead);
   }
@@ -83,7 +83,7 @@
       center / contain no-repeat;
   }
   @media (prefers-reduced-motion: reduce) {
-    .stride-crew a::after {
+    .stride-person__crew a::after {
       transition: none;
     }
   }

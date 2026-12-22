@@ -92,8 +92,8 @@ export function PersonPage({ id }: { id: string }) {
           <Failure error={person.error} retry={() => void person.refetch()} />
         </div>
       ) : (
-        <div className="stride-season-card" aria-busy="true">
-          <div className="stride-season-card__side" data-side>
+        <div className="stride-season__card" aria-busy="true">
+          <div className="stride-season__card-side" data-side>
             <span className="sr-only">Loading</span>
             <Art person={{ name: "", numeral: "" }} colors={look.light} />
             <Foot look={look}>
@@ -207,15 +207,15 @@ function Ready({ person }: { person: Read<PlayerProfile> }) {
         }
       >
         {line ? (
-          <div className="stride-season-card" ref={sweater}>
-            <div className="stride-season-card__side" data-side>
+          <div className="stride-season__card" ref={sweater}>
+            <div className="stride-season__card-side" data-side>
               <Art
                 key={person.personId}
                 figure={figureOf(line, goalie)}
                 person={{ name: person.name, numeral }}
                 colors={look.light}
                 named={
-                  <h2 className="stride-season-card__named">
+                  <h2 className="stride-season__card-named">
                     {person.name} <small>{positionWords(person)}</small>
                   </h2>
                 }
@@ -357,7 +357,7 @@ function Crew({
   const others = mates.filter(({ mine }) => !mine);
   if (others.length < 2) return null;
   return (
-    <ul ref={row} className="stride-crew" aria-label="Teammates">
+    <ul ref={row} className="stride-person__crew" aria-label="Teammates">
       {others.map((mate) => (
         <li key={mate.personId}>
           <Link
@@ -384,7 +384,7 @@ function useArrival(card: RefObject<HTMLElement | null>, who: string) {
     if (seen.current === who) return;
     seen.current = who;
     const sweater = card.current?.querySelector<HTMLElement>(
-      ".stride-season-card__sweater",
+      ".stride-season__card-sweater",
     );
     if (sweater)
       move(sweater, [{ translate: "0 0", opacity: 1 }], {

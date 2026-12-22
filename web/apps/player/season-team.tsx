@@ -58,7 +58,7 @@ export function TeamRail({
   const many = wide ? 7 : 4;
   if (read.isError && !read.data)
     return (
-      <div className="stride-rail">
+      <div className="stride-season__rail">
         <Failure error={read.error} retry={() => void read.refetch()} />
       </div>
     );
@@ -67,11 +67,14 @@ export function TeamRail({
     (_, at) => mates.slice(at * many, (at + 1) * many),
   );
   return (
-    <div className="stride-rail" aria-busy={read.isLoading || undefined}>
+    <div
+      className="stride-season__rail"
+      aria-busy={read.isLoading || undefined}
+    >
       {racks.map((rack, row) => (
         <ul
           key={rack[0]?.personId}
-          className="stride-rail__rack"
+          className="stride-season__rail-rack"
           style={{ "--n": many } as CSSProperties}
         >
           {rack.map((mate, column) => (

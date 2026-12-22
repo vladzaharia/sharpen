@@ -1,7 +1,4 @@
 @layer screens {
-  html:has(.stride-story) {
-    overflow: hidden;
-  }
   .stride-story {
     --column: min(100vw, calc((100dvh - 140px) * 9 / 16));
     position: fixed;
@@ -16,8 +13,8 @@
     margin: 0;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
     border: 0;
-    background: #000;
-    color: #fff;
+    background: var(--black);
+    color: var(--white);
     overflow: hidden;
     outline: none;
     overscroll-behavior: contain;
@@ -42,13 +39,13 @@
   .stride-story li {
     flex: 1;
     height: 8px;
-    transform: skewX(-20deg);
-    background: #39434a;
+    transform: skewX(calc(var(--cut) * 4));
+    background: var(--tile-line);
   }
   .stride-story li i {
     display: block;
     height: 100%;
-    background: #fff;
+    background: var(--white);
     transform-origin: 0 50%;
     scale: 0 1;
   }
@@ -80,7 +77,7 @@
     padding: 0;
     border: 0;
     background: none;
-    color: #fff;
+    color: var(--white);
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
@@ -109,7 +106,7 @@
       place-items: center;
       width: 72px;
       height: 72px;
-      background: #20272b;
+      background: var(--tile);
       clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
     }
     .stride-story__turn[aria-label="Next"] {
@@ -125,7 +122,7 @@
     }
     @media (hover: hover) {
       .stride-story__turn:not(:disabled):hover {
-        background: #39434a;
+        background: var(--tile-line);
       }
     }
   }

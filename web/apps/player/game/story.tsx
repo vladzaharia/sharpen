@@ -79,6 +79,12 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     if (!story.open) story.showModal();
     story.focus({ preventScroll: true });
     if (!unseen()) rise(story);
+    // The page behind stays where it is.
+    const root = document.documentElement;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = "";
+    };
   }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a turn sends a page off.

@@ -19,6 +19,7 @@ export function ShareSeason({
   line,
   games,
   goalie,
+  season,
   onClose,
 }: {
   person: PlayerMe & { personId: string };
@@ -26,6 +27,8 @@ export function ShareSeason({
   line: StatsLine;
   games: SeasonGame[];
   goalie: boolean;
+  /** The season's name, signed on its picture. */
+  season?: string;
   onClose: () => void;
 }) {
   const { guild } = useWorkspace();
@@ -66,7 +69,7 @@ export function ShareSeason({
           row?.myLine && score
             ? { mvp: best.mvp, line: row.myLine }
             : undefined,
-        season: { line, games: games.slice(-SHOWN), goalie },
+        season: { name: season, line, games: games.slice(-SHOWN), goalie },
       }}
     />
   );

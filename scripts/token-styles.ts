@@ -9,6 +9,7 @@ import {
   dark,
   durations,
   eases,
+  fixed,
   fonts,
   frame,
   iceRed,
@@ -273,6 +274,9 @@ export function tokenStyles() {
         ),
         "--scrim": scrim,
         "--ice-red": iceRed,
+        ...Object.fromEntries(
+          Object.entries(fixed).map(([name, color]) => [`--${name}`, color]),
+        ),
         "--shadow-overlay": shadows.overlay,
         "--shadow-sheet": shadows.sheet,
         "--heading": fonts.heading,

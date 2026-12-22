@@ -66,7 +66,7 @@ export function BestNight({
       </Group>
     );
   return (
-    <Group name="Best night" fact={when}>
+    <Group name="Best night" fact={when} className="stride-season__best-group">
       <Styles href={flow} />
       <GameDetailsLink
         className="stride-season__best"

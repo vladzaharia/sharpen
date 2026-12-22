@@ -90,13 +90,13 @@ function FailedStrip({ retry }: { retry: () => void }) {
 /** The same card without its numbers. */
 function WaitingCard({ look, busy }: { look: Look; busy: boolean }) {
   return (
-    <div className="stride-season-card" aria-busy={busy}>
-      <div className="stride-season-card__side" data-side>
+    <div className="stride-season__card" aria-busy={busy}>
+      <div className="stride-season__card-side" data-side>
         {busy && <span className="sr-only">Loading</span>}
         <Art person={{ name: "", numeral: "" }} colors={look.dark} />
         <Foot look={look}>
           <ScrubWaits sums />
-          <div className="stride-season-card__do">
+          <div className="stride-season__card-do">
             <ShareButton disabled />
             <TurnButton turn={() => {}} disabled />
           </div>
@@ -259,6 +259,7 @@ function Ready({
       )}
       {task === "share" && line && person.personId && (
         <ShareSeason
+          season={season.name}
           person={{ ...person, personId: person.personId }}
           team={team}
           line={line}
@@ -298,10 +299,10 @@ function MyCard({
   return (
     <div
       ref={card}
-      className="stride-season-card"
+      className="stride-season__card"
       data-turning={turning || undefined}
     >
-      <div className="stride-season-card__side" data-side hidden={back}>
+      <div className="stride-season__card-side" data-side hidden={back}>
         <Art
           figure={figureOf(line, goalie)}
           person={{ name: person.name ?? "", numeral }}
@@ -319,14 +320,14 @@ function MyCard({
           ) : (
             <ScrubWaits busy={waiting} />
           )}
-          <div className="stride-season-card__do">
+          <div className="stride-season__card-do">
             {share}
             {flip}
           </div>
         </Foot>
       </div>
       <div
-        className="stride-season-card__side"
+        className="stride-season__card-side"
         data-side
         data-back
         hidden={!back}
@@ -339,7 +340,7 @@ function MyCard({
         }
       >
         {back && <SeasonBack games={games} line={line} goalie={goalie} />}
-        <div className="stride-season-card__do">
+        <div className="stride-season__card-do">
           {share}
           {flip}
         </div>

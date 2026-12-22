@@ -1,3 +1,5 @@
+import { ICE } from "./ice.ts";
+
 /** How strongly the system speaks. A volume inside another may only be quieter. */
 export type Volume = "loud" | "working" | "calm";
 
@@ -136,6 +138,19 @@ export const colors = {
 export const scrim = "#000000b8";
 /** The red line on painted ice. It is neither a tone nor a team's color, so no theme reaches it. */
 export const iceRed = "#e2384a";
+/** The same on every ground: no theme reaches them. */
+export const fixed = {
+  black: "#000000",
+  white: "#ffffff",
+  tile: "#20272b",
+  "tile-hover": "#2f363c",
+  "tile-line": "#39434a",
+  "rink-board": "#f3f7f8",
+  "rink-ink": ICE.ink,
+  "rink-blue": ICE.blue,
+  "rink-red": ICE.red,
+  "rink-lead": "#7fd6f7",
+};
 export const fonts = {
   heading: "Archivo, system-ui, sans-serif",
   body: "Inter, system-ui, sans-serif",

@@ -174,7 +174,7 @@ export function PickTask({
           )
         )}
         {several && (
-          <fieldset className="stride-closet" aria-label="Team">
+          <fieldset className="stride-season__closet" aria-label="Team">
             <button
               type="button"
               aria-pressed={!team}

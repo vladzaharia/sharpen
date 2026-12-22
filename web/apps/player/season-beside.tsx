@@ -72,6 +72,7 @@ export function NextRow({
     <Group name={name}>
       <RowList label={name} cells={{ lead: true, fact: true }}>
         <ListRow
+          className="stride-season__game"
           lead={crestOf(game)}
           open={
             <GameDetailsLink origin="profile" gameId={game.id}>
@@ -167,6 +168,7 @@ function Teams({ person }: { person: PlayerMe }) {
           return (
             <ListRow
               key={team.id}
+              className="stride-season__team"
               lead={<Crest team={clubCrest(team)} size={32} decorative />}
               open={
                 person.teams.some(({ id }) => id === team.id) ? (
