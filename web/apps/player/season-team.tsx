@@ -15,6 +15,18 @@ export type Mate = {
   mine: boolean;
 };
 
+/** By number, those without one last. 0 and 00 are numbers. */
+export function bySweater(
+  a: { numeral: string; name: string },
+  b: { numeral: string; name: string },
+) {
+  const at = ({ numeral }: { numeral: string }) => {
+    const number = Number.parseInt(numeral, 10);
+    return Number.isNaN(number) ? 1000 : number;
+  };
+  return at(a) - at(b) || a.name.localeCompare(b.name);
+}
+
 /** Everyone who played for the team this season, by number. */
 export function useMates(team: string | undefined) {
   const { guild } = useWorkspace();
@@ -35,12 +47,7 @@ export function useMates(team: string | undefined) {
   return {
     read,
     season: read.data?.seasons?.[0]?.name,
-    mates: [...mates.values()].sort(
-      (a, b) =>
-        (Number.parseInt(a.numeral, 10) || 1000) -
-          (Number.parseInt(b.numeral, 10) || 1000) ||
-        a.name.localeCompare(b.name),
-    ),
+    mates: [...mates.values()].sort(bySweater),
   };
 }
 export type Mates = ReturnType<typeof useMates>;

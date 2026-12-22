@@ -328,7 +328,7 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     );
   }
 
-  componentDidUpdate(_: StackProps, __: Scene<Job>, before: Before | null) {
+  componentDidUpdate(_: StackProps, was: Scene<Job>, before: Before | null) {
     const root = this.root.current;
     if (!before || !root) return;
     const { jobs, open, gone, turn } = this.state;
@@ -346,8 +346,13 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     }
     const line = gone.find(({ how }) => how === "line");
     this.fit();
-    // The top of what has opened is where the eye goes.
-    if (open !== null && root.getBoundingClientRect().top < 0)
+    // The top of what has opened is where the eye goes. News about what is
+    // already open leaves the reader where they are.
+    if (
+      open !== null &&
+      open !== was.open &&
+      root.getBoundingClientRect().top < 0
+    )
       root.scrollIntoView({ block: "start", behavior: "instant" });
     const moved = this.keepFocus(root, before);
     if (gone.length) this.echo.changed(performance.now(), moved);

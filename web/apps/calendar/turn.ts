@@ -6,6 +6,7 @@ import {
   useRef,
 } from "react";
 import { drag, move } from "../../../packages/ui/src";
+import { leftFrom } from "./return";
 
 const blocks = (root: Element | null) =>
   [...(root?.querySelectorAll<HTMLElement>(".ui-stack__block") ?? [])].filter(
@@ -64,7 +65,13 @@ export function useInSight(
   root: RefObject<HTMLElement | null>,
   open: string | null,
 ) {
+  // A reader who comes back is put where they were, not at the plan's head.
+  const returned = useRef(leftFrom());
   useEffect(() => {
+    if (open && open === returned.current) {
+      returned.current = undefined;
+      return;
+    }
     const block = open && root.current?.querySelector('[data-form="open"]');
     if (!block) return;
     if (block.getBoundingClientRect().top > window.innerHeight * 0.3)

@@ -159,6 +159,7 @@ export function useEventForm({
     if (draft?.gameId && draft.gameId === source?.id) return source;
     return event ? (event.game ?? null) : (source ?? null);
   });
+  const [first] = useState({ fields, selected });
   const [notice, setNotice] = useState(initialNotice);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{
@@ -248,6 +249,11 @@ export function useEventForm({
 
   return {
     base,
+    /** Anything on the sheet differs from how it opened. A draft brought back already does. */
+    dirty:
+      !!draft ||
+      selected?.id !== first.selected?.id ||
+      JSON.stringify(fields) !== JSON.stringify(first.fields),
     fields,
     set,
     on,

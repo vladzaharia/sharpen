@@ -3,16 +3,16 @@ import { GameDetailsLink } from "../game-link";
 import { dayWord } from "../next/words";
 import { dayNumber, opponentTeam, useTabletUp, weekday } from "../shared";
 import { entryName, useSkates } from "./context";
-import { cycleOf, keyLap, laps } from "./cycle";
+import { keyLap, laps, usedOf } from "./cycle";
 import { EntryMark } from "./marks";
 
 /** The life of a cut: one slat a skate, with what was skated on it. */
 export function Laps() {
-  const { log, pairId, games, booked, now, zone, open } = useSkates();
+  const { data, log, pairId, games, booked, now, zone, open } = useSkates();
   const size = useTabletUp() ? 40 : 30;
   const pair = log.log?.pairs.find(({ id }) => id === pairId);
   if (!log.log || !pair) return null;
-  const { skates } = cycleOf(log.log, pair.id);
+  const skates = usedOf(log.log, pair.id, data);
   const coming = [...games.values()]
     .filter((game) => game.startsAt > now && game.mine?.status !== "out")
     .sort((a, b) => a.startsAt - b.startsAt)

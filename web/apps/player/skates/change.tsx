@@ -15,9 +15,11 @@ import { useReserve } from "./use-reserve";
 export function ChangeDeck({
   sessionId,
   slot,
+  from,
 }: {
   sessionId: string;
   slot: SharpeningReservation | null;
+  from?: "reserve";
 }) {
   const skates = useSkates();
   const { data, zone, available, onSkates, told, want, setWant, go } = skates;
@@ -109,7 +111,7 @@ export function ChangeDeck({
         <Action
           sign={<Undo2 aria-hidden />}
           disabled={busy}
-          onClick={() => go({ is: "home" })}
+          onClick={() => go(from ? { is: from, sessionId } : { is: "home" })}
         >
           Go back
         </Action>
