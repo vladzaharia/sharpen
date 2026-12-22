@@ -422,6 +422,7 @@ export const ACTION_EMOJI: Record<string, ActionEmoji> = {
   "hollows:withdraw": "cancel",
   "sharpen:confirm-hollow": "reserved",
   "sharpen:finish-confirm": "complete",
+  "sharpen:undo": () => undefined,
   "hollows:usage": "blade",
   "hollows:replace": "cycles",
   "hollows:replace-confirm": "cycles",

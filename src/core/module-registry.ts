@@ -412,6 +412,7 @@ const WRITES: Record<string, Owner> = {
     "equipment-pool",
     "profile-sharpen",
     "profile-complete",
+    "profile-undo",
     "profile-hollows",
     "label-create",
     "label-assign",

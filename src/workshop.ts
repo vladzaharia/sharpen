@@ -353,6 +353,12 @@ import {
   queueEquipmentChange,
 } from "./sharpening/equipment-outbox";
 import { sharpeningModule, sharpeningOn } from "./sharpening/module";
+import {
+  SETTLED_NOTICE_DELAY_MS,
+  settledNoticeId,
+  UNDO_MS,
+  withdrawSettledNotices,
+} from "./sharpening/settled-notices";
 import { ringCycles } from "./sharpening/work";
 import { signInJersey } from "./sign-in-jersey";
 import { forgetDepartedGoing, icePick as pickIce } from "./stick-puck/going";
@@ -4198,6 +4204,7 @@ export class Workshop extends DurableObject<Env> {
           )) ||
         String(payload.action).startsWith("label-") ||
         payload.action === "profile-sharpen" ||
+        payload.action === "profile-undo" ||
         payload.action === "sync-members"
       )
         this.operator(actor);
@@ -4213,6 +4220,7 @@ export class Workshop extends DurableObject<Env> {
           saved: boolean;
           batchId?: string;
           teamId?: string;
+          completedAt?: number;
         };
       this.writeRefusal(payload.action);
       if (
@@ -4237,6 +4245,8 @@ export class Workshop extends DurableObject<Env> {
         teamId?: string;
         applied?: number;
         setId?: string;
+        /** When the pair was settled: what an undo of it names. */
+        completedAt?: number;
       } = {};
       if (payload.action === "profile-save")
         this.profiles.register(id, payload);
@@ -4353,6 +4363,14 @@ export class Workshop extends DurableObject<Env> {
           completedAt: null,
           error: null,
         });
+      else if (payload.action === "profile-undo")
+        this.withEquipmentReply(key, () =>
+          this.undoSettled(
+            String(payload.sessionId),
+            id,
+            Number(payload.completedAt),
+          ),
+        );
       else if (
         payload.action === "profile-sharpen" ||
         payload.action === "profile-complete"
@@ -4405,16 +4423,17 @@ export class Workshop extends DurableObject<Env> {
             );
             if (payload.confirmProfileHollows === true)
               this.confirmScanHollows(actor, id, payload);
-            this.complete(
+            const completedAt = this.complete(
               config,
               booking.slot,
               actor.id,
               cycles,
               String(payload.hollow),
               payload.pairs === 0 ? 0 : 1,
-              "",
+              payload.note,
               payload.hollowChangeConfirmed === true,
             );
+            extra = { completedAt };
           } else {
             this.recordProfileSharpening(actor, id, payload, cycles);
           }
@@ -4612,24 +4631,49 @@ export class Workshop extends DurableObject<Env> {
 
   private reopenForCorrection(
     config: SessionConfig,
-    booking: {
-      slot: number;
-      user_id?: string;
-      completed_at?: number | null;
-      outcome?: string | null;
-      actual_hollow_id?: string | null;
-      prior_hollow?: string | null;
-      prior_known?: number;
-    },
+    booking: Reservation,
     correct: boolean,
     pairs: number,
   ) {
     if (!booking.completed_at) return;
-    const wasSharpened = booking.outcome === "sharpened";
-    if (!correct || wasSharpened === pairs > 0)
+    if (!correct || (booking.outcome === "sharpened") === pairs > 0)
       throw new InputError("This reservation is already recorded.");
-    const userId = String(booking.user_id);
-    if (wasSharpened) {
+    this.reopen(config, booking, booking.confirmation_note ?? "");
+    withdrawSettledNotices(this.ctx.storage, config.id, booking.user_id);
+  }
+  /** Puts a settled pair back to waiting at the time it was settled; the player's outcome DM goes with it. */
+  private undoSettled(sessionId: string, userId: string, completedAt: number) {
+    const config = this.config(sessionId);
+    const booking =
+      config && this.bookings(sessionId).find((r) => r.user_id === userId);
+    if (!booking) throw new InputError("This pair is no longer on the list.");
+    if (config.cancelled) throw new InputError("This session was cancelled.");
+    if (!booking.completed_at)
+      throw new InputError("This pair is already waiting.");
+    if (booking.completed_at !== completedAt)
+      throw new InputError("This pair changed. Reopen it.");
+    if (Date.now() - completedAt > UNDO_MS)
+      throw new InputError(
+        `This was recorded more than ${UNDO_MS / 60_000} minutes ago. Undo is closed.`,
+      );
+    this.reopen(config, booking, "");
+    withdrawSettledNotices(
+      this.ctx.storage,
+      sessionId,
+      userId,
+      richMessage(
+        "Your skates are not done yet",
+        [
+          `${this.escape(config.description)} · Starts <t:${config.startsAt}:f>`,
+          "They are waiting to be sharpened.",
+        ],
+        this.sessionLink(config),
+      ),
+    );
+  }
+  private reopen(config: SessionConfig, booking: Reservation, note: string) {
+    const userId = booking.user_id;
+    if (booking.outcome === "sharpened") {
       this.reverseUsage(config.id, userId);
       if (booking.prior_known && booking.actual_hollow_id)
         for (const session of this.profiles.restoreCut(
@@ -4645,7 +4689,8 @@ export class Workshop extends DurableObject<Env> {
       userId,
     );
     this.ctx.storage.sql.exec(
-      "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = '', outcome = NULL, prior_hollow = NULL, prior_known = 0 WHERE session_id = ? AND slot = ?",
+      "UPDATE reservations SET completed_at = NULL, actual_hollow_id = NULL, actual_pairs = NULL, actual_cycles_per_blade = NULL, confirmed_by = NULL, confirmation_note = ?, outcome = NULL, prior_hollow = NULL, prior_known = 0 WHERE session_id = ? AND slot = ?",
+      note,
       config.id,
       booking.slot,
     );
@@ -5386,9 +5431,9 @@ export class Workshop extends DurableObject<Env> {
     id: string,
     userId: string,
     message: Message,
-    module = "sharpening",
+    at?: number,
   ): void {
-    enqueueNotice(this.ctx.storage, { id, userId, message, module });
+    enqueueNotice(this.ctx.storage, { id, userId, message, at });
   }
   private noticeLink(
     label: string,
@@ -5544,9 +5589,10 @@ export class Workshop extends DurableObject<Env> {
               .toArray()[0]?.message ?? notice.message;
         }
         // A notice that edits a sent DM goes to that message, never as a new one.
-        const target = notice.team
-          ? notice.module.noticeEdit?.({ storage: this.ctx.storage }, notice.id)
-          : undefined;
+        const target = notice.module.noticeEdit?.(
+          { storage: this.ctx.storage },
+          notice.id,
+        );
         if (target === "drop") {
           drop();
           continue;
@@ -5649,7 +5695,7 @@ export class Workshop extends DurableObject<Env> {
         );
         drop();
         done();
-        if (notice.team && sent?.id && channelId)
+        if (sent?.id && channelId)
           notice.module.noticeSent?.(
             { storage: this.ctx.storage },
             notice.id,
@@ -5678,7 +5724,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           error instanceof DiscordError &&
           error.status === 403 &&
-          !/:gdedit:/.test(notice.id)
+          !/:gdedit:|^undone:/.test(notice.id)
         )
           sql.exec(
             "INSERT INTO dm_channels (user_id, blocked_at, checked_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET blocked_at = excluded.blocked_at, checked_at = excluded.checked_at",
@@ -6287,6 +6333,20 @@ export class Workshop extends DurableObject<Env> {
         true,
       );
       return this.queue(i, this.completionResult(config, pending.slot));
+    }
+    const undo =
+      /^sharpen:undo:([a-zA-Z0-9-]{1,40}):(\d{17,20}):(\d{13})$/.exec(custom);
+    if (i.type === 3 && undo) {
+      this.operator(actor);
+      const config = this.config(undo[1] ?? "");
+      if (
+        !config ||
+        config.guildId !== i.guild_id ||
+        config.channelId !== i.channel_id
+      )
+        throw new InputError("This session is no longer available.");
+      this.undoSettled(config.id, undo[2] ?? "", Number(undo[3]));
+      return this.respond(i, this.jobCard(config, actor));
     }
     const pendingAction =
       /^sharpen:(confirm-hollow|revise-hollow):(\d{17,20})$/.exec(custom);
@@ -7072,13 +7132,7 @@ export class Workshop extends DurableObject<Env> {
       return this.respond(i, this.cancel(config, actor.id));
     this.manager(actor, config);
     if (i.type === 3 && action === "manage")
-      return privateMessage(
-        managementMessage(
-          config,
-          this.bookings(config.id),
-          isOperator(actor, this.settings(), this.sharpeningOn()),
-        ),
-      );
+      return privateMessage(this.jobCard(config, actor));
     if (i.type === 3 && action === "complete") {
       this.operator(actor);
       const slot = Number(i.data?.values?.[0]);
@@ -7810,6 +7864,13 @@ export class Workshop extends DurableObject<Env> {
       ],
     );
   }
+  private jobCard(config: SessionConfig, actor: Actor): Message {
+    return managementMessage(
+      config,
+      this.bookings(config.id),
+      isOperator(actor, this.settings(), this.sharpeningOn()),
+    );
+  }
   private completionResult(config: SessionConfig, slot: number): Message {
     const booking = this.bookings(config.id).find((r) => r.slot === slot);
     const skipped = booking?.outcome === "not-sharpened";
@@ -7842,6 +7903,16 @@ export class Workshop extends DurableObject<Env> {
               label: "View ring",
               custom_id: `hollows:ring:${actual}`,
             },
+            ...(booking?.completed_at
+              ? [
+                  {
+                    type: 2 as const,
+                    style: 2 as const,
+                    label: "Undo",
+                    custom_id: `sharpen:undo:${config.id}:${booking.user_id}:${booking.completed_at}`,
+                  },
+                ]
+              : []),
           ],
         },
       ],
@@ -7855,9 +7926,9 @@ export class Workshop extends DurableObject<Env> {
     cyclesPerBlade = this.settings().cyclesPerBlade,
     actualHollow?: string,
     reportedPairs = 1,
-    note = "",
+    note?: unknown,
     hollowChangeConfirmed = false,
-  ): void {
+  ): number {
     if (config.cancelled || !Number.isInteger(slot))
       throw new InputError("Choose an active reservation.");
     const booking = this.bookings(config.id).find((r) => r.slot === slot);
@@ -7874,8 +7945,7 @@ export class Workshop extends DurableObject<Env> {
       throw new InputError("Choose sharpened or not sharpened.");
     // Previously issued forms and pending confirmations can report multiple pairs.
     const pairs = reportedPairs === 0 ? 0 : 1;
-    if (typeof note !== "string" || note.length > 200)
-      throw new InputError("Keep the confirmation note under 200 characters.");
+    const saved = this.shiftNote(note) ?? booking.confirmation_note ?? "";
     if (
       pairs &&
       (!HOLLOW_CATALOG.some((entry) => entry.id === hollow) ||
@@ -7896,14 +7966,15 @@ export class Workshop extends DurableObject<Env> {
         hollowChangeConfirmed,
       );
     }
+    const completedAt = Date.now();
     this.ctx.storage.sql.exec(
       "UPDATE reservations SET completed_at = ?, actual_hollow_id = ?, actual_pairs = ?, actual_cycles_per_blade = ?, confirmed_by = ?, confirmation_note = ?, outcome = ?, prior_hollow = ?, prior_known = ? WHERE session_id = ? AND slot = ?",
-      Date.now(),
+      completedAt,
       pairs ? hollow : null,
       pairs,
       pairs ? cyclesPerBlade : 0,
       actorId,
-      note.trim(),
+      saved,
       pairs ? "sharpened" : "not-sharpened",
       pairs ? this.profiles.read(booking.user_id).current_hollow : null,
       pairs ? 1 : 0,
@@ -7927,7 +7998,7 @@ export class Workshop extends DurableObject<Env> {
     if (pairs) this.recordCut(booking.user_id, hollow);
     this.dirty(config.id);
     this.notify(
-      `done:${config.id}:${booking.user_id}`,
+      settledNoticeId(config.id, booking.user_id, completedAt),
       booking.user_id,
       richMessage(
         pairs
@@ -7937,16 +8008,28 @@ export class Workshop extends DurableObject<Env> {
           `${this.escape(config.description)} · Held <t:${config.startsAt}:f>`,
           ...(pairs ? [`Hollow · ${hollowWords(hollow)}`] : []),
         ],
-        this.noticeLink(
-          "Open session",
-          this.postUrl(config) ??
-            `https://discord.com/channels/${config.guildId}/${config.channelId}`,
-          "calendar",
-        ),
+        this.sessionLink(config),
         pairs
           ? [{ url: hollowImage(hollow), description: hollowLabel(hollow) }]
           : [],
       ),
+      completedAt + SETTLED_NOTICE_DELAY_MS,
+    );
+    return completedAt;
+  }
+  /** What a sharpener wrote for the next one; undefined when the request carries no note. */
+  private shiftNote(note: unknown): string | undefined {
+    if (note === undefined) return undefined;
+    if (typeof note !== "string" || note.length > 200)
+      throw new InputError("Keep the note under 200 characters.");
+    return note.trim();
+  }
+  private sessionLink(config: SessionConfig): MessageRows {
+    return this.noticeLink(
+      "Open session",
+      this.postUrl(config) ??
+        `https://discord.com/channels/${config.guildId}/${config.channelId}`,
+      "calendar",
     );
   }
   private hollowChange(
@@ -9961,7 +10044,7 @@ export class Workshop extends DurableObject<Env> {
             ? undefined
             : String(payload.actualHollow),
           Number(payload.pairs ?? 1),
-          String(payload.note ?? ""),
+          payload.note,
           payload.hollowChangeConfirmed === true,
         );
       else if (payload.scope === "following" && config.seriesId) {

@@ -373,6 +373,15 @@ export const CORE_MIGRATIONS: Migration[] = [
     name: "core-0012-team-jerseys",
     run: (sql) => addColumns(sql, "teams", [["jerseys", "TEXT"]]),
   },
+  {
+    // The outcome DMs that left (or are leaving), so an undo can rewrite them.
+    name: "core-0013-undo-settled",
+    run(sql) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS settled_notices (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL, sending_at INTEGER NOT NULL, channel_id TEXT, message_id TEXT, undone TEXT)",
+      );
+    },
+  },
 ];
 
 /**
