@@ -5,6 +5,7 @@ import { deviceAppAt } from "../mobile/model";
 import { isSnowflake } from "../protocol";
 import { reviewRequest } from "../review/access";
 import { REVIEW_USER, reviewActor } from "../review/club";
+import { cookieCopies, inexactNames, onlyCookie } from "./cookies";
 import { accounts } from "./index";
 import { type Audience, lifetimeOf, type SignInMethodUsed } from "./lifetimes";
 
@@ -164,26 +165,59 @@ const LINK_PATHS =
 const bearerOf = (request: Request) =>
   request.headers.get("Authorization")?.match(/^Bearer (\S+)$/)?.[1];
 
-/** How many times the request names the session cookie. */
-const namedCount = (request: Request) =>
-  (request.headers.get("Cookie") ?? "")
-    .split(";")
-    .filter((c) => c.trim().startsWith(`${SESSION_TOKEN_COOKIE}=`)).length;
+/** How many times the request names the session cookie. An inexact spelling counts as a second name. */
+const namedCount = (request: Request) => {
+  const { values, exact } = cookieCopies(
+    request.headers.get("Cookie"),
+    SESSION_TOKEN_COOKIE,
+  );
+  return exact ? values.length : Math.max(values.length, 2);
+};
 
-/** The one channel a request may present a session through: its bearer, or else its session cookie named exactly once. */
-function channelHeaders(request: Request): Headers | null {
+/** The one channel a request may present a session through: its bearer, or else its session cookie named exactly once. The library is given nothing else. */
+export function channelHeaders(request: Request): Headers | null {
   const bearer = bearerOf(request);
   if (bearer) return new Headers({ Authorization: `Bearer ${bearer}` });
-  const cookie = request.headers.get("Cookie");
-  // A copy planted with a narrower Path must not win, so a doubled name is no session.
-  return cookie && namedCount(request) === 1
-    ? new Headers({ Cookie: cookie })
-    : null;
+  // A doubled name is no session, whichever copy comes first.
+  const value = onlyCookie(request.headers.get("Cookie"), SESSION_TOKEN_COOKIE);
+  return value === undefined
+    ? null
+    : new Headers({ Cookie: `${SESSION_TOKEN_COOKIE}=${value}` });
 }
 
 /** Whether a browser request names the session cookie more than once. */
 export const isDoubled = (request: Request) =>
   !bearerOf(request) && namedCount(request) > 1;
+
+/** The same request holding only the given session, for a session the browser does not keep in its shared cookies. */
+export function requestWith(request: Request, signed: string): Request {
+  const headers = new Headers(request.headers);
+  headers.delete("Authorization");
+  headers.set("Cookie", `${SESSION_TOKEN_COOKIE}=${signed}`);
+  return new Request(request.url, { method: request.method, headers });
+}
+
+/** Takes the session and cache cookies out of a response, so whatever the browser holds stays, and returns the session it would have set. */
+export function takeSessionCookies(headers: Headers): string | undefined {
+  const all = headers.getSetCookie();
+  const named = (value: string, name: string) => value.startsWith(`${name}=`);
+  headers.delete("Set-Cookie");
+  for (const value of all)
+    if (
+      !named(value, SESSION_TOKEN_COOKIE) &&
+      !named(value, SESSION_DATA_COOKIE)
+    )
+      headers.append("Set-Cookie", value);
+  return all
+    .filter((value) => named(value, SESSION_TOKEN_COOKIE))
+    .map((value) =>
+      value
+        .slice(SESSION_TOKEN_COOKIE.length + 1)
+        .split(";")[0]
+        ?.trim(),
+    )
+    .find(Boolean);
+}
 
 /** Clears the session and cache cookies on both scopes, so the next sign-in starts clean. */
 const doubledClears = (url: string) =>
@@ -316,6 +350,11 @@ export function renewedCookies(request: Request, headers: Headers): void {
   for (const value of renewals.get(request) ?? [])
     if (!own.has(scope(value))) headers.append("Set-Cookie", value);
   renewals.delete(request);
+  for (const value of clearCookies(
+    request.url,
+    inexactNames(request.headers.get("Cookie")),
+  ))
+    headers.append("Set-Cookie", value);
 }
 
 export async function issueSession(
@@ -356,11 +395,13 @@ export async function issueSession(
 function presented(request: Request): Headers[] {
   const bearer = bearerOf(request);
   if (bearer) return [new Headers({ Authorization: `Bearer ${bearer}` })];
-  const named = (request.headers.get("Cookie") ?? "")
-    .split(";")
-    .map((c) => c.trim())
-    .filter((c) => c.startsWith(`${SESSION_TOKEN_COOKIE}=`));
-  return [...new Set(named)].map((cookie) => new Headers({ Cookie: cookie }));
+  const { values } = cookieCopies(
+    request.headers.get("Cookie"),
+    SESSION_TOKEN_COOKIE,
+  );
+  return [...new Set(values)].map(
+    (value) => new Headers({ Cookie: `${SESSION_TOKEN_COOKIE}=${value}` }),
+  );
 }
 
 /** Deletes every session the request presents whose signature verifies, and returns the Set-Cookie values that clear the session and cache cookies. */

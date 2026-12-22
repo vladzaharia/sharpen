@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { accountsContext } from "../src/accounts";
+import { signOutEverywhere } from "../src/accounts/events";
 import { LINK_COOKIE } from "../src/accounts/link";
 import { hashPassword } from "../src/accounts/password";
 import {
@@ -423,6 +424,50 @@ describe("sign-in from the installed apps", () => {
     expect((await exchange(fields)).status).toBe(400);
   });
 
+  it("an app sign-in leaves the browser's own website session as it was", async () => {
+    const website = await signedIn({
+      id: "100000000000000077",
+      name: "Other",
+    });
+    const sheet = await startSheet(
+      "stride",
+      { via: "/auth/discord" },
+      website.cookie,
+    );
+    const { finish, cookie } = await discordInSheet(sheet, { id: userId });
+    expect(params(finish).get("code")).toBeTruthy();
+    expect(cookie).toContain(website.cookie);
+    expect(cookie.match(/__Secure-sharpen\.session_token=/g)).toHaveLength(1);
+    const still = await loginSession(
+      new Request(origin + HANDOFF_PATH, { headers: { Cookie: cookie } }),
+      bindings,
+    );
+    expect(still?.accountId).toBe(website.accountId);
+    // Only the website's session is left; the sheet's own ended with it.
+    expect(await count("session")).toBe(1);
+  });
+
+  it("a sheet nobody is waiting for signs nobody in and keeps no session", async () => {
+    const sheet = await startSheet("stride", { via: "/auth/discord" });
+    const start = await visit(sheet.result.headers.get("Location") ?? "", {
+      headers: { Cookie: sheetJar(sheet) },
+    });
+    fakeDiscord(outbound, { id: userId, username: "Test skater" });
+    const callback = await visit(
+      `/auth/callback/discord?code=c&state=${params(start).get("state")}`,
+      {
+        headers: {
+          Cookie: jar(sheetJar(sheet), start)
+            .split("; ")
+            .filter((c) => !c.startsWith("__Host-sharpen_native="))
+            .join("; "),
+        },
+      },
+    );
+    expect(part(callback, SESSION_COOKIE)).toBe("");
+    expect(await count("session")).toBe(0);
+  });
+
   it("a new web sign-in stays in the browser after the player closes a system sheet", async () => {
     const sheet = await startSheet("stride");
     const first = await visit(sheet.result.headers.get("Location") ?? "", {
@@ -513,7 +558,7 @@ describe("sign-in from the installed apps", () => {
   });
 
   it("a later browser login is never used in place of the one that answered Discord", async () => {
-    const { held, callback } = await atCallback();
+    const { sheet, held, callback } = await atCallback();
     const other = await signedIn({ id: "100000000000000077" });
     const replaced = held
       .split("; ")
@@ -523,8 +568,31 @@ describe("sign-in from the installed apps", () => {
     const result = await visit(callback.headers.get("Location") ?? "", {
       headers: { Cookie: replaced, ...NAVIGATION },
     });
-    expect(sealedCode(result)).toBe(false);
+    const exchanged = await exchange({
+      app: "stride",
+      state: sheet.state,
+      code: params(result).get("code") ?? "",
+      code_verifier: sheet.code_verifier,
+    });
+    expect((await readSessionFrom(exchanged))?.id).toBe(userId);
     expect(await count("session WHERE userId = ?", other.accountId)).toBe(1);
+  });
+
+  it("signing out everywhere ends an approval issued before it, with no session live", async () => {
+    const { fields } = await approve();
+    const account = (await personId(userId)) as string;
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+    vi.setSystemTime(Date.now() + 1000);
+    await signOutEverywhere(
+      bindings,
+      { accountId: account },
+      { accountId: account, guildId: null },
+    );
+    expect((await exchange(fields)).status).toBe(400);
+    expect(await count("session WHERE userId = ?", account)).toBe(0);
+    vi.setSystemTime(Date.now() + 1000);
+    const again = await approve();
+    expect((await exchange(again.fields)).status).toBe(303);
   });
 
   it("an approval older than a sign out everywhere is refused", async () => {
@@ -1010,7 +1078,8 @@ describe("sign-in from the installed apps", () => {
     });
     expect(finish.status).toBe(400);
     expect(finish.headers.get("Location")).toBeNull();
-    expect(finish.headers.has("Set-Cookie")).toBe(true);
+    // The browser was never given the sheet's session.
+    expect(jar(held, callback, finish)).not.toContain(SESSION_COOKIE);
     expect(await finish.text()).not.toMatch(/native\/callback/);
   });
 

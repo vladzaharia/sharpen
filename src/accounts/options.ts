@@ -266,6 +266,7 @@ export function accountsOptions(env: Env, origin: string) {
           defaultValue: "person",
         },
         disabledAt: { type: "date", required: false, input: false },
+        signedOutAt: { type: "date", required: false, input: false },
       },
     },
     session: {

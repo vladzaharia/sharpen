@@ -18,6 +18,7 @@ import {
   hasPostPermissions,
   healthReads,
   knownSlotHealth,
+  memberMayPost,
   slotHealth,
   validateSlotChannel,
 } from "./channel-permissions";
@@ -26,6 +27,7 @@ import {
   CA_ONLY,
   CAL_LINK_REFUSED,
   CAL_ZONE_REFUSED,
+  CHANNEL_MEMBER_REFUSED,
   confirmPasses,
   counted,
   cycles as cyclesCount,
@@ -511,7 +513,12 @@ import {
   sourceOff,
 } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
-import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
+import {
+  dropLinkBody,
+  resetLinkRead,
+  setTeamSource,
+  settleFeed,
+} from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
 import {
@@ -2053,6 +2060,7 @@ export class Workshop extends DurableObject<Env> {
                 teamId,
               )
               .toArray()[0]?.source;
+            dropLinkBody(core, teamId, source.id);
             sql.exec(
               "UPDATE team_league_sources SET link_json = NULL, secret = NULL, secret_iv = NULL WHERE team_id = ?",
               teamId,
@@ -2109,6 +2117,7 @@ export class Workshop extends DurableObject<Env> {
             if (key !== `link-sets:${day}`) kv.delete(key);
           kv.put(`link-sets:${day}`, used + 1);
           setTeamSource(core, teamId, source.id, actor.id, now);
+          if (!same) dropLinkBody(core, teamId, source.id);
           sql.exec(
             "UPDATE team_league_sources SET link_json = ?, secret = ?, secret_iv = ? WHERE team_id = ?",
             JSON.stringify({
@@ -5610,6 +5619,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           notice.team &&
           (notice.id.startsWith("sub:") ||
+            notice.id.startsWith("ca:") ||
             notice.id.includes(":nudge:") ||
             notice.id.includes(":gameday:"))
         ) {
@@ -6053,6 +6063,7 @@ export class Workshop extends DurableObject<Env> {
       ],
     ];
     let fits = true;
+    let open = true;
     for (const [slot, id] of checks) {
       let channel: { guild_id?: string; type: number } | null = null;
       try {
@@ -6072,10 +6083,20 @@ export class Workshop extends DurableObject<Env> {
       }
       // The same rule as every slot save (`validateSlotChannel`): a post channel in this server.
       fits &&= channelFits(channel, interaction.guild_id ?? "", slot);
+      open &&=
+        !fits ||
+        (await this.mayChoose(
+          actor,
+          interaction.guild_id ?? "",
+          slot,
+          id,
+          channel,
+        ));
     }
     let message: Message | undefined;
     try {
       if (!fits) throw new InputError(SLOT_CHANNEL_REFUSED);
+      if (!open) throw new InputError(CHANNEL_MEMBER_REFUSED);
       message = this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec("DELETE FROM replies WHERE id=?", reply.id);
         recordVerified(
@@ -6821,6 +6842,15 @@ export class Workshop extends DurableObject<Env> {
       );
       if (!isSnowflake(config.channelId))
         throw new InputError("Choose a Discord channel.");
+      // Posting where the command ran needs no Discord check: the interaction says what the person may do there.
+      if (
+        config.channelId === i.channel_id &&
+        config.channelId !==
+          channelOf(resolveChannel(this.slotCore(), "sharpening.sessions")) &&
+        !computeAccess(actor, settings, this.sharpeningOn()).manager &&
+        !hasPostPermissions(BigInt(i.member?.permissions ?? "0"))
+      )
+        throw new InputError(CHANNEL_MEMBER_REFUSED);
       const days = options.get("post_days_before");
       if (days !== undefined) leadDays(days);
       config.publishAt =
@@ -8453,6 +8483,26 @@ export class Workshop extends DurableObject<Env> {
   async sessionServers(key: string, scope: string) {
     return new SignIns(this.ctx.storage.sql).servers(key, scope);
   }
+  // Lookup budget instance only: see lookupBudget.
+  claimListing(person: string) {
+    return new SignIns(this.ctx.storage.sql).claimListing(person);
+  }
+  takeLookup(person: string, guild: string | null, units: number) {
+    return new SignIns(this.ctx.storage.sql).takeLookup(person, guild, units);
+  }
+  settleLookup(
+    person: string,
+    guild: string,
+    outcome: "member" | "refused" | "unknown",
+  ) {
+    new SignIns(this.ctx.storage.sql).settleLookup(person, guild, outcome);
+  }
+  lookupAbsent(person: string, guilds: string[]) {
+    return new SignIns(this.ctx.storage.sql).absent(person, guilds);
+  }
+  rememberAbsent(person: string, guilds: string[]) {
+    new SignIns(this.ctx.storage.sql).rememberAbsent(person, guilds);
+  }
   async rememberSessionServers(
     key: string,
     scope: string,
@@ -9570,6 +9620,7 @@ export class Workshop extends DurableObject<Env> {
       ))
     )
       throw new InputError(SLOT_CHANNEL_REFUSED);
+    if (!replay) await this.assertMemberChannel(actor, guildId, payload);
     if (!replay && payload.action === "session-edit" && payload.channelId) {
       const current = this.config(String(payload.sessionId));
       if (current && payload.channelId !== current.channelId)
@@ -9639,6 +9690,55 @@ export class Workshop extends DurableObject<Env> {
     if ("error" in saved && saved.error)
       throw new InputError(String(saved.error), "generation");
     return saved;
+  }
+  /** Whether this person may choose this channel: managers any, others the usual one or one they can post in. */
+  private async mayChoose(
+    actor: Actor,
+    guildId: string,
+    slotId: SlotId,
+    channelId: string,
+    known?: Parameters<typeof memberMayPost>[4],
+  ) {
+    return (
+      computeAccess(actor, this.settings(), this.sharpeningOn()).manager ||
+      channelId === channelOf(resolveChannel(this.slotCore(), slotId)) ||
+      (await memberMayPost(
+        this.env.DISCORD_BOT_TOKEN,
+        guildId,
+        actor,
+        channelId,
+        known,
+      ))
+    );
+  }
+  /** A channel a web write names; a session's own channel stays open to whoever may change it. */
+  private async assertMemberChannel(
+    actor: Actor,
+    guildId: string,
+    payload: Record<string, unknown>,
+  ) {
+    const { action, channelId } = payload;
+    if (
+      !channelId ||
+      !["schedule", "panel", "post-channel", "session-edit"].includes(
+        String(action),
+      ) ||
+      (action === "session-edit" &&
+        this.config(String(payload.sessionId))?.channelId === channelId)
+    )
+      return;
+    let allowed: boolean;
+    try {
+      allowed = await this.mayChoose(
+        actor,
+        guildId,
+        action === "panel" ? "sharpening.panel" : "sharpening.sessions",
+        String(channelId),
+      );
+    } catch {
+      throw new InputError("Couldn’t check that channel. Try again.");
+    }
+    if (!allowed) throw new InputError(CHANNEL_MEMBER_REFUSED);
   }
   private async assertPanelPermissions(
     guildId: string,

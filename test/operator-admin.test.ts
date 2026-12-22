@@ -38,14 +38,18 @@ const auditRows = () =>
       )
       .toArray(),
   );
-const request = async (guildId: string) =>
-  new Request("https://sharpen.example/api/settings", {
+const request = async (guildId: string) => {
+  const { cookie, csrf } = await signedIn({ id: operator, name: "Op" });
+  return new Request("https://sharpen.example/api/settings", {
     method: "POST",
     headers: {
-      Cookie: (await signedIn({ id: operator, name: "Op" })).cookie,
+      Cookie: cookie,
+      Origin: "https://sharpen.example",
+      "X-CSRF-Token": csrf,
       "X-Sharpen-Guild": guildId,
     },
   });
+};
 
 describe("platform operator as administrator", () => {
   it("gives an operator administrator on a server where they hold no role", async () => {

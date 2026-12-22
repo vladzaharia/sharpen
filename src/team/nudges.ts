@@ -1067,6 +1067,11 @@ export function queueCancelled(sql: Sql, gameId: string): number {
   return to.length;
 }
 
+/** Long enough for a correction to replace the message before it goes. */
+const ANSWERED_DELAY_MS = 90_000;
+/** Answered for you DMs one person may get for one game in a day: a change and its correction, then one more. */
+const ANSWERED_PER_DAY = 3;
+
 /** The Answered for you DM (design 8.7): to a player with an account on level All or Game day only, never to a blocked one. */
 export function queueAnsweredFor(
   core: Core,
@@ -1084,11 +1089,29 @@ export function queueAnsweredFor(
   const who = members(sql, game.team_id).find((m) => m.personId === personId);
   if (!who || blocked(sql, who.discordId)) return false;
   if (!levelSends(reminderLevel(sql, personId), "gameday")) return false;
+  // One waiting message per game and person, holding the latest answer. Only a new one counts.
+  // Each gets its own id: a send in flight cannot take the next one with it, nor can Discord read it as a repeat.
+  const waiting = sql.exec(
+    // Not LIKE: a Durable Object refuses a pattern as long as a game's id makes it.
+    "DELETE FROM notices WHERE user_id = ?1 AND substr(id, 1, length(?2)) = ?2",
+    who.discordId,
+    `game:${gameId}:answered:`,
+  ).rowsWritten;
+  if (!waiting) {
+    const key = `answered-sends:${gameId}:${who.discordId}`;
+    const recent = (core.storage.kv.get<number[]>(key) ?? []).filter(
+      (at) => at > now - 86_400,
+    );
+    if (recent.length >= ANSWERED_PER_DAY) return false;
+    core.storage.kv.put(key, [...recent, now]);
+  }
+  const id = `game:${gameId}:answered:${crypto.randomUUID()}:${who.discordId}`;
   enqueueNotice(core.storage, {
-    id: `game:${gameId}:answered:${now}:${who.discordId}`,
+    id,
     userId: who.discordId,
     module: "team",
     message: answeredForMessage(game, guildId, status, by),
+    at: Date.now() + ANSWERED_DELAY_MS,
   });
   return true;
 }

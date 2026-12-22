@@ -18,7 +18,11 @@ import {
 } from "./discipline-alerts";
 import { routeTeam } from "./discord";
 import { teamBroken, teamOn, teamOwns } from "./discord-controls";
-import { gamedayWake, pruneGamedayOps } from "./gameday";
+import {
+  gamedayWake,
+  pruneGamedayOps,
+  pruneInteractionReplies,
+} from "./gameday";
 import { onGameChanged } from "./games";
 import { leagueAlert } from "./league/alerts";
 import { leagueJobResponse, leagueWake, runLeagueJobs } from "./league/jobs";
@@ -171,6 +175,7 @@ export const teamModule: Module = {
     );
     await runModuleStep(core.storage, "team", "tick:gameday", async () => {
       pruneGamedayOps(core.storage.sql, Date.now());
+      pruneInteractionReplies(core.storage.sql, Date.now());
       core.storage.sql.exec(
         "DELETE FROM gameday_dms WHERE starts_at < ?",
         Math.floor(Date.now() / 1000) - 86400,

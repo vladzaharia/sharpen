@@ -1,4 +1,5 @@
 import { Temporal } from "@js-temporal/polyfill";
+import { startTags } from "../../team/league/sources/scan";
 import { classify } from "../groups";
 import { rinkSource } from "../packs/index";
 import { addDays, assertUniqueRefs, logRejected, zonedEpoch } from "../time";
@@ -9,8 +10,8 @@ import {
   type SessionKind,
   type SourceRequest,
 } from "../types";
-
 import { pairRoles, REGISTRATION_ROLES, roleOf } from "./pairing";
+import { cleanTitle } from "./title";
 import { type AdapterDescriptor, hasOnly, REFRESH, recordOf } from "./types";
 
 /**
@@ -295,7 +296,7 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
         };
       },
       read(response) {
-        for (const tag of response.body.match(/<input\b[^>]*>/gi) ?? []) {
+        for (const { tag } of startTags(response.body, "input")) {
           if (!/\bname="__RequestVerificationToken"/i.test(tag)) continue;
           const token = /\bvalue="([^"]+)"/i.exec(tag)?.[1];
           if (token) return { token };
@@ -423,9 +424,10 @@ export const perfectmind: AdapterDescriptor<"perfectmind", PerfectMindConfig> =
           throw new Error("perfectmind: entry without an id or a name");
         entries.push({
           record: e,
-          title: e.EventName.trim(),
+          title: cleanTitle(e.EventName),
           location: typeof e.Location === "string" ? e.Location.trim() : "",
-          facility: typeof e.Facility === "string" ? e.Facility.trim() : "",
+          facility:
+            typeof e.Facility === "string" ? cleanTitle(e.Facility) : "",
           startsAt: null,
           endsAt: null,
           date: "",

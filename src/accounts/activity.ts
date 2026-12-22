@@ -1,14 +1,44 @@
+import { tooManyRequests } from "../auth";
 import type { Env } from "../env";
 import { isSnowflake } from "../protocol";
+import { networkOf } from "./email";
 import { accountsContext } from "./index";
 import { PLACEHOLDER_EMAIL_DOMAIN } from "./lifetimes";
 import { issueSession } from "./session";
+
+const FAILED_WINDOW_MS = 10 * 60_000;
+/** Codes Discord refused from one address in ten minutes. Only those count, so a team that opens the Activity together never meets it; the room above one team is for an address many people share. */
+const FAILED_MAX = 100;
+/** The address Cloudflare gives a request sent by another zone's Worker, as Discord's Activity proxy does: everyone arrives from it, so it is never refused. */
+const SHARED_PROXY = networkOf("2a06:98c0:3600::103");
+
+async function failedTooOften(env: Env, key: string) {
+  const row = await env.ACCOUNTS.prepare(
+    'SELECT "count" FROM "rateLimit" WHERE "key" = ? AND "lastRequest" > ?',
+  )
+    .bind(key, Date.now() - FAILED_WINDOW_MS)
+    .first<{ count: number }>();
+  return (row?.count ?? 0) >= FAILED_MAX;
+}
+
+/** Counts a refused code in a ten-minute window that starts with the first one; later ones do not extend it. */
+async function countRefused(env: Env, key: string) {
+  await env.ACCOUNTS.prepare(
+    `INSERT INTO "rateLimit" ("id","key","count","lastRequest") VALUES (?1, ?2, 1, ?3)
+     ON CONFLICT ("key") DO UPDATE SET
+       "count" = CASE WHEN ?3 - "lastRequest" >= ?4 THEN 1 ELSE "count" + 1 END,
+       "lastRequest" = CASE WHEN ?3 - "lastRequest" >= ?4 THEN ?3 ELSE "lastRequest" END`,
+  )
+    .bind(crypto.randomUUID(), key, Date.now(), FAILED_WINDOW_MS)
+    .run();
+}
 
 /** Signs a person into the Discord Activity. Discord's public client has no secret, and no email is requested. */
 export async function activitySignIn(
   payload: unknown,
   env: Env,
   origin: string,
+  ip: string,
 ): Promise<Response> {
   const input = payload as { code?: unknown; verifier?: unknown } | null;
   if (
@@ -28,6 +58,10 @@ export async function activitySignIn(
       { error: "Discord sign-in setup required." },
       { status: 503 },
     );
+  const network = networkOf(ip);
+  const attempts = network === SHARED_PROXY ? null : `activity\0${network}`;
+  if (attempts && (await failedTooOften(env, attempts)))
+    return tooManyRequests(FAILED_WINDOW_MS / 1000);
   try {
     const response = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
@@ -42,6 +76,9 @@ export async function activitySignIn(
     });
     if (!response.ok) {
       await response.body?.cancel();
+      // Only a refused code is a bad attempt: not an outage, a timeout or Discord's own limit.
+      if (attempts && response.status === 400)
+        await countRefused(env, attempts);
       throw new Error("Token exchange failed");
     }
     const token = (await response.json()) as { access_token?: string };

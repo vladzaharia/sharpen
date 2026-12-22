@@ -6,6 +6,7 @@ import { NO_GOALIE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { JerseyDisc, rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
+import { PLAYER_POLL_MS } from "../../poll";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Badge, Failure, focusAfterDialog } from "../../ui";
@@ -507,7 +508,8 @@ export function HomePage() {
     ...homeQuery(guild),
     enabled: teamOn,
     refetchOnMount: "always",
-    refetchInterval: (query) => (query.state.data?.hero ? 20_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.hero ? PLAYER_POLL_MS : false,
   });
   if (!teamOn) return <PersonalHome />;
   const read =

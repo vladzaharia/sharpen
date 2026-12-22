@@ -54,6 +54,7 @@ export const emailRequests = () =>
             references: { model: "user", field: "id", onDelete: "cascade" },
           },
           ipKey: { type: "string", required: true },
+          siteKey: { type: "string", required: false },
           browserKey: { type: "string", required: false },
           codeHash: { type: "string", required: true },
           linkHash: { type: "string", required: true, unique: true },
@@ -73,13 +74,17 @@ export const emailRequests = () =>
             fields: ["ipKey", "createdAt"],
             name: "email_requests_ipKey_createdAt_idx",
           },
+          {
+            fields: ["siteKey", "createdAt"],
+            name: "email_requests_siteKey_createdAt_idx",
+          },
           { fields: ["createdAt"], name: "email_requests_createdAt_idx" },
         ],
       },
     },
   }) satisfies BetterAuthPlugin;
 
-/** Ends every session of an account and records who did it, in one D1 batch (one transaction). Nothing is recorded when no live session existed, so a retry records once. Never goes through the library: no hook or cookie cache is involved. */
+/** Ends every session of an account, and every app sign-in approved before now, and records who did it, in one D1 batch (one transaction). No event is recorded when no live session existed, so a retry records once. Never goes through the library: no hook or cookie cache is involved. */
 export async function signOutEverywhere(
   env: Env,
   target: { accountId: string },
@@ -101,6 +106,10 @@ export async function signOutEverywhere(
     env.ACCOUNTS.prepare(`DELETE FROM "session" WHERE "userId" = ?1`).bind(
       target.accountId,
     ),
+    // An approval can be waiting with no session left, so this is always written.
+    env.ACCOUNTS.prepare(
+      `UPDATE "user" SET "signedOutAt" = ?1 WHERE "id" = ?2`,
+    ).bind(now, target.accountId),
   ]);
   return { ended: ended?.meta.changes ?? 0 };
 }

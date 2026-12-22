@@ -142,6 +142,12 @@ async function ticketFor(
   };
 }
 
+/** The link-only session a pending sign-in carries. */
+const linkSessionOf = (jar: Jar) => {
+  const pending = /__Host-sharpen_native=([^.;]+)/.exec(jar.header)?.[1] ?? "";
+  const body = atob(pending.replaceAll("-", "+").replaceAll("_", "/"));
+  return (JSON.parse(body) as { link: { session: string } }).link.session;
+};
 /** What the app opens in the sheet. */
 async function startSheet(
   app: "stride" | "rally",
@@ -305,8 +311,9 @@ describe("a link ticket", () => {
     const started = await sheetGet(locationOf(sheet.result), sheet.held);
     expect(started.status).toBe(303);
     expect(locationOf(started)).toMatch(/^https:\/\/accounts\.google\.com\//);
-    const cookie = sheet.held.header;
-    expect(cookie).toContain(SECURE_COOKIE);
+    // The browser holds no shared session: the link's travels in the pending sign-in.
+    expect(sheet.held.header).not.toContain(SECURE_COOKIE);
+    const cookie = `${SECURE_COOKIE}=${linkSessionOf(sheet.held)}`;
 
     // Read directly: only the link's own paths see the session at all.
     const readAt = (path: string) =>
@@ -424,6 +431,31 @@ describe("a link ticket", () => {
     expect(rows?.n).toBe(0);
     const replay = await sheetGet(locationOf(done), sheet.held);
     expect(locationOf(replay)).not.toContain("code=");
+  });
+
+  it("a link made in the sheet leaves the browser's own website session as it was", async () => {
+    const who = await person();
+    const website = await person();
+    const { ticket } = await ticketFor(who);
+    const held = new Jar();
+    held.cookies.set("website", [SECURE_COOKIE, website.cookie]);
+    const sheet = await startSheet("stride", "google", ticket, held);
+    const started = await sheetGet(locationOf(sheet.result), held);
+    fakeGoogle(outbound, { sub: "sheet-beside-website" });
+    let response = await sheetGet(
+      `/auth/callback/google?code=google-code&state=${new URL(locationOf(started)).searchParams.get("state")}`,
+      held,
+    );
+    for (let hops = 0; hops < 4 && locationOf(response).startsWith("/"); hops++)
+      response = await sheetGet(locationOf(response), held);
+    expect(new URL(locationOf(response)).searchParams.has("code")).toBe(true);
+    expect(held.header.split("; ")).toContain(website.cookie);
+    expect(held.header.split(`${SECURE_COOKIE}=`)).toHaveLength(2);
+    const still = await loginSession(
+      new Request(`${AUTH}/api/session`, { headers: { Cookie: held.header } }),
+      base,
+    );
+    expect(still?.accountId).toBe(website.accountId);
   });
 
   it("a ticket spent in a sheet gives the app no approval until the link is proven", async () => {

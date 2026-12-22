@@ -14,12 +14,13 @@ import {
 import { LEAGUE_SOURCES } from "../../sources.ts";
 import {
   decodeEntities,
-  htmlText,
   imageProblem,
   parseCsv,
   parseLocalClock,
   parseLocalDate,
 } from "../../util.ts";
+import { pageText, withoutAddresses } from "../plain.ts";
+import { cellsOf, findLink, openRows } from "../scan.ts";
 import { parseTeamHeader } from "./khl-division.ts";
 import { parsePreview } from "./khl-pages.ts";
 
@@ -30,6 +31,9 @@ const HOUR = 60 * MINUTE;
 
 const isRef = (value: string | undefined): value is string =>
   value !== undefined && /^\d+$/.test(value);
+
+/** The cap on one HTML page of the league's site: the largest saved page is near 110 kB. */
+export const PAGE_MAX_BYTES = 500_000;
 
 /** Paths that are never requested at any scope (5.1 rule 3, 5.5): every /hlm/ path but the CSV export and the ticker, the print pages, the blank scoresheet and suspension details. */
 export function neverFetched(url: string): boolean {
@@ -185,7 +189,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               "roster",
               "html",
               24 * HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           ]
         : [];
@@ -199,7 +203,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               "preview",
               "html",
               7 * 24 * HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           ]
         : [];
@@ -219,7 +223,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               page,
               "html",
               HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           )
         : [];
@@ -233,7 +237,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               "suspensions",
               "html",
               HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           ]
         : [];
@@ -250,7 +254,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               "player-home",
               "html",
               7 * 24 * HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           ]
         : [];
@@ -264,7 +268,7 @@ function build(job: SyncJob, full: boolean): FeedRequest[] {
               "restricted",
               "html",
               7 * 24 * HOUR,
-              1_000_000,
+              PAGE_MAX_BYTES,
             ),
           ]
         : [];
@@ -314,8 +318,8 @@ export function parseScheduleCsv(text: string, ctx: ParseContext): SyncBatch {
     const gameRef = match?.[1] ?? match?.[2];
     const localDate = parseLocalDate(at(row, "date"));
     const localTime = parseLocalClock(at(row, "time"));
-    const away = at(row, "away team");
-    const home = at(row, "home team");
+    const away = withoutAddresses(at(row, "away team"));
+    const home = withoutAddresses(at(row, "home team"));
     const problem = !gameRef
       ? "no game id"
       : !localDate
@@ -333,7 +337,7 @@ export function parseScheduleCsv(text: string, ctx: ParseContext): SyncBatch {
       continue;
     }
     seen.add(gameRef);
-    const arena = at(row, "arena");
+    const arena = withoutAddresses(at(row, "arena"));
     const awayScore = at(row, "away score");
     const homeScore = at(row, "home score");
     const scored = isCount(awayScore) && isCount(homeScore);
@@ -450,6 +454,8 @@ export function parseTicker(text: string, ctx: ParseContext): SyncBatch {
         complete = false;
         continue;
       }
+      const home = withoutAddresses(g.home);
+      const away = withoutAddresses(g.away);
       const ref = (value: unknown) =>
         typeof value === "number" && value > 0 ? String(value) : undefined;
       const homeRef = ref(g.homeTeam);
@@ -464,8 +470,8 @@ export function parseTicker(text: string, ctx: ParseContext): SyncBatch {
         localDate,
         localTime,
         rink: "",
-        home: { ...(homeRef ? { ref: homeRef } : {}), name: g.home },
-        away: { ...(awayRef ? { ref: awayRef } : {}), name: g.away },
+        home: { ...(homeRef ? { ref: homeRef } : {}), name: home },
+        away: { ...(awayRef ? { ref: awayRef } : {}), name: away },
         status: final ? "final" : "scheduled",
         ...(scored
           ? {
@@ -481,8 +487,8 @@ export function parseTicker(text: string, ctx: ParseContext): SyncBatch {
         ...(g.practice === true ? { practice: true } : {}),
       });
       for (const [teamRef, teamName, logo] of [
-        [homeRef, g.home, g.homeLogo],
-        [awayRef, g.away, g.awayLogo],
+        [homeRef, home, g.homeLogo],
+        [awayRef, away, g.awayLogo],
       ] as const) {
         if (!teamRef) continue;
         teams.set(teamRef, {
@@ -510,17 +516,11 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
   let teamRef = ctx.leagueTeamRef;
   const roster: LeagueRosterRecord[] = [];
   const seen = new Set<string>();
-  for (const row of html.matchAll(
-    /<tr\b[^>]*>([\s\S]*?)(?=<\/tr>|<tr\b|$)/gi,
-  )) {
-    const cells = [
-      ...(row[1] as string).matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi),
-    ].map((cell) => cell[1] as string);
+  for (const row of openRows(html)) {
+    const cells = cellsOf(row);
     if (cells.length < 3) continue;
-    const link = /<a\b[^>]*href="[^"]*\/player\/(\d+)\/home[^"]*"[^>]*>/i.exec(
-      cells[1] as string,
-    );
-    const number = htmlText(cells[0] as string);
+    const link = findLink(cells[1] as string, /\/player\/(\d+)\/home/i);
+    const number = pageText(cells[0] as string);
     if (!link) {
       if (/^\d+$/.test(number)) {
         batch.warnings.push(`roster: row for #${number} has no player id`);
@@ -528,9 +528,9 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
       }
       continue;
     }
-    const playerRef = link[1] as string;
-    const name = htmlText(cells[1] as string);
-    const position = htmlText(cells[2] as string).toLowerCase();
+    const playerRef = link.match[1] as string;
+    const name = pageText(cells[1] as string);
+    const position = pageText(cells[2] as string).toLowerCase();
     if (seen.has(playerRef)) {
       batch.warnings.push(`roster: player ${playerRef} listed twice`);
       complete = false;
@@ -550,7 +550,7 @@ export function parseRoster(html: string, ctx: ParseContext): SyncBatch {
       complete = false;
     }
     seen.add(playerRef);
-    const linkTeam = /[?&](?:amp;)?team=(\d+)/.exec(link[0])?.[1];
+    const linkTeam = /[?&](?:amp;)?team=(\d+)/.exec(link.tag)?.[1];
     teamRef ??= linkTeam;
     if (linkTeam && linkTeam !== teamRef) {
       batch.warnings.push(
