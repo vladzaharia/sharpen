@@ -32,8 +32,10 @@
     display: grid;
     gap: 12px;
   }
-  .hone-room__panel:not(:has(> *)) {
-    display: none;
+  @media (max-width: 68.74em) {
+    .hone-room__panel:not(:has(> *)) {
+      display: none;
+    }
   }
   .hone-room__panel--live {
     display: flex;

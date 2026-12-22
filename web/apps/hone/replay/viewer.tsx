@@ -5,7 +5,6 @@ import {
   useMemo,
   useState,
 } from "react";
-import { InFlight } from "../../../../packages/ui/src";
 import type { ReplayIndex } from "../../../../src/team/coaching/replay-format";
 import {
   type ReplayHighlight,
@@ -190,7 +189,8 @@ export function Viewer(props: ViewProps) {
   )
     return (
       <NoFilm view="loading" heading={heading}>
-        <InFlight>Loading replay</InFlight>
+        <p role="status">Loading replay</p>
+        <i aria-hidden />
       </NoFilm>
     );
   const plays = examples?.id === id ? examples.plays : undefined;

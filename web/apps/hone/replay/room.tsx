@@ -31,6 +31,7 @@ import { Chapters } from "./plays";
 import { Question } from "./question";
 import questionStyles from "./question.css?url";
 import legacy from "./replay.css?url";
+import { RestingKeys, RestingWays } from "./resting";
 import roomStyles from "./room.css?url";
 import { Sightings } from "./sightings";
 import standStyles from "./stand.css?url";
@@ -217,29 +218,34 @@ export function NoFilm({
         <div className="hone-glass__stage">
           <div className="hone-glass__wait">{children}</div>
         </div>
+        <RestingKeys />
       </div>
-      {view !== "loading" && !!others?.length && (
-        <div className="hone-room__block-body">
-          <section
-            className="hone-room__panel hone-room__panel--games"
-            aria-label="Other games"
-          >
-            <h3 className="hone-room__panel-head">Other games</h3>
-            <ul className="hone-room__games">
-              {others.map((game) => (
-                <li key={game.id}>
-                  <button
-                    type="button"
-                    onClick={() => heading?.select?.(game.id)}
-                  >
-                    {game.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      )}
+      <div className="hone-room__block-body">
+        {heading && <RestingWays />}
+        {heading && (
+          <div className="hone-room__panel hone-room__panel--games">
+            {view !== "loading" && !!others?.length && (
+              <section aria-labelledby="hone-other-games">
+                <h3 id="hone-other-games" className="hone-room__panel-head">
+                  Other games
+                </h3>
+                <ul className="hone-room__games">
+                  {others.map((game) => (
+                    <li key={game.id}>
+                      <button
+                        type="button"
+                        onClick={() => heading.select?.(game.id)}
+                      >
+                        {game.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
     </Frame>
   );
 }

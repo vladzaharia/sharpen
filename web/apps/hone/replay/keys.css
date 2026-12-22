@@ -113,7 +113,6 @@
     height: 44px;
     --icon-size: 23px;
     --icon-stroke: 2.3;
-    color: inherit;
     transition: scale 120ms var(--ease);
   }
   .hone-keys button:active {
@@ -242,6 +241,9 @@
   }
   .hone-keys:is(.hone-room[data-off] *) {
     opacity: 0.4;
+  }
+  .hone-keys__play:is(.hone-room[data-off] *) {
+    color: var(--film-ink);
   }
   .hone-keys__play:is(.hone-room[data-off] *)::before {
     background: var(--film-off);
