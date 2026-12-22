@@ -363,6 +363,31 @@ final class SessionPrivacyTests: XCTestCase {
         await AppWebSession.clearSiteData().value
     }
 
+    /// Rally with Teams off syncs no plan: this is how its owed clear ends.
+    @MainActor
+    func testAnOwedClearEndsWhenThePageSaysWhoIsConfirmed() async throws {
+        let blank = try XCTUnwrap(URL(string: "about:blank"))
+        let owner = AppController(start: blank)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = owner
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        UserDefaults.standard.set(true, forKey: "site-data-owed")
+        let ok = try await web.callAsyncJavaScript(
+            """
+            const reply = await window.webkit.messageHandlers.sharpenDevice.postMessage(
+              JSON.stringify({ v: 1, id: "confirmed-1", action: "confirmed" }));
+            return JSON.parse(reply).ok;
+            """, contentWorld: .page)
+        XCTAssertEqual(ok as? Bool, true)
+        XCTAssertFalse(AppWebSession.owesClear)
+        await AppWebSession.clearSiteData().value
+    }
+
     @MainActor
     func testAStartStopsWaitingForAClearThatDoesNotFinish() async {
         let unfinished = Task<Void, Never> { try? await Task.sleep(for: .seconds(600)) }

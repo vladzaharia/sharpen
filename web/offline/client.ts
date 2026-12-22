@@ -43,6 +43,8 @@ export type Dependencies = {
     clear(kept: boolean): Promise<void>;
     /** Sends an earlier clear again that the app never confirmed. One that finds something of somebody `kept` leaves it. */
     again(kept: boolean): Promise<void>;
+    /** The server has confirmed somebody and nothing of anybody else is left: what the app still owes a clear of goes no more. */
+    confirmed(): void;
   };
   /** Whether this page is about to be replaced by a newer build. */
   outdated(): boolean;
@@ -166,6 +168,18 @@ export function createOffline(dependencies: Dependencies) {
   /** Set once the database has answered this page: until then no answer of the server waits for it. */
   let working = false;
 
+  /** Ends when every removal begun so far has, however long it takes. */
+  let removed: Promise<unknown> = Promise.resolve();
+  /** Set once a removal failed: this page no longer says that nothing is left. */
+  let leftOver = false;
+  const failed = () => {
+    leftOver = true;
+  };
+  const removing = <T>(work: Promise<T>) => {
+    removed = Promise.all([removed, work.catch(failed)]);
+    return work;
+  };
+
   const wipe = createWipe({
     ...dependencies,
     person,
@@ -175,13 +189,14 @@ export function createOffline(dependencies: Dependencies) {
       unowned.clear();
       person.filled(undefined);
     },
+    onFailed: failed,
   });
 
   // Every wipe finishes before the next answer is shown or read from the phone.
   let clearing: Promise<void> = Promise.resolve();
   const clear = (run: () => Promise<void>) => {
     // Called at once: the note of the person goes before anything else runs.
-    const done = run();
+    const done = removing(run());
     clearing = Promise.all([clearing, soon(done)]).then(() => undefined);
     return clearing;
   };
@@ -277,7 +292,7 @@ export function createOffline(dependencies: Dependencies) {
       const kept = !!holder || person.sender() !== undefined;
       const again = dependencies.device.again(kept);
       if (!kept) void holdFor(again);
-      void removeShelves(keeper)
+      void removing(removeShelves(keeper))
         .then(() => holder && saved.sweep(holder))
         .then(() => {
           working = true;
@@ -288,6 +303,16 @@ export function createOffline(dependencies: Dependencies) {
 
   const held = () =>
     person.standing() === "held" ? person.holder() : undefined;
+
+  /** Who the phone app has been told of on this page. */
+  const told = new Set<string>();
+  /** Tells the phone app once the wipes and its own clear are done, unless the session changed. */
+  async function tell(who: string, current: string) {
+    await Promise.all([removed, phone]);
+    if (leftOver || held()?.marker !== current || told.has(who)) return;
+    told.add(who);
+    dependencies.device.confirmed();
+  }
 
   async function lookup<Shown, Fields>(
     {
@@ -328,11 +353,12 @@ export function createOffline(dependencies: Dependencies) {
       const who = opens.person(data);
       if (person.isOther(who.discordId)) await replaced(server, who);
       // The note says who was last here; whose each change is, its name alone.
-      else await soon(dependencies.queue.keepOnly(server, who));
+      else await soon(removing(dependencies.queue.keepOnly(server, who)));
       await phone;
       // Somebody else may have signed in meanwhile.
       if (marker() !== current) return;
       person.confirm(who.discordId, current, server);
+      void tell(who.discordId, current);
     }
     const holder = held();
     if (!holder) return;
