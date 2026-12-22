@@ -23,4 +23,15 @@ export const examples = [
         "Measure a quantity with label, value, min and max. The default range is 0 to 100. Set id, tone and valueText as needed. Use Progress for work in motion.",
     },
   },
+  {
+    id: "leave-before",
+    title: "Leave before",
+    file: "LeaveBefore.tsx",
+    usage: "Drag the ruler or use the arrow keys.",
+    api: {
+      Ruler:
+        "Pass label, min, max and value. onSeek runs while dragging, onCommit once when it lets go. ticks sets the distance between marks and unit follows the value.",
+      Cost: "Pass price and what is left, above the button that spends.",
+    },
+  },
 ] as const satisfies readonly Example[];
