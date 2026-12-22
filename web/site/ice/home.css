@@ -173,10 +173,15 @@ h1 em {
   gap: 10px;
   font-size: inherit;
 }
+/* The hero keeps the label, the ticks and the goalie on one row. */
 .headcount .nr-capacity__ticks {
+  flex: 0 0 auto;
   gap: 4px;
+  margin-inline: 0;
+  transform: none;
 }
 .headcount .nr-capacity__ticks i {
+  flex: none;
   width: 5px;
   height: 16px;
   transform: skewX(-12deg);
