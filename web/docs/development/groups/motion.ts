@@ -15,6 +15,18 @@ export const examples = [
     },
   },
   {
+    id: "new-time",
+    title: "New time",
+    file: "NewTime.tsx",
+    usage:
+      "Strike out the old time once and turn the digits of the new one. Screen readers hear only the final value.",
+    api: {
+      Roll: "Pass a number or a string such as 8:45. Changed digits turn from the right, up when the value grows.",
+      WasNow:
+        "Pass now, and was once something replaced it. The line is drawn when was arrives, not on the first render.",
+    },
+  },
+  {
     id: "shift-change",
     title: "Shift change",
     file: "ShiftChange.tsx",
