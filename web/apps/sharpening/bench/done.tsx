@@ -7,12 +7,9 @@ import {
   Plate,
   Poster,
 } from "../../../../packages/ui/src";
-import { cycles, pairs, passes, WALK_IN } from "../../../../src/copy";
-import { sessionReview } from "../../../../src/sharpening/work";
-import type { EventRoster, Hollow } from "../../../client";
+import { passes, WALK_IN } from "../../../../src/copy";
+import type { EventRoster } from "../../../client";
 import { grindPaths } from "../../../routes";
-import { Touches } from "../../../shell/side";
-import { RingImage } from "../../../ui";
 import { scopedSearch, useWorkspace } from "../../../workspace";
 import { finishedWork } from "../jobs";
 import { inches } from "./art";
@@ -65,7 +62,7 @@ export function EmptyBody() {
   return (
     <>
       {bench.fault}
-      <Bare lines={["No", "bookings"]}>
+      <Bare lines={["No bookings"]}>
         <AddWalkIn />
         <Beside />
       </Bare>
@@ -84,9 +81,7 @@ export function DoneBody({ event }: { event: EventRoster }) {
         <Poster
           as="p"
           lines={
-            waiting
-              ? [`${work.length}/${work.length + waiting}`]
-              : ["All pairs", "done"]
+            waiting ? [`${work.length}/${work.length + waiting}`] : ["All done"]
           }
           cap={waiting ? 0.19 : 0.16}
         />
@@ -124,43 +119,5 @@ export function DoneBody({ event }: { event: EventRoster }) {
         <Beside />
       </div>
     </div>
-  );
-}
-
-/** What the rings have done in this session, beside the bench. */
-export function RingsTonight({ event }: { event: EventRoster }) {
-  const review = sessionReview(event);
-  return (
-    <Touches
-      of="rings"
-      title="Rings tonight"
-      fact={
-        !!review.pairs &&
-        `${pairs(review.pairs)}, ${cycles(review.cycles ?? 0)}`
-      }
-    >
-      {review.rings.length ? (
-        <ul className="grind-bench__rings">
-          {review.rings.map((ring) => (
-            <li key={ring.hollow}>
-              <RingImage ring={{ id: ring.hollow } as Hollow} size={48} />
-              <span>
-                <strong>{inches(ring.hollow)}</strong>
-                {ring.entries
-                  .map((entry) =>
-                    entry.passes
-                      ? `${entry.name} ${passes(entry.passes)}`
-                      : entry.name,
-                  )
-                  .join(", ")}
-              </span>
-              {ring.cycles != null && <b>{cycles(ring.cycles)}</b>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="grind-bench__none">Nothing sharpened yet</p>
-      )}
-    </Touches>
   );
 }

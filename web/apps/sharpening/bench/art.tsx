@@ -17,9 +17,19 @@ function arch(id: string) {
   const y = 72 * depthOf(id);
   if (isFire(id))
     return `M0 0C14 ${y} 18 ${y} 26 ${y}C42 ${y} 58 ${y} 74 ${y}C82 ${y} 86 ${y} 100 0`;
-  const flank = y * (1 - ((26 - 50) / 50) ** 2);
-  const at = (part: number) => (flank * part).toFixed(2);
-  return `M0 0C9 ${at(0.342)} 18 ${at(0.615)} 26 ${flank}C42 ${at(1.075)} 58 ${at(1.075)} 74 ${flank}C82 ${at(0.615)} 91 ${at(0.342)} 100 0`;
+  // A true curve, in the three parts the flat one has, so that one can move into the other.
+  const at = (x: number) => y * (1 - ((x - 50) / 50) ** 2);
+  const slope = (x: number) => (-2 * y * (x - 50)) / 2500;
+  const part = (from: number, to: number) => {
+    const third = (to - from) / 3;
+    const points = [
+      [from + third, at(from) + slope(from) * third],
+      [to - third, at(to) - slope(to) * third],
+      [to, at(to)],
+    ];
+    return points.map((point) => point.map((n) => n.toFixed(2)).join(" "));
+  };
+  return `M0 0C${part(0, 26).join(" ")}C${part(26, 74).join(" ")}C${part(74, 100).join(" ")}`;
 }
 
 /** The skate blade seen from its end. Its arch is the hollow, and what is done stands in it. */

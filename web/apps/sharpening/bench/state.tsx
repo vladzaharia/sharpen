@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { CalendarClock, TriangleAlert } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 import { Block, Button, Poster } from "../../../../packages/ui/src";
 import type { Paint } from "../../../../packages/ui/src/paint";
@@ -10,12 +10,12 @@ import { SessionBody, sessionLook } from "./sessions";
 
 /** A page of the bench without a pair on it: what is so, a skate, and what can be done. */
 export function Bare({
-  lines,
+  lines = [],
   lede,
   skate,
   children,
 }: {
-  lines: string[];
+  lines?: string[];
   lede?: string;
   /** Grey where it is switched off or closed, faint while it loads. */
   skate?: "off" | "ghost";
@@ -24,7 +24,11 @@ export function Bare({
   return (
     <div className="grind-bench__bare" data-skate={skate}>
       <div className="grind-bench__say">
-        <Poster as="p" lines={lines} lede={lede} cap={0.17} />
+        {skate === "ghost" ? (
+          <span className="grind-bench__ghost" aria-hidden="true" />
+        ) : (
+          <Poster as="p" lines={lines} lede={lede} cap={0.17} />
+        )}
       </div>
       <Skate off={!!skate} />
       {children && <div className="grind-bench__ways">{children}</div>}
@@ -52,7 +56,7 @@ type StateJob =
 /** The bench when there is no session to stand at, with the sessions it can be opened for. */
 export function BenchState({
   name,
-  sign,
+  sign = <CalendarClock aria-hidden />,
   paint = "snow",
   sessions = [],
   zone,

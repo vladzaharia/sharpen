@@ -1,5 +1,5 @@
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
-import { UserPlus } from "lucide-react";
+import { CalendarClock, CheckCheck, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Block } from "../../../packages/ui/src";
 import { WALK_IN } from "../../../src/copy";
@@ -10,7 +10,7 @@ import { useSessionClock } from "../../session-clock";
 import { Next } from "../../shell/next";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { type BenchActions, BenchProvider, type Draft } from "./bench/context";
-import { DoneBody, EmptyBody, RingsTonight } from "./bench/done";
+import { DoneBody, EmptyBody } from "./bench/done";
 import { PairBody, pairLook, waitingOf } from "./bench/pair";
 import { SessionBody, sessionLook } from "./bench/sessions";
 import { Fault, Retry } from "./bench/state";
@@ -193,6 +193,7 @@ export function BenchView({
                 paint={event?.order.length ? "steel" : "snow"}
                 heading="h2"
                 shut={{
+                  sign: <CheckCheck aria-hidden />,
                   name: `${event ? finishedWork(event).length : 0} done`,
                   fact: event && <Sharpened event={event} />,
                 }}
@@ -205,7 +206,10 @@ export function BenchView({
                 id={job.id}
                 paint="snow"
                 heading="h2"
-                shut={{ name: event?.description ?? "Session" }}
+                shut={{
+                  sign: <CalendarClock aria-hidden />,
+                  name: event?.description ?? "Session",
+                }}
               >
                 <EmptyBody />
               </Block>
@@ -227,7 +231,6 @@ export function BenchView({
           }}
         />
       </div>
-      {event && <RingsTonight event={event} />}
     </BenchProvider>
   );
 }

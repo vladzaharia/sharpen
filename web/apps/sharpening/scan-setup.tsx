@@ -124,7 +124,7 @@ function LoadingBench({ name = "Session" }: { name?: string }) {
       <span className="sr-only" role="status">
         Loading
       </span>
-      <Bare lines={["…"]} skate="ghost">
+      <Bare skate="ghost">
         <Button variant="primary" size="big" wide disabled>
           {WALK_IN}
         </Button>
@@ -151,7 +151,7 @@ function FailedBench({
   return (
     <BenchState name={name}>
       {said && <Fault said={said} />}
-      <Bare lines={["Not", "loaded"]}>
+      <Bare lines={["Not loaded"]}>
         {denied && signIn ? (
           <a className={MAIN} href={signIn}>
             Sign in
@@ -205,7 +205,7 @@ function NoSession({
       >
         {gone && <Fault said="This session is no longer available" />}
         <Bare
-          lines={gone ? ["Closed"] : ["No", "session"]}
+          lines={gone ? ["Closed"] : ["No sessions"]}
           skate={gone ? "off" : undefined}
         >
           <Link

@@ -11,6 +11,22 @@
     padding: 10px var(--pad-r) 10px var(--pad);
     background: #000;
     color: #fff;
+    transform: skewY(var(--cut));
+    margin-block-end: calc(50cqi * var(--tan));
+  }
+  .grind-bench__fault :is(a, button) {
+    min-block-size: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: #fff;
+    font: 800 var(--t-body) / 44px var(--heading);
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .grind-bench__work > .grind-bench__fault {
+    margin-block: 4px 24px;
   }
   .grind-bench__fault svg {
     inline-size: 24px;
@@ -62,7 +78,7 @@
     margin-block-start: 4px;
     font: 800 min(var(--t-lead), 22px) / 1.05 var(--heading);
     font-stretch: 82%;
-    white-space: nowrap;
+    text-wrap: balance;
   }
 
   /* The blade, seen from its end */
@@ -70,7 +86,8 @@
     --d: 17;
     --block: #dbe4e8;
     --ink: #000;
-    --dim: #33424a;
+    --dim: #4a5860;
+    --off: #bac3c8;
     position: relative;
     display: flex;
     flex: 1;
@@ -150,7 +167,10 @@
     cursor: text;
   }
   .grind-bench__passes input {
-    inline-size: 1.25em;
+    inline-size: auto;
+    field-sizing: content;
+    min-inline-size: 0;
+    max-inline-size: 1.4em;
     min-block-size: 0;
     padding: 0;
     border: 0;
@@ -159,7 +179,7 @@
     color: #000;
     font: 900 4rem / 0.8 var(--heading);
     font-stretch: 66%;
-    text-align: end;
+    text-align: center;
   }
   .grind-bench__passes input:focus-visible {
     outline: 3px solid #000;
@@ -247,9 +267,11 @@
   }
   .grind-bench__bare .grind-skate {
     align-self: end;
-    inline-size: min(88cqw, 40cqh, 420px);
-    min-block-size: 176px;
-    margin-inline-end: -4cqw;
+    flex: 1 1 0;
+    inline-size: auto;
+    max-inline-size: 84cqw;
+    min-block-size: 132px;
+    max-block-size: 420px;
     transform: rotate(var(--cut));
   }
   .grind-bench__bare[data-skate] .grind-skate {
@@ -258,6 +280,18 @@
   }
   .grind-bench__bare[data-skate="ghost"] .grind-skate {
     opacity: 0.16;
+  }
+  .grind-bench__ghost {
+    display: block;
+    block-size: 5.5rem;
+    background: color-mix(in srgb, currentcolor 26%, #0000);
+    transform: skewY(var(--cut));
+  }
+  .grind-bench__pairof {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 12px;
   }
   .grind-bench__ways {
     display: grid;
@@ -312,14 +346,12 @@
 
   /* Rows of finished pairs, of namesakes and of sessions */
   .grind-bench__rows,
-  .grind-bench__rings,
   .grind-bench__switch ul {
     margin: 0;
     padding: 0;
     list-style: none;
   }
   .grind-bench__rows li + li,
-  .grind-bench__rings li + li,
   .grind-bench__switch li + li {
     border-block-start: 1px solid color-mix(in srgb, currentcolor 24%, #0000);
   }
@@ -338,16 +370,19 @@
     text-align: start;
     cursor: pointer;
   }
-  .grind-bench__rows span,
-  .grind-bench__switch li span:last-child,
-  .grind-bench__rings span {
+  .grind-bench__rows .ui-plate {
+    --plate: 40px;
+    flex: none;
+    display: block;
+  }
+  .grind-bench__rows span:not(.ui-plate),
+  .grind-bench__switch li span:last-child {
     display: grid;
     flex: 1;
     min-inline-size: 0;
   }
   .grind-bench__rows strong,
-  .grind-bench__switch strong,
-  .grind-bench__rings strong {
+  .grind-bench__switch strong {
     font: 800 var(--t-lead) / 1.1 var(--heading);
   }
   .grind-bench__rows small {
@@ -367,18 +402,6 @@
   .grind-bench__switch {
     display: grid;
     gap: 16px;
-  }
-  .grind-bench__rings li {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-block-size: 64px;
-  }
-  .grind-bench__rings b {
-    font-weight: 700;
-  }
-  .grind-bench__none {
-    margin: 0;
   }
   .grind-bench__session {
     display: grid;
@@ -448,6 +471,9 @@
     .grind-bench__passes button {
       min-block-size: 92px;
     }
+    .grind-bench__ghost {
+      block-size: 9rem;
+    }
     .grind-bench__passes button svg {
       inline-size: 40px;
       block-size: 40px;
@@ -475,7 +501,6 @@
   @media (min-width: 68.75em) {
     .grind-bench__hollow figure {
       --ring: 184px;
-      inset-inline-end: 24%;
     }
     .grind-bench__hollow[data-changed] figure {
       --ring: 176px;
@@ -536,12 +561,33 @@
       grid-row: 1 / span 2;
       align-self: center;
       inline-size: 100%;
+      max-inline-size: none;
+      max-block-size: 64cqh;
     }
     .grind-bench__bare .grind-bench__ways {
-      margin-block: 24px auto;
+      margin-block: 32px auto;
     }
   }
   @container (min-width: 900px) {
+    .grind-bench .ui-stack__inside:has(.grind-bench__pair) > :first-child {
+      margin-block-start: -56px;
+    }
+    .grind-bench__work > .grind-bench__fault {
+      margin-block: -28px 56px;
+    }
+    .grind-bench__hollow {
+      margin-block-start: -12px;
+    }
+    .grind-bench__steel {
+      --d: 8.5;
+      margin-block-start: 24px;
+    }
+    .grind-bench__stand > * {
+      grid-column: 1;
+    }
+    .grind-bench__hollow figure {
+      inset: -8px 24% auto auto;
+    }
     .grind-bench__stand {
       grid-template-columns: 1.2fr 1fr;
       gap: 12px 64px;
@@ -552,9 +598,10 @@
       grid-column: 2;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       align-content: start;
+      align-self: center;
     }
-    .grind-bench__glove .grind-bench__narrow {
-      display: none;
+    .grind-bench__picks button {
+      background: var(--off);
     }
   }
 

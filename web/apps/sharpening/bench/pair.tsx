@@ -1,13 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import {
-  Disc3,
-  Ellipsis,
-  Minus,
-  Plus,
-  ScanLine,
-  TriangleAlert,
-  UserPlus,
-} from "lucide-react";
+import { Disc3, Ellipsis, Minus, Plus, ScanLine, UserPlus } from "lucide-react";
 import {
   type ReactElement,
   type ReactNode,
@@ -58,6 +50,7 @@ import { MOST_PASSES, passRule } from "../jobs";
 import { useWorkProfile } from "../player-query";
 import { Blade, inches, isFire } from "./art";
 import { clockParts, useBenchState, useNeedsSignal } from "./context";
+import { Fault } from "./state";
 
 export type Waiting =
   | (EventRoster["reservations"][number] & { booked: true })
@@ -334,14 +327,6 @@ export function PairBody({
   const rings = context?.hollows ?? [];
   return (
     <div className="grind-bench__pair" ref={body}>
-      {!trouble && bench.fault}
-      {trouble && (
-        <div className="grind-bench__fault" role="alert">
-          <TriangleAlert aria-hidden />
-          <strong>{trouble.said}</strong>
-          {trouble.fix}
-        </div>
-      )}
       <div
         className="grind-bench__hollow"
         data-changed={was ? "" : undefined}
@@ -368,6 +353,8 @@ export function PairBody({
         </figure>
       </div>
       <Blade hollow={hollow}>
+        {!trouble && bench.fault}
+        {trouble && <Fault {...trouble} />}
         <div className="grind-bench__stand">
           <div className="grind-bench__side">
             <div className="grind-bench__passes" data-tour="grind-passes">
@@ -465,20 +452,21 @@ export function PairBody({
               </Button>
             )}
           </div>
-          <Picks
-            className="grind-bench__picks"
-            hollows={rings}
-            value={hollow}
-            disabled={locked}
-            onPick={choose}
-          />
+          {rings.length > 0 && (
+            <Picks
+              className="grind-bench__picks"
+              hollows={nearest(rings, pair.hollow_id, hollow)}
+              value={hollow}
+              disabled={locked}
+              onPick={choose}
+            />
+          )}
           <Glove>
             <Action
               sign={<Disc3 aria-hidden />}
               disabled={locked || !rings.length}
               aria-haspopup="dialog"
               onClick={() => setLayer("hollow")}
-              className="grind-bench__narrow"
             >
               Hollow
             </Action>
@@ -578,6 +566,15 @@ export function PairBody({
       )}
     </div>
   );
+}
+
+/** Five hollows around the booked one, so the tiles keep still when another is picked. */
+function nearest(rings: Hollow[], booked: string, picked: string) {
+  const at = rings.findIndex(({ id }) => id === booked);
+  const from = Math.max(0, Math.min(at - 2, rings.length - 5));
+  const near = rings.slice(from, from + 5);
+  const other = rings.find(({ id }) => id === picked);
+  return !other || near.includes(other) ? near : [...near.slice(0, 4), other];
 }
 
 /** The quiet actions, large enough for a glove. */
