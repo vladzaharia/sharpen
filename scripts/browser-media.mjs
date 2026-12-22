@@ -306,7 +306,9 @@ export async function assertTouchLink(link) {
     };
   });
   assert.ok(
-    target.height >= size && target.width >= size && target.cursor === "pointer",
+    target.height >= size &&
+      target.width >= size &&
+      target.cursor === "pointer",
     `Small or inactive link: ${target.text} (${target.width} × ${target.height}, ${target.cursor})`,
   );
 }
