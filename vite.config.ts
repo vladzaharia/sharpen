@@ -13,10 +13,11 @@ export default defineConfig(({ command }) => ({
       cacheDir: "node_modules/.vite-identity",
     }),
   plugins: [
+    // Before the Worker's own middleware, which would answer the worker files.
+    idleWorkers(),
     cloudflare(),
     uiStyles(writeAppStyles),
     offlineWorkers(),
-    idleWorkers(),
     {
       name: "reload-worker-modules",
       apply: "serve",
