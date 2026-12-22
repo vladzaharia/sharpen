@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { accountPanel, openAccount } from "./account-controls.mjs";
 
 /** Touch needs 44px. A wide page under a fine pointer has 40px controls. */
 export const targetSize = (page) =>
@@ -31,92 +32,94 @@ export async function assertTapTargets(controls) {
     );
 }
 
+const everything = (page) =>
+  page.getByRole("button", { name: "Everything", exact: true });
+
+/** The places: the side on a wide screen, behind Everything where only the bar stands. */
 export const officeBar = (page) =>
-  page.getByRole("navigation", { name: "Dashboard", exact: true });
+  page
+    .getByRole("navigation", { name: "Places", exact: true })
+    .or(everything(page))
+    .filter({ visible: true })
+    .first();
 export const officeMenu = (page, name) =>
-  page.getByRole("dialog", { name, exact: true });
+  name === "Staff actions"
+    ? accountPanel(page)
+    : page.locator(`.shell-everything section[data-group="${groups[name]}"]`);
+
+/** Every place of the office, opened out where this width keeps it behind a press. */
+export async function openOffice(page) {
+  await officeBar(page).waitFor();
+  if (await everything(page).isVisible()) await everything(page).click();
+  const places = page.locator("nav.shell-everything");
+  await places.getByRole("link", { includeHidden: true }).first().waitFor({
+    state: "attached",
+  });
+  return places;
+}
+
+async function unfold(group) {
+  const fold = group.locator("button[aria-expanded=false]");
+  if (await fold.count()) await fold.click();
+}
 
 export async function openOfficeGroup(page, name) {
-  const trigger = (name === "Staff actions" ? page : officeBar(page)).getByRole(
-    "button",
-    { name, exact: true },
-  );
-  await trigger.click();
-  const menu = officeMenu(page, name);
-  await menu.waitFor();
-  await menu.locator('nav:not([aria-busy="true"])').waitFor();
-  return menu;
+  if (name === "Staff actions") return openAccount(page);
+  await openOffice(page);
+  const group = officeMenu(page, name);
+  await unfold(group);
+  return group;
 }
 export const openStaffActions = (page) =>
   openOfficeGroup(page, "Staff actions");
 
+/** Escape shuts both the account and Everything; the side of a wide screen stays. */
 export async function closeOfficeMenu(menu) {
-  await menu.getByRole("button", { name: "Close", exact: true }).click();
-  await menu.waitFor({ state: "hidden" });
+  const page = menu.page();
+  const sheet = page
+    .getByRole("navigation", { name: "Everything", exact: true })
+    .or(accountPanel(page));
+  if (!(await sheet.filter({ visible: true }).count())) return;
+  await page.keyboard.press("Escape");
+  await sheet.filter({ visible: true }).waitFor({ state: "hidden" });
 }
 
+/** Old headings of the menus, as groups of the places. */
 const groups = {
-  Server: [
-    "Settings",
-    "People",
-    "Sync history",
-    "Roles",
-    "Channels",
-    "Time zone",
-  ],
-  Teams: [
-    "Team list",
-    "Players",
-    "Games",
-    "League sync",
-    "Rules",
-    "League and rinks",
-    "Rulebooks",
-    "Team defaults",
-    "Messages",
-  ],
-  Sharpening: [
-    "Sessions",
-    "Hollows",
-    "Requests",
-    "Labels",
-    "Reports",
-    "Bookings",
-    "Session posts",
-    "Equipment",
-    "Offers",
-  ],
-  "Ice times": ["Area and rinks", "Weekly posts"],
-  "Staff actions": ["My profile", "Emojis", "Guides", "Terms", "Privacy"],
+  Server: "settings",
+  Teams: "team",
+  Sharpening: "sharpening",
+  "Ice times": "ice",
 };
+const account = ["My profile", "Emojis", "Guides", "Terms", "Privacy"];
+const renamed = { Home: "This week", "Team list": "Teams" };
 
-/** Use the same menus as a viewer, including the scheduler-only direct link. */
+/** Use the same places as a viewer: the menu, or the account for what is personal. */
 export async function officeLink(page, name) {
-  const link = (root) => root.getByRole("link", { name, exact: true });
-  const bar = officeBar(page);
-  await bar.waitFor();
-  const primary = link(bar);
-  if (await primary.count()) return primary;
-  const group =
-    name === "People" &&
-    !(await bar.getByRole("button", { name: "Server", exact: true }).count())
-      ? "Sharpening"
-      : Object.keys(groups).find((group) => groups[group].includes(name));
-  assert.ok(group, `Missing navigation group for ${name}`);
-  return link(await openOfficeGroup(page, group));
+  if (account.includes(name))
+    return (await openAccount(page)).getByRole("link", { name, exact: true });
+  const places = await openOffice(page);
+  const link = places
+    .getByRole("link", { includeHidden: true })
+    .filter({ has: page.getByText(renamed[name] ?? name, { exact: true }) });
+  await link.first().waitFor({ state: "attached" });
+  await unfold(places.locator("section").filter({ has: link }));
+  return link;
 }
 
 export async function officeDestinations(page) {
-  const bar = officeBar(page);
-  await bar.waitFor();
-  const labels = await bar.getByRole("link").allTextContents();
-  for (const name of await bar.getByRole("button").allTextContents()) {
-    const menu = await openOfficeGroup(page, name);
-    const links = menu.getByRole("link");
-    await assertTapTargets(links);
-    labels.push(...(await links.allTextContents()));
-    await closeOfficeMenu(menu);
+  const places = await openOffice(page);
+  const labels = await places
+    .locator("a .shell-everything__name")
+    .allTextContents();
+  for (const fold of await places.locator("button[aria-expanded]").all()) {
+    if ((await fold.getAttribute("aria-expanded")) === "false")
+      await fold.click();
+    await assertTapTargets(
+      places.locator("section:not([data-shut]) a.shell-everything__row"),
+    );
   }
+  await closeOfficeMenu(places);
   assert.equal(
     new Set(labels).size,
     labels.length,

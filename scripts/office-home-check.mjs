@@ -257,6 +257,19 @@ export async function checkOfficeHome(browser, origin, fixture, output) {
         harbor,
       );
     assert.deepEqual(failures, []);
+
+    // A member stays at the office's address and is told why, with a way out.
+    live = { ...administrator, manager: false, operator: false };
+    await page.goto(home);
+    await main.getByText("Staff access required", { exact: true }).waitFor();
+    await main.getByRole("link", { name: "My apps", exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/dashboard");
+    // One place: the search keys open nothing.
+    await page.keyboard.press("/");
+    assert.equal(
+      await page.getByRole("navigation", { name: "Everything" }).count(),
+      0,
+    );
   } finally {
     await context.close();
   }

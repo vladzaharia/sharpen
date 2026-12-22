@@ -572,7 +572,7 @@ try {
         await page.goto(
           `${origin}/settings${path}${path.includes("?") ? "&" : "?"}guild=${guild}`,
         );
-        await page.locator("main").waitFor();
+        await page.locator("main:visible").waitFor();
       };
       const pick = async (scope, name, option) => {
         const row = scope.getByRole("button", { name });
@@ -1212,8 +1212,8 @@ try {
           button.scrollIntoView({ block: "nearest", behavior: "instant" }),
         );
         const last = await save.boundingBox();
-        const header = await page.locator(".app-header").boundingBox();
-        const bar = await page.locator(".app-nav").boundingBox();
+        const header = await page.getByRole("banner").boundingBox();
+        const bar = await page.locator(".shell-bar").boundingBox();
         assert.ok(
           last.y >= header.y + header.height && last.y + last.height <= bar.y,
           "Save clears the header and the bottom bar",
@@ -1647,7 +1647,10 @@ try {
         const url = new URL(await setup.getAttribute("href"), origin);
         assert.equal(url.pathname, "/setup");
         assert.equal(url.searchParams.get("guild"), guild);
-        await page.getByRole("link", { name: "League and rinks" }).waitFor();
+        await page
+          .getByRole("main")
+          .getByRole("link", { name: "League and rinks" })
+          .waitFor();
         assert.deepEqual(
           writes.map((item) => item.on),
           [true, true],
@@ -1721,7 +1724,10 @@ try {
 
     await scenario("routing", {}, async ({ page, open, shot, writes }) => {
       await open("");
-      await page.getByRole("link", { name: "Channels", exact: true }).click();
+      await page
+        .getByRole("main")
+        .getByRole("link", { name: "Channels", exact: true })
+        .click();
       // The settings index also has Weekly posts. Wait until we have
       // entered Channels before checking its own links and active rail.
       await page.getByRole("heading", { name: "Channels", level: 1 }).waitFor();
