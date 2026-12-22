@@ -864,9 +864,7 @@ describe("calendar link: one server's links", () => {
     const keyOf = async (teamId: string) => {
       const row = await sourceRow(teamId);
       const guild = await runInDurableObject(workshop(), (instance) =>
-        (
-          instance as unknown as { serverIdOrNull(): string }
-        ).serverIdOrNull(),
+        (instance as unknown as { serverIdOrNull(): string }).serverIdOrNull(),
       );
       return `ical:${guild}:${JSON.parse(row?.link_json ?? "{}").urlHash}`;
     };

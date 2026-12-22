@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chargeLookups,
   GUILD_CHOICE_UNITS,
-  lookupBudget,
   LOOKUP_UNITS_PER_MINUTE,
+  lookupBudget,
   REFUSED_LOOKUPS_PER_MINUTE,
   SignIns,
   WRITE_LOOKUP_UNITS,
@@ -91,20 +91,18 @@ describe("Discord lookups per person", () => {
   // Units one request costs, read off the budget's own counter.
   const cost = async (session: TestSession, path: string) => {
     const spent = () =>
-      runInDurableObject(
-        lookupBudget(env as Env, person),
-        (_, state) => (
-          new SignIns(state.storage.sql),
-          Number(
-            state.storage.sql
-              .exec<{ value: string }>(
-                "SELECT value FROM sign_ins WHERE key=?",
-                `spent:${person}`,
-              )
-              .toArray()[0]?.value ?? 0,
-          )
-        ),
-      );
+      runInDurableObject(lookupBudget(env as Env, person), (_, state) => {
+        // The table is made on first use.
+        new SignIns(state.storage.sql);
+        return Number(
+          state.storage.sql
+            .exec<{ value: string }>(
+              "SELECT value FROM sign_ins WHERE key=?",
+              `spent:${person}`,
+            )
+            .toArray()[0]?.value ?? 0,
+        );
+      });
     const before = await spent();
     await (
       await SELF.fetch(`${origin}${path}`, {

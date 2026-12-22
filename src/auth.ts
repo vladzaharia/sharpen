@@ -329,7 +329,8 @@ export async function chargeReads(
   session: { id: string; audience?: string },
   units: number,
 ) {
-  if (session.audience !== "review") await chargeLookups(env, session.id, units);
+  if (session.audience !== "review")
+    await chargeLookups(env, session.id, units);
 }
 /** Runs one membership lookup within the person's budget. */
 export async function budgetedLookup<T>(

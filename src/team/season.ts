@@ -158,7 +158,13 @@ function linkSameTeams(
     if (
       taken.has(link.team_id) ||
       !inSeason(sql, row, link.league_team_ref) ||
-      seasonLinksFull(sql, link.team_id, row.provider, row.league_ref, row.season_ref)
+      seasonLinksFull(
+        sql,
+        link.team_id,
+        row.provider,
+        row.league_ref,
+        row.season_ref,
+      )
     )
       continue;
     // `rowsWritten` counts index rows too: one link is one team.

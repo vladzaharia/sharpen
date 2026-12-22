@@ -1,4 +1,3 @@
-import { LIVE_POLL_MS } from "../../poll";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { gamedayDiscipline } from "../../../src/team/gameday-captain";
 import type {
@@ -6,6 +5,7 @@ import type {
   GamedayHome,
 } from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { roomRefresh } from "../../rinks/room";
 import {
   clockForRead,

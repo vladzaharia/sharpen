@@ -1,4 +1,3 @@
-import { PLAYER_POLL_MS } from "../../poll";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
@@ -7,6 +6,7 @@ import { NO_GOALIE } from "../../../src/copy";
 import { moduleOn } from "../../../src/core/module-registry";
 import { JerseyDisc, rinkPositionForSlot, useChangeMotion } from "../../brand";
 import { rinkPositionName } from "../../brand/rink";
+import { PLAYER_POLL_MS } from "../../poll";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { Badge, Failure, focusAfterDialog } from "../../ui";

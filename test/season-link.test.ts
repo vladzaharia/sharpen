@@ -110,9 +110,7 @@ describe("season link", () => {
       season(2014);
       expect(
         sql
-          .exec(
-            "SELECT 1 FROM team_league_links WHERE season_ref IN ('2002')",
-          )
+          .exec("SELECT 1 FROM team_league_links WHERE season_ref IN ('2002')")
           .toArray(),
       ).toEqual([]);
     }));

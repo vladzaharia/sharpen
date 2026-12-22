@@ -1,4 +1,3 @@
-import { LIVE_POLL_MS } from "../../poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import {
@@ -8,6 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";

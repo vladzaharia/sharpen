@@ -1,4 +1,3 @@
-import { ROSTER_POLL_MS } from "./poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { HOLLOW_CHANGE_BADGE, passes, WALK_IN } from "../src/copy";
@@ -11,6 +10,7 @@ import { matchingSkates } from "./apps/sharpening/roster";
 import { JerseyDisc, SegmentTime, useChangeMotion } from "./brand";
 import { ApiError, type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
+import { ROSTER_POLL_MS } from "./poll";
 import { Button, Empty, STATUS, StatusBadge, when } from "./ui";
 
 /** A failed refresh can leave a draft visible, never a revoked read. */

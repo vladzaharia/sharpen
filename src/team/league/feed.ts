@@ -899,10 +899,7 @@ export class LeagueFeed extends DurableObject<Env> {
       return "send";
     }
     const ceiling = CLASS_CEILING[cls];
-    if (
-      all + this.reserved(day, undefined, !newcomer) >=
-      globalAt(ceiling)
-    )
+    if (all + this.reserved(day, undefined, !newcomer) >= globalAt(ceiling))
       return "drop";
     if (hostAt(ceiling)) return "drop";
     if (leagueWide) return "send";

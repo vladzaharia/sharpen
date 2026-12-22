@@ -1,4 +1,3 @@
-import { LIVE_POLL_MS } from "../../poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import {
@@ -12,6 +11,7 @@ import {
 } from "../../../src/copy";
 import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
 import { retryRead, waitlistKey } from "./data";

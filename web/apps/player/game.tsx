@@ -1,4 +1,3 @@
-import { PLAYER_POLL_MS } from "../../poll";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
@@ -18,6 +17,7 @@ import {
 } from "../../brand/published-lineup";
 import { rinkPositionName } from "../../brand/rink";
 import { ApiError } from "../../client";
+import { PLAYER_POLL_MS } from "../../poll";
 import { GuideLabel, RinkActions } from "../../rinks/report";
 import { playerPaths } from "../../routes";
 import { Badge, Button, Empty, Failure, toast } from "../../ui";
