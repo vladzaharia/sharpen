@@ -133,47 +133,67 @@ function Who({ row, hero }: { row: PlayerGameRow; hero: Hero }) {
   );
 }
 
-/** Two games too near each other: leave the other one from here. */
+/** Two games too near each other: leave either one from here. */
 function Near({ row }: { row: PlayerGameRow }) {
   const { busy, write } = useWrite();
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<{ id: string; name: string }>();
   const other = row.clashWith;
   if (!other) return null;
+  const tonight = dayWord(other.startsAt, row.startsAt, row.timeZone);
+  const title = tonight === "Tonight" ? "Two games tonight" : "Two games";
+  const mine = { id: row.id, name: row.teamName, out: `Out of ${row.teamName}` };
+  const theirs = {
+    id: other.id,
+    name: other.out.replace(/^Out of /, ""),
+    out: other.out,
+  };
+  const games = [
+    { id: row.id, name: nameOf(row), startsAt: row.startsAt },
+    other,
+  ].sort((a, b) => a.startsAt - b.startsAt);
   return (
-    <Group name="Two games">
-      <RowList label="Two games" cells={{ lead: true, fact: true }}>
-        {[{ id: row.id, name: nameOf(row), startsAt: row.startsAt }, other]
-          .sort((a, b) => a.startsAt - b.startsAt)
-          .map((game) => (
-            <ListRow
-              key={game.id}
-              name={game.name}
-              fact={clock(game.startsAt, row.timeZone)}
-              open={
-                <GameDetailsLink guide origin="schedule" gameId={game.id}>
-                  {null}
-                </GameDetailsLink>
-              }
-            />
-          ))}
+    <Group name={title}>
+      <RowList label={title} cells={{ lead: true, fact: true }}>
+        {games.map((game) => (
+          <ListRow
+            key={game.id}
+            name={game.name}
+            fact={clock(game.startsAt, row.timeZone)}
+            open={
+              <GameDetailsLink guide origin="schedule" gameId={game.id}>
+                {null}
+              </GameDetailsLink>
+            }
+          />
+        ))}
       </RowList>
-      <Button disabled={busy !== null} onClick={() => setLeaving(true)}>
-        {other.out}
-      </Button>
+      <div className="cal-two">
+        {(other.startsAt < row.startsAt ? [theirs, mine] : [mine, theirs]).map(
+          (game) => (
+            <Button
+              key={game.id}
+              disabled={busy !== null}
+              onClick={() => setLeaving(game)}
+            >
+              {game.out}
+            </Button>
+          ),
+        )}
+      </div>
       {leaving && (
         <ConfirmDialog
-          title={`Drop out of ${other.name}?`}
+          title={`Drop out of ${leaving.name}?`}
           confirm="I'm out"
           cancel="Stay in"
-          onClose={() => setLeaving(false)}
+          onClose={() => setLeaving(undefined)}
           onConfirm={async () => {
-            setLeaving(false);
+            setLeaving(undefined);
             const said = await write("out-other", "answer", {
-              gameId: other.id,
+              gameId: leaving.id,
               status: "out",
               confirmed: true,
             });
-            if (said.ok) said.notify(`Out of ${other.name}`);
+            if (said.ok) said.notify(`Out of ${leaving.name}`);
           }}
         />
       )}

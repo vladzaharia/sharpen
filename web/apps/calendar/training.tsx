@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import { ListRow, RowList, Sheet } from "../../../packages/ui/src";
+import { Crest, ListRow, RowList, Sheet } from "../../../packages/ui/src";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../src/copy";
 import type { IceSession, MyTeam } from "../../../src/player/views";
 import { HoneLink } from "../hone/entry";
@@ -9,7 +9,7 @@ import { IceFilmLink } from "./ice-film";
 
 const ROW = { lead: true, last: true };
 
-type Team = Pick<MyTeam, "id" | "name" | "hone">;
+type Team = Pick<MyTeam, "id" | "name" | "hone" | "logo" | "color">;
 export const PracticeTeam = createContext<Team | null>(null);
 
 /** A public ice pick belongs to the player. Choosing a team here navigates
@@ -40,10 +40,14 @@ export function TrainingLink({
       : goalie && !teams.some((t) => t.hone === "plus")
         ? GOALIE_TRAINING
         : TRAINING_TITLES.onice;
-  const link = (team: Team, name: string) => (
+  const link = (
+    team: Team,
+    name: string,
+    lead = <HoneMark plus={team.hone === "plus"} size={24} />,
+  ) => (
     <ListRow
       key={team.id}
-      lead={<HoneMark plus={team.hone === "plus"} size={24} />}
+      lead={lead}
       name={name}
       open={
         <HoneLink
@@ -101,9 +105,19 @@ export function TrainingLink({
             ))}
       </RowList>
       {open && (
-        <Sheet title={label} onClose={() => setOpen(false)}>
-          <RowList label={label} cells={ROW}>
-            {teams.map((t) => link(t, t.name))}
+        <Sheet title="Whose drills?" onClose={() => setOpen(false)}>
+          <RowList label="Whose drills?" cells={ROW}>
+            {teams.map((t) =>
+              link(
+                t,
+                t.name,
+                <Crest
+                  team={{ name: t.name, logoUrl: t.logo, colour: t.color }}
+                  size={32}
+                  decorative
+                />,
+              ),
+            )}
           </RowList>
         </Sheet>
       )}
