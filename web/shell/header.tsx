@@ -114,7 +114,7 @@ export function Header({
         {where.sign}
       </span>
       <span className="shell-header__team">
-        {where.name}
+        <span>{where.name}</span>
         {where.detail && <small>{where.detail}</small>}
       </span>
     </>
