@@ -2960,6 +2960,7 @@ export class Workshop extends DurableObject<Env> {
           game as unknown as Parameters<typeof opponentLogoPath>[1],
         ),
       guildId: this.serverIdOrNull(),
+      ranks: this.settings(),
     };
   }
   /** Whose queue a Game Day device keeps: the signed-in Discord id and its person. */
