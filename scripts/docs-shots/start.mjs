@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { APP_NAMES } from "../../src/core/app-names.ts";
 import { signedInPage } from "../../src/web-routes.ts";
+import { accountPanel } from "../account-controls.mjs";
 import { fixtureMedia } from "../browser-media.mjs";
 import { administrator } from "../staff-fixture.mjs";
 import {
@@ -160,7 +161,11 @@ export async function run(kinds) {
             body: await account.text(),
           });
         });
-        await page.getByRole("link", { name: "Account" }).click();
+        // On a phone My apps keeps the account under More.
+        await page.getByRole("button", { name: "More", exact: true }).click();
+        await page.getByRole("button", { name: /^My account/ }).click();
+        const own = accountPanel(page);
+        await own.getByRole("link", { name: "Account", exact: true }).click();
         await page.getByRole("button", { name: "Sign out" }).waitFor();
         await capture(page, "start-account-phone");
       }

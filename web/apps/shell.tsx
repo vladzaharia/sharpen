@@ -44,6 +44,8 @@ import { appWindow } from "../hosts";
 import { ProductIcon } from "../product-icon";
 import { accessRefused } from "../query-client";
 import type { playerPaths } from "../routes";
+import { AccountTheme } from "../shell/account/context";
+import { ServerChoice, ServerLabel } from "../shell/apps";
 import { type ProductTheme, useProductTheme } from "../theme";
 import { useTours } from "../tour/context";
 import { Button, Empty, Failure, Pending, Sheet } from "../ui";
@@ -54,7 +56,6 @@ import {
   useSignOut,
   useWorkspace,
 } from "../workspace";
-import { AccountTheme } from "./account-center";
 import { ChoiceDialog } from "./choice-dialog";
 import { siteClear } from "./device/bridge";
 import {
@@ -68,7 +69,6 @@ import { FirstFrame, inShell } from "./first-frame";
 import { IconUnlock } from "./icon-unlock";
 import { OpenInApp, SharePage } from "./page-actions";
 import { BlockedPeopleRow } from "./people-blocks";
-import { ServerChoice, ServerLabel } from "./server-choice";
 import { ThemeButton } from "./theme-picker";
 
 const TourPicker = lazy(() => import("../tour/picker"));

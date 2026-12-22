@@ -16,15 +16,15 @@ import type { TeamColor } from "../../src/core/theme";
 import type { Job } from "../../src/shell/jobs";
 import { embedded } from "../client";
 import { useSignal } from "../offline/signal";
-import type { Tool } from "../shell/header";
-import { Place, useArrival } from "../shell/place";
-import { Shell, type ShellProps } from "../shell/shell";
+import type { TeamPicker } from "../shell/account/choices";
 import {
   ACCOUNT_TITLE,
   AccountDoor,
   AccountTheme,
-  type TeamPicker,
-} from "./account-center";
+} from "../shell/account/context";
+import type { Tool } from "../shell/header";
+import { Place, useArrival } from "../shell/place";
+import { Shell, type ShellProps } from "../shell/shell";
 import { useHeaderMenu } from "./header-menu";
 import { IconUnlock } from "./icon-unlock";
 import { NamedPage } from "./named";
@@ -100,7 +100,7 @@ export function AppFrame({
   /** Undefined until they are read. */
   themeTeams?: readonly TeamColor[];
   themeTeamId?: string | null;
-  /** Today's account center. The number in the header opens it. */
+  /** The account center. The number in the header opens it. */
   account: ReactNode;
 }) {
   const { app } = shell;
@@ -119,28 +119,31 @@ export function AppFrame({
       : [];
   return (
     <SettingsTarget.Provider value={{ slot, attach }}>
-      <Shell
-        {...shell}
-        jobs={jobs}
-        signal={signal}
-        tools={[...tools, ...share]}
-        switcher={
-          stays
-            ? undefined
-            : {
-                ref: chooser.button as RefObject<HTMLButtonElement | null>,
-                open: chooser.open,
-                onPress: chooser.show,
-              }
-        }
-        account={{
-          ref: button,
-          open: menu.active === ACCOUNT_TITLE,
-          onPress: () => menu.show(ACCOUNT_TITLE),
-        }}
-      >
-        {children}
-      </Shell>
+      <AccountDoor.Provider value={{ anchor: button, menu }}>
+        <Shell
+          {...shell}
+          jobs={jobs}
+          signal={signal}
+          tools={[...tools, ...share]}
+          switcher={
+            stays
+              ? undefined
+              : {
+                  ref: chooser.button as RefObject<HTMLButtonElement | null>,
+                  open: chooser.open,
+                  onPress: chooser.show,
+                }
+          }
+          account={{
+            ref: button,
+            open: menu.active === ACCOUNT_TITLE,
+            onPress: () => menu.show(ACCOUNT_TITLE),
+          }}
+        >
+          {children}
+          <AccountTheme.Provider value={theme}>{account}</AccountTheme.Provider>
+        </Shell>
+      </AccountDoor.Provider>
       {!stays && chooser.dialog}
       {installed && page?.dialog}
       {installed && theme.canChangeIcon && (
@@ -156,11 +159,6 @@ export function AppFrame({
           <GeneralTools app={app} theme={theme} />
         </Portal>
       )}
-      <AccountTheme.Provider value={theme}>
-        <AccountDoor.Provider value={{ anchor: button, menu }}>
-          {account}
-        </AccountDoor.Provider>
-      </AccountTheme.Provider>
       {(app === "player" || app === "gameday") && <RinkLayer />}
     </SettingsTarget.Provider>
   );

@@ -13,7 +13,7 @@ import { playerPaths } from "../../routes";
 import { meQuery, type PlayerMe, type Read } from "./api";
 import { usePlayerIdentity } from "./app";
 import { dayWord } from "./next/words";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import { RegisterDialog } from "./register-sheet";
 import { SeasonBack } from "./season-back";
 import { Beside } from "./season-beside";

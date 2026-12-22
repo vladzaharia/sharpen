@@ -29,7 +29,7 @@ import { Leaders } from "./games-leaders";
 import { SkipGames, Upcoming } from "./games-upcoming";
 import { teamPaint } from "./next/words";
 import { NoGames } from "./no-games";
-import { ALL_TEAMS } from "./quick-settings";
+import { ALL_TEAMS } from "./preferred-team";
 import { useOpenView, VIEWS } from "./season-frame";
 import { GameClock, PlayerLoading, playerSearch, plural } from "./shared";
 

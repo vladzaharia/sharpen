@@ -39,7 +39,10 @@ export const STRIDE_PAGES = {
     "apps/calendar/ice-day.tsx",
     "apps/calendar/ice-pick.tsx",
   ],
-  "/apps/player/settings": ["apps/player/settings.tsx"],
+  "/apps/player/settings": [
+    "apps/player/settings.tsx",
+    "apps/player/preferences.tsx",
+  ],
 } as const;
 
 // Both pages draw the same reply controls for the selected game. A slot

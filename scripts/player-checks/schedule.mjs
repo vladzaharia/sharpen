@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openAccount, openTeams } from "../account-controls.mjs";
+import { openAccount, pickTeam } from "../account-controls.mjs";
 import { assertTouchLink, backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   game,
@@ -315,9 +315,7 @@ async function agenda(browser, origin, output, width) {
     ["Purple Team", "All teams", null],
     ["All teams", "Blue Team", "t1"],
   ]) {
-    const picker = await openTeams(page, from);
-    await picker.getByRole("radio", { name: to }).click();
-    await picker.waitFor({ state: "hidden" });
+    await pickTeam(page, to, from);
     assert.equal(query(page).get("teams"), id);
     assert.equal(query(page).get("include"), "game");
     assert.equal(query(page).get("day"), originalDay);

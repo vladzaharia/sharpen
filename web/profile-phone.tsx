@@ -12,7 +12,7 @@ import { Button, ConfirmDialog, Field, Notice } from "./ui";
 import { WriteError } from "./write-error";
 
 /** A US number as it is typed. Keep extra digits visible instead of silently truncating them. */
-function formatPhone(input: string) {
+export function formatPhone(input: string) {
   if (!/^[+\d\s().-]*$/.test(input)) return input;
   const digits = input.replace(/\D/g, "");
   if (input.trim().startsWith("+")) return `+${digits}`;
@@ -25,14 +25,14 @@ function formatPhone(input: string) {
   return `(${own.slice(0, 3)}) ${own.slice(3, 6)}-${own.slice(6)}`;
 }
 
-function showPhone(stored: string | null) {
+export function showPhone(stored: string | null) {
   if (!stored) return "";
   const digits = stored.replace(/\D/g, "");
   return stored.startsWith("+1") && digits.length === 11
     ? formatPhone(digits.slice(1))
     : formatPhone(stored);
 }
-const phoneValid = (value: string) =>
+export const phoneValid = (value: string) =>
   value.startsWith("+")
     ? /^\+[1-9]\d{7,14}$/.test(value)
     : /^\([2-9]\d{2}\) \d{3}-\d{4}$/.test(value);

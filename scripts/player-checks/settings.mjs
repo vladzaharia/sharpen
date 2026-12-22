@@ -193,6 +193,8 @@ async function responsiveSections(browser, origin) {
     const focused = (name) =>
       heading(name).and(page.locator(":focus")).waitFor();
     await focused("Sub requests");
+    // The last section is read on its own: the menu ends at it only once it is in.
+    await heading("Sign-in methods").waitFor();
     // The frame's side column leaves an old page no room for a list of its own.
     await page.setViewportSize({ width: 980, height: 420 });
     // The last section reads on its own: the list is whole once it is in.

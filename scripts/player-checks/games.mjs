@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openTeams } from "../account-controls.mjs";
+import { pickTeam } from "../account-controls.mjs";
 import { backTo, fixtureMedia } from "../browser-media.mjs";
 import {
   actionDone,
@@ -220,8 +220,7 @@ export default async function ({ browser, origin, output }) {
       ),
   );
   // A range applies to this team alone, and individual games can be excluded.
-  await openTeams(page);
-  await page.getByRole("radio", { name: "Blue Team" }).click();
+  await pickTeam(page, "Blue Team");
   await page.getByRole("button", { name: "Skip games" }).click();
   const from = page.getByLabel("From");
   const to = page.getByLabel("To");
@@ -268,8 +267,7 @@ export default async function ({ browser, origin, output }) {
     skip.expected.map((game) => game.published),
     [true, false],
   );
-  await openTeams(page);
-  await page.getByRole("radio", { name: "All teams" }).click();
+  await pickTeam(page, "All teams");
   await upcoming(page, "Wolves").waitFor();
   // The listing shows both crests: a logo is plain, the opponent without one is lettered.
   assert.ok((await page.locator(".player-tv img.crest--logo").count()) > 0);
@@ -316,13 +314,11 @@ export default async function ({ browser, origin, output }) {
   await result(page, "Ice Hogs").getByText("5–3").waitFor();
   await result(page, "Ice Hogs").getByText("1 goal, 2 assists").waitFor();
   await result(page, "Eagles").getByText("Shutout, 24 saves").waitFor();
-  await openTeams(page);
-  await page.getByRole("radio", { name: "All teams" }).click();
+  await pickTeam(page, "All teams");
   await result(page, "Wolves").getByText("Lost").waitFor();
   await result(page, "Wolves").getByText("2–4").waitFor();
   await result(page, "Wolves").getByText("No points").waitFor();
-  await openTeams(page);
-  await page.getByRole("radio", { name: "Blue Team" }).click();
+  await pickTeam(page, "Blue Team");
   await result(page, "Wolves").waitFor({ state: "hidden" });
   // The season stands under the segments as a full-size target.
   const slabBox = await segments(page).boundingBox();
