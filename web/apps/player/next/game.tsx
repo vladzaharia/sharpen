@@ -34,6 +34,7 @@ import {
 import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import type { PlayerGameRow } from "../api";
+import { GameAnswer } from "../game-answer";
 import { GameDetailsLink } from "../game-link";
 import { NoteModal } from "../game-reply";
 import type { GameJob } from "../jobs";
@@ -46,7 +47,6 @@ import {
   subSeat,
   useAnswerer,
 } from "../shared";
-import { GameAnswer } from "./answer";
 import { type Home, type Look, useHome } from "./context";
 import { NightPane } from "./night";
 import {
@@ -251,7 +251,12 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       ) : (
         <Foot className="stride-next__foot">
           {!game.guest && (
-            <GameAnswer row={game} answerer={answerer} full={full} />
+            <GameAnswer
+              row={game}
+              answerer={answerer}
+              now={home.now}
+              full={full}
+            />
           )}
           <Actions>
             {tonight(job) && answer === "in" && !game.guest && (

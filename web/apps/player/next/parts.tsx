@@ -69,7 +69,15 @@ export const gameLine = (game: PlayerGameRow, fact?: ReactNode) => ({
 /** The way to the rink and what to bring. A place we have a guide for opens it. */
 export function placeFacts(
   { game, hero }: Night,
-  { arrive }: { arrive?: number } = {},
+  {
+    arrive,
+    origin = "home",
+    className = "stride-next__place",
+  }: {
+    arrive?: number;
+    origin?: "home" | "schedule";
+    className?: string;
+  } = {},
 ): Fact[] {
   const room = game.room ? game.room.label : hero?.lockerRoom;
   const rink = game.rink ?? rinkOf(game, room);
@@ -78,8 +86,8 @@ export function placeFacts(
   const linked = (words: string) =>
     guide ? (
       <GameDetailsLink
-        className="stride-next__place"
-        origin="home"
+        className={className}
+        origin={origin}
         gameId={game.id}
         venue
       >

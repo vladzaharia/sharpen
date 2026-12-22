@@ -43,7 +43,6 @@ import {
 } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, signInUrl, useWorkspace } from "../../workspace";
-import { CalendarStyles } from "../calendar/styles";
 import { usePhone } from "../device/context";
 import { HoneStyles } from "../hone/styles";
 import { useRulebookBack } from "../rulebook-link";
@@ -160,7 +159,6 @@ export function GameDay() {
         <link key={href} rel="stylesheet" href={href} precedence="gameday" />
       ))}
       <HoneStyles open={view === "hone"} />
-      {view === "calendar" && <CalendarStyles />}
       {gameId ? (
         <GameScreen key={`${guild}:${gameId}`} id={gameId} />
       ) : view === "games" || view === "add-player" ? (

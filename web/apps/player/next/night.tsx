@@ -34,6 +34,7 @@ import {
   type PlayerGameRow,
   type TeamEvent,
 } from "../api";
+import { usePlayerIdentity } from "../app";
 import { GameDetailsLink } from "../game-link";
 import type { Ahead, GameJob } from "../jobs";
 import {
@@ -257,10 +258,16 @@ const groupsOf = ({ groups }: WhosIn) =>
     ),
     ["In", groups.filter(({ key }) => !elsewhere.has(key))] as const,
   ].map(([name, some]) => ({ name, rows: some.flatMap(({ rows }) => rows) }));
-function Replies({ game, onClose }: { game: PlayerGameRow; onClose(): void }) {
+export function Replies({
+  game,
+  onClose,
+}: {
+  game: PlayerGameRow;
+  onClose(): void;
+}) {
   const { guild } = useWorkspace();
   const read = useQuery(gameQuery(guild, game.id));
-  const { me } = useHome();
+  const { data: me } = usePlayerIdentity();
   const who = read.data?.whoIsIn;
   return (
     <Sheet
@@ -318,7 +325,13 @@ function Replies({ game, onClose }: { game: PlayerGameRow; onClose(): void }) {
 const dutyName = (duty: string) =>
   (DUTY_NAMES as Record<string, string>)[duty] ?? duty;
 
-function Duties({ game, started }: { game: PlayerGameRow; started: boolean }) {
+export function Duties({
+  game,
+  started,
+}: {
+  game: PlayerGameRow;
+  started: boolean;
+}) {
   const { busy, write } = useWrite();
   const [passing, setPassing] = useState<string | null>(null);
   const { duties, dutyCount } = game;

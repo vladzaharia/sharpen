@@ -9,6 +9,7 @@ import type {
   CalendarTeam,
   Category,
   IceKind,
+  TeamKind,
 } from "./model";
 import { calendarSelection } from "./search";
 
@@ -52,7 +53,12 @@ export function calendarFilters(
     selection.types?.split(",").includes(type),
   );
   const selected = selection.teams?.split(",") ?? [];
-  const include = selection.include;
+  const include = selection.include
+    ?.split(",")
+    .filter(
+      (kind): kind is TeamKind =>
+        kind === "game" || kind === "practice" || kind === "event",
+    );
   const seesIce = ice.types.length > 0 && (!types.length || types.some(isIce));
   const kinds = types.filter(isIce);
   const region = seesIce
@@ -70,17 +76,15 @@ export function calendarFilters(
   const discover = seesIce && (types.some(isIce) || region || rinks.length);
   return {
     mode:
-      selection.mode === "all" || (!selection.mode && discover)
-        ? "all"
-        : "mine",
+      selection.mode === "asks"
+        ? "asks"
+        : selection.mode === "all" || (!selection.mode && discover)
+          ? "all"
+          : "mine",
     types,
     rinks,
     region,
-    include:
-      types.includes("team") &&
-      (include === "game" || include === "practice" || include === "event")
-        ? include
-        : undefined,
+    include: types.includes("team") && include?.length ? include : undefined,
     teams:
       teamId || teams.length < 2
         ? []
@@ -155,6 +159,7 @@ export function calendarRows(
   );
   const items = [...options.items, ...options.ice.items]
     .filter((item) => {
+      if (filters.mode === "asks" && !item.asks) return false;
       if (isIce(item.kind)) {
         if (filters.mode === "mine" && !item.mine) return false;
         if (!window.types.includes(item.kind)) return false;
@@ -171,7 +176,8 @@ export function calendarRows(
           (!filters.types.length || filters.types.includes("sharpening"))
         );
       if (filters.types.length && !filters.types.includes("team")) return false;
-      if (filters.include && item.kind !== filters.include) return false;
+      if (filters.include && !filters.include.includes(item.kind as TeamKind))
+        return false;
       if (options.teamId && item.teamId !== options.teamId) return false;
       return (
         !filters.teams.length ||

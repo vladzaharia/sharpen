@@ -1,0 +1,151 @@
+import {
+  Check,
+  CircleQuestionMark,
+  Clock3,
+  Hand,
+  Hourglass,
+  ListOrdered,
+  X,
+} from "lucide-react";
+import type { DayLook } from "../calendar/model";
+import { Cone } from "../calendar/signs";
+import type { PlayerGameRow } from "./api";
+import { crestOf } from "./next/parts";
+import {
+  isPractice,
+  nameOf,
+  opponentOf,
+  sameDay,
+  scoreOf,
+  teamPaint,
+} from "./next/words";
+import { ordinal, previousTime } from "./shared";
+
+export const calledOff = ({ state }: PlayerGameRow) =>
+  state === "cancelled" || state === "postponed";
+
+/** Over: the clock has run out, or a result is in. */
+export const isOver = (game: PlayerGameRow, now: number) =>
+  game.state === "final" || (!calledOff(game) && now >= game.endsAt);
+
+export const isAhead = (game: PlayerGameRow, now: number) =>
+  game.state === "scheduled" && game.startsAt > now;
+
+/** Whether the calendar still wants my word on this game. */
+export const wantsAnswer = (game: PlayerGameRow, now: number) =>
+  isAhead(game, now) &&
+  (game.guest
+    ? game.guest.state === "asked"
+    : !game.mine || game.reconfirm || game.clash);
+
+/** How a game ended, in the one or two words beside its digits. */
+export function endedWords(game: PlayerGameRow) {
+  const { result } = game;
+  if (isPractice(game)) return { text: "Done" };
+  const mine = result?.goalsFor;
+  const theirs = result?.goalsAgainst;
+  const word =
+    mine == null || theirs == null
+      ? "Final"
+      : mine > theirs
+        ? "Won"
+        : mine < theirs
+          ? "Lost"
+          : "Tied";
+  if (result?.forfeit)
+    return { text: word === "Final" ? "Forfeit" : `${word} by forfeit` };
+  const score = scoreOf(game);
+  return score
+    ? { text: word, digits: `${score.home}–${score.away}` }
+    : { text: "No score" };
+}
+
+function stateOf(game: PlayerGameRow, now: number) {
+  if (isOver(game, now) || calledOff(game)) return [];
+  if (game.guest)
+    return game.guest.state === "asked"
+      ? [{ sign: <Hand aria-hidden />, text: "Can you sub?" }]
+      : game.guest.state === "accepted"
+        ? [{ sign: <Check aria-hidden />, text: "Subbing" }]
+        : [{ sign: <X aria-hidden />, text: "Invite closed" }];
+  const again = game.reconfirm
+    ? [
+        {
+          sign: <Clock3 aria-hidden />,
+          text: `New time, was ${previousTime(game)}`,
+        },
+      ]
+    : [];
+  if (game.waitlist && game.mine?.status !== "out")
+    return [
+      ...again,
+      {
+        sign: <ListOrdered aria-hidden />,
+        text: `Waitlist, ${ordinal(game.waitlist.place)}`,
+      },
+    ];
+  if (again.length) return again;
+  const said = game.mine?.status;
+  const mine =
+    said === "in"
+      ? { sign: <Check aria-hidden />, text: "In" }
+      : said === "maybe"
+        ? { sign: <Hourglass aria-hidden />, text: "Maybe" }
+        : said === "out"
+          ? { sign: <X aria-hidden />, text: "Out" }
+          : { sign: <CircleQuestionMark aria-hidden />, text: "In or out?" };
+  return [
+    mine,
+    ...(game.clash
+      ? [{ sign: <Clock3 aria-hidden />, text: "Two games" }]
+      : []),
+  ];
+}
+
+/** The line of a game among the days. */
+export function gameLook(game: PlayerGameRow, now: number): DayLook {
+  const practice = isPractice(game);
+  const over = isOver(game, now);
+  const ended = over ? endedWords(game) : null;
+  const out = !game.guest && game.mine?.status === "out";
+  const today = sameDay(game.startsAt, now, game.timeZone);
+  const rink =
+    game.rink ??
+    (game.room?.source === "team" && over ? undefined : game.place);
+  return {
+    name: nameOf(game),
+    versus: !practice && !game.guest,
+    sign: practice ? <Cone /> : crestOf(game),
+    paint: over
+      ? ended?.text === "Won"
+        ? "snow"
+        : "steel"
+      : out
+        ? "steel"
+        : today
+          ? "accent"
+          : teamPaint(
+              practice || game.guest ? game.teamColor : game.opponentColor,
+            ),
+    off: calledOff(game)
+      ? game.state === "postponed"
+        ? "Postponed"
+        : "Cancelled"
+      : undefined,
+    states: [
+      ...stateOf(game, now),
+      ...(over && ended && !ended.digits
+        ? [{ sign: <Check aria-hidden />, text: ended.text }]
+        : []),
+    ],
+    score: ended?.digits
+      ? { digits: ended.digits, word: ended.text }
+      : undefined,
+    place: rink || undefined,
+    word: practice
+      ? "On the ice"
+      : game.guest
+        ? `vs ${opponentOf(game)}`
+        : "Puck drop",
+  };
+}

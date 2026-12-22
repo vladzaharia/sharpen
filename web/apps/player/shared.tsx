@@ -85,12 +85,9 @@ import { useCurrentPage } from "../../use-current-page";
 import { useTabletUp } from "../../use-tablet-up";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarTime } from "../calendar/dates";
-import {
-  EventOverview,
-  eventCountsWords,
-  useEventOverview,
-} from "../calendar/event-overview";
+import { EventOverview, useEventOverview } from "../calendar/event-overview";
 import { CalendarRow, CalendarTime } from "../calendar/row";
+import { eventCountsWords } from "../calendar/words";
 import { useTripCheck } from "../device/trip-check";
 import { BlockButton } from "../people-blocks";
 import { useWaiting } from "./answers";

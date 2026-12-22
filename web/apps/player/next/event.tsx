@@ -7,7 +7,7 @@ import {
   Poster,
 } from "../../../../packages/ui/src";
 import type { Turn } from "../../../shell/next";
-import { eventCountsWords } from "../../calendar/event-overview";
+import { eventCountsWords } from "../../calendar/words";
 import { ANSWER_WORDS, useEventAnswerer } from "../shared";
 import { type Home, type JobOf, type Look, useHome } from "./context";
 import { DirectionsAction, Face, LaterAction } from "./parts";

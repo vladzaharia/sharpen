@@ -1,19 +1,25 @@
-import { ArrowLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Ticket } from "lucide-react";
+import { type ReactElement, type ReactNode, useState } from "react";
+import {
+  Button,
+  Checkbox,
+  Chips,
+  Crest,
+  Empty,
+  Field,
+  Group,
+  Sheet,
+} from "../../../packages/ui/src";
+import { Slab, type SlabOption } from "../../../packages/ui/src/slab";
 import { CALENDAR_ICE_NAMES } from "../../../src/copy";
 import { rinkGuideFor, scheduleRinkGuide } from "../../../src/core/rink-guides";
 import { useRinkBrowser } from "../../rinks/browse";
-import { Button, Empty, Field, IconButton, Sheet } from "../../ui";
 import { calendarDay, calendarWindow } from "./dates";
-import { periodLabel } from "./days";
-import type {
-  CalendarFilters,
-  CalendarRange,
-  Category,
-  TeamKind,
-} from "./model";
+import { kindFilters, pickedKinds, type What } from "./kinds";
+import type { CalendarFilters, CalendarMode, CalendarRange } from "./model";
 import {
   type Choices,
+  calendarRows,
   categoriesFor,
   cleared,
   isIce,
@@ -21,151 +27,202 @@ import {
   listedRinks,
   visibleRinks,
 } from "./selection";
+import { Cone, GoalNet, Puck, Stick, Stone } from "./signs";
+import { countWords } from "./words";
 
-const categoryNames: Record<Category, string> = {
-  team: "Team events",
-  ...CALENDAR_ICE_NAMES,
-  sharpening: "Sharpening",
+export { filterCount } from "./kinds";
+
+const WHAT: Record<What, { label: string; sign: ReactElement }> = {
+  game: { label: "Games", sign: <Puck size={20} /> },
+  practice: { label: "Practices", sign: <Cone size={20} /> },
+  "drop-in": {
+    label: CALENDAR_ICE_NAMES["drop-in"],
+    sign: <GoalNet size={20} />,
+  },
+  "stick-puck": {
+    label: CALENDAR_ICE_NAMES["stick-puck"],
+    sign: <Stick size={20} />,
+  },
+  sharpening: { label: "Sharpening", sign: <Stone size={20} /> },
+  event: { label: "Team events", sign: <Ticket size={20} aria-hidden /> },
 };
-
-const kindNames: Record<TeamKind, string> = {
-  game: "Games",
-  practice: "Practices",
-  event: "Gatherings",
-};
-
-const sections = { types: "Event type", rinks: "Rink", teams: "Team" };
-type Group = keyof typeof sections;
 
 type Props = {
   filters: CalendarFilters;
   choices: Choices;
   range: CalendarRange;
   timeZone: string;
-  apply: (filters: CalendarFilters, teamId?: string) => void;
+  now: number;
+  apply(filters: CalendarFilters, teamId?: string): void;
+  close(): void;
+  children?: ReactNode;
 };
 
-function summary(filters: CalendarFilters, choices: Choices) {
-  const { types, include, rinks, teams, region } = filters;
-  const labels = types.map((type) =>
-    type === "team" && include ? kindNames[include] : categoryNames[type],
-  );
-  const arenas = choices.ice.arenas.filter((arena) =>
-    rinks.includes(arena.rinkId),
-  );
-  const selected = choices.teams.filter((team) => teams.includes(team.id));
-  const rink =
-    arenas.length > 1
-      ? `${arenas.length} rinks`
-      : (arenas[0]?.name ??
-        choices.ice.regions.find((area) => area.id === region)?.name);
-  const team =
-    selected.length > 1 ? `${selected.length} teams` : selected[0]?.name;
-  return {
-    types: labels.join(" · ") || "All types",
-    rinks: rink ?? "All rinks",
-    teams:
-      team ??
-      choices.teams.find((team) => team.id === choices.teamId)?.name ??
-      "All teams",
-    active: [...labels, rink, team].filter(Boolean),
-  };
-}
-
-function toggle<T>(values: T[], value: T) {
-  return values.includes(value)
-    ? values.filter((item) => item !== value)
-    : [...values, value];
-}
-
-function Option({
-  name,
-  checked,
-  radio,
-  change,
+/** What the calendar shows. Nothing changes under it until Show. */
+export function CalendarFilter({
+  filters: held,
+  choices,
+  range,
+  timeZone,
+  now,
+  apply,
+  close,
   children,
-}: {
-  name: string;
-  checked: boolean;
-  radio?: boolean;
-  change: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <label className="calendar-option">
-      <input
-        name={name}
-        type={radio ? "radio" : "checkbox"}
-        checked={checked}
-        onChange={change}
-      />
-      <span>{children}</span>
-    </label>
+}: Props) {
+  const [filters, update] = useState(held);
+  const [teamId, setTeamId] = useState(choices.teamId);
+  const { ice, teams } = choices;
+  const possible = categoriesFor(choices).flatMap((type): What[] =>
+    type === "team" ? ["game", "practice", "event"] : [type],
   );
-}
-
-type Edit = Props & { update: (next: CalendarFilters) => void };
-
-function Events({ filters, choices, update }: Edit) {
-  const { types, include } = filters;
-  const changeType = (type: Category) => {
-    const next = toggle(types, type);
-    const kinds = next.filter(isIce);
-    const rinks = listedRinks(choices.ice, kinds);
-    const regions = listedRegions(choices.ice, kinds);
+  const { visible } = calendarRows(
+    { ...choices, teamId },
+    range,
+    filters,
+    timeZone,
+    now,
+  );
+  // None picked is all of them, and then all are lit.
+  const picked = pickedKinds(filters);
+  function pick(next: What[]) {
+    const { types, include } = kindFilters(next);
+    const added = types.some(
+      (type) => isIce(type) && !filters.types.includes(type),
+    );
+    const kinds = types.filter(isIce);
+    const rinks = listedRinks(ice, kinds);
+    const regions = listedRegions(ice, kinds);
     update({
       ...filters,
-      mode: isIce(type) && next.includes(type) ? "all" : filters.mode,
-      types: next,
-      include: next.includes("team") ? include : undefined,
+      mode: added && filters.mode === "mine" ? "all" : filters.mode,
+      types,
+      include,
       rinks: filters.rinks.filter((id) => rinks.some((r) => r.rinkId === id)),
       region: regions.find((area) => area.id === filters.region)?.id,
-      ...(next.length && !kinds.length && { rinks: [], region: undefined }),
+      ...(types.length && !kinds.length && { rinks: [], region: undefined }),
     });
-  };
+  }
   return (
-    <>
-      <fieldset className="calendar-options">
-        <legend className="sr-only">Event type</legend>
-        {categoriesFor(choices).map((type) => (
-          <Option
-            key={type}
-            name="types"
-            checked={types.includes(type)}
-            change={() => changeType(type)}
+    <Sheet
+      title="Filter"
+      paint="snow"
+      onClose={close}
+      footer={
+        <>
+          <Button
+            onClick={() => {
+              update(cleared("mine"));
+              setTeamId(choices.teamId);
+            }}
           >
-            {categoryNames[type]}
-          </Option>
-        ))}
-      </fieldset>
-      {types.includes("team") && (
-        <Field label="Include">
-          <select
-            value={include ?? ""}
-            onChange={(event) =>
-              update({
-                ...filters,
-                include: (event.target.value || undefined) as
-                  | TeamKind
-                  | undefined,
-              })
-            }
+            Clear
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => {
+              close();
+              apply(filters, teamId);
+            }}
           >
-            <option value="">All team events</option>
-            {Object.entries(kindNames).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-    </>
+            {visible.length ? `Show ${visible.length}` : "Nothing to show"}
+          </Button>
+        </>
+      }
+    >
+      <div className="cal-filter">
+        <ModeSlab
+          value={filters.mode}
+          all={ice.types.length > 0}
+          onChange={(mode) => update({ ...filters, mode })}
+        />
+        {possible.length > 0 && (
+          <Group name="What">
+            <Chips
+              label="What"
+              options={possible.map((what) => ({
+                value: what,
+                label: WHAT[what].label,
+                sign: WHAT[what].sign,
+              }))}
+              value={picked.length ? picked : possible}
+              onChange={(next) =>
+                pick(next.length === possible.length ? [] : next)
+              }
+            />
+          </Group>
+        )}
+        {teams.length > 1 && (
+          <Group name="Teams">
+            <fieldset className="cal-filter__list" aria-label="Teams">
+              {teams.map((team) => (
+                <Checkbox
+                  key={team.id}
+                  label={
+                    <>
+                      <Crest team={team} size={32} decorative />
+                      {team.name}
+                    </>
+                  }
+                  checked={
+                    teamId
+                      ? team.id === teamId
+                      : filters.teams.includes(team.id)
+                  }
+                  onCheckedChange={() =>
+                    teamId
+                      ? setTeamId(team.id)
+                      : update({
+                          ...filters,
+                          teams: toggle(filters.teams, team.id),
+                        })
+                  }
+                />
+              ))}
+            </fieldset>
+          </Group>
+        )}
+        {ice.types.length > 0 && ice.arenas.length > 0 && (
+          <Rinks {...{ filters, choices, range, timeZone, update }} />
+        )}
+        {children}
+      </div>
+    </Sheet>
   );
 }
 
-function Rinks({ filters, choices, range, timeZone, update }: Edit) {
-  const { ice } = choices;
+export function ModeSlab({
+  value,
+  all,
+  onChange,
+}: {
+  value: CalendarMode;
+  all: boolean;
+  onChange(mode: CalendarMode): void;
+}) {
+  const options: SlabOption<CalendarMode>[] = [
+    ...(all ? [{ value: "all" as const, label: "All events" }] : []),
+    { value: "mine", label: "My plans" },
+    { value: "asks", label: "No reply" },
+  ];
+  return (
+    <Slab label="Whose" options={options} value={value} onChange={onChange} />
+  );
+}
+
+const toggle = <T,>(values: T[], value: T) =>
+  values.includes(value)
+    ? values.filter((item) => item !== value)
+    : [...values, value];
+
+function Rinks({
+  filters,
+  choices: { ice },
+  range,
+  timeZone,
+  update,
+}: Pick<Props, "filters" | "choices" | "range" | "timeZone"> & {
+  update(next: CalendarFilters): void;
+}) {
   const { rinks, region, types } = filters;
   const [query, setQuery] = useState("");
   const browser = useRinkBrowser();
@@ -192,7 +249,7 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
     if (
       !item.rinkId ||
       !isIce(item.kind) ||
-      (types.some(isIce) && !types.includes(item.kind))
+      (kinds.length && !types.includes(item.kind))
     )
       continue;
     const day = calendarDay(item.startsAt, timeZone);
@@ -200,7 +257,7 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
       totals.set(item.rinkId, (totals.get(item.rinkId) ?? 0) + 1);
   }
   function change(next: string[], area?: string) {
-    const includeIce = types.length > 0 && !types.some(isIce);
+    const includeIce = types.length > 0 && !kinds.length;
     update({
       ...filters,
       rinks: next,
@@ -210,246 +267,70 @@ function Rinks({ filters, choices, range, timeZone, update }: Edit) {
     });
   }
   return (
-    <>
-      <Field label="Search rinks">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </Field>
-      {regions.length > 0 && (
-        <Field label="Region">
-          <select
-            value={region ?? ""}
-            onChange={(event) => {
-              const area = event.target.value || undefined;
-              const allowed = visibleRinks(ice, area, "", kinds);
-              change(
-                rinks.filter((id) =>
-                  allowed.some((rink) => rink.rinkId === id),
-                ),
-                area,
-              );
-            }}
-          >
-            <option value="">All regions</option>
-            {regions.map((area) => (
-              <option key={area.id} value={area.id}>
-                {area.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <fieldset className="calendar-options">
-        <legend aria-live="polite" aria-atomic="true">
-          {periodLabel(range)} · {list.length}{" "}
-          {list.length === 1 ? "rink" : "rinks"}
-        </legend>
+    <Group name="Rinks">
+      <fieldset className="cal-filter__list" aria-label="Rinks">
+        <div className="cal-filter__search">
+          <Field label="Search rinks">
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </Field>
+          {regions.length > 0 && (
+            <Field label="Region">
+              <select
+                value={region ?? ""}
+                onChange={(event) => {
+                  const area = event.target.value || undefined;
+                  const allowed = visibleRinks(ice, area, "", kinds);
+                  change(
+                    rinks.filter((id) =>
+                      allowed.some((rink) => rink.rinkId === id),
+                    ),
+                    area,
+                  );
+                }}
+              >
+                <option value="">All regions</option>
+                {regions.map((area) => (
+                  <option key={area.id} value={area.id}>
+                    {area.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
         {list.map((arena) => {
           const count = totals.get(arena.rinkId);
           return (
-            <Option
+            <Checkbox
               key={arena.rinkId}
-              name="rink"
+              label={
+                <>
+                  <span>{arena.name}</span>
+                  {!unavailable && (
+                    <small>
+                      {count ? countWords(count, "session") : "No sessions"}
+                    </small>
+                  )}
+                </>
+              }
               checked={rinks.includes(arena.rinkId)}
-              change={() => change(toggle(rinks, arena.rinkId), region)}
-            >
-              {arena.name}
-              {!unavailable && (
-                <small>
-                  {count
-                    ? `${count} ${count === 1 ? "session" : "sessions"}`
-                    : "No sessions"}
-                </small>
-              )}
-            </Option>
+              onCheckedChange={() =>
+                change(toggle(rinks, arena.rinkId), region)
+              }
+            />
           );
         })}
-        {!list.length && <Empty>No matching rinks.</Empty>}
+        {!list.length && <Empty>No rink by that name.</Empty>}
+        {guides && (
+          <Button aria-haspopup="dialog" onClick={() => browser.show()}>
+            Seattle rink guides
+          </Button>
+        )}
       </fieldset>
-      {guides && (
-        <Button aria-haspopup="dialog" onClick={() => browser.show()}>
-          Seattle rink guides
-        </Button>
-      )}
-    </>
-  );
-}
-
-function FilterSheet(props: Props & { close: () => void }) {
-  const { choices, close, apply } = props;
-  const [group, setGroup] = useState<Group>();
-  const [teamId, setTeamId] = useState(choices.teamId);
-  const [filters, update] = useState(props.filters);
-  const labels = summary(filters, { ...choices, teamId });
-  const editing = { ...props, filters, update };
-  const content = useRef<HTMLDivElement>(null);
-  const previous = useRef<Group | undefined>(undefined);
-  useLayoutEffect(() => {
-    const body = content.current;
-    if (!body || (!previous.current && !group)) return;
-    body.closest(".sheet")?.scrollTo({ top: 0 });
-    const target =
-      group === "rinks"
-        ? body
-            .closest(".sheet")
-            ?.querySelector<HTMLElement>(".sheet-back-title button")
-        : group
-          ? body.querySelector<HTMLElement>("input, select")
-          : body.querySelector<HTMLElement>(
-              `[data-group="${previous.current}"]`,
-            );
-    target?.focus({ preventScroll: true });
-    previous.current = group;
-  }, [group]);
-
-  function clear() {
-    if (group === "types")
-      update({ ...filters, types: [], include: undefined });
-    else if (group === "rinks")
-      update({ ...filters, rinks: [], region: undefined });
-    else if (group === "teams") {
-      update({ ...filters, teams: [] });
-      setTeamId(choices.teamId);
-    } else {
-      update(cleared(filters.mode));
-      setTeamId(choices.teamId);
-    }
-  }
-  function confirm() {
-    if (group) setGroup(undefined);
-    else {
-      close();
-      apply(filters, teamId);
-    }
-  }
-  return (
-    <Sheet
-      title={group ? sections[group] : "Filter"}
-      className="calendar-sheet"
-      titleContent={
-        group && (
-          <div className="sheet-back-title">
-            <IconButton
-              label="Back to Filter"
-              variant="quiet"
-              onClick={() => setGroup(undefined)}
-            >
-              <ArrowLeft size={18} aria-hidden />
-            </IconButton>
-            <span className="display" aria-hidden>
-              {sections[group]}
-            </span>
-          </div>
-        )
-      }
-      onClose={close}
-      footer={
-        <>
-          <Button variant="quiet" onClick={clear}>
-            {group === "rinks"
-              ? "Clear rinks"
-              : group
-                ? "Clear"
-                : "Clear filters"}
-          </Button>
-          <Button variant="primary" onClick={confirm}>
-            {group ? "Done" : "Apply"}
-          </Button>
-        </>
-      }
-    >
-      <div className="stack" ref={content}>
-        {!group && (
-          <div className="calendar-groups">
-            {(Object.keys(sections) as Group[]).map((id) => {
-              if (
-                id === "rinks" &&
-                (!choices.ice.types.length || !choices.ice.arenas.length)
-              )
-                return null;
-              if (id === "teams" && choices.teams.length < 2) return null;
-              return (
-                <button
-                  type="button"
-                  key={id}
-                  data-group={id}
-                  onClick={() => setGroup(id)}
-                >
-                  {sections[id]} <span>{labels[id]}</span>{" "}
-                  <ChevronRight size={16} aria-hidden />
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {group === "types" && <Events {...editing} />}
-        {group === "rinks" && <Rinks {...editing} />}
-        {group === "teams" && (
-          <fieldset className="calendar-options">
-            <legend className="sr-only">Team</legend>
-            {choices.teams.map((team) => (
-              <Option
-                key={team.id}
-                name="team"
-                radio={!!teamId}
-                checked={
-                  teamId ? team.id === teamId : filters.teams.includes(team.id)
-                }
-                change={() =>
-                  teamId
-                    ? setTeamId(team.id)
-                    : update({
-                        ...filters,
-                        teams: toggle(filters.teams, team.id),
-                      })
-                }
-              >
-                {team.name}
-              </Option>
-            ))}
-          </fieldset>
-        )}
-      </div>
-    </Sheet>
-  );
-}
-
-export function CalendarFilter(
-  props: Props & { publicIceGuide?: "picker" | "filtered" },
-) {
-  const [open, setOpen] = useState(false);
-  const { filters, apply, choices } = props;
-  const { active } = summary(filters, choices);
-  const count = active.length;
-  return (
-    <>
-      <Button
-        className="calendar-filter"
-        data-tour={
-          props.publicIceGuide === "picker"
-            ? "player-ice-filter"
-            : props.publicIceGuide === "filtered"
-              ? "player-ice-filtered"
-              : undefined
-        }
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        <SlidersHorizontal size={17} aria-hidden /> Filter
-        {count > 0 && <span>{count}</span>}
-      </Button>
-      {count > 0 && (
-        <div className="calendar-active">
-          <span>{active.join(" · ")}</span>
-          <Button variant="quiet" onClick={() => apply(cleared(filters.mode))}>
-            Clear
-          </Button>
-        </div>
-      )}
-      {open && <FilterSheet {...props} close={() => setOpen(false)} />}
-    </>
+    </Group>
   );
 }

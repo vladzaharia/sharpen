@@ -27,9 +27,7 @@ export const useKept = () => {
 
 /** Home as the person has left it: what the server said, and what they have said since. */
 export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
-  const { guild } = useWorkspace();
   const { ops } = useContext(AnswersContext);
-  const phone = usePhone();
   const [, setKept] = useKept();
   const read = useMemo(() => {
     const said = (row: PlayerGameRow) => withWaiting(row, ops).row;
@@ -61,7 +59,27 @@ export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
       30,
     ),
   );
-  const tripOf = useCallback(
+  const tripOf = useTripOf();
+  const keep = useCallback(
+    (id: string, job: SubJob | OfferJob | null) =>
+      setKept((before) => {
+        const { [id]: _, ...others } = before;
+        return job ? { ...others, [id]: job } : others;
+      }),
+    [setKept],
+  );
+  const ahead = useMemo(() => comingUp(read, now), [read, now]);
+  return useMemo(
+    () => ({ data: read, me, now, ahead, tripOf, keep }),
+    [read, me, now, ahead, tripOf, keep],
+  );
+}
+
+/** When to leave, arrive and be home, where the phone's trip plan covers the game. */
+export function useTripOf() {
+  const phone = usePhone();
+  const { guild } = useWorkspace();
+  return useCallback(
     (game: PlayerGameRow): Trip | undefined => {
       const plan =
         phone &&
@@ -80,19 +98,6 @@ export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
       };
     },
     [phone, guild],
-  );
-  const keep = useCallback(
-    (id: string, job: SubJob | OfferJob | null) =>
-      setKept((before) => {
-        const { [id]: _, ...others } = before;
-        return job ? { ...others, [id]: job } : others;
-      }),
-    [setKept],
-  );
-  const ahead = useMemo(() => comingUp(read, now), [read, now]);
-  return useMemo(
-    () => ({ data: read, me, now, ahead, tripOf, keep }),
-    [read, me, now, ahead, tripOf, keep],
   );
 }
 

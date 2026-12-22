@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
-import type { CrestTeam } from "../../brand";
+import type { ReactElement, ReactNode } from "react";
+import type { Paint } from "../../../packages/ui/src/paint";
 import type { ServerClock } from "../../server-clock";
 
 export type TeamKind = "game" | "practice" | "event";
 export type IceKind = "stick-puck" | "drop-in";
 export type Category = "team" | IceKind | "sharpening";
-export type CalendarMode = "mine" | "all";
+/** `asks` keeps what still waits for the person's own answer. */
+export type CalendarMode = "mine" | "all" | "asks";
 export type CalendarView = "agenda" | "month";
 export type CalendarTeam = { id: string; name: string };
 
@@ -18,6 +19,24 @@ export type CalendarRange = {
   view: CalendarView;
 };
 
+export type DayState = { sign: ReactElement; text: string };
+
+/** How a plan looks as one line of the calendar. */
+export type DayLook = {
+  name: string;
+  /** The name is an opponent's, so "vs" may stand before it. */
+  versus?: boolean;
+  sign: ReactElement;
+  paint: Paint;
+  /** Called off, in one word. */
+  off?: "Cancelled" | "Postponed";
+  states?: DayState[];
+  score?: { digits: string; word: string };
+  place?: string;
+  /** What happens at the time of an open line, such as "Puck drop". */
+  word?: string;
+};
+
 export type CalendarItem = {
   /** Stable across both views, independent of position, date or title. */
   key: string;
@@ -28,8 +47,11 @@ export type CalendarItem = {
   rinkId?: string;
   mine?: boolean;
   canPick?: boolean;
-  marker?: CrestTeam | null;
-  row: ReactNode;
+  /** It waits for the person's own answer. */
+  asks?: boolean;
+  look: DayLook;
+  /** What stands under its line once it is open. */
+  body: ReactNode;
 };
 
 export type CalendarIceFilter = {
@@ -63,7 +85,8 @@ export type CalendarIce = {
 export type CalendarFilters = {
   mode: CalendarMode;
   types: Category[];
-  include?: TeamKind;
+  /** Which of a team's plans, when not all of them. */
+  include?: TeamKind[];
   rinks: string[];
   region?: string;
   teams: string[];
