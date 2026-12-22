@@ -1,8 +1,8 @@
-import { exports } from "cloudflare:workers";
+import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { MINIMUM_BUILD, MINIMUM_BUILD_HEADER } from "../src/core/minimum-build";
 
-const get = (url: string) => exports.default.fetch(url);
+const get = (url: string) => SELF.fetch(url);
 
 describe("offline worker files", () => {
   it.each([

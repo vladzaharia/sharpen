@@ -365,10 +365,9 @@
       const buttons = figure.querySelectorAll("[data-answer]");
       for (const button of buttons) {
         button.disabled = false;
-        button.setAttribute("aria-pressed", "false");
+        button.ariaPressed = false;
         button.addEventListener("click", () => {
-          for (const other of buttons)
-            other.setAttribute("aria-pressed", other === button);
+          for (const other of buttons) other.ariaPressed = other === button;
           for (const card of box.children)
             card.classList.toggle(
               "on",
@@ -387,16 +386,7 @@
     viewer();
     copy();
     examples();
+    // Only the docs' own host serves this worker; anywhere else it is refused.
+    navigator.serviceWorker?.register("/sw-docs.js").catch(() => {});
   });
-
-  // Only the docs' own host serves this worker; anywhere else there is nothing to register.
-  if (
-    "serviceWorker" in navigator &&
-    location.hostname.startsWith("docs.") &&
-    window.top === window &&
-    !new URLSearchParams(location.search).has("frame_id")
-  )
-    addEventListener("load", () =>
-      navigator.serviceWorker.register("/sw-docs.js").catch(() => {}),
-    );
 })();
