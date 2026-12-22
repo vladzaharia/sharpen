@@ -1,12 +1,18 @@
 import { useCallback, useContext, useMemo } from "react";
-import { gameKey } from "../../../../src/mobile/model";
+import { gameKey, type Plan } from "../../../../src/mobile/model";
 import { useSessionClock } from "../../../session-clock";
 import { useRemembered } from "../../../shell/memory";
 import { useWorkspace } from "../../../workspace";
 import { usePhone } from "../../device/phone-state";
 import { calendarPlan } from "../../device/plans";
 import { AnswersContext, withWaiting } from "../answers";
-import type { PlayerGameRow, PlayerHome, PlayerMe, Read } from "../api";
+import type {
+  IceSession,
+  PlayerGameRow,
+  PlayerHome,
+  PlayerMe,
+  Read,
+} from "../api";
 import {
   comingUp,
   deadlines,
@@ -75,7 +81,26 @@ export function useHomeState(data: Read<PlayerHome>, me?: PlayerMe): Home {
   );
 }
 
-/** When to leave, arrive and be home, where the phone's trip plan covers the game. */
+/** When to leave, arrive and be home, where the phone's trip plan has them. */
+function tripFrom(plan?: Plan | null): Trip | undefined {
+  if (!plan?.leave || !plan.arrive) return;
+  const at = (ms: number) => Math.round(ms / 1000);
+  return {
+    leave: at(plan.leave),
+    arrive: at(plan.arrive),
+    dress: plan.dress && at(plan.dress),
+    back: plan.back && at(plan.back),
+  };
+}
+
+/** The same for public ice. */
+export function useIceTrip(session: IceSession): Trip | undefined {
+  const phone = usePhone();
+  const { guild } = useWorkspace();
+  return tripFrom(phone ? calendarPlan(phone, guild, { session }) : null);
+}
+
+/** The same for a game. */
 export function useTripOf() {
   const phone = usePhone();
   const { guild } = useWorkspace();
@@ -88,14 +113,7 @@ export function useTripOf() {
           startsAt: game.startsAt,
           endsAt: game.endsAt,
         });
-      if (!plan?.leave || !plan.arrive || plan.id !== gameKey(game.id)) return;
-      const at = (ms: number) => Math.round(ms / 1000);
-      return {
-        leave: at(plan.leave),
-        arrive: at(plan.arrive),
-        dress: plan.dress && at(plan.dress),
-        back: plan.back && at(plan.back),
-      };
+      return plan && plan.id === gameKey(game.id) ? tripFrom(plan) : undefined;
     },
     [phone, guild],
   );

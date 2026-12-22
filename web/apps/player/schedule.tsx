@@ -43,7 +43,7 @@ import { type Answers, AnswersContext, withWaiting } from "./answers";
 import { type ScheduleItem, scheduleQuery } from "./api";
 import { PlayerPage } from "./app";
 import { CalendarGame } from "./calendar-game";
-import { gameLook, wantsAnswer } from "./calendar-look";
+import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
 import { ALL_TEAMS } from "./quick-settings";
 import { GameClock, PlayerLoading, playerSearch } from "./shared";
 
@@ -52,6 +52,7 @@ function personalRows(
   zone: string,
   now: number,
   ops: Answers["ops"],
+  linked?: string,
 ) {
   const rows: CalendarItem[] = [];
   for (const item of items) {
@@ -59,14 +60,12 @@ function personalRows(
     if (item.type === "game") {
       const game = withWaiting(item.game, ops).row;
       const { guest } = game;
-      // A guest's grant belongs to this invitation or accepted seat only.
-      if (
-        guest &&
-        (guest.state === "closed" ||
-          now >= game.endsAt ||
-          (guest.state === "asked" && now >= guest.closesAt))
-      )
-        continue;
+      // A guest's grant belongs to this invitation or accepted seat only. Its
+      // own link still says that the invitation is over.
+      if (guest) {
+        if (now >= game.endsAt) continue;
+        if (inviteOver(guest, now) && game.id !== linked) continue;
+      }
       rows.push({
         key: `game-${game.id}`,
         kind: game.kind === "practice" ? "practice" : "game",
@@ -168,7 +167,7 @@ function StrideCalendar({ home }: { home: boolean }) {
   useLayoutEffect(() => {
     if (clock && today !== serverDay) setToday(serverDay);
   }, [today, serverDay, clock]);
-  const items = personalRows(entries, zone, now, ops);
+  const items = personalRows(entries, zone, now, ops, search.replyGame);
   const teams = read?.teams ?? [];
   const filters = calendarFilters(search, { items, teams, ice, sharpening });
   const selected =
@@ -350,7 +349,7 @@ function PersonalAgenda({
             }}
           >
             <Stack label="Coming up" open={open} onOpen={setOpen}>
-              {dayBlocks(visible, zone, range.today)}
+              {dayBlocks(visible, zone, range.today, open)}
             </Stack>
           </div>
         ) : busy || ice.busy ? (

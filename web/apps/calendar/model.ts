@@ -35,6 +35,8 @@ export type DayLook = {
   place?: string;
   /** What happens at the time of an open line, such as "Puck drop". */
   word?: string;
+  /** What stands at the end of the opened line in place of the time, when the poster has the time. */
+  end?: string;
 };
 
 export type CalendarItem = {

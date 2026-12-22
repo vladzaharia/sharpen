@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   AlarmClock,
+  Check,
+  Compass,
   Globe,
   Hourglass,
   Info,
@@ -36,7 +38,7 @@ import { Puck } from "../calendar/signs";
 import { hereTime } from "../calendar/words";
 import { gameQuery, type PlayerGameRow } from "./api";
 import { usePlayerIdentity } from "./app";
-import { calledOff, isAhead, isOver } from "./calendar-look";
+import { calledOff, inviteOver, isAhead, isOver } from "./calendar-look";
 import { CalendarGamePane } from "./calendar-pane";
 import { GameAnswer } from "./game-answer";
 import { GameDetailsLink } from "./game-link";
@@ -204,9 +206,10 @@ const sameLines = (words: string): string[] => words.split(" ");
 /** A game of another team I was asked to sub for, or do. */
 function Guest({ row, now }: Props) {
   const { close } = usePageDetail("replyGame");
+  const findIce = useFindIce();
   const [gone, setGone] = useState<"taken" | "closed" | null>(null);
   const { guest, startsAt, timeZone } = row;
-  const ended = gone ?? (guest?.state === "closed" ? "closed" : null);
+  const ended = gone ?? (guest && inviteOver(guest, now) ? "closed" : null);
   if (!guest) return null;
   if (ended)
     return (
@@ -218,8 +221,15 @@ function Guest({ row, now }: Props) {
         <Facts items={placeFacts({ game: row }, PLACE)} />
         <Foot className="cal-foot">
           <Button variant="primary" size="big" wide onClick={close}>
-            Got it
+            <Check aria-hidden /> Got it
           </Button>
+          {findIce && (
+            <Actions>
+              <Action sign={<Compass aria-hidden />} onClick={findIce}>
+                Find ice
+              </Action>
+            </Actions>
+          )}
         </Foot>
       </>
     );

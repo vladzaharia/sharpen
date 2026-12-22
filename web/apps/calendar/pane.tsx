@@ -1,11 +1,16 @@
 import { Temporal } from "@js-temporal/polyfill";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Button, Group, ListRow, RowList } from "../../../packages/ui/src";
 import { timeParts } from "../player/next/words";
 import { calendarDay } from "./dates";
 import { ModeSlab } from "./filters";
 import { JumpToDate } from "./head";
-import type { CalendarFilters, CalendarItem, CalendarRange } from "./model";
+import type {
+  CalendarFilters,
+  CalendarItem,
+  CalendarRange,
+  DayLook,
+} from "./model";
 import { CalendarMonth } from "./month";
 import { dayParts } from "./words";
 
@@ -72,23 +77,12 @@ export function CalendarPane({
           <RowList label="No reply yet" cells={{ lead: true, fact: true }}>
             {asks.slice(0, SHOWN).map((item) => {
               const day = calendarDay(item.startsAt, zone);
-              const { weekday, number } = dayParts(day);
-              const { time } = timeParts(item.startsAt, zone);
               return (
-                <ListRow
+                <ComingRow
                   key={item.key}
-                  lead={
-                    <span className="cal-pane__lead">
-                      <span>
-                        {number}
-                        <small>{weekday}</small>
-                      </span>
-                      {item.look.sign}
-                    </span>
-                  }
-                  name={`${item.look.versus ? "vs " : ""}${item.look.name}`}
-                  meta={item.look.states?.[0]?.text}
-                  fact={time}
+                  look={item.look}
+                  startsAt={item.startsAt}
+                  zone={zone}
                   open={
                     <button type="button" onClick={() => openItem(item, day)} />
                   }
@@ -107,5 +101,37 @@ export function CalendarPane({
         />
       )}
     </div>
+  );
+}
+
+/** One of the days to come, small: its day, who it is, what it asks and when. */
+export function ComingRow({
+  look,
+  startsAt,
+  zone,
+  open,
+}: {
+  look: DayLook;
+  startsAt: number;
+  zone: string;
+  open: ComponentProps<typeof ListRow>["open"];
+}) {
+  const { weekday, number } = dayParts(calendarDay(startsAt, zone));
+  return (
+    <ListRow
+      lead={
+        <span className="cal-pane__lead">
+          <span>
+            {number}
+            <small>{weekday}</small>
+          </span>
+          {look.sign}
+        </span>
+      }
+      name={`${look.versus ? "vs " : ""}${look.name}`}
+      meta={look.off ?? look.states?.[0]?.text}
+      fact={timeParts(startsAt, zone).time}
+      open={open}
+    />
   );
 }

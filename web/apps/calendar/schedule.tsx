@@ -42,7 +42,7 @@ import {
   categoriesFor,
   cleared,
 } from "./selection";
-import { useSwipe, useTurn } from "./turn";
+import { dayKey, useInSight, useRise, useSwipe, useTurn } from "./turn";
 import { OPEN_FIELDS, openAddress, openKey, weekWords } from "./words";
 
 export type CalendarProps = Choices & {
@@ -198,7 +198,9 @@ export function Calendar({
   const list = useRef<HTMLDivElement>(null);
   useSwipe(list, (way) => choose(week(way)));
   useTurn(list, view === "agenda" ? day : "", !pending);
+  useRise(list, view === "month" ? day : "");
   const [open, setOpen] = useOpenDay(visible);
+  useInSight(list, open);
 
   return (
     <FindsIce value={findsIce}>
@@ -230,14 +232,7 @@ export function Calendar({
         <div
           ref={list}
           className="cal-days"
-          onKeyDown={(event) => {
-            if (event.ctrlKey || event.altKey || event.metaKey) return;
-            if (!(event.target as Element).closest(".ui-strip__press")) return;
-            const way = { PageUp: -1, PageDown: 1 }[event.key];
-            if (!way) return;
-            event.preventDefault();
-            choose(week(way));
-          }}
+          onKeyDown={(event) => dayKey(event, (way) => choose(week(way)))}
         >
           {pending && !visible.length ? (
             <Pending />
@@ -247,7 +242,7 @@ export function Calendar({
               open={open}
               onOpen={setOpen}
             >
-              {dayBlocks(visible, timeZone, range.today)}
+              {dayBlocks(visible, timeZone, range.today, open)}
             </Stack>
           ) : (
             !incomplete && (

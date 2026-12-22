@@ -10,8 +10,10 @@ export function dayBlocks(
   visible: { item: CalendarItem; day: string }[],
   zone: string,
   today: string,
+  open: string | null,
 ) {
   const place = shortPlace(visible.map(({ item }) => item.look.place));
+  const opened = visible.findIndex(({ item }) => item.key === open);
   let above: Paint | undefined;
   return visible.map(({ item, day }, at) => {
     const more = visible[at - 1]?.day === day;
@@ -27,6 +29,7 @@ export function dayBlocks(
       more,
       paint,
       place,
+      before: at < opened,
     });
   });
 }
@@ -43,6 +46,7 @@ function dayBlock(
     past,
     paint,
     place,
+    before,
   }: {
     day: string;
     zone: string;
@@ -52,6 +56,8 @@ function dayBlock(
     paint: Paint;
     /** A rink in as few words as tell it from the others. */
     place(name: string): string;
+    /** It comes before the open one, and stays above it. */
+    before: boolean;
   },
 ) {
   const { look, startsAt } = item;
@@ -70,6 +76,7 @@ function dayBlock(
       key={item.key}
       id={item.key}
       paint={paint}
+      pinned={before}
       shut={{
         name: look.name,
         sign: (
@@ -123,6 +130,8 @@ function dayBlock(
         name: `${look.versus ? "vs " : ""}${look.name}`,
         fact: look.off ? null : past ? (
           dayWords(day)
+        ) : look.end != null ? (
+          look.end
         ) : (
           <>
             <Clock {...time} dateTime={at} />

@@ -12,6 +12,7 @@ import { Cone } from "../calendar/signs";
 import type { PlayerGameRow } from "./api";
 import { crestOf } from "./next/parts";
 import {
+  dayWord,
   isPractice,
   nameOf,
   opponentOf,
@@ -20,6 +21,14 @@ import {
   teamPaint,
 } from "./next/words";
 import { ordinal, previousTime } from "./shared";
+
+/** Nobody can answer this invitation to sub any more. */
+export const inviteOver = (
+  guest: NonNullable<PlayerGameRow["guest"]>,
+  now: number,
+) =>
+  guest.state === "closed" ||
+  (guest.state === "asked" && now >= guest.closesAt);
 
 export const calledOff = ({ state }: PlayerGameRow) =>
   state === "cancelled" || state === "postponed";
@@ -107,7 +116,9 @@ export function gameLook(game: PlayerGameRow, now: number): DayLook {
   const practice = isPractice(game);
   const over = isOver(game, now);
   const ended = over ? endedWords(game) : null;
-  const out = !game.guest && game.mine?.status === "out";
+  const out = game.guest
+    ? inviteOver(game.guest, now)
+    : game.mine?.status === "out";
   const today = sameDay(game.startsAt, now, game.timeZone);
   const rink =
     game.rink ??
@@ -145,7 +156,9 @@ export function gameLook(game: PlayerGameRow, now: number): DayLook {
     word: practice
       ? "On the ice"
       : game.guest
-        ? `vs ${opponentOf(game)}`
+        ? out
+          ? dayWord(game.startsAt, now, game.timeZone)
+          : `vs ${opponentOf(game)}`
         : "Puck drop",
   };
 }

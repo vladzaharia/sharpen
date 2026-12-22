@@ -942,6 +942,28 @@ describe("Player API reads", () => {
     expect(rows.find((g) => g.id === played)?.mark).toBeNull();
   });
 
+  it("lists a game that was called off among the results once its night is over", async () => {
+    await seed();
+    const NOW = la("2026-12-15", "09:00");
+    const postponed = await addGame(la("2026-12-10", "19:00"), "t1", {
+      status: "postponed",
+    });
+    const cancelled = await addGame(la("2026-12-08", "19:00"), "t1", {
+      status: "cancelled",
+    });
+    await addGame(la("2026-12-20", "19:00"), "t1", { status: "cancelled" });
+    expect(
+      (
+        (await read("games", NOW, undefined, {
+          segment: "results",
+        })) as PlayerGames
+      ).games.map(({ id, state, result }) => ({ id, state, result })),
+    ).toEqual([
+      { id: postponed, state: "postponed", result: null },
+      { id: cancelled, state: "cancelled", result: null },
+    ]);
+  });
+
   it("keeps ongoing games and practices in Upcoming without treating the expected end as a result", async () => {
     await seed();
     const NOW = la("2026-12-17", "19:30");

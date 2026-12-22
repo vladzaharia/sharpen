@@ -94,6 +94,10 @@
     margin-block-start: calc(100cqi * var(--tan) * -1);
     touch-action: pan-y pinch-zoom;
   }
+  /* Two of the days before it stay in sight. */
+  .cal-days [data-form="open"] {
+    scroll-margin-block-start: calc(var(--safe-top) + 9rem);
+  }
   .cal-days > .ui-stack {
     flex: 1;
     min-block-size: 0;
@@ -326,6 +330,9 @@
   .cal-days
     .ui-strip[data-form="stripe"]:has(.cal-day[data-more])
     .cal-day__states {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+    overflow: clip;
     font-size: 0.875rem;
   }
   .cal-days
@@ -574,7 +581,7 @@
   }
   .cal-pane__lead {
     display: grid;
-    grid-template-columns: 28px 32px;
+    grid-template-columns: 36px 32px;
     align-items: center;
     gap: 10px;
     font-weight: 700;

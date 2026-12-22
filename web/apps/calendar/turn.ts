@@ -1,4 +1,10 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { drag, move } from "../../../packages/ui/src";
 
 const blocks = (root: Element | null) =>
@@ -34,6 +40,68 @@ export function useTurn(
         { from: { translate: along(block, way) }, ms: 420, delay: at * 38 },
       );
   }, [root, day, ready]);
+}
+
+/** The plans of the day that was picked in the month rise into their place. */
+export function useRise(root: RefObject<HTMLElement | null>, day: string) {
+  const before = useRef(day);
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = day;
+    // From the agenda the month itself is what moves.
+    if (!day || !from || from === day) return;
+    for (const [at, block] of blocks(root.current).entries())
+      move(
+        block,
+        { translate: "0px 0px" },
+        { from: { translate: "0px 60px" }, spring: "settle", delay: at * 40 },
+      );
+  }, [root, day]);
+}
+
+/** The day that opened stands in sight, under what comes before it. */
+export function useInSight(
+  root: RefObject<HTMLElement | null>,
+  open: string | null,
+) {
+  useEffect(() => {
+    const block = open && root.current?.querySelector('[data-form="open"]');
+    if (!block) return;
+    if (block.getBoundingClientRect().top > window.innerHeight * 0.3)
+      block.scrollIntoView({
+        block: "start",
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+  }, [root, open]);
+}
+
+/** Up and down go from day to day, left and right turn the week. */
+export function dayKey(
+  event: KeyboardEvent<HTMLElement>,
+  turn: (way: 1 | -1) => void,
+) {
+  if (event.ctrlKey || event.altKey || event.metaKey) return;
+  const here = (event.target as Element).closest(".ui-strip__press");
+  if (!here) return;
+  const way = (
+    { PageUp: -1, ArrowLeft: -1, PageDown: 1, ArrowRight: 1 } as const
+  )[event.key as "PageUp"];
+  const all = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(".ui-strip__press"),
+  ];
+  const at = all.indexOf(here as HTMLElement);
+  const to = {
+    ArrowUp: at - 1,
+    ArrowDown: at + 1,
+    Home: 0,
+    End: all.length - 1,
+  }[event.key];
+  if (way === undefined && to === undefined) return;
+  event.preventDefault();
+  if (way) turn(way);
+  else if (to !== undefined) all[to]?.focus();
 }
 
 /** A finger pulls the days along. Let go far enough, the week turns. */

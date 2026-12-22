@@ -33,9 +33,11 @@ import { Touches } from "../../shell/side";
 import { usePageDetail } from "../../use-page-search";
 import { CalendarTrip } from "../device/calendar-trip";
 import type { IceSession } from "../player/api";
+import { useIceTrip } from "../player/next/data";
 import { DirectionsAction } from "../player/next/parts";
 import { useNeedsSignal } from "../player/next/signal";
 import { dayWord, timeParts } from "../player/next/words";
+import { clock } from "../player/shared";
 import { iceExpired, useIceChoice, useIceOnline } from "./ice-choice";
 import { iceClock, iceCount, iceLabels, iceRole } from "./ice-listings";
 import { iceVenue } from "./ice-pick";
@@ -76,6 +78,7 @@ export function iceLook(
           : []),
     ],
     place: [venue.rink, venue.surface].filter(Boolean).join(" "),
+    end: over ? undefined : (spots ?? ""),
     word: iceClock(session, timeZone).visitor || undefined,
   };
 }
@@ -109,6 +112,11 @@ export function IceDay({
     ? `${session.lockerRooms} · ${POSTED_BY_RINK}`
     : expired !== "Ended" && eventVenue(venue)?.checkIn;
   const day = dayWord(startsAt, now, timeZone);
+  const time = timeParts(startsAt, timeZone);
+  const trip = useIceTrip(session);
+  const going =
+    mine &&
+    (session.as ? `going, ${iceRole(session.as).toLowerCase()}` : "going");
   const zone = source?.timeZone;
   const place = [venue.rink, venue.surface].filter(Boolean).join(" ");
   const roles = choices.flatMap((choice) =>
@@ -117,15 +125,28 @@ export function IceDay({
   return (
     <>
       <Poster
-        lede={
-          expired ??
-          (mine
-            ? session.as
-              ? `Going, ${iceRole(session.as).toLowerCase()}`
-              : "Going"
-            : (subtitle ?? title))
+        lede={expired ?? (going ? `${day}, ${going}` : day)}
+        lines={[expired ? day : time.time]}
+        width={expired ? 1 : 0.6}
+        aside={
+          expired ? undefined : (
+            <>
+              Until {clock(session.endsAt, timeZone)}
+              {trip && (
+                <>
+                  <br />
+                  Leave {clock(trip.leave, timeZone)}
+                </>
+              )}
+              {trip?.back && (
+                <>
+                  <br />
+                  Home {clock(trip.back, timeZone)}
+                </>
+              )}
+            </>
+          )
         }
-        lines={[day]}
       />
       {!mine && !expired && !session.canGo && spots && <Climb>{spots}</Climb>}
       <Facts
@@ -140,7 +161,7 @@ export function IceDay({
               place
             ),
           },
-          ...(!expired && spots ? [{ icon: Ticket, text: spots }] : []),
+          ...(subtitle ? [{ icon: Info, text: subtitle }] : []),
           ...(session.goingCount > 0
             ? [{ icon: Users, text: iceCount(session) }]
             : []),
