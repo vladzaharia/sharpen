@@ -152,28 +152,45 @@ async function visit(context, url) {
 /** Reload with no network: the page and every built file it asks for must come from the worker. */
 async function startsOffline(page, label) {
   const failed = [];
-  // Only the reloaded page's requests: the reload itself cancels what the last one still loads.
+  // Only the reloaded page's requests. The last one goes on loading until the new one takes its
+  // place, and what it still loads then is cancelled.
   const asked = new WeakSet();
-  const ask = (request) => asked.add(request);
+  let leaving = false;
+  let arrived = false;
+  const ask = (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      leaving = true;
+    if (arrived && new URL(request.url()).pathname.startsWith("/assets/"))
+      asked.add(request);
+  };
+  let built = 0;
+  const arrive = (frame) => {
+    if (leaving && frame === page.mainFrame()) arrived = true;
+  };
   const note = (request) => {
-    if (
-      asked.has(request) &&
-      new URL(request.url()).pathname.startsWith("/assets/")
-    )
-      failed.push(request.url());
+    if (asked.has(request)) failed.push(request.url());
+  };
+  const count = (request) => {
+    if (asked.has(request)) built += 1;
   };
   page.on("request", ask);
+  page.on("framenavigated", arrive);
   page.on("requestfailed", note);
+  page.on("requestfinished", count);
   net.down = true;
   try {
     const response = await page.reload();
     assert.equal(response.fromServiceWorker(), true, `${label}: saved page`);
     await rendered(page);
     assert.deepEqual(failed, [], `${label}: built files`);
+    // A guide reads without any.
+    if (label !== "docs") assert.ok(built > 0, `${label}: no built file seen`);
   } finally {
     net.down = false;
     page.off("request", ask);
+    page.off("framenavigated", arrive);
     page.off("requestfailed", note);
+    page.off("requestfinished", count);
   }
 }
 
