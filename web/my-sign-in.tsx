@@ -460,8 +460,8 @@ export function AddEmail({
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
+                pattern="[0-9]{8}"
+                maxLength={8}
                 required
                 value={code}
                 disabled={busy}

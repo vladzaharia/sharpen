@@ -11,6 +11,7 @@ import {
 } from "../../../src/copy";
 import type { WaitlistRead } from "../../../src/team/gameday-bench";
 import { get } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { clock, dayLabel } from "../../team/format";
 import { Button, ConfirmDialog, Empty, Failure } from "../../ui";
 import { retryRead, waitlistKey } from "./data";
@@ -43,7 +44,7 @@ export function useWaitlist(game: Game, online: boolean, open: boolean) {
         values: { team: game.teamId, game: game.id },
         signal,
       }),
-    refetchInterval: open && online ? 10_000 : false,
+    refetchInterval: open && online ? LIVE_POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: retryRead,
   });

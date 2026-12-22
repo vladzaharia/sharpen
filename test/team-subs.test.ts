@@ -572,6 +572,33 @@ describe("sub asks", () => {
     });
   });
 
+  it("sends one person a few requests a day for a game, however often the ask restarts", async () => {
+    const { inside } = await server();
+    await inside(({ sql, gameId }) => {
+      const now = at("2027-01-12", "10:00");
+      const input = {
+        kind: "skater" as const,
+        mode: "all" as const,
+        personIds: ["s1"],
+      };
+      const round = (step: number, sent: boolean) => {
+        const ask = startAsk(sql, as("cap"), gameId, input, now + step, QUIET);
+        const queued = notices(sql).length;
+        // A sent request leaves the outbox.
+        if (sent) sql.exec("DELETE FROM notices WHERE id LIKE 'sub:%'");
+        stopAsk(sql, as("cap"), ask.id, now + step);
+        return queued;
+      };
+      // Withdrawn before it went out: none of these count.
+      expect([0, 1, 2, 3].map((step) => round(step, false))).toEqual([
+        1, 1, 1, 1,
+      ]);
+      expect([4, 5, 6, 7, 8].map((step) => round(step, true))).toEqual([
+        1, 1, 1, 0, 0,
+      ]);
+    });
+  });
+
   it("ask in order advances after step, stops 30 min before", async () => {
     const { inside } = await server();
     await inside(({ sql, gameId, startsAt }) => {

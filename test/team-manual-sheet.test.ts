@@ -23,6 +23,8 @@ afterAll(() => restore());
 
 const ZONE = "America/Los_Angeles";
 const NOW = Date.UTC(2026, 11, 9, 12) / 1000;
+/** After the games of 3 January, when their sheets can be uploaded. */
+const PLAYED = Date.UTC(2027, 0, 4, 12) / 1000;
 const LEAGUE = "9941";
 const SEASON = "S1";
 const OURS = "990001";
@@ -126,7 +128,7 @@ const upload = (ctx: Ctx, gameId: string) =>
     ctx.core,
     manager,
     { teamId: ctx.team, kind: "sheet", gameId, text: SHEET },
-    NOW * 1000,
+    PLAYED * 1000,
   );
 const adopt = (ctx: Ctx, at = NOW, score?: [string, string]) =>
   applyBatch(
@@ -213,7 +215,7 @@ describe("who may upload for a hand-made game", () => {
           ctx.core,
           who(rank),
           { teamId: ctx.team, kind: "sheet", gameId: id, text: SHEET },
-          NOW * 1000,
+          PLAYED * 1000,
         );
       expect(() => send("player")).toThrow(
         "Only a Captain or Alternate can upload a sheet.",

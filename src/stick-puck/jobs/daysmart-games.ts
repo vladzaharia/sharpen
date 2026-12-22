@@ -24,6 +24,8 @@ const DAY = 24 * HOUR;
 const SPOTS_REFRESH_MS = HOUR;
 /** Team searches a day for a pack, inside the daily limit. */
 const LOOKUP_DAILY = 20;
+/** One server's searches a day: a failing search's 5 tries and one more, and it takes four servers to spend the pack's. */
+const LOOKUP_DAILY_PER_SERVER = 6;
 const LOOKUP_MAX_FAILURES = 5;
 const LOOKUP_ABANDON_MS = 7 * DAY;
 const LOOKUPS_PER_SERVER = 3;
@@ -172,10 +174,20 @@ export function createGamesJob(host: JobHost): FeedJob & {
       .one();
   };
 
-  const lookupsSent = (pack: Pack, now: number): number => {
-    const stored = host.kv.get<{ day: string; sent: number }>("lookups");
-    return stored?.day === host.day(pack, now) ? stored.sent : 0;
+  /** The day's searches sent: all of them, and each server's. */
+  const lookupsSent = (pack: Pack, now: number) => {
+    const day = host.day(pack, now);
+    const stored = host.kv.get<{
+      day: string;
+      sent: number;
+      servers?: Record<string, number>;
+    }>("lookups");
+    return stored?.day === day
+      ? { day, sent: stored.sent, servers: stored.servers ?? {} }
+      : { day, sent: 0, servers: {} as Record<string, number> };
   };
+  const shareSpent = (pack: Pack, serverId: string, now: number) =>
+    (lookupsSent(pack, now).servers[serverId] ?? 0) >= LOOKUP_DAILY_PER_SERVER;
 
   /** A search that gives up: its row goes, or keeps its old answer without asking again. */
   const dropLookup = (company: string, key: string) => {
@@ -247,10 +259,9 @@ export function createGamesJob(host: JobHost): FeedJob & {
     },
 
     due(pack, now) {
-      const lookupsOpen =
-        lookupsSent(pack, now) < LOOKUP_DAILY
-          ? 0
-          : dayStart(addDays(host.day(pack, now), 1), pack.timeZone) * 1000;
+      const tomorrow =
+        dayStart(addDays(host.day(pack, now), 1), pack.timeZone) * 1000;
+      const allSpent = lookupsSent(pack, now).sent >= LOOKUP_DAILY;
       const lookups = sql
         .exec<LookupRow>("SELECT * FROM team_lookups WHERE want=1")
         .toArray()
@@ -260,7 +271,7 @@ export function createGamesJob(host: JobHost): FeedJob & {
             group,
             at: Math.max(
               row.next_attempt,
-              lookupsOpen,
+              allSpent || shareSpent(pack, row.server_id, now) ? tomorrow : 0,
               host.hostReady(new URL(group.url).host),
             ),
           };
@@ -285,11 +296,22 @@ export function createGamesJob(host: JobHost): FeedJob & {
     paged: (request) => !request.lookup,
 
     sent(pack, request, now) {
-      if (request.lookup)
-        host.kv.put("lookups", {
-          day: host.day(pack, now),
-          sent: lookupsSent(pack, now) + 1,
-        });
+      if (!request.lookup) return;
+      const { company, name } = request.lookup;
+      const server =
+        sql
+          .exec<{ server_id: string }>(
+            "SELECT server_id FROM team_lookups WHERE company=? AND key=?",
+            company,
+            name.toLowerCase(),
+          )
+          .toArray()[0]?.server_id ?? "";
+      const { day, sent, servers } = lookupsSent(pack, now);
+      host.kv.put("lookups", {
+        day,
+        sent: sent + 1,
+        servers: { ...servers, [server]: (servers[server] ?? 0) + 1 },
+      });
     },
 
     done(pack, request, range, body, now) {
@@ -434,10 +456,15 @@ export function createGamesJob(host: JobHost): FeedJob & {
           key,
         );
         if (row.result !== null) {
-          // A stale answer is served while it refreshes.
-          if (row.want === 0 && now - row.fetched_at > LOOKUP_TTL_MS)
+          // A stale answer is served while it refreshes, from the asking server's share.
+          if (
+            row.want === 0 &&
+            now - row.fetched_at > LOOKUP_TTL_MS &&
+            !shareSpent(pack, query.serverId, now)
+          )
             sql.exec(
-              "UPDATE team_lookups SET want=1, failures=0, next_attempt=0 WHERE company=? AND key=?",
+              "UPDATE team_lookups SET want=1, failures=0, next_attempt=0, server_id=? WHERE company=? AND key=?",
+              query.serverId,
               query.company,
               key,
             );
@@ -467,6 +494,7 @@ export function createGamesJob(host: JobHost): FeedJob & {
           )
           .one().n;
       if (
+        shareSpent(pack, query.serverId, now) ||
         open(" AND server_id=?", query.serverId) >= LOOKUPS_PER_SERVER ||
         open("") >= LOOKUPS_PER_PACK
       )

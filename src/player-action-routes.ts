@@ -20,7 +20,9 @@ export async function playerActionRoute(
   if (!blocks && !dismiss && url.pathname !== "/api/player/action") return null;
   if (request.method !== "POST" && !(blocks && request.method === "GET"))
     return jsonError("Method not allowed.", 405);
-  const auth = await authenticate(request, env, url);
+  const auth = await authenticate(request, env, url, false, () =>
+    jsonError("This page is out of date.", 403),
+  );
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
   if (blocks && request.method === "GET") {

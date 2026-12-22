@@ -689,7 +689,79 @@ describe("backoff", () => {
   });
 });
 
+/** Gives a server a successful read on an earlier day. */
+const established = (guild: string) =>
+  runInDurableObject(feed(), (_instance, state) =>
+    state.storage.sql.exec(
+      "INSERT INTO servers(guild_id,synced_at) VALUES (?,1) ON CONFLICT(guild_id) DO UPDATE SET synced_at=1",
+      guild,
+    ),
+  );
+/** Counts requests as already sent today by some other server. */
+const spent = (count: number) =>
+  runInDurableObject(feed(), (_instance, state) =>
+    state.storage.sql.exec(
+      "INSERT INTO budget(day,guild_id,cls,count) VALUES (?,'elsewhere',5,?)",
+      leagueDay(Date.now()).day,
+      count,
+    ),
+  );
+
 describe("budget", () => {
+  it("takes no more reserve from a server than it has left, and no more from all together than their share", async () => {
+    const guild = await server();
+    await warm(guild);
+    const { day } = leagueDay(Date.now());
+    await feed().reserve(guild, day, 1_000_000);
+    expect((await feed().status(guild)).server.reserve).toBe(149);
+    for (let i = 0; i < 10; i++)
+      await feed().reserve(await server(), day, 1_000_000);
+    expect((await feed().status(guild)).all.reserve).toBe(600);
+  });
+
+  it("keeps the last part of the day for servers already read on an earlier day", async () => {
+    expectLogs("league_budget");
+    const old = await server();
+    const fresh = await server();
+    await warm(old);
+    await established(old);
+    await spent(1400);
+    await feed().request(fresh, "new", schedule("new"));
+    await feed().request(old, "old", schedule("old"));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toEqual([schedule("old").url]);
+    expect((await feed().status(fresh)).paused).toBe(true);
+  });
+
+  it("never takes a new server's reserve from a server already read", async () => {
+    const old = await server();
+    await warm(old);
+    await established(old);
+    await spent(1400);
+    const { day } = leagueDay(Date.now());
+    for (let i = 0; i < 10; i++)
+      await feed().reserve(await server(), day, 1_000_000);
+    await feed().request(old, "old", schedule("old"));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toEqual([schedule("old").url]);
+  });
+
+  it("counts a server as read from the day after its first successful read", async () => {
+    expectLogs("league_budget");
+    const guild = await server();
+    await warm(guild);
+    await spent(1400);
+    await feed().request(guild, "same-day", schedule("same"));
+    await drain(Date.now() + HOUR);
+    expect(pages()).toHaveLength(0);
+    vi.setSystemTime(leagueDay(Date.now()).endsAt);
+    await spent(1400);
+    await drain(Date.now() + HOUR);
+    await feed().request(guild, "next-day", schedule("next"));
+    await drain(Date.now() + HOUR);
+    expect(pages().map((call) => call.url)).toContain(schedule("next").url);
+  });
+
   /** Requests classes 0 to 4 for a fresh server with the given reserve and returns the classes dropped. */
   async function dropped(reserve: number): Promise<number[]> {
     const guild = await server();
@@ -788,6 +860,7 @@ describe("budget", () => {
       server: { sent: 0 },
       all: { sent: 3 },
     });
+    await established(other);
     await runInDurableObject(feed(), (_instance, state) =>
       state.storage.sql.exec(
         "UPDATE budget SET count=count+1996 WHERE day=? AND guild_id=? AND cls=5",

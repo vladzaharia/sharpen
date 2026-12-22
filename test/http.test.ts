@@ -84,7 +84,7 @@ function membership(
         {
           id: guildId,
           name: "everyone",
-          permissions: manager ? "1056" : "1024",
+          permissions: manager ? "3104" : "3072",
         },
       ]);
     if (url.endsWith(`/guilds/${guildId}`))

@@ -264,6 +264,9 @@ function link(
   };
 }
 
+/** Far more than a season holds, and low enough to keep the team's lists quick. */
+export const MAX_UPCOMING_EVENTS = 200;
+
 /** Adds an event under the caller's id; a delivery repeated with the same id is the one row. */
 export function addEvent(
   sql: Sql,
@@ -280,6 +283,15 @@ export function addEvent(
   }
   const text = clean(input, true);
   checkTimes(input.startsAt, input.endsAt, now);
+  const upcoming = sql
+    .exec<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM team_events WHERE team_id = ? AND starts_at >= ? AND cancelled_at IS NULL",
+      teamId,
+      now,
+    )
+    .one().n;
+  if (upcoming >= MAX_UPCOMING_EVENTS)
+    throw new InputError("Too many events coming up. Remove one first.");
   const { gameId, linkedAt } = link(sql, teamId, input);
   sql.exec(
     `INSERT INTO team_events (id, team_id, title, starts_at, ends_at, place, note, created_by, created_at, updated_by, updated_at, version, game_id, linked_starts_at)
