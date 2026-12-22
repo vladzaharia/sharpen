@@ -179,7 +179,7 @@ export function GameNight({
           footer={
             <Foot>
               <Button
-                disabled={!held.holder}
+                disabled={!held.holder || !held.mayEdit || now >= game.startsAt}
                 onClick={() => void duties.send(held, null)}
               >
                 Clear

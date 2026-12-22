@@ -24,7 +24,7 @@ import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
 import { gameOutcome } from "../game-facts";
-import { openGoal, skatersIn } from "../jobs";
+import { inGoal, openGoal, skatersIn } from "../jobs";
 import { moveOp } from "../lineup-model";
 import { type Day, type JobOf, type Look, useDay, useNight } from "./context";
 import { Faceoff } from "./glyphs";
@@ -204,11 +204,14 @@ export function TroubleBody({ job, turn }: { job: Troubled; turn: Turn }) {
 }
 
 type ReadyJob = JobOf<"ready">;
-export const readyLook = ({ game }: ReadyJob, { home, zone }: Day): Look => ({
+export const readyLook = (
+  { game }: ReadyJob,
+  { home, now, zone }: Day,
+): Look => ({
   paint: "snow",
   shut: {
     sign: <Faceoff />,
-    name: "Ready for puck drop",
+    name: now < game.startsAt ? "Ready for puck drop" : "Game on",
     fact: <Face at={game.startsAt} zone={zone} />,
   },
   opened: gameLine(game, home),
@@ -217,12 +220,12 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
   const { now } = useDay();
   const { game, roll } = job;
   const open = useGameLink(game);
-  const goalie = game.roster?.slots.find(({ slot }) => slot === "G1")?.personId;
-  const inGoal = game.people.find(({ id }) => id === goalie)?.name;
+  const goalie = inGoal(game);
+  const under = now >= game.startsAt;
   return (
     <>
       <div className="rally-day__first">
-        <Poster lines={["Drop the", "puck"]} />
+        <Poster lines={under ? ["Game", "on"] : ["Drop the", "puck"]} />
       </div>
       <Facts
         items={[
@@ -232,15 +235,19 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
               ? `${plural(roll.here, "player")} here`
               : `${plural(game.standing.in, "player")} in`,
           },
-          {
-            icon: Clock3,
-            text: `Puck drop in ${leftWords(game.startsAt - now)}`,
-          },
-          ...(inGoal
+          ...(under
+            ? []
+            : [
+                {
+                  icon: Clock3,
+                  text: `Puck drop in ${leftWords(game.startsAt - now)}`,
+                },
+              ]),
+          ...(goalie
             ? [
                 {
                   sign: <PlaceSign sign="glyph:goalie-mask" name="" />,
-                  text: `${firstName(inGoal)} in goal`,
+                  text: `${firstName(goalie)} in goal`,
                 },
               ]
             : []),
