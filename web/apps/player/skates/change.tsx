@@ -1,0 +1,115 @@
+import { Inbox, Undo2 } from "lucide-react";
+import { useEffect } from "react";
+import { Action, Actions, Button } from "../../../../packages/ui/src";
+import { HOLLOW_CHANGE_PASSES, passesPerBlade } from "../../../../src/copy";
+import { HOLLOW_CATALOG } from "../../../../src/hollows";
+import type { SharpeningReservation } from "../api";
+import { useNeedsSignal } from "../next/signal";
+import { clock, dayNumber, weekday } from "../shared";
+import { hollowWords } from "./blade";
+import { firstSlot, sessionName, useSkates } from "./context";
+import { Curves, OnSkatesNow, Refused } from "./deck-parts";
+import { useReserve } from "./use-reserve";
+
+export function ChangeDeck({
+  sessionId,
+  slot,
+}: {
+  sessionId: string;
+  slot: SharpeningReservation | null;
+}) {
+  const { data, zone, available, onSkates, told, want, setWant, go } =
+    useSkates();
+  const noSignal = useNeedsSignal(
+    slot ? "Changing a slot needs a signal" : "Reserving needs a signal",
+  );
+  const { reserve, busy, refusal, setRefusal } = useReserve();
+  const session = data.sessions.find(({ id }) => id === sessionId);
+  const chosen = HOLLOW_CATALOG.find(({ id }) => id === want);
+  const gone = available.some(({ id }) => id === want) ? undefined : chosen?.id;
+  const current = onSkates ?? told;
+  const options = gone && chosen ? [...available, chosen] : available;
+  const first = available[0]?.id;
+  useEffect(() => {
+    if (!want && first) setWant(first);
+  }, [want, first, setWant]);
+  const at = slot
+    ? slot.at
+    : session && firstSlot(session, { onSkates: current || null, want });
+  const starts = slot?.startsAt ?? session?.startsAt;
+  const same = want === current;
+  const words = chosen ? hollowWords(chosen.label) : "";
+  if (starts === undefined) return null;
+  return (
+    <form
+      className="stride-skates__deck is-change"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const name = session ? sessionName(session, zone) : slot?.description;
+        void reserve(
+          {
+            id: sessionId,
+            startsAt: starts,
+            name: name || weekday(starts, zone),
+          },
+          want,
+          Boolean(slot),
+        );
+      }}
+    >
+      <h2 className="sr-only">Change hollow</h2>
+      <Curves
+        label="Hollow, deepest first"
+        options={options}
+        value={want}
+        gone={gone}
+        onChange={(id) => {
+          setWant(id);
+          setRefusal(null);
+        }}
+      />
+      <OnSkatesNow />
+      <p className="stride-skates__sum is-wide">
+        <span>
+          {weekday(at ?? starts, zone)} {dayNumber(at ?? starts, zone)}
+          {at && (!slot || want === slot.hollowId) && `, ${clock(at, zone)}`}
+        </span>
+        {current && !same && (
+          <small>Changes go last, {passesPerBlade(HOLLOW_CHANGE_PASSES)}</small>
+        )}
+      </p>
+      <Refused refusal={refusal} />
+      <Button
+        type="submit"
+        variant="primary"
+        size="big"
+        wide
+        blocked={noSignal}
+        disabled={
+          busy || !current || !chosen || !!gone || slot?.hollowId === want
+        }
+      >
+        {slot ? "Save" : "Reserve"} {words}
+        {!slot && at ? ` at ${clock(at, zone)}` : ""}
+      </Button>
+      <Actions>
+        {data.hollows.some((hollow) => !hollow.available) && (
+          <Action
+            sign={<Inbox aria-hidden />}
+            disabled={busy}
+            onClick={() => go({ is: "request" })}
+          >
+            Request hollow
+          </Action>
+        )}
+        <Action
+          sign={<Undo2 aria-hidden />}
+          disabled={busy}
+          onClick={() => go({ is: "home" })}
+        >
+          Go back
+        </Action>
+      </Actions>
+    </form>
+  );
+}

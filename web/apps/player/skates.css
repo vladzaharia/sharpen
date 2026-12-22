@@ -1,0 +1,726 @@
+@layer screens {
+  /* The field: the holder, the blade under it, the ice it stands on. All of it climbs with the cut. */
+  .stride-skates__hero {
+    padding: calc(var(--head) + var(--safe-top)) 0 0;
+  }
+  .stride-skates__slope {
+    position: relative;
+    margin-top: calc(100cqi * var(--tan, 0));
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-skates__holder {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+    padding: 0 var(--pad-r) 0 var(--pad);
+    background: #000;
+    color: #fff;
+    --focus: #fff;
+    font: 800 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    word-spacing: 0.06em;
+  }
+  .stride-skates__holder button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    min-height: 48px;
+    margin-left: -6px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-stretch: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    outline-offset: -4px;
+  }
+  .stride-skates__holder button:disabled {
+    opacity: 1;
+    color: inherit;
+    cursor: default;
+  }
+  .stride-skates__holder button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.2;
+  }
+  .stride-skates__holder svg {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
+  .stride-skates__holder svg.stride-skates__chevron {
+    width: 16px;
+    height: 16px;
+    stroke-width: 3;
+  }
+  .stride-skates__holder em {
+    flex: none;
+    font-style: normal;
+    color: #c3ccd1;
+    white-space: nowrap;
+  }
+  .stride-skates__steel {
+    position: relative;
+    height: var(--steel-h, 214px);
+    margin-top: -1px;
+  }
+  .stride-skates__blades {
+    position: absolute;
+    inset: 0;
+    padding-right: var(--pad-r);
+  }
+  .stride-skates__blades > svg:first-child {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .stride-skates__now {
+    fill: #000;
+  }
+  .stride-skates__face {
+    fill: #1a2226;
+  }
+  .stride-skates__line,
+  .stride-skates__oldline {
+    fill: none;
+    stroke: #f3f7f8;
+    stroke-width: 4;
+    stroke-linejoin: round;
+  }
+  .stride-skates__oldline {
+    opacity: 0.55;
+  }
+  .stride-skates__old {
+    fill: color-mix(in srgb, var(--block) 66%, #000);
+  }
+  .stride-skates__oldface {
+    fill: color-mix(in srgb, var(--block) 54%, #000);
+  }
+  .stride-skates__gone {
+    fill: none;
+    stroke: #000;
+    stroke-width: 2;
+    stroke-dasharray: 3 5;
+  }
+  .stride-skates__ask {
+    fill: none;
+    stroke: #000;
+    stroke-width: 4;
+    stroke-dasharray: 12 8;
+  }
+  .stride-skates__stamp {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+    color: #fff;
+    font: 900 100px / 0.8 var(--heading);
+    font-stretch: 62%;
+    letter-spacing: -0.014em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .stride-skates__stamp small {
+    display: block;
+    margin-top: 0.12em;
+    font-size: 0.3em;
+    line-height: 0.8;
+    letter-spacing: 0;
+  }
+  .stride-skates__stamp:is([data-kind="ask"], [data-kind="old"]) {
+    color: #000;
+  }
+  .stride-skates__spark {
+    position: absolute;
+    width: 22px;
+    height: 4px;
+    background: #fff;
+    pointer-events: none;
+  }
+  .stride-skates__wheel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 74px;
+    height: 74px;
+    margin: 0 0 0 -37px;
+    pointer-events: none;
+  }
+  .stride-skates__ice {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 0;
+    padding: 12px var(--pad-r) 13px var(--pad);
+    background: #f3f7f8;
+    color: #000;
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 76%;
+    letter-spacing: -0.02em;
+    word-spacing: 0.08em;
+  }
+  .stride-skates__ice small {
+    font: 750 var(--t-lead) / 1 var(--heading);
+    font-stretch: 82%;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .stride-skates__ice.is-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5cqi;
+    padding-inline: 8cqi 0;
+    font-size: min(var(--t-title), 8.4cqi);
+  }
+  .stride-skates__ice.is-two small {
+    font: inherit;
+    font-stretch: inherit;
+    letter-spacing: inherit;
+  }
+  .stride-skates__ice.is-due {
+    background: #ffbd60;
+  }
+
+  /* What stands under the ice. */
+  .stride-skates__deck {
+    display: grid;
+    gap: 14px;
+    padding: 14px var(--pad-r) 0 var(--pad);
+  }
+  .stride-skates__deck > .ui-climb {
+    margin-top: 0;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .stride-skates__deck .ui-actions-row__item {
+    min-height: 56px;
+  }
+  .stride-skates__trouble {
+    margin: var(--gap) 0 0;
+    background: var(--surface);
+  }
+
+  /* The life of a cut: one slat a skate. */
+  .stride-skates__laps {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr));
+    gap: 5px;
+    margin: calc(var(--pad) * var(--tan) * -1 - 6px) 0 0;
+    padding: 0 calc(23px * tan(-1 * var(--slant)));
+    list-style: none;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .stride-skates__laps li {
+    position: relative;
+  }
+  .stride-skates__laps li > * {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    width: 100%;
+    min-height: 72px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-decoration: none;
+    outline-offset: 2px;
+    font: 750 0.875rem / 1.05 var(--heading);
+    font-stretch: 84%;
+    white-space: nowrap;
+  }
+  .stride-skates__laps li > :is(a, button) {
+    cursor: pointer;
+  }
+  .stride-skates__laps i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 46px;
+    color: #dbe3e7;
+  }
+  .stride-skates__laps i::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    transform: skewX(var(--slant));
+    box-shadow: inset 0 0 0 2px #5c6870;
+  }
+  .stride-skates__laps i > svg {
+    width: 24px;
+    height: 24px;
+  }
+  .stride-skates__laps .is-on i {
+    color: #000;
+  }
+  .stride-skates__laps .is-on i::before {
+    background: var(--accent);
+    box-shadow: none;
+  }
+  .stride-skates__laps :is(button, a):active i {
+    scale: 0.95;
+  }
+  .stride-skates__laps.is-many {
+    gap: 3px;
+  }
+  .stride-skates__laps.is-many li > :is(a, button)::after {
+    content: "";
+    position: absolute;
+    inset: 0 -1.5px;
+  }
+  .stride-skates__laps.is-thin li:not(.is-key) .stride-skates__lap-day {
+    visibility: hidden;
+  }
+  /* Skated on the next cut: the slat is steel already. */
+  .stride-skates__laps .is-fresh i {
+    color: #000;
+  }
+  .stride-skates__laps .is-fresh i::before {
+    background: #f3f7f8;
+    box-shadow: none;
+  }
+
+  /* Hollows to choose from. Each one is a little blade: its foot is the hollow. */
+  .stride-skates__scale {
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 -6px;
+    font: 750 0.9375rem / 1 var(--heading);
+    font-stretch: 86%;
+    color: #c3ccd1;
+  }
+  .stride-skates__curves {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(66px, 1fr);
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .stride-skates__curves.is-long {
+    overflow-x: auto;
+    margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
+    padding: 3px var(--pad-r) 3px var(--pad);
+    scroll-padding-inline: var(--pad);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    grid-auto-columns: 78px;
+  }
+  .stride-skates__curves button {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    min-height: 96px;
+    padding: 14px 2px 0;
+    overflow: clip;
+    border: 0;
+    background: var(--raised);
+    color: var(--snow);
+    font: 850 min(var(--t-title), 8cqi) / 0.9 var(--heading);
+    font-stretch: 68%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    scroll-snap-align: start;
+    cursor: pointer;
+    outline-offset: -4px;
+    transition:
+      background-color 140ms,
+      color 140ms;
+  }
+  .stride-skates__curves button > svg {
+    position: absolute;
+    inset: auto 0 0;
+    width: 100%;
+    height: 34px;
+  }
+  .stride-skates__curves .stride-skates__edge-steel {
+    fill: none;
+  }
+  .stride-skates__curves .stride-skates__edge-gap {
+    fill: var(--ground);
+  }
+  .stride-skates__curves .stride-skates__edge-line {
+    fill: none;
+    stroke: #f3f7f8;
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
+  }
+  .stride-skates__curves small {
+    font: 800 min(0.875rem, 4cqi) / 0.8 var(--heading);
+    font-stretch: 84%;
+    letter-spacing: 0;
+  }
+  .stride-skates__curves button[aria-pressed="true"] {
+    background: var(--accent);
+    color: #000;
+    --focus: #000;
+  }
+  .stride-skates__curves button:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+  @media (hover: hover) {
+    .stride-skates__curves button:not([aria-pressed="true"], :disabled):hover {
+      background: var(--steel);
+    }
+  }
+
+  /* What a choice comes to, on one line. */
+  .stride-skates__sum {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px 16px;
+    margin: 0;
+    min-height: 28px;
+    font: 800 var(--t-lead) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .stride-skates__sum > small {
+    flex: 1 0 100%;
+    color: #c3ccd1;
+    font: 650 0.9375rem / 1.2 var(--body);
+  }
+  .stride-skates__sum > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stride-skates__sum > span > svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2.4;
+  }
+
+  /* Which session. */
+  .stride-skates__when {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stride-skates__when button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    width: 100%;
+    min-height: 60px;
+    padding: 6px 12px 6px 4px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    outline-offset: -3px;
+  }
+  .stride-skates__when li + li {
+    border-top: 1px solid var(--rule);
+  }
+  .stride-skates__when button > div {
+    flex: 1 1 5rem;
+    min-width: 0;
+  }
+  .stride-skates__when b {
+    display: block;
+    font-weight: 700;
+  }
+  .stride-skates__when small {
+    color: var(--muted);
+    font-size: var(--t-small);
+  }
+  .stride-skates__when em {
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 72%;
+    font-style: normal;
+    white-space: nowrap;
+  }
+  .stride-skates__when em small {
+    margin-left: 3px;
+    font: 750 0.875rem / 1 var(--heading);
+    color: inherit;
+  }
+  .stride-skates__when em.is-word {
+    font: 650 var(--t-small) / 1.2 var(--body);
+    font-stretch: normal;
+    color: var(--muted);
+  }
+  .stride-skates__when button[aria-pressed="true"] {
+    background: var(--accent);
+    color: #000;
+    --focus: #000;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px * var(--lip)) 100%, 0 100%);
+  }
+  .stride-skates__when button[aria-pressed="true"] small {
+    color: inherit;
+  }
+  .stride-skates__when button:disabled {
+    opacity: 1;
+    color: #8d9aa2;
+    cursor: default;
+  }
+  .stride-skates__when button:disabled .stride-skates__sign > * {
+    opacity: 0.5;
+  }
+  .stride-skates__when small.is-refused {
+    color: var(--danger);
+    font-weight: 700;
+  }
+
+  /* The slot you have. */
+  .stride-skates__ticket {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 8px 10px;
+  }
+  .stride-skates__ticket .ui-segment {
+    font-size: min(5.25rem, 16.5cqi);
+    color: #f3f7f8;
+  }
+  .stride-skates__ticket p {
+    display: grid;
+    gap: 6px;
+    margin: 0 0 0 auto;
+  }
+  .stride-skates__ticket p > * {
+    text-align: right;
+  }
+  .stride-skates__ticket p b {
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 74%;
+  }
+  .stride-skates__ticket p span {
+    font-weight: 650;
+  }
+
+  /* Why the shop said no. */
+  .stride-skates__refused {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-block: 8px;
+    padding: 13px 14px 12px;
+    background: var(--surface);
+    box-shadow: inset 0 4px 0 var(--danger);
+  }
+  .stride-skates__refused > svg {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    color: var(--danger);
+  }
+  .stride-skates__refused p {
+    margin: 0;
+  }
+  .stride-skates__refused b {
+    display: block;
+    font: 800 var(--t-lead) / 1.15 var(--heading);
+    font-stretch: 82%;
+  }
+  .stride-skates__note {
+    display: grid;
+    gap: 6px;
+  }
+
+  @media (min-width: 768px) {
+    .stride-skates__steel {
+      height: var(--steel-h, clamp(300px, 38dvh, 480px));
+    }
+    .stride-skates__holder {
+      min-height: 60px;
+      font-size: 1.5rem;
+    }
+    .stride-skates__holder em {
+      font-size: var(--t-lead);
+    }
+    .stride-skates__ice {
+      padding-block: 16px 17px;
+      font-size: 2.25rem;
+    }
+    .stride-skates__deck {
+      gap: 18px;
+      padding-top: 18px;
+    }
+    .stride-skates__laps i {
+      height: 60px;
+    }
+    .stride-skates__laps i > svg {
+      width: 30px;
+      height: 30px;
+    }
+    .stride-skates__laps li > * {
+      min-height: 86px;
+    }
+    .stride-skates__curves button {
+      min-height: 116px;
+    }
+    .stride-skates__curves button > svg {
+      height: 40px;
+    }
+    .stride-skates__curves.is-long {
+      grid-auto-columns: 92px;
+    }
+    .stride-skates__ticket .ui-segment {
+      font-size: 6.5rem;
+    }
+    .stride-skates__steel.is-reserve {
+      --steel-h: 250px;
+    }
+    .stride-skates__steel.is-request {
+      --steel-h: 280px;
+    }
+    .stride-skates__steel.is-empty {
+      --steel-h: 46dvh;
+    }
+    .stride-skates__steel.is-reserve.is-refused {
+      --steel-h: 250px;
+    }
+  }
+  @media (min-width: 1100px) {
+    .stride-skates__hero {
+      padding-top: 8px;
+    }
+    .stride-skates__steel {
+      height: var(--steel-h, clamp(250px, 40dvh, 460px));
+    }
+    .stride-skates__deck {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: center;
+    }
+    .stride-skates__deck.is-home {
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    }
+    .stride-skates__deck.is-booked {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .stride-skates__deck
+      > :is(
+        .stride-skates__ticket,
+        .stride-skates__laps,
+        .ui-climb,
+        .stride-skates__curves,
+        .stride-skates__scale,
+        .stride-skates__when,
+        .stride-skates__sum,
+        .stride-skates__note,
+        .is-wide
+      ) {
+      grid-column: 1 / -1;
+    }
+    .stride-skates__steel.is-reserve {
+      --steel-h: 230px;
+    }
+    .stride-skates__steel.is-request {
+      --steel-h: 250px;
+    }
+    .stride-skates__steel.is-reserve.is-refused {
+      --steel-h: 170px;
+    }
+    .stride-skates__steel.is-change.is-refused {
+      --steel-h: 210px;
+    }
+  }
+  @media (max-width: 767px) {
+    .stride-skates__steel.is-reserve {
+      --steel-h: 112px;
+    }
+    .stride-skates__steel.is-reserve.is-asking {
+      --steel-h: 92px;
+    }
+    .stride-skates__steel.is-reserve.is-refused {
+      --steel-h: 88px;
+    }
+    .stride-skates__steel.is-change {
+      --steel-h: 196px;
+    }
+    .stride-skates__steel.is-change.is-refused {
+      --steel-h: 134px;
+    }
+    .stride-skates__steel.is-request {
+      --steel-h: 150px;
+    }
+    .stride-skates__steel.is-empty {
+      --steel-h: 38dvh;
+    }
+    .stride-skates__deck:is(.is-reserve, .is-change) > :last-child {
+      scroll-margin-bottom: 12px;
+    }
+    .stride-skates__deck.is-reserve.is-refused {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 10px;
+    }
+    .stride-skates__deck.is-reserve.is-refused > :not(.button) {
+      grid-column: 1 / -1;
+    }
+    .stride-skates__deck.is-reserve.is-refused > .button {
+      min-height: 60px;
+    }
+    .stride-skates__deck.is-reserve.is-refused .stride-skates__when button {
+      min-height: 52px;
+      padding-block: 2px;
+    }
+  }
+  @media (max-width: 767px) and (max-height: 780px) {
+    .stride-skates__steel {
+      height: var(--steel-h, 160px);
+    }
+    .stride-skates__steel.is-reserve {
+      --steel-h: 92px;
+    }
+    .stride-skates__steel.is-change {
+      --steel-h: 164px;
+    }
+    .stride-skates__steel.is-change.is-refused {
+      --steel-h: 96px;
+    }
+    .stride-skates__steel.is-request {
+      --steel-h: 108px;
+    }
+  }
+  @media (max-width: 374px) {
+    .stride-skates__steel {
+      height: var(--steel-h, 176px);
+    }
+    .stride-skates__curves {
+      grid-auto-columns: minmax(60px, 1fr);
+      gap: 4px;
+    }
+    .stride-skates__curves.is-long {
+      grid-auto-columns: 74px;
+    }
+    .stride-skates__ticket .ui-segment {
+      font-size: 14.8cqi;
+    }
+  }
+}

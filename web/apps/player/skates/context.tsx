@@ -1,0 +1,98 @@
+import { createContext, useContext } from "react";
+import type { Hollow } from "../../../client";
+import type {
+  PlayerGameRow,
+  PlayerSharpening,
+  Read,
+  SharpeningReservation,
+  SharpeningSession,
+} from "../api";
+import { opponentOf } from "../next/words";
+import { weekday, weekdayLong } from "../shared";
+import type { SkateEntry } from "../skate-log";
+import type { LogState } from "./use-skate-log";
+
+/** What stands under the ice. */
+export type Deck =
+  | { is: "home" }
+  | { is: "reserve"; sessionId: string }
+  /** With a slot, the hollow of that slot; without one, the hollow for the next. */
+  | { is: "change"; sessionId: string; slot: SharpeningReservation | null }
+  | { is: "request" };
+
+/** What lies over the page: the log and its forms. */
+export type Sheet =
+  | { is: "log" }
+  | { is: "skate"; entry?: SkateEntry; pairId?: string }
+  | { is: "link"; entry?: SkateEntry; pairId?: string }
+  | { is: "pair"; pairId?: string; then?: "skate" };
+
+export type Skates = {
+  data: Read<PlayerSharpening>;
+  now: number;
+  zone: string;
+  log: LogState;
+  /** The pair in the holder. */
+  pairId: string | undefined;
+  hold: (pairId: string) => void;
+  /** Slots of mine, soonest first. */
+  booked: SharpeningReservation[];
+  /** Sessions without a slot of mine, soonest first. */
+  sessions: SharpeningSession[];
+  /** What the shop has on the wheel. */
+  available: Hollow[];
+  /** The hollow under this pair, by its id, when it is known. */
+  onSkates: string | null;
+  /** The hollow a slot is taken with. */
+  want: string;
+  setWant: (hollow: string) => void;
+  /** Said by the person when the shop does not know it. */
+  told: string;
+  setTold: (hollow: string) => void;
+  /** Games by id, for the names of what was skated. */
+  games: Map<string, PlayerGameRow>;
+  deck: Deck;
+  go: (deck: Deck) => void;
+  open: (sheet: Sheet) => void;
+  cancel: (slot: SharpeningReservation) => void;
+};
+
+const Shared = createContext<Skates | null>(null);
+export const SkatesProvider = Shared.Provider;
+export function useSkates(): Skates {
+  const skates = useContext(Shared);
+  if (!skates) throw new Error("My skates is not mounted");
+  return skates;
+}
+
+export const bookable = (session: SharpeningSession, now: number) =>
+  !session.closed &&
+  !session.full &&
+  (session.opensAt === null || session.opensAt <= now);
+
+/** The time I would get, when it is certain: nobody has a slot yet, and my
+    hollow stays, so the first one is the start itself. A changed hollow goes last. */
+export const firstSlot = (
+  session: SharpeningSession,
+  { onSkates, want }: Pick<Skates, "onSkates" | "want">,
+) =>
+  session.free === session.capacity && want && want === onSkates
+    ? session.startsAt
+    : null;
+
+/** A session goes by its game, by its own words, or by its day. */
+export function sessionName(session: SharpeningSession, zone: string) {
+  if (session.game) return session.game.name;
+  const long = weekdayLong(session.startsAt, zone);
+  const own = session.description?.trim();
+  return own && own !== weekday(session.startsAt, zone) ? own : long;
+}
+
+/** What was skated, in a word or two. */
+export function entryName(entry: SkateEntry, games: Skates["games"]) {
+  if (entry.kind === "practice") return "Practice";
+  if (entry.kind === "outing") return "Skate";
+  if (entry.kind === "cut") return "Sharpening";
+  const game = games.get(entry.ref);
+  return game?.opponent ? `vs ${opponentOf(game)}` : "Game";
+}

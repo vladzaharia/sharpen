@@ -48,11 +48,12 @@ function wheelOf(hollow: string) {
       node.setAttribute(name, String(value));
     return node;
   };
-  wheel.append(
+  for (const part of [
     ring(31, fire ? "#fff" : "#15191b", 32),
     ring(44, rim(hollow), 9),
     ring(21, fire ? "#15191b" : "#fff", 3, "26 17.98"),
-  );
+  ])
+    wheel.appendChild(part);
   return wheel;
 }
 
@@ -182,7 +183,7 @@ export class BladeStage {
       if (fire) {
         const small = document.createElement("small");
         small.textContent = "FIRE";
-        stamp.append(small);
+        stamp.appendChild(small);
       }
     }
     const deep = Math.max(arch(hollow, 0), arch(from, 0)) * w;
@@ -238,7 +239,7 @@ export class BladeStage {
       const stamp = old?.stamp ?? document.createElement("span");
       if (!old) {
         stamp.className = `${PRE}__stamp`;
-        this.el.append(stamp);
+        this.el.appendChild(stamp);
       }
       const wear = view.worn ?? 0;
       const blade: Standing = {
@@ -287,7 +288,7 @@ export class BladeStage {
       return;
     }
     const wheel = wheelOf(hollow);
-    this.el.append(wheel);
+    this.el.appendChild(wheel);
     const H = this.el.clientHeight;
     let thrown = 0;
     this.run(
@@ -317,7 +318,7 @@ export class BladeStage {
     spark.style.left = `${x - 20}px`;
     spark.style.top = `${y}px`;
     spark.style.background = nth % 3 ? "#fff" : rim(hollow);
-    this.el.append(spark);
+    this.el.appendChild(spark);
     const far = 60 + ((nth * 37) % 80);
     const dip = 10 + ((nth * 23) % 44);
     const gone = () => spark.remove();

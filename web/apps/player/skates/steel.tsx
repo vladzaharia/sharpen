@@ -6,8 +6,11 @@ import { BladeStage, type BladeView } from "./blade-stage";
 export function Blade({
   label,
   blades,
+  className = "",
 }: {
   label: string;
+  /** What the page is at: `is-change`, `is-request` and so on. */
+  className?: string;
   blades: BladeView[];
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -40,7 +43,11 @@ export function Blade({
     else stage.current?.show(next);
   }, [key]);
   return (
-    <div className="stride-skates__steel" role="img" aria-label={label}>
+    <div
+      className={`stride-skates__steel ${className}`}
+      role="img"
+      aria-label={label}
+    >
       <div ref={box} className="stride-skates__blades" />
     </div>
   );

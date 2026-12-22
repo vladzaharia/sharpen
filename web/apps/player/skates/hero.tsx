@@ -1,0 +1,157 @@
+import { Check, ChevronDown, IceSkate, Plus } from "lucide-react";
+import { Menu, MenuItem } from "../../../../packages/ui/src";
+import { paintProps } from "../../../../packages/ui/src/paint";
+import { HOLLOW_CATALOG } from "../../../../src/hollows";
+import { dayNumber, monthName, plural } from "../shared";
+import { FLAT, hollowWords, sense } from "./blade";
+import type { BladeView } from "./blade-stage";
+import { useSkates } from "./context";
+import { cycleOf, dueWords, steelOf } from "./cycle";
+import { Blade } from "./steel";
+
+/** The pair in the holder: which one, and when it was cut. */
+function Holder({ cut }: { cut: string }) {
+  const { log, pairId, hold, open, deck } = useSkates();
+  const pairs = log.log?.pairs ?? [];
+  const pair = pairs.find(({ id }) => id === pairId);
+  const still = deck.is !== "home" || log.status === "broken" || !log.log;
+  const name = <span>{pair?.name ?? "My skates"}</span>;
+  return (
+    <div className="stride-skates__holder">
+      {still ? (
+        <button type="button" disabled>
+          <IceSkate aria-hidden />
+          {name}
+        </button>
+      ) : (
+        <Menu
+          label="Pair"
+          align="start"
+          trigger={
+            <button type="button">
+              <IceSkate aria-hidden />
+              {name}
+              <ChevronDown aria-hidden className="stride-skates__chevron" />
+            </button>
+          }
+        >
+          {pairs.map((one) => {
+            const used = log.log ? cycleOf(log.log, one.id).skates.length : 0;
+            return (
+              <MenuItem key={one.id} onClick={() => hold(one.id)}>
+                <span className="stride-skates__pick">
+                  <b>{one.name}</b>
+                  <small>
+                    {used} of {plural(one.interval, "skate")}
+                  </small>
+                </span>
+                {one.id === pairId && <Check aria-label="Chosen" />}
+              </MenuItem>
+            );
+          })}
+          <MenuItem onClick={() => open({ is: "pair" })}>
+            <Plus aria-hidden />
+            Add pair
+          </MenuItem>
+        </Menu>
+      )}
+      {cut && <em>{cut}</em>}
+    </div>
+  );
+}
+
+/** The blade as it is under this pair, on the ice it stands on. */
+export function Hero({ asking }: { asking: string }) {
+  const { data, zone, log, pairId, deck, want, told, onSkates, available } =
+    useSkates();
+  const pair = log.log?.pairs.find(({ id }) => id === pairId);
+  const used = log.log && pair ? cycleOf(log.log, pair.id).skates.length : null;
+  const label = (id: string | null) =>
+    HOLLOW_CATALOG.find((hollow) => hollow.id === id)?.label;
+  const steel = log.log
+    ? steelOf(log.log, pairId, data)
+    : {
+        hollow: label(onSkates) ?? null,
+        cutAt: data.history[0]?.at ?? null,
+        never: !data.history.length,
+      };
+  const worn = pair && used !== null ? Math.min(1, used / pair.interval) : 0;
+  const now: BladeView = steel.hollow
+    ? { hollow: steel.hollow, worn }
+    : { hollow: FLAT, word: "?" };
+  const cutDay =
+    steel.cutAt === null
+      ? ""
+      : `${monthName(steel.cutAt, zone)} ${dayNumber(steel.cutAt, zone)}`;
+  const noPair = log.status === "ready" && !pair;
+  const due = pair && used !== null && used >= pair.interval;
+
+  let blades: BladeView[] = [now];
+  let mode = "";
+  let ice: { say: string; by?: string } = { say: "" };
+  let aria = `${pair?.name ?? "My skates"}: ${steel.hollow ? `${hollowWords(steel.hollow)} hollow` : "hollow not known"}${pair ? `, ${used} of ${plural(pair.interval, "skate")}` : ""}`;
+
+  if (deck.is === "reserve") {
+    mode = "is-reserve";
+    ice = { say: "Reserve a slot" };
+  } else if (deck.is === "change") {
+    mode = "is-change";
+    const from = label(onSkates) ?? label(told) ?? steel.hollow ?? undefined;
+    const to = label(want) ?? available[0]?.label ?? FLAT;
+    const says = sense(from, to);
+    blades = [
+      from
+        ? { hollow: from, worn, kind: "old" }
+        : { hollow: FLAT, word: "?", kind: "old" },
+      { hollow: to },
+    ];
+    ice = { say: "Now", by: says };
+    aria = `Hollow changes from ${from ? hollowWords(from) : "not known"} to ${hollowWords(to)}. ${says}`;
+  } else if (deck.is === "request") {
+    mode = "is-request";
+    const to = label(asking) ?? FLAT;
+    blades = [{ hollow: to, kind: "ask" }];
+    ice = { say: "Not on offer yet" };
+    aria = `${hollowWords(to)} hollow, not on offer yet`;
+  } else if (!data.registered) {
+    mode = "is-empty";
+    blades = [{ hollow: FLAT, word: "New here", kind: "ask" }];
+    ice = { say: "Register to reserve a slot" };
+  } else if (noPair && !steel.hollow) {
+    mode = "is-empty";
+    blades = [{ hollow: FLAT, word: "No pair", kind: "ask" }];
+    ice = { say: "No pair in the log" };
+  } else if (pair && used !== null)
+    ice = {
+      say: dueWords(used, pair.interval),
+      by: `${used} of ${pair.interval}`,
+    };
+  else if (cutDay) ice = { say: "Your last cut", by: cutDay };
+  else ice = { say: "Never cut here" };
+
+  const atHome = deck.is === "home";
+  return (
+    <div {...paintProps("accent")} className="stride-skates__hero">
+      <div className="stride-skates__slope">
+        <Holder
+          cut={
+            !atHome || !pair
+              ? ""
+              : cutDay
+                ? `Cut ${cutDay}`
+                : steel.never
+                  ? "Never cut here"
+                  : ""
+          }
+        />
+        <Blade className={mode} label={aria} blades={blades} />
+        <p
+          className={`stride-skates__ice${ice.by ? " is-two" : ""}${due && atHome ? " is-due" : ""}${deck.is === "change" ? " is-chosen" : ""}`}
+        >
+          <span>{ice.say}</span>
+          {ice.by && <span>{ice.by}</span>}
+        </p>
+      </div>
+    </div>
+  );
+}

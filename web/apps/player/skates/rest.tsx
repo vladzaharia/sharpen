@@ -1,0 +1,337 @@
+import { useState } from "react";
+import { Badge, Button, Empty, Group } from "../../../../packages/ui/src";
+import { passes, WALK_IN } from "../../../../src/copy";
+import { GameDetailsLink } from "../game-link";
+import { useNeedsSignal } from "../next/signal";
+import { dayInWords } from "../next/words";
+import { clock, dayNumber, monthName, plural, useWrite } from "../shared";
+import { suggestions } from "../skate-log";
+import { hollowWords } from "./blade";
+import { bookable, sessionName, useSkates } from "./context";
+import { cycleOf, steelOf } from "./cycle";
+import { Day } from "./marks";
+import { requestable } from "./request";
+import { SessionMark, sessionStatus } from "./reserve";
+import { SkateArt } from "./skate-art";
+import { EdgeSign } from "./steel";
+
+const SHOWN = 12;
+
+function AlsoBooked() {
+  const { booked, zone, now, go, cancel } = useSkates();
+  const changing = useNeedsSignal("Changing a slot needs a signal");
+  const cancelling = useNeedsSignal("Cancelling needs a signal");
+  if (booked.length < 2) return null;
+  return (
+    <Group name="Also booked">
+      <ul className="stride-skates__rows">
+        {booked.slice(1).map((slot) => {
+          const at = slot.at ?? slot.startsAt;
+          const day = dayInWords(at, now, zone);
+          return (
+            <li key={slot.sessionId} className="stride-skates__row">
+              <Day at={at} zone={zone} />
+              <div>
+                <b>{slot.at === null ? day : clock(slot.at, zone)}</b>
+                <small>
+                  Slot {slot.slot}, {hollowWords(slot.hollow)}
+                </small>
+              </div>
+              <span className="stride-skates__btns">
+                {slot.canChange && (
+                  <Button
+                    blocked={changing}
+                    aria-label={`Change ${day}`}
+                    onClick={() =>
+                      go({ is: "change", sessionId: slot.sessionId, slot })
+                    }
+                  >
+                    Change
+                  </Button>
+                )}
+                {slot.canCancel && (
+                  <Button
+                    blocked={cancelling}
+                    aria-label={`Cancel slot, ${day}`}
+                    onClick={() => cancel(slot)}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Group>
+  );
+}
+
+function Sessions() {
+  const { data, sessions, now, zone, go, available } = useSkates();
+  const noSignal = useNeedsSignal("Reserving needs a signal");
+  if (!sessions.length) return null;
+  return (
+    <Group name="Sessions">
+      <ul className="stride-skates__rows">
+        {sessions.map((session) => {
+          const free = bookable(session, now) && available.length > 0;
+          const name = sessionName(session, zone);
+          const words = (
+            <>
+              <b>{name}</b>
+              <small>
+                {free && `${clock(session.startsAt, zone)}, `}
+                {sessionStatus(session, now, zone)}
+              </small>
+            </>
+          );
+          return (
+            <li key={session.id} className="stride-skates__row">
+              <Day at={session.startsAt} zone={zone} />
+              <SessionMark session={session} />
+              {session.game ? (
+                <GameDetailsLink
+                  origin="sharpening"
+                  gameId={session.game.id}
+                  className="stride-skates__who"
+                >
+                  {words}
+                </GameDetailsLink>
+              ) : (
+                <span className="stride-skates__who">{words}</span>
+              )}
+              <Button
+                aria-label={`Reserve, ${name}, ${dayInWords(session.startsAt, now, zone)}`}
+                disabled={!free || !data.registered}
+                blocked={free && data.registered ? noSignal : undefined}
+                onClick={() => go({ is: "reserve", sessionId: session.id })}
+              >
+                Reserve
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </Group>
+  );
+}
+
+/** Sessions and further slots: always down the page. */
+export function PageRows() {
+  return (
+    <>
+      <AlsoBooked />
+      <Sessions />
+    </>
+  );
+}
+
+function Pairs() {
+  const { data, log, zone, open } = useSkates();
+  if (log.status !== "ready" || !log.log) return null;
+  const { log: own } = log;
+  const linkable = own.pairs.some(
+    ({ id }) => suggestions(own, data, id).cuts.length > 0,
+  );
+  return (
+    <Group
+      name="Pairs"
+      action={
+        own.pairs.length > 0 && (
+          <Button onClick={() => open({ is: "pair" })}>Add pair</Button>
+        )
+      }
+    >
+      {own.pairs.length === 0 && (
+        <Empty
+          action={
+            <Button onClick={() => open({ is: "pair" })}>Add pair</Button>
+          }
+        >
+          No pairs yet
+        </Empty>
+      )}
+      <ul className="stride-skates__rows">
+        {own.pairs.map((pair) => {
+          const { skates } = cycleOf(own, pair.id);
+          const steel = steelOf(own, pair.id, data);
+          const used = skates.length;
+          return (
+            <li key={pair.id} className="stride-skates__row">
+              <div>
+                <b>{pair.name}</b>
+                {pair.interval <= 40 && (
+                  <div className="stride-skates__ticks" aria-hidden>
+                    {Array.from({ length: pair.interval }, (_, index) => (
+                      <i
+                        // biome-ignore lint/suspicious/noArrayIndexKey: marks without a name
+                        key={index}
+                        className={index < used ? "is-on" : undefined}
+                      />
+                    ))}
+                  </div>
+                )}
+                <small>
+                  {used} of {plural(pair.interval, "skate")}
+                  {steel.hollow && steel.cutAt !== null
+                    ? `, ${hollowWords(steel.hollow)} on ${monthName(steel.cutAt, zone)} ${dayNumber(steel.cutAt, zone)}`
+                    : ""}
+                </small>
+              </div>
+              {used >= pair.interval && <Badge tone="warning">Due</Badge>}
+              <Button
+                aria-label={`Edit ${pair.name}`}
+                onClick={() => open({ is: "pair", pairId: pair.id })}
+              >
+                Edit
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      {own.pairs.length > 0 && (
+        <div className="stride-skates__btns is-wide">
+          <Button onClick={() => open({ is: "skate" })}>Log a skate</Button>
+          {linkable && (
+            <Button onClick={() => open({ is: "link" })}>
+              Link sharpening
+            </Button>
+          )}
+        </div>
+      )}
+    </Group>
+  );
+}
+
+function Requested() {
+  const skates = useSkates();
+  const { data, now, zone, go } = skates;
+  const noSignal = useNeedsSignal("Requesting needs a signal");
+  const { write, isBusy } = useWrite();
+  const more = requestable(skates).length > 0;
+  if (!data.requests.length && !more) return null;
+  return (
+    <Group
+      name="Requested"
+      action={
+        more && (
+          <Button blocked={noSignal} onClick={() => go({ is: "request" })}>
+            Request hollow
+          </Button>
+        )
+      }
+    >
+      {data.requests.length > 0 && (
+        <ul className="stride-skates__rows">
+          {data.requests.map(({ hollowId, hollow, note, createdAt }) => (
+            <li key={hollowId} className="stride-skates__row">
+              <EdgeSign hollow={hollow} />
+              <div>
+                <b>{hollowWords(hollow)}</b>
+                <small>
+                  {[note, dayInWords(createdAt, now, zone)]
+                    .filter(Boolean)
+                    .join(", ")}
+                </small>
+              </div>
+              <Button
+                aria-label={`Withdraw ${hollowWords(hollow)}`}
+                blocked={noSignal}
+                disabled={isBusy(`withdraw:${hollowId}`)}
+                onClick={async () => {
+                  const outcome = await write(
+                    `withdraw:${hollowId}`,
+                    "withdraw-request",
+                    { hollow: hollowId },
+                  );
+                  if (outcome.ok)
+                    outcome.notify(`Withdrew ${hollowWords(hollow)}`);
+                }}
+              >
+                Withdraw
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Group>
+  );
+}
+
+function Sharpened() {
+  const { data, zone, log, open } = useSkates();
+  const [shown, setShown] = useState(SHOWN);
+  if (!data.history.length) return null;
+  return (
+    <Group
+      name="Sharpened"
+      action={
+        log.status === "ready" &&
+        !!log.log?.pairs.length && (
+          <Button onClick={() => open({ is: "log" })}>Skate log</Button>
+        )
+      }
+    >
+      <ul className="stride-skates__rows">
+        {data.history.slice(0, shown).map((row) => (
+          <li key={`${row.sessionId}:${row.at}`} className="stride-skates__row">
+            <Day at={row.at} zone={zone} month />
+            <EdgeSign hollow={row.hollow} />
+            <div>
+              <b>{hollowWords(row.hollow)}</b>
+              <small>
+                {[
+                  row.sessionId.startsWith("manual:") && WALK_IN,
+                  clock(row.at, zone),
+                  row.outcome === "sharpened" &&
+                    row.passes !== null &&
+                    passes(row.passes),
+                  (row.pairs ?? 1) > 1 && plural(row.pairs ?? 1, "pair"),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </small>
+            </div>
+            {row.outcome === "sharpened" ? (
+              <Badge tone="success">Sharpened</Badge>
+            ) : (
+              <em>Not sharpened</em>
+            )}
+          </li>
+        ))}
+      </ul>
+      {data.history.length > shown && (
+        <Button wide onClick={() => setShown(shown + 10)}>
+          Show older
+        </Button>
+      )}
+    </Group>
+  );
+}
+
+/** Pairs, requests and what was sharpened: in the pane when there is one. */
+export function EverythingElse() {
+  return (
+    <div className="stride-skates__rest">
+      <Pairs />
+      <Requested />
+      <Sharpened />
+    </div>
+  );
+}
+
+export function Stall() {
+  const { log, pairId } = useSkates();
+  const pairs = log.log?.pairs ?? [];
+  const pair = pairs.find(({ id }) => id === pairId);
+  return (
+    <div
+      className={`stride-skates__stall layer-fill${pairs.length ? "" : " is-empty"}`}
+      role="img"
+      aria-label={pair ? `${pair.name}, on the ice` : "No skates here yet"}
+    >
+      <SkateArt />
+    </div>
+  );
+}
