@@ -155,7 +155,7 @@ export function leave(
     ghost.inert = true;
     ghost.ariaHidden = "true";
     ghost.dataset.leaving = "";
-    ghost.append(...nodes);
+    for (const node of nodes) ghost.appendChild(node);
     for (const node of ghost.querySelectorAll("[role]"))
       node.removeAttribute("role");
     parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
