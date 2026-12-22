@@ -67,6 +67,17 @@
     margin-inline-start: calc(-0.02em * var(--lip));
     margin-inline-end: -0.03em;
   }
+  /* The calm title of an empty screen is one sentence, however the poster
+     broke it. */
+  .ui-poster__text:where(.empty--poster[data-volume="calm"] *),
+  .ui-poster__text:where([data-volume="calm"] .empty--poster *) {
+    display: block;
+  }
+  .ui-poster__line:where(.empty--poster[data-volume="calm"] *),
+  .ui-poster__line:where([data-volume="calm"] .empty--poster *) {
+    display: inline;
+    margin-inline: 0;
+  }
   .ui-poster__text[data-measure] .ui-poster__line {
     inline-size: max-content;
     white-space: nowrap;

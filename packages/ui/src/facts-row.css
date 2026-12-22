@@ -11,24 +11,23 @@
     list-style: none;
     font-weight: 650;
   }
-  @media (width < 48em) {
-    @container (min-width: 22.5rem) {
-      /* Places are longer than times. An odd last one has the row. */
-      .facts-row:has(> :nth-child(2)) {
-        grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-        column-gap: 8px;
-      }
-      .facts-row > :last-child:nth-child(odd) {
-        grid-column: 1 / -1;
-      }
-    }
-  }
   @media (min-width: 48em) {
     .facts-row {
       grid-template-columns: repeat(
           auto-fit,
           minmax(min(100%, max(9.4rem, 28%)), 1fr)
         );
+    }
+  }
+  /* Two in a line where three would break. Places are longer than times. An
+     odd last one has the row. */
+  @container (min-width: 22.5rem) and (max-width: 36rem) {
+    .facts-row:has(> :nth-child(2)) {
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      column-gap: 8px;
+    }
+    .facts-row > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
     }
   }
   .facts-row__item,

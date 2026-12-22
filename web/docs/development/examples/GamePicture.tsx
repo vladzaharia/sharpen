@@ -38,7 +38,7 @@ export default function GamePicture({
         heading={heading}
         shut={{ name: "No goalie", fact: "8:45 PM" }}
       >
-        <Net ice={<a href="#rink-directory">Rink 2</a>}>
+        <Net ice={<a href="#game-picture">Rink 2</a>}>
           <p>
             <b>20 min</b>left to ask
           </p>

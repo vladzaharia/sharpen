@@ -4,9 +4,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { ICE } from "./ice.js";
+import { faceColor, ICE } from "./ice.js";
 import { move, prefersReducedMotion } from "./motion.js";
-import { contrast, isColor, readable } from "./palette.js";
 
 export type FaceOffTeam = {
   name: string;
@@ -25,17 +24,6 @@ export type FaceOffProps = {
   /** The game was not there before: the halves close and the teams meet. */
   fresh?: boolean;
 };
-
-const WHITE = "#ffffff";
-/** White is written on both halves, so a team in a light color wears its other
- * one here, and a team that has none wears a deeper shade. */
-export function faceColor({ team, second }: FaceOffTeam): string {
-  const own = [team, second].filter(isColor);
-  return (
-    own.find((color) => contrast(color, WHITE) >= 4.5) ??
-    readable(own[0] ?? ICE.ink, WHITE, "#000000", 4.5)
-  );
-}
 
 /** Two teams on one picture, cut by the slope, with the game on the seam. */
 export function FaceOff({ home, away, children, fresh }: FaceOffProps) {
@@ -73,6 +61,7 @@ export function FaceOff({ home, away, children, fresh }: FaceOffProps) {
     <div
       ref={node}
       className="ui-face-off"
+      data-paint="black"
       style={
         {
           "--home": faceColor(home),

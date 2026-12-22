@@ -41,28 +41,6 @@
   .ui-actions-row__item:not(:disabled, [aria-disabled="true"]):active {
     scale: 0.94;
   }
-  .ui-foot {
-    display: grid;
-    gap: 10px;
-    min-inline-size: 0;
-  }
-  /* The words of an action stand clear of its edge already. */
-  .ui-foot > .ui-actions-row {
-    margin-block: -4px;
-  }
-  /* On one line: what is above gets the height of the second one. */
-  @media (min-width: 68.75em) {
-    @container (min-width: 580px) {
-      .ui-foot:has(> .ui-actions-row:not(:only-child)) {
-        grid-template-columns: minmax(min(100%, 19rem), 1.2fr) minmax(0, 1fr);
-        align-items: center;
-        gap: 10px 16px;
-      }
-      .ui-foot > .ui-actions-row {
-        margin-block: 0;
-      }
-    }
-  }
   @media (hover: hover) {
     .ui-actions-row__item:not(:disabled, [aria-disabled="true"]):hover {
       background: var(--off);

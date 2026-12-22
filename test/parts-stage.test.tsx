@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { faceColor } from "../packages/ui/src/face-off";
+import { faceColor } from "../packages/ui/src/ice";
 import {
   Block,
   Climb,
@@ -201,12 +201,12 @@ describe("the picture of two teams", () => {
     [{ team: "#12355f", second: "#ffffff" }, "#12355f"],
     [{ team: "#7fd6f7", second: "#04182e" }, "#04182e"],
   ])("wears the first color that carries white", (colors, worn) => {
-    expect(faceColor({ name: "Owls", ...colors })).toBe(worn);
+    expect(faceColor({ ...colors })).toBe(worn);
   });
   it.each(["#f3d9a4", "#ffffff", "#ffd400", "not a color"])(
     "makes %s deep enough for white when there is no other",
     (team) => {
-      const worn = faceColor({ name: "Owls", team });
+      const worn = faceColor({ team });
       expect(contrast(worn, "#ffffff")).toBeGreaterThanOrEqual(4.5);
     },
   );

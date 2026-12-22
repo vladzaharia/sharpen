@@ -15,13 +15,14 @@ const show = (
   home: FaceOffTeam,
   away: FaceOffTeam,
   middle: React.ReactNode = drop,
+  fresh = false,
 ) => (
   <Block
     id="game"
     paint="accent"
     shut={heading}
     cover={
-      <FaceOff home={home} away={away}>
+      <FaceOff home={home} away={away} fresh={fresh}>
         {middle}
       </FaceOff>
     }
@@ -35,9 +36,7 @@ function Meets() {
   return (
     <>
       <Button onClick={() => setRound(round + 1)}>Play</Button>
-      <FaceOff key={round} home={faces.owls} away={faces.north} fresh>
-        {drop}
-      </FaceOff>
+      <div key={round}>{show(faces.owls, faces.north, drop, true)}</div>
     </>
   );
 }

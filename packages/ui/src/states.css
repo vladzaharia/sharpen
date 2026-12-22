@@ -37,6 +37,7 @@
     aspect-ratio: 1 / var(--tan, 0);
   }
   .failure__line {
+    --edge: var(--danger);
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -45,7 +46,8 @@
     min-inline-size: 0;
     margin-block: calc(var(--lip, 1) * 4px) 12px;
     padding-inline: calc(14px + var(--lip, 1) * 2px);
-    border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
+    /* Calm has no cut to be seen by: there the edge is lit. */
+    border-block-start: calc((1 - var(--lip, 1)) * 3px) solid var(--edge);
     background: var(--surface);
     color: var(--ink);
     font-weight: 650;
@@ -54,10 +56,10 @@
   }
   .failure__line > svg {
     flex: none;
-    color: var(--danger);
+    color: var(--edge);
   }
-  .failure[data-offline] .failure__line > svg {
-    color: var(--warning);
+  .failure[data-offline] .failure__line {
+    --edge: var(--warning);
   }
   .failure__line > p {
     flex: 1 1 8rem;

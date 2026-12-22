@@ -6,15 +6,17 @@
     --tall: 396px;
     --crest: min(38cqi, 18.5dvh, 270px);
     --ink: var(--snow);
-    --block: #000;
     position: relative;
     isolation: isolate;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     flex: 1 0 clamp(300px, 42dvh, 420px);
     align-items: center;
-    padding-block: calc(var(--over, 0px) + var(--rise) + 16px)
+    /* The second height is that of a heading in larger text on three lines. */
+    padding-block: calc(var(--rise) + max(var(--over, 0px) + 16px, 4.2rem))
       calc(var(--rise) + 36px);
+    /* The halves come in over it. */
+    background: var(--block);
     color: var(--snow);
     overflow: clip;
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
@@ -86,13 +88,13 @@
     padding-inline: var(--pad) var(--pad-r);
     transform: skewY(var(--cut));
     transform-origin: 0 100%;
-    font: 900 min(1.375rem, 5.5cqi) / 1 var(--heading);
-    font-stretch: 68%;
+    font: 900 min(1.375rem, 5.1cqi) / 1 var(--heading);
+    font-stretch: 65%;
     letter-spacing: -0.01em;
   }
   .ui-face-off__foot > b {
     font-weight: inherit;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     text-wrap: balance;
   }
   .ui-face-off__foot > b:last-child {
@@ -100,8 +102,14 @@
   }
   .ui-face-off__drop {
     padding: 11px 19px 9px;
-    background: #000;
-    clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+    background: var(--block);
+    --lean: calc(12px * var(--lip));
+    clip-path: polygon(
+      var(--lean) 0,
+      100% 0,
+      calc(100% - var(--lean)) 100%,
+      0 100%
+    );
     font-size: min(2.625rem, 10.4cqi);
     line-height: 1;
     text-align: center;
@@ -114,6 +122,7 @@
     }
     .ui-face-off__foot {
       font-size: min(1.75rem, 5.5cqi);
+      font-stretch: 68%;
     }
     .ui-face-off__drop {
       padding: 14px 26px 12px;
