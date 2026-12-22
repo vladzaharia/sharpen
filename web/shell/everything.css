@@ -17,6 +17,7 @@
     display: none;
   }
   .shell-everything__list {
+    container: shell-everything / inline-size;
     position: relative;
     flex: 1;
     min-block-size: 0;
@@ -54,6 +55,9 @@
   }
   .shell-everything__name {
     font-weight: 650;
+  }
+  .shell-everything :is(.shell-everything__name, .shell-everything__fact) {
+    overflow-wrap: break-word;
   }
   .shell-everything__within {
     overflow: hidden;
@@ -491,6 +495,28 @@
     }
     .shell-everything:not([data-calm]) .shell-everything__next {
       min-block-size: 52px;
+    }
+  }
+  /* With large text on a small screen the fact stands under the name. */
+  @container shell-everything (max-width: 15rem) {
+    .shell-everything[data-view][data-app] .shell-everything__row {
+      grid-template-columns: 1.75rem minmax(0, 1fr);
+      gap: 0 12px;
+    }
+    .shell-everything .shell-everything__row .shell-everything__sign {
+      grid-row: 1 / span 3;
+    }
+    .shell-everything
+      .shell-everything__row
+      :is(
+        .shell-everything__name,
+        .shell-everything__within,
+        .shell-everything__fact
+      ) {
+      grid-column: 2;
+      justify-self: start;
+      max-inline-size: none;
+      text-align: start;
     }
   }
   @media (forced-colors: active) {
