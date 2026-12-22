@@ -112,6 +112,17 @@ function reveal(anchor: HTMLElement) {
     inline: "nearest",
     behavior: "instant",
   });
+  // Nearest stops at the viewport's edge, which a header or a dock may cover.
+  if (anchor.closest("[data-tour-clear], .app-header, .app-nav")) return;
+  const frame = clearOf({
+    left: 0,
+    top: 0,
+    width: innerWidth,
+    height: innerHeight,
+  });
+  const box = anchor.getBoundingClientRect();
+  if (box.top < frame.top || box.bottom > frame.top + frame.height)
+    window.scrollBy({ top: box.top - frame.top - 12, behavior: "instant" });
 }
 
 /** Nearest scrolling may leave a control halfway down a short page with
