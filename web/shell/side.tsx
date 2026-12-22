@@ -1,0 +1,439 @@
+import { Ellipsis, X } from "lucide-react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { Action } from "../../packages/ui/src/actions-row";
+import { Button, IconButton } from "../../packages/ui/src/buttons";
+import { Sheet } from "../../packages/ui/src/layers";
+import { type Paint, paintProps } from "../../packages/ui/src/paint";
+import { useFrame } from "./frame";
+import { useBackCloses, useLayer } from "./layers";
+import side from "./side.css?url";
+import { Styles } from "./styles";
+
+type Spot = "pane" | "sheet";
+type Caret = HTMLInputElement | HTMLTextAreaElement;
+
+const SCROLLER = ".layer-body,.shell-side__rest";
+
+/** Puts `node` at the end of `parent`. `moveBefore` keeps focus, selection and what runs; where
+ * it is missing, or one end is off the page, the node is taken out and put in again. */
+function transfer(parent: Element, node: Element) {
+  const target = parent as Element & {
+    moveBefore?(node: Node, before: Node | null): void;
+  };
+  if (target.moveBefore && parent.isConnected && node.isConnected)
+    target.moveBefore(node, null);
+  else parent.appendChild(node);
+}
+
+/** One element that lives as long as what is drawn in it, and stands in the side pane or in a
+ * sheet. What a person did in it is remembered while it happens: by the time a turn is drawn,
+ * the old place may already be hidden, and a hidden field has no focus and no scroll. */
+function holder() {
+  const own = document.createElement("div");
+  own.className = "shell-side__own";
+  let focused: HTMLElement | null = null;
+  let top = 0;
+  let scroller: Element | null = null;
+  const inner = new Map<Element, number>();
+  let closed = false;
+  const scrolled = () => {
+    if (scroller?.checkVisibility()) top = scroller.scrollTop;
+  };
+  own.addEventListener("focusin", (event) => {
+    focused = event.target as HTMLElement;
+  });
+  own.addEventListener("focusout", (event) => {
+    // Left by the person, not hidden or taken out under them.
+    const from = event.target as HTMLElement;
+    queueMicrotask(() => {
+      if (from.isConnected && from.checkVisibility() && focused === from)
+        if (!own.contains(document.activeElement)) focused = null;
+    });
+  });
+  own.addEventListener(
+    "scroll",
+    (event) => {
+      const at = event.target as Element;
+      if (at.checkVisibility()) inner.set(at, at.scrollTop);
+    },
+    true,
+  );
+  return {
+    own,
+    focused: () => focused,
+    forget() {
+      top = 0;
+      focused = null;
+      inner.clear();
+    },
+    /** Closed by the person: what comes next is an entrance, not a turn. */
+    close() {
+      closed = true;
+      focused = null;
+    },
+    take(slot: Element) {
+      if (own.parentNode === slot) return;
+      const turned = own.parentNode !== null && !closed;
+      closed = false;
+      const field = own.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement)
+        : focused;
+      const caret = field as Caret | null;
+      const range =
+        caret && typeof caret.selectionStart === "number"
+          ? ([
+              caret.selectionStart,
+              caret.selectionEnd ?? caret.selectionStart,
+              caret.selectionDirection ?? "none",
+            ] as const)
+          : null;
+      scrolled();
+      const at = top;
+      const nested = [...inner];
+      scroller?.removeEventListener("scroll", scrolled);
+      transfer(slot, own);
+      scroller = slot.closest(SCROLLER);
+      scroller?.addEventListener("scroll", scrolled, { passive: true });
+      if (!turned) return;
+      const restore = () => {
+        if (!own.isConnected) return;
+        if (field && own.contains(field)) {
+          field.focus({ preventScroll: true });
+          if (range) caret?.setSelectionRange(...range);
+        }
+        if (scroller) scroller.scrollTop = at;
+        for (const [node, y] of nested) node.scrollTop = y;
+        top = at;
+      };
+      restore();
+      // Again, after the new place has given its own focus. A turn is not an entrance.
+      requestAnimationFrame(() => {
+        for (const animation of document.getAnimations()) {
+          // One that never ends, such as a spinner, cannot be brought to its end.
+          if (animation.effect?.getComputedTiming().endTime === Infinity)
+            continue;
+          const target = (animation.effect as KeyframeEffect | null)?.target;
+          if (target?.closest(".sheet-viewport,.scrim,[data-leaving]"))
+            animation.finish();
+        }
+        restore();
+      });
+    },
+  };
+}
+
+/** Where the content stands now. The old place stays until the new one has taken it, so the
+ * element moves from one to the other without leaving the page. */
+function useMoving(wanted: Spot | null) {
+  const [held] = useState(holder);
+  const [placed, setPlaced] = useState(wanted);
+  const slots = useRef<Partial<Record<Spot, Element>>>({});
+  const latest = useRef(wanted);
+  latest.current = wanted;
+  const arrive = useCallback(
+    (spot: Spot, node: Element) => {
+      slots.current[spot] = node;
+      if (latest.current !== spot) return;
+      held.take(node);
+      setPlaced(spot);
+    },
+    [held],
+  );
+  const pane = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) arrive("pane", node);
+      else delete slots.current.pane;
+    },
+    [arrive],
+  );
+  const sheet = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (node) arrive("sheet", node);
+      else delete slots.current.sheet;
+    },
+    [arrive],
+  );
+  useLayoutEffect(() => {
+    const slot = wanted && slots.current[wanted];
+    if (slot) arrive(wanted, slot);
+    else if (!wanted) setPlaced(null);
+  }, [wanted, arrive]);
+  return {
+    held,
+    placed,
+    pane,
+    sheet,
+    in: (spot: Spot) => wanted === spot || (wanted !== null && placed === spot),
+  };
+}
+
+/** The pane of this frame, and after it is gone the one it was, until the content has left it. */
+function useLastPane() {
+  const { pane } = useFrame();
+  const last = useRef(pane);
+  if (pane) last.current = pane;
+  return { wide: pane !== null, pane: pane ?? last.current };
+}
+
+/** What the open thing touches: the third pane from 1100 px, below that a sheet behind
+ * "Details". `of` names the thing; another one starts at its top. */
+export function Touches({
+  of,
+  title,
+  paint = "accent",
+  fact,
+  children,
+}: {
+  of: string;
+  title: string;
+  paint?: Paint;
+  fact?: ReactNode;
+  children: ReactNode;
+}) {
+  const { quiet } = useFrame();
+  const { wide, pane } = useLastPane();
+  const details = useLayer("details");
+  const at = useMoving(wide ? "pane" : details.open ? "sheet" : null);
+  const [scrolled, setScrolled] = useState(false);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another thing starts afresh
+  useLayoutEffect(() => {
+    at.held.forget();
+    const scroller = at.held.own.closest(SCROLLER);
+    if (scroller) scroller.scrollTop = 0;
+  }, [of]);
+  const opened = useRef(details.open);
+  useLayoutEffect(() => {
+    // Turned wide, it closes as well, and that is no leaving.
+    if (opened.current && !details.open && !wide) at.held.close();
+    opened.current = details.open;
+  }, [details.open, wide, at.held]);
+  const was = useRef(wide);
+  useLayoutEffect(() => {
+    if (wide === was.current) return;
+    was.current = wide;
+    // In the pane it shows the same. Narrower again, someone at work in it stays with it.
+    if (wide) details.close();
+    else if (at.held.focused()) details.show();
+  }, [wide, details.show, details.close, at.held]);
+
+  const button = (
+    <Button variant="quiet" aria-haspopup="dialog" onClick={details.show}>
+      Details
+    </Button>
+  );
+  return (
+    <>
+      <Styles href={side} />
+      {createPortal(
+        <div key={of} className="shell-side__slot">
+          {children}
+        </div>,
+        at.held.own,
+      )}
+      {!wide &&
+        (quiet
+          ? createPortal(
+              <Action
+                sign={<Ellipsis aria-hidden="true" />}
+                aria-haspopup="dialog"
+                onClick={details.show}
+              >
+                Details
+              </Action>,
+              quiet,
+            )
+          : button)}
+      {pane &&
+        at.in("pane") &&
+        createPortal(
+          <section
+            className="shell-side shell-side--touches"
+            aria-label={title}
+          >
+            <div
+              className="shell-side__rest stack"
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: a pane that scrolls is reached by keys
+              tabIndex={0}
+              data-scrolled={scrolled || undefined}
+              onScroll={(event) =>
+                setScrolled(event.currentTarget.scrollTop > 6)
+              }
+            >
+              <div className="shell-side__slot" ref={at.pane} />
+            </div>
+          </section>,
+          pane,
+        )}
+      {at.in("sheet") && (
+        <Sheet
+          title={title}
+          paint={paint}
+          fact={fact}
+          className="shell-side--sheet"
+          onClose={details.close}
+        >
+          <div className="shell-side__slot" ref={at.sheet} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+export type TaskProps = {
+  title: string;
+  onClose: () => void;
+  paint?: Paint;
+  fact?: ReactNode;
+  /** The buttons that finish it. A submit button names its form. */
+  footer?: ReactNode;
+  busy?: boolean;
+  className?: string;
+  children: ReactNode;
+};
+
+/** Something to do and finish: a sheet below 1100 px, above it the side pane, over `Touches`. */
+export function Task({
+  title,
+  onClose,
+  paint = "accent",
+  fact,
+  footer,
+  busy = false,
+  className,
+  children,
+}: TaskProps) {
+  const { wide, pane } = useLastPane();
+  const at = useMoving(wide ? "pane" : "sheet");
+  const heading = useRef<HTMLHeadingElement>(null);
+  const id = useId();
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  const inPane = at.placed === "pane" && wide;
+  // While busy it stays, and Back keeps its place.
+  useBackCloses(inPane, () => {
+    if (busy) return false;
+    onClose();
+  });
+
+  const latest = useRef({ busy, onClose });
+  useLayoutEffect(() => {
+    latest.current = { busy, onClose };
+  });
+  useEffect(() => {
+    if (!inPane) return;
+    // Under the search the task is inert, and the key is the search's. Asked before it
+    // closes, which wakes the task again.
+    let behind = false;
+    const look = () => {
+      behind = !!pane?.closest("[inert]");
+    };
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || behind) return;
+      // A dialog, a menu or an open list takes it first.
+      if (
+        document.querySelector(
+          "[role=dialog],[role=alertdialog],[role=menu]",
+        ) ||
+        document.querySelector("[role=listbox][data-open]")
+      )
+        return;
+      if (!latest.current.busy) latest.current.onClose();
+    };
+    window.addEventListener("keydown", look, true);
+    document.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("keydown", look, true);
+      document.removeEventListener("keydown", close);
+    };
+  }, [inPane, pane]);
+
+  // Opened in the pane, the title has the focus; a sheet gives its own.
+  const [startedWide] = useState(wide);
+  useLayoutEffect(() => {
+    const title = heading.current;
+    if (!startedWide || !title) return;
+    // A wing that is only now opening is not shown yet, and takes no focus.
+    const shown = new ResizeObserver(() => {
+      if (!title.checkVisibility()) return;
+      shown.disconnect();
+      title.focus({ preventScroll: true });
+    });
+    shown.observe(title);
+    return () => shown.disconnect();
+  }, [startedWide]);
+  useLayoutEffect(
+    () => () => {
+      // Closed: back to what was pressed, unless something else has the focus by now.
+      requestAnimationFrame(() => {
+        const now = document.activeElement;
+        if (at.held.own.isConnected && now && at.held.own.contains(now)) {
+          if (!at.held.own.closest("[data-leaving]")) return;
+        } else if (now !== document.body && !now?.closest("[data-leaving]"))
+          return;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+      });
+    },
+    [opener, at.held],
+  );
+
+  return (
+    <>
+      <Styles href={side} />
+      {createPortal(children, at.held.own)}
+      {pane &&
+        at.in("pane") &&
+        createPortal(
+          <section
+            className={`shell-side shell-side--task ${className ?? ""}`}
+            aria-labelledby={id}
+          >
+            <header
+              className="layer-heading"
+              data-edge=""
+              {...paintProps(paint)}
+            >
+              <h2 id={id} tabIndex={-1} ref={heading}>
+                {title}
+              </h2>
+              {fact && <span className="layer-fact">{fact}</span>}
+              <IconButton
+                label="Close"
+                variant="quiet"
+                disabled={busy}
+                onClick={onClose}
+              >
+                <X size={21} aria-hidden />
+              </IconButton>
+            </header>
+            <div className="layer-body stack">
+              <div className="shell-side__slot" ref={at.pane} />
+            </div>
+            {footer && <footer className="layer-footer">{footer}</footer>}
+          </section>,
+          pane,
+        )}
+      {at.in("sheet") && (
+        <Sheet
+          title={title}
+          paint={paint}
+          fact={fact}
+          footer={footer}
+          busy={busy}
+          className={`shell-side--sheet ${className ?? ""}`}
+          onClose={onClose}
+        >
+          <div className="shell-side__slot" ref={at.sheet} />
+        </Sheet>
+      )}
+    </>
+  );
+}

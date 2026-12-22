@@ -187,7 +187,7 @@ function picture(item: HTMLElement): HTMLElement {
       ? ["id"]
       : ["id", "name", "autofocus", "src"])
       node.removeAttribute(name);
-  // A copied film would load again and a copied canvas is empty.
+  // A copied video would load again and a copied canvas is empty.
   const moving = "canvas, video";
   const copies = copy.querySelectorAll<HTMLElement>(moving);
   for (const [index, node] of item
@@ -243,7 +243,9 @@ export class Stack extends Component<StackProps, Scene<Job>, Before | null> {
     this.fit();
     let seen = "";
     this.release = onResize(root, () => {
-      const now = `${root.offsetWidth} ${innerHeight}`;
+      // A strip under the header takes room without a change of width.
+      const head = getComputedStyle(root).getPropertyValue("--head");
+      const now = `${root.offsetWidth} ${innerHeight} ${head}`;
       if (seen && seen !== now) this.fit();
       seen = now;
     });

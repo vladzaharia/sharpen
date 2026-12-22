@@ -576,18 +576,30 @@ function goExactly(delta: number) {
   finished?.catch(() => {});
 }
 
+/** Set from when the page starts to go until somebody is seen on it again. */
+let leaving = false;
+const held: (() => void)[] = [];
+const stay = () => {
+  leaving = false;
+  for (const then of held.splice(0)) then();
+};
+export function whenHere(then: () => void) {
+  if (leaving) held.push(then);
+  else then();
+}
+/** Goes to another document. Safari on iOS says nothing before it leaves, so
+ * whoever may do so right after a layer closed goes this way. */
+export function leave(href: string, how: "assign" | "replace" = "assign") {
+  leaving = true;
+  location[how](href);
+}
+
 export function browserHistory(): ShellHistory {
   let drawn = false;
   // Before the router's own listener, which reports the move.
   window.addEventListener("popstate", (event) => {
     drawn = event.hasUAVisualTransition === true;
   });
-  let leaving = false;
-  const held: (() => void)[] = [];
-  const stay = () => {
-    leaving = false;
-    for (const then of held.splice(0)) then();
-  };
   window.addEventListener("beforeunload", () => {
     leaving = true;
   });
@@ -601,10 +613,7 @@ export function browserHistory(): ShellHistory {
       : { go: (delta) => window.history.go(delta), exact: false }),
     drawn: () => drawn,
     now: () => performance.now(),
-    whenHere(then) {
-      if (leaving) held.push(then);
-      else then();
-    },
+    whenHere,
     stateless: () => !window.history.state?.__TSR_key,
     stamp: (state) => window.history.replaceState(state, ""),
     wait(ms, then) {

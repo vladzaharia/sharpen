@@ -17,6 +17,7 @@ export function useReviews<T extends object>(name: string) {
         opId: `review:${op.opId}`,
         at: Date.now(),
         payload,
+        ...(op.team ? { team: op.team } : {}),
       });
       await load(store);
     },

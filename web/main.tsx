@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
 import { AppPending } from "./apps/shell";
 import { clockFeature } from "./brand/clock-feature";
+import { registerWorker } from "./offline/register";
 import { queryClient } from "./query-client";
 import { router } from "./router";
 import { guardEdge } from "./shell/edge";
@@ -138,4 +139,5 @@ if (root) {
       </QueryClientProvider>
     </ComponentProvider>,
   );
+  registerWorker();
 }

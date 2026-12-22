@@ -1,6 +1,11 @@
 import { createBrowserHistory } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
-import { type Close, shellHistory } from "../web/shell/history";
+import {
+  type Close,
+  leave,
+  shellHistory,
+  whenHere,
+} from "../web/shell/history";
 
 type Entry = { path: string; state: unknown };
 
@@ -828,5 +833,24 @@ describe("the last move", () => {
     app.press();
     await app.settle();
     expect(app.history.lastMove()).toEqual({ direction: "same", drawn: true });
+  });
+});
+
+describe("leaving for another document", () => {
+  it("holds the step back of a layer, without a beforeunload", () => {
+    const assign = vi.fn();
+    const replace = vi.fn();
+    vi.stubGlobal("location", { assign, replace });
+    const before = vi.fn();
+    whenHere(before);
+    expect(before).toHaveBeenCalled();
+    leave("/signed-out");
+    leave("/sign-in", "replace");
+    const after = vi.fn();
+    whenHere(after);
+    expect(assign).toHaveBeenCalledWith("/signed-out");
+    expect(replace).toHaveBeenCalledWith("/sign-in");
+    expect(after).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

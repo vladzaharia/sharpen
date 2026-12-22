@@ -8,7 +8,8 @@ import { useWorkspace } from "../../workspace";
 import { meQuery, type PlayerHome } from "./api";
 import { Claims, PlayerTeams } from "./claims";
 import { RegisterDialog } from "./register";
-import { PlayerLoading, playerSearch, profileTeams, roleName } from "./shared";
+import { PlayerLoading, playerSearch, roleName } from "./shared";
+import { profileTeams } from "./teams";
 
 export function NoGames({
   teams,

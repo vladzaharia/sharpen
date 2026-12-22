@@ -23,9 +23,9 @@ import {
   opponentTeam,
   ownTeam,
   previousTime,
-  profileTeams,
   TimeChangedBadge,
 } from "./shared";
+import { profileTeams } from "./teams";
 
 /** Home receives the combined place, detail receives the rink separately. */
 function rinkOf(row: PlayerGameRow, room?: string | null) {

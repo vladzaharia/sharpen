@@ -36,6 +36,10 @@ export default defineConfig(({ mode }) => ({
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),
               );
+            if (/^\/sw-[a-z]+\.js$/.test(path))
+              return new Response("", {
+                headers: { "Content-Type": "text/javascript" },
+              });
             return new Response(
               '<!doctype html><html lang="en"><title>Sharpen</title>',
               {

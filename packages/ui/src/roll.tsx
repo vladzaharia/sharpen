@@ -27,7 +27,12 @@ export function Roll({ value }: { value: string | number }) {
           { translate: "0 0" },
           { from: { translate: `0 ${way}%` }, ...how },
         ),
-        move(old, { translate: `0 ${-way}%` }, how),
+        // From its place, also when the turn before this one was cut short.
+        move(
+          old,
+          { translate: `0 ${-way}%` },
+          { from: { translate: "0 0" }, ...how },
+        ),
       ];
     });
     let current = true;

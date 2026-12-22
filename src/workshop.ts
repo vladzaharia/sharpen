@@ -4,7 +4,8 @@ import { activityMember } from "./accounts/session";
 import {
   guildActor,
   guildDetails,
-  type ServerList,
+  guildStanding,
+  type KeptServers,
   SignIns,
   sessionDirectory,
 } from "./auth";
@@ -9124,7 +9125,7 @@ export class Workshop extends DurableObject<Env> {
   // checks: the next read must see a removed role or revoked membership.
   private readonly memberReads = new Map<
     string,
-    ReturnType<typeof guildActor>
+    ReturnType<typeof guildStanding>
   >();
   async readGuildActor(
     userId: string,
@@ -9134,7 +9135,7 @@ export class Workshop extends DurableObject<Env> {
     const key = `${guildId}:${userId}:${audience ?? ""}`;
     const pending = this.memberReads.get(key);
     if (pending) return pending;
-    const lookup = guildActor({ id: userId, audience }, guildId, this.env);
+    const lookup = guildStanding({ id: userId, audience }, guildId, this.env);
     this.memberReads.set(key, lookup);
     try {
       return await lookup;
@@ -9193,7 +9194,7 @@ export class Workshop extends DurableObject<Env> {
   async rememberSessionServers(
     key: string,
     scope: string,
-    servers: ServerList,
+    servers: KeptServers,
   ) {
     new SignIns(this.ctx.storage.sql).remember(key, scope, servers);
   }

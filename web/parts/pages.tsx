@@ -9,7 +9,14 @@ import {
   SquarePen,
   Users,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  createContext,
+  Fragment,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
 import {
   Block,
   ComponentProvider,
@@ -50,20 +57,29 @@ export const Facts = ({ children }: { children: ReactNode }) => (
 export const Foot = ({ children }: { children: ReactNode }) => (
   <div className="parts-pages__foot">{children}</div>
 );
+/** In the frame, the real button for what the page touches. */
+export const DetailsHere = createContext<ReactNode>(null);
 export const Quiet = ({
   acts,
 }: {
   acts: [ReactNode, string, (() => void)?][];
-}) => (
-  <div className="parts-pages__quiet">
-    {acts.map(([sign, name, press]) => (
-      <button type="button" key={name} onClick={press}>
-        {sign}
-        {name}
-      </button>
-    ))}
-  </div>
-);
+}) => {
+  const details = useContext(DetailsHere);
+  return (
+    <div className="parts-pages__quiet">
+      {acts.map(([sign, name, press]) =>
+        details && name === "Details" ? (
+          <Fragment key={name}>{details}</Fragment>
+        ) : (
+          <button type="button" key={name} onClick={press}>
+            {sign}
+            {name}
+          </button>
+        ),
+      )}
+    </div>
+  );
+};
 export const Main = ({
   children,
   onClick,

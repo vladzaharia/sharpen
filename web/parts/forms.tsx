@@ -74,7 +74,33 @@ function Pick() {
   );
 }
 
+/** Saved, and refused only later, when the person has moved on. */
+function RefusedLater() {
+  const [error, setError] = useState("");
+  return (
+    <div className="stack">
+      <Form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setError("");
+          setTimeout(() => setError("That number was taken."), 800);
+        }}
+      >
+        <Field label="Jersey number" error={error}>
+          <input defaultValue="27" />
+        </Field>
+        <Button type="submit">Keep number</Button>
+      </Form>
+      <Field label="Nickname">
+        <input />
+      </Field>
+    </div>
+  );
+}
+
 export const states: States = {
+  "Refused later": RefusedLater,
   Fields: () => (
     <Form className="stack">
       <Field label="Name" hint="Your team sees this.">

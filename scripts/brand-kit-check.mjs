@@ -122,7 +122,8 @@ function Section() {
       await keys.getByRole("radio", { name: "In" }).focus();
       await page.keyboard.press("ArrowRight");
       const focused = keys.getByRole("radio", { name: "Maybe" });
-      assert.ok(await focused.isChecked());
+      // An arrow key moves the focus. A press sends the reply.
+      assert.equal(await focused.isChecked(), false);
       assert.ok(
         await focused.evaluate(
           (node) =>

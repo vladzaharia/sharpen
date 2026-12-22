@@ -16,6 +16,7 @@ import { QueryFailure } from "../dashboard";
 import { EntryHeader } from "../entry-header";
 import { HockeySweater } from "../entry-sweater";
 import { accountHref } from "../hosts";
+import { leave } from "../shell/history";
 import { Empty, Pending } from "../ui";
 import {
   ExternalLink,
@@ -42,13 +43,13 @@ export function Launcher() {
     if (!target) return;
     // Hosts are split: the only app opens on its own host, not as a route of this one.
     if (!embedded && hostMode(location.hostname) !== "single")
-      location.replace(publicUrl(target, location.origin));
+      leave(publicUrl(target, location.origin), "replace");
     else router.history.replace(target);
   }, [router, target]);
   useEffect(() => {
     if (!embedded && error instanceof ApiError && error.status === 401) {
       const path = location.pathname === PINNED_HOME ? PINNED_HOME : "/apps";
-      location.replace(signInUrl(path + location.search));
+      leave(signInUrl(path + location.search), "replace");
     }
   }, [error]);
 

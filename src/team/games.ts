@@ -7,6 +7,7 @@ import { holdForReview } from "./coaching/review-hold";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
+import { noteGoneGame } from "./gone-games";
 import { seasonRemoved } from "./league/active";
 import { checkedToday } from "./league/jobs";
 import { LOCKER_ROOM_MAX, OPPONENT_MAX, RINK_MAX } from "./limits";
@@ -797,6 +798,7 @@ export function deleteGame(sql: Sql, who: Who, id: string) {
   else {
     sql.exec("DELETE FROM game_changes WHERE game_id = ?", id);
     sql.exec("DELETE FROM games WHERE id = ?", id);
+    noteGoneGame(sql, id, game.team_id);
   }
   withdrawGameOffers(sql, id, now);
   if (tableExists(sql, "suspensions"))

@@ -32,6 +32,11 @@
     list-style: none;
     font: 650 var(--t-body) / 1.3 var(--body);
   }
+  @media (max-width: 47.99em) {
+    .parts-pages__facts {
+      margin-block: -12px -2px;
+    }
+  }
   .parts-pages__facts > li {
     display: flex;
     align-items: center;
@@ -76,7 +81,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-around;
-    margin-block: -8px;
+    margin-block: -4px;
   }
   .parts-pages__quiet button {
     display: grid;

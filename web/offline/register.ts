@@ -1,0 +1,94 @@
+// When a worker is registered and removed. Every failure is silent: the app works without one.
+import {
+  MINIMUM_BUILD,
+  MINIMUM_BUILD_HEADER,
+} from "../../src/core/minimum-build.ts";
+import { pageApp, scopeOf, workerPath } from "./files.ts";
+
+export function registerWorker() {
+  const app = pageApp(new URL(location.href));
+  if (!app || window.top !== window || !("serviceWorker" in navigator)) return;
+  const register = async () => {
+    const registration = await navigator.serviceWorker.register(
+      workerPath(app),
+      { scope: scopeOf(app) },
+    );
+    const worker =
+      registration.installing ?? registration.waiting ?? registration.active;
+    const rest = () => {
+      if (worker?.state === "activated") worker.postMessage("media");
+    };
+    worker?.addEventListener("statechange", rest);
+    rest();
+  };
+  const idle = () => {
+    const run = () => void register().catch(() => {});
+    if ("requestIdleCallback" in window) requestIdleCallback(run);
+    else setTimeout(run, 1000);
+  };
+  if (document.readyState === "complete") idle();
+  else addEventListener("load", idle, { once: true });
+}
+
+let replacing = false;
+/** True once the server asked for a newer build than this page. */
+export const beingReplaced = () => replacing;
+
+let attempt: Promise<boolean> | null = null;
+
+/**
+ * Reloads a page older than the API's minimum build, without the saved copy. True while it does;
+ * it reloads once for each minimum, so a server ahead of its own page cannot loop.
+ */
+export function replaceStalePage(headers: Headers) {
+  const minimum = Number(headers.get(MINIMUM_BUILD_HEADER));
+  if (!(minimum > MINIMUM_BUILD)) return Promise.resolve(false);
+  // Answers that arrive together share one attempt; a failed one is tried again later.
+  attempt ??= replace(String(minimum)).then((reloading) => {
+    if (!reloading) attempt = null;
+    return reloading;
+  });
+  return attempt;
+}
+
+const REACH_MS = 4000;
+
+/** Whether the page to reload can be had now; every answer waits for this. */
+const reachable = () =>
+  fetch(location.href, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(REACH_MS),
+  }).then(
+    (response) =>
+      response.ok &&
+      /^text\/html\b/i.test(response.headers.get("Content-Type") ?? ""),
+    () => false,
+  );
+
+async function replace(minimum: string) {
+  const asked = "sharpen:reloaded-for-build";
+  try {
+    if (sessionStorage.getItem(asked) === minimum) return false;
+    // Without the new page, removing the saved one would leave nothing to open.
+    if (!(await reachable())) return false;
+    sessionStorage.setItem(asked, minimum);
+  } catch {
+    return false;
+  }
+  replacing = true;
+  await removeWorker();
+  location.reload();
+  return true;
+}
+
+/** Unregisters this origin's workers and deletes every cache of the origin. */
+export async function removeWorker() {
+  try {
+    for (const registration of (await navigator.serviceWorker?.getRegistrations()) ??
+      [])
+      await registration.unregister();
+    for (const name of await caches.keys()) await caches.delete(name);
+  } catch {
+    // Storage that cannot be read holds nothing to remove.
+  }
+}

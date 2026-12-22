@@ -1,0 +1,24 @@
+@layer shell {
+  /* The header lies on the band, so what is on the band starts below it. */
+  .shell-place {
+    --band-top: calc(var(--head) + var(--safe-top));
+  }
+  .shell-place[data-low] {
+    --band-min: calc(var(--head) + var(--safe-top) + 64px);
+  }
+  .shell-place__bare {
+    padding-block-end: calc(var(--nav) + var(--safe-bottom));
+  }
+  .shell-place__details {
+    display: contents;
+  }
+  @media (min-width: 68.75em) {
+    .shell-place {
+      --band-top: 24px;
+    }
+    .shell-place[data-low] {
+      --band-top: 12px;
+      --band-min: calc(68px + 20px * var(--lip));
+    }
+  }
+}

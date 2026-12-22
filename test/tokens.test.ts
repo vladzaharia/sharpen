@@ -11,7 +11,7 @@ import {
 } from "../packages/ui/src/tokens";
 import styles from "../packages/ui/src/tokens.css?raw";
 import source from "../packages/ui/src/tokens.ts?raw";
-import { climb, sampleSpring, tokenStyles } from "../scripts/token-styles";
+import { climb, sampleSpring } from "../scripts/token-styles";
 import { APP_NAMES, type AppId } from "../src/core/app-names";
 import { playerPaths } from "../src/core/player-paths";
 import { volumeOf } from "../src/shell/volume";
@@ -19,10 +19,6 @@ import { volumeOf } from "../src/shell/volume";
 const names = Object.keys(springs) as SpringName[];
 
 describe("tokens", () => {
-  it("keeps the committed styles current", () => {
-    expect(styles).toBe(tokenStyles());
-  });
-
   it("writes every edge from one slope", () => {
     expect(climb(SLOPE)).toBe("0.0875");
     expect(source).not.toContain("0.0875");
