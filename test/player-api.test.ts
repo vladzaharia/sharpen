@@ -2268,9 +2268,31 @@ describe("Player API routes", () => {
       guild: guildId,
       refresh,
     });
-    expect((await forecast("0".repeat(32))).status).toBe(403);
+    const denied = "Calendar unavailable.";
+    const elsewhere = await forecast("0".repeat(32));
+    expect(elsewhere.status).toBe(403);
+    expect(await elsewhere.json()).toEqual({
+      error: denied,
+      code: "not-yours",
+    });
     expect((await forecast(agenda.scope, "{}")).status).toBe(400);
-    expect((await forecast(agenda.scope, refresh, "")).status).toBe(403);
+    // A request made wrong says nothing about whose plan it is.
+    const malformed = await forecast(agenda.scope, refresh, "");
+    expect(malformed.status).toBe(403);
+    expect(await malformed.json()).toEqual({ error: denied });
+    const wrongHost = await SELF.fetch(
+      `https://rally.sharpen.here/api/player/device?guild=${guildId}`,
+      { headers: { Cookie: cookie } },
+    );
+    expect(wrongHost.status).toBe(403);
+    expect(await wrongHost.json()).toEqual({ error: denied });
+    const activity = await signedIn({ id: userId }, { audience: "activity" });
+    const embedded = await SELF.fetch(
+      `https://sharpen.example/api/player/device?guild=${guildId}`,
+      { headers: { Authorization: activity.authorization ?? "" } },
+    );
+    expect(embedded.status).toBe(403);
+    expect(await embedded.json()).toMatchObject({ code: "not-yours" });
   });
 
   it("binds Live Activities to an active native sign-in and refuses web or foreign stops", async () => {

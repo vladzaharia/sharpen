@@ -28,8 +28,13 @@ export async function agendaRoute(
       { error: "Method not allowed." },
       { status: 405, headers },
     );
-  const denied = () =>
-    Response.json({ error: "Calendar unavailable." }, { status: 403, headers });
+  const denied = (code?: "not-yours") =>
+    Response.json(
+      { error: "Calendar unavailable.", code },
+      { status: 403, headers },
+    );
+  // The session or what it asks for is another person's or server's: a phone lets its plan go.
+  const foreign = () => denied("not-yours");
   if (hostMode(url.hostname) !== "single" && hostRole(url.hostname) !== app)
     return denied();
   // A background refresh carries no CSRF token; what it sends instead is checked first.
@@ -45,7 +50,7 @@ export async function agendaRoute(
   const auth = await authenticate(request, env, url, false, null);
   if (auth instanceof Response) return auth;
   if (auth.session.audience && auth.session.audience !== "review")
-    return denied();
+    return foreign();
   const { actor, guildId } = auth;
   // An opt-in background refresh is a read. No stored settings or team state
   // are changed. Keep the user's timing choices out of URLs and access logs.
@@ -53,7 +58,7 @@ export async function agendaRoute(
   if (request.method === "POST") {
     try {
       const body = await jsonObject(request, 16384);
-      if (body.scope !== deviceScope(guildId, actor.id)) return denied();
+      if (body.scope !== deviceScope(guildId, actor.id)) return foreign();
       const action = request.headers.get("X-Sharpen-Activity");
       if (action !== null) {
         // A browser or an embedded Discord activity cannot enrol a device.
@@ -71,7 +76,7 @@ export async function agendaRoute(
         if (auth.session.audience === "review")
           return new Response(null, { status: 204, headers });
         const session = activitySession(request);
-        if (!session) return denied();
+        if (!session) return foreign();
         const workshop = sessionWorkshop(env, auth.session, guildId);
         await workshop.bootstrap(guildId);
         const accepted = await workshop.followActivity(
@@ -114,7 +119,9 @@ export async function agendaRoute(
       },
       { status: 403, headers },
     );
-  if (!data || data.guild !== guildId) return denied();
+  // No agenda at all says nothing about the person: the server's own record is missing.
+  if (!data) return denied();
+  if (data.guild !== guildId) return foreign();
   const agenda = {
     ...data,
     expires: Math.min(data.expires, auth.session.expires),
