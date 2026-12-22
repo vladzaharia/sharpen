@@ -561,7 +561,7 @@ async function people(browser) {
     );
     if (url !== home) {
       net.api = usual;
-      await paused.getByRole("button", { name: "Retry" }).click();
+      await paused.getByRole("button", { name: "Try again" }).click();
       await paused.getByText("Ice Hogs").first().waitFor();
     }
     await paused.close();
@@ -603,7 +603,7 @@ async function people(browser) {
   net.down = true;
   const early = await context.newPage();
   await early.goto(home);
-  await early.getByRole("button", { name: "Retry" }).waitFor();
+  await early.getByRole("button", { name: "Try again" }).waitFor();
   assert.equal(await early.evaluate(() => window.drawn), false);
   await early.close();
   assert.deepEqual(told, [], "nobody else is confirmed yet");
@@ -1252,7 +1252,7 @@ async function hangingPage(browser) {
     path === "/" && request.headers["sec-fetch-mode"] !== "navigate";
   await page.reload();
   await page
-    .getByRole("button", { name: "Retry" })
+    .getByRole("button", { name: "Try again" })
     .first()
     .waitFor({ timeout: 15_000 });
   assert.equal(await registrations(page), 1);
