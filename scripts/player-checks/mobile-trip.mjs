@@ -92,6 +92,8 @@ function sample() {
 }
 
 const sheet = (page) => page.getByRole("dialog");
+/** The calendar has read its days. */
+const days = (page) => page.getByRole("region", { name: "Days" }).waitFor();
 async function time(page, label, value) {
   if (["Dressed by", "Puck drop"].includes(label)) {
     await disclosure(page, "Full schedule");
@@ -167,7 +169,7 @@ async function open({ browser, origin, output }, width, platform) {
   }
   const url = (path) => playerUrl(origin, path);
   await page.goto(url("/schedule"));
-  await page.locator(".calendar-events[aria-busy=false]").waitFor();
+  await days(page);
   return { page, context, agenda, state, url, output, origin, errors };
 }
 
@@ -702,6 +704,15 @@ async function gameDay(t) {
     request.fulfill({ json: { ...data, guildId, csrf: "csrf" } }),
   );
   await page.goto(url("/games/g1"));
+  // The trip is followed and opened from the game's details.
+  await button(page, "Details").click();
+  const details = page.getByRole("dialog", { name: "Details", exact: true });
+  const trips = page.getByRole("dialog", { name: "Upcoming trips" });
+  const closeTrip = async () => {
+    await page.keyboard.press("Escape");
+    await trips.waitFor({ state: "detached" });
+    await details.waitFor();
+  };
   const follow = button(page, "Follow trip");
   const stop = button(page, "Stop following");
   await follow.waitFor();
@@ -735,7 +746,7 @@ async function gameDay(t) {
       [-5, "playing", ["Finish", "Head home", "Home"]],
     ]) {
       await stage(minutes);
-      await page.getByRole("dialog", { name: "Upcoming trips" }).waitFor();
+      await trips.waitFor();
       await button(sheet(page), "Follow trip").waitFor();
       assert.deepEqual(
         await sheet(page).locator(".trip-summary dt").allTextContents(),
@@ -745,8 +756,7 @@ async function gameDay(t) {
     }
   }
   // The game has finished, with five minutes left before the drive home.
-  await page.keyboard.press("Escape");
-  await sheet(page).waitFor({ state: "detached" });
+  await closeTrip();
   await stage(-95);
   await follow.click();
   await stop.waitFor();
@@ -761,7 +771,7 @@ async function gameDay(t) {
   );
   assert.equal(await button(sheet(page), "Directions").count(), 0);
   await snap(t, "return-times");
-  await page.keyboard.press("Escape");
+  await closeTrip();
   await stop.click();
   await follow.waitFor();
   assert.equal((await command(page, "follow")).enabled, false);
@@ -821,10 +831,13 @@ async function privateReplies(t) {
   const saved = (await command(page, "sync")).snapshot;
   assert.ok(!saved.plans.some((p) => p.id === base.id));
   await page
-    .locator(".calendar-row", { hasText: "Ice Hogs" })
-    .locator(".calendar-action button")
+    .getByRole("region", { name: "Days" })
+    .getByRole("button", { name: /^Ice Hogs/ })
     .click();
-  await button(sheet(page), "In").click();
+  await page
+    .getByRole("group", { name: /^Your answer/ })
+    .getByRole("button", { name: "In", exact: true })
+    .click();
   await busy.waitFor();
   const result = await command(page, "conflicts");
   assert.deepEqual(result.ranges, [
@@ -929,7 +942,7 @@ async function calendarSearch(options) {
     await page.goto(
       `${url("/schedule")}&view=agenda&mode=all&types=drop-in&rinks=r2&day=2026-12-11`,
     );
-    await page.locator(".calendar-events[aria-busy=false]").waitFor();
+    await days(page);
     const original = page.url();
     assert.equal(state.tripReads ?? 0, 0);
     await openSetting(page, "Find ice");
