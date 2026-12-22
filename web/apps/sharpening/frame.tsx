@@ -176,9 +176,16 @@ export function GrindPage({
   children: ReactNode;
   wide?: boolean;
 }) {
+  // The page is named as its place is, and keeps the name while the next one loads.
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const [title] = useState(
+    () =>
+      grindPlaces((path) => path).entries.find((entry) => entry.to === pathname)
+        ?.name ?? APP_NAMES.sharpening,
+  );
   return (
     <OldPage
-      title={APP_NAMES.sharpening}
+      title={title}
       kind="own"
       className={wide ? "app-content grind-tools" : "app-content grind-start"}
     >

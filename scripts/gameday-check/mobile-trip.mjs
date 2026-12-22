@@ -245,7 +245,9 @@ export async function run(h, size) {
         .count(),
       0,
     );
-    const brand = page.locator(".app-switcher .app-wordmark");
+    const brand = page
+      .getByRole("banner")
+      .getByRole("link", { name: "Rally, home", exact: true });
     assert.equal(
       new URL(await brand.getAttribute("href"), h.origin).pathname,
       "/apps/gameday",

@@ -26,7 +26,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { APP_NAMES } from "../../../src/core/app-names";
+import { WALK_IN } from "../../../src/copy";
 import { legacyAppOrigin, originOf } from "../../../src/hosts";
 import { labelCode } from "../../../src/labels";
 import { CANONICAL_ORIGIN } from "../../../src/origin";
@@ -335,8 +335,9 @@ export function ScannerExperience({
         setView({ kind: "people" });
       }
     };
-    window.addEventListener("keydown", keyboard);
-    return () => window.removeEventListener("keydown", keyboard);
+    // Heard before the frame's search, which shares the "/" key: at the bench it finds a player.
+    window.addEventListener("keydown", keyboard, true);
+    return () => window.removeEventListener("keydown", keyboard, true);
   });
   useEffect(() => {
     if (directCode && !startedDirect) {
@@ -501,7 +502,16 @@ export function ScannerExperience({
     ) : undefined;
   const result = { onFind: toPeople, onOptions: toOptions, onClose: dismiss };
   return (
-    <OldPage title={APP_NAMES.sharpening} kind="own">
+    <OldPage
+      title={
+        directCode
+          ? "Skate label"
+          : target.kind === "event"
+            ? "Tonight's session"
+            : WALK_IN
+      }
+      kind="own"
+    >
       <div hidden={armed} inert={armed}>
         {children(enter, (player) => void pick(player), view.kind)}
       </div>

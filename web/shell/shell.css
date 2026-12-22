@@ -70,7 +70,8 @@
     container: shell-main / inline-size;
     min-inline-size: 0;
   }
-  .shell-shell__main > :is(.ui-stack, .shell-next) {
+  .shell-shell__main > :is(.ui-stack, .shell-next),
+  .shell-shell__main > .shell-next__jobs > .ui-stack {
     margin-block-end: calc(var(--nav) + var(--safe-bottom));
   }
   .shell-shell__main:focus {

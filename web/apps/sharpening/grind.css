@@ -125,7 +125,14 @@
   .grind-bench .grind-meter {
     display: none;
   }
-  @media (width >= 46rem) {
+  /* The session reaches the top of a wide window, where the account button stands. */
+  @media (min-width: 68.75em) {
+    .grind-bench .sport-session {
+      padding-inline-end: 72px;
+    }
+  }
+  /* The side takes its share of a tablet, so these follow the column, not the window. */
+  @container shell-main (width >= 46rem) {
     .grind-code-option {
       display: none;
     }
@@ -152,7 +159,7 @@
       color: var(--ink);
     }
   }
-  @media (width < 46rem) {
+  @container shell-main (width < 46rem) {
     .grind-bench .grind-code,
     .grind-bench .grind-slot {
       display: none;

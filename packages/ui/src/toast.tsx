@@ -161,6 +161,21 @@ function away(node: HTMLElement) {
   return rise ? `-104% ${1.04 * node.offsetWidth * rise}px` : "0 160%";
 }
 
+function room(height: number) {
+  const root = document.documentElement.style;
+  if (height) root.setProperty("--toast", `${height}px`);
+  else root.removeProperty("--toast");
+}
+
+let reservedIn: HTMLElement | undefined;
+/** Only the layer under the receipt gives it room. */
+function reserve(layer?: HTMLElement, height = 0) {
+  if (reservedIn !== layer || !height)
+    reservedIn?.style.removeProperty("--receipt");
+  reservedIn = height ? layer : undefined;
+  if (height) layer?.style.setProperty("--receipt", `${height}px`);
+}
+
 /** One place for every receipt. With a sheet or dialog in that place it stands
  * right on top of it, or above its buttons where there is no room. */
 function seat(viewport: HTMLElement) {
@@ -168,11 +183,15 @@ function seat(viewport: HTMLElement) {
   if (!receipt) return;
   viewport.style.removeProperty("inset-block-end");
   viewport.removeAttribute("data-above");
+  let reserved = 0;
   // The viewport stands still while the receipt in it moves.
   const rest = viewport.getBoundingClientRect();
   if (!rest.height) return;
   let { bottom } = rest;
   const layer = topLayer();
+  // On a phone the strip lies over the page, which gets that much more room
+  // at its end so anything under it can be scrolled clear.
+  room(layer || !phone() ? 0 : rest.height);
   const screen = layer?.parentElement?.getBoundingClientRect();
   if (layer && screen) {
     // offset* leave out the motion of a layer that is still coming.
@@ -194,15 +213,18 @@ function seat(viewport: HTMLElement) {
       const above = top + corner - rest.height >= 0;
       const foot = layer.querySelector<HTMLElement>(".layer-footer");
       bottom = above
-        ? top + corner - (corner ? 0 : 6)
+        ? Math.max(rest.height, top + corner - (corner ? 0 : 6))
         : top + (foot ? foot.offsetTop : layer.offsetHeight) - 6;
       viewport.style.setProperty(
         "inset-block-end",
         `${Math.max(0, innerHeight - bottom)}px`,
       );
       viewport.toggleAttribute("data-above", above);
+      // What it covers of the layer, the body gives up or scrolls clear of.
+      if (!above) reserved = rest.height + 6;
     }
   }
+  reserve(layer, reserved);
   // Snow on snow would be lost.
   const under = document
     .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
@@ -306,6 +328,10 @@ function ToastRegion() {
     return () => {
       unwatch();
       window.removeEventListener("resize", place);
+      if (!viewport.querySelector(".toast")) {
+        room(0);
+        reserve();
+      }
       leave(
         [node],
         // The next one takes its place at once.

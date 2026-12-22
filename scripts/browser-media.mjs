@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { appSwitch } from "./account-controls.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
@@ -51,7 +52,7 @@ export async function openWithHeaderFocus(
   url,
   pattern,
   content,
-  target = page.getByRole("link", { name: /, Switch apps$/ }),
+  target = appSwitch(page),
 ) {
   const read = Promise.withResolvers();
   await page.route(
@@ -140,26 +141,16 @@ export async function assertLayerFits(dialog, label) {
 }
 
 /**
- * A toast must not sit over a control. The toast owns an opaque lane at the bottom of the screen: page
- * content that scrolls under the lane is hidden by it, and an open Modal, Sheet or ConfirmDialog ends above
- * it. So at the toast's rectangle no button, input, select or link is exposed (hit-testing the middle of
- * any control's overlap with the toast lands on the lane, not the control) and no dialog's rectangle
- * intersects the toast's. Checked at the top, middle and bottom of the page, with or without a dialog open.
+ * A toast lies over the page for a moment. It stays in its lane, leaves a sheet
+ * or dialog alone, and hides no control for good: each one can be scrolled out
+ * from under it.
  */
 export async function assertToastClear(page, label) {
-  for (const at of [0, 0.5, 1]) {
-    await page.evaluate((fraction) => {
-      const max = document.documentElement.scrollHeight - innerHeight;
-      scrollTo(0, max * fraction);
-    }, at);
-    await assertToastClearHere(page, `${label} at ${at * 100}% scroll`);
-  }
-}
-
-async function assertToastClearHere(page, label) {
   const covered = await page.evaluate(() => {
     const toast = document.querySelector(".toast");
     if (!toast) return ["no toast is showing"];
+    // Judge where it comes to rest, not where its arrival has it now.
+    for (const motion of toast.getAnimations()) motion.finish();
     const box = toast.getBoundingClientRect();
     const lane = toast.closest(".toast-viewport")?.getBoundingClientRect();
     if (document.querySelectorAll(".toast").length !== 1)
@@ -191,18 +182,27 @@ async function assertToastClearHere(page, label) {
     const controls = document.querySelectorAll(
       "a[href], button, input, select, textarea, [role=button], [role=combobox], [role=switch], [role=checkbox], [role=radio]",
     );
-    const exposed = [...controls].flatMap((control) => {
-      if (toast.contains(control)) return [];
-      const style = getComputedStyle(control);
-      if (style.visibility === "hidden" || style.display === "none") return [];
+    const places = [
+      document.scrollingElement,
+      ...document.querySelectorAll("*"),
+    ]
+      .filter((node) => node.scrollTop || node.scrollHeight > node.clientHeight)
+      .map((node) => [node, node.scrollLeft, node.scrollTop]);
+    const hidden = [...controls].flatMap((control) => {
+      // Nobody can press what lies behind an open dialog.
+      const away = "[inert], [data-base-ui-inert], [aria-hidden=true]";
+      if (toast.contains(control) || control.closest(away)) return [];
+      if (!control.checkVisibility({ visibilityProperty: true })) return [];
+      control.scrollIntoView({ block: "center", behavior: "instant" });
       const rect = control.getBoundingClientRect();
-      const at = overlap(rect, lane ?? box);
-      if (!at) return [];
-      const hit = document.elementFromPoint(at.x, at.y);
-      return hit && (control === hit || control.contains(hit))
-        ? [named(control)]
-        : [];
+      const hit = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      return hit && toast.contains(hit) ? [named(control)] : [];
     });
+    for (const [node, left, top] of places)
+      node.scrollTo({ left, top, behavior: "instant" });
     // A strip over a sheet reaches into the corner that the slope leaves free.
     const slope = Number.parseFloat(
       getComputedStyle(toast).getPropertyValue("--tan"),
@@ -217,7 +217,7 @@ async function assertToastClearHere(page, label) {
           : [];
       },
     );
-    return [...exposed, ...dialogs.map((name) => `${name} (dialog)`)];
+    return [...hidden, ...dialogs.map((name) => `${name} (dialog)`)];
   });
   if (covered.length)
     throw new Error(`${label}: the toast covers ${covered.join(", ")}`);
