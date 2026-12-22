@@ -16,6 +16,7 @@ import {
   slotKind,
   slotTitle,
 } from "../../../src/team/lineup-slots";
+import { isStale, mayPass } from "../../refusals";
 import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
@@ -359,10 +360,12 @@ export function classifyGameday(error: unknown): Outcome {
 }
 
 /** A withdrawn grant must never turn into a new post if the person is later
- * made captain again. A stale page still follows the normal token refresh. */
+ * made captain again. A stale page still follows the normal token refresh,
+ * and a refusal that may pass holds. */
 export function classifyTeamWrite(error: unknown) {
-  const { status, code } = (error ?? {}) as { status?: number; code?: string };
-  if (status === 403 && code !== "stale-page") return "drop";
+  const refusal = (error ?? {}) as { status?: number; code?: string };
+  if (refusal.status === 403 && !isStale(refusal) && !mayPass(refusal))
+    return "drop";
   return classifyGameday(error);
 }
 
