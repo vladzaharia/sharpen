@@ -159,7 +159,7 @@ export async function run(h, size) {
       await terms.getByRole("link").getAttribute("href"),
       publicUrl("/terms", h.origin),
     );
-    await button(terms, "Go back").click();
+    await button(terms, "Not now").click();
     assert.equal(await field.inputValue(), first);
     assert.equal(posts.length, 0);
     await button(add, "Post").click();
