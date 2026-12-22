@@ -370,7 +370,8 @@ function placeInBar(
   here: Entry | undefined,
 ): BarPlace | undefined {
   if (front(pathname) === front(next)) return "next";
-  if (here?.id === main.id) return "main";
+  // Some places are the main page in a mode, as all events are of the calendar.
+  if (here && front(here.to) === front(main.to)) return "main";
   if (training && here?.group === "training") return "training";
 }
 
