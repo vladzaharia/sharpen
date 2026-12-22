@@ -250,7 +250,10 @@ async function teamShortcuts(browser, origin, output) {
     reads.push(team);
     return route.fulfill({ json: { guildId, team, hone: true, plus: true } });
   });
+  const first = page.waitForResponse(film);
   await page.goto(playerUrl(origin));
+  // With no team preferred, Next offers the drill of the first one.
+  await first;
   const panel = await openAccount(page);
   const goalies = panel.getByRole("group", { name: "Hone+ for Goalies" });
   await goalies
@@ -291,7 +294,9 @@ async function teamShortcuts(browser, origin, output) {
   }
   // Across all teams there is no one number to wear.
   assert.doesNotMatch(await accountName(page), /\d/);
-  assert.deepEqual(reads, []);
+  // Next has read that one team, once. The account sheet reads no team's film.
+  assert.deepEqual(reads, ["t1"]);
+  reads.length = 0;
   await panel
     .getByRole("button", { name: "Switch team, All teams" })
     .locator(".account-label svg")

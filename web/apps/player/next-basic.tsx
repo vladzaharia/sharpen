@@ -12,16 +12,17 @@ import { DrillBody, drillLook } from "./next/training";
 export function NextBasic({
   team,
   goalie,
-  wait = false,
+  shared = false,
 }: {
   team?: string;
   goalie: boolean;
-  wait?: boolean;
+  /** The page with Hone+ reads this team itself: take its read and do not ask again. */
+  shared?: boolean;
 }) {
   const { guild } = useWorkspace();
   const read = useQuery({
     ...honeQuery(guild, team ?? "", false),
-    enabled: !!team && !wait,
+    enabled: !!team && !shared,
   });
   const drill = useDrill(read.isError ? undefined : read.data, goalie);
   const last: LastOf | undefined =
