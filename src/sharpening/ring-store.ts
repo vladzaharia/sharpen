@@ -35,6 +35,8 @@ function recordUsage(
   )
     throw new InputError("Invalid equipment usage.");
 
+  // A replaced ring keeps the use it had when it came off.
+  if (action === "unusage" && generation < ring.generation) return;
   const sign = action === "usage" ? 1 : -1;
   if (generation === ring.generation) {
     sql.exec(

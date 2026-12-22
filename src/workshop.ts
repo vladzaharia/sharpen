@@ -4983,8 +4983,9 @@ export class Workshop extends DurableObject<Env> {
         cycles: number;
         generation: number;
         pool_id: string | null;
+        created_at: number;
       }>(
-        "SELECT hollow_id, uses, cycles, generation, pool_id FROM usage_log WHERE id = ?",
+        "SELECT hollow_id, uses, cycles, generation, pool_id, created_at FROM usage_log WHERE id = ?",
         id,
       )
       .toArray()[0];
@@ -5001,6 +5002,18 @@ export class Workshop extends DurableObject<Env> {
         "The original equipment for this sharpening could not be verified.",
       );
     this.ctx.storage.sql.exec("DELETE FROM usage_log WHERE id = ?", id);
+    // A reading by hand already counts the work before it.
+    if (
+      this.ctx.storage.sql
+        .exec(
+          "SELECT 1 FROM ring_adjustments WHERE hollow_id = ? AND generation = ? AND created_at >= ? LIMIT 1",
+          usage.hollow_id,
+          usage.generation,
+          usage.created_at,
+        )
+        .toArray().length
+    )
+      return;
     this.changeEquipment(
       "unusage",
       {
@@ -5008,6 +5021,7 @@ export class Workshop extends DurableObject<Env> {
         uses: usage.uses,
         cycles: usage.cycles,
         generation: usage.generation,
+        at: usage.created_at,
       },
       `unusage:${id}:${crypto.randomUUID()}`,
     );

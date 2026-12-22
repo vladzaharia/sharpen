@@ -3,7 +3,7 @@ import {
   runDurableObjectAlarm,
   runInDurableObject,
 } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { enqueueNotice } from "../src/core/delivery";
 import {
   SETTLED_NOTICE_DELAY_MS,
@@ -16,6 +16,7 @@ import {
   failure,
   guildId,
   interaction,
+  namespace,
   nextId,
   registeredHandle,
   registerPlayer,
@@ -349,26 +350,6 @@ describe("undo of a settled pair", () => {
     expect(await ring()).toMatchObject({ uses: 1, cycles_used: 14 });
   });
 
-  it("credits the ring that did the work when it was replaced in between", async () => {
-    const id = await session();
-    await save(settle(id));
-    const equipment = await workshop().equipmentDescriptor(
-      operator,
-      guildId,
-      true,
-    );
-    await workshop().mutate(operator, guildId, {
-      action: "replace-ring",
-      hollow: booked,
-      generation: 1,
-      equipmentEpoch: equipment.epoch,
-      requestId: request(),
-    });
-    await save(await undo(id));
-    expect(await ring()).toMatchObject({ generation: 2, cycles_used: 0 });
-    expect(await row(id)).toMatchObject({ completed_at: null });
-  });
-
   it("refuses the undo of an outcome that was corrected, and sends only the correction", async () => {
     const id = await session();
     await save(settle(id, { note: "Check the edge" }));
@@ -556,5 +537,96 @@ describe("work on a place that changed hands", () => {
     await untouched(id);
     expect(await complete({ profileId: userId })).toBeFalsy();
     expect(await row(id)).toMatchObject({ outcome: "sharpened" });
+  });
+});
+
+describe("ring use after the ring was read or replaced", () => {
+  const minuteLater = () => vi.setSystemTime(Date.now() + 60_000);
+  const read = async (server = guildId) => {
+    const at = namespace().getByName(server);
+    const { epoch } = await at.equipmentDescriptor(admin, server);
+    await at.mutate(admin, server, {
+      requestId: request(),
+      action: "ring-remaining",
+      hollow: booked,
+      generation: 1,
+      equipmentEpoch: epoch,
+      remaining: 100,
+    });
+  };
+  const used = async () => (await ring())?.cycles_used;
+
+  it("keeps a reading by hand when the pair before it is undone", async () => {
+    const id = await session();
+    await save(settle(id));
+    minuteLater();
+    await read();
+    expect(await used()).toBe(220);
+    expect(await save(await undo(id))).toHaveProperty("result");
+    expect(await row(id)).toMatchObject({ completed_at: null });
+    expect(await used()).toBe(220);
+  });
+
+  it("keeps a reading by hand when the pair before it is corrected", async () => {
+    const id = await session();
+    await save(settle(id));
+    minuteLater();
+    await read();
+    expect(await save(settle(id, { correct: true, pairs: 0 }))).toHaveProperty(
+      "result",
+    );
+    expect(await used()).toBe(220);
+  });
+
+  it("gives back the use of a pair settled after the reading", async () => {
+    const id = await session();
+    await read();
+    minuteLater();
+    await save(settle(id));
+    expect(await used()).toBe(232);
+    await save(await undo(id));
+    expect(await used()).toBe(220);
+  });
+
+  it("keeps the reading of another server with the same equipment", async () => {
+    const id = await session();
+    const peerId = nextId();
+    await namespace()
+      .getByName(peerId)
+      .connectEquipment(
+        admin,
+        peerId,
+        await workshop().equipmentDescriptor(admin, guildId),
+      );
+    await save(settle(id));
+    minuteLater();
+    await read(peerId);
+    await save(await undo(id));
+    expect(await row(id)).toMatchObject({ completed_at: null });
+    expect(await used()).toBe(220);
+  });
+
+  it("leaves the use with the ring that did the work when it was replaced", async () => {
+    const id = await session();
+    await save(settle(id));
+    const equipment = await workshop().equipmentDescriptor(
+      operator,
+      guildId,
+      true,
+    );
+    await workshop().mutate(operator, guildId, {
+      action: "replace-ring",
+      hollow: booked,
+      generation: 1,
+      equipmentEpoch: equipment.epoch,
+      requestId: request(),
+    });
+    expect(await save(await undo(id))).toHaveProperty("result");
+    expect(await ring()).toMatchObject({ generation: 2, cycles_used: 0 });
+    expect((await workshop().dashboard(admin)).ringHistory[0]).toMatchObject({
+      ring_uses: 1,
+      cycles_used: 12,
+    });
+    expect(await row(id)).toMatchObject({ completed_at: null });
   });
 });

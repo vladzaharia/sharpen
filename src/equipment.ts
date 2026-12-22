@@ -257,12 +257,17 @@ export class EquipmentPool extends DurableObject<Env> {
         )
         .toArray()[0];
       if (seen) return { ...JSON.parse(seen.result), snapshot: this.read() };
-      const error = applyRingChange(
-        this.ctx.storage.sql,
-        "pool",
-        operation.kind,
-        operation.payload,
-      );
+      const { kind, payload } = operation;
+      const reading = `reading:${payload.hollow}`;
+      // A reading by hand, from any server, already counts the work before it.
+      const counted =
+        kind === "unusage" &&
+        Number(payload.at) <= (this.ctx.storage.kv.get<number>(reading) ?? 0);
+      const error = counted
+        ? undefined
+        : applyRingChange(this.ctx.storage.sql, "pool", kind, payload);
+      if (kind === "remaining" && !error)
+        this.ctx.storage.kv.put(reading, Date.now());
       if (!error) this.changed(operation.guildId);
       this.ctx.storage.sql.exec(
         "INSERT INTO operations VALUES (?,?)",
