@@ -99,8 +99,8 @@ export function SubAnswer({
         answer
         label={`Your answer for ${day}`}
         options={[
-          { value: "accept", label: "I'm in" },
-          { value: "decline", label: "Can't play" },
+          { value: "accept", label: "I’m in" },
+          { value: "decline", label: "Can’t play" },
         ]}
         value={null}
         pending={busy ? (reply.variables ?? null) : null}
@@ -113,8 +113,8 @@ export function SubAnswer({
       />
       {sure && (
         <ConfirmDialog
-          title={`Can't play ${day}?`}
-          confirm="Can't play"
+          title={`Can’t play ${day}?`}
+          confirm="Can’t play"
           cancel="Back"
           onClose={() => setSure(false)}
           onConfirm={() => {
@@ -122,7 +122,7 @@ export function SubAnswer({
             reply.mutate("decline");
           }}
         >
-          <p>You can't take it back later.</p>
+          <p>You can’t take it back later.</p>
         </ConfirmDialog>
       )}
     </div>

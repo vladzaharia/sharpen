@@ -76,7 +76,7 @@ export function GamePage() {
           gameId={gameId}
           error={
             game.isError || game.isPaused
-              ? (game.error ?? new Error("Couldn't load the game."))
+              ? (game.error ?? new Error("Couldn’t load the game."))
               : null
           }
           retry={() => void game.refetch()}
@@ -91,7 +91,7 @@ export function GamePage() {
         wrong={
           game.isError && (
             <Notice tone="error">
-              Couldn't load the game.{" "}
+              Couldn’t load the game.{" "}
               <button
                 type="button"
                 className={buttonClass({ variant: "quiet" })}
@@ -191,9 +191,9 @@ function useMoved({ game }: Read<PlayerGame>, active: boolean) {
     if (!active || before === null || before === place) return;
     const scope = answerScope(guild, game.id);
     if (place === null) {
-      if (isIn) toast("Moved in", "success", scope);
+      if (isIn) toast("Moved in.", "success", scope);
     } else if (place < before)
-      toast(`${ordinal(place)} on the waitlist`, "success", scope);
+      toast(`${ordinal(place)} on the waitlist.`, "success", scope);
   }, [active, place, isIn, game.id, guild]);
 }
 

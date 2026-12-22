@@ -100,7 +100,7 @@ export function EventDay({
             now >= event.endsAt
               ? "Ended"
               : value
-                ? { in: "You're in", maybe: "Maybe", out: "You're out" }[value]
+                ? { in: "You’re in", maybe: "Maybe", out: "You’re out" }[value]
                 : canReply
                   ? "In or out?"
                   : undefined

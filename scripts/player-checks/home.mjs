@@ -230,7 +230,7 @@ async function otherJobs(browser, origin) {
   // One block is open at a time; the others are one line each.
   await main.getByRole("button", { name: /Can you sub/ }).click();
   let done = actionDone(page, (action) => action.action === "sub-reply");
-  await main.getByRole("button", { name: "I'm in", exact: true }).click();
+  await main.getByRole("button", { name: "I’m in", exact: true }).click();
   await done;
   assert.equal(state.actions.at(-1).reply, "accept");
 

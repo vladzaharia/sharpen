@@ -274,7 +274,7 @@ function Clash() {
       status: "out",
       confirmed,
     });
-    if (said.ok) said.notify(`Out of ${other.name}`);
+    if (said.ok) said.notify(`Out of ${other.name}.`);
     else if (said.kind === "confirm") setSure(true);
   };
   return (
@@ -292,7 +292,7 @@ function Clash() {
       {sure && (
         <ConfirmDialog
           title={dropOutOfWords(other.name)}
-          confirm="I'm out"
+          confirm="I’m out"
           cancel="Stay in"
           onClose={() => setSure(false)}
           onConfirm={() => {

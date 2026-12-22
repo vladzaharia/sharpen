@@ -48,7 +48,7 @@ function match() {
       text: "Bring dark jerseys.",
       updatedAt: now - 400,
     },
-    { ...notice, id: "other", gameId: "g2", text: "Other team's note" },
+    { ...notice, id: "other", gameId: "g2", text: "Other team’s note" },
     { ...notice, id: "draft", audience: "private", text: "Private draft" },
   ];
   const gathering = {
@@ -110,7 +110,7 @@ const replies = (page) =>
 const noLeaks = async (page) => {
   assert.doesNotMatch(
     await page.locator(".player-page").textContent(),
-    /Other team's note|Private draft|Other rink/,
+    /Other team’s note|Private draft|Other rink/,
   );
 };
 
@@ -176,7 +176,7 @@ async function practiceEnd({ browser, origin, output }) {
     assert.match(await lineup.textContent(), /Published lineup.*Ann Wu/);
     assert.doesNotMatch(
       await page.locator(".pgame").textContent(),
-      /late|skaters|Who's in|Open goal|Awaiting result|No score reported/i,
+      /late|skaters|Who’s in|Open goal|Awaiting result|No score reported/i,
     );
     assert.equal(
       await page.locator(".pgame-mine,.pgame-replies,.pgame-skaters").count(),

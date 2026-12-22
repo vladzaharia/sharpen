@@ -347,7 +347,7 @@ export function payload(name, now) {
           position: null,
         })),
       }));
-      data.game.spot = "You're on Line 2";
+      data.game.spot = "You’re on Line 2";
       data.hero.lineup.slot = "L2S1";
       data.hero.lineup.mates = data.lineup.lines[1].slots.filter(
         (p) => !p.mine,
@@ -1321,7 +1321,7 @@ async function assertOthers(browser, origin) {
   const sub = await visit("sub");
   await sub.main.getByText("Can you sub?").waitFor();
   const subbed = actionDone(sub.page, (a) => a.action === "sub-reply");
-  await sub.main.getByRole("button", { name: "I'm in" }).click();
+  await sub.main.getByRole("button", { name: "I’m in" }).click();
   await subbed;
   const reply = sub.state.actions.find((a) => a.action === "sub-reply");
   assert.equal(reply.reply, "accept");

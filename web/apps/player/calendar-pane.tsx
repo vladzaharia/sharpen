@@ -151,7 +151,7 @@ function Who({
     rows.map((player) => ({ key, ...player })),
   );
   return (
-    <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
+    <Group name="Who’s in" fact={max ? `${here} of ${max}` : `${here}`}>
       <div className="calendar-day__who">
         {!!max && max <= 100 && (
           <span className="calendar-day__ticks" aria-hidden>
@@ -181,7 +181,7 @@ function Who({
           </ul>
         )}
       </div>
-      <RowList label="Who's in" cells={ROW}>
+      <RowList label="Who’s in" cells={ROW}>
         <ListRow
           lead={<Users aria-hidden />}
           name="All replies"
@@ -268,7 +268,7 @@ function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
       {leaving && (
         <ConfirmDialog
           title={`Drop out of ${leaving.name}?`}
-          confirm="I'm out"
+          confirm="I’m out"
           cancel="Stay in"
           onClose={() => setLeaving(undefined)}
           onConfirm={async () => {
@@ -278,7 +278,7 @@ function Near({ row, near }: { row: PlayerGameRow; near?: PlayerGameRow }) {
               status: "out",
               confirmed: true,
             });
-            if (said.ok) said.notify(`Out of ${leaving.name}`);
+            if (said.ok) said.notify(`Out of ${leaving.name}.`);
           }}
         />
       )}

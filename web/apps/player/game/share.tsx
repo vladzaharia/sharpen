@@ -89,8 +89,8 @@ function Sharing({ facts, onClose }: { facts: Facts; onClose: () => void }) {
       if (!(error instanceof DOMException && error.name === "AbortError"))
         toast(
           what === "save"
-            ? "Couldn't save it. Try again."
-            : "Couldn't share it. Try again.",
+            ? "Couldn’t save it. Try again."
+            : "Couldn’t share it. Try again.",
           "error",
         );
     } finally {
@@ -99,7 +99,7 @@ function Sharing({ facts, onClose }: { facts: Facts; onClose: () => void }) {
   };
   const copy = async () => {
     await navigator.clipboard.writeText(url);
-    toast("Copied", "success");
+    toast("Copied.", "success");
   };
   const save = (picture: File) => {
     const link = document.createElement("a");
@@ -107,7 +107,7 @@ function Sharing({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     link.download = picture.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    toast("Saved", "success");
+    toast("Saved.", "success");
   };
   const share = async () => {
     const picture = await file();

@@ -304,11 +304,11 @@ function lead(row: PlayerGameRow, now: number) {
   return {
     lede:
       status === "in"
-        ? "You're in"
+        ? "You’re in"
         : status === "maybe"
           ? "Maybe"
           : status === "out"
-            ? "You're out"
+            ? "You’re out"
             : "In or out?",
     lines: [day],
   };

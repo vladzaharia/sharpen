@@ -410,7 +410,7 @@ export function PlayerDuties({
               !started && (
                 <Button
                   aria-label={
-                    assignments.length > 1 ? `Can't do it, ${label}` : undefined
+                    assignments.length > 1 ? `Can’t do it, ${label}` : undefined
                   }
                   disabled={busy !== null}
                   onClick={async () => {
@@ -421,7 +421,7 @@ export function PlayerDuties({
                     if (outcome.ok) outcome.notify(`${label} passed.`);
                   }}
                 >
-                  Can't do it
+                  Can’t do it
                 </Button>
               )}
           </div>
@@ -658,7 +658,7 @@ export function useAnswerer(
       row.reconfirm || row.startsAt !== changed
         ? `Time changed. ${dateShort(row.startsAt, row.timeZone)} · ${clock(row.startsAt, row.timeZone)}.`
         : status
-          ? `Answers changed. You're ${ANSWER_WORDS[status]} now.`
+          ? `Answers changed. You’re ${ANSWER_WORDS[status]} now.`
           : "Answers changed. You have no answer now.",
       "neutral",
       answerScope(guild, row.id),
@@ -1562,10 +1562,10 @@ export function SubReply({
         data-tour={showGame ? undefined : "player-invite"}
       >
         <Button variant="ink" disabled={busy} onClick={() => respond("accept")}>
-          I'm in
+          I’m in
         </Button>
         <Button disabled={busy} onClick={() => respond("decline")}>
-          Can't play
+          Can’t play
         </Button>
       </div>
       <BlockButton

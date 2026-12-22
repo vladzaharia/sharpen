@@ -226,9 +226,9 @@ export default async function decisions({ browser, origin, output }) {
   assert.equal(state.actions.at(-1).note.length, 60);
   assert.equal("timing" in state.actions.at(-1), false);
   state.refuse = true;
-  await button("Can't do it").click();
+  await button("Can’t do it").click();
   await page.getByText("Couldn’t pass that duty.").waitFor();
-  await button("Can't do it").click();
+  await button("Can’t do it").click();
   await page
     .locator(".toast--success")
     .getByText(/passed\./)

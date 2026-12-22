@@ -83,7 +83,7 @@ const open = async (
             endsAt: startsAt + 3600,
             mine: accepted ? game(id, now).mine : null,
             spot:
-              accepted && !state.unplaced ? "You're the starting goalie" : null,
+              accepted && !state.unplaced ? "You’re the starting goalie" : null,
           }),
         ];
     const row = games[0];
@@ -200,7 +200,7 @@ export default async function ({ browser, origin, output }) {
     await goto(detail);
     await Promise.all([
       page.waitForRequest(`${origin}/api/player/action?*`),
-      button("Can't play").tap(),
+      button("Can’t play").tap(),
     ]);
     await whileTabLoads(page, "Calendar", async () => {
       decision.resolve();
@@ -219,7 +219,7 @@ export default async function ({ browser, origin, output }) {
     );
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      await button("I'm in").waitFor();
+      await button("I’m in").waitFor();
       await page
         .getByText("Answer by Thu 12:05 PM PT", { exact: true })
         .waitFor();
@@ -239,14 +239,14 @@ export default async function ({ browser, origin, output }) {
     const { promise, resolve } = Promise.withResolvers();
     state.wait = promise;
     state.unplaced = true;
-    await button("I'm in").tap();
+    await button("I’m in").tap();
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll("button")].filter(
-          (b) => ["I'm in", "Can't play"].includes(b.textContent) && b.disabled,
+          (b) => ["I’m in", "Can’t play"].includes(b.textContent) && b.disabled,
         ).length === 2,
     );
-    await button("Can't play").dispatchEvent("click");
+    await button("Can’t play").dispatchEvent("click");
     resolve();
     await page.getByText(/Subbing · Goalie/).waitFor();
     state.unplaced = false;
@@ -258,7 +258,7 @@ export default async function ({ browser, origin, output }) {
     await noRoster();
     for (const path of ["", "/games", "/schedule", detail]) {
       await goto(path);
-      await page.getByText(/Subbing · You're the starting goalie/).waitFor();
+      await page.getByText(/Subbing · You’re the starting goalie/).waitFor();
       await noRoster();
       if (path === detail) {
         await settle(page);
@@ -292,7 +292,7 @@ export default async function ({ browser, origin, output }) {
       if (elapsed) await page.clock.fastForward(elapsed * 1000);
       for (const path of ["", "/games", "/schedule", detail]) {
         await goto(path);
-        await button("I'm in").waitFor();
+        await button("I’m in").waitFor();
         const heading = page.locator(".player-ask__heading");
         await heading.getByText(/Answer by Thu 9:03\sPM PT/).waitFor();
         await heading.getByText("Fri 12:03 AM EST", { exact: true }).waitFor();
@@ -301,10 +301,10 @@ export default async function ({ browser, origin, output }) {
           await puck.getByText("9:33 PM PT", { exact: true }).waitFor();
           await puck.getByText("Fri 12:33 AM EST", { exact: true }).waitFor();
         }
-        await button("I'm in").focus();
+        await button("I’m in").focus();
         await page.keyboard.press(tab);
         assert.ok(
-          await button("Can't play").evaluate(
+          await button("Can’t play").evaluate(
             (el) => el === document.activeElement,
           ),
         );
@@ -315,16 +315,16 @@ export default async function ({ browser, origin, output }) {
     state.status = "closed";
     await page.clock.fastForward(120_000);
     await page.getByText("Invitation closed.").waitFor();
-    assert.equal(await button("I'm in").count(), 0);
+    assert.equal(await button("I’m in").count(), 0);
     assert.equal(state.actions.length, 0);
     await context.close();
   }
   for (const [outcome, choice, receipt] of [
-    ["taken", "I'm in", "Spot already filled."],
-    ["closed", "I'm in", "Invitation closed."],
-    ["passed", "I'm in", "Passed on Thursday."],
-    ["passed", "Can't play", "Passed on Thursday."],
-    ["subbing", "Can't play", "Subbing Thursday."],
+    ["taken", "I’m in", "Spot already filled."],
+    ["closed", "I’m in", "Invitation closed."],
+    ["passed", "I’m in", "Passed on Thursday."],
+    ["passed", "Can’t play", "Passed on Thursday."],
+    ["subbing", "Can’t play", "Subbing Thursday."],
   ]) {
     const { page, context, state, goto, button } = await open(
       browser,
@@ -354,10 +354,10 @@ export default async function ({ browser, origin, output }) {
     state.lost = true;
     await goto("");
     await page.getByText(/Spot still open/).waitFor();
-    await button("I'm in").tap();
+    await button("I’m in").tap();
     await page.getByText("Try again.").first().waitFor();
-    await button("I'm in").tap();
-    await page.getByText(/You're the starting goalie/).waitFor();
+    await button("I’m in").tap();
+    await page.getByText(/You’re the starting goalie/).waitFor();
     assert.equal(state.actions[0].requestId, state.actions[1].requestId);
     await page.clock.fastForward(6000);
     await page.locator(".toast--success:visible").waitFor({ state: "hidden" });
@@ -371,12 +371,12 @@ export default async function ({ browser, origin, output }) {
       390,
     );
     await goto("/games");
-    await button("I'm in").waitFor();
+    await button("I’m in").waitFor();
     state.status = "closed";
     state.now = closesAt;
     await page.clock.fastForward(301000);
     await page.getByText("Invitation closed.").waitFor();
-    assert.equal(await button("I'm in").count(), 0);
+    assert.equal(await button("I’m in").count(), 0);
     assert.equal(state.actions.length, 0);
     await context.close();
   }
