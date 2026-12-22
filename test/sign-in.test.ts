@@ -563,7 +563,7 @@ describe("sign-in screen", () => {
     expect(chosen).toContain('data-theme="lime"');
     expect(
       [...chosen.matchAll(/([^{}]*)\{[^{}]*--cloth:/g)].map(([, at]) =>
-        at.trim(),
+        at?.trim(),
       ),
     ).toEqual([':root[data-theme="app"] .auth']);
   });

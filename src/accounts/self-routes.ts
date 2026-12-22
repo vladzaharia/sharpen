@@ -428,7 +428,7 @@ export async function addEmailLink(
   }
   const added = await addEmail(env, session.accountId, taken.address);
   if (added === "added")
-    // The form-action 'self' policy refuses a redirect to another host after the POST.
+    // The account page lists the address that was just added.
     return new Response(null, {
       status: 303,
       headers: { ...PAGE_HEADERS, Location: publicUrl("/signin", url.origin) },

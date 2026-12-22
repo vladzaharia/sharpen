@@ -248,7 +248,7 @@ describe("adding an email", () => {
       csrf: a.csrf,
     });
     expect(done.status).toBe(303);
-    // The page's form-action 'self' policy lets the answer lead only to the same host.
+    // The account page, on the same host, lists the address.
     const added = done.headers.get("Location") ?? "";
     expect(added).toBe(publicUrl("/signin", authOrigin));
     expect(new URL(added).origin).toBe(authOrigin);
