@@ -2,6 +2,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "../../packages/ui/src";
+import { useNamed } from "./named";
+import { scrollerOf, viewOf } from "./scroller";
 import { SettingsTools } from "./shell";
 
 function sectionId(heading: HTMLHeadingElement) {
@@ -45,6 +47,9 @@ export function SettingsLayout({
   children: ReactNode;
   tools?: ReactNode;
 }) {
+  // The frame names the page. The jump menu stays.
+  const named = useNamed();
+  const Heading = named ? "div" : "h1";
   const content = useRef<HTMLDivElement>(null);
   const index = useRef<HTMLElement>(null);
   const [open, setOpen] = useState(false);
@@ -72,8 +77,7 @@ export function SettingsLayout({
     // The selected heading may arrive after the route or the menu closes.
     const heading = sections.find((item) => sectionId(item) === tab);
     if (!heading) {
-      if (!tab && last.current)
-        content.current?.closest(".app-page")?.scrollTo(0, 0);
+      if (!tab && last.current) scrollerOf(content.current)?.scrollTo(0, 0);
       last.current = undefined;
       return;
     }
@@ -88,18 +92,19 @@ export function SettingsLayout({
   useLayoutEffect(() => {
     const body = content.current;
     const nav = index.current;
-    const page = body?.closest<HTMLElement>(".app-page");
     const menu = trigger.current;
-    if (!body || !page || !nav || !menu) return;
+    if (!body || !nav || !menu) return;
+    // Another part scrolls after a tablet is turned.
+    const scroller = () => scrollerOf(body) ?? document.documentElement;
     const position = (heading: HTMLHeadingElement) => ({
       heading,
       top: heading.getBoundingClientRect().top,
-      scroll: page.scrollTop,
+      scroll: scroller().scrollTop,
     });
     let jump: ReturnType<typeof position> | undefined;
     const pinned = (target: ReturnType<typeof position>) =>
       target.heading === document.activeElement &&
-      target.scroll === page.scrollTop;
+      target.scroll === scroller().scrollTop;
     let lastFocus = document.activeElement;
     // Include invitation links, which focus their heading directly.
     const focused = () => {
@@ -111,6 +116,7 @@ export function SettingsLayout({
     };
     let headings: HTMLHeadingElement[] = [];
     const track = () => {
+      const page = scroller();
       const top = page.scrollTop;
       // A jump's own scroll event can arrive after the target moved but
       // before resize runs. Native anchoring can also move the scroll
@@ -126,7 +132,7 @@ export function SettingsLayout({
       }
       jump = undefined;
       if (!nav.offsetWidth) return;
-      const edge = page.getBoundingClientRect().top + 64;
+      const edge = viewOf(page).top + 64;
       const atEnd = top > 1 && top + page.clientHeight >= page.scrollHeight - 1;
       setCurrent(
         atEnd
@@ -194,14 +200,17 @@ export function SettingsLayout({
     size.observe(body);
     window.addEventListener("resize", resize);
     document.addEventListener("focusin", focused);
-    page.addEventListener("scroll", track, { passive: true });
+    document.addEventListener("scroll", track, {
+      capture: true,
+      passive: true,
+    });
     return () => {
       changes.disconnect();
       size.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", resize);
       document.removeEventListener("focusin", focused);
-      page.removeEventListener("scroll", track);
+      document.removeEventListener("scroll", track, true);
     };
   }, []);
 
@@ -211,8 +220,8 @@ export function SettingsLayout({
   return (
     <div className="settings personal-settings">
       <header className="settings-heading">
-        <h1 aria-label="Settings">
-          <span className="personal-title">Settings</span>
+        <Heading aria-label={named ? undefined : "Settings"}>
+          {!named && <span className="personal-title">Settings</span>}
           <Menu
             label={label}
             align="start"
@@ -227,7 +236,7 @@ export function SettingsLayout({
                 title="Jump to section"
                 disabled={!sections.length}
               >
-                Settings
+                {named ? "Sections" : "Settings"}
                 <ChevronDown size={18} aria-hidden />
               </button>
             }
@@ -238,7 +247,7 @@ export function SettingsLayout({
               </MenuItem>
             ))}
           </Menu>
-        </h1>
+        </Heading>
         <SettingsTools>{tools}</SettingsTools>
       </header>
       <div className="settings-body">

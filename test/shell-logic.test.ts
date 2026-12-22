@@ -269,4 +269,18 @@ describe("the place of a page", () => {
   ])("%s", (pathname, id) => {
     expect(placeOf(pathname, entries)?.id).toBe(id);
   });
+
+  it("knows which view of a page is shown", () => {
+    const at = (to: string) => place(to, { to });
+    const views = [
+      at("/hone?guild=1&team=2"),
+      at("/hone?guild=1&team=2&section=away"),
+      at("/hone?guild=1&team=2&section=ice"),
+    ];
+    const shown = (search: string) => placeOf("/hone", views, search)?.to;
+    expect(shown("?guild=1&team=2&section=ice&month=5")).toBe(views[2]?.to);
+    expect(shown("?guild=1&team=2")).toBe(views[0]?.to);
+    expect(shown("?guild=1&team=2&section=review")).toBe(views[0]?.to);
+    expect(shown("?team=9")).toBe(views[0]?.to);
+  });
 });

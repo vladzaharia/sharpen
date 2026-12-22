@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { scrollerOf } from "../scroller";
 
 export type Origin = { top: number; focus?: string };
 function name(element: Element) {
@@ -8,13 +9,13 @@ function name(element: Element) {
 export function saveOrigin(pane: HTMLElement | null): Origin {
   const focus = document.activeElement;
   return {
-    top: pane?.closest(".app-page")?.scrollTop ?? 0,
+    top: scrollerOf(pane)?.scrollTop ?? 0,
     focus: focus && pane?.contains(focus) ? name(focus) : undefined,
   };
 }
 export function restoreOrigin(content: HTMLElement | null, origin?: Origin) {
   if (!content) return;
-  content.closest(".app-page")?.scrollTo(0, origin?.top ?? 0);
+  scrollerOf(content)?.scrollTo(0, origin?.top ?? 0);
   const target =
     origin?.focus &&
     Array.from(

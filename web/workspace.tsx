@@ -73,6 +73,7 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
+import { FrameContext } from "./shell/frame";
 import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
@@ -668,8 +669,9 @@ function PageCover() {
 export function WorkspacePending() {
   const { pathname, searchStr } = useLocation();
   const { guild } = useWorkspace();
+  const framed = useContext(FrameContext);
   const app = entryApp(pathname + searchStr);
-  return !app || (guild && app === "dashboard") ? (
+  return framed || !app || (guild && app === "dashboard") ? (
     <Pending page />
   ) : (
     <AppPending app={app} />

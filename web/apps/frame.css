@@ -1,0 +1,96 @@
+/* What the apps share around their pages while the pages are still the old ones. */
+@layer layout {
+  .first-frame {
+    --head-own: var(--head);
+    --aisle: 0px;
+    --rail: 0px;
+    --of: 4;
+
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--ground);
+    color: var(--snow);
+  }
+  /* The apps that stand in the shell. */
+  [data-app="player"] .first-frame {
+    --app-name: "Stride";
+    --app-mark: url("/app-icons/player/snow.svg");
+
+    display: block;
+  }
+  .first-frame .shell-header__app::before {
+    content: var(--app-name);
+  }
+  .first-frame__mark {
+    flex: none;
+    inline-size: 26px;
+    block-size: 26px;
+    background: var(--app-mark) center / contain no-repeat;
+  }
+  @media (min-width: 37.5em) and (max-width: 47.99em) {
+    .first-frame {
+      --rail: 84px;
+    }
+    .first-frame .shell-header {
+      inset-inline-start: var(--rail);
+    }
+  }
+  @media (min-width: 48em) {
+    .first-frame {
+      --aisle: max(288px, min(18rem, 40vw));
+    }
+  }
+  @media (min-width: 68.75em) {
+    .first-frame {
+      --aisle: max(300px, min(18.75rem, 34vw));
+    }
+  }
+
+  /* The header scrolls away with an old page and nothing else stands over its top. Its fixed
+     parts keep clear of the bar. */
+  .shell-shell__page {
+    --app-header-height: 0px;
+    --app-nav-clearance: calc(var(--nav) + var(--safe-bottom));
+  }
+  .old-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: clamp(16px, 2.2dvw, 24px);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  /* A page that brings its own top starts under the header. */
+  .old-page--own {
+    gap: 0;
+    padding-block-start: calc(var(--head) + var(--safe-top));
+  }
+  .old-page__back {
+    display: none;
+  }
+  @media (min-width: 48em) {
+    .old-page__back {
+      display: inline-flex;
+      justify-self: start;
+    }
+    .old-page--own > .old-page__back {
+      margin-inline-start: var(--pad);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .old-page--own {
+      padding-block-start: 16px;
+    }
+  }
+  .shell-shell__main > .game-notice {
+    position: sticky;
+    inset-block-end: calc(var(--app-nav-clearance) + var(--space-sm));
+    margin: var(--space-sm) auto;
+  }
+}
+@layer features {
+  .old-page--own.app-content {
+    padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
+}

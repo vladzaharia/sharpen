@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import type { Level } from "../src/shell/level";
+import { strideBar, stridePlaces } from "../web/apps/player/places";
+import { allGroups } from "../web/shell/groups";
+
+const link = (path: string, values: Record<string, string | undefined> = {}) =>
+  `${path}?${new URLSearchParams({
+    guild: "1",
+    ...Object.fromEntries(
+      Object.entries(values).filter(([, value]) => value !== undefined),
+    ),
+  } as Record<string, string>)}`;
+const everybody = {
+  team: true,
+  sharpening: true,
+  ice: true,
+  phone: true,
+  registered: true,
+  rostered: true,
+  messages: true,
+  number: "8",
+  trainingTeam: "t1",
+  games: [],
+  when: () => "Today",
+  link,
+};
+const groups = (level: Level | undefined, now = everybody) =>
+  allGroups("player", level, stridePlaces(now, level)).map(
+    ({ name, entries }) => [name, entries.map((entry) => entry.name)] as const,
+  );
+
+describe("Stride's places", () => {
+  it("lists Hone+ in place of Training, never beside it", () => {
+    const plus = groups("plus");
+    const basic = groups("basic");
+    expect(plus.map(([name]) => name)).toEqual([
+      "Games",
+      "Team",
+      "Ice Times",
+      "Hone+",
+      "Settings",
+    ]);
+    expect(basic.map(([name]) => name)).toEqual([
+      "Games",
+      "Team",
+      "Ice Times",
+      "Training",
+      "Settings",
+    ]);
+    expect(JSON.stringify(basic)).not.toMatch(/hone/i);
+  });
+
+  it("names neither before the team is known, and keeps the room in the bar", () => {
+    const entries = stridePlaces(everybody, undefined);
+    expect(entries.some(({ group }) => group === "training")).toBe(false);
+    expect(strideBar(everybody, entries).training?.to).toContain("/hone");
+  });
+
+  it("leaves out what is off on this server", () => {
+    const now = {
+      ...everybody,
+      team: false,
+      sharpening: false,
+      ice: false,
+      phone: false,
+      registered: false,
+      rostered: false,
+      messages: false,
+      trainingTeam: undefined as never,
+    };
+    expect(groups(undefined, now)).toEqual([
+      ["Games", ["Calendar"]],
+      ["Team", ["My profile"]],
+    ]);
+    expect(strideBar(now, stridePlaces(now, undefined)).training).toBe(
+      undefined,
+    );
+  });
+
+  it("gives every place one address of its own", () => {
+    for (const level of ["plus", "basic", "off"] as const) {
+      const entries = stridePlaces(everybody, level);
+      expect(new Set(entries.map(({ id }) => id)).size).toBe(entries.length);
+      expect(new Set(entries.map(({ to }) => to)).size).toBe(entries.length);
+    }
+  });
+});

@@ -37,7 +37,7 @@ import {
   type SharpeningSession,
   sharpeningQuery,
 } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { GameDetailsLink } from "./game-link";
 import {
   clock,
@@ -740,7 +740,7 @@ export function SharpeningPage() {
   const { guild } = useWorkspace();
   const read = useQuery({ ...sharpeningQuery(guild), retry: false });
   return (
-    <PlayerApp title="Sharpening">
+    <PlayerPage title="Sharpening" sign="skates">
       {read.error ? (
         <Failure error={read.error} retry={() => void read.refetch()} />
       ) : read.data ? (
@@ -748,6 +748,6 @@ export function SharpeningPage() {
       ) : (
         <PlayerLoading rows={3} />
       )}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

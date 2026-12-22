@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { Search } from "../../router";
 import { focusAfterDialog } from "../../ui";
+import { scrollerOf, viewOf } from "../scroller";
 
 type Position = {
   scope: string;
@@ -122,7 +123,7 @@ export function useCalendarReturn(
     const venue = !!target.closest(".rink-place-link");
     if (!venue && !target.closest("a[href]")) return;
     const row = getRow(target);
-    const page = root.current?.closest(".app-page");
+    const page = scrollerOf(root.current);
     if (row && page)
       remember({
         scope,
@@ -134,7 +135,7 @@ export function useCalendarReturn(
   }
   useEffect(() => {
     function reload() {
-      const page = root.current?.closest(".app-page");
+      const page = scrollerOf(root.current);
       const target = document.activeElement;
       if (page)
         remember({
@@ -159,7 +160,7 @@ export function useCalendarReturn(
     }
     const frame = requestAnimationFrame(() => {
       const calendar = root.current;
-      const page = calendar?.closest<HTMLElement>(".app-page");
+      const page = scrollerOf(calendar);
       if (!page || !calendar) return;
       const row = findRow(calendar, position.row);
       const action = row?.querySelector<HTMLElement>(
@@ -188,7 +189,7 @@ export function useCalendarReturn(
       page.scrollTop = position.top;
       target?.focus({ preventScroll: true });
       if (target) {
-        const view = page.getBoundingClientRect();
+        const view = viewOf(page);
         const bounds = target.getBoundingClientRect();
         if (bounds.top < view.top + 4 || bounds.bottom > view.bottom - 4) {
           target.scrollIntoView({ block: "nearest" });

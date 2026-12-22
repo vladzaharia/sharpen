@@ -3,6 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
+import { feel } from "./apps/device/feel";
 import { AppPending } from "./apps/shell";
 import { clockFeature } from "./brand/clock-feature";
 import { registerWorker } from "./offline/register";
@@ -119,7 +120,7 @@ if (root) {
     sheet.dataset.precedence = "foundation";
   guardEdge();
   createRoot(root).render(
-    <ComponentProvider onLayer={onLayer}>
+    <ComponentProvider onLayer={onLayer} onFeel={feel}>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <Suspense

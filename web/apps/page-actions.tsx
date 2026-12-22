@@ -33,13 +33,13 @@ export function OpenInApp() {
 
 /** Installed windows have no address bar. Share only the public destination,
  * even when this install is still using an old app origin. */
-export function SharePage() {
+export function useSharePage() {
   const page = devicePage(new URL(usePagePath(), location.origin));
   const current = useCurrentPage();
   const [manual, setManual] = useState(false);
   if (!page) return null;
   const url = page.href;
-  async function share() {
+  async function send() {
     if (navigator.share) {
       try {
         await navigator.share({ url });
@@ -57,25 +57,32 @@ export function SharePage() {
       if (current()) setManual(true);
     }
   }
+  return {
+    share: () => void send(),
+    dialog: manual && (
+      <Modal title="Copy link" onClose={() => setManual(false)}>
+        <input
+          aria-label="Page link"
+          readOnly
+          value={url}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      </Modal>
+    ),
+  };
+}
+
+export const SHARE_LINK = "Share link";
+
+export function SharePage() {
+  const page = useSharePage();
+  if (!page) return null;
   return (
     <>
-      <IconButton
-        variant="quiet"
-        label="Share link"
-        onClick={() => void share()}
-      >
+      <IconButton variant="quiet" label={SHARE_LINK} onClick={page.share}>
         <Share2 size={18} aria-hidden />
       </IconButton>
-      {manual && (
-        <Modal title="Copy link" onClose={() => setManual(false)}>
-          <input
-            aria-label="Page link"
-            readOnly
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </Modal>
-      )}
+      {page.dialog}
     </>
   );
 }

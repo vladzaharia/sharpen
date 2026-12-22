@@ -2,6 +2,7 @@ import { ArrowRight, ChevronLeft } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Empty, IconButton } from "../../../../packages/ui/src";
 import { scrimmageKey } from "../../../../src/team/coaching/scrimmage-types";
+import { scrollerOf } from "../../scroller";
 import { stopPlayback } from "../lesson";
 import { reviewLink } from "../links";
 import { useHonePages } from "../pages";
@@ -166,7 +167,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
         return;
       }
     }
-    element.closest(".app-page")?.scrollTo(0, view.top);
+    scrollerOf(element)?.scrollTo(0, view.top);
     const opener =
       view.focus !== undefined
         ? element.querySelectorAll("button")[view.focus]
@@ -184,7 +185,7 @@ function Workspace(props: ReviewProps & { allowed: boolean }) {
     return {
       page: returnPage(page),
       choice: view.choice,
-      top: element?.closest(".app-page")?.scrollTop ?? 0,
+      top: scrollerOf(element)?.scrollTop ?? 0,
       focus,
     };
   }

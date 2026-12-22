@@ -60,6 +60,7 @@
     "test/shell-moves.test.ts",
     "test/rally-unsent-changes.test.tsx",
     "test/blocked.test.ts",
-    "test/celly.test.ts"
+    "test/celly.test.ts",
+    "test/stride-places.test.ts"
   ]
 }

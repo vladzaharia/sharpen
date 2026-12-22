@@ -114,6 +114,7 @@ export function Shell({
 }: ShellProps) {
   const router = useRouter();
   const pathname = useLocation({ select: (location) => location.pathname });
+  const search = useLocation({ select: (location) => location.searchStr });
   const { open, show, close } = useEverything();
   const { volume, still } = useMotion();
   const calm = volume === "calm";
@@ -128,7 +129,10 @@ export function Shell({
   const [lit, setLit] = useState<Field | null>(null);
   const [said, setSaid] = useState("");
 
-  const here = useMemo(() => placeOf(pathname, entries), [pathname, entries]);
+  const here = useMemo(
+    () => placeOf(pathname, entries, search),
+    [pathname, entries, search],
+  );
   const at = placeInBar(pathname, bar, here);
   const isFront =
     (at === "next" && front(pathname) === front(bar.next)) ||

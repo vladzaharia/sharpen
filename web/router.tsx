@@ -223,6 +223,20 @@ const gamedayGame = createRoute({
   ),
 });
 
+/** An app's own route draws its frame once, around all of its pages. */
+const stride = createRoute({
+  getParentRoute: () => root,
+  path: playerPaths.home,
+  component: lazyRouteComponent(
+    () => import("./apps/player/app"),
+    "StrideFrame",
+  ),
+});
+type InStride<P> = P extends `${typeof playerPaths.home}${infer Rest}`
+  ? Rest extends ""
+    ? "/"
+    : Rest
+  : never;
 const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
   path: P,
   load: () => Promise<Record<string, unknown>>,
@@ -237,8 +251,8 @@ const playerRoute = <P extends (typeof playerPaths)[keyof typeof playerPaths]>(
     playerPaths.settings,
   ].some((route) => route === path);
   return createRoute({
-    getParentRoute: () => root,
-    path,
+    getParentRoute: () => stride,
+    path: (path.slice(playerPaths.home.length) || "/") as InStride<P>,
     component: lazyRouteComponent(async () => {
       const Page = (await load())[name] as ComponentType;
       return {
@@ -349,16 +363,18 @@ export const router = createRouter({
     gameday,
     gamedayView,
     gamedayGame,
-    playerHome,
-    playerSchedule,
-    playerGames,
-    playerGame,
-    playerHone,
-    playerSharpening,
-    playerProfile,
-    playerPerson,
-    playerSettings,
-    playerRules,
+    stride.addChildren([
+      playerHome,
+      playerSchedule,
+      playerGames,
+      playerGame,
+      playerHone,
+      playerSharpening,
+      playerProfile,
+      playerPerson,
+      playerSettings,
+      playerRules,
+    ]),
   ]),
   // Discord snowflakes must remain strings, including when passed in a URL.
   parseSearch: (value) => Object.fromEntries(new URLSearchParams(value)),
