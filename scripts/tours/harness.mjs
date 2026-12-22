@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { appSwitch } from "../account-controls.mjs";
 import { seenEditions } from "../browser-media.mjs";
 
 /** Install after the product fixture. Capture every progress write without
@@ -97,7 +98,7 @@ export async function checkCounts(page, selector, labels) {
 }
 
 export async function chooseTour(page, label) {
-  await page.locator(".app-switcher .app-wordmark").click();
+  await appSwitch(page).click();
   await button(page, "Tours").click();
   const picker = page.getByRole("dialog", { name: "Tours", exact: true });
   await picker.waitFor();

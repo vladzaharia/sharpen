@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { backControl } from "../account-controls.mjs";
 
 const information = {
   seated: ["p1", "p2", "p3", "p4", "p5"],
@@ -212,7 +213,7 @@ export async function run(h, size) {
     await shot(t, "game-recap");
     await p.reload();
     await shown(p).waitFor();
-    await p.getByRole("link", { name: "Back to Calendar" }).click();
+    await backControl(p).click();
     await row.waitFor();
     await p.locator(".calendar-link a:focus").waitFor();
     assert.deepEqual(params(p), selection);
@@ -249,7 +250,8 @@ export async function run(h, size) {
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
-  if (size[0] !== "phone") return;
+  // A phone's next game is a place of the bar, so only a wide screen has a way back on it.
+  if (size[0] !== "tablet") return;
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ roster: null, information })];
@@ -265,7 +267,7 @@ export async function run(h, size) {
       `${url("/g1")}&tab=game&team=t2&day=2030-02-29&view=["month"]&origin=schedule&return=https://example.invalid`,
     );
     await shown(p).waitFor();
-    await p.getByRole("link", { name: "Back to Calendar" }).click();
+    await backControl(p).click();
     await p.locator(".calendar-link").waitFor();
     await p.waitForURL((url) => url.searchParams.has("mode"));
     assert.deepEqual(params(p), {

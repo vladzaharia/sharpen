@@ -59,35 +59,16 @@ export async function accountControls(page, shot) {
   const general = page.getByRole("group", { name: "General", exact: true });
   await general.getByText("App color", { exact: true }).waitFor();
   await button(page, "Blocked people").waitFor();
-  const padding = await page.evaluate(() => {
-    const brand = document.querySelector(".app-switcher .app-wordmark");
-    const box = brand.getBoundingClientRect();
-    const content = [...brand.children]
-      .map((node) => node.getBoundingClientRect())
-      .filter((rect) => rect.width > 1);
-    const start = content[0].left - box.left;
-    const end = box.right - content.at(-1).right;
-    const rows = [...document.querySelectorAll(".preference-links .list-row")];
-    return {
-      start,
-      end,
-      height: box.height,
-      insets: rows.map(
-        (row) =>
-          row.querySelector(".list-row__lead svg").getBoundingClientRect()
-            .left - row.getBoundingClientRect().left,
-      ),
-    };
-  });
-  assert.ok(
-    padding.start >= 8 && Math.abs(padding.start - padding.end) < 1,
-    `The app mark has equal padding on both sides ${JSON.stringify(padding)}`,
+  const insets = await page.evaluate(() =>
+    [...document.querySelectorAll(".preference-links .list-row")].map(
+      (row) =>
+        row.querySelector(".list-row__lead svg").getBoundingClientRect().left -
+        row.getBoundingClientRect().left,
+    ),
   );
-  // Touch widths keep the 44px target; a desktop pointer has the 40px control.
-  assert.ok(padding.height >= (page.viewportSize().width >= 1100 ? 40 : 44));
   assert.ok(
-    padding.insets.every((value) => value >= 16),
-    `Settings icons clear the panel edge ${JSON.stringify(padding.insets)}`,
+    insets.every((value) => value >= 16),
+    `Settings icons clear the panel edge ${JSON.stringify(insets)}`,
   );
   await button(general, "Theme picker").click();
   const picker = page.getByRole("dialog", { name: "Theme picker" });

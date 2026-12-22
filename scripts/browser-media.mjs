@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names.ts";
+import { appSwitch } from "./account-controls.mjs";
 import { targetSize } from "./office-navigation.mjs";
 
 export const avatarHash = "f".repeat(32);
@@ -51,7 +52,7 @@ export async function openWithHeaderFocus(
   url,
   pattern,
   content,
-  target = page.getByRole("link", { name: /, Switch apps$/ }),
+  target = appSwitch(page),
 ) {
   const read = Promise.withResolvers();
   await page.route(
