@@ -89,13 +89,9 @@ export function Hero({ asking }: { asking: string }) {
   const used = log.log && pair ? cycleOf(log.log, pair.id).skates.length : null;
   const label = (id: string | null) =>
     HOLLOW_CATALOG.find((hollow) => hollow.id === id)?.label;
-  const steel = log.log
-    ? steelOf(log.log, pairId, data)
-    : {
-        hollow: label(onSkates) ?? null,
-        cutAt: data.history[0]?.at ?? null,
-        never: !data.history.length,
-      };
+  const cut = steelOf(log.log, pairId, data);
+  // Without the device's log, the blade is the one the account says.
+  const steel = log.log ? cut : { ...cut, hollow: label(onSkates) ?? null };
   const worn = pair && used !== null ? Math.min(1, used / pair.interval) : 0;
   const now: BladeView = steel.hollow
     ? { hollow: steel.hollow, worn }

@@ -61,6 +61,7 @@ export class Camera {
   scale = 1;
   eye: Eye = { x: 0.5, y: 0.5 };
   private frame = 0;
+  private whole = true;
 
   constructor(
     readonly box: HTMLElement,
@@ -100,6 +101,7 @@ export class Camera {
     map.style.marginBottom = region
       ? ""
       : `${Math.max(0, box.clientHeight - h)}px`;
+    this.whole = this.fitted;
     view.scrollTo(eye.x * width - w / 2, eye.y * height - h / 2);
     view.toggleAttribute(
       "data-loose",
@@ -151,6 +153,13 @@ export class Camera {
         : { x: 0.5, y: 0.5 },
       ms,
     );
+  }
+
+  /** The window changed its size. A whole picture stays whole; a near one keeps
+   * its scale and what is in its middle. */
+  resize() {
+    if (this.whole) return this.near();
+    this.look(Math.min(this.most, Math.max(this.least, this.scale)), this.eye);
   }
 
   /** Closer or further off. The first step goes to what is chosen. */

@@ -454,12 +454,22 @@ export function Plan({
         return;
       [w, h] = [clientWidth, clientHeight];
       setLayout(choose(window, drawing, kind, tall));
-      camera.current?.near();
+      // Another layout is another picture, which stands as a whole by itself.
+      camera.current?.resize();
+    };
+    // What a finger brought to the middle, while the window kept its size.
+    const scrolled = () => {
+      const { clientWidth, clientHeight } = window;
+      if (clientWidth === w && clientHeight === h) camera.current?.read();
     };
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(window);
-    return () => seen.disconnect();
+    window.addEventListener("scroll", scrolled, true);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("scroll", scrolled, true);
+    };
   }, [drawing, kind, tall]);
 
   useImperativeHandle(ref, () => ({
