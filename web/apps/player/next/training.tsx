@@ -1,7 +1,7 @@
 import { ClipboardList, Layers, Play, Route, Users } from "lucide-react";
 import { Actions, Facts, Foot, Poster } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
-import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
+import { TRAINING_TITLES } from "../../../../src/copy";
 import { reviewHistory } from "../../../../src/team/coaching/review-summary";
 import { scoring } from "../../../../src/team/coaching/scrimmage-review";
 import {
@@ -195,9 +195,6 @@ export function DrillBody({
               <ClipboardList aria-hidden />,
               planned ? "My plan" : TRAINING_TITLES.onice,
             )}
-          </HoneLink>
-          <HoneLink className={ACTION} team={team} section="goalies">
-            {inAction(<Layers aria-hidden />, GOALIE_TRAINING)}
           </HoneLink>
           <LaterAction {...turn} />
         </Actions>
