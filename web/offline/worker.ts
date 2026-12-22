@@ -72,10 +72,12 @@ async function checked(response: Response, path: string) {
 
 /**
  * A saved answer from the cache named, or from this app's versions, newest first. A listed file is
- * compared before it is given out, and a wrong copy is deleted.
+ * compared before it is given out, and a wrong copy is deleted. A built file this build does not list
+ * has nothing to be compared with, so no cache answers for it.
  */
 async function kept(url: string, first: string | null) {
   const path = new URL(url, worker.location.origin).pathname;
+  if (path.startsWith("/assets/") && !config.hashes[path]) return;
   const versions = (await caches.keys())
     .filter((name) => name.startsWith(`${own}v:`))
     .reverse();

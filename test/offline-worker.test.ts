@@ -91,7 +91,29 @@ async function start(name: string, windows = 0) {
     });
     await work;
   };
-  return { run, registration };
+  const get = async (path: string) => {
+    let answer: Promise<Response> | undefined;
+    let work: Promise<unknown> = Promise.resolve();
+    listeners.get("fetch")?.({
+      request: {
+        url: `${ORIGIN}${path}`,
+        method: "GET",
+        mode: "no-cors",
+        destination: "script",
+        headers: new Headers(),
+      },
+      respondWith: (response: Promise<Response>) => {
+        answer = response;
+      },
+      waitUntil: (promise: Promise<unknown>) => {
+        work = promise;
+      },
+    });
+    const response = await answer;
+    await work;
+    return response;
+  };
+  return { run, get, registration };
 }
 
 beforeEach(() => {
@@ -189,5 +211,28 @@ describe("an install that fails", () => {
     await (await start("3", 1)).run("activate");
     // Two whole ones before the new one; the unfinished one does not count.
     expect(versions()).toEqual([version("1"), version("2"), version("3")]);
+  });
+});
+
+describe("a built file the version does not list", () => {
+  it.each(["current", "0"])(
+    "is never answered from the cache of version %s",
+    async (name) => {
+      const current = await start("current");
+      await current.run("install");
+      const path = "/assets/other-3.js";
+      await (await store.open(version(name))).put(path, new Response("saved"));
+      asked = [];
+      failing.add(path);
+      await expect(current.get(path)).rejects.toThrow("Failed to fetch");
+      expect(asked).toEqual([path]);
+    },
+  );
+
+  it("is not written to a cache", async () => {
+    const current = await start("1");
+    await current.run("install");
+    await current.get("/assets/other-3.js");
+    expect(store.all.get(version("1"))?.has("/assets/other-3.js")).toBe(false);
   });
 });

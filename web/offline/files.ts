@@ -182,8 +182,8 @@ export function madeBefore(names: string[], own: string) {
 }
 
 /**
- * Earlier versions to delete, given oldest first. An open page may still load chunks from the last
- * two that were installed; no page runs on one whose install never finished.
+ * Earlier versions to delete, given oldest first. The last two that were installed stay while a page
+ * is open; no page runs on one whose install never finished.
  */
 export function retiredCaches(
   names: string[],
