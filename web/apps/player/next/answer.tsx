@@ -3,7 +3,6 @@ import { Choice, ConfirmDialog } from "../../../../packages/ui/src";
 import { STILL_IN } from "../../../../src/copy";
 import type { AnswerStatus, PlayerGameRow } from "../api";
 import { ANSWER_WORDS, type useAnswerer } from "../shared";
-import { useHome } from "./context";
 import { dayInWords } from "./words";
 
 const VALUES = ["in", "maybe", "out"] as const;
@@ -13,15 +12,16 @@ const isAnswer = (value: string | null): value is AnswerStatus =>
 /** In, Maybe or Out. Leaving a published lineup is asked about first, also without a signal. */
 export function GameAnswer({
   row,
+  now,
   answerer,
   full = false,
 }: {
   row: PlayerGameRow;
+  now: number;
   answerer: ReturnType<typeof useAnswerer>;
   /** Every seat is taken, so In is a place on the waitlist. */
   full?: boolean;
 }) {
-  const { now } = useHome();
   const { value, busy, pending, answer, stillIn, dialog } = answerer;
   const [leaving, setLeaving] = useState<AnswerStatus | null>(null);
   const again = answerer.row.reconfirm;

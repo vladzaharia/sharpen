@@ -1,11 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, IceSkate, Package, Users } from "lucide-react";
-import { useState } from "react";
 import {
-  Button,
-  Choice,
-  ConfirmDialog,
   Crest,
   Failure,
   Group,
@@ -19,7 +15,7 @@ import {
 } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import type { Paint } from "../../../../packages/ui/src/paint";
-import { DUTY_NAMES, lateMinutesWords } from "../../../../src/copy";
+import { lateMinutesWords } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import type { WhosIn } from "../../../../src/team/whos-in";
 import { rinkPositionForSlot } from "../../../brand";
@@ -28,14 +24,17 @@ import { useLayer } from "../../../shell/layers";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
 import { PlayerCoach } from "../../hone/entry";
+import { AfterEvent } from "../after";
 import {
   gameQuery,
   type Hero,
   type PlayerGameRow,
   type TeamEvent,
 } from "../api";
+import { Duties } from "../duties";
 import { GameDetailsLink } from "../game-link";
 import type { Ahead, GameJob } from "../jobs";
+import { ROW, TIMED } from "../rows";
 import {
   ANSWER_WORDS,
   clock,
@@ -45,18 +44,11 @@ import {
   opponentTeam,
   ownTeam,
   playerSearch,
-  useEventAnswerer,
-  useWrite,
 } from "../shared";
 import { useHome } from "./context";
-import { dutySign } from "./game";
 import { News } from "./news";
 import { crestOf } from "./parts";
 import { dayWord, isPractice, nameOf, opponentOf } from "./words";
-
-/** A sign, a name and the way on, or a time. */
-export const ROW = { lead: true, last: true };
-export const TIMED = { lead: true, fact: true };
 
 /** Everything the open game touches: my line, the news, the night, the bench, the duties, what
  * comes after. */
@@ -96,7 +88,17 @@ export function NightPane({ job }: { job: GameJob }) {
         </RowList>
       </Group>
       <Who hero={hero} game={game} />
-      <Duties game={game} started={job.kind === "live"} />
+      {!game.guest && (
+        <Duties
+          gameId={game.id}
+          count={game.dutyCount}
+          rows={game.duties.map((duty) => ({
+            duty,
+            mine: true,
+            mayPass: job.kind !== "live",
+          }))}
+        />
+      )}
       {hero?.events && <After events={hero.events} />}
       <ComingUp rows={ahead} />
       <LastGame />
@@ -220,7 +222,7 @@ function Who({ hero, game }: { hero?: Hero; game: PlayerGameRow }) {
   return (
     <Group name="Who's in" fact={max ? `${here} of ${max}` : `${here}`}>
       {max && (
-        <div className="stride-next__ticks" aria-hidden="true">
+        <div className="stride-ticks" aria-hidden="true">
           {Array.from({ length: max }, (_, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a place in a row of ticks
             <i key={index} data-on={index < here || undefined} />
@@ -315,107 +317,23 @@ function Replies({ game, onClose }: { game: PlayerGameRow; onClose(): void }) {
   );
 }
 
-const dutyName = (duty: string) =>
-  (DUTY_NAMES as Record<string, string>)[duty] ?? duty;
-
-function Duties({ game, started }: { game: PlayerGameRow; started: boolean }) {
-  const { busy, write } = useWrite();
-  const [passing, setPassing] = useState<string | null>(null);
-  const { duties, dutyCount } = game;
-  if (game.guest || !(duties.length || dutyCount?.total)) return null;
-  return (
-    <Group
-      name="Duties"
-      fact={
-        dutyCount?.total
-          ? `${dutyCount.covered} of ${dutyCount.total} covered`
-          : undefined
-      }
-    >
-      <RowList label="Duties" cells={{ lead: true, action: true }}>
-        {duties.map((duty) => (
-          <ListRow
-            key={duty}
-            lead={dutySign(duty)}
-            name={`${dutyName(duty)}, you`}
-            action={
-              !started && (
-                <Button
-                  aria-label={`Can't do it, ${dutyName(duty)}`}
-                  disabled={busy !== null}
-                  onClick={() => setPassing(duty)}
-                >
-                  Can't do it
-                </Button>
-              )
-            }
-          />
-        ))}
-      </RowList>
-      {passing && (
-        <ConfirmDialog
-          title={`Can't do ${dutyName(passing).toLowerCase()}?`}
-          confirm="Can't do it"
-          cancel="I've got it"
-          onClose={() => setPassing(null)}
-          onConfirm={async () => {
-            const duty = passing;
-            setPassing(null);
-            const outcome = await write(duty, "cant-do-it", {
-              gameId: game.id,
-              duty,
-            });
-            if (outcome.ok) outcome.notify(`${dutyName(duty)} passed.`);
-          }}
-        />
-      )}
-    </Group>
-  );
-}
-
 function After({ events }: { events: TeamEvent[] }) {
+  const { data, now } = useHome();
   return (
     events.length > 0 && (
       <Group name="After">
         {events.map((event) => (
-          <AfterEvent key={event.id} event={event} />
+          <AfterEvent
+            key={event.id}
+            event={event}
+            zone={data.timeZone}
+            now={now}
+          />
         ))}
       </Group>
     )
   );
 }
-function AfterEvent({ event }: { event: TeamEvent }) {
-  const { data, now } = useHome();
-  const { value, busy, answer } = useEventAnswerer(event);
-  const zone = event.timeZone ?? data.timeZone;
-  return (
-    <div className="stride-next__after">
-      <RowList label={event.title} cells={TIMED}>
-        <ListRow
-          lead={<CalendarDays aria-hidden />}
-          name={event.title}
-          meta={event.place || undefined}
-          badge={event.cancelled ? "Cancelled" : undefined}
-          fact={clock(event.startsAt, zone)}
-        />
-      </RowList>
-      {event.canAnswer && !event.cancelled && event.endsAt > now && (
-        <Choice
-          answer
-          label={`Your answer for ${event.title}`}
-          options={(["in", "maybe", "out"] as const).map((status) => ({
-            value: status,
-            label: ANSWER_WORDS[status],
-          }))}
-          value={value}
-          pending={busy ? value : null}
-          onChange={(status) => void answer(status)}
-        />
-      )}
-    </div>
-  );
-}
-
 /** What is ahead and asks for nothing now. */
 export function ComingUp({ rows }: { rows: Ahead[] }) {
   const { data } = useHome();

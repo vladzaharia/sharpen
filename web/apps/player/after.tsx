@@ -1,0 +1,45 @@
+import { CalendarDays } from "lucide-react";
+import { Choice, ListRow, RowList } from "../../../packages/ui/src";
+import type { TeamEvent } from "./api";
+import { TIMED } from "./rows";
+import { ANSWER_WORDS, clock, useEventAnswerer } from "./shared";
+
+/** A team event of the same night, and the answer to it. */
+export function AfterEvent({
+  event,
+  zone: own,
+  now,
+}: {
+  event: TeamEvent;
+  zone: string;
+  now: number;
+}) {
+  const { value, busy, answer } = useEventAnswerer(event);
+  const zone = event.timeZone ?? own;
+  return (
+    <div className="stride-after">
+      <RowList label={event.title} cells={TIMED}>
+        <ListRow
+          lead={<CalendarDays aria-hidden />}
+          name={event.title}
+          meta={event.place || undefined}
+          badge={event.cancelled ? "Cancelled" : undefined}
+          fact={clock(event.startsAt, zone)}
+        />
+      </RowList>
+      {event.canAnswer && !event.cancelled && event.endsAt > now && (
+        <Choice
+          answer
+          label={`Your answer for ${event.title}`}
+          options={(["in", "maybe", "out"] as const).map((status) => ({
+            value: status,
+            label: ANSWER_WORDS[status],
+          }))}
+          value={value}
+          pending={busy ? value : null}
+          onChange={(status) => void answer(status)}
+        />
+      )}
+    </div>
+  );
+}

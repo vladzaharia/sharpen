@@ -1,0 +1,133 @@
+import {
+  useIsMutating,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { type RefObject, useEffect, useRef, useState } from "react";
+import {
+  Choice,
+  ConfirmDialog,
+  outcome as finish,
+  toast,
+} from "../../../packages/ui/src";
+import { useWorkspace } from "../../workspace";
+import { type PlayerAsk, playerKey, useAct } from "./api";
+import { useNeedsSignal } from "./next/signal";
+import { dayInWords } from "./next/words";
+import { clock, dayKey, weekday, weekdayLong } from "./shared";
+
+/** Until when the spot is mine to take, or is still open to all who were asked. */
+export function Until({
+  ask,
+  now,
+}: {
+  ask: Pick<PlayerAsk, "until" | "closesAt" | "game">;
+  now: number;
+}) {
+  const zone = ask.game.timeZone;
+  const mine = ask.until < ask.closesAt;
+  const day =
+    dayKey(ask.until, zone) === dayKey(now, zone)
+      ? ""
+      : `${weekday(ask.until, zone)} `;
+  return (
+    <span data-tour={mine ? "player-turn" : "player-deadline"}>
+      {mine ? "Your turn until" : "Answer by"} {day}
+      {clock(ask.until, zone)}
+    </span>
+  );
+}
+
+/** I'm in or Can't play. Somebody else may have been faster. */
+export function SubAnswer({
+  ask,
+  now,
+  poster,
+  onEnd,
+}: {
+  ask: PlayerAsk;
+  now: number;
+  /** Celebrates the spot. */
+  poster: RefObject<HTMLElement | null>;
+  onEnd(how: "taken" | "closed"): void;
+}) {
+  const { guild } = useWorkspace();
+  const { game } = ask;
+  const client = useQueryClient();
+  const act = useAct(guild);
+  const noSignal = useNeedsSignal("Your answer needs a signal");
+  const [sure, setSure] = useState(false);
+  const mutationKey = [...playerKey(guild), "sub-reply", ask.askId];
+  const busy = useIsMutating({ mutationKey }) > 0;
+  const passed = now >= ask.until;
+  const closed = now >= ask.closesAt;
+  const end = useRef(onEnd);
+  end.current = onEnd;
+  useEffect(() => {
+    if (!passed) return;
+    if (closed) end.current("closed");
+    void client.invalidateQueries({ queryKey: playerKey(guild) });
+  }, [passed, closed, client, guild]);
+  const reply = useMutation({
+    mutationKey,
+    retry: false,
+    mutationFn: async (said: "accept" | "decline") => {
+      const scope = JSON.stringify(["player", guild, "sub-reply", ask.askId]);
+      const answer = await act(
+        ask.askId,
+        "sub-reply",
+        { askId: ask.askId, reply: said },
+        scope,
+      );
+      if (!answer.ok) return toast(answer.message, "error", scope);
+      const { state } = answer.data;
+      const day = weekdayLong(game.startsAt, game.timeZone);
+      if (state === "taken" || state === "closed") end.current(state);
+      else {
+        if (state === "subbing" && poster.current)
+          await finish(poster.current, { kind: "sub" });
+        toast(
+          state === "subbing" ? `You're in for ${day}` : `${day} passed on`,
+          "success",
+          scope,
+        );
+      }
+      await client.invalidateQueries({ queryKey: playerKey(guild) });
+    },
+  });
+  const day = dayInWords(game.startsAt, now, game.timeZone);
+  return (
+    <div data-tour="player-invite">
+      <Choice
+        answer
+        label={`Your answer for ${day}`}
+        options={[
+          { value: "accept", label: "I'm in" },
+          { value: "decline", label: "Can't play" },
+        ]}
+        value={null}
+        pending={busy ? (reply.variables ?? null) : null}
+        blocked={noSignal}
+        onChange={(said) => {
+          if (busy || passed) return;
+          if (said === "decline") setSure(true);
+          else reply.mutate(said);
+        }}
+      />
+      {sure && (
+        <ConfirmDialog
+          title={`Can't play ${day}?`}
+          confirm="Can't play"
+          cancel="Back"
+          onClose={() => setSure(false)}
+          onConfirm={() => {
+            setSure(false);
+            reply.mutate("decline");
+          }}
+        >
+          <p>You can't take it back later.</p>
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
