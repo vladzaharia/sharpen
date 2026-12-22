@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import { type ComponentProps, useId, useLayoutEffect, useState } from "react";
 import { Field, type SelectOption } from "./forms.js";
 import { useChoice, useControlRef, useFormReset } from "./input-state.js";
@@ -57,6 +58,7 @@ export function Fieldset({
       )}
       {error && (
         <p className="field-error" id={issue}>
+          <CircleAlert size={15} aria-hidden />
           {error}
         </p>
       )}

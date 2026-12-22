@@ -13,7 +13,7 @@
   .ui-file-trigger {
     position: relative;
     justify-self: start;
-    min-block-size: max(3rem, var(--control-height));
+    min-block-size: var(--control-height);
   }
   .ui-file-trigger[data-drop] {
     inline-size: 100%;
@@ -43,9 +43,11 @@
     border: 0;
     overflow: hidden;
     position: absolute;
-    inset: 0;
-    inline-size: 100%;
-    block-size: 100%;
+    /* Over the button's border as well, so all of it can be pressed. */
+    inset: -1px;
+    inline-size: calc(100% + 2px);
+    max-inline-size: none;
+    block-size: calc(100% + 2px);
     min-inline-size: 0;
     opacity: 0;
     cursor: pointer;

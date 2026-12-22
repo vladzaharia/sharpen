@@ -29,7 +29,10 @@
     flex: none;
     display: flex;
     margin-inline-start: auto;
-    color: var(--muted);
+    transition: rotate 200ms var(--ease, ease-out);
+  }
+  .select-trigger[data-popup-open] > :last-child {
+    rotate: 0.5turn;
   }
   .select-positioner {
     z-index: 40;
@@ -40,7 +43,11 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-control, var(--radius));
     min-inline-size: min(var(--anchor-width), var(--available-width));
-    max-inline-size: var(--available-width);
+    /* As wide as its field; long names wrap. A narrow field may have more. */
+    max-inline-size: min(
+      var(--available-width),
+      max(var(--anchor-width), 20rem)
+    );
     max-block-size: min(24rem, var(--available-height));
     overflow: auto;
     overscroll-behavior: contain;
@@ -64,7 +71,7 @@
   .select-item[data-selected] {
     background: var(--well);
   }
-  .select-item[data-highlighted] {
+  .select-item:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
@@ -110,6 +117,16 @@
   }
   .field :where(textarea) {
     min-block-size: 96px;
+    padding-block: 12px;
+  }
+  .field :where(select:not([multiple], [size])) {
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f3f7f8' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    padding-inline-end: 40px;
+    background-image: var(--chevron);
+    background-position: right 12px center;
+  }
+  [data-scheme="light"] .field select {
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101416' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
   .field :where(input, select, textarea)[aria-invalid="true"],
   .field :where(input, select, textarea):user-invalid {
@@ -122,6 +139,22 @@
     box-shadow:
       inset 0 0 0 1px var(--line-strong),
       inset 0 0 0 100px var(--raised);
+  }
+  .field :where(input, select, textarea)[aria-invalid="true"]:autofill {
+    box-shadow:
+      inset 0 0 0 2px var(--danger),
+      inset 0 0 0 100px var(--raised);
+  }
+  /* The ring lies on the field's own edge. */
+  .field
+    :where(
+      input:not([type="checkbox"], [type="radio"], [type="range"]),
+      select,
+      textarea
+    ):is(:focus-visible, :focus-within),
+  .select-trigger:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 0;
   }
   .field > span {
     overflow-wrap: anywhere;
@@ -143,6 +176,8 @@
     display: inline-flex;
     align-items: center;
     flex: none;
+    /* One line between the two, not one of each. */
+    margin-inline-start: -1px;
     padding-inline: 0.75rem;
     border-start-end-radius: var(--radius-control, var(--radius));
     border-end-end-radius: var(--radius-control, var(--radius));
@@ -206,7 +241,21 @@
       grid-template-rows: subgrid;
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .select-trigger > :last-child {
+      transition: none;
+    }
+  }
   @media (forced-colors: active) {
+    /* The browser draws its own arrow there. */
+    .field select:not([multiple], [size]) {
+      padding-inline-end: 14px;
+      background-image: none;
+    }
+    .select-item[data-highlighted] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
     .field :where(input, select, textarea),
     .select-trigger,
     .field-suffix {
