@@ -297,7 +297,9 @@ try {
     route.fulfill({ json: { apps: [] } }),
   );
   await access.goto(guideUrl("/apps?from=app"));
-  await access.getByRole("heading", { name: "My apps", exact: true }).waitFor();
+  await access
+    .getByRole("heading", { name: "No apps for this account", exact: true })
+    .waitFor();
   const app = await tokens(access);
   for (const [key, value] of Object.entries(app)) assert.ok(value, key);
   await access.goto(guideUrl("/docs"));
