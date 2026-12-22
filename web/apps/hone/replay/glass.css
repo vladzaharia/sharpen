@@ -287,6 +287,13 @@
   .hone-glass__foot:is(.hone-room[data-full] *) {
     bottom: calc(var(--under) + 14px);
   }
+  /* A clip's own line lies under these. */
+  .hone-glass__foot:is(.hone-game-line__clip ~ *) {
+    bottom: calc(var(--gutter) + 48px);
+  }
+  .hone-glass__foot:is(.hone-game-line__clip ~ *):is(.hone-room[data-full] *) {
+    bottom: calc(var(--under) + 62px);
+  }
   @media (min-width: 68.75em) {
     .hone-glass__stage[data-with="line"] {
       --at: 67;

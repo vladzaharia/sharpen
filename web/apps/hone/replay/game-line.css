@@ -68,15 +68,9 @@
   .hone-game-line__clip:is(.hone-room[data-off] *) {
     display: none;
   }
-  .hone-glass__foot:is(.hone-game-line__clip ~ *) {
-    bottom: calc(var(--gutter) + 48px);
-  }
   /* In full screen the controls lie over the film too. */
   .hone-game-line__clip:is(.hone-room[data-full] *) {
     bottom: calc(var(--under) + 14px);
-  }
-  .hone-glass__foot:is(.hone-game-line__clip ~ *):is(.hone-room[data-full] *) {
-    bottom: calc(var(--under) + 62px);
   }
   .hone-game-line {
     position: relative;
