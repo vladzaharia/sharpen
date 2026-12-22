@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Field } from "../packages/ui/src/forms";
 import { Reveal } from "../packages/ui/src/reveal";
-import { SwitchBlock } from "../packages/ui/src/switch-block";
+import { SwitchBlock, SwitchHalves } from "../packages/ui/src/switch-block";
 
 describe("form parts", () => {
   it("ties the hint and the fault to the input", () => {
@@ -50,5 +50,24 @@ describe("form parts", () => {
     expect(block(true)).not.toContain('hidden=""');
     expect(block(true)).toContain('aria-checked="false"');
     expect(block(true)).toContain('aria-disabled="true"');
+  });
+
+  it("names each half after the thing and its team", () => {
+    const html = renderToStaticMarkup(
+      <SwitchHalves
+        name="Clips for goalies"
+        halves={[
+          { id: "a", name: "Ice Owls", value: true },
+          { id: "b", name: "Barn Owls", value: false, pending: true },
+        ]}
+        onChange={() => {}}
+      />,
+    );
+    expect(html).toMatch(
+      /aria-label="Clips for goalies, Ice Owls" aria-checked="true"/,
+    );
+    expect(html).toMatch(
+      /aria-label="Clips for goalies, Barn Owls" aria-checked="false" aria-busy="true" aria-disabled="true"/,
+    );
   });
 });

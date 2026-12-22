@@ -101,15 +101,21 @@ export const examples = [
     title: "Off means closed",
     file: "SubRequests.tsx",
     usage:
-      "Turn the switch off to close what belongs to it, then on again. The time you chose is kept.",
+      "Turn a switch off to close what belongs to it, then on again. The time you chose is kept.",
     api: {
       SwitchBlock:
-        "Pass name, value, onChange and the fields that matter while it is on. Optional: sign, paint, pending, blocked, one word as fact on the closed line, and a message with tone waits or failed, which keeps it open.",
+        "Pass name, value, onChange and what matters while it is on: one SwitchBlockValue on the slope, or fields, which stand level. Optional: sign, paint, pending, blocked, a note on who sees it, one word as fact on the closed line, and a message with tone waits or failed, which keeps it open. Blocks in a row share their cut, so give their parent no gap.",
+      SwitchBlockValue:
+        "Pass label, value, open and onOpen for the one value a SwitchBlock is about. Optional: sign and unit. Its digits turn when the value changes.",
+      SwitchHalves:
+        "Pass name, halves and onChange(id, value) for one thing that is switched for each team. Optional: sign, paint and a message that stands under the name.",
       Reveal:
         "Pass when and children. Closed, they are hidden from everybody and keep their values. Place it under its control.",
     },
     types: {
       SwitchMessage: "Supply tone, text, action and onAction.",
+      SwitchHalf:
+        "Supply id, name and value. Optional: sign, pending and blocked.",
     },
   },
   {
