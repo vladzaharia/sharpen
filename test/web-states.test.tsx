@@ -45,6 +45,12 @@ vi.mock("@tanstack/react-router", async (original) => {
     ),
   };
 });
+vi.mock("../web/offline/signal", async (original) => ({
+  ...(await original<typeof import("../web/offline/signal")>()),
+  useSignal: () => ({ on: true, waiting: 0, retry: async () => true }),
+}));
+// A style file has no address here.
+vi.mock("../web/shell/styles", () => ({ Styles: () => null }));
 vi.mock("../web/workspace", async (original) => ({
   ...(await original<typeof import("../web/workspace")>()),
   useMembershipRefresh: () => () => undefined,
@@ -180,7 +186,7 @@ describe("shared states", () => {
   it("the launcher renders for a response with no dashboard field", () => {
     const html = renderToStaticMarkup(<Launcher />);
     expect(html).not.toContain("Dashboard");
-    expect(html).toContain("<h1>My apps</h1>");
+    expect(html).toMatch(/<h1[^>]*>My apps<\/h1>/);
     expect(html).toMatch(
       /<button[^>]*aria-label="Theme picker"[^>]*aria-expanded="false"/,
     );

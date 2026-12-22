@@ -324,31 +324,18 @@ try {
       `The unknown-email page is wider than the viewport at ${width}`,
     );
     await shot("unknown");
+    // The press has to bring the browser to the Discord start on its own. Discord itself is never reached.
     let toDiscord = "";
     await page.route(
-      (url) => url.pathname === "/auth/email/attach",
+      (url) => url.pathname === "/auth/discord",
       async (route) => {
-        const sent = await route.fetch({ maxRedirects: 0 });
-        const { location, ...headers } = sent.headers();
-        await route.fulfill({
-          status: 200,
-          headers,
-          contentType: "text/html",
-          body: "Attached",
-        });
-        const onward = await context.request.get(
-          new URL(location, origin).href,
-          { maxRedirects: 0 },
-        );
-        toDiscord = onward.headers().location ?? "";
+        const start = await route.fetch({ maxRedirects: 0 });
+        toDiscord = start.headers().location ?? "";
+        await route.fulfill({ contentType: "text/html", body: "Discord" });
       },
     );
     await discordButton.click();
-    await page.waitForURL((url) => url.pathname === "/auth/email/attach", {
-      waitUntil: "commit",
-    });
-    for (let tries = 0; !toDiscord && tries < 50; tries++)
-      await page.waitForTimeout(100);
+    await page.waitForURL((url) => url.pathname === "/auth/discord");
     assert.ok(
       toDiscord.startsWith("https://discord.com/"),
       "Link with Discord did not go to Discord",

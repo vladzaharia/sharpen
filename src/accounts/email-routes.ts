@@ -34,6 +34,7 @@ import {
   takeLink,
 } from "./email";
 import { EMAIL_REQUEST_SECONDS } from "./lifetimes";
+import { leavesHost } from "./moving";
 import {
   finishPath,
   nativeInProgress,
@@ -142,7 +143,8 @@ async function signedIn(
         true,
       ),
     );
-  return new Response(null, { status: 303, headers });
+  const response = new Response(null, { status: 303, headers });
+  return sheet ? leavesHost(response) : response;
 }
 
 async function demoAddress(env: Env, address: string) {

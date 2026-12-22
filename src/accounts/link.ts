@@ -34,6 +34,7 @@ import { fromBrowser, peekLink, peekRequest, takeRequest } from "./email";
 import { nonceOf } from "./email-routes";
 import { accounts } from "./index.ts";
 import { APPLE_METHOD, GOOGLE_METHOD, readyMethods } from "./methods.ts";
+import { leavesHost } from "./moving";
 import { finishPath, nativePending, pendingCookie } from "./native";
 import { accountOrigins } from "./options";
 import { addEmail } from "./self-routes";
@@ -134,14 +135,16 @@ export async function attachRoute(
     1,
     Math.min(600, Math.floor((asked.expiresAt - Date.now()) / 1000)),
   );
-  return new Response(null, {
-    status: 303,
-    headers: {
-      Location: `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`,
-      "Cache-Control": "no-store",
-      "Set-Cookie": `${LINK_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`,
-    },
-  });
+  return leavesHost(
+    new Response(null, {
+      status: 303,
+      headers: {
+        Location: `/auth/discord?interactive=1&next=${encodeURIComponent(next)}`,
+        "Cache-Control": "no-store",
+        "Set-Cookie": `${LINK_COOKIE}=${await signCookie(pending, env.SESSION_SECRET)}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`,
+      },
+    }),
+  );
 }
 
 /** After the attach, however it ends: back on its way, as a Discord sign-in would go. */
@@ -164,7 +167,7 @@ async function onward(
       "Set-Cookie",
       await handoffApproval(env, session, next, false),
     );
-  return new Response(null, { status: 303, headers });
+  return leavesHost(new Response(null, { status: 303, headers }));
 }
 
 /** The cookie that remembers this browser asked to attach an Apple or Google sign-in, for ten minutes. It names the provider and where to go next, nothing else. */

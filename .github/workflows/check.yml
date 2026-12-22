@@ -227,6 +227,7 @@ jobs:
             identity,
             guides,
             components,
+            parts,
             players-1,
             players-2,
             rest,

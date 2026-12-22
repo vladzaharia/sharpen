@@ -936,6 +936,30 @@ async function checkChooser(size, viewport) {
   await focused(current);
   await page.keyboard.press("Enter");
   await resumed();
+  // The press can come before the page has heard of the scroll, as on a slow phone.
+  const scrollAndPress = (control, top) =>
+    control.evaluate((node, to) => {
+      const page = matchMedia("(min-width: 1100px)").matches
+        ? document.querySelector("main")
+        : document.scrollingElement;
+      page.scrollTop = to;
+      node.focus({ preventScroll: true });
+      node.click();
+      return page.scrollTop;
+    }, top);
+  position = await scrollAndPress(trigger, 80);
+  await focused(current);
+  await page.keyboard.press("Enter");
+  await resumed();
+  // The first look at the notices brings their stylesheet: the page stays under them.
+  const notices = page.getByRole("button", { name: /^Notices/ });
+  const noticed = page.getByRole("heading", { name: "Notices", exact: true });
+  position = await scrollAndPress(notices, 100);
+  await noticed.waitFor();
+  await page.keyboard.press("Escape");
+  await noticed.waitFor({ state: "hidden" });
+  await focused(notices);
+  assert.equal(await scrolled(), position);
   // A press on the header is made from the top.
   position = await scrolled(0);
   await trigger.click();
