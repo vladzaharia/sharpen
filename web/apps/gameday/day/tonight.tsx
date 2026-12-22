@@ -34,10 +34,13 @@ export function Tonight({
   of,
   first = "lines",
   person,
+  above,
 }: {
   of: string;
   first?: First;
   person?: string;
+  /** What only the open job has, over everything else. */
+  above?: ReactNode;
 }) {
   const { zone, online, guild } = useDay();
   const { game, props } = useNight();
@@ -63,6 +66,7 @@ export function Tonight({
       fact={clock(game.startsAt, zone)}
     >
       <div className="rally-day__pane">
+        {above}
         {lead}
         <LinePicker />
         {online && (

@@ -111,10 +111,19 @@ export function PlayerCoach({
   );
 }
 
-function useAuthorizedFilm(team: string, staff: boolean, game?: string) {
+function useAuthorizedFilm(
+  team: string,
+  staff: boolean,
+  game?: string,
+  enabled = true,
+) {
   const { guild } = useWorkspace();
-  const q = useQuery(honeQuery(guild, team, staff, game));
+  const q = useQuery({
+    ...honeQuery(guild, team, staff, game),
+    enabled,
+  });
   const data = q.data;
+  if (!enabled) return null;
   // A pending access check is distinct from an unavailable report. Never
   // expose a cached report while the current viewer is being checked.
   if (!q.isFetchedAfterMount && q.isFetching && !q.error) return undefined;
@@ -134,8 +143,10 @@ export function useCurrentFilmAccess(
   team: string,
   staff: boolean,
   game?: string,
+  /** False for a team without Hone+: nothing is asked. */
+  enabled = true,
 ) {
-  const data = useAuthorizedFilm(team, staff, game);
+  const data = useAuthorizedFilm(team, staff, game, enabled);
   return data?.practice ? positionView(data, staff) : data;
 }
 

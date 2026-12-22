@@ -21,6 +21,7 @@ import type { GameStep } from "../steps";
 import { useGamePlace } from "../tactics";
 import { useToldJobs } from "../tells";
 import { useGoalieAsk } from "./ask";
+import { useCues } from "./brief-look";
 import { DutyBoard } from "./chase";
 import { type Day, DayProvider, type Night } from "./context";
 import { ourPaint } from "./parts";
@@ -84,6 +85,8 @@ export function GameNight({
       ),
     [answers],
   );
+  const plus = home.team.hone === "plus";
+  const cues = useCues(game, plus);
   const jobs = rallyJobs({
     now,
     step,
@@ -92,6 +95,7 @@ export function GameNight({
     played: home.played,
     minDressed: home.team.minDressed,
     duties: duties.duties,
+    cues,
     roll,
     replied,
   });
@@ -121,7 +125,7 @@ export function GameNight({
     online,
     now,
     zone: home.timeZone,
-    plus: home.team.hone === "plus",
+    plus,
     night,
   };
   const held = duties.duties?.find((one) => one.duty === duty);

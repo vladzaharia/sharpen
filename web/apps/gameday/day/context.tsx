@@ -48,7 +48,9 @@ export function useNight() {
 }
 
 /** What a job looks like: its paint and its two lines. */
-export type Look = Pick<BlockProps, "shut" | "opened"> & { paint: Paint };
+export type Look = Pick<BlockProps, "shut" | "opened" | "quiet"> & {
+  paint: Paint;
+};
 export type JobOf<Kind extends RallyJob["kind"]> = Extract<
   RallyJob,
   { kind: Kind }

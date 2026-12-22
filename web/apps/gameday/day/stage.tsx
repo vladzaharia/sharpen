@@ -1,7 +1,9 @@
-import type { ReactElement } from "react";
+import { lazy, type ReactElement, Suspense } from "react";
 import { Block, type BlockProps } from "../../../../packages/ui/src";
 import { Next } from "../../../shell/next";
+import { Pending } from "../../../ui";
 import type { RallyJob } from "../jobs";
+import { briefLook } from "./brief-look";
 import {
   DutyBody,
   dutyLook,
@@ -26,6 +28,11 @@ import {
 import { RollBody, rollLook } from "./roll";
 import { WeekBody, weekLook } from "./week";
 import { apart } from "./words";
+
+/** The plays it draws come with it. */
+const BriefBody = lazy(() =>
+  import("./brief").then((module) => ({ default: module.BriefBody })),
+);
 
 /** Every kind of job and the block that draws it. A kind without one does not compile. */
 export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
@@ -73,6 +80,14 @@ export function RallyNext({ jobs }: { jobs: RallyJob[] }) {
           block(job, dutyLook(job, day), <DutyBody job={job} turn={turn} />),
         watch: (job, turn) =>
           block(job, watchLook(job, day), <WatchBody job={job} turn={turn} />),
+        brief: (job, turn) =>
+          block(
+            job,
+            briefLook(job, day),
+            <Suspense fallback={<Pending />}>
+              <BriefBody job={job} turn={turn} />
+            </Suspense>,
+          ),
         roll: (job, turn) =>
           block(job, rollLook(job, day), <RollBody job={job} turn={turn} />),
         ready: (job, turn) =>

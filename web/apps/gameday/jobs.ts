@@ -1,4 +1,5 @@
 import type { Job } from "../../../src/shell/jobs";
+import type { Finding } from "../../../src/team/coaching/topics";
 import type { GamedayHome } from "../../../src/team/gameday-home";
 import { sameSpot, slotKind } from "../../../src/team/lineup-slots";
 import type { Game } from "./ops";
@@ -35,6 +36,7 @@ export type RallyJob =
   | Of<"reply", OfGame & { people: Unanswered[]; count: number }>
   | Of<"duty", OfGame & { duty: string }>
   | Of<"watch", OfGame & { player: Watched }>
+  | Of<"brief", OfGame & { cues: Finding[] }>
   | Of<"roll", OfGame & { roll: Roll }>
   | Of<"ready", OfGame & { roll: Roll }>
   | Of<"wrap", OfGame>
@@ -48,6 +50,7 @@ const RANKS: RallyJob["kind"][] = [
   "reply",
   "duty",
   "watch",
+  "brief",
   "roll",
   "ready",
   "wrap",
@@ -156,13 +159,15 @@ export type DayRead = {
   minDressed: number | null | undefined;
   /** Undefined until they are read. */
   duties?: HeldDuty[];
+  /** What Hone+ gives the bench for this game. Undefined until it is read, null without it. */
+  cues?: Finding[] | null;
   roll: Roll;
   /** Answers that still wait to be sent: these people have replied. */
   replied: ReadonlySet<string>;
 };
 
 /** Good to know, and nobody waits for it. */
-const IDLE = new Set<RallyJob["kind"]>(["ready", "watch"]);
+const IDLE = new Set<RallyJob["kind"]>(["ready", "watch", "brief"]);
 
 /** What a Captain has to do now, in the order it comes up. */
 export function rallyJobs(read: DayRead): RallyJob[] {
@@ -186,7 +191,7 @@ export function rallyJobs(read: DayRead): RallyJob[] {
 }
 
 function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
-  const { now, step, minDressed, duties, roll, replied } = read;
+  const { now, step, minDressed, duties, cues, roll, replied } = read;
   const base = <Kind extends RallyJob["kind"]>(kind: Kind, of = game.id) => ({
     kind,
     id: `${kind}:${of}`,
@@ -238,7 +243,9 @@ function gameJobs(read: DayRead, game: DayGame): RallyJob[] {
         duty: open.duty,
       });
     const [player] = game.watch;
-    if (player) jobs.push({ ...base("watch"), until, game, player });
+    if (cues?.length) jobs.push({ ...base("brief"), until, game, cues });
+    else if (player && cues !== undefined)
+      jobs.push({ ...base("watch"), until, game, player });
   }
   if (step === "roll" && roll.total > 0 && roll.missing > 0)
     jobs.push({ ...base("roll"), game, roll });

@@ -83,6 +83,7 @@ const read = (over: Partial<DayRead> = {}): DayRead => ({
   played: [],
   minDressed: 7,
   duties: [],
+  cues: null,
   roll: { here: 0, total: 11, missing: 11 },
   replied: new Set(),
   ...over,
@@ -203,6 +204,23 @@ describe("what a Captain does next", () => {
     expect(
       ids({ duties: [{ ...duty, holder: "sam", pending: true }] }),
     ).toEqual(["ready:g1"]);
+  });
+
+  it("gives the bench its cues in place of the player to watch", () => {
+    const today = game({
+      watch: [{ name: "Rae", games: 10, goals: 9, assists: 4 }],
+    });
+    const cue = {
+      key: "scout4" as const,
+      hits: 3,
+      seen: 5,
+      unclear: 0,
+      games: [],
+    };
+    expect(ids({ today, cues: [cue] })).toEqual(["brief:g1", "ready:g1"]);
+    expect(ids({ today, cues: [] })).toEqual(["watch:g1", "ready:g1"]);
+    // While they are read neither shows, so none takes the place of the other.
+    expect(ids({ today, cues: undefined })).toEqual(["ready:g1"]);
   });
 
   it("is ready when everybody is marked", () => {
