@@ -233,7 +233,10 @@ export async function run(h, size) {
       s.games = [game("g2", { startsAt: now + 2 * 86400 })];
     });
     await t.page.goto(url());
-    await t.page.getByRole("heading", { name: "Games" }).waitFor();
+    await t.page
+      .getByRole("main")
+      .getByRole("heading", { name: "Games" })
+      .waitFor();
     assert.equal(
       await t.page.getByRole("menuitem", { name: "Sync now" }).count(),
       0,
