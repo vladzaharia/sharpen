@@ -58,6 +58,7 @@ import { StrideNotices, useNoticeCount } from "./notices-sheet";
 import { crestsOf, gamesAhead, strideBar, stridePlaces } from "./places";
 import styles from "./player.css?url";
 import { PlayerAccount, usePreferredTeam } from "./quick-settings";
+import { figureOf, inGoal, lineOf } from "./season-log";
 import { opponentTeam, relativeDay } from "./shared";
 
 // The header and the player’s spot belong to the same registration. A row
@@ -229,6 +230,9 @@ export function StrideFrame() {
   const sharpening = moduleOn(scope, "sharpening");
   const ice = moduleOn(scope, "stick-puck");
   const registered = !!header?.personId;
+  const line = me ? lineOf(me.stats) : null;
+  const figure = me && line && figureOf(line, inGoal(me.kind, line));
+  const season = figure ? `${figure.number} ${figure.of}` : undefined;
   const rostered = registered && header.teams.length > 0;
   const messages = registered && (!me || !!me.prefs);
   const trainingTeam = training?.id;
@@ -243,6 +247,7 @@ export function StrideFrame() {
           sharpening,
           ice,
           number,
+          season,
           registered,
           rostered,
           messages,
@@ -262,6 +267,7 @@ export function StrideFrame() {
       sharpening,
       ice,
       number,
+      season,
       registered,
       rostered,
       messages,

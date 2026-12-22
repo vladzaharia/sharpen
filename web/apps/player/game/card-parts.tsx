@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { CrestTeam } from "../../../../packages/ui/src";
+import { ICE as RINK } from "../../../../packages/ui/src/ice";
 import { paintColors } from "../../../../packages/ui/src/paint";
 import {
   contrast,
@@ -21,6 +22,14 @@ export const ICE = "#f3f7f8";
 export const INK = "#04182e";
 /** Our lead on the ice. */
 export const LEAD = "#7fd6f7";
+/** The colours of the ice the goals are drawn on, the same in every theme. */
+export const iceColors = {
+  "--ice-face": ICE,
+  "--ice-ink": RINK.ink,
+  "--ice-lead": LEAD,
+  "--rink-blue": RINK.blue,
+  "--rink-red": RINK.red,
+};
 const STEEL = "#2b323a";
 
 const TYPES = {

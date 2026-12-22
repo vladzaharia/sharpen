@@ -1,155 +1,447 @@
-import { ChevronRight } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { ChevronDown, Share2, SquarePen, TriangleAlert } from "lucide-react";
+import { type CSSProperties, useRef, useState } from "react";
+import { Button, Failure, Sweater } from "../../../packages/ui/src";
+import { buttonClass } from "../../../packages/ui/src/buttons";
+import { paintColors, paintProps } from "../../../packages/ui/src/paint";
+import { Poster } from "../../../packages/ui/src/poster";
+import { MY_PROFILE } from "../../../src/copy";
 import { DEFAULT_TIMEZONE } from "../../../src/zones";
-import { Crest } from "../../brand";
-import { GameFigures, skaterLine } from "../../brand/game-figures";
-import type { PlayerMe, PlayerProfile, PlayerTeam, StatsLine } from "./api";
-import { GameDetailsLink, gamePlaceLink } from "./game-link";
-import { dateShort, plural } from "./shared";
+import { ApiError } from "../../client";
+import { playerPaths } from "../../routes";
+import { meQuery, type PlayerMe, type Read } from "./api";
+import { usePlayerIdentity } from "./app";
+import { dayWord } from "./next/words";
+import { ALL_TEAMS } from "./quick-settings";
+import { RegisterDialog } from "./register-sheet";
+import { SeasonBack } from "./season-back";
+import { Beside } from "./season-beside";
+import {
+  Art,
+  Foot,
+  Scrub,
+  ScrubWaits,
+  Sums,
+  TurnButton,
+  useTurn,
+} from "./season-card";
+import { SeasonFrame } from "./season-frame";
+import { bestAt, figureOf } from "./season-log";
+import { type Look, lookOf } from "./season-look";
+import { type MySeason, useMySeason, useSeasonPlace } from "./season-read";
+import { ShareSeason } from "./season-share";
+import { PickTask, RecordTask } from "./season-tasks";
+import { TeamRail, useMates } from "./season-team";
+import { playerSearch, plural, useNow } from "./shared";
+import { SuspendedStrip, useSuspension } from "./suspension";
 
-type Person = PlayerMe | PlayerProfile;
+const refused = (error: unknown) =>
+  error instanceof ApiError && [401, 403, 404].includes(error.status);
 
-const total = (lines: StatsLine[]): StatsLine => {
-  const sum = (pick: (line: StatsLine) => number) =>
-    lines.reduce((all, line) => all + pick(line), 0);
-  const saves = sum((line) => line.saves);
-  const shotsAgainst = sum((line) => line.shotsAgainst);
-  return {
-    games: sum((line) => line.games),
-    goals: sum((line) => line.goals),
-    assists: sum((line) => line.assists),
-    points: sum((line) => line.points),
-    goalieGames: sum((line) => line.goalieGames),
-    saves,
-    shotsAgainst,
-    goalsAgainst: sum((line) => line.goalsAgainst),
-    savePct:
-      lines.length === 1
-        ? (lines[0]?.savePct ?? null)
-        : shotsAgainst
-          ? (saves / shotsAgainst).toFixed(3).replace(/^0/, "")
-          : null,
-    shutouts: sum((line) => line.shutouts),
-  };
-};
-
-export const played = (line: StatsLine) =>
-  line.games > 0 || line.goalieGames > 0;
-const inGoal = (person: Person, line: StatsLine) =>
-  person.kind === "goalie" ||
-  (person.kind === null &&
-    line.goalieGames > 0 &&
-    line.goalieGames >= line.games);
-
-export const compact = (person: Person, line: StatsLine) =>
-  inGoal(person, line)
-    ? `${line.goalieGames} in goal · ${line.savePct ?? "–"} · ${plural(line.shutouts, "shutout")}`
-    : `${plural(line.games, "game")} · ${plural(line.goals, "goal")} · ${plural(line.assists, "assist")} · ${plural(line.points, "point")}`;
-
-export function statsFor(person: Person, team?: PlayerTeam) {
-  if (!person.personId) return null;
-  const lines = person.stats
-    .filter((entry) => !team || entry.teamId === team.id)
-    .map((entry) => entry.line)
-    .filter(played);
-  return lines.length ? total(lines) : null;
-}
-
-export function Stats({ person, line }: { person: Person; line: StatsLine }) {
+export function SeasonPage() {
+  const { guild, view } = useSeasonPlace();
+  const me = useQuery(meQuery(guild));
+  const known = usePlayerIdentity().data;
+  if (me.data)
+    return (
+      <Ready
+        key={me.data.personId}
+        person={me.data}
+        failed={me.isError ? () => void me.refetch() : undefined}
+      />
+    );
+  const look = lookOf(known?.teams[0], true);
   return (
-    <GameFigures
-      items={
-        inGoal(person, line)
-          ? [
-              {
-                label:
-                  line.goalieGames === 1 ? "Game in goal" : "Games in goal",
-                value: line.goalieGames,
-              },
-              { label: "Save %", value: line.savePct ?? "–" },
-              {
-                label: line.shutouts === 1 ? "Shutout" : "Shutouts",
-                value: line.shutouts,
-              },
-            ]
-          : [
-              { label: line.games === 1 ? "Game" : "Games", value: line.games },
-              ...skaterLine(line.goals, line.assists, line.points),
-            ]
-      }
-    />
+    <SeasonFrame
+      of="me"
+      title={MY_PROFILE}
+      view={view === "team" ? "team" : "me"}
+      paint={look.hero}
+      waits={!(me.isError && refused(me.error))}
+    >
+      {me.isError && refused(me.error) ? (
+        <div className="stride-season__none">
+          <Failure error={me.error} retry={() => void me.refetch()} />
+        </div>
+      ) : (
+        <>
+          {me.isError && <FailedStrip retry={() => void me.refetch()} />}
+          <WaitingCard look={look} busy={!me.isError} />
+        </>
+      )}
+    </SeasonFrame>
   );
 }
 
-export function LastGames({
-  games,
-  clubs,
-  zone = DEFAULT_TIMEZONE,
-  origin,
-}: {
-  games: Person["lastGames"];
-  clubs: PlayerTeam[];
-  zone?: string;
-  origin: "profile" | "home";
-}) {
-  if (!games.length) return null;
-  const title = origin === "home" ? "Recent games" : "Last games";
+function FailedStrip({ retry }: { retry: () => void }) {
   return (
-    <section
-      className={
-        origin === "home" ? "profile-panel" : "profile-games profile-panel"
-      }
+    <div className="stride-season__trouble" role="alert">
+      <TriangleAlert aria-hidden />
+      <span>Couldn’t load your season.</span>
+      <button type="button" onClick={retry}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+/** The same card without its numbers. */
+function WaitingCard({ look, busy }: { look: Look; busy: boolean }) {
+  return (
+    <div className="stride-season__card" aria-busy={busy}>
+      <div className="stride-season__card-side" data-side>
+        {busy && <span className="sr-only">Loading</span>}
+        <Art person={{ name: "", numeral: "" }} colors={look.dark} />
+        <Foot look={look}>
+          <ScrubWaits sums />
+          <div className="stride-season__card-do">
+            <ShareButton disabled />
+            <TurnButton turn={() => {}} disabled />
+          </div>
+        </Foot>
+      </div>
+    </div>
+  );
+}
+
+const ShareButton = (props: { disabled?: boolean; onClick?: () => void }) => (
+  <Button variant="primary" size="big" wide {...props}>
+    <Share2 aria-hidden /> Share my card
+  </Button>
+);
+
+type Task = "edit" | "pick" | "record" | "share";
+
+function Ready({
+  person,
+  failed,
+}: {
+  person: Read<PlayerMe>;
+  failed?: () => void;
+}) {
+  const place = useSeasonPlace();
+  const season = useMySeason(person, place);
+  const suspension = useSuspension(person);
+  const [task, setTask] = useState<Task | null>(null);
+  const close = () => setTask(null);
+  const { teams } = person;
+  const team = teams.find(({ id }) => id === season.team) ?? teams[0];
+  const inTeam = place.view === "team" && !!team;
+  const mates = useMates(inTeam ? team.id : undefined);
+  const look = lookOf(team, true);
+  const { line, games } = season;
+  // A person without a league record has no season, only a sweater to fill in.
+  const fresh = !person.registered || !person.personId;
+  const lone = !fresh && !teams.length && !line;
+  const none = fresh || (!line && !season.waiting);
+  const several = teams.length > 1 || season.seasons.length > 1;
+  const best = season.season ? undefined : games[bestAt(games)];
+  const retry = failed ?? (season.error ? season.retry : undefined);
+  const beside = (
+    <Beside
+      person={person}
+      suspension={suspension}
+      best={best}
+      onRecord={() => setTask("record")}
+    />
+  );
+  return (
+    <>
+      <SeasonFrame
+        of="me"
+        title={MY_PROFILE}
+        view={inTeam ? "team" : "me"}
+        paint={none && !inTeam ? "steel" : look.hero}
+        picked={season.team ?? (inTeam ? team.id : undefined)}
+        team={team}
+        teamPicker={
+          teams.length > 1
+            ? {
+                current:
+                  teams.find(({ id }) => id === season.team) ?? ALL_TEAMS,
+                choices: inTeam ? teams : [ALL_TEAMS, ...teams],
+                select: (next) =>
+                  place.go(
+                    {
+                      ...(next !== ALL_TEAMS.id && { team: next }),
+                      ...(inTeam && { view: "team" }),
+                    },
+                    true,
+                  ),
+              }
+            : undefined
+        }
+        beside={inTeam || none ? undefined : beside}
+        under={none && !inTeam ? beside : undefined}
+        line={
+          inTeam ? (
+            <p>{mates.read.data && plural(mates.mates.length, "player")}</p>
+          ) : fresh || lone ? undefined : (
+            <>
+              {several ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setTask("pick")}
+                >
+                  {season.name ?? "Season"}
+                  <ChevronDown data-chevron aria-hidden />
+                </button>
+              ) : (
+                <p>{season.name}</p>
+              )}
+              {!season.season && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setTask("edit")}
+                >
+                  <SquarePen aria-hidden /> Edit
+                </button>
+              )}
+            </>
+          )
+        }
+      >
+        {inTeam ? (
+          <TeamRail team={team} mates={mates} />
+        ) : (
+          <>
+            {retry ? (
+              <FailedStrip retry={retry} />
+            ) : (
+              <SuspendedStrip mine={suspension} />
+            )}
+            {none ? (
+              <None
+                person={person}
+                look={look}
+                season={season}
+                lone={lone}
+                fresh={fresh}
+                onEdit={() => setTask("edit")}
+              />
+            ) : line ? (
+              <MyCard
+                key={`${season.team}/${season.season}`}
+                person={person}
+                look={look}
+                season={season}
+                line={line}
+                numeral={
+                  teams.find(({ id }) => id === season.team)?.numeral ||
+                  person.numeral
+                }
+                onShare={() => setTask("share")}
+              />
+            ) : (
+              <WaitingCard look={look} busy={!retry} />
+            )}
+          </>
+        )}
+      </SeasonFrame>
+      {suspension.dialog}
+      {task === "edit" && <RegisterDialog me={person} onClose={close} />}
+      {task === "record" && (
+        <RecordTask person={person} suspension={suspension} onClose={close} />
+      )}
+      {task === "pick" && (
+        <PickTask
+          teams={teams}
+          team={season.team}
+          seasons={season.seasons}
+          season={season.season}
+          onClose={close}
+          onPick={(picked) => place.go(picked, true)}
+        />
+      )}
+      {task === "share" && line && person.personId && (
+        <ShareSeason
+          season={season.name}
+          person={{ ...person, personId: person.personId }}
+          team={team}
+          line={line}
+          games={games}
+          goalie={season.goalie}
+          onClose={close}
+        />
+      )}
+    </>
+  );
+}
+
+function MyCard({
+  person,
+  look,
+  season: { games, goalie, waiting },
+  line,
+  numeral,
+  onShare,
+}: {
+  person: PlayerMe;
+  look: Look;
+  season: MySeason;
+  line: NonNullable<MySeason["line"]>;
+  numeral: string;
+  onShare: () => void;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const { back, turning, turn } = useTurn(card);
+  const flip = <TurnButton turn={() => void turn()} disabled={!games.length} />;
+  const share = <ShareButton onClick={onShare} disabled={!person.personId} />;
+  const { style, ...snow } = paintProps("snow");
+  const best =
+    typeof look.hero === "string"
+      ? null
+      : paintColors(look.hero.team, look.hero.second);
+  return (
+    <div
+      ref={card}
+      className="stride-season__card"
+      data-turning={turning || undefined}
     >
-      <h2>{title}</h2>
-      <ol className="profile-list" aria-label={title}>
-        {games.map((game) => {
-          const club =
-            clubs.length > 1
-              ? clubs.find((team) => team.id === game.teamId)
-              : null;
-          return (
-            <li key={game.gameId}>
-              <GameDetailsLink
-                className="profile-last"
-                origin={origin}
-                gameId={game.gameId}
-              >
-                <Crest
-                  team={{
-                    name: game.opponent,
-                    logoUrl: game.opponentLogo,
-                    colour: game.opponentColor,
-                  }}
-                  size={32}
-                  decorative
-                />
-                <span className="profile-last__vs">
-                  <b>{game.opponent}</b>
-                  <span>
-                    {club && `${club.name} · `}
-                    <time
-                      dateTime={new Date(game.startsAt * 1000).toISOString()}
-                    >
-                      {dateShort(game.startsAt, zone)}
-                    </time>
-                  </span>
-                </span>
-                <span className="profile-last__score">
-                  {game.score && <b>{game.score}</b>}
-                  <span>
-                    {game.goalie
-                      ? plural(game.saves, "save")
-                      : game.points
-                        ? plural(game.points, "point")
-                        : "No points"}
-                  </span>
-                </span>
-                <ChevronRight aria-hidden size={18} />
-              </GameDetailsLink>
-              {gamePlaceLink({ id: game.gameId, rink: game.rink }, origin)}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+      <div className="stride-season__card-side" data-side hidden={back}>
+        <Art
+          figure={figureOf(line, goalie)}
+          person={{ name: person.name ?? "", numeral }}
+          colors={look.dark}
+        />
+        <Foot look={look}>
+          <Sums line={line} goalie={goalie} />
+          {games.length ? (
+            <Scrub
+              key={games.length}
+              games={games}
+              goalie={goalie}
+              origin="profile"
+            />
+          ) : (
+            <ScrubWaits busy={waiting} />
+          )}
+          <div className="stride-season__card-do">
+            {share}
+            {flip}
+          </div>
+        </Foot>
+      </div>
+      <div
+        className="stride-season__card-side"
+        data-side
+        data-back
+        hidden={!back}
+        {...snow}
+        style={
+          {
+            ...style,
+            ...(best && { "--best": best.paint, "--best-ink": best.ink }),
+          } as CSSProperties
+        }
+      >
+        {back && <SeasonBack games={games} line={line} goalie={goalie} />}
+        <div className="stride-season__card-do">
+          {share}
+          {flip}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** No numbers yet: the sweater, what holds, and the one thing to do about it. */
+function None({
+  person,
+  look,
+  season,
+  lone,
+  fresh,
+  onEdit,
+}: {
+  person: Read<PlayerMe>;
+  look: Look;
+  season: MySeason;
+  lone: boolean;
+  fresh: boolean;
+  onEdit: () => void;
+}) {
+  const { guild, go } = useSeasonPlace();
+  const now = useNow(person.serverClock);
+  const search = playerSearch(guild);
+  const next = person.nextGame;
+  const calendar = (words: string, primary = true) => (
+    <Link
+      to={playerPaths.schedule}
+      search={search}
+      className={buttonClass({
+        variant: primary ? "primary" : "secondary",
+        size: "big",
+        wide: true,
+      })}
+    >
+      {words}
+    </Link>
+  );
+  if (fresh && !person.registered)
+    return (
+      <div className="stride-season__none" data-new>
+        <Sweater number="" colors={look.dark} />
+        <Poster as="h2" lines={["Pick your", "number"]} />
+        <div className="stride-season__stand">
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            data-tour="player-register"
+            onClick={onEdit}
+          >
+            Register
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="stride-season__none" data-lone={lone || undefined}>
+      <Sweater
+        number={person.numeral || person.registration.number || ""}
+        name={(person.name ?? person.registration.name)?.split(" ")[0]}
+        colors={lone ? look.light : look.dark}
+      />
+      <Poster
+        as="h2"
+        lines={["No games", season.season ? "that season" : "yet"]}
+      />
+      <div className="stride-season__stand">
+        {season.season ? (
+          <Button
+            variant="primary"
+            size="big"
+            wide
+            onClick={() => go(season.team ? { team: season.team } : {})}
+          >
+            {season.seasons[0]?.name}
+          </Button>
+        ) : lone || fresh ? (
+          <>
+            {calendar("Find ice")}
+            <Button size="big" wide onClick={onEdit}>
+              Edit profile
+            </Button>
+          </>
+        ) : (
+          <>
+            {calendar(
+              next
+                ? `Next, ${dayWord(next.startsAt, now, next.timeZone ?? DEFAULT_TIMEZONE)}`
+                : "Calendar",
+            )}
+            {season.team && (
+              <Button size="big" wide onClick={() => go({})}>
+                {ALL_TEAMS.name}
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

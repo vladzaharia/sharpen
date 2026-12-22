@@ -21,9 +21,10 @@ import { usePageDetail } from "../../../use-page-search";
 import { Card, picturesOf } from "./card";
 import type { Pictures } from "./card-parts";
 import { countOf, type Facts, pagesOf } from "./cards";
-import { useFacts, usePictures } from "./facts";
+import { useFacts } from "./facts";
 import styles from "./story.css?url";
 import { beatOf, enter, fly, hop, MVP_AT, rise, wonAt } from "./story-motion";
+import { usePictures } from "./use-pictures";
 
 /** How long the steps take to play the night. */
 const NIGHT = 2600;
