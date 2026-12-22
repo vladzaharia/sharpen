@@ -58,7 +58,8 @@
   }
   .segmented > .button[aria-pressed="true"],
   /* A main button keeps its accent on hover, which this ink cannot be read on. */
-  .segmented > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
+  .segmented
+  > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
     background: var(--segment-active);
     color: var(--ink);
   }
@@ -872,15 +873,6 @@
     background: var(--swatch);
     border: 1px solid var(--swatch-edge);
     border-radius: 50%;
-  }
-  .theme-form input[type="radio"] {
-    inline-size: max(20px, 1.1rem);
-    block-size: max(20px, 1.1rem);
-    border-radius: 50%;
-  }
-  .theme-form input[type="radio"]:checked:not(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
   }
   button.theme-option {
     padding-inline: 4px;
