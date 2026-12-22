@@ -294,5 +294,5 @@ export function trainingTeam(
     const team = own.find((team) => team.id === id);
     if (team) return team;
   }
-  return own.length === 1 ? own[0] : undefined;
+  return own[0];
 }

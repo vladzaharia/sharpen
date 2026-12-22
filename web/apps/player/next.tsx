@@ -55,7 +55,12 @@ const PersonalHome = lazy(async () => ({
 }));
 
 function Loaded({ data }: { data: Read<PlayerHome> }) {
-  const { data: me, preferredTeamId } = usePlayerIdentity();
+  const { data: me, preferredTeamId, failed, retry } = usePlayerIdentity();
+  const unread = failed && (
+    <div className="stride-next__unread" data-head="ground">
+      <Failure error={failed} retry={retry} />
+    </div>
+  );
   const state = useHomeState(data, me);
   const { hero, stream } = state.data;
   const ask = stream.find((item) => item.kind === "ask");
@@ -78,16 +83,22 @@ function Loaded({ data }: { data: Read<PlayerHome> }) {
   )
     return (
       <PlayerPage title="Next" kind="bare" className="app-content">
+        {unread}
         <NoGames teams={data.teams} />
       </PlayerPage>
     );
+  const next = stream
+    .flatMap((item) => ("game" in item ? [item.game] : []))
+    .sort((a, b) => a.startsAt - b.startsAt);
   const team = trainingTeam(me, data.teams, [
     preferredTeamId,
     hero?.game.teamId,
+    ...next.map(({ teamId }) => teamId),
   ]);
   const goalie = me?.kind === "goalie";
   return (
     <HomeProvider value={state}>
+      {unread}
       {team && me?.personId && levelOf(team) === "plus" ? (
         <NextPlus team={team.id} person={me.personId} goalie={goalie} />
       ) : (

@@ -63,7 +63,10 @@ const PlayerIdentity = createContext<{
   data: Read<PlayerMe> | undefined;
   isLoading: boolean;
   preferredTeamId?: string;
-}>({ data: undefined, isLoading: false });
+  /** Why the person could not be read, and reading them again. */
+  failed?: Error;
+  retry(): void;
+}>({ data: undefined, isLoading: false, retry: () => undefined });
 export const usePlayerIdentity = () => useContext(PlayerIdentity);
 
 function registrationPlan(me?: PlayerMe) {
@@ -265,8 +268,17 @@ export function StrideFrame() {
       data: me,
       isLoading: identity.isLoading,
       preferredTeamId: preferred?.id,
+      failed: teamOn ? (identity.error ?? undefined) : undefined,
+      retry: () => void identity.refetch(),
     }),
-    [me, identity.isLoading, preferred?.id],
+    [
+      me,
+      identity.isLoading,
+      preferred?.id,
+      teamOn,
+      identity.error,
+      identity.refetch,
+    ],
   );
   return (
     <AppFrame

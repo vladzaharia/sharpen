@@ -185,6 +185,12 @@
     }
   }
 
+  /* A page that puts something on the bare ground under the header says so. */
+  .shell-header:where(:root:has([data-head="ground"]) *) .shell-header__side {
+    --ink: var(--snow);
+    --block: var(--ground);
+    --focus: var(--accent);
+  }
   /* Its right end over the third pane, over the ice in it, or over a page that scrolls under it. */
   .shell-header:is([data-view="ground"], [data-view="corner"])
     .shell-header__side--right {
