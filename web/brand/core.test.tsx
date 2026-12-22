@@ -11,7 +11,7 @@ describe("jersey disc", () => {
     expect(html).toContain('aria-label="Jersey 7, you, late"');
     expect(html).toContain("jersey-disc--me");
     expect(html).toContain("jersey-disc--late");
-    expect(html).toContain("jersey-disc__glyph");
+    expect(html).toContain("<circle");
   });
   it("names a roll-call state without 'me'", () => {
     expect(
@@ -24,7 +24,7 @@ describe("jersey disc", () => {
     );
     expect(html).toContain('aria-label="Open spot"');
     expect(html).toContain("jersey-disc--gap");
-    expect(html).not.toContain("jersey-disc__glyph");
+    expect(html).not.toContain("<circle");
   });
 });
 

@@ -1,0 +1,211 @@
+@layer parts {
+  .ui-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+    gap: 6px 4px;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    --plate: 2.625rem;
+    --tick: 20px;
+  }
+  .ui-board__line {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 4px;
+  }
+  .ui-board__line + .ui-board__line {
+    margin-block-start: 10px;
+  }
+  .ui-board__title {
+    font: 800 var(--t-lead, 1.25rem) / 1.1 var(--heading);
+    font-stretch: 82%;
+  }
+  .ui-board__places {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+    gap: 6px 4px;
+  }
+  .ui-board__slot {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    min-inline-size: 44px;
+    min-block-size: 72px;
+    margin: 0;
+    padding: 7px 0 4px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: inherit;
+    font: 650 var(--t-small, 0.8125rem) / 1.1 var(--body);
+    text-align: center;
+    cursor: pointer;
+    transition: scale 120ms var(--ease);
+  }
+  .ui-board__slot:active {
+    scale: 0.94;
+  }
+  .ui-board__slot:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -1px;
+  }
+  .ui-board__slot[data-grab] {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .ui-board__plate {
+    position: relative;
+    display: block;
+    line-height: 0;
+    transition: scale 160ms var(--ease);
+  }
+  .ui-board__name {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .ui-board__tick {
+    position: absolute;
+    inset-inline-end: -10px;
+    inset-block-end: -7px;
+    display: grid;
+    place-items: center;
+    inline-size: var(--tick);
+    block-size: var(--tick);
+    border-radius: 50%;
+    background: var(--success);
+    color: var(--ground);
+  }
+  .ui-board__tick svg {
+    inline-size: 65%;
+    block-size: 65%;
+    stroke-width: 4;
+  }
+
+  .ui-board__hand {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    inline-size: max-content;
+    block-size: max-content;
+    overflow: visible;
+    background: none;
+    color: inherit;
+    line-height: 0;
+    pointer-events: none;
+  }
+  /* The board as the poster itself. */
+  .ui-board[data-size="big"] {
+    --plate: 3.375rem;
+    gap: 8px 4px;
+  }
+  .ui-board[data-size="big"],
+  .ui-board[data-size="big"] .ui-board__places {
+    grid-template-columns: repeat(auto-fill, minmax(max(4.5rem, 20%), 1fr));
+  }
+  .ui-board[data-size="big"] .ui-board__slot {
+    min-block-size: 82px;
+  }
+  @media (min-width: 48em) {
+    .ui-board[data-size="big"] {
+      --plate: 5.25rem;
+      --tick: 28px;
+      gap: 22px 8px;
+    }
+    .ui-board[data-size="big"] .ui-board__slot {
+      min-block-size: 122px;
+      font-size: var(--t-body, 1rem);
+    }
+  }
+  @media (min-width: 68.75em) {
+    .ui-board[data-size="big"] {
+      --plate: 3.75rem;
+      --tick: 20px;
+      gap: 4px 8px;
+    }
+    .ui-board[data-size="big"] .ui-board__slot {
+      min-block-size: 92px;
+    }
+  }
+
+  @media (hover: hover) {
+    .ui-board__slot:hover .ui-board__plate {
+      scale: 1.05;
+    }
+  }
+  /* Somebody is in the hand. */
+  .ui-board__slot[data-held] > :not([popover]) {
+    opacity: 0.3;
+  }
+  .ui-board__slot[data-held] {
+    outline: 2px dashed currentColor;
+    outline-offset: -2px;
+  }
+  .ui-board__slot[aria-disabled] {
+    cursor: not-allowed;
+  }
+  .ui-board__slot[aria-disabled] > * {
+    opacity: 0.55;
+  }
+  .ui-board__slot[data-aim="open"] {
+    outline: 3px solid var(--focus);
+    outline-offset: -1px;
+  }
+  .ui-board__slot[data-aim="open"] .ui-board__plate {
+    scale: 1.12;
+  }
+  .ui-board__slot[data-aim="refused"] {
+    outline: 3px dashed var(--danger);
+    outline-offset: -1px;
+  }
+  .ui-board__why {
+    position: absolute;
+    z-index: 2;
+    margin: 0;
+    max-inline-size: min(16rem, 100%);
+    padding: 7px 10px;
+    border-radius: var(--radius);
+    background: var(--snow);
+    color: var(--ground);
+    font: 650 var(--t-small, 0.8125rem) / 1.25 var(--body);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-board__slot,
+    .ui-board__plate {
+      transition: none;
+    }
+  }
+  @media (forced-colors: active) {
+    .ui-board__slot[aria-disabled] {
+      color: GrayText;
+    }
+    .ui-board__tick {
+      forced-color-adjust: none;
+      background: CanvasText;
+      color: Canvas;
+    }
+    .ui-board__slot[data-aim="open"],
+    .ui-board__slot:focus-visible {
+      outline-color: Highlight;
+    }
+    .ui-board__why {
+      border: 1px solid;
+    }
+  }
+}

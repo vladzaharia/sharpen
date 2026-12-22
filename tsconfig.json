@@ -20,6 +20,8 @@
   "include": ["src", "test", "scripts", "*.ts", ".cloudflare/types/index.d.ts"],
   "exclude": [
     "test/brand-kit.test.tsx",
+    "test/hockey-parts.test.tsx",
+    "test/parts-hockey.test.tsx",
     "test/promotion-artwork.test.tsx",
     "test/promotion-steps.test.ts",
     "test/promotion-messages.test.tsx",
