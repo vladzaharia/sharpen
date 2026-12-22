@@ -685,8 +685,9 @@ export default async function ({ browser, origin, output }) {
     if (width === 820) {
       // Somebody who travels reads the sub offer at their own clock too.
       await main.getByRole("button", { name: /^Can you sub\?/ }).click();
-      const offer = main.getByRole("region", { name: /^Can you sub\?/ });
-      await offer.getByText(/Answer by .*(UTC|GMT)/).waitFor();
+      // Open, the offer is named after its game.
+      const offer = main.getByRole("region", { name: /vs Wolves/ });
+      await offer.getByText(/Your turn until .*(UTC|GMT)/).waitFor();
       await offer.getByText(/ at the rink$/).waitFor();
       await settle(page);
       await page.screenshot({ path: `${output}/player-away-${width}.png` });
