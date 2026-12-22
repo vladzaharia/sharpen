@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, IceSkate, Package, Users } from "lucide-react";
+import type { ReactElement } from "react";
 import {
   Crest,
   Failure,
@@ -19,10 +20,12 @@ import { lateMinutesWords } from "../../../../src/copy";
 import { moduleOn } from "../../../../src/core/module-registry";
 import type { WhosIn } from "../../../../src/team/whos-in";
 import { rinkPositionForSlot } from "../../../brand";
+import type { Search } from "../../../router";
 import { playerPaths } from "../../../routes";
 import { useLayer } from "../../../shell/layers";
 import { Touches } from "../../../shell/side";
 import { useWorkspace } from "../../../workspace";
+import { calendarDay } from "../../calendar/dates";
 import { PlayerCoach } from "../../hone/entry";
 import { AfterEvent } from "../after";
 import {
@@ -369,6 +372,16 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
   const { data } = useHome();
   const { guild } = useWorkspace();
   if (!rows.length) return null;
+  /** The calendar on that day, with this plan's sheet open. */
+  const onCalendar = (startsAt: number, zone: string, open: Search) => (
+    <Link
+      to={playerPaths.schedule}
+      search={clubSearch(guild, {
+        ...open,
+        day: calendarDay(startsAt, zone),
+      })}
+    />
+  );
   return (
     <Group
       name="Coming up"
@@ -384,13 +397,17 @@ export function ComingUp({ rows }: { rows: Ahead[] }) {
     >
       <RowList label="Coming up" cells={TIMED}>
         {rows.slice(0, 5).map((row) => (
-          <ListRow key={row.id} {...aheadRow(row, data.timeZone)} />
+          <ListRow key={row.id} {...aheadRow(row, data.timeZone, onCalendar)} />
         ))}
       </RowList>
     </Group>
   );
 }
-function aheadRow(row: Ahead, timeZone: string) {
+function aheadRow(
+  row: Ahead,
+  timeZone: string,
+  onCalendar: (startsAt: number, zone: string, open: Search) => ReactElement,
+) {
   if (row.kind === "game") {
     const { game } = row;
     const answer = game.mine && ANSWER_WORDS[game.mine.status];
@@ -415,6 +432,7 @@ function aheadRow(row: Ahead, timeZone: string) {
       name: session.kindName,
       meta: [dateShort(row.startsAt, timeZone), session.rinkName].join(", "),
       fact: clock(row.startsAt, timeZone),
+      open: onCalendar(row.startsAt, timeZone, { iceTime: session.key }),
     };
   }
   const zone = row.event.timeZone ?? timeZone;
@@ -430,6 +448,7 @@ function aheadRow(row: Ahead, timeZone: string) {
       .filter(Boolean)
       .join(", "),
     fact: clock(row.startsAt, zone),
+    open: onCalendar(row.startsAt, zone, { replyEvent: row.event.id }),
   };
 }
 
