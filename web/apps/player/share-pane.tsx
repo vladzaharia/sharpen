@@ -11,6 +11,7 @@ import {
   Actions,
   Button,
   Segmented,
+  Switch,
   toast,
 } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
@@ -21,9 +22,9 @@ import { Styles } from "../../shell/styles";
 import { Card, picturesOf } from "./game/card";
 import type { Shape } from "./game/card-frame";
 import type { CardKind, Facts } from "./game/cards";
-import { usePictures } from "./game/facts";
 import { pictureOf } from "./game/picture";
 import styles from "./game/share.css?url";
+import { usePictures } from "./game/use-pictures";
 
 const SHAPES = [
   { value: "story", label: "Story" },
@@ -56,12 +57,13 @@ export function SharePane({
   const pictures = usePictures(picturesOf(facts));
   const [chosen, setChosen] = useState<CardKind>(list[0]?.kind ?? "season");
   const [shape, setShape] = useState<Shape>("story");
+  const [names, setNames] = useState(true);
   const [busy, setBusy] = useState(false);
   const cards = useRef(new Map<CardKind, SVGSVGElement>());
   const made = useRef<{ key: string; file: Promise<File> }>(undefined);
   const native = !!nativeClient(navigator.userAgent);
   const file = () => {
-    const key = [chosen, shape, pictures?.size].join();
+    const key = [chosen, shape, names, pictures?.size].join();
     if (made.current?.key === key) return made.current.file;
     const svg = cards.current.get(chosen);
     const making = svg
@@ -85,7 +87,7 @@ export function SharePane({
     if (!pictures) return;
     const soon = setTimeout(() => void latest.current().catch(() => {}), 250);
     return () => clearTimeout(soon);
-  }, [pictures, chosen, shape]);
+  }, [pictures, chosen, shape, names]);
 
   const act = async (failed: string, then: () => Promise<void>) => {
     setBusy(true);
@@ -188,7 +190,7 @@ export function SharePane({
               facts={facts}
               pictures={pictures}
               shape={shape}
-              names
+              names={names}
             />
           )
         }
@@ -200,6 +202,13 @@ export function SharePane({
         value={shape}
         onValueChange={(value) => setShape(value as Shape)}
       />
+      {!!facts.scorers.length && (
+        <Switch
+          label="Teammates' names"
+          checked={names}
+          onCheckedChange={setNames}
+        />
+      )}
     </Task>
   );
 }
@@ -271,7 +280,7 @@ function Picker({
           aria-pressed={kind === chosen}
           onClick={() => onChoose(kind)}
         >
-          <span>{children(kind)}</span>
+          <span data-paint="steel">{children(kind)}</span>
           <b>{name}</b>
         </button>
       ))}
