@@ -391,6 +391,9 @@ export function Board({
       setTimeout(() => window.removeEventListener("click", halt, true));
       if (drop && target !== null && put(from, target)) return carried.remove();
       setAim(null);
+      // Nobody is held any more; the place stays faint until they are back.
+      setHeld(null);
+      slot.toggleAttribute("data-returns", true);
       const transform = carried.style.transform;
       carried.style.transform = "";
       move(
@@ -399,7 +402,7 @@ export function Board({
         { from: { transform }, spring: "settle" },
       ).finished.then(() => {
         carried.remove();
-        setHeld(null);
+        slot.removeAttribute("data-returns");
       });
     };
     const onUp = (e: globalThis.PointerEvent) => {
