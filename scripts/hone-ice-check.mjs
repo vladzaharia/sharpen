@@ -223,17 +223,9 @@ export async function checkIce({ page, size, errors }, traffic, { staff }) {
     assert.equal(await row.getAttribute("aria-current"), "true");
     await noPersonal();
     await button("Analyze session").click();
-    await page.getByRole("dialog", { name: "Review analysis" }).waitFor();
-    await dialog.getByText("LiveBarn Pano · 60 min · Up to 12 clips").waitFor();
-    await dialog
-      .getByText(staff ? "15 team credits" : "15 personal credits")
-      .waitFor();
-    await dialog.getByText("Paper Lake Arena · West").waitFor();
-    await dialog.getByText("Drop in", { exact: true }).waitFor();
-    await dialog.getByText(/Everyone on your team can watch/).waitFor();
-    await dialog
-      .getByText(/Only the matched player, captain and alternates/)
-      .waitFor();
+    await page.getByRole("dialog", { name: "Drop in" }).waitFor();
+    await dialog.locator(".hone-cost-sheet__cost", { hasText: "15" }).waitFor();
+    if (!staff) await dialog.getByText("Yours", { exact: true }).waitFor();
     await capture("review");
     await button("Cancel").click();
     await dialog.waitFor({ state: "hidden" });

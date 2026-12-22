@@ -81,73 +81,86 @@ export function creditFixture(url, player) {
     more: allowed && !prior && !extra,
   };
 }
+const texts = async (rows) =>
+  (await rows.allTextContents()).map((text) =>
+    text.replace(/\s+/g, " ").trim(),
+  );
 export async function checkUsage(page, player, path) {
-  const block = page.locator(".extra-usage");
-  await block
-    .getByText(player ? "My credits" : "Team credits", { exact: true })
-    .waitFor();
-  await page
-    .getByRole("heading", { name: "Extra Usage" })
-    .and(page.locator(":focus"))
+  const credits = page.locator(".hone-credits");
+  const balance = credits.getByRole("region", { name: "Balance" });
+  await balance
+    .getByText(player ? "Credits" : "Team credits", { exact: true })
     .waitFor();
   assert.deepEqual(
-    await block.locator("dd").allTextContents(),
-    player ? ["19", "30", "15", "6", "10"] : ["84", "300", "220", "6", "10"],
+    await texts(balance.locator(".hone-credits__key li")),
+    player
+      ? ["9of 30", "6held", "15used", "+10extra"]
+      : ["74of 300", "6held", "220used", "+10extra"],
   );
-  assert.doesNotMatch(await block.textContent(), /\$|USD|OpenAI|Grant credits/);
+  assert.equal(
+    await balance
+      .locator(".hone-credits__big > .ui-roll > .sr-only")
+      .textContent(),
+    player ? "19" : "84",
+  );
+  await balance.getByText("Resets Jan 1").waitFor();
+  const quiet = async (place) =>
+    assert.doesNotMatch(
+      await place.textContent(),
+      /\$|USD|OpenAI|Grant credits/,
+    );
+  await quiet(credits);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: `${path}.png` });
   const dialog = page.getByRole("dialog");
   const close = dialog.getByRole("button", { name: "Close", exact: true });
-  const activity = block.getByRole("button", { name: "Activity" });
-  await activity.click();
-  await dialog
-    .getByText(player ? "Drop in" : "Goalie video", { exact: true })
+  const history = credits.getByRole("button", { name: "History", exact: true });
+  // Beside the page there is room for the month; elsewhere it opens over it.
+  const beside = !(await history.isVisible());
+  if (!beside) await history.click();
+  const place = beside
+    ? credits.getByRole("region", { name: "History" })
+    : dialog;
+  const month = place.locator(".hone-credits__month");
+  await month
+    .getByText(player ? "15 of 30 used" : "220 of 300 used", { exact: true })
     .waitFor();
-  await dialog.getByText("Reserved 6 credits").waitFor();
-  await dialog
-    .getByText(`${player ? 15 : 220} credits used · 6 reserved`)
+  const entries = place.locator(".hone-credits__rows > li");
+  await entries
+    .filter({ hasText: player ? "Drop in" : "Goalie video" })
+    .first()
     .waitFor();
-  assert.doesNotMatch(
-    await dialog.textContent(),
-    /\$|USD|OpenAI|Grant credits/,
-  );
-  await dialog.getByRole("button", { name: "Show more" }).click();
-  await dialog.getByText("Returned 15 credits").waitFor();
-  assert.equal(
-    await dialog.getByRole("button", { name: "Show more" }).count(),
-    0,
-  );
+  await entries.filter({ hasText: "held" }).first().waitFor();
+  await quiet(place);
+  const more = place.getByRole("button", { name: "Show more" });
+  await more.click();
+  await entries.filter({ hasText: "Returned" }).waitFor();
+  assert.equal(await more.count(), 0);
   await page.screenshot({ path: `${path}-activity.png` });
-  await dialog.getByRole("combobox", { name: "Usage month" }).click();
-  await page.getByRole("option", { name: "November 2026" }).click();
-  await dialog.getByText("Granted 10 credits").waitFor();
-  await dialog.getByText("0 credits used · 10 granted").waitFor();
-  await close.click();
-  await dialog.waitFor({ state: "hidden" });
-  await block.getByRole("button", { name: "Credit rates" }).click();
-  await dialog.getByText("Stick and Puck").waitFor();
-  if (!player) {
-    await dialog.getByText("Basic scouting").waitFor();
-    await dialog.getByText("1 credit per 5 min").waitFor();
-  }
-  await page.screenshot({ path: `${path}-rates.png` });
-  await close.click();
-  await dialog.waitFor({ state: "hidden" });
-  if (player) {
-    await block.getByRole("combobox", { name: "Usage team" }).click();
-    await page.getByRole("option", { name: "Purple Team" }).click();
-    await block.getByText(/No Credit ·/).waitFor();
-    assert.deepEqual(await block.locator("dd").allTextContents(), [
-      "0",
-      "0",
-      "0",
-      "0",
-      "0",
-    ]);
-    await activity.click();
-    await dialog.getByText("No credit activity.").waitFor();
+  await place.getByRole("button", { name: "Month before" }).click();
+  await month.getByRole("heading", { name: "November" }).waitFor();
+  await entries.filter({ hasText: "+10" }).waitFor();
+  if (!beside) {
     await close.click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  const all = credits.getByRole("button", { name: "All costs", exact: true });
+  const prices = (await all.count()) ? dialog : credits;
+  if (prices === dialog) await all.click();
+  await prices
+    .locator(".hone-credits__price")
+    .filter({ hasText: "Stick and Puck" })
+    .first()
+    .waitFor();
+  if (!player)
+    await prices
+      .locator(".hone-credits__price")
+      .filter({ hasText: "Goalie video" })
+      .waitFor();
+  await page.screenshot({ path: `${path}-rates.png` });
+  if (prices === dialog) {
+    await close.click();
+    await dialog.waitFor({ state: "hidden" });
   }
   assert.ok(
     await page.evaluate(
