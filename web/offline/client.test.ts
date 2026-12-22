@@ -1157,6 +1157,37 @@ describe("the way out", () => {
     );
   });
 
+  it("a game kept before the teams were listed goes when its team is not listed", async () => {
+    const tab = phone.tab();
+    const stops = [
+      look(tab, profileQuery(ICE)),
+      look(tab, gameQuery(ICE, "g1")),
+    ].map((read) => read.subscribe(() => {}));
+    await tick(1);
+    for (const stop of stops) stop();
+    expect(keys()).toContainEqual([ICE, "player", "game", "g1"]);
+    server.teams = ["purple"];
+    (await open(phone.tab(), ICE, false)).close();
+    expect(keys()).not.toContainEqual([ICE, "player", "game", "g1"]);
+  });
+
+  it("a late profile answer leaves what the next person queued", async () => {
+    const held = later<Response>();
+    server.refusals.set("/api/profile", () => held.promise as never);
+    const stop = look(phone.tab(), profileQuery(ICE)).subscribe(() => {});
+    await tick(1);
+    phone.marker = "marker-of-b";
+    const theirs = { server: ICE, team: "blue", who: LEE };
+    phone.queue.push(theirs);
+    const late = reply(new URL(`https://x/api/profile?guild=${ICE}`));
+    server.refusals.clear();
+    server.person = LEE;
+    held.resolve(Response.json(late));
+    await tick(1);
+    expect(phone.queue).toEqual([theirs]);
+    stop();
+  });
+
   it("a team the person is no longer on takes all that holds its data", async () => {
     const app = await open();
     const other = look(app.tab, gameQuery(ICE, "purple1"));

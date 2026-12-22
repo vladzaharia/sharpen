@@ -403,6 +403,9 @@ export function createOffline(dependencies: Dependencies) {
       }
       if (keep.myTeams && server && held()) {
         const teams = keep.myTeams(data);
+        // With no earlier list, whatever was kept of a team that is not in this one goes.
+        if (!person.teamsListed(server))
+          await clear(() => wipe.outdated({ server, only: teams }));
         for (const team of person.teamsLost(server, teams))
           await clear(() => wipe.outdated({ server, team }));
         person.listed(server, teams);

@@ -111,6 +111,8 @@ export function createPerson({ notes, marker, now }: Dependencies) {
       const held = holder();
       if (held) write(HOLDER, { ...held, filledAt: at } satisfies Holder);
     },
+    /** Whether the server has listed the person's teams here before. */
+    teamsListed: (server: string) => !!holder()?.teams?.[server],
     /** The teams of an earlier answer that this one no longer lists. */
     teamsLost: (server: string, listed: string[]) =>
       (holder()?.teams?.[server] ?? []).filter((id) => !listed.includes(id)),
