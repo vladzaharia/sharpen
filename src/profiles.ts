@@ -117,18 +117,30 @@ export type SkateLabel = {
   created_at: number;
   batch_id: string;
   revoked_at: number | null;
+  /** When the code was claimed in the shared directory. */
+  published_at?: number | null;
 };
 
+// Two full print runs a day is more than a shop needs, and each label costs a row in a directory every server shares.
+export const LABELS_PER_DAY = 1000;
+// Labels are never deleted; this is years of printing for a large club.
+export const LABELS_PER_SERVER = 10_000;
+
+// Controls, direction marks, line breaks, zero-width spaces and stray tag characters. Joiners stay (scripts
+// and emoji need them), and so do the tags that spell a flag.
+const UNSEEN =
+  /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}\u200B\u2060\uFEFF]|(?<!\u{1F3F4}[\u{E0020}-\u{E007E}]*)[\u{E0000}-\u{E007F}]/gu;
+const BLANK = /[\p{Default_Ignorable_Code_Point}\p{C}\p{Z}\s\u2800]/gu;
+/** A name as it is stored: empty when nothing in it can be seen. */
+export function cleanName(value: string) {
+  const name = value.replace(UNSEEN, "").trim();
+  return name.replace(BLANK, "") ? name : "";
+}
+
 const text = (value: unknown, max: number) => {
-  if (
-    typeof value !== "string" ||
-    value.length > max ||
-    Array.from(value).some(
-      (c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127,
-    )
-  )
+  if (typeof value !== "string" || value.length > max)
     throw new InputError("Enter a valid name, team, and jersey number.");
-  return value.trim();
+  return cleanName(value);
 };
 export const validCode = (code: string) =>
   /^[0-9A-HJKMNP-TV-Z]{12}$/.test(code);
@@ -220,6 +232,15 @@ export class Profiles {
       CREATE INDEX IF NOT EXISTS skate_labels_batch ON skate_labels(batch_id);
       CREATE INDEX IF NOT EXISTS events_person ON events(user_id, kind, created_at);
     `);
+    if (
+      !this.sql
+        .exec<{ name: string }>("PRAGMA table_info(skate_labels)")
+        .toArray()
+        .some((column) => column.name === "published_at")
+    )
+      this.sql.exec(
+        "ALTER TABLE skate_labels ADD COLUMN published_at INTEGER",
+      );
   }
 
   initialize() {
@@ -702,6 +723,16 @@ export class Profiles {
       count > 200
     )
       throw new InputError("Create 1–200 labels per batch.");
+    const made = this.sql
+      .exec<{ total: number; today: number }>(
+        "SELECT COUNT(*) AS total, COUNT(CASE WHEN created_at > ? THEN 1 END) AS today FROM skate_labels",
+        Date.now() - 86_400_000,
+      )
+      .one();
+    if (made.total + count > LABELS_PER_SERVER)
+      throw new InputError("This server has reached its label limit.");
+    if (made.today + count > LABELS_PER_DAY)
+      throw new InputError("That is today's label limit. Try again tomorrow.");
     for (let i = 0; i < count; i++) {
       let code = newLabelCode();
       while (
@@ -711,7 +742,7 @@ export class Profiles {
       )
         code = newLabelCode();
       this.sql.exec(
-        "INSERT INTO skate_labels VALUES (?, NULL, 'Skates', ?, ?, ?, NULL)",
+        "INSERT INTO skate_labels (code, label, created_at, id, batch_id) VALUES (?, 'Skates', ?, ?, ?)",
         code,
         Date.now(),
         crypto.randomUUID(),
