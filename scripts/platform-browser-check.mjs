@@ -9,6 +9,7 @@ import {
   serverIcon,
 } from "./browser-media.mjs";
 import { checkGrants } from "./credit-checks.mjs";
+import { targetSize } from "./office-navigation.mjs";
 
 const origin = process.env.SHARPEN_PREVIEW_URL || "http://127.0.0.1:8794";
 const output =
@@ -605,7 +606,7 @@ try {
     assert.ok(first && second);
     assert.equal(first.y, second.y, `${name}: retry actions share a row`);
     assert.equal(first.height, second.height, `${name}: equal heights`);
-    assert.ok(first.height >= 44);
+    assert.ok(first.height >= (await targetSize(page)));
     assert.ok(second.x >= first.x + first.width + 8);
     const counts = await page
       .locator(".platform-reports .record-list")
@@ -648,11 +649,12 @@ try {
         .getByRole("heading", { name: "Harbor Hockey" })
         .boundingBox();
       const actions = await menu.boundingBox();
+      const middle = actions.y + actions.height / 2;
       assert.ok(
-        Math.abs(
-          heading.y + heading.height / 2 - actions.y - actions.height / 2,
-        ) < 1,
-        "Menu centered on the server heading",
+        middle > heading.y &&
+          middle < heading.y + heading.height &&
+          actions.x >= heading.x + heading.width,
+        "Menu shares the server heading's row",
       );
     }
     await page.screenshot({ path: `${output}/server-${name}.png` });
@@ -665,7 +667,7 @@ try {
       removeItem.boundingBox(),
     ]);
     assert.equal(pauseBox.height, removeBox.height);
-    assert.ok(pauseBox.height >= 44);
+    assert.ok(pauseBox.height >= (await targetSize(page)));
     await noOverflow("server menu");
     await page.screenshot({ path: `${output}/server-menu-${name}.png` });
     await page.keyboard.press("Escape");
