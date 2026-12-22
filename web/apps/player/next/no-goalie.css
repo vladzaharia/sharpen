@@ -7,7 +7,7 @@
     margin-block: 4px -6px;
     margin-inline: calc(var(--pad) * -1) calc(var(--pad-r) * -1);
     padding-inline: var(--pad) var(--pad-r);
-    background: #000;
+    background: var(--ground);
     color: var(--snow);
     font-weight: 650;
     transform: skewY(var(--cut));

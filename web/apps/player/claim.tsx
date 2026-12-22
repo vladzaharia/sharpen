@@ -24,8 +24,9 @@ import { useRemembered } from "../../shell/memory";
 import { Styles } from "../../shell/styles";
 import { useWorkspace } from "../../workspace";
 import type { LeagueSuggestion, PlayerMe } from "./api";
+import claimCss from "./claim.css?url";
 import { type Claimed, merged, type Said } from "./claim-state";
-import joinCss from "./join.css?url";
+import claimsCss from "./claims.css?url";
 import { useNeedsSignal } from "./next/signal";
 import { teamPaint } from "./next/words";
 import { useProfileWrite } from "./shared";
@@ -220,7 +221,8 @@ export function Claims({ person }: { person: PlayerMe }) {
   if (!open.length) return null;
   return (
     <>
-      <Styles href={joinCss} />
+      <Styles href={claimsCss} />
+      <Styles href={claimCss} />
       <Group
         className="stride-claims"
         name={CLAIM_PROMPT}

@@ -16,8 +16,8 @@ import { Styles } from "../../shell/styles";
 import { RingImage } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import type { PlayerMe } from "./api";
-import joinCss from "./join.css?url";
 import { useNeedsSignal } from "./next/signal";
+import registerCss from "./register.css?url";
 import { useProfileWrite } from "./shared";
 import { profileTeams } from "./teams";
 
@@ -127,11 +127,11 @@ export function RegisterDialog({
   );
   return (
     <>
-      <Styles href={joinCss} />
+      <Styles href={registerCss} />
       <Task
         title={me.registered ? "Edit profile" : "Register"}
         paint="accent"
-        className="stride-register"
+        className={`stride-register ${stale ? "stride-register--stale" : ""}`}
         onClose={onClose}
         busy={working}
         footer={
