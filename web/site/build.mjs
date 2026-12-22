@@ -14,7 +14,6 @@ import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
 import { buildHome } from "./home/build.mjs";
-import { renderModule } from "./ice/compile.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));

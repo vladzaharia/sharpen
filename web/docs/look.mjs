@@ -68,7 +68,7 @@ export function poster(title, cap) {
             : "";
     return `${at ? " " : ""}${cut}${word.replaceAll("&", "&amp;")}`;
   });
-  const fit = (set) => (99 / Math.max(...set.map(width))).toFixed(2);
+  const fills = (set) => (99 / Math.max(...set.map(width))).toFixed(2);
   // The lines share the height that the title may take of the window.
   const tall = (set) =>
     ((cap ?? (set.length > 2 ? 11.5 : 13)) / (0.8 * set.length)).toFixed(2);
@@ -81,7 +81,7 @@ export function poster(title, cap) {
         : 0.8;
   return {
     html: `<span>${words.join("")}</span>`,
-    style: `--p:${fit(cuts[0])};--w:${fit(cuts[1])};--pc:${tall(cuts[0])}svh;--wc:${tall(cuts[1])}svh;--pl:${lead(cuts[0])};--wl:${lead(cuts[1])}`,
+    style: `--p:${fills(cuts[0])};--w:${fills(cuts[1])};--pc:${tall(cuts[0])}svh;--wc:${tall(cuts[1])}svh;--pl:${lead(cuts[0])};--wl:${lead(cuts[1])}`,
     tail: /[gjpqy,;]/.test(cuts[1].at(-1)),
   };
 }

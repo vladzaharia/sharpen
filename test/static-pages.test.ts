@@ -64,11 +64,11 @@ describe("static and access pages", () => {
         /\bHone\s*(?:\+|plus\b|&plus;|&#(?:43|x2b);)|\bLiveBarn\b/i,
       );
       const entry = html === signIn;
-      const header = entry ? "site-top" : "app-header";
-      const mark = entry ? "auth" : "launcher";
+      const header = entry ? "site-top" : "h-bar";
       expect(html).toContain(`<header class="${header}">`);
-      expect(html).toContain(`href="/"><img src="/app-icons/${mark}/snow.svg"`);
-      if (!entry) {
+      if (entry)
+        expect(html).toContain('href="/"><img src="/app-icons/auth/snow.svg"');
+      else {
         expect(html).toContain('href="/docs"');
         expect(html).toMatch(/<title>[^<]+ · Sharpen<\/title>/);
       }
@@ -78,8 +78,10 @@ describe("static and access pages", () => {
       expect(footer).toContain('href="mailto:support@sharpen.here"');
       expect(footer.toLowerCase()).not.toContain("operated by");
       expect(footer).not.toContain("<p>");
-      expect(footer).not.toContain("site-lockup");
-      expect(html.match(/class="site-lockup(?: display)?"/g)).toHaveLength(1);
+      expect(footer).not.toMatch(/site-lockup|h-logo/);
+      expect(
+        html.match(/class="(?:site-lockup(?: display)?|h-logo)"/g),
+      ).toHaveLength(1);
     }
     expect(terms).toContain(operator);
     expect(privacy).toContain(operator);

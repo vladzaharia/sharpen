@@ -6,7 +6,7 @@ import {
 } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { installUrl } from "../src/channel-permissions";
-import { APP_NAMES, interfaceMarkPath } from "../src/core/app-names";
+import { APP_NAMES } from "../src/core/app-names";
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
@@ -318,7 +318,7 @@ describe("the marketing page at /", () => {
   it("keeps the strict policy on every other route, whatever the request says", async () => {
     const strict =
       "script-src 'self' https://static.cloudflareinsights.com; style-src 'self'";
-    for (const path of ["/signin", "/?guild=1", "/privacy", "/nowhere"]) {
+    for (const path of ["/signin", "/?guild=1", "/nowhere"]) {
       const response = await SELF.fetch(`${origin}${path}`, {
         headers: { "Content-Security-Policy": "default-src *" },
       });
@@ -334,6 +334,20 @@ describe("the marketing page at /", () => {
     const home = await SELF.fetch(`${origin}/`);
     await home.arrayBuffer();
     expect(home.headers.get("Content-Security-Policy")).toContain("sha256-");
+    // These carry their own style and script, and admit those by hash only.
+    for (const path of ["/terms", "/privacy", "/bot", "/emojis"]) {
+      const response = await SELF.fetch(`${origin}${path}`, {
+        headers: { "Content-Security-Policy": "default-src *" },
+      });
+      await response.arrayBuffer();
+      const policy = response.headers.get("Content-Security-Policy") ?? "";
+      expect(policy, path).toMatch(/script-src [^;]*'sha256-/);
+      expect(policy, path).toMatch(/style-src-elem [^;]*'sha256-/);
+      expect(policy, path).not.toMatch(/[*]|unsafe-eval|nonce-/);
+      expect(policy, path).not.toMatch(
+        /(?:script-src|style-src-elem) [^;]*unsafe/,
+      );
+    }
   });
 
   it("replaces a policy a non-marketing response sets itself with the strict default", async () => {

@@ -2215,109 +2215,6 @@
 }
 
 @layer layout {
-  .emoji-page .section-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm) var(--space);
-  }
-  .policy,
-  .emoji-page {
-    max-width: 55rem;
-    margin: 0 auto;
-    padding: 1rem;
-  }
-  .policy :is(ul, pre, .table-scroll) {
-    margin-block: 0.7rem;
-  }
-  .policy ul {
-    padding-inline-start: 1.25rem;
-  }
-  .policy li + li {
-    margin-block-start: 0.35rem;
-  }
-  .policy code {
-    font:
-      var(--text-sm) ui-monospace,
-      monospace;
-    overflow-wrap: anywhere;
-  }
-  .policy pre {
-    padding: 0.75rem;
-    background: var(--raised);
-    border-radius: var(--radius-control);
-    overflow-x: auto;
-  }
-  .policy :is(h1, h2, p),
-  .emoji-page .section-heading {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem;
-  }
-  .emoji-filters label {
-    display: grid;
-    gap: 0.35rem;
-    font-weight: var(--weight-strong);
-  }
-  .emoji-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.25rem), 1fr));
-    margin-block-start: calc(1.5 * var(--space));
-    padding: 0;
-    list-style: none;
-    gap: 1.4rem 1rem;
-  }
-  .emoji-card {
-    display: grid;
-    grid-template-rows: auto 1fr auto;
-    justify-items: center;
-    gap: var(--space-sm);
-    min-inline-size: 0;
-  }
-  .emoji-card img {
-    width: 56px;
-    height: 56px;
-    object-fit: contain;
-  }
-  .emoji-card code {
-    text-align: center;
-    overflow-wrap: anywhere;
-    font-size: var(--text-sm);
-  }
-  .emoji-actions {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-  }
-  .emoji-actions .button {
-    min-block-size: max(44px, var(--control-height));
-    padding-inline: 0.65rem;
-  }
-  /* The emoji page's live region is the shared toast. */
-  #status {
-    position: fixed;
-    z-index: 60;
-    /* Top, so a receipt never covers a sheet's or dialog's actions. */
-    inset-block: max(0.5rem, env(safe-area-inset-top)) auto;
-    inset-inline: 0.5rem;
-    inline-size: min(calc(100% - 2rem), 24rem);
-    margin-inline: auto;
-    padding: 0.7rem 0.9rem;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-inline-start: 3px solid var(--accent);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-  }
-  #status:empty {
-    display: none;
-  }
 }
 @layer features {
   .utility-context .select-trigger {
@@ -2521,20 +2418,6 @@
       border: 1px solid var(--line);
       border-radius: var(--radius-panel);
     }
-  }
-
-  /* Emoji page */
-  #emoji-state {
-    margin-block: 0.7rem;
-  }
-  .emoji-filters {
-    align-items: end;
-  }
-  .emoji-filters label {
-    flex: 1 1 11rem;
-  }
-  #emoji-state:empty {
-    display: none;
   }
 }
 
@@ -2958,50 +2841,6 @@
     padding-inline: max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-left))
       max(clamp(1rem, 4vw, 3rem), env(safe-area-inset-right));
   }
-  .support-page .app-header {
-    flex-wrap: wrap;
-    gap: var(--space-sm);
-  }
-  @container app-header (inline-size < 24rem) {
-    .support-page .site-lockup span {
-      display: none;
-    }
-    .support-page .button {
-      padding-inline: 10px;
-    }
-  }
-  .support-page :is(.policy, .emoji-page) {
-    padding-block: clamp(18px, 3dvw, 40px) var(--space);
-    padding-inline: max(var(--space), env(safe-area-inset-left))
-      max(var(--space), env(safe-area-inset-right));
-  }
-  .policy {
-    max-inline-size: 46rem;
-    line-height: 1.55;
-  }
-  .policy :is(p, li) a {
-    color: var(--accent-ink);
-  }
-  .policy :is(p, li) {
-    max-inline-size: 70ch;
-  }
-  .policy h2 {
-    margin-block-start: 1.75rem;
-    padding-block-start: var(--space);
-    border-block-start: 1px solid var(--line);
-  }
-  .policy > h1 + p:has(time) {
-    color: var(--muted);
-  }
-  @container table (max-width: 36rem) {
-    .policy td {
-      display: block;
-      text-align: start;
-    }
-    .policy td::before {
-      content: none;
-    }
-  }
   .site-top {
     background: var(--background);
     border-block-end: 1px solid var(--line);
@@ -3017,11 +2856,6 @@
     font-size: 1.75rem;
     font-weight: 800;
     line-height: 1;
-  }
-  .support-page .site-lockup {
-    margin-inline-end: auto;
-    min-inline-size: 44px;
-    font-size: var(--text-xl);
   }
   .site-lockup > img {
     inline-size: 2rem;
@@ -3040,9 +2874,6 @@
     border-radius: var(--radius-control);
     overflow-wrap: anywhere;
     text-align: start;
-  }
-  .policy :is(h1, h2, p, li) {
-    overflow-wrap: anywhere;
   }
   /* Sticky footer: the page is a column at least the viewport tall, and the footer takes the leftover room. */
   body:has(> .site-foot) {

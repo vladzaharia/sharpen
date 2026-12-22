@@ -1411,7 +1411,12 @@ export default {
     )
       secured.headers.set(
         "Content-Security-Policy",
-        security["Content-Security-Policy"].replace(
+        // The emoji page admits its own style by hash, so its policy stays.
+        (
+          (ownPolicy.has(response) &&
+            response.headers.get("Content-Security-Policy")) ||
+          security["Content-Security-Policy"]
+        ).replace(
           "frame-ancestors 'none'",
           "frame-ancestors 'self' https://discord.com https://ptb.discord.com https://canary.discord.com https://discordapp.com https://ptb.discordapp.com https://canary.discordapp.com",
         ),
