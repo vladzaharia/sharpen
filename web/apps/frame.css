@@ -120,3 +120,10 @@
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
   }
 }
+
+/* Without scripts nothing replaces the frame, and it would cover what says so. */
+@media (scripting: none) {
+  .first-frame {
+    display: none;
+  }
+}
