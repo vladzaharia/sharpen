@@ -37,6 +37,7 @@ export function useDismissed(reader: Reader, gameId: string) {
     useQuery<AnnouncementVersion[]>({
       queryKey: dismissedKey(reader, gameId),
       queryFn: skipToken,
+      enabled: false,
       gcTime: Infinity,
     }).data ?? NONE
   );
