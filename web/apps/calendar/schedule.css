@@ -581,7 +581,7 @@
   }
   .cal-pane__lead {
     display: grid;
-    grid-template-columns: 36px 32px;
+    grid-template-columns: 40px 32px;
     align-items: center;
     gap: 10px;
     font-weight: 700;
@@ -589,6 +589,7 @@
   }
   .cal-pane__lead small {
     display: block;
+    white-space: nowrap;
     font-size: var(--t-small);
   }
   .cal-pane__lead > :is(svg, .crest) {
