@@ -1,4 +1,4 @@
-import { useIsFetching } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   useNavigate,
@@ -44,6 +44,7 @@ import {
   rememberServer,
 } from "../../client";
 import { accountHref } from "../../hosts";
+import { offlineOf } from "../../offline/attached";
 import { useSignal } from "../../offline/signal";
 import { ownProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
@@ -118,6 +119,7 @@ export function MyApps() {
   const refresh = useMembershipRefresh("apps", !!list && !guild);
   const identity = selected?.identity;
   const signal = useSignal();
+  const strip = useKeptStrip(signal);
   const theme = useProductTheme("launcher", identity?.jersey ?? null);
   const kit = backKit(theme.choice, identity?.jersey);
   const state: State =
@@ -176,7 +178,7 @@ export function MyApps() {
       <Styles href={door} />
       <Styles href={apps} />
       <Door
-        signal={signal}
+        signal={strip}
         server={
           // The line is held while the list loads, so the name does not move when it arrives.
           !list && !error ? (
@@ -271,6 +273,25 @@ export function MyApps() {
       </Door>
     </div>
   );
+}
+
+/** A server that fails still counts as a signal. The list here is then the phone's copy, so the
+ * strip stands and says when it was saved, until the server has answered with a list. */
+function useKeptStrip(signal: ReturnType<typeof useSignal>) {
+  const client = useQueryClient();
+  const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
+  const [kept, setKept] = useState(false);
+  // While a request is out, what was so before stays so.
+  const next = signal.savedAt !== undefined && (asking ? kept : true);
+  if (next !== kept) setKept(next);
+  if (!next) return signal;
+  return {
+    ...signal,
+    on: false,
+    retry: async () =>
+      (await signal.retry()) &&
+      offlineOf(client)?.signal.get().savedAt === undefined,
+  };
 }
 
 function Page({

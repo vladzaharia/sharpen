@@ -20,6 +20,7 @@ import { Empty, ErrorBoundary, Failure, Pending } from "../web/ui";
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
   useIsFetching: () => 0,
+  useQueryClient: () => ({}),
   useQuery: () => ({
     data: { apps: [] },
     isSuccess: true,

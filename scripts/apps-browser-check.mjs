@@ -17,11 +17,7 @@ import {
   themeVariables,
 } from "../src/core/theme.ts";
 import { signedInPage } from "../src/web-routes.ts";
-import {
-  accountPanel,
-  appSwitch,
-  closeAccount,
-} from "./account-controls.mjs";
+import { accountPanel, appSwitch, closeAccount } from "./account-controls.mjs";
 import { fixtureMedia, serverIcon } from "./browser-media.mjs";
 import {
   assertPickerInsets,
@@ -150,8 +146,7 @@ const headerLink = (page, name) =>
     .getByRole("banner")
     .getByRole("link", { name, exact: true, includeHidden: true });
 const more = (page) => page.getByRole("button", { name: "More", exact: true });
-const myAccount = (page) =>
-  page.getByRole("button", { name: /^My account/ });
+const myAccount = (page) => page.getByRole("button", { name: /^My account/ });
 // In the header's actions on a list of apps, at the foot of the other states.
 const accountLink = (page) =>
   page.getByRole("link", {
@@ -643,6 +638,7 @@ try {
     await checkChooser(size, { width, height });
   }
   await checkMembership();
+  await checkSaved();
   await checkThemeAccess();
   await checkUnlock();
   await checkAuthTheme();
@@ -658,6 +654,109 @@ async function resume(page) {
   await page.evaluate(() =>
     window.dispatchEvent(new Event("visibilitychange")),
   );
+}
+
+/** When the server fails, the apps saved on this phone stand in under the strip that
+ * says when; its next answer replaces them, also where it takes one away. */
+async function checkSaved() {
+  const both = cases.several;
+  const north = (app) => ({
+    ...app,
+    servers: app.servers.filter(({ guildId }) => guildId === first),
+  });
+  const members = {
+    "one-server": { apps: both.apps.map(north) },
+    "two-servers": both,
+    guest: { apps: [player(server(first, "North Shore", ""))] },
+  };
+  for (const [size, width, height] of [
+    ["390", 390, 844],
+    ["820", 820, 1180],
+    ["1440", 1440, 900],
+  ]) {
+    for (const [name, member] of Object.entries(members)) {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        reducedMotion: "reduce",
+        serviceWorkers: "block",
+      });
+      await context.addCookies([
+        { name: "sharpen_marker", value: "m".repeat(22), url: origin },
+      ]);
+      const page = await context.newPage();
+      await fixtureMedia(page);
+      page.on("pageerror", (error) => failures.push(error.message));
+      let list = member;
+      let down = false;
+      await page.route(`${origin}/api/**`, (route) => {
+        const { pathname } = new URL(route.request().url());
+        if (!down && pathname === "/api/apps")
+          return route.fulfill({ json: list });
+        if (
+          !down &&
+          (pathname === "/api/servers" || pathname === "/api/profile-servers")
+        )
+          return route.fulfill({
+            json: {
+              servers: [{ id: first, name: "North Shore" }],
+              installUrl: "https://discord.invalid/install",
+            },
+          });
+        if (!down && pathname === "/api/profile")
+          return route.fulfill({
+            json: {
+              guildId: first,
+              enabledModules: ["team"],
+              teams: [],
+              hollows: [],
+              profile: {
+                discord_id: "100000000000000041",
+                discord_name: "Morgan Lee",
+                person: { id: "p1", name: "Morgan Lee", number: "00" },
+                reservations: [],
+                used_hollows: [],
+                history: [],
+                codes: [],
+              },
+            },
+          });
+        return route.fulfill({ status: 503, json: { error: "Offline." } });
+      });
+      const open = async () => {
+        await page.goto(`${origin}/apps?from=app&guild=${first}`);
+        await appList(page).waitFor();
+      };
+      const picture = (state) =>
+        page.screenshot({ path: `${output}/last-${state}-${size}.png` });
+      const strip = page.getByRole("status").filter({ hasText: "No signal." });
+      await open();
+      const apps = await appLinks(page).allTextContents();
+      await picture(name);
+      // What was answered is on the phone once a page of an app has confirmed its person.
+      await page.goto(`${origin}/sessions?guild=${first}`);
+      await page.waitForFunction(() => localStorage["sharpen-holder"]);
+      await open();
+      assert.equal(await strip.count(), 0, `${name} ${size} fresh`);
+      down = true;
+      await open();
+      await strip.getByText(/Saved at \d/).waitFor();
+      assert.equal(await appLinks(page).count(), apps.length);
+      assert.equal(await page.locator(".home-apps__fact").count(), 0);
+      if (name === "two-servers") {
+        await picture("no-signal");
+        down = false;
+        list = { apps: list.apps.map(north) };
+        await page.goto(`${origin}/apps?from=app&guild=${second}`);
+        await page
+          .getByRole("heading", { name: "Server unavailable" })
+          .waitFor();
+        assert.equal(await appList(page).count(), 0);
+        assert.equal(await strip.count(), 0);
+        await picture("access-removed");
+      }
+      await context.close();
+    }
+  }
 }
 
 /** Even a single alternative requires a choice when the link names a different server. */
@@ -779,7 +878,10 @@ async function checkMembership() {
   );
   assert.equal(install.searchParams.get("guild_id"), first);
   assert.equal(install.searchParams.get("disable_guild_select"), "true");
-  await page.getByRole("button", { name: "Choose a server" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Choose a server" })
+    .click();
   await picker(page)
     .getByRole("button", { name: /Harbor Hockey/ })
     .click();
