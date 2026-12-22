@@ -5,6 +5,7 @@ import {
   HANDOFF_PATH,
   handoffApproval,
   loginSession,
+  postedForm,
   readCookie,
   revokeSession,
   secretMatches,
@@ -306,7 +307,7 @@ async function sheetLink(
 
 /** A form that is refused is a page somebody reads; anything else gets the status alone. */
 const refused = (request: Request, status: 401 | 403) =>
-  browserNavigation(request)
+  postedForm(request)
     ? barePage(
         status === 401 ? "session" : "stale",
         status,

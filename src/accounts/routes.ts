@@ -1,7 +1,7 @@
 import {
   accessPage,
-  browserNavigation,
   loginSession,
+  postedForm,
   revokeSession,
   secretMatches,
   signInDestination,
@@ -34,7 +34,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
     status: number,
     token?: string,
   ) =>
-    browserNavigation(request)
+    postedForm(request)
       ? barePage(kind, status, new URL(request.url).origin, token)
       : new Response(text, { status });
   const invalid = () => refusal("stale", ACCESS_ERRORS.stale, 403);

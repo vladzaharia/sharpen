@@ -114,6 +114,16 @@ export function browserNavigation(request: Request) {
       (!destination && request.headers.get("Accept")?.includes("text/html")))
   );
 }
+/** A form the browser posted as a page load, so its answer is a page somebody reads. */
+export function postedForm(request: Request) {
+  const destination = request.headers.get("Sec-Fetch-Dest");
+  return (
+    request.method === "POST" &&
+    (destination
+      ? destination === "document"
+      : Boolean(request.headers.get("Accept")?.includes("text/html")))
+  );
+}
 // An approval is valid only alongside the browser session issued with it.
 const handoffSecret = (env: Env, key: string) =>
   `${env.SESSION_SECRET}\0handoff\0${key}`;
