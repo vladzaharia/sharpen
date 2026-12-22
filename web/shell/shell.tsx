@@ -52,7 +52,7 @@ export type ShellProps = {
   teams: ReadonlyMap<string, CrestTeam>;
   /** Missing in an app that nobody leaves. */
   switcher?: Opener;
-  notices?: Opener & { count: number; tour?: string };
+  notices?: Opener & { count: number; "data-tour"?: string };
   account: Opener;
   tools?: Tool[];
   signal: Signal;
