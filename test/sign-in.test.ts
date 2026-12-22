@@ -6,6 +6,7 @@ import {
 } from "better-auth/db";
 import { describe, expect, it, vi } from "vitest";
 import { accounts } from "../src/accounts";
+import { emblem } from "../src/accounts/art";
 import {
   loginSession,
   readCookie,
@@ -528,11 +529,11 @@ describe("sign-in screen", () => {
     expect(html).toContain(
       `href="/auth/discord?next=${encodeURIComponent(path)}"`,
     );
-    expect(html).toContain(
-      `class="auth-emblem" src="/app-icons/${app}/snow.svg"`,
-    );
+    expect(html).toContain(emblem({ app }));
     expect(html).not.toContain("sweater.svg");
-    expect(html).not.toContain("<script");
+    expect(html.match(/<script[^>]*>/g)).toEqual([
+      '<script defer src="/entry/sign-in.js">',
+    ]);
   });
 
   it("offers the primary action alone, then the legal links", async () => {

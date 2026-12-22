@@ -1,293 +1,1402 @@
-/* "One thing on a page": the app's colour says it, black does it. Phone first;
-   from 1100px the stage stands on the left of one long cut. */
-.auth-page .auth {
-  display: grid;
-  grid-template: auto 1fr auto / minmax(0, 1fr);
-  min-block-size: 100dvh;
-  background: #000;
-  color: #f3f7f8;
-}
-.auth-page .auth .site-top {
-  grid-area: 1 / 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  margin: 0;
-  padding: max(8px, env(safe-area-inset-top)) 16px 8px;
-}
-.auth-page .auth :is(.site-lockup, .theme-trigger) {
-  color: #f3f7f8;
-  min-block-size: 44px;
-}
-.auth-page .auth #main {
-  grid-area: 2 / 1;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-inline-size: 0;
-}
-.auth-stage {
+/* "One thing on a page": a sweater says it in large letters and black does it. src/accounts/pages.ts
+   draws the stage, src/accounts/art.ts what is sewn on it, web-routes.ts the bar, the panel and the footer.
+   Phone first; from 1100px the sweater stands on the left of one long cut. */
+
+/* The sweater follows the theme. The black around it is the same in all of them. */
+.auth {
+  --cloth: var(--primary);
+  --yoke: #000;
+  --pipe: #f3f7f8;
+  --rib: var(--primary);
+  --num: #000;
+  --rim: #f3f7f8;
+  --ink: var(--primary-ink);
+  --mesh: 0.075;
+  --bar-ink: #f3f7f8;
+  --plate-ink: #fff;
+  --act: var(--accent);
+  --snow: #f3f7f8;
+  --muted: #b9c3c9;
+  --line-strong: #7c8a93;
+  --rule: #2a3034;
+  --raised: #1f2427;
+  --steel: #2d3438;
+  --danger: #ff857b;
+  --side: max(
+    var(--pad),
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  --yoke-h: 134px;
+  --collar-w: clamp(0px, 100vw - 17.6rem, 124px);
+  --collar-y: 25px;
+  position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  align-items: flex-start;
-  gap: 12px;
-  min-inline-size: 0;
-  padding: 24px 16px 48px;
-  background: var(--primary);
-  color: #000;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), 0 100%);
-}
-.auth-emblem {
-  filter: brightness(0);
-  align-self: center;
-  inline-size: min(9rem, 40vw);
-  block-size: auto;
-  margin-block-end: auto;
-}
-.auth-big {
-  margin: 0;
-  max-inline-size: 100%;
-  font-family: var(--heading);
-  font-size: clamp(3rem, 17vw, 6rem);
-  font-stretch: 75%;
-  font-weight: 900;
-  line-height: 0.92;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-  rotate: -4deg;
-}
-.auth-big.is-long {
-  font-size: clamp(2rem, 9vw, 3.5rem);
-}
-.auth-big span {
-  display: block;
-}
-.auth-panel {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 12px 16px;
-}
-.auth-panel form,
-.auth-panel .field {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-.auth-panel .button {
-  inline-size: 100%;
-  min-block-size: 52px;
-}
-.auth-panel .button--discord {
-  min-block-size: 60px;
-}
-.auth-panel input {
-  min-block-size: 52px;
-  inline-size: 100%;
-}
-.auth-panel .provider-row .provider-full {
-  display: none;
-}
-.auth-panel .provider-row .provider-short {
-  display: inline;
-}
-.auth-panel .sign-in-or {
-  margin: 0;
-}
-.auth-page .auth .entry-footer {
-  grid-area: 3 / 1;
-  margin: 0;
-  padding: 8px 16px max(8px, env(safe-area-inset-bottom));
-}
-
-/* The address a code went to, and what went wrong, stand under the words. */
-.auth-stage .notice,
-.auth-stage .field-error {
-  margin: 0;
-  max-inline-size: 100%;
-  font-weight: 700;
-}
-.auth-stage .notice {
-  display: block;
-  align-self: stretch;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #000;
-}
-.auth-stage .notice * {
-  color: #000;
-}
-.auth-stage .address-line {
-  display: block;
-  white-space: normal;
-  overflow: visible;
-  overflow-wrap: anywhere;
-}
-.auth-stage .address-line bdi {
-  display: inline;
-  white-space: normal;
-}
-.auth-stage .field-error {
-  align-self: stretch;
-  max-inline-size: none;
-  margin-inline: -16px;
-  padding: 12px 16px;
+  min-block-size: 100dvh;
+  overflow-x: clip;
   background: #000;
-  color: #f3f7f8;
+  color: var(--snow);
+}
+[data-theme="lime"] .auth {
+  --cloth: #1b2023;
+  --pipe: var(--primary);
+  --num: #f3f7f8;
+  --rim: #000;
+  --ink: #f3f7f8;
+  --mesh: 0.16;
+}
+[data-scheme="dark"]:not([data-theme="pride"]) .auth {
+  --cloth: var(--theme-raised);
+  --yoke: color-mix(in srgb, var(--theme-raised) 48%, #000);
+  --pipe: var(--primary);
+  --rib: var(--primary-hover);
+  --num: #f3f7f8;
+  --rim: #000;
+  --ink: #f3f7f8;
+  --mesh: 0.16;
+}
+[data-scheme="light"] .auth {
+  --cloth: var(--theme-ground);
+  --yoke: var(--primary);
+  --pipe: var(--accent);
+  --rib: var(--accent);
+  --num: var(--accent);
+  --rim: #fff;
+  --ink: var(--theme-snow);
+  --bar-ink: #000;
+  --plate-ink: #000;
+  --act: var(--primary);
+}
+.auth :focus-visible {
+  outline: 3px solid var(--snow);
+  outline-offset: 2px;
 }
 
-/* Eight digits. A plain field until the script draws the places over it. */
-.auth-code {
-  position: relative;
-  inline-size: 100%;
-  max-inline-size: 760px;
-}
-.auth-code input {
-  inline-size: 100%;
-  min-block-size: 64px;
-  border: 3px solid #000;
-  background: #fff;
-  color: #000;
-  font-size: 1.75rem;
-  letter-spacing: 0.2em;
-}
-.auth-code.has-slots input {
+/* ---------- The bar, on the shoulders ---------- */
+.auth .site-top {
   position: absolute;
-  inset: 0;
-  z-index: 1;
-  block-size: 100%;
-  border: 0;
-  background: none;
-  color: transparent;
-  caret-color: transparent;
-  cursor: pointer;
-}
-.auth-code input::selection {
-  background: none;
-}
-.auth-slots {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 0 repeat(4, minmax(0, 1fr));
-  gap: 5px;
-}
-.auth-slots b {
-  display: grid;
-  place-items: center;
-  min-block-size: 64px;
-  border: 2px dashed #0009;
-  color: #000;
-  font: 900 2.75rem / 1 var(--heading);
-  font-stretch: 75%;
-}
-.auth-slots b:nth-child(5) {
-  grid-column: 6;
-}
-.auth-slots b:not(:empty) {
-  border-color: transparent;
-}
-.auth-code:focus-within .auth-slots b.is-at {
-  border: 4px solid #000;
-}
-
-.auth-seam {
+  z-index: 6;
+  inset: var(--safe-top) 0 auto;
   display: flex;
   align-items: center;
-  align-self: stretch;
-  max-inline-size: 640px;
-  margin-block-end: auto;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: max(56px, 2.7rem);
+  margin: 0;
+  padding: 0 calc(var(--side) - 6px) 0 var(--side);
+  border: 0;
+  background: none;
+  color: var(--bar-ink);
 }
-.auth-seam i {
+.auth .site-lockup {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  min-block-size: 44px;
+  color: inherit;
+  font: 850 1.25rem / 1 var(--heading);
+  font-stretch: 84%;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+.auth .site-lockup > img {
+  inline-size: 26px;
+  block-size: 26px;
+}
+.auth .site-top .theme-trigger {
+  flex: none;
+  gap: 6px;
+  inline-size: auto;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 750 1rem / 1 var(--heading);
+  font-stretch: 88%;
+}
+.auth .site-top .theme-trigger svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  stroke-width: 2.3;
+}
+/* Very large text on a very small phone: the shirt alone says Theme. */
+.auth .site-top .theme-trigger > span {
+  display: block;
+  max-inline-size: calc((100vw - 10.5rem) * 9);
+  overflow: hidden;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* ---------- The stage: one sheet of cloth, sloped, with everything on it ---------- */
+.auth #main {
+  display: flex;
   flex: 1;
-  border-block-start: 6px dashed #000;
+  flex-direction: column;
+  min-inline-size: 0;
+  outline: none;
+}
+.auth-stage {
+  position: relative;
+  display: grid;
+  flex: 1 0 282px;
+  min-block-size: min-content;
+  min-inline-size: 0;
+}
+.auth-stage:is([data-step="code"], [data-step="link"]) {
+  flex-basis: 330px;
+}
+.auth-plane {
+  display: grid;
+  grid-template: minmax(min-content, 1fr) / minmax(0, 1fr);
+  min-inline-size: 0;
+  transform: skewY(var(--cut));
+  transform-origin: 0 0;
+}
+.auth-cloth {
+  position: absolute;
+  inset: -170px 0 0 -70px;
+  overflow: clip;
+  background: var(--cloth);
+  clip-path: polygon(70px 0, 100% 0, 100% 100%, 0 100%);
+}
+.auth-cloth svg {
+  position: absolute;
+  overflow: visible;
+}
+.cloth-mesh {
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  fill: #000;
+  opacity: var(--mesh);
+}
+[data-scheme="dark"]:not([data-theme="pride"]) .cloth-mesh,
+[data-theme="lime"] .cloth-mesh {
+  fill: #fff;
+}
+.cloth-folds {
+  inset: 170px 0 0 70px;
+  inline-size: calc(100% - 70px);
+  block-size: calc(100% - 170px);
+  fill: #000;
+  opacity: 0.08;
+}
+.cloth-yoke {
+  inset: 170px auto auto 70px;
+  inline-size: calc(100% - 70px);
+  block-size: var(--yoke-h);
+}
+.cloth-yoke .yoke {
+  fill: var(--yoke);
+}
+.cloth-yoke .pipe {
+  fill: none;
+  stroke: var(--pipe);
+  stroke-width: 6;
+}
+.auth-cloth .cloth-collar {
+  inset: calc(170px + var(--collar-y)) auto auto
+    calc(70px + (100% - 70px - var(--collar-w)) / 2);
+  inline-size: var(--collar-w);
+  block-size: calc(var(--collar-w) * 46 / 150);
+}
+.cloth-collar .hole {
+  fill: #000;
+}
+.cloth-collar .tag {
+  fill: var(--pipe);
+  opacity: 0.85;
+}
+.cloth-collar .rib {
+  fill: var(--rib);
+}
+.cloth-collar .ribs {
+  fill: none;
+  stroke: #000;
+  stroke-width: 1.6;
+  opacity: 0.35;
+}
+
+/* ---------- What is sewn on, and what is said under it ---------- */
+.auth-poster {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-auto-rows: auto;
+  align-content: end;
+  min-inline-size: 0;
+  padding: calc(var(--safe-top) + max(60px, 3rem)) var(--side) 20px;
+  color: var(--ink);
+  container-type: inline-size;
+}
+.auth-emblem {
+  position: relative;
+  min-block-size: 74px;
+  container: emblem / size;
+}
+.auth-back {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--back-top, 24px) 0 var(--back-end, 18px);
+  overflow: visible;
+}
+/* The words come first: on a short page the back is only cloth. */
+@container emblem (block-size <= 138px) {
+  .auth-back {
+    display: none;
+  }
+}
+.twill-holes {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-dasharray: 5 4;
+  opacity: 0.62;
+}
+.twill-face {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+.twill-rim {
+  fill: var(--rim);
+  stroke: var(--rim);
+  stroke-width: 13;
+  stroke-linejoin: round;
+}
+.twill-num {
+  fill: var(--num);
+}
+.twill-thread {
+  fill: none;
+  stroke: var(--rim);
+  stroke-width: 1.3;
+}
+.twill-mark {
+  fill-rule: evenodd;
+  transform-box: fill-box;
+  transform-origin: 0 0;
+}
+.twill-mark .twill-holes {
+  stroke-width: 0.18;
+  stroke-dasharray: 0.55 0.44;
+}
+.twill-mark .twill-rim {
+  stroke-width: 1.5;
+}
+.twill-mark .twill-thread {
+  stroke-width: 0.15;
+}
+.twill-sign use {
+  fill: none;
+  color: var(--cloth);
+}
+.plate-patch {
+  fill: var(--yoke);
+  stroke: var(--yoke);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.plate-thread {
+  fill: none;
+  stroke: var(--pipe);
+  stroke-width: 0.9;
+  stroke-dasharray: 3 2.4;
+  opacity: 0.75;
+}
+.plate text {
+  fill: var(--plate-ink);
+  font: 850 27px var(--heading);
+  font-stretch: 112%;
+  letter-spacing: 0.04em;
+}
+.auth-clock {
+  position: absolute;
+  inset: auto auto 26px 0;
+  font:
+    400 min(41vw, 21vh) / 0.76 "Sharpen Clock Plain",
+    var(--heading);
+}
+
+/* The server that sent them: its name on the plate, its own picture on the shoulder. */
+.auth-poster:has(> .entry-server) {
+  --plate: max(34px, 1.9rem);
+  --back-top: calc(var(--plate) + 32px);
+}
+.auth-poster > .entry-server {
+  display: contents;
+}
+.auth-poster > .auth-emblem {
+  grid-area: 1 / 1;
+}
+.entry-server > span {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  block-size: var(--plate);
+  overflow: hidden;
+  margin-block-start: 22px;
+  padding: 3px 14px;
+  outline: 1px dashed color-mix(in srgb, var(--pipe) 75%, transparent);
+  outline-offset: -4px;
+  background: var(--yoke);
+  color: var(--plate-ink);
+  font: 850 1.125rem / calc(var(--plate) - 6px) var(--heading);
+  font-stretch: 112%;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.entry-server > img {
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: end;
+  inline-size: 64px;
+  block-size: 64px;
+  margin-block-end: 22px;
+}
+
+/* On a short phone the picture stands beside the first words, clear of the bar. */
+@media (width < 768px) and (height <= 720px) {
+  .entry-server > img {
+    grid-area: 2 / 1;
+    align-self: start;
+    inline-size: 48px;
+    block-size: 48px;
+    margin-block-end: 0;
+  }
+}
+
+/* As wide as the page or as tall as its share of the screen, whichever comes first. */
+.auth-big {
+  --share: 0.24;
+  margin: 0;
+  font-family: var(--heading);
+  font-size: min(
+    100cqi /
+    (var(--whole) + var(--tenth) + var(--hundredth)),
+    100svh *
+    var(--share) /
+    (0.8 * var(--lines, 1))
+  );
+  font-stretch: 62%;
+  font-weight: 900;
+  line-height: 0.84;
+  letter-spacing: -0.014em;
+  word-spacing: 0.07em;
+  white-space: nowrap;
+}
+.auth-big > span {
+  display: block;
+  inline-size: max-content;
+  margin-inline-start: -0.02em;
+}
+.auth-big > span + span {
+  margin-block-start: 0.09em;
+}
+[data-lines="1"] > .auth-big {
+  line-height: 0.8;
+}
+[data-tails] > .auth-big {
+  line-height: 0.9;
+}
+[data-tail] > .auth-big {
+  padding-block-end: 0.17em;
+}
+[data-step="signin"] [data-lines="2"] > .auth-big,
+[data-step="signin"] [data-lines="3"] > .auth-big {
+  --share: 0.2;
+}
+[data-step="code"] .auth-big {
+  --share: 0.19;
+}
+[data-step="link"] .auth-big {
+  --share: 0.3;
+}
+/* One thing to say: its picture stays as big as the mark on Sign in. */
+[data-step="say"] {
+  --art: 176px;
+  --back-top: max(24px, (100cqh - var(--art)) / 2);
+  --back-end: max(18px, (100cqh - var(--art)) / 2);
+}
+[data-step="handoff"] {
+  --back-top: 0px;
+  --back-end: 0px;
+}
+[data-step="handoff"] .auth-poster {
+  padding: calc(var(--safe-top) + max(58px, 3rem)) var(--side) 16px;
+}
+
+/* ---------- Two patches and the seam between them ---------- */
+.auth-poster:has(.auth-seam) {
+  padding-block-start: 134px;
+  grid-template-rows: minmax(min-content, 1fr);
+}
+.auth-emblem:has(.auth-seam) {
+  display: grid;
+  align-items: center;
+  container-type: normal;
+}
+.auth-seam {
+  --patch: 88px;
+  --sewn: 0;
+  display: grid;
+  grid-template-columns: var(--patch) minmax(0, 1fr) var(--patch);
+  align-items: center;
+  max-inline-size: 640px;
+  margin-block-end: 14px;
+}
+[data-step="say"] .auth-seam {
+  --patch: 104px;
+}
+.auth-seam[data-seam="torn"] {
+  --sewn: 0.4;
+}
+.auth-seam[data-seam="torn"] > .auth-patch:last-child {
+  translate: 0 20%;
+}
+/* Asking for the link sews it. */
+.auth #main:has(.auth-panel [aria-busy="true"]) .auth-seam {
+  --sewn: 1;
 }
 .auth-patch {
   display: grid;
   place-items: center;
-  inline-size: 88px;
-  block-size: 88px;
+  block-size: var(--patch);
   background: #000;
   color: #f3f7f8;
-  font: 900 3rem / 1 var(--heading);
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+}
+.auth-patch:is([data-piece="google"], [data-piece="apple"]) {
+  background: #fff;
+  color: #000;
+}
+.auth-patch[data-piece="discord"] {
+  background: #5865f2;
+  color: #fff;
 }
 .auth-patch svg {
   inline-size: 52%;
   block-size: 52%;
 }
-.auth-buzzer {
-  margin: 0;
-  font: 900 clamp(5rem, 34vw, 15rem) / 0.9 var(--heading);
-  font-stretch: 75%;
-  font-variant-numeric: tabular-nums;
+.auth-patch[data-piece="mail"] svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.auth-seam > svg {
+  inline-size: 100%;
+  block-size: 20px;
+  overflow: visible;
+}
+.seam-holes,
+.seam-thread {
+  fill: none;
+  stroke: var(--ink);
+}
+.seam-holes {
+  stroke-width: 3;
+  stroke-dasharray: 3 11;
+}
+.seam-thread {
+  stroke-width: 7;
+  stroke-dasharray: 16 8;
+}
+.auth-seam > svg:has(.seam-thread) {
+  clip-path: none;
+}
+.seam-thread {
+  clip-path: inset(-20px calc(100% - var(--sewn) * 100%) -20px 0);
 }
 
-/* The person's own sweater turns to their number on the way out. */
-.auth-stage .sweater-rack {
-  align-self: center;
+/* ---------- Eight digits, sewn on as they come ---------- */
+.auth-cuts {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+}
+.auth-code {
+  --gap: 7px;
+  position: relative;
+  max-inline-size: 760px;
+  margin-block-start: 14px;
+}
+.auth-slots {
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 0 repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.has-slots .auth-slots {
   display: grid;
 }
-.auth-stage .sweater {
-  inline-size: min(100%, 24rem);
-  block-size: auto;
-  max-block-size: 55dvh;
+.auth-slots > svg {
+  display: block;
+  inline-size: 100%;
+  overflow: visible;
+}
+.auth-slots > svg:nth-child(5) {
+  grid-column: 6;
+}
+.slot-cut {
+  fill: #00000012;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  opacity: 0.55;
+}
+.has-digit > .slot-cut {
+  opacity: 0;
+}
+.slot-at {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 9;
+  opacity: 0;
+}
+.auth-code:focus-within .is-at > .slot-at {
+  opacity: 1;
+}
+.auth-code:focus-within .is-at:not(.has-digit) > .slot-cut {
+  stroke-width: 5;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+.auth-slots .twill-rim {
+  stroke-width: 15;
+}
+.slot-loose {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+}
+.auth-code > input {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  /* As tall as the places, so that nothing moves when they are drawn. */
+  min-block-size: calc((100cqi - 8 * var(--gap)) / 8 * 1.63);
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #000;
+  color: #f3f7f8;
+  font: 800 1.75rem / 1.2 var(--heading);
+  letter-spacing: 0.16em;
+}
+.auth-code.has-slots > input {
+  position: absolute;
+  z-index: 1;
+  inset: -4px 0;
+  block-size: calc(100% + 8px);
+  min-block-size: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: transparent;
+  caret-color: transparent;
+  outline: none;
+  cursor: pointer;
+}
+.auth-code.has-slots > input::selection {
+  background: none;
+  color: transparent;
+}
+
+/* Where the code went, and what went wrong, stand under the digits and climb with them. */
+.auth-poster > :is(.auth-said, .field-error) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-inline-size: 0;
+  min-block-size: 46px;
+  margin: 14px calc(var(--side) * -1);
+  padding: 8px var(--side);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: inherit;
+}
+.auth-poster > .field-error {
+  background: #000;
+  color: #f3f7f8;
+}
+/* One line there: what went wrong takes the place of where it went. */
+.auth-poster:has([aria-invalid="true"]) > .auth-said,
+.auth-poster:not(:has([aria-invalid="true"])) > .field-error {
+  display: none;
+}
+.auth-sign {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.auth .field-error .auth-sign {
+  color: var(--danger);
+}
+.auth .address-line {
+  display: block;
+  min-inline-size: 0;
+  contain: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.auth .address-line > bdi {
+  overflow: visible;
+}
+
+/* ---------- The panel ---------- */
+.auth-panel {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px var(--side) 8px;
+}
+.auth-panel :is(form, .field, .auth-ways) {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+}
+.auth-panel form:empty,
+.auth-panel form:not(:has(> :not([type="hidden"]))) {
+  display: none;
+}
+.auth-panel .button {
+  gap: 9px;
+  inline-size: 100%;
+  min-block-size: 52px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--snow);
+  font: 700 1rem / 1.2 var(--body);
+  letter-spacing: normal;
+}
+.auth-panel .button > svg {
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+}
+.auth-panel .button:is(.button--discord, .button--primary) {
+  min-block-size: 60px;
+  font: 800 1.25rem / 1.1 var(--heading);
+  font-stretch: 88%;
+}
+.auth-panel .button--discord {
+  background: #5865f2;
+  color: #fff;
+}
+.auth-panel .button--discord > svg {
+  inline-size: 26px;
+  block-size: 26px;
+}
+.auth-panel .button--primary {
+  background: var(--act);
+  color: #000;
+}
+.auth-panel .button:disabled {
+  background: #20282d;
+  color: #9aa6ad;
+  opacity: 1;
+}
+@media (hover: hover) {
+  .auth-panel .button--secondary:hover:not(:disabled) {
+    background: var(--steel);
+  }
+  .auth-panel .button--discord:hover {
+    background: #4752c4;
+  }
+  .auth-panel .button--primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--act) 86%, #fff);
+  }
+}
+.auth-panel .provider-row {
+  gap: 8px;
+}
+.auth-panel .provider-row--pair .provider-full,
+.auth-panel .provider-row--single .provider-short {
+  display: none;
+}
+.auth-panel .provider-row--pair .provider-short,
+.auth-panel .provider-row--single .provider-full {
+  display: inline;
+}
+.auth-panel .sign-in-or {
+  gap: 12px;
+  margin: -2px 0;
+  color: var(--muted);
+  font-size: var(--t-small, 0.875rem);
+  font-weight: 600;
+}
+.auth-panel input:not([type="hidden"]) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #000;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--snow);
+  font: 400 1rem / 1.3 var(--body);
+}
+.auth-panel input:focus-visible {
+  outline-color: var(--act);
+}
+.auth-panel input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.auth-panel input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.auth-panel .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--snow);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.35;
+}
+/* No way in was refused by what stands in the field: it is said above it. */
+.sign-in-form > .field-error {
+  margin-inline: calc(var(--side) * -1);
+  padding: 10px var(--side) 10px calc(var(--side) - 5px);
+  border-inline-start: 5px solid var(--danger);
+  background: var(--raised);
+}
+.auth-about {
+  overflow: hidden;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What else you can do here: a sign over its word. */
+.auth-acts {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-inline: -8px;
+}
+.auth-acts :is(a, button) {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--snow);
+  font: 650 0.8125rem / 1.2 var(--body);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.auth-acts .auth-sign {
+  inline-size: 22px;
+  block-size: 22px;
+  stroke-width: 2.2;
+}
+@media (hover: hover) {
+  .auth-acts :is(a, button):hover {
+    background: color-mix(in srgb, currentcolor 12%, transparent);
+  }
 }
 .auth-opening {
   margin: 0;
-  font-size: var(--text-xl);
+  font: 850 var(--t-title) / 1.1 var(--heading);
+  font-stretch: 74%;
+  margin-block-start: 22px;
+  transform: skewY(var(--cut));
+  transform-origin: 0 100%;
+}
+/* Side by side while both names fit. */
+.auth-panel .provider-row--pair {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+}
+.auth [aria-busy="true"] {
+  cursor: progress;
 }
 
+/* ---------- The foot ---------- */
+.auth .entry-footer {
+  inline-size: auto;
+  max-inline-size: none;
+  margin: 0;
+  padding: 6px var(--side) var(--safe-bottom);
+  border: 0;
+}
+.auth .entry-footer nav {
+  justify-content: flex-start;
+  gap: 0;
+}
+.auth .entry-footer nav a[href] {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: var(--t-small, 0.875rem);
+  font-weight: 600;
+}
+.auth .entry-footer nav a[href^="mailto:"] {
+  font-size: min(var(--t-small, 0.875rem), 7.6vw);
+}
+.auth .entry-footer nav a:first-child {
+  margin-inline-start: -8px;
+}
+.auth .entry-footer nav a:last-child {
+  margin-inline: auto -8px;
+}
+@media (hover: hover) {
+  .auth .entry-footer nav a:hover {
+    color: var(--snow);
+  }
+}
+
+/* ---------- Tablet ---------- */
 @media (width >= 768px) {
-  .auth-stage {
-    padding-inline: 40px;
+  .auth {
+    --pad: 24px;
+    --yoke-h: 170px;
+    --collar-w: 190px;
+    --collar-y: 46px;
   }
-  .auth-stage .field-error {
-    margin-inline: -40px;
-    padding-inline: 40px;
+  .auth .site-top {
+    min-block-size: 64px;
+    padding-inline-end: calc(var(--side) - 2px);
+  }
+  .auth .site-lockup {
+    font-size: 1.375rem;
+  }
+  .auth .site-lockup > img {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .auth-stage[data-step] {
+    flex-basis: 480px;
+  }
+  .auth-poster {
+    padding-block: 84px 34px;
+  }
+  .auth-poster:has(.auth-seam) {
+    padding-block-start: 176px;
+  }
+  .auth-big {
+    font-size: min(
+      100cqi /
+      (var(--whole) + var(--tenth) + var(--hundredth)),
+      130svh *
+      var(--share) /
+      (0.8 * var(--lines, 1))
+    );
+  }
+  [data-step="say"] {
+    --art: 250px;
+  }
+  [data-step="handoff"] .auth-poster {
+    padding: 74px 40px 34px;
+  }
+  .auth-seam,
+  [data-step="say"] .auth-seam {
+    --patch: 132px;
+  }
+  .auth-seam {
+    margin-block-end: 34px;
+  }
+  .auth-clock {
+    font-size: 17rem;
+    inset-block-end: 40px;
+  }
+  .auth-code {
+    --gap: 13px;
+    margin-block-start: 26px;
   }
   .auth-panel {
-    inline-size: 100%;
-    max-inline-size: 640px;
-    justify-self: center;
-    padding-block: 24px;
+    gap: 14px;
+    padding-block: 24px 30px;
   }
-  .auth-patch {
-    inline-size: 132px;
-    block-size: 132px;
+  .auth .entry-footer {
+    padding-block-end: 8px;
   }
 }
-@media (width >= 1100px) {
-  .auth-page .auth {
-    grid-template: auto 1fr auto / minmax(0, 1fr) 560px;
+@media (768px <= width < 1100px) and (height > 560px) {
+  .auth-panel:has(.sign-in-or) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 22px;
+    align-items: center;
   }
-  .auth-page .auth .site-top {
-    grid-area: 1 / 1 / 2 / 3;
-    z-index: 1;
+  .auth-panel .sign-in-or {
+    flex-direction: column;
+    align-self: stretch;
   }
-  .auth-page .auth #main {
-    display: contents;
+  .auth-panel .sign-in-or::before,
+  .auth-panel .sign-in-or::after {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--rule);
+  }
+  .auth-panel:is(
+    [data-step="code"],
+    [data-step="link"],
+    [data-step="handoff"]
+  ) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: center;
+  }
+  .auth-panel[data-step="link"] .button {
+    min-block-size: 60px;
+  }
+  .auth-panel:is([data-step="password"], [data-step="say"]) {
+    inline-size: min(100%, 460px + 2 * var(--side));
+    margin-inline: auto;
+  }
+}
+
+/* ---------- Desktop, and a phone on its side: one long cut, the way in on the right of it ---------- */
+@media (width >= 1100px), (width >= 768px) and (height <= 560px) {
+  .auth {
+    --way: 560px;
+    --yoke-h: 190px;
+    --collar-w: 245px;
+    --collar-y: 56px;
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--way);
+    block-size: 100dvh;
+    min-block-size: 680px;
+  }
+  .auth .site-top {
+    padding-inline-end: 58px;
+  }
+  .auth .site-top .theme-trigger {
+    color: var(--snow);
+  }
+  .auth #main {
+    display: grid;
+    grid-area: 1 / 1 / 3 / 3;
+    grid-template: subgrid / subgrid;
   }
   .auth-stage {
-    grid-area: 1 / 1 / 4 / 2;
-    justify-content: center;
-    padding-block: 96px 40px;
-    clip-path: polygon(0 0, 100% 0, calc(100% - 72px) 100%, 0 100%);
+    grid-area: 1 / 1 / 3 / 2;
+    overflow: clip;
   }
-  .auth-panel {
-    grid-area: 2 / 2;
+  /* The cut is black laid over the cloth, so no thread of colour shows along it. */
+  .auth-stage::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset: 0 -1px 0 auto;
+    inline-size: calc(var(--lean) + 1px);
+    background: #000;
+    clip-path: polygon(calc(100% - 1px) 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .auth-cloth {
+    inset-block-end: -200px;
+  }
+  .auth-poster {
+    padding: 100px calc(var(--lean) + 12px) 84px 48px;
+  }
+  .auth-poster:has(.auth-seam) {
     align-content: center;
-    max-inline-size: 560px;
-    padding-inline: 64px;
+    padding-block-start: 210px;
   }
-  .auth-page .auth .entry-footer {
-    grid-area: 3 / 2;
-    padding-inline: 64px;
+  [data-step="code"] .auth-poster {
+    padding-block-end: 60px;
+  }
+  [data-step="say"] {
+    --art: min(270px, 30vh);
+  }
+  [data-step="handoff"] .auth-poster {
+    padding: 112px calc(var(--lean) * 0.7) 40px 40px;
+  }
+  .auth-seam {
+    max-inline-size: none;
+    margin-block-end: 24px;
+  }
+  .auth-clock {
+    font-size: min(17rem, 24vh);
+  }
+  .auth-code {
+    inline-size: 90%;
+    max-inline-size: none;
+  }
+  .auth-poster > :is(.auth-said, .field-error) {
+    min-block-size: 58px;
+    margin: 24px calc(var(--lean) * -1 - 12px) 20px -48px;
+    padding: 10px 48px;
+    font-size: var(--t-lead, 1.25rem);
+  }
+  .auth-opening {
+    margin-block: 0 10px;
+  }
+  .auth-panel {
+    grid-area: 1 / 2;
+    align-content: center;
+    min-block-size: 0;
+    padding: 72px 64px 24px 24px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  /* The digits climb along the cut and Sign in stands where they arrive. */
+  .auth-panel[data-step="code"] {
+    --slot: calc(
+      ((100vw - var(--way) - var(--lean) - 60px) * 0.9 - 8 * 13px) /
+      8 *
+      1.63
+    );
+    align-content: safe end;
+    padding-block-end: calc(
+      (100vw - var(--way)) *
+      0.0875 +
+      var(--slot) /
+      2 +
+      6px
+    );
+  }
+  .sign-in-form > .field-error {
+    margin-inline: 0;
+    padding-inline: 11px 16px;
+  }
+  .auth-panel :is(form, .auth-ways) {
+    gap: 10px;
+  }
+  .auth .entry-footer {
+    position: relative;
+    grid-area: 2 / 2;
+    padding: 0 64px 16px 24px;
+  }
+  .auth .entry-footer nav a:last-child {
+    margin-inline-start: 0;
   }
 }
+
+@media (width >= 768px) and (height <= 560px) {
+  .auth {
+    --way: 46vw;
+    --yoke-h: 96px;
+    --collar-w: 124px;
+    --collar-y: 25px;
+    block-size: auto;
+    min-block-size: 100dvh;
+  }
+  .auth .site-top,
+  .auth .entry-footer,
+  .auth-panel {
+    padding-inline-end: var(--side);
+  }
+  .auth-panel {
+    padding-block: 60px 12px;
+  }
+  .auth-poster,
+  .auth-poster:has(.auth-seam) {
+    padding-block: 64px 36px;
+  }
+  .auth-emblem {
+    min-block-size: 40px;
+  }
+  .auth-seam,
+  [data-step="say"] .auth-seam {
+    --patch: 72px;
+  }
+}
+
+/* A phone with its keyboard up: the code, its message and Sign in all stay in sight. */
+@media (height <= 560px) and (width < 768px) {
+  .auth {
+    --yoke-h: 92px;
+  }
+  .auth-stage[data-step="code"] {
+    flex-basis: 0;
+  }
+  [data-step="code"] .auth-poster {
+    padding-block-end: 12px;
+  }
+  [data-step="code"] .auth-emblem {
+    min-block-size: 34px;
+  }
+  [data-step="code"] .auth-big {
+    font-size: 2rem;
+  }
+  [data-step="code"] .auth-big > span {
+    display: inline;
+  }
+  .auth-code {
+    inline-size: 78%;
+    margin-block-start: 10px;
+  }
+  .auth-poster > :is(.auth-said, .field-error) {
+    min-block-size: 34px;
+    margin-block-start: 6px;
+    padding-block: 4px;
+  }
+  .auth-panel[data-step="code"] {
+    gap: 4px;
+  }
+}
+
+/* ---------- Motion. Every part of it is an extra: the page is whole without it. ---------- */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .auth-panel .button {
+    transition:
+      background-color 140ms,
+      scale 140ms var(--ease);
+  }
+  .auth-panel .button:active:not(:disabled) {
+    scale: 0.97;
+  }
+  .slot-cut {
+    transition: opacity 160ms;
+  }
+  .seam-thread {
+    transition: clip-path 420ms linear;
+  }
+  .auth-panel
+    .button[aria-busy="true"]:is(.button--discord, .provider-row *)
+    > svg {
+    animation: auth-off 420ms cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  .auth-poster > .field-error {
+    animation: auth-strip 300ms var(--ease) 100ms both;
+  }
+  /* A seam that gave way was whole a moment ago. */
+  [data-seam="torn"] .seam-thread {
+    animation: auth-tear 420ms var(--ease) 200ms backwards;
+  }
+  [data-seam="torn"] > .auth-patch:last-child {
+    animation: auth-sag 420ms var(--spring-settle) 200ms backwards;
+  }
+
+  /* Their own name and number are sewn on, and the next page opens. */
+  [data-step="handoff"] .plate {
+    animation: auth-plate 320ms var(--spring-settle) both;
+  }
+  [data-step="handoff"] .twill {
+    --at: 0ms;
+  }
+  [data-step="handoff"] .twill:nth-child(3) {
+    --at: 110ms;
+  }
+  [data-step="handoff"] .twill:nth-child(n + 4) {
+    --at: 220ms;
+  }
+  [data-step="handoff"] .twill-face {
+    animation: auth-press 420ms var(--ease) calc(140ms + var(--at)) both;
+  }
+  [data-step="handoff"] .twill-thread {
+    animation: auth-thread 420ms linear calc(380ms + var(--at)) both;
+  }
+
+  /* From one step to the next the words leave along the cut and the new ones hop in.
+     A browser without this simply opens the next page. */
+  @view-transition {
+    navigation: auto;
+  }
+  .auth-poster {
+    view-transition-class: auth-words;
+  }
+  .auth-panel {
+    view-transition-class: auth-panel;
+  }
+  [data-step="signin"] .auth-poster {
+    view-transition-name: auth-signin;
+  }
+  [data-step="code"] .auth-poster {
+    view-transition-name: auth-code;
+  }
+  [data-step="password"] .auth-poster {
+    view-transition-name: auth-password;
+  }
+  [data-step="say"] .auth-poster {
+    view-transition-name: auth-say;
+  }
+  [data-step="link"] .auth-poster {
+    view-transition-name: auth-link;
+  }
+  [data-step="handoff"] .auth-poster {
+    view-transition-name: auth-handoff;
+  }
+  .auth-panel[data-step="signin"] {
+    view-transition-name: auth-signin-panel;
+  }
+  .auth-panel[data-step="code"] {
+    view-transition-name: auth-code-panel;
+  }
+  .auth-panel[data-step="password"] {
+    view-transition-name: auth-password-panel;
+  }
+  .auth-panel[data-step="say"] {
+    view-transition-name: auth-say-panel;
+  }
+  .auth-panel[data-step="link"] {
+    view-transition-name: auth-link-panel;
+  }
+  .auth-panel[data-step="handoff"] {
+    view-transition-name: auth-handoff-panel;
+  }
+  /* The next page answers at once: nothing waits for the movement to end. */
+  :root:has(.auth)::view-transition {
+    pointer-events: none;
+  }
+  :root:has(.auth)::view-transition-old(root),
+  ::view-transition-old(.auth-words),
+  ::view-transition-old(.auth-panel) {
+    display: none;
+  }
+  :root:has(.auth)::view-transition-new(root),
+  ::view-transition-new(.auth-words),
+  ::view-transition-new(.auth-panel),
+  ::view-transition-group(.auth-words),
+  ::view-transition-group(.auth-panel) {
+    animation: none;
+  }
+  ::view-transition-old(.auth-words):only-child {
+    display: block;
+    animation: auth-leave 340ms cubic-bezier(0.5, 0, 0.9, 0.6) both;
+  }
+  ::view-transition-new(.auth-words):only-child {
+    animation: auth-hop 440ms linear 60ms both;
+  }
+  ::view-transition-new(.auth-panel):only-child {
+    animation: auth-rise 260ms var(--ease) 60ms both;
+  }
+  @keyframes auth-leave {
+    to {
+      translate: 100vw 0;
+    }
+  }
+  @keyframes auth-hop {
+    0% {
+      translate: 90px 0;
+      opacity: 0;
+      animation-timing-function: var(--ease);
+    }
+    25% {
+      opacity: 1;
+    }
+    60% {
+      translate: -9px 0;
+    }
+    82% {
+      translate: 2px 0;
+    }
+  }
+  @keyframes auth-rise {
+    from {
+      translate: 0 18px;
+      opacity: 0;
+    }
+  }
+  @keyframes auth-off {
+    40% {
+      translate: -5px 0;
+    }
+    to {
+      translate: 60px -5px;
+      opacity: 0;
+    }
+  }
+  @keyframes auth-strip {
+    from {
+      translate: -101% 0;
+    }
+  }
+  @keyframes auth-tear {
+    from {
+      clip-path: inset(-20px 0 -20px 0);
+    }
+  }
+  @keyframes auth-sag {
+    from {
+      translate: none;
+    }
+  }
+  @keyframes auth-plate {
+    from {
+      translate: 0 -46px;
+      opacity: 0;
+    }
+  }
+  @keyframes auth-press {
+    from {
+      scale: 1.45;
+      rotate: -7deg;
+      opacity: 0;
+    }
+    25% {
+      scale: 1.2;
+      opacity: 1;
+    }
+  }
+  @keyframes auth-thread {
+    from {
+      stroke-dasharray: 0 100;
+    }
+    to {
+      stroke-dasharray: 100 0;
+    }
+  }
+}
+
 @media (forced-colors: active) {
-  .auth-stage,
+  .auth {
+    --cloth: Canvas;
+    --yoke: Canvas;
+    --pipe: CanvasText;
+    --rib: CanvasText;
+    --num: CanvasText;
+    --rim: Canvas;
+    --ink: CanvasText;
+    --plate-ink: CanvasText;
+    --mesh: 0;
+  }
+  .auth-patch,
+  .auth-panel .button,
+  .auth-panel input,
+  .auth-code > input {
+    border: 1px solid CanvasText;
+  }
   .auth-patch {
-    border-block-end: 1px solid CanvasText;
+    clip-path: none;
+  }
+  .auth-code.has-slots > input {
+    border: 0;
+  }
+  .auth-panel .button:disabled {
+    border-color: GrayText;
+    color: GrayText;
   }
 }

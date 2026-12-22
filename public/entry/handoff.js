@@ -16,11 +16,4 @@
     clearTimeout(timer);
     onward();
   });
-  addEventListener(
-    "load",
-    () => {
-      document.querySelector(".sweater-turn").classList.add("turning");
-    },
-    { once: true },
-  );
 })();

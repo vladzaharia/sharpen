@@ -379,7 +379,8 @@ describe("sign-in by email", () => {
       expect(html).toContain(
         `action="${origin}/signin?sheet=${first.attempt}"`,
       );
-      expect(html).toContain(`&amp;sheet=${first.attempt}`);
+      // "Use another email" stays in the sheet that asked.
+      expect(html).toContain(`&#38;sheet=${first.attempt}"`);
       await vi.waitFor(() => expect(mail.sent.length).toBe(1));
       const message = mail.sent[0];
       const product = app === "stride" ? "Stride" : "Rally";

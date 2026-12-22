@@ -1,5 +1,6 @@
 import { runInDurableObject, SELF } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { emblem } from "../src/accounts/art";
 import { type AppServer, accountIdentity } from "../src/apps";
 import { interfaceMark } from "../src/core/app-icons";
 import { APP_NAMES } from "../src/core/app-names";
@@ -519,7 +520,10 @@ describe("script-free theme picker", () => {
     expect(html).toContain('value="pride" aria-pressed="true" autofocus');
     expect(html).toContain('id="theme-picker"');
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
-    expect(html).not.toMatch(/<script|<style| style=/);
+    expect(html.match(/<script[^>]*>/g)).toEqual([
+      '<script defer src="/entry/sign-in.js">',
+    ]);
+    expect(html).not.toMatch(/<style| style=/);
     const css = await SELF.fetch(`${origin}/access.css`);
     const cssWithCookie = await SELF.fetch(`${origin}/access.css`, {
       headers: { Cookie: "sharpen_theme=team" },
@@ -575,10 +579,11 @@ describe("script-free theme picker", () => {
       'type="image/svg+xml" sizes="any" href="/app-icons/auth/favicon.svg"',
     );
     expect(html).toContain(`<img src="${interfaceMark("auth", "team-light")}"`);
-    expect(html).toContain(
-      'class="auth-emblem" src="/app-icons/gameday/snow.svg"',
-    );
+    expect(html).toContain(emblem({ app: "gameday" }));
     expect(html).not.toContain("/app-icons/gameday/editions/");
-    expect(html).not.toMatch(/<script|<style| style=/);
+    expect(html.match(/<script[^>]*>/g)).toEqual([
+      '<script defer src="/entry/sign-in.js">',
+    ]);
+    expect(html).not.toMatch(/<style| style=/);
   });
 });
