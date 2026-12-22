@@ -4,6 +4,7 @@ import { Button, Empty, Modal, Panel } from "../../../../packages/ui/src";
 import { type Activity, activity } from "../../../../src/training/practice";
 import { validSetup } from "../../../../src/training/summary";
 import { maxWorkoutSeconds } from "../../../../src/training/timing";
+import { PageBack } from "../../../shell/back";
 import { plural } from "../../../team/format";
 import { scrollerOf } from "../../scroller";
 import { Lesson, stopPlayback } from "../lesson";
@@ -85,7 +86,13 @@ export function TimedSkate({
     (shareId && !state.shared.some((s) => s.id === shareId))
   ) {
     return (
-      <Empty action={<Button onClick={back}>Back</Button>}>
+      <Empty
+        action={
+          <PageBack onBack={back}>
+            <Button onClick={back}>Back</Button>
+          </PageBack>
+        }
+      >
         Session unavailable.
       </Empty>
     );
