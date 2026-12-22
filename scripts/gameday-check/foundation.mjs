@@ -304,12 +304,15 @@ export async function run(h, size) {
     await t.page.evaluate(() => document.fonts.ready);
     const box = await account.boundingBox();
     assert.equal(
-      await t.page.locator(".header-team, .server-switch").count(),
+      await t.page
+        .getByRole("banner")
+        .getByText(/Team|server/)
+        .count(),
       0,
       "No provisional club in the team selector",
     );
     membership.resolve();
-    await t.page.locator(".header-team").getByText("Blue Team").waitFor();
+    await t.page.getByRole("banner").getByText("Blue Team").waitFor();
     await t.page.getByRole("link", { name: "Open roll call" }).waitFor();
     assert.deepEqual(await account.boundingBox(), box);
     await noOverflow(t, "team switch");
