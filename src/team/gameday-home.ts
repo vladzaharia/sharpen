@@ -47,6 +47,7 @@ import {
 } from "./roster";
 import { gameSettings } from "./settings";
 import { lineupOptions, usesPositions } from "./smartmatch/method";
+import { currentSeason } from "./stats";
 import { acceptedSpot } from "./sub-seat";
 import { fixtureHome, opponentMark, teamMarks } from "./team-marks";
 import { benchCount, seated, waitingFor } from "./waitlist";
@@ -134,7 +135,24 @@ export type GamedayHome = {
   leagueLinked: boolean;
   /** Games of this Monday-to-Sunday week that are not called off, played ones included. */
   weekGames: number;
+  /** Wins, losses (overtime and shootout ones included) and ties of the season's games, as "7–3–1"; null before the first result. */
+  record: string | null;
 };
+
+function seasonRecord(sql: Sql, teamId: string): string | null {
+  const season = currentSeason(sql, teamId);
+  const row = sql
+    .exec<{ games: number; wins: number; ties: number }>(
+      `SELECT COUNT(*) AS games, COALESCE(SUM(result = 'W'), 0) AS wins, COALESCE(SUM(result = 'T'), 0) AS ties
+         FROM games WHERE team_id = ?1 AND kind = 'game' AND result IS NOT NULL
+           AND (?2 = '' OR provider || ':' || league_ref || ':' || season_ref = ?2)`,
+      teamId,
+      season,
+    )
+    .one();
+  const { games, wins, ties } = row;
+  return games ? `${wins}–${games - wins - ties}–${ties}` : null;
+}
 
 type GameRow = Record<string, SqlStorageValue> &
   ScoreRow & {
@@ -637,6 +655,7 @@ export function gamedayHome(
   return {
     now,
     weekGames,
+    record: seasonRecord(sql, id),
     leagueLinked: leagueLinked(sql, id),
     date: today.toString(),
     team: {
