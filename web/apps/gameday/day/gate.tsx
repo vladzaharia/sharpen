@@ -271,7 +271,8 @@ export function FailedGate({
   const read = readFailure(error, online);
   return (
     <RallyGate
-      word="Couldn’t load"
+      // Without a signal nothing was asked, so nothing failed.
+      word={online ? "Couldn’t load" : "Not loaded"}
       shape="resurfacer"
       say={
         online && read instanceof ApiError && read.status < 500

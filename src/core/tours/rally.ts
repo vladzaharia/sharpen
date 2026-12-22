@@ -3,8 +3,6 @@ import type { TourDescriptor, TourStep } from "../tours";
 export const RALLY_PAGES = {
   "/apps/gameday": [
     "apps/gameday/home.tsx",
-    "apps/gameday/roll-call.tsx",
-    "apps/gameday/roll-disc.tsx",
     "apps/gameday/home-game.tsx",
     "apps/gameday/day/groups.tsx",
     "apps/gameday/hero.tsx",
@@ -20,10 +18,8 @@ export const RALLY_PAGES = {
     "apps/gameday/tactics.tsx",
     "apps/gameday/method-switch.tsx",
     "apps/gameday/views/find-sub.tsx",
-    "apps/gameday/roll-call.tsx",
-    "apps/gameday/roll-disc.tsx",
-    "apps/gameday/result.tsx",
-    "team/result-form.tsx",
+    "apps/gameday/roll.tsx",
+    "apps/gameday/wrap-up.tsx",
   ],
 } as const;
 
@@ -36,8 +32,7 @@ const rally = {
   version: 1,
 } as const;
 
-// During roll call the game board and the dedicated tab share the same list.
-function arrivals(route: typeof game | typeof home): TourStep[] {
+function arrivals(route: typeof game): TourStep[] {
   return [
     {
       route,
@@ -198,7 +193,7 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
     id: "rallyRoll",
     label: "Mark arrivals",
     where: game,
-    steps: [...arrivals(game), ...arrivals(home)],
+    steps: arrivals(game),
   },
   {
     ...rally,
@@ -208,16 +203,8 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
     steps: [
       {
         route: game,
-        anchor: "gd-enter-score",
-        kind: "do",
-        title: "Wrap-up",
-        body: "Open the scorecard.",
-      },
-      {
-        route: game,
         anchor: "gd-score-fields",
         kind: "point",
-        within: "dialog",
         title: "Both teams",
         body: "Match each score to its team.",
       },
@@ -225,9 +212,15 @@ export const RALLY_TOURS: readonly TourDescriptor[] = [
         route: game,
         anchor: "gd-score-decision",
         kind: "point",
-        within: "dialog",
         title: "How it ended",
         body: "Check for overtime or a shootout before saving.",
+      },
+      {
+        route: game,
+        anchor: "gd-enter-score",
+        kind: "do",
+        title: "Wrap-up",
+        body: "Save when both scores are right.",
       },
       {
         route: game,

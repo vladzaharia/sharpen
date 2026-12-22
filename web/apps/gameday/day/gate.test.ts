@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { type Day, DayProvider } from "./context";
-import { ByeWeek } from "./gate";
+import { ByeWeek, FailedGate } from "./gate";
 
 vi.mock("@tanstack/react-router", async (actual) => ({
   ...(await actual<object>()),
@@ -36,5 +36,24 @@ describe("a team without a game to come", () => {
     expect(page).toContain("No upcoming games");
     expect(page).toContain("Add game");
     expect(page).not.toContain("Bye week");
+  });
+});
+
+describe("a read that failed", () => {
+  const gate = (online: boolean) =>
+    renderToStaticMarkup(
+      createElement(FailedGate, {
+        error: null,
+        online,
+        retry: () => {},
+      }),
+    );
+  it("says it couldn’t load while there is a signal", () => {
+    expect(gate(true)).toContain("Couldn’t load");
+  });
+  it("claims no failure without a signal", () => {
+    expect(gate(false)).toContain("Not loaded");
+    expect(gate(false)).not.toContain("Couldn’t load");
+    expect(gate(false)).toContain("Try again");
   });
 });

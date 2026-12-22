@@ -296,7 +296,7 @@ function MvpBody({
       ) : (
         <Climb as="p">Mark who played, then pick</Climb>
       )}
-      <div className="rally-roll__foot">
+      <div className="rally-roll__foot rally-roll__foot--beside">
         <div className="rally-roll__row rally-wrap-up__choose">
           <Button className="rally-roll__main" onClick={none}>
             No MVP
@@ -544,7 +544,7 @@ export function WrapUp(props: ScreenProps) {
         : may && !saved
           ? {
               subject: game.id,
-              steps: ["gd-enter-score", "gd-score-fields", "gd-score-decision"],
+              steps: ["gd-score-fields", "gd-score-decision", "gd-enter-score"],
             }
           : { steps: [] },
   );
