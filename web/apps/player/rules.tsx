@@ -8,7 +8,7 @@ import { Button, Failure } from "../../ui";
 import { useWorkspace } from "../../workspace";
 import { useRulebookBack } from "../rulebook-link";
 import { rulesQuery } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { PlayerEmpty, PlayerLoading } from "./shared";
 
 /** Discord's /rules for the player: search the rulebook, closest titles first. */
@@ -39,7 +39,7 @@ export function RulesPage() {
       ? linked?.filter((entry) => entry.topic === selected)
       : linked;
   return (
-    <PlayerApp title={RULEBOOK} back={back}>
+    <PlayerPage title={RULEBOOK} sign="rules" back={back}>
       <RuleLookup
         inputRef={search}
         search={target ? "" : typed}
@@ -88,6 +88,6 @@ export function RulesPage() {
           </div>
         ) : null}
       </RuleLookup>
-    </PlayerApp>
+    </PlayerPage>
   );
 }

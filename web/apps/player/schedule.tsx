@@ -33,7 +33,7 @@ import { Kit } from "../device/kit";
 import { FindIceButton } from "../device/phone";
 import { scheduleTypes } from "./ahead";
 import { type ScheduleItem, scheduleQuery } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { CalendarGame, gameMarker } from "./calendar-game";
 import { ALL_TEAMS } from "./quick-settings";
 import { GameClock, PlayerLoading, playerSearch, TeamEventRow } from "./shared";
@@ -197,17 +197,22 @@ function StrideCalendar({ home }: { home: boolean }) {
   );
   if (home)
     return (
-      <PlayerApp title="Home" themeTeamId={null}>
+      <PlayerPage
+        title="Next"
+        kind="bare"
+        className="app-content"
+        themeTeamId={null}
+      >
         <PersonalAgenda
           {...{ guild, range, items, ice, sharpening, zone, now, notice }}
           busy={loading}
         />
-      </PlayerApp>
+      </PlayerPage>
     );
   return (
-    <PlayerApp
+    <PlayerPage
       title="Calendar"
-      customHeading
+      sign="calendar"
       team={selected}
       teamPicker={
         teams.length > 1
@@ -265,14 +270,23 @@ function StrideCalendar({ home }: { home: boolean }) {
           onChange={(selection, _, replace) =>
             void navigate({
               to: playerPaths.schedule,
-              search: scopedSearch(search, guild, selection),
+              search: scopedSearch(search, guild, {
+                ...selection,
+                // Filling in the day of an address leaves the rink guide over it open.
+                ...(replace && {
+                  venue: search.venue,
+                  pad: search.pad,
+                  venuePage: search.venuePage,
+                  venueTopic: search.venueTopic,
+                }),
+              }),
               replace,
               resetScroll: false,
             })
           }
         />
       </GameClock>
-    </PlayerApp>
+    </PlayerPage>
   );
 }
 
@@ -387,9 +401,12 @@ export function SchedulePage() {
   const { kit } = useSearch({ strict: false });
   if (kit === "bag" || kit === "rink")
     return (
-      <PlayerApp title={kit === "bag" ? "Pack my bag" : "At the rink"}>
+      <PlayerPage
+        title={kit === "bag" ? "Pack my bag" : "At the rink"}
+        sign={kit}
+      >
         <Kit kind={kit} />
-      </PlayerApp>
+      </PlayerPage>
     );
   return <StrideCalendar home={false} />;
 }

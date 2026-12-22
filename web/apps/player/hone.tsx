@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "@tanstack/react-router";
+import { TRAINING } from "../../../src/copy";
+import { levelOf, trainingName } from "../../../src/shell/level";
 import { playerPaths } from "../../routes";
 import { Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { Hone } from "../hone";
-import { honeTitle } from "../hone/mark";
 import { meQuery } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { preferredTeam } from "./quick-settings";
 
 export function HonePage() {
@@ -28,14 +29,13 @@ export function HonePage() {
   const active = search.team
     ? teams.find((t) => t.id === search.team)
     : (preferredTeam(me) ?? teams[0]);
+  const level = levelOf(active);
+  const title = level ? trainingName(level) : TRAINING;
   usePageDefaults({ guild, team: active?.id });
   return (
-    <PlayerApp
-      title={honeTitle(active?.hone)}
-      team={active}
-      customHeading
-      fullBleed
-    >
+    <PlayerPage title={title} team={active} kind="own">
+      {/* The coaching pages have headings of their own. */}
+      {(!here || !active) && <h1 className="sr-only">{title}</h1>}
       {!here ? null : identity.error ? (
         <Failure error={identity.error} retry={() => void identity.refetch()} />
       ) : identity.isPending ? (
@@ -57,6 +57,6 @@ export function HonePage() {
           No team selected.
         </Empty>
       )}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

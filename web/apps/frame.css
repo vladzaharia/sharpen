@@ -12,6 +12,13 @@
     background: var(--ground);
     color: var(--snow);
   }
+  /* The apps that stand in the shell. */
+  [data-app="player"] .first-frame {
+    --app-name: "Stride";
+    --app-mark: url("/app-icons/player/snow.svg");
+
+    display: block;
+  }
   .first-frame .shell-header__app::before {
     content: var(--app-name);
   }

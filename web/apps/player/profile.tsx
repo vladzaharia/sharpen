@@ -17,7 +17,7 @@ import { useWorkspace } from "../../workspace";
 import { HoneLink } from "../hone/entry";
 import { HoneMark } from "../hone/mark";
 import { meQuery, type PlayerMe, personQuery, type Read } from "./api";
-import { PlayerApp } from "./app";
+import { PlayerPage } from "./app";
 import { Claims, PlayerTeams } from "./claims";
 import { GameDetailsLink, gamePlaceLink } from "./game-link";
 import {
@@ -409,10 +409,10 @@ export function ProfilePage() {
   const teamOn = moduleOn(useWorkspace(), "team");
   const { personId } = useParams({ strict: false }) as { personId?: string };
   return (
-    <PlayerApp
+    <PlayerPage
       title={teamOn && personId ? "Player" : MY_PROFILE}
-      customHeading
-      fullBleed={teamOn}
+      kind="own"
+      className={teamOn ? "" : "app-content"}
     >
       {!teamOn ? (
         <PersonalProfile selfOnly memberApp />
@@ -421,6 +421,6 @@ export function ProfilePage() {
       ) : (
         <Mine />
       )}
-    </PlayerApp>
+    </PlayerPage>
   );
 }

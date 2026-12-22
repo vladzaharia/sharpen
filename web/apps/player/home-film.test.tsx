@@ -6,6 +6,7 @@ import { scrimmageFixture } from "../../../test/scrimmage-fixture";
 import type { Search } from "../../router";
 import { playerPaths } from "../../routes";
 import { type HubData, honeEntry } from "../hone/data";
+import { StrideFrame } from "./app";
 import { HomePage } from "./home";
 import Practice from "./home-practice";
 
@@ -24,6 +25,8 @@ vi.mock("../../workspace", async (original) => ({
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useRouterState: () => "/apps/player",
+  useRouter: () => ({ options: { stringifySearch: () => "" } }),
+  Outlet: () => <HomePage />,
   useParams: () => ({}),
   useSearch: () => ({ team: "other", detail: "7", player: "old", replay: "0" }),
   Link: (props: { to: string; search: Search; children: ReactNode }) => {
@@ -31,9 +34,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return props.children;
   },
 }));
-vi.mock("../shell", async (original) => ({
-  ...(await original<typeof import("../shell")>()),
-  AppShell: ({ children }: { children: ReactNode }) => children,
+vi.mock("../frame", async (original) => ({
+  ...(await original<typeof import("../frame")>()),
+  AppFrame: ({ children }: { children: ReactNode }) => children,
+  OldPage: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("../../offline/fill", async (original) => ({
   ...(await original<typeof import("../../offline/fill")>()),
@@ -125,7 +129,7 @@ function home({
       ...status,
     };
   });
-  const html = renderToStaticMarkup(<HomePage />);
+  const html = renderToStaticMarkup(<StrideFrame />);
   return { html, reads };
 }
 

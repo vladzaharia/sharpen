@@ -1,7 +1,7 @@
 import type { AppId } from "../../src/core/app-names";
 
 /** The apps that stand in the shell. `frame.css` names them as well, for the time before a script. */
-const SHELL_APPS: ReadonlySet<AppId> = new Set<AppId>();
+const SHELL_APPS: ReadonlySet<AppId> = new Set<AppId>(["player"]);
 export const inShell = (app: AppId) => SHELL_APPS.has(app);
 
 /** The frame before anybody knows what stands in it: the same as in `index.html`, so nothing moves
