@@ -1,4 +1,11 @@
-import { ClipboardList, Layers, Play, Route, Users } from "lucide-react";
+import {
+  ClipboardList,
+  Dumbbell,
+  Layers,
+  Play,
+  Route,
+  Users,
+} from "lucide-react";
 import { Actions, Facts, Foot, Poster } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
@@ -18,6 +25,15 @@ import { type Look, useHome } from "./context";
 import type { LeadDrill } from "./drill";
 import { ComingUp, LastGame } from "./night";
 import { ACTION, inAction, LaterAction } from "./parts";
+
+/** A workout left in the middle keeps its way back. */
+function ResumeWorkout({ team }: { team: string }) {
+  return (
+    <HoneLink className={ACTION} team={team} section="away" detail="active">
+      {inAction(<Dumbbell aria-hidden />, "Resume workout")}
+    </HoneLink>
+  );
+}
 
 /* With Hone+: the latest film. */
 
@@ -135,6 +151,9 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               {inAction(<ClipboardList aria-hidden />, "My review")}
             </HoneLink>
           )}
+          {film.data.practice?.strength?.active && (
+            <ResumeWorkout team={film.data.team} />
+          )}
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>
@@ -186,10 +205,12 @@ function inTwo(title: string) {
 export function DrillBody({
   drill,
   team,
+  resume,
   turn,
 }: {
   drill: LeadDrill;
   team: string;
+  resume: boolean;
   turn: Turn;
 }) {
   const { i, x, detail, group, planned, Picture } = drill;
@@ -234,6 +255,7 @@ export function DrillBody({
           <HoneLink className={ACTION} team={team} section="goalies">
             {inAction(<Layers aria-hidden />, GOALIE_TRAINING)}
           </HoneLink>
+          {resume && <ResumeWorkout team={team} />}
           <LaterAction {...turn} />
           <DetailsPlace />
         </Actions>

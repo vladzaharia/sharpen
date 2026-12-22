@@ -461,7 +461,8 @@ export function Everything({
             href={router.buildLocation(placeAt(router, bar.next)).publicHref}
             aria-current={
               !here &&
-              pathname.replace(/\/$/, "") === bar.next.replace(/\/$/, "")
+              pathname.replace(/\/$/, "") ===
+                bar.next.replace(/[?#].*$/, "").replace(/\/$/, "")
                 ? "page"
                 : undefined
             }
