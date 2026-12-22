@@ -227,10 +227,6 @@
   .filter-chips .button.is-warning:not([aria-pressed="true"]) b {
     color: var(--warning);
   }
-  .jersey-number-gap {
-    flex: none;
-    inline-size: 2.6rem;
-  }
   .more-actions {
     display: grid;
     gap: var(--space-sm);
@@ -405,7 +401,6 @@
     }
   }
   .gd-title,
-  .gd-day-open,
   .gd-lineup footer {
     display: flex;
     align-items: center;
@@ -423,7 +418,6 @@
   }
   .gd-title h1,
   .gd-title h2,
-  .gd-day-open h2,
   .gd-panel-head :is(h1, h2, h3) {
     margin: 0;
   }

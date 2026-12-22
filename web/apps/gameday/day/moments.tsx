@@ -23,7 +23,6 @@ import type { Turn } from "../../../shell/next";
 import { DetailsPlace } from "../../../shell/place";
 import { PlaceSign } from "../../../shell/sign";
 import { plural } from "../../../team/format";
-import type { Home } from "../data";
 import { gameOutcome } from "../game-facts";
 import { openGoal, skatersIn } from "../jobs";
 import { moveOp } from "../lineup-model";
@@ -269,7 +268,12 @@ export function ReadyBody({ job, turn }: { job: ReadyJob; turn: Turn }) {
 type WrapJob = JobOf<"wrap">;
 /** How the game ended, in the words of every list of played games. */
 const outcomeOf = ({ game }: WrapJob, { home, now, zone }: Day) =>
-  gameOutcome(game as Home["played"][number], home.team, now, zone);
+  gameOutcome(
+    { ...game, opponent: String(game.opponent ?? "") },
+    home.team,
+    now,
+    zone,
+  );
 export const wrapLook = (job: WrapJob, day: Day): Look => {
   const outcome = outcomeOf(job, day);
   return {
