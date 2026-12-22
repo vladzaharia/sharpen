@@ -337,9 +337,10 @@ public class MainActivity extends ComponentActivity {
 
     /** A product URL alone is not evidence of a successful account switch. */
     void verifiedSession() {
-        if (!signingOut && web != null && routes.app(Routes.https(web.getUrl())) && switchingAccount()) {
-            browserMode.edit().remove("switch").apply();
-        }
+        if (signingOut || web == null || !routes.app(Routes.https(web.getUrl()))) return;
+        // An owed clear must not take what somebody confirmed since then has queued.
+        SiteData.settle(this);
+        if (switchingAccount()) browserMode.edit().remove("switch").apply();
     }
 
     boolean browse(String start) {

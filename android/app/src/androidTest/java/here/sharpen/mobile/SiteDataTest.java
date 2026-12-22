@@ -167,6 +167,20 @@ public class SiteDataTest {
         SiteData.clear(next.get()).get(15, TimeUnit.SECONDS);
     }
 
+    @Test public void anOwedClearEndsWithTheNextVerifiedSession() throws Exception {
+        CompletableFuture<Void> failed = SiteData.clear(shell, "not a script (");
+        assertThrows(ExecutionException.class, () -> failed.get(15, TimeUnit.SECONDS));
+        scenario.onActivity(MainActivity::verifiedSession);
+        page("await store(); return {};");
+        scenario.close();
+        scenario = ActivityScenario.launch(MainActivity.class);
+        AtomicReference<Shell> next = new AtomicReference<>();
+        scenario.onActivity(activity -> next.set((Shell) activity));
+        shell = next.get();
+        assertEquals(routes.home, shell.loaded.poll(15, TimeUnit.SECONDS));
+        assertTrue(page("return found();").getBoolean("database"));
+    }
+
     @Test public void aScriptThatDoesNotRunLeavesTheClearOwed() throws Exception {
         CompletableFuture<Void> clear = SiteData.clear(shell, "not a script (");
         assertThrows(ExecutionException.class, () -> clear.get(15, TimeUnit.SECONDS));

@@ -54,6 +54,10 @@ final class SiteData {
         return notes(context).getBoolean(OWED, false);
     }
 
+    static void settle(Context context) {
+        notes(context).edit().remove(OWED).apply();
+    }
+
     static CompletableFuture<Void> clear(Context context) {
         return clear(context, REMOVE);
     }
@@ -90,7 +94,7 @@ final class SiteData {
                 main.removeCallbacks(late);
                 if (DONE.equals(title)) {
                     view.clearCache(true);
-                    notes(context).edit().remove(OWED).apply();
+                    settle(context);
                     done.complete(null);
                 } else {
                     done.completeExceptionally(new IllegalStateException("Site data was not cleared"));

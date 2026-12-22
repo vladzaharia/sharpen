@@ -92,7 +92,7 @@ final class AppController: UIViewController {
         if AppWebSession.owesClear {
             // Nothing loads until the owed clear has had another go.
             Task {
-                await AppWebSession.clearSiteData().value
+                await AppWebSession.wait(for: AppWebSession.clearSiteData())
                 load(retryURL)
             }
         } else {
@@ -501,6 +501,8 @@ extension AppController: WKHTTPCookieStoreObserver {
     /// once the server has authorized the current account's schedule.
     func verifiedSession() {
         guard !signingOut, !reauthentication, let url = web.url, product.accepts(url) else { return }
+        // An owed clear must not take what somebody confirmed since then has queued.
+        AppWebSession.settleClear()
         SessionPrivacy.current.signedIn()
         privateRetry = false
     }

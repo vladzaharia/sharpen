@@ -331,6 +331,51 @@ final class SessionPrivacyTests: XCTestCase {
     }
 
     @MainActor
+    func testAnOwedClearEndsWithTheNextVerifiedSession() async throws {
+        let blank = try XCTUnwrap(URL(string: "about:blank"))
+        let owner = AppController(start: blank)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = owner
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let web = try XCTUnwrap(owner.view.subviews.compactMap { $0 as? WKWebView }.first)
+        web.loadHTMLString("<!doctype html>", baseURL: Product.current.home)
+        for _ in 0..<100 where web.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        // A clear that failed or ran out of time leaves this behind.
+        UserDefaults.standard.set(true, forKey: "site-data-owed")
+        _ = try await web.callAsyncJavaScript(
+            """
+            await new Promise((done, failed) => {
+              const open = indexedDB.open("queued");
+              open.onsuccess = () => { open.result.close(); done(); };
+              open.onerror = failed;
+            });
+            """, contentWorld: .page)
+        owner.verifiedSession()
+        window.rootViewController = AppController(start: blank)
+        window.layoutIfNeeded()
+        for _ in 0..<200 where AppWebSession.owesClear { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(AppWebSession.owesClear)
+        let kept = try await web.callAsyncJavaScript(
+            "return (await indexedDB.databases()).some((db) => db.name === 'queued');", contentWorld: .page)
+        XCTAssertEqual(kept as? Bool, true)
+        await AppWebSession.clearSiteData().value
+    }
+
+    @MainActor
+    func testAStartStopsWaitingForAClearThatDoesNotFinish() async {
+        let unfinished = Task<Void, Never> { try? await Task.sleep(for: .seconds(600)) }
+        defer { unfinished.cancel() }
+        let went = expectation(description: "the start goes on")
+        Task {
+            await AppWebSession.wait(for: unfinished)
+            went.fulfill()
+        }
+        await fulfillment(of: [went], timeout: 30)
+    }
+
+    @MainActor
     func testAClearIsOwedUntilItHasFinished() async {
         let removal = AppWebSession.clearSiteData()
         XCTAssertTrue(AppWebSession.owesClear)
