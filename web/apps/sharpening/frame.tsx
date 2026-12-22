@@ -1,77 +1,149 @@
+import { useQuery } from "@tanstack/react-query";
 import {
-  Link,
+  Outlet,
   useLocation,
   useNavigate,
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
+import { CalendarClock, Send } from "lucide-react";
 import {
-  CalendarDays,
-  ChartNoAxesColumn,
-  ClipboardList,
-  Disc3,
-  Ellipsis,
-  History,
-  Inbox,
-  Send,
-  Tags,
-  UserRoundPlus,
-} from "lucide-react";
-import type { ReactNode } from "react";
-import { SESSION_POSTS, WALK_IN } from "../../../src/copy";
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { SESSION_POSTS } from "../../../src/copy";
 import { APP_NAMES } from "../../../src/core/app-names";
+import { moduleOn } from "../../../src/core/module-registry";
 import { officeAccess } from "../../../src/core/office";
-import { appHref, embedded, rememberServer } from "../../client";
+import { Crest, clubCrest } from "../../brand";
+import { appHref, appsQuery, embedded, rememberServer } from "../../client";
 import { grindPaths, isGrindPath, routePaths } from "../../routes";
 import { WorkStyles } from "../../sharpening";
-import { Sheet } from "../../ui";
+import { SharpeningGate } from "../../sharpening-gate";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { StaffAccount } from "../account-center";
-import { AppHeader, AppNav, AppPage, AppShell, StaffServer } from "../shell";
+import { AppFrame, OldPage } from "../frame";
 import styles from "./grind.css?url";
+import { grindPlaces } from "./places";
 import { GrindPlans } from "./work-tours";
 
-declare module "@tanstack/react-router" {
-  interface HistoryState {
-    grindMore?: true;
-  }
+/** What the bench says about its session, which the header names and changes. */
+type Bench = {
+  event?: string;
+  name?: string;
+  open: boolean;
+  choose: () => void;
+};
+const Tell = createContext<(bench: Bench | undefined) => void>(() => {});
+
+export function useBench({ event, name, open, choose }: Bench) {
+  const tell = useContext(Tell);
+  const latest = useRef(choose);
+  useLayoutEffect(() => {
+    latest.current = choose;
+  });
+  useLayoutEffect(() => {
+    tell({ event, name, open, choose: () => latest.current() });
+    return () => tell(undefined);
+  }, [event, name, open, tell]);
 }
 
-const moreLinks = [
-  { to: grindPaths.labels, label: "Labels", icon: Tags },
-  { to: grindPaths.requests, label: "Requests", icon: Inbox },
-  { to: grindPaths.history, label: "Past sessions", icon: History },
-  { to: grindPaths.reports, label: "Reports", icon: ChartNoAxesColumn },
-];
-
-export function GrindHeader({
-  direct,
-  camera,
-  event,
-}: {
-  direct?: boolean;
-  camera?: boolean;
-  /** An open session can receive a walk-in. Other destinations start unattached. */
-  event?: string;
-}) {
+/** Everything of Grind stands in this one frame, which stays from page to page. */
+export function GrindFrame() {
   const scope = useWorkspace();
-  const { guild, servers = [] } = scope;
+  const { guild, server, servers = [] } = scope;
   const search = useSearch({ strict: false });
   const navigate = useNavigate();
   const router = useRouter();
-  const { pathname, state } = useLocation();
-  const link = scopedSearch(search, guild);
-  const bench = event ? scopedSearch(search, guild, { event }) : link;
-  const scheduling =
-    pathname === grindPaths.schedule || pathname === grindPaths.import;
-  const switchingTo = scheduling
-    ? grindPaths.sessions
-    : isGrindPath(pathname)
-      ? pathname
-      : routePaths.scan;
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const [bench, setBench] = useState<Bench>();
+  // A label opened from its code stays with its server.
+  const direct = pathname.startsWith("/s/");
+  const apps = useQuery(appsQuery());
+  const identity = apps.data?.apps
+    .find((app) => app.id === "player")
+    ?.servers.find((item) => item.guildId === guild)?.identity;
+
+  // Discord's own parameters stay with every link inside its window.
+  const kept = JSON.stringify(scopedSearch(search, guild));
+  const { entries, bar } = useMemo(
+    () =>
+      grindPlaces(
+        (path, values = {}) =>
+          path +
+          router.options.stringifySearch({ ...JSON.parse(kept), ...values }),
+        bench?.event,
+      ),
+    [kept, router, bench?.event],
+  );
+  const on = moduleOn(scope, "sharpening");
+  const switchingTo =
+    pathname === grindPaths.schedule || pathname === grindPaths.import
+      ? grindPaths.sessions
+      : isGrindPath(pathname)
+        ? pathname
+        : routePaths.scan;
+  const where = bench?.name
+    ? {
+        name: bench.name,
+        sign: <CalendarClock aria-hidden />,
+        menu: { open: bench.open, onPress: bench.choose },
+      }
+    : server && !direct
+      ? {
+          name: server.name,
+          sign: (
+            <Crest
+              team={clubCrest({ name: server.name, logo: server.icon })}
+              size={28}
+              decorative
+            />
+          ),
+        }
+      : undefined;
   return (
-    <>
+    <AppFrame
+      app="sharpening"
+      level={undefined}
+      entries={on ? entries : []}
+      bar={bar}
+      teams={NO_CRESTS}
+      viewer={{ name: identity?.name, number: identity?.number }}
+      where={where}
+      themeTeams={[]}
+      account={
+        <StaffAccount
+          servers={direct ? [] : servers}
+          onSelect={(id) => {
+            rememberServer(id);
+            void navigate({
+              to: switchingTo,
+              replace: true,
+              search: scopedSearch(search, id),
+            });
+          }}
+        >
+          {!embedded && officeAccess(scope).sharpening && (
+            <a
+              className="account-action"
+              href={appHref(
+                `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
+              )}
+            >
+              <Send size={20} aria-hidden />
+              {SESSION_POSTS}
+            </a>
+          )}
+        </StaffAccount>
+      }
+    >
       <WorkStyles />
+      <link rel="stylesheet" href={styles} precedence="grind" />
       {direct ? (
         <GrindPlans />
       ) : (
@@ -81,168 +153,36 @@ export function GrindHeader({
           <GrindPlans pair={{ steps: ["grind-scan"], offer: false }} />
         )
       )}
-      <link rel="stylesheet" href={styles} precedence="grind" />
-      <AppHeader
-        app="sharpening"
-        context={<StaffServer servers={direct ? [] : servers} />}
-        identity={
-          <StaffAccount
-            servers={direct ? [] : servers}
-            onSelect={(id) => {
-              rememberServer(id);
-              void navigate({
-                to: switchingTo,
-                replace: true,
-                search: scopedSearch(search, id),
-              });
-            }}
-          >
-            {!direct && !camera && (
-              <>
-                <Link
-                  className="account-action"
-                  to={grindPaths.hollows}
-                  search={link}
-                  replace
-                >
-                  <Disc3 size={20} aria-hidden />
-                  Hollows
-                </Link>
-                <Link
-                  className="account-action"
-                  to={grindPaths.labels}
-                  search={link}
-                  replace
-                >
-                  <Tags size={20} aria-hidden />
-                  Labels
-                </Link>
-              </>
-            )}
-          </StaffAccount>
-        }
-        nav={
-          !direct &&
-          !camera && (
-            <AppNav label={APP_NAMES.sharpening}>
-              <Link
-                to={routePaths.scan}
-                activeOptions={{ exact: true, includeSearch: false }}
-                aria-label="Bench"
-                search={bench}
-              >
-                <ClipboardList aria-hidden />
-                <span>Bench</span>
-              </Link>
-              <Link
-                to={grindPaths.sessions}
-                aria-current={scheduling ? "page" : undefined}
-                aria-label="Sessions"
-                search={link}
-              >
-                <CalendarDays aria-hidden />
-                <span>Sessions</span>
-              </Link>
-              <Link
-                to={grindPaths.walkIn}
-                data-tour="grind-walk"
-                activeOptions={{ includeSearch: false }}
-                aria-label={WALK_IN}
-                search={bench}
-              >
-                <UserRoundPlus aria-hidden />
-                <span>{WALK_IN}</span>
-              </Link>
-              <Link to={grindPaths.hollows} aria-label="Hollows" search={link}>
-                <Disc3 aria-hidden />
-                <span>Hollows</span>
-              </Link>
-              <button
-                type="button"
-                aria-label="More"
-                aria-haspopup="dialog"
-                aria-expanded={!!state.grindMore}
-                aria-current={
-                  moreLinks.some((item) => item.to === pathname)
-                    ? "page"
-                    : undefined
-                }
-                onClick={() =>
-                  void navigate({
-                    to: ".",
-                    search: true,
-                    hash: true,
-                    state: (previous) => ({ ...previous, grindMore: true }),
-                    resetScroll: false,
-                    hashScrollIntoView: false,
-                  })
-                }
-              >
-                <Ellipsis aria-hidden />
-                <span>More</span>
-              </button>
-            </AppNav>
-          )
-        }
-      />
-      {!direct && !camera && state.grindMore && (
-        <Sheet title="More" onClose={() => router.history.back()}>
-          <nav className="grind-more" aria-label="More">
-            {moreLinks.map(({ to, label, icon: Icon }) => (
-              <Link
-                key={to}
-                to={to}
-                search={link}
-                replace
-                className="button button--quiet"
-              >
-                <Icon size={18} aria-hidden />
-                {label}
-              </Link>
-            ))}
-            {!embedded && officeAccess(scope).sharpening && (
-              <a
-                className="button button--quiet"
-                href={appHref(
-                  `/settings/sharpening?${new URLSearchParams({ guild, part: "posts" })}`,
-                )}
-              >
-                <Send size={18} aria-hidden />
-                {SESSION_POSTS}
-              </a>
-            )}
-          </nav>
-        </Sheet>
-      )}
-    </>
+      <Tell.Provider value={setBench}>
+        {on ? (
+          <Outlet />
+        ) : (
+          <GrindPage>
+            <SharpeningGate>{null}</SharpeningGate>
+          </GrindPage>
+        )}
+      </Tell.Provider>
+    </AppFrame>
   );
 }
 
+const NO_CRESTS = new Map<string, never>();
+
+/** A page of Grind from before the redesign. It keeps its own heading and the actions beside it. */
 export function GrindPage({
-  header = <GrindHeader />,
   children,
   wide,
 }: {
-  header?: ReactNode;
   children: ReactNode;
   wide?: boolean;
 }) {
   return (
-    <AppShell
-      app="sharpening"
+    <OldPage
       title={APP_NAMES.sharpening}
-      label={APP_NAMES.sharpening}
-      header={header}
+      kind="own"
+      className={wide ? "app-content grind-tools" : "app-content grind-start"}
     >
-      <AppPage>
-        <div
-          className={
-            wide ? "app-content grind-tools" : "app-content grind-start"
-          }
-        >
-          {children}
-        </div>
-      </AppPage>
-    </AppShell>
+      {children}
+    </OldPage>
   );
 }
