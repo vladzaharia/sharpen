@@ -1158,6 +1158,8 @@ export const guide = async (t, name) => {
         box.width &&
         box.right > width + 1 &&
         !node.closest(".sr-only, [hidden], .sheet-viewport, .modal-viewport") &&
+        // A result's halves stand aside for the winner; their board clips them.
+        !node.closest(".ui-score-entry__board") &&
         getComputedStyle(node).position !== "fixed"
       )
         wide.push(`${node.tagName}.${node.className}`);

@@ -261,7 +261,9 @@ async function gamePage({ browser, origin, output }) {
     });
     await page.goto(playerUrl(origin, "/games/g1"));
     // The room is a fact of the game: pressed, it says where to look.
-    await page.getByRole("button", { name: "Locker room", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Locker room", exact: true })
+      .click();
     const unknown = page.getByRole("dialog", { name: "Locker room" });
     await unknown.getByText("Not posted yet").waitFor();
     await unknown
@@ -358,9 +360,7 @@ async function guestPage({ browser, origin, output }) {
       route.fulfill({ json: { ...game, csrf: "csrf", guildId } }),
     );
     await page.goto(playerUrl(origin, "/games/g1"));
-    await page
-      .getByRole("link", { name: game.game.rink, exact: true })
-      .click();
+    await page.getByRole("link", { name: game.game.rink, exact: true }).click();
     await marked(page, "l3");
     await page
       .locator(".rinks-guide__blocks")
