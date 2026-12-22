@@ -28,7 +28,7 @@
     flex: none;
   }
   .shell-header__button {
-    --plate: 2rem;
+    --plate: min(2rem, 38px);
     --plate-face: var(--ink);
     --plate-ink: var(--block);
 

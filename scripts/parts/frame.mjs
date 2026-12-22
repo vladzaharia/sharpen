@@ -79,6 +79,7 @@ export async function check({ page }) {
   );
 
   // What was typed is still there when the window gets another width.
+  await page.getByRole("button", { name: "Add note" }).click();
   const note = page.getByRole("textbox", { name: "Note" });
   await note.fill("Bring both jerseys");
   const field = await note.elementHandle();
@@ -86,9 +87,23 @@ export async function check({ page }) {
     await page.setViewportSize({ width: turned, height });
     assert(await field.evaluate((node) => node.isConnected));
     assert.equal(await note.inputValue(), "Bring both jerseys");
+    assert((await wide()) <= 0, `wider than the window at ${turned}`);
   }
+  await page.goBack();
+  await note.waitFor({ state: "detached" });
+  await page.getByRole("heading", { level: 1, name }).waitFor();
 
   if (calm) return;
+  // What the page touches stands beside it, or behind "Details".
+  await open();
+  const line = page.getByText("Bring both jerseys, just in case.");
+  if (width < 1100) {
+    await page.getByRole("button", { name: "Details" }).click();
+    await line.waitFor();
+    await page.goBack();
+    await line.waitFor({ state: "hidden" });
+  } else await line.waitFor();
+
   // A link to a job opens it once and leaves the address.
   await open("&open=reply");
   const job = page.getByRole("button", { name: /Fog Hawks/ });

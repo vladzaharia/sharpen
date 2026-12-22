@@ -12,13 +12,16 @@ import {
   Map as MapIcon,
   Settings2,
   Share2,
+  SquarePen,
   Users,
 } from "lucide-react";
 import { type ReactElement, useState } from "react";
-import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
+  Action,
+  Actions,
   type BlockProps,
+  Button,
   ComponentProvider,
   Crest,
   Group,
@@ -43,21 +46,21 @@ import find from "../shell/find.css?url";
 import { useFrame } from "../shell/frame";
 import header from "../shell/header.css?url";
 import { browserHistory } from "../shell/history";
-import { connectLayers, onLayer } from "../shell/layers";
+import { connectLayers, onLayer, useLayer } from "../shell/layers";
 import { pageMoves } from "../shell/moves";
 import moves from "../shell/moves.css?url";
 import { Next } from "../shell/next";
 import next from "../shell/next.css?url";
-import { Place } from "../shell/place";
+import { DetailsPlace, Place } from "../shell/place";
 import place from "../shell/place.css?url";
 import { Shell, type ShellProps } from "../shell/shell";
 import shell from "../shell/shell.css?url";
+import { Task, Touches } from "../shell/side";
 import signalStyle from "../shell/signal.css?url";
 import { Styles } from "../shell/styles";
 import type { States } from "./main";
-import { Main, type StackName, stacks } from "./pages";
+import { DetailsHere, Main, type StackName, stacks } from "./pages";
 import { samples, teams } from "./samples";
-import "./frame.css";
 
 const query = new URLSearchParams(location.search);
 const asked = <Value extends string>(name: string, other: Value) =>
@@ -110,21 +113,42 @@ const line: IcedPlace[] = [
   { position: "G", number: "31", name: "Dee" },
 ];
 
-/** What the page touches, on the ice that the frame lays under the header. */
-function Beside() {
-  const { pane } = useFrame();
-  if (!pane || !touches) return null;
-  return createPortal(
-    <section
-      className="parts-frame__beside shell-side-touches"
-      aria-label="Line 2"
-    >
+/** What the page touches: the ice of a line first, then rows. */
+const Beside = () =>
+  touches && (
+    <Touches of="northshore" title="Line 2" fact="Tonight">
       <Iced name="Line 2" line={line} />
       <Group name="Announcements" fact="2 more">
         <p>Bring both jerseys, just in case.</p>
       </Group>
-    </section>,
-    pane,
+    </Touches>
+  );
+
+/** Something to write, which a turned tablet has to keep. */
+function Note() {
+  const { open, show, close } = useLayer("note");
+  return (
+    <>
+      <Actions>
+        <Action sign={<SquarePen />} onClick={show}>
+          Add note
+        </Action>
+        <DetailsPlace />
+      </Actions>
+      {open && (
+        <Task
+          title="Add note"
+          onClose={close}
+          footer={
+            <Button variant="primary" onClick={close}>
+              Save
+            </Button>
+          }
+        >
+          <TextField label="Note" />
+        </Task>
+      )}
+    </>
   );
 }
 
@@ -227,7 +251,7 @@ function First() {
   const { history } = useRouter();
   if (volume === "calm") return <Office />;
   return (
-    <>
+    <DetailsHere value={touches && <DetailsPlace />}>
       <Next
         jobs={query.has("early") ? undefined : jobs}
         render={render}
@@ -242,7 +266,7 @@ function First() {
         }
       />
       <Beside />
-    </>
+    </DetailsHere>
   );
 }
 
@@ -306,7 +330,7 @@ function Other() {
           ))}
         </RowList>
       </Group>
-      <TextField label="Note" />
+      <Note />
       {full && <Beside />}
     </Place>
   );

@@ -198,7 +198,7 @@
       clip-path: polygon(var(--lean) 0, 100% 0, 100% 100%, 0 100%);
     }
     /* The ice of a line fills the head of the pane, behind the bell and the number. */
-    .shell-shell__side .shell-side-touches .ui-iced:first-child {
+    .shell-shell__side .ui-iced:first-child:not(.layer-fill > *) {
       margin: calc((var(--head) + 8px) * -1) calc(var(--layer-end) * -1) 22px
         calc(var(--layer-start) * -1);
     }

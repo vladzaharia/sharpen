@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Ellipsis, X } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Action } from "../../packages/ui/src/actions-row";
 import { Button, IconButton } from "../../packages/ui/src/buttons";
 import { Sheet } from "../../packages/ui/src/layers";
 import { type Paint, paintProps } from "../../packages/ui/src/paint";
@@ -223,7 +224,19 @@ export function Touches({
         </div>,
         at.held.own,
       )}
-      {!wide && (quiet ? createPortal(button, quiet) : button)}
+      {!wide &&
+        (quiet
+          ? createPortal(
+              <Action
+                sign={<Ellipsis aria-hidden="true" />}
+                aria-haspopup="dialog"
+                onClick={details.show}
+              >
+                Details
+              </Action>,
+              quiet,
+            )
+          : button)}
       {pane &&
         at.in("pane") &&
         createPortal(

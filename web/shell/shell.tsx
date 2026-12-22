@@ -149,7 +149,7 @@ export function Shell({
   useStripRoom(root, strip.shown && !side);
   const wing = useWing(aside, three);
   const scrolled = useScrolled(main, three);
-  const ice = useIce(aside, wing === "beside");
+  const picture = usePicture(aside, wing === "beside");
   useTurn(main, three);
 
   const toTop = useCallback(() => {
@@ -298,9 +298,7 @@ export function Shell({
                       ? scrolled
                         ? "corner"
                         : undefined
-                      : ice
-                        ? "ice"
-                        : "ground"
+                      : (picture ?? "ground")
               }
             />
             {!side && stripAt("head")}
@@ -459,7 +457,7 @@ function useWing(aside: HTMLElement | null, three: boolean): Wing {
     if (!aside || !three) return setWing("none");
     const look = () =>
       setWing(
-        aside.querySelector(":scope > .shell-side-touches")
+        aside.querySelector(":scope > .shell-side--touches")
           ? "beside"
           : aside.childElementCount
             ? "over"
@@ -487,20 +485,27 @@ function useScrolled(main: RefObject<HTMLElement | null>, three: boolean) {
   return scrolled;
 }
 
-/** Whether the ice of a line lies under the header's right end. */
-function useIce(aside: HTMLElement | null, beside: boolean) {
-  const [ice, setIce] = useState(false);
+/** What lies under the header's right end in the third pane: the ice of a line, on which the bell
+ * turns dark, or a picture, which gives it a black corner. */
+function usePicture(aside: HTMLElement | null, beside: boolean) {
+  const [picture, setPicture] = useState<"ice" | "corner">();
   useLayoutEffect(() => {
-    if (!aside || !beside) return setIce(false);
+    if (!aside || !beside) return setPicture(undefined);
     const look = () => {
-      const sheet = aside.querySelector(".ui-iced");
-      const box = sheet?.getBoundingClientRect();
+      const first = aside.querySelector(".ui-iced, .layer-fill");
+      const box = first?.getBoundingClientRect();
       const { top } = aside.getBoundingClientRect();
-      setIce(
-        !!box &&
-          !aside.querySelector(".shell-side-task") &&
-          box.top <= top + 6 &&
-          box.bottom > top + 64,
+      const under =
+        box &&
+        !aside.querySelector(":scope > .shell-side--task") &&
+        box.top <= top + 6 &&
+        box.bottom > top + 64;
+      setPicture(
+        !under
+          ? undefined
+          : first?.matches(".ui-iced, :has(> .ui-iced)")
+            ? "ice"
+            : "corner",
       );
     };
     look();
@@ -512,7 +517,7 @@ function useIce(aside: HTMLElement | null, beside: boolean) {
       aside.removeEventListener("scroll", look, true);
     };
   }, [aside, beside]);
-  return ice;
+  return picture;
 }
 
 /** At 1100 px the page takes over the scrolling from the window. It stays where it was read. */
