@@ -271,7 +271,7 @@ describe("the place of a page", () => {
   });
 
   it("knows which view of a page is shown", () => {
-    const at = (to: string) => ({ ...place(to, "games"), to });
+    const at = (to: string) => place(to, { to });
     const views = [
       at("/hone?guild=1&team=2"),
       at("/hone?guild=1&team=2&section=away"),

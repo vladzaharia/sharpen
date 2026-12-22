@@ -3,14 +3,11 @@ import {
   CalendarClock,
   ChartNoAxesColumn,
   ClipboardList,
-  Dumbbell,
   LayoutDashboard,
   Route,
   Shield,
 } from "lucide-react";
 import { useCallback, useRef } from "react";
-import { TRAINING_TITLES } from "../../../src/copy";
-import { playerPaths } from "../../routes";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { HeaderMenuPanel, moveFocus, useHeaderMenu } from "../header-menu";
 import { HoneNav, honeTitle } from "./mark";
@@ -21,10 +18,6 @@ const overview = [
   ["coaching", "Coaching", ClipboardList],
   ["ice", "Open ice", CalendarClock],
 ] as const;
-const training = [
-  ["onice", TRAINING_TITLES.onice, Route],
-  ["away", TRAINING_TITLES.away, Dumbbell],
-] as const;
 const practice = [
   ["onice", "OnIce practice", Route],
   ["goalies", "Goalie practice", Shield],
@@ -33,11 +26,9 @@ const title = honeTitle("plus");
 
 export function HoneMenu({
   team,
-  staff = false,
   current,
 }: {
   team: string;
-  staff?: boolean;
   current: boolean;
 }) {
   const button = useRef<HTMLButtonElement>(null);
@@ -56,10 +47,7 @@ export function HoneMenu({
   const search = useSearch({ strict: false });
   // Choosing the same destination again should leave a nested drill or report.
   const visit = useLocation({ select: (l) => l.state.__TSR_key });
-  const list = (
-    items: typeof overview | typeof training | typeof practice,
-    heading?: string,
-  ) => (
+  const list = (items: typeof overview | typeof practice, heading?: string) => (
     <ul aria-label={heading}>
       {items.map(([page, label, Icon]) => {
         const props = {
@@ -82,15 +70,11 @@ export function HoneMenu({
         };
         return (
           <li key={page}>
-            {staff ? (
-              <Link
-                {...props}
-                to="/apps/gameday/team/$view"
-                params={{ view: "hone" }}
-              />
-            ) : (
-              <Link {...props} to={playerPaths.hone} />
-            )}
+            <Link
+              {...props}
+              to="/apps/gameday/team/$view"
+              params={{ view: "hone" }}
+            />
           </li>
         );
       })}
@@ -127,9 +111,9 @@ export function HoneMenu({
         >
           {list(overview)}
           <p className="nav-heading" aria-hidden>
-            {staff ? "Practice" : "Training"}
+            Practice
           </p>
-          {staff ? list(practice, "Practice") : list(training, "Training")}
+          {list(practice, "Practice")}
         </nav>
       </HeaderMenuPanel>
     </>

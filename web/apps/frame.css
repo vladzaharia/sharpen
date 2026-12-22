@@ -4,7 +4,7 @@
     --head-own: var(--head);
     --aisle: 0px;
     --rail: 0px;
-    --of: 1;
+    --of: 4;
 
     display: none;
     position: fixed;
@@ -23,12 +23,10 @@
     content: var(--app-name);
   }
   .first-frame__mark {
+    flex: none;
     inline-size: 26px;
     block-size: 26px;
     background: var(--app-mark) center / contain no-repeat;
-  }
-  .first-frame .shell-bar {
-    block-size: calc(var(--nav) + var(--safe-bottom));
   }
   @media (min-width: 37.5em) and (max-width: 47.99em) {
     .first-frame {
@@ -36,9 +34,6 @@
     }
     .first-frame .shell-header {
       inset-inline-start: var(--rail);
-    }
-    .first-frame .shell-bar {
-      block-size: auto;
     }
   }
   @media (min-width: 48em) {

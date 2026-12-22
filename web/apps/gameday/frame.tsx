@@ -156,7 +156,6 @@ export function GameHeader({
                   <HoneMenu
                     key={view}
                     team={team.id}
-                    staff
                     current={current === view}
                   />
                 ) : (

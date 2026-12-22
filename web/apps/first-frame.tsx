@@ -1,3 +1,4 @@
+import { CheckCheck, Search } from "lucide-react";
 import type { AppId } from "../../src/core/app-names";
 
 /** The apps that stand in the shell. `frame.css` names them as well, for the time before a script. */
@@ -18,7 +19,22 @@ export function FirstFrame({ name }: { name: string }) {
             </span>
           </div>
         </div>
-        <div className="shell-bar" />
+        <div className="shell-bar">
+          <span className="shell-bar__place">
+            <span className="shell-bar__sign">
+              <CheckCheck />
+            </span>
+            <span>Next</span>
+          </span>
+          <span className="shell-bar__place" />
+          <span className="shell-bar__place" />
+          <span className="shell-bar__place">
+            <span className="shell-bar__sign">
+              <Search />
+            </span>
+            <span>Everything</span>
+          </span>
+        </div>
       </div>
       <p className="sr-only" role="status">
         Loading…
