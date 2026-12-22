@@ -52,6 +52,20 @@ const filterButton = (page) =>
   page.getByRole("main").getByRole("button", { name: /^Filter/ });
 const answers = (scope) =>
   scope.getByRole("group", { name: /^(Your answer for|Going to) / });
+/** An answer is kept on the open plan, which stays open. */
+async function reply(page, press) {
+  const saved = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/player/action",
+  );
+  await press.click();
+  await saved;
+  await press.and(page.locator("[aria-pressed=true]")).waitFor();
+  await settle(page);
+  assert.equal(
+    await days(page).getByRole("button", { expanded: true }).count(),
+    1,
+  );
+}
 const view = (page, name) =>
   page
     .getByRole("radiogroup", { name: "Calendar view" })
@@ -62,6 +76,9 @@ const currentPlace = (page) =>
   page
     .getByRole("navigation", { name: "Places" })
     .locator("[aria-current=page]");
+/** The sheet the rink's plan stands on: lit on arrival, pressed once chosen. */
+const standing = (id) =>
+  `.rinks-plan__view:not([data-old]) [data-pin="${id}"]:is([data-lit], [aria-pressed="true"])`;
 const query = (page) => new URL(page.url()).searchParams;
 
 async function openCalendar(
@@ -118,9 +135,14 @@ async function shot(page, output, name) {
 }
 
 async function filters(page) {
+  // The button says what is set, and so does the head of its sheet.
+  const name = await filterButton(page).getAttribute("aria-label");
   await filterButton(page).click();
-  const dialog = page.getByRole("dialog", { name: "Filter" });
-  await dialog.waitFor();
+  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
+  await dialog
+    .getByText(name.replace("Filter, ", ""), { exact: true })
+    .first()
+    .waitFor();
   return dialog;
 }
 const chips = (dialog) =>
@@ -142,7 +164,7 @@ async function only(dialog, ...names) {
       await chip(dialog, name).click();
 }
 async function apply(page) {
-  const dialog = page.getByRole("dialog", { name: "Filter" });
+  const dialog = page.getByRole("dialog", { name: "Filter", exact: true });
   await dialog
     .getByRole("button", { name: /^(Show \d+|Nothing to show)$/ })
     .click();
@@ -211,6 +233,17 @@ async function agenda(browser, origin, output, width) {
   }
   assert.equal(await lines(page).count(), 6);
   await shot(page, output, "plans");
+  if (width >= 1100) {
+    // All replies stand from the first day that waits for one.
+    await button(page, "All replies").click();
+    await expectDay(page, "2026-12-11");
+    assert.equal(query(page).get("mode"), "asks");
+    await line(page, /Team dinner/).waitFor();
+    await button(page, "Today").click();
+    await mode(page, "My plans");
+    await expectDay(page, "2026-12-10");
+    await line(page, /Skills night/).waitFor();
+  }
 
   const open = line(page, /Team dinner/);
   const answered = line(page, /Skills night/);
@@ -252,13 +285,12 @@ async function agenda(browser, origin, output, width) {
   assert.equal(await body.getByText(/\d+ (in|maybe|out)/).count(), 0);
   // 6:30 in the club is 3:30 on Saturday afternoon where this device is.
   await body.getByText("3:30 PM New Zealand Time", { exact: true }).waitFor();
+  await body.getByText(/^Until 7:30\sPM PT$/).waitFor();
   for (const choice of await answers(body).getByRole("button").all())
     await assertTouchLink(choice);
-  await button(answers(body), "Maybe").click();
-  // The answer shuts the day and stands on its line.
-  await days(page)
-    .getByRole("button", { expanded: true })
-    .waitFor({ state: "detached" });
+  await reply(page, button(answers(body), "Maybe"));
+  // Shut again, the line says the answer.
+  await shutLine(page);
   await line(page, /Team dinner.*Maybe/s).waitFor();
   const saved = state.actions.at(-1);
   assert.equal(saved.action, "event-answer");
@@ -304,7 +336,7 @@ async function agenda(browser, origin, output, width) {
   await shot(page, output, "types");
   await dialog.getByLabel("Blue Team").check();
   await apply(page);
-  await button(page, "Filter, 2 set").waitFor();
+  await button(page, "Filter, All events, Games, Blue Team").waitFor();
   assert.equal(query(page).get("teams"), "t1");
   assert.equal(query(page).get("include"), "game");
   await lines(page).nth(1).waitFor({ state: "detached" });
@@ -326,8 +358,10 @@ async function agenda(browser, origin, output, width) {
   await days(page).getByText("No match").waitFor();
   await button(days(page), "Clear filters").click();
   await line(page, /Team dinner/).waitFor();
+  // Whose plans they are is no filter: it stays.
+  await button(page, "Filter, All events").waitFor();
+  assert.equal(query(page).get("mode"), "all");
 
-  await mode(page, "All events");
   dialog = await filters(page);
   const region = dialog.getByLabel("Region");
   assert.deepEqual(await region.locator("option").allTextContents(), [
@@ -347,8 +381,8 @@ async function agenda(browser, origin, output, width) {
   const guides = button(dialog, "Seattle rink guides");
   await assertTouchLink(guides);
   await guides.click();
-  const directory = page.locator(".rg-browser");
-  await directory.getByRole("navigation", { name: "Seattle rinks" }).waitFor();
+  const directory = page.locator(".rinks-guide");
+  await directory.getByRole("list", { name: "Rinks" }).waitFor();
   assert.equal(query(page).get("venue"), "seattle");
   await page.goBack();
   await directory.waitFor({ state: "hidden" });
@@ -378,7 +412,9 @@ async function agenda(browser, origin, output, width) {
   await button(dialog, "Clear").click();
   await apply(page);
   assert.equal(query(page).get("rinks"), null);
-  await button(page, "Filter").waitFor();
+  await button(page, "Filter, All events").waitFor();
+  await mode(page, "My plans");
+  await button(page, "Filter, My plans").waitFor();
 
   await view(page, "Month");
   await day(page, "2026-12-13").click();
@@ -435,11 +471,29 @@ async function replies(browser, origin, output) {
   await visit();
   const match = line(page, /Owls/);
   await line(page, /Owls.*Waitlist, 2nd/s).waitFor();
+  // Shutting a plan goes back to before it was open.
+  const step = () => page.evaluate(() => navigation.currentEntry.index);
+  const before = await step();
   let body = await openLine(page, /Owls/);
+  assert.equal(await step(), before + 1);
+  const address = page.url();
+  await shutLine(page);
+  await body.waitFor({ state: "detached" });
+  assert.equal(await step(), before);
+  // One that came with the address has nothing before it to go back to.
+  await page.goto("about:blank");
+  await page.goto(address, { waitUntil: "domcontentloaded" });
+  await body.waitFor();
+  const direct = await step();
+  await shutLine(page);
+  await body.waitFor({ state: "detached" });
+  assert.equal(await step(), direct);
+  assert.equal(query(page).has("replyGame"), false);
+  body = await openLine(page, /Owls/);
+  await body.getByText(/^Until \d+:\d\d\sPM PT$/).waitFor();
   await body.getByText("2nd on the goalie waitlist").waitFor();
   assert.equal(await button(body, "In").getAttribute("aria-pressed"), "true");
-  await button(body, "Maybe").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Maybe"));
   const saved = state.actions.at(-1);
   assert.equal(saved.action, "answer");
   assert.equal(saved.status, "maybe");
@@ -456,8 +510,8 @@ async function replies(browser, origin, output) {
   await page.getByText("Couldn’t save that.").first().waitFor();
   await body.getByRole("button", { name: "Maybe", pressed: true }).waitFor();
   assert.ok(await button(body, "Out").isEnabled());
-  await button(body, "Out").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Out"));
+  await shutLine(page);
   await match.getByText("Out", { exact: true }).waitFor();
   assert.equal(state.actions.at(-1).expectedVersion, 2);
 
@@ -474,13 +528,13 @@ async function replies(browser, origin, output) {
   const rinkGuide = body.getByRole("button", { name: /Rink guide/ });
   await assertTouchLink(rinkGuide);
   await rinkGuide.click();
-  await page.locator(".rg-browser .rg-map").waitFor();
+  await page.locator(".rinks-guide .rinks-plan__view").waitFor();
   assert.equal(query(page).get("venue"), "iceplex");
   await page.goBack();
-  await page.locator(".rg-browser").waitFor({ state: "hidden" });
+  await page.locator(".rinks-guide").waitFor({ state: "hidden" });
   assert.ok(await button(body, "Skater").isDisabled());
-  await button(body, "Goalie").click();
-  await body.waitFor({ state: "detached" });
+  await reply(page, button(body, "Goalie"));
+  await shutLine(page);
   await line(page, /Drop-In.*Going, goalie/s).waitFor();
   const going = state.actions.at(-1);
   assert.equal(going.action, "ice-pick");
@@ -575,7 +629,7 @@ async function publicIce(browser, origin, output) {
   });
   await visit("&mode=all&view=agenda");
   const venue = "Angel of the Winds Arena";
-  const guide = page.locator(".rg-browser");
+  const guide = page.locator(".rinks-guide");
   // Two lines can share a name and differ by their time, which the open
   // line no longer says. So hold the press itself, not its name.
   const open = async (name) => {
@@ -597,9 +651,7 @@ async function publicIce(browser, origin, output) {
   // The floor plan and the way there are in the rink guide, a step away.
   const pinned = async (link, id) => {
     await link.click();
-    await guide
-      .locator(`.rg-map-pin[data-place="${id}"][data-sheet]`)
-      .waitFor();
+    await guide.locator(standing(id)).waitFor();
   };
   const closeGuide = async () => {
     await page.goBack();
@@ -654,31 +706,26 @@ async function publicIce(browser, origin, output) {
   );
   const renton = () => rinkLink(opened(page), "Sno-King Renton", "Small Ice");
   await pinned(renton(), "r2");
-  await guide
-    .locator('.rg-map-pin[data-place="r2"][aria-pressed="true"]')
-    .waitFor();
   assert.equal(new URL(page.url()).pathname, "/apps/player/schedule");
   assert.equal(query(page).get("venue"), "renton");
   assert.equal(query(page).get("pad"), "2");
   await page.waitForFunction(() => {
-    const dialog = document.querySelector(".rg-browser");
-    const pin = dialog?.querySelector(".rg-map-pin[data-sheet]");
+    const pin = document.querySelector(".rinks-guide [data-pin=r2][data-lit]");
     if (!pin) return false;
-    const bounds = pin.getBoundingClientRect();
-    const view = dialog.getBoundingClientRect();
-    return bounds.top >= view.top && bounds.bottom <= view.bottom;
+    const { top, bottom } = pin.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
   });
-  await guide.locator('.rg-map-pin[data-place="r1"]').click();
-  await guide
-    .locator('.rg-map-pin[data-place="r1"][aria-pressed="true"]')
-    .waitFor();
+  const plan = guide.locator(".rinks-plan__view:not([data-old])");
+  const picked = plan.locator('[data-pin="r1"][aria-pressed="true"]');
+  await plan.locator('[data-pin="r1"]').click();
+  await picked.waitFor();
   await button(guide, "Getting here").click();
-  await guide.locator(".rg-route").waitFor();
+  const drive = guide.getByRole("radio", { name: "Drive", checked: true });
+  await drive.waitFor();
   assert.equal(query(page).get("venuePage"), "arrival");
   await guide.getByRole("radio", { name: "Transit" }).check();
   await button(guide, "Directions").click();
   const directions = page.getByRole("dialog", { name: "Directions" });
-  await directions.getByRole("radio", { name: "Transit" }).check();
   assert.match(
     await directions
       .getByRole("link", { name: "Google Maps" })
@@ -687,8 +734,14 @@ async function publicIce(browser, origin, output) {
   );
   await page.keyboard.press("Escape");
   await directions.waitFor({ state: "hidden" });
+  // Closing Directions took its own step back. Each way of coming has one too,
+  // and under them the plan still stands on what the reader picked.
   await page.goBack();
-  await guide.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await drive.waitFor();
+  assert.equal(query(page).get("venuePage"), "arrival");
+  await page.goBack();
+  await picked.waitFor();
+  assert.equal(query(page).has("venuePage"), false);
   await closeGuide();
   await button(opened(page), "I’m going").waitFor();
 
@@ -719,13 +772,13 @@ async function publicIce(browser, origin, output) {
   await none(more, /Check the screens/);
   await shutDetails();
   await shot(page, output, "goalies-full");
-  await pinned(rinkLink(body, venue, "Rink 2"), "r2");
+  await pinned(rinkLink(body, "Iceplex", "Rink 2"), "r2");
   await closeGuide();
 
   await open(/^Drop-In.*3:00PM/);
-  for (const choice of ["Skater", "Goalie"])
-    assert.ok(await role(choice).isDisabled());
+  // Full: the pick can be taken back, but not turned into another.
   assert.ok(await button(opened(page), "Remove pick").isEnabled());
+  assert.equal(await answers(opened(page)).count(), 0);
   await end();
 }
 
@@ -842,9 +895,7 @@ async function gameOverview(browser, origin, output) {
     await body.getByRole("link", { name: "Game details" }).click();
     await dialog.getByRole("button", { name: "7", exact: true }).waitFor();
     await dialog.getByRole("link", { name: rink }).click();
-    await page
-      .locator('.rg-map-pin[data-place="l7"][aria-pressed="true"]')
-      .waitFor();
+    await page.locator(standing("l7")).waitFor();
     await dialog.getByText("Shared by Kim Lee").waitFor();
     await button(dialog, "Update room").waitFor();
     await shot(page, output, "reply-game");
@@ -853,7 +904,7 @@ async function gameOverview(browser, origin, output) {
     // while the first player is still editing the previous report.
     Object.assign(room, { label: "9", reportedBy: "Alex Kim", revision: "r2" });
     await page.clock.fastForward(21_000);
-    await dialog.locator('[data-place="l9"][aria-pressed="true"]').waitFor();
+    await dialog.locator(standing("l9")).waitFor();
     await dialog.getByText("Shared by Alex Kim").waitFor();
     await button(dialog, "Update room").click();
     const form = page.getByRole("dialog", { name: "Update room" });
@@ -869,7 +920,7 @@ async function gameOverview(browser, origin, output) {
     await form.getByText("Posted by the rink · Locker room 11").waitFor();
     assert.ok(await button(form, "Update room").isDisabled());
     await page.keyboard.press("Escape");
-    await dialog.locator('[data-place="l11"][aria-pressed="true"]').waitFor();
+    await dialog.locator(standing("l11")).waitFor();
     assert.equal(await button(dialog, "Update room").count(), 0);
     await visit("&day=2026-12-11&mode=all&view=agenda&types=team");
     body = await openLine(page, /Wolves/);
@@ -914,7 +965,9 @@ async function back(browser, origin) {
     scheduleSharpening: true,
   });
   const gameId = "g-2026-12-13";
-  await page.route(`${origin}/api/player/games/${gameId}**`, (route) => {
+  let held;
+  await page.route(`${origin}/api/player/games/${gameId}**`, async (route) => {
+    await held?.promise;
     const detail = payload("upcoming", PINNED_NOW);
     const startsAt = Date.parse("2026-12-14T03:15:00Z") / 1000;
     const row = game(gameId, PINNED_NOW, {
@@ -948,7 +1001,7 @@ async function back(browser, origin) {
   await assertTouchLink(venue);
   const selection = Object.fromEntries(query(page));
   await venue.click();
-  await page.locator('.rg-map-pin[data-place="r2"][data-sheet]').waitFor();
+  await page.locator(standing("r2")).waitFor();
   assert.equal(query(page).get("entry"), "venue");
   await back.click();
   await venue.waitFor();
@@ -969,7 +1022,12 @@ async function back(browser, origin) {
     const top = await scrollTop();
     assert.ok(top > 0);
     if (from === "reload") {
+      // The open plan is drawn before the rest of the game is read.
+      held = Promise.withResolvers();
       await page.reload({ waitUntil: "domcontentloaded" });
+      await match.waitFor();
+      await settle(page);
+      held.resolve();
     } else {
       await match.click();
       await back.waitFor();
@@ -992,11 +1050,8 @@ async function back(browser, origin) {
       // The same day is open again, at the same place.
       await days(page)
         .getByRole("button", { name: /Owls/, expanded: true })
+        .and(page.locator(":focus"))
         .waitFor();
-      await page.waitForFunction(
-        () =>
-          document.activeElement && document.activeElement !== document.body,
-      );
       await match.waitFor();
       assert.ok(
         Math.abs((await scrollTop()) - top) < 2,
@@ -1090,6 +1145,11 @@ async function keyboard(browser, origin, output) {
   await shot(page, output, "large-month");
   // In the month view the month itself is pulled.
   await swipe(235, 35, 5, page.locator("main [data-day][aria-pressed=true]"));
+  await expectDay(page, "2027-01-19");
+  // The plans under it are of one day, and are pulled from day to day.
+  await swipe(233, 55);
+  await expectDay(page, "2027-01-20");
+  await swipe(50, 230);
   await expectDay(page, "2027-01-19");
   await page
     .getByRole("button", { name: /, go to date$/ })
@@ -1187,6 +1247,7 @@ async function access(browser, origin, output) {
       assert.equal(await filterButton(page).count(), 0);
     }
     if (ice) {
+      if (sharp) await mode(page, "All events");
       const dialog = await filters(page);
       assert.equal(await chip(dialog, "Team events").count(), 0);
       assert.equal(await chip(dialog, "Sharpening").count(), Number(sharp));
@@ -1196,8 +1257,7 @@ async function access(browser, origin, output) {
       await line(page, /Drop-In/)
         .first()
         .click();
-      await button(opened(page), "Goalie").click();
-      await opened(page).waitFor({ state: "detached" });
+      await reply(page, button(opened(page), "Goalie"));
     }
     await nav.getByRole("link", { name: /^Next/ }).click();
     await page.getByRole("heading", { level: 1, name: "Next" }).waitFor();
@@ -1206,7 +1266,7 @@ async function access(browser, origin, output) {
       const body = await openLine(page, /Sharpening/);
       await body.getByRole("link", { name: "Details" }).click();
       await page
-        .getByRole("heading", { level: 1, name: "Sharpening" })
+        .getByRole("heading", { level: 1, name: "My skates" })
         .waitFor();
       assert.equal(await page.locator("main a[href*='/games/']").count(), 0);
     }

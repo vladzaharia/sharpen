@@ -1,10 +1,14 @@
 import { useSearch } from "@tanstack/react-router";
 import {
+  createContext,
   type FocusEvent,
   type MouseEvent,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import type { Search } from "../../router";
 import { focusAfterDialog } from "../../ui";
@@ -63,6 +67,15 @@ function findRow(calendar: HTMLElement, key?: string) {
   );
 }
 
+export const HoldReturn = createContext<(() => () => void) | null>(null);
+
+/** An open plan that still reads is shorter than the one the reader left. The
+ * way back waits for it, or the page ends before their place. */
+export function useHoldReturn(reading: boolean) {
+  const hold = useContext(HoldReturn);
+  useLayoutEffect(() => (reading ? hold?.() : undefined), [hold, reading]);
+}
+
 /** Save a scroll position and a stable key, never a selector or return URL.
  * Resolve it against a fresh, authorized list once both reads have settled. */
 export function useCalendarReturn(
@@ -74,6 +87,11 @@ export function useCalendarReturn(
   const root = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const focused = useRef<HTMLElement | null>(null);
+  const [holds, setHolds] = useState(0);
+  const hold = useCallback(() => {
+    setHolds((count) => count + 1);
+    return () => setHolds((count) => count - 1);
+  }, []);
   const sheet = useSearch({
     strict: false,
     select: ({ iceTime, replyGame, replyEvent, preference }) => {
@@ -161,6 +179,19 @@ export function useCalendarReturn(
   }, [scope]);
   useLayoutEffect(() => {
     if (restored.current || busy) return;
+    if (holds) {
+      // Whoever scrolls the page meanwhile has chosen their place.
+      const stay = () => {
+        restored.current = true;
+        remember();
+      };
+      const signs = ["wheel", "touchmove"] as const;
+      for (const sign of signs)
+        window.addEventListener(sign, stay, { once: true, passive: true });
+      return () => {
+        for (const sign of signs) window.removeEventListener(sign, stay);
+      };
+    }
     const position = previous(scope);
     if (!position) {
       restored.current = true;
@@ -206,6 +237,9 @@ export function useCalendarReturn(
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [scope, busy]);
-  return { ref: root, onClickCapture: save, onFocusCapture: track };
+  }, [scope, busy, holds]);
+  return {
+    hold,
+    position: { ref: root, onClickCapture: save, onFocusCapture: track },
+  };
 }

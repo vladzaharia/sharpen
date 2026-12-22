@@ -17,7 +17,6 @@ import { buttonClass } from "../../../packages/ui/src/buttons";
 import { eventRinkGuide } from "../../../src/core/rink-guides";
 import { RinkPlace } from "../../rinks/event";
 import { playerPaths } from "../../routes";
-import { usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import type { TeamEvent } from "../player/api";
 import { GameDetailsLink } from "../player/game-link";
@@ -84,8 +83,7 @@ export function EventDay({
   now: number;
   timeZone: string;
 }) {
-  const { close } = usePageDetail("replyEvent");
-  const { value, counts, busy, answer } = useEventAnswerer(event, close);
+  const { value, counts, busy, answer } = useEventAnswerer(event);
   const noSignal = useNeedsSignal("Your answer needs a signal");
   const zone = event.timeZone ?? timeZone;
   const day = dayWord(event.startsAt, now, zone);

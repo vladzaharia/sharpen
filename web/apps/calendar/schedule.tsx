@@ -38,7 +38,7 @@ import type {
 } from "./model";
 import { CalendarMonth } from "./month";
 import { CalendarPane } from "./pane";
-import { useCalendarReturn } from "./return";
+import { HoldReturn, useCalendarReturn } from "./return";
 import styles from "./schedule.css?url";
 import { calendarDate, calendarSearch, calendarSelection } from "./search";
 import {
@@ -115,7 +115,12 @@ export function Calendar({
     pending || incomplete
       ? { day, view, ...requested }
       : calendarSearch(range, filters);
-  const position = useCalendarReturn(guild, teamId, requested, pending);
+  const { hold, position } = useCalendarReturn(
+    guild,
+    teamId,
+    requested,
+    pending,
+  );
   const followingToday = useRef(!calendarDate(search.day));
   const previousToday = useRef(range.today);
   const replacing = useRef<string | null>(null);
@@ -258,13 +263,15 @@ export function Calendar({
           {pending && !visible.length ? (
             <Pending />
           ) : visible.length ? (
-            <Stack
-              label={view === "month" ? "The day" : "Days"}
-              open={open}
-              onOpen={setOpen}
-            >
-              {dayBlocks(visible, timeZone, range.today, open)}
-            </Stack>
+            <HoldReturn value={hold}>
+              <Stack
+                label={view === "month" ? "The day" : "Days"}
+                open={open}
+                onOpen={setOpen}
+              >
+                {dayBlocks(visible, timeZone, range.today, open)}
+              </Stack>
+            </HoldReturn>
           ) : (
             !incomplete && (
               <Nothing
