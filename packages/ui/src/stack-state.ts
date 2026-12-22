@@ -65,7 +65,12 @@ export function follow<T extends Job>(
   wish: string | null,
   leaving: Leaving = "done",
 ): Scene<T> {
-  const open = openOf(list, wish);
+  // What stands in for a wish that is gone stays open while it is listed.
+  const listed = (id: string | null) => list.some((job) => job.id === id);
+  const open =
+    before && wish !== null && !listed(wish) && listed(before.open)
+      ? before.open
+      : openOf(list, wish);
   const jobs = arrange(list, open);
   if (!before) return { jobs, open, gone: [], turn: 0 };
   if (same(before, jobs, open)) return { ...before, jobs };
