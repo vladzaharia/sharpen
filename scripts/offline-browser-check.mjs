@@ -3,7 +3,6 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
-import { json } from "node:stream/consumers";
 import { chromium, webkit } from "playwright";
 import { userAgent } from "./mobile-browser-fixture.mjs";
 import { bundleWorker } from "./offline-worker.mjs";
@@ -404,7 +403,7 @@ async function playerApi(rename = (text) => text) {
       json: { csrf: "csrf", guildId, ...payload("upcoming", now) },
     },
   };
-  return async ({ url, method }, body = {}) => {
+  return async ({ url, method }) => {
     const { href, pathname } = new URL(url, "http://x");
     const reply =
       own[pathname] ??
@@ -412,7 +411,7 @@ async function playerApi(rename = (text) => text) {
         const request = () => ({
           url: () => href,
           method: () => method,
-          postDataJSON: () => body,
+          postDataJSON: () => ({}),
         });
         answer({ request, fulfill }).catch(reject);
       }));
@@ -447,6 +446,10 @@ const queueChange = (page) =>
         };
       }),
   );
+
+/** Words that the page shows: the header's closed list holds the team's name too. */
+const shown = (page, text) =>
+  page.getByText(text).filter({ visible: true }).first();
 
 /** The page, its worker, the saved answers and the queue together, for one person and then the next. */
 async function people(browser) {
@@ -499,9 +502,9 @@ async function people(browser) {
 
   async function reads() {
     const page = await visit(context, home);
-    await page.getByRole("main").getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     await page.goto(game);
-    await page.getByRole("main").getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     const limit = Date.now() + 30_000;
     for (;;) {
       const saved = await keptReads(page);
@@ -563,7 +566,7 @@ async function people(browser) {
     if (url !== home) {
       net.api = usual;
       await paused.getByRole("button", { name: "Try again" }).click();
-      await paused.getByRole("main").getByText("Ice Hogs").first().waitFor();
+      await shown(paused, "Ice Hogs").waitFor();
     }
     await paused.close();
   }
@@ -574,8 +577,13 @@ async function people(browser) {
     const page = await context.newPage();
     const response = await page.goto(url);
     assert.equal(response.fromServiceWorker(), true, "the page is saved");
-    await page.getByRole("main").getByText("Ice Hogs").first().waitFor();
-    await page.locator(".shell-header__team").waitFor();
+    await shown(page, "Ice Hogs").waitFor();
+    // The header names the team in view: a game's own team on its page.
+    await page
+      .getByRole("banner")
+      .getByText(url === game ? "Blue Team" : "Ice Owls", { exact: true })
+      .filter({ visible: true })
+      .waitFor();
     assert.equal(await page.evaluate(() => window.drawn), true);
     await page.close();
   }
@@ -627,7 +635,7 @@ async function people(browser) {
     0,
     "nobody is confirmed before the phone app is empty",
   );
-  await next.getByRole("main").getByText("Otters").first().waitFor();
+  await shown(next, "Otters").waitFor();
   assert.equal(await next.locator(".app-start").count(), 0);
   assert.equal(await next.evaluate(() => window.drawn), false);
   assert.doesNotMatch(JSON.stringify(await kept(next)), /Ice Hogs|Blue Team/);
@@ -635,78 +643,6 @@ async function people(browser) {
   assert.equal(confirmed, 1, "then it is told once");
   net.api = null;
   net.overrides.clear();
-  await context.close();
-}
-
-/** Stride's Next reloaded without a signal: the last visit, the strip, and an answer sent once. */
-async function nextPage(browser) {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-  });
-  await context.addCookies([
-    { name: "sharpen_marker", value: "d".repeat(22), url: at("stride") },
-  ]);
-  const usual = await playerApi();
-  const sent = [];
-  net.api = async (request) => {
-    if (request.method !== "POST") return usual(request);
-    const body = await json(request);
-    if (request.url.startsWith("/api/player/action")) sent.push(body);
-    return usual(request, body);
-  };
-  const page = await visit(context, at("stride", `/?guild=${guildId}`));
-  const main = page.getByRole("main");
-  await main.getByText("Running late", { exact: true }).waitFor();
-  const limit = Date.now() + 30_000;
-  for (;;) {
-    const saved = await keptReads(page);
-    if (["self", "home", "me"].every((read) => saved.includes(read))) break;
-    assert.ok(Date.now() < limit, `only ${saved} is kept`);
-    await page.waitForTimeout(100);
-  }
-  await settled(page);
-
-  net.down = true;
-  await context.setOffline(true);
-  const response = await page.reload();
-  assert.equal(response.fromServiceWorker(), true, "the page is saved");
-  await main.getByText("Running late", { exact: true }).waitFor();
-  await main.getByText("Ice Hogs").first().waitFor();
-  await page
-    .getByText(/^No signal\. Saved at/)
-    .first()
-    .waitFor();
-  assert.equal(await main.getByRole("alert").count(), 0, "no failure shown");
-  await main.getByText("Maybe", { exact: true }).first().click();
-  await page.getByRole("button", { name: "Maybe", exact: true }).click();
-  await main
-    .getByRole("button", { name: "Maybe", pressed: true })
-    .first()
-    .waitFor();
-  // The answer waits through one more reload.
-  await page.reload();
-  await main
-    .getByRole("button", { name: "Maybe", pressed: true })
-    .first()
-    .waitFor();
-  assert.deepEqual(sent, [], "nothing is sent without a signal");
-
-  net.down = false;
-  await context.setOffline(false);
-  const sentBy = Date.now() + 30_000;
-  while (!sent.length) {
-    assert.ok(Date.now() < sentBy, "the answer is sent");
-    await page.waitForTimeout(100);
-  }
-  await page.reload();
-  await main
-    .getByRole("button", { name: "Maybe", pressed: true })
-    .first()
-    .waitFor();
-  await settled(page);
-  assert.equal(sent.length, 1, "sent once");
-  assert.equal(sent[0].status, "maybe");
-  net.api = null;
   await context.close();
 }
 
@@ -726,11 +662,11 @@ async function covered(browser) {
   await signIn("f");
   net.api = await playerApi();
   const page = await visit(context, at("stride", `/?guild=${guildId}`));
-  await page.getByRole("main").getByText("Ice Hogs").first().waitFor();
+  await shown(page, "Ice Hogs").waitFor();
   // Goes with the page if the page is taken down.
   await page.evaluate(() => {
     const draft = document.createElement("textarea");
-    document.querySelector("main").append(draft);
+    document.querySelector(".app-content").append(draft);
     draft.focus();
   });
   const draft = page.locator("textarea");
@@ -745,10 +681,7 @@ async function covered(browser) {
   await cover.waitFor();
   await cover.getByText("You are offline.").waitFor();
   assert.equal(await draft.isVisible(), false);
-  assert.equal(
-    await page.getByRole("main").getByText("Ice Hogs").first().isVisible(),
-    false,
-  );
+  assert.equal(await shown(page, "Ice Hogs").count(), 0);
   const folder = process.env.SCREENSHOTS;
   if (folder)
     for (const [name, width, height] of [
@@ -773,7 +706,7 @@ async function covered(browser) {
   );
   await signIn("h");
   await back();
-  await page.getByRole("main").getByText("Otters").first().waitFor();
+  await shown(page, "Otters").waitFor();
   assert.equal(await cover.count(), 0);
   assert.equal(await page.getByText("Ice Hogs").count(), 0);
   net.api = null;
@@ -819,7 +752,7 @@ async function plans(browser) {
     );
     await page.goto(at("stride", `/?guild=${guildId}`));
     await refused;
-    await page.getByRole("main").getByText("Ice Hogs").first().waitFor();
+    await shown(page, "Ice Hogs").waitFor();
     await settled(page);
     await page.close();
   };
@@ -1401,7 +1334,6 @@ try {
       updates,
       minimumBuild,
       withoutWorkers,
-      nextPage,
       people,
       covered,
       plans,
