@@ -3,8 +3,10 @@ import type { WhosIn } from "../../../../src/team/whos-in";
 import {
   benchWords,
   dayLine,
+  positionWords,
   replyGroups,
   shifts,
+  startWords,
   threat,
   unitName,
   untilLine,
@@ -60,6 +62,15 @@ describe("the page of a game", () => {
     expect(seen[0]?.pair?.[0]?.personId).toBe("c");
     expect(seen[1]?.pair).toBeUndefined();
     expect([unitName("L2"), unitName("D1")]).toEqual(["Line 2", "Pair 1"]);
+  });
+  it("writes a position short, reads it out in full, and names the starter", () => {
+    expect(positionWords("RW")).toEqual({ short: "RW", full: "Right wing" });
+    expect(positionWords("S")).toBeUndefined();
+    expect(["G1", "G2", undefined].map(startWords)).toEqual([
+      "Starter",
+      "Backup",
+      undefined,
+    ]);
   });
   it("groups the replies by position and leaves out what is empty", () => {
     const group = (key: string, ...names: string[]) => ({
