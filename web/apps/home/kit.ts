@@ -1,0 +1,98 @@
+import type { CSSProperties } from "react";
+import { type SweaterKit, sweaterKit } from "../../../packages/ui/src/ice";
+import { contrastingInk, mix } from "../../../packages/ui/src/palette";
+import { EDITIONS } from "../../../src/core/editions";
+import { teamSweater } from "../../shell/account/words";
+import type { ProductTheme } from "../../theme";
+
+type Jersey = Parameters<typeof teamSweater>[0];
+type Choice = ProductTheme["choice"];
+
+/** Without a team there is nobody's color: dark cloth, sewn in white. */
+const BLANK = {
+  "--cloth": "#1c2226",
+  "--yoke": "#0c0f11",
+  "--pipe": "#f3f7f8",
+  "--rib": "#7c8a93",
+  "--num": "#f3f7f8",
+  "--rim": "#0c0f11",
+  "--thread-ink": "#f3f7f8",
+  "--plate-ink": "#fff",
+};
+const LIME = {
+  ...BLANK,
+  "--cloth": "#1b2023",
+  "--yoke": "#000",
+  "--pipe": "#c9fa3d",
+  "--rib": "#c9fa3d",
+  "--rim": "#000",
+};
+
+const sewn = (kit: SweaterKit) => ({
+  "--cloth": kit.body,
+  "--yoke": kit.yoke,
+  "--pipe": kit.stripe,
+  "--rib": kit.stripe,
+  "--num": kit.number,
+  "--rim": kit.rim,
+  "--thread-ink": contrastingInk(kit.body),
+  "--plate-ink": contrastingInk(kit.yoke),
+});
+const stripes = (kit: SweaterKit) => ({
+  "--team": kit.stripe,
+  "--team-ink": contrastingInk(kit.stripe),
+  "--two": kit.line,
+  "--two-ink": contrastingInk(kit.line),
+  "--deep": kit.body,
+  "--deep-ink": contrastingInk(kit.body),
+});
+
+/** The sweater of the person's team in the theme they chose, and what its stripes are cut from. */
+export function backKit(
+  choice: Choice,
+  jersey: Jersey,
+): { look: string; style: CSSProperties } {
+  const colors = teamSweater(jersey);
+  const home = colors.primary ? sweaterKit(colors) : undefined;
+  const { look, style } = dressed(choice, jersey, home);
+  return { look, style: style as CSSProperties };
+}
+
+function dressed(choice: Choice, jersey: Jersey, home?: SweaterKit) {
+  if (choice === "lime") return { look: "lime", style: LIME };
+  if (choice in EDITIONS) {
+    const id = choice as keyof typeof EDITIONS;
+    const edition = EDITIONS[id];
+    const yoke = mix(edition.background, "#000000", 0.52);
+    return {
+      look: id === "pride" ? "pride" : "edition",
+      style: {
+        "--cloth": edition.background,
+        "--yoke": yoke,
+        "--pipe": edition.primary,
+        "--rib": edition.accent,
+        "--num": edition.ink,
+        "--rim": yoke,
+        "--thread-ink": edition.ink,
+        "--plate-ink": contrastingInk(yoke),
+        "--team": edition.primary,
+        "--team-ink": contrastingInk(edition.primary),
+        "--two": edition.accent,
+        "--two-ink": contrastingInk(edition.accent),
+      },
+    };
+  }
+  if (!home) return { look: "app", style: BLANK };
+  if (choice === "team-light") {
+    const away = teamSweater(jersey, true);
+    const light = sweaterKit(
+      jersey?.jerseyColors
+        ? away
+        : { primary: "#eef3f5", secondary: home.body },
+    );
+    return { look: "light", style: { ...sewn(light), ...stripes(home) } };
+  }
+  const look =
+    choice === "team" ? "team" : choice === "team-dark" ? "dark" : "app";
+  return { look, style: { ...sewn(home), ...stripes(home) } };
+}

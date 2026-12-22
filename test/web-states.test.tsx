@@ -11,7 +11,7 @@ vi.hoisted(() => {
   });
 });
 
-import { Launcher } from "../web/apps/launcher";
+import { MyApps } from "../web/apps/home/apps";
 import { ApiError, get, request } from "../web/client";
 import main from "../web/main.tsx?raw";
 import router from "../web/router.tsx?raw";
@@ -19,6 +19,7 @@ import { Empty, ErrorBoundary, Failure, Pending } from "../web/ui";
 
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
+  useIsFetching: () => 0,
   useQuery: () => ({
     data: { apps: [] },
     isSuccess: true,
@@ -34,11 +35,11 @@ vi.mock("@tanstack/react-router", async (original) => {
     ...router,
     useSearch: () => ({}),
     useRouter: () => ({ history }),
-    useLocation: ({
-      select,
-    }: {
+    useLocation: (options?: {
       select: (location: HistoryLocation) => unknown;
-    }) => select(history.location),
+    }) => (options ? options.select(history.location) : history.location),
+    useRouterState: ({ select }: { select: (state: unknown) => unknown }) =>
+      select({ location: history.location, matches: [] }),
     useNavigate: () => () => undefined,
     Link: ({ children }: { children?: ReactNode }) => (
       <a href="/">{children}</a>
@@ -183,14 +184,16 @@ describe("shared states", () => {
     expect(router).toContain("defaultErrorComponent: Crashed");
   });
 
-  it("the launcher renders for a response with no dashboard field", () => {
-    const html = renderToStaticMarkup(<Launcher />);
+  it("My apps renders for a response with no dashboard field", () => {
+    vi.stubGlobal("location", new URL("https://sharpen.example/apps"));
+    const html = renderToStaticMarkup(<MyApps />);
     expect(html).not.toContain("Dashboard");
-    expect(html).toMatch(/<h1[^>]*>My apps<\/h1>/);
     expect(html).toMatch(
       /<button[^>]*aria-label="Theme picker"[^>]*aria-expanded="false"/,
     );
-    expect(html).toContain("No apps available for this account.");
+    expect(html).toContain(
+      "<span>No apps for </span><span>this account</span>",
+    );
     expect(html).toContain("Try again");
     expect(html).toContain("App guide");
   });

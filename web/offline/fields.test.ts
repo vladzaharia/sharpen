@@ -25,7 +25,7 @@ import { outbound } from "../../test/setup";
 import { useTeamModule } from "../../test/team-stub";
 import { gameQuery, homeQuery, scheduleQuery } from "../apps/player/api";
 import { keepGame, keepHeader } from "../apps/player/keep";
-import { profileQuery, serversQuery } from "../client";
+import { appsQuery, profileQuery, serversQuery } from "../client";
 import type { Kept, KeptPart } from "./policy";
 import type { Ahead } from "./read";
 
@@ -92,6 +92,9 @@ const HEADER = [
 ];
 const ALLOWED = {
   header: HEADER,
+  apps: "apps.id apps.name apps.route apps.embedded apps.fallback apps.servers.guildId apps.servers.name apps.servers.icon apps.servers.identity.name apps.servers.identity.number apps.servers.identity.jersey.jerseyColors.home.primary apps.servers.identity.jersey.jerseyColors.home.secondary apps.servers.identity.jersey.jerseyColors.away.primary apps.servers.identity.jersey.jerseyColors.away.secondary".split(
+    " ",
+  ),
   servers:
     "servers.id servers.name servers.icon servers.member servers.administrator servers.manager servers.operator servers.scheduler".split(
       " ",
@@ -799,6 +802,38 @@ const FULL = {
     teams: [team],
     accessAsks: [],
   },
+  apps: {
+    installUrl: "https://discord.com/install",
+    apps: [
+      {
+        id: "player",
+        name: "Stride",
+        route: "/player",
+        embedded: "frame",
+        fallback: true,
+        servers: [
+          {
+            guildId,
+            name: "Ice Owls",
+            icon: "/i.png",
+            identity: {
+              name: "Pat Rivers",
+              number: "19",
+              jersey: {
+                jerseyColors: {
+                  home: { primary: "#1f6feb", secondary: "#ffffff" },
+                  away: { primary: "#ffffff", secondary: "#1f6feb" },
+                },
+              },
+            },
+            context: "vs Northshore",
+            today: true,
+            teams: [{ id: "t1", name: "Owls" }],
+          },
+        ],
+      },
+    ],
+  },
   servers: {
     servers: [
       {
@@ -818,6 +853,7 @@ const FULL = {
 
 describe.each([
   ["header", keepHeader],
+  ["apps", keepOf(appsQuery())],
   ["servers", keepOf(serversQuery(true))],
   ["profile", keepOf(profileQuery(guildId))],
   ["home", keepOf(homeQuery(guildId))],

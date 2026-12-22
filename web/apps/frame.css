@@ -26,13 +26,6 @@
 
     display: block;
   }
-  /* Important, to hold over the bar and the header, which stand in a later layer. */
-  [data-app="launcher"] .first-frame .shell-bar {
-    display: none !important;
-  }
-  [data-app="launcher"] .first-frame .shell-header__app {
-    display: block !important;
-  }
   [data-app="gameday"] .first-frame {
     --app-name: "Rally";
     --app-mark: url("/app-icons/gameday/snow.svg");
@@ -124,5 +117,14 @@
 @layer features {
   .old-page--own.app-content {
     padding-block-start: calc(var(--head) + var(--safe-top) + 18px);
+  }
+}
+/* My apps has no bar, and only its name in the header. */
+@layer screens {
+  [data-app="launcher"] .first-frame .shell-bar {
+    display: none;
+  }
+  [data-app="launcher"] .first-frame .shell-header__app {
+    display: block;
   }
 }
