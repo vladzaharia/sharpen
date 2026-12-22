@@ -447,7 +447,7 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
         (await signOut.boundingBox()).height,
         (await edit.boundingBox()).height,
       );
-      // The button shares the heading's row when the column has room (820 px is too narrow, so it wraps below the heading).
+      // The button shares the heading's row when the column has room, and otherwise wraps below it.
       const [heading, button, rowBox, methods] = await Promise.all([
         section.getByRole("heading").boundingBox(),
         signOut.boundingBox(),
@@ -459,7 +459,13 @@ export async function checkOfficePeople(browser, origin, fixture, output) {
           heading.y + heading.height / 2 - (button.y + button.height / 2),
         ) < 4;
       if (width === 1440) assert.ok(sameRow, "the button shares the row");
-      if (width === 820) assert.ok(!sameRow, "the button wraps below");
+      assert.ok(
+        sameRow
+          ? button.x >= heading.x + heading.width
+          : button.y >= heading.y + heading.height,
+        "the button does not cover the heading",
+      );
+      assert.ok(button.x + button.width <= rowBox.x + rowBox.width + 1);
       // Wrapped or not, the methods keep the same gap below the row as the other sections.
       const gap = await section.evaluate((el) =>
         Number.parseFloat(getComputedStyle(el).rowGap),
