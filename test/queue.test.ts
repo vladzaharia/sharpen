@@ -533,6 +533,6 @@ it("removes what waits for one server, or for one team of it, and leaves the res
   await store.append(ours, { opId: "g", at, payload: {} });
   await store.purge(keptWithout("one", "blue"), at);
   expect([await ids(ours), await ids(other)]).toEqual([["b", "d", "e"], ["c"]]);
-  await store.purge(keptWithout("one"), at);
+  expect(await store.purge(keptWithout("one"), at)).toEqual([other]);
   expect([await ids(ours), await ids(other)]).toEqual([[], ["c"]]);
 });

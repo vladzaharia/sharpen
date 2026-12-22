@@ -375,13 +375,20 @@ export async function clearDevice(options: ClearOptions = {}) {
 }
 
 /**
- * Sends a clear again that the app never confirmed, for the site's data alone:
- * `signedOut` was said when it happened, and by now a session may be good. Once
- * somebody has `kept` something on the phone, only the app's own plans go: the
- * page removed its part at the time, and what is there now is theirs.
+ * Clears the app for another person. Where something of theirs is `kept` on the
+ * phone, only the app's own plans go: the page removed the other one's part itself.
+ */
+export async function clearForOther(kept: boolean) {
+  if (!channel()) return;
+  if (!kept) return clearSite({ otherPerson: true });
+  owed.set(true);
+  if ((await send({ action: "clear" })).ok) owed.set(false);
+}
+
+/**
+ * Sends a clear again that the app never confirmed, never as `signedOut`: that
+ * was said when it happened, and by now a session may be good.
  */
 export async function repeatClear(kept: boolean) {
-  if (!owed.get() || !channel()) return;
-  if (!kept) await clearSite({ otherPerson: true });
-  else if ((await send({ action: "clear" })).ok) owed.set(false);
+  if (owed.get()) await clearForOther(kept);
 }

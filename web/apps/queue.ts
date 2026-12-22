@@ -23,15 +23,21 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
 
-/** A server answer named who is signed in: nobody else's queued work stays on the device. */
-export const purgeQueues = (
+/** A server answer named who is signed in: nobody else's queued work stays on the device. Whether any of their own does. */
+export async function purgeQueues(
   guild: string,
   viewer: { discordId: string; personId: string | null },
-) => defaultStore.purge((name) => ownsQueue(name, guild, viewer), Date.now());
+) {
+  const left = await defaultStore.purge(
+    (name) => ownsQueue(name, guild, viewer),
+    Date.now(),
+  );
+  return left.some((name) => name.split(":").includes(viewer.discordId));
+}
 
 /** Removes what waits for a server the person lost, or for one team of it. A change that names no team goes with any. */
-export const dropQueues = (guild: string, team?: string) =>
-  defaultStore.purge(keptWithout(guild, team), Date.now());
+export const dropQueues = async (guild: string, team?: string) =>
+  void (await defaultStore.purge(keptWithout(guild, team), Date.now()));
 
 /** The state of one queue, counted among everything that waits for a signal. */
 function useQueueState(name: string) {

@@ -533,11 +533,11 @@ describe("the end of a copy", () => {
 });
 
 describe("the way out", () => {
-  const waiting = () => {
+  const waiting = (who = KIM) => {
     phone.queue.push(
-      { server: ICE, team: "blue" },
-      { server: ICE, team: "purple" },
-      { server: MAPLE, team: "red" },
+      { server: ICE, team: "blue", who },
+      { server: ICE, team: "purple", who },
+      { server: MAPLE, team: "red", who },
     );
   };
 
@@ -625,6 +625,40 @@ describe("the way out", () => {
     );
     await open();
     expect(phone.queue).toEqual([{ server: ICE, team: "blue", who: KIM }]);
+  });
+
+  it("each server the person is confirmed in lets go of somebody else's changes there", async () => {
+    // Named by a person of their server, which says nothing in another one.
+    phone.queue.push(
+      { server: ICE, person: "p-other" },
+      { server: MAPLE, person: "p-other" },
+      { server: MAPLE, person: "p1" },
+    );
+    (await open()).close();
+    expect(phone.queue).toMatchObject([{ server: MAPLE }, { server: MAPLE }]);
+    (await open(phone.tab(), MAPLE)).close();
+    expect(phone.queue).toEqual([{ server: MAPLE, person: "p1" }]);
+  });
+
+  it("a person whose marker could not be read keeps their own changes", async () => {
+    // The phone last knew somebody else, whose session ended by itself.
+    phone.marker = "marker-of-b";
+    server.person = LEE;
+    (await open()).close();
+    waiting(LEE);
+    phone.marker = undefined;
+    server.person = KIM;
+    const app = await open();
+    waiting();
+    phone.marker = "marker-of-a";
+    phone.returned();
+    void app.profile.refetch();
+    await tick(1);
+    expect(phone.queue.filter(({ who }) => who === KIM)).toHaveLength(3);
+    expect(phone.queue).toHaveLength(3);
+    // The phone app would take the changes with the site's data.
+    expect(phone.removed).toEqual(["files", "device, but for the site's data"]);
+    app.close();
   });
 
   it("an ended session deletes the answers and leaves unsent changes for the same person", async () => {
@@ -876,7 +910,7 @@ describe("the way out", () => {
     phone.marker = "marker-of-b";
     server.person = LEE;
     const next = await open();
-    waiting();
+    waiting(LEE);
     const saved = phone.records().length;
     late.resolve(refuse(403, "No.", "not-captain"));
     rally.reject(denial(403, "not-captain"));
@@ -902,11 +936,11 @@ describe("the way out", () => {
       phone.marker = "marker-of-c";
       server.person = CAM;
       other.offline.person.confirm(CAM, "marker-of-c", ICE);
-      phone.queue.push({ server: ICE, team: "blue" });
+      phone.queue.push({ server: ICE, team: "blue", who: CAM });
     };
     const second = await open();
     expect(other.offline.held()?.marker).toBe("marker-of-c");
-    expect(phone.queue).toEqual([{ server: ICE, team: "blue" }]);
+    expect(phone.queue).toEqual([{ server: ICE, team: "blue", who: CAM }]);
     expect(phone.removed).toEqual(["files", "device"]);
     expect(second.profile.getCurrentResult().data?.profile.discord_id).toBe(
       CAM,
@@ -949,7 +983,7 @@ describe("the way out", () => {
     expect(new Set(phone.records().map(({ server }) => server))).toEqual(
       new Set([undefined, MAPLE]),
     );
-    expect(phone.queue).toEqual([{ server: MAPLE, team: "red" }]);
+    expect(phone.queue).toMatchObject([{ server: MAPLE, team: "red" }]);
     stop();
   });
 
@@ -1003,7 +1037,7 @@ describe("the way out", () => {
       [ICE, "profile", "self"],
       [ICE, "player", "game", "purple1"],
     ]);
-    expect(phone.queue).toEqual([
+    expect(phone.queue).toMatchObject([
       { server: ICE, team: "purple" },
       { server: MAPLE, team: "red" },
     ]);

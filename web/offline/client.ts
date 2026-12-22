@@ -7,7 +7,7 @@ import {
 import { attach } from "./attached";
 import { restoredUnder } from "./marker";
 import { createPerson, type Holder, type Notes } from "./person";
-import type { Kept, KeptPart } from "./policy";
+import type { Kept, KeptPart, Who } from "./policy";
 import { createSaved, type SavedRecord, type Shelf } from "./saved";
 import { createSignal } from "./signal";
 import { createWipe, type Queue } from "./wipe";
@@ -34,8 +34,8 @@ export type Dependencies = {
   files(): Promise<void>;
   /** The phone app around the page. Without one both are done at once; with one each ends by itself, answered or not. */
   device: {
-    /** Drops what the app holds of the site and its plans, for another person. */
-    clear(): Promise<void>;
+    /** Drops the app's plans for another person and, unless something of theirs is `kept` there, what it holds of the site. */
+    clear(kept: boolean): Promise<void>;
     /** Sends an earlier clear again that the app never confirmed. One that finds something of somebody `kept` leaves it. */
     again(kept: boolean): Promise<void>;
   };
@@ -173,9 +173,14 @@ export function createOffline(dependencies: Dependencies) {
     clearing = Promise.all([clearing, phone]).then(() => undefined);
     return clearing;
   };
-  const replaced = () => {
+  const replaced = (server: string, who: Who) => {
+    signal.forget();
+    let kept = false;
+    const wiped = clear(async () => {
+      kept = await wipe.replaced(server, who);
+    });
     // The app comes last: it reaches less than the page does.
-    return holdFor(signedOut().then(() => dependencies.device.clear()));
+    return holdFor(wiped.then(() => dependencies.device.clear(kept)));
   };
 
   function empty() {
@@ -243,12 +248,11 @@ export function createOffline(dependencies: Dependencies) {
   ) {
     const { opens } = asking.keep;
     const server = serverOf(asking.queryKey);
-    if (opens?.person) {
+    if (opens?.person && server) {
       const who = opens.person(data);
-      if (person.isOther(who.discordId)) await replaced();
-      // Without a note of whose changes wait, only their names tell.
-      else if (server && !person.sender())
-        await soon(dependencies.queue.keepOnly(server, who));
+      if (person.isOther(who.discordId)) await replaced(server, who);
+      // The note says who was last here; whose each change is, its name alone.
+      else await soon(dependencies.queue.keepOnly(server, who));
       await phone;
       // Somebody else may have signed in meanwhile.
       if (marker() !== current) return;

@@ -6,8 +6,8 @@ import type { Part, Saved } from "./saved";
 export type Queue = {
   clear(): Promise<void>;
   drop(server: string, team?: string): Promise<void>;
-  /** Removes what somebody other than `who` left. */
-  keepOnly(server: string, who: Who): Promise<void>;
+  /** Removes what somebody other than `who` left, by the names in it, and says whether anything of `who` waits. */
+  keepOnly(server: string, who: Who): Promise<boolean>;
 };
 
 type Dependencies = {
@@ -49,18 +49,23 @@ export function createWipe({
     const holder = person.holder();
     if (holder && !(await saved.drop(holder, gone))) await ended();
   }
-  /** Signed out on purpose in this app, or the server named somebody else. */
-  const signedOut = () => {
+  const everything = (emptied: () => Promise<void>) => {
     // Whose changes wait stays noted until they are gone, also when the page closes in between.
     const owner = person.sender();
-    const emptied = async () => {
-      await queue.clear();
-      person.forgetSender(owner);
-    };
-    return all([answers(), emptied(), files()]);
+    const queued = emptied().then(() => person.forgetSender(owner));
+    return all([answers(), queued, files()]);
   };
   return {
-    signedOut,
+    /** Signed out on purpose in this app. */
+    signedOut: () => everything(queue.clear),
+    /** The server named somebody else, `who`. Resolves to whether changes of their own wait. */
+    async replaced(server: string, who: Who) {
+      let theirs = false;
+      await everything(async () => {
+        theirs = await queue.keepOnly(server, who);
+      });
+      return theirs;
+    },
     ended,
     /** A server, or one team of it, no longer lets the person in. */
     lost: (server: string, team?: string) =>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../client";
-import { clearDevice, repeatClear, siteClear } from "./bridge";
+import { clearDevice, clearForOther, repeatClear, siteClear } from "./bridge";
 import { clearFor } from "./clear-for";
 
 vi.hoisted(() => {
@@ -156,6 +156,17 @@ describe("a clear of the site's data", () => {
     expect(siteClear.get()).toBe(false);
     await doneAfter(again, 0);
     expect(sent()).toEqual([{ action: "clear" }]);
+    expect(notes.size).toBe(0);
+  });
+
+  it("is of the plans alone, and as owed, where the next person has changes of their own", async () => {
+    install();
+    app = undefined;
+    await doneAfter(clearForOther(true), 10_000);
+    expect(sent()).toEqual([{ action: "clear" }]);
+    expect(notes.size).toBe(1);
+    app = { after: 0, ok: true };
+    await doneAfter(clearForOther(true), 0);
     expect(notes.size).toBe(0);
   });
 

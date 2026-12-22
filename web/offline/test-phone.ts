@@ -1,13 +1,17 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { ownsQueue } from "../apps/queue-store";
 import { buildQueryClient, leaveSession, verdictOn } from "../query-client";
 import { createOffline } from "./client";
 import type { SavedRecord, Shelf } from "./saved";
+
+/** A change that waits, by the Discord id of who made it or, as sub queues once did, by their person in the server. */
+type Waiting = { server: string; team?: string; who?: string; person?: string };
 
 /** A phone's storage for tests: what is on it outlives a tab, and two tabs share it. */
 export function testPhone() {
   const shelves = new Map<string, Map<string, SavedRecord>>();
   const notes = new Map<string, string>();
-  const queue: { server: string; team?: string; who?: string }[] = [];
+  const queue: Waiting[] = [];
   const tabs: (() => void)[] = [];
   const phone = {
     marker: "marker-of-a" as string | undefined,
@@ -20,7 +24,7 @@ export function testPhone() {
     /** Tells every open page that the person is back, or that another tab changed the note. */
     returned: () => tabs.forEach((run) => void run()),
     /** What was removed beside the answers, in order. */
-    removed: [] as ("files" | "device")[],
+    removed: [] as string[],
     /** What clearing the queue waits for. */
     emptied: Promise.resolve(),
     /** Runs while the phone app clears; it may take its time. */
@@ -89,18 +93,27 @@ export function testPhone() {
                 (op) => op.server !== server || (team && op.team !== team),
               ),
             ),
-          keepOnly: async (_, { discordId }) =>
-            void queue.splice(
+          async keepOnly(server, viewer) {
+            await phone.emptied;
+            const named = ({ server, who, person }: Waiting) =>
+              who
+                ? `sharpen-queue:gameday:${server}:${who}`
+                : `sharpen-queue:gameday-subs:${server}:${person}`;
+            queue.splice(
               0,
               Infinity,
-              ...queue.filter(({ who }) => !who || who === discordId),
-            ),
+              ...queue.filter((op) => ownsQueue(named(op), server, viewer)),
+            );
+            return queue.some(({ who }) => who === viewer.discordId);
+          },
         },
         onReturn: (run) => void tabs.push(run),
         files: async () => void phone.removed.push("files"),
         device: {
-          async clear() {
-            phone.removed.push("device");
+          async clear(kept) {
+            phone.removed.push(
+              kept ? "device, but for the site's data" : "device",
+            );
             await phone.onDevice();
           },
           again: async (kept) => void (await phone.owed?.(kept)),

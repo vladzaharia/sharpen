@@ -35,9 +35,9 @@ export type QueueStore = {
 
 export const MAX_AGE = 48 * 3600 * 1000;
 
-/** Removes the records that `owns` does not claim, and with them every expired one. Otherwise nothing changes, so a queue still reports what expired in it. */
+/** Removes the records that `owns` does not claim, and with them every expired one. Otherwise nothing changes, so a queue still reports what expired in it. Resolves to the names of the queues that are left. */
 export type PurgeableStore = QueueStore & {
-  purge(owns: Owns, now: number): Promise<void>;
+  purge(owns: Owns, now: number): Promise<string[]>;
 };
 type Owns = (name: string, op: Pick<Op, "payload" | "team">) => boolean;
 
@@ -121,6 +121,7 @@ export function memoryStore(): PurgeableStore {
           gone.name,
           (data.get(gone.name) ?? []).filter((op) => op.opId !== gone.opId),
         );
+      return [...data].flatMap(([name, ops]) => (ops.length ? name : []));
     },
   };
 }
@@ -310,9 +311,9 @@ export function indexedDbStore(): PurgeableStore {
     },
     durable: () => !failed,
     async purge(owns, now) {
-      await fallback.purge(owns, now);
-      await reach(() =>
-        transact<void>("readwrite", (store) => {
+      const local = await fallback.purge(owns, now);
+      const stored = await reach(() =>
+        transact<string[]>("readwrite", (store, done) => {
           const records = store.getAll();
           const keys = store.getAllKeys();
           // Requests answer in order, so the records are in by now.
@@ -321,10 +322,15 @@ export function indexedDbStore(): PurgeableStore {
               ...record,
               key: keys.result[index] as IDBValidKey,
             }));
-            for (const { key } of purged(all, owns, now)) store.delete(key);
+            const gone = new Set(purged(all, owns, now));
+            for (const { key } of gone) store.delete(key);
+            done(
+              all.flatMap((record) => (gone.has(record) ? [] : record.name)),
+            );
           };
         }),
       );
+      return [...local, ...(stored ?? [])];
     },
   };
 }
