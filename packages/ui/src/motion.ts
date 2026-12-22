@@ -14,7 +14,7 @@ import {
   volumes,
 } from "./tokens.js";
 
-/** Shared with styles.css. Controls keep their final layout throughout. */
+/** Shared with tokens-old.css. Controls keep their final layout throughout. */
 export const MOTION = {
   enterMs: 180,
   popMs: 220,

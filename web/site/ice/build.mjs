@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { transformSync } from "esbuild";
-import postcss from "postcss";
+import { styleSheet } from "../../../scripts/ui-styles.ts";
 import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { icePlayback, iceStyles, ink, renderIceScene } from "./art.mjs";
@@ -102,19 +102,14 @@ const fonts = [
   "sharpen-clock",
   "sharpen-clock-blade",
 ];
-function stylesheet(napkin) {
-  // The illustrated lineup uses its own markings and sweaters.
-  const hockey = postcss.parse(file("packages/ui/src/hockey.css"));
-  hockey.walkRules((rule) => {
-    if (
-      !/\.(?:nr-seg|nr-capacity)/.test(rule.selector) ||
-      rule.selector.includes(".sport-")
-    )
-      rule.remove();
-  });
+function stylesheet(napkin, components) {
   const blocks = [
-    file("packages/ui/src/styles.css"),
-    hockey.toString(),
+    styleSheet([
+      "tokens-old",
+      "base",
+      // The illustrated lineup uses its own markings and sweaters.
+      ...components.filter((name) => name !== "rink"),
+    ]),
     iceStyles,
     ink(napkin.styles),
     file("web/brand/css/downloads.css"),
@@ -132,7 +127,7 @@ function stylesheet(napkin) {
 }
 
 export async function buildHome(stage, emoji, metadata) {
-  const [{ content }, setup, client] = await Promise.all([
+  const [{ content, components }, setup, client] = await Promise.all([
     renderModule("page.tsx"),
     browserModule("init.ts"),
     browserModule("client.tsx"),
@@ -165,7 +160,7 @@ export async function buildHome(stage, emoji, metadata) {
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  ${metadata.replace("{{theme}}", APP_THEME)}
  ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
- <style>${stylesheet(napkin)}</style>
+ <style>${stylesheet(napkin, components)}</style>
  <script>${setup}</script>
  ${asset.tag}</head><body>
  <svg class="sprite" aria-hidden="true"><defs>${symbols}</defs></svg>${napkin.definitions}

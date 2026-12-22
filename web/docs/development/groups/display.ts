@@ -43,20 +43,6 @@ export const examples = [
     },
   },
   {
-    id: "motion",
-    title: "Motion",
-    file: "Attendance.tsx",
-    usage:
-      "Animate the changed value in place. Reduced motion keeps the same result without movement.",
-    api: {
-      useChangeMotion:
-        "useChangeMotion(value, kind) returns a ref for the changed element. Use count, pop, receipt or ice.",
-      useReducedMotion:
-        "Read the current system preference, including changes while the page is open. Returns true during server rendering.",
-    },
-    also: ["KeyValue"],
-  },
-  {
     id: "sharpen-queue",
     title: "Sharpening order",
     file: "SharpenQueue.tsx",

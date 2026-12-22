@@ -1,9 +1,9 @@
 import { Check, Copy } from "lucide-react";
 import { type ComponentProps, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./buttons.js";
-import { InFlight } from "./feedback.js";
 import { Field } from "./forms.js";
 import { Popover } from "./popups.js";
+import { InFlight } from "./states.js";
 
 export function CopyButton({
   text,

@@ -1,0 +1,107 @@
+@layer components {
+  .empty {
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    min-block-size: var(--control-height);
+    padding-block: 0.25rem;
+  }
+  .empty > .actions {
+    max-inline-size: 100%;
+  }
+  .empty > h3 {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--text-md);
+  }
+  .failure {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm) var(--space);
+    padding: 0.5rem 0.5rem 0.5rem 0.8rem;
+    border-radius: var(--radius-control);
+    background: var(--tone-error);
+    color: var(--danger);
+    min-block-size: calc(var(--control-height) + 1rem);
+  }
+  .failure > p {
+    flex: 1 1 12rem;
+  }
+  .failure .button {
+    flex: none;
+  }
+  .pending {
+    color: var(--muted);
+    display: flex;
+    gap: var(--space-sm);
+    align-items: center;
+  }
+  .pending--page {
+    min-block-size: 6rem;
+  }
+  .in-flight {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+  .notice--success {
+    color: var(--completed);
+    background: var(--tone-success);
+  }
+  .notice--warning,
+  .warning {
+    color: var(--warning);
+    background: var(--tone-warning);
+  }
+  .notice--error {
+    color: var(--danger);
+    background: var(--tone-error);
+  }
+  .notice {
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-control);
+    border-inline-start: 3px solid currentColor;
+  }
+  .notice--neutral {
+    background: var(--raised);
+    border-inline-start-color: var(--line-strong);
+  }
+  .notice:has(> a) {
+    padding-block: var(--space-xs);
+  }
+  .notice > a {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    min-block-size: var(--control-height);
+    min-inline-size: var(--control-height);
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pending > svg {
+      animation: sharpen-in-flight-turn var(--motion-spin) 20;
+    }
+    .in-flight > svg {
+      animation: sharpen-in-flight-turn var(--motion-spin) infinite;
+    }
+    .notice--success > svg {
+      animation: sharpen-pop var(--motion-pop) var(--motion-ease);
+    }
+  }
+  @media (forced-colors: active) {
+    .warning,
+    .notice,
+    .failure {
+      border: 1px solid currentColor;
+    }
+  }
+}

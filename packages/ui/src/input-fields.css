@@ -1,0 +1,60 @@
+@layer features {
+  .ui-label-hidden > label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  textarea[data-grow] {
+    resize: none;
+    max-block-size: max(8rem, 50dvh);
+  }
+
+  .ui-input-row {
+    display: flex;
+    align-items: center;
+    gap: var(--control-gap);
+    min-inline-size: 0;
+  }
+  .ui-input-row > input {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .ui-addon {
+    display: inline-flex;
+    align-items: center;
+    min-inline-size: 0;
+    max-inline-size: 40%;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .ui-addon:has(> .button) {
+    flex: none;
+    color: var(--ink);
+  }
+  .inline-form > .ui-search {
+    flex-basis: 9rem;
+  }
+  .ui-search .ui-addon:first-child {
+    position: absolute;
+    inset-inline-start: 12px;
+    pointer-events: none;
+  }
+  .ui-search .ui-input-row > input {
+    padding-inline-start: 38px;
+  }
+  .ui-search input::-webkit-search-cancel-button,
+  .ui-number input::-webkit-inner-spin-button,
+  .ui-number input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+  .ui-number .ui-input-row > input {
+    appearance: textfield;
+    text-align: center;
+    padding-inline: var(--space-xs);
+    font-variant-numeric: tabular-nums;
+  }
+}

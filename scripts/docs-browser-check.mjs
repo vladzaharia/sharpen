@@ -153,13 +153,13 @@ async function checkGuideSearch(drawer) {
     ["Who’s in", "/docs/discord"],
     ["Answer a sub request", "/docs/player/team"],
     ["Find a sub", "/docs/captain/subs"],
-    ["Modal", "/docs/development/sharpen-ui/navigation#Modal"],
+    ["Modal", "/docs/development/sharpen-ui/overlays#Modal"],
     ["DateField", "/docs/development/sharpen-ui/dates#DateField"],
     ["LayerProps"],
-    ["useChangeMotion"],
+    ["useChangeMotion", "/docs/development/sharpen-ui/motion#useChangeMotion"],
     ["jersey disc", "/docs/development/sharpen-ui/hockey#JerseyDisc"],
     ["file picker", "/docs/development/sharpen-ui/files#FileInput"],
-    ["drawer", "/docs/development/sharpen-ui/navigation#Sheet"],
+    ["drawer", "/docs/development/sharpen-ui/overlays#Sheet"],
     [
       "shot clock",
       "/docs/development/sharpen-ui/hockey#SegmentTime",
@@ -563,7 +563,7 @@ try {
         await page.locator('.toc a[href="#display"][aria-current]').waitFor();
         assert.deepEqual(
           await page.locator(".toc a[aria-current]").allTextContents(),
-          ["Layout and lists"],
+          ["Lists and tables"],
           `${label}: current section`,
         );
         await page.goto(
@@ -571,7 +571,7 @@ try {
           { waitUntil: "commit" },
         );
         await page.waitForURL(
-          guideUrl("/docs/development/sharpen-ui/navigation#ConfirmDialog"),
+          guideUrl("/docs/development/sharpen-ui/overlays#ConfirmDialog"),
         );
         await page.locator("#ConfirmDialog").waitFor();
         await page

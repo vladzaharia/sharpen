@@ -1,6 +1,6 @@
 /* Written by scripts/build-tokens.mjs. */
 @layer tokens {
-  :root {
+  :root:where([data-volume]) {
     color-scheme: dark;
     --snow: var(--theme-snow, #f3f7f8);
     --frost: var(--theme-frost, #e6edef);
@@ -43,7 +43,7 @@
   }
 
   @supports (animation-timing-function: linear(0, 1)) {
-    :root {
+    :root:where([data-volume]) {
       --spring-settle: linear(
         0,
         0.031,
@@ -156,7 +156,7 @@
   }
 
   @media (min-width: 48em) {
-    :root {
+    :root:where([data-volume]) {
       --pad: 24px;
       --head: 64px;
       --nav: 0px;
@@ -164,7 +164,7 @@
   }
 
   @media (min-width: 68.75em) {
-    :root {
+    :root:where([data-volume]) {
       --pad: 28px;
       --lean: calc(100dvh * var(--tan));
       --pad-r: calc(var(--lean) + 20px);
@@ -174,7 +174,7 @@
     }
   }
 
-  :root,
+  :root:where([data-volume]),
   [data-volume="loud"] {
     --cut: -5deg;
     --tan: 0.0875;
@@ -208,7 +208,7 @@
     --focus: var(--accent);
   }
   @media (min-width: 48em) {
-    :root,
+    :root:where([data-volume]),
     [data-volume="loud"] {
       --thumb: 64px;
       --band: 58px;
@@ -302,7 +302,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    :root,
+    :root:where([data-volume]),
     [data-volume="loud"],
     [data-volume="working"],
     [data-volume="calm"] {

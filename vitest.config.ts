@@ -82,7 +82,9 @@ export default defineConfig(({ mode }) => ({
     css: { include: [/\.css\?raw$/] },
     setupFiles: ["./test/setup.ts"],
     deps: {
-      optimizer: { ssr: { enabled: true, include: ["@discordjs/builders"] } },
+      optimizer: {
+        ssr: { enabled: true, include: ["@discordjs/builders", "postcss"] },
+      },
     },
   },
 }));
