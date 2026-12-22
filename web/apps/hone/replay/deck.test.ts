@@ -778,6 +778,48 @@ describe("private replay deck", () => {
     deck.dispose();
   });
 
+  it.each([
+    [11.98, 11.216, 1.7, 4],
+    [11.216, 11.98, 0.9, 8],
+  ])(
+    "ignores the previous picture when a paused scrub moves from %s to %s",
+    async (before, after, stale, tick) => {
+      const { deck, video, frame, last, paint, frames } = setup();
+      deck.seek(11.5);
+      await flush();
+      const v = video(0);
+      v.metadata();
+      v.present();
+      recordSeeks(v);
+      frame.mockClear();
+      deck.seek(before);
+      deck.seek(after);
+      // WebKit can deliver the earlier presentation to the newest callback
+      // after seeking clears but before the queued seeked event.
+      v.seeking = false;
+      v.present(stale);
+      expect(frame).not.toHaveBeenCalled();
+      expect(last()).toMatchObject({ seconds: after, loading: true });
+      v.event("seeked");
+      paint();
+      expect(frame).toHaveBeenCalledExactlyOnceWith(v, after, [
+        4,
+        tick,
+        50,
+        80,
+        null,
+      ]);
+      expect(last()).toEqual({
+        seconds: after,
+        loading: false,
+        playing: false,
+        ended: false,
+      });
+      expect(frames.size).toBe(0);
+      deck.dispose();
+    },
+  );
+
   it("scrubs within a part even when no second picture is decoded", async () => {
     const { deck, frame, video, paint, frames, last } = setup();
     deck.seek(11.05);
