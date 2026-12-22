@@ -1,0 +1,150 @@
+import { $, still } from "./dom.mjs";
+import { icon } from "./parts.mjs";
+
+// What moves by itself. A scene plays once when it comes into view and gives
+// way to a press at once. `reset` is the first frame and `end` the last one,
+// which is also the still one; `at` holds what happens when, and `tick` draws
+// frame by frame over `long`. Its small row pauses, plays and replays it.
+const scenes = new Map();
+const NAMES = {
+  bench: "the bench",
+  week: "the week",
+  phone: "the reminder",
+  bin: "quiet hours",
+  locker: "the way in",
+  board: "the change",
+  net: "the goalie alert",
+  faceoff: "puck drop",
+  zam: "the resurfacer",
+  sharpener: "the ring",
+  setup: "the setup",
+  rink: "the goal",
+};
+/** Opened at a part of the page, only what comes into view later plays. */
+let quiet = !!location.hash;
+export const loud = () => {
+  quiet = false;
+};
+export const settle = () => {
+  for (const s of scenes.values()) s.finish();
+};
+
+class Scene {
+  constructor(el, { at = [], reset, end, tick = null, long = 0 }) {
+    Object.assign(this, {
+      el,
+      at,
+      reset,
+      end,
+      tick,
+      long: Math.max(long, (at.at(-1)?.[0] ?? 0) + 500),
+      t: 0,
+      next: 0,
+      state: "over",
+      seen: false,
+    });
+    const name = NAMES[el.dataset.scene];
+    this.row = $(".moves", el);
+    this.name = name;
+    $(".moves__hold", this.row).addEventListener("click", () =>
+      this.state === "on" ? this.hold() : this.go(),
+    );
+    $(".moves__again", this.row).addEventListener("click", () => this.play());
+    this.paint();
+  }
+  paint() {
+    const hold = $(".moves__hold", this.row),
+      again = $(".moves__again", this.row);
+    const had = this.row.contains(document.activeElement);
+    hold.hidden = this.state === "over";
+    again.hidden = this.state === "on";
+    hold.setAttribute(
+      "aria-label",
+      `${this.state === "on" ? "Pause" : "Play"} ${this.name}`,
+    );
+    hold.innerHTML = icon(this.state === "on" ? "pause" : "play");
+    this.el.dataset.moving = this.state;
+    const now = document.activeElement; // a button that goes away hands the focus to the one that took its place
+    if (had && (now === document.body || now?.hidden))
+      (hold.hidden ? again : hold).focus({ preventScroll: true });
+  }
+  play() {
+    if (still()) return this.finish();
+    this.seen = true;
+    this.reset?.();
+    this.t = this.next = 0;
+    void this.el.offsetWidth; // the first frame stands before anything moves
+    this.go();
+  }
+  go() {
+    this.state = "on";
+    for (const a of this.el.getAnimations({ subtree: true }))
+      if (a.playState === "paused" && a.held) {
+        a.play();
+        a.held = false;
+      }
+    this.paint();
+    let was = performance.now();
+    cancelAnimationFrame(this.frame);
+    const step = (now) => {
+      if (this.state !== "on") return;
+      this.t += Math.min(80, now - was); // a tab that slept does not jump
+      was = now;
+      while (this.next < this.at.length && this.at[this.next][0] <= this.t)
+        this.at[this.next++][1]();
+      this.tick?.(Math.min(this.t, this.long));
+      if (this.t >= this.long) {
+        this.state = "over";
+        this.paint();
+        return;
+      }
+      this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+  hold() {
+    if (this.state !== "on") return;
+    this.state = "held";
+    cancelAnimationFrame(this.frame);
+    for (const a of this.el.getAnimations({ subtree: true }))
+      if (
+        a.playState === "running" &&
+        !(a.timeline instanceof (window.ScrollTimeline ?? class {}))
+      ) {
+        a.pause();
+        a.held = true;
+      }
+    this.paint();
+  }
+  /* A press on the demo: the scene gives way at once, with everything where it ends. */
+  finish() {
+    cancelAnimationFrame(this.frame);
+    this.seen = true;
+    this.state = "over";
+    this.end?.();
+    this.paint();
+  }
+}
+
+const eye = new IntersectionObserver(
+  (list) => {
+    for (const e of list) {
+      const s = scenes.get(e.target.dataset.scene);
+      if (!s) continue;
+      if (e.isIntersecting && !s.seen && !document.hidden && !quiet) s.play();
+      else if (!e.isIntersecting && s.state === "on") s.hold();
+      else if (e.isIntersecting && s.state === "held" && s.away) s.go();
+      s.away = !e.isIntersecting && s.state === "held";
+    }
+  },
+  { rootMargin: "-22% 0px -22% 0px" },
+);
+
+export const scene = (name, how) => {
+  const el = $(`[data-scene="${name}"]`);
+  const s = new Scene(el, how);
+  scenes.set(name, s);
+  if (still()) s.seen = true;
+  else eye.observe(el);
+  return s;
+};

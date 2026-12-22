@@ -13,7 +13,7 @@ import { napkinPreview } from "../../src/napkin-preview.ts";
 import { CANONICAL_ORIGIN } from "../../src/origin.ts";
 import { homepage, palette, reviewPage, sheetPage } from "./editions.mjs";
 import { emojiDefs as emojiDefsOf } from "./emoji.mjs";
-import { buildHome } from "./ice/build.mjs";
+import { buildHome } from "./home/build.mjs";
 import { renderModule } from "./ice/compile.mjs";
 import { prepareNapkins } from "./napkin/studies.mjs";
 
@@ -266,7 +266,7 @@ for (const name of ["bot", "emojis", "terms", "privacy"]) {
   const article = readFileSync(join(DIR, "..", `${name}.html`), "utf8");
   writeGenerated(`${name}.html`, supportPage(name, article));
 }
-const { page: current, asset } = await buildHome(stage, source, metadata);
+const { page: current, asset } = await buildHome(source, metadata);
 for (const [name, page] of [
   ["site", current],
   ["napkin-review", napkinPreview(legacy, napkinParts)],
@@ -275,7 +275,7 @@ for (const [name, page] of [
   ["game-sheet", sheetPage()],
 ]) {
   const kb = Buffer.byteLength(page) / 1024;
-  if (kb > 320) throw new Error(`${name} over 320 KB: ${kb.toFixed(1)}`);
+  if (kb > 300) throw new Error(`${name} over 300 KB: ${kb.toFixed(1)}`);
   writeGenerated(`${name}.html`, page);
   writeGenerated(
     `${name}-csp.json`,
