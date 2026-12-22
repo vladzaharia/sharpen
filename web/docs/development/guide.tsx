@@ -153,7 +153,7 @@ export function Guide({ examples, previews, sources, related }: Gallery) {
                   </code>
                 </pre>
                 {related &&
-                  (file === "main.tsx" || file === "GameReply.tsx") && (
+                  (file === "main.tsx" || file === "GameJobs.tsx") && (
                     <a data-related="" href={related.href}>
                       {related.file}
                     </a>
