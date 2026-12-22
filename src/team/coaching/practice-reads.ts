@@ -95,8 +95,7 @@ export function positionView<T extends HoneData>(
 }
 
 export type PracticeSubject =
-  | { kind: "team" | "personal" }
-  | { kind: "player"; id: string };
+  { kind: "team" | "personal" } | { kind: "player"; id: string };
 
 // Only look for material the player can open from the other review view.
 // A roster position alone does not mean this player appeared in a recording.

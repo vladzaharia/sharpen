@@ -20,8 +20,7 @@ export const grindPaths = {
 } as const;
 
 export type GrindPath =
-  | (typeof grindPaths)[keyof typeof grindPaths]
-  | typeof routePaths.scan;
+  (typeof grindPaths)[keyof typeof grindPaths] | typeof routePaths.scan;
 
 export function isGrindPath(path: string): path is GrindPath {
   return (

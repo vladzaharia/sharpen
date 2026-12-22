@@ -149,8 +149,7 @@ const PAGE = 100;
 type MatchReview = NonNullable<View["matchReview"]>;
 type Bulk = "player-link" | "player-dismiss" | "player-ignore";
 type Batch =
-  | { kind: "all"; review: MatchReview }
-  | { kind: Bulk; rows: PlayerRow[] };
+  { kind: "all"; review: MatchReview } | { kind: Bulk; rows: PlayerRow[] };
 const BATCH_ACTION: Record<Bulk, string> = {
   "player-link": "Confirm",
   "player-dismiss": "Dismiss",
