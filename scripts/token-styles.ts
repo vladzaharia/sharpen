@@ -231,6 +231,19 @@ function paintRules() {
   ];
 }
 
+/** What stays black when a theme turns the page light: a bar, what lies on a picture. */
+const night = "[data-night]";
+const nightRule = () =>
+  rule(night, {
+    ...Object.fromEntries(
+      Object.entries({ ...colors, ...volumes.loud.neutrals }).map(
+        ([name, value]) => [`--${name}`, value],
+      ),
+    ),
+    "--accent": themed("paint", paints.accent.paint),
+    "--focus": "var(--accent)",
+  });
+
 export function tokenStyles() {
   const { base, side, three, clear } = frame;
   const accent = accentColors(paints.accent.paint, paints.accent.ink);
@@ -314,6 +327,7 @@ export function tokenStyles() {
       volumeRules("loud"),
       volumeRules("working"),
       volumeRules("calm"),
+      nightRule(),
       block(
         still,
         rule(
@@ -323,7 +337,7 @@ export function tokenStyles() {
       ),
       block(
         "@media (prefers-contrast: more)",
-        rule(everywhere, {
+        rule([...everywhere, night], {
           "--muted": "var(--frost)",
           "--dim": "var(--muted)",
           "--rule": "var(--line-strong)",
@@ -331,7 +345,7 @@ export function tokenStyles() {
       ),
       block(
         "@media (forced-colors: active)",
-        rule(everywhere, {
+        rule([...everywhere, night], {
           "--accent": "LinkText",
           "--accent-tint": "Canvas",
           "--focus": "Highlight",

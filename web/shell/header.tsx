@@ -46,6 +46,16 @@ export type Where = {
 
 const button = "shell-header__button";
 
+/** An app's sign: in the ink on a field, in its colors on the ground. */
+export const AppMark = ({ app }: { app: AppId }) => (
+  <span
+    className="shell-header__mark"
+    style={{ "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties}
+  >
+    <ProductIcon app={app} alt="" width="26" height="26" />
+  </span>
+);
+
 const opens = ({ onPress, open, ref }: Opener) => ({
   ref,
   type: "button" as const,
@@ -94,14 +104,7 @@ export function Header({
   const name = APP_NAMES[app];
   const mark = (
     <>
-      <span
-        className="shell-header__mark"
-        style={
-          { "--mark": `url("${interfaceMarkPath(app)}")` } as CSSProperties
-        }
-      >
-        <ProductIcon app={app} alt="" width="26" height="26" />
-      </span>
+      <AppMark app={app} />
       <b className="shell-header__app">{name}</b>
     </>
   );
@@ -111,7 +114,7 @@ export function Header({
         {where.sign}
       </span>
       <span className="shell-header__team">
-        {where.name}
+        <span>{where.name}</span>
         {where.detail && <small>{where.detail}</small>}
       </span>
     </>
