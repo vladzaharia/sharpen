@@ -1246,6 +1246,11 @@
   .auth {
     /* No room for a collar beside the name in the corner. */
     --collar-w: 0px;
+    /* The panel keeps room for the first button on one line. */
+    --way: 54vw;
+  }
+  .auth-panel .button--discord {
+    padding-inline: 8px;
   }
 }
 
