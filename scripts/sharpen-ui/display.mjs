@@ -30,9 +30,7 @@ async function checkColors(page, tab) {
     await page.waitForFunction(
       ([el, fill]) => {
         const style = getComputedStyle(el);
-        return (
-          style.backgroundColor === fill && style.color === "rgb(0, 0, 0)"
-        );
+        return style.backgroundColor === fill && style.color === "rgb(0, 0, 0)";
       },
       [await apply.elementHandle(), fill],
     );
