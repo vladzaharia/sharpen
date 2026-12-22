@@ -1380,6 +1380,7 @@ try {
             status: sessionStatus(shift, clubClock.now),
             workOpen: workOpen(shift, clubClock.now),
             walkups: event.id === sunday ? [walkIn] : [],
+            walkIns: [],
             offers: teamsOn
               ? { sent: 3, reserved: 1, open: 1 }
               : { sent: 0, reserved: 0, open: 0 },

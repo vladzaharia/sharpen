@@ -216,6 +216,7 @@ async function checkActivityAt(
             status: "scheduled",
             workOpen: true,
             walkups: [],
+            walkIns: [],
             offers: { sent: 0, reserved: 0, open: 0 },
             reservations: game.reservations.map((r) => ({
               ...r,

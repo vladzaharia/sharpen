@@ -144,6 +144,7 @@ try {
         offers: { sent: 0, reserved: 0, open: 0 },
         reservations: [],
         walkups: [],
+        walkIns: [],
       },
     });
   });
@@ -528,6 +529,7 @@ try {
         offers: { sent: 0, reserved: 0, open: 0 },
         reservations: skaters,
         walkups: [],
+        walkIns: [],
       },
     }),
   );
