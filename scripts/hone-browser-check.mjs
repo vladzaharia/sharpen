@@ -60,8 +60,9 @@ const button = (page, name) => page.getByRole("button", { name, exact: true });
 const heading = (page, name) =>
   page.getByRole("heading", { name, exact: true }).waitFor();
 /** @param {Page} page @param {string} name */
-const nav = (page, name) =>
-  page.locator(".app-nav").getByRole("link", { name, exact: true });
+const places = (page) => page.getByRole("navigation", { name: "Places" });
+/** Next is the app's front, on the bar and atop the side. @param {Page} page */
+const home = (page) => places(page).getByRole("link", { name: /^Next/ });
 const mint = "#12e8ca";
 /** @param {string} hex */
 const rgb = (hex) => `rgb(${Buffer.from(hex.slice(1), "hex").join(", ")})`;
@@ -73,7 +74,7 @@ async function capture(t, name) {
   const wide = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll(
-        "html, .app-page, .app-nav, .hone-root > .app-content",
+        "html, .shell-shell__main, .shell-bar, .shell-everything, .hone-root > .app-content",
       ),
     )
       .filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -88,7 +89,7 @@ async function capture(t, name) {
 
 /** @param {Harness} t @param {Scenario} options */
 async function enter(t, options) {
-  const { page } = t;
+  const { page, size } = t;
   const { staff, tier, theme } = options;
   const plus = tier === "plus";
   const name = plus
@@ -170,9 +171,12 @@ async function enter(t, options) {
     );
     await page.goto(playerUrl(origin));
   }
-  const link = plus
-    ? page.locator(".app-nav").getByRole("button", { name, exact: true })
-    : nav(page, name);
+  // Under 768 px training is one of the bar's places; wider it is a group of the side.
+  const phone = size[1] < 768;
+  const side = places(page);
+  const link = phone
+    ? side.getByRole("link", { name, exact: true })
+    : side.getByRole("button", { name, exact: true });
   await link.waitFor();
   await assertTouchLink(link);
   const colors = themeVariables(staff ? "gameday" : "player", theme ?? "app", {
@@ -183,22 +187,34 @@ async function enter(t, options) {
   const primary = colors["--theme-paint"];
   assert.equal(await link.locator(".hone-plus").count(), Number(plus));
   if (plus) {
-    await page.waitForFunction((expected) => {
-      const cross = document.querySelector(".app-nav .hone-plus");
-      return cross && getComputedStyle(cross).fill === expected;
-    }, rgb(accent));
+    await page.waitForFunction(
+      ([expected, bar]) => {
+        const cross = document.querySelector(`${bar} .hone-plus`);
+        return cross && getComputedStyle(cross).fill === expected;
+      },
+      [rgb(accent), phone ? ".shell-bar" : ".shell-everything"],
+    );
+    // Its name is written as the others are; only the cross takes the accent.
+    const color = (/** @type {Element} */ node) => getComputedStyle(node).color;
+    const other = phone
+      ? side.getByRole("link").nth(1)
+      : side.locator('[data-group]:not([data-group="training"]) h2 button');
     assert.equal(
-      await link.evaluate((node) => getComputedStyle(node).color),
-      await nav(page, "Calendar").evaluate(
-        (node) => getComputedStyle(node).color,
-      ),
+      await link.evaluate(color),
+      await other.first().evaluate(color),
     );
   } else assert.equal(await page.locator(".hone-footer").count(), 0);
+  // The bar goes to the hub; the side opens its group, whose first place is the hub.
   await link.click();
+  const overview = side.getByRole("link", { name: "Overview", exact: true });
+  if (!phone) await overview.click();
+  // The page's first load hides the frame for a moment; its links are read once it is back.
+  await page.locator(".hone-root").waitFor();
   if (plus) {
-    const popup = page.getByRole("dialog", { name, exact: true });
-    await popup.waitFor();
-    const links = popup.getByRole("link");
+    if (phone) await side.getByRole("button", { name: "Everything" }).click();
+    const list = page.locator('.shell-everything [data-group="training"]');
+    const links = list.getByRole("link");
+    await links.first().waitFor();
     assert.deepEqual(await links.allTextContents(), [
       "Overview",
       "Reviews",
@@ -208,9 +224,12 @@ async function enter(t, options) {
         ? ["OnIce practice", "Goalie practice"]
         : ["OnIce Training", "TrainAway Training"]),
     ]);
-    assert.equal(await popup.getByRole("switch").count(), 0);
+    assert.equal(await list.getByRole("switch").count(), 0);
     await links.first().click();
-    await popup.waitFor({ state: "hidden" });
+    if (phone)
+      await page.getByRole("navigation", { name: "Everything" }).waitFor({
+        state: "hidden",
+      });
   }
   await heading(
     page,
@@ -254,12 +273,17 @@ async function enter(t, options) {
       assert.ok(Math.abs(extra) < 1, "Practice spacing");
   }
   assert.equal(new URL(page.url()).searchParams.get("team"), "t1");
-  assert.equal(await link.getAttribute("aria-current"), "page");
+  // What is lit is the bar's place, or in the side the hub's own row.
+  const lit = phone ? link : overview;
+  assert.equal(await lit.getAttribute("aria-current"), "page");
   if (options.starter && !staff) {
     await heading(page, "What to watch for");
     await button(page, "Open drill").waitFor();
     assert.equal(
-      await page.getByRole("heading", { name: /^(Games|Film room)$/ }).count(),
+      await page
+        .getByRole("main")
+        .getByRole("heading", { name: /^(Games|Film room)$/ })
+        .count(),
       0,
     );
     assert.equal(await button(page, "My review").count(), 0);
@@ -298,18 +322,42 @@ async function enter(t, options) {
     for (const label of ["Reviews", "Coaching", "Video", "TrainAway"])
       assert.equal(await button(page, label).count(), 0);
   }
-  const selected = await link.evaluate((node) => [
-    getComputedStyle(node).color,
-    getComputedStyle(node.querySelector("svg") ?? node).fill,
-    getComputedStyle(node, "::before").backgroundColor,
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--primary")
-      .trim(),
-  ]);
-  assert.deepEqual(
-    selected,
-    [rgb(accent), rgb(accent), rgb(accent), primary],
-    `${name} selected colors`,
+  // The place you are in is marked without the team's color, which would stand beside
+  // Hone's: the bar puts its cut under it, and the side writes its row heavier.
+  if (phone) {
+    const place = await link.boundingBox();
+    const cut = await page.locator(".shell-bar__thumb").boundingBox();
+    assert.ok(place && cut);
+    await page.waitForFunction(() => {
+      const thumb = document.querySelector(".shell-bar__thumb");
+      return thumb && !thumb.getAnimations().length;
+    });
+    assert.ok(Math.abs(place.x - cut.x) < 2, "The cut stands under training");
+  } else {
+    const weight = (/** @type {Element} */ node) =>
+      Number(
+        getComputedStyle(node.querySelector(".shell-everything__name") ?? node)
+          .fontWeight,
+      );
+    assert.ok(
+      (await overview.evaluate(weight)) >
+        (await side
+          .getByRole("link", { name: "Coaching", exact: true })
+          .or(side.getByRole("link", { name: "Drills", exact: true }))
+          .or(side.getByRole("link", { name: "Open ice", exact: true }))
+          .first()
+          .evaluate(weight)),
+      "The hub's row is the marked one",
+    );
+  }
+  assert.equal(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--primary")
+        .trim(),
+    ),
+    primary,
+    `${name} team paint`,
   );
   // Keep the next useful action ahead of drill suggestions on a phone.
   // Test the actual viewport above the fixed nav, including team themes.
@@ -331,7 +379,7 @@ async function enter(t, options) {
           : "My review",
     );
     const box = await action.boundingBox();
-    const bar = await page.locator(".app-nav").boundingBox();
+    const bar = await page.locator(".shell-bar").boundingBox();
     assert.ok(
       box && bar && box.y > 0 && box.y + box.height <= bar.y,
       "The coaching action should be visible without scrolling",
@@ -581,7 +629,7 @@ async function player(t, traffic) {
   assert.deepEqual(traffic.clips, []);
   await button(page, "Back").click();
   await heading(page, "My coaching");
-  await nav(page, "Home").click();
+  await home(page).click();
   const prep = page.getByRole("link", { name: /^Game prep/ });
   await prep.waitFor();
   const cue = await prep.textContent();
@@ -655,7 +703,7 @@ async function finalReview(t, traffic) {
   const { page } = t;
   // A new roster position must not hide the game they played as a skater.
   traffic.usual = "goalie";
-  await nav(page, "Home").click();
+  await home(page).click();
   const review = page.getByRole("link", { name: /^Your game/ });
   await review.waitFor();
   assert.match((await review.textContent()) ?? "", /12:00 on ice/);
@@ -673,7 +721,7 @@ async function finalReview(t, traffic) {
   await checkAutoplay(page, 0);
   await replayFrame(page, "blue");
   assert.equal(traffic.replays[0]?.id, gameId);
-  await nav(page, "Home").click();
+  await home(page).click();
   await review.click();
   await heading(page, "My review");
   assert.equal(new URL(page.url()).searchParams.get("role"), "skater");
@@ -1146,7 +1194,7 @@ async function checkTrainingFromHome() {
     await page.goto(playerUrl(origin));
     const offer = page.getByText("Sharpen before puck drop?", { exact: true });
     for (const dismiss of [false, true]) {
-      if (dismiss) await nav(page, "Home").click();
+      if (dismiss) await home(page).click();
       await offer.waitFor();
       if (dismiss) {
         await button(page, "No thanks").click();
@@ -1403,7 +1451,7 @@ async function checkWatch(staff) {
     });
     await send.scrollIntoViewIfNeeded();
     const targets = await page
-      .locator(".app-nav > :is(a,button)")
+      .locator(".shell-bar > :is(a,button)")
       .evaluateAll((elements) =>
         elements.map((el) => ({
           y: el.getBoundingClientRect().top,
@@ -1411,7 +1459,7 @@ async function checkWatch(staff) {
         })),
       );
     assert.ok(
-      targets.length >= 5 &&
+      targets.length === 4 &&
         targets.every((el) => el.y === targets[0]?.y && el.w >= 44),
     );
     await capture(t, `watch-${product}-skill`);
