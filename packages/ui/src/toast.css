@@ -1,81 +1,225 @@
 @layer components {
-  /* Only the visible receipt occupies space or receives pointer events. */
+  /* What was just done, in one place: on a phone a strip right above the bar,
+     wider the foot of the list on the left. */
   .toast-viewport {
+    --toast-pad: var(--pad);
+    container-type: inline-size;
     position: fixed;
     z-index: 60;
     inset: auto 0
-      max(
-        12px,
-        calc(var(--app-nav-clearance, env(safe-area-inset-bottom)) + 8px)
+      var(
+        --app-nav-clearance,
+        calc(var(--nav, 0px) + env(safe-area-inset-bottom))
       );
-    inline-size: min(calc(100% - 16px), 26rem);
-    margin-inline: auto;
     outline: 0;
-    background: var(--overlay);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-overlay);
-  }
-  html:not([data-toast]) .toast-viewport {
-    display: none;
-  }
-  html:has(.scrim) .toast-viewport {
-    inset-block: calc(
-        var(--layer-top, 0px) +
-        max(6px, env(safe-area-inset-top))
-      )
-      auto;
+    pointer-events: none;
   }
   .toast {
+    --rise: calc(100cqi * var(--tan, 0));
+    position: relative;
+    padding-block-start: calc(var(--rise) + 5px);
+    /* The gap to the page is the ground, as between two blocks. */
+    background: var(--ground);
+    color: var(--ink);
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .toast::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--block);
+    clip-path: polygon(0 calc(var(--rise) + 5px), 100% 5px, 100% 100%, 0 100%);
+  }
+  /* On a sheet it is one more strip on the pile: cut below as well. */
+  [data-above] > * > .toast,
+  [data-above] > .toast {
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .toast[data-dark] {
+    --block: var(--waiting);
+    --ink: var(--snow);
+    --focus: var(--snow);
+  }
+  .toast-line {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    min-block-size: min(var(--toast-size), calc(var(--control-height) + 10px));
-    max-block-size: var(--toast-size);
-    padding: 4px 4px 4px 14px;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    border-radius: inherit;
-    color: var(--ink);
-    pointer-events: auto;
-    outline-offset: -3px;
+    min-block-size: var(--band);
+    padding-inline: max(var(--toast-pad), env(safe-area-inset-left)) 6px;
+    font: 800 var(--t-lead) / 1.05 var(--font-display);
+    font-stretch: 82%;
+    letter-spacing: -0.015em;
+    transform: skewY(var(--cut, 0deg));
+    transform-origin: 0 0;
   }
-  .toast > svg {
+  .toast-sign {
+    display: grid;
     flex: none;
-    color: var(--completed);
+    margin-inline: 4px 24px;
+    color: var(--paint-ink);
   }
-  .toast--error > svg {
-    color: var(--danger);
+  .toast-sign > svg {
+    position: relative;
+    inline-size: 24px;
+    block-size: 24px;
+    stroke-width: 3;
   }
-  .toast--neutral > svg {
-    color: var(--muted);
+  /* The slat behind the sign. */
+  .toast-sign::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto -40px 0;
+    inline-size: calc(max(var(--toast-pad), env(safe-area-inset-left)) + 42px);
+    background: var(--success);
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 16px * var(--lip, 0)) 100%,
+      0 100%
+    );
+  }
+  .toast--neutral .toast-sign {
+    color: var(--snow);
+  }
+  .toast--neutral .toast-sign::before {
+    background: var(--steel);
+  }
+  .toast--error .toast-sign::before {
+    background: var(--danger);
   }
   .toast-title {
     flex: 1 1 auto;
     min-inline-size: 0;
-    max-block-size: min(3lh, calc(var(--toast-size) - 10px));
-    touch-action: pan-y pinch-zoom;
-    outline-offset: 1px;
-    overflow: auto;
-    overflow-wrap: anywhere;
-    overscroll-behavior: contain;
+    max-block-size: calc(5lh + 18px);
     margin: 0;
-    font: var(--weight-strong) var(--text-action) / 1.32 var(--body);
-    letter-spacing: var(--body-tracking);
-    word-spacing: normal;
+    padding-block: 9px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    font: inherit;
+    font-stretch: inherit;
+    letter-spacing: inherit;
+    word-spacing: 0.06em;
     text-wrap: pretty;
+    touch-action: pan-y pinch-zoom;
   }
-  @media (min-width: 851px) {
-    .toast-viewport {
-      inset-inline: auto var(--pad);
+  .toast-undo {
+    flex: none;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 14px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .toast .icon-button {
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+  }
+  .toast :focus-visible {
+    outline-offset: -4px;
+  }
+  /* Calm: a small level bar. */
+  [data-volume="calm"] .toast-viewport {
+    inset-inline: 10px;
+    margin-block-end: 10px;
+  }
+  [data-volume="calm"] .toast {
+    --block: var(--steel);
+    padding: 0;
+    background: var(--steel);
+    clip-path: inset(0 round 8px);
+  }
+  [data-volume="calm"] .toast::before,
+  [data-volume="calm"] .toast-sign::before {
+    content: none;
+  }
+  [data-volume="calm"] .toast-line {
+    min-block-size: 56px;
+    padding: 2px 8px 2px 14px;
+    font: 700 var(--t-body) / 1.3 var(--font-body);
+    letter-spacing: 0;
+  }
+  [data-volume="calm"] .toast-title {
+    word-spacing: 0;
+  }
+  [data-volume="calm"] .toast-sign {
+    margin-inline: 0 10px;
+    color: var(--success);
+  }
+  [data-volume="calm"] .toast-sign > svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  [data-volume="calm"] .toast--neutral .toast-sign {
+    color: var(--muted);
+  }
+  [data-volume="calm"] .toast--error .toast-sign {
+    color: var(--danger);
+  }
+
+  @media (min-width: 48em) {
+    .toast-viewport,
+    [data-volume="calm"] .toast-viewport {
+      inset: auto auto 20px 0;
+      inline-size: calc(var(--aisle, 22rem) - 8px);
+      margin: 0;
     }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .toast > svg {
-      animation: sharpen-pop var(--motion-pop) var(--motion-ease);
+    .toast,
+    [data-above] > * > .toast,
+    [data-above] > .toast {
+      padding: 0;
+      background: var(--block);
+      clip-path: polygon(
+        0 0,
+        100% 0,
+        calc(100% - 14px * var(--lip, 0)) 100%,
+        0 100%
+      );
+    }
+    .toast::before,
+    .toast-sign::before {
+      content: none;
+    }
+    .toast-line {
+      min-block-size: 56px;
+      padding: 4px 26px 4px 24px;
+      transform: none;
+      font: 750 var(--t-body) / 1.3 var(--font-body);
+      letter-spacing: 0;
+    }
+    .toast-sign {
+      margin-inline: 0 10px;
+      color: inherit;
+    }
+    .toast--neutral .toast-sign {
+      color: inherit;
+    }
+    .toast-sign > svg {
+      inline-size: 20px;
+      block-size: 20px;
+    }
+    .toast-title {
+      word-spacing: 0;
+    }
+    [data-volume="calm"] .toast {
+      clip-path: inset(0 round 0 8px 8px 0);
     }
   }
   @media (forced-colors: active) {
-    .toast {
+    .toast-line {
       border: 1px solid currentColor;
     }
   }

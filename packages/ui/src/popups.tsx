@@ -7,8 +7,12 @@ import {
   type Ref,
   type RefObject,
   useRef,
+  useState,
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
+import { rememberPlace, returnsTo } from "./layer-stack.js";
+import { move } from "./motion.js";
+import { useOpenLayer } from "./provider.js";
 
 type Anchor = RefObject<HTMLElement | null>;
 type Placement = {
@@ -32,15 +36,40 @@ const position = {
 
 // Menus and popovers add a second pair of VoiceOver guards around the
 // button itself, in addition to the ones on either side of the portal.
-function namePopupGuards(
-  popup: HTMLElement | null,
-  label: string,
-  anchor: Anchor,
-) {
-  if (!popup) return;
+function namePopupGuards(popup: HTMLElement, label: string, anchor: Anchor) {
   const name = `Return to ${label}`;
   nameFocusGuards(popup, name, anchor.current);
   nameFocusGuards(anchor.current, name);
+}
+
+/** Comes out of the control it belongs to. A dialog opened from inside gives
+ * focus back to that control, because the item it was pressed on is gone. */
+function arrive(popup: HTMLElement, anchor: Anchor) {
+  returnsTo(popup, rememberPlace(anchor.current));
+  move(
+    popup,
+    { opacity: 1, translate: "0 0" },
+    {
+      from: { opacity: 0, translate: "0 -8px" },
+      ms: 160,
+    },
+  );
+}
+
+/** Whether it is open, whoever holds that. */
+function useOpen(
+  open: boolean | undefined,
+  first: boolean | undefined,
+  onChange: ((open: boolean) => void) | undefined,
+) {
+  const [own, setOwn] = useState(first ?? false);
+  return [
+    open ?? own,
+    (next: boolean) => {
+      setOwn(next);
+      onChange?.(next);
+    },
+  ] as const;
 }
 
 function MenuPopup({
@@ -52,6 +81,11 @@ function MenuPopup({
   ref,
   children,
 }: Placement & { label: string; anchor: Anchor }) {
+  const [attach] = useState(() => (popup: HTMLElement | null) => {
+    if (!popup) return;
+    namePopupGuards(popup, label, anchor);
+    arrive(popup, anchor);
+  });
   return (
     <BaseMenu.Portal>
       <BaseMenu.Positioner
@@ -65,7 +99,7 @@ function MenuPopup({
           className={`row-menu-popup ${className}`}
           aria-label={label}
           render={<div ref={ref} />}
-          ref={(popup) => namePopupGuards(popup, label, anchor)}
+          ref={attach}
         >
           {children}
         </BaseMenu.Popup>
@@ -87,13 +121,10 @@ export function Menu({
   ...popup
 }: Popup & { trigger: ReactElement; disabled?: boolean }) {
   const anchor = useRef<HTMLButtonElement>(null);
+  const [shown, show] = useOpen(open, defaultOpen, onOpenChange);
+  useOpenLayer(shown, () => show(false));
   return (
-    <BaseMenu.Root
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
-      disabled={disabled}
-    >
+    <BaseMenu.Root open={shown} onOpenChange={show} disabled={disabled}>
       <BaseMenu.Trigger render={trigger} ref={anchor} />
       <MenuPopup {...popup} anchor={anchor} side={side} align={align} />
     </BaseMenu.Root>
@@ -173,13 +204,16 @@ export function Popover({
       }
   )) {
   const button = useRef<HTMLButtonElement>(null);
+  const [shown, show] = useOpen(open, defaultOpen, onOpenChange);
+  // What comes by itself, or while the pointer rests, is no step to go back from.
+  useOpenLayer(shown && !!trigger && !openOnHover, () => show(false));
+  const [attach] = useState(() => (popup: HTMLElement | null) => {
+    if (!popup) return;
+    namePopupGuards(popup, label, anchor ?? button);
+    arrive(popup, anchor ?? button);
+  });
   return (
-    <BasePopover.Root
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
-      modal={false}
-    >
+    <BasePopover.Root open={shown} onOpenChange={show} modal={false}>
       {trigger && (
         <BasePopover.Trigger
           render={trigger}
@@ -208,7 +242,7 @@ export function Popover({
             initialFocus={initialFocus}
             finalFocus={finalFocus}
             render={<div ref={ref} />}
-            ref={(popup) => namePopupGuards(popup, label, anchor ?? button)}
+            ref={attach}
           >
             {children}
           </BasePopover.Popup>
