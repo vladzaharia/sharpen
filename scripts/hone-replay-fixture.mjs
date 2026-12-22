@@ -73,7 +73,11 @@ export function sessions(staff) {
         onIce: [0, 8, 25, 38, 89],
         watchAt: 24,
       })),
-      skaters: skaters.map((skater) => ({ ...skater, url: "" })),
+      skaters: skaters.map((skater) => ({
+        ...skater,
+        url: "",
+        ...(skater.number === 0 && { estimatedEdges: 2 }),
+      })),
       ...(staff && { links: [] }),
     };
   });

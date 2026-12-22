@@ -25,6 +25,7 @@ import {
   checkScrimmageReplay,
   privateScreen,
   frame as replayFrame,
+  seconds as replaySeconds,
 } from "./hone-replay-check.mjs";
 import { dates, gameId } from "./hone-replay-fixture.mjs";
 import { checkScouting } from "./hone-scout-check.mjs";
@@ -1928,6 +1929,72 @@ async function skatingReview(t, traffic) {
   assert.deepEqual(t.errors, []);
 }
 
+/** The shift controls, on a skater with two timed shifts.
+ * @param {Harness} t */
+async function shiftControls(t) {
+  const { page } = t;
+  const address = new URL(page.url());
+  address.searchParams.set("section", "scrimmages");
+  address.searchParams.set("game", "2025-01-05");
+  address.searchParams.set("detail", "0");
+  await page.goto(address.href);
+  const named = (name) => page.getByRole("button", { name, exact: true });
+  const at = (n) =>
+    page.getByText(`Shift ${n} of 2`, { exact: true }).waitFor();
+  const clock = (from, to) =>
+    page.waitForFunction(
+      ([from, to]) => {
+        const time = document.querySelector(".hone-keys__clock time");
+        const now = Number(time?.getAttribute("datetime")?.slice(2, -1));
+        return now >= from && now <= to;
+      },
+      [from, to],
+    );
+  await named("Watch shift 2").click();
+  await named("Skate line").click();
+  await at(2);
+  await clock(210, 298);
+  await page.getByText("2 estimated starts or ends", { exact: true }).waitFor();
+  assert.ok(await named("Next shift").isDisabled());
+  await named("Previous shift").click();
+  await at(1);
+  await clock(0, 119);
+  assert.ok(await named("Previous shift").isDisabled());
+  await named("Next shift").click();
+  await at(2);
+  await clock(210, 298);
+  await named("Full game").click();
+  await page.getByText("2 shifts", { exact: true }).waitFor();
+
+  // All of them after each other: the first runs on into the second.
+  await named("Play all").click();
+  await at(1);
+  await named("Stop after shift").waitFor();
+  await named("Pause").first().waitFor();
+  while ((await replaySeconds(page)) < 112)
+    await named("Forward 5 seconds").click();
+  await at(2);
+  await clock(210, 298);
+  await named("Stop after shift").click();
+  await named("Play all").waitFor();
+
+  await named("Events").click();
+  // Whose moments are listed: the whole game's, or this skater's shifts.
+  const whose = page.getByRole("radiogroup", { name: "Whose" });
+  const game = whose.getByRole("radio", { name: "Game", exact: true });
+  const shifts = whose.getByRole("radio", { name: "#0’s shifts" });
+  await game.check({ force: true });
+  await named("Watch shift · 0:00–1:59").waitFor({ state: "hidden" });
+  await shifts.check({ force: true });
+  await page.getByText("2 shifts", { exact: true }).waitFor();
+  await named("Next shift").click();
+  await at(1);
+  await named("Watch shift · 0:00–1:59").click();
+  await clock(0, 119);
+  await named("Pause").first().waitFor();
+  assert.deepEqual(t.errors, []);
+}
+
 /** @param {typeof sizes[number]} size */
 async function checkScrimmages(size) {
   for (const staff of [false, true])
@@ -2011,6 +2078,7 @@ async function runChecks() {
   }
   for (const size of [sizes[0], sizes[2]]) {
     await check(size, { tier: "plus", drawn: true }, replayControls);
+    await check(size, { tier: "plus", archive: true }, shiftControls);
   }
   for (const size of sizes) {
     await checkScrimmages(size);
