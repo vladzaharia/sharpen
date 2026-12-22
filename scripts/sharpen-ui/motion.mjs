@@ -14,6 +14,15 @@ async function checkMotion(page, tab) {
   );
 }
 
+async function checkTime(page) {
+  const root = page.locator('fieldset[aria-labelledby="new-time"]');
+  await button(root, "Five minutes later").click();
+  await root.getByRole("deletion").filter({ hasText: "9:00" }).waitFor();
+  await root.getByRole("insertion").filter({ hasText: "9:05" }).waitFor();
+  await button(root, "On time").click();
+  await root.getByRole("deletion").waitFor({ state: "detached" });
+}
+
 async function checkShift(page) {
   const root = page.locator('fieldset[aria-labelledby="shift-change"]');
   await button(root, "Change lines").click();
@@ -29,5 +38,6 @@ async function checkShift(page) {
 
 export async function check({ page, tab }) {
   await checkMotion(page, tab);
+  await checkTime(page);
   await checkShift(page);
 }
