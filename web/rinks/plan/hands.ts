@@ -41,6 +41,10 @@ export function useDrag(box: RefObject<HTMLElement | null>) {
     const up = () => {
       delete held?.view.dataset.held;
       held = null;
+      // The click that ends a drag comes first; a key press after it is a press.
+      setTimeout(() => {
+        dragged.current = false;
+      });
     };
     const end = new AbortController();
     const { signal } = end;
