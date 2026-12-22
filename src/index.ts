@@ -43,6 +43,8 @@ import {
   forgetServers,
   HANDOFF_PATH,
   LookupsExceeded,
+  chargeReads,
+  GUILD_CHOICE_UNITS,
   loginSession,
   managedServers,
   revokeSession,
@@ -939,12 +941,15 @@ async function route(
         : manager
           ? await workshop.dashboard(auth.actor, guildId)
           : await workshop.sharpenerDashboard(auth.actor, guildId);
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const choices = await guildChoices(env, guildId, auth.actor, manager);
       return Response.json({ ...dashboard, csrf: auth.csrf, ...choices });
     }
     if (request.method === "GET" && setupRoute) {
       const view = await workshop.setupRead(auth.actor);
       // Ordinary onboarding polls do not need Discord's pick lists.
+      if (url.searchParams.get("lists") === "1")
+        await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const choices =
         url.searchParams.get("lists") === "1"
           ? await guildChoices(env, guildId, auth.actor, true)
@@ -962,6 +967,7 @@ async function route(
       }
       const view = await workshop.settingsRead(auth.actor, guildId);
       const manager = view.scope === "manager";
+      await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const { channels, roles } = await guildChoices(
         env,
         guildId,

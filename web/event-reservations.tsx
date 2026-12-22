@@ -1,3 +1,4 @@
+import { ROSTER_POLL_MS } from "./poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { HOLLOW_CHANGE_BADGE, passes, WALK_IN } from "../src/copy";
@@ -11,8 +12,6 @@ import { JerseyDisc, SegmentTime, useChangeMotion } from "./brand";
 import { ApiError, type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
 import { Button, Empty, STATUS, StatusBadge, when } from "./ui";
-
-const ROSTER_POLL_MS = 5_000;
 
 /** A failed refresh can leave a draft visible, never a revoked read. */
 export function canRetainWork(error: unknown) {

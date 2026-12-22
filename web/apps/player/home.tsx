@@ -1,3 +1,4 @@
+import { PLAYER_POLL_MS } from "../../poll";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight } from "lucide-react";
@@ -507,7 +508,8 @@ export function HomePage() {
     ...homeQuery(guild),
     enabled: teamOn,
     refetchOnMount: "always",
-    refetchInterval: (query) => (query.state.data?.hero ? 20_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.hero ? PLAYER_POLL_MS : false,
   });
   if (!teamOn) return <PersonalHome />;
   const read =

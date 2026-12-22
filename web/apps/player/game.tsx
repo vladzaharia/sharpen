@@ -1,3 +1,4 @@
+import { PLAYER_POLL_MS } from "../../poll";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
@@ -840,7 +841,7 @@ export function GamePage() {
     ...gameQuery(guild, gameId ?? ""),
     enabled: Boolean(gameId),
     staleTime: 0,
-    refetchInterval: 20_000,
+    refetchInterval: PLAYER_POLL_MS,
   });
   const read =
     game.isSuccess &&

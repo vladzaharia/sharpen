@@ -1,3 +1,4 @@
+import { LIVE_POLL_MS } from "../../poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import {
@@ -43,7 +44,7 @@ export function useWaitlist(game: Game, online: boolean, open: boolean) {
         values: { team: game.teamId, game: game.id },
         signal,
       }),
-    refetchInterval: open && online ? 10_000 : false,
+    refetchInterval: open && online ? LIVE_POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: retryRead,
   });

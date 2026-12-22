@@ -1,3 +1,4 @@
+import { SETUP_POLL_MS } from "../poll";
 import { queryOptions } from "@tanstack/react-query";
 import { MODULE_NAMES } from "../../src/copy";
 import {
@@ -38,7 +39,7 @@ export const setupQuery = (guild: string, lists = false) =>
     // While the member sync runs, the page looks again until it answers.
     refetchInterval: (query) =>
       query.state.data?.init.some((item) => item.status === "queued")
-        ? 1500
+        ? SETUP_POLL_MS
         : false,
   });
 

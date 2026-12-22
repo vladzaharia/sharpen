@@ -1,3 +1,4 @@
+import { LIVE_POLL_MS } from "../../poll";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import {
@@ -105,7 +106,7 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
       }).then(clockForRead(query)),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    refetchInterval: online ? 10_000 : false,
+    refetchInterval: online ? LIVE_POLL_MS : false,
     retry: retryRead,
   });
 }

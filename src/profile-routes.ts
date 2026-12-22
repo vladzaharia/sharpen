@@ -1,4 +1,7 @@
 import {
+  chargeReads,
+  GUILD_CHOICE_UNITS,
+  TEAM_LIST_UNITS,
   accessUnavailable,
   apiSession,
   authenticate,
@@ -689,6 +692,7 @@ export async function profileRoute(
         const { logos, leagueLogos } = await workshop.teamLogos(auth.actor);
         return Response.json({ logos, leagueLogos });
       }
+      await chargeReads(env, auth.session, TEAM_LIST_UNITS);
       const [roles, appEmojis, guildEmojis, teams, links, prefix, logoState] =
         await Promise.all([
           discordRequest<GuildRole[]>(
@@ -719,6 +723,8 @@ export async function profileRoute(
       const guildRoles = roles ?? [];
       // A failed channel read leaves the page usable; the link dialog says so.
       // Only a manager links teams, so only a manager sees channel names, which include private ones.
+      if (links.manager)
+        await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const channels = links.manager
         ? await readChannels(env, guildId, guildRoles).catch(() => null)
         : [];

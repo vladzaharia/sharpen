@@ -1,13 +1,22 @@
-import { SELF } from "cloudflare:test";
+import { runInDurableObject, SELF } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   chargeLookups,
+  GUILD_CHOICE_UNITS,
+  lookupBudget,
   LOOKUP_UNITS_PER_MINUTE,
   REFUSED_LOOKUPS_PER_MINUTE,
+  SignIns,
   WRITE_LOOKUP_UNITS,
 } from "../src/auth";
 import type { Env } from "../src/env";
+import {
+  LIVE_POLL_MS,
+  PLAYER_POLL_MS,
+  ROSTER_POLL_MS,
+  SETUP_POLL_MS,
+} from "../web/poll";
 import { guildId, nextId } from "./helpers";
 import { signedIn, type TestSession } from "./session";
 import { outbound } from "./setup";
@@ -17,6 +26,7 @@ let person = "";
 /** The person belongs to these servers; every other id refuses them. */
 let memberships: string[] = [];
 let installed: string[] = [];
+let owner = "";
 const calls = () => outbound.mock.calls.length;
 const memberCalls = () =>
   outbound.mock.calls.filter(([url]) => String(url).includes("/members/"))
@@ -27,6 +37,7 @@ beforeEach(() => {
   person = nextId();
   memberships = [guildId];
   installed = [guildId];
+  owner = "100000000000000099";
   outbound.mockImplementation(async (input) => {
     const url = String(input);
     if (url.includes("/users/@me/guilds"))
@@ -40,7 +51,7 @@ beforeEach(() => {
       return Response.json([{ id: guildId, permissions: "1024" }]);
     if (url.endsWith("/channels")) return Response.json([]);
     if (/\/guilds\/\d+$/.test(url))
-      return Response.json({ owner_id: "100000000000000099", name: "Club" });
+      return Response.json({ owner_id: owner, name: "Club" });
     throw new Error("Unexpected network request");
   });
 });
@@ -77,11 +88,62 @@ async function times(count: number, run: () => Promise<Response>) {
 }
 
 describe("Discord lookups per person", () => {
-  it("leaves room for a busy game night", () => {
-    // Per minute, one person: three tabs polling four reads every 10s (72),
-    // setup progress every 1.5s (40), a phone and widgets (20), 20 writes.
-    const busy = 72 + 40 + 20 + 20 * WRITE_LOOKUP_UNITS;
+  // Units one request costs, read off the budget's own counter.
+  const cost = async (session: TestSession, path: string) => {
+    const spent = () =>
+      runInDurableObject(
+        lookupBudget(env as Env, person),
+        (_, state) => (
+          new SignIns(state.storage.sql),
+          Number(
+            state.storage.sql
+              .exec<{ value: string }>(
+                "SELECT value FROM sign_ins WHERE key=?",
+                `spent:${person}`,
+              )
+              .toArray()[0]?.value ?? 0,
+          )
+        ),
+      );
+    const before = await spent();
+    await (
+      await SELF.fetch(`${origin}${path}`, {
+        headers: { Cookie: session.cookie, "X-Sharpen-Guild": guildId },
+      })
+    ).arrayBuffer();
+    return (await spent()) - before;
+  };
+  const perMinute = (ms: number) => 60_000 / ms;
+
+  it("leaves room for a busy game night, film included", async () => {
+    const session = await signIn();
+    const live = await cost(session, "/api/gameday/home");
+    const roster = await cost(session, "/api/event-roster?id=none");
+    const player = await cost(session, "/api/player/home");
+    const film = await cost(session, "/api/gameday/hone/clip?id=none");
+    const page = 1 + GUILD_CHOICE_UNITS;
+    // Film bytes cost what a page read costs, not what a write does.
+    expect([live, roster, player, film]).toEqual([1, 1, 1, 1]);
+    // One device at the rink: today's game, Home, the waitlist and the sub queue, the roster and the player page.
+    const device =
+      4 * live * perMinute(LIVE_POLL_MS) +
+      roster * perMinute(ROSTER_POLL_MS) +
+      2 * player * perMinute(PLAYER_POLL_MS);
+    // A laptop and a phone, a clip request a second, an upload part every 5s, four page loads and ten writes.
+    const busy =
+      2 * device + film * 60 + film * 12 + 4 * page + 10 * WRITE_LOOKUP_UNITS;
     expect(busy * 1.5).toBeLessThanOrEqual(LOOKUP_UNITS_PER_MINUTE);
+    // Setup's progress alone, on a page load that needs no lists again.
+    expect(
+      (await cost(session, "/api/setup")) * perMinute(SETUP_POLL_MS),
+    ).toBeLessThanOrEqual(LOOKUP_UNITS_PER_MINUTE / 2);
+  });
+
+  it("charges a page for each Discord read it makes, not only the member", async () => {
+    owner = person;
+    const session = await signIn();
+    // The channel and role lists beside the membership.
+    expect(await cost(session, "/api/dashboard")).toBe(1 + GUILD_CHOICE_UNITS);
   });
 
   // The budget's own entry point, so a test need not make hundreds of requests.

@@ -162,11 +162,15 @@ export type ServerList = (Partial<StaffGrants> & {
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
-// A unit is about one bot call. A busy game night across a person's tabs and phone stays near
-// half of this, and one person's full allowance is a tenth of what Discord gives the bot.
+// A unit is about one bot call: the membership lookup, then whatever else a page asks Discord for
+// (see chargeReads). A busy game night across a person's tabs and phone stays near half of this,
+// and one person's full allowance is a tenth of what Discord gives the bot.
 export const LOOKUP_UNITS_PER_MINUTE = 300;
 // A write rereads the member, the roles and the server; a read mostly reuses the last two.
 export const WRITE_LOOKUP_UNITS = 3;
+// A server's channels and roles, and what a page reads beside them.
+export const GUILD_CHOICE_UNITS = 2;
+export const TEAM_LIST_UNITS = 3;
 // Lookups that may find no membership: enough for a stale tab, not for trying ids.
 export const REFUSED_LOOKUPS_PER_MINUTE = 15;
 // A server the person was recently in stays askable when that allowance is spent.
@@ -318,6 +322,14 @@ export class LookupsExceeded extends Error {}
 export async function chargeLookups(env: Env, person: string, units: number) {
   if (!(await lookupBudget(env, person).takeLookup(person, null, units)))
     throw new LookupsExceeded();
+}
+/** Charges the bot calls a page read makes beyond its membership lookup. Demo sessions never ask Discord. */
+export async function chargeReads(
+  env: Env,
+  session: { id: string; audience?: string },
+  units: number,
+) {
+  if (session.audience !== "review") await chargeLookups(env, session.id, units);
 }
 /** Runs one membership lookup within the person's budget. */
 export async function budgetedLookup<T>(
@@ -681,7 +693,9 @@ export async function authenticate(
   request: Request,
   env: Env,
   url?: URL,
-  freshMembership = false,
+  // "media" is a film's bytes, many a minute: the member is still asked for, and the server's roles
+  // are reused as a page read reuses them, even by an upload part.
+  freshMembership: boolean | "media" = false,
   // The refusal for a write without this site's Origin and the session's token; null for the
   // one route that proves itself otherwise.
   stale: (() => Response) | null = () =>
@@ -707,7 +721,8 @@ export async function authenticate(
   )
     return stale();
   try {
-    const fresh = freshMembership || writes(request);
+    const fresh =
+      freshMembership !== "media" && (freshMembership || writes(request));
     // Demo sessions and servers never ask Discord, so they spend nothing.
     const live = session.audience !== "review" && !isReviewGuild(guildId ?? "");
     const read = (guild: string) =>
