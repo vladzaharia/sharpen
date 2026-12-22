@@ -15,7 +15,6 @@ import {
   Actions,
   Button,
   Climb,
-  ConfirmDialog,
   type Fact,
   Facts,
   Foot,
@@ -23,7 +22,6 @@ import {
   WasNow,
 } from "../../../../packages/ui/src";
 import {
-  dropOutOfWords,
   NO_GOALIE,
   RUNNING_LATE,
   runningLateWords,
@@ -32,6 +30,7 @@ import { rinkGuideFor } from "../../../../src/core/rink-guides";
 import { usePageDetail } from "../../../use-page-search";
 import { TripClash } from "../../device/phone";
 import { AlertReply } from "../../device/reply";
+import { useDropOut } from "../drop-out";
 import { dutySign } from "../duties";
 import { GameAnswer } from "../game-answer";
 import { Late, lateNow, useReturnFocus } from "../late";
@@ -45,7 +44,6 @@ import {
   previousTime,
   subSeat,
   useAnswerer,
-  useWrite,
 } from "../shared";
 import { GuideLink } from "./details";
 import { useNews } from "./news";
@@ -260,19 +258,8 @@ export function DetailsAction() {
 function Clash() {
   const { data } = useView();
   const { clashWith: other, timeZone, state } = data.game;
-  const { busy, write } = useWrite();
-  const noSignal = useNeedsSignal("Your answer needs a signal");
-  const [sure, setSure] = useState(false);
+  const { busy, noSignal, leave, dialog } = useDropOut();
   if (!other || state !== "scheduled") return null;
-  const leave = async (confirmed?: true) => {
-    const said = await write("out-other", "answer", {
-      gameId: other.id,
-      status: "out",
-      confirmed,
-    });
-    if (said.ok) said.notify(`Out of ${other.name}.`);
-    else if (said.kind === "confirm") setSure(true);
-  };
   return (
     <div className="stride-game-before__clash">
       <Climb>
@@ -280,23 +267,12 @@ function Clash() {
       </Climb>
       <Button
         blocked={noSignal}
-        disabled={busy !== null}
-        onClick={() => void leave()}
+        disabled={busy}
+        onClick={() => void leave(other)}
       >
         {other.out}
       </Button>
-      {sure && (
-        <ConfirmDialog
-          title={dropOutOfWords(other.name)}
-          confirm="I’m out"
-          cancel="Stay in"
-          onClose={() => setSure(false)}
-          onConfirm={() => {
-            setSure(false);
-            void leave(true);
-          }}
-        />
-      )}
+      {dialog}
     </div>
   );
 }
