@@ -95,6 +95,26 @@ describe("season link", () => {
       // Another league team for a linked season replaces it.
       season(2012, 11261);
       expect(stored(sql)).toHaveLength(12);
+
+      // Only active seasons count: an archived one frees its place.
+      sql.exec(
+        "INSERT INTO league_seasons (provider, league_ref, season_ref, source_name, discovered_at, state) VALUES ('khl', '9941', '2001', 'Old', 0, 'archived')",
+      );
+      season(2013);
+      expect(() => season(2014)).toThrow("A team links up to 12 seasons.");
+
+      // A season nothing was imported for gives up its place after a week.
+      sql.exec(
+        "UPDATE team_league_links SET confirmed_at = 0 WHERE season_ref = '2002'",
+      );
+      season(2014);
+      expect(
+        sql
+          .exec(
+            "SELECT 1 FROM team_league_links WHERE season_ref IN ('2002')",
+          )
+          .toArray(),
+      ).toEqual([]);
     }));
 
   it("stores no link for a team with no league and a link no source names", () =>

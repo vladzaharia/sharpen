@@ -513,7 +513,7 @@ import {
   sourceOff,
 } from "./team/league/sources";
 import { SOURCE_RUNTIMES } from "./team/league/sources/runtimes";
-import { resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
+import { dropLinkBody, resetLinkRead, setTeamSource, settleFeed } from "./team/league/stop";
 import { readStoredLink } from "./team/league/stored-link";
 import { decideReview } from "./team/league/sync";
 import {
@@ -2055,6 +2055,7 @@ export class Workshop extends DurableObject<Env> {
                 teamId,
               )
               .toArray()[0]?.source;
+            dropLinkBody(core, teamId, source.id);
             sql.exec(
               "UPDATE team_league_sources SET link_json = NULL, secret = NULL, secret_iv = NULL WHERE team_id = ?",
               teamId,
@@ -2111,6 +2112,7 @@ export class Workshop extends DurableObject<Env> {
             if (key !== `link-sets:${day}`) kv.delete(key);
           kv.put(`link-sets:${day}`, used + 1);
           setTeamSource(core, teamId, source.id, actor.id, now);
+          if (!same) dropLinkBody(core, teamId, source.id);
           sql.exec(
             "UPDATE team_league_sources SET link_json = ?, secret = ?, secret_iv = ? WHERE team_id = ?",
             JSON.stringify({

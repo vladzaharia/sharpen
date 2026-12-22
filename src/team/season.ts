@@ -10,6 +10,7 @@ import { createAlert } from "./league/alerts";
 import { forgetDivisionSeason } from "./league/division-rows";
 import { legacyLeagueRefs, sourceOf } from "./league/sources";
 import { expireWarnings } from "./penalties";
+import { seasonLinksFull } from "./players";
 import { playoffAlerts, playoffView } from "./playoff";
 import { seasonKey, seasonName, seasonPath } from "./season-label";
 import { changeSeason, isSeasonChange, seasonImpact } from "./season-removal";
@@ -154,7 +155,11 @@ function linkSameTeams(
   let linked = 0;
   const taken = new Set(linksOf(sql, row).map((link) => link.team_id));
   for (const link of linksOf(sql, previous)) {
-    if (taken.has(link.team_id) || !inSeason(sql, row, link.league_team_ref))
+    if (
+      taken.has(link.team_id) ||
+      !inSeason(sql, row, link.league_team_ref) ||
+      seasonLinksFull(sql, link.team_id, row.provider, row.league_ref, row.season_ref)
+    )
       continue;
     // `rowsWritten` counts index rows too: one link is one team.
     linked += sql.exec(
