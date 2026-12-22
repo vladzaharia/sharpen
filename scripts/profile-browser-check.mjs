@@ -2305,9 +2305,6 @@ try {
       }
       if (u.pathname === "/api/setup")
         return route.fulfill({ json: { offered: false } });
-      // Sign-in methods are covered by the People check; nobody here has signed in.
-      if (u.pathname === "/api/people/account")
-        return route.fulfill({ json: { csrf: "csrf", account: null } });
       // No tour is offered here: the tours have their own check.
       if (u.pathname === "/api/tours")
         return route.fulfill({

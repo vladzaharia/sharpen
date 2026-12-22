@@ -1,6 +1,5 @@
 import { type IceEvent, iceEvents } from "../../stick-puck/film-calendar";
 import { teamMembership } from "../league/matching";
-import { playerKind } from "../positions";
 import { expectVideo } from "./evidence";
 import { visiblePlayers } from "./game-jerseys";
 import { iceAccess } from "./ice-source";
@@ -19,6 +18,22 @@ function snapshot({
   surface,
 }: IceEvent): CameraSession {
   return { id, kind, startsAt, endsAt, venue, surface };
+}
+
+export const UNCONFIRMED_GOALIE = "Ask a Captain to upload your clip.";
+
+// Team credits follow a goalie position someone else set. A player's own
+// answer alone reads "self".
+export function goalieKind(sql: Sql, personId: string, teamId: string) {
+  const [row] = sql
+    .exec<{ kind: string; source: string }>(
+      "SELECT kind, source FROM player_kinds WHERE person_id = ? AND team_id IN (?, '') ORDER BY team_id = '' LIMIT 1",
+      personId,
+      teamId,
+    )
+    .toArray();
+  if (row?.kind !== "goalie") return null;
+  return row.source === "self" ? "self" : "confirmed";
 }
 
 // Keep a completed clip reachable after a listing expires. Its receipt
@@ -52,7 +67,7 @@ export function iceCameras(
   if (upload) {
     const usual =
       a.staff ||
-      (a.personId && playerKind(sql, a.personId, a.teamId) === "goalie");
+      (a.personId && goalieKind(sql, a.personId, a.teamId) === "confirmed");
     for (const event of events) {
       if (usual || assigned.has(event.id))
         result.set(event.id, { session: snapshot(event), upload: true });
@@ -73,6 +88,13 @@ export function listedCamera(
     (e) => e.id === id,
   );
   const camera = iceCameras(sql, a, events, true).get(id);
+  if (
+    !camera &&
+    !a.staff &&
+    a.personId &&
+    goalieKind(sql, a.personId, a.teamId) === "self"
+  )
+    expectVideo(false, UNCONFIRMED_GOALIE);
   expectVideo(
     camera?.upload &&
       (personId === a.personId ||

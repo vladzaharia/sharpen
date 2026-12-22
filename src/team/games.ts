@@ -3,6 +3,7 @@ import type { Access } from "../core/access";
 import { postDelivery } from "../core/post-state";
 import { InputError } from "../errors";
 import { requestReconfirm } from "./availability";
+import { holdForReview } from "./coaching/review-hold";
 import { recountGame, recountTeamPeople } from "./discipline";
 import { forgetTeamEvents } from "./events";
 import { gameCounts, gameRoster, publishedLineup } from "./gameday-home";
@@ -555,6 +556,8 @@ export function editGame(
     touched.add("kind");
   }
   if (!Object.keys(set).length) return game;
+  if (["time", "minutes", "opponent", "kind"].some((f) => touched.has(f)))
+    holdForReview(sql, game.team_id, id);
   if (game.source === "league") {
     const held = new Set<string>(JSON.parse(game.edited) as string[]);
     for (const field of touched)
@@ -619,6 +622,7 @@ export function cancelGame(
   if (game.status === "cancelled") return game;
   if (game.status === "final" || game.status === "forfeit")
     throw new InputError("This game is over.");
+  holdForReview(sql, game.team_id, id);
   // On a league game the cancel is a person's edit: the league cannot undo it (design 5.8).
   const edited = JSON.stringify([
     ...new Set([...(JSON.parse(game.edited) as string[]), "status"]),

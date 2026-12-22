@@ -148,7 +148,7 @@
     }
   }
   /* Somebody is in the hand. */
-  .ui-board__slot[data-held] > :not([popover]) {
+  .ui-board__slot:is([data-held], [data-returns]) > :not([popover]) {
     opacity: 0.3;
   }
   .ui-board__slot[data-held] {

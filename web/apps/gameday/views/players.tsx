@@ -290,7 +290,6 @@ function PlayerSheet({
         player.removable && (
           <RemovePlayer
             guild={guild}
-            csrf={csrf}
             team={team}
             personId={player.personId}
             name={player.name}

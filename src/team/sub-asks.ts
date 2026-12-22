@@ -116,6 +116,26 @@ const dropNotices = (sql: Pick<SqlStorage, "exec">, prefix: string) => {
   sql.exec("DELETE FROM notices WHERE substr(id, 1, length(?1)) = ?1", prefix);
 };
 
+/**
+ * A request that went out counts, also when its ask was stopped while it was on its way and took the row with it. The
+ * notice names the ask and the person.
+ */
+export function recordSubAskSent(
+  sql: Pick<SqlStorage, "exec">,
+  noticeId: string,
+  discordId: string,
+  now: number,
+) {
+  sql.exec(
+    `INSERT OR IGNORE INTO sub_ask_sends (notice_id, game_id, person_id, at)
+     SELECT ?1, a.game_id, p.person_id, ?3 FROM sub_asks a, profiles p
+     WHERE ?1 = 'sub:' || a.id || ':' || ?2 AND p.discord_id = ?2`,
+    noticeId,
+    discordId,
+    now,
+  );
+}
+
 /** A deleted game's asks go with it: their unsent DMs, their people, then the asks. Runs in the caller's transaction. */
 export function forgetGameAsks(sql: Pick<SqlStorage, "exec">, gameId: string) {
   const asks = sql

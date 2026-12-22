@@ -11,7 +11,7 @@ export const examples = [
       Choice:
         "Pass label, value, onChange and two to five options. Add answer for a reply in green, amber and white, where arrow keys only move the focus. Without it the options are radio buttons. Set pending to the pressed value until it is confirmed. Set blocked to the reason it cannot change.",
       AnswerControl:
-        "The former reply control, drawn by Choice. Its arrow keys change the reply. Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
+        "The former reply control, drawn by Choice. Its replies are radio buttons, where arrow keys only move the focus. Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
       HeadcountBar:
         "Show the available reply totals in counts. Set roll to animate a changed total in place.",
       CapacityTicks:

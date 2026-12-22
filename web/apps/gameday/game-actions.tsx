@@ -86,8 +86,9 @@ export function AddGameSheet({
     ...todayQuery(guild),
     staleTime: 30_000,
   });
-  const csrf = useRef("");
-  if (list.data) csrf.current = list.data.csrf;
+  // The form belongs to whoever it opened for.
+  const owner = useRef("");
+  owner.current ||= list.data?.viewer?.discordId ?? "";
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const write = useMutation({
     // Keep the originating visit even if the mutation options change mid-save.
@@ -100,18 +101,20 @@ export function AddGameSheet({
         attempt.current = { payload: serialized, id: crypto.randomUUID() };
       const opId = attempt.current.id;
       return sendFresh(
-        () =>
-          post<{ current: { gameId: string } }>(
-            "/api/gameday/action",
-            guild,
-            csrf.current,
-            { ...payload, opId },
-          ),
+        owner.current,
+        list.data,
         async () => {
           const fresh = await list.refetch();
           if (fresh.error) throw fresh.error;
-          if (fresh.data?.csrf) csrf.current = fresh.data.csrf;
+          return fresh.data;
         },
+        (csrf) =>
+          post<{ current: { gameId: string } }>(
+            "/api/gameday/action",
+            guild,
+            csrf,
+            { ...payload, opId },
+          ),
       );
     },
     onError: (error) => {
@@ -181,9 +184,12 @@ const accessLost = (error: unknown) =>
 /** Sends one op straight from the list, which has no game queue: the person waits for the answer. */
 export function useListSend(guild: string) {
   const client = useQueryClient();
+  const today = () => client.getQueryData<Today>(todayKey(guild));
+  // The list on screen was read for this person.
+  const owner = useRef("");
+  owner.current ||= today()?.viewer?.discordId ?? "";
   return async (payload: GamePayload) => {
     const opId = crypto.randomUUID();
-    const csrf = () => client.getQueryData<Today>(todayKey(guild))?.csrf ?? "";
     // A move can cross several cached windows and change a linked event's
     // fixture. Refresh all active lists and mark the other dates stale.
     const refresh = () => {
@@ -194,12 +200,17 @@ export function useListSend(guild: string) {
     };
     try {
       const result = await sendFresh(
-        () => post("/api/gameday/action", guild, csrf(), { ...payload, opId }),
-        () =>
-          client.refetchQueries(
+        owner.current,
+        today(),
+        async () => {
+          await client.refetchQueries(
             { queryKey: todayKey(guild), exact: true },
             { throwOnError: true },
-          ),
+          );
+          return today();
+        },
+        (csrf) =>
+          post("/api/gameday/action", guild, csrf, { ...payload, opId }),
       );
       refresh();
       return result;

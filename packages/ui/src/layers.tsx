@@ -375,15 +375,19 @@ function Layer({
   const scrim = useRef<HTMLDivElement>(null);
   const submission = useLayerSubmission(busy);
   const [opener] = useState(layerOpener);
-  const latest = useRef({ busy, onClose });
+  const latest = useRef<{ busy: boolean; onClose: () => unknown }>({
+    busy,
+    onClose,
+  });
   useLayoutEffect(() => {
     latest.current = { busy, onClose };
   });
   /** Whoever opened it decides, and may ask first in a layer of its own. Then
-   * this one stays, as it does while it is busy. */
+   * this one stays, as it does while it is busy or when `onClose` returns
+   * `false`. */
   const [close] = useState(() => () => {
     if (latest.current.busy) return false;
-    flushSync(() => latest.current.onClose());
+    if (flushSync(() => latest.current.onClose()) === false) return false;
     return !popup.current || topLayer() === popup.current;
   });
   useOpenLayer(true, close);

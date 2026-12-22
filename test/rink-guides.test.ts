@@ -18,6 +18,7 @@ import {
 import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import worker from "../src/index";
+import { pageLook } from "../src/shell/look";
 import { SEATTLE } from "../src/stick-puck/packs";
 
 describe("Seattle guide selection", () => {
@@ -124,13 +125,18 @@ describe("Seattle guide selection", () => {
 });
 
 const origin = "https://sharpen.here";
-async function visit(path: string, method = "GET", host = origin) {
+async function visit(
+  path: string,
+  method = "GET",
+  host = origin,
+  cookie = "private=private-cookie",
+) {
   const assets: Request[] = [];
   const ctx = createExecutionContext();
   const response = await worker.fetch(
     new Request(host + path, {
       method,
-      headers: { Cookie: "private=private-cookie" },
+      headers: { Cookie: cookie },
       redirect: "manual",
     }),
     {
@@ -139,7 +145,7 @@ async function visit(path: string, method = "GET", host = origin) {
         fetch: async (request: Request) => {
           assets.push(request);
           return new Response(
-            "<html><head><title>Default</title></head><body><noscript>Old</noscript></body></html>",
+            '<html lang="en"><head><meta name="color-scheme" content="dark"><meta name="theme-color" content="#000000"><title>Default</title></head><body><noscript>Old</noscript></body></html>',
             { headers: { "Content-Type": "text/html;charset=utf-8" } },
           );
         },
@@ -179,6 +185,28 @@ describe("public rink pages", () => {
     expect(html).toContain(`tel:${rinkGuide("iceplex").phone}`);
     expect(html).not.toMatch(/private-|[?&]sheet|Old/);
     expect(response.headers.get("Set-Cookie")).toBeNull();
+  });
+  it.each([
+    ["a saved theme", "sharpen_theme=team-light", "team-light"],
+    ["no saved theme", "", "app"],
+    ["an unknown theme", 'sharpen_theme="><script>', "app"],
+  ] as const)("paints the page first for %s", async (_, cookie, theme) => {
+    const { response, html } = await visit(
+      "/rinks/iceplex",
+      "GET",
+      origin,
+      cookie,
+    );
+    const { attributes, ground } = pageLook("player", "loud", theme, null);
+    for (const [name, value] of Object.entries(attributes))
+      expect(html).toContain(`${name}="${value}"`);
+    expect(html.includes("data-scheme")).toBe("data-scheme" in attributes);
+    expect(html).toContain(
+      `name="color-scheme" content="${attributes["data-scheme"] ?? "dark"}"`,
+    );
+    expect(html).toContain(`name="theme-color" content="${ground}"`);
+    expect(html).not.toContain("<script>");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   });
   it("redirects a misplaced guide and rejects unknown or nested slugs", async () => {
     const { response, assets } = await visit(

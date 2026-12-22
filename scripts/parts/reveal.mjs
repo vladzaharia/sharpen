@@ -11,6 +11,8 @@ export async function check({ page }) {
       Math.round(node.getBoundingClientRect().top + scrollY),
     );
   assert(!(await hours.isVisible()));
+  // Focus first: a lever below the fold would scroll the page at its first press.
+  await lever.focus();
   const [at, closed] = [await place(lever), await place(under)];
   await lever.press("Space");
   await hours.waitFor();
@@ -28,6 +30,25 @@ export async function check({ page }) {
   await lever.click();
   await lever.click();
   await hours.waitFor();
+
+  // What is still closing is not asked for.
+  const remind = page.getByRole("switch", { name: "Remind me" });
+  await remind.press("Space");
+  await page.getByLabel("Minutes before").waitFor();
+  await remind.evaluate(async (node) => {
+    node.click();
+    await new Promise((done) => setTimeout(done, 20));
+    node.form.requestSubmit();
+  });
+  await page.getByText("Reminder saved").waitFor({ timeout: 2000 });
+
+  // Focus leaves for a control that can take it.
+  await page.getByRole("button", { name: "Done with the note" }).press("Enter");
+  const show = page.getByRole("button", { name: "Show the note" });
+  assert(
+    await show.evaluate((node) => node === document.activeElement),
+    "Focus was lost when the note closed",
+  );
 
   // On a phone a sheet stands on its foot. It takes its new height only when
   // the finger has gone: the lever that was pressed stays where it was.
