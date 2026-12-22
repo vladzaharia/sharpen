@@ -783,7 +783,7 @@ export function Hub(props: HomeProps) {
               : "My coaching"
             : staff
               ? "Team practice"
-              : "Training"}
+              : "My training"}
         </h1>
         {plus && !staff && data.practice.strength?.active && (
           <Button variant="primary" onClick={() => go("away", "active")}>

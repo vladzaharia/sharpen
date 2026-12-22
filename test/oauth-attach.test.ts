@@ -26,6 +26,7 @@ import { fakeApple } from "./fakes/apple";
 import { fakeDiscord } from "./fakes/discord";
 import { fakeGoogle } from "./fakes/google";
 import { generateKey, withCredentials } from "./fakes/oauth-keys";
+import { expectMoved, moveOf } from "./moved";
 import { signedIn } from "./session";
 import { expectLogs, outbound } from "./setup";
 
@@ -114,7 +115,7 @@ const post = async (path: string, jar: Jar, fields: Record<string, string>) => {
   return response;
 };
 const locationOf = (response: Response) =>
-  response.headers.get("Location") ?? "";
+  response.headers.get("Location") ?? moveOf(response);
 const hidden = (html: string, name: string) =>
   new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? "";
 
@@ -515,8 +516,7 @@ describe("attaching an unknown Apple or Google sign-in after Discord", () => {
 
       // Link sends the browser to the provider; nothing is attached until it answers.
       const link = await chooseLink(jar, confirmHtml);
-      expect(link.status).toBe(303);
-      const target = new URL(locationOf(link));
+      const target = new URL(expectMoved(link));
       expect(target.origin).toBe(
         provider === "apple" ? APPLE : "https://accounts.google.com",
       );
@@ -643,8 +643,7 @@ describe("attaching an unknown Apple or Google sign-in after Discord", () => {
         csrf: hidden(confirmHtml, "csrf"),
         choice: "cancel",
       });
-      expect(cancel.status).toBe(303);
-      expect(locationOf(cancel)).toBe(HANDOFF_PATH);
+      expect(expectMoved(cancel)).toBe(HANDOFF_PATH);
       expect(jar.has(LINK_COOKIE)).toBe(false);
       expect(await totals()).toEqual(before);
       expect(await holder(provider, sub)).toBeNull();

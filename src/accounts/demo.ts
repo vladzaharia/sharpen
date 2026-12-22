@@ -11,6 +11,7 @@ import { reviewDestination } from "../review/access";
 import { signedServer } from "../server-brand";
 import { signInPage } from "../web-routes";
 import { accounts } from "./index";
+import { leavesHost } from "./moving";
 import { finishPath, nativeInProgress } from "./native";
 import { sessionKey, startedClears } from "./session";
 
@@ -94,7 +95,8 @@ export async function signInDemo(
   });
   for (const value of [...cookies, ...startedClears(request.url)])
     out.append("Set-Cookie", value);
-  if (sheet) return new Response(null, { status: 303, headers: out });
+  if (sheet)
+    return leavesHost(new Response(null, { status: 303, headers: out }));
   out.append(
     "Set-Cookie",
     await handoffApproval(

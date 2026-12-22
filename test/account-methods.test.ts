@@ -25,6 +25,7 @@ import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import { fakeMail } from "./fakes/mail";
 import { expectNoSecrets } from "./logs";
+import { expectMoved } from "./moved";
 import { signedIn, type TestSession } from "./session";
 
 const testEnv = env as Env;
@@ -247,8 +248,7 @@ describe("adding an email", () => {
       token,
       csrf: a.csrf,
     });
-    expect(done.status).toBe(303);
-    expect(done.headers.get("Location")).toBe(
+    expect(expectMoved(done)).toBe(
       publicUrl("/apps/player/profile", authOrigin),
     );
     expect((await emailOf(a.accountId)).email).toBe(ADDRESS);
