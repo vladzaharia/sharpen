@@ -417,7 +417,17 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
   await next("player-late", "3 of 5");
   await shot("late");
   await next("player-game-details", "4 of 5");
-  await target(page, "player-game-details").click();
+  // Below 1100 px the answered game's details are behind "Details", in its sheet.
+  const openDetails = async () => {
+    const way = target(page, "player-game-details");
+    const through = (await way.getAttribute("data-tour-through")) !== null;
+    await way.click();
+    if (through)
+      await page
+        .locator('[role="dialog"] [data-tour="player-game-details"]')
+        .click();
+  };
+  await openDetails();
   await checkCue(page, "player-game-replies", "5 of 5");
   assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
   await shot("replies");
@@ -425,7 +435,7 @@ async function gameReply({ page, player, state, open, shot, width, origin }) {
     await button(cue, "Back").click();
     await checkCue(page, "player-game-details", "4 of 5");
     assert.equal(new URL(page.url()).pathname, "/apps/player");
-    await target(page, "player-game-details").click();
+    await openDetails();
     await checkCue(page, "player-game-replies", "5 of 5");
     assert.equal(new URL(page.url()).pathname, "/apps/player/games/g-hero");
   }

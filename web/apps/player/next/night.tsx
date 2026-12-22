@@ -76,6 +76,7 @@ export function NightPane({ job }: { job: GameJob }) {
       paint={paint}
       fact={clock(game.startsAt, game.timeZone)}
       news={said.unread.length > 0}
+      tour="player-game-details"
     >
       {hero?.lineup?.label.startsWith("G") && !out ? (
         <div className="stride-next__ice">

@@ -194,6 +194,7 @@ export function Touches({
   paint = "accent",
   fact,
   news = false,
+  tour,
   children,
 }: {
   of: string;
@@ -202,6 +203,8 @@ export function Touches({
   fact?: ReactNode;
   /** Something in it is new. The button of a phone shows a dot. */
   news?: boolean;
+  /** The tour anchor on "Details", which leads to the step's own control in the sheet. */
+  tour?: string;
   children: ReactNode;
 }) {
   const { quiet } = useFrame();
@@ -232,7 +235,13 @@ export function Touches({
   }, [wide, details.show, details.close, at.held]);
 
   const button = (
-    <Button variant="quiet" aria-haspopup="dialog" onClick={details.show}>
+    <Button
+      variant="quiet"
+      data-tour={tour}
+      data-tour-through={tour && ""}
+      aria-haspopup="dialog"
+      onClick={details.show}
+    >
       Details
     </Button>
   );
@@ -251,6 +260,8 @@ export function Touches({
               <Action
                 className="shell-side__news"
                 data-news={news || undefined}
+                data-tour={tour}
+                data-tour-through={tour && ""}
                 aria-label={news ? "Details, new announcement" : undefined}
                 sign={<Ellipsis aria-hidden="true" />}
                 aria-haspopup="dialog"
