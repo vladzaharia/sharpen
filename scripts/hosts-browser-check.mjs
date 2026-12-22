@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { interfaceMarkPath } from "../src/core/app-names.ts";
+import markPaths from "../src/core/mark-paths.json" with { type: "json" };
 import { playerPaths } from "../src/core/player-paths.ts";
 import {
   legacyAppOrigin,
@@ -267,8 +268,10 @@ try {
     if (bookmark)
       assert.equal(new URL(visit.url()).searchParams.get("next"), path);
     assert.equal(
-      await visit.locator(".sweater-stitches image").getAttribute("href"),
-      interfaceMarkPath(role === "admin" ? "dashboard" : role, "snow"),
+      await visit.locator(".auth-emblem .twill-num").getAttribute("d"),
+      markPaths[role === "admin" ? "dashboard" : role]
+        .map(({ d }) => d)
+        .join(""),
       destination,
     );
     await visit.locator('a[href^="/auth/discord"]').first().click();
