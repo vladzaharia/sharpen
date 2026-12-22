@@ -23,6 +23,7 @@ export function useCues(
 }
 
 const mark = <HoneMark plus size={28} />;
+const shutSign = <span className="rally-day__hone-shut">{mark}</span>;
 const sign = <span className="rally-day__hone">{mark}</span>;
 export const briefLook = (
   { game }: JobOf<"brief">,
@@ -30,6 +31,10 @@ export const briefLook = (
 ): Look => ({
   quiet: true,
   paint: { team: "#12e8ca" },
-  shut: { sign: mark, name: "Bench cues", fact: String(game.opponent ?? "") },
+  shut: {
+    sign: shutSign,
+    name: "Bench cues",
+    fact: String(game.opponent ?? ""),
+  },
   opened: gameLine(game, home, { sign, name: "Bench cues" }),
 });

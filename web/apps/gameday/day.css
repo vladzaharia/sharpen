@@ -217,6 +217,12 @@
     display: flex;
     color: var(--hone-accent);
   }
+  .rally-day__hone-shut {
+    display: flex;
+    .hone-plus {
+      fill: currentColor;
+    }
+  }
   .rally-day__small {
     color: var(--dim, var(--muted));
     font-size: var(--t-small, var(--text-sm));
