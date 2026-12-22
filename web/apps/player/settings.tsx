@@ -55,7 +55,12 @@ function More({ me }: { me?: Read<PlayerMe> }) {
         <ListRow
           name={TITLES.trips}
           lead={<Car size={21} aria-hidden />}
-          open={to("trips")}
+          open={
+            <Link
+              to={playerPaths.schedule}
+              search={{ ...playerSearch(guild), preference: "trips.times" }}
+            />
+          }
         />
       )}
       {me?.personId && me.teams.length > 0 && (

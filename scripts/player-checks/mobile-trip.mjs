@@ -797,6 +797,14 @@ async function gameDay(t) {
     request.fulfill({ json: { ...data, guildId, csrf: "csrf" } }),
   );
   await page.goto(url("/games/g1"));
+  // Settings leads to the trip's own settings, not a second copy of them.
+  await page.goto(url("/settings"));
+  await page.getByRole("link", { name: "Trips and alarms" }).click();
+  await page.waitForURL(
+    (to) => to.searchParams.get("preference") === "trips.times",
+  );
+  await page.locator(".device-trip-settings").waitFor();
+  await page.goto(url("/games/g1"));
   // The trip is followed and opened from the game's details.
   await button(page, "Details").click();
   const details = page.getByRole("dialog", { name: "Details", exact: true });

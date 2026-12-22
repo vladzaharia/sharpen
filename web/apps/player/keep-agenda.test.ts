@@ -33,8 +33,9 @@ const agenda = {
 } as unknown as Agenda;
 
 describe("the trip kept on the phone", () => {
-  if (keepAgenda === "never") throw new Error("The agenda is not kept.");
-  const kept = keepAgenda.restore(keepAgenda.fields(agenda));
+  const keep = keepAgenda;
+  if (keep === "never") throw new Error("The agenda is not kept.");
+  const kept = keep.restore(keep.fields(agenda));
 
   it("keeps the plan, its place and its locker room", () => {
     expect(kept.entries[0]?.plan).toMatchObject({
@@ -49,8 +50,6 @@ describe("the trip kept on the phone", () => {
     expect(JSON.stringify(kept)).not.toMatch(/teammate|123456789012345678/);
   });
   it("goes with the person's teams", () => {
-    expect(keepAgenda.of === "person" && keepAgenda.teams(agenda)).toEqual([
-      "t1",
-    ]);
+    expect(keep.of === "person" && keep.teams(agenda)).toEqual(["t1"]);
   });
 });
