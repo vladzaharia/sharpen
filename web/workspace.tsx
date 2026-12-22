@@ -70,6 +70,7 @@ import { ownProfilePath } from "./own-profile";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
+import { leave } from "./shell/history";
 import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
 import {
@@ -224,8 +225,7 @@ export function useSignOut() {
     ]);
     const installed = appWindow();
     const href = signedOutHref(location, installed);
-    if (installed) location.replace(href);
-    else location.assign(href);
+    leave(href, installed ? "replace" : "assign");
   }
   return { pending, signOut: () => void signOut() };
 }
@@ -326,7 +326,7 @@ function SignInRedirect() {
       searchStr !== "?section=library" ||
       !hash
     ) {
-      location.replace(signInUrl(next));
+      leave(signInUrl(next), "replace");
       return;
     }
     // Only old library links need the drill catalog before signing in.
@@ -337,7 +337,7 @@ function SignInRedirect() {
         () => next,
       )
       .then((destination) => {
-        if (active) location.replace(signInUrl(destination));
+        if (active) leave(signInUrl(destination), "replace");
       });
     return () => {
       active = false;
@@ -799,7 +799,7 @@ function WorkspaceScope() {
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
-      location.replace(signInUrl(pathname + searchStr));
+      leave(signInUrl(pathname + searchStr), "replace");
   }, [self, error, pathname, searchStr]);
 
   if (
