@@ -8,6 +8,7 @@ import {
   type PenaltySource,
   type RuleValues,
 } from "./evaluate";
+import { gamePeople as peopleInGame } from "./gameday";
 import { teamZone } from "./league/active";
 import { onGameMerged } from "./league/game-merged";
 import type { LeagueSheetRecord, Side } from "./league/provider";
@@ -175,6 +176,8 @@ type PenaltyRow = {
   league_ref: string;
   season_ref: string | null;
   person: string | null;
+  /** The person was found by the league link, not named on the row. */
+  by_link: number;
 };
 
 /** One query for every row asked for; `person` and `game` narrow it, and a superseded row is left out unless `all`. */
@@ -196,9 +199,9 @@ function penaltyRows(
     conditions.push("p.game_id = ?");
     bound.push(where.game);
   }
-  return sql
+  const rows = sql
     .exec<PenaltyRow>(
-      `SELECT p.id, p.seq, p.game_id, p.team_id, p.class AS pen_class, p.source AS pen_source,
+      `SELECT p.person_id IS NULL AS by_link, p.id, p.seq, p.game_id, p.team_id, p.class AS pen_class, p.source AS pen_source,
               g.local_date, g.starts_at, g.time_zone AS zone, g.provider, g.league_ref, g.season_ref,
               COALESCE(p.person_id, l.person_id) AS person
          FROM penalties p JOIN games g ON g.id = p.game_id
@@ -208,6 +211,21 @@ function penaltyRows(
       ...bound,
     )
     .toArray();
+  // An uploaded row names only somebody who is in that game; the league's and a person's rows name whom they name.
+  const inGame = new Map<string, Set<string>>();
+  const named = rows.map((row) => {
+    if (row.pen_source !== "upload" || !row.by_link || !row.person) return row;
+    let people = inGame.get(row.game_id);
+    if (!people) {
+      people = new Set(
+        peopleInGame(sql, { id: row.game_id, team_id: row.team_id }),
+      );
+      inGame.set(row.game_id, people);
+    }
+    return people.has(row.person) ? row : { ...row, person: null };
+  });
+  // Asked for one person, a row that does not name them is not theirs.
+  return where.person === undefined ? named : named.filter((row) => row.person);
 }
 
 const peopleOf = (rows: PenaltyRow[]) => [

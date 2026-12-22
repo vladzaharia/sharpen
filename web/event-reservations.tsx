@@ -10,9 +10,8 @@ import { matchingSkates } from "./apps/sharpening/roster";
 import { JerseyDisc, SegmentTime, useChangeMotion } from "./brand";
 import { ApiError, type EventRoster, get, workspaceKey } from "./client";
 import { FilterBar, ListRow, RowList } from "./list";
+import { ROSTER_POLL_MS } from "./poll";
 import { Button, Empty, STATUS, StatusBadge, when } from "./ui";
-
-const ROSTER_POLL_MS = 5_000;
 
 /** A failed refresh can leave a draft visible, never a revoked read. */
 export function canRetainWork(error: unknown) {

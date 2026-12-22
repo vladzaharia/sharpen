@@ -296,7 +296,8 @@ describe("reservations and ring usage", () => {
     const allowed = creation();
     if (allowed.member) {
       allowed.member.roles = [role];
-      allowed.member.permissions = "0";
+      // View Channel and Send Messages where the command ran; no server permission.
+      allowed.member.permissions = "3072";
     }
     expect(await registeredHandle(allowed)).toEqual({ type: 5 });
   });

@@ -360,12 +360,12 @@ it("signing out with a planted second session cookie ends both sessions", async 
   ).toBe(true);
 });
 
-it("a write reads the database even when the caller does not ask", async () => {
+it("a read and a write both read the database even when the caller does not ask", async () => {
   const issued = await issueSession(testEnv, origin, person.id);
   await testEnv.ACCOUNTS.prepare('DELETE FROM "session" WHERE "token" = ?')
     .bind(issued.token)
     .run();
-  expect(await readSession(withCookie(issued), testEnv, false)).not.toBeNull();
+  expect(await readSession(withCookie(issued), testEnv, false)).toBeNull();
   const write = new Request(`${origin}/api/session`, {
     method: "POST",
     headers: { Cookie: cookieOf(issued) },

@@ -5,6 +5,7 @@ import type {
   GamedayHome,
 } from "../../../src/team/gameday-home";
 import { ApiError, get, workspaceKey } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { roomRefresh } from "../../rinks/room";
 import {
   clockForRead,
@@ -170,7 +171,7 @@ export function useHome(guild: string, team: string | undefined, poll = false) {
     refetchOnWindowFocus: "always",
     refetchInterval: ({ state }) => {
       if (!poll || !state.data) return false;
-      if (state.data.today) return 10_000;
+      if (state.data.today) return LIVE_POLL_MS;
       // An off-day can become a game day while Home is still open.
       const localMs = Date.now();
       const { wakeAtMs } = sessionClockTime(
@@ -287,7 +288,7 @@ export function useGameRead(
       return applyPoll(before, stamp(next));
     },
     // The poll stops with the tab; going offline or hidden costs nothing.
-    refetchInterval: poll ? 10_000 : false,
+    refetchInterval: poll ? LIVE_POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: retryRead,
   });

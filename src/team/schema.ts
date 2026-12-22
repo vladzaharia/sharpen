@@ -2040,7 +2040,19 @@ export const TEAM_SCHEMA_MIGRATIONS: Migration[] = [
   },
   { name: "team-0067-usage-credits", run: initCredits },
   {
-    name: "team-0068-team-changed-review",
+    // Sub requests sent or waiting to send, for the daily limit on one person for one game.
+    name: "team-0068-sub-ask-sends",
+    run(sql) {
+      sql.exec(`
+        CREATE TABLE IF NOT EXISTS sub_ask_sends (
+          notice_id TEXT PRIMARY KEY, game_id TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS sub_ask_sends_person ON sub_ask_sends (game_id, person_id);
+      `);
+    },
+  },
+  {
+    name: "team-0069-team-changed-review",
     run(sql) {
       if (
         !sql

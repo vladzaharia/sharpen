@@ -7,6 +7,7 @@ import {
   subsNotSaved,
 } from "../../../src/copy";
 import { get } from "../../client";
+import { LIVE_POLL_MS } from "../../poll";
 import { clockForRead } from "../../session-clock";
 import { toast } from "../../ui";
 import { useOfflineQueue } from "../queue";
@@ -105,7 +106,7 @@ export function useSubsRead(guild: string, team: string, game: string | null) {
       }).then(clockForRead(query)),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
-    refetchInterval: online ? 10_000 : false,
+    refetchInterval: online ? LIVE_POLL_MS : false,
     retry: retryRead,
   });
 }

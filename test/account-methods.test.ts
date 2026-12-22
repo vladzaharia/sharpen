@@ -113,7 +113,7 @@ async function mailed(mail: ReturnType<typeof fakeMail>, n: number) {
   await vi.waitFor(() => expect(mail.sent).toHaveLength(n));
   return mail.sent[n - 1] as (typeof mail.sent)[number];
 }
-const codeOf = (text: string) => /Your code is (\d{6})\./.exec(text)?.[1] ?? "";
+const codeOf = (text: string) => /Your code is (\d{8})\./.exec(text)?.[1] ?? "";
 const linkOf = (text: string) => /(https:\/\/\S+)/.exec(text)?.[1] ?? "";
 
 /** Asks to add `address` as `s` and returns the request id and the mail. */
@@ -157,7 +157,7 @@ describe("adding an email", () => {
     const { message, code } = await asked(mail, a);
     expect(message.to).toBe(ADDRESS);
     expect(message.subject).toBe(MAIL_ADD_SUBJECT);
-    expect(code).toMatch(/^\d{6}$/);
+    expect(code).toMatch(/^\d{8}$/);
   });
 
   it("an email is added only by its code or by its link opened while signed in to the account that asked", async () => {
@@ -171,7 +171,7 @@ describe("adding an email", () => {
     expect(await wrong.json()).toEqual({ error: CODE_WRONG });
     expect((await emailOf(a.accountId)).email).toMatch(/placeholder\.invalid$/);
     // A's own wrong code is wrong too.
-    const miss = await verify(a, first.request, "000000");
+    const miss = await verify(a, first.request, "00000000");
     expect(await miss.json()).toEqual({ error: CODE_WRONG });
     // A, with the code, adds it.
     const ok = await verify(a, first.request, first.code);
@@ -262,7 +262,7 @@ describe("adding an email", () => {
         })
       ).status,
     ).toBe(400);
-    expect((await verify(a, request, "123456")).status).toBe(400);
+    expect((await verify(a, request, "12345678")).status).toBe(400);
   });
 
   it("an unverified address is stored nowhere a sign-in reads, and its owner can still add it", async () => {
@@ -353,7 +353,7 @@ describe("adding an email", () => {
       );
       for (const response of [
         await ask(s, ADDRESS),
-        await verify(s, "x", "123456"),
+        await verify(s, "x", "12345678"),
         await remove(s, "email"),
       ]) {
         expect(response.status).toBe(403);
@@ -381,7 +381,7 @@ describe("adding an email", () => {
     });
     for (const response of [
       await ask(demo, ADDRESS),
-      await verify(demo, "x", "123456"),
+      await verify(demo, "x", "12345678"),
       await remove(demo, "email"),
     ])
       expect(response.status).toBe(401);

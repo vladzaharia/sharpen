@@ -88,7 +88,12 @@ async function signIn(who: Who) {
       });
     if (url.endsWith("/roles"))
       return Response.json([
-        { id: guildId, name: "everyone", permissions: who.permissions },
+        // Everyone sees and writes in the channel, as Discord's defaults allow.
+        {
+          id: guildId,
+          name: "everyone",
+          permissions: String(BigInt(who.permissions) | 3072n),
+        },
       ]);
     if (url.endsWith(`/guilds/${guildId}`))
       return Response.json({ owner_id: "100000000000000099" });

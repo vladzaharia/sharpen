@@ -208,13 +208,15 @@ try {
       `Check ${address} for a code.`,
     );
     const text = await delivered(address, 1);
-    const code = /Your code is (\d{6})/.exec(text)?.[1];
+    const code = /Your code is (\d{8})/.exec(text)?.[1];
     assert.ok(code, "No code in the mail");
     const link = /(http\S*\/auth\/email\?token=[\w-]+)/.exec(text)?.[1];
     assert.ok(link, "No link in the mail");
 
     // A wrong code keeps the step and says so.
-    await page.getByLabel("Code").fill(code === "000000" ? "000001" : "000000");
+    await page
+      .getByLabel("Code")
+      .fill(code === "00000000" ? "00000001" : "00000000");
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.locator("#sign-in-error").waitFor();
     await layout();

@@ -2,12 +2,15 @@ import {
   accessUnavailable,
   apiSession,
   authenticate,
+  chargeReads,
   forgetServers,
+  GUILD_CHOICE_UNITS,
   loginSession,
   managedServers,
   requestedGuild,
   type ServerList,
   signIns,
+  TEAM_LIST_UNITS,
   tooManyRequests,
   validJsonWrite,
 } from "./auth";
@@ -266,7 +269,7 @@ export async function profileRoute(
         session.key,
         "operators",
       );
-      if (known.servers?.some((server) => server.id === guildId)) {
+      if (known?.some((server) => server.id === guildId)) {
         const roster = await env.WORKSHOPS.getByName(guildId).liveRoster(
           session.id,
           url.searchParams.get("event") ?? "",
@@ -277,7 +280,11 @@ export async function profileRoute(
       // The full request below reports the failure.
     }
   }
-  const auth = await authenticate(request, env, url);
+  const auth = await authenticate(request, env, url, false, () =>
+    url.pathname === "/api/gameday/action"
+      ? gamedayRefusal("This page is out of date.", "stale-page")
+      : jsonError("This page is out of date.", 403),
+  );
   if (auth instanceof Response) return auth;
   const { guildId } = auth;
   const workshop = sessionWorkshop(env, auth.session, guildId);
@@ -687,6 +694,7 @@ export async function profileRoute(
         const { logos, leagueLogos } = await workshop.teamLogos(auth.actor);
         return Response.json({ logos, leagueLogos });
       }
+      await chargeReads(env, auth.session, TEAM_LIST_UNITS);
       const [roles, appEmojis, guildEmojis, teams, links, prefix, logoState] =
         await Promise.all([
           discordRequest<GuildRole[]>(
@@ -717,6 +725,8 @@ export async function profileRoute(
       const guildRoles = roles ?? [];
       // A failed channel read leaves the page usable; the link dialog says so.
       // Only a manager links teams, so only a manager sees channel names, which include private ones.
+      if (links.manager)
+        await chargeReads(env, auth.session, GUILD_CHOICE_UNITS);
       const channels = links.manager
         ? await readChannels(env, guildId, guildRoles).catch(() => null)
         : [];
