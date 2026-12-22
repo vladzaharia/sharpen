@@ -26,6 +26,7 @@ const suites = [
   "docs-browser-check",
   "sharpen-ui-browser-check",
   "shell-history-check",
+  "motion-parts-check",
 ];
 
 const groups = {
@@ -64,6 +65,7 @@ const groups = {
       "sharpen-ui-browser-check",
       "apps-browser-check",
       "shell-history-check",
+      "motion-parts-check",
     ],
   },
   guides: {
