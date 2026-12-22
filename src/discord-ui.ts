@@ -443,9 +443,6 @@ export const sharpenerNotes = (
     ? [noteLine("Note", pair.confirmation_note, max)]
     : []),
 ];
-/** A pair in a custom id or a select: its slot, or the player's id for a Walk-in. */
-export const pairKey = (pair: Reservation | WalkIn) =>
-  "slot" in pair ? String(pair.slot) : pair.user_id;
 export function managementMessage(
   config: SessionConfig,
   reservations: Reservation[],
@@ -475,7 +472,7 @@ export function managementMessage(
         pending.slice(0, 25).map((r) => ({
           label: named(r),
           description: hollowLabel(r.hollow_id ?? ""),
-          value: pairKey(r),
+          value: r.user_id,
           emoji: hollowRingEmoji(r.hollow_id ?? ""),
         })),
       );
@@ -898,10 +895,10 @@ const noteField = (note = "") => {
     .setLabel(`${SHARPENER_NOTE} (optional)`)
     .setTextInputComponent(input);
 };
-/** `pair` is the slot of a reservation, or the player's id for a Walk-in. */
+/** Names the player, not the place: a place can change hands while the form is open. */
 export function completionModal(
   sessionId: string,
-  pair: number | string,
+  playerId: string,
   cyclesPerBlade: number,
   requestedHollow?: string,
   equipmentEpoch?: number,
@@ -919,7 +916,7 @@ export function completionModal(
     );
   const modal = new ModalBuilder()
     .setCustomId(
-      `sharpen:finish:${sessionId}:${pair}${equipmentEpoch === undefined ? "" : `:e${equipmentEpoch}`}`,
+      `sharpen:finish:${sessionId}:${playerId}${equipmentEpoch === undefined ? "" : `:e${equipmentEpoch}`}`,
     )
     .setTitle("Confirm sharpening");
   if (notes.last_note)

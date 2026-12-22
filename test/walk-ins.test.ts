@@ -533,7 +533,7 @@ describe("the note for sharpeners", () => {
     ).toContain("Last note · Left heel is soft");
     const form = answer(
       await registeredHandle(
-        press(`sharpen:complete:${next}`, { values: ["0"] }),
+        press(`sharpen:complete:${next}`, { values: [userId] }),
       ),
     );
     expect(form).toContain("Last note · Left heel is soft");

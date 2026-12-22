@@ -296,6 +296,17 @@ export async function checkKeyboardDraft(page, receipt) {
               node.contains(document.elementFromPoint(x, y)),
           );
         };
+        // The painted head is slanted: its title's middle is what must show,
+        // not the corners of the box around it.
+        const titleShows = (node) => {
+          const box = node.getBoundingClientRect();
+          const at = [box.left + box.width / 2, box.top + box.height / 2];
+          return (
+            box.top >= top &&
+            box.bottom <= bottom &&
+            node.contains(document.elementFromPoint(...at))
+          );
+        };
         const audience = layer.querySelector(".pgame-who-sees");
         const game = layer.querySelector(".gd-cancel-game");
         const sheet = layer.classList.contains("sheet");
@@ -310,7 +321,7 @@ export async function checkKeyboardDraft(page, receipt) {
           ring:
             box.top >= panel.top + ring && box.bottom <= panel.bottom - ring,
           tablet: {
-            heading: visible(layer.querySelector(".layer-heading")),
+            heading: titleShows(layer.querySelector(".layer-heading h2")),
             timingLabel: sheet || visible(timing?.labels[0]),
             game: !sheet || visible(game),
             rinkTime: !sheet || visible(game?.querySelector(".calendar-time")),
@@ -336,6 +347,10 @@ export async function checkKeyboardDraft(page, receipt) {
           anchoring: CSS.supports("overflow-anchor", "none")
             ? getComputedStyle(layer).getPropertyValue("overflow-anchor")
             : null,
+          // Text scrolls under the bottom padding, so a line there shows too.
+          shown:
+            (field.clientHeight + 1 - parseFloat(style.paddingTop)) /
+            parseFloat(style.lineHeight),
           scrolled: field.scrollTop > 0,
           lastLine:
             field.scrollTop + field.clientHeight >= field.scrollHeight - 1,
@@ -353,7 +368,8 @@ export async function checkKeyboardDraft(page, receipt) {
       layout.focused && layout.lastLine,
       "Keep the active line in view",
     );
-    assert.ok(layout.aboveKeyboard && layout.receiptRoom);
+    // Room beside the panel matters when there is a receipt to put there.
+    assert.ok(layout.aboveKeyboard && (!receipt || layout.receiptRoom));
     if (height <= 101) {
       assert.ok(
         layout.ring && layout.lines >= 1,
@@ -410,7 +426,7 @@ export async function checkKeyboardDraft(page, receipt) {
           timing: layout.timing,
           audience: layout.context,
           ring: layout.ring,
-          twoLines: layout.lines >= 2,
+          twoLines: layout.shown >= 2,
         };
         assert.deepEqual(
           Object.keys(checks).filter((key) => !checks[key]),

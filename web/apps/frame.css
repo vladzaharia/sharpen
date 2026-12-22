@@ -33,6 +33,18 @@
   [data-app="launcher"] .first-frame .shell-header__app {
     display: block !important;
   }
+  [data-app="gameday"] .first-frame {
+    --app-name: "Rally";
+    --app-mark: url("/app-icons/gameday/snow.svg");
+
+    display: block;
+  }
+  [data-app="sharpening"] .first-frame {
+    --app-name: "Grind";
+    --app-mark: url("/app-icons/sharpening/snow.svg");
+
+    display: block;
+  }
   .first-frame .shell-header__app::before {
     content: var(--app-name);
   }

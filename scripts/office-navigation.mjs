@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 
+/** Touch needs 44px. A wide page under a fine pointer has 40px controls. */
+export const targetSize = (page) =>
+  page.evaluate(() =>
+    matchMedia("(min-width: 68.75em) and (pointer: fine)").matches ? 40 : 44,
+  );
+
 /** Check the actual control, including the clickable label around a checkbox. */
 export async function assertTapTargets(controls) {
+  const size = await targetSize(controls.page());
   const targets = await controls.evaluateAll((nodes) =>
     nodes.map((node) => {
       const target = node.labels?.[0] ?? node;
@@ -17,7 +24,9 @@ export async function assertTapTargets(controls) {
   assert.ok(targets.length > 0, `Missing tap targets: ${controls}`);
   for (const target of targets)
     assert.ok(
-      target.width >= 44 && target.height >= 44 && target.cursor === "pointer",
+      target.width >= size &&
+        target.height >= size &&
+        target.cursor === "pointer",
       `Tap target: ${JSON.stringify(target)}`,
     );
 }

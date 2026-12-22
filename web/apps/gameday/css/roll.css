@@ -106,7 +106,7 @@
     }
   }
   /* A pinned count must leave a full jersey and its focus ring visible. */
-  @container rally (block-size >= 9rem) {
+  @media (height >= 18rem) {
     .gd-roll-head {
       position: sticky;
     }
@@ -161,17 +161,17 @@
   }
   /* With no primary action, keep Options beside the receipt and the first marks in reach. */
   @media (20rem <= width < 46rem) {
-    .app[data-app="gameday"]:has(.gd-roll) .app-dock:has(.scan-primary:empty) {
+    :root[data-app="gameday"]:has(.gd-roll) .app-dock:has(.scan-primary:empty) {
       flex-wrap: nowrap;
       gap: var(--space-sm);
     }
-    .app[data-app="gameday"]:has(.gd-roll)
+    :root[data-app="gameday"]:has(.gd-roll)
       .app-dock
       .scan-footer:has(.scan-primary:empty) {
       flex: none;
       inline-size: auto;
     }
-    .app[data-app="gameday"]:has(.gd-roll) .app-dock .scan-primary:empty {
+    :root[data-app="gameday"]:has(.gd-roll) .app-dock .scan-primary:empty {
       display: none;
     }
   }

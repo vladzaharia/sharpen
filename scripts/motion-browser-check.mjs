@@ -168,7 +168,10 @@ export async function checkHockeyMotion(page) {
           const before = rect();
           action.click();
           await Promise.resolve();
-          const stable = rect() === before;
+          const after = rect();
+          // A final score drops a fact from the card, so the sample's own
+          // button under it may rise. The cue must still not move it.
+          let stable = action.matches("[data-final]") || after === before;
           const animations = root.getAnimations({ subtree: true });
           for (const animation of animations) {
             animation.pause();
@@ -186,6 +189,7 @@ export async function checkHockeyMotion(page) {
             a.effect.target.matches("button, input, label, a"),
           );
           for (const animation of animations) animation.finish();
+          stable &&= rect() === after;
           return {
             animated,
             readable,

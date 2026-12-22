@@ -199,7 +199,7 @@ async function checkPlaybackRow(page) {
   const compact = await toolbar.evaluate((root) => {
     const boxes = [
       ...root.querySelectorAll(
-        ".rp-transport button, .rp-camera .ui-choice, .rp-extras button",
+        ".rp-transport button, .rp-camera .ui-slab__option, .rp-extras button",
       ),
     ]
       .map((el) => el.getBoundingClientRect())
@@ -260,7 +260,7 @@ async function checkSystemText(page) {
         await speed.selectOption("1");
       }
       for (const group of [
-        ".rp-camera .ui-choice",
+        ".rp-camera .ui-slab__option",
         ".rp-zoom button",
         ".rp-step button",
       ]) {

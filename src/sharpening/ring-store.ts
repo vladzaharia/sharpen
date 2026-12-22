@@ -23,18 +23,21 @@ function recordUsage(
 ) {
   const generation = Number(payload.generation);
   const uses = Number(payload.uses);
-  const cycles = Number(payload.cycles);
-  // A usage entry recorded before per-blade cycles were tracked has zero cycles to undo.
+  let cycles = Number(payload.cycles);
+  // Taking work back, or correcting it, can move the pair count alone.
+  const past = action === "unusage" || payload.at !== undefined;
   if (
     !Number.isInteger(uses) ||
     uses < 1 ||
     !Number.isInteger(cycles) ||
-    cycles < (action === "usage" ? 1 : 0) ||
+    cycles < (past ? 0 : 1) ||
     !Number.isInteger(generation) ||
     generation > ring.generation
   )
     throw new InputError("Invalid equipment usage.");
 
+  // A replaced ring keeps the cycles it had when it came off.
+  if (past && generation < ring.generation) cycles = 0;
   const sign = action === "usage" ? 1 : -1;
   if (generation === ring.generation) {
     sql.exec(
@@ -54,7 +57,7 @@ function recordUsage(
     ring.id,
     generation,
   );
-  if (!changed.rowsWritten)
+  if (!changed.rowsWritten && !past)
     throw new InputError("That ring generation was not found.");
   sql.exec(
     `UPDATE ${tables.rings} SET uses=MAX(0,uses+?) WHERE id=?`,

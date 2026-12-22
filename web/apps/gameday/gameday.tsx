@@ -52,10 +52,10 @@ import { AnywayDialog, anywayOf } from "./anyway";
 import { calendarLink, rallySelection } from "./calendar-search";
 import { gameKey, readFailure, useGameRead, useToday } from "./data";
 import { isDiscipline } from "./discipline-ops";
-import { GameShell, rallyRoom, type ScreenProps } from "./frame";
+import { GamePage, GameShell, rallyRoom, type ScreenProps } from "./frame";
 import { GameInformation } from "./game-information";
 import { gameBack, gameLink } from "./game-links";
-import { Home, HomeFrame, ListFailure, Page, refusal, ToHome } from "./home";
+import { Home, ListFailure, refusal, ToHome } from "./home";
 import { Lineup } from "./lineup";
 import {
   type Conflict,
@@ -75,6 +75,7 @@ import {
   type Today,
   volatileWarning,
 } from "./ops";
+import { RallyPage } from "./page";
 import { RallyQueues, useRallyQueues } from "./queues";
 import { RollCall } from "./roll-call";
 import { defaultStep, type GameStep, isGameStep, useGameTime } from "./steps";
@@ -204,8 +205,14 @@ function TeamView({ view }: { view: string }) {
   });
   const View = loaded.data?.default;
   const frame = (children: ReactNode, title: string = APP_NAMES.gameday) => (
-    <HomeFrame
+    <RallyPage
       title={title}
+      // These screens have a heading of their own.
+      kind={
+        calendar || view === "hone" || view === "subs" || view === "settings"
+          ? "own"
+          : "low"
+      }
       back={
         detail || (!team && !list.isLoading && !waiting)
           ? {
@@ -217,18 +224,9 @@ function TeamView({ view }: { view: string }) {
       team={team}
       themeTeamId={types && !types.includes("team") ? null : team?.id}
       teamLoading={list.isLoading || waiting}
-      today={today}
     >
-      <Page
-        title={
-          calendar || view === "hone" || view === "subs" || view === "settings"
-            ? undefined
-            : title
-        }
-      >
-        {children}
-      </Page>
-    </HomeFrame>
+      <div className="gd-home">{children}</div>
+    </RallyPage>
   );
   if (
     !load ||
@@ -342,29 +340,31 @@ function GameScreen({ id }: { id: string }) {
           <OpenGame game={game} guild={guild} online={online} exit={exit} />
         </RallyQueues>
       ) : (
-        <Page>
-          {denied ? (
-            <Empty action={<ToHome />}>{refusal(denied)}</Empty>
-          ) : error ? (
-            error instanceof ApiError && error.status === 404 ? (
-              <Empty action={<ToHome />}>Game not found.</Empty>
+        <GamePage className="gd-page">
+          <div className="gd-home">
+            {denied ? (
+              <Empty action={<ToHome />}>{refusal(denied)}</Empty>
+            ) : error ? (
+              error instanceof ApiError && error.status === 404 ? (
+                <Empty action={<ToHome />}>Game not found.</Empty>
+              ) : (
+                <Failure
+                  error={readFailure(error, online)}
+                  action={
+                    <>
+                      <Button onClick={() => void query.refetch()}>
+                        Try again
+                      </Button>
+                      <ToHome />
+                    </>
+                  }
+                />
+              )
             ) : (
-              <Failure
-                error={readFailure(error, online)}
-                action={
-                  <>
-                    <Button onClick={() => void query.refetch()}>
-                      Try again
-                    </Button>
-                    <ToHome />
-                  </>
-                }
-              />
-            )
-          ) : (
-            <Pending page />
-          )}
-        </Page>
+              <Pending page />
+            )}
+          </div>
+        </GamePage>
       )}
     </GameShell>
   );
@@ -590,15 +590,17 @@ export function OpenGame({
       {renderHome ? (
         renderHome(props)
       ) : asked === "rink" ? (
-        <Page>
-          <Suspense fallback={<Pending page />}>
-            <GameGuide
-              rink={game.rink}
-              context={rallyRoom(game, guild)}
-              title={gameTitle(game)}
-            />
-          </Suspense>
-        </Page>
+        <GamePage className="gd-page">
+          <div className="gd-home">
+            <Suspense fallback={<Pending page />}>
+              <GameGuide
+                rink={game.rink}
+                context={rallyRoom(game, guild)}
+                title={gameTitle(game)}
+              />
+            </Suspense>
+          </div>
+        </GamePage>
       ) : (
         <Screen {...props} />
       )}

@@ -6,14 +6,6 @@
     align-items: center;
     gap: var(--space-sm);
   }
-  .grind-more {
-    display: grid;
-    gap: 8px;
-  }
-  .grind-more > .button {
-    justify-content: start;
-    min-block-size: max(44px, var(--control-height));
-  }
   .grind-tools {
     display: grid;
     align-content: start;
@@ -27,22 +19,10 @@
   .grind-tools > .page-heading .actions:empty {
     display: none;
   }
-  @container app-header (width < 18rem) {
-    .app[data-app="sharpening"] .app-nav > :is(a, button) {
-      min-inline-size: 44px;
-      min-block-size: 52px;
-    }
-    .app[data-app="sharpening"] .app-nav > :is(a, button) > svg {
-      display: block;
-    }
-    .app[data-app="sharpening"] .app-nav > :is(a, button) > span {
-      display: none;
-    }
-  }
 }
 
 @layer features {
-  .app[data-app="sharpening"] .app-page > .grind-walk {
+  .old-page .grind-walk {
     max-inline-size: 68rem;
     display: grid;
     align-content: start;
@@ -81,7 +61,7 @@
     margin-inline-end: 0;
   }
   @media (height <= 38rem) {
-    .app[data-app="sharpening"] .app-page > .grind-walk {
+    .old-page .grind-walk {
       gap: 14px;
       padding-block-start: 12px;
     }
@@ -90,7 +70,7 @@
     }
   }
   @media (orientation: landscape) and (height <= 28rem) and (width >= 39rem) {
-    .app[data-app="sharpening"] .app-page > .grind-walk {
+    .old-page .grind-walk {
       grid-template-columns: 1fr 1.6fr;
       align-items: center;
     }
@@ -221,7 +201,7 @@
     .grind-bench .sport-session__actions {
       margin-block-start: 0;
     }
-    .app[data-app="sharpening"] .app-page > .session-work {
+    .old-page .session-work {
       padding-block-start: 12px;
     }
   }
@@ -309,27 +289,27 @@
       grid-row: 1;
     }
   }
-  .app[data-app="sharpening"] .ring-usage__group h3 {
+  .old-page .ring-usage__group h3 {
     display: flex;
     align-items: center;
     gap: 10px;
     overflow-wrap: anywhere;
   }
-  .app[data-app="sharpening"] .ring-usage__group dl div {
+  .old-page .ring-usage__group dl div {
     min-block-size: 36px;
     font-size: var(--text-sm);
   }
-  .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+  .old-page .ring-usage__group:has(img) dl {
     padding-inline-start: 42px;
   }
-  .app[data-app="sharpening"] .ring-usage footer .button {
+  .old-page .ring-usage footer .button {
     margin-inline-end: 0;
   }
   @container session-work (width < 24rem) {
     .grind-progress {
       font-size: var(--text-xs);
     }
-    .app[data-app="sharpening"] .ring-usage__group:has(img) dl {
+    .old-page .ring-usage__group:has(img) dl {
       padding-inline-start: 0;
     }
   }

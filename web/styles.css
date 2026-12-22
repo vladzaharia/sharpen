@@ -56,7 +56,10 @@
   .segmented--fill > .button {
     flex: 1 1 max-content;
   }
-  .segmented > .button[aria-pressed="true"] {
+  .segmented > .button[aria-pressed="true"],
+  /* A main button keeps its accent on hover, which this ink cannot be read on. */
+  .segmented
+  > .button[aria-pressed="true"]:is(.button, :hover):not(:disabled):hover {
     background: var(--segment-active);
     color: var(--ink);
   }
@@ -871,15 +874,6 @@
     border: 1px solid var(--swatch-edge);
     border-radius: 50%;
   }
-  .theme-form input[type="radio"] {
-    inline-size: max(20px, 1.1rem);
-    block-size: max(20px, 1.1rem);
-    border-radius: 50%;
-  }
-  .theme-form input[type="radio"]:checked:not(:focus-visible) {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
   button.theme-option {
     padding-inline: 4px;
   }
@@ -1297,7 +1291,7 @@
     container: preferences / inline-size;
   }
   .player-page > .personal-settings,
-  .app .gd-home:has(> .personal-settings) {
+  .gd-home:has(> .personal-settings) {
     --gutter: max(var(--pad), (100% - 62.5rem) / 2);
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));
@@ -1390,34 +1384,6 @@
   .app-context > :is(button, a):hover {
     background: var(--well);
     color: var(--snow);
-  }
-  /* Give all six actions, including the Hone menu button, the same space.
-     Wrap into balanced rows at large text sizes without covering tour actions. */
-  @container app-header (inline-size < 20rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      flex-basis: 30%;
-      min-inline-size: max(44px, 26%);
-      padding-inline: 4px;
-    }
-  }
-  @container app-header (17rem <= inline-size < 20rem) {
-    .app[data-app="gameday"]
-      .app-nav:has(> .hone-nav):has(> :nth-child(6):last-child)
-      > :is(a, button) {
-      flex-basis: auto;
-      min-inline-size: 44px;
-      padding-inline: 1px;
-    }
-  }
-  @container app-header (inline-size < 12rem) {
-    .app:is([data-app="player"], [data-app="gameday"])
-      .app-nav:has(> :is(a, button):nth-child(6))
-      > :is(a, button) {
-      font-family: var(--heading);
-      font-stretch: var(--display-width);
-    }
   }
   @container app-header (max-width: 30rem) {
     .app-context {

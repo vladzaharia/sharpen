@@ -83,7 +83,8 @@ export async function accountControls(page, shot) {
     padding.start >= 8 && Math.abs(padding.start - padding.end) < 1,
     `The app mark has equal padding on both sides ${JSON.stringify(padding)}`,
   );
-  assert.ok(padding.height >= 44);
+  // Touch widths keep the 44px target; a desktop pointer has the 40px control.
+  assert.ok(padding.height >= (page.viewportSize().width >= 1100 ? 40 : 44));
   assert.ok(
     padding.insets.every((value) => value >= 16),
     `Settings icons clear the panel edge ${JSON.stringify(padding.insets)}`,
@@ -497,7 +498,10 @@ async function signInControls(page, shot) {
   await dialog.waitFor({ state: "hidden" });
   const email = page.getByText(address, { exact: true });
   await email.waitFor();
-  await button(page.locator(".toast-viewport"), "Dismiss").click();
+  // A receipt has no button: a tap on it puts it away.
+  const receipt = page.locator(".toast-viewport .toast--success");
+  await receipt.click();
+  await receipt.waitFor({ state: "hidden" });
   assert.equal(await email.getAttribute("title"), address);
   assert.ok(
     await email.evaluate((el) => {
