@@ -179,7 +179,8 @@ const stand = () =>
   requestAnimationFrame(() => {
     if (front) return;
     history.scrollRestoration = "auto";
-    settle();
+    // Somebody quick has gone on to something else by now.
+    if (document.activeElement === document.body) settle();
   });
 const stepBack = () => {
   leaving = true;

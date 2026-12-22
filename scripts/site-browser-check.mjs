@@ -307,6 +307,29 @@ async function checkViewerAgain(page) {
   assert.equal(new URL(page.url()).pathname, "/");
 }
 
+/** Whoever goes on while a closed picture still steps back keeps the focus. */
+async function checkViewerLeft(page) {
+  const kept = await page.evaluate(async () => {
+    const picture = (app) =>
+      document.querySelector(`[data-shots="${app}"] .h-shot[data-at="0"]`);
+    picture("rally").click();
+    const dialog = document.querySelector("dialog.h-view");
+    const landed = new Promise((done) =>
+      addEventListener("popstate", done, { once: true }),
+    );
+    dialog.addEventListener("close", () => picture("grind").focus(), {
+      once: true,
+    });
+    dialog.querySelector("[data-shut]").click();
+    await landed;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    return document.activeElement === picture("grind");
+  });
+  assert.ok(kept, "a closed picture took the focus back");
+}
+
 /** Each scene plays when it comes into view, stops and goes on, and ends on
  * the frame that stands without motion. */
 async function checkScenes(page, toTheEnd) {
@@ -415,6 +438,7 @@ async function demos(page) {
   await checkGallery(page);
   await checkViewerFocus(page);
   await checkViewerAgain(page);
+  await checkViewerLeft(page);
   await checkPositions(page);
   await checkLineup(page);
   await checkGoalie(page);
