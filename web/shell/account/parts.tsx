@@ -58,6 +58,8 @@ export function StripeFace({
       <span className="account__tab" aria-hidden>
         {sign}
       </span>
+      <span className="account__line-name">{name}</span>
+      {fact && <em>{fact}</em>}
       {on !== undefined && (
         <Check
           className="account__check"
@@ -66,8 +68,6 @@ export function StripeFace({
           aria-hidden
         />
       )}
-      <span className="account__line-name">{name}</span>
-      {fact && <em>{fact}</em>}
     </span>
   );
 }

@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Bell, BookOpen, CalendarSync, Settings } from "lucide-react";
+import {
+  Bell,
+  BookOpen,
+  CalendarSync,
+  CircleAlert,
+  Settings,
+} from "lucide-react";
 import type { ReactElement } from "react";
 import { RULEBOOK } from "../../../src/copy";
 import { usePhone } from "../../apps/device/context";
@@ -17,7 +23,6 @@ import {
 } from "../../client";
 import { appWindow } from "../../hosts";
 import { accessRefused } from "../../query-client";
-import { stamp } from "../../team/format";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import type { Server } from "../apps";
 import { AccountCenter } from "./center";
@@ -31,6 +36,7 @@ import {
   SignOutDoor,
 } from "./doors";
 import { Doors, GhostStripes, Lost } from "./parts";
+import { nextUp } from "./words";
 
 type Team = Today["teams"][number];
 
@@ -87,7 +93,19 @@ function nextGame(today: Today, team: string) {
   const next = today.games
     .filter((game) => game.teamId === team && game.status === "scheduled")
     .sort((a, b) => a.startsAt - b.startsAt)[0];
-  return next && stamp(next.startsAt, today.timeZone);
+  if (!next) return;
+  const { day, time } = nextUp(
+    next.startsAt,
+    Date.now() / 1000,
+    today.timeZone,
+  );
+  return (
+    <time dateTime={new Date(next.startsAt * 1000).toISOString()}>
+      {day}
+      <br />
+      {time}
+    </time>
+  );
 }
 
 function RallyLink({
@@ -290,14 +308,21 @@ function TeamPreview({ target, today }: { target: Server; today?: Today }) {
   if (read.isPaused || (read.error && !accessRefused(read.error)))
     return (
       <p className="account__fail" role="alert">
-        Couldn’t load teams.
-        <button type="button" onClick={() => void read.refetch()}>
+        <span>
+          <CircleAlert size={20} aria-hidden />
+          Couldn’t load teams.
+        </span>
+        <button
+          type="button"
+          className="button button--secondary"
+          onClick={() => void read.refetch()}
+        >
           Try again
         </button>
       </p>
     );
   if (!roster?.teams.length)
-    return <p className="account__fail">No teams available.</p>;
+    return <p className="account__fail">No teams available</p>;
   return (
     <TeamStripes
       choices={roster.teams}

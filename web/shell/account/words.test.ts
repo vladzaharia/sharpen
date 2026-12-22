@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { subWindows } from "../../../src/core/sub-window";
-import { cutoffs, deviceName, findTeams, teamSweater } from "./words";
+import { cutoffs, deviceName, findTeams, nextUp, teamSweater } from "./words";
 
 const ZONE = "America/Los_Angeles";
 /** Thursday, 5:45 PM. */
@@ -48,6 +48,20 @@ describe("teamSweater", () => {
     expect(teamSweater({ color: "#123456" })).toEqual({ primary: "#123456" });
     expect(teamSweater(undefined)).toEqual({});
   });
+});
+
+it("says a game’s day as briefly as it can", () => {
+  const zone = "America/Los_Angeles";
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const now = at("2026-12-22T10:00:00-08:00");
+  const day = (iso: string) => nextUp(at(iso), now, zone);
+  expect(day("2026-12-22T21:30:00-08:00")).toEqual({
+    day: "Tonight",
+    time: "9:30 PM",
+  });
+  expect(day("2026-12-22T14:15:00-08:00").day).toBe("Today");
+  expect(day("2026-12-27T19:15:00-08:00").day).toBe("Sun 27");
+  expect(day("2027-02-03T19:15:00-08:00").day).toBe("Feb 3");
 });
 
 it("calls a large touch screen a tablet", () => {

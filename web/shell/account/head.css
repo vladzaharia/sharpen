@@ -11,13 +11,20 @@
   .account > .layer-heading {
     position: absolute;
     z-index: 3;
-    inset: calc(100cqi * var(--tan) + 12px) 8px auto auto;
+    inset: 12px 8px auto auto;
     min-height: 0;
+    margin: 0;
     padding: 0;
+    border: 0;
     background: none;
+    box-shadow: none;
     transform: none;
     clip-path: none;
     color: var(--snow);
+  }
+  /* The buttons stand on the shoulders, whatever color those have. */
+  .account:has([data-shoulders="light"]) > .layer-heading {
+    color: #000;
   }
   .account > .layer-heading::after {
     content: none;
@@ -51,6 +58,7 @@
   }
   .account__panel {
     --rise: calc(100cqi * var(--tan));
+    --start: var(--pad);
     --foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
     padding-bottom: var(--foot);
     clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
@@ -61,7 +69,7 @@
     --focus: var(--ink);
     position: relative;
     isolation: isolate;
-    padding: calc(var(--rise) + 6px) 16px calc(var(--rise) + 20px) var(--pad);
+    padding: calc(var(--rise) + 6px) 16px calc(var(--rise) + 20px) var(--start);
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
     color: var(--ink);
   }
@@ -245,7 +253,19 @@
     inset: 10px 12px auto auto;
   }
   .shell-side--task .account__panel {
+    --start: calc(var(--lean, 0px) + 16px);
+    --foot: calc(var(--rise) + 12px);
+    position: relative;
     clip-path: none;
+  }
+  .shell-side--task .account__panel::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 6px;
+    transform: skewY(var(--cut));
+    transform-origin: 0 100%;
+    background: var(--accent);
+    content: "";
   }
   .shell-side--task .account__you {
     padding-top: 10px;
@@ -263,6 +283,54 @@
   .shell-side--task .account__number {
     --sweater: 186px;
     margin-top: 10px;
+  }
+
+  /* With less room it hangs from the top corner. */
+  @media (min-width: 48em) {
+    .sheet-viewport:has(> .account) {
+      align-items: flex-start;
+      justify-content: flex-end;
+      padding: 0;
+    }
+    .account.sheet {
+      align-self: flex-start;
+      width: 408px;
+      min-width: 0;
+      max-height: 100dvh;
+      margin: 0;
+      box-shadow: none;
+    }
+    .account.sheet .account__panel {
+      --foot: calc(var(--rise) + 12px);
+      position: relative;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--rise)), 0 100%);
+    }
+    .account.sheet .account__panel::after {
+      position: absolute;
+      inset: auto 0 0;
+      height: 6px;
+      transform: skewY(var(--cut));
+      transform-origin: 0 100%;
+      background: var(--accent);
+      content: "";
+    }
+    .account.sheet .account__you {
+      padding-top: 10px;
+    }
+    .account.sheet .account__yoke {
+      height: 80px;
+    }
+    [data-volume="calm"] .account.sheet {
+      width: 360px;
+    }
+    [data-volume="calm"] .account.sheet .account__panel {
+      --foot: 14px;
+      clip-path: none;
+      border-radius: 0 0 0 10px;
+    }
+  }
+  [data-volume="calm"] .account__panel::after {
+    content: none;
   }
 
   @container (width <= 374px) {

@@ -64,7 +64,8 @@ function Slats({
         <label
           key={until}
           className="account__slat"
-          data-lit={until === shown || undefined}
+          data-lit={until <= shown || undefined}
+          data-chosen={until === shown || undefined}
         >
           <input
             type="radio"
@@ -89,7 +90,14 @@ function Slats({
 export function SubBlock({ data }: { data: Read<PlayerMe> }) {
   const sub = useSubWindow(data);
   const room = useRoom();
+  const box = useRef<HTMLDivElement>(null);
   const open = room.view === "until";
+  const choose = () => {
+    // The panel keeps its height while the rest of it is away.
+    const main = box.current?.parentElement;
+    main?.style.setProperty("--was", `${main.offsetHeight}px`);
+    room.open("until");
+  };
   const prefs = data.prefs;
   if (!prefs || prefs.subRequests === "off" || !sub.until) return null;
   const tried = sub.waiting ?? sub.failed?.tried;
@@ -120,7 +128,7 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
         }
       : null;
   return (
-    <div className="account__sub">
+    <div className="account__sub" ref={box}>
       <span className="sr-only" role="status">
         {sub.said}
       </span>
@@ -149,7 +157,7 @@ export function SubBlock({ data }: { data: Read<PlayerMe> }) {
               value={chosen.time}
               unit={chosen.unit}
               open={open}
-              onOpen={() => (open ? room.back() : room.open("until"))}
+              onOpen={() => (open ? room.back() : choose())}
             />
             {late && (
               <p className="ui-switch-block__says" role="alert">

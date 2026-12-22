@@ -31,9 +31,68 @@
   .account__main > * + .account__stripes > :first-child {
     margin-top: 0;
   }
+  .account__shown {
+    margin: 0;
+    padding: 14px var(--pad) 6px var(--start);
+    color: var(--muted);
+    font: 650 var(--t-small) / 1.2 var(--body);
+  }
+  /* In the pane the paint runs to the slanted edge and the words do not. */
+  .shell-side--task .ui-switch-block__line,
+  .shell-side--task .ui-switch-block__body,
+  .shell-side--task
+    .ui-switch-block__half:nth-child(odd)
+    > .ui-switch-block__line {
+    padding-inline-start: var(--start);
+  }
+  .account__panel .hone-mark {
+    color: var(--hone-accent, currentcolor);
+  }
+
+  /* While the time is being chosen nothing else is there. */
+  .account__main:has(> .account__sub .account__slats) {
+    min-height: calc(var(--was, 0px) + var(--foot));
+    margin-bottom: calc(var(--foot) * -1);
+  }
+  .account__main:has(> .account__sub .account__slats) > :not(.account__sub) {
+    display: none;
+  }
+  .account__sub:has(.account__slats),
+  .account__sub:has(.account__slats)
+    :is(.ui-switch-block, .ui-switch-block__face) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .account__sub:has(.account__slats) .ui-switch-block__face {
+    clip-path: polygon(0 var(--rise), 100% 0, 100% 100%, 0 100%);
+  }
+  .shell-side--task .account__sub:has(.account__slats) .ui-switch-block__face {
+    padding-bottom: var(--rise);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  .account__sub:has(.account__slats) .ui-switch-block__body {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(140px, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .account__sub .ui-switch-block__body > .account__slats {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    height: auto;
+    padding-left: 0;
+  }
   .account__heading {
     margin: 0;
-    padding: calc(var(--rise) * 0.55 + 14px) var(--pad) calc(var(--rise) * 0.45);
+    padding: calc(var(--rise) * 0.55 + 14px) var(--pad) calc(var(--rise) * 0.45)
+      var(--start);
     transform: skewY(var(--cut));
     font: 850 var(--t-title) / 1 var(--heading);
     font-stretch: 74%;
@@ -74,7 +133,7 @@
     gap: 12px;
     min-height: 66px;
     margin-top: var(--rise);
-    padding: 0.55rem var(--pad) 0.55rem calc(var(--pad) + 60px);
+    padding: 0.55rem var(--pad) 0.55rem calc(var(--start) + 60px);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
     font: 800 var(--t-lead) / 1.05 var(--heading);
@@ -100,7 +159,7 @@
     inset: 0 auto 0 0;
     display: grid;
     place-items: center;
-    width: calc(var(--pad) + 48px);
+    width: calc(var(--start) + 48px);
     clip-path: polygon(
       0 0,
       100% 0,
@@ -124,17 +183,6 @@
     font-style: normal;
     text-align: end;
   }
-  .account__rings {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .account__rings > span {
-    display: flex;
-  }
-  .account__rings img + img {
-    margin-left: -10px;
-  }
   .account__check {
     flex: none;
   }
@@ -149,9 +197,9 @@
     opacity: 0.26;
   }
   .account__rings {
-    display: inline-flex;
-    margin-right: 8px;
-    vertical-align: middle;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
   }
   .account__rings img {
     width: 24px;
@@ -216,7 +264,7 @@
     font-size: var(--t-body);
   }
   .shell-side--task .account__doors {
-    padding-inline: 12px;
+    padding-inline: calc(var(--start) - 12px) 12px;
   }
   @container (width <= 351px) {
     .account__door:first-child:nth-last-child(n + 5),
@@ -237,7 +285,7 @@
     gap: 4px;
     min-height: 52px;
     margin-top: var(--rise);
-    padding: 6px 12px 0 6px;
+    padding: 6px 12px 0 calc(var(--start) - 10px);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
   }
@@ -264,10 +312,10 @@
     margin-top: calc(6px - var(--rise));
   }
   .account__find {
-    margin: 6px var(--pad) var(--rise);
+    margin: 6px var(--pad) var(--rise) var(--start);
   }
   .account__none {
-    margin: 12px var(--pad);
+    margin: 12px var(--pad) 12px var(--start);
   }
   .account__fail {
     display: flex;
@@ -275,8 +323,16 @@
     align-items: center;
     gap: 8px 14px;
     margin: 0;
-    padding: 10px var(--pad);
+    padding: 10px var(--pad) 10px var(--start);
     font-weight: 650;
+  }
+  .account__fail span {
+    display: flex;
+    flex: 1 1 9rem;
+    gap: 9px;
+  }
+  .account__fail svg {
+    color: var(--danger);
   }
 
   .account__rack {
@@ -285,7 +341,7 @@
     gap: 4px;
     min-width: 0;
     margin: 0;
-    padding: 0 8px;
+    padding: 0 8px 0 calc(var(--start) - 8px);
     border: 0;
   }
   .account__main > .account__rack:first-child {
@@ -373,7 +429,7 @@
     min-width: 0;
     height: 160px;
     margin: 0;
-    padding: 0 26px 6px var(--pad);
+    padding: 0 26px 6px var(--start);
     border: 0;
     touch-action: none;
   }
@@ -399,7 +455,7 @@
   .account__slat b {
     font-weight: inherit;
   }
-  .account__slat[data-lit] b {
+  .account__slat[data-chosen] b {
     text-decoration: underline 3px;
     text-underline-offset: 4px;
   }
@@ -423,7 +479,7 @@
     gap: 12px;
     min-height: 48px;
     margin: var(--rise) 0 calc(var(--gap) - var(--rise));
-    padding: 0 var(--pad);
+    padding: 0 var(--pad) 0 var(--start);
     transform: skewY(var(--cut));
     transform-origin: 0 0;
     font: 700 var(--t-body) var(--body);
@@ -432,20 +488,6 @@
     flex: 1;
   }
   .account__lost button,
-  .account__fail button {
-    min-height: 44px;
-    margin-inline-end: -12px;
-    padding: 0 12px;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-weight: 800;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    cursor: pointer;
-  }
-
   .account__rows {
     display: grid;
     margin-top: 6px;
@@ -456,7 +498,7 @@
     gap: 14px;
     width: 100%;
     min-height: 56px;
-    padding: 0 var(--pad);
+    padding: 0 var(--pad) 0 var(--start);
     border: 0;
     border-bottom: 1px solid color-mix(in srgb, currentcolor 18%, transparent);
     background: none;

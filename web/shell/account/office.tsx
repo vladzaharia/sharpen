@@ -4,7 +4,6 @@ import { MY_PROFILE } from "../../../src/copy";
 import { officeAccess } from "../../../src/core/office";
 import { embedded, type Server } from "../../client";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { StaffAccount } from "./center";
 import { type TeamPicker, TeamStripes } from "./choices";
 import {
   AccountPageDoor,
@@ -14,6 +13,7 @@ import {
   SignOutDoor,
 } from "./doors";
 import { Doors } from "./parts";
+import { StaffAccount } from "./staff";
 
 function Shown({ page, ...teams }: TeamPicker & { page: string }) {
   return (

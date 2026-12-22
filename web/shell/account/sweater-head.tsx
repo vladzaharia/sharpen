@@ -30,8 +30,8 @@ export function kitStyle(colors: Partial<SweaterColors>): CSSProperties {
   return {
     "--cloth": kit.body,
     "--yoke": kit.yoke,
-    "--pipe": kit.line,
-    "--two": kit.stripe,
+    "--pipe": kit.stripe,
+    "--two": kit.line,
     "--ink": contrastingInk(kit.body),
     "--top": contrastingInk(kit.yoke),
     "--patch": mix(kit.body, kit.yoke, 0.5),
@@ -124,9 +124,13 @@ export function SweaterHead({
   }, [sweater]);
   const last = name?.trim().split(/\s+/).at(-1);
   const { primary = "#1b2023", secondary = "#fff" } = colors;
+  const shoulders = (kitStyle(colors) as Record<string, string>)["--top"];
   const written = /^\d{1,3}$/.test(number?.trim() ?? "");
   return (
-    <div className="account__you">
+    <div
+      className="account__you"
+      data-shoulders={shoulders?.startsWith("#f") ? undefined : "light"}
+    >
       <div ref={cloth}>
         <Cloth />
       </div>

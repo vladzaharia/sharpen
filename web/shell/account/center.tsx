@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { CircleUserRound } from "lucide-react";
 import {
   type ReactNode,
@@ -15,7 +14,7 @@ import { Sheet } from "../../../packages/ui/src";
 import type { SweaterColors } from "../../../packages/ui/src/ice";
 import { useHeaderMenu } from "../../apps/header-menu";
 import { Crest, clubCrest, JerseyDisc } from "../../brand";
-import { appsQuery, embedded, type Server as StaffServer } from "../../client";
+import { embedded } from "../../client";
 import { useWorkspace } from "../../workspace";
 import type { Server } from "../apps";
 import { FrameContext } from "../frame";
@@ -45,13 +44,15 @@ import { kitStyle, SweaterHead } from "./sweater-head";
 import { teamSweater } from "./words";
 
 export type AccountOptions = {
+  /** The club it stands for, where the page itself is not in one. */
+  current?: string;
   number?: string | null;
   name?: string;
   servers: readonly Server[];
   onServer?: (id: string) => void;
   /** Its patch opens the choice. */
   teams?: TeamPicker;
-  /** Only named on the sweater: the choice is on the page itself. */
+  /** Only gives its colors: the choice is on the page itself. */
   team?: Club;
   /** The teams of another club, before anything switches. */
   preview?: (server: Server, back: () => void) => ReactNode;
@@ -92,6 +93,7 @@ function useClubs(
 }
 
 function Panel({
+  current,
   number,
   name,
   servers,
@@ -103,7 +105,8 @@ function Panel({
   children,
 }: AccountOptions) {
   const theme = useContext(AccountTheme);
-  const { guild, server } = useWorkspace();
+  const { guild: here, server } = useWorkspace();
+  const guild = current ?? here;
   const [view, show] = useState<View>();
   const [next, look] = useState<Server>();
   const opener = useRef<HTMLElement | null>(null);
@@ -152,7 +155,10 @@ function Panel({
     return () => document.removeEventListener("keydown", key, true);
   }, [view, back]);
 
-  const room = useMemo(() => ({ view, open, back }), [view, open, back]);
+  const room = useMemo(
+    () => ({ guild, view, open, back }),
+    [guild, view, open, back],
+  );
   const tray = view && view !== "until";
   const colors: Partial<SweaterColors> = teamSweater(
     team,
@@ -183,11 +189,15 @@ function Panel({
                 onOpen={clubs.canSwitch ? () => open("club") : undefined}
               />
             )}
-            {(team || canPick) && (
+            {teams && (teams.current || canPick) && (
               <Patch
-                sign={teamSign(team ?? { id: "all", name: "" }, 32)}
-                name={team?.name ?? "Choose team"}
-                label={team ? `Switch team, ${team.name}` : "Choose team"}
+                sign={teamSign(teams.current ?? { id: "all", name: "" }, 32)}
+                name={teams.current?.name ?? "Choose team"}
+                label={
+                  teams.current
+                    ? `Switch team, ${teams.current.name}`
+                    : "Choose team"
+                }
                 onOpen={canPick ? () => open("team") : undefined}
               />
             )}
@@ -222,7 +232,7 @@ function Panel({
               </Tray>
             )}
             {view === "team" && teams && (
-              <Tray title="Switch team" from={ACCOUNT_TITLE} onBack={back}>
+              <Tray title="Team" from={ACCOUNT_TITLE} onBack={back}>
                 <TeamStripes
                   {...teams}
                   onChoose={(id) => {
@@ -316,42 +326,5 @@ function OwnDoor({
         <CircleUserRound size={22} aria-hidden />
       )}
     </button>
-  );
-}
-
-/** Only include grants supplied by this workspace. Use registrations solely
- * to label those choices with the member's own name and number. */
-export function StaffAccount({
-  servers,
-  onSelect,
-  children,
-  ...props
-}: Omit<AccountOptions, "servers" | "onServer" | "children"> & {
-  servers: readonly StaffServer[];
-  onSelect: (id: string) => void;
-  /** Whether this person has a profile of their own here. */
-  children: (registered: boolean) => ReactNode;
-}) {
-  const { guild } = useWorkspace();
-  const apps = useQuery(appsQuery());
-  const players = apps.isSuccess
-    ? apps.data.apps.find((app) => app.id === "player")?.servers
-    : undefined;
-  const identity = players?.find((item) => item.guildId === guild)?.identity;
-  return (
-    <AccountCenter
-      {...props}
-      name={identity?.name}
-      number={identity?.number}
-      servers={servers.map(({ id, name, icon }) => ({
-        guildId: id,
-        name,
-        icon: icon ?? null,
-        identity: players?.find((item) => item.guildId === id)?.identity,
-      }))}
-      onServer={onSelect}
-    >
-      {children(!!identity)}
-    </AccountCenter>
   );
 }

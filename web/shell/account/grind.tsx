@@ -9,7 +9,6 @@ import { appHref, dashboardQuery, embedded, type Server } from "../../client";
 import { grindPaths } from "../../routes";
 import { RingImage } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
-import { StaffAccount } from "./center";
 import {
   AccountPageDoor,
   DoorFace,
@@ -18,6 +17,7 @@ import {
   ProfileDoor,
 } from "./doors";
 import { Doors, StripeFace } from "./parts";
+import { StaffAccount } from "./staff";
 
 function Offered() {
   const { guild } = useWorkspace();
@@ -25,14 +25,14 @@ function Offered() {
   if (!stock.isSuccess) return null;
   const rings = stock.data.hollows.filter(available);
   return (
-    <span className="account__rings">
-      <span aria-hidden>
-        {rings.slice(0, 3).map((ring) => (
-          <RingImage key={ring.id} ring={ring} size={30} />
+    <>
+      <span className="account__rings" aria-hidden>
+        {rings.slice(0, 5).map((ring) => (
+          <RingImage key={ring.id} ring={ring} size={24} />
         ))}
       </span>
       {rings.length} on offer
-    </span>
+    </>
   );
 }
 
@@ -57,6 +57,7 @@ export function GrindAccount({
             <div className="account__stripes">
               <Link
                 className="account__stripe"
+                data-paint="accent"
                 to={grindPaths.hollows}
                 search={kept}
                 replace
@@ -69,6 +70,7 @@ export function GrindAccount({
               </Link>
               <Link
                 className="account__stripe"
+                data-paint="accent"
                 to={grindPaths.labels}
                 search={kept}
                 replace

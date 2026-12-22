@@ -1,5 +1,5 @@
 import { Check, UserRound, UsersRound } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { SearchField, Sweater } from "../../../packages/ui/src";
 import { feel } from "../../../packages/ui/src/feel";
 import type { Paint } from "../../../packages/ui/src/paint";
@@ -17,7 +17,7 @@ export type TeamPicker = {
   choices: readonly Club[];
   select: (id: string, close: () => void) => void;
   /** The team's next game. */
-  next?: (id: string) => string | undefined;
+  next?: (id: string) => ReactNode;
 };
 
 /** From here on a name is found sooner than seen. */
@@ -34,10 +34,8 @@ export function teamSign(team: Club, size: number): ReactElement {
 function teamPaint({ id, color, jerseyColors }: Club): Paint {
   if (id === "all") return "snow";
   if (id === "none") return "steel";
-  const team = jerseyColors?.home.primary ?? color;
-  return team && isColor(team)
-    ? { team, second: jerseyColors?.home.secondary }
-    : "steel";
+  const team = color ?? jerseyColors?.home.primary;
+  return team && isColor(team) ? { team } : "steel";
 }
 
 export function TeamStripes({

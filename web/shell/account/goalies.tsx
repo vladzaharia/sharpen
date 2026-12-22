@@ -141,6 +141,7 @@ export function GoaliesBlock({
   return (
     <SwitchBlock
       name={NAME}
+      fact={!team && data.teams.length > 1 ? only.name : undefined}
       sign={sign}
       paint="snow"
       value={goalies.value(only)}

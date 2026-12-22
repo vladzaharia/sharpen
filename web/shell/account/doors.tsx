@@ -6,7 +6,7 @@ import { appHref, embedded } from "../../client";
 import { accountHref, appWindow } from "../../hosts";
 import { useOwnProfilePath } from "../../own-profile";
 import { playerPaths } from "../../routes";
-import { scopedSearch, useSignOut, useWorkspace } from "../../workspace";
+import { scopedSearch, useSignOut } from "../../workspace";
 import { useRoom } from "./context";
 import { usePhoneRows } from "./phone";
 import { deviceName } from "./words";
@@ -28,7 +28,7 @@ export const DoorFace = ({
 );
 
 export function ProfileDoor({ app }: { app?: "player" }) {
-  const { guild } = useWorkspace();
+  const { guild } = useRoom();
   const own = useOwnProfilePath(guild);
   const search = useSearch({ strict: false });
   const face = <DoorFace sign={<UserRound />} name={MY_PROFILE} />;
@@ -55,7 +55,7 @@ export function ProfileDoor({ app }: { app?: "player" }) {
 
 /** The installed Rally keeps its person in the app: the same page is in its settings. */
 export function AccountPageDoor({ rally }: { rally?: { team?: string } }) {
-  const { guild } = useWorkspace();
+  const { guild } = useRoom();
   const search = useSearch({ strict: false });
   const face = <DoorFace sign={<KeyRound />} name="Account" />;
   if (embedded) return null;

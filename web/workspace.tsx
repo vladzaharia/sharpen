@@ -72,7 +72,7 @@ import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
 import { SessionCover } from "./session-cover";
-import { StaffAccount } from "./shell/account/center";
+import { StaffAccount } from "./shell/account/staff";
 import { AccountPageDoor, PhoneDoor } from "./shell/account/doors";
 import { Doors } from "./shell/account/parts";
 import { FrameContext } from "./shell/frame";

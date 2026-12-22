@@ -15,6 +15,8 @@ export type View = "club" | "team" | "next-team" | "phone" | "until";
 
 /** One level inside the account is open at a time. */
 export const Room = createContext<{
+  /** The club the account stands for. */
+  guild: string;
   view: View | undefined;
   open: (view: View) => void;
   back: () => void;

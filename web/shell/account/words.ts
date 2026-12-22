@@ -51,6 +51,29 @@ export function cutoffs(
     .sort((a, b) => a.until - b.until);
 }
 
+/** When a team plays next, as the day and the time. */
+export function nextUp(startsAt: number, now: number, zone: string) {
+  const date = new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+  const day = date.format(startsAt * 1000);
+  const say = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, ...options }).format(
+      startsAt * 1000,
+    );
+  const hour = Number(say({ hour: "numeric", hourCycle: "h23" }));
+  const near = Math.abs(startsAt - now) < 27 * 86_400;
+  return {
+    day:
+      day === date.format(now * 1000)
+        ? hour >= 17
+          ? "Tonight"
+          : "Today"
+        : near
+          ? `${say({ weekday: "short" })} ${say({ day: "numeric" })}`
+          : say({ month: "short", day: "numeric" }),
+    time: say({ hour: "numeric", minute: "2-digit" }),
+  };
+}
+
 /** The teams whose name holds what was typed. */
 export function findTeams<T extends { name: string }>(
   teams: readonly T[],
