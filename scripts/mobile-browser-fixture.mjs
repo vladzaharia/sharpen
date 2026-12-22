@@ -266,7 +266,10 @@ export async function assertPickerInsets(dialog) {
 async function iconControls(page, trigger, shot) {
   const dialog = page.getByRole("dialog", { name: "Theme picker" });
   const mark = () =>
-    page.locator(".app-switcher .app-header-mark").getAttribute("src");
+    page
+      .getByRole("banner")
+      .locator(".shell-header__mark img")
+      .getAttribute("src");
   const original = await mark();
   assert.match(original, /^\/app-icons\/(player|gameday)\/snow\.svg$/);
   const tab = () =>
