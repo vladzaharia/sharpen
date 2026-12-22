@@ -42,6 +42,7 @@ import {
   browserNavigation,
   forgetServers,
   HANDOFF_PATH,
+  LookupsExceeded,
   loginSession,
   managedServers,
   revokeSession,
@@ -54,6 +55,7 @@ import {
   validOrigin,
 } from "./auth";
 import { signInHandoff } from "./auth-handoff";
+import { readBody } from "./body-stream";
 import {
   guildChoices,
   installUrl,
@@ -364,6 +366,18 @@ export function hostRedirect(request: Request, url: URL): Response | null {
     final ? 301 : 302,
   );
 }
+/** The raster types `/hollow-images` passes on; anything that can carry script is not one. */
+const HOLLOW_IMAGE_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+];
+/** The catalogue's pictures are thumbnails of a few kilobytes; this leaves ample room. */
+const HOLLOW_IMAGE_MAX_BYTES = 1024 * 1024;
+/** The contact the privacy and terms pages publish. Renew `Expires` within a year of each edit. */
+const SECURITY_TXT =
+  "Contact: mailto:support@sharpen.here\nExpires: 2027-12-01T00:00:00Z\n";
 async function route(
   incoming: Request,
   env: Env,
@@ -397,6 +411,14 @@ async function route(
     const target = page && (await landing(request, env, "/go"));
     if (target) return Response.redirect(new URL(target, url).href, 302);
   }
+  if (
+    request.method === "GET" &&
+    role === "apex" &&
+    url.pathname === "/.well-known/security.txt"
+  )
+    return new Response(SECURITY_TXT, {
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
   if (request.method === "GET") {
     const association = nativeDocument(url);
     if (association) return association;
@@ -654,14 +676,19 @@ async function route(
     );
     if (!hollow) return new Response("Not found", { status: 404 });
     const response = await fetch(hollowImage(hollow.id), {
+      redirect: "manual",
       signal: AbortSignal.timeout(5000),
     });
-    return new Response(response.body, {
-      status: response.status,
-      headers: {
-        "Content-Type": response.headers.get("Content-Type") || "image/png",
-      },
-    });
+    const type = response.headers.get("Content-Type")?.split(";")[0]?.trim();
+    const image =
+      response.ok && type && HOLLOW_IMAGE_TYPES.includes(type)
+        ? await readBody(response, HOLLOW_IMAGE_MAX_BYTES)
+        : null;
+    if (!image || !type) {
+      if (!response.bodyUsed) await response.body?.cancel();
+      return new Response("Not found", { status: 404 });
+    }
+    return new Response(image, { headers: { "Content-Type": type } });
   }
   if (request.method === "GET") {
     const photo =
@@ -1224,7 +1251,10 @@ export default {
     const head = request.method === "HEAD";
     let response: Response;
     try {
-      response = await route(request, env, ctx);
+      response = await route(request, env, ctx).catch((error) => {
+        if (error instanceof LookupsExceeded) return tooManyRequests();
+        throw error;
+      });
     } catch (error) {
       // RPC errors preserve the message but not always the original prototype.
       const input =

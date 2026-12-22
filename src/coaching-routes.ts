@@ -48,7 +48,7 @@ export async function coachingRoute(
     !(method === "POST" && !playback)
   )
     return bad("Method not allowed.", 405);
-  const auth = await authenticate(request, env, url, playback);
+  const auth = await authenticate(request, env, url, playback, denied);
   if (auth instanceof Response) return auth;
   const { guildId, session, actor, csrf } = auth;
   if (resource && session.audience === "review")

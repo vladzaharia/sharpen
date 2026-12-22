@@ -1,11 +1,14 @@
 import {
   accessUnavailable,
   authenticate,
+  chargeLookups,
   guildActor,
+  LookupsExceeded,
+  lookupBudget,
   serverMember,
-  signIns,
   tooManyRequests,
   validJsonWrite,
+  WRITE_LOOKUP_UNITS,
 } from "../auth";
 import {
   ACCESS_ERRORS,
@@ -62,7 +65,9 @@ export async function peopleAccountRoute(
     return refuse("Not found.", 404);
   if (request.headers.has("Authorization"))
     return refuse("Sign in with Discord.", 401);
-  const auth = await authenticate(request, env, url);
+  const auth = await authenticate(request, env, url, false, () =>
+    refuse(ACCESS_ERRORS.stale, 403),
+  );
   if (auth instanceof Response) return auth;
   if (auth.session.audience) return refuse("Sign in with Discord.", 401);
   if (
@@ -78,21 +83,26 @@ export async function peopleAccountRoute(
     if (id === null) return refuse(ACCESS_ERRORS.stale, 403);
   } else id = url.searchParams.get("id");
   if (!isSnowflake(id)) return refuse("Choose a person.", 400);
+  // Each read makes a Discord call: one window per person, apart from the server list's.
+  if (
+    !write &&
+    !(await lookupBudget(env, auth.session.id).claimListing(
+      `people:${auth.session.id}`,
+    ))
+  )
+    return tooManyRequests();
   let target: Awaited<ReturnType<typeof guildActor>> = null;
   try {
+    // The person named is looked up on the caller's budget.
+    if (write)
+      await chargeLookups(env, auth.session.id, 1 + WRITE_LOOKUP_UNITS);
     if (!(await serverMember(auth.guildId, id, env)))
       return refuse(ACCOUNT_NOT_IN_SERVER, 404);
     if (write) target = await guildActor({ id }, auth.guildId, env, true);
-  } catch {
-    return accessUnavailable("membership");
-  }
-  if (!write) {
-    // Each read makes a Discord call: one window per session, apart from the server list's.
-    const window = await signIns(env, auth.session.key).sessionServers(
-      `people:${auth.session.key}`,
-      "people",
-    );
-    if (window.limited) return tooManyRequests();
+  } catch (error) {
+    return error instanceof LookupsExceeded
+      ? tooManyRequests()
+      : accessUnavailable("membership");
   }
   const account = await personAccount(env, id);
   if (!write)

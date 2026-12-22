@@ -169,6 +169,17 @@ export type ServerList = (Partial<StaffGrants> & {
 const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
+// A unit is about one bot call. A busy game night across a person's tabs and phone stays near
+// half of this, and one person's full allowance is a tenth of what Discord gives the bot.
+export const LOOKUP_UNITS_PER_MINUTE = 300;
+// A write rereads the member, the roles and the server; a read mostly reuses the last two.
+export const WRITE_LOOKUP_UNITS = 3;
+// Lookups that may find no membership: enough for a stale tab, not for trying ids.
+export const REFUSED_LOOKUPS_PER_MINUTE = 15;
+// A server the person was recently in stays askable when that allowance is spent.
+const KNOWN_SERVER_MS = 24 * 3_600_000;
+// A listing reuses "not a member" this long, so it asks only about the person's own servers.
+const ABSENT_SERVER_MS = 60_000;
 // The store keeps each session's server list for a few seconds: authorization
 // never reads that list, every server-scoped request rechecks Discord, and a
 // fresh denial or a sign-out drops the session's lists.
@@ -230,19 +241,60 @@ export class SignIns {
     this.put(key, "", expires);
     return true;
   }
-  // Returns a fresh cached list, or claims one uncached lookup from the window.
-  servers(session: string, scope: string) {
+  servers(session: string, scope: string): ServerList | null {
     const cached = this.row(`servers:${session}:${scope}`);
-    if (cached) return { servers: JSON.parse(cached.value) as ServerList };
-    const window = this.row(`rate:${session}`);
-    const count = Number(window?.value ?? 0);
-    if (count >= LISTINGS_PER_WINDOW) return { limited: true };
+    return cached ? (JSON.parse(cached.value) as ServerList) : null;
+  }
+  private count(key: string) {
+    return Number(this.row(key)?.value ?? 0);
+  }
+  private add(key: string, amount: number) {
+    const window = this.row(key);
     this.put(
-      `rate:${session}`,
-      String(count + 1),
+      key,
+      String(Math.max(0, Number(window?.value ?? 0) + amount)),
       window?.expires_at ?? Date.now() + LISTING_WINDOW_MS,
     );
-    return {};
+  }
+  claimListing(person: string) {
+    if (this.count(`rate:${person}`) >= LISTINGS_PER_WINDOW) return false;
+    this.add(`rate:${person}`, 1);
+    return true;
+  }
+  // Null refuses. A "new" server holds a place in the refusals allowance until settled.
+  takeLookup(person: string, guild: string | null, units: number) {
+    if (this.count(`spent:${person}`) + units > LOOKUP_UNITS_PER_MINUTE)
+      return null;
+    const known = !guild || !!this.row(`known:${person}:${guild}`);
+    if (!known) {
+      if (this.count(`refused:${person}`) >= REFUSED_LOOKUPS_PER_MINUTE)
+        return null;
+      this.add(`refused:${person}`, 1);
+    }
+    this.add(`spent:${person}`, units);
+    return known ? ("known" as const) : ("new" as const);
+  }
+  settleLookup(
+    person: string,
+    guild: string,
+    outcome: "member" | "refused" | "unknown",
+  ) {
+    const known = `known:${person}:${guild}`;
+    if (outcome === "refused") {
+      // A known server's refusal was not counted when it was taken.
+      if (this.row(known)) this.add(`refused:${person}`, 1);
+      this.sql.exec("DELETE FROM sign_ins WHERE key=?", known);
+      return;
+    }
+    this.add(`refused:${person}`, -1);
+    if (outcome === "member") this.put(known, "", Date.now() + KNOWN_SERVER_MS);
+  }
+  absent(person: string, guilds: string[]) {
+    return guilds.filter((guild) => this.row(`absent:${person}:${guild}`));
+  }
+  rememberAbsent(person: string, guilds: string[]) {
+    for (const guild of guilds)
+      this.put(`absent:${person}:${guild}`, "", Date.now() + ABSENT_SERVER_MS);
   }
   remember(session: string, scope: string, servers: ServerList) {
     this.put(
@@ -265,6 +317,37 @@ export const sessionDirectory = (key: string) =>
   `session-directory:${key.slice(0, 2)}`;
 export const signIns = (env: Env, key: string) =>
   env.WORKSHOPS.getByName(sessionDirectory(key));
+// Sharded by the person's id, so their budget follows them across sessions and devices.
+export const lookupBudget = (env: Env, person: string) =>
+  env.WORKSHOPS.getByName(`lookup-budget:${person.slice(-2)}`);
+export class LookupsExceeded extends Error {}
+/** Charges lookups that are not about the person's own membership. */
+export async function chargeLookups(env: Env, person: string, units: number) {
+  if (!(await lookupBudget(env, person).takeLookup(person, null, units)))
+    throw new LookupsExceeded();
+}
+/** Runs one membership lookup within the person's budget. */
+export async function budgetedLookup<T>(
+  env: Env,
+  person: string,
+  guildId: string,
+  units: number,
+  read: () => Promise<T>,
+): Promise<T> {
+  const budget = lookupBudget(env, person);
+  const claim = await budget.takeLookup(person, guildId, units);
+  if (!claim) throw new LookupsExceeded();
+  let found: T;
+  try {
+    found = await read();
+  } catch (error) {
+    if (claim === "new") await budget.settleLookup(person, guildId, "unknown");
+    throw error;
+  }
+  if (claim === "new" || !found)
+    await budget.settleLookup(person, guildId, found ? "member" : "refused");
+  return found;
+}
 const writes = (request: Request) =>
   request.method !== "GET" && request.method !== "HEAD";
 /** Ends the session in the accounts database and returns the Set-Cookie values that clear it. */
@@ -463,14 +546,19 @@ export async function serverMember(guildId: string, userId: string, env: Env) {
     throw error;
   }
 }
-// Returns null when the session has used up its uncached lookups for the minute.
-// With a session key the list is cached briefly and lookups are rate limited:
-// null means the session is over its limit.
+type OnMember = (
+  guildId: string,
+  name: string,
+  roles: string[],
+  actor?: Actor,
+) => void;
+// With a session key the list is cached briefly and listings are rate limited per person:
+// null means the person has used up the minute's uncached listings.
 export async function managedServers(
   session: Pick<SignedIn, "id" | "key">,
   env: Env,
   includeMembers?: boolean,
-  onMember?: (guildId: string, name: string, roles: string[]) => void,
+  onMember?: OnMember,
 ): Promise<ServerList | null>;
 export async function managedServers(
   session: { id: string },
@@ -481,7 +569,7 @@ export async function managedServers(
   session: Pick<LoginSession, "id" | "audience"> & { key?: string },
   env: Env,
   includeMembers = false,
-  onMember?: (guildId: string, name: string, roles: string[]) => void,
+  onMember?: OnMember,
 ): Promise<ServerList | null> {
   if (session.audience === "review") {
     const server = reviewServer(env, session);
@@ -495,8 +583,9 @@ export async function managedServers(
       session.key,
       scope,
     );
-    if (cached.servers) return cached.servers;
-    if (cached.limited) return null;
+    if (cached) return cached;
+    if (!(await lookupBudget(env, session.id).claimListing(session.id)))
+      return null;
   }
   const installed: { id: string; name: string; icon?: string | null }[] = [];
   let after = "";
@@ -513,13 +602,25 @@ export async function managedServers(
     after = next;
   }
   const result: ServerList = [];
-  for (let offset = 0; offset < installed.length; offset += 4) {
+  const budget = lookupBudget(env, session.id);
+  const skipped = new Set(
+    await budget.lookupAbsent(
+      session.id,
+      installed.map(({ id }) => id),
+    ),
+  );
+  const asked = installed.filter(({ id }) => !skipped.has(id));
+  const missing: string[] = [];
+  for (let offset = 0; offset < asked.length; offset += 4) {
     const checked = await Promise.all(
-      installed.slice(offset, offset + 4).map(async (guild) => {
+      asked.slice(offset, offset + 4).map(async (guild) => {
         const actor = await guildActor(session, guild.id, env);
-        if (!actor) return null;
+        if (!actor) {
+          missing.push(guild.id);
+          return null;
+        }
         // Only a live membership may identify a sweater. Never use a cached listing.
-        onMember?.(guild.id, actor.name, actor.roles);
+        onMember?.(guild.id, actor.name, actor.roles, actor);
         const server = {
           id: guild.id,
           name: guild.name,
@@ -542,6 +643,7 @@ export async function managedServers(
     );
     for (const server of checked) if (server) result.push(server);
   }
+  if (missing.length) await budget.rememberAbsent(session.id, missing);
   result.sort((a, b) => a.name.localeCompare(b.name));
   if (session.key)
     await signIns(env, session.key).rememberSessionServers(
@@ -587,6 +689,10 @@ export async function authenticate(
   env: Env,
   url?: URL,
   freshMembership = false,
+  // The refusal for a write without this site's Origin and the session's token; null for the
+  // one route that proves itself otherwise.
+  stale: (() => Response) | null = () =>
+    Response.json({ error: ACCESS_ERRORS.stale }, { status: 403 }),
 ) {
   const guildId = requestedGuild(request, url);
   if (url && !isSnowflake(guildId))
@@ -598,29 +704,51 @@ export async function authenticate(
   if (session instanceof Response) return session;
   if (session.audience === "link")
     return Response.json({ error: "Sign in with Discord." }, { status: 401 });
+  if (
+    stale &&
+    writes(request) &&
+    !(
+      validOrigin(request, env) &&
+      (await secretMatches(request.headers.get("X-CSRF-Token"), session.csrf))
+    )
+  )
+    return stale();
   try {
+    const fresh = freshMembership || writes(request);
+    // Demo sessions and servers never ask Discord, so they spend nothing.
+    const live = session.audience !== "review" && !isReviewGuild(guildId ?? "");
+    const read = (guild: string) =>
+      fresh || !live
+        ? guildActor(session, guild, env, true)
+        : signIns(env, session.key).readGuildActor(
+            session.id,
+            guild,
+            // A link-only session was refused above.
+            session.audience as "activity" | undefined,
+          );
     // A revoked membership must also disappear from this session's cached server list.
-    const actor =
-      isSnowflake(guildId) &&
-      (freshMembership ||
-      writes(request) ||
-      session.audience === "review" ||
-      isReviewGuild(guildId)
-        ? await guildActor(session, guildId, env, true)
-        : await signIns(env, session.key).readGuildActor(
+    const actor = !isSnowflake(guildId)
+      ? null
+      : live
+        ? await budgetedLookup(
+            env,
             session.id,
             guildId,
-            session.audience,
-          ));
-    if (actor) {
+            fresh ? WRITE_LOOKUP_UNITS : 1,
+            () => read(guildId),
+          )
+        : await read(guildId);
+    if (actor && isSnowflake(guildId)) {
       const { viaOperator, ...member } = actor;
       if (viaOperator) await auditOperatorAdmin(env, session.id, guildId);
       return { actor: member, csrf: session.csrf, guildId, session };
     }
     await forgetServers(session, env);
     return Response.json({ error: ACCESS_ERRORS.denied }, { status: 403 });
-  } catch {
-    return accessUnavailable("membership");
+  } catch (error) {
+    return error instanceof LookupsExceeded
+      ? tooManyRequests()
+      : accessUnavailable("membership");
   }
 }
 // A server-rendered access page offers Sign out only while the browser holds a live session.

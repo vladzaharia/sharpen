@@ -1,5 +1,5 @@
 import { activitySession } from "../accounts/session";
-import { authenticate } from "../auth";
+import { authenticate, requestedGuild } from "../auth";
 import type { Env } from "../env";
 import { InputError } from "../errors";
 import { hostMode, hostRole } from "../hosts";
@@ -32,7 +32,17 @@ export async function agendaRoute(
     Response.json({ error: "Calendar unavailable." }, { status: 403, headers });
   if (hostMode(url.hostname) !== "single" && hostRole(url.hostname) !== app)
     return denied();
-  const auth = await authenticate(request, env, url);
+  // A background refresh carries no CSRF token; what it sends instead is checked first.
+  if (
+    request.method === "POST" &&
+    (!isJsonRequest(request) ||
+      request.headers.get("X-Sharpen-Refresh") !== "1" ||
+      request.headers.get("X-Sharpen-Guild") !== requestedGuild(request, url) ||
+      (request.headers.has("Origin") &&
+        request.headers.get("Origin") !== url.origin))
+  )
+    return denied();
+  const auth = await authenticate(request, env, url, false, null);
   if (auth instanceof Response) return auth;
   if (auth.session.audience && auth.session.audience !== "review")
     return denied();
@@ -41,14 +51,6 @@ export async function agendaRoute(
   // are changed. Keep the user's timing choices out of URLs and access logs.
   let settings: Preferences | undefined;
   if (request.method === "POST") {
-    if (
-      !isJsonRequest(request) ||
-      request.headers.get("X-Sharpen-Refresh") !== "1" ||
-      request.headers.get("X-Sharpen-Guild") !== guildId ||
-      (request.headers.has("Origin") &&
-        request.headers.get("Origin") !== url.origin)
-    )
-      return denied();
     try {
       const body = await jsonObject(request, 16384);
       if (body.scope !== deviceScope(guildId, actor.id)) return denied();
