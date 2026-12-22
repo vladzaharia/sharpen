@@ -41,7 +41,7 @@ export async function run(h, size) {
       };
     });
     await t.page.goto(url());
-    await t.page.getByText("Bye week", { exact: true }).waitFor();
+    await t.page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     await t.page.getByRole("button", { name: "Add game" }).click();
     const dialog = t.page.getByRole("dialog", { name: "Add game" });
     await dialog.getByLabel("Team name").waitFor();
@@ -373,6 +373,46 @@ async function today(h, size) {
       ["game-nudge", "g1", "p4"],
     );
     await t.page.getByText(/^1 nudge held until \d{1,2}:\d{2}/).waitFor();
+    await t.context.close();
+  }
+
+  // A pick who answers while the button is in view: it keeps his name and sends nothing.
+  {
+    let server;
+    const t = await open(size, (s) => {
+      server = s;
+    });
+    await t.page.goto(url());
+    await t.page.getByRole("button", { name: "Alex, 88" }).click();
+    const nudge = t.page.getByRole("button", {
+      name: "Nudge Alex",
+      exact: true,
+    });
+    await nudge.waitFor();
+    const [first] = server.games;
+    first.nudgeable = (first.nudgeable ?? ["p1", "p2", "p4"]).filter(
+      (id) => id !== "p4",
+    );
+    // Coming back to the page reads Home again.
+    await t.page.evaluate(() =>
+      window.dispatchEvent(new Event("visibilitychange")),
+    );
+    await t.page
+      .getByRole("button", { name: "Alex, 88" })
+      .waitFor({ state: "detached" });
+    assert.equal(await nudge.isDisabled(), true);
+    assert.equal(
+      await t.page.getByRole("button", { name: /^Nudge all/ }).count(),
+      0,
+    );
+    await nudge.click({ force: true });
+    // The player leaves the board in motion; the picture is of the rest.
+    await t.page.waitForTimeout(1500);
+    await shot(t, "nudge-gone");
+    assert.equal(
+      t.writes.filter(({ action }) => action === "game-nudge").length,
+      0,
+    );
     await t.context.close();
   }
 

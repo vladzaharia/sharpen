@@ -88,7 +88,7 @@ export function RallyGate({
             }}
           >
             <div className="rally-day__word" data-busy={busy || undefined}>
-              <Poster cap={0.14} lines={[word]} />
+              <Poster as="h2" cap={0.14} lines={[word]} />
             </div>
             {facts && <Facts items={facts} />}
             {say && <p className="rally-day__say">{say}</p>}
@@ -155,7 +155,7 @@ export function ByeWeek() {
   return (
     <>
       <RallyGate
-        word="Bye week"
+        word="No upcoming games"
         shape="resurfacer"
         facts={[
           { icon: Users, text: plural(home.players, "player") },

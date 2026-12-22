@@ -142,6 +142,8 @@ export async function run(h, size) {
   try {
     plan.roll.active = false;
     await page.goto(h.url(""));
+    // Below the desktop width the pane of today is behind Details.
+    if (size[1] < 1100) await button(page, "Details").first().click();
     await follow.waitFor();
     assert.equal(
       await follow.evaluate((button) => {
@@ -394,9 +396,7 @@ export async function run(h, size) {
         }),
       );
       await page.goto(h.url(""));
-      await page
-        .getByText("Captains and Alternates only", { exact: true })
-        .waitFor();
+      await page.getByRole("heading", { name: "Captains only" }).waitFor();
       const expired = await openAccount(page);
       await button(expired, "Sign out").waitFor();
       assert.equal(
@@ -468,7 +468,7 @@ export async function run(h, size) {
       game.startsAt = now + 15 * 60;
       oldPlan.start = game.startsAt * 1000;
       await legacy.page.goto(h.url(""));
-      await legacy.page.locator(".gd-roll-tools").waitFor();
+      if (size[1] < 1100) await button(legacy.page, "Details").first().click();
       await button(legacy.page, "Follow roll call").waitFor();
       assert.equal(await button(legacy.page, "Follow trip").count(), 0);
     } finally {
