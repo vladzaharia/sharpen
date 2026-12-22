@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
 import { type Playhead, useFilm } from "../film";
-import type { Moment } from "./moments";
+import type { Window } from "./timeline";
 import type { Desk } from "./use-desk";
 
 /** One moment's stretch of the open film, as the film parts read it. */
-export function usePlayhead(desk: Desk, moment: Moment): Playhead {
+export function usePlayhead(desk: Desk, { start, end }: Window): Playhead {
   const { state } = desk;
   const now = useRef(desk);
-  const film = useFilm({ id: desk.id, start: moment.start, end: moment.end });
+  const film = useFilm({ id: desk.id, start, end });
   useLayoutEffect(() => {
     now.current = desk;
   });

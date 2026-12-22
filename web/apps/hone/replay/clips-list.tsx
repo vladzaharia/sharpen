@@ -1,7 +1,8 @@
 import { FilmStill } from "../film";
-import { clipStill, highlightStill, useStills } from "../film/stills";
+import { useStills } from "../film/stills";
 import { atEvent, jumpId } from "./game-log";
 import { eventSign } from "./signs";
+import { stillName } from "./still-name";
 import { type Jump, replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 
@@ -35,7 +36,7 @@ export function ClipsList({
               <Still
                 film={{ id }}
                 at={atEvent(entry)}
-                name={picture(entry, id, highlights)}
+                name={stillName(entry, id, highlights)}
                 sign={eventSign(entry)}
               />
               <span className="hone-room__row-words">
@@ -49,21 +50,6 @@ export function ClipsList({
       </ol>
     </section>
   );
-}
-
-export function picture(
-  entry: Jump,
-  id: string,
-  highlights: Desk["highlights"],
-) {
-  if (entry.moment) {
-    const { clip, stills } = entry.moment;
-    return clip ? clipStill({ id: clip, stills }).picture : undefined;
-  }
-  const at = entry.highlight ? highlights?.indexOf(entry.highlight) : -1;
-  return at !== undefined && at >= 0
-    ? highlightStill(id, at).picture
-    : undefined;
 }
 
 export function Still({

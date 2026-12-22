@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { atEvent } from "./game-log";
-import { type Jump, replayClock, type Window } from "./timeline";
+import { useStills } from "../film/stills";
+import { atEvent, type Log, shiftWindow } from "./game-log";
+import { stillName } from "./still-name";
+import { replayClock, type Window } from "./timeline";
+import type { Desk } from "./use-desk";
 import { useDrag } from "./use-drag";
 import { stripWindow } from "./way";
 
@@ -50,7 +53,10 @@ export function Frame({ picture }: { picture: HTMLCanvasElement }) {
 export function FilmStrip({
   range,
   now,
-  entries,
+  id,
+  log: { entries, shifts },
+  highlights,
+  more,
   passed,
   seek,
   hold,
@@ -58,7 +64,12 @@ export function FilmStrip({
 }: {
   range: Window;
   now: number;
-  entries: readonly Jump[];
+  /** The recording, and what is known to have happened in it. */
+  id: string;
+  log: Pick<Log, "entries" | "shifts">;
+  highlights: Desk["highlights"];
+  /** Pictures that are read anyway, by their second. */
+  more?: Partial<Record<number, string>>;
   passed: Passed;
   seek(seconds: number): void;
   /** The film rests while somebody pulls. The answer lets it go on. */
@@ -95,8 +106,22 @@ export function FilmStrip({
     { length: Math.ceil(end / slot) - Math.floor(start / slot) },
     (_, i) => Math.floor(start / slot) + i,
   );
+  // Where the film has not passed yet stand the pictures that there are of
+  // what happened. Only those in sight are asked for.
+  const names: Partial<Record<number, string>> = {};
+  for (const entry of entries) {
+    const key = Math.floor(atEvent(entry) / slot);
+    if (key < (slots[0] ?? 0) || key > (slots.at(-1) ?? 0)) continue;
+    names[key] ??= stillName(entry, id, highlights);
+  }
+  for (const [seconds, name] of Object.entries(more ?? {}))
+    names[Math.floor(Number(seconds) / slot)] ??= name;
+  for (const key of slots) if (passed.pictures.has(key)) delete names[key];
+  const { near, pictures } = useStills(names);
+  const skated = shifts.flatMap((shift) => shiftWindow(shift, end) ?? []);
   return (
     <div
+      ref={near}
       className="hone-keys__tape"
       style={{ "--now": at } as React.CSSProperties}
       data-off={disabled || undefined}
@@ -108,15 +133,28 @@ export function FilmStrip({
       >
         {slots.map((key) => {
           const picture = passed.pictures.get(key);
+          const still = pictures[key];
+          const middle = (key + 0.5) * slot;
           return (
             <span
               key={key}
+              data-line={
+                picture || still ? undefined : ["blue", "red", "blue"][key % 3]
+              }
+              data-skated={
+                skated.some((s) => s.start <= middle && middle < s.end) ||
+                undefined
+              }
               style={{
                 left: `${part(key * slot) * 100}%`,
                 width: `${(slot / span) * 100}%`,
               }}
             >
-              {picture && <Frame picture={picture} />}
+              {picture ? (
+                <Frame picture={picture} />
+              ) : (
+                still && <img src={still} alt="" />
+              )}
             </span>
           );
         })}

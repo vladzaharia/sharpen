@@ -7,7 +7,7 @@ import {
   printLabel,
   printNumber,
 } from "../../../../src/team/coaching/replay-print";
-import { picture, Still } from "./clips-list";
+import { Still } from "./clips-list";
 import {
   type Kind,
   kinds,
@@ -27,6 +27,7 @@ import {
 import { Span } from "./ice-map";
 import { Estimates, ShiftBar, type ShiftDesk } from "./shift-bar";
 import { eventSign } from "./signs";
+import { stillName } from "./still-name";
 import { type Jump, replayClock } from "./timeline";
 import type { Desk } from "./use-desk";
 import { useWide } from "./use-wide";
@@ -269,7 +270,7 @@ function EventRow({
         </Span>
       </li>
     );
-  const still = picture(entry, id, highlights);
+  const still = stillName(entry, id, highlights);
   const sign = eventSign(entry);
   const big = !!still && ["goal", "save"].includes(entry.highlight?.kind ?? "");
   return (

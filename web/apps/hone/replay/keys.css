@@ -20,9 +20,32 @@
     position: absolute;
     inset-block: 0;
     overflow: clip;
-    box-shadow: inset -1px 0 0 var(--film);
   }
-  .hone-keys__tape-film canvas {
+  .hone-keys__tape-film > span:not([data-line]) {
+    border-inline-end: 1px solid var(--film);
+  }
+  /* Film without a picture is bare ice, brighter where somebody skated. */
+  .hone-keys__tape-film > [data-line] {
+    --bare: color-mix(in srgb, var(--film-ink) 14%, var(--film-empty));
+    background: var(--bare);
+  }
+  .hone-keys__tape-film > [data-line][data-skated] {
+    --bare: color-mix(in srgb, var(--film-ink) 32%, var(--film-empty));
+  }
+  .hone-keys__tape-film > [data-line]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(50% - 1.5px);
+    border-inline-start: 3px solid var(--line-paint);
+  }
+  .hone-keys__tape-film > [data-line="blue"] {
+    --line-paint: var(--film-blue);
+  }
+  .hone-keys__tape-film > [data-line="red"] {
+    --line-paint: var(--film-red);
+  }
+  .hone-keys__tape-film :is(canvas, img) {
     display: block;
     width: 100%;
     height: 100%;
