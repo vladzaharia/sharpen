@@ -906,6 +906,23 @@ export class Workshop extends DurableObject<Env> {
   }
 
   async claimLabel(code: string, guildId: string, labelId: string) {
+    return this.claim(code, guildId, labelId);
+  }
+  /** Claims a batch in one call. A code already held is replaced, and the codes stored are returned in order. */
+  async claimLabels(
+    guildId: string,
+    labels: readonly { code: string; labelId: string }[],
+  ) {
+    return this.ctx.storage.transactionSync(() =>
+      labels.map(({ code, labelId }) => {
+        let claimed = this.claim(code, guildId, labelId);
+        while (!claimed)
+          claimed = this.claim(newLabelCode(), guildId, labelId);
+        return claimed;
+      }),
+    );
+  }
+  private claim(code: string, guildId: string, labelId: string) {
     if (!validCode(code) || !isSnowflake(guildId))
       throw new InputError("This label is not recognised.");
     const key = `${guildId}:${labelId}`;
@@ -938,23 +955,24 @@ export class Workshop extends DurableObject<Env> {
     );
   }
   private async publishLabels(labels: SkateLabel[], guildId: string) {
-    const registry = this.env.WORKSHOPS.getByName("label-directory");
-    for (const label of labels) {
-      let proposed = label.code;
-      let code = await registry.claimLabel(proposed, guildId, label.id);
-      while (!code) {
-        proposed = newLabelCode();
-        code = await registry.claimLabel(proposed, guildId, label.id);
-      }
-      if (code !== label.code)
-        this.ctx.storage.transactionSync(() => {
-          this.ctx.storage.sql.exec(
-            "UPDATE skate_labels SET code=? WHERE id=?",
-            code,
-            label.id,
-          );
-        });
-    }
+    const unclaimed = labels.filter((label) => !label.published_at);
+    if (!unclaimed.length) return;
+    const codes = await this.env.WORKSHOPS.getByName(
+      "label-directory",
+    ).claimLabels(
+      guildId,
+      unclaimed.map((label) => ({ code: label.code, labelId: label.id })),
+    );
+    this.ctx.storage.transactionSync(() => {
+      unclaimed.forEach((label, index) => {
+        this.ctx.storage.sql.exec(
+          "UPDATE skate_labels SET code=?, published_at=? WHERE id=?",
+          codes[index],
+          Date.now(),
+          label.id,
+        );
+      });
+    });
   }
 
   async labelInventory(
