@@ -12,6 +12,7 @@ import {
   indexedDbStore,
   keptWithout,
   type Op,
+  ownsQueue,
   type QueueStore,
 } from "./queue-store";
 
@@ -21,6 +22,12 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
+
+/** A server answer named who is signed in: nobody else's queued work stays on the device. */
+export const purgeQueues = (
+  guild: string,
+  viewer: { discordId: string; personId: string | null },
+) => defaultStore.purge((name) => ownsQueue(name, guild, viewer), Date.now());
 
 /** Removes what waits for a server the person lost, or for one team of it. A change that names no team goes with any. */
 export const dropQueues = (guild: string, team?: string) =>

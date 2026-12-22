@@ -13,6 +13,7 @@ import {
   MAX_AGE,
   memoryStore,
   type Op,
+  ownsQueue,
   type QueueStore,
 } from "../web/apps/queue-store";
 
@@ -499,6 +500,20 @@ describe("offline queue controller", () => {
     expect(t.signals[1]?.aborted).toBe(false);
     expect(await t.store.list("q")).toEqual([]);
   });
+});
+
+it.each([
+  ["sharpen-queue:gameday:one:me", true],
+  ["sharpen-queue:gameday:one:me:review", true],
+  ["sharpen-queue:gameday:two:me", true],
+  ["sharpen-queue:gameday:one:them", false],
+  ["sharpen-queue:gameday-subs:one:p1", true],
+  ["sharpen-queue:gameday-subs:one:p2", false],
+  ["sharpen-queue:gameday-subs:one:discord:them", false],
+])("tells whose queue %s is", (name, mine) => {
+  expect(ownsQueue(name, "one", { discordId: "me", personId: "p1" })).toBe(
+    mine,
+  );
 });
 
 it("removes what waits for one server, or for one team of it, and leaves the rest", async () => {

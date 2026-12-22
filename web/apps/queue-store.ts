@@ -41,6 +41,25 @@ export type PurgeableStore = QueueStore & {
 };
 type Owns = (name: string, op: Pick<Op, "payload" | "team">) => boolean;
 
+/**
+ * A queue is `sharpen-queue:{app}:{server}:{who}[:more]`, where `who` is a Discord id;
+ * sub queues made earlier name a person of their server instead, or nobody.
+ */
+export function ownsQueue(
+  name: string,
+  guild: string,
+  viewer: { discordId: string; personId: string | null },
+) {
+  const [, app, server, ...rest] = name.split(":");
+  const [who, id] = rest;
+  if (who === "discord") return id === viewer.discordId;
+  if (app === "gameday-subs") {
+    const person = rest.join(":");
+    return !person || server !== guild || person === viewer.personId;
+  }
+  return who === viewer.discordId;
+}
+
 /** Which changes stay when a server, or one team of it, is lost. */
 export const keptWithout =
   (guild: string, team?: string): Owns =>
