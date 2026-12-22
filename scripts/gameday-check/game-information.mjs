@@ -250,8 +250,14 @@ export async function run(h, size) {
     assert.deepEqual(t.errors, []);
     await t.context.close();
   }
-  // A phone's next game is a place of the bar, so only a wide screen has a way back on it.
-  if (size[0] !== "tablet") return;
+  if (size[0] === "desktop") return;
+  // This game is the bar's Lineup: opened from outside, a phone's header has no Back on it, and
+  // "Change game" leads to the same return address.
+  const leave = async (p) => {
+    if (size[0] !== "phone") return backControl(p).click();
+    await p.getByRole("button", { name: "Options" }).click();
+    await p.getByRole("link", { name: "Change game" }).click();
+  };
   {
     const t = await open(size, (s) => {
       s.games = [lineupGame({ roster: null, information })];
@@ -267,7 +273,7 @@ export async function run(h, size) {
       `${url("/g1")}&tab=game&team=t2&day=2030-02-29&view=["month"]&origin=schedule&return=https://example.invalid`,
     );
     await shown(p).waitFor();
-    await backControl(p).click();
+    await leave(p);
     await p.locator(".calendar-link").waitFor();
     await p.waitForURL((url) => url.searchParams.has("mode"));
     assert.deepEqual(params(p), {
@@ -281,7 +287,8 @@ export async function run(h, size) {
       `${url("/g1")}&tab=game&team=t2&origin=https://example.invalid&day=2030-01-01&view=month`,
     );
     await shown(p).waitFor();
-    await p.getByRole("link", { name: "Back", exact: true }).click();
+    if (size[0] === "phone") await leave(p);
+    else await p.getByRole("link", { name: "Back", exact: true }).click();
     await details(p).waitFor();
     assert.deepEqual(params(p), { guild: guildId, team: "t1" });
     assert.deepEqual(t.errors, []);
