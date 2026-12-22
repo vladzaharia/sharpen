@@ -375,6 +375,26 @@ async function checkGuideRails(page, scripts) {
   }
 }
 
+// Keys sent back to back, faster than the frame Base UI's guards wait for.
+async function checkHeldFocus(page) {
+  const opener = button(page, "Edit note");
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input:focus").waitFor();
+  for (const key of [tab, `Shift+${tab}`])
+    for (let press = 0; press < 8; press++) {
+      await page.keyboard.press(key);
+      assert(
+        await dialog.evaluate((node) => node.contains(document.activeElement)),
+        `${key} ${press} left the sheet`,
+      );
+    }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await opener.and(page.locator(":focus")).waitFor();
+}
+
 async function checkFields(page) {
   const invalid = await page
     .locator("#ui-examples label")
@@ -725,6 +745,7 @@ try {
         });
         await checkSourceLinks(page, scripts);
       }
+      if (scripts && key === "overlays") await checkHeldFocus(page);
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);
     }
     if (

@@ -50,6 +50,17 @@ export function sweaterStyle(pair?: JerseyPair) {
   };
 }
 
+/** The words of a nameplate: the last name, or the initials of a very long one. */
+export function plateName(name: string) {
+  const words = name.trim().toUpperCase().split(/\s+/);
+  const last = words.at(-1) ?? "";
+  // Keep very long names legible on the plate. The full name is always beside the action.
+  const initials = words.length > 1 ? [words[0], last] : [last];
+  return Array.from(last).length > 14
+    ? initials.map((word) => Array.from(word ?? "")[0]).join("")
+    : last;
+}
+
 /** Only a registered number turns the sweater around. Server colours are a
  * stable visual cue across Home and Account, independent of membership order. */
 export function sweaterFor({ app, guild, identity, jersey }: SweaterProps) {
@@ -73,14 +84,7 @@ export function sweaterFor({ app, guild, identity, jersey }: SweaterProps) {
 
   const colours = ["light", "dark", "alternate"] as const;
   const kit = guild ? colours[Number(guild.slice(-6)) % 3] : undefined;
-  const words = identity.name.trim().toUpperCase().split(/\s+/);
-  const last = words.at(-1) ?? "";
-  // Keep very long names legible on the plate. The full name is always beside the action.
-  const initials = words.length > 1 ? [words[0], last] : [last];
-  const label =
-    Array.from(last).length > 14
-      ? initials.map((word) => Array.from(word ?? "")[0]).join("")
-      : last;
+  const label = plateName(identity.name);
   const count = Array.from(label).length;
   const digits = Array.from(number, (digit, index) => ({
     x: number.length === 1 ? 179 : 127 + index * 104,

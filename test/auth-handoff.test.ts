@@ -5,8 +5,10 @@ import {
   SELF,
 } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
+import { cuts } from "../packages/ui/src/numerals";
 import {
   HANDOFF_PATH,
+  handoffApproval,
   loginSession,
   revokeSession,
   signIns,
@@ -136,9 +138,8 @@ describe("the browser sign-in handoff", () => {
     const html = await page.text();
     expect(html).toContain("Kim &#38; Lee");
     expect(html).toContain("#00");
-    expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(2);
-    expect(html).toContain("/app-icons/gameday/snow.svg");
-    expect(html).toContain("Continue to Rally");
+    expect(html.split(`"twill-num" d="${cuts[0]}"`)).toHaveLength(3);
+    expect(html).toContain("Opening Rally");
     const target = `https://rally.sharpen.here/?team=3&#38;guild=${guildId}`;
     expect(html).toContain(`content="0;url=${target}"`);
     expect(html).toContain(`href="${target}" rel="noreferrer"`);
@@ -172,7 +173,7 @@ describe("the browser sign-in handoff", () => {
     );
     expect(html).toContain('data-theme="pride"');
     expect(html).not.toContain("Different club");
-    expect(html.match(/sweater.svg#digit-0/g)).toHaveLength(1);
+    expect(html.split(`"twill-num" d="${cuts[0]}"`)).toHaveLength(2);
   });
 
   it("uses the existing /go decision without a second routing pass", async () => {
@@ -269,6 +270,28 @@ describe("the browser sign-in handoff", () => {
     }
   });
 
+  it("opens the asked page for a skater without a number who signed in through a form", async () => {
+    const asked = "/apps/player/profile";
+    const { session } = await callback(asked);
+    const read = await loginSession(
+      new Request(origin, { headers: { Cookie: session } }),
+      bindings,
+    );
+    if (!read) throw new Error("no session");
+    const approval = await handoffApproval(bindings, read, asked, true);
+    const page = await authPage(
+      HANDOFF_PATH,
+      `${session}; ${approval.split(";")[0]}`,
+    );
+    // A page, not a redirect: a posted form may not be redirected off its origin.
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain(
+      `href="https://stride.sharpen.here/apps/player/profile"`,
+    );
+    expect(html).not.toContain(", #");
+  });
+
   it("drops unapproved and expired visits, and a different session of the same account", async () => {
     const first = await callback("/games");
     const second = await callback("/dashboard");
@@ -326,6 +349,34 @@ describe("the browser sign-in handoff", () => {
       "https://frontoffice.sharpen.here/events/saturday",
     );
     expect(await response.text()).toBe("");
+  });
+
+  it("keeps the asked page after a form sign-in when the server cannot answer", async () => {
+    const asked = "/events/saturday";
+    const { session } = await callback(asked);
+    const read = await loginSession(
+      new Request(origin, { headers: { Cookie: session } }),
+      bindings,
+    );
+    if (!read) throw new Error("no session");
+    const approval = await handoffApproval(bindings, read, asked, true);
+    const response = await signInHandoff(
+      new Request(origin + HANDOFF_PATH, {
+        headers: { Cookie: `${session}; ${approval.split(";")[0]}` },
+      }),
+      {
+        ...bindings,
+        WORKSHOPS: {
+          getByName: () => {
+            throw new Error("Unavailable");
+          },
+        },
+      } as unknown as Env,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      `href="https://frontoffice.sharpen.here/events/saturday"`,
+    );
   });
 
   it("does not wait for a stalled session directory to open the original link", async () => {
