@@ -71,7 +71,7 @@ function guestBack(label: string) {
       PATCH,
       "translate(10 52)",
       " twill-guest",
-      `<g transform="translate(28 28)">${(mark ?? "").replace("<svg", '<svg width="90" height="90"')}</g>`,
+      `<g transform="translate(28 28)">${(mark ?? "").replace('width="20" height="20"', 'width="90" height="90"')}</g>`,
     )}`,
   );
 }
@@ -100,12 +100,7 @@ const CLOCK = `<span class="auth-clock">0:00</span>`;
 
 /** What a seam joins: a way to sign in by its own mark, or one of our signs. */
 export type Piece =
-  | "discord"
-  | "google"
-  | "apple"
-  | "mail"
-  | "auth"
-  | "user-round";
+  "discord" | "google" | "apple" | "mail" | "auth" | "user-round";
 const piece = (what: Piece) => {
   const mark = SIGN_IN_METHODS.find(({ id }) => id === what)?.button.mark;
   const drawing =

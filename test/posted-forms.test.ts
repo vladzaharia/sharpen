@@ -96,3 +96,31 @@ describe("signing out with a posted form", () => {
     expect(response.headers.get("Location")).toBe("/");
   });
 });
+
+describe("saving a theme on the way to an app", () => {
+  const url =
+    "https://auth.sharpen.here/signin?next=https%3A%2F%2Fstride.sharpen.here%2F";
+  const save = (headers: Record<string, string>) =>
+    SELF.fetch(url, {
+      method: "POST",
+      headers: {
+        Origin: "https://auth.sharpen.here",
+        "Sec-Fetch-Site": "same-origin",
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...headers,
+      },
+      body: "theme=pride",
+      redirect: "manual",
+    });
+
+  it("answers a posted form with a page that keeps the theme", async () => {
+    const response = await save({ "Sec-Fetch-Dest": "document" });
+    expectMoved(response);
+    expect(response.headers.get("Set-Cookie")).toContain("sharpen_theme=pride");
+  });
+  it("answers the script's post with a redirect", async () => {
+    const response = await save({ "Sec-Fetch-Dest": "empty" });
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(`${url}#theme-open`);
+  });
+});

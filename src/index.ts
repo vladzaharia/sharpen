@@ -22,7 +22,7 @@ import { activitySignIn } from "./accounts/activity";
 import { clearEndedSoon } from "./accounts/cleanup";
 import { emailStep } from "./accounts/email-routes";
 import { markSession, startsSession } from "./accounts/marker";
-import { afterPost } from "./accounts/moving";
+import { afterPost, leavesHost } from "./accounts/moving";
 import { bindNativeSession, nativeInProgress } from "./accounts/native";
 import { accountRequestRoute } from "./accounts/request-routes";
 import { accountsRoute } from "./accounts/routes";
@@ -58,6 +58,7 @@ import {
   tooManyRequests,
   validJsonWrite,
   validOrigin,
+  postedForm,
 } from "./auth";
 import { signInHandoff } from "./auth-handoff";
 import { readBody } from "./body-stream";
@@ -535,7 +536,7 @@ async function route(
     if (body.length > 64) return invalid();
     const theme = params.get("theme");
     if (params.size !== 1 || !isTheme(theme)) return invalid();
-    return new Response(null, {
+    const saved = new Response(null, {
       status: 303,
       headers: {
         Location: `${url.href}#theme-open`,
@@ -543,6 +544,11 @@ async function route(
         "Cache-Control": "no-store",
       },
     });
+    // With `next`, the page this leads back to can move on to the app. The
+    // script's own post needs the redirect to know that the theme was saved.
+    return postedForm(request) && url.searchParams.has("next")
+      ? leavesHost(saved)
+      : saved;
   }
   if (
     request.method === "GET" &&
@@ -794,8 +800,8 @@ async function route(
     });
   const configured = Boolean(
     env.DISCORD_APPLICATION_ID &&
-      env.DISCORD_PUBLIC_KEY &&
-      env.DISCORD_BOT_TOKEN,
+    env.DISCORD_PUBLIC_KEY &&
+    env.DISCORD_BOT_TOKEN,
   );
   if (url.pathname === "/health" && request.method === "GET") {
     if (configured)
