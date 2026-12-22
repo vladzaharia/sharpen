@@ -21,4 +21,6 @@ export {
   TextArea,
   TextField,
 } from "../input-fields.js";
+export { Reveal } from "../reveal.js";
+export { SwitchBlock, type SwitchMessage } from "../switch-block.js";
 export { Toggle } from "../toggles.js";

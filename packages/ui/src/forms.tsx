@@ -1,5 +1,5 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, CircleAlert } from "lucide-react";
 import {
   type ComponentProps,
   cloneElement,
@@ -8,6 +8,7 @@ import {
   type SyntheticEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -49,12 +50,15 @@ export function Field({
   className = "",
   error,
   suffix,
+  hint,
 }: {
   label: string | ReactElement;
   children: FieldChild;
   className?: string;
   error?: string | null;
   suffix?: ReactNode;
+  /** What helps to fill it in, or who sees it. */
+  hint?: ReactNode;
 }) {
   const generated = useId();
   const id = children.props.id || generated;
@@ -96,6 +100,25 @@ export function Field({
     if (next !== invalid) setInvalid(next);
     if (next !== null) return onFormReset(control.form, () => setInvalid(null));
   });
+  // A refusal that arrives while the person is on the field is said aloud.
+  // Elsewhere, taking them to the field says it.
+  const alert = useMemo(
+    () =>
+      !!error &&
+      typeof document !== "undefined" &&
+      !!field.current?.contains(document.activeElement),
+    [error],
+  );
+  // A refused save: focus goes to the first fault of the form that was sent.
+  useLayoutEffect(() => {
+    if (!error) return;
+    const control = field.current?.querySelector("label")?.control;
+    const form = (control as NativeField | null | undefined)?.form;
+    if (!control || !form?.hasAttribute("data-sent")) return;
+    if (form.querySelector('[aria-invalid="true"]') !== control) return;
+    form.removeAttribute("data-sent");
+    if (document.activeElement !== control) focusInvalidControl(control);
+  }, [error]);
   // The input can already have focus when its validation or server error
   // arrives. An update on a different field must leave focus alone.
   useLayoutEffect(() => {
@@ -107,6 +130,7 @@ export function Field({
     [
       children.props["aria-describedby"],
       suffix ? `${id}-suffix` : "",
+      hint ? `${id}-hint` : "",
       message ? `${id}-error` : "",
     ]
       .filter(Boolean)
@@ -135,8 +159,18 @@ export function Field({
       ) : (
         control
       )}
+      {hint && (
+        <p className="field-hint" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
       {message && (
-        <p className="field-error" id={`${id}-error`}>
+        <p
+          className="field-error"
+          id={`${id}-error`}
+          role={alert ? "alert" : undefined}
+        >
+          <CircleAlert size={15} aria-hidden />
           {message}
         </p>
       )}
@@ -151,27 +185,35 @@ export function Field({
 export function Form({
   onSubmit,
   noValidate = true,
+  onInput,
   ...props
 }: ComponentProps<"form">) {
   return (
     <form
       {...props}
       noValidate={noValidate}
+      onInput={(event) => {
+        // Edited again: a later fault is no longer the answer to this save.
+        event.currentTarget.removeAttribute("data-sent");
+        onInput?.(event);
+      }}
       onSubmit={(event) => {
         const form = event.currentTarget;
-        if (!form.checkValidity()) {
+        // What a closed Reveal holds is not asked for. `checkValidity` also
+        // tells each field to show what is wrong with it.
+        const faults = [...form.elements].filter(
+          (control) =>
+            !control.closest(".ui-reveal[hidden]") &&
+            !(control as NativeField).checkValidity(),
+        );
+        if (faults.length) {
           event.preventDefault();
-          for (const control of form.elements)
-            if (
-              control instanceof HTMLElement &&
-              control.matches(
-                "input:invalid, select:invalid, textarea:invalid",
-              ) &&
-              focusInvalidControl(control)
-            )
+          for (const control of faults)
+            if (control instanceof HTMLElement && focusInvalidControl(control))
               break;
           return;
         }
+        form.setAttribute("data-sent", "");
         onSubmit?.(event);
       }}
     />
