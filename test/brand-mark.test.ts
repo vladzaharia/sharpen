@@ -1,6 +1,5 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import source from "../assets/brand/four-reverse.svg?raw";
 import icon from "../assets/icon.svg?raw";
 import hone from "../assets/interface/hone.svg?raw";
 import slotCut from "../assets/interface/slot-cut.svg?raw";
@@ -13,7 +12,6 @@ import honeSwitch from "../public/app-icons/gameday/hone-mono.svg?raw";
 import favicon from "../public/app-icons/launcher/favicon.svg?raw";
 import ink from "../public/app-icons/launcher/ink.svg?raw";
 import snow from "../public/app-icons/launcher/snow.svg?raw";
-import four from "../public/brand/four-reverse.svg?raw";
 import { emblem } from "../src/accounts/art";
 import {
   APP_ACCENT,
@@ -39,14 +37,53 @@ import {
 } from "../src/web-routes";
 import bot from "../web/generated/bot.html?raw";
 import emojis from "../web/generated/emojis.html?raw";
+import gameSheet from "../web/generated/game-sheet.html?raw";
 import privacy from "../web/generated/privacy.html?raw";
+import rinkside from "../web/generated/rinkside.html?raw";
 import terms from "../web/generated/terms.html?raw";
 
 const GROUND = appGround("launcher");
 
 describe("brand mark", () => {
-  it("the served mark is the source mark", () => {
-    expect(four).toBe(source);
+  it("public pages draw the S with its blade in lime", async () => {
+    const [body, blade] = [...slotCut.matchAll(/ d="([^"]+)"/g)].map(
+      ([, d]) => d,
+    );
+    const site = await (await SELF.fetch("https://sharpen.example/")).text();
+    const lockup = (html: string, start: string) =>
+      html.slice(html.indexOf(start)).match(/<svg[\s\S]*?<\/svg>/)?.[0];
+    const header = lockup(site, 'class="h-logo"');
+    expect(header).toContain(`d="${body}" fill="currentColor"`);
+    expect(header).toContain(
+      `d="${blade}" fill="var(--mark-cut, var(--accent))"`,
+    );
+    expect(lockup(gameSheet, 'class="brandmark"')).toContain(
+      `d="${blade}" fill="${APP_ACCENT}"`,
+    );
+    expect(rinkside).toContain(`d="${blade}" fill="${APP_ACCENT}"`);
+    // The opening moves both parts, so the page may show one logo only.
+    expect(site.match(/class="h-logo"/g)).toHaveLength(1);
+    expect(site.match(/<path class="mark__blade"/g)).toHaveLength(2);
+  });
+  it("no public page or drawing still carries the four bars", async () => {
+    const site = await (await SELF.fetch("https://sharpen.example/")).text();
+    const served = import.meta.glob<string>("../public/**/*.svg", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    });
+    const drawings = {
+      ...served,
+      site,
+      bot,
+      emojis,
+      privacy,
+      terms,
+      rinkside,
+    };
+    // The third bar of the old mark, in none of the apps' own drawings.
+    for (const [name, text] of Object.entries({ ...drawings, gameSheet }))
+      expect(text.includes("M15 10.649A0.351"), name).toBe(false);
   });
   it("static pages use the shared theme and preload the current fonts", () => {
     for (const html of [bot, emojis, privacy, terms]) {

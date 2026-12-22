@@ -11,6 +11,7 @@ import { Crest, clubCrest } from "../../brand";
 import { ApiError, appsQuery, embedded } from "../../client";
 import type { Search } from "../../router";
 import { serverNowMs } from "../../server-clock";
+import { RallyAccount } from "../../shell/account/rally";
 import { useTourTeam } from "../../tour/context";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { AppFrame, PageTells, usePageFacts } from "../frame";
@@ -18,7 +19,6 @@ import { calendarLink } from "./calendar-search";
 import { useToday } from "./data";
 import type { Today } from "./ops";
 import { rallyBar, rallyPlaces, standingTeam } from "./places";
-import { RallyAccount } from "./team";
 import { RallyTells, type RallyTold } from "./tells";
 
 /** Everything of Rally stands in this one frame, which stays from page to page. */
@@ -158,6 +158,7 @@ export function RallyFrame() {
           today={roster}
           loading={loading || list.isLoading}
           refused={!!gameId && !team}
+          onRetry={list.isError ? () => void list.refetch() : undefined}
         />
       }
     >

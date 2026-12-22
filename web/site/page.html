@@ -43,14 +43,15 @@ svg{display:block}
 .add:hover{background:var(--clock-light);transform:translateY(-2px)}
 /* Puck on ice: a hard press, then it springs back */
 .add:active{background:var(--clock-deep);color:var(--ice);transform:translateY(1px) scale(.95);transition-duration:.06s}
-.lockup{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;border-radius:6px}
-.mk{width:32px;height:32px;color:var(--ice);flex:none}
-/* The mark's bars slide in like lineup slots, the green one last */
-.bar-1,.bar-3{--dx:15px}
-.bar-2,.bar-4{--dx:-15px}
-.bar-2{--b:1}.bar-3{--b:2}.bar-4{--b:4}
-.top .mk .bar{animation:bar .55s var(--glide) both;animation-delay:calc(var(--b,0) * 80ms + 80ms)}
-@keyframes bar{from{transform:translateX(var(--dx))}}
+.lockup{display:inline-flex;align-items:center;gap:10.5px;min-height:44px;text-decoration:none;border-radius:6px}
+.mk{width:45.5px;height:45.5px;color:var(--ice);flex:none}
+/* The S lands, then its blade slides in along the cut */
+@media (prefers-reduced-motion:no-preference){
+  .top .mark__body{animation:mark-lands .42s var(--glide) .08s both}
+  .top .mark__blade{animation:mark-cuts .46s var(--glide) .4s both}
+}
+@keyframes mark-lands{from{opacity:0;translate:0 -5px}}
+@keyframes mark-cuts{from{translate:-5px 5px}}
 .word{font:800 1.75rem/1 var(--display)}
 
 /* Header */
@@ -95,6 +96,7 @@ svg{display:block}
   .top .nav a{font-size:.875rem;padding:0 2px}
 }
 
+@media (max-width:430px){.top .lockup{gap:9px}.top .mk{width:39px;height:39px}.top .word{font-size:1.5rem}}
 @media (max-width:380px){.top .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.top .add{padding:0 12px}}
 
 /* Type */
@@ -656,8 +658,8 @@ main{overflow-x:clip}
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false"><defs>
-<symbol id="sharpen-mark" viewBox="0 0 15 15">{{mark}}</symbol>
-<symbol id="bot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#0F161C"/><use href="#sharpen-mark" x="16" y="16" width="32" height="32" color="#F2F5F4"/></symbol>
+<symbol id="sharpen-mark" viewBox="{{mark-box}}">{{mark}}</symbol>
+<symbol id="bot" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#101214"/><use href="#sharpen-mark" x="14" y="14" width="36" height="36" color="#f3f7f8"/></symbol>
 <symbol id="logo-ice" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#2D5F80"/><path d="M14 16l11 9h14l11-9v25c0 10-8 17-18 17s-18-7-18-17z" fill="#DCE7EE"/><circle cx="25" cy="36" r="7" fill="#0F161C"/><circle cx="39" cy="36" r="7" fill="#0F161C"/><circle cx="25" cy="36" r="2.6" fill="#F3B642"/><circle cx="39" cy="36" r="2.6" fill="#F3B642"/><path d="M29 45h6l-3 6z" fill="#F3B642"/></symbol>
 <symbol id="logo-barn" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#7A4E2D"/><path d="M32 22c-6-8-20-6-20 8 0 12 10 22 20 26 10-4 20-14 20-26 0-14-14-16-20-8z" fill="#F2E6D6"/><circle cx="24" cy="33" r="4.5" fill="#0F161C"/><circle cx="40" cy="33" r="4.5" fill="#0F161C"/><path d="M30 40h4l-2 6z" fill="#C88A4A"/></symbol>
 <symbol id="rink-end" viewBox="0 0 560 140"><circle cx="96" cy="112" r="62" fill="none" stroke="#D9E1DF" stroke-width="3"/><circle cx="464" cy="112" r="62" fill="none" stroke="#D9E1DF" stroke-width="3"/><path d="M0 30H560" stroke="#CFD8D6" stroke-width="4"/><path d="M262 30V19a8 8 0 0 1 8-8h20a8 8 0 0 1 8 8v11" fill="#E4EAE8" stroke="#C3CDCB" stroke-width="3"/><path d="M252 30a28 28 0 0 0 56 0z" fill="#E2E9E8" stroke="#CFD8D6" stroke-width="3"/></symbol>
@@ -689,8 +691,8 @@ main{overflow-x:clip}
 
 <header class="top">
   <div class="wrap">
-    <a class="lockup" href="#top"><svg class="mk" viewBox="0 0 15 15" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="15" height="15"/></svg><span class="word">Sharpen</span></a>
-    <script>if (document.documentElement.dataset.motion === "on") for (const mk of document.querySelectorAll(".top .mk")) mk.replaceChildren(...[...document.querySelectorAll("#sharpen-mark .bar")].map((bar) => bar.cloneNode()));</script>
+    <a class="lockup" href="#top"><svg class="mk" viewBox="{{mark-box}}" aria-hidden="true" focusable="false"><use href="#sharpen-mark" width="16" height="16"/></svg><span class="word">Sharpen</span></a>
+    <script>if (document.documentElement.dataset.motion === "on") for (const mk of document.querySelectorAll(".top .mk")) mk.replaceChildren(...[...document.querySelectorAll("#sharpen-mark path")].map((part) => part.cloneNode()));</script>
     <nav class="nav" aria-label="Main navigation">
       <a class="edge-link" href="#mobile-apps">The apps</a>
       <a class="edge-link" href="#team-week">Team week</a>

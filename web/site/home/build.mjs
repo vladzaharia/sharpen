@@ -11,11 +11,15 @@ import { appGround } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { assets, digest, writeAsset } from "../ice/assets.mjs";
 import { browserModule, renderModule, root } from "../ice/compile.mjs";
+import { markSvg } from "../mark.mjs";
 import * as parts from "./parts.mjs";
 
 const folder = import.meta.dirname;
 const file = (name) => readFileSync(join(folder, name), "utf8").trim();
-const art = (name) => file(join("art", `${name}.svg`));
+const art = (name) =>
+  name === "mark-sharpen"
+    ? markSvg("var(--mark-cut, var(--accent))")
+    : file(join("art", `${name}.svg`));
 const inside = (svg) =>
   svg
     .replace(/^[\s\S]*?<svg[^>]*>/, "")
@@ -105,6 +109,8 @@ function expand(html, sprite, emojis) {
       return parts.crest(a.team);
     },
     mark(a) {
+      // A drawing that moves stands in the page: a copy of one cannot be styled.
+      if ("opening" in a) return art(`mark-${a.name}`);
       drawn("mark", a.name);
       return `<svg class="mark" viewBox="${box(art(`mark-${a.name}`))}" aria-hidden="true" focusable="false"><use href="#mark-${a.name}"/></svg>`;
     },

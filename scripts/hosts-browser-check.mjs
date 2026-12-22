@@ -11,6 +11,7 @@ import {
   originOf,
   publicUrl,
 } from "../src/hosts.ts";
+import { openAccount } from "./account-controls.mjs";
 import { identityPreview } from "./identity-preview.mjs";
 import { applyLocal, localSession } from "./local-accounts.mjs";
 import {
@@ -374,7 +375,8 @@ try {
     route.fulfill({ json: { apps: [] } }),
   );
   await page.goto(at("home", "/?from=app"));
-  await page.getByRole("link", { name: "Account", exact: true }).click();
+  const mine = await openAccount(page);
+  await mine.getByRole("link", { name: "Account", exact: true }).click();
   await page.waitForURL((url) => url.hostname === "auth.sharpen.localhost");
   // The look picked in an app holds on the account page.
   assert.equal(await page.locator("html").getAttribute("data-theme"), "pride");
