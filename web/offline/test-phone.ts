@@ -27,6 +27,8 @@ export function testPhone() {
     returned: () => tabs.forEach((run) => void run()),
     /** What was removed beside the answers, in order. */
     removed: [] as string[],
+    /** One entry for each time the phone app was told somebody is confirmed: what had been removed by then. */
+    told: [] as string[],
     /** What clearing the queue waits for. */
     emptied: Promise.resolve(),
     /** Runs before an answer is written; it may take its time. */
@@ -136,6 +138,7 @@ export function testPhone() {
             await phone.onDevice();
           },
           again: async (kept) => void (await phone.owed?.(kept)),
+          confirmed: () => void phone.told.push(phone.removed.join()),
         },
         outdated: () => phone.outdated,
         judge: verdictOn,
