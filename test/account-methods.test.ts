@@ -25,7 +25,6 @@ import type { Env } from "../src/env";
 import { publicUrl } from "../src/hosts";
 import { fakeMail } from "./fakes/mail";
 import { expectNoSecrets } from "./logs";
-import { expectMoved } from "./moved";
 import { signedIn, type TestSession } from "./session";
 
 const testEnv = env as Env;
@@ -175,7 +174,11 @@ describe("adding an email", () => {
     const miss = await verify(a, first.request, "00000000");
     expect(await miss.json()).toEqual({ error: CODE_WRONG });
     // A, with the code, adds it.
-    const ok = await verify(a, first.request, first.code);
+    const ok = await verify(
+      a,
+      first.request,
+      `${first.code.slice(0, 4)} ${first.code.slice(4)}`,
+    );
     expect(await ok.json()).toEqual({ added: true });
     expect(await emailOf(a.accountId)).toEqual({
       email: ADDRESS,
@@ -215,6 +218,14 @@ describe("adding an email", () => {
     expect(html).toContain(addContinue(ADDRESS));
     expect(html).toContain('name="token"');
     expect(html).toContain(`value="${a.csrf}"`);
+    // The theme picker saves at sign-in: this address takes no theme.
+    expect(html).toContain(
+      `<form class="me-form" method="post" action="${publicUrl("/signin", authOrigin)}">`,
+    );
+    const themed = await formPost(publicUrl("/signin", authOrigin), a, {
+      theme: "team",
+    });
+    expect(themed.status).toBe(303);
     // Opening it spends nothing.
     const token = new URL(link).searchParams.get("token") ?? "";
     // A form without the session's token, from another session, or from a foreign origin changes nothing.
@@ -244,13 +255,23 @@ describe("adding an email", () => {
       ).status,
     ).toBe(403);
     expect((await emailOf(a.accountId)).email).toMatch(/placeholder\.invalid$/);
+    // Signed out before pressing Add: a whole page with a way to sign in.
+    const out = await formPost(`${authOrigin}/auth/email/add`, null, {
+      token,
+      csrf: a.csrf,
+    });
+    expect(out.status).toBe(403);
+    expect(out.headers.get("Content-Type")).toContain("text/html");
+    expect(await out.text()).toContain(`href="${publicUrl("/", authOrigin)}"`);
     const done = await formPost(`${authOrigin}/auth/email/add`, a, {
       token,
       csrf: a.csrf,
     });
-    expect(expectMoved(done)).toBe(
-      publicUrl("/apps/player/profile", authOrigin),
-    );
+    expect(done.status).toBe(303);
+    // The account page, on the same host, lists the address.
+    const added = done.headers.get("Location") ?? "";
+    expect(added).toBe(publicUrl("/signin", authOrigin));
+    expect(new URL(added).origin).toBe(authOrigin);
     expect((await emailOf(a.accountId)).email).toBe(ADDRESS);
     // Spent: the page and a second post say it expired; the request's code is spent too.
     expect(await (await linkPage(link, a)).text()).toContain(LINK_EXPIRED);
