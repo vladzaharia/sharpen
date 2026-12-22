@@ -1,0 +1,689 @@
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import {
+  Link,
+  useNavigate,
+  useRouter,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  BookOpen,
+  ChevronDown,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  Share2,
+  Smartphone,
+  UserRound,
+} from "lucide-react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Button, buttonClass } from "../../../packages/ui/src/buttons";
+import { move, unseen } from "../../../packages/ui/src/motion";
+import { Clock } from "../../../packages/ui/src/segment";
+import { ACCESS_ERRORS, MY_APPS, MY_PROFILE } from "../../../src/copy";
+import { PINNED_HOME } from "../../../src/core/app-head";
+import {
+  APP_DEFAULT_ACCENTS,
+  APP_NAMES,
+  interfaceMarkPath,
+} from "../../../src/core/app-names";
+import { directAppPath, pickServer } from "../../../src/core/app-selection";
+import { hostMode, publicUrl } from "../../../src/hosts";
+import { isSnowflake } from "../../../src/protocol";
+import {
+  ApiError,
+  appHref,
+  embedded,
+  rememberedServer,
+  rememberServer,
+} from "../../client";
+import { accountHref } from "../../hosts";
+import { offlineOf } from "../../offline/attached";
+import { useSignal } from "../../offline/signal";
+import { ownProfilePath } from "../../own-profile";
+import { playerPaths } from "../../routes";
+import { HomeAccount } from "../../shell/account/home";
+import { needsSignal } from "../../shell/account/phone";
+import { homeProfile } from "../../shell/account/words";
+import { ServerChoice } from "../../shell/apps";
+import { Door } from "../../shell/door";
+import door from "../../shell/door.css?url";
+import { leave } from "../../shell/history";
+import { useArrival } from "../../shell/place";
+import place from "../../shell/place.css?url";
+import signalStyle from "../../shell/signal.css?url";
+import { Styles } from "../../shell/styles";
+import { useProductTheme } from "../../theme";
+import { focusAfterDialog } from "../../ui";
+import {
+  ExternalLink,
+  scopedSearch,
+  signInUrl,
+  useMembershipRefresh,
+} from "../../workspace";
+import { type Club, useAppDirectory } from "../directory";
+import { SHARE_LINK, useHandoff, useSharePage } from "../page-actions";
+import { APP_PRELOAD } from "../registry";
+import { ThemeButton } from "../theme-picker";
+import apps from "./apps.css?url";
+import { factOf } from "./facts";
+import { backKit } from "./kit";
+import { Back, Cloth } from "./sweater";
+
+type State = "loading" | "apps" | "none" | "unavailable" | "error" | "wait";
+
+const MINUTE = 60_000;
+/** The share of the screen's height a big word may take. */
+const POSTERS: Partial<
+  Record<State, { lines: [string, string]; cap: number }>
+> = {
+  none: { lines: ["No apps for", "this account"], cap: 0.24 },
+  unavailable: { lines: ["Server", "unavailable"], cap: 0.27 },
+  error: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
+  wait: { lines: ["Your apps", "didn’t load"], cap: 0.27 },
+};
+
+export function MyApps() {
+  const search = useSearch({ strict: false });
+  const router = useRouter();
+  const navigate = useNavigate();
+  const { list, allowed, clubs, error } = useAppDirectory();
+  const requested = embedded ? undefined : search.guild;
+  const target =
+    list && search.from !== "app"
+      ? directAppPath(allowed, rememberedServer(), requested, embedded)
+      : undefined;
+  useEffect(() => {
+    if (!target) return;
+    // Hosts are split: the only app opens on its own host, not as a route of this one.
+    if (!embedded && hostMode(location.hostname) !== "single")
+      leave(publicUrl(target, location.origin), "replace");
+    else router.history.replace(target);
+  }, [router, target]);
+  const status = error instanceof ApiError ? error.status : undefined;
+  const signedOut = !embedded && status === 401;
+  useEffect(() => {
+    if (!signedOut) return;
+    const path = location.pathname === PINNED_HOME ? PINNED_HOME : "/apps";
+    leave(signInUrl(path + location.search), "replace");
+  }, [signedOut]);
+
+  const selected = pickServer(clubs, rememberedServer(), requested);
+  const guild = selected?.guildId;
+  const refresh = useMembershipRefresh("apps", !!list && !guild);
+  const identity = selected?.identity;
+  const signal = useSignal();
+  const strip = useKeptStrip(signal);
+  const theme = useProductTheme("launcher", identity?.jersey ?? null);
+  const kit = backKit(theme.choice, identity?.jersey);
+  const state: State =
+    target || signedOut || (!list && !error)
+      ? "loading"
+      : error
+        ? status === 429
+          ? "wait"
+          : "error"
+        : selected
+          ? "apps"
+          : requested
+            ? "unavailable"
+            : "none";
+
+  // Sharpen's own words about what went wrong, never a network page's.
+  const said =
+    state === "error" && error instanceof ApiError && !error.foreign
+      ? error.message
+      : undefined;
+
+  // What did not load for want of a signal loads when there is one.
+  const failed = state === "error";
+  const held = useRef(false);
+  useEffect(() => {
+    if (!signal.on) held.current = failed;
+    else if (held.current) {
+      held.current = false;
+      refresh();
+    }
+  }, [signal.on, failed, refresh]);
+
+  const choose = (id: string) => {
+    rememberServer(id);
+    void navigate({
+      to: "/apps",
+      search: scopedSearch(search, id, { from: "app" }),
+      replace: true,
+      resetScroll: false,
+    });
+  };
+  const hasStride = !!selected?.rows.some(({ app }) => app.id === "player");
+  const guest =
+    selected && !identity && homeProfile(selected.rows) === "register";
+  const handoff = useHandoff();
+  const sharing = useSharePage();
+  return (
+    <div
+      className="home-apps"
+      data-look={kit.look}
+      data-state={state}
+      style={kit.style}
+    >
+      <Styles href={signalStyle} />
+      <Styles href={place} />
+      <Styles href={door} />
+      <Styles href={apps} />
+      <Door
+        signal={strip}
+        server={
+          // The line is held while the list loads, so the name does not move when it arrives.
+          !list && !error ? (
+            <span />
+          ) : (
+            clubs.length > 0 && (
+              <ServerChoice
+                key={clubs.map(({ guildId }) => guildId).join(":")}
+                selected={selected}
+                servers={clubs}
+                onChange={choose}
+              />
+            )
+          )
+        }
+        actions={
+          <>
+            {state === "apps" && !guest && (
+              <Link
+                to={ownProfilePath(hasStride)}
+                search={scopedSearch(search, guild ?? "")}
+              >
+                <UserRound size={20} strokeWidth={2.3} aria-hidden />
+                {MY_PROFILE}
+              </Link>
+            )}
+            {state === "apps" && !embedded && (
+              <a
+                href={accountHref(guild ?? "")}
+                onClick={needsSignal("Account needs a signal")}
+              >
+                <KeyRound size={20} strokeWidth={2.3} aria-hidden />
+                Account
+              </a>
+            )}
+            <ThemeButton theme={theme} />
+            {state === "apps" && sharing && (
+              <button
+                type="button"
+                className="home-apps__narrow"
+                onClick={sharing.share}
+              >
+                <Share2 size={20} strokeWidth={2.3} aria-hidden />
+                {SHARE_LINK}
+              </button>
+            )}
+            {state === "apps" && handoff && (
+              <a className="home-apps__narrow" href={handoff.href}>
+                <Smartphone size={20} strokeWidth={2.3} aria-hidden />
+                {handoff.label}
+              </a>
+            )}
+          </>
+        }
+        footer={
+          <nav className="shell-door__links" aria-label="Help">
+            <ExternalLink href={appHref("/docs/start/apps")}>
+              Guides
+            </ExternalLink>
+            <ExternalLink href={appHref("/terms")}>Terms</ExternalLink>
+            <ExternalLink href={appHref("/privacy")}>Privacy</ExternalLink>
+            <ExternalLink href="mailto:support@sharpen.here">
+              support@sharpen.here
+            </ExternalLink>
+          </nav>
+        }
+      >
+        {/* The slot is held while the list loads, so the header does not move when it arrives. */}
+        {!embedded && !target && (
+          <div className="home-apps__me">
+            {(list || error) && (
+              <HomeAccount
+                clubs={clubs}
+                selected={selected}
+                requested={requested}
+                onSelect={choose}
+              />
+            )}
+          </div>
+        )}
+        {sharing?.dialog}
+        <Page
+          state={state}
+          said={said}
+          club={selected}
+          guest={!!guest}
+          requested={requested}
+          choice={clubs.length > 0}
+          installUrl={list?.installUrl}
+          retry={refresh}
+        />
+      </Door>
+    </div>
+  );
+}
+
+/** A server that fails still counts as a signal. The list here is then the phone's copy, so the
+ * strip stands and says when it was saved, until the server has answered with a list. */
+function useKeptStrip(signal: ReturnType<typeof useSignal>) {
+  const client = useQueryClient();
+  const asking = useIsFetching({ queryKey: ["apps"] }) > 0;
+  const [kept, setKept] = useState(false);
+  // While a request is out, what was so before stays so.
+  const next = signal.savedAt !== undefined && (asking ? kept : true);
+  if (next !== kept) setKept(next);
+  if (!next) return signal;
+  return {
+    ...signal,
+    on: false,
+    retry: async () =>
+      (await signal.retry()) &&
+      offlineOf(client)?.signal.get().savedAt === undefined,
+  };
+}
+
+function Page({
+  state,
+  said,
+  club,
+  guest,
+  requested,
+  choice,
+  installUrl,
+  retry,
+}: {
+  state: State;
+  said?: string;
+  club?: Club;
+  guest: boolean;
+  requested?: string;
+  choice: boolean;
+  installUrl?: string;
+  retry: () => void;
+}) {
+  const root: { current: HTMLDivElement | null } = useArrival("apps", MY_APPS);
+  const busy = useIsFetching({ queryKey: ["apps"] }) > 0;
+  const poster = POSTERS[state];
+  // Inside Discord a link to another host opens outside, as the footer's do.
+  const Join = embedded ? ExternalLink : "a";
+  // The answer to "Try again" is where the reader goes on: the first app, or the words that stayed.
+  const asked = useRef<"pressed" | "sent">(undefined);
+  useEffect(() => {
+    if (!asked.current || state === "loading") return;
+    if (busy) {
+      asked.current = "sent";
+      return;
+    }
+    if (asked.current !== "sent") return;
+    asked.current = undefined;
+    root.current
+      ?.querySelector<HTMLElement>(
+        state === "apps" ? ".home-apps__stripe" : "h1",
+      )
+      ?.focus();
+  }, [busy, state, root]);
+  // Access can go while the reader is on something that goes with it: they go on from the button.
+  useEffect(() => {
+    if (!poster || document.activeElement !== document.body) return;
+    return focusAfterDialog(
+      () =>
+        root.current?.querySelector<HTMLElement>(
+          ".home-apps__foot button:enabled",
+        ) ?? null,
+    );
+  }, [poster, root]);
+  const again = () => {
+    asked.current = "pressed";
+    retry();
+  };
+  return (
+    <div
+      ref={root}
+      className="home-apps__page"
+      data-busy={state === "loading" || (busy && !!poster) || undefined}
+    >
+      <div className="home-apps__plane">
+        <Cloth />
+        {poster ? (
+          <div className="home-apps__says">
+            <Poster {...poster} />
+          </div>
+        ) : (
+          <>
+            <h1 className="sr-only" tabIndex={-1}>
+              {MY_APPS}
+            </h1>
+            <div className="home-apps__you">
+              {state === "apps" && (
+                <Back
+                  key={`${club?.guildId}:${club?.identity?.number}`}
+                  name={club?.identity?.name}
+                  number={club?.identity?.number ?? undefined}
+                />
+              )}
+            </div>
+          </>
+        )}
+        {state === "loading" && (
+          <p role="status" className="sr-only">
+            Loading your apps
+          </p>
+        )}
+        {guest && club && (
+          <Join
+            className={buttonClass(
+              { variant: "primary", size: "big" },
+              "home-apps__join",
+            )}
+            href={appHref(
+              `${playerPaths.profile}?${new URLSearchParams({ guild: club.guildId })}`,
+            )}
+            onClick={needsSignal("Registering needs a signal")}
+          >
+            Register
+          </Join>
+        )}
+        {state === "apps" && club ? (
+          <Hem key={club.guildId} club={club} />
+        ) : (
+          <div className="home-apps__hem" data-bare="" aria-hidden="true">
+            {["a", "b", "c", "d"].map((line) => (
+              <span key={line} className="home-apps__stripe" />
+            ))}
+          </div>
+        )}
+      </div>
+      {poster && (
+        <Foot
+          state={state}
+          said={said}
+          requested={requested}
+          choice={choice}
+          installUrl={installUrl}
+          busy={busy}
+          again={again}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The biggest words that fit: as wide as the page, never taller than their share of the screen. */
+function Poster({ lines, cap }: { lines: [string, string]; cap: number }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const big = heading.current;
+    const box = big?.parentElement;
+    if (!big || !box) return;
+    const size = () => {
+      const pad = getComputedStyle(box);
+      const room =
+        box.clientWidth -
+        Number.parseFloat(pad.paddingLeft) -
+        Number.parseFloat(pad.paddingRight);
+      big.style.fontSize = "100px";
+      const widest = Math.max(
+        ...[...big.children].map((line) => (line as HTMLElement).offsetWidth),
+      );
+      const share = cap * (innerWidth >= 768 ? 1.3 : 1);
+      const tallest = (innerHeight * share) / (0.8 * lines.length);
+      big.style.fontSize = `${Math.floor(Math.min((room / widest) * 100, tallest) * 10) / 10}px`;
+    };
+    size();
+    void document.fonts?.ready.then(size);
+    addEventListener("resize", size);
+    return () => removeEventListener("resize", size);
+  }, [lines, cap]);
+  return (
+    <h1 ref={heading} className="home-apps__big" tabIndex={-1}>
+      {/* One heading in two lines: the space between them is for those who hear it. */}
+      <span>{lines[0]} </span>
+      <span>{lines[1]}</span>
+    </h1>
+  );
+}
+
+/** The person's apps, as the stripes round the sweater. */
+function Hem({ club }: { club: Club }) {
+  const search = scopedSearch(useSearch({ strict: false }), club.guildId);
+  const hem = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (unseen()) return;
+    hem.current
+      ?.querySelectorAll(".home-apps__stripe")
+      .forEach((stripe, index) => {
+        move(
+          stripe,
+          { translate: "0 0" },
+          { from: { translate: "-101% 0" }, ms: 420, delay: 60 + index * 65 },
+        );
+      });
+  }, []);
+  const player = club.rows.find(({ app }) => app.id === "player");
+  return (
+    <nav
+      ref={hem}
+      className="home-apps__hem"
+      aria-label="Apps"
+      data-count={club.rows.length}
+      onKeyDown={(event) => {
+        const step =
+          event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        if (!step) return;
+        const links = [...event.currentTarget.querySelectorAll("a")];
+        const next =
+          links[links.indexOf(event.target as HTMLAnchorElement) + step];
+        if (!next) return;
+        event.preventDefault();
+        next.focus();
+      }}
+    >
+      {club.rows.map(({ app, server }) => {
+        // Two apps can describe the same game. That fact is said once, beside Stride.
+        const same =
+          app.id === "gameday" && server.context === player?.server.context;
+        const teams = server.teams?.map(({ name }) => name).join(" · ") ?? "";
+        const context = !same
+          ? server.context
+          : teams === server.context
+            ? ""
+            : teams;
+        const preload = APP_PRELOAD[app.id];
+        const own = { "--own": APP_DEFAULT_ACCENTS[app.id] } as CSSProperties;
+        const face = (
+          <span className="home-apps__in" key={app.id}>
+            <span
+              className="home-apps__mark"
+              aria-hidden="true"
+              style={
+                {
+                  "--mark": `url("${interfaceMarkPath(app.id)}")`,
+                } as CSSProperties
+              }
+            />
+            <b>{APP_NAMES[app.id]}</b>
+            <Waiting context={context} />
+          </span>
+        );
+        return embedded && app.embedded === "browser" ? (
+          <ExternalLink
+            key={app.id}
+            className="home-apps__stripe"
+            style={own}
+            href={appHref(
+              `${app.route}?guild=${encodeURIComponent(club.guildId)}`,
+            )}
+          >
+            {face}
+          </ExternalLink>
+        ) : (
+          <Link
+            key={app.id}
+            className="home-apps__stripe"
+            style={own}
+            to={app.route}
+            search={search}
+            onPointerEnter={() => void preload?.()}
+            onFocus={() => void preload?.()}
+          >
+            {face}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Waiting({ context }: { context: string }) {
+  const fact = factOf(context);
+  if (!fact) return null;
+  return (
+    <span className="home-apps__fact">
+      {fact.about && <small>{fact.about}</small>}
+      <span>
+        {fact.words} {fact.clock && <Clock {...fact.clock} />}
+      </span>
+    </span>
+  );
+}
+
+/** What can be done when there is no app to open. */
+function Foot({
+  state,
+  said,
+  requested,
+  choice,
+  installUrl,
+  busy,
+  again,
+}: {
+  state: State;
+  said?: string;
+  requested?: string;
+  choice: boolean;
+  installUrl?: string;
+  busy: boolean;
+  again: () => void;
+}) {
+  const waiting = useMinute(state === "wait" && !busy);
+  const lost = state === "unavailable";
+  const pick = lost && choice;
+  const install = !embedded && installUrl ? new URL(installUrl) : undefined;
+  if (install && requested && isSnowflake(requested)) {
+    install.searchParams.set("guild_id", requested);
+    install.searchParams.set("disable_guild_select", "true");
+  }
+  const why =
+    state === "none"
+      ? "Ask your captain or manager for a role in Discord."
+      : waiting
+        ? ACCESS_ERRORS.limited
+        : said;
+  return (
+    <div className="home-apps__foot" data-why={why ? "" : undefined}>
+      {why && (
+        <p
+          className="home-apps__why"
+          role={waiting || said ? "alert" : undefined}
+        >
+          {why}
+        </p>
+      )}
+      {pick ? (
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          onClick={(event) =>
+            event.currentTarget
+              .closest(".shell-door")
+              ?.querySelector<HTMLElement>(".shell-door__server button")
+              ?.click()
+          }
+        >
+          Choose a server
+          <ChevronDown aria-hidden />
+        </Button>
+      ) : (
+        <Button
+          variant="primary"
+          size="big"
+          wide
+          disabled={waiting || busy}
+          onClick={again}
+        >
+          <RefreshCw aria-hidden />
+          Try again
+        </Button>
+      )}
+      <div className="home-apps__acts">
+        {install && (state === "none" || lost) && (
+          <ExternalLink
+            href={install.href}
+            onClick={needsSignal("Adding Sharpen needs a signal")}
+          >
+            <Sign>
+              <Plus />
+            </Sign>
+            Add Sharpen
+          </ExternalLink>
+        )}
+        {pick && (
+          <button type="button" disabled={busy} onClick={again}>
+            <Sign>
+              <RefreshCw />
+            </Sign>
+            Try again
+          </button>
+        )}
+        {(state === "none" || lost) && (
+          <ExternalLink href={appHref("/docs/start/apps")}>
+            <Sign>
+              <BookOpen />
+            </Sign>
+            App guide
+          </ExternalLink>
+        )}
+        {!embedded && (
+          <a
+            href={accountHref(requested ?? "")}
+            onClick={needsSignal("Account needs a signal")}
+          >
+            <Sign>
+              <KeyRound />
+            </Sign>
+            Account
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const Sign = ({ children }: { children: ReactNode }) => (
+  <span aria-hidden="true">{children}</span>
+);
+
+/** True for a minute from the moment it begins. */
+function useMinute(on: boolean) {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    setOver(false);
+    const timer = setTimeout(() => setOver(true), MINUTE);
+    return () => clearTimeout(timer);
+  }, [on]);
+  return on && !over;
+}

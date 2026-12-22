@@ -5,7 +5,7 @@ import { Children, type ReactNode } from "react";
 import { Metric } from "../packages/ui/src";
 import { counted, MODULE_NAMES, SESSION_POSTS } from "../src/copy";
 import { moduleOn } from "../src/core/module-registry";
-import { officeAccess } from "../src/core/office";
+import { officeAccess, officeAttention } from "../src/core/office";
 import { zoneLabel } from "../src/zones";
 import { type OfficeHome, officeHomeQuery, syncHistoryQuery } from "./client";
 import { QueryFailure } from "./dashboard";
@@ -136,6 +136,7 @@ export function HomeSummary({
     syncs && !syncs.unavailable && syncs.sources.some((row) => row.latest)
       ? syncs.failed
       : undefined;
+  const due = officeAttention({ server, sharpening: work });
   const served = work && counted(work.served, "person served", "people served");
   const showRoles = server && !work;
   const showChannels = showRoles && registered == null;
@@ -224,37 +225,37 @@ export function HomeSummary({
                 open={<Link to="/settings" search={link} />}
               />
             ))}
-            {!!teams?.held && (
+            {!!due.held && (
               <Entry
-                name={counted(teams.held, "league change")}
+                name={counted(due.held, "league change")}
                 open={
                   <Link to="/league" search={{ ...link, part: "review" }} />
                 }
               />
             )}
-            {!!work?.requests && (
+            {!!due.requests && (
               <Entry
-                name={counted(work.requests, "hollow request")}
+                name={counted(due.requests, "hollow request")}
                 open={<Link to="/requests" search={link} />}
               />
             )}
-            {!!work?.failedPanels && (
+            {!!due.failedPanels && (
               <Entry
                 name={SESSION_POSTS}
                 fact={
                   <Badge tone="error">
-                    {counted(work.failedPanels, "post failed", "posts failed")}
+                    {counted(due.failedPanels, "post failed", "posts failed")}
                   </Badge>
                 }
                 open={section("sharpening", "posts")}
               />
             )}
-            {!!work?.lowRings && (
+            {!!due.lowRings && (
               <Entry
                 name="Hollows"
                 fact={
                   <Badge tone="warning">
-                    {counted(work.lowRings, "low ring")}
+                    {counted(due.lowRings, "low ring")}
                   </Badge>
                 }
                 open={<Link to="/hollows" search={link} />}
