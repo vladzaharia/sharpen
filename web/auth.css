@@ -1341,10 +1341,7 @@
   }
 
   /* From one step to the next the words leave along the cut and the new ones hop in.
-     A browser without this simply opens the next page. */
-  @view-transition {
-    navigation: auto;
-  }
+     A browser without this simply opens the next page. public/entry/steps.css opts them in. */
   .auth-poster {
     view-transition-class: auth-words;
   }
