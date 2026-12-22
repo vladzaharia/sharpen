@@ -141,7 +141,11 @@ function Near({ row }: { row: PlayerGameRow }) {
   if (!other) return null;
   const tonight = dayWord(other.startsAt, row.startsAt, row.timeZone);
   const title = tonight === "Tonight" ? "Two games tonight" : "Two games";
-  const mine = { id: row.id, name: row.teamName, out: `Out of ${row.teamName}` };
+  const mine = {
+    id: row.id,
+    name: row.teamName,
+    out: `Out of ${row.teamName}`,
+  };
   const theirs = {
     id: other.id,
     name: other.out.replace(/^Out of /, ""),
