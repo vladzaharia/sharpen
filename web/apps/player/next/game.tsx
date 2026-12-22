@@ -1,15 +1,15 @@
-import { AlarmClock, Info, SquarePen } from "lucide-react";
+import { AlarmClock, Info, SquarePen, Users } from "lucide-react";
 import { useState } from "react";
 import {
   Action,
   Actions,
   Climb,
+  Crest,
+  type Fact,
   Facts,
   Foot,
-  Net,
   Notice,
   Poster,
-  Sweater,
   WasNow,
 } from "../../../../packages/ui/src";
 import {
@@ -31,12 +31,16 @@ import {
   clock,
   dutyWords,
   ordinal,
+  ownTeam,
+  plural,
   previousTime,
   subSeat,
   useAnswerer,
 } from "../shared";
 import { GameAnswer } from "./answer";
 import { type Home, type Look, useHome } from "./context";
+import { MyCrease } from "./crease";
+import { Gate } from "./gate";
 import { NightPane } from "./night";
 import {
   ACTION,
@@ -45,6 +49,8 @@ import {
   gameLine,
   inAction,
   LaterAction,
+  myPaint,
+  netFacts,
   placeFacts,
   spotFact,
   whoFact,
@@ -70,15 +76,19 @@ export function gameLook(job: GameJob, home: Home): Look {
   const paint =
     answer === "out"
       ? "steel"
-      : tonight(job)
-        ? "accent"
-        : teamPaint(
-            game.guest || isPractice(game)
-              ? game.teamColor
-              : game.opponentColor,
-          );
+      : isPractice(game)
+        ? myPaint(game, home.me)
+        : tonight(job)
+          ? "accent"
+          : teamPaint(game.guest ? game.teamColor : game.opponentColor);
   const opened = gameLine(game);
-  const sign = crestOf(game);
+  // My own game stands under my own crest once it is answered.
+  const sign =
+    tonight(job) && answer && !game.guest && !isPractice(game) ? (
+      <Crest team={ownTeam(game)} size={32} decorative />
+    ) : (
+      crestOf(game)
+    );
   const time = clock(game.startsAt, game.timeZone);
   if (job.kind === "moved")
     return {
@@ -126,7 +136,7 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   const { game } = job;
   const { startsAt, timeZone } = game;
   const day = dayWord(startsAt, home.now, timeZone);
-  const { time } = timeParts(startsAt, timeZone);
+  const { time, suffix } = timeParts(startsAt, timeZone);
   if (row.mine?.status === "out") return { lede: day, lines: ["Out"] };
   if (job.kind === "waitlist" && game.waitlist)
     return {
@@ -135,7 +145,11 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
     };
   if (job.kind === "moved")
     return {
-      lede: <WasNow was={previousTime(game)} now="" />,
+      lede: (
+        <span className="stride-next__was">
+          <WasNow was={previousTime(game).replace(` ${suffix}`, "")} now="" />
+        </span>
+      ),
       lines: [time],
     };
   if (!row.mine && !game.guest)
@@ -167,6 +181,24 @@ function lead(job: GameJob, row: PlayerGameRow, home: Home) {
   };
 }
 
+/** The share of the screen that the numeral may take, where more than the facts stands under it. */
+function lowered(job: GameJob, row: PlayerGameRow) {
+  if (row.mine?.status === "out") return 0.24;
+  if (job.kind === "waitlist") return 0.15;
+  if (job.kind === "moved") return 0.22;
+  if (job.hero?.lineup?.label.startsWith("G")) return 0.15;
+  return undefined;
+}
+
+/** Who is in is the widest fact, so it takes the wider column. */
+function paired(facts: Fact[]) {
+  const at = facts.findIndex(({ icon }) => icon === Users);
+  const before = facts[at - 1];
+  const who = facts[at];
+  if (at % 2 === 1 && before && who) facts.splice(at - 1, 2, who, before);
+  return facts;
+}
+
 export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const home = useHome();
   const { game, hero } = job;
@@ -176,7 +208,7 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
   const answer = game.guest ? "in" : row.mine?.status;
   const out = answer === "out";
   const trip = home.tripOf(game);
-  const goalie = hero?.lineup?.label.startsWith("G");
+  const goalie = !out && !!hero?.lineup?.label.startsWith("G");
   const seat =
     home.me?.kind === "goalie" ? hero?.counts?.goalies : hero?.counts?.skaters;
   const full = !!seat?.max && seat.in >= seat.max && answer !== "in";
@@ -185,41 +217,43 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
       {hero && !out && !isPractice(game) && openNet(hero) && (
         <Notice tone="error">{NO_GOALIE} yet</Notice>
       )}
-      <div data-tour="player-game-time">
-        <Poster {...lead(job, row, home)} />
+      <div
+        className="stride-next__time"
+        data-art={goalie || (row.waitlist && !out) ? "" : undefined}
+        data-tour="player-game-time"
+      >
+        <Poster cap={lowered(job, row)} {...lead(job, row, home)} />
       </div>
       {row.waitlist && !out && (
-        <div data-tour="player-waiting">
+        <div className="stride-next__say" data-tour="player-waiting">
           <Climb>
             {row.waitlist.place === 1
               ? "In with the next spot"
-              : `In when ${row.waitlist.place} drop out`}
+              : `In when ${plural(row.waitlist.place, row.waitlist.seat)} drop out`}
           </Climb>
         </div>
       )}
       <Facts
-        items={[
-          ...placeFacts(job, { arrive: out ? undefined : trip?.arrive }),
-          ...(out ? [] : spotFact(row)),
-          ...whoFact(job),
+        items={paired([
+          ...(goalie ? netFacts(job) : []),
+          ...placeFacts(job, {
+            arrive: out ? undefined : trip?.arrive,
+            jersey: !out,
+          }),
+          ...(out || goalie ? [] : spotFact(row)),
+          ...(row.waitlist && seat?.max
+            ? [{ icon: Users, text: `${seat.in} of ${seat.max} in` }]
+            : whoFact(job)),
           ...(out
             ? []
             : row.duties.map((duty) => ({
                 sign: dutySign(duty),
                 text: dutyWords(duty),
               }))),
-        ].slice(0, 6)}
+        ]).slice(0, 6)}
       />
-      {goalie && !out && (
-        <Net>
-          <Sweater
-            side="back"
-            number={home.me?.numeral || null}
-            name={home.me?.name}
-            label="You in goal"
-          />
-        </Net>
-      )}
+      {goalie && <MyCrease job={job} />}
+      {row.waitlist && !out && <Gate game={game} place={row.waitlist.place} />}
       {panel === "late" ? (
         <Late key={job.id} answerer={answerer} close={() => setPanel(null)} />
       ) : (
@@ -233,17 +267,22 @@ export function GameBody({ job, turn }: { job: GameJob; turn: Turn }) {
             />
           )}
           <Actions>
-            {tonight(job) && answer === "in" && !game.guest && (
-              <Action
-                data-tour="player-late"
-                sign={<AlarmClock aria-hidden />}
-                onClick={() => setPanel("late")}
-              >
-                {lateNow(row)
-                  ? runningLateWords(row.mine?.runningLate?.minutes)
-                  : RUNNING_LATE}
-              </Action>
-            )}
+            {tonight(job) &&
+              answer === "in" &&
+              !game.guest &&
+              !row.waitlist &&
+              !row.reconfirm &&
+              !isPractice(game) && (
+                <Action
+                  data-tour="player-late"
+                  sign={<AlarmClock aria-hidden />}
+                  onClick={() => setPanel("late")}
+                >
+                  {lateNow(row)
+                    ? runningLateWords(row.mine?.runningLate?.minutes)
+                    : RUNNING_LATE}
+                </Action>
+              )}
             {!tonight(job) && <LaterAction {...turn} />}
             {answer && !game.guest ? (
               <Action

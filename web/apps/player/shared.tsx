@@ -305,7 +305,7 @@ const knownDuty = (duty: string): duty is Duty =>
   Object.hasOwn(DUTY_NAMES, duty);
 
 export const dutyWords = (duty: string) =>
-  `You're on ${(knownDuty(duty) ? DUTY_NAMES[duty] : duty).toLowerCase()}`;
+  `You’re on ${(knownDuty(duty) ? DUTY_NAMES[duty] : duty).toLowerCase()}`;
 
 export function DutyIcon({ duty }: { duty: string }) {
   if (!knownDuty(duty)) return null;

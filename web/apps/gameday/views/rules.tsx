@@ -56,8 +56,8 @@ export default function Rules({ team, guild }: ViewProps) {
       event.preventDefault();
       search.current?.focus();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, []);
   const entries = useLinkedEntries(read.data?.entries, target);
   const found = useMemo(

@@ -60,7 +60,7 @@ export const teams = [
 
 /** A duty stays readable as text and its decorative mark scales with that text. */
 export async function assertDuty(line, duty, icon) {
-  const words = line.getByText(`You're on ${duty}`, { exact: true });
+  const words = line.getByText(`You’re on ${duty}`, { exact: true });
   await words.waitFor();
   const mark = words.locator(`svg.player-duty-icon.lucide-${icon}`);
   assert.equal(await mark.count(), 1, `Missing mark for ${duty}`);

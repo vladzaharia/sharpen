@@ -1,4 +1,11 @@
-import { ClipboardList, Layers, Play, Route, Users } from "lucide-react";
+import {
+  ClipboardList,
+  Dumbbell,
+  Layers,
+  Play,
+  Route,
+  Users,
+} from "lucide-react";
 import { Actions, Facts, Foot, Poster } from "../../../../packages/ui/src";
 import { buttonClass } from "../../../../packages/ui/src/buttons";
 import { GOALIE_TRAINING, TRAINING_TITLES } from "../../../../src/copy";
@@ -9,12 +16,24 @@ import {
   sessionJersey,
 } from "../../../../src/team/coaching/scrimmage-types";
 import type { Turn } from "../../../shell/next";
+import { DetailsPlace } from "../../../shell/place";
+import { Touches } from "../../../shell/side";
 import { type HubData, clock as length } from "../../hone/data";
 import { HoneLink } from "../../hone/entry";
 import { HoneMark } from "../../hone/mark";
-import type { Look } from "./context";
+import { type Look, useHome } from "./context";
 import type { LeadDrill } from "./drill";
+import { ComingUp, LastGame } from "./night";
 import { ACTION, inAction, LaterAction } from "./parts";
+
+/** A workout left in the middle keeps its way back. */
+function ResumeWorkout({ team }: { team: string }) {
+  return (
+    <HoneLink className={ACTION} team={team} section="away" detail="active">
+      {inAction(<Dumbbell aria-hidden />, "Resume workout")}
+    </HoneLink>
+  );
+}
 
 /* With Hone+: the latest film. */
 
@@ -132,34 +151,70 @@ export function FilmBody({ film, turn }: { film: Film; turn: Turn }) {
               {inAction(<ClipboardList aria-hidden />, "My review")}
             </HoneLink>
           )}
+          {film.data.practice?.strength?.active && (
+            <ResumeWorkout team={film.data.team} />
+          )}
           <LaterAction {...turn} />
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches of="film" title="Last game" paint="snow">
+        <LastGame />
+      </Touches>
     </>
   );
 }
 
 /* Without: a drill to try. */
 
-export const drillLook = ({ x }: LeadDrill): Look => ({
+export const drillLook = ({ x, Picture }: LeadDrill): Look => ({
   paint: "snow",
   shut: {
     sign: <Route aria-hidden />,
     name: x.title,
+    art: (
+      <span className="stride-next__reel">
+        <Picture x={x} />
+        <b>{x.minutes} min</b>
+      </span>
+    ),
+  },
+  opened: {
+    sign: <Route aria-hidden />,
+    name: x.skill,
     fact: `${x.minutes} min`,
   },
 });
 
+/** The title on two lines that are about as long. */
+function inTwo(title: string) {
+  if (title.length < 12) return [title];
+  const words = title.split(" ");
+  const long = (at: number) =>
+    Math.max(
+      words.slice(0, at).join(" ").length,
+      words.slice(at).join(" ").length,
+    );
+  let at = 1;
+  for (let i = 2; i < words.length; i++) if (long(i) < long(at)) at = i;
+  return [words.slice(0, at), words.slice(at)]
+    .map((line) => line.join(" "))
+    .filter(Boolean);
+}
+
 export function DrillBody({
   drill,
   team,
+  resume,
   turn,
 }: {
   drill: LeadDrill;
   team: string;
+  resume: boolean;
   turn: Turn;
 }) {
   const { i, x, detail, group, planned, Picture } = drill;
+  const { ahead } = useHome();
   return (
     <>
       <HoneLink
@@ -171,6 +226,7 @@ export function DrillBody({
         <span className="sr-only">{x.title}</span>
         <Picture x={x} />
       </HoneLink>
+      <Poster lines={inTwo(x.title)} cap={0.19} />
       <Facts items={[{ icon: Users, text: group }]} />
       <Foot className="stride-next__foot">
         <HoneLink
@@ -199,9 +255,15 @@ export function DrillBody({
           <HoneLink className={ACTION} team={team} section="goalies">
             {inAction(<Layers aria-hidden />, GOALIE_TRAINING)}
           </HoneLink>
+          {resume && <ResumeWorkout team={team} />}
           <LaterAction {...turn} />
+          <DetailsPlace />
         </Actions>
       </Foot>
+      <Touches of="drill" title="Coming up" paint="snow">
+        <ComingUp rows={ahead} />
+        <LastGame />
+      </Touches>
     </>
   );
 }

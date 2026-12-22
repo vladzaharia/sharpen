@@ -72,6 +72,7 @@ export function SubBody({ job, turn }: { job: JobOf<"sub">; turn: Turn }) {
         <Poster
           lede={!ended && <Until ask={ask} now={now} />}
           lines={(ended && ENDED[ended]) || ["Can you", "sub?"]}
+          cap={0.2}
         />
       </div>
       {!ended && ask.turnEnded && (

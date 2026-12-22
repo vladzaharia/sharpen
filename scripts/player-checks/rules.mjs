@@ -117,18 +117,20 @@ export default async function ({ browser, origin, output }) {
       await search.evaluate((el) => el === document.activeElement),
       true,
     );
-    // Direct URLs belong to Settings. Keep the primary bar useful on the
-    // lookup itself and restore focus when returning through browser history.
-    const nav = page.locator(".app-nav");
-    assert.equal(await nav.getByRole("link").count(), 5);
-    assert.equal(await nav.getByRole("link", { name: "Rulebook" }).count(), 0);
-    assert.equal(
-      await nav.locator('[aria-current="page"]').textContent(),
-      "Settings",
-    );
-    await page.getByRole("link", { name: "Back to Settings" }).waitFor();
-    await page.goto(playerUrl(origin), { waitUntil: "domcontentloaded" });
-    await nav.getByRole("link", { name: "Settings" }).click();
+    // A direct address marks Rulebook in the side pane; the phone's bar holds no
+    // place for it and offers the way back in the header.
+    const nav = page.getByRole("navigation", { name: "Places" });
+    const current = nav.locator('[aria-current="page"]');
+    const back = (name) =>
+      width < 768
+        ? page.getByRole("banner").getByRole("button", { name: "Back" })
+        : page.getByRole("link", { name });
+    if (width < 768) assert.equal(await current.count(), 0);
+    else assert.match(await current.textContent(), /Rulebook/);
+    await back("Back to Settings").waitFor();
+    await page.goto(playerUrl(origin, "/settings"), {
+      waitUntil: "domcontentloaded",
+    });
     const settings = page
       .getByRole("group", { name: "General" })
       .getByRole("link", { name: "Rulebook" });
@@ -164,11 +166,7 @@ export default async function ({ browser, origin, output }) {
     await shortcut.press("Enter");
     await page.locator(".player-rule").first().waitFor();
     assert.equal(page.url(), playerUrl(origin, "/rules"));
-    assert.equal(
-      await nav.locator('[aria-current="page"]').textContent(),
-      "Calendar",
-    );
-    await page.getByRole("link", { name: "Back to Game details" }).click();
+    await back("Back to Game details").click();
     await shortcut.waitFor();
     assert.ok(
       await shortcut.evaluate((link) => link === document.activeElement),
@@ -203,7 +201,7 @@ export default async function ({ browser, origin, output }) {
   await disabled.page.goto(playerUrl(origin, "/rules"));
   await disabled.page.waitForURL(/\/apps\/player\/schedule/);
   await disabled.page
-    .locator(".app-nav")
+    .getByRole("navigation", { name: "Places" })
     .getByRole("link", { name: "Calendar" })
     .waitFor();
   assert.equal(

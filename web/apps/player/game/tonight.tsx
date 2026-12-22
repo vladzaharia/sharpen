@@ -171,7 +171,7 @@ export function TonightBody() {
           <div data-tour="player-waiting">
             <Climb>
               {ordinal(row.waitlist.place)} on the {row.waitlist.seat} waitlist
-              <small>You're still In</small>
+              <small>You’re still In</small>
             </Climb>
           </div>
         )}
@@ -227,7 +227,7 @@ export function TonightBody() {
                 aria-haspopup="dialog"
                 onClick={() => detail.open("replies")}
               >
-                Who's in
+                Who’s in
               </Action>
             )}
             <DetailsAction />

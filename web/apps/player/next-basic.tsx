@@ -30,7 +30,12 @@ export function NextBasic({
           job: lastJob("drill", team),
           draw: (job, turn) => (
             <Block key={job.id} id={job.id} {...drillLook(drill)}>
-              <DrillBody drill={drill} team={team} turn={turn} />
+              <DrillBody
+                drill={drill}
+                team={team}
+                resume={!!read.data?.practice?.strength?.active}
+                turn={turn}
+              />
             </Block>
           ),
         }

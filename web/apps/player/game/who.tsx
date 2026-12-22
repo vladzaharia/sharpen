@@ -54,7 +54,7 @@ export function Who({ onClose }: { onClose(): void }) {
   ];
   return (
     <Sheet
-      title="Who's in"
+      title="Who’s in"
       paint="accent"
       fact={skaters.max ? `${skaters.in} of ${skaters.max}` : `${skaters.in}`}
       onClose={onClose}

@@ -4,6 +4,20 @@
 export const accountTrigger = (page) =>
   page.locator("header").getByRole("button", { name: /^My account/ });
 
+/** The header's app switch. An installed app has a way home there instead.
+ * @param {import("playwright").Page} page */
+export const appSwitch = (page) =>
+  page.getByRole("banner").getByRole("button", { name: /, switch app$/ });
+
+/** Back to the page this one belongs to: in the header on a phone, in the page wider.
+ * @param {import("playwright").Page} page */
+export const backControl = (page) =>
+  page
+    .getByRole("banner")
+    .getByRole("button", { name: "Back", exact: true })
+    .or(page.getByRole("link", { name: /^Back( to |$)/ }))
+    .first();
+
 /** @param {import("playwright").Page | import("playwright").FrameLocator} page */
 export async function openAccount(page) {
   await accountTrigger(page).click();
@@ -38,4 +52,13 @@ export async function openTeams(page, team) {
   const choices = page.getByRole("dialog", { name: "Team", exact: true });
   await choices.waitFor();
   return choices;
+}
+
+/** A place of the app: in the side, or through Everything where only the bar stands.
+ * @param {import("playwright").Page} page @param {string} name */
+export async function toPlace(page, name) {
+  const link = page.getByRole("link", { name, exact: true });
+  if (!(await link.first().isVisible()))
+    await page.getByRole("button", { name: "Everything", exact: true }).click();
+  await link.first().click();
 }

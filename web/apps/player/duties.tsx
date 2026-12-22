@@ -78,11 +78,11 @@ export function Duties({
               mine &&
               mayPass && (
                 <Button
-                  aria-label={`Can't do it, ${dutyName(duty)}`}
+                  aria-label={`Can’t do it, ${dutyName(duty)}`}
                   disabled={busy !== null}
                   onClick={() => setPassing(duty)}
                 >
-                  Can't do it
+                  Can’t do it
                 </Button>
               )
             }
@@ -91,9 +91,9 @@ export function Duties({
       </RowList>
       {passing && (
         <ConfirmDialog
-          title={`Can't do ${dutyName(passing).toLowerCase()}?`}
-          confirm="Can't do it"
-          cancel="I've got it"
+          title={`Can’t do ${dutyName(passing).toLowerCase()}?`}
+          confirm="Can’t do it"
+          cancel="I’ve got it"
           onClose={() => setPassing(null)}
           onConfirm={async () => {
             const duty = passing;

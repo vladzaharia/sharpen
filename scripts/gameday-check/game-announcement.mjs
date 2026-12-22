@@ -128,7 +128,10 @@ export async function run(h, size) {
       home ? h.url() : `${h.url("/g1")}&tab=game`,
       `${h.origin}/api/gameday/${home ? "home" : "game"}?*`,
       button(page, "Add announcement"),
-      home && phone ? page.locator(".app-switcher a.app-wordmark") : undefined,
+      // An installed app stays where it is: its name leads home.
+      home && phone
+        ? page.getByRole("banner").getByRole("link", { name: "Rally, home" })
+        : undefined,
     );
     return t;
   }
