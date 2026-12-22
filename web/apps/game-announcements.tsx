@@ -69,7 +69,7 @@ export function AnnouncementText({
   );
 }
 
-type Reader = {
+export type Reader = {
   guild: string;
   team: string;
   viewer: string;
@@ -77,18 +77,12 @@ type Reader = {
   queryKey: QueryKey;
 };
 
-function GameNotice({
-  reader,
-  notes,
-  gameId,
-  frame,
-  ...clock
-}: Clock & {
-  reader: Reader;
-  notes: GameAnnouncement[];
-  gameId: string;
-  frame: HTMLElement;
-}) {
+/** What the reader has not dismissed yet, newest first, and how to dismiss it. */
+export function useUnread(
+  reader: Reader,
+  gameId: string,
+  notes: readonly GameAnnouncement[],
+) {
   const client = useQueryClient();
   const { guild, viewer, team, csrf, queryKey } = reader;
   // The workspace clears this memory on account or grant changes. No text,
@@ -105,7 +99,57 @@ function GameNotice({
     queryFn: skipToken,
     gcTime: Infinity,
   });
-  const pending = unreadAnnouncements(notes, local);
+  const scope = JSON.stringify(key);
+
+  async function dismiss(note: GameAnnouncement) {
+    const seen = client.getQueryData<AnnouncementVersion[]>(key) ?? [];
+    if (acknowledged(note, seen)) return;
+    client.setQueryData(key, [...seen, { id: note.id, version: note.version }]);
+    if (!navigator.onLine) return;
+    const refresh = () => client.invalidateQueries({ queryKey, exact: true });
+    try {
+      const result = await post<{ dismissed: boolean }>(
+        "/api/announcements/dismiss",
+        guild,
+        csrf,
+        {
+          team,
+          gameId,
+          announcementId: note.id,
+          expectedVersion: note.version,
+        },
+      );
+      if (!result.dismissed) await refresh();
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        [401, 403, 404, 409].includes(error.status)
+      ) {
+        await refresh();
+      } else if (
+        client.getQueryCache().find({ queryKey: key })?.getObserversCount()
+      ) {
+        toast("Dismissed for this visit.", "neutral", scope);
+      }
+    }
+  }
+
+  return { unread: unreadAnnouncements(notes, local), dismiss, scope };
+}
+
+function GameNotice({
+  reader,
+  notes,
+  gameId,
+  frame,
+  ...clock
+}: Clock & {
+  reader: Reader;
+  notes: GameAnnouncement[];
+  gameId: string;
+  frame: HTMLElement;
+}) {
+  const { unread: pending, dismiss, scope } = useUnread(reader, gameId, notes);
   const current = pending[0];
   const description = useId();
   const body = useRef<HTMLDivElement>(null);
@@ -113,8 +157,6 @@ function GameNotice({
   const height = useRef(0);
   const [scrollable, setScrollable] = useState(false);
   const version = current && JSON.stringify([current.id, current.version]);
-  const scope = JSON.stringify(key);
-
   useLayoutEffect(() => () => clearToasts(scope), [scope]);
 
   useLayoutEffect(() => {
@@ -177,39 +219,6 @@ function GameNotice({
   );
 
   if (!current) return null;
-
-  async function dismiss(note: GameAnnouncement) {
-    const seen = client.getQueryData<AnnouncementVersion[]>(key) ?? [];
-    if (acknowledged(note, seen)) return;
-    client.setQueryData(key, [...seen, { id: note.id, version: note.version }]);
-    if (!navigator.onLine) return;
-    const refresh = () => client.invalidateQueries({ queryKey, exact: true });
-    try {
-      const result = await post<{ dismissed: boolean }>(
-        "/api/announcements/dismiss",
-        guild,
-        csrf,
-        {
-          team,
-          gameId,
-          announcementId: note.id,
-          expectedVersion: note.version,
-        },
-      );
-      if (!result.dismissed) await refresh();
-    } catch (error) {
-      if (
-        error instanceof ApiError &&
-        [401, 403, 404, 409].includes(error.status)
-      ) {
-        await refresh();
-      } else if (
-        client.getQueryCache().find({ queryKey: key })?.getObserversCount()
-      ) {
-        toast("Dismissed for this visit.", "neutral", scope);
-      }
-    }
-  }
 
   return createPortal(
     <section

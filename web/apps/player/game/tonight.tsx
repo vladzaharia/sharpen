@@ -47,7 +47,8 @@ import {
   useAnswerer,
   useWrite,
 } from "../shared";
-import { extrasOf, GuideLink } from "./details";
+import { GuideLink } from "./details";
+import { useNews } from "./news";
 import { roomOf } from "./room";
 import { useView } from "./view";
 import { benchWords } from "./words";
@@ -239,9 +240,8 @@ export function TonightBody() {
 
 /** The way to everything else. The dot says that a Captain wrote something. */
 export function DetailsAction() {
-  const view = useView();
   const detail = usePageDetail("detail");
-  const news = extrasOf(view).news.length;
+  const news = useNews().unread.length;
   return (
     <Action
       className="stride-game-before__dot"

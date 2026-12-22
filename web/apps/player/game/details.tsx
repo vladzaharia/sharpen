@@ -1,32 +1,26 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Globe, MapIcon, StickyNote } from "lucide-react";
 import type { ReactNode } from "react";
 import { Group, ListRow, RowList, Sheet } from "../../../../packages/ui/src";
 import { rinkGuideFor } from "../../../../src/core/rink-guides";
-import { profileQuery } from "../../../client";
 import { playerPaths } from "../../../routes";
 import { calendarTime } from "../../calendar/dates";
 import { PhoneButton } from "../../device/phone";
-import { GameAnnouncements } from "../../game-announcements";
 import { PlayerCoach } from "../../hone/entry";
 import { RulebookLink } from "../../rulebook-link";
 import { AfterEvent } from "../after";
-import { gameQuery } from "../api";
 import { Duties } from "../duties";
 import { ROW } from "../rows";
 import { currentOffer, dateShort, OfferRow } from "../shared";
+import { News } from "./news";
 import { useView } from "./view";
 
-/** What belongs to this game of all that stands on Home. */
-export const extrasOf = ({ data, team }: ReturnType<typeof useView>) => {
+/** The plans around this game, of all that stand on Home. */
+const eventsOf = ({ data, team }: ReturnType<typeof useView>) => {
   const { hero, game } = data;
   const same =
     team && hero.game.id === game.id && hero.game.teamId === game.teamId;
-  return {
-    news: (same && hero.announcements) || [],
-    events: (same && hero.events) || [],
-  };
+  return (same && hero.events) || [];
 };
 
 export function Details({
@@ -41,7 +35,7 @@ export function Details({
   const { data, now, state, team } = view;
   const { game } = data;
   const active = state === "scheduled" || state === "started";
-  const { events } = extrasOf(view);
+  const events = eventsOf(view);
   const offer =
     active && currentOffer(data.sharpening, now) ? data.sharpening : null;
   const { visitor } = calendarTime(game);
@@ -142,31 +136,5 @@ export function GuideLink({
     >
       {children}
     </Link>
-  );
-}
-
-function News() {
-  const view = useView();
-  const { data, now } = view;
-  const { news } = extrasOf(view);
-  const profile = useQuery({
-    ...profileQuery(data.guildId),
-    enabled: false,
-  }).data;
-  if (!news.length) return null;
-  return (
-    <GameAnnouncements
-      gameId={data.game.id}
-      reader={{
-        guild: data.guildId,
-        team: data.game.teamId,
-        viewer: profile?.profile.discord_id ?? "",
-        csrf: data.csrf,
-        queryKey: gameQuery(data.guildId, data.game.id).queryKey,
-      }}
-      announcements={news}
-      timeZone={data.game.timeZone}
-      now={now}
-    />
   );
 }
