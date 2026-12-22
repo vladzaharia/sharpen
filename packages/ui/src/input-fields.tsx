@@ -236,7 +236,7 @@ export function SearchField({
       hideLabel={hideLabel}
       error={error}
       className="ui-search"
-      start={<Search size={18} aria-hidden />}
+      start={<Search size={20} aria-hidden />}
       end={
         value ? (
           <IconButton
@@ -245,7 +245,7 @@ export function SearchField({
             disabled={input.disabled || input.readOnly}
             onClick={clear}
           >
-            <X size={18} aria-hidden />
+            <X size={20} aria-hidden />
           </IconButton>
         ) : undefined
       }

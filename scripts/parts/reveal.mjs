@@ -23,4 +23,36 @@ export async function check({ page }) {
   await lever.click();
   await lever.click();
   await hours.waitFor();
+
+  // On a phone a sheet stands on its foot. It takes its new height only when
+  // the finger has gone: the lever that was pressed stays where it was.
+  await page.getByRole("button", { name: "Reminders" }).press("Enter");
+  const sheet = page.getByRole("dialog");
+  for (const name of ["Game day", "Available to sub"]) {
+    const inside = sheet.getByRole("switch", { name });
+    await inside.click({ trial: true });
+    for (let press = 0; press < 2; press++) {
+      const before = await top(inside);
+      await inside.dispatchEvent("pointerdown");
+      await inside.dispatchEvent("pointerup");
+      await inside.dispatchEvent("click");
+      const after = await inside.evaluate(
+        (node) =>
+          new Promise((done) => {
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() =>
+                done(Math.round(node.getBoundingClientRect().top)),
+              ),
+            );
+          }),
+      );
+      assert(
+        Math.abs(after - before) <= 1,
+        `${name} moved from ${before} to ${after}`,
+      );
+      // At rest again, wherever the sheet now stands.
+      await inside.click({ trial: true });
+    }
+  }
+  await page.keyboard.press("Escape");
 }

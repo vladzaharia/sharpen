@@ -20,6 +20,7 @@ import { gated } from "./sharpening-gate";
 import { browserHistory } from "./shell/history";
 import { connectLayers } from "./shell/layers";
 import { pageMoves } from "./shell/moves";
+import { followVolume } from "./theme";
 import { Crashed } from "./ui";
 import {
   NotFound,
@@ -378,6 +379,9 @@ export const router = createRouter({
 
 connectLayers(history, router);
 
+router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
+  followVolume(toLocation.pathname);
+});
 if (!embedded && hostMode(location.hostname) === "single")
   router.subscribe("onResolved", ({ toLocation }) => {
     syncProductHead(toLocation.pathname + toLocation.searchStr);

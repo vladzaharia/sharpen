@@ -36,6 +36,32 @@ function Refused() {
   );
 }
 
+/** Two fields and a button, with no form around them. */
+function RefusedAlone() {
+  const [refused, setRefused] = useState(false);
+  return (
+    <div className="stack">
+      <Field label="Rink sheet">
+        <input defaultValue="2" />
+      </Field>
+      <Field label="Starts" error={refused ? "That slot is taken." : null}>
+        <input defaultValue="8:00" />
+      </Field>
+      <Field label="Length" error={refused ? "60 minutes at most." : null}>
+        <input defaultValue="90" />
+      </Field>
+      <Button
+        onClick={() => {
+          setRefused(false);
+          setTimeout(() => setRefused(true), 60);
+        }}
+      >
+        Book
+      </Button>
+    </div>
+  );
+}
+
 function Pick() {
   const [value, setValue] = useState("north");
   return (
@@ -81,4 +107,5 @@ export const states: States = {
   ),
   Select: Pick,
   Refused,
+  "Refused without a form": RefusedAlone,
 };

@@ -8,7 +8,7 @@ import {
 import { join } from "node:path";
 import { transformSync } from "esbuild";
 import { styleSheet } from "../../../scripts/ui-styles.ts";
-import { APP_THEME, interfaceMarkPath } from "../../../src/core/app-names.ts";
+import { appGround, interfaceMarkPath } from "../../../src/core/app-names.ts";
 import { emojiDefs } from "../emoji.mjs";
 import { icePlayback, iceStyles, ink, renderIceScene } from "./art.mjs";
 import { assets, digest, writeAsset } from "./assets.mjs";
@@ -106,6 +106,7 @@ function stylesheet(napkin, components) {
   const blocks = [
     styleSheet([
       "tokens-old",
+      "tokens",
       "base",
       // The illustrated lineup uses its own markings and sweaters.
       ...components.filter((name) => name !== "rink"),
@@ -158,7 +159,7 @@ export async function buildHome(stage, emoji, metadata) {
   const symbols = emojiDefs(icons, emoji) + ink(stage("lock")) + roster;
   const page = `<!doctype html><html lang="en" data-sharpen-ui>
  <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
- ${metadata.replace("{{theme}}", APP_THEME)}
+ ${metadata.replace("{{theme}}", appGround("launcher"))}
  ${fonts.map((name) => `<link rel="preload" href="/fonts/${name}.woff2" as="font" type="font/woff2" crossorigin>`).join("")}
  <style>${stylesheet(napkin, components)}</style>
  <script>${setup}</script>

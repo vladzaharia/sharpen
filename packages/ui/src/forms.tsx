@@ -13,7 +13,12 @@ import {
   useState,
 } from "react";
 import { nameFocusGuards } from "./focus-guards.js";
-import { focusInvalidControl, revealFieldError } from "./form-focus.js";
+import {
+  answersSave,
+  focusInvalidControl,
+  revealFieldError,
+  watchSaves,
+} from "./form-focus.js";
 import { onFormReset } from "./input-state.js";
 
 type FieldChild = ReactElement<{
@@ -109,14 +114,18 @@ export function Field({
       !!field.current?.contains(document.activeElement),
     [error],
   );
-  // A refused save: focus goes to the first fault of the form that was sent.
+  // A refused save: focus goes to the first fault of the form that was sent,
+  // or, without a `Form`, of what stands around the button.
+  useLayoutEffect(watchSaves, []);
   useLayoutEffect(() => {
     if (!error) return;
     const control = field.current?.querySelector("label")?.control;
-    const form = (control as NativeField | null | undefined)?.form;
-    if (!control || !form?.hasAttribute("data-sent")) return;
-    if (form.querySelector('[aria-invalid="true"]') !== control) return;
-    form.removeAttribute("data-sent");
+    if (!control) return;
+    const form = (control as NativeField).form;
+    if (form?.hasAttribute("data-sent")) {
+      if (form.querySelector('[aria-invalid="true"]') !== control) return;
+      form.removeAttribute("data-sent");
+    } else if (!answersSave(control)) return;
     if (document.activeElement !== control) focusInvalidControl(control);
   }, [error]);
   // The input can already have focus when its validation or server error
@@ -319,7 +328,7 @@ export function SelectField({
             </span>
           )}
           <BaseSelect.Icon>
-            <ChevronDown size={16} aria-hidden />
+            <ChevronDown size={16} strokeWidth={3} aria-hidden />
           </BaseSelect.Icon>
         </BaseSelect.Trigger>
         <BaseSelect.Portal
@@ -360,7 +369,7 @@ export function SelectField({
                       {option.content ?? option.label}
                     </BaseSelect.ItemText>
                     <BaseSelect.ItemIndicator>
-                      <Check size={15} aria-hidden />
+                      <Check size={18} strokeWidth={3} aria-hidden />
                     </BaseSelect.ItemIndicator>
                   </BaseSelect.Item>
                 ))}

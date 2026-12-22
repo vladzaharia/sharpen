@@ -513,7 +513,9 @@ describe("script-free theme picker", () => {
     expect(response.headers.get("Content-Security-Policy")).toContain(
       "style-src 'self'",
     );
-    expect(html).toContain('data-product="gameday" data-theme="pride"');
+    expect(html).toContain(
+      'data-app="gameday" data-volume="loud" data-theme="pride"',
+    );
     expect(html).toContain('value="pride" aria-pressed="true" autofocus');
     expect(html).toContain('id="theme-picker"');
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
@@ -524,8 +526,8 @@ describe("script-free theme picker", () => {
     });
     const styles = await css.text();
     expect(styles).toBe(await cssWithCookie.text());
-    expect(styles).toContain("--palette-primary:#ff87ad");
-    expect(styles).toContain("--palette-primary:#ff5064");
+    expect(styles).toContain("--theme-paint: #ff87ad");
+    expect(styles).toContain("--theme-paint: #ff5064");
   });
   it("changes only the appearance cookie and returns to this same sign-in", async () => {
     const response = await save("theme=pride");

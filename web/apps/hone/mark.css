@@ -17,24 +17,9 @@
     :root[data-team-accent] {
       --hone-accent: var(--accent);
     }
-    :root[data-product]:not([data-team-accent]):has(
-      .app-nav > .hone-nav[aria-current="page"]
-    ) {
-      --primary: var(--hone-accent);
-      --primary-hover: color-mix(in srgb, var(--primary), white 12%);
-      --primary-ink: #101214;
-      --primary-edge: var(--primary);
-      --accent: var(--primary);
-      --selected: color-mix(in srgb, var(--surface), var(--accent) 11%);
-      --selected-hover: color-mix(in srgb, var(--surface), var(--accent) 16%);
-    }
-    :root[data-scheme="light"]:not([data-team-accent]):has(
-      .app-nav > .hone-nav[aria-current="page"]
-    ) {
-      --primary-ink: #fff;
-    }
     .app-nav > .hone-nav {
       --accent: var(--hone-accent);
+      --action: var(--accent);
     }
     .hone-plus {
       fill: var(--hone-accent);
