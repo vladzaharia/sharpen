@@ -293,6 +293,18 @@ export class Deck {
     this.end = this.last();
   }
 
+  /** That second is on this phone, in the part that is open. */
+  buffered(seconds: number) {
+    const slot = this.current;
+    if (!slot || seconds >= endOf(slot.part)) return false;
+    const local = seconds - slot.part.start;
+    const { buffered } = slot.video;
+    for (let index = 0; index < (buffered?.length ?? 0); index++)
+      if (local >= buffered.start(index) && local <= buffered.end(index))
+        return true;
+    return false;
+  }
+
   seek(seconds: number) {
     if (this.disposed || !Number.isFinite(seconds)) return;
     const at = Math.max(this.start, seconds);

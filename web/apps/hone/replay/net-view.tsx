@@ -28,7 +28,7 @@ const views = [
 
 // The rink deck owns the clock, including pauses, skips across missing ice
 // and speed changes. Never drive it from a second decoder's timeupdate.
-function NetMovie({
+export function NetMovie({
   cut,
   load,
   state,

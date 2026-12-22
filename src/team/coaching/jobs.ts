@@ -41,6 +41,7 @@ import {
   keyOf,
   mediaPermission,
   type Runtime,
+  stillsPath,
   uploadPath,
   videoUsage,
 } from "./resources";
@@ -834,7 +835,10 @@ export function withdraw(sql: Sql, a: CoachingActor, id: unknown) {
           : undefined,
       ),
       cachePath(a.guildId, a.teamId, r.id),
-      ...clips.map((c) => clipPath(a.guildId, a.teamId, r.id, c.source)),
+      ...clips.flatMap((c) => [
+        clipPath(a.guildId, a.teamId, r.id, c.source),
+        stillsPath(a.guildId, a.teamId, r.id, c.source),
+      ]),
     );
     sql.exec("DELETE FROM hone_numbers WHERE job=?", r.id);
     sql.exec(

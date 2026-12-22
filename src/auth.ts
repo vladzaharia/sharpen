@@ -167,9 +167,9 @@ const SERVER_LIST_MS = 30_000;
 const LISTING_WINDOW_MS = 60_000;
 const LISTINGS_PER_WINDOW = 10;
 // A unit is about one bot call: the membership lookup, then whatever else a page asks Discord for
-// (see chargeReads). A busy game night across a person's tabs and phone stays near half of this,
-// and one person's full allowance is a tenth of what Discord gives the bot.
-export const LOOKUP_UNITS_PER_MINUTE = 300;
+// (see chargeReads). A busy game night across a person's tabs and phone stays under two thirds of this,
+// and one person's full allowance is about a tenth of what Discord gives the bot.
+export const LOOKUP_UNITS_PER_MINUTE = 320;
 // A write rereads the member, the roles and the server; a read mostly reuses the last two.
 export const WRITE_LOOKUP_UNITS = 3;
 // A server's channels and roles, and what a page reads beside them.

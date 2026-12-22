@@ -19,3 +19,40 @@
     }
   }
 }
+
+/* Its colours come from film/plus.css, by the ground it stands on. */
+@layer screens {
+  .hone-mark__plus {
+    position: relative;
+    isolation: isolate;
+    display: inline-grid;
+    flex: none;
+    padding: calc(var(--mark) * var(--plus-room))
+      calc(var(--mark) * var(--plus-room) * 1.25);
+    color: var(--plus);
+    vertical-align: -0.12em;
+  }
+  .hone-mark__plus > svg {
+    display: block;
+    block-size: var(--mark);
+    inline-size: calc(var(--mark) * 1.6375);
+    max-inline-size: none;
+    fill: currentColor;
+    stroke: none;
+  }
+  /* The black leans like the letter. */
+  .hone-mark__plus::before {
+    --by: calc(var(--mark) * (1 + 2 * var(--plus-room)) * 0.225 * var(--lip));
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--plus-tag);
+    clip-path: polygon(
+      var(--by) 0,
+      100% 0,
+      calc(100% - var(--by)) 100%,
+      0 100%
+    );
+  }
+}

@@ -1,14 +1,21 @@
+import type { CSSProperties } from "react";
+
 export function HoneMark({
   plus = false,
   size = 22,
+  label,
 }: {
   plus?: boolean;
   size?: number;
+  /** Its spoken name, where no word beside it says the same. */
+  label?: string;
 }) {
   return (
     <svg
       className="hone-mark"
-      aria-hidden="true"
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : "true"}
       focusable="false"
       width={size}
       height={size}
@@ -29,5 +36,36 @@ export function HoneMark({
         />
       )}
     </svg>
+  );
+}
+/** The sign of Hone+, as high as its letters. The ground decides its colour: on
+ * black it is teal, on any other paint and on film it brings its own black. */
+export function PlusMark({
+  size = "1em",
+  label,
+  tag,
+}: {
+  /** Its height in CSS. */
+  size?: string;
+  label?: string;
+  /** Always on its black, for a corner of a picture. */
+  tag?: boolean;
+}) {
+  return (
+    <span
+      className="hone-mark__plus"
+      style={{ "--mark": size } as CSSProperties}
+      data-plus-tag={tag ? "" : undefined}
+    >
+      {label && <span className="sr-only">{label}</span>}
+      <svg viewBox="0 0 131 80" aria-hidden="true" focusable="false">
+        <g transform="matrix(1 0 -.225 1 18 0)">
+          <path d="M0 6 6 0H21V74L15 80H0Z" />
+          <path d="M16 30H49V50H16Z" />
+          <path transform="translate(43)" d="M0 6 6 0H21V74L15 80H0Z" />
+        </g>
+        <path d="M99 21 104 16H115V32H131V43L126 48H115V59L110 64H99V48H83V37L88 32H99Z" />
+      </svg>
+    </span>
   );
 }

@@ -11,6 +11,7 @@ export function Ruler({
   step = 1,
   ticks = tickEvery(max - min),
   unit,
+  say,
   onSeek,
   onCommit,
   disabled,
@@ -23,6 +24,8 @@ export function Ruler({
   /** The distance between two ticks. Every fifth is long. */
   ticks?: number;
   unit?: string;
+  /** Writes the value as it is shown and spoken: "1:32". */
+  say?(value: number): string;
   /** Runs while dragging. */
   onSeek?(value: number): void;
   /** Runs once, when the finger or the key lets go. */
@@ -31,7 +34,7 @@ export function Ruler({
 }) {
   const [dragged, setDragged] = useState<number>();
   const shown = Math.max(min, Math.min(max, dragged ?? value));
-  const say = unit ? `${shown} ${unit}` : String(shown);
+  const said = say?.(shown) ?? (unit ? `${shown} ${unit}` : String(shown));
   const paths = rulerTicks(min, max, ticks);
   return (
     <Slider.Root
@@ -61,13 +64,13 @@ export function Ruler({
           <Slider.Thumb
             className="ui-ruler__flag"
             aria-label={label}
-            getAriaValueText={() => say}
+            getAriaValueText={() => said}
           >
             <b
               aria-hidden
               data-end={(shown - min) / (max - min) > 0.72 || undefined}
             >
-              {say}
+              {said}
             </b>
           </Slider.Thumb>
         </Slider.Track>

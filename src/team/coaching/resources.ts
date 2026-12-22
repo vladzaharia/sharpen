@@ -106,5 +106,7 @@ export const uploadPath = (g: string, t: string, id: string) =>
   `source/${keyOf(g, t)}/${id}`;
 export const clipPath = (g: string, t: string, job: string, id: string) =>
   `clips/${keyOf(g, t)}/${job}/${id}.mp4`;
+export const stillsPath = (g: string, t: string, job: string, id: string) =>
+  `clips/${keyOf(g, t)}/${job}/${id}.stills`;
 export const cachePath = (g: string, t: string, job: string) =>
   `candidates/${keyOf(g, t)}/${job}/review.zip`;
