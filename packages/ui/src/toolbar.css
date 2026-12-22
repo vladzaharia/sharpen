@@ -1,0 +1,17 @@
+@layer parts {
+  .ui-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block-end: 10px;
+  }
+  .ui-toolbar > :has(input) {
+    flex: 1 1 200px;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .ui-toolbar > button:last-child {
+    margin-inline-start: auto;
+  }
+}

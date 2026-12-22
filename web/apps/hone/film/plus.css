@@ -1,0 +1,84 @@
+@layer tokens {
+  /* The brand's teal and the ink on it. It follows neither the app nor a team,
+     and it touches only black. */
+  :root {
+    --hone: #12e8ca;
+    --hone-ink: #000000;
+    --hone-tint: #0d2f2b;
+    /* Under film and under what is written on it, in every theme. */
+    --film: #000000;
+    --film-ink: #f3f7f8;
+    --film-empty: #1b2126;
+    --film-key: #20272b;
+    /* What the mark is drawn in here, the ground it brings along, and the room
+       of that ground around it, by its height. */
+    --plus: var(--hone);
+    --plus-tag: transparent;
+    --plus-room: 0;
+  }
+  [data-scheme="light"] {
+    --hone: #00685b;
+    --hone-ink: #ffffff;
+    --hone-tint: #d8efeb;
+    --plus: var(--hone);
+  }
+
+  /* On any other paint, and on film, the mark stands on black. */
+  [data-paint],
+  [data-plus-tag] {
+    --plus: #12e8ca;
+    --plus-tag: #000000;
+    --plus-room: 0.42;
+  }
+  :is(
+    [data-paint="black"],
+    [data-paint="steel"],
+    [data-paint="trouble"],
+    [data-paint][data-quiet],
+    [data-volume="calm"],
+    [data-volume="calm"] [data-paint]
+  ):not([data-plus-tag]) {
+    --plus: var(--hone);
+    --plus-tag: transparent;
+    --plus-room: 0;
+  }
+
+  /* A page or a block that is all Hone+. */
+  [data-paint="plus"] {
+    --paint: var(--hone);
+    --paint-ink: var(--hone-ink);
+    --paint-dim: #054139;
+    --paint-on: var(--hone-ink);
+    --paint-on-ink: var(--hone);
+    --paint-off: #0ebaa2;
+    --paint-off-ink: var(--hone-ink);
+    --paint-held: var(--hone);
+    --paint-edge: #12e8ca;
+    --paint-focus: var(--hone-ink);
+    --paint-sign: var(--hone);
+    --accent: var(--hone);
+    --on-accent: var(--hone-ink);
+    --accent-tint: var(--hone-tint);
+  }
+  [data-paint="plus"]:not([data-quiet]) {
+    --plus: var(--hone-ink);
+    --plus-tag: transparent;
+    --plus-room: 0;
+  }
+  [data-scheme="light"] [data-paint="plus"] {
+    --paint-dim: #bfd9d5;
+    --paint-off: #005349;
+    --paint-edge: #00aa94;
+  }
+
+  @media (forced-colors: active) {
+    :root,
+    [data-scheme="light"],
+    [data-paint],
+    [data-plus-tag] {
+      --hone: LinkText;
+      --plus: CanvasText;
+      --plus-tag: Canvas;
+    }
+  }
+}

@@ -6,10 +6,12 @@ export const examples = [
     title: "Game reply",
     file: "GameReply.tsx",
     usage:
-      "Arrow keys change the selected reply. During a save, pass the last confirmed value and mark the new choice pending.",
+      "Arrow keys move between the replies and a press sends one. During a save, pass the last confirmed value and mark the new reply pending.",
     api: {
+      Choice:
+        "Pass label, value, onChange and two to five options. Add answer for a reply in green, amber and white, where arrow keys only move the focus. Without it the options are radio buttons. Set pending to the pressed value until it is confirmed. Set blocked to the reason it cannot change.",
       AnswerControl:
-        "Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
+        "The former reply control, drawn by Choice. Its replies are radio buttons, where arrow keys only move the focus. Pass label, value, onChange and two or three options. Each AnswerOption needs a value and label. Set pending to the proposed value and disabled to block changes.",
       HeadcountBar:
         "Show the available reply totals in counts. Set roll to animate a changed total in place.",
       CapacityTicks:
@@ -20,6 +22,8 @@ export const examples = [
     types: {
       Headcount:
         "Supply in, maybe, out and noReply. Include waitlist only when you have the count, even if it is zero.",
+      ChoiceItem:
+        "Each option has a value, a label and an optional decorative sign.",
       AnswerOption:
         "Each choice has a string value and label. Keep values unique within the group.",
     },
@@ -46,25 +50,6 @@ export const examples = [
     },
   },
   {
-    id: "lineup",
-    title: "Lineup",
-    file: "Lineup.tsx",
-    usage:
-      "Give an organizer an action on an open spot. For a read-only lineup, omit onSelect.",
-    api: {
-      TacticalRink:
-        "Pass a label and one entry per published position in slots. Only a spot with onSelect is a button. Narrow views keep the same order in a list.",
-      LineDiagram:
-        "Pair position with written text. W and D highlight both sides when the side is unknown. X or a missing position draws nothing.",
-    },
-    types: {
-      RinkPosition:
-        "Use LW, C or RW for forwards, LD or RD for defenders and G for the goalie.",
-      RinkSlot:
-        "Supply position and name. Use null for an opening with an optional openLabel. A player can have a number, mine and a delay such as 10 minutes late.",
-    },
-  },
-  {
     id: "tables-and-jerseys",
     title: "Tables and jerseys",
     file: "RollCall.tsx",
@@ -77,9 +62,10 @@ export const examples = [
         "All props are optional. Pass number, size (JerseySize of 24, 32, 40, 44, 48 or 92), variant (JerseyVariant of default, me or gap) and rollCall (RollCall of notMarked, here, late, noShow or excused).",
       Badge:
         "Pass the exception or outcome as children. Choose any Tone for tone and an optional neutral, warning or danger fill.",
-      Pending: "Set page to reserve space for a page load.",
+      Pending:
+        "For a first load only. Set page for ghosts in the shape of a page. Keep what is already shown.",
       Empty:
-        "State the fact as children. Include a heading or action when useful.",
+        "State the fact as children, in one line. Include an action the reader can take, a heading when needed, and poster for a page with nothing on it.",
     },
     types: {
       JerseySize: "Choose 24, 32, 40, 44, 48 or 92 pixels.",
@@ -109,7 +95,7 @@ export const examples = [
         "Add heading, headingId, rink, staff, facts and actions as needed. Set compact inside a list. Staff can supply reviewed and total for the complete session.",
       CrestTeam:
         "Use name and an optional verified logoUrl, initials or six-digit hex colour.",
-      CrestSize: "Choose 22, 32, 48 or 56 pixels.",
+      CrestSize: "A number of pixels.",
       Fact: "Pair a Lucide icon with text. The icon is decorative.",
     },
   },

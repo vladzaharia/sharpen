@@ -1,48 +1,134 @@
 @layer components {
   .empty {
-    color: var(--muted);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-sm);
+    display: grid;
+    justify-items: start;
+    align-content: center;
+    gap: 14px;
     min-block-size: var(--control-height);
-    padding-block: 0.25rem;
+    color: var(--muted);
+    font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .empty > .actions {
     max-inline-size: 100%;
   }
   .empty > h3 {
-    flex-basis: 100%;
     margin: 0;
     color: var(--ink);
     font-size: var(--text-md);
   }
+  .empty--poster {
+    justify-items: stretch;
+    padding-block: 32px;
+    color: var(--ink);
+  }
+  .empty--poster > .actions {
+    justify-self: start;
+  }
+  /* The line follows the cut, and makes its own room for the climb. */
   .failure {
+    container-type: inline-size;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    margin-inline: calc(var(--bleed, 0px) * var(--lip, 1) * -1);
+    max-inline-size: 72rem;
+  }
+  .failure__line {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--space-sm) var(--space);
-    padding: 0.5rem 0.5rem 0.5rem 0.8rem;
-    border-radius: var(--radius-control);
-    background: var(--tone-error);
-    color: var(--danger);
-    min-block-size: calc(var(--control-height) + 1rem);
+    gap: 0 10px;
+    min-block-size: 44px;
+    margin-block: calc(100cqi * var(--tan, 0) + var(--lip, 1) * 4px) 12px;
+    padding-inline: calc(14px + var(--lip, 1) * 2px);
+    border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 650;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
   }
-  .failure > p {
-    flex: 1 1 12rem;
+  .failure__line > svg {
+    flex: none;
+    color: var(--danger);
+  }
+  .failure[data-offline] .failure__line > svg {
+    color: var(--warning);
+  }
+  .failure__line > p {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .failure__since {
+    display: block;
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .failure .button {
     flex: none;
+    min-inline-size: 44px;
+    margin-inline: auto -12px;
+    padding-inline: 12px;
+    border-color: transparent;
+    background: transparent;
+    color: inherit;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    white-space: nowrap;
   }
+  @media (min-width: 48em) {
+    .failure__line > p {
+      flex: 0 1 auto;
+    }
+    .failure .button {
+      margin-inline-start: 0;
+    }
+  }
+  /* Ghosts stand where the rows will: a sign, a name, a rule under each. */
   .pending {
-    color: var(--muted);
-    display: flex;
-    gap: var(--space-sm);
-    align-items: center;
+    display: grid;
+    align-content: center;
+    min-inline-size: min(100%, 8rem);
+    min-block-size: var(--control-height);
   }
   .pending--page {
-    min-block-size: 6rem;
+    align-content: start;
+  }
+  .pending__row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .pending__row::after {
+    content: "";
+    block-size: 0.8em;
+    inline-size: min(40%, 14rem);
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.28;
+  }
+  .pending:not(.pending--page) > .pending__row::after {
+    inline-size: min(100%, 14rem);
+  }
+  .pending--page > .pending__row {
+    min-block-size: 60px;
+    border-block-end: 1px solid var(--rule, var(--line));
+  }
+  .pending--page > .pending__row::before {
+    content: "";
+    inline-size: 34px;
+    block-size: 34px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.28;
+  }
+  .pending--page > .pending__row:nth-child(3)::after {
+    inline-size: min(30%, 11rem);
+  }
+  .pending--page > .pending__row:nth-child(4)::after {
+    inline-size: min(24%, 9rem);
   }
   .in-flight {
     display: inline-flex;
@@ -54,24 +140,28 @@
   }
   .notice--success {
     color: var(--completed);
-    background: var(--tone-success);
   }
   .notice--warning,
   .warning {
     color: var(--warning);
+  }
+  .warning {
     background: var(--tone-warning);
   }
   .notice--error {
     color: var(--danger);
-    background: var(--tone-error);
   }
   .notice {
-    padding: 0.6rem 0.8rem;
-    border-radius: var(--radius-control);
+    display: block;
+    min-block-size: 44px;
+    padding: 0.7rem 0.8rem;
+    border-radius: calc((1 - var(--lip, 1)) * var(--radius, 6px));
     border-inline-start: 3px solid currentColor;
+    background: var(--surface);
+    font-weight: 650;
+    overflow-wrap: anywhere;
   }
   .notice--neutral {
-    background: var(--raised);
     border-inline-start-color: var(--line-strong);
   }
   .notice:has(> a) {
@@ -87,9 +177,6 @@
     overflow-wrap: anywhere;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .pending > svg {
-      animation: sharpen-in-flight-turn var(--motion-spin) 20;
-    }
     .in-flight > svg {
       animation: sharpen-in-flight-turn var(--motion-spin) infinite;
     }
@@ -98,9 +185,17 @@
     }
   }
   @media (forced-colors: active) {
+    .pending > .pending__row::before,
+    .pending--page > .pending__row::before,
+    .pending > .pending__row::after,
+    .pending--page > .pending__row::after {
+      forced-color-adjust: none;
+      background: GrayText;
+      opacity: 1;
+    }
     .warning,
     .notice,
-    .failure {
+    .failure__line {
       border: 1px solid currentColor;
     }
   }

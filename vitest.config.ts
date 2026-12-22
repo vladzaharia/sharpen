@@ -23,7 +23,12 @@ export default defineConfig(({ mode }) => ({
         serviceBindings: {
           ASSETS: async (request) => {
             const path = new URL(request.url).pathname;
-            // Exercise the Guide's real downloads without a network request.
+            // Exercise the Guide's real files without a network request.
+            if (/^\/assets\/sharpen-ui-[a-f0-9]{8}\.css$/.test(path))
+              return new Response(
+                new Uint8Array(await readFile(`public${path}`)),
+                { headers: { "Content-Type": "text/css" } },
+              );
             if (
               path === "/assets/stride-tags.pdf" ||
               /^\/assets\/sharpen-ui-[a-f0-9]{8}\.(tgz|zip)$/.test(path)
@@ -31,9 +36,16 @@ export default defineConfig(({ mode }) => ({
               return new Response(
                 new Uint8Array(await readFile(`public${path}`)),
               );
-            return new Response("<!doctype html><title>Sharpen</title>", {
-              headers: { "Content-Type": "text/html; charset=utf-8" },
-            });
+            if (/^\/sw-[a-z]+\.js$/.test(path))
+              return new Response("", {
+                headers: { "Content-Type": "text/javascript" },
+              });
+            return new Response(
+              '<!doctype html><html lang="en"><title>Sharpen</title>',
+              {
+                headers: { "Content-Type": "text/html; charset=utf-8" },
+              },
+            );
           },
         },
         bindings: {

@@ -48,6 +48,9 @@ export const interrupted = () =>
       ),
   );
 
+/** The name of the app in the header, where a tour is asked for. */
+export const APP_MARK = '.app-switcher .app-wordmark, [data-tour="shell-apps"]';
+
 export function returnFocus(from?: HTMLElement | null) {
   const host = [...document.querySelectorAll<HTMLElement>(DIALOG)].at(-1);
   const target =
@@ -55,10 +58,7 @@ export function returnFocus(from?: HTMLElement | null) {
       ? from
       : (host?.querySelector<HTMLElement>(
           "button:not(:disabled), input:not(:disabled)",
-        ) ??
-        document.querySelector<HTMLElement>(
-          ".app-switcher .app-wordmark, main h1",
-        ));
+        ) ?? document.querySelector<HTMLElement>(`${APP_MARK}, main h1`));
   if (!target) return;
   if (target.matches("h1")) target.tabIndex = -1;
   target.focus({ preventScroll: true });

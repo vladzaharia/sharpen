@@ -17,7 +17,8 @@ import { check as color } from "./sharpen-ui/color.mjs";
 import { check as dates } from "./sharpen-ui/dates.mjs";
 import { check as display } from "./sharpen-ui/display.mjs";
 import { check as files } from "./sharpen-ui/files.mjs";
-import { checkReply, check as hockey } from "./sharpen-ui/hockey.mjs";
+import { check as hockey } from "./sharpen-ui/hockey.mjs";
+import { check as ice } from "./sharpen-ui/ice.mjs";
 import { check as inputs } from "./sharpen-ui/inputs.mjs";
 import { check as media } from "./sharpen-ui/media.mjs";
 import { check as motion } from "./sharpen-ui/motion.mjs";
@@ -42,6 +43,7 @@ const checks = {
   media,
   files,
   hockey,
+  ice,
 };
 const requested = new Set(process.argv.slice(2));
 for (const key of requested)
@@ -96,6 +98,24 @@ async function checkScript(page, response, script) {
       .update(await assets.body())
       .digest("base64")}`,
   );
+}
+
+async function checkStyles(page, response) {
+  const link = page.locator('head link[rel="stylesheet"]');
+  const src = await link.getAttribute("href");
+  assert.match(src, /^\/assets\/sharpen-ui-[\da-f]{8}\.css$/);
+  const address = new URL(src, response.url()).href;
+  assert(response.headers()["content-security-policy"].includes(address));
+  const asset = await page.request.get(address);
+  assert(asset.ok());
+  assert.equal(
+    await link.getAttribute("integrity"),
+    `sha384-${createHash("sha384")
+      .update(await asset.body())
+      .digest("base64")}`,
+  );
+  // The browser applied it: the policy and the integrity both let it in.
+  assert(await link.evaluate((node) => node.sheet !== null));
 }
 
 async function checkReference(page, response, { key, examples }) {
@@ -178,7 +198,7 @@ async function checkPackage(page) {
     starterName,
   );
   await checkStarter(unzipSync(starter), archive);
-  await checkStarterReply(archive);
+  await checkStarterJobs(archive);
 }
 
 async function checkStarter(files, archive) {
@@ -240,7 +260,17 @@ async function checkStarter(files, archive) {
 
 // Run the verified local entry point against the same unpacked package the
 // Guide uses. The downloaded ZIP never executes and no server is needed.
-async function checkStarterReply(archive) {
+/** Opens the second job of the starter's stack and finishes it. */
+async function checkJobs(root) {
+  const jobs = root.getByRole("region", { name: "Game jobs" });
+  await jobs.getByRole("button", { name: /Bring pucks/ }).click();
+  await jobs.getByRole("button", { name: "Done" }).click();
+  await jobs
+    .getByRole("button", { name: /Bring pucks/ })
+    .waitFor({ state: "detached" });
+}
+
+async function checkStarterJobs(archive) {
   const { outputFiles } = await build({
     entryPoints: [examplePath({ file: "main.tsx" })],
     alias: { "@sharpen/ui": uiOutput(archive).directory },
@@ -254,13 +284,13 @@ async function checkStarterReply(archive) {
   try {
     await page.route("**/*", (route) => route.abort());
     await page.setContent(
-      '<!doctype html><html data-sharpen-ui><main id="root"></main></html>',
+      '<!doctype html><html data-sharpen-ui data-volume="loud"><main id="root"></main></html>',
     );
     for (const { path, text: content } of outputFiles) {
       if (path.endsWith(".css")) await page.addStyleTag({ content });
       else await page.addScriptTag({ content });
     }
-    await checkReply(page.getByRole("main"), 1);
+    await checkJobs(page.getByRole("main"));
   } finally {
     await page.close();
   }
@@ -378,7 +408,7 @@ async function checkMissingScripts(page) {
   reader.on("pageerror", (error) => errors.push(error.message));
   const example = reader.locator(".kit-example:has(#game-reply)");
   const enabled = reader.locator("#ui-examples fieldset:enabled");
-  const reply = example.getByRole("radio", { name: "In", exact: true });
+  const reply = example.getByRole("button", { name: "In", exact: true });
   try {
     for (const [missing, available] of [
       [runtime, article],
@@ -395,11 +425,11 @@ async function checkMissingScripts(page) {
       await example.locator("summary").press("Enter");
       const source = example.locator("#code-game-reply");
       assert(await source.isVisible());
-      assert.match(await source.textContent(), /<AnswerControl/);
-      await example.locator('.kit-names a[href="#AnswerControl"]').click();
-      await example.locator("h2#AnswerControl:target").waitFor();
+      assert.match(await source.textContent(), /<Choice/);
+      await example.locator('.kit-names a[href="#Choice"]').click();
+      await example.locator("h2#Choice:target").waitFor();
       await example
-        .getByText("AnswerControl", { exact: true })
+        .getByText("Choice", { exact: true })
         .and(example.locator("dt"))
         .waitFor();
       assert(await source.isVisible());
@@ -408,6 +438,7 @@ async function checkMissingScripts(page) {
       await reader.reload();
       await example.locator("fieldset:enabled").waitFor();
       await reply.press("ArrowRight");
+      await reader.keyboard.press("Enter");
       await example.getByText("Maybe 1", { exact: true }).waitFor();
       assert.deepEqual(errors, []);
     }
@@ -500,7 +531,7 @@ async function checkDirectory(page) {
     assert.deepEqual(await links.allTextContents(), expected, term);
   }
   await input.fill("Game reply");
-  assert((await links.allTextContents()).includes("AnswerControl"));
+  assert((await links.allTextContents()).includes("Choice"));
   await input.fill("shot clock");
   await input.press("Enter");
   await focused(page, input);
@@ -515,7 +546,7 @@ async function checkDirectory(page) {
   await button(directory, "Clear").click();
   await focused(page, input);
   await input.fill("hockey");
-  assert((await links.allTextContents()).includes("AnswerControl"));
+  assert((await links.allTextContents()).includes("Choice"));
   const jump = page.locator(".guide-heading .jump:visible");
   if (await jump.count()) await jump.click();
   await page.locator('.toc a[href="#inputs"]').click();
@@ -540,14 +571,16 @@ async function followOldBookmark(page, source, destination) {
 }
 
 async function checkSourceLinks(page, scripts) {
-  const first = page.locator("details.kit-source").first();
-  await first.locator("summary").click();
-  await first.getByRole("link", { name: "main.tsx" }).click();
+  const jobs = page.locator("details.kit-source", {
+    has: page.locator("#source-game-jobs"),
+  });
+  await jobs.locator("summary").click();
+  await jobs.getByRole("link", { name: "main.tsx" }).click();
   await page.waitForURL(url(`${resources.guide}#source-setup`).href);
   await page.locator("#source-setup").waitFor();
-  await page.getByRole("link", { name: "GameReply.tsx", exact: true }).click();
-  await page.waitForURL(url(`${articlePath("hockey")}#source-game-reply`).href);
-  await page.locator("#source-game-reply").waitFor();
+  await page.getByRole("link", { name: "GameJobs.tsx", exact: true }).click();
+  await page.waitForURL(url(`${articlePath("stage")}#source-game-jobs`).href);
+  await page.locator("#source-game-jobs").waitFor();
   const source = `${guide.href}#SelectField`;
   const destination = url(`${articlePath("inputs")}#SelectField`).href;
   if (scripts) await followOldBookmark(page, source, destination);
@@ -614,6 +647,7 @@ try {
         else
           await page.locator("#ui-examples fieldset:enabled").first().waitFor();
       }
+      await checkStyles(page, response);
       await checkLayout(page, scripts);
       if (key === "setup") {
         await page
@@ -622,10 +656,7 @@ try {
         await page.locator("#ComponentProvider:target").waitFor();
         await checkLayout(page, scripts);
         if (scripts)
-          await checkReply(
-            page.locator('fieldset[aria-labelledby="starter"]'),
-            3,
-          );
+          await checkJobs(page.locator('fieldset[aria-labelledby="starter"]'));
       }
       await checkFields(page);
       if (key === "setup") await page.locator(".kit-topic > a").click();
@@ -684,13 +715,10 @@ try {
         for (const item of list) item.open = true;
       });
       await checkLayout(page, scripts);
-      if (key === "hockey") {
-        await page
-          .locator("details.kit-source")
-          .first()
-          .evaluate((item) => {
-            item.open = false;
-          });
+      if (key === "stage") {
+        await page.locator("details.kit-source").evaluateAll((list) => {
+          for (const item of list) item.open = false;
+        });
         await checkSourceLinks(page, scripts);
       }
       assert.deepEqual(problems, [], `${key}: ${problems.join(", ")}`);

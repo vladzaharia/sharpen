@@ -20,7 +20,23 @@ export const states: States = {
   Failure: () => (
     <Failure error={new Error("The lineup did not save.")} retry={nothing} />
   ),
+  "Empty page": () => (
+    <Empty poster action={<Button>Add a game</Button>}>
+      No games yet
+    </Empty>
+  ),
+  "Failure above content": () => (
+    <>
+      <Failure
+        error={new Error("Couldn't load your season.")}
+        retry={nothing}
+        since="5:20 PM"
+      />
+      <p>10 of 11 answered.</p>
+    </>
+  ),
   Loading: () => <Pending />,
+  "Loading a page": () => <Pending page />,
   "In flight": () => <InFlight>Saving</InFlight>,
   Notices: () => (
     <>

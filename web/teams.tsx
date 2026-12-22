@@ -32,7 +32,7 @@ import { QueryFailure } from "./dashboard";
 import { JerseyEditor } from "./jersey-editor";
 import { ListRow, PageActions, RowList } from "./list";
 import { RosterHeading, RosterStyles, useRosterDenial } from "./office-roster";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import { RowMenu, RowMenuItem } from "./row-menu";
 import { diverted } from "./team-badges";
 import {
@@ -988,7 +988,7 @@ function TeamEditor({
           return;
         }
       } catch (error) {
-        if (accessLost(error) && !controller.signal.aborted) {
+        if (accessRefused(error) && !controller.signal.aborted) {
           await queryClient.resetQueries({
             queryKey: [...workspaceKey(guild), "teams"],
             exact: true,
@@ -1283,7 +1283,7 @@ function TeamEditor({
                             .catch(denied)
                         }
                       >
-                        {leagueState === "fetch" ? "Fetch logo" : "Retry"}
+                        {leagueState === "fetch" ? "Fetch logo" : "Try again"}
                       </Button>
                     )}
                 </div>

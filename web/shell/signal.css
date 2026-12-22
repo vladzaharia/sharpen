@@ -1,0 +1,124 @@
+@layer shell {
+  /* Across the paint, right under the header. The shell measures it, and --head grows by it. */
+  .shell-signal {
+    --focus: var(--snow);
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    background: var(--ground);
+    color: var(--snow);
+    font: 650 min(1rem, 4.2vw) / 1.2 var(--font-body);
+    outline-offset: -4px;
+  }
+  .shell-signal[data-raised] {
+    background: var(--raised);
+  }
+  .shell-signal[data-where="head"] {
+    position: absolute;
+    z-index: 5;
+    inset: calc(var(--safe-top) + var(--head-own) + 100vw * var(--tan)) 0 auto;
+    padding: 0 4px 0 var(--pad);
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+  }
+  .shell-signal > svg {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--warning);
+  }
+  .shell-signal[data-back] > svg {
+    color: var(--success);
+    stroke-width: 3;
+  }
+  .shell-signal > p {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .shell-signal b {
+    font: inherit;
+  }
+  .shell-signal > button {
+    flex: none;
+    min-block-size: 44px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 750;
+    white-space: nowrap;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    outline-offset: -4px;
+  }
+  .shell-signal > button[aria-disabled="true"] {
+    color: var(--muted);
+    text-decoration: none;
+    cursor: default;
+  }
+  .shell-signal[data-trying]::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 0;
+    inline-size: 30%;
+    block-size: 4px;
+    background: var(--snow);
+    animation: shell-signal-trying 700ms cubic-bezier(0.5, 0, 0.4, 1) infinite;
+  }
+
+  /* At the head of the directory. */
+  .shell-signal[data-where="side"] {
+    position: relative;
+    flex: none;
+    inline-size: calc(100% - 12px);
+    min-block-size: 56px;
+    margin: calc(var(--aisle) * var(--tan)) 0 8px;
+    padding-inline-start: 20px;
+    background: var(--raised);
+    font-size: 0.9375rem;
+    transform: skewY(var(--cut));
+    transform-origin: 0 0;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 12px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .shell-signal[data-where="side"] :is(b, span) {
+    display: block;
+  }
+  .shell-signal[data-where="side"] b {
+    font-weight: 800;
+  }
+  .shell-signal[data-where="side"] span {
+    color: var(--frost);
+    font-size: 0.875rem;
+  }
+  .shell-signal[data-where="side"] > button {
+    padding-inline: 4px 18px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-signal[data-trying]::after {
+      animation: none;
+      inline-size: 100%;
+    }
+  }
+  @media (forced-colors: active) {
+    .shell-signal {
+      border-block: 1px solid CanvasText;
+    }
+  }
+}
+@keyframes shell-signal-trying {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 334% 0;
+  }
+}

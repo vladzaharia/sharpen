@@ -33,7 +33,6 @@ import { AccessCard } from "./access-card";
 import { StaffAccount } from "./apps/account-center";
 import { clearDevice } from "./apps/device/bridge";
 import { DeviceScope } from "./apps/device/context";
-import { clearQueues } from "./apps/queue";
 import { AppHeader, AppPending, StaffServer } from "./apps/shell";
 import { type ActiveRules, RuleHistory } from "./brand/motion";
 import {
@@ -66,10 +65,16 @@ import {
   teamScoped,
 } from "./navigation";
 import { OfficeHeader } from "./office-navigation";
+import { offlineOf } from "./offline/attached";
 import { ownProfilePath } from "./own-profile";
+import { accessLost } from "./query-client";
+import { mayPass } from "./refusals";
 import type { Search } from "./router";
 import { grindPaths, isGrindPath, playerPaths } from "./routes";
 import { labelFailure } from "./scan-result";
+import { SessionCover } from "./session-cover";
+import { leave } from "./shell/history";
+import { rememberFor } from "./shell/memory";
 import { TourProvider } from "./tour/launch";
 import {
   Button,
@@ -216,15 +221,13 @@ export function useSignOut() {
       }
     }
     queryClient.clear();
-    // Nothing one person queued is sent under the next person's session.
-    await Promise.all([
-      clearQueues().catch(() => undefined),
-      clearDevice({ signedOut: true }),
-    ]);
+    // Nothing one person read or queued meets the next person's session. The
+    // page goes first: the phone app cannot reach its worker and their files.
+    await offlineOf(queryClient)?.signedOut();
+    await clearDevice({ signedOut: true });
     const installed = appWindow();
     const href = signedOutHref(location, installed);
-    if (installed) location.replace(href);
-    else location.assign(href);
+    leave(href, installed ? "replace" : "assign");
   }
   return { pending, signOut: () => void signOut() };
 }
@@ -286,7 +289,7 @@ function Retry({
 }) {
   return (
     <Button variant={secondary ? "secondary" : "primary"} onClick={onClick}>
-      <RotateCw size={16} aria-hidden /> Retry
+      <RotateCw size={16} aria-hidden /> Try again
     </Button>
   );
 }
@@ -325,7 +328,7 @@ function SignInRedirect() {
       searchStr !== "?section=library" ||
       !hash
     ) {
-      location.replace(signInUrl(next));
+      leave(signInUrl(next), "replace");
       return;
     }
     // Only old library links need the drill catalog before signing in.
@@ -336,7 +339,7 @@ function SignInRedirect() {
         () => next,
       )
       .then((destination) => {
-        if (active) location.replace(signInUrl(destination));
+        if (active) leave(signInUrl(destination), "replace");
       });
     return () => {
       active = false;
@@ -492,7 +495,7 @@ function LostMembership({
   retry,
 }: {
   guild: string;
-  denial: Error;
+  denial: ApiError;
   retry: () => void;
 }) {
   const members = useQuery({ ...serversQuery(true), refetchOnMount: "always" });
@@ -506,7 +509,7 @@ function LostMembership({
       wanted={guild}
       available={members.data.servers.filter((server) => server.id !== guild)}
       profile={false}
-      installUrl={members.data.installUrl}
+      installUrl={mayPass(denial) ? undefined : members.data.installUrl}
       retry={() => {
         refresh();
         retry();
@@ -649,9 +652,15 @@ export function Workspace() {
   return (
     <RuleHistory value={rules}>
       <LegacyHostNotice />
+      <PageCover />
       {launcher ? <Outlet /> : <WorkspaceScope />}
     </RuleHistory>
   );
+}
+
+function PageCover() {
+  const { pathname, searchStr } = useLocation();
+  return <SessionCover app={entryApp(pathname + searchStr) ?? "launcher"} />;
 }
 
 /** Keep the same frame while access, page code and styles arrive. In
@@ -716,17 +725,22 @@ function WorkspaceScope() {
         (!servers.length ||
           Boolean(wanted && !servers.some((item) => item.id === wanted)))));
   const members = useQuery({ ...serversQuery(true), enabled: needMembers });
+  const lastServer = offlineOf(useQueryClient())?.held()?.server;
   const available = needMembers ? (members.data?.servers ?? []) : servers;
-  const remembered = rememberedServer();
+  const remembered = rememberedServer() ?? lastServer;
   const selected = wanted
     ? available.find((item) => item.id === wanted)
     : (available.find((item) => item.id === remembered) ?? available[0]);
+  // The server's own refusal says why it is paused; nothing else is chosen in its place.
+  const paused = needMembers
+    ? members.data?.paused?.find((id) => !wanted || id === wanted)
+    : undefined;
   // A printed label owns its server. Never start a profile read for a guess while resolving it.
   const guild = embedded
     ? host.data || ""
     : directScan && !label.isSuccess
       ? ""
-      : selected?.id || "";
+      : selected?.id || paused || "";
   const refreshMembership = useMembershipRefresh(
     "servers",
     !guild && needMembers && members.isSuccess,
@@ -779,10 +793,7 @@ function WorkspaceScope() {
   const deviceActor = own.data?.profile.discord_id;
   useEffect(() => {
     if (embedded || !gameday) return;
-    if (
-      (error instanceof ApiError && [401, 403, 404].includes(error.status)) ||
-      (!guild && needMembers && members.isSuccess)
-    ) {
+    if (accessLost(error) || (!guild && needMembers && members.isSuccess)) {
       deviceScope.current = "";
       void clearDevice({
         revoked: !(error instanceof ApiError && error.status === 401),
@@ -798,7 +809,7 @@ function WorkspaceScope() {
 
   useEffect(() => {
     if (self && !embedded && error instanceof ApiError && error.status === 401)
-      location.replace(signInUrl(pathname + searchStr));
+      leave(signInUrl(pathname + searchStr), "replace");
   }, [self, error, pathname, searchStr]);
 
   if (
@@ -879,6 +890,8 @@ function WorkspaceScope() {
     servers: servers.filter((item) => item.operator),
   };
   const key = profileAccessKey(own.data);
+  // The screens below start anew with this key, so nothing shows what another person or server left.
+  rememberFor(`${guild}:${own.data.profile.discord_id}`);
   // My own profile is the Player app's Profile, for anyone who holds the app.
   if (self && own.data?.player)
     return <WorkspaceRedirect guild={guild} to={playerPaths.profile} />;
@@ -1189,6 +1202,7 @@ function DashboardShell({
       ) : (
         <AppHeader
           app="player"
+          themeTeams={[]}
           context={<StaffServer servers={servers} />}
           identity={<StaffAccount servers={servers} onSelect={selectServer} />}
         >

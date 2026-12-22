@@ -1,9 +1,63 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
+import type { Tone } from "./badge.js";
 
-export type Fact = { icon: LucideIcon; text: string };
+/** One short current value beside its sign. */
+export type Fact = {
+  text: ReactNode;
+  /** An icon, a crest or a plate. The words beside it speak. */
+  sign?: ReactElement;
+  /** A lucide icon, when there is no sign. */
+  icon?: LucideIcon;
+  tone?: Tone;
+  /** A fact that opens something is underlined. */
+  href?: string;
+};
 
-/** Keep each fact together. Allow a very long venue to wrap inside its item. */
+const blank = ({ text }: Fact) =>
+  text == null || text === false || (typeof text === "string" && !text.trim());
+
+function Item({ text, sign, icon: Icon, tone, href }: Fact) {
+  const inner = (
+    <>
+      {sign ? (
+        <span className="facts-row__sign" aria-hidden>
+          {sign}
+        </span>
+      ) : (
+        Icon && <Icon aria-hidden />
+      )}
+      <span>{text}</span>
+    </>
+  );
+  return (
+    <li className="facts-row__item" data-status-tone={tone}>
+      {href ? <a href={href}>{inner}</a> : inner}
+    </li>
+  );
+}
+
+/** Two or three across, six at most. */
+export function Facts({
+  ref,
+  items,
+}: {
+  ref?: Ref<HTMLUListElement>;
+  items: readonly Fact[];
+}) {
+  const facts = items.filter((item) => !blank(item)).slice(0, 6);
+  if (!facts.length) return null;
+  return (
+    <ul ref={ref} className="facts-row">
+      {facts.map((fact, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: facts have no id and can share words
+        <Item key={i} {...fact} />
+      ))}
+    </ul>
+  );
+}
+
+/** Facts with an element of its own before them. */
 export function FactsRow({
   ref,
   items,
@@ -13,21 +67,7 @@ export function FactsRow({
   items: readonly Fact[];
   leading?: ReactNode;
 }) {
-  const facts = items.filter((item) => item.text.trim());
-  if (!leading && !facts.length) return null;
   return (
-    <ul ref={ref} className="facts-row">
-      {leading && <li className="facts-row__item">{leading}</li>}
-      {facts.map(({ icon: Icon, text }, i) => (
-        <li
-          className="facts-row__item"
-          // biome-ignore lint/suspicious/noArrayIndexKey: duplicate facts can share text and a glyph
-          key={`${i}-${text}`}
-        >
-          <Icon aria-hidden />
-          <span>{text}</span>
-        </li>
-      ))}
-    </ul>
+    <Facts ref={ref} items={leading ? [{ text: leading }, ...items] : items} />
   );
 }

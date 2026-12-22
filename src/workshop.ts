@@ -4,7 +4,8 @@ import { activityMember } from "./accounts/session";
 import {
   guildActor,
   guildDetails,
-  type ServerList,
+  guildStanding,
+  type KeptServers,
   SignIns,
   sessionDirectory,
 } from "./auth";
@@ -1772,7 +1773,7 @@ export class Workshop extends DurableObject<Env> {
       leagueLogos: on ? leagueLogoStates(this.leagueCore()) : {},
     };
   }
-  /** Retry after a failed league logo fetch (managers). */
+  /** Try again after a failed league logo fetch (managers). */
   async logoRetry(actor: Actor, teamId: string) {
     this.pauseRefusal();
     this.requireManager(actor);
@@ -5336,7 +5337,7 @@ export class Workshop extends DurableObject<Env> {
         error:
           error instanceof DiscordError && error.status === 403
             ? "Enable Server Members Intent for the Discord application."
-            : "Discord member sync failed. Retry sync.",
+            : "Discord member sync failed. Try the sync again.",
       });
       this.ctx.storage.kv.put("member-sync", {
         ...job,
@@ -5349,7 +5350,7 @@ export class Workshop extends DurableObject<Env> {
         error:
           error instanceof DiscordError && error.status === 403
             ? "Enable Server Members Intent for the Discord application."
-            : "Discord member sync failed. Retry sync.",
+            : "Discord member sync failed. Try the sync again.",
       });
     }
   }
@@ -9222,7 +9223,7 @@ export class Workshop extends DurableObject<Env> {
   // checks: the next read must see a removed role or revoked membership.
   private readonly memberReads = new Map<
     string,
-    ReturnType<typeof guildActor>
+    ReturnType<typeof guildStanding>
   >();
   async readGuildActor(
     userId: string,
@@ -9232,7 +9233,7 @@ export class Workshop extends DurableObject<Env> {
     const key = `${guildId}:${userId}:${audience ?? ""}`;
     const pending = this.memberReads.get(key);
     if (pending) return pending;
-    const lookup = guildActor({ id: userId, audience }, guildId, this.env);
+    const lookup = guildStanding({ id: userId, audience }, guildId, this.env);
     this.memberReads.set(key, lookup);
     try {
       return await lookup;
@@ -9291,7 +9292,7 @@ export class Workshop extends DurableObject<Env> {
   async rememberSessionServers(
     key: string,
     scope: string,
-    servers: ServerList,
+    servers: KeptServers,
   ) {
     new SignIns(this.ctx.storage.sql).remember(key, scope, servers);
   }

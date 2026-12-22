@@ -2,7 +2,11 @@ import { Button } from "@sharpen/ui";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Previews } from "../catalog";
+import GameJobs from "../examples/GameJobs";
+import GameLinks from "../examples/GameLinks";
+import NextSkater from "../examples/NextSkater";
 import TeamFrame from "../examples/TeamFrame";
+import TeamPlace from "../examples/TeamPlace";
 import type { examples } from "./stage";
 
 function FramePreview() {
@@ -43,4 +47,8 @@ function FramePreview() {
 
 export const previews = {
   "TeamFrame.tsx": FramePreview,
+  "TeamPlace.tsx": TeamPlace,
+  "GameJobs.tsx": GameJobs,
+  "NextSkater.tsx": NextSkater,
+  "GameLinks.tsx": GameLinks,
 } satisfies Previews<typeof examples>;

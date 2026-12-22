@@ -8,6 +8,7 @@ import {
 } from "../web/apps/queue-controller";
 import {
   indexedDbStore,
+  keptWithout,
   loadOps,
   MAX_AGE,
   memoryStore,
@@ -499,6 +500,27 @@ describe("offline queue controller", () => {
     expect(t.signals[1]?.aborted).toBe(false);
     expect(await t.store.list("q")).toEqual([]);
   });
+});
+
+it("removes what waits for one server, or for one team of it, and leaves the rest", async () => {
+  const store = memoryStore();
+  const ours = "sharpen-queue:gameday:one:me";
+  const other = "sharpen-queue:gameday:two:me";
+  const at = Date.now();
+  await store.append(ours, { opId: "a", at, payload: { team: "blue" } });
+  await store.append(ours, { opId: "b", at, payload: { team: "red" } });
+  await store.append(other, { opId: "c", at, payload: { team: "blue" } });
+  const ids = async (name: string) =>
+    (await store.list(name)).map(({ opId }) => opId);
+  await store.append(ours, { opId: "d", at, payload: { teamId: "red" } });
+  await store.append(ours, { opId: "e", at, payload: {}, team: "red" });
+  await store.append(ours, { opId: "f", at, payload: {}, team: "blue" });
+  // Stored before changes named their team.
+  await store.append(ours, { opId: "g", at, payload: {} });
+  await store.purge(keptWithout("one", "blue"), at);
+  expect([await ids(ours), await ids(other)]).toEqual([["b", "d", "e"], ["c"]]);
+  expect(await store.purge(keptWithout("one"), at)).toEqual([other]);
+  expect([await ids(ours), await ids(other)]).toEqual([[], ["c"]]);
 });
 
 describe("whose queued changes a device keeps", () => {

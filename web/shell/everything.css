@@ -1,0 +1,529 @@
+@layer shell {
+  .shell-everything {
+    display: flex;
+    flex-direction: column;
+    background: var(--ground);
+    color: var(--snow);
+    outline: none;
+  }
+  .shell-everything ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .shell-everything ul[hidden],
+  .shell-everything[data-view="away"] {
+    display: none;
+  }
+  .shell-everything__list {
+    container: shell-everything / inline-size;
+    position: relative;
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 12px 16px;
+  }
+
+  /* A place: its sign, its name, one fact. */
+  .shell-everything__row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 48px;
+    padding-block: 4px;
+    color: inherit;
+    text-decoration: none;
+    outline-offset: -3px;
+  }
+  .shell-everything__sign {
+    --plate: 1.75rem;
+
+    display: grid;
+    place-items: center;
+  }
+  .shell-everything__sign > svg {
+    inline-size: 21px;
+    block-size: 21px;
+  }
+  .shell-everything__sign > :is(img, svg[viewBox="0 0 40 40"]) {
+    inline-size: 30px;
+    block-size: 30px;
+    object-fit: contain;
+  }
+  .shell-everything__name {
+    font-weight: 650;
+  }
+  .shell-everything :is(.shell-everything__name, .shell-everything__fact) {
+    overflow-wrap: break-word;
+  }
+  .shell-everything__within {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--t-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shell-everything__fact {
+    grid-column: -2;
+    justify-self: end;
+    color: var(--muted);
+    font-size: var(--t-small);
+    text-align: end;
+  }
+  .shell-everything__fact[data-tone] {
+    font-weight: 650;
+  }
+  .shell-everything__fact[data-tone="bad"] {
+    color: var(--danger);
+  }
+  .shell-everything__fact[data-tone="warn"] {
+    color: var(--warning);
+  }
+  .shell-everything__fact[data-tone="good"] {
+    color: var(--success);
+  }
+  @media (hover: hover) {
+    .shell-everything__row:hover .shell-everything__name {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  .shell-everything__heading {
+    font: 750 var(--t-body) / 1.1 var(--heading);
+    font-stretch: 88%;
+  }
+  .shell-everything:is([data-view="pane"], [data-view="wide"])
+    .shell-everything__title {
+    min-block-size: 48px;
+  }
+  .shell-everything__title {
+    display: inline-flex;
+    vertical-align: top;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+  }
+  .shell-everything__title > svg {
+    inline-size: 1.35em;
+    block-size: 1.35em;
+    margin-block: -0.35em;
+    color: var(--hone-accent, currentColor);
+  }
+  .shell-everything__none {
+    padding-block: 24px;
+    color: var(--muted);
+  }
+  .shell-everything__again {
+    min-block-size: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--snow);
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  /* Beside the work the list only whispers, and one group is open. */
+  .shell-everything[data-view="pane"] {
+    block-size: 100%;
+    padding-block-start: calc(var(--safe-top) + var(--head));
+  }
+  .shell-everything[data-view="pane"] .shell-everything__list {
+    padding: 0 20px 40px;
+    scrollbar-color: var(--steel) var(--ground);
+    scrollbar-width: thin;
+  }
+  .shell-everything__next {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 56px;
+    margin: 0 12px 12px 0;
+    padding: 0 30px 0 20px;
+    color: var(--snow);
+    font: 850 var(--t-title) / 1 var(--heading);
+    font-stretch: 76%;
+    text-decoration: none;
+    outline-offset: -5px;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      calc(100% - 14px * var(--lip)) 100%,
+      0 100%
+    );
+  }
+  .shell-everything__next[aria-current] {
+    background: var(--raised);
+  }
+  .shell-everything[data-view="pane"] .shell-everything__name {
+    color: var(--frost);
+    font-weight: 500;
+  }
+  .shell-everything[data-view="pane"] .shell-everything__fact {
+    max-inline-size: min(7.5rem, 26vw);
+  }
+  .shell-everything[data-view="pane"]
+    .shell-everything__row[aria-current]
+    .shell-everything__name {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .shell-everything[data-view="pane"]
+    .shell-everything__row[aria-current]
+    .shell-everything__sign {
+    color: var(--accent);
+  }
+  /* No colour of the app beside teal. */
+  .shell-everything[data-view="pane"]
+    [data-group="training"]
+    .shell-everything__row[aria-current]
+    :is(.shell-everything__name, .shell-everything__sign) {
+    color: var(--snow);
+  }
+  .shell-everything[data-view="pane"]
+    .shell-everything__group
+    + .shell-everything__group {
+    border-block-start: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="pane"]
+    .shell-everything__group:not([data-shut]) {
+    padding-block-end: 8px;
+  }
+  .shell-everything[data-view="pane"]
+    .shell-everything__row[aria-selected="true"] {
+    margin-inline: -10px;
+    padding-inline: 10px;
+    background: var(--raised);
+  }
+  .shell-everything__fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    outline-offset: -3px;
+  }
+  .shell-everything__signs {
+    --plate: 1.25rem;
+
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--line-strong);
+    transition: color 140ms;
+  }
+  .shell-everything__signs > svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+  .shell-everything__signs > img {
+    inline-size: 20px;
+    block-size: 20px;
+    object-fit: contain;
+  }
+  .shell-everything__fold:hover .shell-everything__signs {
+    color: var(--snow);
+  }
+  .shell-everything__words {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font: 500 var(--t-small) / 1.2 var(--font-body);
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The page of a phone, from below, with the cut as its leading edge. */
+  .shell-everything[data-view="page"] {
+    position: fixed;
+    z-index: 4;
+    inset: 0 0 calc(var(--nav) + var(--safe-bottom));
+    padding-block-start: calc(var(--safe-top) + var(--head));
+    clip-path: polygon(0 0, 100% calc(-100vw * var(--tan)), 100% 100%, 0 100%);
+  }
+  .shell-everything[data-view="page"] .shell-everything__list {
+    /* What the keys of the phone cover can still be scrolled above them. */
+    --covered: calc(100dvh - var(--layer-height, 100dvh));
+
+    padding: 0 var(--pad) calc(var(--covered) + 32px);
+    scroll-padding-block-end: calc(var(--covered) + 16px);
+  }
+  .shell-everything[data-view="page"] .shell-everything__row {
+    grid-template-columns: 32px minmax(0, max-content) minmax(min-content, 1fr);
+    gap: clamp(3px, 28px - 1rem, 12px);
+    min-block-size: 50px;
+  }
+  .shell-everything[data-view="page"] li + li > .shell-everything__row {
+    border-block-start: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="page"] .shell-everything__heading {
+    padding: 20px 0 4px;
+    color: var(--muted);
+    font: 650 0.875rem / 1.3 var(--font-body);
+    letter-spacing: -0.01em;
+  }
+  .shell-everything[data-view="page"]
+    .shell-everything__group:first-child
+    .shell-everything__heading {
+    padding-block-start: 8px;
+  }
+  .shell-everything[data-view="page"][data-finding] .shell-everything__heading {
+    display: none;
+  }
+  .shell-everything[data-view="page"][data-finding]
+    li
+    > .shell-everything__row {
+    border-block-start: 0;
+    border-block-end: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="page"][data-finding] .shell-everything__row {
+    grid-template-columns: 32px minmax(0, max-content) minmax(0, 1fr) auto;
+  }
+  .shell-everything[data-view="page"]
+    .shell-everything__row[aria-selected="true"]
+    .shell-everything__name {
+    color: var(--accent);
+  }
+
+  /* The search across a wide screen. */
+  .shell-everything[data-view="wide"] {
+    position: fixed;
+    z-index: 4;
+    inset: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    clip-path: polygon(
+      0 0,
+      calc(100% + 100vh * var(--tan)) 0,
+      100% 100%,
+      0 100%
+    );
+  }
+  .shell-everything[data-view="wide"] .shell-everything__list {
+    flex: none;
+    overflow: visible;
+    padding: 6px 28px 40px;
+  }
+  .shell-everything[data-view="wide"] .shell-everything__groups {
+    columns: 2;
+    column-gap: 28px;
+  }
+  .shell-everything[data-view="wide"] .shell-everything__group {
+    break-inside: avoid;
+    padding-block-end: 10px;
+  }
+  .shell-everything[data-view="wide"] .shell-everything__heading {
+    padding: 14px 0 6px;
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 74%;
+  }
+  .shell-everything[data-view="wide"] .shell-everything__title {
+    transform: skewY(var(--slope));
+    transform-origin: 0 100%;
+  }
+  .shell-everything[data-view="wide"] li + li > .shell-everything__row {
+    border-block-start: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="wide"] .shell-everything__row {
+    scroll-margin-block: calc(var(--head) + 100vw * var(--tan) + 140px) 16px;
+  }
+  .shell-everything[data-view="wide"][data-finding] .shell-everything__groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+  }
+  .shell-everything[data-view="wide"][data-finding]
+    li
+    > .shell-everything__row {
+    border-block-start: 0;
+    border-block-end: 1px solid var(--rule);
+  }
+  .shell-everything[data-view="wide"]
+    .shell-everything__row[aria-selected="true"] {
+    --focus: var(--on-accent);
+    --plate-face: var(--on-accent);
+    --plate-ink: var(--accent);
+
+    margin-inline: -10px;
+    padding-inline: 10px;
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .shell-everything[data-view="wide"]
+    .shell-everything__row[aria-selected="true"]
+    .shell-everything__fact {
+    color: inherit;
+  }
+  @media (min-width: 68.75em) {
+    .shell-everything[data-view="wide"] .shell-everything__groups {
+      columns: 3;
+      column-gap: 32px;
+    }
+    /* Three columns in the order of the list: games; the team and its ice; training and settings.
+       In an office the team stands under the games, and sharpening begins the second one. */
+    .shell-everything[data-view="wide"]:not([data-finding])
+      [data-group="training"],
+    .shell-everything[data-view="wide"]:not(
+        [data-finding],
+        :has([data-group="training"])
+      )
+      [data-group="settings"],
+    .shell-everything[data-view="wide"]:not(
+        [data-finding],
+        [data-app="dashboard"]
+      )
+      [data-group="team"],
+    .shell-everything[data-view="wide"][data-app="dashboard"]:not(
+        [data-finding]
+      )
+      [data-group="sharpening"] {
+      break-before: column;
+    }
+    .shell-everything[data-view="wide"][data-finding]
+      .shell-everything__groups {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .shell-everything[data-view="wide"] .shell-everything__row {
+      min-block-size: 42px;
+    }
+  }
+  /* A few answers are big answers. */
+  .shell-everything[data-view="wide"][data-few] .shell-everything__groups {
+    grid-template-columns: minmax(0, 860px);
+  }
+  .shell-everything[data-view="wide"][data-few] .shell-everything__row {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 14px;
+    min-block-size: 64px;
+  }
+  .shell-everything[data-view="wide"][data-few] .shell-everything__name {
+    font: 850 var(--t-title) / 1.1 var(--heading);
+    font-stretch: 74%;
+  }
+  .shell-everything[data-view="wide"][data-few] .shell-everything__fact {
+    font-size: var(--t-body);
+  }
+  .shell-everything[data-view="wide"][data-few] .shell-everything__sign {
+    --plate: 2.625rem;
+  }
+  .shell-everything[data-view="wide"][data-few] .shell-everything__sign > svg {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+  .shell-everything[data-view="wide"][data-few]
+    .shell-everything__sign
+    > :is(img, svg[viewBox="0 0 40 40"]) {
+    inline-size: 42px;
+    block-size: 42px;
+  }
+
+  /* Front Office: level, dense, and the place you are in is a lit row. */
+  .shell-everything[data-calm] .shell-everything__next {
+    min-block-size: 44px;
+    margin: 0 8px 8px 0;
+    background: none;
+    font-size: 1.25rem;
+    clip-path: none;
+  }
+  .shell-everything[data-calm][data-view="pane"] {
+    border-inline-end: 1px solid var(--rule);
+  }
+  .shell-everything[data-calm][data-view="pane"]
+    .shell-everything__row[aria-current] {
+    margin-inline: -20px -8px;
+    padding-inline: 20px 8px;
+    background: var(--raised);
+  }
+  .shell-everything[data-calm][data-view="pane"]
+    .shell-everything__row[aria-current]
+    :is(.shell-everything__name, .shell-everything__sign) {
+    color: var(--snow);
+  }
+  .shell-everything[data-calm][data-view="pane"]
+    :is(.shell-everything__row, .shell-everything__next)[aria-current] {
+    position: relative;
+  }
+  .shell-everything[data-calm][data-view="pane"]
+    :is(.shell-everything__row, .shell-everything__next)[aria-current]::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    inline-size: 9px;
+    background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+  }
+  .shell-everything[data-calm][data-view="wide"] .shell-everything__heading {
+    color: var(--muted);
+    font-size: 1.125rem;
+    font-stretch: 84%;
+    font-weight: 750;
+  }
+  .shell-everything[data-calm][data-view="wide"]
+    .shell-everything__row[aria-selected="true"] {
+    --focus: var(--accent);
+    --plate-face: var(--steel);
+    --plate-ink: var(--snow);
+
+    background: var(--raised);
+    box-shadow: inset 3px 0 0 var(--accent);
+    color: var(--snow);
+  }
+  @media (min-width: 68.75em) and (pointer: fine) {
+    .shell-everything[data-view="pane"] .shell-everything__row {
+      min-block-size: 38px;
+    }
+    .shell-everything__fold,
+    .shell-everything:is([data-view="pane"], [data-view="wide"])
+      .shell-everything__title {
+      min-block-size: 44px;
+    }
+    .shell-everything:not([data-calm]) .shell-everything__next {
+      min-block-size: 52px;
+    }
+  }
+  /* With large text on a small screen the fact stands under the name. */
+  @container shell-everything (max-width: 15rem) {
+    .shell-everything[data-view][data-app] .shell-everything__row {
+      grid-template-columns: 1.75rem minmax(0, 1fr);
+      gap: 0 12px;
+    }
+    .shell-everything .shell-everything__row .shell-everything__sign {
+      grid-row: 1 / span 3;
+    }
+    .shell-everything
+      .shell-everything__row
+      :is(
+        .shell-everything__name,
+        .shell-everything__within,
+        .shell-everything__fact
+      ) {
+      grid-column: 2;
+      justify-self: start;
+      max-inline-size: none;
+      text-align: start;
+    }
+  }
+  @media (forced-colors: active) {
+    .shell-everything
+      .shell-everything__row:is([aria-selected="true"], [aria-current]) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+}

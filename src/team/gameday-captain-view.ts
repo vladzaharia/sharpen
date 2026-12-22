@@ -36,7 +36,7 @@ const REASONS = new Set([
   POST_REJECTED,
 ]);
 
-/** The Game Day screen shows the fact beside its own Retry; the stored words end in Discord's "Repost". */
+/** The Game Day screen shows the fact beside its own Try again; the stored words end in Discord's "Repost". */
 const FACTS = new Map([
   [POST_FAILED, POST_FAILED_FACT],
   [POST_NOT_SENT, POST_NOT_SENT_FACT],
@@ -50,7 +50,7 @@ const reasonWords = (stored: string | null) => {
  * The game's first post that stopped for good and is not answered, with the reason in words (a stored reason outside the
  * known ones reads as POST_FAILED, never a status code) and whether it can still be sent. `key` is what `post-retry`
  * takes. A failed post that can no longer be sent (the game is called off) is still reported, with `retryable` false and
- * no Retry to show. It clears when a newer post of the game has been sent, when the game has ended (its card and
+ * no Try again to show. It clears when a newer post of the game has been sent, when the game has ended (its card and
  * reminders have no more use; the result post stays until sent), or when a retry sends it.
  */
 export function postView(

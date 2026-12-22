@@ -438,8 +438,8 @@ try {
         `${name}: ${label} keeps the control height`,
       );
     };
-    const posts = button("Retry posts");
-    const notices = button("Retry notices");
+    const posts = button("Send posts again");
+    const notices = button("Send notices again");
     const directoryUrl = `${origin}/platform`;
     const firstUrl = `${directoryUrl}/servers/${servers[0].id}`;
     // Returning from another tab must retire even recently loaded private records.
@@ -565,7 +565,7 @@ try {
     assert.equal(await rows.count(), servers.length + 1);
     if (name === "desktop") {
       await page.getByRole("link", { name: /Zulu Rink/ }).focus();
-      await deny(403, "Retry");
+      await deny(403, "Try again");
     }
     await page.getByText("Harbor Hockey").first().click();
     await page.getByRole("heading", { name: "Harbor Hockey" }).waitFor();
@@ -634,12 +634,12 @@ try {
     );
     if (width <= 390) {
       const retry = await page
-        .getByRole("button", { name: "Retry posts" })
+        .getByRole("button", { name: "Send posts again" })
         .boundingBox();
       const bar = await nav.boundingBox();
       assert.ok(
         retry.y + retry.height <= bar.y,
-        "Retry appears above the phone bar",
+        "Try again appears above the phone bar",
       );
     }
     await noOverflow("detail");
@@ -682,7 +682,7 @@ try {
           }),
         { times: 1 },
       );
-      await page.getByRole("button", { name: "Retry posts" }).click();
+      await page.getByRole("button", { name: "Send posts again" }).click();
       await page
         .getByText("This page is out of date.", { exact: true })
         .waitFor();
@@ -780,8 +780,8 @@ try {
       await page.locator(".platform-status").getByText("Paused").count(),
       0,
     );
-    await page.getByRole("button", { name: "Retry posts" }).click();
-    await page.getByText("Retry requested.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Send posts again" }).click();
+    await page.getByText("Trying again.", { exact: true }).waitFor();
     assert.deepEqual(
       writes.slice(1).map((write) => write.path),
       [
@@ -814,7 +814,7 @@ try {
       await notices.click();
       await warning.waitFor({ state: "hidden" });
       await notices.waitFor({ state: "hidden" });
-      await page.getByText("Retry requested.", { exact: true }).waitFor();
+      await page.getByText("Trying again.", { exact: true }).waitFor();
       assert.deepEqual(
         writes.slice(-2).map((write) => write.path),
         Array(2).fill(`/api/platform/servers/${servers[0].id}/retry/notices`),
@@ -933,7 +933,7 @@ try {
         }
         await posts.click();
         await posts.waitFor({ state: "hidden" });
-        await page.getByText("Retry requested.", { exact: true }).waitFor();
+        await page.getByText("Trying again.", { exact: true }).waitFor();
         assert.equal(
           writes.at(-1).path,
           `/api/platform/servers/${id}/retry/posts`,
@@ -1028,7 +1028,7 @@ try {
       assert.equal(await page.getByText(servers[0].name).count(), 0);
       assert.equal(await menu.count(), 0);
       refusal = undefined;
-      await failure.getByRole("button", { name: "Retry" }).click();
+      await failure.getByRole("button", { name: "Try again" }).click();
       await page.getByRole("heading", { name: "Summary" }).waitFor();
 
       // A renamed server requires a new confirmation. Unknown names use

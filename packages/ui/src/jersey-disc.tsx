@@ -1,16 +1,16 @@
-import { Check, Clock, type LucideIcon, Minus, X } from "lucide-react";
 import { useChangeMotion } from "./motion.js";
+import { Plate, type PlateState } from "./plate.js";
 
 export type JerseySize = 24 | 32 | 40 | 44 | 48 | 92;
 export type JerseyVariant = "default" | "me" | "gap";
 export type RollCall = "notMarked" | "here" | "late" | "noShow" | "excused";
 
-const STATES: Record<RollCall, { word: string; Glyph: LucideIcon | null }> = {
-  notMarked: { word: "not marked", Glyph: null },
-  here: { word: "here", Glyph: Check },
-  late: { word: "late", Glyph: Clock },
-  noShow: { word: "no-show", Glyph: X },
-  excused: { word: "excused", Glyph: Minus },
+const STATES: Record<RollCall, { word: string; state: PlateState }> = {
+  notMarked: { word: "not marked", state: "unmarked" },
+  here: { word: "here", state: "here" },
+  late: { word: "late", state: "late" },
+  noShow: { word: "no-show", state: "out" },
+  excused: { word: "excused", state: "excused" },
 };
 
 /** Keep "0", "00" and missing numbers distinct. An unnumbered player
@@ -28,42 +28,36 @@ export function JerseyDisc({
 }) {
   const gap = variant === "gap";
   const digits = gap ? "" : String(number ?? "").trim();
-  const state = rollCall && !gap ? STATES[rollCall] : null;
-  const Glyph = state?.Glyph;
-  const vacant = !digits && !gap && !state;
+  const roll = rollCall && !gap ? STATES[rollCall] : null;
+  const vacant = !digits && !gap && !roll;
   const label = gap
     ? "Open spot"
     : [
         digits ? `Jersey ${digits}` : "No jersey number",
         variant === "me" && "you",
-        state?.word,
+        roll?.word,
       ]
         .filter(Boolean)
         .join(", ");
   const ref = useChangeMotion<HTMLSpanElement>(label, "pop");
+  const className = [
+    "jersey-disc",
+    `jersey-disc--${size}`,
+    `jersey-disc--${variant}`,
+    roll && `jersey-disc--${rollCall}`,
+    vacant && "jersey-disc--blank",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  if (vacant) return <span ref={ref} className={className} aria-hidden />;
   return (
-    <span
+    <Plate
       ref={ref}
-      className={[
-        "jersey-disc",
-        `jersey-disc--${size}`,
-        `jersey-disc--${variant}`,
-        state && `jersey-disc--${rollCall}`,
-        digits.length > 2 && "jersey-disc--long",
-        vacant && "jersey-disc--blank",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      role="img"
-      aria-label={vacant ? undefined : label}
-      aria-hidden={vacant || undefined}
-    >
-      {digits}
-      {Glyph ? (
-        <i className="jersey-disc__glyph">
-          <Glyph aria-hidden />
-        </i>
-      ) : null}
-    </span>
+      className={className}
+      number={digits}
+      me={variant === "me"}
+      state={gap ? "open" : roll?.state}
+      label={label}
+    />
   );
 }

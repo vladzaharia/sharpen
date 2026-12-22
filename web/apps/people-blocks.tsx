@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ListRow } from "../../packages/ui/src";
 import type { BlockList, BlockSource } from "../../src/team/blocks";
 import { get, post, profileQuery, workspaceKey } from "../client";
+import { offlineOf } from "../offline/attached";
 import {
   Button,
   ConfirmDialog,
@@ -62,6 +63,7 @@ function Confirm({
       // Discard stale notices and personal fields even if the refresh fails.
       // Never touch the device's queue of unsent lineup or game changes.
       onDone();
+      if (block) void offlineOf(client)?.blocked(guild);
       void client.resetQueries({
         queryKey: workspaceKey(guild),
         predicate: ({ queryKey: [, , section, view] }) =>

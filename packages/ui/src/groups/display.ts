@@ -1,6 +1,12 @@
+export { type DataColumn, type DataRow, DataTable } from "../data-table.js";
+export type { RowId, Sort } from "../data-table-state.js";
 export { DescriptionList, KeyValue } from "../details.js";
+export { Facts } from "../facts-row.js";
 export { Timeline, type TimelineItem } from "../ordered-content.js";
 export { palette } from "../palette.js";
+export { PlanBar, type PlanPart, ToScale } from "../plan.js";
 export { InlineCode } from "../readable-code.js";
 export { ListRow, type RowCells, RowList } from "../rows.js";
+export { Steps } from "../steps.js";
 export { Table } from "../table.js";
+export { Toolbar, ToolbarItem } from "../toolbar.js";

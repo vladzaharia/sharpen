@@ -5,8 +5,11 @@ import { createRoot } from "react-dom/client";
 import { nativeClient } from "../src/core/native-client";
 import { AppPending } from "./apps/shell";
 import { clockFeature } from "./brand/clock-feature";
+import { registerWorker } from "./offline/register";
 import { queryClient } from "./query-client";
 import { router } from "./router";
+import { guardEdge } from "./shell/edge";
+import { onLayer } from "./shell/layers";
 import { resetTheme } from "./theme";
 import { ComponentProvider, ErrorBoundary, Pending } from "./ui";
 
@@ -18,7 +21,11 @@ function revealEditingField(field: Element) {
     field.scrollIntoView({ block: "center", inline: "nearest" });
     return;
   }
-  const layer = field.closest<HTMLElement>(".modal, .sheet");
+  const panel = field.closest<HTMLElement>(".modal, .sheet");
+  // The body scrolls under its head, or the whole panel where that is too little.
+  const layer = panel?.hasAttribute("data-unpinned")
+    ? panel
+    : (panel?.querySelector<HTMLElement>(":scope > .layer-body") ?? panel);
   if (!layer?.clientHeight) return;
   const box = field.getBoundingClientRect();
   const bounds = layer.getBoundingClientRect();
@@ -110,8 +117,9 @@ if (root) {
     'link[rel="stylesheet"]:not([data-precedence])',
   ))
     sheet.dataset.precedence = "foundation";
+  guardEdge();
   createRoot(root).render(
-    <ComponentProvider>
+    <ComponentProvider onLayer={onLayer}>
       <QueryClientProvider client={queryClient}>
         <ErrorBoundary>
           <Suspense
@@ -131,4 +139,5 @@ if (root) {
       </QueryClientProvider>
     </ComponentProvider>,
   );
+  registerWorker();
 }

@@ -5,6 +5,7 @@ import { APP_NAMES } from "../../../src/core/app-names";
 
 import { ApiError } from "../../client";
 
+import { mayPass } from "../../refusals";
 import { Button, Empty, Failure, Pending } from "../../ui";
 import { usePageDefaults } from "../../use-page-search";
 import { scopedSearch, useWorkspace } from "../../workspace";
@@ -53,7 +54,7 @@ export function ToHome({ team }: { team?: string }) {
 
 /** Why Game Day will not open for this person, in one line. */
 export const refusal = (error: ApiError) =>
-  error.code === "teams-off" ? error.message : CA_ONLY;
+  mayPass(error) ? error.message : CA_ONLY;
 
 export function HomeFrame({
   title,
@@ -95,7 +96,7 @@ export function HomeFrame({
   );
 }
 
-/** A list that would not load: offline with Retry, or the Captains-only refusal. */
+/** A list that would not load: offline with Try again, or the Captains-only refusal. */
 export function ListFailure({
   error,
   online,
@@ -145,7 +146,9 @@ export function Home() {
         <Empty action={<ToHome />}>Team not found.</Empty>
       ) : (
         <Empty
-          action={<Button onClick={() => void list.refetch()}>Retry</Button>}
+          action={
+            <Button onClick={() => void list.refetch()}>Try again</Button>
+          }
         >
           No teams.
         </Empty>

@@ -7,11 +7,10 @@
     container-type: inline-size;
   }
   .rg-map-modal.modal {
-    inline-size: min(96dvw, calc(128dvh - 180px));
-    max-inline-size: 94dvw;
+    --layer-width: min(100cqi, 128dvh - 180px);
   }
   .rg-map-modal .layer-body {
-    padding: 0;
+    padding: var(--rise) 0 0;
   }
   .rg-tools,
   .rg-zoom {
@@ -58,7 +57,7 @@
     overflow: hidden;
     container-type: inline-size;
   }
-  :root[data-product="gameday"] .rg-map {
+  :root[data-app="gameday"] .rg-map {
     --map-route: #ff7281;
   }
   .rg-map-layer {

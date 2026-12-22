@@ -138,6 +138,8 @@ describe("game day classification (the contract table)", () => {
     [409, "not-on-roster", "drop"],
     [401, undefined, "hold"],
     [403, undefined, "hold"],
+    [404, undefined, "hold"],
+    [404, "not-known-here", "hold"],
     [405, undefined, "drop"],
     [503, undefined, "retry"],
   ];
@@ -455,6 +457,11 @@ describe("game day marks on the device", () => {
     const fresh = { ...stale, revision: 8 } as Game;
     expect(applyPoll(saved, fresh).attendance).toEqual(stale.attendance);
     expect(applyPoll(saved, fresh).savedRevision).toBe(7);
+  });
+  it("lets the game that another was merged into take its place, whatever its revision", () => {
+    const absorbed = { id: "g1", revision: 9, savedRevision: 9 } as Game;
+    const stands = { id: "g2", revision: 2 } as Game;
+    expect(applyPoll(absorbed, stands)).toEqual(stands);
   });
   it("says how a batch went in words", () => {
     expect(resultWords({ saved: 2, conflicted: 0, held: 0 })).toBe(
@@ -1204,7 +1211,7 @@ describe("game day answers, MVP and lineup changes", () => {
     expect(t.server.mvp()).toEqual({ personId: "a", version: 1 });
   });
 
-  it("a move on a lineup someone else changed holds the moves after it; Retry sends them again in order", async () => {
+  it("a move on a lineup someone else changed holds the moves after it; Try again sends them again in order", async () => {
     const t = gameday();
     t.setOnline(false);
     await t.send(move("L1W1", "L1W2"));

@@ -17,6 +17,7 @@ import {
   slotTitle,
 } from "../../../src/team/lineup-slots";
 import { ApiError } from "../../client";
+import { isStale, mayPass } from "../../refusals";
 import type { ServerClock } from "../../server-clock";
 import { defaultClassify, type Outcome } from "../queue-controller";
 import type { Op } from "../queue-store";
@@ -353,17 +354,20 @@ export function classifyGameday(error: unknown): Outcome {
   };
   if (typeof code === "string" && code in BY_CODE)
     return BY_CODE[code] as Outcome;
-  // 401 and 403 keep the queue (sign in again, or not in the server); 405 never succeeds.
-  if (status === 401 || status === 403) return "hold";
+  // 401 and 403 keep the queue (sign in again, or not in the server), and so does a 404 that may pass; 405 never succeeds.
+  if (status === 401 || status === 403 || mayPass(error as { status?: number }))
+    return "hold";
   if (status === 405) return "drop";
   return defaultClassify(error);
 }
 
 /** A withdrawn grant must never turn into a new post if the person is later
- * made captain again. A stale page still follows the normal token refresh. */
+ * made captain again. A stale page still follows the normal token refresh,
+ * and a refusal that may pass holds. */
 export function classifyTeamWrite(error: unknown) {
-  const { status, code } = (error ?? {}) as { status?: number; code?: string };
-  if (status === 403 && code !== "stale-page") return "drop";
+  const refusal = (error ?? {}) as { status?: number; code?: string };
+  if (refusal.status === 403 && !isStale(refusal) && !mayPass(refusal))
+    return "drop";
   return classifyGameday(error);
 }
 
@@ -803,9 +807,9 @@ export function wirePayload(payload: Payload, game: Game | undefined): Payload {
   return wire;
 }
 
-/** A poll answer applied to the cached game; one older than a save this device saw is ignored. */
+/** A poll answer applied to the cached game; one older than a save this device saw is ignored, unless it is the game this one was merged into. */
 export function applyPoll(before: Game | undefined, next: Game): Game {
-  if (!before) return next;
+  if (!before || before.id !== next.id) return next;
   const floor = before.savedRevision ?? 0;
   if (next.revision < floor)
     return { ...before, csrf: next.csrf, viewer: next.viewer };
@@ -1030,7 +1034,7 @@ export type MvpConflict = ConflictBase & {
   mine: string | null;
   current: MvpRow | null;
 };
-/** A lineup change made on a lineup someone else changed first: Retry or Discard. */
+/** A lineup change made on a lineup someone else changed first: Try again or Discard. */
 export type RosterConflict = ConflictBase & {
   kind: "roster";
   personId: "";
@@ -1219,10 +1223,10 @@ export function replacement(
 }
 
 /**
- * Keep (or Discard) and Replace (or Retry), the same for every kind: the ops
+ * Keep (or Discard) and Replace (or Try again), the same for every kind: the ops
  * the conflict holds are removed while still blocked, then the review record;
  * Replace sends the latest intent on the version held when it goes out, and a
- * lineup Retry sends the conflicted change and the held ones after it again,
+ * lineup Try again sends the conflicted change and the held ones after it again,
  * in order, each on the answer before it.
  */
 export async function resolveConflict(
@@ -1401,6 +1405,7 @@ export const reviewRecord = (op: Op, conflict: Conflict, at: number): Op => ({
   opId: `review:${op.opId}`,
   at,
   payload: conflict,
+  ...(op.team ? { team: op.team } : {}),
 });
 
 /** A token and the person it belongs to, as one read returned them. */

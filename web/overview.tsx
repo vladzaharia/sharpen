@@ -17,7 +17,7 @@ import {
   SyncList,
   type SyncSummary,
 } from "./office-sync";
-import { accessLost } from "./query-client";
+import { accessRefused } from "./query-client";
 import { Badge, Button, Failure, PageHeading, Pending } from "./ui";
 import { scopedSearch, useWorkspace } from "./workspace";
 
@@ -266,7 +266,7 @@ export function HomeSummary({
               error={new Error("Couldn’t check ring life.")}
               action={
                 <Button disabled={fetching} onClick={retry}>
-                  <RotateCw size={16} aria-hidden /> Retry
+                  <RotateCw size={16} aria-hidden /> Try again
                 </Button>
               }
             />
@@ -380,7 +380,8 @@ export function Overview() {
   if (!access.home) return <PageHeading title="Staff access required" />;
   const choose =
     scope.administrator && home.isSuccess && home.data.server?.modulesOn === 0;
-  const denied = access.server && history.isError && accessLost(history.error);
+  const denied =
+    access.server && history.isError && accessRefused(history.error);
   const retryHome = () => void home.refetch();
   const historyError = history.isError ? (
     <QueryFailure error={history.error} retry={() => void history.refetch()} />

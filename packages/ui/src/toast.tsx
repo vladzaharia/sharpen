@@ -1,7 +1,9 @@
 import { Toast } from "@base-ui/react/toast";
-import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+import { Check, Info, TriangleAlert, X } from "lucide-react";
 import {
+  type ReactElement,
   type ReactNode,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,10 +11,15 @@ import {
   useSyncExternalStore,
 } from "react";
 import { IconButton } from "./buttons.js";
+import { feel } from "./feel.js";
+import { leave, topLayer, watchLayers } from "./layer-stack.js";
+import { flip, move } from "./motion.js";
+import { paintProps } from "./paint.js";
+import { durations } from "./tokens.js";
 
 /* Toasts: one region for receipts, so nothing is inserted inline. */
 
-type Receipt = { order: number };
+type Receipt = { order: number; undo?: () => void; sign?: ReactElement };
 const toastManager = Toast.createToastManager<Receipt>();
 let receiptOrder = 0;
 
@@ -21,12 +28,29 @@ let receiptOrder = 0;
 const queuedFailures = new Map<string, symbol>();
 const receiptId = (scope: string) => `receipt:${scope}`;
 
-/** Use the same scope for a refusal, its retry and later changes to that outcome. */
+/** Milliseconds a receipt stays. A failure stays until it is dismissed. */
+const STAYS = { said: 3500, undo: 8000 };
+
+export type ToastOptions = {
+  /** Use the same scope for a refusal, its retry and later changes to that outcome. */
+  scope?: string;
+  /** Only for what can really be taken back. Also on Ctrl+Z and Cmd+Z. */
+  undo?: () => void;
+  /** Stands in place of the check mark. */
+  sign?: ReactElement;
+};
+
+/** Says what was just done, in the past tense: "Published". */
 export function toast(
   title: string,
   tone: "success" | "error" | "neutral" = "success",
-  scope = "",
+  options: ToastOptions | string = {},
 ) {
+  const {
+    scope = "",
+    undo,
+    sign,
+  } = typeof options === "string" ? { scope: options } : options;
   const id = receiptId(scope);
   const order = ++receiptOrder;
   const show = () => {
@@ -34,8 +58,8 @@ export function toast(
       id,
       title,
       type: tone,
-      data: { order },
-      timeout: tone === "error" ? 0 : 5000,
+      data: { order, undo, sign },
+      timeout: tone === "error" ? 0 : undo ? STAYS.undo : STAYS.said,
     });
   };
   if (tone !== "error") {
@@ -123,8 +147,78 @@ function ReceiptTitle() {
   );
 }
 
+/** Below this the receipt is a strip across the screen. */
+const phone = () => !matchMedia("(min-width: 48em)").matches;
+const viewportOf = (node: Element) =>
+  node.closest<HTMLElement>(".toast-viewport");
+
+/** Where it comes from and goes to: along the slope on a phone. */
+function away(node: HTMLElement) {
+  if (!phone()) return "-110% 0";
+  const rise = Number.parseFloat(
+    getComputedStyle(node).getPropertyValue("--tan"),
+  );
+  return rise ? `-104% ${1.04 * node.offsetWidth * rise}px` : "0 160%";
+}
+
+/** One place for every receipt. With a sheet or dialog in that place it stands
+ * right on top of it, or above its buttons where there is no room. */
+function seat(viewport: HTMLElement) {
+  const receipt = viewport.querySelector<HTMLElement>(".toast");
+  if (!receipt) return;
+  viewport.style.removeProperty("inset-block-end");
+  viewport.removeAttribute("data-above");
+  // The viewport stands still while the receipt in it moves.
+  const rest = viewport.getBoundingClientRect();
+  if (!rest.height) return;
+  let { bottom } = rest;
+  const layer = topLayer();
+  const screen = layer?.parentElement?.getBoundingClientRect();
+  if (layer && screen) {
+    // offset* leave out the motion of a layer that is still coming.
+    const top = screen.top + layer.offsetTop;
+    const left = screen.left + layer.offsetLeft;
+    if (
+      top < bottom &&
+      top + layer.offsetHeight > rest.top &&
+      left < rest.right &&
+      left + layer.offsetWidth > rest.left
+    ) {
+      // Two slopes lie on one another, so the strip reaches into the corner.
+      const slope = Number.parseFloat(
+        getComputedStyle(receipt).getPropertyValue("--tan"),
+      );
+      const corner = phone()
+        ? Math.max(0, layer.offsetWidth * (slope || 0) - 5)
+        : 0;
+      const above = top + corner - rest.height >= 0;
+      const foot = layer.querySelector<HTMLElement>(".layer-footer");
+      bottom = above
+        ? top + corner - (corner ? 0 : 6)
+        : top + (foot ? foot.offsetTop : layer.offsetHeight) - 6;
+      viewport.style.setProperty(
+        "inset-block-end",
+        `${Math.max(0, innerHeight - bottom)}px`,
+      );
+      viewport.toggleAttribute("data-above", above);
+    }
+  }
+  // Snow on snow would be lost.
+  const under = document
+    .elementsFromPoint(rest.left + rest.width / 2, bottom - rest.height / 2)
+    .find((node) => !viewport.contains(node) && node.closest("[data-paint]"));
+  receipt.toggleAttribute(
+    "data-dark",
+    under?.closest("[data-paint]")?.getAttribute("data-paint") === "snow",
+  );
+}
+
+const typing =
+  "input, textarea, select, [contenteditable]:not([contenteditable=false])";
+
 function ToastRegion() {
   const { toasts } = Toast.useToastManager<Receipt>();
+  const [undone, setUndone] = useState(false);
   useSyncExternalStore(
     (listener) => {
       inlineListeners.add(listener);
@@ -137,16 +231,19 @@ function ToastRegion() {
     item.type === "error" &&
     typeof item.title === "string" &&
     inline.has(item.title);
-  // Base UI updates an existing id in its old array slot. A retry can be
-  // newer than the first element. Keep one visible receipt and retain the
-  // others until their timers expire, they resolve, or the person dismisses them.
+  // Base UI updates an existing id in its old array slot, so the newest is
+  // found by its number. Failures behind it wait until they are resolved or
+  // dismissed. What was only said gives way to the next.
   const current = toasts
     .filter((item) => item.transitionStatus !== "ending" && !repeated(item))
     .sort((a, b) => (b.data?.order ?? 0) - (a.data?.order ?? 0))[0];
   const showing = !!current;
   useEffect(() => {
     for (const item of toasts)
-      if (item.transitionStatus !== "ending" && repeated(item))
+      if (
+        item.transitionStatus !== "ending" &&
+        (repeated(item) || (item !== current && item.type !== "error"))
+      )
         toastManager.close(item.id);
   });
   useLayoutEffect(() => {
@@ -155,39 +252,141 @@ function ToastRegion() {
       document.documentElement.removeAttribute("data-toast");
     };
   }, [showing]);
+
+  const undo = useCallback(() => {
+    if (!current?.data?.undo) return;
+    toastManager.close(current.id);
+    current.data.undo();
+    setUndone(true);
+  }, [current]);
+  const felt = useRef(0);
+  useEffect(() => {
+    const order = current?.data?.order ?? 0;
+    if (current?.type !== "error" || order <= felt.current) return;
+    felt.current = order;
+    feel("failure");
+  }, [current]);
+  useEffect(() => {
+    if (current) setUndone(false);
+    if (!current?.data?.undo) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "z" ||
+        event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest(typing))
+      )
+        return;
+      event.preventDefault();
+      undo();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [current, undo]);
+
+  const [arrive] = useState(() => (node: HTMLDivElement | null) => {
+    const viewport = node && viewportOf(node);
+    if (!node || !viewport) return;
+    const place = () => seat(viewport);
+    place();
+    const out = away(node);
+    move(
+      node,
+      { translate: "0 0" },
+      {
+        from: { translate: out },
+        ms: phone() ? 380 : durations.layerIn,
+        spring: "settle",
+      },
+    );
+    const unwatch = watchLayers(() => flip([node], place));
+    window.addEventListener("resize", place);
+    return () => {
+      unwatch();
+      window.removeEventListener("resize", place);
+      leave(
+        [node],
+        // The next one takes its place at once.
+        () =>
+          viewport.querySelector(".toast")
+            ? []
+            : [move(node, { translate: out }, { ms: 160 })],
+        viewport.cloneNode() as HTMLElement,
+      );
+    };
+  });
+
+  const receipt = current && (
+    <Toast.Root
+      key={`${current.id} ${current.data?.order}`}
+      ref={arrive}
+      toast={current}
+      {...paintProps("snow")}
+      className={`toast toast--${current.type ?? "success"}`}
+      role={current.type === "error" ? "alert" : "presentation"}
+      aria-labelledby={undefined}
+      onClick={({ target }) => {
+        if (target instanceof Element && !target.closest("button"))
+          toastManager.close(current.id);
+      }}
+    >
+      <div className="toast-line">
+        <span className="toast-sign" aria-hidden>
+          {current.data?.sign ??
+            (current.type === "error" ? (
+              <TriangleAlert />
+            ) : current.type === "neutral" ? (
+              <Info />
+            ) : (
+              <Check />
+            ))}
+        </span>
+        <ReceiptTitle />
+        {current.data?.undo && (
+          <button type="button" className="toast-undo" onClick={undo}>
+            Undo
+          </button>
+        )}
+        {current.type === "error" && (
+          <Toast.Close
+            aria-hidden={false}
+            render={
+              <IconButton label="Dismiss" variant="quiet">
+                <X size={20} aria-hidden />
+              </IconButton>
+            }
+          />
+        )}
+      </div>
+    </Toast.Root>
+  );
   return (
     <Toast.Portal>
-      <Toast.Viewport className="toast-viewport" aria-label="Notifications">
-        {toasts.map((item) =>
-          item !== current ? (
-            // A mounted root completes Base UI's removal when its timer ends.
-            <Toast.Root key={item.id} hidden role="presentation" toast={item} />
-          ) : (
-            <Toast.Root
-              key={item.id}
-              toast={item}
-              className={`toast toast--${item.type ?? "success"}`}
-              role={item.type === "error" ? "alert" : "status"}
-            >
-              {item.type === "error" ? (
-                <AlertCircle size={18} aria-hidden />
-              ) : item.type === "neutral" ? (
-                <Info size={18} aria-hidden />
-              ) : (
-                <CheckCircle2 size={18} aria-hidden />
-              )}
-              <ReceiptTitle key={item.data?.order} />
-              <Toast.Close
-                aria-hidden={false}
-                render={
-                  <IconButton label="Dismiss" variant="quiet">
-                    <X size={17} aria-hidden />
-                  </IconButton>
-                }
+      {/* The status is there before its words are, so they are read out, once. */}
+      <Toast.Viewport
+        className="toast-viewport"
+        aria-label="Notifications"
+        aria-live="off"
+      >
+        {toasts.map(
+          (item) =>
+            item !== current && (
+              // A mounted root completes Base UI's removal when its timer ends.
+              <Toast.Root
+                key={item.id}
+                hidden
+                role="presentation"
+                toast={item}
               />
-            </Toast.Root>
-          ),
+            ),
         )}
+        <div role="status">
+          {undone && <span className="sr-only">Undone</span>}
+          {current?.type !== "error" && receipt}
+        </div>
+        {current?.type === "error" && receipt}
       </Toast.Viewport>
     </Toast.Portal>
   );

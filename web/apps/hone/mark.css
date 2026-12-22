@@ -17,27 +17,49 @@
     :root[data-team-accent] {
       --hone-accent: var(--accent);
     }
-    :root[data-product]:not([data-team-accent]):has(
-      .app-nav > .hone-nav[aria-current="page"]
-    ) {
-      --primary: var(--hone-accent);
-      --primary-hover: color-mix(in srgb, var(--primary), white 12%);
-      --primary-ink: #101214;
-      --primary-edge: var(--primary);
-      --accent: var(--primary);
-      --selected: color-mix(in srgb, var(--surface), var(--accent) 11%);
-      --selected-hover: color-mix(in srgb, var(--surface), var(--accent) 16%);
-    }
-    :root[data-scheme="light"]:not([data-team-accent]):has(
-      .app-nav > .hone-nav[aria-current="page"]
-    ) {
-      --primary-ink: #fff;
-    }
     .app-nav > .hone-nav {
       --accent: var(--hone-accent);
+      --action: var(--accent);
     }
     .hone-plus {
       fill: var(--hone-accent);
     }
+  }
+}
+
+/* Its colours come from film/plus.css, by the ground it stands on. */
+@layer screens {
+  .hone-mark__plus {
+    position: relative;
+    isolation: isolate;
+    display: inline-grid;
+    flex: none;
+    padding: calc(var(--mark) * var(--plus-room))
+      calc(var(--mark) * var(--plus-room) * 1.25);
+    color: var(--plus);
+    vertical-align: -0.12em;
+  }
+  .hone-mark__plus > svg {
+    display: block;
+    block-size: var(--mark);
+    inline-size: calc(var(--mark) * 1.6375);
+    max-inline-size: none;
+    fill: currentColor;
+    stroke: none;
+  }
+  /* The black leans like the letter. */
+  .hone-mark__plus::before {
+    --by: calc(var(--mark) * (1 + 2 * var(--plus-room)) * 0.225 * var(--lip));
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--plus-tag);
+    clip-path: polygon(
+      var(--by) 0,
+      100% 0,
+      calc(100% - var(--by)) 100%,
+      0 100%
+    );
   }
 }

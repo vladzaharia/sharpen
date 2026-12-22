@@ -241,6 +241,18 @@ function setup(
 }
 
 describe("private replay deck", () => {
+  it("tells which seconds are already on the phone", async () => {
+    const { deck, video } = setup();
+    expect(deck.buffered(10.6)).toBe(false);
+    deck.cue(10.5);
+    await flush();
+    Object.defineProperty(video(0), "buffered", {
+      value: { length: 1, start: () => 0, end: () => 0.8 },
+    });
+    expect([deck.buffered(10.6), deck.buffered(11.5)]).toEqual([true, false]);
+    deck.dispose();
+  });
+
   it("advances a series only at a natural cue end, cancelling the old decoder", async () => {
     const { deck, video, last, completed, calls } = setup();
     completed.mockImplementationOnce(() => {

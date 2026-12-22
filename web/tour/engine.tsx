@@ -19,7 +19,7 @@ import {
 } from "../../src/core/tours";
 import type { Search } from "../router";
 import { Button, IconButton } from "../ui";
-import { DIALOG, over as dialogOver, POPUP, target } from "./anchors";
+import { APP_MARK, DIALOG, over as dialogOver, POPUP, target } from "./anchors";
 import { follow } from "./follow";
 import {
   arrival,
@@ -229,8 +229,8 @@ export default function TourEngine({
   // Start once; unmounting (the module went off) ends it without a record.
   useEffect(() => {
     opener.current =
-      document.activeElement?.closest(".app-wordmark") ??
-      document.querySelector(".app-switcher .app-wordmark");
+      document.activeElement?.closest(APP_MARK) ??
+      document.querySelector(APP_MARK);
     dispatch({ type: "start", tour, at });
     return () => dispatch({ type: "stop" });
   }, [tour, at]);
@@ -268,9 +268,7 @@ export default function TourEngine({
             ? (boundary.querySelector<HTMLElement>(
                 ".layer-heading > button:not(:disabled)",
               ) ?? boundary.querySelector<HTMLElement>(focusable))
-            : document.querySelector<HTMLElement>(
-                ".app-switcher .app-wordmark, main h1",
-              );
+            : document.querySelector<HTMLElement>(`${APP_MARK}, main h1`);
       if (target && !target.matches(focusable)) target.tabIndex = -1;
       target?.focus();
     }

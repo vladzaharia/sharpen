@@ -1,6 +1,8 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { AppList } from "../src/apps";
+import { ACCESS_ERRORS } from "../src/copy";
 import type { StaffGrants } from "../src/core/access";
+import { MARKER_HEADER } from "../src/core/marker";
 import type { EnabledModules, ModuleId } from "../src/core/module-registry";
 import { officeAccess } from "../src/core/office";
 import type { LogoState } from "../src/core/team-logos";
@@ -9,6 +11,10 @@ import { cookieDomain, publicUrl } from "../src/hosts";
 import { CANONICAL_ORIGIN } from "../src/origin";
 import type { Profile, Team } from "../src/profiles";
 import type { Workshop } from "../src/workshop";
+import { keepProfile, keepServers, type Servers } from "./keep";
+import { currentMarker, sameSession } from "./offline/marker";
+import { read } from "./offline/read";
+import { replaceStalePage } from "./offline/register";
 import { type ServerClock, workspaceClock } from "./server-clock";
 
 export type Hollow = (typeof HOLLOW_CATALOG)[number];
@@ -212,7 +218,7 @@ export function hostSession() {
         }),
       ]);
     } catch (error) {
-      // A timeout is shown after one wait; Retry sends a new handshake.
+      // A timeout is shown after one wait; Try again sends a new handshake.
       if ((error as { code?: string }).code === "handshake-timeout")
         throw new ApiError((error as Error).message, 408);
       if (error instanceof ApiError) throw error;
@@ -270,6 +276,8 @@ export class ApiError extends Error {
     readonly code?: string,
     /** What stands in the way of a gate (publish, answer for), and the hash to send back to go ahead. */
     readonly gate?: { hash: string; lines: string[]; ineligible?: boolean },
+    /** The answer was not Sharpen's own: a page of the network in between. */
+    readonly foreign?: boolean,
   ) {
     super(message);
   }
@@ -291,7 +299,7 @@ export function endpoint(
   return url;
 }
 
-/** How long a request may wait for the server before the page shows a failure with Retry. */
+/** How long a request may wait for the server before the page shows a failure with Try again. */
 const REQUEST_TIMEOUT = 20_000;
 
 async function fetchWithin(url: URL, init: RequestInit) {
@@ -331,12 +339,15 @@ export async function request(
   if (session) {
     headers.set("Authorization", `Bearer ${session.session}`);
     if (options.method === "POST") headers.set("X-CSRF-Token", session.csrf);
-  }
+  } else if (!currentMarker()) headers.set(MARKER_HEADER, "1");
   const init = { cache: "no-store" as const, ...options, headers };
   // Only reads time out: a write that is still committing must not be reported as failed.
   const response = await (!options.method || options.method === "GET"
     ? fetchWithin(url, init)
     : fetch(url, init));
+  // An outdated page shows nothing it was sent; the reload brings the current one.
+  if (await replaceStalePage(response.headers))
+    await new Promise<never>(() => {});
   if (!response.ok) {
     const body = await response
       .json<{
@@ -361,6 +372,7 @@ export async function request(
             ineligible: body.ineligible === true,
           }
         : undefined,
+      typeof body?.error !== "string",
     );
   }
   return response;
@@ -383,6 +395,14 @@ export async function get<T>(
   ).json();
 }
 
+/** A page shown from a saved copy has no token. The session it was saved in gets a fresh one. */
+async function tokenFor(csrf: string) {
+  if (csrf || !sameSession()) return csrf;
+  const fresh = await get<{ csrf: string }>("/api/session");
+  if (!sameSession()) throw new ApiError(ACCESS_ERRORS.stale, 403);
+  return fresh.csrf;
+}
+
 export async function post<T>(
   path: string,
   guild: string,
@@ -390,12 +410,13 @@ export async function post<T>(
   payload: object,
   signal?: AbortSignal,
 ): Promise<T> {
+  const token = await tokenFor(csrf);
   return (
     await request(
       endpoint(path, guild),
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         body: JSON.stringify(payload),
         signal,
       },
@@ -410,20 +431,18 @@ export async function signOut() {
 }
 
 export const serversQuery = (member = false) =>
-  queryOptions({
+  read({
     queryKey: ["servers", member],
+    keep: keepServers(member),
     queryFn: ({ signal, client, queryKey }) =>
-      get<{ servers: Server[]; installUrl?: string }>(
-        member ? "/api/profile-servers" : "/api/servers",
-        {
-          signal,
-          values: {
-            refresh: client.getQueryState(queryKey)?.isInvalidated
-              ? "1"
-              : undefined,
-          },
+      get<Servers>(member ? "/api/profile-servers" : "/api/servers", {
+        signal,
+        values: {
+          refresh: client.getQueryState(queryKey)?.isInvalidated
+            ? "1"
+            : undefined,
         },
-      ),
+      }),
   });
 export type { AppList };
 export const appsQuery = () =>
@@ -507,16 +526,11 @@ export const profileAccessKey = (viewer: ProfileContext) =>
 
 /** Access to the viewer's profile gates every page in this server. The app
  * switcher also contains registrations and shortcuts from the old grants. */
-export function retireProfileReads(
-  client: QueryClient,
-  guild: string,
-  reason: "account" | "grants" | "denied",
-) {
+export function retireProfileReads(client: QueryClient, guild: string) {
   const cache = client.getQueryCache();
   const pages = cache.findAll({
-    queryKey: reason === "account" ? ["workshop"] : workspaceKey(guild),
-    predicate: ({ queryKey: key }) =>
-      key[1] !== guild || key[2] !== "profile" || key[3] !== "self",
+    queryKey: workspaceKey(guild),
+    predicate: ({ queryKey: key }) => key[2] !== "profile" || key[3] !== "self",
   });
   for (const page of pages) {
     // Removing a subscribed query lets the outgoing page recreate it and
@@ -527,20 +541,15 @@ export function retireProfileReads(
   const apps = cache.find({ queryKey: appsQuery().queryKey });
   apps?.reset();
   apps?.invalidate();
-  // A new person must never see the previous operator's server choices.
   // Denial loads alternatives separately and a grant change keeps the viewer.
-  const lists = { queryKey: ["servers"] };
-  if (reason === "account")
-    for (const query of cache.findAll(lists)) query.reset();
-  void client.invalidateQueries({
-    ...lists,
-    refetchType: reason === "account" ? "active" : "none",
-  });
+  void client.invalidateQueries({ queryKey: ["servers"], refetchType: "none" });
 }
 
 export const profileQuery = (guild: string, id?: string) =>
-  queryOptions({
+  read({
     queryKey: [...workspaceKey(guild), "profile", id || "self"],
+    // Somebody else's profile is work at a desk and stays there.
+    keep: id ? "never" : keepProfile(profileAccessKey),
     queryFn: async ({ signal, client, queryKey }) => {
       const sentAtMs = performance.now();
       const viewer = await get<ProfileContext>("/api/profile", {
@@ -555,13 +564,9 @@ export const profileQuery = (guild: string, id?: string) =>
           previous &&
           profileAccessKey(previous) !== profileAccessKey(viewer)
         ) {
-          retireProfileReads(
-            client,
-            guild,
-            previous.profile.discord_id === viewer.profile.discord_id
-              ? "grants"
-              : "account",
-          );
+          // For somebody else the offline store empties the whole page.
+          if (previous.profile.discord_id === viewer.profile.discord_id)
+            retireProfileReads(client, guild);
         } else previousClock = previous?.serverClock;
       }
       return {

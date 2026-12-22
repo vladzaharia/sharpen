@@ -1,0 +1,526 @@
+@layer parts {
+  /* The box measures its own width, so the cut inside it is exact. */
+  .ui-switch-block {
+    container-type: inline-size;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .ui-switch-block__face,
+  .ui-switch-block__half {
+    --word: var(--snow);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    isolation: isolate;
+    background: var(--waiting, var(--raised));
+    color: var(--word);
+    /* The words turn when the paint has left them. */
+    transition: color 0s 120ms;
+  }
+  .ui-switch-block__face,
+  .ui-switch-block__halves {
+    --rise: calc(100cqi * var(--tan, 0));
+    border-block-end: calc(1px - var(--lip, 1) * 1px) solid var(--rule);
+    clip-path: polygon(
+      0 var(--rise),
+      100% 0,
+      100% calc(100% - var(--rise)),
+      0 100%
+    );
+  }
+  /* Two that follow one another share a cut, with the gap between them. */
+  .ui-switch-block + .ui-switch-block > .ui-switch-block__face {
+    margin-block-start: calc(var(--gap, 5px) - var(--rise));
+  }
+  .ui-switch-block [data-on]:not([data-waits]) {
+    --word: var(--ink);
+    transition: color 0s 50ms;
+  }
+
+  /* The paint runs in behind the lever and drains the same way. */
+  .ui-switch-block__face::before,
+  .ui-switch-block__half::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--block);
+    clip-path: polygon(0 0, -14% 0, -34% 100%, 0 100%);
+    transition: clip-path 220ms var(--ease-exit, ease-in);
+  }
+  .ui-switch-block__face:not([data-paint])::before {
+    content: none;
+  }
+  .ui-switch-block [data-on]::before {
+    clip-path: polygon(0 0, 134% 0, 114% 100%, 0 100%);
+    transition: clip-path 380ms var(--ease, ease-out);
+  }
+  .ui-switch-block [data-waits]::before {
+    clip-path: polygon(0 0, 2.2% 0, 1.2% 100%, 0 100%);
+  }
+  /* A black field has a lit edge. */
+  .ui-switch-block
+    :is([data-paint="trouble"], [data-paint="black"])[data-on]::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    block-size: 5px;
+    background: var(--edge);
+    transform: skewY(var(--cut, 0));
+    transform-origin: 0 100%;
+    pointer-events: none;
+  }
+
+  /* Sign, name and lever climb on one baseline. */
+  .ui-switch-block__line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    inline-size: 100%;
+    min-block-size: calc(52px + var(--lip, 1) * 12px);
+    margin: var(--rise) 0 0;
+    padding: 0.55rem var(--pad, 16px);
+    border: 0;
+    background: none;
+    color: inherit;
+    font-family: var(--heading);
+    font-size: calc(1rem + var(--lip, 1) * 0.25rem);
+    font-stretch: calc(100% - var(--lip, 1) * 18%);
+    font-weight: calc(650 + var(--lip, 1) * 150);
+    line-height: 1.05;
+    letter-spacing: calc(var(--lip, 1) * -0.015em);
+    word-spacing: calc(var(--lip, 1) * 0.05em);
+    text-align: start;
+    transform: skewY(var(--cut, 0));
+    transform-origin: 0 0;
+    outline-offset: -5px;
+    --focus: currentcolor;
+  }
+  .ui-switch-block__line[role] {
+    cursor: pointer;
+  }
+  .ui-switch-block__line[aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+  /* Only a blocked switch looks disabled; a waiting one says so in words. */
+  .ui-switch-block [data-waits] > .ui-switch-block__line {
+    opacity: 1;
+  }
+  .ui-switch-block__line--name {
+    min-block-size: 44px;
+  }
+  .ui-switch-block__sign {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 30px;
+  }
+  .ui-switch-block__line svg {
+    inline-size: 25px;
+    block-size: 25px;
+    stroke-width: 2.3;
+  }
+  .ui-switch-block__half .ui-switch-block__sign > :is(svg, img) {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+  .ui-switch-block__name {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ui-switch-block__name > span {
+    display: inline-block;
+    transform-origin: 0 50%;
+  }
+  .ui-switch-block__name > small {
+    display: block;
+    margin-block-start: 3px;
+    font: 650 var(--t-small, 0.8125rem) / 1.1 var(--body);
+    letter-spacing: 0;
+    word-spacing: 0;
+  }
+  /* What stands under the name makes it a heading; the line keeps its height. */
+  .ui-switch-block [data-open] > .ui-switch-block__line {
+    font-size: calc(1rem + var(--lip, 1) * 0.5rem);
+    font-stretch: calc(100% - var(--lip, 1) * 24%);
+    font-weight: calc(650 + var(--lip, 1) * 200);
+    line-height: calc(1.05rem + var(--lip, 1) * 0.2625rem);
+  }
+
+  /* The lever: heavy, cut, with a check when it is on. */
+  .ui-switch-block__lever {
+    position: relative;
+    flex: none;
+    inline-size: 78px;
+    block-size: 42px;
+    border-radius: 7px;
+    /* It answers the press; the words wait for the paint. */
+    color: var(--word);
+    overflow: clip;
+  }
+  .ui-switch-block__lever::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: currentcolor;
+    opacity: 0.2;
+  }
+  .ui-switch-block__lever > span {
+    position: absolute;
+    inset: 4px auto 4px 6px;
+    inline-size: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    background: currentcolor;
+    transform: skewX(var(--slant, 0));
+    transition: translate 320ms var(--spring-settle, ease-out);
+  }
+  .ui-switch-block__lever svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 3.6;
+    opacity: 0;
+    transform: skewX(calc(var(--slant, 0) * -1));
+  }
+  .ui-switch-block [data-on] .ui-switch-block__lever > span {
+    translate: 32px 0;
+  }
+  .ui-switch-block [data-on]:not([data-waits]) .ui-switch-block__lever {
+    color: var(--on);
+    &::before {
+      opacity: calc(1 - var(--lip, 1) * 0.12);
+    }
+    & > span {
+      background: var(--block);
+    }
+    & svg {
+      opacity: 1;
+    }
+  }
+  /* Pressed, not saved yet: halfway, and the paint waits at the edge. */
+  .ui-switch-block [data-waits] .ui-switch-block__lever > span {
+    translate: 16px 0;
+    background: none;
+    box-shadow: inset 0 0 0 3px currentcolor;
+  }
+
+  /* What belongs to it is uncovered along the slope. */
+  .ui-switch-block__face > .ui-reveal {
+    transform: skewY(var(--cut, 0));
+    transform-origin: 0 0;
+  }
+  .ui-switch-block__body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 4px 14px;
+    min-inline-size: 0;
+    padding: 0 var(--pad, 16px) 12px;
+  }
+  /* Its place never depends on the switch, or the lever would move with it. */
+  .ui-switch-block__body:has(> .ui-switch-block__value) {
+    margin-block-start: calc(var(--lip, 1) * -10px);
+  }
+  /* Fields stand level, clear of the cut below them. */
+  .ui-switch-block__body
+    > :not(.ui-switch-block__value, .ui-switch-block__says) {
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    margin-block-start: 4px;
+    transform: skewY(calc(var(--cut, 0) * -1));
+    transform-origin: 0 0;
+  }
+  .ui-switch-block__body
+    > :not(.ui-switch-block__value, .ui-switch-block__says):is(
+      :last-child,
+      :has(+ .ui-switch-block__says)
+    ) {
+    margin-block-end: calc(var(--rise) * 0.92);
+  }
+
+  .ui-switch-block__value {
+    flex: none;
+    display: grid;
+    justify-items: start;
+    min-block-size: 44px;
+    max-inline-size: calc(100% + 8px);
+    margin-inline-start: -8px;
+    padding: 2px 8px 4px;
+    border: 0;
+    border-radius: var(--radius, 8px);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    outline-offset: -2px;
+    --focus: currentcolor;
+  }
+  .ui-switch-block__value > small {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block-end: 7px;
+    font: 700 0.875rem / 1.2 var(--body);
+  }
+  .ui-switch-block__value small svg {
+    inline-size: 20px;
+    block-size: 20px;
+    stroke-width: 2.5;
+  }
+  .ui-switch-block__number {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-family: var(--heading);
+    font-size: min(calc(2rem + var(--lip, 1) * 3.25rem), 28cqi);
+    font-stretch: 62%;
+    font-weight: 900;
+    line-height: 0.8;
+    letter-spacing: -0.014em;
+  }
+  .ui-switch-block__number > .ui-roll {
+    margin-block: -0.13em;
+  }
+  .ui-switch-block__number > em {
+    font-size: min(var(--t-lead, 1.25rem), 9cqi);
+    font-stretch: 76%;
+    font-style: normal;
+    font-weight: 850;
+    line-height: 1;
+    letter-spacing: 0;
+  }
+  .ui-switch-block__number > svg {
+    flex: none;
+    align-self: flex-end;
+    inline-size: 20px;
+    block-size: 20px;
+    margin: 0 0 4px -1px;
+    transition: rotate 200ms var(--ease, ease-out);
+  }
+  .ui-switch-block__value[aria-expanded="true"]
+    > .ui-switch-block__number
+    > svg {
+    rotate: 0.5turn;
+  }
+
+  /* The note stands level because it wraps; the message takes its place. */
+  .ui-switch-block__says {
+    flex: 1 1 7.6rem;
+    min-inline-size: 0;
+    display: grid;
+    font: 600 0.875rem / 1.25 var(--body);
+  }
+  .ui-switch-block__says > * {
+    grid-area: 1 / 1;
+    align-self: end;
+    min-inline-size: 0;
+    margin: 0;
+  }
+  .ui-switch-block__says > p {
+    transform: skewY(calc(var(--cut, 0) * -1));
+  }
+  .ui-switch-block__says > p[data-out] {
+    visibility: hidden;
+  }
+  .ui-switch-block__message {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    font-weight: 700;
+  }
+  .ui-switch-block__message > span {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-inline-size: 0;
+  }
+  .ui-switch-block__message svg {
+    flex: none;
+    inline-size: 30px;
+    block-size: 19px;
+    stroke-width: 2.6;
+    color: var(--warning);
+  }
+  .ui-switch-block [data-on]:not([data-waits]) .ui-switch-block__message svg {
+    color: inherit;
+  }
+  .ui-switch-block__message > button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin-inline-end: -10px;
+    padding-inline: 10px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    --focus: currentcolor;
+  }
+  /* Beside a value there is less room. */
+  .ui-switch-block__value ~ .ui-switch-block__says .ui-switch-block__message {
+    & > span {
+      align-items: start;
+      gap: 6px;
+    }
+    & svg {
+      inline-size: 17px;
+      block-size: 17px;
+    }
+    & > button {
+      margin-inline: -10px 0;
+    }
+  }
+
+  /* One name over a half for each team: one slope runs through them. */
+  .ui-switch-block__halves {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 4px;
+    margin-block-start: calc(3px - var(--rise));
+    padding-block-start: var(--rise);
+  }
+  .ui-switch-block__half {
+    transform: skewY(var(--cut, 0));
+    transform-origin: 0 0;
+  }
+  .ui-switch-block__half:nth-child(even) {
+    translate: 0 calc(var(--rise) * -0.5);
+  }
+  .ui-switch-block__half:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .ui-switch-block__half > .ui-switch-block__line {
+    flex: 1;
+    min-block-size: calc(52px + var(--lip, 1) * 8px);
+    margin-block-start: 0;
+    padding-inline: 12px;
+    gap: 8px;
+    font-size: 1rem;
+    font-stretch: 82%;
+    transform: none;
+  }
+  .ui-switch-block__half:nth-child(odd) > .ui-switch-block__line {
+    padding-inline-start: var(--pad, 16px);
+  }
+  .ui-switch-block__half .ui-switch-block__lever {
+    inline-size: 60px;
+    block-size: 36px;
+  }
+  .ui-switch-block__half .ui-switch-block__lever > span {
+    inline-size: 24px;
+  }
+  .ui-switch-block__half .ui-switch-block__lever svg {
+    inline-size: 15px;
+    block-size: 15px;
+  }
+  .ui-switch-block
+    [data-on].ui-switch-block__half
+    .ui-switch-block__lever
+    > span {
+    translate: 24px 0;
+  }
+  .ui-switch-block
+    [data-waits].ui-switch-block__half
+    .ui-switch-block__lever
+    > span {
+    translate: 12px 0;
+  }
+
+  /* A very small phone, or large text. */
+  @container (max-width: 22.4rem) {
+    .ui-switch-block [data-open] > .ui-switch-block__line {
+      font-size: calc(1rem + var(--lip, 1) * 0.25rem);
+      font-stretch: calc(100% - var(--lip, 1) * 18%);
+      font-weight: calc(650 + var(--lip, 1) * 150);
+    }
+    .ui-switch-block__body:has(> .ui-switch-block__value) {
+      margin-block-start: 0;
+    }
+    .ui-switch-block__halves {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ui-switch-block__half:nth-child(even) {
+      translate: none;
+    }
+    .ui-switch-block__half > .ui-switch-block__line {
+      font-size: calc(1rem + var(--lip, 1) * 0.25rem);
+      padding-inline: var(--pad, 16px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-switch-block__face,
+    .ui-switch-block [data-on]:not([data-waits]),
+    .ui-switch-block__face::before,
+    .ui-switch-block__half::before,
+    .ui-switch-block [data-on]::before,
+    .ui-switch-block__lever > span,
+    .ui-switch-block__number > svg {
+      transition: none;
+    }
+  }
+  /* Without colours of its own it is a level box with a border. */
+  @media (forced-colors: active) {
+    .ui-switch-block {
+      --cut: 0;
+      --tan: 0;
+    }
+    .ui-switch-block
+      :is(
+        .ui-switch-block__line,
+        .ui-switch-block__body,
+        .ui-switch-block__value
+      ) {
+      color: CanvasText;
+    }
+    .ui-switch-block__face,
+    .ui-switch-block__half {
+      border: 1px solid CanvasText;
+      background: Canvas;
+      transition: none;
+    }
+    .ui-switch-block__lever {
+      border: 1px solid CanvasText;
+    }
+    /* The plate behind a large number would cover the words above it. */
+    .ui-switch-block__value {
+      forced-color-adjust: none;
+    }
+    .ui-switch-block .ui-switch-block__message svg {
+      color: inherit;
+    }
+    .ui-switch-block__face::before,
+    .ui-switch-block__half::before,
+    .ui-switch-block__lever::before {
+      display: none;
+    }
+    .ui-switch-block .ui-switch-block__lever > span {
+      forced-color-adjust: none;
+      background: CanvasText;
+      color: Canvas;
+    }
+    .ui-switch-block
+      [data-on]:not([data-waits])
+      .ui-switch-block__lever
+      > span {
+      background: Highlight;
+      color: HighlightText;
+    }
+    .ui-switch-block [data-waits] .ui-switch-block__lever > span {
+      background: Canvas;
+      box-shadow: none;
+      border: 3px solid CanvasText;
+    }
+  }
+}

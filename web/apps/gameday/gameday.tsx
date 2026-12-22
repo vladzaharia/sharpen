@@ -280,6 +280,18 @@ function GameScreen({ id }: { id: string }) {
   const search = useSearch({ strict: false });
   const online = useOnline();
   const query = useGameRead(guild, id, online);
+  const navigate = useNavigate();
+  // A game merged into another opens as the one that stands.
+  const stands = query.data?.guildId === guild ? query.data.id : id;
+  useEffect(() => {
+    if (stands !== id)
+      void navigate({
+        to: "/apps/gameday/$gameId",
+        params: { gameId: stands },
+        search,
+        replace: true,
+      });
+  }, [stands, id, navigate, search]);
   // A cached fixture alone is not a current captain grant. Keep the
   // existing offline path, but await an online Calendar entry's first read.
   const rink = search.tab === "rink";
@@ -341,7 +353,9 @@ function GameScreen({ id }: { id: string }) {
                 error={readFailure(error, online)}
                 action={
                   <>
-                    <Button onClick={() => void query.refetch()}>Retry</Button>
+                    <Button onClick={() => void query.refetch()}>
+                      Try again
+                    </Button>
                     <ToHome />
                   </>
                 }

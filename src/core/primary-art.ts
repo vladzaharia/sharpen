@@ -1,8 +1,7 @@
-import { contrastingInk } from "../../packages/ui/src/palette.ts";
+import { contrastingInk, mix } from "../../packages/ui/src/palette.ts";
 import type { IconColors, IconPack } from "./app-icons.ts";
 import type { Product } from "./app-names.ts";
 import { type Marks, move, type Shape } from "./icon-layers.ts";
-import { mix } from "./team-theme.ts";
 
 export function primaryArt(
   app: Product,

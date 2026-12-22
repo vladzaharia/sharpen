@@ -173,9 +173,9 @@ export async function run(h, size) {
     await button("Back to servers").click();
     failure = 503;
     await awayButton.click();
-    await button("Retry").waitFor();
+    await button("Try again").waitFor();
     failure = undefined;
-    await button("Retry").click();
+    await button("Try again").click();
     await team("Cedar Rapids").click();
     await page.getByRole("heading", { name: "No upcoming games" }).waitFor();
     const url = new URL(page.url());

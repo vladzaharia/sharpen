@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { offlineOf } from "../offline/attached";
 import {
   createQueue,
   defaultClassify,
@@ -7,6 +9,7 @@ import {
 } from "./queue-controller";
 import {
   indexedDbStore,
+  keptWithout,
   type Op,
   ownsQueue,
   type QueueStore,
@@ -19,11 +22,35 @@ const IDLE: QueueState = { queued: 0, rejected: 0, sending: null, held: null };
 /** Sign-out: no queued change is ever sent under the next person's session. */
 export const clearQueues = () => defaultStore.clearAll();
 
-/** A server answer named who is signed in: nobody else's queued work stays on the device. */
-export const purgeQueues = (
+/** A server answer named who is signed in: nobody else's queued work stays on the device. Whether any of their own does. */
+export async function purgeQueues(
   guild: string,
   viewer: { discordId: string; personId: string | null },
-) => defaultStore.purge((name) => ownsQueue(name, guild, viewer), Date.now());
+) {
+  const left = await defaultStore.purge(
+    (name) => ownsQueue(name, guild, viewer),
+    Date.now(),
+  );
+  return left.some((name) => name.split(":").includes(viewer.discordId));
+}
+
+/** Removes what waits for a server the person lost, or for one team of it. A change that names no team goes with any. */
+export const dropQueues = async (guild: string, team?: string) =>
+  void (await defaultStore.purge(keptWithout(guild, team), Date.now()));
+
+/** The state of one queue, counted among everything that waits for a signal. */
+function useQueueState(name: string) {
+  const [state, setState] = useState<QueueState>(IDLE);
+  const signal = offlineOf(useQueryClient())?.signal;
+  const onChange = useCallback(
+    (next: QueueState) => {
+      setState(next);
+      signal?.waiting(name, next.queued);
+    },
+    [name, signal],
+  );
+  return [state, onChange] as const;
+}
 
 type Listeners<R> = Pick<
   QueueDeps<R>,
@@ -36,6 +63,7 @@ type Listeners<R> = Pick<
   | "blocked"
   | "wait"
   | "prepare"
+  | "team"
 >;
 
 /**
@@ -56,7 +84,7 @@ export function useOfflineQueue<R>(
   const name = key(app, scope);
   const latest = useRef({ post, listeners, ready });
   latest.current = { post, listeners, ready };
-  const [state, setState] = useState<QueueState>(IDLE);
+  const [state, onChange] = useQueueState(name);
   const [ops, setOps] = useState<Op[]>([]);
   const queue = useMemo(
     () =>
@@ -70,7 +98,7 @@ export function useOfflineQueue<R>(
         setTimer: (run, ms) => setTimeout(run, ms),
         clearTimer: (handle) => clearTimeout(handle as number),
         newId: () => crypto.randomUUID(),
-        onChange: setState,
+        onChange,
         onOps: setOps,
         ready: () => latest.current.ready,
         beforeReplay: async (store) =>
@@ -78,6 +106,7 @@ export function useOfflineQueue<R>(
         blocked: (op) => latest.current.listeners.blocked?.(op) ?? false,
         wait: (op) => latest.current.listeners.wait?.(op) ?? 0,
         prepare: (op) => latest.current.listeners.prepare?.(op) ?? op.payload,
+        team: (payload) => latest.current.listeners.team?.(payload),
         classify: (error) =>
           (latest.current.listeners.classify ?? defaultClassify)(error),
         onResult: (op, result, awaiting) =>
@@ -86,7 +115,7 @@ export function useOfflineQueue<R>(
         onHold: (op, error) => latest.current.listeners.onHold?.(op, error),
         onExpired: (count) => latest.current.listeners.onExpired?.(count),
       }),
-    [name, store],
+    [name, store, onChange],
   );
 
   useEffect(() => {

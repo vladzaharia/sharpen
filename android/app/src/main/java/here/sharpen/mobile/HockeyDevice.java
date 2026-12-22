@@ -48,6 +48,13 @@ final class HockeyDevice {
 
     record Status(Snapshot snapshot, boolean calendar, String error) {}
 
+    /** Shows nothing of the plan until it is read again, and deletes none of it. */
+    void pause() {
+        store.pause();
+        GameWidget.update(context, null);
+        GameFinder.update(context, null);
+    }
+
     Status sync(Snapshot snapshot) {
         Sample previous = store.read();
         Sample current = store.accept(snapshot, previous);

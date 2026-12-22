@@ -37,7 +37,6 @@ import {
   APP_DEFAULT_ACCENTS,
   APP_MARK_ACCENTS,
   APP_NAMES,
-  APP_THEME,
   type Product,
 } from "./core/app-names.ts";
 import {
@@ -63,12 +62,14 @@ import {
   standardThemes,
   THEMES,
   type Theme,
+  themeVariables,
 } from "./core/theme.ts";
 import type { Env } from "./env.ts";
 import { hostMode, hostRole, loginReturnUrl, publicUrl } from "./hosts.ts";
 import type { PlayerIdentity } from "./player/registration.ts";
 import { avatarUrl } from "./protocol.ts";
 import { cleanServerName } from "./server-name.ts";
+import { pageLook } from "./shell/look.ts";
 
 const operatorPages = [
   "/",
@@ -171,9 +172,9 @@ function sweater(props: SweaterProps, turning: boolean) {
 // Bind the one generated stylesheet to this response. No arbitrary inline
 // styles or scripts, and no team data in stylesheet URLs or shared caches.
 export const accessStyleNonce = new WeakMap<Response, string>();
-const paletteCss = (tokens: ReturnType<typeof productPalette>) =>
-  Object.entries(tokens)
-    .map(([name, value]) => `--palette${name.slice(1)}:${value}`)
+const themeCss = (...theme: Parameters<typeof themeVariables>) =>
+  Object.entries(themeVariables(...theme))
+    .map(([name, value]) => `${name}:${value}`)
     .join(";");
 
 export function shell({
@@ -212,12 +213,8 @@ export function shell({
   const team = jersey
     ? { color: jersey.primary, jerseyColors: jerseyColors(hint?.jerseyColors) }
     : undefined;
-  const tokens = productPalette(app, theme, team);
-  const scheme = tokens["--ground"]
-    ? theme === "team-light"
-      ? "light"
-      : "dark"
-    : undefined;
+  const { attributes, ground } = pageLook(app, "loud", theme, team ?? null);
+  const scheme = attributes["data-scheme"];
   const logo = interfaceMark(brand, theme, team);
   const nonce = jersey ? crypto.randomUUID() : undefined;
   const kit = Object.entries(sweaterStyle(jersey) ?? {})
@@ -226,11 +223,11 @@ export function shell({
   const style = nonce
     ? `<style nonce="${nonce}">.access-surface .sweater{${kit}}
     @media screen and (forced-colors:none) {
-      :root[data-product][data-theme]{${paletteCss(tokens)};${scheme === "light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
+      :root[data-app][data-theme]{${themeCss(app, theme, team)};${scheme === "light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
       ${(["team", "team-light", "team-dark"] as const)
         .map((mode) => {
           const option = productPalette(app, mode, team);
-          return `:root[data-product] #theme-picker [value="${mode}"]{${teamSample(option)}}`;
+          return `:root[data-app] #theme-picker [value="${mode}"]{${teamSample(option)}}`;
         })
         .join("")}
     }</style>`
@@ -248,11 +245,15 @@ export function shell({
   const header = `<header class="site-top"><a class="site-lockup" href="${site("/")}"><img src="${logo}" alt="" width="30" height="30"><span>${name}</span></a>${entryServer(server)}${settings ? themeButton : ""}</header>`;
   const footer = `<footer class="entry-footer"><nav aria-label="Legal and support"><a href="${site("/docs")}">Guides</a><a href="${site("/terms")}">Terms</a><a href="${site("/privacy")}">Privacy</a><a href="mailto:support@sharpen.here">support@sharpen.here</a></nav></footer>`;
   const response = new Response(
-    `<!doctype html><html lang="en" data-product="${app}" data-theme="${theme}"${scheme ? ` data-scheme="${scheme}"` : ""}><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
+    `<!doctype html><html lang="en" ${Object.entries(attributes)
+      .map(([name, value]) => `${name}="${value}"`)
+      .join(
+        " ",
+      )}><head><meta charset="utf-8"><meta name="referrer" content="${onward ? "no-referrer" : "same-origin"}">
     ${onward ? `<noscript><meta http-equiv="refresh" content="0;url=${onward}"></noscript><script defer src="/entry/handoff.js"></script>` : ""}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="${scheme ?? "dark"}">
-    <meta name="theme-color" content="${tokens["--ground"] ?? APP_THEME}"><title>${title} · Sharpen</title>
+    <meta name="theme-color" content="${ground}"><title>${title} · Sharpen</title>
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -286,28 +287,26 @@ function teamSample(tokens: ReturnType<typeof productPalette>) {
   const sample = jerseySwatch(tokens);
   return `--swatch:${sample ? `url("${sample}") center/100% 100%` : tokens["--primary"]};--swatch-edge:${sample ? "var(--line-strong)" : tokens["--primary-edge"]}`;
 }
-/** The shared stylesheet never contains an individual team palette. */
+/** The shared stylesheet never contains an individual team palette. Here no
+ * team will follow, so a team theme takes the color of the app. */
 function accessPalettes() {
-  function colors(fill: string) {
-    return paletteCss(palette(fill));
-  }
   const swatch = (fill: string) =>
     `--swatch:${fill};--swatch-edge:${palette(fill)["--primary-edge"]}`;
-  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(([app, fill]) => {
-    const root = `:root[data-product="${app}"]`;
-    const schemes = (["team-light", "team-dark"] as const).map((mode) => {
-      const tokens = productPalette(app as Product, mode);
-      return `${root}[data-theme="${mode}"]{${paletteCss(tokens)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
-      ${root} #theme-picker [value="${mode}"]{${teamSample(tokens)}}`;
-    });
-    return `${root}{${swatch(fill)};${colors(fill)}}${schemes.join("")}`;
+  const defaults = Object.entries(APP_DEFAULT_ACCENTS).map(([name, fill]) => {
+    const app = name as Product;
+    const root = `:root[data-app="${app}"]`;
+    const teams = (["team", "team-light", "team-dark"] as const).map(
+      (mode) =>
+        `${root}[data-theme="${mode}"]{${themeCss(app, mode)};${mode === "team-light" ? `--auth-mark:${APP_MARK_ACCENTS.auth.ink}` : ""}}
+      ${root} #theme-picker [value="${mode}"]{${teamSample(productPalette(app, mode))}}`,
+    );
+    return `${root}{${swatch(fill)}}${teams.join("")}`;
   });
-  const overrides = (["lime", ...editionNames] as const).map((choice) => {
-    const tokens = productPalette("launcher", choice);
-    return `:root[data-product][data-theme="${choice}"]{${paletteCss(tokens)}}
-      #theme-picker [value="${choice}"]{${swatch(tokens["--primary"])}${choice === "pride" ? `;--swatch:url("${prideStripe}") center/100% 100%` : ""}}`;
-  });
-  return `@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${overrides.join("")}}}`;
+  const swatches = (["lime", ...editionNames] as const).map(
+    (choice) =>
+      `#theme-picker [value="${choice}"]{${swatch(productPalette("launcher", choice)["--primary"])}${choice === "pride" ? `;--swatch:url("${prideStripe}") center/100% 100%` : ""}}`,
+  );
+  return `@layer tokens {:root{--auth-mark:${APP_MARK_ACCENTS.auth.snow}}@media screen {${defaults.join("")}${swatches.join("")}}}`;
 }
 export const accessThemeStyles = accessPalettes();
 

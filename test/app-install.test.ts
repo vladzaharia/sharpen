@@ -5,7 +5,9 @@ import {
   appInstallRoute,
   appManifest,
 } from "../src/app-install";
+import { appGround, type Product } from "../src/core/app-names";
 import { legacyAppRole, originOf } from "../src/hosts";
+import { volumeOf } from "../src/shell/volume";
 
 const get = (path: string) => SELF.fetch(`https://sharpen.example${path}`);
 const manifest = async (id: string) =>
@@ -29,8 +31,8 @@ describe("app manifests", () => {
       scope: "/apps/gameday",
       display: "fullscreen",
       launch_handler: { client_mode: "navigate-existing" },
-      theme_color: "#101214",
-      background_color: "#101214",
+      theme_color: "#000000",
+      background_color: "#000000",
       icons: [
         {
           src: "/app-icons/gameday/192.png",
@@ -130,7 +132,12 @@ describe("app document head", () => {
     expect(html).toContain(
       '<link rel="manifest" href="/manifest.webmanifest">',
     );
-    expect(html).toContain('<meta name="theme-color" content="#101214"');
+    expect(html).toContain(
+      `<meta name="theme-color" content="${appGround(id as Product)}"`,
+    );
+    expect(html).toContain(
+      `<html lang="en" data-app="${id}" data-volume="${volumeOf(id as Product, "/")}" data-theme="app"`,
+    );
     expect(html).not.toContain('href="/app-icons/launcher/');
     expect(html.match(/rel="apple-touch-icon"/g)).toHaveLength(1);
     for (const size of [16, 32, 180])
@@ -138,6 +145,32 @@ describe("app document head", () => {
     expect(html).toContain(`href="/app-icons/${id}/favicon.svg"`);
     expect(html).not.toContain("/brand/four-favicon");
   });
+  it.each([
+    ["/apps/player", "app", "loud", ""],
+    ["/apps/player/settings", "app", "calm", ""],
+    ["/apps/sharpening/hollows", "lime", "working", ""],
+    ["/teams", "kraken", "calm", "dark"],
+    ["/apps/player", "team", "loud", ""],
+    ["/apps/gameday", "team-light", "loud", "light"],
+    ["/apps/gameday", "team-dark", "loud", "dark"],
+    ["/apps/gameday", "pride", "loud", "dark"],
+    ["/apps/gameday", "made-up", "loud", ""],
+  ])(
+    "%s in %s is right before a style or script runs",
+    async (path, theme, volume, scheme) => {
+      const response = await SELF.fetch(`https://sharpen.example${path}`, {
+        headers: { Cookie: `sharpen_theme=${theme}` },
+      });
+      const root = /<html[^>]*>/.exec(await response.text())?.[0] ?? "";
+      expect(root).toContain(`data-volume="${volume}"`);
+      expect(root).toContain(
+        `data-theme="${theme === "made-up" ? "app" : theme}"`,
+      );
+      expect(root.includes("data-scheme")).toBe(!!scheme);
+      if (scheme) expect(root).toContain(`data-scheme="${scheme}"`);
+      expect(root).not.toContain("style");
+    },
+  );
   it.each([
     "/apps/gameday",
     "/apps/gameday/abc",
