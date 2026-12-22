@@ -38,8 +38,13 @@ export function Band({
   const painted = paintProps(paint, quiet);
   const line = (name || fact || action) && (
     <>
+      {/* A low band's paint is its tab: what stands beside it keeps the page's ink. */}
       {sign && (
-        <span className="ui-band__sign" aria-hidden="true">
+        <span
+          {...(low && painted)}
+          className="ui-band__sign"
+          aria-hidden="true"
+        >
           {sign}
         </span>
       )}
@@ -59,9 +64,9 @@ export function Band({
   return (
     <section
       {...props}
-      {...painted}
+      {...(!low && painted)}
       className={`ui-band${low ? " ui-band--low" : ""}${className ? ` ${className}` : ""}`}
-      style={{ ...painted.style, ...style }}
+      style={low ? style : { ...painted.style, ...style }}
     >
       <div className="ui-band__field">
         {low ? line : line && <div className="ui-band__line">{line}</div>}

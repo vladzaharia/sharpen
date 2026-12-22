@@ -1,6 +1,7 @@
 @layer components {
   .sport-session {
     --band-side: 0px;
+    --band-min: var(--control-height);
     padding-block-start: clamp(18px, 2.2dvw, 24px);
     padding-inline: max(var(--gutter), env(safe-area-inset-left))
       max(var(--gutter), env(safe-area-inset-right));

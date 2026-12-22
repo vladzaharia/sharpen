@@ -64,7 +64,10 @@
   /* Calm has no tab and smaller type: --lip is 1 where the tab is, 0 there. */
   .ui-band--low > .ui-band__field {
     gap: calc(10px + var(--lip, 1) * 4px);
-    min-block-size: calc(var(--band-top, 0px) + 60px + var(--lip, 1) * 4px);
+    min-block-size: var(
+      --band-min,
+      calc(var(--band-top, 0px) + 60px + var(--lip, 1) * 4px)
+    );
     padding: var(--band-top, 0px) var(--band-side, var(--pad, 16px))
       calc((1 - var(--lip, 1)) * 14px);
     background: transparent;
@@ -116,7 +119,10 @@
       padding-block-start: var(--band-top, 24px);
     }
     .ui-band--low > .ui-band__field {
-      min-block-size: calc(var(--band-top, 0px) + 64px + var(--lip, 1) * 24px);
+      min-block-size: var(
+        --band-min,
+        calc(var(--band-top, 0px) + 64px + var(--lip, 1) * 24px)
+      );
       padding: var(--band-top, 0px) var(--band-side, var(--pad-r, 28px)) 0
         var(--band-side, var(--pad, 28px));
     }

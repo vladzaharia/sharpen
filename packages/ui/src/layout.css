@@ -6,6 +6,20 @@
     gap: 14px;
     min-inline-size: 0;
   }
+  /* Headings that screens write by hand. */
+  .panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    min-inline-size: 0;
+    min-block-size: 2.1rem;
+  }
+  .panel-heading > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
   .panel-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));

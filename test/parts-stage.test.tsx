@@ -25,6 +25,15 @@ describe("stage parts", () => {
     ).toContain('aria-hidden="true"><svg');
   });
 
+  it("paints only the tab of a low band, so its actions keep the page's ink", () => {
+    const low = html(<Band low paint="accent" sign={<svg />} name="Teams" />);
+    expect(low).not.toMatch(/<section[^>]*data-paint/);
+    expect(low).toMatch(/<span[^>]*data-paint="accent"/);
+    expect(html(<Band paint="accent" name="Teams" />)).toMatch(
+      /<section[^>]*data-paint="accent"/,
+    );
+  });
+
   it("puts a group's fact and action after its name", () => {
     const markup = html(
       <Group

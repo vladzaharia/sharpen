@@ -37,7 +37,7 @@
   }
   .ui-fault__what {
     display: grid;
-    min-inline-size: 9rem;
+    min-inline-size: min(9rem, 100%);
     flex: 1 1 0;
   }
   .ui-fault__since {

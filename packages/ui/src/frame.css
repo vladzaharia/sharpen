@@ -1,6 +1,7 @@
 @layer components {
   .page-heading {
     --band-side: 0px;
+    --band-min: var(--control-height);
   }
   .page-heading .actions {
     min-inline-size: 0;

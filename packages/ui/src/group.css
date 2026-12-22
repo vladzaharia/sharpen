@@ -38,6 +38,8 @@
     max-inline-size: 100%;
     margin-inline-start: auto;
   }
+  /* Old pages space their panels themselves. */
+  .ui-group.panel,
   .ui-group:first-child {
     padding-block-start: 0;
   }

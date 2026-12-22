@@ -194,6 +194,7 @@
     .pending__row::after {
       forced-color-adjust: none;
       background: GrayText;
+      opacity: 1;
     }
     .warning,
     .notice,
