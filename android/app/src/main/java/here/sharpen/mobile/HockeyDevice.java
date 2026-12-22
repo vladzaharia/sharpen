@@ -26,7 +26,6 @@ final class HockeyDevice {
     }
 
     CompletableFuture<Void> clear(boolean signedOut, boolean revoked, String scope) {
-        if (signedOut) SiteData.clear();
         String active = store.lastScope();
         String target = signedOut ? null : scope.isEmpty() ? active : scope;
         if (signedOut || revoked && !target.isEmpty()) {

@@ -132,6 +132,17 @@ public class MainActivity extends ComponentActivity {
         if (state != null && routes.app(Routes.https(state.getString("destination")))) {
             destination = state.getString("destination");
         }
+        if (!SiteData.owed(this)) {
+            start();
+            return;
+        }
+        // Nothing loads until the owed clear has had another go. A failed one stays owed.
+        SiteData.clear(this).whenComplete((done, failed) -> runOnUiThread(() -> {
+            if (!isDestroyed() && !isFinishing() && web == null) start();
+        }));
+    }
+
+    private void start() {
         if (!receive(getIntent())) open(destination);
     }
 

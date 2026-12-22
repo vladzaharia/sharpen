@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -116,16 +117,18 @@ final class DeviceBridge {
     }
 
     void signedOut() {
+        SiteData.clear(activity);
         PlanStore.SERIAL.execute(() -> device.clear(true, false, ""));
     }
 
     private void receive(int document, JavaScriptReplyProxy reply, String text) {
-        if (document != page) return;
         String id = "";
         try {
             JSONObject object = DeviceMessage.read(text);
             id = DeviceMessage.requestId(object);
             DeviceMessage message = DeviceMessage.parse(object, routes);
+            // A page that has moved on still gets its clear; anything else is dropped.
+            if (document != page && !message.action().equals("clear")) return;
             Call call = new Call(document, reply, message);
             call.execute(call::handle);
         } catch (JSONException | RuntimeException invalid) {
@@ -164,7 +167,7 @@ final class DeviceBridge {
         }
 
         void execute(Runnable task) {
-            if (document != page) return;
+            if (document != page && !request.action().equals("clear")) return;
             try {
                 task.run();
             } catch (SecurityException denied) {
@@ -230,12 +233,16 @@ final class DeviceBridge {
             }
             if (request.action().equals("clear")) {
                 if (request.signedOut()) activity.signedOut();
-                if (request.otherPerson()) SiteData.clear();
+                // The reply waits for the site's data, so it cannot take what the page writes next.
+                CompletableFuture<Void> site = request.signedOut() || request.otherPerson()
+                        ? SiteData.clear(activity) : CompletableFuture.completedFuture(null);
                 activity.runOnUiThread(() -> {
                     if (dialog != null && dialog.isShowing() && (request.signedOut() || request.scope().isEmpty()
                             || request.scope().equals(dialogScope))) dialog.cancel();
                 });
-                device.clear(request.signedOut(), request.revoked(), request.scope()).thenRun(() -> finish(null));
+                device.clear(request.signedOut(), request.revoked(), request.scope())
+                        .thenCombine(site, (cleared, removed) -> removed)
+                        .whenComplete((removed, failed) -> finish(failed == null ? null : "failed"));
                 return;
             }
             if (request.action().equals("sync")) {
