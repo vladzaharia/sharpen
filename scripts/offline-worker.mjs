@@ -213,3 +213,19 @@ export function offlineWorkers() {
     },
   };
 }
+
+/** The development server saves nothing: a page finds a worker there that does nothing. */
+export function idleWorkers() {
+  return {
+    name: "idle-workers",
+    apply: "serve",
+    configureServer({ middlewares }) {
+      middlewares.use((request, response, next) => {
+        if (!/^\/sw-[a-z]+\.js(\?|$)/.test(request.url ?? "")) return next();
+        response.setHeader("Content-Type", "text/javascript");
+        response.setHeader("Cache-Control", "no-store");
+        response.end();
+      });
+    },
+  };
+}
