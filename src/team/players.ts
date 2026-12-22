@@ -1438,16 +1438,19 @@ export function claimPlayer(
     (row) =>
       playerTarget(row.provider, row.league_ref, row.player_ref) === target,
   );
-  const roles = new Set(
-    sql
-      .exec<{ role_id: string }>(
-        `SELECT role_id FROM team_roles WHERE team_id IN (${rows.map(() => "?").join(",") || "''"})`,
-        ...rows.map((row) => row.team_id),
-      )
-      .toArray()
-      .map((row) => row.role_id),
-  );
-  const holdsRole = actor.roles.some((role) => roles.has(role));
+  // Linking gives standing on every team that rosters the player, so each team's role is needed.
+  const teams = [...new Set(rows.map((row) => row.team_id))];
+  const holdsRole =
+    teams.length > 0 &&
+    teams.every((teamId) =>
+      sql
+        .exec<{ role_id: string }>(
+          "SELECT role_id FROM team_roles WHERE team_id = ?",
+          teamId,
+        )
+        .toArray()
+        .some((row) => actor.roles.includes(row.role_id)),
+    );
   const person = sql
     .exec<{ name: string; member: string | null }>(
       "SELECT people.name, members.name AS member FROM people LEFT JOIN profiles ON profiles.person_id = people.id LEFT JOIN members ON members.id = profiles.discord_id WHERE people.id = ?",

@@ -403,6 +403,8 @@ export function addGame(
   if (input.opponentTeamId) {
     if (input.opponentTeamId === input.teamId)
       throw new InputError("Choose another team.", "opponent");
+    // The game lands on that team's schedule too.
+    allow(who, input.opponentTeamId);
     pairName = teamName(sql, input.opponentTeamId);
     opponent = pairName;
   }

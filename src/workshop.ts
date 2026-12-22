@@ -5612,6 +5612,7 @@ export class Workshop extends DurableObject<Env> {
         if (
           notice.team &&
           (notice.id.startsWith("sub:") ||
+            notice.id.startsWith("ca:") ||
             notice.id.includes(":nudge:") ||
             notice.id.includes(":gameday:"))
         ) {
