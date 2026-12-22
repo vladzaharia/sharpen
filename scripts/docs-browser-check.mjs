@@ -375,7 +375,9 @@ try {
             .filter(
               (el) =>
                 getComputedStyle(el).cursor !==
-                (el.matches(".ui-reorder__grip, [data-grab]") ? "grab" : "pointer"),
+                (el.matches(".ui-reorder__grip, [data-grab]")
+                  ? "grab"
+                  : "pointer"),
             )
             .map((el) => el.outerHTML.slice(0, 80)),
         );
