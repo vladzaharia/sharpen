@@ -161,6 +161,12 @@ function away(node: HTMLElement) {
   return rise ? `-104% ${1.04 * node.offsetWidth * rise}px` : "0 160%";
 }
 
+function room(height: number) {
+  const root = document.documentElement.style;
+  if (height) root.setProperty("--toast", `${height}px`);
+  else root.removeProperty("--toast");
+}
+
 /** One place for every receipt. With a sheet or dialog in that place it stands
  * right on top of it, or above its buttons where there is no room. */
 function seat(viewport: HTMLElement) {
@@ -173,6 +179,9 @@ function seat(viewport: HTMLElement) {
   if (!rest.height) return;
   let { bottom } = rest;
   const layer = topLayer();
+  // On a phone the strip lies over the page, which gets that much more room
+  // at its end so anything under it can be scrolled clear.
+  room(layer || !phone() ? 0 : rest.height);
   const screen = layer?.parentElement?.getBoundingClientRect();
   if (layer && screen) {
     // offset* leave out the motion of a layer that is still coming.
@@ -306,6 +315,7 @@ function ToastRegion() {
     return () => {
       unwatch();
       window.removeEventListener("resize", place);
+      if (!viewport.querySelector(".toast")) room(0);
       leave(
         [node],
         // The next one takes its place at once.
