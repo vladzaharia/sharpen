@@ -313,7 +313,9 @@ export function Guide({
   async function share() {
     const path = `${publicRinkPath(id)}?section=arrival&topic=${mode}.${site}`;
     try {
-      await navigator.clipboard.writeText(publicUrl(path, location.origin));
+      // One origin for everything answers with a path, and a copied path opens nothing.
+      const link = new URL(publicUrl(path, location.origin), location.origin);
+      await navigator.clipboard.writeText(link.href);
       toast("Link copied");
     } catch {
       toast("Copy the address of this page.", "error");

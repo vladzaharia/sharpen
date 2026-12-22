@@ -27,7 +27,26 @@ export function settle(at: Window, scale: number, fitted: boolean) {
     delete pin.dataset.quiet;
   }
   if (fitted) pullIn(at);
+  thin(at.map);
   makeRoom(at, scale);
+}
+
+/** Room numbers that would run into each other stay away until the plan comes closer. The
+ * chosen room keeps its number, and every room stays where a finger finds it. */
+function thin(map: HTMLElement) {
+  const rooms = all(map, ".rinks-plan__pin[data-kind=room]");
+  for (const room of rooms) delete room.dataset.crowded;
+  const chosen = (room: HTMLElement) =>
+    Number(room.matches("[data-lit], [data-picked], [aria-pressed=true]"));
+  const kept: DOMRect[] = [];
+  const words = document.createRange();
+  for (const room of rooms.sort((a, b) => chosen(b) - chosen(a))) {
+    words.selectNodeContents(room);
+    const own = words.getBoundingClientRect();
+    if (!chosen(room) && kept.some((word) => meets(own, word, -2)))
+      room.dataset.crowded = "";
+    else kept.push(own);
+  }
 }
 
 /** The name of a door at the edge stands on its inner side, so the door is seen. */

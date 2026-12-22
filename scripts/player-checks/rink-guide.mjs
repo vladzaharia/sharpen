@@ -366,8 +366,246 @@ async function guestPage({ browser, origin, output }) {
   }
 }
 
+const LIVE = ".rinks-plan__view:not([data-old])";
+const WIDE = { width: 1366, height: 900 };
+
+/** Room numbers never run into each other, however small the plan is. */
+async function phonePlan({ browser, origin, output }) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 700 } });
+  try {
+    for (const slug of ["iceplex", "snoqualmie", "kirkland"]) {
+      await page.goto(`${origin}/rinks/${slug}`);
+      const rooms = page.locator(`${LIVE} .rinks-plan__pin[data-kind="room"]`);
+      await rooms.first().waitFor();
+      await settle(page);
+      const seen = await rooms.evaluateAll((pins) => {
+        const words = pins
+          .filter((pin) => !("crowded" in pin.dataset))
+          .map((pin) => {
+            const range = document.createRange();
+            range.selectNodeContents(pin);
+            return range.getBoundingClientRect();
+          });
+        const run = words.filter((a, i) =>
+          words.some(
+            (b, j) =>
+              j > i &&
+              a.left < b.right - 0.5 &&
+              b.left < a.right - 0.5 &&
+              a.top < b.bottom - 0.5 &&
+              b.top < a.bottom - 0.5,
+          ),
+        );
+        return { shown: words.length, run: run.length };
+      });
+      assert.ok(seen.shown > 0, `${slug} numbers some rooms`);
+      assert.equal(seen.run, 0, `${slug} room numbers at 320`);
+      await page.screenshot({ path: `${output}/rink-rooms-${slug}-320.png` });
+    }
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function slowAndFailedReads({ browser, origin, output }) {
+  const page = await browser.newPage({ viewport: WIDE });
+  const art = "**/rink-media/*.svg";
+  try {
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route(art, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`${origin}/rinks/iceplex`);
+    const plan = page.locator('.rinks-plan[aria-busy="true"]');
+    await plan.waitFor();
+    await page.screenshot({ path: `${output}/rink-slow-1366.png` });
+    release();
+    await plan.waitFor({ state: "detached" });
+    await page.unroute(art);
+
+    await page.route(art, (route) => route.abort());
+    await page.goto(`${origin}/rinks/iceplex`);
+    const failed = page.getByRole("alert").filter({ hasText: "The plan" });
+    await failed.waitFor();
+    await page.screenshot({ path: `${output}/rink-failed-1366.png` });
+    await page.unroute(art);
+    await click(page, "Try again");
+    await failed.waitFor({ state: "detached" });
+    await page.locator(`${LIVE} [data-pin="l7"]`).waitFor();
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function walk({ browser, origin }, reducedMotion) {
+  const context = await browser.newContext({ viewport: WIDE, reducedMotion });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/rinks/iceplex`);
+    const steps = page.locator(".rinks-guide__steps button");
+    const now = (step) =>
+      page
+        .locator('.rinks-guide__steps button[aria-current="step"]')
+        .filter({ hasText: step })
+        .waitFor();
+    const walker = page.locator(".rinks-plan__walker");
+    const stands = () =>
+      walker.evaluate((e) => `${e.style.left} ${e.style.top}`);
+    async function thereAndBack(stairs, end, name) {
+      await steps.filter({ hasText: stairs }).waitFor();
+      await click(page, "Walk me there");
+      await now(end);
+      await walker.waitFor();
+      const there = await stands();
+      await steps.first().click();
+      await now(await steps.first().locator("b").textContent());
+      // With motion the walker is still on the way back.
+      for (let frame = 0; frame < 600 && (await stands()) === there; frame++)
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      assert.notEqual(await stands(), there, `back ${name}`);
+    }
+    // Up from door C to the coffee upstairs.
+    await page.getByRole("radio", { name: "Level 2" }).check();
+    await page.locator(`${LIVE} [data-pin="coffee"]`).first().click();
+    await thereAndBack(/Up to Level 2/, "Starbucks", "down the stairs");
+    // Down from door D to a locker room.
+    await page.getByRole("radio", { name: "Level 1" }).check();
+    // Doors are closer than a finger is wide, so the tap goes by where it lands.
+    const l7 = page.locator(`${LIVE} [data-pin="l7"]`);
+    await l7.waitFor();
+    await settle(page);
+    const room = await l7.boundingBox();
+    await page.mouse.click(room.x + room.width / 2, room.y + room.height / 2);
+    await page
+      .locator(`${LIVE} [data-pin="l7"][aria-pressed="true"]`)
+      .waitFor();
+    await click(page, "Other door");
+    await thereAndBack(/Down to the lobby/, "Room 7", "up the stairs");
+  } finally {
+    await context.close();
+  }
+}
+
+/** The link that Share copies opens the same place for somebody with no account. */
+async function sharedLink({ browser, origin }) {
+  const open = () =>
+    browser.newContext({
+      viewport: WIDE,
+      permissions: ["clipboard-read", "clipboard-write"],
+    });
+  const mine = await open();
+  const theirs = await open();
+  try {
+    const page = await mine.newPage();
+    await page.goto(`${origin}/rinks/snoqualmie`);
+    await click(page, "Getting here");
+    await page.getByRole("radio", { name: "Transit" }).check();
+    await click(page, "Directions");
+    await click(page, "Share");
+    await page.getByText("Link copied").waitFor();
+    const link = new URL(
+      await page.evaluate(() => navigator.clipboard.readText()),
+    );
+    assert.equal(link.pathname, "/rinks/snoqualmie");
+    assert.equal(link.searchParams.get("section"), "arrival");
+    const other = await theirs.newPage();
+    await other.goto(link.href);
+    await other
+      .getByRole("radio", { name: "Transit", checked: true })
+      .waitFor();
+  } finally {
+    await mine.close();
+    await theirs.close();
+  }
+}
+
+/** Tab until the control has focus, and see that the focus shows. */
+async function tabTo(page, target, name) {
+  await target.waitFor();
+  for (let press = 0; press < 200; press++) {
+    if (await target.evaluate((e) => e === document.activeElement)) {
+      assert.ok(
+        await target.evaluate((e) => e.matches(":focus-visible")),
+        `${name} shows its focus`,
+      );
+      return;
+    }
+    await page.keyboard.press("Tab");
+  }
+  assert.fail(`Tab never reached ${name}`);
+}
+
+async function keyboard({ browser, origin }) {
+  const page = await browser.newPage({ viewport: WIDE });
+  try {
+    await page.goto(`${origin}/rinks`);
+    const search = page.getByRole("searchbox");
+    await tabTo(page, search, "the rink search");
+    await page.keyboard.type("KCI");
+    const rink = page.locator('ul[aria-label="Rinks"] a');
+    await tabTo(page, rink, "the rink found");
+    await page.keyboard.press("Enter");
+    await page.waitForURL("**/rinks/iceplex");
+    const pin = (id) => page.locator(`${LIVE} [data-pin="${id}"]`).first();
+    await pin("l7").waitFor();
+
+    const level = (name) => page.getByRole("radio", { name });
+    await tabTo(page, level("Level 1"), "the levels");
+    await page.keyboard.press("ArrowRight");
+    assert.ok(await level("Level 2").isChecked());
+    await page.keyboard.press("ArrowLeft");
+    assert.ok(await level("Level 1").isChecked());
+
+    await pin("l7").waitFor();
+    await tabTo(page, page.getByRole("button", { name: "Zoom in" }), "Zoom in");
+    const map = page.locator(`${LIVE} .rinks-plan__map`);
+    const wide = () => map.evaluate((e) => e.getBoundingClientRect().width);
+    const before = await wide();
+    await page.keyboard.press("Enter");
+    await expectWider(page, wide, before);
+
+    await tabTo(page, pin("l7"), "room 7");
+    await page.keyboard.press("Enter");
+    await page
+      .locator(`${LIVE} [data-pin="l7"][aria-pressed="true"]`)
+      .waitFor();
+
+    const find = page
+      .getByRole("button", { name: "Find", exact: true })
+      .first();
+    await tabTo(page, find, "Find");
+    await page.keyboard.press("Enter");
+    const panel = page.locator("section.shell-side--task");
+    await panel.getByRole("searchbox").waitFor();
+    const rows = panel.locator(".rinks-panels button");
+    await rows.first().waitFor();
+    const count = await rows.count();
+    for (let row = 0; row < count; row++)
+      await tabTo(page, rows.nth(row), `row ${row + 1} of ${count}`);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
+    // The pane gives focus back on the frame after it has gone.
+    await page.waitForFunction(
+      (e) => e === document.activeElement,
+      await find.elementHandle(),
+    );
+  } finally {
+    await page.context().close();
+  }
+}
+
 export default async function check(harness) {
   await publicPages(harness);
+  await phonePlan(harness);
+  await slowAndFailedReads(harness);
+  await walk(harness, "reduce");
+  await walk(harness, "no-preference");
+  await sharedLink(harness);
+  await keyboard(harness);
   await gamePage(harness);
   await guestPage(harness);
 }
