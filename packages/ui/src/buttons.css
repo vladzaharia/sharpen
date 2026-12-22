@@ -18,7 +18,8 @@
     border-radius: var(--radius);
     background: var(--button);
     color: var(--button-ink);
-    font: 700 var(--t-body, 1rem) / 1.1 var(--body);
+    /* A page without the new sizes keeps its own, so its rows still fit. */
+    font: 700 var(--t-body, var(--text-action, 1rem)) / 1.1 var(--body);
     font-variant-numeric: tabular-nums;
     letter-spacing: var(--body-tracking);
     text-align: center;
@@ -54,10 +55,11 @@
     --button: var(--tone-error);
     --button-ink: var(--danger);
   }
+  /* A page without the new tokens still takes a team's older colors. */
   .button.button--primary {
-    --button: var(--on, var(--accent));
+    --button: var(--on, var(--primary));
     --button-ink: var(--on-ink, var(--primary-ink));
-    --button-line: transparent;
+    --button-line: var(--on, var(--primary-edge, transparent));
   }
   .button.button--ink {
     --button: var(--ink);
@@ -139,7 +141,7 @@
   .button.button--quiet:is(:disabled, [aria-disabled="true"], [data-disabled]) {
     --button: transparent;
     --button-line: transparent;
-    --button-ink: var(--dim);
+    --button-ink: var(--dim, var(--muted));
     opacity: 0.6;
   }
   .button[aria-busy="true"] {

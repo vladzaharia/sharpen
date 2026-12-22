@@ -45,7 +45,7 @@
     border: 0;
     border-radius: var(--radius);
     background: transparent;
-    color: var(--dim);
+    color: var(--dim, var(--muted));
     cursor: grab;
     outline-offset: -2px;
     touch-action: none;

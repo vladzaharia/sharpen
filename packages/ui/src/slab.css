@@ -3,7 +3,7 @@
   .ui-slab {
     --slab: var(--raised);
     --slab-ink: var(--snow);
-    --thumb-fill: var(--on, var(--accent));
+    --thumb-fill: var(--on, var(--primary));
     --thumb-ink: var(--on-ink, var(--primary-ink));
     --slab-height: var(--control-height);
     --lead: 0;

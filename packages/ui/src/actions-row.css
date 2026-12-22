@@ -35,7 +35,7 @@
     stroke-width: 2.2;
   }
   .ui-actions-row__item:is(:disabled, [aria-disabled="true"]) {
-    color: var(--dim);
+    color: var(--dim, var(--muted));
     opacity: 0.6;
   }
   .ui-actions-row__item:not(:disabled, [aria-disabled="true"]):active {
