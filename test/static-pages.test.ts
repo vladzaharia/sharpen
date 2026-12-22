@@ -154,9 +154,10 @@ describe("demo account sign-in", () => {
     async (path, host, action) => {
       const next = `${path}?view=all&filter=">`;
       const html = await signInPage(next, undefined, host).text();
-      // The form posts by itself; the one script only adds to it.
+      // The form posts by itself; the scripts only add to it.
       expect(html.match(/<script[^>]*>/g)).toEqual([
         '<script defer src="/entry/sign-in.js">',
+        '<script defer src="/entry/theme.js">',
       ]);
       expect(html).toMatch(
         /Continue with Discord[\s\S]+<form class="stack sign-in-form"/,

@@ -518,7 +518,7 @@ describe("script-free theme picker", () => {
     expect(html).toContain("/auth/discord?next=%2Fapps%2Fgameday%3Fteam%3D109");
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/account.js">',
+      '<script defer src="/entry/theme.js">',
     ]);
     expect(html).not.toMatch(/<style| style=/);
     const css = await SELF.fetch(`${origin}/access.css`);
@@ -582,7 +582,7 @@ describe("script-free theme picker", () => {
     expect(html).not.toContain("/app-icons/gameday/editions/");
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
-      '<script defer src="/entry/account.js">',
+      '<script defer src="/entry/theme.js">',
     ]);
     expect(html).not.toMatch(/<style| style=/);
   });

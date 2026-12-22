@@ -295,7 +295,7 @@ export function shell({
     ${tabs}
     <link rel="preload" href="/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/access.css">${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
+    <link rel="stylesheet" href="/access.css">${style}${stage && !onward ? `<script defer src="/entry/sign-in.js"></script>${person || settings ? '<script defer src="/entry/theme.js"></script>' : ""}${person ? '<script defer src="/entry/account.js"></script>' : ""}` : ""}</head>
     ${body}${settings && !stage ? themePicker(theme, themeAction) : ""}</body></html>`,
     {
       status,
@@ -314,7 +314,7 @@ const icon = (
   action: "apps" | "profile" | "logout" | "shirt" | "close" | "check",
 ) =>
   `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><use href="/entry/actions.svg#${action}"/></svg>`;
-/** What a page says about something done on it. public/entry/account.js fills it. */
+/** What a page says about something done on it. public/entry/theme.js fills it. */
 const SAID = `<p class="me-toast" role="status" hidden>${sign("check")}<span></span></p>`;
 /** The shared stylesheet never contains an individual team palette. Here no
  * team will follow, so a team theme takes the color of the app. */

@@ -539,6 +539,7 @@ describe("sign-in screen", () => {
     expect(html).not.toContain("sweater.svg");
     expect(html.match(/<script[^>]*>/g)).toEqual([
       '<script defer src="/entry/sign-in.js">',
+      '<script defer src="/entry/theme.js">',
     ]);
   });
 
@@ -557,7 +558,14 @@ describe("sign-in screen", () => {
     const own = await page("app");
     expect(own).toContain(".auth{--cloth:#16345a;");
     expect(own).toContain('<b class="entry-crest" aria-hidden="true">L</b>');
-    expect(await page("lime")).not.toContain("--cloth:");
+    // A chosen theme wins. The club's cloth is there only for trying "App color" on.
+    const chosen = await page("lime");
+    expect(chosen).toContain('data-theme="lime"');
+    expect(
+      [...chosen.matchAll(/([^{}]*)\{[^{}]*--cloth:/g)].map(([, at]) =>
+        at.trim(),
+      ),
+    ).toEqual([':root[data-theme="app"] .auth']);
   });
 
   it.each([
