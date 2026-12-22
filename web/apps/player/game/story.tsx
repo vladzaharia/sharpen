@@ -85,6 +85,8 @@ function Pages({ facts, onClose }: { facts: Facts; onClose: () => void }) {
     root.style.overflow = "hidden";
     return () => {
       root.style.overflow = overflow;
+      // Removing an open dialog drops the focus; closing it gives it back.
+      story.close();
     };
   }, []);
 

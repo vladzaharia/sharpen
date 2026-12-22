@@ -143,7 +143,10 @@ function Night({
     <ViewContext value={view}>
       <Place bare id="game" title="Game" paint="black">
         {played ? <After /> : <Before />}
-        <Sheets />
+        {/* A sheet waiting for its styles must not take the page with it. */}
+        <Suspense>
+          <Sheets />
+        </Suspense>
       </Place>
     </ViewContext>
   );
