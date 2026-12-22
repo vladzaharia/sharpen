@@ -125,10 +125,11 @@ export async function run(h, size) {
   await positions.waitFor();
   assert.equal(await traditional.page.locator(".method-switch").count(), 0);
   assert.equal(await traditional.page.getByText(/Hone|Traditional/).count(), 0);
-  assert.equal(
-    await traditional.page.locator(".app-nav .hone-nav").textContent(),
-    "Practice",
-  );
+  // The side names the place Overview, the bar of a phone names it Training.
+  await traditional.page
+    .getByRole("link", { name: /^(Training|Overview)$/ })
+    .first()
+    .waitFor();
   assert.equal(
     await traditional.page
       .getByRole("switch", { name: "Team lineups" })

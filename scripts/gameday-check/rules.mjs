@@ -154,13 +154,15 @@ export async function run(h, size) {
   assert.equal(await rows.count(), 4);
 
   const { page } = t;
-  const nav = page.locator(".app-nav");
-  assert.equal(await nav.getByRole("link").count(), 6);
-  assert.equal(await nav.getByRole("link", { name: "Rulebook" }).count(), 0);
-  assert.equal(
-    await nav.locator('[aria-current="page"]').textContent(),
-    "Settings",
-  );
+  // The side says where this is; a phone says it in Everything.
+  if (size[0] !== "phone")
+    assert.equal(
+      await page
+        .getByRole("link", { name: "Rulebook", exact: true, disabled: false })
+        .and(page.locator('[aria-current="page"]'))
+        .count(),
+      1,
+    );
   const back = page.getByRole("link", { name: "Back to Settings" });
   await back.click();
   const settings = page

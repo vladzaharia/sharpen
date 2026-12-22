@@ -30,7 +30,8 @@ export async function run(h, size) {
   const { open, shot, noOverflow, url, origin, lineupGame, alert, game, row } =
     h;
   const height = async (locator) => (await locator.boundingBox()).height;
-  const bell = (t) => t.page.getByRole("button", { name: /^\d+ alerts?$/ });
+  const bell = (t) =>
+    t.page.getByRole("button", { name: /^Notices, \d+ new$/ });
   const sheet = (t) => t.page.getByRole("dialog", { name: "Alerts" });
   const item = (t, name) =>
     sheet(t).locator(".gd-alert", { hasText: name }).first();
@@ -71,13 +72,17 @@ export async function run(h, size) {
     poll(t, (g) => {
       g.post = failedPost;
     });
-    await bell(t).filter({ hasText: "1 alert" }).waitFor({ timeout: 20_000 });
+    await bell(t)
+      .and(t.page.getByRole("button", { name: "Notices, 1 new" }))
+      .waitFor({ timeout: 20_000 });
     assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved");
     await shot(t, "alerts-bar-1");
     poll(t, (g) => {
       g.leagueChanges = [result, sheet2];
     });
-    await bell(t).filter({ hasText: "3 alerts" }).waitFor({ timeout: 20_000 });
+    await bell(t)
+      .and(t.page.getByRole("button", { name: "Notices, 3 new" }))
+      .waitFor({ timeout: 20_000 });
     assert.deepEqual(await seat.boundingBox(), seatBox, "seat moved again");
     assert.deepEqual(
       await line.locator(".gd-alert", { hasText: "Late out" }).boundingBox(),
@@ -156,7 +161,9 @@ export async function run(h, size) {
     poll(t, (g) => {
       g.post = failedPost;
     });
-    await bell(t).filter({ hasText: "1 alert" }).waitFor({ timeout: 20_000 });
+    await bell(t)
+      .and(t.page.getByRole("button", { name: "Notices, 1 new" }))
+      .waitFor({ timeout: 20_000 });
     assert.deepEqual(await kim.boundingBox(), box, "disc moved");
     await t.context.close();
   }

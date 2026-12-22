@@ -19,14 +19,12 @@ export async function run(h, size) {
       const switcher = page.getByRole("link", { name: "Rally, Switch apps" });
       const picker = page.getByRole("dialog", { name: "Switch apps" });
       await switcher.waitFor();
-      const links = await page
-        .locator(".app-header a, .app-identity button")
-        .elementHandles();
-      assert.equal(links.length, 3, "Only Back, Switch apps and My account");
-      assert.equal(
-        await page.locator(".app-nav, .app-dock, .game-hero").count(),
-        0,
-      );
+      // A game still loading: the header switches apps and opens the account, no dock or hero.
+      await page
+        .getByRole("banner")
+        .getByRole("button", { name: /^My account/ })
+        .waitFor();
+      assert.equal(await page.locator(".app-dock, .game-hero").count(), 0);
       await switcher.press("Enter");
       await picker.locator('[aria-current="page"]:focus').waitFor();
       const footer = picker.getByRole("link", { name: "My apps" });
@@ -101,7 +99,7 @@ export async function run(h, size) {
     await noOverflow(t, "chooser");
     await shot(t, "home-chooser");
     await red.click();
-    await t.page.locator(".header-team").getByText("Red Team").waitFor();
+    await t.page.getByRole("banner").getByText("Red Team").waitFor();
     await t.page.getByRole("heading", { name: "Red Team vs Hawks" }).waitFor();
     const day = new Intl.DateTimeFormat("en-US", {
       timeZone: "America/Los_Angeles",
