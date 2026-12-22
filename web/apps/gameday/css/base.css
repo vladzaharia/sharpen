@@ -346,6 +346,17 @@
   .gd-page {
     container: rally / inline-size;
   }
+  .rally-page.old-page--own > .gd-home {
+    padding-inline: max(1rem, env(safe-area-inset-left))
+      max(1rem, env(safe-area-inset-right));
+    padding-block-end: 1rem;
+  }
+  /* The account button stays in the corner, over the page's own top. */
+  @media (min-width: 68.75em) {
+    .rally-page.old-page--own {
+      padding-block-start: calc(var(--head) + var(--safe-top));
+    }
+  }
   .gd-frame,
   .gd-main,
   .gd-aside {
