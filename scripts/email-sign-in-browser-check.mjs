@@ -359,22 +359,22 @@ try {
       route.fulfill({ status: 200, contentType: "text/html", body: confirmed }),
     );
     await page.goto(`${origin}/auth/link`);
-    await page.getByRole("button", { name: "Add", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Link", exact: true }).waitFor();
     await page.getByRole("button", { name: "Cancel" }).waitFor();
     await layout(
       "confirm page",
       undefined,
-      page.getByRole("button", { name: "Add" }),
+      page.getByRole("button", { name: "Link" }),
     );
-    const [add, cancel] = await Promise.all(
-      ["Add", "Cancel"].map((name) =>
+    const [agree, cancel] = await Promise.all(
+      ["Link", "Cancel"].map((name) =>
         page.getByRole("button", { name, exact: true }).boundingBox(),
       ),
     );
     assert.deepEqual(
       [cancel.x, cancel.width],
-      [add.x, add.width],
-      "Add and Cancel share their edges",
+      [agree.x, agree.width],
+      "Link and Cancel share their edges",
     );
     assert.ok(
       (await page.evaluate(

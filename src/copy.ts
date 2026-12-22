@@ -1771,7 +1771,7 @@ export const LINK_ELSEWHERE = "Enter the code where you asked";
 export const UNKNOWN_EMAIL_HEADING = "This email isn’t on a Sharpen account";
 export const LINK_WITH_DISCORD = "Link with Discord";
 export const linkEmailTitle = (address: string, name: string) =>
-  `Add ${address} to ${name}?`;
+  `Link ${address} to ${name}?`;
 export const providerNotLinked = (label: string) =>
   `This ${label} account isn’t linked yet`;
 export const linkProviderTitle = (label: string, name: string) =>
@@ -1779,7 +1779,6 @@ export const linkProviderTitle = (label: string, name: string) =>
 export const PROVIDER_TAKEN = "This sign-in is on another account";
 export const PROVIDER_ALREADY = "Your account already has this sign-in";
 export const LINK_CHOICE = "Link";
-export const ADD_CHOICE = "Add";
 export const linkPhoneTitle = (label: string) => `Link ${label}?`;
 export const LINK_CANCEL = "Cancel";
 // Sign-in page, link pages and sign-in methods.
@@ -1824,3 +1823,5 @@ export const removeProviderBody = (label: string) =>
 export const providerRemoved = (label: string) => `${label} removed.`;
 /** A channel chosen by someone who does not manage the server and cannot post there. */
 export const CHANNEL_MEMBER_REFUSED = "Choose a channel you can post in.";
+export const CLOSE = "Close";
+export const OPEN_WHERE_ASKED = "Open the link where you asked to sign in.";

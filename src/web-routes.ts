@@ -12,15 +12,17 @@ import {
   stageStyles,
 } from "./accounts/pages.ts";
 import {
-  ADD_CHOICE,
+  CLOSE,
   CODE_EXPIRED,
   CODE_LABEL,
   CODE_SENT_TO,
   CODE_WRONG,
   CONTINUE,
+  EMAIL_ALREADY,
   EMAIL_INVALID,
   EMAIL_LABEL,
   EMAIL_LIMITED,
+  EMAIL_TAKEN,
   LINK_CANCEL,
   LINK_CHOICE,
   LINK_ELSEWHERE,
@@ -30,8 +32,10 @@ import {
   linkContinueTitle,
   linkEmailTitle,
   linkProviderTitle,
+  OPEN_WHERE_ASKED,
   PASSWORD_LABEL,
   PASSWORD_WRONG,
+  PROVIDER_TAKEN,
   providerNotLinked,
   REPORT_LABEL,
   SEND_AGAIN,
@@ -586,7 +590,7 @@ const UNKNOWN_EMAIL_LINES = ["This email isn’t", "on a Sharpen", "account"];
 const joined = (
   from: Piece,
   to: Piece,
-  seam: "open" | "torn" = "open",
+  seam: "open" | "torn" | "sewn" = "open",
 ): Emblem => ({ from, to, seam });
 /** Back to every way to sign in. */
 const anotherWay = (next: string, origin: string) =>
@@ -647,7 +651,9 @@ export function emailLinkPage(
           ? again(SIGN_IN_AGAIN)
           : page.kind === "in-app"
             ? again(SIGN_IN_HERE)
-            : "";
+            : page.kind === "not-linked"
+              ? `<p class="auth-why">${OPEN_WHERE_ASKED}</p>`
+              : "";
   return shell({
     title: heading,
     ...appearance,
@@ -675,7 +681,7 @@ export function unknownEmailPage(
     ...appearance,
     app: entryApp(next) ?? undefined,
     stage: {
-      step: "link",
+      step: "say",
       lines: UNKNOWN_EMAIL_LINES,
       emblem: joined("mail", "discord"),
     },
@@ -726,7 +732,7 @@ function confirmPage(
     title: escapeHtml(title),
     ...appearance,
     app: entryApp(next) ?? undefined,
-    stage: { step: "link", ...stage },
+    stage: { step: "say", ...stage },
     actions: `${choice.about ? `<p class="auth-about"><bdi title="${escapeHtml(choice.about)}">${escapeHtml(choice.about)}</bdi></p>` : ""}<form class="stack" method="post" action="${escapeHtml(authAction("/auth/link", origin))}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit" name="choice" value="link" class="button button--primary">${choice.label}</button><button type="submit" name="choice" value="cancel" class="button button--secondary">${LINK_CANCEL}</button></form>`,
     origin,
   });
@@ -744,10 +750,10 @@ export function linkConfirmPage(
   return confirmPage(
     linkEmailTitle(address, name),
     {
-      lines: ["Add this email", ...breakLines(`to ${name}?`)],
+      lines: ["Link this email", ...breakLines(`to ${name}?`)],
       emblem: joined("mail", "auth"),
     },
-    { label: ADD_CHOICE, about: address },
+    { label: LINK_CHOICE, about: address },
     csrf,
     next,
     origin,
@@ -788,13 +794,29 @@ export function linkNoticePage(
   origin: string,
   status: number,
   appearance?: Appearance,
+  /** Which sign-in was refused, and where an app's sheet is closed from. */
+  at: { method?: Piece; close?: string } = {},
 ) {
+  const email = title === EMAIL_TAKEN || title === EMAIL_ALREADY;
+  const taken = title === EMAIL_TAKEN || title === PROVIDER_TAKEN;
+  const lines = taken
+    ? [email ? "This email is" : "This sign-in is", "on another", "account"]
+    : ["Your account", "already has", email ? "an email" : "this sign-in"];
   return shell({
     title: escapeHtml(title),
     ...appearance,
     status,
-    heading: `<h1>${escapeHtml(title)}</h1>`,
-    actions: `<a class="button button--primary" href="${escapeHtml(loginReturnUrl(next, origin))}">${CONTINUE}</a>`,
+    app: entryApp(next) ?? undefined,
+    stage: {
+      step: "say",
+      lines,
+      emblem: joined(
+        email ? "mail" : (at.method ?? "auth"),
+        taken ? "user-round" : "auth",
+        "sewn",
+      ),
+    },
+    actions: `<a class="button button--primary" href="${escapeHtml(at.close ?? loginReturnUrl(next, origin))}">${at.close ? CLOSE : CONTINUE}</a>`,
     origin,
   });
 }
@@ -865,8 +887,11 @@ export function signedInPage(
     identity,
   });
 }
-const homeAction = (origin?: string) =>
-  `<a class="button button--primary" href="${origin ? publicUrl("/", origin) : "/"}">Home</a>`;
+const homeAction = (origin?: string, tone = "primary") =>
+  `<a class="button button--${tone}" href="${origin ? publicUrl("/", origin) : "/"}">${sign("house", "")}Home</a>`;
+/** An empty address asks for this same page again. */
+const againAction = (href = "") =>
+  `<a class="button button--primary" href="${escapeHtml(href)}">${sign("refresh-cw", "")}Try again</a>`;
 
 // The public site and app hosts also use these two error pages.
 const errorBrand = (origin?: string) =>
@@ -879,7 +904,12 @@ export function errorPage(origin?: string, appearance?: Appearance) {
     ...appearance,
     status: 500,
     brand: errorBrand(origin),
-    actions: homeAction(origin),
+    stage: {
+      step: "say",
+      lines: ["Something", "went wrong"],
+      emblem: { app: "auth", state: "loose" },
+    },
+    actions: `${againAction()}${homeAction(origin, "secondary")}`,
     origin,
   });
 }
@@ -906,7 +936,7 @@ export function accessError(
     kind === "missing"
       ? homeAction(origin)
       : kind === "setup"
-        ? `<a class="button button--primary" href="${login(next)}">Try again</a>`
+        ? againAction(login(next))
         : kind === "expired"
           ? discordAction(next, "Sign in with Discord")
           : methodAction(method, next, "Try again");
@@ -917,31 +947,85 @@ export function accessError(
     brand: kind === "missing" ? errorBrand(origin) : "auth",
     app: entryApp(next),
     stage:
-      kind === "missing" || kind === "setup"
-        ? undefined
-        : {
+      kind === "missing"
+        ? {
             step: "say",
-            lines:
-              kind === "expired"
-                ? ["Sign in", "again"]
-                : [
-                    `${method.label} sign-in`,
-                    kind === "cancelled" ? "cancelled" : "failed",
-                  ],
-            emblem:
-              kind === "expired"
-                ? { app: "auth" }
-                : joined(
-                    method.id,
-                    "auth",
-                    kind === "cancelled" ? "open" : "torn",
-                  ),
-          },
-    actions:
-      action +
-      (kind === "missing" || kind === "setup" ? signOut : signOutAct)(
-        signOutToken,
-      ),
+            lines: ["Page", "not found"],
+            emblem: { name: "", number: "404" },
+          }
+        : kind === "setup"
+          ? {
+              step: "say",
+              lines: ["Sign-in", "unavailable"],
+              emblem: { app: "auth", state: "loose" },
+            }
+          : {
+              step: "say",
+              lines:
+                kind === "expired"
+                  ? ["Sign in", "again"]
+                  : [
+                      `${method.label} sign-in`,
+                      kind === "cancelled" ? "cancelled" : "failed",
+                    ],
+              emblem:
+                kind === "expired"
+                  ? { app: "auth" }
+                  : joined(
+                      method.id,
+                      "auth",
+                      kind === "cancelled" ? "open" : "torn",
+                    ),
+            },
+    actions: action + signOutAct(signOutToken),
+    origin,
+  });
+}
+
+const BARE = {
+  stale: {
+    lines: ["This page is", "out of date"],
+    emblem: { sign: "clock" },
+    way: "Reload",
+    icon: "refresh-cw",
+    href: "/",
+  },
+  session: {
+    lines: ["Check your", "sign-in"],
+    emblem: { sign: "key-round" },
+    way: "Try again",
+    icon: "refresh-cw",
+    href: "/",
+  },
+  signout: {
+    lines: ["Couldn’t sign", "you out"],
+    emblem: { sign: "logout" },
+    way: "Try again",
+    icon: "refresh-cw",
+    href: "/",
+  },
+} satisfies Record<
+  string,
+  { lines: string[]; emblem: Emblem; way: string; icon: string; href: string }
+>;
+
+/** A refusal that answers a form or an app's sheet: a whole page with one way on.
+ * `token` is the sign-out's own, so that trying again posts it once more. */
+export function barePage(
+  kind: keyof typeof BARE,
+  status: number,
+  origin: string,
+  token?: string,
+) {
+  const { lines, emblem, way, icon, href } = BARE[kind];
+  const label = `${sign(icon, "")}${way}`;
+  return shell({
+    title: lines.join(" "),
+    status,
+    stage: { step: "say", lines, emblem },
+    actions: token
+      ? `<form class="stack" method="post" action="/auth/logout"><input type="hidden" name="csrf" value="${escapeHtml(token)}"><button type="submit" class="button button--primary">${label}</button></form>`
+      : `<a class="button button--primary" href="${escapeHtml(publicUrl(href, origin))}">${label}</a>`,
     origin,
   });
 }

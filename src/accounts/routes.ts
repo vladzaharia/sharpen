@@ -1,5 +1,6 @@
 import {
   accessPage,
+  browserNavigation,
   loginSession,
   revokeSession,
   secretMatches,
@@ -10,6 +11,7 @@ import { ACCESS_ERRORS } from "../copy";
 import type { Env } from "../env";
 import { hostMode, hostRole } from "../hosts";
 import { bodyText } from "../request-body";
+import { barePage } from "../web-routes";
 import {
   discordCallback,
   discordReady,
@@ -25,7 +27,17 @@ import { addEmailLink } from "./self-routes";
 import { doubledSessions, isDoubled, renewedCookies } from "./session";
 
 async function formLogout(request: Request, env: Env): Promise<Response> {
-  const invalid = () => new Response(ACCESS_ERRORS.stale, { status: 403 });
+  // A form's refusal is a page somebody reads; anything else keeps its one line.
+  const refusal = (
+    kind: "stale" | "session" | "signout",
+    text: string,
+    status: number,
+    token?: string,
+  ) =>
+    browserNavigation(request)
+      ? barePage(kind, status, new URL(request.url).origin, token)
+      : new Response(text, { status });
+  const invalid = () => refusal("stale", ACCESS_ERRORS.stale, 403);
   if (!validOrigin(request, env)) return invalid();
   // A doubled cookie reads as no session; sign-out ends every copy that verifies.
   const doubled = isDoubled(request);
@@ -35,7 +47,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
         .then((session) => session && [session])
         .catch(() => undefined);
   if (sessions === undefined)
-    return new Response(ACCESS_ERRORS.session, { status: 503 });
+    return refusal("session", ACCESS_ERRORS.session, 503);
   if (!sessions?.length && !doubled) return invalid();
   let form: FormData;
   try {
@@ -61,7 +73,7 @@ async function formLogout(request: Request, env: Env): Promise<Response> {
     for (const value of await revokeSession(sessions ?? [], request, env))
       headers.append("Set-Cookie", value);
   } catch {
-    return new Response(ACCESS_ERRORS.logout, { status: 503 });
+    return refusal("signout", ACCESS_ERRORS.logout, 503, token);
   }
   // A renewal from the read above must not bring the cookie back.
   renewedCookies(request, new Headers());

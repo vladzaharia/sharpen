@@ -492,6 +492,30 @@
   padding: calc(var(--safe-top) + max(58px, 3rem)) var(--side) 16px;
 }
 
+/* Nothing works: the mark hangs off its stitches, or is only the holes it left. */
+.is-loose .twill-face {
+  translate: 3px 8px;
+  rotate: 5deg;
+}
+@media (width >= 1100px) {
+  .is-loose .twill-face {
+    translate: 2px 4px;
+  }
+}
+/* On a short page the hanging mark keeps clear of the words. */
+@container emblem (block-size <= 220px) {
+  .auth-back:has(.is-loose) {
+    padding-block-end: 36px;
+  }
+}
+.is-loose .twill-holes,
+.is-bare .twill-holes {
+  opacity: 0.9;
+}
+.is-bare .twill-face {
+  display: none;
+}
+
 /* ---------- Two patches and the seam between them ---------- */
 .auth-poster:has(.auth-seam) {
   padding-block-start: 134px;
@@ -503,7 +527,7 @@
   container-type: normal;
 }
 .auth-seam {
-  --patch: 88px;
+  --patch: 104px;
   --sewn: 0;
   display: grid;
   grid-template-columns: var(--patch) minmax(0, 1fr) var(--patch);
@@ -511,8 +535,8 @@
   max-inline-size: 640px;
   margin-block-end: 14px;
 }
-[data-step="say"] .auth-seam {
-  --patch: 104px;
+.auth-seam[data-seam="sewn"] {
+  --sewn: 1;
 }
 .auth-seam[data-seam="torn"] {
   --sewn: 0.4;
@@ -851,11 +875,28 @@
   border-inline-start: 5px solid var(--danger);
   background: var(--raised);
 }
+.auth-panel .button > svg[class=""] {
+  inline-size: 20px;
+  block-size: 20px;
+}
+.auth-why {
+  margin: 0;
+  color: #cfd7db;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .auth-about {
   margin: 0;
   color: var(--muted);
   text-align: center;
   overflow-wrap: anywhere;
+}
+/* The address being linked is read whole before it is agreed to. */
+.auth-panel[data-step="say"] .auth-about {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 /* What else you can do here: a sign over its word. */
 .auth-acts {
