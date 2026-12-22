@@ -64,6 +64,9 @@ const middle = (from = 0, to = 0) => (to - from) / MINUTE / 2;
 /** A time without its half of the day, in the zone of the rink. */
 export const short = (plan: Plan, time: number) =>
   timeParts(time / 1000, plan.zone).time;
+/** The bag is packed for a game or a practice; another trip opens the next one. */
+export const bagOf = ({ id, kind }: Plan) =>
+  kind === "game" || kind === "practice" ? id : undefined;
 export const roomOf = (plan: Plan) =>
   plan.room?.replace(/^(locker )?room\s+/i, "").trim() || undefined;
 const roomWords = (plan: Plan) => {

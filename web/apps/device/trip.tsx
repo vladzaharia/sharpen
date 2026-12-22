@@ -1,21 +1,18 @@
-import { Link, useSearch } from "@tanstack/react-router";
-import { CalendarDays, Compass } from "lucide-react";
+import { useSearch } from "@tanstack/react-router";
+import { Compass } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import {
   Actions,
-  Block,
   Foot,
   Notice,
   Poster,
   RowList,
-  Stack,
   toast,
 } from "../../../packages/ui/src";
 import { buttonClass } from "../../../packages/ui/src/buttons";
 import type { Paint } from "../../../packages/ui/src/paint";
 import type { Plan } from "../../../src/mobile/model";
 import { driveKey, type Preferences } from "../../../src/mobile/planner";
-import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
 import { DetailsPlace, Place } from "../../shell/place";
 import { Task, Touches } from "../../shell/side";
@@ -23,21 +20,21 @@ import { Failure, Pending } from "../../ui";
 import { usePageDefaults, usePageDetail } from "../../use-page-search";
 import { useWorkspace } from "../../workspace";
 import { FindIce } from "../player/next/clear";
-import { ACTION, inAction } from "../player/next/parts";
 import { ROW } from "../player/rows";
-import { playerSearch } from "../player/shared";
 import { failureText } from "./bridge";
 import type { Phone } from "./context";
 import deviceStyles from "./device.css?url";
 import { Drive } from "./drive";
-import { PreferenceSheet, useCommand } from "./phone";
+import { useCommand } from "./phone";
 import { canEstimate, firstTrip, savedDrive, upcoming } from "./plans";
 import { Road } from "./road";
 import roadStyles from "./road.css?url";
 import { nightOf } from "./road-map";
 import styles from "./trip.css?url";
+import { Alone, CalendarAction } from "./trip-alone";
 import { TripRow } from "./trip-list";
 import { WithPhone } from "./trip-night";
+import { SETTING_PAGES, type SettingPage, TripSettings } from "./trip-settings";
 import { TripStage } from "./trip-stage";
 
 /** The way to the ice and back: the trip that the address names, or the next one. */
@@ -118,6 +115,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
       : snapshot.incomplete?.length
         ? "Some plans couldn’t be refreshed."
         : undefined;
+  const setting = SETTING_PAGES.find((name) => name === page);
   const trouble = (failed || problem) && (
     <div className="device-trip__trouble">
       {failed && (
@@ -133,7 +131,9 @@ export default function TripPage({ phone }: { phone: Phone }) {
           </button>
         </Notice>
       )}
-      {problem && page !== "drive" && <Notice tone="error">{problem}</Notice>}
+      {problem && page !== "drive" && !setting && (
+        <Notice tone="error">{problem}</Notice>
+      )}
     </div>
   );
   const withPhone = (
@@ -147,6 +147,28 @@ export default function TripPage({ phone }: { phone: Phone }) {
       times={() => detail.open("trips.times")}
     />
   );
+  if (setting)
+    return (
+      <TripSettings
+        page={setting}
+        phone={phone}
+        agenda={agenda}
+        snapshot={snapshot}
+        plan={plan}
+        options={options}
+        now={now}
+        command={command}
+        blocked={blocked}
+        trouble={failed && trouble}
+        open={(to?: SettingPage) => {
+          if (!to) return back();
+          setProblem("");
+          if (to === "times") detail.back("trips.times");
+          else detail.open(`trips.${to}`);
+        }}
+        choose={choose}
+      />
+    );
   return (
     <Place
       bare
@@ -193,7 +215,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
             </div>
             <Foot>
               <Actions>
-                <Calendar />
+                <CalendarAction />
                 <DetailsPlace />
               </Actions>
             </Foot>
@@ -211,7 +233,7 @@ export default function TripPage({ phone }: { phone: Phone }) {
             <Foot>
               <FindIce main sign={<Compass aria-hidden />} />
               <Actions>
-                <Calendar />
+                <CalendarAction />
                 <DetailsPlace />
               </Actions>
             </Foot>
@@ -247,9 +269,6 @@ export default function TripPage({ phone }: { phone: Phone }) {
           </div>
         </Task>
       )}
-      {page === "times" && (
-        <PreferenceSheet page="trips" phone={phone} close={back} />
-      )}
     </Place>
   );
 }
@@ -264,39 +283,6 @@ function Shut({ children }: { children: ReactNode }) {
         {children}
       </Alone>
     </Place>
-  );
-}
-function Alone({
-  paint,
-  name,
-  children,
-}: {
-  paint: Paint;
-  name: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="shell-next__jobs">
-      <Stack label="Trip" open="trip" onOpen={() => {}}>
-        {[
-          <Block key="trip" id="trip" paint={paint} shut={{ name }}>
-            {children}
-          </Block>,
-        ]}
-      </Stack>
-    </div>
-  );
-}
-function Calendar() {
-  const { guild } = useWorkspace();
-  return (
-    <Link
-      className={ACTION}
-      to={playerPaths.schedule}
-      search={playerSearch(guild)}
-    >
-      {inAction(<CalendarDays aria-hidden />, "Calendar")}
-    </Link>
   );
 }
 const nobody = () => "";

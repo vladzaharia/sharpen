@@ -3,7 +3,7 @@ import {
   CalendarPlus,
   Clock3,
   RefreshCw,
-  Timer,
+  Settings2,
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Group, ListRow, RowList } from "../../../packages/ui/src";
@@ -11,7 +11,7 @@ import type { Agenda, Plan, Snapshot } from "../../../src/mobile/model";
 import { Touches } from "../../shell/side";
 import { ROW } from "../player/rows";
 import type { Phone } from "./context";
-import { menu, type useCommand } from "./phone";
+import type { useCommand } from "./phone";
 import { clock, wakeAt } from "./timeline";
 import { TripRow } from "./trip-list";
 import { type Part, type Stop, short } from "./trip-words";
@@ -61,7 +61,8 @@ export function TripPane({
   blocked: boolean;
   others: Plan[];
   choose: (id: string) => void;
-  times: () => void;
+  /** Not on the settings themselves. */
+  times?: () => void;
 }) {
   const current = stops.findLast((stop) => stop.at <= at) ?? stops[0];
   const skates = dropOff(plan, agenda);
@@ -159,7 +160,8 @@ export function WithPhone({
   snapshot: Snapshot;
   command: ReturnType<typeof useCommand>;
   blocked: boolean;
-  times: () => void;
+  /** Not on the settings themselves. */
+  times?: () => void;
 }) {
   const { status, supports, settings } = phone;
   const { pending, run, setProblem } = command;
@@ -238,11 +240,13 @@ export function WithPhone({
             open={button(() => void run("clock", {}))}
           />
         )}
-        <ListRow
-          lead={<Timer aria-hidden />}
-          name={menu.times}
-          open={<button type="button" disabled={!!pending} onClick={times} />}
-        />
+        {times && (
+          <ListRow
+            lead={<Settings2 aria-hidden />}
+            name="Trip settings"
+            open={<button type="button" disabled={!!pending} onClick={times} />}
+          />
+        )}
         <ListRow
           lead={<RefreshCw aria-hidden />}
           name="Refresh"

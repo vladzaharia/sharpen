@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import {
+  lazy,
   type ReactNode,
+  Suspense,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -16,7 +18,7 @@ import { profileQuery } from "../../client";
 import { roomRefresh } from "../../rinks/room";
 import { playerPaths } from "../../routes";
 import { useSessionClock } from "../../session-clock";
-import { Empty, Failure, focusAfterDialog } from "../../ui";
+import { Empty, Failure, focusAfterDialog, Pending } from "../../ui";
 import { scopedSearch, useWorkspace } from "../../workspace";
 import { calendarDay, calendarRange } from "../calendar/dates";
 import { dayBlocks } from "../calendar/day";
@@ -36,7 +38,6 @@ import { Calendar } from "../calendar/schedule";
 import { calendarSearch } from "../calendar/search";
 import { calendarFilters, calendarRows, cleared } from "../calendar/selection";
 import { calendarIce } from "../device/ice-trips";
-import { Kit } from "../device/kit";
 import { FindIceButton } from "../device/phone";
 import { scheduleTypes } from "./ahead";
 import { type Answers, AnswersContext, withWaiting } from "./answers";
@@ -46,6 +47,8 @@ import { CalendarGame } from "./calendar-game";
 import { gameLook, inviteOver, wantsAnswer } from "./calendar-look";
 import { ALL_TEAMS } from "./quick-settings";
 import { GameClock, PlayerLoading, playerSearch } from "./shared";
+
+const BagPage = lazy(() => import("../device/bag"));
 
 function personalRows(
   items: ScheduleItem[],
@@ -393,12 +396,9 @@ export function SchedulePage() {
   const { kit } = useSearch({ strict: false });
   if (kit === "bag" || kit === "rink")
     return (
-      <PlayerPage
-        title={kit === "bag" ? "Pack my bag" : "At the rink"}
-        sign={kit}
-      >
-        <Kit kind={kit} />
-      </PlayerPage>
+      <Suspense fallback={<Pending page />}>
+        <BagPage key={kit} kind={kit} />
+      </Suspense>
     );
   return <StrideCalendar home={false} />;
 }
