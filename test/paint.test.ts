@@ -93,6 +93,46 @@ const teams = [
   ...["#ff0000", "#c8102e", "#8b0000", "#e4002b", "#ff2400", "#b22222"],
   ...["#7fd6f7"],
 ];
+type Pair = readonly [paint: string, second: string];
+// The kits our leagues, films and examples carry.
+const kits: Pair[] = [
+  ...([
+    ["#123664", "#ff941a"],
+    ["#143465", "#ef9920"],
+    ["#102c58", "#ff941a"],
+    ["#74c3e9", "#ce0e2d"],
+    ["#ececee", "#1258cf"],
+    ["#f7f7ef", "#1281de"],
+    ["#fff8e9", "#1281de"],
+    ["#ffffff", "#14d6ff"],
+    ["#043254", "#e7d7b2"],
+    ["#253541", "#ffd841"],
+    ["#de324f", "#18b9ee"],
+    ["#f6f6ff", "#ce4934"],
+    ["#c3e8de", "#00335f"],
+    ["#7fd6f7", "#12355f"],
+    ["#f3d9a4", "#43120b"],
+    ["#ff6a33", "#160600"],
+    ["#1ba676", "#00140d"],
+  ] as const),
+];
+const clashes: Pair[] = [
+  // Two mid tones, two lights, two darks, the same twice.
+  ...([
+    ["#777777", "#8a6d3b"],
+    ["#2e8b57", "#b5651d"],
+    ["#ff0000", "#008000"],
+    ["#1e90ff", "#ff2400"],
+    ["#ffffff", "#fff8e9"],
+    ["#ffff00", "#ffffff"],
+    ["#c3e8de", "#f3d9a4"],
+    ["#112233", "#332211"],
+    ["#ff941a", "#ff941a"],
+    ["#777777", "#777777"],
+    ["#ffffff", "#ffffff"],
+    ["#000000", "#000000"],
+  ] as const),
+];
 const themes: [app: Product, theme: Theme, color?: string][] = [
   ...(Object.keys(APP_DEFAULT_ACCENTS) as Product[]).flatMap((app) =>
     (["app", "team", "team-light", "team-dark"] as const).map(
@@ -199,6 +239,64 @@ describe("paint", () => {
               `${team} ${deep} ${quiet} ${theme} ${volume}`,
             );
     }
+  });
+
+  it.each(loudness)("reads in every pair of team colors, %s", (volume) => {
+    for (const theme of ["app", "team-light"] as const) {
+      const root = page(["player", theme], volume);
+      for (const [one, other] of [...kits, ...clashes])
+        for (const [team, second] of [
+          [one, other],
+          [other, one],
+        ] as const)
+          for (const deep of [false, true])
+            for (const quiet of [false, true])
+              readableField(
+                computed([root, painted({ team, second, deep }, quiet)]),
+                `${team} ${second} ${deep} ${quiet} ${theme} ${volume}`,
+              );
+    }
+  });
+
+  it("writes in a team's second color, or a shade that still is one", () => {
+    const ink = (paint: string, second: string) =>
+      paintColors(paint, second).ink;
+    expect(ink("#7fd6f7", "#12355f")).toBe("#12355f");
+    expect(ink("#f3d9a4", "#43120b")).toBe("#43120b");
+    expect(ink("#123664", "#ff941a")).toBe("#ff941a");
+    // Red on light blue is a little too bright, so it turns a darker red.
+    const red = ink("#74c3e9", "#ce0e2d");
+    expect(red).toMatch(/^#[89a-c][0-9a-f]0[0-9a-f]{3}$/);
+    for (const same of ["#ff941a", "#777777", "#ffffff"])
+      expect(ink(same, same)).toBe("#000000");
+    expect(ink("#000000", "#000000")).toBe("#ffffff");
+  });
+
+  it("takes a dark second color as the companion", () => {
+    expect(paintColors("#7fd6f7", "#12355f").deep).toBe("#12355f");
+    expect(paintColors("#f3d9a4", "#43120b").deep).toBe("#43120b");
+    expect(paintColors("#ffffff", "#14d6ff").deep).toBe(
+      paintColors("#ffffff").deep,
+    );
+    const navy = paintProps({
+      team: "#7fd6f7",
+      second: "#12355f",
+      deep: true,
+    }).style as Values;
+    expect(navy["--paint"]).toBe("#12355f");
+    // The approved ink there is #d3f1ff, a tint of the light blue.
+    expect(navy["--paint-ink"]).toBe("#d3f1fc");
+  });
+
+  it("keeps a snow block apart from a light page", () => {
+    for (const volume of ["loud", "working"] as const)
+      for (const color of [undefined, ...teams]) {
+        const root = page(["player", "team-light", color], volume);
+        const edge = computed([root, painted("snow", false)])("edge");
+        const ground = computed([root])("ground");
+        expect(edge).toBe(computed([root])("line-strong"));
+        expect(contrast(edge, ground), color).toBeGreaterThanOrEqual(3);
+      }
   });
 
   it("turns calm inside a louder page", () => {

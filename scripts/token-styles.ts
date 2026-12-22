@@ -218,6 +218,10 @@ function paintRules() {
     rule('[data-scheme="light"] [data-paint="team"]', {
       "--paint-sign": "var(--line-strong)",
     }),
+    // On a light page a block of snow is told from the ground by its edge.
+    rule('[data-scheme="light"] [data-paint="snow"]', {
+      "--edge": "var(--line-strong)",
+    }),
     rule("[data-paint][data-quiet]", lit(dark.quiet)),
     rule(
       ['[data-volume="calm"] [data-paint]', '[data-paint][data-volume="calm"]'],

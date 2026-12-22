@@ -1,9 +1,19 @@
 import type { CSSProperties } from "react";
-import { contrast, contrastingInk, mix, palette, readable } from "./palette.ts";
-import type { NamedPaint } from "./tokens.ts";
+import {
+  contrast,
+  contrastingInk,
+  isColor,
+  mix,
+  palette,
+  readable,
+} from "./palette.ts";
+import { colors as foregrounds, type NamedPaint } from "./tokens.ts";
 
-/** A name, or a team's hex. `deep` is that team's dark companion. */
-export type Paint = NamedPaint | { team: string; deep?: boolean };
+/** A name, or a team's hex with its second color, which is the ink on it.
+ * `deep` is that team's dark companion. */
+export type Paint =
+  | NamedPaint
+  | { team: string; second?: string; deep?: boolean };
 export type PaintColors = Record<
   | "paint"
   | "ink"
@@ -20,32 +30,38 @@ export type PaintColors = Record<
 >;
 
 const TEXT = 4.5;
+/** Two colors this far apart are told from one another, as edges are. */
+const APART = 3;
 const WHITE = "#ffffff";
 const BLACK = "#000000";
 /** White on the approved dark companion, #12355f. */
 const DEEP = 12.3;
+/** From #7fd6f7 to the approved ink on its companion, #d3f1ff. */
+const TINT = 0.66;
 
-/** Every color a field of this paint needs. The field itself never changes;
- * an ink that cannot be read on it gives way to black or white. */
-export function paintColors(paint: string, ink?: string): PaintColors {
+/** The second color, or the shade of it that can be read here, as long as that
+ * still looks like it. */
+function inkOn(paint: string, second?: string) {
+  const end = contrastingInk(paint) === "#fff" ? WHITE : BLACK;
+  if (!isColor(second)) return end;
+  const shade = readable(second, paint, end, TEXT);
+  return contrast(shade, second) < APART ? shade : end;
+}
+
+/** Every color a field of this paint needs. The field itself never changes. */
+export function paintColors(paint: string, second?: string): PaintColors {
   const edge = palette(paint)["--primary-edge"];
-  const text =
-    ink && contrast(paint, ink) >= TEXT
-      ? ink
-      : contrastingInk(paint) === "#fff"
-        ? WHITE
-        : BLACK;
+  const text = inkOn(paint, second);
   // Off is a shade towards the ink. On a middle tone that costs the text its
   // contrast, so there it is a shade away from it.
   const shade = mix(paint, text, 0.2);
-  const off =
-    contrast(shade, text) >= TEXT
-      ? shade
-      : mix(paint, contrastingInk(text) === "#fff" ? WHITE : BLACK, 0.2);
+  const away = contrast(paint, WHITE) < contrast(text, WHITE) ? WHITE : BLACK;
+  const off = contrast(shade, text) >= TEXT ? shade : mix(paint, away, 0.2);
+  const dark = isColor(second) && contrast(second, foregrounds.snow) >= TEXT;
   return {
     paint,
     ink: text,
-    deep: readable(paint, WHITE, BLACK, DEEP),
+    deep: dark ? second : readable(paint, WHITE, BLACK, DEEP),
     dim: readable(mix(text, paint, 0.28), paint, text, TEXT),
     on: text,
     onInk: paint,
@@ -58,8 +74,8 @@ export function paintColors(paint: string, ink?: string): PaintColors {
 }
 
 /** The app's own field: what is switched on carries white, not the accent. */
-export function accentColors(paint: string, ink?: string): PaintColors {
-  const colors = paintColors(paint, ink);
+export function accentColors(paint: string, second?: string): PaintColors {
+  const colors = paintColors(paint, second);
   return contrast(colors.on, WHITE) >= TEXT
     ? { ...colors, onInk: WHITE }
     : colors;
@@ -94,13 +110,13 @@ export function paintProps(
 ): { "data-paint": string; "data-quiet"?: ""; style?: CSSProperties } {
   const hush = quiet ? { "data-quiet": "" as const } : {};
   if (typeof paint === "string") return { "data-paint": paint, ...hush };
-  const team = paintColors(paint.team);
+  const team = paintColors(paint.team, paint.second);
   return {
     "data-paint": "team",
     ...hush,
     // React's CSSProperties does not declare CSS custom properties.
     style: paintVariables(
-      paint.deep ? paintColors(team.deep) : team,
+      paint.deep ? paintColors(team.deep, mix(paint.team, WHITE, TINT)) : team,
     ) as CSSProperties,
   };
 }

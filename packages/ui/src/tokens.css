@@ -439,6 +439,10 @@
     --paint-sign: var(--line-strong);
   }
 
+  [data-scheme="light"] [data-paint="snow"] {
+    --edge: var(--line-strong);
+  }
+
   [data-paint][data-quiet] {
     --block: #101416;
     --ink: #f3f7f8;
